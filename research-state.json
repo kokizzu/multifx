@@ -1281,7 +1281,7 @@
         "windows": "make windows-cross-build passed the Windows MinGW core library and offline renderer build.",
         "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.667 ms; 2,000 warm-up/5,000 measured). Manual p50/p95/p99/p99.9/max 0.1219/0.1223/0.1766/0.4208/1.2222%; Auto sine/full-depth 0.2321/0.2880/0.3578/0.5813/0.9372% of callback deadline. Native state 15,664 B; maximum 20 ms delay at 48 kHz is 960 frames. Isolated desktop timing, not target-device or full-chain performance."
       },
-      "remaining": "Human listening, target-device timing, and physical Fractal behavior remain manual. Installed firmware and exact Mark II Turbo applicability are unknown. LFO High Cut/Quantize/Bypass Reset/Auto Depth and other Fractal flanger types remain gaps. Do not claim Fractal settings, DSP, algorithm, or sound parity."
+  "remaining": "Human listening, target-device timing, and physical Fractal behavior remain manual. Installed firmware and exact Mark II Turbo applicability are unknown. LFO Quantize/Auto Depth and other Fractal flanger types remain gaps. Do not claim Fractal settings, DSP, algorithm, or sound parity."
     },
     {
       "name": "Fender Tone Master Pro Flanger Tap Division",
@@ -1973,6 +1973,31 @@
         "Exact Mark II Turbo applicability and installed device firmware",
         "Android/Linux/Windows target-device timing"
       ]
+},
+{
+  "name": "Fractal FM9-family Through-Zero Flanger LFO Bypass Reset",
+  "status": "Native, local-DI browser/WASM, Windows cross-build, focused benchmark, and repository documentation/research checks passed; human/device checks remain. The reset toggle's incremental CPU cost was not isolated.",
+  "date": "2026-11-29",
+  "picker_index": 81,
+  "category": "Modulation",
+  "official_source": {
+    "title": "Fractal Audio Blocks Guide and FM9 firmware downloads",
+    "revision": "Blocks Guide copyright 2026, Flanger printed p. 49. Current FM9 downloads page lists firmware v12.0 for FM9 Original and FM9 Turbo, dated 2026-07-07; it does not name Mk II Turbo explicitly. Installed device firmware is unknown.",
+    "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+    "downloads_url": "https://www.fractalaudio.com/fm9-downloads/",
+    "qualification": "The guide describes LFO Bypass Reset: Off leaves the LFO free-running while the effect is bypassed; On starts from a fixed point when engaged. It does not specify the exact phase, numeric range, or default. The project-selected 0° phase and Off default are not Fractal specifications. FM9-family evidence does not establish exact Mark II Turbo applicability or installed firmware."
+  },
+  "documented_controls": "Boolean LFO Bypass Reset: Off leaves the LFO free-running while bypassed; On resets it to a fixed point on engagement. Exact phase, numeric bounds, and vendor default are unpublished.",
+  "project_controls": "The existing Through-Zero Flanger at picker ID 81 in Modulation adds a default-off Boolean. When enabled, re-engagement resets the LFO to project-selected 0°. Off preserves free-running behavior. The 0° point and Off default are project choices; no separate processor, buffer, fixed latency, or process-time allocation is intended.",
+  "verification": {
+    "native": "make web-test passed 13 audio-fixture safety checks and 130/130 CTests, including the Through-Zero Flanger reset tests and process-time allocation check.",
+    "browser": "make web-test passed HeadlessChrome 151 with local prerecorded Guitar-TECHS DI directinput_01.wav. The default-off control preserves the legacy parameter tuple; legacy 13/15/16-value payload parity and 2 Hz LFO smoothing passed. A single continuous local-DI playback exercised 0.41 s enabled, 0.71 s bypassed, and 0.75 s re-enabled segments; the Off/On reset-output difference assertion passed. Exact bypassResetRms and peak values were not retained in the tool output. Browser/native chain comparison passed with max absolute error 1.6506e-6 and RMS error 3.3035e-7.",
+    "windows": "make windows-cross-build passed MinGW shared-core and offline-renderer compilation; native Windows UI/runtime is not covered.",
+    "benchmark": "make bench-fractal-flanger-vco passed on AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames (2.667 ms deadline). Both existing profiles report 15,696 B effect state and 384 configured maximum path-latency frames. High Cut 50 Hz p95 is 7.321 us (0.275%); 2 Hz p95 is 5.100 us (0.191%). These profiles do not isolate lfo_bypass_reset enabled/disabled transitions, so the toggle-specific incremental CPU cost remains unmeasured.",
+    "latency": "The reset option adds no audio buffer or fixed delay. Existing maximum configured path latency remains 384 frames (8 ms at 48 kHz).",
+    "documentation": "make test-docs passed (333 source requirements, 346 tracked rows); make research-verify passed (83 completed checkpoints, 18 queued items); make diff-check passed with no workflow changes."
+  },
+  "remaining": "The Fractal guide's exact reset phase is unpublished; the project uses 0°. Exact Mark II Turbo applicability, installed firmware, physical Fractal behavior, human listening, and target-device timing remain unknown or manual. The reset toggle's incremental CPU cost was not isolated. Do not claim Fractal settings, DSP, or sound parity."
     }
   ],
   "previous_checkpoint": {

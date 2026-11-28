@@ -3286,6 +3286,7 @@ public:
                                 : tabletfx::FlangerVcoResponse::Linear;
         parameters.vco_exponent = values[14];
         parameters.lfo_high_cut_hz = values[15];
+        parameters.lfo_bypass_reset = values[16] >= 0.5F;
         static_cast<tabletfx::ManualThruZeroFlanger*>(effects_[81].effect.get())
             ->set_parameters(parameters);
     }

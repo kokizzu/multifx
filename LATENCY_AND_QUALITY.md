@@ -1170,6 +1170,10 @@ These host measurements describe the existing processor only; they are not a con
 
 ## Fractal FM9 Through-Zero Flanger LFO High Cut — 2026-11-29
 
+### LFO Bypass Reset — 2026-11-29
+
+The default-off `lfo_bypass_reset` option resets the Through-Zero Flanger LFO to a project-selected 0° phase when re-enabled after bypass; when Off, the LFO keeps free-running, preserving prior behavior. The Fractal Audio Blocks Guide (2026, p. 49) documents the toggle's behavior but does not publish the exact phase, bounds, or default. The 0° phase and Off default are TabletFX choices. The feature adds no audio buffer or fixed latency; the existing configured maximum path latency remains 384 frames (8 ms at 48 kHz). `make bench-fractal-flanger-vco` on an AMD Ryzen 9 5950X, Release, 48 kHz stereo/128-frame callbacks (2.667 ms deadline) reports 15,696 B of effect state in both existing profiles; the 50 Hz LFO High Cut profile measured p95 at 0.275% of callback budget and the 2 Hz profile at 0.191%. These are baseline flanger-profile measurements, not an isolated `lfo_bypass_reset` on/off comparison; the toggle-specific incremental CPU cost was not isolated. Native tests verify process-time allocation freedom. Desktop timing does not predict device load. [2026 Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf)
+
 The project adds a one-pole smoother to the Flanger LFO below a project-selected 50 Hz endpoint. The 50 Hz default bypasses smoothing to preserve existing output; lower values round the modulation waveform. The documented Fractal control is named **LFO High Cut** and the Blocks Guide describes this behavior, but does not give the lower bound, exact response, or default. The smoother adds no audio-path latency: the existing configured maximum path remains 384 frames. Native processing allocates nothing.
 
 On AMD Ryzen 9 5950X Release at 48 kHz stereo with 128-frame callbacks (2.667 ms deadline), the prepared effect state was 15,688 B for both profiles, including its existing delay storage. The benchmark reported:

@@ -72,6 +72,10 @@ struct ManualThruZeroFlangerParameters {
     // 50 Hz; it publishes no minimum or default. This project uses 1–50 Hz
     // and defaults to 50 Hz, bypassing the added smoothing at that endpoint.
     float lfo_high_cut_hz = 50.0F;
+    // Fractal documents LFO Bypass Reset as off by default. When enabled, this
+    // project restarts the LFO at its project-selected 0° phase on re-enable;
+    // when disabled, process_bypassed() keeps the oscillator free-running.
+    bool lfo_bypass_reset = false;
     float lfo_phase_degrees = 180.0F;
     // Project-authored curve over the normalized LFO sweep position. The
     // Fractal guide names Linear, Exponential, Square Law, and Exponent, but
@@ -125,6 +129,7 @@ private:
     static constexpr float kMaximumTimeMs = 20.0F;
     static constexpr float kMinimumTimeSpanMs = 0.010F;
     static constexpr float kMaximumFeedbackGain = 0.90F;
+    static constexpr float kLfoBypassResetPhaseDegrees = 0.0F;
 
     [[nodiscard]] static float bounded(float value, float fallback,
                                        float minimum, float maximum) noexcept;

@@ -1603,7 +1603,12 @@
           <span>LFO High Cut · project range 1–50 Hz</span><output id="manual-tzf-lfo-high-cut-value" for="manual-tzf-lfo-high-cut">50 Hz</output>
           <input id="manual-tzf-lfo-high-cut" type="range" min="1" max="50" step="0.1" value="50">
         </label>
+        <label class="mix-control" for="manual-tzf-lfo-bypass-reset">
+          <span>LFO Bypass Reset · project start phase 0°</span><output id="manual-tzf-lfo-bypass-reset-value" for="manual-tzf-lfo-bypass-reset">Off</output>
+          <input id="manual-tzf-lfo-bypass-reset" type="checkbox">
+        </label>
         <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide (November 2026, Flanger pp. 48–50)</a> names Linear, Exponential, and Square Law VCO Response; Exponent applies to Exponential, and 1.0 yields a linear sweep. The guide says response changes sweep shape/dwell but does not publish the transfer curves or Exponent bounds/defaults. TabletFX uses project-authored mappings x, x^Exponent, and x² on normalized LFO sweep position; Linear is the default and Exponent 1.0 is neutral. The project also uses a one-pole LFO smoother below its project-authored 50 Hz bypass endpoint; Fractal publishes neither this minimum nor a default. These mappings, values, and bounds are project choices, not Fractal settings or sound parity. The same guide lists Off/Auto/Manual modes, Manual position 0–10 (a position between Minimum/Maximum Time, not milliseconds), Dry Delay, Phase Reverse, Minimum/Maximum Time extrema of 0.340–20 ms, and Feedback −100…+100%. Auto/Manual delay the dry path; Off keeps it immediate. The project’s 8 ms maximum permits up to 384 frames of path latency at 48 kHz; graph latency compensation is not implemented. Guide evidence covers the FM9 family; the current firmware page lists FM9 Original/Turbo, not Mark II Turbo separately, and installed firmware is unknown.</p>
+        <p class="hint">The guide describes Bypass Reset Off as free-running while bypassed and On as resetting the LFO to a fixed point when enabled. It does not specify the exact reset phase; this project uses 0° and defaults the control Off. Firmware-model applicability and the exact phase remain unknown, so this is documented behavior coverage without a claim of setting or DSP parity.</p>
       </div>
       <div class="gain-controls" aria-label="Round fuzz controls">
         <label class="mix-control" for="round-fuzz-amount">

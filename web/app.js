@@ -12073,14 +12073,75 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       stopSource(false);
       return new Float32Array(captureBuffer).slice(0, requestedSamples);
     };
+    const captureContinuation = async (
+      maximumDurationSeconds,
+      { startPlayback = true, stopAfterCapture = true } = {},
+    ) => {
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      if (startPlayback) {
+        playbackOffset = 0;
+        playButton.click();
+        await Promise.race([
+          playTask,
+          new Promise((_, reject) => setTimeout(
+            () => reject(new Error("Timed out starting Through-Zero Flanger bypass-reset playback.")), 5000,
+          )),
+        ]);
+      }
+      const requestedSamples = Math.min(
+        reference.samples.length,
+        Math.floor(audioContext.sampleRate * maximumDurationSeconds) * reference.channels,
+      );
+      await waitForCapture(captureView, requestedSamples);
+      if (stopAfterCapture) stopSource(false);
+      return new Float32Array(captureBuffer).slice(0, requestedSamples);
+    };
+    const captureBypassReenable = async (resetOnReenable) => {
+      stopSource(false);
+      const values = [0.34, 8, 5.25, 0.46, 30, 1, 0.55, 0, 1, 0.8, 10, 1, 180,
+        0, 1, 50, Number(resetOnReenable)];
+      manualThruZeroFlangerControls.forEach((control, index) => {
+        if (control.type === "checkbox") control.checked = Boolean(values[index]);
+        else control.value = String(values[index]);
+      });
+      updateManualThruZeroFlanger();
+      checkboxes.forEach((checkbox, index) => {
+        const enabled = index === 81;
+        checkbox.checked = enabled;
+        workletNode.port.postMessage({ type: "enable", index, value: enabled });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      await captureContinuation(0.41, { startPlayback: true, stopAfterCapture: false });
+      const flangerEnabled = checkboxes[81];
+      flangerEnabled.checked = false;
+      workletNode.port.postMessage({ type: "enable", index: 81, value: false });
+      await captureContinuation(0.71, { startPlayback: false, stopAfterCapture: false });
+      flangerEnabled.checked = true;
+      workletNode.port.postMessage({ type: "enable", index: 81, value: true });
+      return captureContinuation(0.75, { startPlayback: false, stopAfterCapture: true });
+    };
     const autoOutput = await captureMode(1);
     const manualOutput = await captureMode(2);
     const offOutput = await captureMode(0);
     const linearResponse = await captureMode(1, 0, 1, 1.75);
     const exponentialResponse = await captureMode(1, 1, 1.5, 1.75);
     const squareLawResponse = await captureMode(1, 2, 1, 1.75);
-    const legacyHighCutPayload = await captureMode(1, 0, 1, 1.75, 50, true);
+    const legacy13Payload = await captureMode(1, 0, 1, 1.75, 50, false, 13);
+    const legacy15Payload = await captureMode(1, 0, 1, 1.75, 50, false, 15);
+    const legacyHighCutPayload = await captureMode(1, 0, 1, 1.75, 50, false, 16);
     const smoothedHighCut = await captureMode(1, 0, 1, 1.75, 2);
+    bypassResetControl.checked = true;
+    bypassResetControl.dispatchEvent(new Event("change", { bubbles: true }));
+    if (DEFAULT_PARAMETERS.manualThruZeroFlanger[16] !== 1 ||
+        bypassResetOutput.value !== "On · 0°") {
+      throw new Error("LFO Bypass Reset must serialize its enabled project 0° start phase.");
+    }
+    bypassResetControl.checked = false;
+    bypassResetControl.dispatchEvent(new Event("change", { bubbles: true }));
+    const bypassResetOff = await captureBypassReenable(false);
+    const bypassResetOn = await captureBypassReenable(true);
     const rmsDifference = (left, right) => {
       let sum = 0;
       for (let index = 0; index < left.length; index += 1) {
@@ -12104,14 +12165,18 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     const exponentialSquareLawRms = rmsDifference(
       exponentialResponse, squareLawResponse,
     );
+    const legacy13Rms = rmsDifference(linearResponse, legacy13Payload);
+    const legacy15Rms = rmsDifference(linearResponse, legacy15Payload);
     const legacyHighCutRms = rmsDifference(linearResponse, legacyHighCutPayload);
     const lfoHighCutRms = rmsDifference(linearResponse, smoothedHighCut);
+    const bypassResetRms = rmsDifference(bypassResetOff, bypassResetOn);
     if (peak < 1e-5 || activeSamples < 32 || guitarDifferenceRms < 1e-5 ||
         autoManualRms < 1e-5 || autoOffRms < 1e-5 ||
         linearExponentialRms < 1e-6 || linearSquareLawRms < 1e-6 ||
         exponentialSquareLawRms < 1e-6 || legacyHighCutRms > 1e-8 ||
-        lfoHighCutRms < 1e-6) {
-      throw new Error(`Through-Zero Flanger modes/curves/high cut did not produce expected guitar output (peak ${peak}, active samples ${activeSamples}, auto/manual RMS ${autoManualRms}, auto/off RMS ${autoOffRms}, linear/exponential RMS ${linearExponentialRms}, linear/square RMS ${linearSquareLawRms}, exponential/square RMS ${exponentialSquareLawRms}, legacy 50 Hz payload RMS ${legacyHighCutRms}, 2 Hz high cut RMS ${lfoHighCutRms}).`);
+        legacy13Rms > 1e-8 || legacy15Rms > 1e-8 ||
+        lfoHighCutRms < 1e-6 || bypassResetRms < 1e-6) {
+      throw new Error(`Through-Zero Flanger modes/curves/high cut/bypass reset did not produce expected guitar output (peak ${peak}, active samples ${activeSamples}, auto/manual RMS ${autoManualRms}, auto/off RMS ${autoOffRms}, linear/exponential RMS ${linearExponentialRms}, linear/square RMS ${linearSquareLawRms}, exponential/square RMS ${exponentialSquareLawRms}, legacy 13/15/16-value payload RMS ${legacy13Rms}/${legacy15Rms}/${legacyHighCutRms}, 2 Hz high cut RMS ${lfoHighCutRms}, bypass reset Off/On RMS ${bypassResetRms}).`);
     }
     return {
       peak,
@@ -12136,7 +12201,10 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       },
       lfoHighCutRms,
       legacyHighCutPayloadRms: legacyHighCutRms,
+      legacyPayloadRms: { values13: legacy13Rms, values15: legacy15Rms, values16: legacyHighCutRms },
       lfoHighCutComparedHz: [50, 2],
+      bypassResetCompared: ["Off free-run", "On reset to project 0°"],
+      bypassResetRms,
       lfo: { waveform: "Triangle", rateHz: 0.8, depth: 10, phaseDegrees: 180 },
       smoothingMs: 0,
     };

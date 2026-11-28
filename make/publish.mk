@@ -116,6 +116,7 @@ web-test-fractal-tzf-auto: test web-build
 	$(PYTHON) scripts/web.py test-fractal-tzf-auto
 
 PUBLISH_CHECKPOINTS += fractal-vco-response
+PUBLISH_CHECKPOINTS += fractal-flanger-lfo-bypass-reset
 
 .PHONY: test-fractal-vco-response web-test-fractal-vco-response bench-fractal-flanger-vco
 test-fractal-vco-response:

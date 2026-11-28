@@ -173,6 +173,13 @@ void ManualThruZeroFlanger::process(std::span<float> interleaved,
         return;
     }
 
+    if (was_bypassed_) {
+        if (parameters_.lfo_bypass_reset) {
+            reset_modulation_phase();
+        }
+        was_bypassed_ = false;
+    }
+
     const std::size_t frames = interleaved.size() / channels_;
     const float samples_per_ms = sample_rate_ * 0.001F;
     for (std::size_t frame = 0; frame < frames; ++frame) {
@@ -275,6 +282,44 @@ void ManualThruZeroFlanger::process(std::span<float> interleaved,
         lfo_phase_cycles_ += current_lfo_rate_hz_ / sample_rate_;
         if (lfo_phase_cycles_ >= 1.0F) lfo_phase_cycles_ -= 1.0F;
     }
+}
+
+void ManualThruZeroFlanger::process_bypassed(
+    std::span<float> interleaved, std::uint16_t channels) noexcept {
+    if (channels != channels_ || channels == 0 || interleaved.empty()) {
+        return;
+    }
+
+    was_bypassed_ = true;
+    const std::size_t frames = interleaved.size() / channels_;
+    for (std::size_t frame = 0; frame < frames; ++frame) {
+        advance_ramps();
+        const float depth =
+            std::clamp(current_lfo_depth_ / 10.0F, 0.0F, 1.0F);
+        if (current_lfo_mix_ > 0.0F && depth > 0.0F) {
+            for (std::uint16_t channel = 0; channel < channels_; ++channel) {
+                float phase_cycles = lfo_phase_cycles_;
+                if (channel == 1) {
+                    phase_cycles += current_lfo_phase_degrees_ / 360.0F;
+                    if (phase_cycles >= 1.0F) phase_cycles -= 1.0F;
+                }
+                const float raw_lfo =
+                    lfo_value(parameters_.lfo_waveform, phase_cycles);
+                float& state = lfo_high_cut_state_[channel];
+                if (lfo_high_cut_alpha_ < 1.0F) {
+                    state += lfo_high_cut_alpha_ * (raw_lfo - state);
+                } else {
+                    state = raw_lfo;
+                }
+            }
+        }
+        advance_lfo_phase();
+    }
+}
+
+void ManualThruZeroFlanger::reset_modulation_phase() noexcept {
+    lfo_phase_cycles_ = kLfoBypassResetPhaseDegrees / 360.0F;
+    reset_lfo_high_cut_state();
 }
 
 void ManualThruZeroFlanger::reset() noexcept {

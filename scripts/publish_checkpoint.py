@@ -3278,6 +3278,21 @@ FRACTAL_VCO_RESPONSE_CHECKPOINT_PATHS = (
     "web/audio-worklet.js",
     "web/index.html",
 )
+FRACTAL_FLANGER_LFO_BYPASS_RESET_CHECKPOINT_PATHS = (
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "include/tabletfx/effects/manual_thru_zero_flanger.hpp",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/publish_checkpoint.py",
+    "src/effects/manual_thru_zero_flanger.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_manual_thru_zero_flanger.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
 FENDER_HARMONIC_TREMOLO_MODE_CHECKPOINT_PATHS = (
     "CMakeLists.txt",
     "EFFECTS_MATRIX.md",
@@ -3322,6 +3337,10 @@ CHECKPOINTS = {
     "fractal-vco-response": (
         FRACTAL_VCO_RESPONSE_CHECKPOINT_PATHS,
         "feat: add project-authored flanger VCO response controls",
+    ),
+    "fractal-flanger-lfo-bypass-reset": (
+        FRACTAL_FLANGER_LFO_BYPASS_RESET_CHECKPOINT_PATHS,
+        "feat: add Fractal flanger LFO bypass reset control",
     ),
     "fender-harmonic-tremolo-mode": (
         FENDER_HARMONIC_TREMOLO_MODE_CHECKPOINT_PATHS,
@@ -3890,6 +3909,36 @@ PARTIAL_CHECKPOINT_HUNKS = {
             "0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1",
         ),
         "web/index.html": ("manual-tzf-vco-response", "VCO Response · project curve mapping"),
+    },
+    "fractal-flanger-lfo-bypass-reset": {
+        "FLAGSHIP_EFFECT_COMPARISON.md": ("### LFO Bypass Reset (2026-11-29)",),
+        "IMPLEMENTATION_CHECKLIST.md": ("Through-Zero Flanger LFO Bypass Reset",),
+        "LATENCY_AND_QUALITY.md": ("### LFO Bypass Reset — 2026-11-29",),
+        "include/tabletfx/effects/manual_thru_zero_flanger.hpp": (
+            "bool lfo_bypass_reset = false;",
+            "kLfoBypassResetPhaseDegrees = 0.0F",
+        ),
+        "make/publish.mk": ("PUBLISH_CHECKPOINTS += fractal-flanger-lfo-bypass-reset",),
+        "research-state.json": (
+            "Fractal FM9-family Through-Zero Flanger LFO Bypass Reset",
+            "LFO Quantize/Auto Depth",
+        ),
+        "scripts/publish_checkpoint.py": (
+            "FRACTAL_FLANGER_LFO_BYPASS_RESET_CHECKPOINT_PATHS",
+            '"fractal-flanger-lfo-bypass-reset": (',
+            '"fractal-flanger-lfo-bypass-reset": {',
+        ),
+        "src/effects/manual_thru_zero_flanger.cpp": (
+            "parameters_.lfo_bypass_reset",
+            "kLfoBypassResetPhaseDegrees / 360.0F",
+        ),
+        "src/web/wasm_chain.cpp": ("parameters.lfo_bypass_reset = values[16] >= 0.5F;",),
+        "tests/test_manual_thru_zero_flanger.cpp": (
+            "LFO Bypass Reset should restart at the project-selected 0-degree phase on enable",
+        ),
+        "web/app.js": ("captureBypassReenable", "bypassResetRms"),
+        "web/audio-worklet.js": ("values.length !== 17",),
+        "web/index.html": ("manual-tzf-lfo-bypass-reset",),
     },
     "headrush-phaser-stereo": {
         "CMakeLists.txt": ("headrush_phaser_stereo_bench",),

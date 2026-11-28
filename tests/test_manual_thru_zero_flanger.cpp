@@ -326,6 +326,81 @@ void test_lfo_high_cut_smoothing_and_reset() {
             "reset LFO High Cut state differs from a fresh instance");
 }
 
+void test_lfo_bypass_free_run_and_reset_on_enable() {
+    tabletfx::ManualThruZeroFlangerParameters parameters;
+    parameters.minimum_time_ms = 2.0F;
+    parameters.maximum_time_ms = 6.0F;
+    parameters.mode = tabletfx::ThruZeroMode::Auto;
+    parameters.lfo_rate_hz = 2.0F;
+    parameters.lfo_depth = 10.0F;
+    parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Sine;
+    parameters.lfo_high_cut_hz = 50.0F;
+    parameters.lfo_phase_degrees = 0.0F;
+    parameters.smoothing_ms = 0.0F;
+
+    tabletfx::ManualThruZeroFlanger free_running(8000.0F, 1, parameters);
+    tabletfx::ManualThruZeroFlanger fresh(8000.0F, 1, parameters);
+    require(!free_running.parameters().lfo_bypass_reset,
+            "LFO Bypass Reset must default off");
+    const float initial_wet_time = free_running.current_wet_time_ms();
+    const std::size_t path_latency = free_running.maximum_path_latency_frames();
+
+    std::array<float, 1000> bypass_audio{};
+    for (std::size_t frame = 0; frame < bypass_audio.size(); ++frame) {
+        bypass_audio[frame] = 0.2F * std::sin(
+            6.28318530717958647692F * 317.0F *
+            static_cast<float>(frame) / 8000.0F);
+    }
+    const auto original_bypass_audio = bypass_audio;
+    free_running.process_bypassed(bypass_audio, 1);
+    require(bypass_audio == original_bypass_audio,
+            "bypassed LFO processing must pass audio through without added latency");
+    require(std::abs(free_running.current_wet_time_ms() - initial_wet_time) > 1.0F,
+            "default-off LFO Bypass Reset should free-run during bypass");
+    require(free_running.maximum_path_latency_frames() == path_latency,
+            "bypass LFO phase advancement changed the configured audio path latency");
+
+    std::array<float, 512> resumed_input{};
+    for (std::size_t frame = 0; frame < resumed_input.size(); ++frame) {
+        resumed_input[frame] = 0.2F * std::sin(
+            6.28318530717958647692F * 317.0F *
+            static_cast<float>(frame) / 8000.0F);
+    }
+    auto resumed_output = resumed_input;
+    auto fresh_output = resumed_input;
+    free_running.process(resumed_output, 1);
+    fresh.process(fresh_output, 1);
+    require(resumed_output != fresh_output,
+            "default-off LFO Bypass Reset should retain the free-running phase on enable");
+
+    free_running.process_bypassed(bypass_audio, 1);
+    free_running.reset();
+    tabletfx::ManualThruZeroFlanger reset_reference(8000.0F, 1, parameters);
+    auto after_reset = resumed_input;
+    auto fresh_after_reset = resumed_input;
+    free_running.process(after_reset, 1);
+    reset_reference.process(fresh_after_reset, 1);
+    require(after_reset == fresh_after_reset,
+            "full reset must clear bypass history and restore the initial LFO phase");
+
+    parameters.lfo_bypass_reset = true;
+    tabletfx::ManualThruZeroFlanger reset_on_enable(8000.0F, 1, parameters);
+    tabletfx::ManualThruZeroFlanger enabled_reference(8000.0F, 1, parameters);
+    const float reset_option_start = reset_on_enable.current_wet_time_ms();
+    bypass_audio = original_bypass_audio;
+    reset_on_enable.process_bypassed(bypass_audio, 1);
+    require(bypass_audio == original_bypass_audio &&
+                std::abs(reset_on_enable.current_wet_time_ms() - reset_option_start) >
+                    1.0F,
+            "enabled LFO Bypass Reset should still free-run while bypassed");
+    auto enabled_output = resumed_input;
+    auto reference_output = resumed_input;
+    reset_on_enable.process(enabled_output, 1);
+    enabled_reference.process(reference_output, 1);
+    require(enabled_output == reference_output,
+            "LFO Bypass Reset should restart at the project-selected 0-degree phase on enable");
+}
+
 void test_manual_sweep_crosses_delayed_dry_path() {
     tabletfx::ManualThruZeroFlangerParameters parameters;
     parameters.minimum_time_ms = 2.0F;
