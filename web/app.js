@@ -518,7 +518,7 @@ const DEFAULT_PARAMETERS = {
     1, 1, 1, 1, 0,
     0.8, 1, 1, 1, 0.35, 0, 0, 0, 0, 0,
   ],
-  studioPanDelay: [350, 0.25, 0.25, 0.5, 0.75, 0, 0, 0],
+  studioPanDelay: [350, 0.25, 0.25, 0.5, 0.75, 0, 0, 0, 0, 120, 4],
   essexVibe: [0.8, 0.65, 0, 2, 0, 1],
   euclideanDelay: [125, 8, 3, 0, 0.25, 0.25, 0, 20, 20000, 0],
   synthTextureReverb: [0.25, 0.45, 4.5, 7200, 0, 240, 0],
@@ -2579,6 +2579,9 @@ const studioPanDelayControls = [
   document.querySelector("#studio-pan-delay-low-cut"),
   document.querySelector("#studio-pan-delay-high-cut"),
 ];
+const studioPanDelayTempoSync = document.querySelector("#studio-pan-delay-tempo-sync");
+const studioPanDelayTempoBpm = document.querySelector("#studio-pan-delay-tempo-bpm");
+const studioPanDelayTapDivision = document.querySelector("#studio-pan-delay-tap-division");
 const essexVibeControls = [
   document.querySelector("#essex-vibe-rate"),
   document.querySelector("#essex-vibe-depth"),
@@ -8526,6 +8529,7 @@ function updatePitchRingMod() {
 }
 
 function updateStudioPanDelay() {
+  const tempoSync = studioPanDelayTempoSync.checked;
   const values = [
     Number(studioPanDelayControls[0].value),
     Number(studioPanDelayControls[1].value),
@@ -8535,6 +8539,9 @@ function updateStudioPanDelay() {
     Number(studioPanDelayControls[5].value),
     Number(studioPanDelayControls[6].value),
     Number(studioPanDelayControls[7].value),
+    tempoSync ? 1 : 0,
+    Number(studioPanDelayTempoBpm.value),
+    Number(studioPanDelayTapDivision.value),
   ];
   const formats = [
     (value) => `${Math.round(value)} ms`,
@@ -8550,6 +8557,10 @@ function updateStudioPanDelay() {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = formats[index](values[index]);
   });
+  const tempoOutput = studioPanDelayTempoBpm.parentElement.querySelector("output");
+  if (tempoOutput) tempoOutput.value = `${values[9]} BPM`;
+  studioPanDelayTempoBpm.disabled = !tempoSync;
+  studioPanDelayTapDivision.disabled = !tempoSync;
   DEFAULT_PARAMETERS.studioPanDelay = values;
   if (workletNode) {
     workletNode.port.postMessage({ type: "studio-pan-delay", value: values });
@@ -8994,6 +9005,11 @@ for (const control of pitchRingModControls) {
   control.addEventListener("change", updatePitchRingMod);
 }
 for (const control of studioPanDelayControls) {
+  control.addEventListener("input", updateStudioPanDelay);
+  control.addEventListener("change", updateStudioPanDelay);
+}
+for (const control of [studioPanDelayTempoSync, studioPanDelayTempoBpm,
+  studioPanDelayTapDivision]) {
   control.addEventListener("input", updateStudioPanDelay);
   control.addEventListener("change", updateStudioPanDelay);
 }
@@ -19802,6 +19818,9 @@ async function runStudioPanDelayBrowserSmokeTest(
   const effectIndex = 123;
   const previousEffectState = enabledEffects();
   const previousValues = studioPanDelayControls.map((control) => control.value);
+  const previousTempoSync = studioPanDelayTempoSync.checked;
+  const previousTempoBpm = studioPanDelayTempoBpm.value;
+  const previousTapDivision = studioPanDelayTapDivision.value;
   const previousParameters = [...DEFAULT_PARAMETERS.studioPanDelay];
   const previousCategory = effectCategoryFilter.value;
   const previousSearch = effectSearch.value;
@@ -19819,7 +19838,7 @@ async function runStudioPanDelayBrowserSmokeTest(
         !row.querySelector(".effect-name")?.textContent.startsWith("Studio Pan Delay") ||
         !checkbox || checkbox.checked || studioPanDelayControls.length !== 8 ||
         EFFECT_NAMES.length <= effectIndex || effectMemory.length !== EFFECT_NAMES.length ||
-        DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0,0,0" ||
+        DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0,0,0,0,120,4" ||
         unpreparedEffectMemoryBytes <= 0 || unpreparedEffectMemoryBytes > 1024) {
       throw new Error(`Studio Pan Delay picker/default/memory check failed: category=${row?.dataset.category}, parameters=${DEFAULT_PARAMETERS.studioPanDelay.join(",")}, memory=${effectMemory.length}/${effectMemory[effectIndex]}.`);
     }
@@ -19839,6 +19858,26 @@ async function runStudioPanDelayBrowserSmokeTest(
     if (studioPanDelayControls[5].options.length !== 3 ||
         [...studioPanDelayControls[5].options].map((option) => option.textContent).join(",") !== "Sine,Triangle,Envelope") {
       throw new Error("Studio Pan Delay must expose the Sine, Triangle, and Envelope pan modes.");
+    }
+    const expectedTapDivisions = [
+      "Whole", "Dotted Half", "Half", "Dotted Quarter", "Quarter",
+      "Quarter Triplet", "Dotted Eighth", "Eighth", "Eighth Triplet",
+      "Dotted Sixteenth", "Sixteenth", "Sixteenth Triplet",
+      "Dotted Thirty-second", "Thirty-second", "Dotted Sixty-fourth",
+      "Sixty-fourth",
+    ];
+    if (studioPanDelayTempoSync.checked ||
+        studioPanDelayTempoBpm.type !== "number" ||
+        studioPanDelayTempoBpm.min !== "20" ||
+        studioPanDelayTempoBpm.max !== "300" ||
+        studioPanDelayTempoBpm.step !== "1" ||
+        studioPanDelayTempoBpm.value !== "120" ||
+        !studioPanDelayTempoBpm.disabled ||
+        studioPanDelayTapDivision.options.length !== expectedTapDivisions.length ||
+        [...studioPanDelayTapDivision.options].map((option) => option.textContent).join(",") !== expectedTapDivisions.join(",") ||
+        studioPanDelayTapDivision.value !== "4" ||
+        !studioPanDelayTapDivision.disabled) {
+      throw new Error("Studio Pan Delay tempo-sync defaults, bounds, or tap-division choices mismatch.");
     }
 
     await audioContext.resume();
@@ -19869,16 +19908,26 @@ async function runStudioPanDelayBrowserSmokeTest(
       }
       return activeEffectMemoryBytes;
     };
-    const capture = async (parameters) => {
+    const capture = async (parameters, legacyPayload = false) => {
       const uiValues = [
         parameters[0], parameters[1], parameters[2] * 100,
         parameters[3], parameters[4] * 100, parameters[5],
         parameters[6] ?? 0, parameters[7] ?? 0,
+        parameters[8] ?? 0, parameters[9] ?? 120, parameters[10] ?? 4,
       ];
       studioPanDelayControls.forEach((control, index) => {
         control.value = String(uiValues[index]);
       });
+      studioPanDelayTempoSync.checked = Boolean(uiValues[8]);
+      studioPanDelayTempoBpm.value = String(uiValues[9]);
+      studioPanDelayTapDivision.value = String(uiValues[10]);
       updateStudioPanDelay();
+      if (legacyPayload) {
+        workletNode.port.postMessage({
+          type: "studio-pan-delay",
+          value: parameters.slice(0, 8),
+        });
+      }
       [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
         const enabled = index === 0 || index === effectIndex;
         box.checked = enabled;
@@ -19910,6 +19959,25 @@ async function runStudioPanDelayBrowserSmokeTest(
         peak,
       };
     };
+    const defaultParameters = [...DEFAULT_PARAMETERS.studioPanDelay];
+    const defaultManual = await capture(defaultParameters);
+    const legacyDefaultManual = await capture(defaultParameters.slice(0, 8), true);
+    const defaultLegacyParity = difference(defaultManual, legacyDefaultManual);
+    const retainedManualParameters = [650, 0.3, 0.65, 1.5, 1, 1, 0, 0, 0, 120, 4];
+    const retainedManual = await capture(retainedManualParameters);
+    const syncedParameters = [...retainedManualParameters.slice(0, 8), 1, 120, 7];
+    const tempoSynced = await capture(syncedParameters);
+    const manualRestored = await capture([...retainedManualParameters.slice(0, 8), 0, 120, 7]);
+    const tempoSyncDifference = difference(tempoSynced, retainedManual);
+    const manualRestoreDifference = difference(manualRestored, retainedManual);
+    if (defaultLegacyParity.rms > 0.0000001 ||
+        defaultLegacyParity.peak > 0.000001 ||
+        !(tempoSyncDifference.rms > 0.00001) ||
+        !(tempoSyncDifference.peak > 0.0001) ||
+        manualRestoreDifference.rms > 0.0000001 ||
+        manualRestoreDifference.peak > 0.000001) {
+      throw new Error(`Studio Delay tempo-sync/legacy parity check failed: legacy=${defaultLegacyParity.rms}/${defaultLegacyParity.peak}, sync=${tempoSyncDifference.rms}/${tempoSyncDifference.peak}, restored=${manualRestoreDifference.rms}/${manualRestoreDifference.peak}.`);
+    }
     const dry = await capture([80, 0.3, 0, 1.5, 1, 1]);
     const wetParameters = [80, 0.3, 0.65, 1.5, 1, 1];
     const wet = await capture(wetParameters);
@@ -19950,12 +20018,25 @@ async function runStudioPanDelayBrowserSmokeTest(
       effectMemoryBytes: activeEffectMemoryBytes,
       delayRingBytes: activeEffectMemoryBytes - unpreparedEffectMemoryBytes,
       expectedDelayRingBytes,
+      defaultManualDelayMs: defaultParameters[0],
+      defaultLegacyParityRms: defaultLegacyParity.rms,
+      defaultLegacyParityPeak: defaultLegacyParity.peak,
+      tempoSyncBpm: syncedParameters[9],
+      tempoSyncTapDivision: expectedTapDivisions[syncedParameters[10]],
+      tempoSyncDifferenceRms: tempoSyncDifference.rms,
+      tempoSyncDifferencePeak: tempoSyncDifference.peak,
+      retainedManualDelayMs: retainedManualParameters[0],
+      manualRestoreDifferenceRms: manualRestoreDifference.rms,
+      manualRestoreDifferencePeak: manualRestoreDifference.peak,
     };
   } finally {
     stopSource(false);
     studioPanDelayControls.forEach((control, index) => {
       control.value = previousValues[index];
     });
+    studioPanDelayTempoSync.checked = previousTempoSync;
+    studioPanDelayTempoBpm.value = previousTempoBpm;
+    studioPanDelayTapDivision.value = previousTapDivision;
     DEFAULT_PARAMETERS.studioPanDelay = previousParameters;
     updateStudioPanDelay();
     effectCategoryFilter.value = previousCategory;
@@ -21019,7 +21100,7 @@ async function runBrowserSelfTest() {
                    !EFFECT_NAMES[123]?.startsWith("Studio Pan Delay · project-authored") ||
                    effectRows[123]?.dataset.category !== "delay" ||
                    effectRows[123]?.querySelector(".effect-category-tag")?.textContent !== "Delay" ||
-                    DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0,0,0" ||
+                     DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0,0,0,0,120,4" ||
                    !EFFECT_NAMES[124]?.startsWith("Essex Vibe · project-authored controls") ||
                    effectRows[124]?.dataset.category !== "modulation" ||
                    effectRows[124]?.querySelector(".effect-category-tag")?.textContent !== "Modulation" ||

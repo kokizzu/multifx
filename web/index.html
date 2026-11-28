@@ -687,8 +687,16 @@
           <label class="mix-control" for="studio-pan-delay-pan-mode"><span>Pan Mode</span><select id="studio-pan-delay-pan-mode"><option value="0" selected>Sine</option><option value="1">Triangle</option><option value="2">Envelope</option></select></label>
           <label class="mix-control" for="studio-pan-delay-low-cut"><span>Repeat Low Cut</span><output id="studio-pan-delay-low-cut-value" for="studio-pan-delay-low-cut">Off</output><input id="studio-pan-delay-low-cut" type="range" min="0" max="20000" step="10" value="0"></label>
           <label class="mix-control" for="studio-pan-delay-high-cut"><span>Repeat High Cut</span><output id="studio-pan-delay-high-cut-value" for="studio-pan-delay-high-cut">Off</output><input id="studio-pan-delay-high-cut" type="range" min="0" max="20000" step="10" value="0"></label>
+          <label class="mix-control" for="studio-pan-delay-tempo-sync"><span>Tempo Sync</span><input id="studio-pan-delay-tempo-sync" type="checkbox"></label>
+          <label class="mix-control" for="studio-pan-delay-tempo-bpm"><span>Tempo</span><output id="studio-pan-delay-tempo-bpm-value" for="studio-pan-delay-tempo-bpm">120 BPM</output><input id="studio-pan-delay-tempo-bpm" type="number" min="20" max="300" step="1" value="120" disabled></label>
+          <label class="mix-control" for="studio-pan-delay-tap-division"><span>Tap Division</span><select id="studio-pan-delay-tap-division" disabled>
+            <option value="0">Whole</option><option value="1">Dotted Half</option><option value="2">Half</option><option value="3">Dotted Quarter</option>
+            <option value="4" selected>Quarter</option><option value="5">Quarter Triplet</option><option value="6">Dotted Eighth</option><option value="7">Eighth</option>
+            <option value="8">Eighth Triplet</option><option value="9">Dotted Sixteenth</option><option value="10">Sixteenth</option><option value="11">Sixteenth Triplet</option>
+            <option value="12">Dotted Thirty-second</option><option value="13">Thirty-second</option><option value="14">Dotted Sixty-fourth</option><option value="15">Sixty-fourth</option>
+          </select></label>
         </div>
-        <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 / Rev A, p. 50, lists Studio Delay repeat Low Cut and High Cut, but publishes no numeric limits, defaults, or filter response. Off is the project default; the sliders use project-authored one-pole filters from 20 Hz to the sample-rate safety limit (0.45 × sample rate). The existing delay, pan ranges, and filter response are project choices and do not claim Fender DSP or sound parity.</p>
+        <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 / Rev A, p. 50, lists Studio Delay Tap Division and repeat Low Cut and High Cut, but publishes no tempo range, divisions, numeric limits, defaults, or filter response. Tempo sync uses project choices of 20–300 BPM (default 120) and these 16 divisions (default Quarter). The 350 ms manual default stays available while sync is on and returns when sync is turned off. Off is the repeat-filter project default; its sliders use project-authored one-pole filters from 20 Hz to the sample-rate safety limit (0.45 × sample rate). The remaining ranges and filter response are project choices and do not claim Fender DSP or sound parity.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Synth Texture Reverb controls">
         <h3>Synth Texture Reverb · project-authored</h3>

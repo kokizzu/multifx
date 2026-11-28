@@ -1145,6 +1145,29 @@ Native active state is 768,336 B. Browser/WASM reports 260 B while bypassed/unpr
 
 These are whole-processor callback profiles, not a controlled estimate of incremental filter CPU; host scheduling varies. They show this implementation's measured callback share on this desktop and do not establish target-device performance or Fender DSP/sound parity. Native and browser tests verify that cuts change the repeat output while leaving the dry path unchanged and that reset is deterministic. The browser smoke used the local prerecorded stereo Guitar-TECHS DI.
 
+## Studio Pan Delay tempo-sync UI/WASM follow-up — 2026-11-29
+
+The browser controls reuse the existing native tempo-sync API. No audio DSP, delay storage, fixed latency, or audio-path processing was added. The UI offers project-authored 20–300 BPM and 16 divisions, defaulting to 120 BPM/Quarter when enabled; Fender's Model Guide only names Tap Division as selecting a subdivision of current tempo and publishes no BPM range, division list, or defaults. The 350 ms manual setting remains editable and retained during sync, then returns when sync is disabled.
+
+`make bench-studio-pan-delay` measured the existing native processor on an AMD Ryzen 9 5950X Release build at 48 kHz stereo, 128-frame callbacks (2.6667 ms deadline), 2,000 warm-up and 20,000 measured callbacks. It compares free-time at 350 ms with 120 BPM/Quarter sync at 500 ms, across Sine/Triangle/Envelope pan modes, with repeat cuts Off or Low 250 Hz + High 8 kHz. Every profile had 0/20,000 deadline misses, 768,336 B object/fixed-delay state, and 0 fixed latency. Values below are callback budget percentages; they are whole-processor profiles and do not isolate incremental sync or UI cost.
+
+| Pan mode | Timing | Repeat cuts | p50 | p95 | p99 | p99.9 | max |
+|---|---|---|---:|---:|---:|---:|---:|
+| Sine | Free 350 ms | Off | 0.1088% | 0.1350% | 0.1804% | 0.3972% | 1.0973% |
+| Sine | Sync 120 BPM/Quarter | Off | 0.1091% | 0.1133% | 0.1800% | 0.4290% | 0.8194% |
+| Sine | Free 350 ms | Low 250 Hz + High 8 kHz | 0.1313% | 0.1328% | 0.2235% | 0.4065% | 0.8355% |
+| Sine | Sync 120 BPM/Quarter | Low 250 Hz + High 8 kHz | 0.1313% | 0.1328% | 0.2096% | 0.4500% | 0.7054% |
+| Triangle | Free 350 ms | Off | 0.1091% | 0.1136% | 0.1804% | 0.4369% | 0.7845% |
+| Triangle | Sync 120 BPM/Quarter | Off | 0.1091% | 0.1136% | 0.1800% | 0.4084% | 0.5171% |
+| Triangle | Free 350 ms | Low 250 Hz + High 8 kHz | 0.1313% | 0.1328% | 0.2096% | 0.4590% | 0.8520% |
+| Triangle | Sync 120 BPM/Quarter | Low 250 Hz + High 8 kHz | 0.1313% | 0.2066% | 0.2153% | 0.4451% | 0.9072% |
+| Envelope | Free 350 ms | Off | 0.1091% | 0.1140% | 0.1800% | 0.4077% | 0.9124% |
+| Envelope | Sync 120 BPM/Quarter | Off | 0.1088% | 0.1129% | 0.1808% | 0.4226% | 0.8445% |
+| Envelope | Free 350 ms | Low 250 Hz + High 8 kHz | 0.1313% | 0.1328% | 0.2089% | 0.4376% | 0.5115% |
+| Envelope | Sync 120 BPM/Quarter | Low 250 Hz + High 8 kHz | 0.1309% | 0.1335% | 0.2100% | 0.4377% | 1.2439% |
+
+These host measurements describe the existing processor only; they are not a controlled CPU delta for the browser controls and do not establish target-device timing. The separate `make web-test` DI smoke verified browser-to-worklet-to-WASM configuration, exact legacy/default parity, changed tempo-synced output, and exact restoration of retained manual timing when sync is disabled.
+
 ## Fractal FM9 Through-Zero Flanger LFO High Cut — 2026-11-29
 
 The project adds a one-pole smoother to the Flanger LFO below a project-selected 50 Hz endpoint. The 50 Hz default bypasses smoothing to preserve existing output; lower values round the modulation waveform. The documented Fractal control is named **LFO High Cut** and the Blocks Guide describes this behavior, but does not give the lower bound, exact response, or default. The smoother adds no audio-path latency: the existing configured maximum path remains 384 frames. Native processing allocates nothing.

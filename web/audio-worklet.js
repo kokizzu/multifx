@@ -680,7 +680,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         ],
       );
       this.configureStudioPanDelay(
-        parameters.studioPanDelay || [350, 0.25, 0.25, 0.5, 0.75, 0, 0, 0],
+        parameters.studioPanDelay || [350, 0.25, 0.25, 0.5, 0.75, 0, 0, 0, 0, 120, 4],
       );
       this.configureEssexVibe(
         parameters.essexVibe || [0.8, 0.65, 0, 2, 0, 1],
@@ -1344,12 +1344,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   configureStudioPanDelay(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
-        (values.length !== 6 && values.length !== 8)) {
+        (values.length !== 6 && values.length !== 8 && values.length !== 11)) {
       return;
     }
     this.module._tf_chain_set_studio_pan_delay(
       this.chain, ...values.slice(0, 6), Number(values[6] || 0),
-      Number(values[7] || 0),
+      Number(values[7] || 0), Number(values[8] || 0),
+      Number(values[9] ?? 120), Number(values[10] ?? 4),
     );
   }
 

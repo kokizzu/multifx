@@ -83,7 +83,33 @@
         "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms deadline), 2,000 warm-up and 20,000 measured callbacks. All six mode/profile combinations had 0/20,000 misses. With Low 250 Hz + High 8 kHz, Sine p50/p95/p99/p99.9/max was 0.1313/0.1324/0.1658/0.3953/1.3860%; Triangle 0.1313/0.1324/0.2111/0.3994/0.9615%; Envelope 0.1313/0.2070/0.2160/0.4395/1.2608%. Native active state 768,336 B; fixed latency zero; process allocation none. These host profiles do not isolate incremental filter CPU and do not establish target-device performance.",
         "windows": "Windows MinGW cross-build passed after this follow-up; native Windows UI/runtime and Android target-device execution remain unverified."
       },
-      "remaining": "Tap Division/tempo, Mod Rate/Depth/Mode, Spillover, and exact Envelope behavior remain unimplemented or undocumented. Installed firmware confirmation, physical Fender comparison, human listening, and Android/Windows target-device timing remain manual/unverified."
+  "remaining": "Mod Rate/Depth/Mode, Spillover, and exact Envelope behavior remain unimplemented or undocumented. Tap Division tempo sync is verified in the separate 2026-11-29 browser/WASM UI checkpoint. Installed firmware confirmation, physical Fender comparison, human listening, and Android/Windows target-device timing remain manual/unverified."
+    },
+    {
+      "name": "Fender Tone Master Pro Studio Delay Tap Division tempo-sync UI/WASM controls",
+      "status": "Browser/WASM UI control path fully tested; it reuses the existing native sync path and adds no audio DSP or audio latency. Manual listening and target-device checks remain open.",
+      "date": "2026-11-29",
+      "picker_index": 123,
+      "category": "Delay",
+      "official_source": {
+        "title": "Tone Master Pro Model Guide and firmware history",
+        "revision": "Model Guide v1.1.100 / Rev. A, printed p. 50; firmware history checked through v1.8.87 dated 2026-11-23, with no Studio Delay change noted. Installed device firmware is unknown.",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+        "firmware_url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "qualification": "Fender documents Tap Division as selecting a subdivision of the current tempo, but publishes no numeric BPM range, division list, or defaults. The UI's 20-300 BPM range, 16 choices, 120 BPM/Quarter defaults, and retained-manual behavior are project choices; no Fender DSP/settings/sound parity is claimed."
+      },
+      "documented_controls": "Tap Division selects a subdivision of the current tempo. The checked guide does not publish BPM bounds, division choices, or defaults.",
+      "project_controls": "Tempo Sync defaults Off; the BPM input uses project bounds 20-300 (default 120), and the selector offers the 16 existing native divisions (default Quarter). Delay Time remains the 350 ms manual default and can be edited while sync is on; disabling sync returns to that retained manual value. This UI/WASM path reuses the existing native API; no audio DSP, extra buffer, or audio latency was added.",
+      "verification": {
+        "browser": "make web-test passed with the local prerecorded stereo Guitar-TECHS DI. The Studio Delay ID 123 smoke verified the 350 ms/manual default, exact output parity for the 11-value default and legacy 8-value configuration (RMS/peak 0/0), changed output at 120 BPM/Eighth versus a retained 650 ms manual setting (RMS 0.1650047, peak 0.5125882), and exact manual output restoration when sync was disabled (RMS/peak 0/0). The full run passed 13 fixture checks, 130/130 CTests, and browser/native comparison.",
+        "native": "The existing StudioPanDelay tempo API and test_tempo_sync_and_project_tap_divisions are reused unchanged; make web-test passed the native suite. This UI checkpoint adds no native audio DSP.",
+        "windows": "make windows-cross-build passed the Windows MinGW core and offline-renderer build, including the Studio Delay benchmark executable; native Windows UI/runtime remains outside that build.",
+        "benchmark": "make bench-studio-pan-delay passed 12 profiles: Sine/Triangle/Envelope × free-time/tempo-sync × cuts Off/on. Each profile measured 20,000 callbacks with 0 deadline misses, 768,336 B object/fixed-delay state, and 0 fixed latency. Timing profiles are recorded in LATENCY_AND_QUALITY.md; they measure the existing processor and do not isolate incremental sync/UI CPU or memory.",
+        "docs": "make test-docs passed: 333 source requirements and 346 tracked rows verified.",
+        "research_state": "make research-verify passed: 82 completed checkpoints and 18 queued research items; the independent Fractal cursor is unchanged.",
+        "diff_check": "make diff-check passed; no workflow files are included."
+      },
+      "remaining": "Physical Tone Master Pro comparison, human listening, installed firmware, and Android/Windows target-device behavior remain unverified. No Fender settings, DSP, or sound parity is claimed."
     },
     {
       "name": "Fractal FM9 Flanger LFO High Cut — project-authored LFO smoothing",

@@ -4124,7 +4124,10 @@ public:
                                     float pan_depth,
                                     std::uint32_t pan_mode,
                                     float low_cut_hz,
-                                    float high_cut_hz) noexcept {
+                                    float high_cut_hz,
+                                    std::uint32_t tempo_sync,
+                                    float tempo_bpm,
+                                    std::uint32_t tap_division) noexcept {
         auto parameters = studio_pan_delay_->parameters();
         parameters.delay_time_ms = delay_time_ms;
         parameters.feedback = feedback;
@@ -4135,6 +4138,10 @@ public:
             std::min(pan_mode, 2U));
         parameters.low_cut_hz = low_cut_hz;
         parameters.high_cut_hz = high_cut_hz;
+        parameters.tempo_sync = tempo_sync != 0U;
+        parameters.tempo_bpm = tempo_bpm;
+        parameters.tap_division = static_cast<tabletfx::StudioDelayTapDivision>(
+            std::min(tap_division, 15U));
         parameters.bypass = !studio_pan_delay_enabled_;
         studio_pan_delay_->configure(parameters);
     }
@@ -6817,11 +6824,12 @@ TABLETFX_WASM_EXPORT void tf_chain_set_resonator(
 TABLETFX_WASM_EXPORT void tf_chain_set_studio_pan_delay(
     void* opaque, float delay_time_ms, float feedback, float mix,
     float pan_rate_hz, float pan_depth, std::uint32_t pan_mode,
-    float low_cut_hz, float high_cut_hz) noexcept {
+    float low_cut_hz, float high_cut_hz, std::uint32_t tempo_sync,
+    float tempo_bpm, std::uint32_t tap_division) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_studio_pan_delay(
             delay_time_ms, feedback, mix, pan_rate_hz, pan_depth, pan_mode,
-            low_cut_hz, high_cut_hz);
+            low_cut_hz, high_cut_hz, tempo_sync, tempo_bpm, tap_division);
     }
 }
 TABLETFX_WASM_EXPORT void tf_chain_set_essex_vibe(

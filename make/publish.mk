@@ -14,6 +14,7 @@ PUBLISH_CHECKPOINTS += fender-pitch-sequence-audit
 PUBLISH_CHECKPOINTS += fender-virtual-capo-mix
 PUBLISH_CHECKPOINTS += fender-studio-delay-pan
 PUBLISH_CHECKPOINTS += fender-studio-delay-repeat-eq
+PUBLISH_CHECKPOINTS += studio-delay-tempo-sync
 PUBLISH_CHECKPOINTS += fractal-flanger-lfo-high-cut
 PUBLISH_CHECKPOINTS += fender-volume-pedal-mute
 PUBLISH_CHECKPOINTS += fm9-formant-control-lfo

@@ -49,9 +49,12 @@ void fill_input(std::array<float, kFramesPerCallback * kChannels>& audio,
 }
 
 void benchmark_mode(tabletfx::StudioDelayPanMode mode,
-                    bool repeat_filters_enabled) {
+                    bool repeat_filters_enabled, bool tempo_sync) {
     tabletfx::StudioPanDelayParameters parameters;
     parameters.delay_time_ms = 350.0F;
+    parameters.tempo_sync = tempo_sync;
+    parameters.tempo_bpm = 120.0F;
+    parameters.tap_division = tabletfx::StudioDelayTapDivision::Quarter;
     parameters.feedback = 0.35F;
     parameters.mix = 0.3F;
     parameters.pan_rate_hz = 1.7F;
@@ -86,15 +89,24 @@ void benchmark_mode(tabletfx::StudioDelayPanMode mode,
     };
     std::cout << mode_name(mode)
               << (repeat_filters_enabled ? " with Low/High Cut" : " default")
+              << (tempo_sync ? " tempo-sync" : " free-time")
               << ": object+fixed-delay-state="
               << effect.memory_bytes()
               << " B, fixed-latency=" << effect.fixed_latency_frames()
-              << " frames, delay=" << effect.parameters().delay_time_ms
+              << " frames, effective-delay=" << effect.effective_delay_ms()
               << " ms, feedback=" << effect.parameters().feedback
               << ", Mix=" << effect.parameters().mix
               << ", Low Cut=" << effect.parameters().low_cut_hz
               << " Hz, High Cut=" << effect.parameters().high_cut_hz << " Hz"
-              << "; deadline-misses=" << deadline_misses << "/"
+              << ", sync=";
+    if (tempo_sync) {
+        std::cout << effect.parameters().tempo_bpm
+                  << " BPM Quarter division";
+    } else {
+        std::cout << "off (manual " << effect.parameters().delay_time_ms
+                  << " ms retained)";
+    }
+    std::cout << "; deadline-misses=" << deadline_misses << "/"
               << kMeasuredCallbacks
               << ", callback-load p50/p95/p99/p99.9/max="
               << as_callback_percent(percentile(elapsed_nanoseconds, 0.50))
@@ -121,7 +133,9 @@ int main() {
     for (const auto mode : {tabletfx::StudioDelayPanMode::Sine,
                             tabletfx::StudioDelayPanMode::Triangle,
                             tabletfx::StudioDelayPanMode::Envelope}) {
-        benchmark_mode(mode, false);
-        benchmark_mode(mode, true);
+        benchmark_mode(mode, false, false);
+        benchmark_mode(mode, true, false);
+        benchmark_mode(mode, false, true);
+        benchmark_mode(mode, true, true);
     }
 }

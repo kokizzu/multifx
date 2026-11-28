@@ -6108,4 +6108,37 @@ PARTIAL_CHECKPOINT_CONTEXT["fractal-flanger-auto-depth"] = {
 }
 
 if __name__ == "__main__":
+STUDIO_DELAY_TEMPO_SYNC_CHECKPOINT_PATHS = (
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "apps/studio_pan_delay_bench.cpp",
+    "research-state.json",
+    "src/web/wasm_chain.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+)
+CHECKPOINTS["studio-delay-tempo-sync"] = (
+    STUDIO_DELAY_TEMPO_SYNC_CHECKPOINT_PATHS,
+    "feat: expose Studio Delay tempo sync in web UI",
+)
+PARTIAL_CHECKPOINT_HUNKS["studio-delay-tempo-sync"] = {
+    "make/publish.mk": (
+        "PUBLISH_CHECKPOINTS += studio-delay-tempo-sync",
+    ),
+    "scripts/publish_checkpoint.py": (
+        "STUDIO_DELAY_TEMPO_SYNC_CHECKPOINT_PATHS",
+        'CHECKPOINTS["studio-delay-tempo-sync"]',
+        'PARTIAL_CHECKPOINT_HUNKS["studio-delay-tempo-sync"]',
+        'PARTIAL_CHECKPOINT_CONTEXT["studio-delay-tempo-sync"]',
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["studio-delay-tempo-sync"] = {
+    "make/publish.mk": 0,
+    "scripts/publish_checkpoint.py": 0,
+}
+
     main()
