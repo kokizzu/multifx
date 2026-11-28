@@ -393,6 +393,7 @@ PUBLISH_CHECKPOINTS += essex-vibe
 PUBLISH_CHECKPOINTS += euclidean-delay
 PUBLISH_CHECKPOINTS += synth-texture-reverb
 PUBLISH_CHECKPOINTS += prime-drum-machine
+PUBLISH_CHECKPOINTS += make-optional-inspect
 
 .PHONY: test-publish-checkpoint-line-selector
 test-publish-checkpoint-line-selector:

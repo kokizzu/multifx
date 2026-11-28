@@ -3263,6 +3263,12 @@ FENDER_HARMONIC_TREMOLO_MODE_CHECKPOINT_PATHS = (
     "web/index.html",
 )
 
+MAKE_OPTIONAL_INSPECT_CHECKPOINT_PATHS = (
+    "Makefile",
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+)
+
 CHECKPOINTS = {
     "headrush-phase-invert": (
         HEADRUSH_PHASE_INVERT_CHECKPOINT_PATHS,
@@ -3330,6 +3336,10 @@ CHECKPOINTS = {
         "feat: add optional reverb tails on bypass",
     ),
     "all": (CHECKPOINT_PATHS, "feat: add researched flagship effect updates"),
+    "make-optional-inspect": (
+        MAKE_OPTIONAL_INSPECT_CHECKPOINT_PATHS,
+        "fix: keep local inspection helpers optional",
+    ),
     "dly08": (DLY08_CHECKPOINT_PATHS, "feat: add multi-head tape echo"),
     "effect-modules": (EFFECT_MODULE_CHECKPOINT_PATHS,
                        "feat: add optical, FET and graphic EQ processors"),

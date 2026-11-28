@@ -103,5 +103,7 @@ diff-check:
 
 include make/effects.mk
 include make/research.mk
-include make/inspect.mk
 include make/publish.mk
+
+# Local-only diagnostics are optional and absent from published checkouts.
+-include make/inspect.mk
