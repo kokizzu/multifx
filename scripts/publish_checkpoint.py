@@ -2433,6 +2433,23 @@ STEREO_PANNER_CHECKPOINT_PATHS = (
     "web/index.html",
 )
 
+FRACTAL_FLANGER_LFO_HIGH_CUT_CHECKPOINT_PATHS = (
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "research-state.json",
+    "apps/fractal_flanger_vco_bench.cpp",
+    "include/tabletfx/effects/manual_thru_zero_flanger.hpp",
+    "scripts/publish_checkpoint.py",
+    "src/effects/manual_thru_zero_flanger.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_manual_thru_zero_flanger.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+    "make/publish.mk",
+)
+
 FENDER_STUDIO_DELAY_REPEAT_EQ_CHECKPOINT_PATHS = (
     "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
@@ -3683,6 +3700,10 @@ CHECKPOINTS = {
     "fender-studio-delay-repeat-eq": (
         FENDER_STUDIO_DELAY_REPEAT_EQ_CHECKPOINT_PATHS,
         "feat: add Studio Delay repeat cut controls",
+    ),
+    "fractal-flanger-lfo-high-cut": (
+        FRACTAL_FLANGER_LFO_HIGH_CUT_CHECKPOINT_PATHS,
+        "feat: add Fractal flanger LFO high cut",
     ),
     "fender-volume-pedal-mute": (
         FENDER_VOLUME_PEDAL_MUTE_CHECKPOINT_PATHS,

@@ -28,10 +28,13 @@ ManualThruZeroFlanger::ManualThruZeroFlanger(
     dry_storage_.assign(capacity_frames_ * channels_, 0.0F);
     set_parameters(parameters);
     retarget(true);
+    reset_lfo_high_cut_state();
 }
 
 void ManualThruZeroFlanger::set_parameters(
     ManualThruZeroFlangerParameters parameters) noexcept {
+    const bool was_lfo_inactive =
+        parameters_.mode == ThruZeroMode::Manual || parameters_.lfo_depth <= 0.0F;
     parameters.minimum_time_ms = bounded(
         parameters.minimum_time_ms, 0.34F, kMinimumTimeMs,
         kMaximumTimeMs - kMinimumTimeSpanMs);
@@ -81,6 +84,8 @@ void ManualThruZeroFlanger::set_parameters(
     }
     parameters.lfo_rate_hz = bounded(parameters.lfo_rate_hz, 0.25F, 0.05F, 8.0F);
     parameters.lfo_depth = bounded(parameters.lfo_depth, 5.0F, 0.0F, 10.0F);
+    parameters.lfo_high_cut_hz = bounded(
+        parameters.lfo_high_cut_hz, 50.0F, 1.0F, 50.0F);
     parameters.lfo_phase_degrees = bounded(
         parameters.lfo_phase_degrees, 180.0F, 0.0F, 360.0F);
     parameters.vco_exponent = bounded(parameters.vco_exponent, 1.0F, 0.25F, 4.0F);
@@ -88,6 +93,15 @@ void ManualThruZeroFlanger::set_parameters(
     parameters.smoothing_ms = bounded(parameters.smoothing_ms, 10.0F, 0.0F, 1000.0F);
 
     parameters_ = parameters;
+    if (parameters_.lfo_high_cut_hz >= 50.0F) {
+        // The project-authored upper endpoint bypasses this smoother, matching
+        // the guide's description of 50 Hz as essentially unfiltered.
+        lfo_high_cut_alpha_ = 1.0F;
+    } else {
+        constexpr float kTwoPi = 6.28318530717958647692F;
+        const float exponent = -kTwoPi * parameters_.lfo_high_cut_hz / sample_rate_;
+        lfo_high_cut_alpha_ = -std::expm1(exponent);
+    }
     target_minimum_time_ms_ = parameters_.minimum_time_ms;
     target_maximum_time_ms_ = parameters_.maximum_time_ms;
     target_manual_ = parameters_.manual;
@@ -100,6 +114,11 @@ void ManualThruZeroFlanger::set_parameters(
     target_lfo_mix_ = parameters_.mode == ThruZeroMode::Manual ? 0.0F : 1.0F;
     target_mix_ = parameters_.mix;
     retarget(false);
+    const bool lfo_is_active =
+        parameters_.mode != ThruZeroMode::Manual && parameters_.lfo_depth > 0.0F;
+    if (was_lfo_inactive && lfo_is_active) {
+        reset_lfo_high_cut_state();
+    }
 }
 
 float ManualThruZeroFlanger::current_wet_time_ms() const noexcept {
@@ -111,9 +130,13 @@ float ManualThruZeroFlanger::current_wet_time_ms() const noexcept {
     const float manual_position =
         std::clamp(current_manual_ / 10.0F, 0.0F, 1.0F);
     const float depth = std::clamp(current_lfo_depth_ / 10.0F, 0.0F, 1.0F);
+    float lfo_sample = lfo_value(parameters_.lfo_waveform, lfo_phase_cycles_);
+    if (lfo_high_cut_alpha_ < 1.0F) {
+        lfo_sample = lfo_high_cut_state_[0] + lfo_high_cut_alpha_ *
+                     (lfo_sample - lfo_high_cut_state_[0]);
+    }
     const float lfo = apply_vco_response(
-        parameters_.vco_response, parameters_.vco_exponent,
-        lfo_value(parameters_.lfo_waveform, lfo_phase_cycles_));
+        parameters_.vco_response, parameters_.vco_exponent, lfo_sample);
     const float lfo_center = 0.5F + (manual_position - 0.5F) * (1.0F - depth);
     const float lfo_position = std::clamp(
         lfo_center + lfo * 0.5F * depth, 0.0F, 1.0F);
@@ -186,9 +209,19 @@ void ManualThruZeroFlanger::process(std::span<float> interleaved,
             }
             float wet_position = manual_position;
             if (current_lfo_mix_ > 0.0F && depth > 0.0F) {
+                const float raw_lfo =
+                    lfo_value(parameters_.lfo_waveform, phase_cycles);
+                float filtered_lfo = raw_lfo;
+                if (lfo_high_cut_alpha_ < 1.0F) {
+                    float& state = lfo_high_cut_state_[channel];
+                    state += lfo_high_cut_alpha_ * (raw_lfo - state);
+                    filtered_lfo = state;
+                } else {
+                    lfo_high_cut_state_[channel] = raw_lfo;
+                }
                 const float lfo = apply_vco_response(
                     parameters_.vco_response, parameters_.vco_exponent,
-                    lfo_value(parameters_.lfo_waveform, phase_cycles));
+                    filtered_lfo);
                 // Project mapping: Depth=0 follows Manual; at Depth=10 the
                 // LFO determines the full sweep. This is not Fractal's law.
                 const float lfo_center =
@@ -250,6 +283,7 @@ void ManualThruZeroFlanger::reset() noexcept {
     write_frame_ = 0;
     lfo_phase_cycles_ = 0.0F;
     retarget(true);
+    reset_lfo_high_cut_state();
 }
 
 float ManualThruZeroFlanger::bounded(float value, float fallback,
@@ -286,6 +320,18 @@ float ManualThruZeroFlanger::lfo_value(ThruZeroLfoWaveform waveform,
     }
     constexpr float kTwoPi = 6.28318530717958647692F;
     return std::sin(phase * kTwoPi);
+}
+
+void ManualThruZeroFlanger::reset_lfo_high_cut_state() noexcept {
+    for (std::uint16_t channel = 0; channel < channels_; ++channel) {
+        float phase_cycles = lfo_phase_cycles_;
+        if (channel == 1) {
+            phase_cycles += current_lfo_phase_degrees_ / 360.0F;
+            if (phase_cycles >= 1.0F) phase_cycles -= 1.0F;
+        }
+        lfo_high_cut_state_[channel] =
+            lfo_value(parameters_.lfo_waveform, phase_cycles);
+    }
 }
 
 float ManualThruZeroFlanger::apply_vco_response(

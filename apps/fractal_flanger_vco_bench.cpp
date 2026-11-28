@@ -49,13 +49,14 @@ double budget_percent(double microseconds) {
 
 bool run_profile(std::string_view name,
                  tabletfx::FlangerVcoResponse response,
-                 float exponent) {
+                 float exponent, float lfo_high_cut_hz = 50.0F) {
     tabletfx::ManualThruZeroFlangerParameters parameters;
     parameters.mode = tabletfx::ThruZeroMode::Auto;
     parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
     parameters.lfo_rate_hz = 0.8F;
     parameters.lfo_depth = 10.0F;
     parameters.lfo_phase_degrees = 180.0F;
+    parameters.lfo_high_cut_hz = lfo_high_cut_hz;
     parameters.vco_response = response;
     parameters.vco_exponent = exponent;
     parameters.smoothing_ms = 0.0F;
@@ -104,6 +105,7 @@ bool run_profile(std::string_view name,
               << kCallbackBudgetUs
               << " vco_response=" << static_cast<unsigned int>(response)
               << " vco_exponent=" << exponent
+              << " lfo_high_cut_hz=" << lfo_high_cut_hz
               << " memory_bytes=" << flanger.memory_bytes()
               << " configured_max_path_latency_frames="
               << flanger.maximum_path_latency_frames()
@@ -126,7 +128,10 @@ bool run_profile(std::string_view name,
 
 int main() {
     const bool passed =
-        run_profile("linear", tabletfx::FlangerVcoResponse::Linear, 1.0F) &&
+        run_profile("high_cut_bypassed", tabletfx::FlangerVcoResponse::Linear,
+                    1.0F, 50.0F) &&
+        run_profile("high_cut_2hz", tabletfx::FlangerVcoResponse::Linear,
+                    1.0F, 2.0F) &&
         run_profile("exponential_1_5", tabletfx::FlangerVcoResponse::Exponential, 1.5F) &&
         run_profile("exponential_4", tabletfx::FlangerVcoResponse::Exponential, 4.0F) &&
         run_profile("square_law", tabletfx::FlangerVcoResponse::SquareLaw, 1.0F);

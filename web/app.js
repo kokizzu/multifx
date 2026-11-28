@@ -461,7 +461,7 @@ const DEFAULT_PARAMETERS = {
   celestialReverb: [0.25, 3, 12, 7, 2, 9000, 0.5, 0],
   cloudReverb: [0.25, 0.5, 7, 0.8, 9000, 80, 0.3, 0.15, 0],
   mercatorDistortion: [0.45, 0.45, 0, 0, 0, 0, 0, 0],
-  manualThruZeroFlanger: [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1],
+  manualThruZeroFlanger: [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1, 50],
   octobot: [0.65, 0.2, 0.25],
   amRingMod: [440, 0.5, 1, 0],
   tapeEcho: [0, 350, 120, 4, 0.35, 0.25, 0.25, 0.35, 0, 0.15, 0,
@@ -887,6 +887,7 @@ const manualThruZeroFlangerControls = [
   document.querySelector("#manual-tzf-lfo-phase"),
   document.querySelector("#manual-tzf-vco-response"),
   document.querySelector("#manual-tzf-vco-exponent"),
+  document.querySelector("#manual-tzf-lfo-high-cut"),
 ];
 const convolutionReverbControls = [
   document.querySelector("#convolution-reverb-mix"),
@@ -6427,6 +6428,7 @@ function updateManualThruZeroFlanger(event) {
     Number(manualThruZeroFlangerControls[12].value),
     Number(manualThruZeroFlangerControls[13].value),
     Number(manualThruZeroFlangerControls[14].value),
+    Number(manualThruZeroFlangerControls[15].value),
   ];
   DEFAULT_PARAMETERS.manualThruZeroFlanger = values;
   const formats = [
@@ -6445,6 +6447,7 @@ function updateManualThruZeroFlanger(event) {
     (value) => `${Math.round(value)}°`,
     (value) => ["Linear", "Exponential", "Square Law"][value] || "Linear",
     (value) => value.toFixed(2),
+    (value) => `${value.toFixed(1)} Hz${value >= 50 ? " · bypass" : ""}`,
   ];
   manualThruZeroFlangerControls.forEach((control, index) => {
     control.parentElement.querySelector("output").value = formats[index](values[index]);
@@ -12014,13 +12017,20 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     const checkboxes = [...document.querySelectorAll("[data-effect]")];
     const captureMode = async (
       mode, vcoResponse = 0, vcoExponent = 1, maximumDurationSeconds = null,
+      lfoHighCutHz = 50, legacyThruZeroPayload = false,
     ) => {
       [0.34, 8, 5.25, 0.46, 30, 1, 0.55, 0, mode, 0.8, 10, 1, 180,
-        vcoResponse, vcoExponent]
+        vcoResponse, vcoExponent, lfoHighCutHz]
         .forEach((value, index) => {
           manualThruZeroFlangerControls[index].value = String(value);
         });
       updateManualThruZeroFlanger();
+      if (legacyThruZeroPayload) {
+        workletNode.port.postMessage({
+          type: "manual-thru-zero-flanger",
+          value: DEFAULT_PARAMETERS.manualThruZeroFlanger.slice(0, 15),
+        });
+      }
       checkboxes.forEach((checkbox, index) => {
         checkbox.checked = testEnabled[index];
         workletNode.port.postMessage({ type: "enable", index, value: testEnabled[index] });
@@ -12053,6 +12063,8 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     const linearResponse = await captureMode(1, 0, 1, 1.75);
     const exponentialResponse = await captureMode(1, 1, 1.5, 1.75);
     const squareLawResponse = await captureMode(1, 2, 1, 1.75);
+    const legacyHighCutPayload = await captureMode(1, 0, 1, 1.75, 50, true);
+    const smoothedHighCut = await captureMode(1, 0, 1, 1.75, 2);
     const rmsDifference = (left, right) => {
       let sum = 0;
       for (let index = 0; index < left.length; index += 1) {
@@ -12076,11 +12088,14 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     const exponentialSquareLawRms = rmsDifference(
       exponentialResponse, squareLawResponse,
     );
+    const legacyHighCutRms = rmsDifference(linearResponse, legacyHighCutPayload);
+    const lfoHighCutRms = rmsDifference(linearResponse, smoothedHighCut);
     if (peak < 1e-5 || activeSamples < 32 || guitarDifferenceRms < 1e-5 ||
         autoManualRms < 1e-5 || autoOffRms < 1e-5 ||
         linearExponentialRms < 1e-6 || linearSquareLawRms < 1e-6 ||
-        exponentialSquareLawRms < 1e-6) {
-      throw new Error(`Through-Zero Flanger modes/curves did not produce distinct guitar output (peak ${peak}, active samples ${activeSamples}, auto/manual RMS ${autoManualRms}, auto/off RMS ${autoOffRms}, linear/exponential RMS ${linearExponentialRms}, linear/square RMS ${linearSquareLawRms}, exponential/square RMS ${exponentialSquareLawRms}).`);
+        exponentialSquareLawRms < 1e-6 || legacyHighCutRms > 1e-8 ||
+        lfoHighCutRms < 1e-6) {
+      throw new Error(`Through-Zero Flanger modes/curves/high cut did not produce expected guitar output (peak ${peak}, active samples ${activeSamples}, auto/manual RMS ${autoManualRms}, auto/off RMS ${autoOffRms}, linear/exponential RMS ${linearExponentialRms}, linear/square RMS ${linearSquareLawRms}, exponential/square RMS ${exponentialSquareLawRms}, legacy 50 Hz payload RMS ${legacyHighCutRms}, 2 Hz high cut RMS ${lfoHighCutRms}).`);
     }
     return {
       peak,
@@ -12103,6 +12118,9 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
         linearSquareLaw: linearSquareLawRms,
         exponentialSquareLaw: exponentialSquareLawRms,
       },
+      lfoHighCutRms,
+      legacyHighCutPayloadRms: legacyHighCutRms,
+      lfoHighCutComparedHz: [50, 2],
       lfo: { waveform: "Triangle", rateHz: 0.8, depth: 10, phaseDegrees: 180 },
       smoothingMs: 0,
     };
@@ -22278,7 +22296,7 @@ async function runBrowserSelfTest() {
     const manualTzfHint = document.querySelector(
       '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
     ).textContent;
-    if (manualThruZeroFlangerControls.length !== 15 ||
+    if (manualThruZeroFlangerControls.length !== 16 ||
         manualThruZeroFlangerControls[0].min !== "0.34" ||
         Math.abs(Number(manualThruZeroFlangerControls[0].max) -
           (Number(manualThruZeroFlangerControls[1].value) - 0.01)) > 0.0001 ||
@@ -22300,6 +22318,9 @@ async function runBrowserSelfTest() {
         manualThruZeroFlangerControls[14].min !== "0.25" ||
         manualThruZeroFlangerControls[14].max !== "4" ||
         manualThruZeroFlangerControls[14].value !== "1" ||
+        manualThruZeroFlangerControls[15].min !== "1" ||
+        manualThruZeroFlangerControls[15].max !== "50" ||
+        manualThruZeroFlangerControls[15].value !== "50" ||
         manualTzfHint.includes("Fractal DSP") ||
         !manualTzfHint.includes("project choices") ||
         !manualTzfHint.includes("Square Law") ||
@@ -22323,6 +22344,12 @@ async function runBrowserSelfTest() {
         manualThruZeroFlangerControls[13].parentElement.querySelector("output").value !== "Exponential" ||
         manualThruZeroFlangerControls[14].parentElement.querySelector("output").value !== "1.50") {
       throw new Error("Manual Through-Zero Flanger VCO response/exponent controls must update display and chain parameters.");
+    }
+    manualThruZeroFlangerControls[15].value = "2";
+    manualThruZeroFlangerControls[15].dispatchEvent(new Event("input", { bubbles: true }));
+    if (DEFAULT_PARAMETERS.manualThruZeroFlanger[15] !== 2 ||
+        manualThruZeroFlangerControls[15].parentElement.querySelector("output").value !== "2.0 Hz") {
+      throw new Error("Manual Through-Zero Flanger LFO High Cut must update its display and parameter tuple.");
     }
     originalManualTzfParameters.forEach((value, index) => {
       manualThruZeroFlangerControls[index].value = String(value);

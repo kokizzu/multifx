@@ -34,6 +34,7 @@ void test_documented_controls_and_project_bounds() {
                 defaults.mode == tabletfx::ThruZeroMode::Manual &&
                 defaults.lfo_rate_hz == 0.25F && defaults.lfo_depth == 5.0F &&
                 defaults.lfo_waveform == tabletfx::ThruZeroLfoWaveform::Sine &&
+                defaults.lfo_high_cut_hz == 50.0F &&
                 defaults.lfo_phase_degrees == 180.0F &&
                 defaults.vco_response == tabletfx::FlangerVcoResponse::Linear &&
                 defaults.vco_exponent == 1.0F &&
@@ -55,6 +56,7 @@ void test_documented_controls_and_project_bounds() {
     parameters.lfo_waveform = static_cast<tabletfx::ThruZeroLfoWaveform>(99);
     parameters.lfo_rate_hz = 99.0F;
     parameters.lfo_depth = -1.0F;
+    parameters.lfo_high_cut_hz = 99.0F;
     parameters.lfo_phase_degrees = 400.0F;
     parameters.vco_response = static_cast<tabletfx::FlangerVcoResponse>(99);
     parameters.vco_exponent = 99.0F;
@@ -69,6 +71,7 @@ void test_documented_controls_and_project_bounds() {
                 bounded.mode == tabletfx::ThruZeroMode::Manual &&
                 bounded.lfo_waveform == tabletfx::ThruZeroLfoWaveform::Sine &&
                 bounded.lfo_rate_hz == 8.0F && bounded.lfo_depth == 0.0F &&
+                bounded.lfo_high_cut_hz == 50.0F &&
                 bounded.lfo_phase_degrees == 360.0F &&
                 bounded.vco_response == tabletfx::FlangerVcoResponse::Linear &&
                 bounded.vco_exponent == 4.0F &&
@@ -84,6 +87,7 @@ void test_documented_controls_and_project_bounds() {
     parameters.mode = tabletfx::ThruZeroMode::Auto;
     parameters.lfo_rate_hz = std::numeric_limits<float>::quiet_NaN();
     parameters.lfo_depth = std::numeric_limits<float>::infinity();
+    parameters.lfo_high_cut_hz = std::numeric_limits<float>::quiet_NaN();
     parameters.lfo_phase_degrees = -std::numeric_limits<float>::infinity();
     parameters.vco_response = tabletfx::FlangerVcoResponse::Exponential;
     parameters.vco_exponent = std::numeric_limits<float>::quiet_NaN();
@@ -96,6 +100,7 @@ void test_documented_controls_and_project_bounds() {
                 finite.feedback_percent == 0.0F &&
                 finite.mode == tabletfx::ThruZeroMode::Auto &&
                 finite.lfo_rate_hz == 0.25F && finite.lfo_depth == 5.0F &&
+                finite.lfo_high_cut_hz == 50.0F &&
                 finite.lfo_phase_degrees == 180.0F && finite.mix == 0.5F &&
                 finite.vco_response == tabletfx::FlangerVcoResponse::Exponential &&
                 finite.vco_exponent == 1.0F &&
@@ -103,9 +108,11 @@ void test_documented_controls_and_project_bounds() {
             "invalid through-zero parameters did not fall back to bounded values");
 
     parameters.vco_exponent = 0.0F;
+    parameters.lfo_high_cut_hz = 0.0F;
     flanger.set_parameters(parameters);
-    require(flanger.parameters().vco_exponent == 0.25F,
-            "VCO exponent lower project bound changed");
+    require(flanger.parameters().vco_exponent == 0.25F &&
+                flanger.parameters().lfo_high_cut_hz == 1.0F,
+            "project-authored VCO or LFO High Cut lower bound changed");
 }
 
 void test_vco_response_curves_and_neutral_exponent() {
@@ -262,6 +269,61 @@ void test_off_auto_and_lfo_waveforms() {
     }
     require(stereo_phase_difference > 0.1,
             "LFO phase should alter the relative stereo sweep");
+}
+
+void test_lfo_high_cut_smoothing_and_reset() {
+    const auto sweep_excursion = [](float high_cut_hz) {
+        tabletfx::ManualThruZeroFlangerParameters parameters;
+        parameters.minimum_time_ms = 2.0F;
+        parameters.maximum_time_ms = 6.0F;
+        parameters.mode = tabletfx::ThruZeroMode::Auto;
+        parameters.lfo_rate_hz = 2.0F;
+        parameters.lfo_depth = 10.0F;
+        parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
+        parameters.lfo_high_cut_hz = high_cut_hz;
+        parameters.smoothing_ms = 0.0F;
+        tabletfx::ManualThruZeroFlanger flanger(8000.0F, 1, parameters);
+        std::array<float, 1> sample{};
+        float minimum = std::numeric_limits<float>::infinity();
+        float maximum = -std::numeric_limits<float>::infinity();
+        for (std::size_t frame = 0; frame < 8000; ++frame) {
+            flanger.process(sample, 1);
+            const float wet_time = flanger.current_wet_time_ms();
+            minimum = std::min(minimum, wet_time);
+            maximum = std::max(maximum, wet_time);
+        }
+        return maximum - minimum;
+    };
+
+    const float unfiltered_excursion = sweep_excursion(50.0F);
+    const float filtered_excursion = sweep_excursion(1.0F);
+    require(filtered_excursion < unfiltered_excursion * 0.7F,
+            "lower LFO High Cut should smooth the Triangle sweep excursion");
+
+    tabletfx::ManualThruZeroFlangerParameters parameters;
+    parameters.mode = tabletfx::ThruZeroMode::Auto;
+    parameters.lfo_rate_hz = 2.0F;
+    parameters.lfo_depth = 10.0F;
+    parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
+    parameters.lfo_high_cut_hz = 1.0F;
+    parameters.smoothing_ms = 0.0F;
+    tabletfx::ManualThruZeroFlanger resettable(8000.0F, 1, parameters);
+    std::array<float, 512> warmup{};
+    warmup.fill(0.2F);
+    resettable.process(warmup, 1);
+    resettable.reset();
+
+    tabletfx::ManualThruZeroFlanger fresh(8000.0F, 1, parameters);
+    std::array<float, 512> after_reset{};
+    for (std::size_t frame = 0; frame < after_reset.size(); ++frame) {
+        after_reset[frame] = 0.3F * std::sin(
+            6.28318530717958647692F * 317.0F * static_cast<float>(frame) / 8000.0F);
+    }
+    auto from_fresh = after_reset;
+    resettable.process(after_reset, 1);
+    fresh.process(from_fresh, 1);
+    require(after_reset == from_fresh,
+            "reset LFO High Cut state differs from a fresh instance");
 }
 
 void test_manual_sweep_crosses_delayed_dry_path() {
@@ -425,6 +487,7 @@ void test_finite_recovery_layout_and_no_process_allocations() {
     block.fill(0.25F);
     tabletfx::ManualThruZeroFlangerParameters auto_parameters;
     auto_parameters.mode = tabletfx::ThruZeroMode::Auto;
+    auto_parameters.lfo_high_cut_hz = 1.0F;
     auto_parameters.vco_response = tabletfx::FlangerVcoResponse::Exponential;
     auto_parameters.vco_exponent = 2.0F;
     tabletfx::ManualThruZeroFlanger auto_flanger(48000.0F, 1, auto_parameters);
@@ -474,6 +537,7 @@ int main() {
         test_documented_controls_and_project_bounds();
         test_vco_response_curves_and_neutral_exponent();
         test_off_auto_and_lfo_waveforms();
+        test_lfo_high_cut_smoothing_and_reset();
         test_manual_sweep_crosses_delayed_dry_path();
         test_zero_point_cancellation_and_phase_choices();
         test_feedback_is_bounded_and_polarity_controlled();

@@ -2,6 +2,7 @@
 
 #include "tabletfx/effect.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -67,6 +68,10 @@ struct ManualThruZeroFlangerParameters {
     float lfo_rate_hz = 0.25F;
     float lfo_depth = 5.0F;
     ThruZeroLfoWaveform lfo_waveform = ThruZeroLfoWaveform::Sine;
+    // The November 2026 Fractal Blocks Guide describes LFO High Cut up to
+    // 50 Hz; it publishes no minimum or default. This project uses 1–50 Hz
+    // and defaults to 50 Hz, bypassing the added smoothing at that endpoint.
+    float lfo_high_cut_hz = 50.0F;
     float lfo_phase_degrees = 180.0F;
     // Project-authored curve over the normalized LFO sweep position. The
     // Fractal guide names Linear, Exponential, Square Law, and Exponent, but
@@ -131,6 +136,7 @@ private:
                                          float phase_cycles) noexcept;
     [[nodiscard]] static float apply_vco_response(
         FlangerVcoResponse response, float exponent, float lfo_value) noexcept;
+    void reset_lfo_high_cut_state() noexcept;
     void retarget(bool immediate) noexcept;
     void advance_ramps() noexcept;
 
@@ -150,6 +156,8 @@ private:
     float current_lfo_rate_hz_ = 0.25F;
     float current_lfo_depth_ = 5.0F;
     float current_lfo_phase_degrees_ = 180.0F;
+    std::array<float, 2U> lfo_high_cut_state_{};
+    float lfo_high_cut_alpha_ = 1.0F;
     float current_thru_zero_mix_ = 1.0F;
     float current_lfo_mix_ = 0.0F;
     float current_mix_ = 0.5F;

@@ -3285,6 +3285,7 @@ public:
             : vco_response == 2 ? tabletfx::FlangerVcoResponse::SquareLaw
                                 : tabletfx::FlangerVcoResponse::Linear;
         parameters.vco_exponent = values[14];
+        parameters.lfo_high_cut_hz = values[15];
         static_cast<tabletfx::ManualThruZeroFlanger*>(effects_[81].effect.get())
             ->set_parameters(parameters);
     }

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-11-28",
+  "updated": "2026-11-29",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
@@ -84,6 +84,29 @@
         "windows": "Windows MinGW cross-build passed after this follow-up; native Windows UI/runtime and Android target-device execution remain unverified."
       },
       "remaining": "Tap Division/tempo, Mod Rate/Depth/Mode, Spillover, and exact Envelope behavior remain unimplemented or undocumented. Installed firmware confirmation, physical Fender comparison, human listening, and Android/Windows target-device timing remain manual/unverified."
+    },
+    {
+      "name": "Fractal FM9 Flanger LFO High Cut — project-authored LFO smoothing",
+      "status": "Native DSP and browser/WASM control path implemented and automated checks passed; hardware listening and target-device timing remain manual.",
+      "date": "2026-11-29",
+      "picker_index": 81,
+      "category": "Modulation",
+      "official_source": {
+        "title": "Fractal Audio Blocks Guide and FM9 firmware downloads",
+        "revision": "Blocks Guide copyright 2026, Flanger printed pp. 49–50. Current FM9 downloads page lists firmware v12.0 compatible with FM9 Original and FM9 Turbo, dated 2026-07-07; it does not name ‘Mk II Turbo’ explicitly. Installed device firmware is unknown.",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "downloads_url": "https://www.fractalaudio.com/fm9-downloads/",
+        "qualification": "The guide documents LFO High Cut: lower settings filter/round sharp LFO edges; 50 Hz is basically unfiltered, and sharp waveforms can click or pop. The lower bound, exact filter curve, and default are unknown. Project defaults, range, and one-pole implementation are not Fractal specifications."
+      },
+      "documented_controls": "Flanger LFO High Cut filters the LFO waveform; lowering it rounds sharp waveform edges. 50 Hz is basically unfiltered. Saw, square, and random waveforms may click/pop without smoothing; adjust the setting with LFO Rate.",
+      "project_controls": "Existing Through-Zero Flanger row, picker ID 81 (Modulation). Project range 1–50 Hz; 50 Hz default bypasses smoothing to preserve the old output. Below 50 Hz a prepared one-pole smoother rounds LFO samples. No extra audio-signal latency or processing allocation.",
+      "verification": {
+        "native": "make test passed 13 audio-fixture checks and 130/130 CTests. The Through-Zero Flanger test covers project bounds, LFO smoothing, reset behavior, and no process allocation.",
+        "browser": "make web-test exited 0 with the local prerecorded Guitar-TECHS DI (directinput_01.wav) and HeadlessChrome 151. The Through-Zero Flanger smoke verifies the 50 Hz default matches the legacy 15-value preset tuple and the 2 Hz setting changes rendered output. Full browser/native comparison passed with max absolute error 1.6506e-6 and RMS error 3.3035e-7. Individual smoke RMS values were not retained in the tool output.",
+        "windows": "make windows-cross-build passed after the native DSP/API change; the browser UI/WASM path is verified by make web-test. Native Windows UI/runtime is not covered.",
+        "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.667 ms deadline). Prepared effect state 15,688 B including delay storage in both profiles; maximum configured path latency remains 384 frames. At 50 Hz bypass: p50/p95/p99/p99.9/max 4.820/4.871/5.100/12.160/32.781 µs (p50 0.181% of callback). At 2 Hz: 5.050/5.130/7.510/12.570/36.671 µs (p50 0.189%). P50 delta 0.230 µs, about 0.009 percentage points of callback budget; single-host microbenchmark, not portable."
+      },
+      "remaining": "Exact FM9 ‘Mk II Turbo’ hardware naming/applicability, installed firmware, physical Fractal comparison, human listening, and target-device timing remain unverified/manual. No Fractal DSP, filter curve, preset default, or sound parity is claimed."
     },
     {
       "name": "Fender Tone Master Pro Cirrostratus Synthverb concept — project-authored Synth Texture Reverb",

@@ -834,10 +834,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   configureManualThruZeroFlanger(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
-        (values.length !== 13 && values.length !== 15)) {
+        (values.length !== 13 && values.length !== 15 && values.length !== 16)) {
       return;
     }
-    const normalized = values.length === 13 ? [...values, 0, 1] : values;
+    const normalized = values.length === 13 ? [...values, 0, 1, 50]
+      : values.length === 15 ? [...values, 50] : values;
     const pointer = this.module._malloc(normalized.length * Float32Array.BYTES_PER_ELEMENT);
     if (!pointer) return;
     this.module.HEAPF32.set(normalized, pointer >>> 2);

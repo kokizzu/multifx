@@ -1144,3 +1144,16 @@ Native active state is 768,336 B. Browser/WASM reports 260 B while bypassed/unpr
 | Envelope | Low 250 Hz + High 8 kHz | 0.1313% | 0.2070% | 0.2160% | 0.4395% | 1.2608% |
 
 These are whole-processor callback profiles, not a controlled estimate of incremental filter CPU; host scheduling varies. They show this implementation's measured callback share on this desktop and do not establish target-device performance or Fender DSP/sound parity. Native and browser tests verify that cuts change the repeat output while leaving the dry path unchanged and that reset is deterministic. The browser smoke used the local prerecorded stereo Guitar-TECHS DI.
+
+## Fractal FM9 Through-Zero Flanger LFO High Cut — 2026-11-29
+
+The project adds a one-pole smoother to the Flanger LFO below a project-selected 50 Hz endpoint. The 50 Hz default bypasses smoothing to preserve existing output; lower values round the modulation waveform. The documented Fractal control is named **LFO High Cut** and the Blocks Guide describes this behavior, but does not give the lower bound, exact response, or default. The smoother adds no audio-path latency: the existing configured maximum path remains 384 frames. Native processing allocates nothing.
+
+On AMD Ryzen 9 5950X Release at 48 kHz stereo with 128-frame callbacks (2.667 ms deadline), the prepared effect state was 15,688 B for both profiles, including its existing delay storage. The benchmark reported:
+
+| Project LFO High Cut | p50 | p95 | p99 | p99.9 | max | p50 callback budget |
+|---|---:|---:|---:|---:|---:|---:|
+| 50 Hz (smoothing bypassed) | 4.820 µs | 4.871 µs | 5.100 µs | 12.160 µs | 32.781 µs | 0.181% |
+| 2 Hz (smoothing enabled) | 5.050 µs | 5.130 µs | 7.510 µs | 12.570 µs | 36.671 µs | 0.189% |
+
+The p50 difference was 0.230 µs, about 0.009 percentage points of the 2.667 ms callback budget (4.8% of the bypassed p50 processor-call time). This is a single-host microbenchmark, not a portable CPU guarantee. `make web-test` passed its browser/native comparison and Through-Zero Flanger smoke on the local prerecorded Guitar-TECHS DI; the smoke confirmed the 50 Hz default matches the legacy 15-value parameter tuple and that 2 Hz changes the rendered output. Detailed browser RMS values were not emitted in the retained summary.
