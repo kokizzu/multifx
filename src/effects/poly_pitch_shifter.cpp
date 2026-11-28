@@ -264,6 +264,27 @@ void PolyPitchShifter::set_pitch_semitones(float semitones) noexcept {
 void PolyPitchShifter::set_mix(float mix) noexcept {
     if (!std::isfinite(mix)) return;
     mix_ = std::clamp(mix, 0.0F, 1.0F);
+    update_effective_mix();
+}
+
+void PolyPitchShifter::set_global_mix_enabled(bool enabled) noexcept {
+    global_mix_enabled_ = enabled;
+    update_effective_mix();
+}
+
+void PolyPitchShifter::set_global_mix_offset_percentage_points(
+    float percentage_points) noexcept {
+    if (!std::isfinite(percentage_points)) return;
+    global_mix_offset_percentage_points_ =
+        std::clamp(percentage_points, -50.0F, 50.0F);
+    update_effective_mix();
+}
+
+void PolyPitchShifter::update_effective_mix() noexcept {
+    const float offset = global_mix_enabled_
+        ? global_mix_offset_percentage_points_ * 0.01F
+        : 0.0F;
+    effective_mix_ = std::clamp(mix_ + offset, 0.0F, 1.0F);
 }
 
 void PolyPitchShifter::process(std::span<float> interleaved,
@@ -285,12 +306,13 @@ void PolyPitchShifter::process(std::span<float> interleaved,
                 input;
 
             const float wet = impl_->output_queue[output_offset + channel];
-            if (mix_ >= 1.0F) {
+            if (effective_mix_ >= 1.0F) {
                 interleaved[sample_index] = wet;
-            } else if (mix_ <= 0.0F) {
+            } else if (effective_mix_ <= 0.0F) {
                 interleaved[sample_index] = dry;
             } else {
-                interleaved[sample_index] = mix_ * wet + (1.0F - mix_) * dry;
+                interleaved[sample_index] = effective_mix_ * wet +
+                    (1.0F - effective_mix_) * dry;
             }
         }
         ++impl_->input_count;

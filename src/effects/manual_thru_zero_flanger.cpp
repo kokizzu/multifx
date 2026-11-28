@@ -83,6 +83,7 @@ void ManualThruZeroFlanger::set_parameters(
     parameters.lfo_depth = bounded(parameters.lfo_depth, 5.0F, 0.0F, 10.0F);
     parameters.lfo_phase_degrees = bounded(
         parameters.lfo_phase_degrees, 180.0F, 0.0F, 360.0F);
+    parameters.vco_exponent = bounded(parameters.vco_exponent, 1.0F, 0.25F, 4.0F);
     parameters.mix = bounded(parameters.mix, 0.5F, 0.0F, 1.0F);
     parameters.smoothing_ms = bounded(parameters.smoothing_ms, 10.0F, 0.0F, 1000.0F);
 

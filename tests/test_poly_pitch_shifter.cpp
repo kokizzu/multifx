@@ -511,6 +511,99 @@ void test_mixed_output_matches_aligned_wet_and_dry_and_allocates_nothing() {
             "Mix processing must not allocate on the audio thread");
 }
 
+void test_global_mix_offset_preserves_base_and_defaults_off() {
+    tabletfx::PolyPitchShifter shifter(kSampleRate, 1);
+    require(shifter.mix() == 1.0F && shifter.effective_mix() == 1.0F,
+            "default Global Mix must preserve the 100% base Mix");
+    require(!shifter.global_mix_enabled() &&
+                shifter.global_mix_offset_percentage_points() == 0.0F,
+            "Global Mix must default disabled with a zero offset");
+
+    shifter.set_mix(0.5F);
+    shifter.set_global_mix_offset_percentage_points(25.0F);
+    require(shifter.mix() == 0.5F && shifter.effective_mix() == 0.5F,
+            "a stored Global Mix offset must not apply while disabled");
+
+    shifter.set_global_mix_enabled(true);
+    require(shifter.mix() == 0.5F && shifter.effective_mix() == 0.75F,
+            "enabled Global Mix must add percentage points to base Mix");
+
+    shifter.set_mix(0.25F);
+    require(shifter.mix() == 0.25F && shifter.effective_mix() == 0.5F,
+            "changing base Mix must preserve the enabled offset separately");
+
+    shifter.set_global_mix_enabled(false);
+    require(shifter.mix() == 0.25F && shifter.effective_mix() == 0.25F &&
+                shifter.global_mix_offset_percentage_points() == 25.0F,
+            "disabling Global Mix must restore base Mix and retain its offset");
+}
+
+void test_global_mix_offset_bounds_and_non_finite_values() {
+    tabletfx::PolyPitchShifter shifter(kSampleRate, 1);
+    shifter.set_mix(0.75F);
+    shifter.set_global_mix_enabled(true);
+
+    shifter.set_global_mix_offset_percentage_points(100.0F);
+    require(shifter.global_mix_offset_percentage_points() == 50.0F &&
+                shifter.effective_mix() == 1.0F,
+            "positive offset must clamp to +50 points and effective Mix to 100%");
+
+    shifter.set_global_mix_offset_percentage_points(-100.0F);
+    require(shifter.global_mix_offset_percentage_points() == -50.0F &&
+                shifter.effective_mix() == 0.25F,
+            "negative offset must clamp to -50 points");
+
+    shifter.set_mix(0.25F);
+    require(shifter.effective_mix() == 0.0F,
+            "effective Mix must clamp the base-plus-offset result at zero");
+    shifter.set_global_mix_offset_percentage_points(50.0F);
+    require(shifter.effective_mix() == 0.75F,
+            "positive offset must be added to the preserved base Mix");
+    shifter.set_mix(0.75F);
+    require(shifter.effective_mix() == 1.0F,
+            "effective Mix must clamp the base-plus-offset result at one");
+
+    shifter.set_global_mix_offset_percentage_points(
+        std::numeric_limits<float>::quiet_NaN());
+    require(shifter.global_mix_offset_percentage_points() == 50.0F &&
+                shifter.effective_mix() == 1.0F,
+            "NaN offset updates must preserve the previous valid value");
+    shifter.set_global_mix_offset_percentage_points(
+        std::numeric_limits<float>::infinity());
+    require(shifter.global_mix_offset_percentage_points() == 50.0F &&
+                shifter.effective_mix() == 1.0F,
+            "infinite offset updates must preserve the previous valid value");
+}
+
+void test_global_mix_offset_matches_equivalent_static_mix() {
+    tabletfx::PolyPitchShifter global(kSampleRate, 1);
+    tabletfx::PolyPitchShifter static_mix(kSampleRate, 1);
+    global.set_pitch_semitones(5.0F);
+    static_mix.set_pitch_semitones(5.0F);
+    global.set_mix(0.5F);
+    global.set_global_mix_offset_percentage_points(25.0F);
+    global.set_global_mix_enabled(true);
+    static_mix.set_mix(0.75F);
+    require(global.mix() == 0.5F && global.effective_mix() == 0.75F,
+            "the Global Mix path must keep the base Mix while deriving effective Mix");
+
+    std::array<float, 1024> global_output{};
+    for (std::size_t i = 0; i < global_output.size(); ++i) {
+        global_output[i] = static_cast<float>(0.2 * std::sin(
+            2.0 * kPi * 220.0 * static_cast<double>(i) / kSampleRate));
+    }
+    auto static_output = global_output;
+    global.process(global_output, 1);
+    static_mix.process(static_output, 1);
+    for (std::size_t i = 0; i < global_output.size(); ++i) {
+        require(std::abs(global_output[i] - static_output[i]) <= 1.0e-6F,
+                "Global Mix must render like the equivalent static base Mix");
+    }
+    require(std::abs(global.algorithmic_latency_ms() -
+                     static_mix.algorithmic_latency_ms()) < 0.001F,
+            "Global Mix must not change the pitch shifter latency path");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -547,6 +640,9 @@ int main() {
         test_impulse_latency_is_bounded_by_reported_delay();
         test_mix_range_default_and_aligned_dry_path();
         test_mixed_output_matches_aligned_wet_and_dry_and_allocates_nothing();
+        test_global_mix_offset_preserves_base_and_defaults_off();
+        test_global_mix_offset_bounds_and_non_finite_values();
+        test_global_mix_offset_matches_equivalent_static_mix();
         std::cout << "All polyphonic pitch-shifter tests passed\n";
         return 0;
     } catch (const std::exception& error) {

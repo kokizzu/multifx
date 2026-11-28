@@ -252,15 +252,17 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
     parameters.input_gain_db = bounded(parameters.input_gain_db,
         parameters_.input_gain_db, -24.0F, 24.0F);
     parameters.mix = bounded(parameters.mix, parameters_.mix, 0.0F, 1.0F);
+    parameters.global_mix_offset = bounded(parameters.global_mix_offset,
+        parameters_.global_mix_offset, -0.5F, 0.5F);
     parameters.level_db = bounded(parameters.level_db,
         parameters_.level_db, -24.0F, 12.0F);
     parameters_ = parameters;
-
-    input_gain_linear_ = static_cast<float>(std::pow(
     effective_mix_ = parameters_.global_mix_enabled
         ? std::clamp(parameters_.mix + parameters_.global_mix_offset,
                      0.0F, 1.0F)
         : parameters_.mix;
+
+    input_gain_linear_ = static_cast<float>(std::pow(
         10.0, static_cast<double>(parameters_.input_gain_db) / 20.0));
     output_level_linear_ = static_cast<float>(std::pow(
         10.0, static_cast<double>(parameters_.level_db) / 20.0));
@@ -524,7 +526,7 @@ void MultiDelay::process(std::span<float> interleaved,
     if (channels == 0U || channels > 2U) return;
     const std::size_t frames = interleaved.size() /
                                static_cast<std::size_t>(channels);
-    const float mix = parameters_.mix;
+    const float mix = effective_mix_;
     for (std::size_t frame = 0; frame < frames; ++frame) {
         const std::size_t offset = frame * static_cast<std::size_t>(channels);
         const float dry_left = safe_signal(interleaved[offset]);

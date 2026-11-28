@@ -48,6 +48,7 @@ std::vector<float> render_constant_envelope(float level) {
 
 void test_defaults_and_project_bounds() {
     using tabletfx::StudioDelayPanMode;
+    using tabletfx::StudioDelayTapDivision;
     using tabletfx::StudioPanDelay;
 
     StudioPanDelay delay;
@@ -57,6 +58,8 @@ void test_defaults_and_project_bounds() {
                 defaults.feedback == 0.25F && defaults.mix == 0.25F &&
                 defaults.pan_rate_hz == 0.5F && defaults.pan_depth == 0.75F &&
                 defaults.pan_mode == StudioDelayPanMode::Sine &&
+                !defaults.tempo_sync && defaults.tempo_bpm == 120.0F &&
+                defaults.tap_division == StudioDelayTapDivision::Quarter &&
                 !defaults.bypass,
             "safe project-authored delay defaults changed");
     require(near(delay.maximum_delay_ms(), 2000.0F) &&
@@ -132,6 +135,143 @@ void test_defaults_and_project_bounds() {
                 high_rate.memory_bytes() <=
                     sizeof(high_rate) + 2U * 1024U * 1024U,
             "high-rate delay storage exceeded the fixed project memory cap");
+}
+
+void test_tempo_sync_and_project_tap_divisions() {
+    using tabletfx::StudioDelayTapDivision;
+    using tabletfx::StudioPanDelay;
+
+    // The default remains fixed-time: changing the dormant tempo controls must
+    // not alter its delay time or any output sample.
+    auto fixed_parameters = impulse_parameters();
+    auto dormant_sync_parameters = fixed_parameters;
+    dormant_sync_parameters.tempo_bpm = 20.0F;
+    dormant_sync_parameters.tap_division = StudioDelayTapDivision::Whole;
+    StudioPanDelay fixed(8000.0F, 2000.0F, fixed_parameters);
+    StudioPanDelay dormant_sync(8000.0F, 2000.0F, dormant_sync_parameters);
+    require(!fixed.parameters().tempo_sync &&
+                !dormant_sync.parameters().tempo_sync &&
+                near(fixed.effective_delay_ms(), 30.0F) &&
+                near(dormant_sync.effective_delay_ms(), 30.0F),
+            "tempo sync must remain disabled and fixed-time by default");
+
+    std::vector<float> fixed_audio(1200U * 2U, 0.0F);
+    std::vector<float> dormant_sync_audio(1200U * 2U, 0.0F);
+    fixed_audio[0] = dormant_sync_audio[0] = 1.0F;
+    fixed_audio[1] = dormant_sync_audio[1] = 1.0F;
+    fixed.process(fixed_audio, 2U);
+    dormant_sync.process(dormant_sync_audio, 2U);
+    require(fixed_audio == dormant_sync_audio,
+            "dormant tempo controls changed fixed-time output");
+
+    struct DivisionCase {
+        StudioDelayTapDivision division;
+        float expected_ms;
+    };
+    constexpr std::array<DivisionCase, 16U> division_cases{{
+        {StudioDelayTapDivision::Whole, 2000.0F},
+        {StudioDelayTapDivision::DottedHalf, 1500.0F},
+        {StudioDelayTapDivision::Half, 1000.0F},
+        {StudioDelayTapDivision::DottedQuarter, 750.0F},
+        {StudioDelayTapDivision::Quarter, 500.0F},
+        {StudioDelayTapDivision::QuarterTriplet, 333.33334F},
+        {StudioDelayTapDivision::DottedEighth, 375.0F},
+        {StudioDelayTapDivision::Eighth, 250.0F},
+        {StudioDelayTapDivision::EighthTriplet, 166.66667F},
+        {StudioDelayTapDivision::DottedSixteenth, 187.5F},
+        {StudioDelayTapDivision::Sixteenth, 125.0F},
+        {StudioDelayTapDivision::SixteenthTriplet, 83.333336F},
+        {StudioDelayTapDivision::DottedThirtySecond, 93.75F},
+        {StudioDelayTapDivision::ThirtySecond, 62.5F},
+        {StudioDelayTapDivision::DottedSixtyFourth, 46.875F},
+        {StudioDelayTapDivision::SixtyFourth, 31.25F},
+    }};
+    for (const auto& test_case : division_cases) {
+        auto parameters = impulse_parameters();
+        parameters.tempo_sync = true;
+        parameters.tempo_bpm = 120.0F;
+        parameters.tap_division = test_case.division;
+        StudioPanDelay delay(8000.0F, 2000.0F, parameters);
+        require(near(delay.effective_delay_ms(), test_case.expected_ms, 0.002F),
+                "tap division did not select its project beat duration");
+    }
+
+    auto quarter_parameters = impulse_parameters();
+    quarter_parameters.tempo_sync = true;
+    quarter_parameters.tempo_bpm = 120.0F;
+    quarter_parameters.tap_division = StudioDelayTapDivision::Quarter;
+    StudioPanDelay quarter(8000.0F, 2000.0F, quarter_parameters);
+    std::vector<float> quarter_audio(4100U * 2U, 0.0F);
+    quarter_audio[0] = 1.0F;
+    quarter_audio[1] = 1.0F;
+    quarter.process(quarter_audio, 2U);
+    require(std::all_of(quarter_audio.begin(), quarter_audio.begin() + 4000U * 2U,
+                        [](float sample) { return sample == 0.0F; }) &&
+                near(quarter_audio[4000U * 2U], 1.0F) &&
+                near(quarter_audio[4000U * 2U + 1U], 1.0F),
+            "120 BPM quarter-note repeat did not occur at 500 ms");
+
+    auto synced_parameters = impulse_parameters();
+    synced_parameters.tempo_bpm = 60.0F;
+    synced_parameters.tap_division = StudioDelayTapDivision::Eighth;
+    StudioPanDelay synced(8000.0F, 2000.0F, synced_parameters);
+    require(near(synced.effective_delay_ms(), 30.0F),
+            "tempo controls changed delay while sync was disabled");
+
+    synced.set_tempo_sync(true);
+    std::array<float, 160U> ramp{};
+    synced.process(ramp, 2U);
+    require(near(synced.effective_delay_ms(), 500.0F),
+            "60 BPM eighth-note sync did not produce a 500 ms delay");
+
+    synced.set_tempo_bpm(120.0F);
+    synced.process(ramp, 2U);
+    require(near(synced.effective_delay_ms(), 250.0F),
+            "tempo update did not ramp to the recalculated note duration");
+
+    synced.set_tap_division(StudioDelayTapDivision::DottedQuarter);
+    synced.process(ramp, 2U);
+    require(near(synced.effective_delay_ms(), 750.0F),
+            "tap-division setter did not recalculate the synchronized delay");
+    synced.set_tap_division(StudioDelayTapDivision::Eighth);
+    synced.process(ramp, 2U);
+
+    synced.set_delay_time_ms(425.0F);
+    require(synced.parameters().delay_time_ms == 425.0F &&
+                near(synced.effective_delay_ms(), 250.0F),
+            "free-time value was not retained independently while sync was on");
+    synced.set_tempo_sync(false);
+    synced.process(ramp, 2U);
+    require(near(synced.effective_delay_ms(), 425.0F),
+            "disabling sync did not restore the retained free-time value");
+
+    synced.set_tempo_bpm(-1.0F);
+    require(synced.parameters().tempo_bpm == 20.0F,
+            "tempo did not clamp to the project minimum");
+    synced.set_tempo_bpm(500.0F);
+    require(synced.parameters().tempo_bpm == 300.0F,
+            "tempo did not clamp to the project maximum");
+    synced.set_tempo_bpm(std::numeric_limits<float>::quiet_NaN());
+    require(synced.parameters().tempo_bpm == 300.0F,
+            "non-finite tempo did not retain the last valid value");
+    synced.set_tap_division(static_cast<StudioDelayTapDivision>(255U));
+    require(synced.parameters().tap_division == StudioDelayTapDivision::Quarter,
+            "invalid tap division did not fall back to Quarter");
+
+    auto bounded_parameters = impulse_parameters();
+    bounded_parameters.tempo_sync = true;
+    bounded_parameters.tempo_bpm = 300.0F;
+    bounded_parameters.tap_division = StudioDelayTapDivision::SixtyFourth;
+    StudioPanDelay minimum(8000.0F, 2000.0F, bounded_parameters);
+    require(near(minimum.effective_delay_ms(), 30.0F),
+            "tempo-synced durations below the documented time minimum were not clamped");
+
+    bounded_parameters.tempo_bpm = 500.0F;
+    bounded_parameters.tap_division = StudioDelayTapDivision::Whole;
+    StudioPanDelay tempo_maximum(8000.0F, 2000.0F, bounded_parameters);
+    require(tempo_maximum.parameters().tempo_bpm == 300.0F &&
+                near(tempo_maximum.effective_delay_ms(), 800.0F),
+            "high tempo did not clamp before calculating the whole-note duration");
 }
 
 void test_impulse_echo_uses_fixed_stereo_delay() {
@@ -378,6 +518,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_and_project_bounds();
+        test_tempo_sync_and_project_tap_divisions();
         test_bypassed_instance_defers_storage_until_control_activation();
         test_impulse_echo_uses_fixed_stereo_delay();
         test_feedback_decays_and_remains_bounded();

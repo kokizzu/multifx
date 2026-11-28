@@ -241,6 +241,7 @@ private:
     float high_cut_coefficient_ = 0.0F;
     float input_gain_linear_ = 1.0F;
     float output_level_linear_ = 1.0F;
+    float effective_mix_ = 0.25F;
     std::array<float, multi_delay_time_lfo_count> time_lfo_depth_frames_{};
     std::array<float, multi_delay_time_lfo_count> time_lfo_phase_increment_{};
     std::array<float, multi_delay_time_lfo_count> time_lfo_sine_increment_{};

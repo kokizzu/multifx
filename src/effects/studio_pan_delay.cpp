@@ -10,6 +10,52 @@ namespace {
 
 constexpr float kSqrtTwo = 1.41421356237309504880F;
 
+StudioDelayTapDivision sanitize_tap_division(
+    StudioDelayTapDivision division) noexcept {
+    switch (division) {
+    case StudioDelayTapDivision::Whole:
+    case StudioDelayTapDivision::DottedHalf:
+    case StudioDelayTapDivision::Half:
+    case StudioDelayTapDivision::DottedQuarter:
+    case StudioDelayTapDivision::Quarter:
+    case StudioDelayTapDivision::QuarterTriplet:
+    case StudioDelayTapDivision::DottedEighth:
+    case StudioDelayTapDivision::Eighth:
+    case StudioDelayTapDivision::EighthTriplet:
+    case StudioDelayTapDivision::DottedSixteenth:
+    case StudioDelayTapDivision::Sixteenth:
+    case StudioDelayTapDivision::SixteenthTriplet:
+    case StudioDelayTapDivision::DottedThirtySecond:
+    case StudioDelayTapDivision::ThirtySecond:
+    case StudioDelayTapDivision::DottedSixtyFourth:
+    case StudioDelayTapDivision::SixtyFourth:
+        return division;
+    }
+    return StudioDelayTapDivision::Quarter;
+}
+
+float tap_division_multiplier(StudioDelayTapDivision division) noexcept {
+    switch (sanitize_tap_division(division)) {
+    case StudioDelayTapDivision::Whole: return 4.0F;
+    case StudioDelayTapDivision::DottedHalf: return 3.0F;
+    case StudioDelayTapDivision::Half: return 2.0F;
+    case StudioDelayTapDivision::DottedQuarter: return 1.5F;
+    case StudioDelayTapDivision::Quarter: return 1.0F;
+    case StudioDelayTapDivision::QuarterTriplet: return 2.0F / 3.0F;
+    case StudioDelayTapDivision::DottedEighth: return 0.75F;
+    case StudioDelayTapDivision::Eighth: return 0.5F;
+    case StudioDelayTapDivision::EighthTriplet: return 1.0F / 3.0F;
+    case StudioDelayTapDivision::DottedSixteenth: return 0.375F;
+    case StudioDelayTapDivision::Sixteenth: return 0.25F;
+    case StudioDelayTapDivision::SixteenthTriplet: return 1.0F / 6.0F;
+    case StudioDelayTapDivision::DottedThirtySecond: return 0.1875F;
+    case StudioDelayTapDivision::ThirtySecond: return 0.125F;
+    case StudioDelayTapDivision::DottedSixtyFourth: return 0.09375F;
+    case StudioDelayTapDivision::SixtyFourth: return 0.0625F;
+    }
+    return 1.0F;
+}
+
 } // namespace
 
 StudioPanDelay::StudioPanDelay(float sample_rate,
@@ -48,6 +94,9 @@ void StudioPanDelay::configure(StudioPanDelayParameters parameters) noexcept {
     parameters.delay_time_ms = bounded(parameters.delay_time_ms,
                                        kDefaultDelayMs,
                                        kMinimumDelayMs, maximum_time);
+    parameters.tempo_bpm = bounded(parameters.tempo_bpm, kDefaultTempoBpm,
+                                   kMinimumTempoBpm, kMaximumTempoBpm);
+    parameters.tap_division = sanitize_tap_division(parameters.tap_division);
     parameters.feedback = bounded(parameters.feedback, kDefaultFeedback,
                                   kMinimumFeedback, kMaximumFeedback);
     parameters.mix = bounded(parameters.mix, kDefaultMix, 0.0F, 1.0F);
@@ -72,7 +121,7 @@ void StudioPanDelay::configure(StudioPanDelayParameters parameters) noexcept {
     update_envelope_coefficients();
     prepare_oscillator();
 
-    const float delay_target = delay_frames_for_ms(parameters_.delay_time_ms);
+    const float delay_target = delay_frames_for_ms(selected_delay_time_ms());
     if (!initialized_) {
         current_delay_frames_ = delay_target;
         target_delay_frames_ = delay_target;
@@ -138,7 +187,27 @@ void StudioPanDelay::set_delay_time_ms(float delay_time_ms) noexcept {
     parameters_.delay_time_ms = bounded(delay_time_ms,
                                         parameters_.delay_time_ms,
                                         kMinimumDelayMs, maximum_delay_ms());
-    start_delay_ramp(delay_frames_for_ms(parameters_.delay_time_ms));
+    if (!parameters_.tempo_sync) {
+        start_delay_ramp(delay_frames_for_ms(parameters_.delay_time_ms));
+    }
+}
+
+void StudioPanDelay::set_tempo_sync(bool enabled) noexcept {
+    if (parameters_.tempo_sync == enabled) return;
+    parameters_.tempo_sync = enabled;
+    update_delay_target();
+}
+
+void StudioPanDelay::set_tempo_bpm(float tempo_bpm) noexcept {
+    parameters_.tempo_bpm = bounded(tempo_bpm, parameters_.tempo_bpm,
+                                    kMinimumTempoBpm, kMaximumTempoBpm);
+    if (parameters_.tempo_sync) update_delay_target();
+}
+
+void StudioPanDelay::set_tap_division(
+    StudioDelayTapDivision division) noexcept {
+    parameters_.tap_division = sanitize_tap_division(division);
+    if (parameters_.tempo_sync) update_delay_target();
 }
 
 void StudioPanDelay::set_feedback(float feedback) noexcept {
@@ -256,7 +325,7 @@ void StudioPanDelay::process(std::span<float> interleaved,
 void StudioPanDelay::reset() noexcept {
     std::fill(storage_.begin(), storage_.end(), 0.0F);
     write_frame_ = 0U;
-    current_delay_frames_ = delay_frames_for_ms(parameters_.delay_time_ms);
+    current_delay_frames_ = delay_frames_for_ms(selected_delay_time_ms());
     target_delay_frames_ = current_delay_frames_;
     delay_frames_step_ = 0.0F;
     delay_ramp_remaining_ = 0U;
@@ -323,6 +392,20 @@ float StudioPanDelay::waveform_value() const noexcept {
                                          : 3.0F - 4.0F * phase_;
     return (mode_weights_[0U] + mode_weights_[2U]) * sine_phase_ +
            mode_weights_[1U] * triangle;
+}
+
+float StudioPanDelay::selected_delay_time_ms() const noexcept {
+    if (!parameters_.tempo_sync) return parameters_.delay_time_ms;
+
+    const float quarter_note_ms = 60000.0F / parameters_.tempo_bpm;
+    const float selected_ms =
+        quarter_note_ms * tap_division_multiplier(parameters_.tap_division);
+    return std::clamp(selected_ms, kMinimumDelayMs, maximum_delay_ms());
+}
+
+void StudioPanDelay::update_delay_target() noexcept {
+    if (storage_.empty()) return;
+    start_delay_ramp(delay_frames_for_ms(selected_delay_time_ms()));
 }
 
 float StudioPanDelay::delay_frames_for_ms(float milliseconds) const noexcept {

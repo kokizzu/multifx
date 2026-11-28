@@ -643,10 +643,9 @@ def select_exact_line_operations(
     both markers must occur exactly once in one zero-context hunk. A span can
     instead use ``line_count`` to select a fixed number of diff operations
     beginning with its unique start marker. A bounded span can also name an
-    closing line. Every selected line must be an added/deleted operation;
-    ``end_exclusive`` may leave the end marker out of the selected range. An
     exact ``hunk_header`` or stable ``hunk_context`` prefix and a 1-based
     ``end_occurrence`` for a repeated closing line. Every selected line must be an added/deleted operation;
+    ``end_exclusive`` may leave the end marker out of the selected range. An
     optional ``expected_line_count`` makes marker boundaries fail closed if
     the block changes. Missing, ambiguous, overlapping, or stale selectors
     fail closed.
@@ -702,8 +701,31 @@ def select_exact_line_operations(
         ) and span.get("hunk_header") is None and span.get("hunk_headers") is None:
             raise LineSelectionError("repeated span starts require an exact hunk scope")
         line_count = span.get("line_count")
-        if line_count is not None:
-            if not isinstance(line_count, int) or line_count < 1:
+        line_count_by_header = span.get("line_count_by_header")
+        has_header_line_count = line_count_by_header is not None
+        if has_header_line_count and (
+            not isinstance(line_count_by_header, dict)
+            or not line_count_by_header
+            or span.get("hunk_headers") is None
+            or set(line_count_by_header) != set(span.get("hunk_headers", ()))
+            or any(
+                not isinstance(header, str)
+                or not isinstance(count, int)
+                or count < 1
+                for header, count in line_count_by_header.items()
+            )
+        ):
+            raise LineSelectionError(
+                "span line_count_by_header must match its exact hunk_headers"
+            )
+        if line_count is not None and has_header_line_count:
+            raise LineSelectionError(
+                "span cannot combine line_count with line_count_by_header"
+            )
+        if line_count is not None or has_header_line_count:
+            if line_count is not None and (
+                not isinstance(line_count, int) or line_count < 1
+            ):
                 raise LineSelectionError("span line_count must be a positive integer")
             if any(key in span for key in (
                 "end", "end_occurrence", "end_after_start", "end_exclusive",
@@ -716,7 +738,7 @@ def select_exact_line_operations(
         ):
             raise LineSelectionError("marker spans require an exact added/deleted end line")
         occurrence = span.get("end_occurrence")
-        if occurrence is None and line_count is None:
+        if occurrence is None and line_count is None and not has_header_line_count:
             occurrence = 1
         if occurrence is not None and (not isinstance(occurrence, int) or occurrence < 1):
             raise LineSelectionError("span end_occurrence must be a positive integer")
@@ -979,20 +1001,11 @@ def select_exact_line_operations(
                     or scope_markers[0][1] > scope_markers[1][1]
                 ):
                     raise LineSelectionError(
-                        "replacement scope markers must each occur exactly once; "
-                        f"marker={marker!r}, found={len(marker_matches)}"
+                        "replacement scope markers must bound one ordered hunk span"
                     )
-                scope_markers.append(marker_matches[0])
-            if (
-                scope_markers[0][0] != scope_markers[1][0]
-                or scope_markers[0][1] > scope_markers[1][1]
-            ):
-                raise LineSelectionError(
-                    "replacement scope markers must bound one ordered hunk span"
+                scope_bounds = (
+                    scope_markers[0][0], scope_markers[0][1], scope_markers[1][1]
                 )
-            scope_bounds = (
-                scope_markers[0][0], scope_markers[0][1], scope_markers[1][1]
-            )
 
         def in_replacement_scope(hunk_index: int, line_index: int) -> bool:
             return scope_bounds is None or (
@@ -1163,19 +1176,17 @@ def select_exact_line_operations(
             )
             or header_line.rstrip("\n") == span.get("hunk_header")
             or header_line.rstrip("\n") in span.get("hunk_headers", ())
+            or (
                 span.get("hunk_context") is not None
                 and header_line.rstrip("\n").startswith(span["hunk_context"])
+            )
         ]
         if (
             span.get("hunk_header") is not None
             or span.get("hunk_headers") is not None
             or span.get("hunk_context") is not None
         ) and len(eligible_hunks) != 1:
-            raise LineSelectionError(
-                "span hunk header must occur once; "
-                f"expected={span.get('hunk_header') or span.get('hunk_headers')!r}; "
-                f"found={len(eligible_hunks)}"
-            )
+            raise LineSelectionError(f"span hunk header must occur once; found={len(eligible_hunks)}")
         start_matches = [
             (hunk_index, line_index)
             for hunk_index, _, body in eligible_hunks
@@ -1197,14 +1208,23 @@ def select_exact_line_operations(
         if len(start_matches) < start_occurrence or (
             start_occurrence == 1 and expected_start_count is None and len(start_matches) != 1
         ):
-            raise LineSelectionError(
-                f"span start marker must occur once; found={len(start_matches)}; "
-                f"marker={start_marker!r}; hunk={span.get('hunk_header')!r}"
-            )
+            raise LineSelectionError(f"span start marker must occur once; found={len(start_matches)}")
         start_hunk, start_index = start_matches[start_occurrence - 1]
-        if "line_count" in span:
+        line_count = span.get("line_count")
+        if line_count is None and "line_count_by_header" in span:
+            if len(eligible_hunks) != 1:
+                raise LineSelectionError(
+                    "header-specific line-count span requires one matching hunk"
+                )
+            selected_header = eligible_hunks[0][1].rstrip("\n")
+            line_count = span["line_count_by_header"].get(selected_header)
+            if line_count is None:
+                raise LineSelectionError(
+                    f"header-specific line count missing for {selected_header!r}"
+                )
+        if line_count is not None:
             end_hunk = start_hunk
-            end_index = start_index + span["line_count"] - 1
+            end_index = start_index + line_count - 1
             if end_index >= len(hunks[start_hunk][1]):
                 raise LineSelectionError(
                     "line-count span extends beyond its zero-context hunk"
@@ -1450,14 +1470,6 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-resonator-effect"].update({
 
 
 PARTIAL_CHECKPOINT_LINE_SELECTORS["essex-vibe"] = {
-    "CMakeLists.txt": (
-        "+    src/effects/essex_vibe.cpp",
-        "+add_executable(tabletfx_essex_vibe_bench apps/essex_vibe_bench.cpp)",
-        "+target_link_libraries(tabletfx_essex_vibe_bench PRIVATE tabletfx_core)",
-        "+    add_executable(tabletfx_essex_vibe_tests tests/test_essex_vibe.cpp)",
-        "+    target_link_libraries(tabletfx_essex_vibe_tests PRIVATE tabletfx_core)",
-        "+    add_test(NAME tabletfx_essex_vibe_tests COMMAND tabletfx_essex_vibe_tests)",
-    ),
     "FLAGSHIP_EFFECT_COMPARISON.md": (
         {"span": {"start": "+## Line 6 Helix Stadium XL — Essex Vibe implementation checkpoint (2026-11-27)", "line_count": 5}},
     ),
@@ -1514,7 +1526,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["essex-vibe"] = {
                 "selected": "+        EFFECT_NAMES.length !== 125 || effectMemory.length !== EFFECT_NAMES.length ||",
                 "hunk_headers": [
                     "@@ -18764,2 +19647,922 @@ async function runStudioPanDelayBrowserSmokeTest(",
-                    "@@ -18764,2 +18799,129 @@ async function runStudioPanDelayBrowserSmokeTest(",
+                    "@@ -18764,2 +18798,129 @@ async function runStudioPanDelayBrowserSmokeTest(",
                 ],
                 "scope_start": "+async function runEssexVibeBrowserSmokeTest(",
                 "scope_end": "+      throw new Error(\"Essex Vibe must offer the one-stage and two-stage choices.\");",
@@ -1562,6 +1574,8 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["essex-vibe"] = {
         {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["essex-vibe"] = {', "end": "+}", "end_after_start": True}},
     ),
 }
+
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["euclidean-delay"] = {
     "CMakeLists.txt": (
         "+    src/effects/euclidean_delay.cpp",
@@ -1809,6 +1823,8 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["euclidean-delay"] = {
         {"span": {"start": '+      <div class="effect-parameter-group" aria-label="Euclidean Delay controls">', "line_count": 16}},
     ),
 }
+
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["synth-texture-reverb"] = {
     "CMakeLists.txt": (
         "+    src/effects/synth_texture_reverb.cpp",
@@ -2005,8 +2021,265 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["synth-texture-reverb"] = {
         },
     ),
 }
-def select_checkpoint_line_patch(checkpoint: str, path: str, diff: str) -> str | None:
-    """Apply a checkpoint/path exact-line selector, or return None if absent."""
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["prime-drum-machine"] = {
+    "CMakeLists.txt": (
+        "+    src/effects/prime_drum_machine.cpp",
+        "+add_executable(tabletfx_prime_drum_machine_bench",
+        "+    apps/prime_drum_machine_bench.cpp)",
+        "+target_link_libraries(tabletfx_prime_drum_machine_bench PRIVATE tabletfx_core)",
+        "+    add_executable(tabletfx_prime_drum_machine_tests",
+        "+        tests/test_prime_drum_machine.cpp)",
+        "+    target_link_libraries(tabletfx_prime_drum_machine_tests PRIVATE tabletfx_core)",
+        "+    add_test(NAME tabletfx_prime_drum_machine_tests",
+        "+        COMMAND tabletfx_prime_drum_machine_tests)",
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {
+            "span": {
+                "start": "+## HeadRush Prime Drum Machine project-authored generator (2026-11-28)",
+                "line_count": 8,
+            }
+        },
+    ),
+    "scripts/run_cmake.py": (
+        '+            "bench-prime-drum-machine",',
+        "+    elif action == \"bench-prime-drum-machine\":",
+        "+        bench_prime_drum_machine(cmake)",
+        {
+            "span": {
+                "start": "+def bench_prime_drum_machine(cmake: str) -> None:",
+                "end": "+    run([str(executable)])",
+                "end_after_start": True,
+            }
+        },
+    ),
+    "web/app.js": (
+        '+  primeDrumMachine: [120, 0.25, 1, 0.65, 0, 0.75, 0.65, 0.35, 0.30, 0, 0.5, 0, 0.12, 0, 1, 0],',
+        {
+            "span": {
+                "start": "+const primeDrumMachineControls = [",
+                "end": '+const primeDrumMachineStatus = document.querySelector("#prime-drum-machine-status");',
+                "end_after_start": True,
+            }
+        },
+        {
+            "span": {
+                "start": "+function updatePrimeDrumMachine() {",
+                "end": "+}",
+                "end_after_start": True,
+            }
+        },
+        {
+            "span": {
+                "start": "+function sendPrimeDrumMachineCommand(control, value = 1) {",
+                "end": "+}",
+                "end_after_start": True,
+            }
+        },
+        {
+            "span": {
+                "start": "+for (const control of primeDrumMachineControls) {",
+                "end": "+  sendPrimeDrumMachineCommand(4, 1));",
+                "end_after_start": True,
+            }
+        },
+        {
+            "span": {
+                "start": "-                      initialEffectState[121] || initialEffectState[122] ||",
+                "line_count": 16,
+            }
+        },
+        "-                    if (loopIds.join(\",\") !== \"60,65,98\" || effectCount.value !== `3 of ${effectRows.length}` ||",
+        "+    if (loopIds.join(\",\") !== \"60,65,98,127\" || effectCount.value !== `4 of ${effectRows.length}` ||",
+        "+    // Prime Drum Machine is a generator with no offline CLI parity stage.",
+        "+    parityEnabled[127] = false;",
+        {
+            "span": {
+                "start": '+      if (new URLSearchParams(location.search).get("selftest") === "prime-drum-machine") {',
+                "line_count": 149,
+            }
+        },
+    ),
+    "web/audio-worklet.js": (
+        '+EFFECTS.push("prime-drum-machine");',
+        {
+            "span": {
+                "start": "+      this.configurePrimeDrumMachine(",
+                "end": "+      );",
+                "end_after_start": True,
+            }
+        },
+        {
+            "span": {
+                "start": '+    } else if (message.type === "prime-drum-machine" && this.ready) {',
+                "end": "+      this.configurePrimeDrumMachine(message.value);",
+                "end_after_start": True,
+            }
+        },
+        {
+            "span": {
+                "start": '+    } else if (message.type === "prime-drum-machine-control" && this.ready) {',
+                "end": "+      );",
+                "end_after_start": True,
+            }
+        },
+    ),
+    "web/index.html": (
+        '+        <label class="effect-row" data-category="loop"><input type="checkbox" data-effect="127"><span class="effect-number">128</span><span class="effect-name">Drum Machine · project-authored patterns</span><span class="effect-default">Stopped · 120 BPM · disabled by default</span><span class="effect-category-tag">Loop &amp; performance</span></label>',
+        "+      </div>",
+        {
+            "span": {
+                "start": '+      <div class="effect-parameter-group" aria-label="Project-authored Drum Machine controls">',
+                "line_count": 29,
+            }
+        },
+    ),
+}
+
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-memory-delay"] = {
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "-- [x] Fender Tone Master Pro Memory Delay: categorized Delay picker ID 118, native/WASM tests and local-DI Play captures, Windows build, bounded memory, and isolated CPU report complete; human listening/device checks remain.",
+        "+- [x] Fender Tone Master Pro Memory Delay: categorized Delay picker ID 118, default-linked and optional independent L/R times/tap divisions, native/WASM tests and local-DI Play captures, Windows build, bounded memory, and isolated CPU report complete; human listening/device checks remain.",
+    ),
+    "src/web/wasm_chain.cpp": (
+        "-        std::uint32_t mode, std::uint32_t spillover) noexcept {",
+        "+        std::uint32_t mode, std::uint32_t spillover, float right_time_ms,",
+        "+        std::uint32_t independent_stereo_times) noexcept {",
+        "+        parameters.right_time_ms = right_time_ms;",
+        "+        parameters.independent_stereo_times = independent_stereo_times != 0U;",
+        {
+            "span": {
+                "hunk_context": "@@ -5472",
+                "start": "+TABLETFX_WASM_EXPORT void tf_chain_set_fender_memory_delay(",
+                "line_count": 15,
+            }
+        },
+    ),
+    "web/app.js": (
+        "+  memoryDelay: [350, 0.25, 0.25, 0.8, 2, 0, 0, -24, 0, 0, 0, 0, 350, 0],",
+        {
+            "span": {
+                "hunk_context": "@@ -2407",
+                "start": "+const fenderMemoryDelayIndependent = document.querySelector(\"#fender-memory-delay-independent-stereo\");",
+                "line_count": 4,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -2427",
+                "start": "-  fenderMemoryDelayTimeMode, fenderMemoryDelayTime, fenderMemoryDelayTempo,",
+                "line_count": 11,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -8171",
+                "start": "-  const division = Number(fenderMemoryDelayDivision.value);",
+                "line_count": 4,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -8176",
+                "start": "-  const timeMs = Math.max(1, Math.min(2000, requestedTimeMs));",
+                "line_count": 8,
+            }
+        },
+        "+  fenderMemoryDelayRightTime.disabled = !independentStereoTimes || timeMode === 1;",
+        {
+            "span": {
+                "hunk_context": "@@ -8180",
+                "start": "-  fenderMemoryDelayTimeValue.value = `${timeMs.toFixed(0)} ms${timeMs < requestedTimeMs ? \" · capped\" : \"\"}`;",
+                "line_count": 4,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -8731",
+                "start": "-for (const input of [fenderMemoryDelayTime, fenderMemoryDelayTempo,",
+                "line_count": 3,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -8737",
+                "start": "-for (const input of [fenderMemoryDelayTimeMode, fenderMemoryDelayDivision,",
+                "line_count": 3,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -16659",
+                "start": "+    if (!fenderMemoryDelayRightTime.disabled ||",
+                "line_count": 15,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -18323",
+                "start": "-        !checkbox || checkbox.checked || fenderMemoryDelayControls.length !== 13 ||",
+                "line_count": 4,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -18362",
+                "start": "-        fenderMemoryDelayTempo.value, fenderMemoryDelayDivision.value,",
+                "line_count": 3,
+            }
+        },
+        "+      fenderMemoryDelayIndependent.checked = independentStereoTimes;",
+        {
+            "span": {
+                "hunk_context": "@@ -18370",
+                "start": "+      if (independentStereoTimes !== !fenderMemoryDelayRightTime.disabled) {",
+                "line_count": 4,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -18401",
+                "start": "-    if (peak < 1.0e-5 || inputDifferenceRms < 1.0e-4 || modeDifferenceRms < 1.0e-5) {",
+                "line_count": 6,
+            }
+        },
+        "+  let fenderMemoryDelaySmoke = null;",
+        '+                  DEFAULT_PARAMETERS.memoryDelay.join(",") !== "350,0.25,0.25,0.8,2,0,0,-24,0,0,0,0,350,0" ||',
+    ),
+    "research-state.json": (
+        '-    "next_device": "Fender Tone Master Pro",',
+        '+    "next_device": "Fractal FM9 Mark II Turbo",',
+        '-    "next_feature": "Continue with the documented Fender gaps, prioritizing independent left/right timing and tap divisions for the existing Memory Delay; preserve linked timing as its default and do not copy Studio Delay bounds. Then continue source-backed Line 6 Stadium, Fractal, Melofty, and XRecer gaps one tested feature checkpoint at a time.",',
+        '+    "next_feature": "Memory Delay\'s optional independent left/right times and tap divisions are implemented and browser-tested. Next integrate the documented Fractal FM9-family Flanger Auto Depth choices into the existing Modulation row, with project-authored mappings, default OFF, and a callback CPU measurement; then continue only with exact-source gaps that publish enough model-specific control behavior.",',
+        '-      "status": "Verified exact-model controls; project-authored categorized Delay picker ID 118 and automated native/browser/Windows/performance checks complete; human and device checks remain.",',
+        '+      "status": "Verified exact-model controls; project-authored categorized Delay picker ID 118 now supports optional independent L/R times/tap divisions, with native/browser/Windows/performance checks complete; human and device checks remain.",',
+        '-      "date": "2026-11-26",',
+        {"line": {"operation": '+      "date": "2026-11-28",', "hunk_context": "@@ -1372", "expected_count": 1}},
+        '-        "qualification": "Most numeric bounds/defaults, modulation rate/waveform, DSP, latency, and memory are not published. Stereo has independent L/R times/tap divisions; the project links them."',
+        '+        "qualification": "Most numeric bounds/defaults, modulation rate/waveform, DSP, latency, and memory are not published. Stereo has independent L/R times/tap divisions; the project links them by default and offers an opt-in independent mode."',
+        '-      "project_controls": "Project-authored Delay ID 118 with linked stereo delay time, wet-path Gain/Grit, Chorus/Vibrato, two-second storage cap, immediate dry path, and Spillover tail behavior. Not Fender settings, DSP, or sound parity.",',
+        '+      "project_controls": "Project-authored Delay ID 118 with linked stereo time by default and optional separate right time/tap division under shared tempo, wet-path Gain/Grit, Chorus/Vibrato, two-second storage cap, immediate dry path, and Spillover tail behavior. Not Fender settings, DSP, or sound parity.",',
+        '-        "native": "make test passes 119/119 CTests and 13 fixture-safety tests.",',
+        '+        "native": "make test passes 130/130 CTests and 13 fixture-safety tests; focused stereo regression proves identical left-channel output and different right-channel timing for identical stereo input.",',
+        '-        "browser": "make web-build and make web-browser-test pass; full HeadlessChrome browser/native run and local prerecorded stereo Guitar-TECHS DI Play captures pass.",',
+        '+        "browser": "make web-build and full HeadlessChrome browser/native run pass; local prerecorded stereo Guitar-TECHS DI Play captures verify the categorized picker, input path, Chorus/Vibrato distinction, and independent-right-time response.",',
+        '-        "benchmark": "Native state 768,256 B (768,024 B ring), browser state 768,216 B; zero process allocations and deadline misses. Ryzen 9 5950X Release, 48 kHz stereo/128 frames: default Chorus p50/p95/p99/max 0.264/0.284/0.431/4.236%, Gain+Grit Chorus 0.240/0.318/0.362/1.236%, Gain+Grit Vibrato 0.240/0.329/0.381/1.759% of 2.667 ms callback.",',
+        '+        "benchmark": "Native state 768,272 B (768,024 B ring), browser state 768,236 B; zero process allocations and deadline misses. Ryzen 9 5950X Release, 48 kHz stereo/128 frames: default Chorus p50/p95/p99/max 0.221/0.222/0.284/1.474%, Gain+Grit Chorus 0.231/0.235/0.299/0.600%, Gain+Grit Vibrato 0.231/0.294/0.324/1.014%, linked stereo 0.231/0.235/0.297/2.219%, independent stereo 0.231/0.235/0.310/1.092% of the 2.667 ms callback; 0/20,000 misses.",',
+    ),
+    "web/audio-worklet.js": (
+        {
+            "span": {
+                "hunk_context": "@@ -616",
+                "start": "+      const fenderMemoryDelay = parameters.memoryDelay ||",
+                "line_count": 5,
+            }
+        },
+    ),
+}
+
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {
     "scripts/publish_checkpoint.py": (
         "+    select_staged_checkpoint_line_patch,",
@@ -2098,6 +2371,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {
         },
     ),
 }
+
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {
     "web/app.js": (
         {
@@ -2144,10 +2418,18 @@ STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {
         },
     ),
 }
+
+
+def select_checkpoint_line_patch(
+    checkpoint: str, path: str, diff: str,
+) -> str | None:
+    """Apply a checkpoint/path exact-line selector, or return None if absent."""
     operations = PARTIAL_CHECKPOINT_LINE_SELECTORS.get(checkpoint, {}).get(path)
     if operations is None:
         return None
     return select_exact_line_operations(diff, operations)
+
+
 def select_staged_checkpoint_line_patch(
     checkpoint: str, path: str, diff: str,
 ) -> str | None:

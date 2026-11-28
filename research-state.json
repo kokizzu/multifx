@@ -1,49 +1,40 @@
 {
   "schema_version": 1,
-  "updated": "2026-11-27",
+  "updated": "2026-11-28",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "7daffa073cc2ef31db113eb4b3231be9ecb2b847",
+  "previous_checkpoint_commit": "e26214f2baaa482b483f95fe316baa30e87ef586",
   "latest_audit": {
     "name": "Fractal FM9-family Flanger Auto Depth project profiles",
     "date": "2026-11-28",
-    "category": "Loop & performance",
-    "picker_index": 127,
-    "display_number": 128,
+    "category": "Modulation",
+    "picker_index": 17,
     "official_source": {
-      "title": "Helix Stadium model catalogue, Effects manual, Blocks manual, and 1.4 release notes",
-      "revision": "Catalogue checked 2026-11-27; live Effects manual selector v1.4 Rev D; hardware 1.4.2 release notes dated 2026-10-27; installed firmware unknown.",
+      "title": "Fractal Audio Blocks Guide and FM9 Downloads page",
+      "revision": "Blocks Guide checked 2026-11-28, printed p. 44; official FM9 Owner's Manual v3.x dated 2022-08-17; FM9 firmware v12.0 dated 2026-07-07 is listed for Original/Turbo, not Mark II Turbo by name.",
       "urls": [
-        "https://line6.com/helix-stadium-models/",
-        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "https://manuals.line6.com/en/helix-stadium/live/the-blocks",
-        "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf"
       ],
-      "qualification": "The catalogue identifies a Mono/Stereo Line 6 Original Euclidean Delay, first appearing in 1.0. The accessible manual provides common Delay controls but no model-specific parameter table, ranges, defaults, topology, CPU cost, or latency. No settings or parity are inferred."
+      "qualification": "The FM9 Downloads page links the Blocks Guide but its scope description names Axe-Fx III/FM3. The FM9 manual's Auto Depth example is for Chorus, not Flanger. The guide documents Flanger Auto Depth's purpose but not values/equation; exact Mark II Turbo applicability and installed firmware remain unknown."
     },
-    "documented_controls": "Mono/Stereo listing and category identity only; exact model-specific controls and numeric values are not published in the checked manual.",
-    "project_controls": "Step Time 10–2,000 ms (125 ms default); Steps 1–16 (8); Pulses 0–Steps (3); Rotation 0–Steps−1 (0); Feedback 0–0.85 (0.25); Mix 0–100% (25%); Output Level −24…+12 dB (0 dB). Project-authored bounded delay line and Euclidean pulse gate; no Line 6 algorithm or settings claim.",
-    "status": "Implemented as default-disabled Delay picker ID 125/display number 126. Project-authored functional coverage only; no Line 6 settings, DSP, or sound parity.",
+    "documented_controls": "The Blocks Guide describes Auto Depth as scaling Flanger Depth with Rate for a consistent sound and recommends Off for precise or extreme sounds. No Flanger selector list, numeric limits/default, or curve is given.",
+    "project_controls": "Existing Modulation Flanger ID 17 exposes Off/Low/Medium/High project profiles. Off is default and preserves previous output; other profiles scale depth at parameter updates using project exponents 0.15/0.30/0.45 around 1 Hz, clamped 0.125–2.0. Filter mode disables/ignores the setting. This is not a Fractal value mapping.",
+    "status": "Native, browser/WASM, Windows cross-build, and desktop callback checks pass; manual/device checks remain. No row, delay buffer, fixed latency, or per-sample Auto Depth work was added.",
     "verification": {
-      "native": "make test-euclidean-delay passed focused defaults, bounds, pattern/rotation, pulse density, mono/stereo, reset, partition continuity, invalid samples, and no process allocation. make test passed 13 fixture-safety checks and 128/128 CTest cases.",
-      "browser": "make web-test-euclidean-delay passed HeadlessChrome 151 with local prerecorded stereo Guitar-TECHS DI. It checked Delay category, ID 125, defaults/bounds, pulse slots, rotation, silence between pulses, bypass identity, deterministic reset, lazy WASM storage, and the stored bypass tail (first-window RMS 0.0199466; later-window RMS 0.00073736). Active effect state 768,208 B; default disabled state 0 B; active chain 82,495,724 B; fixed WASM heap 100,663,296 B.",
-      "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up/20,000 measured; 2.667 ms callback deadline. Default p50/p95/p99/p99.9/max 0.1455/0.1541/0.2404/0.3915/0.9657%; sparse 1/16 0.1451/0.1522/0.1537/0.3626/0.5299%; dense 8/16 0.1451/0.1526/0.1538/0.3600/0.7729%; muted 0/16 0.1455/0.1530/0.2246/0.3649/0.9773%. All profiles 0/20,000 deadline misses and no processing allocations; native state 768,216 B; fixed dry latency 0 frames.",
-      "windows": "make windows-cross-build compiled the MinGW shared core and offline renderer; this is not native Windows runtime/UI validation.",
-      "diff": "make diff-check passed; no workflow files changed.",
-      "full_browser_suite": "Full make web-test passed on 2026-11-28 after worklet synchronization was added to the Essex Vibe browser smoke; Euclidean Delay local-guitar Play and browser/native comparison passed. Earlier Fractal/Synth Global Mix capture failures remain historical repeatability observations; one clean run does not eliminate them.",
-      "remaining": [
-        "Human listening and comparison against Helix Stadium XL",
-        "Installed firmware and exact on-device effect behavior",
-        "Target-device CPU and latency measurements",
-        "Full browser suite repeatability issue in unrelated Fractal Global Mix captures"
-      ]
+      "native": "make test-fractal-global-mix-flanger passed focused Flanger CTest 1/1 and offline CLI checks, including Auto Depth Off/default, rate scaling, Filter-mode scope, invalid fallback, and allocation-free processing.",
+      "browser": "make web-test-fractal-global-mix-flanger passed HeadlessChrome 151 on local prerecorded stereo Guitar-TECHS DI. Modulation ID 17, Off default, Filter-mode disable, four distinct profiles and browser/native comparison passed; profile RMS differences from Off were 0.034861/0.009541/0.012871; active browser effect state 4,812 B in the fixed 100,663,296 B heap.",
+      "benchmark": "Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 3,000 warm-up/20,000 measured and 2.667 ms deadline. Off/Low/Medium/High p50/p95/p99/p99.9/max: 0.059/0.059/0.059/0.233/0.288%, 0.059/0.059/0.059/0.239/0.375%, 0.059/0.059/0.059/0.245/0.478%, 0.059/0.059/0.059/0.258/0.385%; 0/20,000 misses per profile, 4,848 B native state, no process allocations or fixed latency.",
+      "windows": "make windows-cross-build passed MinGW shared-core and offline-renderer compilation; native Windows UI/runtime remains unverified.",
+      "remaining": ["Human listening", "Physical FM9 comparison", "Exact Mark II Turbo applicability and installed firmware", "Android/Linux/Windows target-device timing"]
     }
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
     "next_device": "Line 6 Helix Stadium XL",
-    "next_feature": "Validate and publish the existing source-backed Mercator Dist implementation at Drive & fuzz; its manufacturer guide names Drive, Drive 2, Bass, Mid, Treble, Bright 1/2 and Level but supplies no numeric ranges/defaults. Then continue only with exact-source effect gaps that publish useful model-specific control behavior.",
+    "next_feature": "Continue with the Fractal FM9 Mark II Turbo three-oscillator Synth comparison and verify the existing project implementation against current manufacturer documentation. Then select the next exact-source gap that can add useful, accurately qualified model-specific controls.",
     "qualification": "Maintain exact-model and firmware qualifications, source URLs, categorized placement, project-authored control labels, CPU/memory/latency measurements, and manual-test remainder. The full browser suite has historical intermittent Global Mix capture failures; a successful run does not eliminate them. Keep expression-volume, footswitch-display, and general-research cursors untouched."
   },
   "completed_checkpoints": [
@@ -70,6 +61,7 @@
         "diff_check": "make diff-check passed after the Studio Pan Delay documentation/state updates; no workflow files changed."
       },
       "remaining": "Tap Division/tempo, Mod Rate/Depth/Mode, Low/High Cut, Spillover, and exact Envelope behavior remain unimplemented or undocumented; installed firmware, physical Fender comparison, human listening, and Android/Windows target-device timing remain manual/unverified."
+    },
     {
       "name": "Fender Tone Master Pro Cirrostratus Synthverb concept — project-authored Synth Texture Reverb",
       "status": "Verified project-authored concept implementation; automated checks pass, while Fender parameter/DSP/tracking/sound parity and listening/device checks remain open. Reverb picker ID 126 / display row 127, default-off. Project controls/defaults: Mix 0.25 (0–1), Texture 0.45 (0–1), Decay 4.5 s (0.2–12 s), Damping 7.2 kHz (500 Hz to Nyquist-aware ceiling), Level 0 dB (−24 to +12 dB), Envelope Release 240 ms (20–2,000 ms), Spillover Off. Fixed-frequency amplitude-excited texture does not track input pitch. Dry path reports zero fixed latency; process() allocates nothing and takes no lock. Active native/WASM memory 43,104/42,976 B; disabled WASM effect memory 0 B. Ryzen 9 5950X Release, 48 kHz stereo/128 frames: default callback use p50/p95/p99/p99.9/max 0.2722/0.2824/0.4733/0.5483/1.2578%; dense texture/long decay 0.2722/0.2786/0.3038/0.5198/9.4458%; both 0/20,000 deadline misses. make test passed 129/129 CTest plus 13 fixture checks; full make web-test and Windows MinGW cross-build passed. Hardware listening/device checks remain open.",
@@ -85,7 +77,6 @@
       }
     },
     {
-    },
       "name": "Fractal FM9-family Resonator block — project-authored four-voice filter",
       "status": "Verified; native, browser/WASM, and Windows MinGW automation passes; manual/device checks remain",
       "date": "2026-11-27",
@@ -264,7 +255,7 @@
         "browser": "make web-browser-test verifies Delay category, default-off state, Classic/Mod WASM serialization, and distinct local prerecorded guitar-DI Play output. Full native/browser comparison passes (48 kHz, max absolute error 0.0000016113, RMS error 0.0000002985).",
         "windows": "make windows-cross-build compiles the updated core and offline renderer with MinGW.",
         "benchmark": "At 48 kHz/128 frames on Ryzen 9 5950X, Classic/Mod stereo p99 is 0.2449/0.2640% of the 2.667 ms callback deadline; both use 768,824 B. Full mono/stereo percentiles are in LATENCY_AND_QUALITY.md.",
-        "diff_check": "Final make diff-check pending before publication."
+        "diff_check": "Final make diff-check passed on 2026-11-27 before publication."
       },
       "remaining": "Prime's active/bypass level matching and Feedback mapping are not implemented. Manual listening, physical-device comparison, target-device timing, and installed firmware remain unknown."
     },
@@ -1457,7 +1448,7 @@
         "native": "make test passes 13 fixture-safety tests and 121/121 CTests including focused control, bounds, bypass, mono/stereo, memory, and no-allocation checks.",
         "browser": "make web-build and make web-browser-test pass HeadlessChrome 151, Reverb picker ID 120, two local stereo Guitar-TECHS DI Play captures, and full browser/native comparison. WASM effect memory 117,976 B.",
         "windows": "make windows-cross-build passes Windows MinGW core/offline-renderer build.",
-      "benchmark": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up/20,000 measured. Native object+vector memory 118,184 B (allocator metadata excluded); processing allocations 0. Default p50/p95/p99/p99.9/max 0.618/0.773/0.937/1.188/1.847%; max decay/modulation 0.618/0.656/0.895/1.179/1.806% of 2.667 ms; no deadline misses. Browser timer granularity is too coarse for isolated CPU measurement.",
+        "benchmark": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up/20,000 measured. Native object+vector memory 118,184 B (allocator metadata excluded); processing allocations 0. Default p50/p95/p99/p99.9/max 0.618/0.773/0.937/1.188/1.847%; max decay/modulation 0.618/0.656/0.895/1.179/1.806% of 2.667 ms; no deadline misses. Browser timer granularity is too coarse for isolated CPU measurement.",
         "diff_check": "make diff-check passes; no workflow files are included."
       },
       "remaining": "Human listening, physical Tone Master Pro comparison, installed firmware, and target-device performance remain open; Fender settings/DSP/sound parity are not claimed."
@@ -1554,9 +1545,9 @@
         "browser": "make web-test-headrush-phase-invert passes the categorized 122-target/17-group selector check and HeadlessChrome Play smoke using local prerecorded Guitar-TECHS stereo DI. Active-stage inversion residual 0; bypassed-stage output difference 0; setting defaults off; browser UI state 122 B.",
         "windows": "make windows-cross-build compiles the shared PhaseInvert core and offline renderer with MinGW. The project native Windows UI/audio host is not integrated or runtime-verified.",
         "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame (2.6667 ms) callbacks, 3,000 warm-up and 20,000 measured helper calls: CPU use p50/p95/p99/p99.9/max 0.001500/0.001875/0.002625/0.003375/0.324750% of callback budget. Helper object 8 B, packed two-mask stage state 16 B, no process allocations, no fixed audio latency, zero deadline misses; maximum was an OS scheduling outlier.",
-      "diff_check": "make test and make diff-check pass; no GitHub workflow files changed."
-    },
-    "remaining": "Human listening, physical HeadRush Prime comparison, installed firmware confirmation, Windows native UI/audio-interface integration and runtime, and target-device timing remain open."
+        "diff_check": "make test and make diff-check pass; no GitHub workflow files changed."
+      },
+      "remaining": "Human listening, physical HeadRush Prime comparison, installed firmware confirmation, Windows native UI/audio-interface integration and runtime, and target-device timing remain open."
     },
     {
       "name": "HeadRush Prime Orange Phaser Stereo control",
@@ -1697,19 +1688,6 @@
         "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured calls. Default stereo p50/p95/p99/p99.9/max 0.1155/0.1185/0.1740/0.3720/0.7317%; +20 pp stored/disabled 0.1155/0.1181/0.1718/0.4241/0.8659%; +20 pp enabled 0.1163/0.1185/0.1676/0.3728/0.5539%; default mono 0.1095/0.1140/0.1815/0.4140/1.1517%. Each profile uses 524,920 B and records 0/20,000 deadline misses. No process-time allocation."
       },
       "remaining": "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, target-device timing, and the manufacturer's Global Mix equation remain open."
-    }],
-  "previous_checkpoint": {
-    "name": "Fractal FM9-family Global Mix — Surround Delay subset",
-    "status": "The November 2026 Blocks Guide lists Delay for Global Mix and notes a distinct Delay Mix law without giving the offset equation. The project-only opt-in on Surround Delay ID 117 passes focused native, local-guitar browser/WASM, Windows MinGW, and isolated CPU/memory checks. Manufacturer parity is not claimed.",
-    "date": "2026-11-27",
-    "picker_index": 117,
-    "category": "Delay",
-    "official_source": {
-      "title": "Fractal Audio Systems Blocks Guide and FM9 downloads",
-      "revision": "Blocks Guide cover dated November 2026, printed pp. 4, 31–34, and 39; FM9 downloads list v12.0 dated 2026-07-07 for Original/Turbo; installed firmware unknown.",
-      "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-      "firmware_url": "https://www.fractalaudio.com/fm9-downloads/",
-      "qualification": "The current guide lists Delay as eligible for shared ±50% Global Mix and says Delay has a different Mix law, but omits the Surround Delay combination equation. The FM9 downloads page does not name Mark II Turbo separately; exact SKU and installed firmware applicability remain unknown."
     },
     {
       "name": "Fractal FM9-family Global Mix — Phaser subset",
@@ -1738,6 +1716,73 @@
         "Target-device timing",
         "Manufacturer Phaser Global Mix equation remains undocumented"
       ]
+    },
+    {
+      "name": "Fender Tone Master Pro Phaser variant and stage-count source audit",
+      "status": "The exact-model Model Guide names Phaser 90 and Phaser; official v1.3.74 firmware notes add Little Rock Phaser, so three variants are named across the checked materials. Only the Phaser entry documents a Stages control with 4/8/10/12 choices. This closes the documented variant/stage inventory gap, not the exact current menu inventory or model-control audit.",
+      "date": "2026-11-27",
+      "picker_index": 18,
+      "category": "Modulation",
+      "official_source": {
+        "title": "Tone Master Pro Model Guide and Fender firmware history",
+        "revision": "Model Guide v1.1.100 / Rev. A, printed p. 40; official firmware notes identify Little Rock Phaser in v1.3.74 dated 2024-06-03 and list v1.8.87 dated 2026-11-23 as current; checked 2026-11-27. Installed firmware unknown.",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+        "firmware_url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "qualification": "The Model Guide names Phaser 90 and Phaser; the v1.3.74 notes name Little Rock Phaser. These sources do not establish the exact current on-device menu inventory. Later release notes through v1.8.87 make no Phaser-specific change, but do not provide a complete per-model firmware history."
+      },
+      "documented_controls": "Phaser 90 lists Speed and Tap Division. Phaser lists Rate, Depth, Resonance, Tap Division, Mode (four unnamed types), and Stages; the printed p. 40 stage graphic shows 4, 8, 10, and 12. The manual publishes no numeric ranges/defaults. The v1.3.74 entry names Little Rock Phaser without controls or stage counts.",
+      "project_controls": "The existing Modulation Phaser at picker ID 18 offers 4/6/8/10/12 stages. Six stages are project-only; 4/8/10/12 are the documented Phaser choices. This source audit makes no DSP changes or Fender parity claim.",
+      "verification": {
+        "source_audit": "Checked the exact-model Model Guide and official firmware history. Fender's v1.8.87 notes dated 2026-11-23 contain no Phaser-specific change. No Phaser DSP implementation changes were made."
+      },
+      "remaining": [
+        "Exact current on-device Phaser menu inventory",
+        "Little Rock Phaser controls and stage counts",
+        "Manufacturer numeric ranges/defaults, internal DSP, and latency",
+        "Installed firmware, hardware listening, and target-device behavior",
+        "Any Fender algorithm, parameter, DSP, or sound parity"
+      ]
+    },
+    {
+      "name": "Fractal FM9-family Global Mix — Pitch, Plex Delay, Reverb, and Ten-Tap subset",
+      "status": "The November 2026 Blocks Guide lists Pitch, Plex Delay, Reverb, and Ten-Tap Delay as Global Mix eligible (shared offset up to ±50%) but gives no block-specific combination equation. Project-only controls on existing categorized IDs 22, 76, 29, and 66 pass native, local-guitar browser/WASM, MinGW, and CPU/memory checks. No Fractal settings or parity are claimed.",
+      "date": "2026-11-27",
+      "picker_indices": {
+        "pitch": 22,
+        "plex_delay": 76,
+        "reverb_hall": 29,
+        "ten_tap_delay": 66
+      },
+      "categories": {
+        "pitch": "Pitch",
+        "plex_delay": "Delay",
+        "reverb_hall": "Reverb",
+        "ten_tap_delay": "Delay"
+      },
+      "official_source": {
+        "title": "Fractal Audio Systems Blocks Guide and FM9 downloads",
+        "revision": "Blocks Guide cover dated November 2026; common Global Mix p. 4 and block Mix pages Pitch p. 86, Plex Delay p. 90, Reverb pp. 93–96, Ten-Tap Delay p. 104. FM9 firmware v12.0 dated 2026-07-07 is listed for Original and Turbo, not Mark II Turbo by name; installed firmware unknown.",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "firmware_url": "https://www.fractalaudio.com/fm9-downloads/",
+        "qualification": "The guide lists an optional shared Global Mix offset up to ±50% for these blocks, but does not publish each block-specific offset-combination equation. Exact Mark II Turbo applicability is not established from the download page; hardware and installed firmware were not inspected."
+      },
+      "documented_controls": "Common Mix page: Global Mix switch controls whether the selected block Mix is affected by the shared Effects Mix offset. Pitch, Plex Delay, Reverb, and Ten-Tap Delay each list Global Mix on their individual Mix page. The guide separately documents Pitch types, Plex matrix delay, configurable Reverb types, and Ten-Tap delay count/pan/decay controls; no identical Mix law is inferred.",
+      "project_controls": "Each existing picker row has a project-authored Off/0 pp default and a −50…+50 percentage-point slider. When enabled, the project computes clamp(base Mix + offset, 0, 1) at parameter configuration while preserving base Mix. No new row, buffer, fixed feature latency, or per-sample calculation is added. Existing Pitch shifter latency is 256 samples (5.333 ms at 48 kHz); the option adds none.",
+      "verification": {
+        "native": "make test passed docs validation, 13 fixture-safety tests, and 127/127 CTest cases. Existing effect tests cover defaults, bounds, output behavior, and no process-time allocation.",
+        "browser": "make web-test-fractal-pitch-global-mix and make web-test-fractal-global-mix-additional passed HeadlessChrome 151 local prerecorded stereo Guitar-TECHS DI Play. Pitch ID 22: Off/0 pp, disabled-offset RMS 0, ±20 pp audible response, endpoint clamp silence, browser state 491,484 B. Plex ID 76, Ten-Tap ID 66, and Hall Reverb ID 29: Off/0 pp, disabled-offset identity, ±20 pp output response; respective WASM effect state 1,132,036 B, 768,396 B, and 193,524 B.",
+        "windows": "make windows-cross-build compiled the MinGW shared core and offline renderer; this is not native Windows runtime/UI validation.",
+        "benchmark": "Ryzen 9 5950X Release, 48 kHz stereo/128-frame callback. Pitch shifter total time for +20 pp stored/disabled and +20 pp enabled: p50/p95/p99/p99.9/max 10.013/10.798/12.112/15.441/20.870% and 10.230/11.583/13.898/18.375/24.694%; −20 enabled max 33.806%; native state 496,088 B. Plex/Ten-Tap/Hall each have zero process allocations and 0/20,000 deadline misses; detailed default and ±20 pp profiles are in LATENCY_AND_QUALITY.md. The offset is outside the sample loop; Pitch CPU values represent its existing shifter.",
+        "limitations": "Measurements are isolated desktop processor calls and do not predict target-device or full-chain load. The browser test uses a fixed 100,663,296 B WASM linear memory for the full chain."
+      },
+      "remaining": [
+        "Human listening and comparison against FM9 Mark II Turbo",
+        "Exact Mark II Turbo firmware applicability and installed device firmware",
+        "Android/Linux and Windows target-device timing",
+        "Manufacturer block-specific Global Mix combination equations remain unpublished"
+      ]
+    },
+    {
       "name": "Line 6 Helix Stadium XL — Euclidean Delay",
       "date": "2026-11-27",
       "category": "Delay",
@@ -1770,57 +1815,6 @@
           "Full browser suite repeatability issue in unrelated Fractal Global Mix captures"
         ]
       }
-    }
-  ],
-  "previous_checkpoint": {
-    "name": "Fractal FM9-family Global Mix — Multitap Delay subset",
-    "status": "The November 2026 Blocks Guide lists Multitap Delay for shared Global Mix up to ±50% and p. 68 names its Mix-page controls, but the combination equation and most bounds/defaults are not published. The project-only offset on categorized Delay picker ID 72 passes focused native, local-guitar browser/WASM, Windows MinGW, and CPU/memory checks. No Fractal parity is claimed.",
-    "date": "2026-11-27",
-    "picker_index": 72,
-    "category": "Delay",
-    "official_source": {
-      "title": "Fractal Audio Systems Blocks Guide and FM9 downloads",
-      "revision": "Blocks Guide cover dated November 2026, printed pp. 4 and 62–68; FM9 downloads list v12.0 dated 2026-07-07 for Original/Turbo; installed firmware unknown.",
-      "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-      "firmware_url": "https://www.fractalaudio.com/fm9-downloads/",
-      "qualification": "The current guide lists Multitap Delay for shared Global Mix up to ±50% and p. 68 identifies its Mix/Level/Balance/Bypass/Bypass Mode/Input Select/Input Gain/Kill Dry/Global Mix/spillover controls. It does not publish the Multitap combination equation or most parameter ranges/defaults. The FM9 downloads page does not name Mark II Turbo separately; exact SKU and installed firmware applicability remain unknown. Search-index copies may return a stale June 2023 revision."
-    },
-    "documented_controls": "Global Mix is a per-block opt-in to a shared Effects Mix offset up to ±50%. Multitap's Mix page lists Mix, Level, Balance, Bypass/Bypass Mode, Input Select, Input Gain, Kill Dry, Global Mix, and spillover. The guide does not state the Multitap offset equation or most numeric control ranges/defaults.",
-    "project_controls": "Existing categorized Delay picker ID 72 has a default-off, project-only opt-in and an offset slider of −50…+50 percentage points (default 0). When enabled, effective Mix is clamp(base Mix + offset, 0, 1), with base Mix preserved. This is not the shared Fractal setting or a verified Fractal Mix law.",
-    "verification": {
-      "native": "make test-fractal-multitap-global-mix passes defaults, disabled-offset identity, positive/negative offset behavior, bounds/clamps, non-finite fallback, unchanged base Mix storage, and zero-process-allocation coverage.",
-      "browser": "make web-test-fractal-multitap-global-mix passes HeadlessChrome 151 Play on local prerecorded stereo Guitar-TECHS DI. It checks Delay category/picker ID 72, default Off/0 pp, ±50 pp bounds, disabled-offset RMS difference 0, and enabled +20 pp RMS difference 0.0152142 across 48,000 frames.",
-      "windows": "make windows-cross-build compiles the Windows MinGW core and offline renderer.",
-      "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured calls. Default stereo p50/p95/p99/p99.9/max 0.1155/0.1185/0.1740/0.3720/0.7317%; +20 pp stored/disabled 0.1155/0.1181/0.1718/0.4241/0.8659%; +20 pp enabled 0.1163/0.1185/0.1676/0.3728/0.5539%; default mono 0.1095/0.1140/0.1815/0.4140/1.1517%. Each profile uses 524,920 B and records 0/20,000 deadline misses. No process-time allocation."
-    },
-    "remaining": "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, target-device timing, and the manufacturer's Global Mix equation remain open."
-  },
-  "current_checkpoint": {
-    "name": "Line 6 Helix Stadium XL — Euclidean Delay",
-    "date": "2026-11-27",
-    "category": "Delay",
-    "picker_index": 125,
-    "official_source": {
-      "title": "Helix Stadium model catalogue, Effects manual, Blocks manual, and 1.4 release notes",
-      "revision": "Catalogue checked 2026-11-27; live Effects manual selector v1.4 Rev D; hardware 1.4.2 release notes dated 2026-10-27; installed firmware unknown.",
-      "urls": [
-        "https://line6.com/helix-stadium-models/",
-        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "https://manuals.line6.com/en/helix-stadium/live/the-blocks",
-        "https://kb.line6.com/helix-stadium-1-4-release-notes"
-      ],
-      "qualification": "The catalogue identifies a Mono/Stereo Line 6 Original Euclidean Delay, first appearing in 1.0. The accessible manual provides common Delay controls but no model-specific parameter table, ranges, defaults, topology, CPU cost, or latency. No settings or parity are inferred."
-    },
-    "documented_controls": "Mono/Stereo listing and category identity only; exact model-specific controls and numeric values are not published in the checked manual.",
-    "project_controls": "Step Time 10–2,000 ms (125 ms default); Steps 1–16 (8); Pulses 0–Steps (3); Rotation 0–Steps−1 (0); Feedback 0–0.85 (0.25); Mix 0–100% (25%); Output Level −24…+12 dB (0 dB). Project-authored bounded delay line and Euclidean pulse gate; no Line 6 algorithm or settings claim.",
-    "status": "Implemented as default-disabled Delay picker ID 125/display number 126. Project-authored functional coverage only; no Line 6 settings, DSP, or sound parity.",
-    "verification": {
-      "native": "make test-euclidean-delay passed focused defaults, bounds, pattern/rotation, pulse density, mono/stereo, reset, partition continuity, invalid samples, and no process allocation. make test passed 13 fixture-safety checks and 128/128 CTest cases.",
-      "browser": "make web-test-euclidean-delay passed HeadlessChrome 151 with local prerecorded stereo Guitar-TECHS DI. It checked Delay category, ID 125, defaults/bounds, pulse slots, rotation, silence between pulses, bypass identity, deterministic reset, lazy WASM storage, and the stored bypass tail (first-window RMS 0.0199466; later-window RMS 0.00073736). Active effect state 768,208 B; default disabled state 0 B; active chain 82,495,724 B; fixed WASM heap 100,663,296 B.",
-      "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up/20,000 measured; 2.667 ms callback deadline. Default p50/p95/p99/p99.9/max 0.1455/0.1541/0.2404/0.3915/0.9657%; sparse 1/16 0.1451/0.1522/0.1537/0.3626/0.5299%; dense 8/16 0.1451/0.1526/0.1538/0.3600/0.7729%; muted 0/16 0.1455/0.1530/0.2246/0.3649/0.9773%. All profiles 0/20,000 deadline misses and no processing allocations; native state 768,216 B; fixed dry latency 0 frames.",
-      "windows": "make windows-cross-build compiled the MinGW shared core and offline renderer; this is not native Windows runtime/UI validation.",
-      "diff": "make diff-check passed; no workflow files changed.",
-      "full_browser_suite": "Full make web-test passed on 2026-11-28 after worklet synchronization was added to the Essex Vibe browser smoke; Euclidean Delay local-guitar Play and browser/native comparison passed. Earlier Fractal/Synth Global Mix capture failures remain historical repeatability observations; one clean run does not eliminate them.",
     },
     {
       "name": "HeadRush Prime — Drum Machine project-authored generator",
@@ -1847,6 +1841,12 @@
         "benchmark": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warm-up/10,000 measured callbacks and 2.667 ms deadline: p50/p95/p99/p99.9/max 0.179/0.183/0.258/0.491/1.814%; 0/10,000 misses; native memory 49,504 B; zero process allocations.",
         "windows": "make windows-cross-build compiled the MinGW shared core and offline renderer; this is not native Windows UI/runtime testing.",
         "diff": "make diff-check passed; no GitHub workflow changes.",
+        "remaining": [
+          "Human listening and comparison against a physical Prime",
+          "Installed device firmware",
+          "Android/Linux/Windows target-device timing and device UI/audio checks"
+        ]
+      }
     },
     {
       "name": "Fractal FM9-family Flanger Auto Depth project profiles",
@@ -1872,12 +1872,12 @@
         "benchmark": "Ryzen 9 5950X Release at 48 kHz stereo/128 frames, 3,000 warm-up/20,000 measured, 2.667 ms deadline. Off/Low/Medium/High p50/p95/p99/p99.9/max are 0.059/0.059/0.059/0.233/0.288%, 0.059/0.059/0.059/0.239/0.375%, 0.059/0.059/0.059/0.245/0.478%, and 0.059/0.059/0.059/0.258/0.385%; each 0/20,000 misses; native state 4,848 B; no allocations or fixed latency.",
         "windows": "make windows-cross-build passed MinGW shared-core and offline-renderer compilation; native Windows UI/runtime is not validated."
       },
-        "remaining": [
-          "Human listening and comparison against a physical Prime",
-          "Installed device firmware",
-          "Android/Linux/Windows target-device timing and device UI/audio checks"
-        ]
-      }
+      "remaining": [
+        "Human listening and physical FM9 comparison",
+        "Exact Mark II Turbo applicability and installed device firmware",
+        "Android/Linux/Windows target-device timing"
+      ]
+    }
   ],
   "previous_checkpoint": {
     "name": "HeadRush Prime — Drum Machine project-authored generator",
@@ -1911,13 +1911,6 @@
       "windows": "make windows-cross-build passes MinGW shared-core and offline-renderer compilation; native Windows UI/runtime is not validated.",
       "remaining": ["Human listening", "Physical FM9 comparison", "Exact Mark II Turbo applicability and installed firmware", "Android/Linux/Windows target-device timing"]
     }
-      "remaining": [
-        "Human listening and comparison against Helix Stadium XL",
-        "Installed firmware and exact on-device effect behavior",
-        "Target-device CPU and latency measurements",
-        "Full browser suite repeatability issue in unrelated Fractal Global Mix captures"
-      ]
-    }
   },
   "next_research": [
     {
@@ -1932,7 +1925,7 @@
       ],
       "status": "Implemented and verified a project-authored, default-disabled drum generator in Loop & performance at ID 127/display number 128. Prime v5.0 documents pattern/count-in, auto-tempo/fill, accent, kit, groove, and intensity controls; v5.2.0 notes list 16 kits and 134 styles but publish no numeric ranges/defaults. Native tests, categorized local-guitar browser/WASM playback, Windows MinGW cross-build, and the isolated callback benchmark pass. The feature uses no Prime/BFD samples or factory patterns and does not claim Prime DSP, controls, or sound parity.",
       "known_controls": "Manufacturer control names include Next Pattern, Count-In, Auto-Tempo, Fill Select/Auto Fill/Auto Fill Rate, Accent Select/One-Shot/Quantize/Volume, kit Tuning/Mixes/Length/Drive/Reverb/Volume/Timbre, and style Intensity/Groove-Mod/Groove. The project prototype uses its own patterns and controls; it does not reproduce Prime BFD samples/kits/styles or the complete fill/count-in/auto-tempo workflow.",
-      "qualification": "Keep the prototype project-authored and categorized under Loop & performance only if its audio routing is appropriate. Verify usable phrase/variation behavior, supported sample rates, bounded output, real callback input, and CPU/memory before marking implementation complete. Installed device firmware is unknown."
+      "qualification": "The project generator is sample-free and uses original synthesized styles; its four-style phrase/variation controls are project choices. Installed Prime firmware is unknown. Human listening, device comparison, and target-device timing remain manual."
     },
     {
       "device": "HeadRush Prime",
@@ -1947,38 +1940,6 @@
         "https://www.youtube.com/watch?v=uHdfP6vwLb8",
         "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf"
       ],
-  "current_checkpoint": {
-    "name": "HeadRush Prime — Drum Machine project-authored generator",
-    "date": "2026-11-28",
-    "category": "Loop & performance",
-    "picker_index": 127,
-    "display_number": 128,
-    "official_source": {
-      "title": "HeadRush Prime User Guide, firmware notes, and Drum Machine support article",
-      "revision": "User Guide v5.0.0 §§4.11.2–4.11.5, printed pp. 44–47; cumulative firmware notes v5.2.0 dated October 2026; installed device firmware unknown.",
-      "urls": [
-        "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
-        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-        "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting"
-      ],
-      "qualification": "The guide identifies Drum Machine pattern/count-in and tempo/fill functions, Accent controls, and kit/style controls but no numeric ranges/defaults. Notes v5.2.0 list 16 kits and 134 styles; installed firmware remains unknown. No Prime settings, algorithm, DSP, or sound parity is claimed."
-    },
-    "documented_controls": "Pattern/count-in and tempo/fill functions; Accent controls; kit/style controls include Tuning, per-instrument Mixes, Length, Drive, Reverb, Volume, Timbre, Intensity, Groove-Mod, and Groove. Numeric ranges/defaults are unpublished in the checked guide.",
-    "project_controls": "Default-disabled deterministic sample-free generator at picker ID 127/display 128. Original Rock/Pop/Shuffle/Half-time styles; project-authored tempo 40–300 BPM (120), phrase length 1–4 bars (1), Mix 0–100% (25%), Volume, Intensity, Groove, voice balances, EQ, Timbre, Tuning, Reverb, Drive, transport, variation, accent, and fill. Not Prime/BFD kits, factory styles, or complete Prime count-in/auto-tempo/auto-fill behavior.",
-    "status": "Automated implementation is complete; human/device verification remains. Categorized at picker ID 127/display 128 in Loop & performance, disabled by default.",
-    "verification": {
-      "native": "make test-prime-drum-machine passed focused CTest 1/1, including defaults/bounds, mono/stereo, sample-rate handling, pattern timing/variation, reset, finite recovery, and zero process allocation.",
-      "browser": "make web-test-prime-drum-machine passed HeadlessChrome 151 with local prerecorded stereo Guitar-TECHS DI. Stopped identity RMS error 1.8718e−16; active generator difference RMS 0.0320189; disabled storage 0 B; active effect memory 49,480 B; fixed latency 0 frames; browser/native chain comparison passed.",
-      "benchmark": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warm-up/10,000 measured callbacks and 2.667 ms deadline: p50/p95/p99/p99.9/max 0.179/0.183/0.258/0.491/1.814%; 0/10,000 misses; native memory 49,504 B; zero process allocations.",
-      "windows": "make windows-cross-build compiled the MinGW shared core and offline renderer; this is not native Windows UI/runtime testing.",
-      "diff": "make diff-check passed; no GitHub workflow changes.",
-      "remaining": [
-        "Human listening and comparison against a physical Prime",
-        "Installed device firmware",
-        "Android/Linux/Windows target-device timing and device UI/audio checks"
-      ]
-    }
-  },
       "status": "Drop Tune now has a partial project-authored workflow in the existing Pitch ID 22 shifter; focused browser Play, native suite, Windows cross-build, and desktop benchmark pass. Official v5.0.1 documents Legacy/Refined; v5.0 video identifies a −12-semitone lower limit. Exact current controls/defaults, mix, polyphony, algorithm latency, DSP, and v5.2-specific behavior remain unknown. Up Tune has no verified control table; no separate Up Tune implementation is warranted while generic transposition covers the broad function.",
       "known_controls": "Drop Tune: v5.0.1 Mode Legacy/Refined; official v5.0 video reports a −12-semitone lower range and reduced latency without a numeric value. Up Tune: presence in Pitch FX and introduction in v5.0.0 verified; exact range/controls/defaults/polyphony unknown. Exact full Drop Tune bounds/defaults/mix/polyphony unknown. Alternate official Prime User Guide v5.0.0 printed p.24 shows an Orange Phaser example with Rate 0.6 Hz, Stereo ON, Sync OFF; these are example values only, not numeric ranges/defaults. C-Verb controls are already covered in the existing project. No new Prime effect has a safe complete parameter table.",
       "qualification": "Project Drop Tune is uniform whole-signal transposition at −1…−12 semitones, full wet, reusing one existing shifter. It is not string-specific tuning or a recreation of Prime algorithms. Preset/scene persistence is not implemented. Keep manufacturer unknowns and manual/device checks open."
@@ -2063,16 +2024,20 @@
     {
       "device": "XRecer XR1",
       "feature": "effect models/parameters, FX Loop, global EQ, scenes and looper",
-      "source": "Official product page, FAQ, launch announcement and download center checked 2026-11-25; FAQ references OS 1.0.0 for NAM Train; official download center currently lists Windows ASIO driver v6.16.0 (2026-09-01), not firmware/manual.",
+      "source": "Official exact-model documentation reviewed 2026-11-27: User Manual revision V1.1.0 (November 2026), Effects List, Signal Chain, Expression Pedal page, product page, FAQ, launch announcement, and Download Center. The manual was opened through the official manual link on the TGT11 XR1 listing; its revision is not installed firmware. FAQ references OS 1.0.0 for NAM Train; firmware 1.1 is announced/planned for initial shipments in early December, not verified as released or installed.",
       "source_urls": [
         "https://www.xrecer.com/pages/faq",
         "https://www.xrecer.com/products/xr1",
         "https://www.xrecer.com/pages/download",
-        "https://wiki.xrecer.com/"
+        "https://wiki.xrecer.com/docs/intro/index.html",
+        "https://wiki.xrecer.com/docs/effect-list/index.html",
+        "https://wiki.xrecer.com/docs/fx-chain/index.html",
+        "https://wiki.xrecer.com/docs/expression-pedal/index.html",
+        "https://www.xrecer.com/blogs/article/xrecer-unveils-xr1-a-new-era-of-multi-effects"
       ],
-      "status": "Product page/FAQ still provide categories and system constraints only; the linked official manual/wiki returns no readable content. FAQ reports four chains × up to eight blocks, per-chain CPU display, 48 kHz/24-bit and 1.6 ms round trip; looper is four minutes with overdub/Quantize and eight files. Exact algorithm names and parameter tables remain unknown, so no model-specific effect is safe to implement from this evidence.",
-      "known_controls": "FAQ distinguishes Cabinet IR Loader from Reverb IR Loader; both have single/dual versions and use 24-bit/48 kHz WAV IR files exactly 2,048 samples long. Channel count and what 'dual' combines are unspecified. It also documents four chains × eight blocks; one looper per preset with four-minute loop length and eight saved files; five-band global EQ; and external FX Loop send/return/mix. These are system/format facts, not per-effect control tables. Official launch announcement says OS 1.1 vocal processing and about 50 additional models are planned for the December 2026 shipping start; those are future features as of this check, not available OS 1.0 evidence.",
-      "qualification": "FAQ describes two FX loops (Send/Return 1 and 2), while the product I/O graphic says '3 Mono/Stereo FX Loops'; preserve the unresolved 2-versus-3 count. The project convolver is room/reverb IR processing, not cabinet loading; its 1,024-frame partition adds about 21.33 ms at 48 kHz and XR1-comparable IR latency is untested. Cabinet IR loading is a future gap, not the next implementation scope. Exact effect names and parameter values remain unknown. Planned OS v1.1 vocal processing is not current OS 1.0.0."
+      "status": "The V1.1.0 official manual and Effects List are now accessible. They name algorithms/categories and generic control meanings but do not provide model-specific parameter tables, numeric ranges/defaults, DSP, or latency. Examples include Ducking Delay, ShimmerVerb, Whammy, and Japanese Dual Chorus; names alone are not implementation specifications. No new XR1-specific effect is justified. FAQ still reports four chains × up to eight blocks, per-chain CPU display, 48 kHz/24-bit and 1.6 ms round trip; the looper supports overdub/Quantize and eight files.",
+      "known_controls": "The Effects List gives names/categories only. Shared Signal Chain guidance names Delay Feedback, Mix/Blend, HP/LP, Sync, and Value when synced; Reverb Decay, Pre-Delay, Mix/Blend, HP/LP, and Tail; Modulation Rate, Depth, Sync, and Value; it publishes no numeric ranges/defaults or model-specific mappings, and no pitch-specific control set. Expression Pedal docs describe TRS EXP 1/2 assignments per individual effect parameter with 0/100% position endpoints by default; these are pedal positions, not effect parameter ranges or global all-preset assignments. FAQ distinguishes Cabinet IR Loader from Reverb IR Loader, both single/dual, using 24-bit/48 kHz WAV IR files exactly 2,048 samples long; channel count and what 'dual' combines are unspecified. It also documents four chains × eight blocks; one looper per preset with four-minute loop length and eight saved files; five-band global EQ; and external FX Loop send/return/mix. Official launch announcement says OS 1.1 vocal processing and about 50 additional models are planned for the December 2026 shipping start; installed firmware remains unknown.",
+      "qualification": "The manual is revision V1.1.0, not proof of installed OS or firmware 1.1. FAQ references OS 1.0.0 for NAM Train; launch announcement describes firmware 1.1 as planned for first shipments in early December. Official Download Center currently lists a Windows ASIO driver but no firmware package. FAQ describes two FX loops (Send/Return 1 and 2), while the product I/O graphic says '3 Mono/Stereo FX Loops'; preserve the unresolved 2-versus-3 count. The project convolver is room/reverb IR processing, not cabinet loading; its 1,024-frame partition adds about 21.33 ms at 48 kHz and XR1-comparable IR latency is untested. Cabinet IR loading remains a future gap."
     },
     {
       "device": "Line 6 Helix Stadium XL",
@@ -2176,6 +2141,27 @@
       "status": "The v5.2.0 cumulative notes retain the v5.0.1 Drop Tune Legacy/Refined selector; Refined is described as improving tracking speed and tonal quality. Prime v5.0.0 also documents a Drum Machine with fill/count-in, auto-tempo/fill, accent, kit, groove, and intensity controls. No later release-note change to these features was found. The v5.2.0 User Guide is officially listed, but the 11.7 MB PDF and all verified official links point to the same unreadable CDN copy.",
       "known_controls": "Drop Tune exposes Legacy and Refined; no numeric range/default, algorithm details, latency, or polyphony are stated. Drum Machine controls include Next Pattern, Count-In, Auto-Tempo, Fill Select/Auto Fill/Auto Fill Rate, accent Select/One-Shot/Quantize/Volume, kit Tuning/mixes/Length/Drive/Reverb/Volume/Timbre, and style Intensity/Groove-Mod/Groove. Screen values are examples, not specified bounds/defaults; its 16 kits and 134 styles are proprietary content.",
       "qualification": "The project has a related Drop Tune workflow but does not reproduce Prime's Legacy/Refined algorithms. A project-authored mode can only be labeled as such. The Drum Machine would require new project-authored patterns/sounds and cannot reuse HeadRush content. Prime-specific synth, sequencer, and acoustic block parameter tables remain unverified; installed firmware is unknown."
+    },
+    {
+      "name": "HeadRush Prime current catalog and controls audit",
+      "date": "2026-11-27",
+      "source": "Exact-model Prime product catalog, official v5.1/v5.2 update notes, and v5.0.0 User Guide; v5.0.0 guide used as the readable manual fallback because the linked v5.2 PDF could not be text-inspected.",
+      "source_urls": [
+        "https://www.headrushfx.com/products/prime/",
+        "https://www.headrushfx.com/downloads",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/501/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.0.1.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf"
+      ],
+      "status": "Completed the Prime-specific source cross-check. HeadRush lists v5.2.0 (October 2026) as current; its 11.7 MB User Guide is published but the reader failed at 11,709,295 bytes. The v5.2 notes describe NAM changes and bug fixes, with no v5.2-specific effect additions. Product-page effect families and their count conflicts are preserved in FLAGSHIP_EFFECT_COMPARISON.md; no complete v5.2 effect parameter inventory or installed unit firmware is established.",
+      "known_controls": "v5.1 BBD Delay Mode is CLASSIC/MOD; v5.0.1 Drop Tune Mode is Legacy/Refined. Notes describe qualitative differences but publish no numeric ranges/defaults. The readable v5.0.0 guide documents C-Verb Preset, Reverb File, High Pass, Low Pass, Wet, and Tails; one instance per rig, maximum 10-second IR, and only the first two channels of a multichannel IR. Global EQ is a separate four-band parametric EQ per XLR and 1/4-inch output set with EQ On, Level, low/high Shelf-or-Cut, and per-band Frequency/Gain/Quality. Drum Machine is a separate rhythm source, not an in-chain effect; controls include pattern transition, count-in/auto-tempo, fill and accent settings, kit Tuning/mix/Length/Drive/Reverb/Volume/Timbre, and style Groove/Groove-Mod/Intensity. The v5.0 notes describe 16 kits and 134 styles across 15 genres; v5.1 adds HeadRush Remote control.",
+      "qualification": "The v5.0 guide is not proof that controls persisted unchanged in v5.2; installed firmware is unknown. Numeric bounds/defaults for the listed controls are generally unstated, and guide screenshot values are examples. The product page says Overdrive 16 while listing 18 models, Pitch 7 while listing eight rows with duplicate Octaves labels, and omits the v5.1 Graphic Bass EQ addition. Global EQ and Drum Machine stay outside the effect picker. TabletFX Global EQ ID 113 is in-chain and lacks output-specific routing; its control coverage is not Prime parity."
+    }
+  ],
+  "active_goal_checkpoints": [
+    {
+      "device": "Line 6 Helix Stadium XL",
       "feature": "Essex Vibe categorized browser/WASM processor",
       "date": "2026-11-28",
       "picker_index": 124,
@@ -2199,13 +2185,202 @@
       "project_controls": "Rate 0.8 Hz, Depth 0.65, Trem 0, two stages, Spread 0, unity Level; all numeric defaults and ranges are project-authored. Disabled by default.",
       "verification": {
         "native": "make test passed 129/129 CTest cases plus 13 audio-fixture safety checks; the focused Essex Vibe test is included.",
-         "browser": "Full make web-test passed on 2026-11-28 and includes HeadlessChrome local prerecorded stereo guitar Play/reset smoke; wet/dry RMS difference 0.1674; reset/replay difference 0; active effect state 1,116 B; chain state 82,545,444 B; fixed WASM linear memory 100,663,296 B. An earlier full-suite run had an unrelated Global Mix capture failure; this successful rerun does not rule out repeatability issues.",
+        "browser": "Full make web-test passed on 2026-11-28 and includes HeadlessChrome local prerecorded stereo guitar Play/reset smoke; wet/dry RMS difference 0.1674; reset/replay difference 0; active effect state 1,116 B; chain state 82,545,444 B; fixed WASM linear memory 100,663,296 B. An earlier full-suite run had an unrelated Global Mix capture failure; this successful rerun does not rule out repeatability issues.",
         "windows": "make windows-cross-build passed.",
-         "benchmark": "Latest make bench-essex-vibe on Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.667 ms): p50/p95/p99/p99.9/max 0.084/0.0844125/0.105/0.253875/0.946163%; max 25.231 µs with finite output; native state 1,120 B; no fixed latency or processing allocation.",
+        "benchmark": "Latest make bench-essex-vibe on Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.667 ms): p50/p95/p99/p99.9/max 0.084/0.0844125/0.105/0.253875/0.946163%; max 25.231 µs with finite output; native state 1,120 B; no fixed latency or processing allocation.",
         "diff_check": "make diff-check passed; no workflow files changed."
       },
       "remaining": "Human listening, comparison against a physical Helix Stadium XL, and target-device timing remain manual. No Line 6 algorithm, circuit, settings, DSP, or sound parity is claimed."
     },
+    {
+      "device": "Fender Tone Master Pro",
+      "feature": "Modulation-category model and control audit",
+      "date": "2026-11-27",
+      "status": "Audited the documented modulation category against the project picker by broad function. The current v1.8.87 firmware page has no modulation addition; the linked current guide H could not be text-extracted, so later model-specific control tables remain unknown.",
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide",
+          "revision": "v1.1.100 / Rev. A; current Model Guide H link is separately retained as unreadable in this pass.",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+          "current_url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf"
+        },
+        {
+          "title": "Tone Master Pro firmware history",
+          "revision": "Current firmware v1.8.87, dated 2026-11-23.",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        },
+        {
+          "title": "What's New With Tone Master Pro's Firmware Update (Now with Bass)",
+          "revision": "Official Fender article on the Stereo Harmonic Tremolo introduced in v1.4.71.",
+          "url": "https://www.fender.com/articles/instruments/tone-master-pro-firmware-update"
+        }
+      ],
+      "documented_controls": "Guide text lists control surfaces for Chorus Mono/Stereo, 3D Chorus, JC Chorus/Vibrato, Triple-Double Chorus; Flanger Mono/Stereo, Electric Flanger, '70s Flanger; Phaser, Phaser 90, Little Rock Phaser; Tremolo, Harmonic and Stereo Harmonic Tremolo, Optical Tremolo, Tube Bias Tremolo; Uni-Verse Vibe; Rotary 122/147 and Vibratone; and Orbit Stereo Panner. No numeric bounds/defaults were recovered. The exact model/control details are recorded in FLAGSHIP_EFFECT_COMPARISON.md.",
+      "project_coverage": "Most families have broad categorized project analogues. Orbit's broad controls map to the existing Stereo Panner/Auto-Pan without a duplicate module. Existing Harmonic Tremolo already implements left/right alternating frequency bands through the project-authored Stereo band alternation setting and tests; this is functional coverage, not a separate Fender-named profile or settings parity. Current guide H details and Step Tremolo's exact controls remain unknown.",
+      "remaining": "Recover current Guide H parameter tables where possible. No duplicate Stereo Harmonic Tremolo DSP block is warranted; manual listening/device testing remains open."
+    },
+    {
+      "device": "Line 6 Helix Stadium XL",
+      "feature": "Mercator Dist categorized browser/WASM integration",
+      "date": "2026-11-28",
+      "status": "Automated implementation complete: the project-authored Three-Stage Distortion appears in the categorized Drive & fuzz picker at ID 80. The exact-model Stadium v1.4 Rev D manual and current model list were checked. Native, browser/WASM local-prerecorded-guitar Play/reset, and Windows MinGW cross-build checks pass. The manufacturer lists control roles but publishes no numeric ranges/defaults or DSP; this is not Line 6 algorithm/sound parity.",
+      "official_sources": [
+        {
+          "title": "Helix Stadium 1.4 release notes",
+          "revision": "1.4 release; hardware 1.4.2 and Native 1.4.1 bug-fix releases dated 2026-10-27 and 2026-10-29; installed firmware unknown.",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        },
+        {
+          "title": "Helix Stadium current model list",
+          "revision": "Current list checked 2026-11-27.",
+          "url": "https://line6.com/helix-stadium-models/"
+        },
+        {
+          "title": "Helix Stadium blocks manual",
+          "revision": "v1.4 Rev D.",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/the-blocks"
+        }
+      ],
+      "documented_controls": "Drive, Drive 2, Bass, Mid, Treble, Bright 1, Bright 2, Level. Drive controls gain between stages 1-2; Drive 2 controls gain between stages 2-3. Bright 1 and Bright 2 insert high boosts after stages 1 and 2. No numeric ranges/defaults or full circuit are published.",
+      "project_coverage": "The categorized picker row is project-authored Three-Stage Distortion at ID 80 in Drive & fuzz. The headless WASM report records 188 B effect state, 0 fixed latency, and a 96 MiB linear-memory allocation. The isolated native benchmark records 200 B state and p50/p95/p99/p99.9/max callback-deadline costs of 0.1268/0.1943/0.2389/0.4815/0.7493% at defaults and 0.1166/0.1632/0.1673/0.4264/1.5462% at high drive/bright settings. Project controls/defaults and three-stage DSP are not Line 6 specifications.",
+      "remaining": "Manual physical-device routing and listening remain open. Manufacturer numeric bounds/defaults, internal topology, DSP, and installed unit firmware remain unknown."
+    },
+    {
+      "device": "XRecer XR1",
+      "feature": "Launch effect inventory and official User Manual access audit",
+      "date": "2026-11-27",
+      "status": "Completed the official manual access audit: the User Manual V1.1.0 and its Effects List, Signal Chain, and Expression Pedal pages were opened through the official manual link on the TGT11 XR1 listing. The manual gives effect names/categories and shared control meanings, but no model-specific parameter tables, ranges/defaults, DSP, or latency. This is a documentation gap, not evidence that the effects are absent.",
+      "official_sources": [
+        {
+          "title": "XR1 product page",
+          "url": "https://www.xrecer.com/products/xr1"
+        },
+        {
+          "title": "XR1 FAQ",
+          "url": "https://www.xrecer.com/pages/faq"
+        },
+        {
+          "title": "XRecer launch announcement",
+          "revision": "Dated 2026-11-19/20; describes firmware 1.0 and planned firmware 1.1 for shipment in early December 2026.",
+          "url": "https://www.xrecer.com/blogs/article/xrecer-unveils-xr1-a-new-era-of-multi-effects"
+        },
+        {
+          "title": "Official Download Center",
+          "url": "https://www.xrecer.com/pages/download",
+          "manual_url": "https://wiki.xrecer.com/"
+        },
+        {
+          "title": "XR1 User Manual",
+          "revision": "V1.1.0, November 2026; manual revision, not installed firmware.",
+          "url": "https://wiki.xrecer.com/docs/intro/index.html"
+        },
+        {
+          "title": "XR1 Effects List",
+          "revision": "V1.1.0 manual pages; names and inspirations only.",
+          "url": "https://wiki.xrecer.com/docs/effect-list/index.html"
+        },
+        {
+          "title": "XR1 Signal Chain",
+          "revision": "V1.1.0 manual pages; shared control definitions only.",
+          "url": "https://wiki.xrecer.com/docs/fx-chain/index.html"
+        },
+        {
+          "title": "XR1 Expression Pedal",
+          "revision": "V1.1.0 manual pages; per-effect parameter assignment.",
+          "url": "https://wiki.xrecer.com/docs/expression-pedal/index.html"
+        }
+      ],
+      "documented_controls": "The Effects List provides names/categories only. Shared Signal Chain definitions name Delay Feedback, Mix/Blend, HP/LP, Sync, and Value when synced; Reverb Decay, Pre-Delay, Mix/Blend, HP/LP, and Tail; Modulation Rate, Depth, Sync, and Value. No per-model ranges/defaults or pitch-specific control table is published. Expression docs show TRS EXP 1/2, per-effect parameter assignment, and 0%/100% pedal-position endpoints; these are not effect parameter ranges or global all-preset assignments. FAQ exposes FX Loop send, return, and dry/returned mix; Looper supports overdub and Quantize for recording start/end, up to four minutes per loop, eight Loop File slots, and one Looper or Simple Looper per preset. Launch inventory lists 111 effect-model entries, four IR Loader entries, and nine FX Loop entries; variants are not unique algorithms.",
+      "project_coverage": "Project has generic categorized effect-family coverage. The XR1 model list includes names such as Ducking Delay, ShimmerVerb, Whammy, and Japanese Dual Chorus, but documentation does not support model-specific control mapping or parity; no implementation is justified from names/counts alone.",
+      "remaining": "Exact model-specific controls, numeric ranges/defaults, DSP/latency, and effect behavior remain undocumented. Installed OS/firmware and actual FX Loop count remain to be checked against hardware; keep the FAQ/product graphic 2-versus-3 FX Loop discrepancy open."
+    },
+    {
+      "device": "Line 6 Helix Stadium XL",
+      "feature": "Dimension W control-level comparison with existing Dimension Chorus",
+      "date": "2026-11-27",
+      "status": "Line 6 1.4 release notes document Version C/D, all ten single/pair modes, Mix, and Level. TabletFX already implements the complete named control set in its Modulation Dimension Chorus at picker ID 47; no duplicate DSP or missing control is identified.",
+      "official_sources": [
+        {
+          "title": "Helix Stadium 1.4 release notes",
+          "revision": "Released 2026-10-13; later 1.4.1/1.4.2 notes contain no Dimension W changes.",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        },
+        {
+          "title": "Helix Stadium current owner manual",
+          "revision": "Current landing page renders v1.4 Rev E / firmware 1.4.1; separate v1.4 Rev D artifact was not verified.",
+          "url": "https://manuals.line6.com/en/helix-stadium/live"
+        },
+        {
+          "title": "Helix Stadium current model list",
+          "url": "https://line6.com/helix-stadium-models/"
+        }
+      ],
+      "documented_controls": "Version C/D; Mode 1, 2, 3, 4, 1+2, 1+3, 1+4, 2+3, 2+4, 3+4; Mix 0% = no effect, 100% = no dry signal; Level. Higher single numbers increase effect; paired modes provide deeper modulation. Numeric Version/Mode/Level bounds/defaults are not published.",
+      "project_coverage": "Existing Dimension Chorus at Modulation ID 47 exposes both versions and all ten modes plus Mix and Level. Its Mix range 0–100% and Level −24..+12 dB are project-authored. One modulated delay voice is used; paired-mode profiles are not verified simultaneous circuits. No vendor algorithm or sound parity is claimed.",
+      "remaining": "Consider an explicit picker attribution label while preserving the current stable ID; verify UI if changed. No new DSP module is required; existing tests cover controls and bounded allocation-free processing."
+    },
+    {
+      "device": "Melofty Axom Max",
+      "feature": "Current V1.9.2 app notes and exact-model manual scope audit",
+      "date": "2026-11-27",
+      "status": "The exact-model manual V1.7.4 (2026-08-31) is accessible as a RockBoard/Warwick CDN mirror; Melofty's support/download page is the official release source. App Store developer listing identifies Changsha Melofty Audio Technology Co., Ltd. and shows MELOFTY app V1.9.2 dated 2026-10-26; support/downloads list V1.9.2 dated 2026-10-27. Installed device firmware remains unknown.",
+      "official_sources": [
+        {
+          "title": "Melofty Axom Max manual",
+          "revision": "V1.7.4, dated 2026-08-31; hosted as a RockBoard/Warwick CDN mirror.",
+          "url": "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf"
+        },
+        {
+          "title": "Melofty support downloads",
+          "revision": "V1.9.2 downloads listed 2026-10-27.",
+          "url": "https://www.meloftyaudio.com/support/downloads"
+        },
+        {
+          "title": "MELOFTY App Store version history",
+          "revision": "App V1.9.2, dated 2026-10-26; developer Changsha Melofty Audio Technology Co., Ltd.",
+          "url": "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad"
+        }
+      ],
+      "documented_controls": "App V1.9.2 notes: Delay time divisions 1/64–1/1 and High/Low Cut; Pitch CPU reduction; MFIM AMP/ENTIRE Sharpness; improved Noise Gate plus a Simplified Noise Gate; Wah quality improvement; Synth/Inst Subpatch model switching and dynamic response; tuner/bass tuning changes. These app notes do not establish device firmware, exact algorithm controls, numeric ranges/defaults, or DSP. The V1.7.4 manual describes browser/model handling and resource limits but no per-algorithm inventory/control table.",
+      "project_coverage": "General project categories include Delay, Noise Gate, Wah, Synth/Instrument, and tone modeling. This is broad function coverage only; do not label existing processors as Axom models or claim model parity. Simplified Noise Gate is a partial lead with unknown controls and detector behavior.",
+      "remaining": "Obtain an exact current firmware effect list and model-level parameter tables before adding Axom-specific blocks or claiming parity; installed device firmware remains unknown."
+    },
+    {
+      "device": "HeadRush Prime",
+      "feature": "Drum Machine project-authored generator",
+      "date": "2026-11-28",
+      "picker_index": 127,
+      "display_number": 128,
+      "category": "Loop & performance",
+      "official_sources": [
+        {
+          "title": "HeadRush Prime User Guide",
+          "revision": "v5.0.0, §§4.11.2–4.11.5, printed pp. 44–47; firmware v5.2.0 notes list 16 kits/134 styles but installed firmware is unknown.",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf"
+        },
+        {
+          "title": "HeadRush Prime firmware notes",
+          "revision": "v5.2.0 cumulative notes, October 2026; not evidence of installed device firmware.",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
+        },
+        {
+          "title": "HeadRush Drum Machine setup and troubleshooting",
+          "url": "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting"
+        }
+      ],
+      "documented_controls": "The guide names pattern/count-in and tempo/fill functions, Accent controls, and kit/style settings including Tuning, per-instrument Mixes, Length, Drive, Reverb, Volume, Timbre, Intensity, Groove-Mod, and Groove. It does not publish numeric ranges or defaults.",
+      "project_controls": "A project-authored deterministic synth drum generator with original Rock/Pop/Shuffle/Half-time styles; tempo 40–300 BPM (120 default), 1–4 bars (1 default), mix, volume, intensity, groove, per-voice balance, EQ/timbre/tuning, reverb, drive, and transport/variation/accent/fill controls. Does not use Prime/BFD samples, factory styles, or the complete Prime count-in/auto-tempo/auto-fill workflow.",
+      "verification": {
+        "native": "make test-prime-drum-machine passed focused CTest 1/1, including defaults/bounds, mono/stereo, sample-rate handling, pattern timing/variation, reset, finite recovery, and zero process allocation.",
+        "browser": "make web-test-prime-drum-machine passed HeadlessChrome 151 using local prerecorded stereo Guitar-TECHS DI. Picker ID 127 is in Loop & performance and disabled by default; stopped identity RMS error 1.8718e−16; active generator difference RMS 0.0320189; disabled storage 0 B; active effect state 49,480 B; fixed latency 0 frames; browser/native chain comparison passed.",
+        "benchmark": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warm-up/10,000 measured callbacks and 2.667 ms deadline: p50/p95/p99/p99.9/max 0.179/0.183/0.258/0.491/1.814%; 0/10,000 misses; native state 49,504 B; no processing allocations.",
+        "windows": "make windows-cross-build compiled the MinGW shared core and offline renderer; this does not validate native Windows UI/runtime.",
+        "remaining": [
+          "Human listening and comparison against a physical Prime",
+          "Installed device firmware",
+          "Android/Linux/Windows target-device timing and device UI/audio checks"
+        ]
+      }
     }
   ],
   "constraints": [

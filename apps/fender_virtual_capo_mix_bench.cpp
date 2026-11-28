@@ -52,10 +52,13 @@ std::array<float, kBlockSamples> test_audio() {
     return block;
 }
 
-bool run_profile(const char* name, float mix) {
+bool run_profile(const char* name, float mix, bool global_mix_enabled = false,
+                 float offset_percentage_points = 0.0F) {
     tabletfx::PolyPitchShifter shifter(kSampleRate, kChannels);
     shifter.set_pitch_semitones(7.0F);
     shifter.set_mix(mix);
+    shifter.set_global_mix_offset_percentage_points(offset_percentage_points);
+    shifter.set_global_mix_enabled(global_mix_enabled);
     const auto source = test_audio();
     auto block = source;
 
@@ -88,6 +91,9 @@ bool run_profile(const char* name, float mix) {
                                     [](float sample) { return std::isfinite(sample); });
     std::cout << "profile=" << name
               << " mix_percent=" << std::fixed << std::setprecision(1) << mix * 100.0F
+              << " global_mix_enabled=" << (global_mix_enabled ? "true" : "false")
+              << " global_mix_offset_pp=" << offset_percentage_points
+              << " effective_mix_percent=" << shifter.effective_mix() * 100.0F
               << " callbacks=" << kMeasuredCallbacks
               << " block_frames=" << kBlockFrames
               << " channels=" << kChannels
@@ -114,5 +120,12 @@ bool run_profile(const char* name, float mix) {
 int main() {
     const bool fully_shifted = run_profile("fully_shifted", 1.0F);
     const bool equal_blend = run_profile("equal_shifted_original", 0.5F);
-    return fully_shifted && equal_blend ? 0 : 1;
+    const bool disabled_offset = run_profile("offset_stored_disabled", 0.5F,
+                                             false, 20.0F);
+    const bool enabled_positive = run_profile("offset_enabled_positive", 0.5F,
+                                              true, 20.0F);
+    const bool enabled_negative = run_profile("offset_enabled_negative", 0.5F,
+                                              true, -20.0F);
+    return fully_shifted && equal_blend && disabled_offset &&
+           enabled_positive && enabled_negative ? 0 : 1;
 }

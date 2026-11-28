@@ -35,6 +35,32 @@ void record(tabletfx::Looper& looper, std::span<const float> samples,
     looper.stop();
 }
 
+float loop_pattern(std::size_t frame, std::size_t channel) {
+    const float value = static_cast<float>((frame % 13U) + 1U) * 0.01F;
+    return channel == 0U ? value : -value;
+}
+
+void record_pattern(tabletfx::Looper& looper, std::size_t frames,
+                    std::uint16_t channels) {
+    require(looper.record(), "pattern recording should start");
+    std::array<float, 128> block{};
+    const std::size_t frames_per_block = block.size() / channels;
+    for (std::size_t offset = 0U; offset < frames;) {
+        const std::size_t count =
+            std::min(frames_per_block, frames - offset);
+        for (std::size_t frame = 0U; frame < count; ++frame) {
+            for (std::size_t channel = 0U; channel < channels; ++channel) {
+                block[frame * channels + channel] =
+                    loop_pattern(offset + frame, channel);
+            }
+        }
+        looper.process(std::span<float>(block.data(), count * channels),
+                       channels);
+        offset += count;
+    }
+    looper.stop();
+}
+
 void test_identity_bounds_and_constructor_validation() {
     tabletfx::Looper stereo;
     require(stereo.id() == "phrase-looper", "looper ID must be stable");
@@ -175,6 +201,137 @@ void test_overdub_undo_redo_record_replacement_and_clear() {
     require(looper.loop_frames() == 0U, "redo clear must empty the loop");
 }
 
+void test_double_loop_duplicates_as_two_consecutive_copies() {
+    tabletfx::Looper looper(2U);
+    constexpr std::array<float, 8> original{
+        0.1F, -0.1F, 0.2F, -0.2F, -0.3F, 0.3F, -0.4F, 0.4F};
+    record(looper, original, 2U);
+
+    require(looper.double_loop(), "stopped nonempty loop should double");
+    require(looper.state() == tabletfx::LooperState::Stopped &&
+                looper.loop_frames() == 8U,
+            "doubling must keep transport stopped and double the frame count");
+    require(looper.can_undo() && !looper.can_redo(),
+            "doubling should create one undo and clear redo history");
+
+    std::array<float, 16> doubled{};
+    require(looper.play(), "doubled loop should be playable");
+    looper.process(doubled, 2U);
+    for (std::size_t i = 0U; i < original.size(); ++i) {
+        require(std::abs(doubled[i] - original[i]) < 1.0e-7F &&
+                    std::abs(doubled[i + original.size()] - original[i]) <
+                        1.0e-7F,
+                "doubled loop must contain two exact consecutive copies");
+    }
+
+    require(looper.undo(), "doubling should be undoable");
+    require(looper.loop_frames() == original.size() / 2U,
+            "undo doubling must restore the original loop length");
+    require(looper.can_redo(), "undo doubling should enable redo");
+    std::array<float, 8> restored{};
+    require(looper.play(), "undone loop should be playable");
+    looper.process(restored, 2U);
+    require(restored == original,
+            "undo doubling must restore the original loop samples");
+
+    require(looper.redo(), "doubling should be redoable");
+    require(looper.loop_frames() == 8U,
+            "redo doubling must restore the doubled loop length");
+    std::array<float, 16> redone{};
+    require(looper.play(), "redone loop should be playable");
+    looper.process(redone, 2U);
+    for (std::size_t i = 0U; i < original.size(); ++i) {
+        require(std::abs(redone[i] - original[i]) < 1.0e-7F &&
+                    std::abs(redone[i + original.size()] - original[i]) <
+                        1.0e-7F,
+                "redo must restore both copies");
+    }
+}
+
+void test_double_loop_rejects_empty_busy_and_over_capacity_without_mutation() {
+    tabletfx::Looper empty(1U);
+    require(!empty.double_loop(), "empty loop must not double");
+    require(empty.state() == tabletfx::LooperState::Stopped &&
+                empty.loop_frames() == 0U && !empty.can_undo() &&
+                !empty.can_redo(),
+            "rejected empty double must not change state");
+
+    constexpr std::array<float, 3> original{0.1F, -0.2F, 0.3F};
+    tabletfx::Looper playing(1U);
+    record(playing, original, 1U);
+    require(playing.play(), "busy-state fixture should start playback");
+    require(!playing.double_loop(), "playing loop must not double");
+    require(playing.state() == tabletfx::LooperState::Playing &&
+                playing.loop_frames() == original.size() &&
+                playing.can_undo(),
+            "rejected playing double must preserve transport and history");
+    std::array<float, 3> playing_output{};
+    playing.process(playing_output, 1U);
+    require(playing_output == original,
+            "rejected playing double must preserve loop samples");
+
+    tabletfx::Looper recording(1U);
+    record(recording, original, 1U);
+    require(recording.record(), "replacement should enter recording state");
+    require(!recording.double_loop(), "recording loop must not double");
+    require(recording.state() == tabletfx::LooperState::Recording &&
+                recording.loop_frames() == 0U && recording.can_undo(),
+            "rejected recording double must preserve capture and history");
+    recording.stop();
+    require(recording.undo() &&
+                recording.loop_frames() == original.size(),
+            "rejected recording double must leave the previous loop undoable");
+
+    tabletfx::Looper overdubbing(1U);
+    record(overdubbing, original, 1U);
+    require(overdubbing.overdub(), "busy-state fixture should start overdub");
+    require(!overdubbing.double_loop(), "overdubbing loop must not double");
+    require(overdubbing.state() == tabletfx::LooperState::Overdubbing &&
+                overdubbing.loop_frames() == original.size() &&
+                overdubbing.can_undo(),
+            "rejected overdub double must preserve transport and history");
+    require(overdubbing.undo(), "rejected overdub double must preserve undo");
+    std::array<float, 3> overdub_restored{};
+    require(overdubbing.play(), "restored loop should be playable");
+    overdubbing.process(overdub_restored, 1U);
+    require(overdub_restored == original,
+            "rejected overdub double must preserve the original samples");
+
+    tabletfx::Looper too_long(1U);
+    const std::size_t over_limit =
+        tabletfx::Looper::maximum_frames() / 2U + 1U;
+    record_pattern(too_long, over_limit, 1U);
+    require(!too_long.double_loop(),
+            "loop larger than half capacity must not double");
+    require(too_long.state() == tabletfx::LooperState::Stopped &&
+                too_long.loop_frames() == over_limit && too_long.can_undo(),
+            "rejected over-capacity double must not change state or history");
+    require(too_long.play(), "over-capacity source loop should remain playable");
+    std::array<float, 4> still_original{};
+    too_long.process(still_original, 1U);
+    for (std::size_t i = 0U; i < still_original.size(); ++i) {
+        require(std::abs(still_original[i] - loop_pattern(i, 0U)) < 1.0e-7F,
+                "rejected over-capacity double must preserve source samples");
+    }
+}
+
+void test_double_loop_accepts_exact_capacity_boundary() {
+    tabletfx::Looper looper(1U);
+    const std::size_t half_capacity =
+        tabletfx::Looper::maximum_frames() / 2U;
+    record_pattern(looper, half_capacity, 1U);
+
+    require(looper.double_loop(),
+            "loop at half capacity should double to exact capacity");
+    require(looper.loop_frames() == tabletfx::Looper::maximum_frames(),
+            "boundary double must fill but not exceed fixed capacity");
+    require(looper.undo() && looper.loop_frames() == half_capacity,
+            "boundary double should retain the original loop for undo");
+    require(looper.redo() &&
+                looper.loop_frames() == tabletfx::Looper::maximum_frames(),
+            "boundary double should restore exact capacity on redo");
+}
+
 void test_capacity_reset_and_invalid_samples() {
     tabletfx::Looper looper(1U);
     require(looper.record(), "record should start");
@@ -288,6 +445,140 @@ void test_process_does_not_allocate() {
             "process() must not allocate after construction");
 }
 
+void configure_short_quantization(tabletfx::Looper& looper) {
+    using tabletfx::effects::LoopBeatSubdivision;
+    looper.set_quantization_sample_rate(8'000.0);
+    looper.set_quantization_bpm(300.0);
+    looper.set_quantization_subdivision(
+        LoopBeatSubdivision::sixteenth_note_triplet);
+    looper.set_quantization_enabled(true);
+}
+
+void test_quantization_is_opt_in_and_disabled_controls_remain_immediate() {
+    tabletfx::Looper looper(1U);
+    require(!looper.quantization_enabled(),
+            "looper quantization must default to disabled");
+    require(looper.record(), "disabled looper should accept record immediately");
+    require(looper.state() == tabletfx::LooperState::Recording,
+            "disabled record request must start immediately");
+
+    constexpr std::array<float, 2U> input{0.25F, 0.5F};
+    std::array<float, 2U> block = input;
+    looper.process(block, 1U);
+    looper.stop();
+    require(looper.state() == tabletfx::LooperState::Stopped,
+            "disabled stop request must stop immediately");
+    require(looper.loop_frames() == input.size(),
+            "immediate stop must retain the samples already recorded");
+}
+
+void test_quantized_record_and_stop_snap_to_selected_grid() {
+    using tabletfx::Looper;
+    using tabletfx::LooperState;
+
+    Looper looper(1U);
+    configure_short_quantization(looper);
+    std::array<float, 1U> first_frame{};
+    looper.process(first_frame, 1U);
+    require(looper.record(), "quantized record request should be accepted");
+    require(looper.state() == LooperState::Stopped &&
+                looper.loop_frames() == 0U,
+            "quantized record must wait for the selected grid");
+    require(!looper.record(), "a queued record request must not be duplicated");
+
+    // At 8 kHz and 300 BPM, the selected sixteenth-triplet grid first lands
+    // on frame 267, then on frame 533. The audio block crosses both boundaries
+    // without per-frame event polling in the scheduling layer.
+    std::array<float, 300U> until_after_start{};
+    looper.process(until_after_start, 1U);
+    require(looper.state() == LooperState::Recording,
+            "recording should begin at the first selected grid boundary");
+    require(looper.loop_frames() == 34U,
+            "recording should include frames 267 through 300");
+
+    looper.stop();
+    require(looper.state() == LooperState::Recording,
+            "quantized stop must remain recording while it is pending");
+    std::array<float, 250U> across_stop{};
+    looper.process(across_stop, 1U);
+    require(looper.state() == LooperState::Stopped,
+            "recording should stop on the next selected grid boundary");
+    require(looper.loop_frames() == 266U,
+            "the loop should cover exactly frames 267 through 532");
+}
+
+void test_quantized_auto_record_and_disable_cancels_pending_actions() {
+    using tabletfx::Looper;
+    using tabletfx::LooperState;
+
+    Looper auto_record(1U);
+    configure_short_quantization(auto_record);
+    auto_record.set_auto_record_enabled(true);
+    std::array<float, 1U> first_silent_frame{};
+    auto_record.process(first_silent_frame, 1U);
+    std::array<float, 300U> threshold_crossing{};
+    threshold_crossing[0] = 0.5F;
+    auto_record.process(threshold_crossing, 1U);
+    require(auto_record.state() == LooperState::Recording,
+            "auto-record should begin at the next selected grid boundary");
+    require(auto_record.loop_frames() == 34U,
+            "quantized auto-record should exclude audio before its grid start");
+
+    Looper looper(1U);
+    configure_short_quantization(looper);
+    looper.process(first_silent_frame, 1U);
+    require(looper.record(), "record request should queue before cancellation");
+    looper.set_quantization_enabled(false);
+    require(looper.state() == LooperState::Stopped &&
+                !looper.quantization_enabled(),
+            "disabling quantization should cancel a pending start");
+    std::array<float, 300U> silent_block{};
+    looper.process(silent_block, 1U);
+    require(looper.state() == LooperState::Stopped && looper.loop_frames() == 0U,
+            "cancelled start must not record later");
+
+    looper.set_quantization_enabled(true);
+    require(looper.record(), "record request should be accepted after re-enable");
+    require(looper.state() == LooperState::Stopped,
+            "quantizer clock should continue through disabled audio blocks");
+    looper.set_quantization_enabled(false);
+
+    Looper stop_cancel(1U);
+    configure_short_quantization(stop_cancel);
+    require(stop_cancel.record(), "frame-zero request should start immediately");
+    stop_cancel.process(first_silent_frame, 1U);
+    stop_cancel.stop();
+    require(stop_cancel.state() == LooperState::Recording,
+            "stop request should queue before cancellation");
+    stop_cancel.set_quantization_enabled(false);
+    stop_cancel.process(first_silent_frame, 1U);
+    require(stop_cancel.state() == LooperState::Recording &&
+                stop_cancel.loop_frames() == 2U,
+            "disabling quantization should cancel a pending stop");
+    stop_cancel.stop();
+    require(stop_cancel.state() == LooperState::Stopped,
+            "stop should be immediate again after quantization is disabled");
+}
+
+void test_quantized_process_does_not_allocate() {
+    tabletfx::Looper looper(1U);
+    configure_short_quantization(looper);
+    std::array<float, 1U> initial_frame{};
+    looper.process(initial_frame, 1U);
+    require(looper.record(), "quantized record request should be accepted");
+
+    std::array<float, 600U> block{};
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    looper.process(block, 1U);
+    looper.stop();
+    looper.process(block, 1U);
+    count_allocations.store(false, std::memory_order_release);
+
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "quantized process and boundary scheduling must not allocate");
+}
+
 }  // namespace
 
 void* operator new(std::size_t size) {
@@ -318,11 +609,18 @@ int main() {
         test_stereo_isolation_and_dry_passthrough();
         test_reverse_and_half_speed_interpolation();
         test_overdub_undo_redo_record_replacement_and_clear();
+        test_double_loop_duplicates_as_two_consecutive_copies();
+        test_double_loop_rejects_empty_busy_and_over_capacity_without_mutation();
+        test_double_loop_accepts_exact_capacity_boundary();
         test_capacity_reset_and_invalid_samples();
         test_non_finite_samples_are_sanitized();
         test_auto_record_triggers_at_threshold_and_captures_crossing_frame();
         test_auto_record_starts_replacement_with_undoable_previous_loop();
         test_process_does_not_allocate();
+        test_quantization_is_opt_in_and_disabled_controls_remain_immediate();
+        test_quantized_record_and_stop_snap_to_selected_grid();
+        test_quantized_auto_record_and_disable_cancels_pending_actions();
+        test_quantized_process_does_not_allocate();
         std::cout << "All looper tests passed.\n";
         return 0;
     } catch (const std::exception& error) {

@@ -49,6 +49,12 @@ struct FlangerParameters {
     // Project-authored static-comb feedback/intensity control used only by
     // Filter mode: 0..0.9, default 0.35. It is not a Fender Color scale.
     float color = 0.35F;
+    // A Fractal family guide says Auto Depth scales Depth with Rate, but the
+    // checked official sources do not establish the Flanger choices or curve
+    // for this exact FM9 revision. Off/Low/Medium/High are project profiles;
+    // they are applied only when parameters change, never per audio sample.
+    // Off preserves the existing output.
+    FlangerAutoDepth auto_depth = FlangerAutoDepth::Off;
 };
 
 // Project-authored short sine-LFO modulated delay flanger. Filter mode uses a
@@ -68,14 +74,14 @@ public:
     void set_parameters(FlangerParameters parameters) noexcept;
     [[nodiscard]] FlangerParameters parameters() const noexcept { return parameters_; }
     [[nodiscard]] float effective_rate_hz() const noexcept;
+    [[nodiscard]] float effective_depth_ms() const noexcept { return target_depth_ms_; }
+    [[nodiscard]] float effective_mix() const noexcept { return target_mix_; }
     [[nodiscard]] float current_feedback() const noexcept { return current_feedback_; }
 
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
     void reset() noexcept override;
 
 private:
-    [[nodiscard]] float effective_depth_ms() const noexcept { return target_depth_ms_; }
-    [[nodiscard]] float effective_mix() const noexcept { return target_mix_; }
     static constexpr float kMinimumSampleRate = 8000.0F;
     static constexpr float kMaximumSampleRate = 384000.0F;
     static constexpr float kMinimumTempoBpm = 20.0F;
@@ -94,16 +100,16 @@ private:
                                        float minimum, float maximum) noexcept;
     [[nodiscard]] static bool valid_tap_division(DelayDivision division) noexcept;
     [[nodiscard]] static FlangerMode sanitize_mode(FlangerMode mode) noexcept;
+    [[nodiscard]] static FlangerAutoDepth sanitize_auto_depth(
+        FlangerAutoDepth auto_depth) noexcept;
+    [[nodiscard]] static float auto_depth_scale(FlangerAutoDepth auto_depth,
+                                                float rate_hz) noexcept;
     [[nodiscard]] static float filter_delay_ms(float rate_setting) noexcept;
     [[nodiscard]] static float beats_for_tap_division(DelayDivision division) noexcept;
     void prepare_rate() noexcept;
     void retarget(bool immediate) noexcept;
     void advance_modulator() noexcept;
 
-    [[nodiscard]] static FlangerAutoDepth sanitize_auto_depth(
-        FlangerAutoDepth auto_depth) noexcept;
-    [[nodiscard]] static float auto_depth_scale(FlangerAutoDepth auto_depth,
-                                                float rate_hz) noexcept;
     float sample_rate_ = 48000.0F;
     std::uint16_t channels_ = 2;
     std::size_t capacity_frames_ = 0;

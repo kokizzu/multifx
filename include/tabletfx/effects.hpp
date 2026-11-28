@@ -174,13 +174,25 @@ public:
     [[nodiscard]] float tap_sample(std::uint16_t channel) const noexcept;
     [[nodiscard]] std::size_t write_frame() const noexcept { return write_frame_; }
     [[nodiscard]] float feedback() const noexcept { return target_feedback_; }
+    // Base Mix remains the per-effect project setting. The optional Global Mix
+    // interpretation below is an additive project-authored percentage-point offset.
     [[nodiscard]] float mix() const noexcept { return target_mix_; }
+    [[nodiscard]] float effective_mix() const noexcept { return mix_; }
+    [[nodiscard]] bool global_mix_offset_enabled() const noexcept {
+        return global_mix_offset_enabled_;
+    }
+    [[nodiscard]] float global_mix_offset() const noexcept { return global_mix_offset_; }
     [[nodiscard]] bool ping_pong_enabled() const noexcept { return target_ping_pong_; }
     [[nodiscard]] bool dual_enabled() const noexcept { return target_dual_; }
     [[nodiscard]] float tempo_bpm() const noexcept { return tempo_bpm_; }
     [[nodiscard]] DelayDivision division() const noexcept { return division_; }
     [[nodiscard]] DelayTimeMode time_mode() const noexcept { return time_mode_; }
     void configure(float delay_ms, float feedback, float mix) noexcept;
+    // Project interpretation of Fractal Global Mix for this Delay's shared Mix:
+    // effective Mix = clamp(base Mix + offset, 0, 1). The offset is normalized
+    // wet-ratio units, bounded to +/-0.50 (50 percentage points). Disabled/zero
+    // is identity. Fractal's exact equation is not documented; this is not parity.
+    void configure_global_mix_offset(bool enabled, float offset) noexcept;
     // Project-authored Trails on bypass. Disabled by default; when enabled, the
     // existing delay line drains its stored repeats under dry input passthrough.
     void configure_trails_on_bypass(bool enabled) noexcept;
@@ -188,11 +200,6 @@ public:
     // repeats. This reuses the existing delay ring and adds no processor stage.
     void configure_bbd_style(bool enabled) noexcept;
     // Project-authored BBD repeat mode. MOD uses gentler saturation and a
-    // Project interpretation of Fractal Global Mix for this Delay's shared Mix:
-    // effective Mix = clamp(base Mix + offset, 0, 1). The offset is normalized
-    // wet-ratio units, bounded to +/-0.50 (50 percentage points). Disabled/zero
-    // is identity. Fractal's exact equation is not documented; this is not parity.
-    void configure_global_mix_offset(bool enabled, float offset) noexcept;
     // small repeat-path gain match at 0.5 linear level. This does not claim
     // HeadRush DSP, control-curve, or active/bypass level-matching parity.
     void configure_bbd_mode(bool mod) noexcept;
@@ -242,6 +249,7 @@ private:
                                               std::uint16_t channel) const noexcept;
     [[nodiscard]] float shape_delay_feedback(float value,
                                              std::uint16_t channel) noexcept;
+    [[nodiscard]] float target_effective_mix() const noexcept;
     void set_delay_samples(std::size_t samples) noexcept;
     void set_dual_delay_samples(std::uint16_t line, std::size_t samples) noexcept;
     void retarget_parameters() noexcept;
@@ -260,6 +268,8 @@ private:
     float feedback_step_ = 0.0F;
     float mix_;
     float target_mix_;
+    float global_mix_offset_ = 0.0F;
+    bool global_mix_offset_enabled_ = false;
     float mix_step_ = 0.0F;
     std::size_t parameter_ramp_remaining_ = 0;
     std::size_t parameter_ramp_total_ = 1;

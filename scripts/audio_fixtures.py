@@ -35,6 +35,26 @@ ASSETS = (
 )
 
 
+def selected_assets() -> tuple[dict[str, object], ...]:
+    """Return the requested fixture sets; default to the complete suite."""
+    raw = os.environ.get("MULTIFX_AUDIO_FIXTURES", "all").strip()
+    if raw in ("", "all"):
+        return ASSETS
+    keys = [key.strip() for key in raw.split(",") if key.strip()]
+    if not keys:
+        raise ValueError("MULTIFX_AUDIO_FIXTURES must name at least one known fixture or 'all'")
+    if len(keys) != len(set(keys)):
+        raise ValueError("MULTIFX_AUDIO_FIXTURES must not list the same fixture more than once")
+    by_key = {str(asset["key"]): asset for asset in ASSETS}
+    unknown = sorted(set(keys) - by_key.keys())
+    if unknown:
+        raise ValueError(
+            "Unknown fixture selection " + ", ".join(unknown) +
+            "; choose from " + ", ".join(by_key)
+        )
+    return tuple(by_key[key] for key in keys)
+
+
 def safe_archive_member(name: str) -> bool:
     """Reject absolute, parent-traversing, drive-like, and backslash ZIP paths."""
     if not name or "\\" in name or ":" in name:
@@ -132,14 +152,16 @@ def ensure_external_link(repo_root: Path, data_dir: Path, link_relative: str) ->
     return link
 
 
-def plan(repo_root: Path, data_dir: Path, link_relative: str, selection: str) -> None:
-    total = sum(asset["compressed_bytes"] for asset in ASSETS)
+def plan(repo_root: Path, data_dir: Path, link_relative: str, storage_selection: str,
+         assets: tuple[dict[str, object], ...]) -> None:
+    total = sum(int(asset["compressed_bytes"]) for asset in assets)
     link = resolved_link_path(repo_root.resolve(), link_relative)
     print("Offline reference audio fixture plan (no files will be changed):")
-    print(f"Storage selection:       {selection}")
+    print(f"Storage selection:       {storage_selection}")
+    print("Fixture sets:             " + ", ".join(str(asset["key"]) for asset in assets))
     print(f"External data directory: {data_dir.resolve(strict=False)}")
     print(f"Repository symlink:      {link} -> {data_dir.resolve(strict=False)}")
-    for asset in ASSETS:
+    for asset in assets:
         archive_path = data_dir / asset["filename"]
         partials = sorted(data_dir.glob(asset["filename"] + ".*.part"))
         print(
@@ -367,14 +389,16 @@ def extract_archive(archive_path: Path, destination: Path) -> None:
         raise
 
 
-def fetch(repo_root: Path, data_dir: Path, link_relative: str, selection: str) -> None:
+def fetch(repo_root: Path, data_dir: Path, link_relative: str, storage_selection: str,
+          assets: tuple[dict[str, object], ...]) -> None:
     repo_root = repo_root.resolve()
     data_dir = data_dir.resolve(strict=False)
     if repo_root == data_dir or repo_root in data_dir.parents:
         raise ValueError("Audio data directory must be outside the repository")
     data_dir.mkdir(parents=True, exist_ok=True)
-    print(f"Storage selection: {selection}")
-    for asset in ASSETS:
+    print(f"Storage selection: {storage_selection}")
+    print("Fixture sets: " + ", ".join(str(asset["key"]) for asset in assets))
+    for asset in assets:
         archive_path = data_dir / asset["filename"]
         download(asset, archive_path)
         extract_archive(archive_path, data_dir / str(asset["folder"]))
@@ -382,13 +406,14 @@ def fetch(repo_root: Path, data_dir: Path, link_relative: str, selection: str) -
     print(f"Local fixture symlink ready: {link} -> {data_dir}")
 
 
-def verify(repo_root: Path, data_dir: Path, link_relative: str) -> None:
+def verify(repo_root: Path, data_dir: Path, link_relative: str,
+           assets: tuple[dict[str, object], ...]) -> None:
     repo_root = repo_root.resolve()
     data_dir = data_dir.resolve(strict=False)
     link = resolved_link_path(repo_root, link_relative)
     if not link.is_symlink() or link.resolve(strict=False) != data_dir:
         raise SystemExit(f"Expected fixture symlink {link} -> {data_dir}; it is missing or points elsewhere")
-    for asset in ASSETS:
+    for asset in assets:
         archive = data_dir / asset["filename"]
         if not archive.is_file() or md5_file(archive) != asset["md5"]:
             raise SystemExit(f"Missing or invalid archive: {archive}")
@@ -402,10 +427,10 @@ def verify(repo_root: Path, data_dir: Path, link_relative: str) -> None:
     print(f"OK local-only Git-ignored symlink: {link} -> {data_dir}")
 
 
-def inspect(data_dir: Path) -> None:
+def inspect(data_dir: Path, assets: tuple[dict[str, object], ...]) -> None:
     print(f"External audio fixtures: {data_dir.resolve(strict=False)}")
     found_any = False
-    for asset in ASSETS:
+    for asset in assets:
         extracted = data_dir / str(asset["folder"])
         staging = extracted.with_name(extracted.name + ".extracting")
         candidate = extracted if extracted.is_dir() else staging if staging.is_dir() else None
@@ -438,14 +463,15 @@ def main() -> None:
     parser.add_argument("--link", required=True)
     args = parser.parse_args()
     data_dir, selection = resolve_data_dir(args.data_dir, args.repo_root, args.link)
+    assets = selected_assets()
     if args.mode == "plan":
-        plan(args.repo_root, data_dir, args.link, selection)
+        plan(args.repo_root, data_dir, args.link, selection, assets)
     elif args.mode == "fetch":
-        fetch(args.repo_root, data_dir, args.link, selection)
+        fetch(args.repo_root, data_dir, args.link, selection, assets)
     elif args.mode == "verify":
-        verify(args.repo_root, data_dir, args.link)
+        verify(args.repo_root, data_dir, args.link, assets)
     else:
-        inspect(data_dir)
+        inspect(data_dir, assets)
 
 
 if __name__ == "__main__":

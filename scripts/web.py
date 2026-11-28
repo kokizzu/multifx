@@ -115,10 +115,11 @@ def build_web() -> None:
         "_tf_chain_create", "_tf_chain_destroy", "_tf_chain_effect_count",
         "_tf_chain_input_buffer", "_tf_chain_work_buffer",
         "_tf_chain_output_buffer", "_tf_chain_memory_bytes",
-        "_tf_chain_effect_memory_bytes", "_tf_chain_set_enabled", "_tf_chain_set_mix",
+        "_tf_chain_effect_memory_bytes", "_tf_chain_set_enabled",
+        "_tf_chain_set_phase_invert", "_tf_chain_set_mix",
         "_tf_chain_begin", "_tf_chain_process_effect", "_tf_chain_finish",
         "_tf_chain_reset", "_tf_chain_reset_modulation_phase",
-        "_tf_chain_set_compressor",
+        "_tf_chain_set_compressor", "_tf_chain_set_compressor_sidechain_source",
         "_tf_chain_set_optical_compressor", "_tf_chain_set_fet_compressor",
         "_tf_chain_set_guitar_graphic_eq", "_tf_chain_set_bass_graphic_eq",
         "_tf_chain_set_shelf_tilt_eq", "_tf_chain_set_room_reverb",
@@ -150,7 +151,8 @@ def build_web() -> None:
         "_tf_chain_set_delay_dual",
         "_tf_chain_set_delay_multitap", "_tf_chain_set_delay_multitap_tap",
         "_tf_chain_set_delay_tape_heads",
-        "_tf_chain_set_pitch", "_tf_chain_set_pitch_mix", "_tf_chain_set_pitch_expression",
+        "_tf_chain_set_pitch", "_tf_chain_set_pitch_mix", "_tf_chain_set_pitch_global_mix",
+        "_tf_chain_set_pitch_expression",
         "_tf_chain_set_filters",
         "_tf_chain_set_pedal_compressor", "_tf_chain_set_input_gain",
         "_tf_chain_set_output_gain", "_tf_chain_ramp_input_gain",
@@ -254,6 +256,8 @@ def build_web() -> None:
         "_tf_chain_set_essex_vibe",
         "_tf_chain_set_euclidean_delay",
         "_tf_chain_set_synth_texture_reverb",
+        "_tf_chain_set_prime_drum_machine",
+        "_tf_chain_prime_drum_machine_control",
         "_tf_chain_set_filtered_delay",
         "_tf_chain_set_sweep_delay",
         "_tf_chain_set_wah", "_tf_chain_set_tremolo",
@@ -281,6 +285,7 @@ def build_web() -> None:
         "-I", str(ROOT / "include"),
         "-isystem", str(ROOT / "third_party" / "stft-pitch-shift"),
         str(ROOT / "src" / "effects.cpp"),
+        str(ROOT / "src" / "effects" / "loop_quantizer.cpp"),
         str(ROOT / "src" / "channel_conversion.cpp"),
         str(ROOT / "src" / "parallel_mixer.cpp"),
         str(ROOT / "src" / "tuner.cpp"),
@@ -299,6 +304,7 @@ def build_web() -> None:
         str(ROOT / "src" / "signal_controls.cpp"),
         str(ROOT / "src" / "effects" / "filters.cpp"),
         str(ROOT / "src" / "effects" / "peak_limiter.cpp"),
+        str(ROOT / "src" / "effects" / "phase_invert.cpp"),
         str(ROOT / "src" / "effects" / "poly_pitch_shifter.cpp"),
         str(ROOT / "src" / "effects" / "chromatic_pitch_delay.cpp"),
         str(ROOT / "src" / "effects" / "pedal_compressor.cpp"),
@@ -374,6 +380,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "octobot.cpp"),
         str(ROOT / "src" / "effects" / "am_ring_mod.cpp"),
         str(ROOT / "src" / "effects" / "pitch_ring_mod.cpp"),
+        str(ROOT / "src" / "effects" / "resonator.cpp"),
         str(ROOT / "src" / "effects" / "tape_echo.cpp"),
         str(ROOT / "src" / "effects" / "octave_fuzz.cpp"),
         str(ROOT / "src" / "effects" / "rock_box_dist.cpp"),
@@ -391,6 +398,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "essex_vibe.cpp"),
         str(ROOT / "src" / "effects" / "euclidean_delay.cpp"),
         str(ROOT / "src" / "effects" / "synth_texture_reverb.cpp"),
+         str(ROOT / "src" / "effects" / "prime_drum_machine.cpp"),
         str(ROOT / "src" / "effects" / "volume_pedal.cpp"),
         str(ROOT / "src" / "effects" / "wah.cpp"),
         str(ROOT / "src" / "level_meter.cpp"),
@@ -727,6 +735,23 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     if result.get("status") in ("passed", "failed"):
                         break
                 time.sleep(0.15)
+            if result.get("status") not in ("passed", "failed"):
+                response = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                    "expression": (
+                        "(()=>import('/web/app.js').then(()=>\"app module resolved\")"
+                        ".catch(error=>error?.stack||String(error)))()"
+                    ),
+                    "returnByValue": True,
+                    "awaitPromise": True,
+                })
+                remote = response.get("result", {}).get("result", {})
+                diagnostic = remote.get("value")
+                if diagnostic:
+                    result = {
+                        **result,
+                        "text": f"{result.get('text') or 'Browser test did not start'}; "
+                        f"app module diagnostic: {diagnostic}",
+                    }
             if result.get("status") == "passed" and post_test_expression:
                 response = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
                     "expression": post_test_expression,
@@ -766,6 +791,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
 
 def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = False,
                  volume_pedal_only: bool = False,
+                 mercator_distortion_only: bool = False,
                  formant_control_lfo_only: bool = False,
                  headrush_drop_tune_only: bool = False,
                  headrush_phase_invert_only: bool = False,
@@ -775,8 +801,11 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  fender_flanger_tap_division_only: bool = False,
                  fender_phaser_90_tap_division_only: bool = False,
                   fractal_chorus_tempo_only: bool = False,
+                 fractal_global_mix_chorus_only: bool = False,
+                 fractal_global_mix_flanger_only: bool = False,
                  fender_tremolo_lfo_clip_only: bool = False,
                  fender_tremolo_duty_cycle_only: bool = False,
+                  fender_harmonic_tremolo_mode_only: bool = False,
                  fractal_tzf_auto_only: bool = False,
                  stereo_panner_only: bool = False,
                  mutant_filter_only: bool = False,
@@ -787,17 +816,21 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   four_osc_only: bool = False,
                   poly_detune_only: bool = False,
                   fractal_poly_pitch_only: bool = False,
+                  fractal_pitch_global_mix_only: bool = False,
                   fender_pedal_shifter_only: bool = False,
                   fender_pedal_detune_only: bool = False,
                   fractal_diatonic_custom_scale_only: bool = False,
                   fractal_chromatic_harmonizer_only: bool = False,
                   fractal_diatonic_harmonizer_only: bool = False,
                   fractal_resonator_input_gain_only: bool = False,
+                 fractal_resonator_effect_only: bool = False,
+                 fractal_three_voice_synth_mix_only: bool = False,
                  fractal_global_mix_delay_only: bool = False,
                  fractal_surround_delay_only: bool = False,
                  fractal_megatap_global_mix_only: bool = False,
-                 fractal_multitap_global_mix_only: bool = False) -> None:
-    compiler = emscripten_cpp()
+                 fractal_multitap_global_mix_only: bool = False,
+                 fractal_phaser_global_mix_only: bool = False,
+                 fractal_global_mix_additional_only: bool = False,
                  euclidean_delay_only: bool = False,
                  synth_texture_reverb_only: bool = False,
                  prime_drum_machine_only: bool = False) -> None:
@@ -826,8 +859,16 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         cabinet_ir_path = temp_dir / "cabinet-ir-pcm24.wav"
         long_convolution_ir_path = temp_dir / "convolution-ir-10s.wav"
         prerecorded_guitar_source = make_prerecorded_guitar_test_audio(input_path)
+        if (fractal_global_mix_delay_only or fractal_multitap_global_mix_only or
+                fractal_phaser_global_mix_only or
+                fractal_global_mix_additional_only) and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused delay Global Mix browser test requires the local prerecorded guitar DI fixture."
+            )
         if prerecorded_guitar_source is None:
-            if (fractal_resonator_input_gain_only or fractal_diatonic_harmonizer_only
+            if (fractal_resonator_input_gain_only or fractal_resonator_effect_only
+                    or fractal_three_voice_synth_mix_only
+                    or fractal_diatonic_harmonizer_only
                     or stereo_panner_only or formant_control_lfo_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
@@ -835,6 +876,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     or fender_flanger_tap_division_only
                     or fender_phaser_90_tap_division_only
                     or fractal_chorus_tempo_only
+                    or fractal_global_mix_flanger_only
+                    or fender_harmonic_tremolo_mode_only
                     or fractal_tzf_auto_only):
                 raise SystemExit(
                     "Focused effect browser test requires the local prerecorded guitar DI fixture."
@@ -845,14 +888,6 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(f"Browser guitar input: local prerecorded DI {prerecorded_guitar_source}")
         make_tuner_test_audio(tuner_path)
         make_convolution_test_ir(convolution_ir_path)
-        if fractal_global_mix_delay_only and prerecorded_guitar_source is None:
-            raise SystemExit(
-                "Focused Delay Global Mix browser test requires the local prerecorded guitar DI fixture."
-        if (fractal_global_mix_delay_only or fractal_multitap_global_mix_only) and prerecorded_guitar_source is None:
-            raise SystemExit(
-                "Focused delay Global Mix browser test requires the local prerecorded guitar DI fixture."
-            )
-            )
         make_cabinet_ir_test_wav(cabinet_ir_path)
         make_long_convolution_test_ir(long_convolution_ir_path)
         make_stereo_tape_echo_impulse(stereo_tape_echo_input_path)
@@ -862,8 +897,6 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "--gain-db", "2", "--output-gain-db", "-1",
             "--volume-position", "0.92", "--volume-min-db", "-96",
             "--volume-max-db", "0", "--volume-curve", "audio",
-                    or fractal_global_mix_flanger_only
-                    or fender_harmonic_tremolo_mode_only
             "--limiter-ceiling-db", "-1", "--limiter-release-ms", "80",
             "--wah-position", "0.62", "--wah-min-hz", "350",
             "--wah-max-hz", "2200", "--wah-q", "4", "--wah-level-db", "0",
@@ -1336,18 +1369,22 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         with urllib.request.urlopen(base_url + "/web/worklet-smoke.js", timeout=5) as response:
             print(f"Served /web/worklet-smoke.js: HTTP {response.status}, {response.headers.get('Content-Type')}")
         LocalWebHandler.request_paths = []
-        if stadium_delay_trails_only:
-            url = base_url + "/web/index.html?selftest=stadium-delay-trails"
         if euclidean_delay_only:
             url = base_url + "/web/index.html?selftest=euclidean-delay"
+        elif prime_drum_machine_only:
+            url = base_url + "/web/index.html?selftest=prime-drum-machine"
         elif synth_texture_reverb_only:
             url = base_url + "/web/index.html?selftest=synth-texture-reverb"
+        elif stadium_delay_trails_only:
+            url = base_url + "/web/index.html?selftest=stadium-delay-trails"
         elif stadium_dynamics_sidechain_only:
             url = base_url + "/web/index.html?selftest=stadium-dynamics-sidechain"
         elif formant_control_lfo_only:
             url = base_url + "/web/index.html?selftest=formant-control-lfo"
         elif volume_pedal_only:
             url = base_url + "/web/index.html?selftest=volume-pedal"
+        elif mercator_distortion_only:
+            url = base_url + "/web/index.html?selftest=mercator-distortion"
         elif step_tremolo_only:
             url = base_url + "/web/index.html?selftest=step-tremolo"
         elif fractal_bias_trem_only:
@@ -1362,6 +1399,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=poly-detune"
         elif fractal_poly_pitch_only:
             url = base_url + "/web/index.html?selftest=fractal-poly-pitch-range"
+        elif fractal_pitch_global_mix_only:
+            url = base_url + "/web/index.html?selftest=fractal-pitch-global-mix"
         elif headrush_drop_tune_only:
             url = base_url + "/web/index.html?selftest=headrush-drop-tune"
         elif headrush_phase_invert_only:
@@ -1371,15 +1410,19 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif fender_flanger_tap_division_only:
             url = base_url + "/web/index.html?selftest=fender-flanger-tap-division"
         elif fender_phaser_90_tap_division_only:
-        elif prime_drum_machine_only:
-            url = base_url + "/web/index.html?selftest=prime-drum-machine"
             url = base_url + "/web/index.html?selftest=fender-phaser-90-tap-division"
         elif fractal_chorus_tempo_only:
             url = base_url + "/web/index.html?selftest=fractal-chorus-tempo"
+        elif fractal_global_mix_chorus_only:
+            url = base_url + "/web/index.html?selftest=fractal-global-mix-chorus"
+        elif fractal_global_mix_flanger_only:
+            url = base_url + "/web/index.html?selftest=fractal-global-mix-flanger"
         elif fender_tremolo_lfo_clip_only:
             url = base_url + "/web/index.html?selftest=fender-tremolo-lfo-clip"
         elif fender_tremolo_duty_cycle_only:
             url = base_url + "/web/index.html?selftest=fender-tremolo-duty-cycle"
+        elif fender_harmonic_tremolo_mode_only:
+            url = base_url + "/web/index.html?selftest=fender-harmonic-tremolo-mode"
         elif fractal_tzf_auto_only:
             url = base_url + "/web/index.html?selftest=fractal-tzf-auto"
         elif fender_pedal_shifter_only:
@@ -1394,15 +1437,19 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-diatonic-harmonizer"
         elif fractal_resonator_input_gain_only:
             url = base_url + "/web/index.html?selftest=fractal-resonator-input-gain"
+        elif fractal_resonator_effect_only:
+            url = base_url + "/web/index.html?selftest=fractal-resonator"
+        elif fractal_three_voice_synth_mix_only:
+            url = base_url + "/web/index.html?selftest=fractal-three-voice-synth-mix"
+        elif fractal_phaser_global_mix_only:
+            url = base_url + "/web/index.html?selftest=fractal-phaser-global-mix"
+        elif fractal_global_mix_additional_only:
+            url = base_url + "/web/index.html?selftest=fractal-global-mix-additional"
+        elif fractal_multitap_global_mix_only:
+            url = base_url + "/web/index.html?selftest=fractal-multitap-global-mix"
         elif stereo_panner_only:
-        elif fractal_global_mix_chorus_only:
-            url = base_url + "/web/index.html?selftest=fractal-global-mix-chorus"
-        elif fractal_global_mix_flanger_only:
-            url = base_url + "/web/index.html?selftest=fractal-global-mix-flanger"
             url = base_url + "/web/index.html?selftest=stereo-panner"
         elif mutant_filter_only:
-        elif fractal_global_mix_chorus_only:
-            url = base_url + "/web/index.html?selftest=fractal-global-mix-chorus"
             url = base_url + "/web/index.html?selftest=mutant-filter"
         elif stereo_filter_only:
             url = base_url + "/web/index.html?selftest=stereo-filter"
@@ -1414,12 +1461,12 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-surround-delay"
         if fractal_global_mix_delay_only:
             url = base_url + "/web/index.html?selftest=fractal-global-mix-delay"
+        if fractal_megatap_global_mix_only:
+            url = base_url + "/web/index.html?selftest=fractal-megatap-global-mix"
         stereo_tape_echo_expression = (
             "(async()=>{"
             "const assert=(condition,message)=>{if(!condition)throw new Error(message)};"
             "const row=document.querySelector('[data-effect=\"84\"]')?.closest('.effect-row');"
-        elif fractal_multitap_global_mix_only:
-            url = base_url + "/web/index.html?selftest=fractal-multitap-global-mix"
             "assert(row?.dataset.category==='delay'&&row.querySelector('.effect-category-tag')?.textContent.trim()==='Delay',"
             "'Tape Echo picker entry is not categorized as Delay');"
             "const independent=document.querySelector('#tape-echo-independent-times');"
@@ -1435,13 +1482,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "if(message?.type==='tape-echo')posted.push(message.value);"
             "return originalPost.call(this,message,...transfer)};"
             "try{const arpShift=document.querySelector('#pitch-arpeggiator-step-1');"
-        if fractal_global_mix_delay_only:
-            url = base_url + "/web/index.html?selftest=fractal-global-mix-delay"
             "assert(arpShift?.min==='-24'&&arpShift?.max==='24',"
-        if fractal_megatap_global_mix_only:
-            url = base_url + "/web/index.html?selftest=fractal-megatap-global-mix"
-        if fractal_megatap_global_mix_only:
-            url = base_url + "/web/index.html?selftest=fractal-megatap-global-mix"
             "'Pitch Arpeggiator UI does not expose the documented ±24-degree step range');"
             "arpShift.value='24';arpShift.dispatchEvent(new Event('input',{bubbles:true}));"
             "assert(arpeggiatorPosted.at(-1)?.[14]===24&&"
@@ -1615,7 +1656,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 None if volume_pan_only or stereo_filter_only or stereo_panner_only or
                 step_tremolo_only or
                 fractal_bias_trem_only or vibratone_only or uni_verse_vibe_only
+                or mercator_distortion_only
                 or four_osc_only or poly_detune_only or fractal_poly_pitch_only
+                or fractal_pitch_global_mix_only
                 or fender_pedal_shifter_only or fender_pedal_detune_only
                 or fractal_diatonic_custom_scale_only
                 or fractal_resonator_input_gain_only
@@ -1670,6 +1713,12 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif fractal_poly_pitch_only:
             print("Focused Fractal-family poly-pitch ±24 browser/WASM local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
+        elif fractal_pitch_global_mix_only:
+            print("Focused Fractal-family Pitch Global Mix browser/WASM local-guitar Play smoke passed.")
+            print(json.dumps(report, indent=2))
+        elif fractal_global_mix_additional_only:
+            print("Focused Fractal Plex/Ten-Tap/Reverb Global Mix browser/WASM local-guitar Play smoke passed.")
+            print(json.dumps(report, indent=2))
         elif fender_pedal_shifter_only:
             print("Focused Fender-inspired Pedal Shifter browser/WASM local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
@@ -1682,11 +1731,20 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif volume_pedal_only:
             print("Focused Volume Pedal browser/WASM local-guitar mute and toe playback smoke passed.")
             print(json.dumps(report, indent=2))
+        elif mercator_distortion_only:
+            print("Focused Three-Stage Distortion browser/WASM prerecorded-guitar Play/reset and timing smoke passed.")
+            print(json.dumps(report, indent=2))
         elif formant_control_lfo_only:
             print("Focused Formant Control LFO browser/WASM local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
         elif fractal_resonator_input_gain_only:
             print("Focused Fractal-family Resonator Input Gain browser/WASM prerecorded-guitar Play smoke passed.")
+            print(json.dumps(report, indent=2))
+        elif fractal_resonator_effect_only:
+            print("Focused Fractal Resonator Global Mix browser/WASM prerecorded-guitar Play smoke passed.")
+            print(json.dumps(report, indent=2))
+        elif fractal_three_voice_synth_mix_only:
+            print("Focused Fractal Three-Voice Synth Mix browser/WASM prerecorded-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
         elif fractal_surround_delay_only:
             print("Focused Fractal Surround Delay Global Mix browser/WASM local-guitar Play smoke passed.")
@@ -1744,6 +1802,7 @@ def main() -> None:
     parser.add_argument("action", choices=(
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "test-volume-pan", "test-volume-pedal", "test-stereo-filter", "test-stereo-panner",
+        "test-mercator-distortion",
         "test-stadium-delay-trails",
         "test-stadium-dynamics-sidechain",
         "test-formant-control-lfo",
@@ -1753,6 +1812,8 @@ def main() -> None:
         "test-fender-flanger-tap-division",
         "test-fender-phaser-90-tap-division",
         "test-fractal-chorus-tempo",
+        "test-fractal-global-mix-chorus",
+        "test-fractal-global-mix-flanger",
         "test-fender-tremolo-lfo-clip",
         "test-fender-tremolo-duty-cycle",
         "test-fender-harmonic-tremolo-mode",
@@ -1764,23 +1825,30 @@ def main() -> None:
         "test-line6-four-osc-generator",
         "test-line6-poly-detune",
         "test-fractal-poly-pitch-range",
+        "test-fractal-pitch-global-mix",
+        "test-fractal-global-mix-additional",
         "test-fender-pedal-shifter",
         "test-fender-pedal-detune",
         "test-fractal-diatonic-custom-scale",
         "test-fractal-chromatic-harmonizer",
         "test-fractal-diatonic-harmonizer",
         "test-fractal-resonator-input-gain",
+        "test-fractal-resonator",
+        "test-fractal-three-voice-synth-mix",
+        "test-fractal-multitap-global-mix",
+        "test-fractal-phaser-global-mix",
         "inspect-build-path", "inspect-smoke-path",
+        "test-fractal-global-mix-delay",
+        "test-fractal-surround-delay",
+        "test-fractal-megatap-global-mix",
         "test-euclidean-delay",
         "test-synth-texture-reverb",
+        "test-prime-drum-machine",
     ))
-        "test-fractal-global-mix-chorus",
-        "test-fractal-global-mix-flanger",
     action = parser.parse_args().action
     if action == "bootstrap-toolchain":
         bootstrap_toolchain()
     elif action == "verify-toolchain":
-        "test-fractal-global-mix-chorus",
         verify_toolchain()
     elif action == "serve":
         serve_web()
@@ -1788,24 +1856,20 @@ def main() -> None:
         browser_test()
     elif action == "test-volume-pedal":
         browser_test(volume_pedal_only=True)
-        "test-fractal-multitap-global-mix",
+    elif action == "test-mercator-distortion":
+        browser_test(mercator_distortion_only=True)
     elif action == "test-stadium-delay-trails":
         browser_test(stadium_delay_trails_only=True)
     elif action == "test-euclidean-delay":
         browser_test(euclidean_delay_only=True)
     elif action == "test-synth-texture-reverb":
         browser_test(synth_texture_reverb_only=True)
+    elif action == "test-prime-drum-machine":
+        browser_test(prime_drum_machine_only=True)
     elif action == "test-stadium-dynamics-sidechain":
         browser_test(stadium_dynamics_sidechain_only=True)
     elif action == "test-formant-control-lfo":
-        "test-fractal-global-mix-delay",
-        "test-fractal-surround-delay",
-        "test-fractal-megatap-global-mix",
         browser_test(formant_control_lfo_only=True)
-        "test-fractal-global-mix-delay",
-        "test-fractal-global-mix-delay",
-        "test-fractal-surround-delay",
-        "test-fractal-megatap-global-mix",
     elif action == "test-headrush-drop-tune":
         browser_test(headrush_drop_tune_only=True)
     elif action == "test-headrush-phase-invert":
@@ -1818,6 +1882,10 @@ def main() -> None:
         browser_test(fender_phaser_90_tap_division_only=True)
     elif action == "test-fractal-chorus-tempo":
         browser_test(fractal_chorus_tempo_only=True)
+    elif action == "test-fractal-global-mix-chorus":
+        browser_test(fractal_global_mix_chorus_only=True)
+    elif action == "test-fractal-global-mix-flanger":
+        browser_test(fractal_global_mix_flanger_only=True)
     elif action == "test-fender-tremolo-lfo-clip":
         browser_test(fender_tremolo_lfo_clip_only=True)
     elif action == "test-fender-tremolo-duty-cycle":
@@ -1836,18 +1904,11 @@ def main() -> None:
         browser_test(mutant_filter_only=True)
     elif action == "test-step-tremolo":
         browser_test(step_tremolo_only=True)
-    elif action == "test-fractal-global-mix-chorus":
-        browser_test(fractal_global_mix_chorus_only=True)
-    elif action == "test-fractal-global-mix-flanger":
-        browser_test(fractal_global_mix_flanger_only=True)
     elif action == "test-fractal-bias-trem":
         browser_test(fractal_bias_trem_only=True)
     elif action == "test-fender-vibratone":
-        "test-prime-drum-machine",
         browser_test(vibratone_only=True)
     elif action == "test-fender-universe-vibe":
-    elif action == "test-fractal-global-mix-chorus":
-        browser_test(fractal_global_mix_chorus_only=True)
         browser_test(uni_verse_vibe_only=True)
     elif action == "test-line6-four-osc-generator":
         browser_test(four_osc_only=True)
@@ -1855,6 +1916,8 @@ def main() -> None:
         browser_test(poly_detune_only=True)
     elif action == "test-fractal-poly-pitch-range":
         browser_test(fractal_poly_pitch_only=True)
+    elif action == "test-fractal-pitch-global-mix":
+        browser_test(fractal_pitch_global_mix_only=True)
     elif action == "test-fender-pedal-shifter":
         browser_test(fender_pedal_shifter_only=True)
     elif action == "test-fender-pedal-detune":
@@ -1864,15 +1927,19 @@ def main() -> None:
     elif action == "test-fractal-chromatic-harmonizer":
         browser_test(fractal_chromatic_harmonizer_only=True)
     elif action == "test-fractal-diatonic-harmonizer":
-    elif action == "test-prime-drum-machine":
-        browser_test(prime_drum_machine_only=True)
         browser_test(fractal_diatonic_harmonizer_only=True)
     elif action == "test-fractal-resonator-input-gain":
         browser_test(fractal_resonator_input_gain_only=True)
+    elif action == "test-fractal-resonator":
+        browser_test(fractal_resonator_effect_only=True)
+    elif action == "test-fractal-three-voice-synth-mix":
+        browser_test(fractal_three_voice_synth_mix_only=True)
     elif action == "test-fractal-multitap-global-mix":
         browser_test(fractal_multitap_global_mix_only=True)
     elif action == "test-fractal-phaser-global-mix":
         browser_test(fractal_phaser_global_mix_only=True)
+    elif action == "test-fractal-global-mix-additional":
+        browser_test(fractal_global_mix_additional_only=True)
     elif action == "inspect-build-path":
         inspect_web_build_path()
     elif action == "inspect-smoke-path":
@@ -1880,18 +1947,12 @@ def main() -> None:
     elif action == "test-fractal-global-mix-delay":
         browser_test(fractal_global_mix_delay_only=True)
     elif action == "test-fractal-surround-delay":
-    elif action == "test-fractal-multitap-global-mix":
-        browser_test(fractal_multitap_global_mix_only=True)
         browser_test(fractal_surround_delay_only=True)
+    elif action == "test-fractal-megatap-global-mix":
+        browser_test(fractal_megatap_global_mix_only=True)
     else:
         build_web()
 
 
 if __name__ == "__main__":
     main()
-    elif action == "test-fractal-global-mix-delay":
-        browser_test(fractal_global_mix_delay_only=True)
-    elif action == "test-fractal-megatap-global-mix":
-        browser_test(fractal_megatap_global_mix_only=True)
-    elif action == "test-fractal-megatap-global-mix":
-        browser_test(fractal_megatap_global_mix_only=True)

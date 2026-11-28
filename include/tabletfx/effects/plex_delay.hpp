@@ -89,6 +89,8 @@ struct PlexDelayParameters {
     PlexPitchDirection pitch_direction = PlexPitchDirection::forward;
     float input_gain_db = 0.0F;
     float mix = 0.25F;
+    bool global_mix_enabled = false;
+    float global_mix_offset_percentage_points = 0.0F;
     bool kill_dry = false;
     float level_db = 0.0F;
     float balance = 0.0F;
@@ -125,8 +127,11 @@ struct PlexDelayParameters {
  * matrix/pre-delay rings are capped at 1 MiB; input diffusion has a separate
  * 256 KiB fixed cap. The remaining Filter-block types, delay-line modulation,
  * Plex Detune/Verb and Shimmer Verb algorithms, Bypass, Bypass Mode,
- * Global Mix, spillover, and exact Fractal settings/DSP/sound parity are not
- * implemented.
+ * spillover, and exact Fractal settings/DSP/sound parity are not implemented.
+ * The November 2026 guide lists Plex Delay's Global Mix control; this project
+ * provides a separately labeled, opt-in additive percentage-point mix offset
+ * because the manufacturer does not publish the Plex-specific combination
+ * equation. This is not Fractal behavior parity.
  * In Fractal's library, Plex Delay has no pitch effects; Plex Detune and Plex
  * Shift are separate algorithms. This picker row also offers an optional,
  * project-authored Plex Shift subset using the existing delay-line history,
@@ -164,6 +169,9 @@ public:
     [[nodiscard]] std::size_t delay_samples(std::size_t line) const noexcept;
     [[nodiscard]] std::size_t pre_delay_samples() const noexcept {
         return pre_delay_frames_;
+    }
+    [[nodiscard]] float effective_mix() const noexcept {
+        return effective_mix_;
     }
 
     void configure(PlexDelayParameters parameters) noexcept;
@@ -249,6 +257,7 @@ private:
     std::array<float, plex_delay_line_count> pitch_ratios_{};
     std::array<float, plex_delay_line_count> output_left_gains_{};
     std::array<float, plex_delay_line_count> output_right_gains_{};
+    float effective_mix_ = 0.25F;
     float input_gain_linear_ = 1.0F;
     float output_level_linear_ = 1.0F;
     float low_cut_alpha_ = 0.0F;

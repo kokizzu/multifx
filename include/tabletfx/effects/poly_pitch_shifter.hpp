@@ -11,6 +11,14 @@ namespace tabletfx {
 // Polyphonic pitch transposition using the pinned stftPitchShift engine.
 // FFT/window state is prepared in the constructor; process() uses fixed-size
 // blocks and performs no allocation after construction.
+//
+// Fractal Audio's November 2026 Blocks Guide (printed pp. 4–5, 86) lists a
+// Pitch-block Global Mix opt-in and a shared ±50% Effects Mix offset, but does
+// not publish the Pitch block's exact offset equation. This project uses an
+// additive percentage-point offset, clamped to [0, 1]. It is project-authored
+// behavior, not a Fractal setting or mix-law parity claim. The current FM9
+// downloads page lists firmware v12.0 for FM9 Original/Turbo; installed
+// firmware and exact Mark II Turbo applicability are unknown.
 class PolyPitchShifter final : public Effect {
 public:
     explicit PolyPitchShifter(float sample_rate = 48000.0F,
@@ -28,10 +36,18 @@ public:
     }
     [[nodiscard]] std::size_t memory_bytes() const noexcept override;
     [[nodiscard]] float pitch_semitones() const noexcept { return pitch_semitones_; }
-    // Project-authored wet mix: 0.0 returns only the aligned original input,
-    // 1.0 returns only the shifted signal. The default preserves existing
-    // fully shifted output.
+    // Project-authored base wet mix: 0.0 returns only the aligned original
+    // input, 1.0 returns only the shifted signal. Global Mix never overwrites
+    // this stored base value. The default preserves existing fully shifted
+    // output.
     [[nodiscard]] float mix() const noexcept { return mix_; }
+    [[nodiscard]] float effective_mix() const noexcept { return effective_mix_; }
+    [[nodiscard]] bool global_mix_enabled() const noexcept {
+        return global_mix_enabled_;
+    }
+    [[nodiscard]] float global_mix_offset_percentage_points() const noexcept {
+        return global_mix_offset_percentage_points_;
+    }
     [[nodiscard]] float max_shift_semitones() const noexcept {
         return max_shift_semitones_;
     }
@@ -52,6 +68,8 @@ public:
 
     void set_pitch_semitones(float semitones) noexcept;
     void set_mix(float mix) noexcept;
+    void set_global_mix_enabled(bool enabled) noexcept;
+    void set_global_mix_offset_percentage_points(float percentage_points) noexcept;
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
     void reset() noexcept override;
@@ -64,6 +82,11 @@ private:
     float max_shift_semitones_;
     float pitch_semitones_ = 0.0F;
     float mix_ = 1.0F;
+    float effective_mix_ = 1.0F;
+    bool global_mix_enabled_ = false;
+    float global_mix_offset_percentage_points_ = 0.0F;
+
+    void update_effective_mix() noexcept;
 };
 
 } // namespace tabletfx

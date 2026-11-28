@@ -2,12 +2,37 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
+#include <new>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+namespace {
+std::atomic<std::size_t> g_allocation_count{0U};
+}
+
+void* operator new(std::size_t size) {
+    g_allocation_count.fetch_add(1U, std::memory_order_relaxed);
+    if (void* memory = std::malloc(size)) return memory;
+    throw std::bad_alloc();
+}
+
+void* operator new[](std::size_t size) {
+    g_allocation_count.fetch_add(1U, std::memory_order_relaxed);
+    if (void* memory = std::malloc(size)) return memory;
+    throw std::bad_alloc();
+}
+
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete[](void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
+void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
 namespace {
 
@@ -31,31 +56,6 @@ void test_fixed_delay_when_depth_is_zero() {
     }
 }
 
-std::vector<float> render_impulse(tabletfx::ModulatedDelayWaveform waveform,
-                                  float spread_degrees = 180.0F) {
-    tabletfx::ModulatedDelayParameters parameters;
-    parameters.time_ms = 8.0F;
-    parameters.feedback = 0.0F;
-    parameters.mix = 1.0F;
-    parameters.rate_hz = 62.5F;
-    parameters.depth_ms = 3.0F;
-    parameters.waveform = waveform;
-    parameters.stereo_spread_degrees = spread_degrees;
-    tabletfx::ModulatedDelay delay(1000.0F, 2, 100.0F, parameters);
-    std::vector<float> audio(48U * 2U, 0.0F);
-    audio[0] = 1.0F;
-    audio[1] = 1.0F;
-    delay.process(audio, 2);
-    return audio;
-}
-
-void test_modulation_spreads_repeat_energy_and_stereo_phase() {
-    const auto stereo = render_impulse(tabletfx::ModulatedDelayWaveform::sine);
-    const auto mono_phase = render_impulse(tabletfx::ModulatedDelayWaveform::sine, 0.0F);
-    std::size_t left_active = 0;
-    std::size_t right_active = 0;
-    bool stereo_differs = false;
-    bool synced_channels = true;
 void test_stereo_memory_delay_times_are_independent_only_when_enabled() {
     tabletfx::ModulatedDelayParameters linked_parameters;
     linked_parameters.time_ms = 4.0F;
@@ -113,6 +113,31 @@ void test_stereo_memory_delay_times_are_independent_only_when_enabled() {
             "independent right timing must change only the right channel");
 }
 
+std::vector<float> render_impulse(tabletfx::ModulatedDelayWaveform waveform,
+                                  float spread_degrees = 180.0F) {
+    tabletfx::ModulatedDelayParameters parameters;
+    parameters.time_ms = 8.0F;
+    parameters.feedback = 0.0F;
+    parameters.mix = 1.0F;
+    parameters.rate_hz = 62.5F;
+    parameters.depth_ms = 3.0F;
+    parameters.waveform = waveform;
+    parameters.stereo_spread_degrees = spread_degrees;
+    tabletfx::ModulatedDelay delay(1000.0F, 2, 100.0F, parameters);
+    std::vector<float> audio(48U * 2U, 0.0F);
+    audio[0] = 1.0F;
+    audio[1] = 1.0F;
+    delay.process(audio, 2);
+    return audio;
+}
+
+void test_modulation_spreads_repeat_energy_and_stereo_phase() {
+    const auto stereo = render_impulse(tabletfx::ModulatedDelayWaveform::sine);
+    const auto mono_phase = render_impulse(tabletfx::ModulatedDelayWaveform::sine, 0.0F);
+    std::size_t left_active = 0;
+    std::size_t right_active = 0;
+    bool stereo_differs = false;
+    bool synced_channels = true;
     for (std::size_t frame = 3; frame < 14; ++frame) {
         const float left = stereo[frame * 2U];
         const float right = stereo[frame * 2U + 1U];
@@ -167,6 +192,8 @@ void test_controls_are_bounded_and_reset_clears_history() {
     tabletfx::ModulatedDelay delay(1000.0F, 1, 100.0F);
     auto parameters = delay.parameters();
     parameters.time_ms = 5000.0F;
+    parameters.right_time_ms = 5000.0F;
+    parameters.independent_stereo_times = true;
     parameters.feedback = 4.0F;
     parameters.mix = -1.0F;
     parameters.rate_hz = 100.0F;
@@ -176,7 +203,8 @@ void test_controls_are_bounded_and_reset_clears_history() {
     parameters.waveform = static_cast<tabletfx::ModulatedDelayWaveform>(99U);
     delay.configure(parameters);
     const auto safe = delay.parameters();
-    require(safe.time_ms == 100.0F && safe.feedback == 0.95F && safe.mix == 0.0F &&
+    require(safe.time_ms == 100.0F && safe.right_time_ms == 100.0F &&
+                safe.independent_stereo_times && safe.feedback == 0.95F && safe.mix == 0.0F &&
                 safe.rate_hz == 10.0F && safe.depth_ms <= 50.0F &&
                 safe.stereo_spread_degrees == 180.0F &&
                 safe.trigger_threshold_db == 0.0F &&
@@ -407,6 +435,7 @@ void test_memory_delay_bounds_nonfinite_audio_and_no_process_allocations() {
 int main() {
     try {
         test_fixed_delay_when_depth_is_zero();
+        test_stereo_memory_delay_times_are_independent_only_when_enabled();
         test_modulation_spreads_repeat_energy_and_stereo_phase();
         test_waveforms_and_triggered_mode_are_deterministic();
         test_controls_are_bounded_and_reset_clears_history();
@@ -423,4 +452,3 @@ int main() {
         return EXIT_FAILURE;
     }
 }
-        test_stereo_memory_delay_times_are_independent_only_when_enabled();

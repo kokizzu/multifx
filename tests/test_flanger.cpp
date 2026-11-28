@@ -50,6 +50,7 @@ void test_defaults_bounds_and_memory() {
                 defaults.depth_ms == 1.0F && defaults.feedback == 0.35F &&
                 defaults.feedback_polarity == tabletfx::FlangerFeedbackPolarity::Positive &&
                 defaults.mix == 0.35F &&
+                !defaults.global_mix_enabled && defaults.global_mix_offset == 0.0F &&
                 defaults.right_channel_phase_degrees == 180.0F &&
                 defaults.smoothing_ms == 10.0F &&
                 defaults.auto_depth == tabletfx::FlangerAutoDepth::Off &&
@@ -68,6 +69,9 @@ void test_defaults_bounds_and_memory() {
     parameters.right_channel_phase_degrees = 720.0F;
     parameters.smoothing_ms = 2000.0F;
     parameters.color = 3.0F;
+    parameters.global_mix_enabled = true;
+    parameters.global_mix_offset = 2.0F;
+    parameters.auto_depth = tabletfx::FlangerAutoDepth::High;
     flanger.set_parameters(parameters);
     const auto bounds = flanger.parameters();
     require(bounds.rate_hz == 8.0F && bounds.base_delay_ms == 10.0F &&
@@ -75,7 +79,10 @@ void test_defaults_bounds_and_memory() {
                 bounds.feedback_polarity == tabletfx::FlangerFeedbackPolarity::Positive &&
                 bounds.mix == 0.0F &&
                 bounds.right_channel_phase_degrees == 360.0F &&
-                bounds.smoothing_ms == 1000.0F && bounds.color == 0.9F,
+                bounds.smoothing_ms == 1000.0F && bounds.color == 0.9F &&
+                bounds.global_mix_enabled && bounds.global_mix_offset == 0.5F &&
+                bounds.auto_depth == tabletfx::FlangerAutoDepth::High &&
+                flanger.effective_mix() == 0.5F,
             "flanger bounds or invalid polarity fallback changed");
 
     parameters = {};
@@ -88,6 +95,8 @@ void test_defaults_bounds_and_memory() {
         std::numeric_limits<float>::quiet_NaN();
     parameters.smoothing_ms = std::numeric_limits<float>::quiet_NaN();
     parameters.color = std::numeric_limits<float>::quiet_NaN();
+    parameters.global_mix_offset = std::numeric_limits<float>::quiet_NaN();
+    parameters.auto_depth = static_cast<tabletfx::FlangerAutoDepth>(99);
     parameters.mode = static_cast<tabletfx::FlangerMode>(99);
     flanger.set_parameters(parameters);
     const auto finite = flanger.parameters();
@@ -103,15 +112,6 @@ void test_defaults_bounds_and_memory() {
             "non-finite flanger parameters did not use safe defaults");
 }
 
-void test_global_mix_offset_is_opt_in_clamped_and_mode_scoped() {
-    tabletfx::FlangerParameters base;
-    base.mix = 0.3F;
-    base.smoothing_ms = 0.0F;
-    base.global_mix_offset = 0.2F;
-    tabletfx::Flanger disabled(48000.0F, 2, base);
-    require(disabled.parameters().mix == 0.3F &&
-                !disabled.parameters().global_mix_enabled &&
-                disabled.effective_mix() == 0.3F,
 void test_auto_depth_is_off_by_default_and_scales_with_rate() {
     tabletfx::FlangerParameters parameters;
     parameters.rate_hz = 4.0F;
@@ -166,6 +166,15 @@ void test_auto_depth_is_off_by_default_and_scales_with_rate() {
             "enabled Auto Depth did not change the modulated delay output");
 }
 
+void test_global_mix_offset_is_opt_in_clamped_and_mode_scoped() {
+    tabletfx::FlangerParameters base;
+    base.mix = 0.3F;
+    base.smoothing_ms = 0.0F;
+    base.global_mix_offset = 0.2F;
+    tabletfx::Flanger disabled(48000.0F, 2, base);
+    require(disabled.parameters().mix == 0.3F &&
+                !disabled.parameters().global_mix_enabled &&
+                disabled.effective_mix() == 0.3F,
             "disabled Global Mix changed the stored or effective base Mix");
 
     auto enabled_parameters = base;
@@ -688,6 +697,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_memory();
+        test_auto_depth_is_off_by_default_and_scales_with_rate();
         test_global_mix_offset_is_opt_in_clamped_and_mode_scoped();
         test_filter_mode_legacy_identity_and_shared_memory();
         test_filter_mode_rate_tunes_fixed_comb_and_ignores_sync();
@@ -697,7 +707,6 @@ int main() {
         test_stereo_phase_relationship();
         test_delay_feedback_and_polarity();
         test_stereo_isolation_mix_and_modulation();
-        test_auto_depth_is_off_by_default_and_scales_with_rate();
         test_smoothing_block_invariance_and_reset();
         test_invalid_samples_and_no_process_allocations();
         test_invalid_construction();

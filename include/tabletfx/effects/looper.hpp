@@ -1,11 +1,14 @@
 #pragma once
 
+#include "tabletfx/effects/loop_quantizer.hpp"
+
 #include "tabletfx/effect.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string_view>
@@ -28,11 +31,18 @@ enum class LooperState : std::uint8_t {
  * bounded at other sample rates too (so duration is shorter above 48 kHz).
  *
  * This is an intentionally small core, not a recreation of a commercial
- * looper. It has one layer, no quantization, no loop-file or preset saving,
- * and no overdub while reversed or half-speed. Optional project-authored
- * auto-record waits while stopped for an input-peak threshold crossing; the
- * crossing frame is included in the replacement loop and the previous loop
- * remains undoable.
+ * looper. It has one layer, optional project-authored recording quantization,
+ * no loop-file or preset saving, and no overdub while reversed or half-speed.
+ * Quantization defaults off. When enabled, manual and threshold-triggered
+ * recording starts and recording stops wait for the next selected grid; its
+ * choices and timing bounds are project-authored. A monotonic absolute frame
+ * clock advances once per valid process block and continues across quantizer
+ * toggles and audio resets. The project-authored
+ * double_loop() action duplicates the current recorded loop as two consecutive
+ * copies; the source documentation does not define its exact semantics.
+ * Optional project-authored auto-record waits while stopped for an input-peak
+ * threshold crossing; the crossing frame is included in the replacement loop
+ * and the previous loop remains undoable.
  * Stored and overdubbed samples are sanitized and bounded to +/-16.0 to keep
  * accumulated floating-point audio finite while allowing internal headroom.
  * Reverse and half-speed affect playback only; half-speed uses linear
@@ -121,11 +131,45 @@ public:
     [[nodiscard]] float auto_record_threshold_db() const noexcept {
         return auto_record_threshold_db_;
     }
+    [[nodiscard]] bool quantization_enabled() const noexcept {
+        return quantizer_.enabled();
+    }
+    [[nodiscard]] std::uint32_t quantization_sample_rate_hz() const noexcept {
+        return quantizer_.sample_rate_hz();
+    }
+    [[nodiscard]] double quantization_bpm() const noexcept {
+        return quantizer_.bpm();
+    }
+    [[nodiscard]] effects::LoopBeatSubdivision quantization_subdivision() const noexcept {
+        return quantizer_.subdivision();
+    }
+
+    // Quantization is an opt-in project timing aid, not a hardware-parity
+    // claim. Toggling it cancels queued record/stop actions and restarts the
+    // quantizer's absolute frame clock.
+    void set_quantization_enabled(bool enabled) noexcept {
+        if (quantizer_.enabled() == enabled) return;
+        quantizer_.set_enabled(enabled);
+        pending_record_start_ = false;
+        pending_record_stop_ = false;
+    }
+    void set_quantization_sample_rate(double sample_rate_hz) noexcept {
+        quantizer_.set_sample_rate(sample_rate_hz);
+    }
+    void set_quantization_bpm(double bpm) noexcept {
+        quantizer_.set_bpm(bpm);
+    }
+    void set_quantization_subdivision(
+        effects::LoopBeatSubdivision subdivision) noexcept {
+        quantizer_.set_subdivision(subdivision);
+    }
 
     // Starts a replacement recording. The prior loop remains undoable.
     [[nodiscard]] bool record() noexcept {
-        if (state_ == LooperState::Recording) return false;
-        begin_replacement_recording();
+        if (state_ == LooperState::Recording || pending_record_start_) {
+            return false;
+        }
+        (void)request_recording_at(quantization_frame_);
         return true;
     }
 
@@ -142,7 +186,7 @@ public:
     // Starts a forward, full-speed overdub of the existing loop.
     [[nodiscard]] bool overdub() noexcept {
         if (loop_frames_ == 0U || state_ == LooperState::Recording ||
-            state_ == LooperState::Overdubbing) {
+            state_ == LooperState::Overdubbing || pending_record_start_) {
             return false;
         }
         snapshot_for_edit();
@@ -152,9 +196,44 @@ public:
         return true;
     }
 
-    void stop() noexcept {
-        state_ = LooperState::Stopped;
+    // Doubles a stopped loop by appending a second copy. The fixed history
+    // buffer holds the result, leaving the original loop available to undo.
+    [[nodiscard]] bool double_loop() noexcept {
+        if (state_ != LooperState::Stopped || pending_record_start_ ||
+            loop_frames_ == 0U ||
+            loop_frames_ > kMaximumFrames / 2U) {
+            return false;
+        }
+
+        const std::size_t original_frames = loop_frames_;
+        const std::size_t original_samples = original_frames * channels_;
+        std::copy_n(active_buffer_, original_samples, history_buffer_);
+        std::copy_n(active_buffer_, original_samples,
+                    history_buffer_ + original_samples);
+        std::swap(active_buffer_, history_buffer_);
+        history_frames_ = original_frames;
+        loop_frames_ = original_frames * 2U;
         record_position_ = 0U;
+        playback_position_ = 0.0;
+        undo_available_ = true;
+        redo_available_ = false;
+        return true;
+    }
+
+    void stop() noexcept {
+        if (pending_record_start_) pending_record_start_ = false;
+        if (state_ == LooperState::Recording && quantizer_.enabled()) {
+            if (pending_record_stop_) return;
+            const std::uint64_t frames_until_boundary =
+                quantizer_.frames_until_next_boundary(quantization_frame_);
+            if (frames_until_boundary > 0U) {
+                pending_record_stop_ = true;
+                pending_record_stop_frame_ = saturating_add(
+                    quantization_frame_, frames_until_boundary);
+                return;
+            }
+        }
+        stop_immediately();
     }
 
     [[nodiscard]] bool undo() noexcept {
@@ -162,7 +241,7 @@ public:
         swap_current_and_history();
         undo_available_ = false;
         redo_available_ = true;
-        stop();
+        stop_immediately();
         return true;
     }
 
@@ -171,13 +250,13 @@ public:
         swap_current_and_history();
         undo_available_ = true;
         redo_available_ = false;
-        stop();
+        stop_immediately();
         return true;
     }
 
     // Clearing is an undoable edit. Clearing an already empty loop is a no-op.
     [[nodiscard]] bool clear() noexcept {
-        stop();
+        stop_immediately();
         if (loop_frames_ == 0U) return false;
         snapshot_for_edit();
         loop_frames_ = 0U;
@@ -197,6 +276,8 @@ public:
         history_frames_ = 0U;
         record_position_ = 0U;
         playback_position_ = 0.0;
+        pending_record_start_ = false;
+        pending_record_stop_ = false;
         state_ = LooperState::Stopped;
         auto_record_above_threshold_ = false;
         reverse_ = false;
@@ -236,10 +317,114 @@ public:
             interleaved.size() % channels != 0U) {
             return;
         }
-        if (state_ == LooperState::Stopped && !auto_record_enabled_) return;
-
         const std::size_t frames = interleaved.size() / channels_;
-        for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const std::uint64_t block_frame_start = quantization_frame_;
+        if (!quantizer_.enabled()) {
+            if (state_ == LooperState::Stopped && !auto_record_enabled_) {
+                quantization_frame_ = saturating_add(
+                    block_frame_start, static_cast<std::uint64_t>(frames));
+                return;
+            }
+            (void)process_audio_range(
+                interleaved, 0U, frames, block_frame_start, false);
+            quantization_frame_ = saturating_add(
+                block_frame_start, static_cast<std::uint64_t>(frames));
+            return;
+        }
+
+        if (state_ == LooperState::Stopped && !auto_record_enabled_ &&
+            !pending_record_start_ && !pending_record_stop_) {
+            quantization_frame_ = saturating_add(
+                block_frame_start, static_cast<std::uint64_t>(frames));
+            return;
+        }
+
+        std::size_t frame = 0U;
+        while (frame < frames) {
+            const std::uint64_t absolute_frame = saturating_add(
+                block_frame_start, static_cast<std::uint64_t>(frame));
+            if (apply_due_quantized_action(absolute_frame)) continue;
+
+            std::size_t segment_end = frames;
+            if (pending_record_start_ || pending_record_stop_) {
+                const std::uint64_t target_frame = pending_record_start_
+                    ? pending_record_start_frame_
+                    : pending_record_stop_frame_;
+                if (target_frame > absolute_frame) {
+                    const std::uint64_t target_offset =
+                        target_frame - block_frame_start;
+                    if (target_offset < static_cast<std::uint64_t>(frames) &&
+                        target_offset > static_cast<std::uint64_t>(frame)) {
+                        segment_end = static_cast<std::size_t>(target_offset);
+                    }
+                }
+            }
+
+            if (segment_end <= frame) continue;
+            frame = process_audio_range(
+                interleaved, frame, segment_end, block_frame_start, true);
+        }
+
+        quantization_frame_ = saturating_add(
+            block_frame_start, static_cast<std::uint64_t>(frames));
+    }
+
+private:
+    [[nodiscard]] static std::uint64_t saturating_add(
+        std::uint64_t left, std::uint64_t right) noexcept {
+        constexpr std::uint64_t maximum =
+            std::numeric_limits<std::uint64_t>::max();
+        return right > maximum - left ? maximum : left + right;
+    }
+
+    // Returns true when the request starts immediately; otherwise it queues a
+    // start at the next project-selected grid boundary.
+    [[nodiscard]] bool request_recording_at(
+        std::uint64_t absolute_frame) noexcept {
+        if (quantizer_.enabled()) {
+            const std::uint64_t frames_until_boundary =
+                quantizer_.frames_until_next_boundary(absolute_frame);
+            if (frames_until_boundary > 0U) {
+                pending_record_start_ = true;
+                pending_record_start_frame_ = saturating_add(
+                    absolute_frame, frames_until_boundary);
+                return false;
+            }
+        }
+        begin_replacement_recording();
+        return true;
+    }
+
+    [[nodiscard]] bool apply_due_quantized_action(
+        std::uint64_t absolute_frame) noexcept {
+        if (pending_record_start_ &&
+            absolute_frame >= pending_record_start_frame_) {
+            pending_record_start_ = false;
+            begin_replacement_recording();
+            return true;
+        }
+        if (pending_record_stop_ &&
+            absolute_frame >= pending_record_stop_frame_) {
+            stop_immediately();
+            return true;
+        }
+        return false;
+    }
+
+    void stop_immediately() noexcept {
+        pending_record_start_ = false;
+        pending_record_stop_ = false;
+        state_ = LooperState::Stopped;
+        record_position_ = 0U;
+    }
+
+    // Processes a half-open frame range. The range is split at pending grid
+    // events by process(), so this inner audio loop performs no event polling.
+    [[nodiscard]] std::size_t process_audio_range(
+        std::span<float> interleaved, std::size_t first_frame,
+        std::size_t end_frame, std::uint64_t block_frame_start,
+        bool quantization_enabled) noexcept {
+        for (std::size_t frame = first_frame; frame < end_frame; ++frame) {
             const std::size_t sample_offset = frame * channels_;
             bool auto_record_crossing = false;
             if (auto_record_enabled_) {
@@ -257,8 +442,15 @@ public:
                 auto_record_above_threshold_ = above_threshold;
             }
             if (state_ == LooperState::Stopped) {
-                if (!auto_record_crossing) continue;
-                begin_replacement_recording();
+                if (!auto_record_crossing || pending_record_start_) continue;
+                if (quantization_enabled &&
+                    !request_recording_at(saturating_add(
+                        block_frame_start, static_cast<std::uint64_t>(frame)))) {
+                    // The crossing frame is a dry pass-through while the
+                    // quantized start waits for its selected grid boundary.
+                    return frame + 1U;
+                }
+                if (!quantization_enabled) begin_replacement_recording();
             }
             if (state_ == LooperState::Recording) {
                 if (loop_frames_ >= kMaximumFrames) {
@@ -266,6 +458,7 @@ public:
                     playback_position_ = reverse_
                                              ? static_cast<double>(loop_frames_ - 1U)
                                              : 0.0;
+                    pending_record_stop_ = false;
                     render_playback_frame(interleaved, sample_offset);
                     continue;
                 }
@@ -301,9 +494,8 @@ public:
 
             render_playback_frame(interleaved, sample_offset);
         }
+        return end_frame;
     }
-
-private:
     [[nodiscard]] static std::uint16_t validate_channels(
         std::uint16_t channels) {
         if (channels < kMinimumChannels || channels > kMaximumChannels) {
@@ -326,6 +518,8 @@ private:
     }
 
     void begin_replacement_recording() noexcept {
+        pending_record_start_ = false;
+        pending_record_stop_ = false;
         std::swap(active_buffer_, history_buffer_);
         history_frames_ = loop_frames_;
         undo_available_ = true;
@@ -396,7 +590,13 @@ private:
     float auto_record_threshold_db_ = kDefaultAutoRecordThresholdDb;
     float auto_record_threshold_amplitude_ =
         std::pow(10.0F, kDefaultAutoRecordThresholdDb / 20.0F);
+    effects::LoopQuantizer quantizer_{};
+    std::uint64_t quantization_frame_ = 0U;
+    std::uint64_t pending_record_start_frame_ = 0U;
+    std::uint64_t pending_record_stop_frame_ = 0U;
     LooperState state_ = LooperState::Stopped;
+    bool pending_record_start_ = false;
+    bool pending_record_stop_ = false;
     bool auto_record_enabled_ = false;
     bool auto_record_above_threshold_ = false;
     bool reverse_ = false;

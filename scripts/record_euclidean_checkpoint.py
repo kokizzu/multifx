@@ -2,6 +2,7 @@
 """Record the tested Euclidean Delay checkpoint in the research ledger."""
 
 import copy
+import argparse
 import json
 import os
 import subprocess
@@ -11,9 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE_PATH = ROOT / "research-state.json"
-NAME = "Line 6 Helix Stadium XL — Euclidean Delay"
-CHECKPOINT = {
-    "name": NAME,
+EUCLIDEAN_CHECKPOINT = {
+    "name": "Line 6 Helix Stadium XL — Euclidean Delay",
     "date": "2026-11-27",
     "category": "Delay",
     "picker_index": 125,
@@ -47,15 +47,75 @@ CHECKPOINT = {
     },
 }
 
+PRIME_DRUM_MACHINE_CHECKPOINT = {
+    "name": "HeadRush Prime — Drum Machine project-authored generator",
+    "date": "2026-11-28",
+    "category": "Loop & performance",
+    "picker_index": 127,
+    "display_number": 128,
+    "official_source": {
+        "title": "HeadRush Prime User Guide, firmware notes, and Drum Machine support article",
+        "revision": "User Guide v5.0.0 §§4.11.2–4.11.5, printed pp. 44–47; cumulative firmware notes v5.2.0 dated October 2026; installed device firmware unknown.",
+        "urls": [
+            "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+            "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+            "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting",
+        ],
+        "qualification": "The guide identifies Drum Machine pattern/count-in and tempo/fill functions, Accent controls, and kit/style controls but no numeric ranges/defaults. Notes v5.2.0 list 16 kits and 134 styles; installed firmware remains unknown. No Prime settings, algorithm, DSP, or sound parity is claimed.",
+    },
+    "documented_controls": "Pattern/count-in and tempo/fill functions; Accent controls; kit/style controls include Tuning, per-instrument Mixes, Length, Drive, Reverb, Volume, Timbre, Intensity, Groove-Mod, and Groove. Numeric ranges/defaults are unpublished in the checked guide.",
+    "project_controls": "Default-disabled deterministic sample-free generator at picker ID 127/display 128. Original Rock/Pop/Shuffle/Half-time styles; project-authored tempo 40–300 BPM (120), phrase length 1–4 bars (1), Mix 0–100% (25%), Volume, Intensity, Groove, voice balances, EQ, Timbre, Tuning, Reverb, Drive, transport, variation, accent, and fill. Not Prime/BFD kits, factory styles, or complete Prime count-in/auto-tempo/auto-fill behavior.",
+    "status": "Automated implementation is complete; human/device verification remains. Categorized at picker ID 127/display 128 in Loop & performance, disabled by default.",
+    "verification": {
+        "native": "make test-prime-drum-machine passed focused CTest 1/1, including defaults/bounds, mono/stereo, sample-rate handling, pattern timing/variation, reset, finite recovery, and zero process allocation.",
+        "browser": "make web-test-prime-drum-machine passed HeadlessChrome 151 with local prerecorded stereo Guitar-TECHS DI. Stopped identity RMS error 1.8718e−16; active generator difference RMS 0.0320189; disabled storage 0 B; active effect memory 49,480 B; fixed latency 0 frames; browser/native chain comparison passed.",
+        "benchmark": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warm-up/10,000 measured callbacks and 2.667 ms deadline: p50/p95/p99/p99.9/max 0.179/0.183/0.258/0.491/1.814%; 0/10,000 misses; native memory 49,504 B; zero process allocations.",
+        "windows": "make windows-cross-build compiled the MinGW shared core and offline renderer; this is not native Windows UI/runtime testing.",
+        "diff": "make diff-check passed; no GitHub workflow changes.",
+        "remaining": [
+            "Human listening and comparison against a physical Prime",
+            "Installed device firmware",
+            "Android/Linux/Windows target-device timing and device UI/audio checks",
+        ],
+    },
+}
+
+CHECKPOINTS = {
+    "euclidean-delay": EUCLIDEAN_CHECKPOINT,
+    "prime-drum-machine": PRIME_DRUM_MACHINE_CHECKPOINT,
+}
+
+CONTINUATION_CURSORS = {
+    "euclidean-delay": {
+        "task": "categorized flagship effects",
+        "next_device": "HeadRush Prime",
+        "next_feature": "Integrate and validate the project-authored Prime Drum Machine prototype under Loop & performance, then continue the ordered source-backed Prime, Fender, Line 6 Stadium, Fractal, Melofty, and XRecer gaps. Complete, test, and publish one feature checkpoint at a time.",
+        "qualification": "Maintain exact-model and firmware qualifications, source URLs, categorized placement, project-authored control labels, CPU/memory/latency measurements, and manual-test remainder. The full browser suite has historical intermittent Global Mix capture failures; a successful run does not eliminate them. Keep expression-volume, footswitch-display, and general-research cursors untouched.",
+    },
+    "prime-drum-machine": {
+        "task": "categorized flagship effects",
+        "next_device": "Fender Tone Master Pro",
+        "next_feature": "Continue with the documented Fender gaps, prioritizing independent left/right timing and tap divisions for the existing Memory Delay; preserve linked timing as its default and do not copy Studio Delay bounds. Then continue source-backed Line 6 Stadium, Fractal, Melofty, and XRecer gaps one tested feature checkpoint at a time.",
+        "qualification": "Maintain exact-model and firmware qualifications, source URLs, categorized placement, project-authored control labels, CPU/memory/latency measurements, and manual-test remainder. The full browser suite has historical intermittent Global Mix capture failures; a successful run does not eliminate them. Keep expression-volume, footswitch-display, and general-research cursors untouched.",
+    },
+}
+
 
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "checkpoint", choices=tuple(CHECKPOINTS), nargs="?", default="euclidean-delay"
+    )
+    checkpoint_name = parser.parse_args().checkpoint
+    checkpoint = CHECKPOINTS[checkpoint_name]
+    name = checkpoint["name"]
     data = json.loads(STATE_PATH.read_text(encoding="utf-8"))
     head = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True, text=True
     ).stdout.strip()
     completed = data.setdefault("completed_checkpoints", [])
     previous = data.get("current_checkpoint")
-    if isinstance(previous, dict) and previous.get("name") == NAME:
+    if isinstance(previous, dict) and previous.get("name") == name:
         previous = data.get("previous_checkpoint")
     if isinstance(previous, dict) and not any(
         entry.get("name") == previous.get("name") and entry.get("date") == previous.get("date")
@@ -67,25 +127,20 @@ def main() -> int:
         (
             index
             for index, entry in enumerate(completed)
-            if isinstance(entry, dict) and entry.get("name") == NAME and entry.get("date") == CHECKPOINT["date"]
+            if isinstance(entry, dict) and entry.get("name") == name and entry.get("date") == checkpoint["date"]
         ),
         None,
     )
     if matching is None:
-        completed.append(copy.deepcopy(CHECKPOINT))
+        completed.append(copy.deepcopy(checkpoint))
     else:
-        completed[matching] = copy.deepcopy(CHECKPOINT)
-    data["updated"] = "2026-11-28"
+        completed[matching] = copy.deepcopy(checkpoint)
+    data["updated"] = checkpoint["date"]
     data["previous_checkpoint_commit"] = head
     data["previous_checkpoint"] = copy.deepcopy(previous)
-    data["current_checkpoint"] = copy.deepcopy(CHECKPOINT)
-    data["latest_audit"] = copy.deepcopy(CHECKPOINT)
-    data["continuation_cursor"] = {
-        "task": "categorized flagship effects",
-        "next_device": "HeadRush Prime",
-        "next_feature": "Integrate and validate the project-authored Prime Drum Machine prototype under Loop & performance, then continue the ordered source-backed Prime, Fender, Line 6 Stadium, Fractal, Melofty, and XRecer gaps. Complete, test, and publish one feature checkpoint at a time.",
-        "qualification": "Maintain exact-model and firmware qualifications, source URLs, categorized placement, project-authored control labels, CPU/memory/latency measurements, and manual-test remainder. The full browser suite has historical intermittent Global Mix capture failures; a successful run does not eliminate them. Keep expression-volume, footswitch-display, and general-research cursors untouched.",
-    }
+    data["current_checkpoint"] = copy.deepcopy(checkpoint)
+    data["latest_audit"] = copy.deepcopy(checkpoint)
+    data["continuation_cursor"] = copy.deepcopy(CONTINUATION_CURSORS[checkpoint_name])
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=ROOT, prefix=".research-state-", suffix=".tmp", delete=False
     ) as temporary:
@@ -93,7 +148,7 @@ def main() -> int:
         temporary.write("\n")
         temporary_path = Path(temporary.name)
     os.replace(temporary_path, STATE_PATH)
-    print(f"Recorded {NAME}; previous published baseline {head}; {len(completed)} completed checkpoints.")
+    print(f"Recorded {name}; previous published baseline {head}; {len(completed)} completed checkpoints.")
     return 0
 
 

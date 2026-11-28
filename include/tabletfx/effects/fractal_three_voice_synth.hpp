@@ -60,6 +60,14 @@ struct FractalThreeVoiceSynthConfig {
     // Fractal documents a block output Level but gives no range or default.
     // TabletFX uses -24..+12 dB, default 0 dB, with a 10 ms ramp.
     float output_level_db = 0.0F;
+    // TabletFX project-authored local Mix [0, 1], default 0.5. At 0.5 the
+    // dry and synthesized signals are both unity, preserving the original
+    // additive output. The Blocks Guide names Mix but does not publish its law.
+    float mix = 0.5F;
+    // Optional project-authored percentage-point offset. The guide documents
+    // Global Mix and the common +/-50% range, but not Synth Mix interaction.
+    bool global_mix_enabled = false;
+    float global_mix_offset_percentage_points = 0.0F;
 };
 
 // Project-authored three-oscillator guitar synth. All three voices share one
@@ -74,8 +82,10 @@ struct FractalThreeVoiceSynthConfig {
 // bass-mode onset response can take roughly 0.1–0.22 seconds before buffering.
 // Waveforms, most ranges, envelopes, filtering, panning and DSP are project
 // choices, not Fractal settings or sound parity. The project-authored output
-// Level affects the complete block output; Mix, Balance, Bypass Mode, Global
-// Mix and spillover controls remain outside this processor.
+// Level affects the complete block output. Mix and the opt-in Global Mix
+// offset use an explicitly project-authored dry/wet law; Balance, Bypass Mode,
+// and spillover remain outside this processor. This is not a claim of Fractal
+// settings, DSP, or sound parity.
 class FractalThreeVoiceSynth final : public tabletfx::Effect {
 public:
     explicit FractalThreeVoiceSynth(
@@ -167,6 +177,9 @@ private:
     // Fixed-storage project-local low-frequency detector; processing allocates
     // nothing. Numerical detector thresholds are project-authored.
     std::array<float, kBassDetectorFrame> bass_detector_frame_{};
+    // Precomputed during configure; process performs no mix coefficient work.
+    float mix_dry_gain_ = 1.0F;
+    float mix_wet_gain_ = 1.0F;
     float output_level_gain_ = 1.0F;
     float output_level_target_gain_ = 1.0F;
     float output_level_gain_step_ = 0.0F;

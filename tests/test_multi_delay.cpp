@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <new>
 #include <stdexcept>
 #include <string>
@@ -33,6 +34,14 @@ tabletfx::MultiDelayParameters impulse_parameters() {
     parameters.high_cut_hz = 20000.0F;
     parameters.mix = 1.0F;
     return parameters;
+}
+
+std::array<float, 40> render_impulse(tabletfx::MultiDelayParameters parameters) {
+    tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+    std::array<float, 40> audio{};
+    audio[0] = 1.0F;
+    delay.process(audio, 1U);
+    return audio;
 }
 
 } // namespace
@@ -278,15 +287,6 @@ void test_tempo_sync_and_project_bounds() {
             "project-authored ranges must clamp times, feedback, levels and mix");
 }
 
-void test_quad_series_compounds_delays_and_routes_selected_feedback() {
-    auto parameters = impulse_parameters();
-    parameters.topology = tabletfx::MultiDelayTopology::quad_series;
-    parameters.time_ms = {1.0F, 2.0F, 3.0F, 4.0F};
-    parameters.feedback.fill(0.0F);
-    parameters.cross_feedback.fill(0.0F);
-    tabletfx::MultiDelay series(8000.0F, 100.0F, parameters);
-    std::array<float, 112> mono{};
-    mono[0] = 1.0F;
 void test_global_mix_defaults_disabled_identity_and_base_mix_storage() {
     const tabletfx::MultiDelayParameters defaults{};
     require(!defaults.global_mix_enabled && defaults.global_mix_offset == 0.0F,
@@ -378,6 +378,15 @@ void test_global_mix_nonfinite_offsets_fall_back_to_zero() {
     }
 }
 
+void test_quad_series_compounds_delays_and_routes_selected_feedback() {
+    auto parameters = impulse_parameters();
+    parameters.topology = tabletfx::MultiDelayTopology::quad_series;
+    parameters.time_ms = {1.0F, 2.0F, 3.0F, 4.0F};
+    parameters.feedback.fill(0.0F);
+    parameters.cross_feedback.fill(0.0F);
+    tabletfx::MultiDelay series(8000.0F, 100.0F, parameters);
+    std::array<float, 112> mono{};
+    mono[0] = 1.0F;
     series.process(mono, 1U);
     require(mono[8] > 0.5F && mono[24] > 0.5F &&
                 mono[48] > 0.5F && mono[80] > 0.5F,
@@ -632,6 +641,8 @@ void test_memory_cap_reset_and_process_no_allocations() {
     parameters.time_lfo[0].waveform =
         tabletfx::MultiDelayLfoWaveform::random;
     parameters.time_lfo[0].depth_ms = 4.0F;
+    parameters.global_mix_enabled = true;
+    parameters.global_mix_offset = 0.1F;
     tabletfx::MultiDelay delay(48000.0F, 100.0F, parameters);
     std::array<float, 256> audio{};
     audio[0] = 0.75F;
@@ -672,6 +683,10 @@ int main() {
         test_quad_tape_motor_speed_scales_times_and_bends_echo_pitch();
         test_self_feedback_and_negative_phase();
         test_tempo_sync_and_project_bounds();
+        test_global_mix_defaults_disabled_identity_and_base_mix_storage();
+        test_global_mix_offsets_adjust_final_wet_dry_mix();
+        test_global_mix_clamps_offset_and_effective_mix_endpoints();
+        test_global_mix_nonfinite_offsets_fall_back_to_zero();
         test_quad_series_compounds_delays_and_routes_selected_feedback();
         test_quad_diffusor_allpass_chain_and_project_master_controls();
         test_time_lfo_zero_depth_bounds_and_all_waveforms();
@@ -683,8 +698,4 @@ int main() {
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;
-        test_global_mix_defaults_disabled_identity_and_base_mix_storage();
-        test_global_mix_offsets_adjust_final_wet_dry_mix();
-        test_global_mix_clamps_offset_and_effective_mix_endpoints();
-        test_global_mix_nonfinite_offsets_fall_back_to_zero();
 }

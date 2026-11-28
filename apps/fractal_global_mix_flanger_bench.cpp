@@ -103,6 +103,7 @@ bool run_profile(std::string_view name, tabletfx::FlangerParameters parameters) 
     std::sort(durations.begin(), durations.end());
     const auto stats = summarize(durations);
     const float effective_mix = flanger.effective_mix();
+    const float effective_depth_ms = flanger.effective_depth_ms();
     std::cout << name
               << " callbacks=" << kMeasuredCallbacks
               << " block_frames=" << kBlockFrames
@@ -114,9 +115,9 @@ bool run_profile(std::string_view name, tabletfx::FlangerParameters parameters) 
               << " global_mix_enabled=" << (parameters.global_mix_enabled ? "true" : "false")
               << " global_mix_offset=" << parameters.global_mix_offset
               << " effective_mix=" << effective_mix
-              << " memory_bytes=" << flanger.memory_bytes()
               << " auto_depth_profile=" << auto_depth_name(parameters.auto_depth)
               << " effective_depth_ms=" << effective_depth_ms
+              << " memory_bytes=" << flanger.memory_bytes()
               << " fixed_added_latency_frames=0"
               << " process_allocations=" << process_allocations
               << " deadline_misses=" << deadline_misses

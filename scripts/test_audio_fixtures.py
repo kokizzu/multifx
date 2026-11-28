@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import sys
 import hashlib
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audio_fixtures  # noqa: E402
@@ -18,6 +20,21 @@ import audio_regression  # noqa: E402
 
 
 class AudioFixtureSafetyTests(unittest.TestCase):
+    def test_fixture_selection_can_limit_download_to_guitar_dataset(self) -> None:
+        with patch.dict(os.environ, {"MULTIFX_AUDIO_FIXTURES": "guitar-techs-p3-music"}):
+            selected = audio_fixtures.selected_assets()
+        self.assertEqual([asset["key"] for asset in selected], ["guitar-techs-p3-music"])
+
+    def test_fixture_selection_defaults_to_all_and_rejects_unknown_or_duplicate_keys(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(audio_fixtures.selected_assets(), audio_fixtures.ASSETS)
+        with patch.dict(os.environ, {"MULTIFX_AUDIO_FIXTURES": "not-a-fixture"}):
+            with self.assertRaisesRegex(ValueError, "Unknown fixture selection"):
+                audio_fixtures.selected_assets()
+        with patch.dict(os.environ, {"MULTIFX_AUDIO_FIXTURES": "guitar-techs-p3-music,guitar-techs-p3-music"}):
+            with self.assertRaisesRegex(ValueError, "more than once"):
+                audio_fixtures.selected_assets()
+
     def test_rejects_zip_traversal_and_absolute_paths(self) -> None:
         for name in ("../outside.wav", "/absolute.wav", "C:/outside.wav", "folder\\outside.wav"):
             with self.subTest(name=name):

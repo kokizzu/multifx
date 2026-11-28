@@ -57,6 +57,11 @@ struct TenTapDelayParameters {
     float level_db = 0.0F;
     bool mono = false;
     std::array<float, ten_tap_delay_max_taps> tap_level_db{};
+    // Project-only, default-off Global Mix offset. Percentage points are added
+    // to the stored base Mix when enabled; the base value is never overwritten.
+    // Kept trailing so prior aggregate initializers retain their field order.
+    bool global_mix_enabled = false;
+    float global_mix_offset = 0.0F;
 };
 
 struct RhythmTapDelayParameters {
@@ -76,7 +81,11 @@ struct RhythmTapDelayParameters {
  * tempo, decay, shuffle, stereo spread and ratio, pan shape/alpha, low/high cut,
  * and per-tap level (-80 to +20 dB). This class implements the named controls as
  * a general echo effect; it does not reproduce Fractal's algorithm, control
- * curves, sound, preset behavior, or device firmware.
+ * curves, sound, preset behavior, or device firmware. The guide also lists
+ * Global Mix as available on Ten-Tap Delay, with a shared Effects Mix offset
+ * of up to ±50%; it does not state the Ten-Tap-specific offset equation. This
+ * project provides an opt-in, project-only additive percentage-point offset
+ * to base Mix, clamped to 0–100%, and computes it when parameters are set.
  *
  * Bounds, defaults, delay-line length, tempo subdivisions, shuffle amount,
  * pan-curve math, filter slopes, stereo law, and mono behavior are project-owned
@@ -170,6 +179,7 @@ private:
     std::array<float, 2> high_cut_output_{};
     float low_cut_coefficient_ = 0.0F;
     float high_cut_coefficient_ = 1.0F;
+    float effective_mix_ = 0.25F;
     bool rhythm_mode_ = false;
     TenTapDivision rhythm_quantize_ = TenTapDivision::free;
     float rhythm_feedback_percent_ = 0.0F;

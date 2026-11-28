@@ -15,6 +15,10 @@ struct HallReverbParameters {
     float mix = 0.25F;
     float level_db = 0.0F;
     bool spillover = false;
+    // Project-only opt-in. The offset is percentage points and leaves base
+    // Mix intact; it is applied when configuring the effect.
+    bool global_mix_enabled = false;
+    float global_mix_offset = 0.0F;
 };
 
 // Project-authored, algorithmic Hall reverb. The dry path has no added

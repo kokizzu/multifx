@@ -183,7 +183,7 @@
         <label class="effect-row" data-category="amp"><input type="checkbox" data-effect="73"><span class="effect-number">74</span><span class="effect-name">Porta Preamp · project-authored</span><span class="effect-default">Gain 1/2 · Bass · Treble · Level</span><span class="effect-category-tag">Amp / preamp</span></label>
         <label class="effect-row" data-category="pitch"><input type="checkbox" data-effect="74"><span class="effect-number">75</span><span class="effect-name">Pitch Sequence · project-authored poly transposition</span><span class="effect-default">Pitch · Glitch · Freeze steps</span><span class="effect-category-tag">Pitch</span></label>
         <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="75"><span class="effect-number">76</span><span class="effect-name">Rhythm Tap Delay · project-authored learned rhythm</span><span class="effect-default">Learned intervals · quantize · pattern feedback</span><span class="effect-category-tag">Delay</span></label>
-         <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="76"><span class="effect-number">77</span><span class="effect-name">Plex Matrix Delay · project-authored</span><span class="effect-default">Up to 8 lines · matrix feedback · Stack/Hold</span><span class="effect-category-tag">Delay</span></label>
+         <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="76"><span class="effect-number">77</span><span class="effect-name">Plex Matrix Delay · project-authored</span><span class="effect-default">Up to 8 lines · matrix feedback</span><span class="effect-category-tag">Delay</span></label>
           <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="77"><span class="effect-number">78</span><span class="effect-name">Celestial Reverb · project-authored</span><span class="effect-default">Dual pitch feedback · spillover option</span><span class="effect-category-tag">Reverb</span></label>
             <label class="effect-row" data-category="synth"><input type="checkbox" data-effect="78"><span class="effect-number">79</span><span class="effect-name">Three-Voice Tracked Synth · project-authored</span><span class="effect-default">Guitar/Bass range · monophonic tracker</span><span class="effect-category-tag">Synth</span></label>
            <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="79"><span class="effect-number">80</span><span class="effect-name">Cloud Reverb · project-authored modulated reverb</span><span class="effect-default">Mix · Tone · Decay · Diffuse · High/Low Damp · Rate/Depth · Spillover</span><span class="effect-category-tag">Reverb</span></label>
@@ -254,6 +254,14 @@
           <span>Pitch Mix · shifted / original</span><output id="pitch-mix-value" for="pitch-mix">100% shifted / 0% original</output>
           <input id="pitch-mix" type="range" min="0" max="100" step="1" value="100">
         </label>
+        <label class="mix-control" for="pitch-global-mix-enabled">
+          <span>Project Global Mix · opt-in</span>
+          <input id="pitch-global-mix-enabled" type="checkbox">
+        </label>
+        <label class="mix-control" for="pitch-global-mix-offset">
+          <span>Project-only Mix offset</span><output id="pitch-global-mix-offset-value" for="pitch-global-mix-offset">0 pp</output>
+          <input id="pitch-global-mix-offset" type="range" min="-50" max="50" step="1" value="0">
+        </label>
         <label class="mix-control" for="pitch-expression-target">
           <span>Pedal Shifter · PITCH target</span><output id="pitch-expression-target-value" for="pitch-expression-target">+12.0 semitones</output>
           <input id="pitch-expression-target" type="range" min="-24" max="24" step="0.5" value="12" disabled>
@@ -264,7 +272,7 @@
         </label>
         <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100 / Rev. A, p. 68</a> describes PEDAL SHIFTER as wet-only: PITCH selects one of 10 intervals at full POSITION, which sweeps from unison at minimum to that interval at maximum. The guide does not expose the interval labels, numeric bounds, or sweep curve. This project uses its existing ±24-semitone engine and linearly maps POSITION to a continuous target; it does not reproduce Fender's interval list or DSP. The POSITION slider is software control only and is not connected to a physical expression pedal.</p>
         <p class="hint">Fender's Tone Master Pro firmware 1.8.85 introduced a rebuilt polyphonic Virtual Capo with a Mix control for blending shifted and original signals. Fender does not publish the Mix range or default. This project-authored control uses 0–100%, defaults to 100% shifted, and aligns the original path with the project's 256-sample (5.333 ms at 48 kHz) pitch-shifter latency. The aligned dry path adds no further latency; this is not a claim of Fender algorithm, latency, or DSP parity. Firmware 1.8.87 later fixed a semitone-selection issue in the earlier beta; installed firmware is unknown.</p>
-        <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">November 2026 FM9-family Blocks Guide</a> documents up to ±24 semitones for several pitch voices. The project uses its own polyphonic pitch engine and range; it does not claim Fractal algorithm, sound, tracking quality, or DSP parity. The current <a href="https://www.fractalaudio.com/fm9-downloads/" target="_blank" rel="noreferrer">FM9 firmware page</a> names Original and Turbo, not Mark II Turbo; that model's applicability and installed firmware remain unconfirmed.</p>
+        <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">November 2026 FM9-family Blocks Guide</a> lists Pitch for the shared Global Mix offset, up to ±50%, but does not publish the Pitch-specific combination equation. This project-only opt-in adds the selected percentage-point offset to base Mix and clamps the result to 0–100%; it defaults off at 0 pp and preserves the base Mix. This is a project interpretation, not Fractal settings, DSP, mix law, or sound parity. The guide also documents up to ±24 semitones for several pitch voices; the project uses its own polyphonic pitch engine and tracking behavior. The current <a href="https://www.fractalaudio.com/fm9-downloads/" target="_blank" rel="noreferrer">FM9 firmware page</a> names Original and Turbo, not Mark II Turbo; exact applicability and installed firmware remain unconfirmed.</p>
         <p class="hint">HeadRush Prime lists Up Tune and Drop Tune under Pitch. Its v5.0 release material documents Drop Tune down to −12 semitones, and v5.0.1 names Legacy and Refined modes; the v5.2 guide is listed but could not be read during this audit, and no Up Tune control table, Mix, polyphony, or effect latency is verified. This project’s Drop Tune workflow reuses the existing Poly Pitch shifter, offers uniform whole-semitone shifts from −1 to −12 at 100% wet, and adds no second shifter, buffer, memory, or processing stage. Its steps/default are project choices, not HeadRush settings; it is not string-specific alternate tuning such as Drop D, and does not claim Prime algorithm or sound parity. The app does not yet save settings to presets or scenes.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Fractal Chromatic harmonizer controls">
@@ -636,7 +644,7 @@
         <div class="slicer-global-controls">
           <label class="slicer-sync" for="fender-memory-delay-spillover"><input id="fender-memory-delay-spillover" type="checkbox"><span>Spillover on bypass</span></label>
         </div>
-        <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 46, names Time, Tap Division, Feedback, Mix, Depth, Gain, Grit, Chorus/Vibrato Mode, and Spillover. The guide specifies Gain from −10 to +20 dB but does not publish the other numeric ranges/defaults or modulation rate/waveform. This project uses linked left/right timing, project-authored subdivision choices and limits, and an immediate dry path. Stereo Memory Delay’s separate L/R time and tap divisions are not implemented. The current firmware page lists v1.8.87 (2026-11-23); its notes do not identify Memory Delay changes, and installed firmware is unknown. This is not Fender DSP or sound parity.</p>
+        <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 46, names Time, Tap Division, Feedback, Mix, Depth, Gain, Grit, Chorus/Vibrato Mode, and Spillover. The stereo version provides separate left/right times and tap divisions. The guide specifies Gain from −10 to +20 dB but does not publish the other numeric ranges/defaults or modulation rate/waveform. This project keeps timing linked by default; independent left/right times and tempo divisions are opt-in, within project-authored limits, with an immediate dry path. The current firmware page lists v1.8.87 (2026-11-23); its notes do not identify Memory Delay changes, and installed firmware is unknown. This is not Fender DSP or sound parity.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Tone Master Pro Modulated Small Hall controls">
         <h3>Modulated Small Hall · project-authored Tone Master Pro control roles</h3>
@@ -680,14 +688,6 @@
         </div>
         <p class="hint">Fender’s Tone Master Pro Model Guide v1.1.100 / Rev A lists Studio Delay Time, Feedback, Mix, Pan Rate, Pan Depth, and Pan Mode (Sine, Tri, Env). The guide omits numeric Pan Rate/Depth bounds, defaults, and DSP; the ranges and values here are project choices. This implements a fixed-time stereo feedback delay with panned repeats and does not claim Fender sound parity.</p>
       </div>
-      <div class="effect-parameter-group" aria-label="Euclidean Delay controls">
-        <h3>Euclidean Delay · project-authored</h3>
-        <div class="gain-controls">
-          <label class="mix-control" for="euclidean-delay-step-time"><span>Step Time</span><output id="euclidean-delay-step-time-value" for="euclidean-delay-step-time">125 ms</output><input id="euclidean-delay-step-time" type="range" min="10" max="2000" step="1" value="125"></label>
-          <label class="mix-control" for="euclidean-delay-steps"><span>Steps</span><output id="euclidean-delay-steps-value" for="euclidean-delay-steps">8</output><input id="euclidean-delay-steps" type="range" min="1" max="16" step="1" value="8"></label>
-          <label class="mix-control" for="euclidean-delay-pulses"><span>Pulses</span><output id="euclidean-delay-pulses-value" for="euclidean-delay-pulses">3</output><input id="euclidean-delay-pulses" type="range" min="0" max="8" step="1" value="3"></label>
-          <label class="mix-control" for="euclidean-delay-rotation"><span>Rotation</span><output id="euclidean-delay-rotation-value" for="euclidean-delay-rotation">0</output><input id="euclidean-delay-rotation" type="range" min="0" max="7" step="1" value="0"></label>
-          <label class="mix-control" for="euclidean-delay-feedback"><span>Feedback</span><output id="euclidean-delay-feedback-value" for="euclidean-delay-feedback">25%</output><input id="euclidean-delay-feedback" type="range" min="0" max="0.85" step="0.01" value="0.25"></label>
       <div class="effect-parameter-group" aria-label="Synth Texture Reverb controls">
         <h3>Synth Texture Reverb · project-authored</h3>
         <p class="hint">Fender’s Tone Master Pro firmware v1.8.45 adds Cirrostratus Synthverb to Reverb; Fender describes synth-infused reverb but does not publish its parameters here. Every control, range, default, oscillator palette, and DSP on this panel is project-authored and makes no Fender parameter, algorithm, or sound-parity claim.</p>
@@ -731,6 +731,14 @@
           <output id="prime-drum-machine-status" aria-live="polite">Stopped</output>
         </div>
       </div>
+      <div class="effect-parameter-group" aria-label="Euclidean Delay controls">
+        <h3>Euclidean Delay · project-authored</h3>
+        <div class="gain-controls">
+          <label class="mix-control" for="euclidean-delay-step-time"><span>Step Time</span><output id="euclidean-delay-step-time-value" for="euclidean-delay-step-time">125 ms</output><input id="euclidean-delay-step-time" type="range" min="10" max="2000" step="1" value="125"></label>
+          <label class="mix-control" for="euclidean-delay-steps"><span>Steps</span><output id="euclidean-delay-steps-value" for="euclidean-delay-steps">8</output><input id="euclidean-delay-steps" type="range" min="1" max="16" step="1" value="8"></label>
+          <label class="mix-control" for="euclidean-delay-pulses"><span>Pulses</span><output id="euclidean-delay-pulses-value" for="euclidean-delay-pulses">3</output><input id="euclidean-delay-pulses" type="range" min="0" max="8" step="1" value="3"></label>
+          <label class="mix-control" for="euclidean-delay-rotation"><span>Rotation</span><output id="euclidean-delay-rotation-value" for="euclidean-delay-rotation">0</output><input id="euclidean-delay-rotation" type="range" min="0" max="7" step="1" value="0"></label>
+          <label class="mix-control" for="euclidean-delay-feedback"><span>Feedback</span><output id="euclidean-delay-feedback-value" for="euclidean-delay-feedback">25%</output><input id="euclidean-delay-feedback" type="range" min="0" max="0.85" step="0.01" value="0.25"></label>
           <label class="mix-control" for="euclidean-delay-mix"><span>Mix</span><output id="euclidean-delay-mix-value" for="euclidean-delay-mix">25%</output><input id="euclidean-delay-mix" type="range" min="0" max="100" step="1" value="25"></label>
           <label class="mix-control" for="euclidean-delay-level"><span>Output Level</span><output id="euclidean-delay-level-value" for="euclidean-delay-level">0.0 dB</output><input id="euclidean-delay-level" type="range" min="-24" max="12" step="0.1" value="0"></label>
           <label class="mix-control" for="euclidean-delay-low-cut"><span>Low Cut · project-authored</span><output id="euclidean-delay-low-cut-value" for="euclidean-delay-low-cut">20 Hz</output><input id="euclidean-delay-low-cut" type="range" min="20" max="2000" step="10" value="20"></label>
@@ -949,6 +957,8 @@
           <label class="mix-control" for="hall-reverb-damping-hz"><span>Damping</span><output id="hall-reverb-damping-value" for="hall-reverb-damping-hz">9000 Hz</output><input id="hall-reverb-damping-hz" type="range" min="200" max="18000" step="100" value="9000"></label>
           <label class="mix-control" for="hall-reverb-low-cut-hz"><span>Wet low cut</span><output id="hall-reverb-low-cut-value" for="hall-reverb-low-cut-hz">100 Hz</output><input id="hall-reverb-low-cut-hz" type="range" min="20" max="1500" step="10" value="100"></label>
           <label class="mix-control" for="hall-reverb-mix"><span>Mix</span><output id="hall-reverb-mix-value" for="hall-reverb-mix">25%</output><input id="hall-reverb-mix" type="range" min="0" max="100" step="1" value="25"></label>
+          <label class="mix-control" for="hall-reverb-global-mix-enabled"><span>Project Global Mix · opt-in</span><input id="hall-reverb-global-mix-enabled" type="checkbox"></label>
+          <label class="mix-control" for="hall-reverb-global-mix-offset"><span>Project-only Mix offset</span><output id="hall-reverb-global-mix-offset-value" for="hall-reverb-global-mix-offset">0 pp</output><input id="hall-reverb-global-mix-offset" type="range" min="-50" max="50" step="1" value="0"></label>
           <label class="mix-control" for="hall-reverb-level-db"><span>Wet level</span><output id="hall-reverb-level-value" for="hall-reverb-level-db">0.0 dB</output><input id="hall-reverb-level-db" type="range" min="-24" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="hall-reverb-spillover"><span>Tails on bypass</span><output id="hall-reverb-spillover-value" for="hall-reverb-spillover">Off</output><input id="hall-reverb-spillover" type="checkbox"></label>
         </div>
@@ -1913,7 +1923,7 @@
       </div>
       <div class="effect-parameter-group" aria-label="Three-Voice Tracked Synth controls">
         <h3>Three-Voice Tracked Synth · project-authored Fractal-inspired controls</h3>
-        <p class="hint">The November 2026 <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Blocks Guide, p. 102</a>, describes a three-oscillator monophonic Synth block. Its global Tracking Mode applies to all three voices: Guitar or Bass, with Bass shifting tracking down an octave to about F♯0. Each voice documents Type, Track, Frequency, Shift, Tune (±50 cents), Duty Cycle, Pan, Filter Frequency/Q, Attack, and Voice Level; the block also has Mix, Level, Balance, Bypass, Bypass Mode, and Global Mix. The project now offers Guitar/Bass tracking range for its own single-note tracker; Bass analysis reaches about F♯0 in focused tests. All oscillator, envelope, filter, and detector DSP and most numeric bounds/defaults are project-authored and do not claim Fractal sound or tracking parity. Three generated voices do not mean three-note input polyphony. The current <a href="https://www.fractalaudio.com/fm9-downloads/" target="_blank" rel="noreferrer">FM9 download page</a> lists firmware v12 for FM9 Original/Turbo, but does not name Mark II Turbo in that compatibility line; exact Mark II firmware applicability and installed firmware remain unknown.</p>
+        <p class="hint">The November 2026 <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Blocks Guide, p. 102</a>, describes a three-oscillator monophonic Synth block. Its global Tracking Mode applies to all three voices: Guitar or Bass, with Bass shifting tracking down an octave to about F♯0. Each voice documents Type, Track, Frequency, Shift, Tune (±50 cents), Duty Cycle, Pan, Filter Frequency/Q, Attack, and Voice Level; the block also has Mix, Level, Balance, Bypass, Bypass Mode, and Global Mix. The project offers Guitar/Bass tracking range for its own single-note tracker; Bass analysis reaches about F♯0 in focused tests. Its project Mix defaults to 50%, preserving the prior dry-plus-synth output; below midpoint dry stays at unity while wet rises to unity, and above midpoint wet stays at unity while dry falls to zero. Project Global Mix defaults Off at 0 pp and, when enabled, adds a clamped −50…+50 percentage-point offset to stored Mix. The Guide does not publish the Synth mix law, default Mix, or Global Mix equation, so these controls do not claim Fractal settings or sound parity. All oscillator, envelope, filter, and detector DSP and most numeric bounds/defaults are project-authored. Three generated voices do not mean three-note input polyphony. The current <a href="https://www.fractalaudio.com/fm9-downloads/" target="_blank" rel="noreferrer">FM9 download page</a> lists firmware v12 for FM9 Original/Turbo, but does not name Mark II Turbo in that compatibility line; exact Mark II firmware applicability and installed firmware remain unknown.</p>
         <div id="fractal-three-voice-synth-controls" class="fractal-voice-controls"></div>
       </div>
       <div class="effect-parameter-group" aria-label="Stereo Enhancer controls">
@@ -2071,6 +2081,8 @@
           <label class="mix-control" for="ten-tap-delay-low-cut-hz"><span>Low cut</span><output for="ten-tap-delay-low-cut-hz">Off</output><input id="ten-tap-delay-low-cut-hz" type="range" min="0" max="5000" step="10" value="0"></label>
           <label class="mix-control" for="ten-tap-delay-high-cut-hz"><span>High cut</span><output for="ten-tap-delay-high-cut-hz">20000 Hz</output><input id="ten-tap-delay-high-cut-hz" type="range" min="1000" max="20000" step="10" value="20000"></label>
           <label class="mix-control" for="ten-tap-delay-mix"><span>Mix</span><output for="ten-tap-delay-mix">25%</output><input id="ten-tap-delay-mix" type="range" min="0" max="100" step="1" value="25"></label>
+          <label class="mix-control" for="ten-tap-delay-global-mix-enabled"><span>Project Global Mix · opt-in</span><input id="ten-tap-delay-global-mix-enabled" type="checkbox"></label>
+          <label class="mix-control" for="ten-tap-delay-global-mix-offset"><span>Project-only Mix offset</span><output for="ten-tap-delay-global-mix-offset">0 pp</output><input id="ten-tap-delay-global-mix-offset" type="range" min="-50" max="50" step="1" value="0"></label>
           <label class="mix-control" for="ten-tap-delay-level-db"><span>Wet level</span><output for="ten-tap-delay-level-db">0 dB</output><input id="ten-tap-delay-level-db" type="range" min="-24" max="12" step="0.5" value="0"></label>
           <label class="slicer-sync" for="ten-tap-delay-mono"><input id="ten-tap-delay-mono" type="checkbox"><span>Mono echo input</span></label>
         </div>
@@ -2169,6 +2181,8 @@
           <label class="mix-control" for="plex-delay-stack-mode"><span>Stack / Hold</span><select id="plex-delay-stack-mode" data-plex-global="stackMode"><option value="0" selected>Off</option><option value="1">Stack · input open</option><option value="2">Hold · input muted</option></select></label>
           <label class="mix-control" for="plex-delay-input-gain"><span>Input gain</span><output data-plex-output="inputGainDb">0 dB</output><input id="plex-delay-input-gain" data-plex-global="inputGainDb" type="range" min="-24" max="24" step="0.5" value="0"></label>
           <label class="mix-control" for="plex-delay-mix"><span>Mix</span><output data-plex-output="mix">25%</output><input id="plex-delay-mix" data-plex-global="mix" type="range" min="0" max="100" step="1" value="25"></label>
+          <label class="mix-control" for="plex-delay-global-mix-enabled"><span>Project Global Mix · opt-in</span><output data-plex-output="globalMixEnabled">Off</output><input id="plex-delay-global-mix-enabled" data-plex-global="globalMixEnabled" type="checkbox"></label>
+          <label class="mix-control" for="plex-delay-global-mix-offset"><span>Project-only Mix offset</span><output data-plex-output="globalMixOffsetPercentagePoints">0 pp</output><input id="plex-delay-global-mix-offset" data-plex-global="globalMixOffsetPercentagePoints" type="range" min="-50" max="50" step="1" value="0"></label>
           <label class="mix-control" for="plex-delay-level"><span>Output level</span><output data-plex-output="levelDb">0 dB</output><input id="plex-delay-level" data-plex-global="levelDb" type="range" min="-24" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="plex-delay-balance"><span>Stereo balance</span><output data-plex-output="balance">Center</output><input id="plex-delay-balance" data-plex-global="balance" type="range" min="-100" max="100" step="1" value="0"></label>
            <label class="mix-control" for="plex-delay-stereo-spread"><span>Stereo spread</span><output data-plex-output="stereoSpread">100%</output><input id="plex-delay-stereo-spread" data-plex-global="stereoSpread" type="range" min="-200" max="200" step="1" value="100"></label>
@@ -2223,6 +2237,7 @@
       <div class="effect-parameter-group" aria-label="Megatap Delay controls">
         <h3>Megatap Delay · project-authored</h3>
         <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide</a> documents a four-second, 64-tap FM9-family delay and controls for tap count/time, predelay (up to one second), feedback and feedback tap, tap-time/amplitude/pan shaping and randomization, stereo spread, diffusion/LFO, and an input envelope follower. Numeric bounds/defaults are not published for most settings. TabletFX uses project-authored bounds, defaults, diffusion, filters, panning and processing; its ring is capped at 1 MiB (at 48 kHz it can hold four seconds plus one second of predelay, while higher sample rates reduce that span). It does not copy Fractal presets, bypass modes or spillover behavior and claims no Fractal DSP, control or sound parity. Firmware v12.0 is listed for FM9 Original/Turbo, not separately for Mark II Turbo; family applicability is an inference.</p>
+        <p class="hint">The November 2026 guide lists Global Mix as a per-block opt-in to the shared ±50% global Effects Mix, but does not publish the Megatap combination equation. TabletFX's optional project-only Mix offset defaults Off/0 pp and uses clamp(base Mix + offset, 0, 1); it is not linked to a shared global setting and does not claim Fractal behavior.</p>
         <div class="gain-controls">
           <label class="mix-control" for="megatap-delay-time-ms"><span>Last tap time</span><output for="megatap-delay-time-ms">1000 ms</output><input id="megatap-delay-time-ms" type="range" min="1" max="4000" step="1" value="1000"></label>
           <label class="mix-control" for="megatap-delay-tap-count"><span>Tap count</span><output for="megatap-delay-tap-count">16 taps</output><input id="megatap-delay-tap-count" type="range" min="1" max="64" step="1" value="16"></label>
@@ -2232,9 +2247,9 @@
           <label class="mix-control" for="megatap-delay-low-cut-hz"><span>Wet low cut</span><output for="megatap-delay-low-cut-hz">20 Hz</output><input id="megatap-delay-low-cut-hz" type="range" min="0" max="12000" step="10" value="20"></label>
           <label class="mix-control" for="megatap-delay-high-cut-hz"><span>Wet high cut</span><output for="megatap-delay-high-cut-hz">20000 Hz</output><input id="megatap-delay-high-cut-hz" type="range" min="20" max="20000" step="10" value="20000"></label>
           <label class="mix-control" for="megatap-delay-mix"><span>Mix</span><output for="megatap-delay-mix">25%</output><input id="megatap-delay-mix" type="range" min="0" max="100" step="1" value="25"></label>
-          <label class="mix-control" for="megatap-delay-level-db"><span>Wet level</span><output for="megatap-delay-level-db">0.0 dB</output><input id="megatap-delay-level-db" type="range" min="-24" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="megatap-delay-global-mix-enabled"><span>Global Mix · project opt-in</span><input id="megatap-delay-global-mix-enabled" type="checkbox"></label>
           <label class="mix-control" for="megatap-delay-global-mix-offset"><span>Project-only Mix offset</span><output id="megatap-delay-global-mix-offset-value" for="megatap-delay-global-mix-offset">0 pp</output><input id="megatap-delay-global-mix-offset" type="range" min="-50" max="50" step="1" value="0"></label>
+          <label class="mix-control" for="megatap-delay-level-db"><span>Wet level</span><output for="megatap-delay-level-db">0.0 dB</output><input id="megatap-delay-level-db" type="range" min="-24" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="megatap-delay-input-gain-db"><span>Effect input gain</span><output for="megatap-delay-input-gain-db">0.0 dB</output><input id="megatap-delay-input-gain-db" type="range" min="-24" max="24" step="0.5" value="0"></label>
           <label class="mix-control" for="megatap-delay-input-select"><span>Effect input</span><output for="megatap-delay-input-select">Sum (L+R)</output><select id="megatap-delay-input-select"><option value="0" selected>Sum (L+R)</option><option value="1">Left only</option><option value="2">Right only</option></select></label>
         </div>
@@ -2740,6 +2755,15 @@
           <span>Modulation depth</span><output id="flanger-depth-value" for="flanger-depth-ms">1.00 ms</output>
           <input id="flanger-depth-ms" type="range" min="0" max="4.5" step="0.05" value="1">
         </label>
+        <label class="mix-control" for="flanger-auto-depth">
+          <span>Auto Depth · project profiles</span>
+          <select id="flanger-auto-depth">
+            <option value="0" selected>Off · preserve current sound</option>
+            <option value="1">Low</option>
+            <option value="2">Medium</option>
+            <option value="3">High</option>
+          </select>
+        </label>
         <label class="mix-control" for="flanger-feedback">
           <span>Feedback amount</span><output id="flanger-feedback-value" for="flanger-feedback">35%</output>
           <input id="flanger-feedback" type="range" min="0" max="0.9" step="0.01" value="0.35">
@@ -2755,15 +2779,6 @@
         <label class="mix-control" for="flanger-color">
           <span>Filter Color · project range</span>
           <output id="flanger-color-value" for="flanger-color">35%</output>
-        <label class="mix-control" for="flanger-auto-depth">
-          <span>Auto Depth · project profiles</span>
-          <select id="flanger-auto-depth">
-            <option value="0" selected>Off · preserve current sound</option>
-            <option value="1">Low</option>
-            <option value="2">Medium</option>
-            <option value="3">High</option>
-          </select>
-        </label>
           <input id="flanger-color" type="range" min="0" max="0.9" step="0.01" value="0.35" disabled>
         </label>
         <label class="mix-control" for="flanger-mix">
@@ -2780,6 +2795,7 @@
           <input id="flanger-global-mix-offset" type="range" min="-50" max="50" step="1" value="0">
         </label>
       </div>
+      <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide</a> describes Flanger Auto Depth as scaling Depth with Rate. The checked guide does not publish a selector list or mapping, and its applicability to FM9 Mark II Turbo firmware is unverified; the <a href="https://www.fractalaudio.com/fm9-downloads/" target="_blank" rel="noreferrer">FM9 downloads page</a> currently lists v12.0 for FM9 Original/Turbo, not Mark II Turbo by name. Off/Low/Medium/High and their curve here are project choices; Off preserves the prior sound. The profile is calculated only when parameters change, adding no per-sample work, delay storage, or fixed latency. No Fractal DSP, settings, or sound parity is claimed.</p>
       <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100 / Rev. A, p. 38</a> lists Rate, Depth, Resonance, Tap Division and Manual for Mono Flanger; Stereo also lists L/R Phase. Tap Division selects a subdivision of the current tempo for effect speed. The guide does not state the available divisions, numeric bounds, defaults or DSP. This project adds a free-rate/tempo-sync selector, project-selected divisions and 20–300 BPM range while preserving the existing free-rate default. The project exposes a right-channel offset of 0–360°, default 180°. These mappings, values and processing are project-authored, not Fender settings or sound parity. Fender's current listed firmware is v1.8.87 (23 Nov 2026); its notes do not mention a Flanger change, and installed firmware is unknown.</p>
       <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100 / Rev. A, p. 39</a> describes Electric Flanger Filter mode as retaining harmonic flanging without frequency modulation; Rate changes the resulting tonality, and Color controls effect intensity. This project adds a static short-comb Filter mode at the existing picker row. Its Rate-to-delay mapping, positive-feedback interpretation of Color, 0–0.9 Color bounds and 35% default are project-authored; Depth and tempo division are inactive in Filter mode. This is not Fender DSP, control-range, or sound parity. The Global Mix control applies only in Flanger mode. Fractal's November 2026 Blocks Guide documents a shared ±50% Effects Mix offset, but not its combination equation; TabletFX uses an opt-in project percentage-point offset with clamping and claims no Fractal settings or sound parity.</p>
       <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100 / Rev. A, p. 40</a> lists Speed and Tap Division for Phaser 90; Tap Division selects a subdivision of the current tempo for effect speed. The separate Phaser model lists Rate, Depth, Resonance, Tap Division, Mode and Stages, with a graphic showing 4/8/10/12. Numeric bounds/defaults, DSP and latency are not published. This project adds a Free Hz / Tap Division selector with project-chosen subdivisions and 20–300 BPM (120 BPM default), while keeping the current 0.5 Hz free-rate and 4-stage defaults; 6 remains an additional project choice. Fender firmware notes through v1.8.87 (23 Nov 2026) do not mention Phaser; installed firmware is unknown. Controls and DSP are project-authored, with no Fender settings or sound parity claimed.</p>
@@ -2795,7 +2811,6 @@
             <option value="free" selected>Free rate</option>
             <option value="0">Whole</option>
             <option value="1">Dotted half</option>
-      <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide</a> describes Flanger Auto Depth as scaling Depth with Rate. The checked guide does not publish a selector list or mapping, and its applicability to FM9 Mark II Turbo firmware is unverified; the <a href="https://www.fractalaudio.com/fm9-downloads/" target="_blank" rel="noreferrer">FM9 downloads page</a> currently lists v12.0 for FM9 Original/Turbo, not Mark II Turbo by name. Off/Low/Medium/High and their curve here are project choices; Off preserves the prior sound. The profile is calculated only when parameters change, adding no per-sample work, delay storage, or fixed latency. No Fractal DSP, settings, or sound parity is claimed.</p>
             <option value="2">Half</option>
             <option value="3">Dotted quarter</option>
             <option value="4">Quarter</option>
@@ -2860,10 +2875,6 @@
         <label class="mix-control" for="vibrato-mix">
           <span>Vibrato wet mix</span><output id="vibrato-mix-value" for="vibrato-mix">100%</output>
           <input id="vibrato-mix" type="range" min="0" max="1" step="0.01" value="1">
-        </label>
-        <label class="mix-control" for="phaser-stereo">
-          <span>Stereo LFO spread · project mapping</span><output id="phaser-stereo-value" for="phaser-stereo">On</output>
-          <input id="phaser-stereo" type="checkbox" checked>
         </label>
       </div>
       <div class="gain-controls" aria-label="Digital delay controls">
@@ -2931,6 +2942,10 @@
           <span>Feedback</span><output id="delay-feedback-value" for="delay-feedback">25%</output>
           <input id="delay-feedback" type="range" min="0" max="0.95" step="0.01" value="0.25">
         </label>
+        <label class="mix-control" for="delay-mix">
+          <span>Wet mix</span><output id="delay-mix-value" for="delay-mix">25%</output>
+          <input id="delay-mix" type="range" min="0" max="1" step="0.01" value="0.25">
+        </label>
         <label class="mix-control" for="delay-global-mix-enabled">
           <span>Fractal Delay Global Mix · project opt-in</span>
           <input id="delay-global-mix-enabled" type="checkbox">
@@ -2939,10 +2954,6 @@
           <span>Project global Effects Mix offset</span>
           <output id="delay-global-mix-offset-value" for="delay-global-mix-offset">0 pp</output>
           <input id="delay-global-mix-offset" type="range" min="-50" max="50" step="1" value="0">
-        </label>
-        <label class="mix-control" for="delay-mix">
-          <span>Wet mix</span><output id="delay-mix-value" for="delay-mix">25%</output>
-          <input id="delay-mix" type="range" min="0" max="1" step="0.01" value="0.25">
         </label>
         <label class="mix-control" for="delay-trails-on-bypass">
           <span>Trails on bypass</span>

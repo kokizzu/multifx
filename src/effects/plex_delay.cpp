@@ -294,6 +294,9 @@ void PlexDelay::configure(PlexDelayParameters parameters) noexcept {
     parameters.input_gain_db = bounded(parameters.input_gain_db,
         parameters_.input_gain_db, -24.0F, 24.0F);
     parameters.mix = bounded(parameters.mix, parameters_.mix, 0.0F, 1.0F);
+    parameters.global_mix_offset_percentage_points = bounded(
+        parameters.global_mix_offset_percentage_points,
+        parameters_.global_mix_offset_percentage_points, -50.0F, 50.0F);
     parameters.level_db = bounded(parameters.level_db,
         parameters_.level_db, -24.0F, 12.0F);
     parameters.balance = bounded(parameters.balance,
@@ -339,6 +342,11 @@ void PlexDelay::configure(PlexDelayParameters parameters) noexcept {
         parameters.input_diffusion_mix == 0.0F &&
         parameters_.input_diffusion_mix > 0.0F;
     parameters_ = parameters;
+    effective_mix_ = parameters_.global_mix_enabled
+        ? std::clamp(parameters_.mix +
+                         parameters_.global_mix_offset_percentage_points / 100.0F,
+                     0.0F, 1.0F)
+        : parameters_.mix;
     for (std::size_t line = 0; line < plex_delay_line_count; ++line) {
         const float semitones = std::clamp(
             parameters_.pitch_shift_semitones[line] * parameters_.master_pitch,
@@ -715,7 +723,7 @@ void PlexDelay::process(std::span<float> interleaved,
     const std::size_t frames = interleaved.size() /
                                static_cast<std::size_t>(channels);
     const std::size_t active_lines = parameters_.active_lines;
-    const float mix = parameters_.mix;
+    const float mix = effective_mix_;
     const float dry_mix = parameters_.kill_dry ? 0.0F : 1.0F - mix;
     const float balance_left = parameters_.balance > 0.0F
         ? 1.0F - parameters_.balance : 1.0F;

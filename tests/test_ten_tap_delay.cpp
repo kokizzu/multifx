@@ -24,6 +24,15 @@ bool near(float left, float right, float tolerance = 1.0e-4F) {
     return std::abs(left - right) <= tolerance;
 }
 
+bool audio_near(const std::array<float, 64>& left,
+                const std::array<float, 64>& right,
+                float tolerance = 1.0e-6F) {
+    for (std::size_t index = 0; index < left.size(); ++index) {
+        if (!near(left[index], right[index], tolerance)) return false;
+    }
+    return true;
+}
+
 tabletfx::TenTapDelayParameters impulse_parameters() {
     tabletfx::TenTapDelayParameters parameters;
     parameters.tap_count = 2;
@@ -95,6 +104,109 @@ void test_documented_tap_count_and_project_parameter_bounds() {
     require(std::isfinite(delay.parameters().delay_time_ms) &&
                 std::isfinite(delay.parameters().tap_level_db[0]),
             "non-finite controls must fall back to finite values");
+}
+
+void test_project_global_mix_is_opt_in_and_preserves_base_mix() {
+    auto parameters = impulse_parameters();
+    parameters.tap_count = 1;
+    parameters.mix = 0.5F;
+
+    tabletfx::TenTapDelay baseline(8000.0F, 1, 100.0F, parameters);
+    auto adjusted = parameters;
+    adjusted.global_mix_offset = 20.0F;
+    tabletfx::TenTapDelay disabled(8000.0F, 1, 100.0F, adjusted);
+    require(disabled.parameters().mix == parameters.mix &&
+                disabled.parameters().global_mix_offset == 20.0F &&
+                !disabled.parameters().global_mix_enabled,
+            "disabled offset must preserve its stored value and base Mix");
+
+    std::array<float, 64> baseline_audio{};
+    baseline_audio[0] = 1.0F;
+    auto disabled_audio = baseline_audio;
+    baseline.process(baseline_audio, 1);
+    disabled.process(disabled_audio, 1);
+    require(baseline_audio == disabled_audio,
+            "disabled Global Mix must leave the output unchanged");
+
+    adjusted.global_mix_enabled = true;
+    tabletfx::TenTapDelay raised(8000.0F, 1, 100.0F, adjusted);
+    auto static_mix = parameters;
+    static_mix.mix = 0.7F;
+    tabletfx::TenTapDelay equivalent(8000.0F, 1, 100.0F, static_mix);
+    std::array<float, 64> raised_audio{};
+    std::array<float, 64> equivalent_audio{};
+    raised_audio[0] = 1.0F;
+    equivalent_audio[0] = 1.0F;
+    raised.process(raised_audio, 1);
+    equivalent.process(equivalent_audio, 1);
+    require(audio_near(raised_audio, equivalent_audio) &&
+                raised.parameters().mix == parameters.mix &&
+                raised.parameters().global_mix_offset == 20.0F &&
+                raised.parameters().global_mix_enabled,
+            "positive offset must match effective static Mix without changing base Mix");
+
+    adjusted.global_mix_offset = -25.0F;
+    raised.set_parameters(adjusted);
+    static_mix.mix = 0.25F;
+    equivalent.set_parameters(static_mix);
+    raised.reset();
+    equivalent.reset();
+    raised_audio.fill(0.0F);
+    equivalent_audio.fill(0.0F);
+    raised_audio[0] = 1.0F;
+    equivalent_audio[0] = 1.0F;
+    raised.process(raised_audio, 1);
+    equivalent.process(equivalent_audio, 1);
+    require(audio_near(raised_audio, equivalent_audio) &&
+                raised.parameters().mix == parameters.mix &&
+                raised.parameters().global_mix_offset == -25.0F,
+            "live parameter update must recalculate the cached effective Mix");
+
+    adjusted.global_mix_offset = -20.0F;
+    tabletfx::TenTapDelay lowered(8000.0F, 1, 100.0F, adjusted);
+    static_mix.mix = 0.3F;
+    tabletfx::TenTapDelay lower_equivalent(8000.0F, 1, 100.0F, static_mix);
+    std::array<float, 64> lowered_audio{};
+    std::array<float, 64> lower_equivalent_audio{};
+    lowered_audio[0] = 1.0F;
+    lower_equivalent_audio[0] = 1.0F;
+    lowered.process(lowered_audio, 1);
+    lower_equivalent.process(lower_equivalent_audio, 1);
+    require(audio_near(lowered_audio, lower_equivalent_audio),
+            "negative offset must match effective static Mix");
+
+    adjusted.mix = 0.9F;
+    adjusted.global_mix_offset = 50.0F;
+    tabletfx::TenTapDelay upper_clamped(8000.0F, 1, 100.0F, adjusted);
+    static_mix.mix = 1.0F;
+    tabletfx::TenTapDelay full_wet(8000.0F, 1, 100.0F, static_mix);
+    adjusted.mix = 0.1F;
+    adjusted.global_mix_offset = -50.0F;
+    tabletfx::TenTapDelay lower_clamped(8000.0F, 1, 100.0F, adjusted);
+    static_mix.mix = 0.0F;
+    tabletfx::TenTapDelay full_dry(8000.0F, 1, 100.0F, static_mix);
+    std::array<float, 64> upper_audio{};
+    std::array<float, 64> full_wet_audio{};
+    std::array<float, 64> lower_audio{};
+    std::array<float, 64> full_dry_audio{};
+    upper_audio[0] = full_wet_audio[0] = 1.0F;
+    lower_audio[0] = full_dry_audio[0] = 1.0F;
+    upper_clamped.process(upper_audio, 1);
+    full_wet.process(full_wet_audio, 1);
+    lower_clamped.process(lower_audio, 1);
+    full_dry.process(full_dry_audio, 1);
+    require(audio_near(upper_audio, full_wet_audio) &&
+                audio_near(lower_audio, full_dry_audio),
+            "effective Mix must clamp to full wet/dry at its endpoints");
+
+    adjusted.global_mix_offset = 75.0F;
+    tabletfx::TenTapDelay bounded_offset(8000.0F, 1, 100.0F, adjusted);
+    require(bounded_offset.parameters().global_mix_offset == 50.0F,
+            "project offset must remain within the shared ±50% range");
+    adjusted.global_mix_offset = std::numeric_limits<float>::infinity();
+    tabletfx::TenTapDelay non_finite(8000.0F, 1, 100.0F, adjusted);
+    require(non_finite.parameters().global_mix_offset == 0.0F,
+            "non-finite offset must fall back to zero");
 }
 
 void test_ten_tap_spacing_decay_and_stereo_ratio() {
@@ -306,6 +418,7 @@ void test_memory_cap_channel_mismatch_and_no_process_allocations() {
 int main() {
     try {
         test_documented_tap_count_and_project_parameter_bounds();
+        test_project_global_mix_is_opt_in_and_preserves_base_mix();
         test_ten_tap_spacing_decay_and_stereo_ratio();
         test_tempo_division_and_tap_count_change();
         test_impulse_output_filters_mono_and_reset();

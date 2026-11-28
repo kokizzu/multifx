@@ -119,6 +119,80 @@ void test_kill_dry_removes_direct_signal_and_keeps_wet_output() {
             "Kill Dry should preserve the wet signal at the selected Mix setting");
 }
 
+void test_project_global_mix_offset_defaults_clamps_and_preserves_base_mix() {
+    tabletfx::PlexDelay delay(8000.0F, 100.0F);
+    auto parameters = delay.parameters();
+    require(!delay.parameters().global_mix_enabled &&
+                delay.parameters().global_mix_offset_percentage_points == 0.0F &&
+                delay.parameters().mix == 0.25F &&
+                delay.effective_mix() == parameters.mix,
+            "project Global Mix should default off at zero offset and retain the base Mix");
+
+    parameters.global_mix_offset_percentage_points = 20.0F;
+    delay.configure(parameters);
+    require(delay.effective_mix() == parameters.mix &&
+                delay.parameters().mix == 0.25F &&
+                delay.parameters().global_mix_offset_percentage_points == 20.0F,
+            "a stored offset should not change output while the option is disabled");
+
+    parameters.global_mix_enabled = true;
+    delay.configure(parameters);
+    require(delay.effective_mix() == 0.45F &&
+                delay.parameters().mix == 0.25F,
+            "enabled offset should add percentage points without rewriting base Mix");
+
+    parameters.global_mix_offset_percentage_points = 100.0F;
+    delay.configure(parameters);
+    require(delay.parameters().global_mix_offset_percentage_points == 50.0F &&
+                delay.effective_mix() == 0.75F,
+            "the project offset should clamp to +50 percentage points");
+
+    parameters.mix = 0.1F;
+    parameters.global_mix_offset_percentage_points = -50.0F;
+    delay.configure(parameters);
+    require(delay.effective_mix() == 0.0F,
+            "the effective Mix should clamp at zero");
+
+    parameters.mix = 0.9F;
+    parameters.global_mix_offset_percentage_points = 50.0F;
+    delay.configure(parameters);
+    require(delay.effective_mix() == 1.0F,
+            "the effective Mix should clamp at one");
+
+    parameters.global_mix_offset_percentage_points =
+        std::numeric_limits<float>::quiet_NaN();
+    delay.configure(parameters);
+    require(delay.parameters().global_mix_offset_percentage_points == 50.0F &&
+                delay.effective_mix() == 1.0F,
+            "non-finite offset updates should retain the previous finite value");
+}
+
+void test_project_global_mix_matches_static_mix_without_extra_signal_path() {
+    auto offset_parameters = simple_parameters();
+    offset_parameters.active_lines = 1U;
+    offset_parameters.time_ms[0] = 4.0F;
+    offset_parameters.mix = 0.25F;
+    offset_parameters.global_mix_enabled = true;
+    offset_parameters.global_mix_offset_percentage_points = 20.0F;
+    auto static_parameters = offset_parameters;
+    static_parameters.global_mix_enabled = false;
+    static_parameters.mix = 0.45F;
+
+    tabletfx::PlexDelay offset_delay(8000.0F, 100.0F, offset_parameters);
+    tabletfx::PlexDelay static_delay(8000.0F, 100.0F, static_parameters);
+    std::array<float, 256U> offset_audio{};
+    std::array<float, 256U> static_audio{};
+    offset_audio[0U] = static_audio[0U] = 0.75F;
+    for (std::size_t frame = 32U; frame < 256U; frame += 19U) {
+        offset_audio[frame] = static_audio[frame] =
+            static_cast<float>(static_cast<int>(frame % 11U) - 5) / 10.0F;
+    }
+    offset_delay.process(offset_audio, 1U);
+    static_delay.process(static_audio, 1U);
+    require(offset_audio == static_audio,
+            "project Global Mix output should equal the corresponding static Mix output");
+}
+
 void test_input_select_routes_stereo_sources_to_wet_matrix() {
     const auto render = [](tabletfx::PlexDelayInputSelect input_select) {
         auto parameters = simple_parameters();
@@ -288,6 +362,8 @@ void test_memory_cap_finite_audio_and_no_process_allocations() {
     p.stack_mode = tabletfx::PlexDelayStackMode::stack;
     p.pitch_shift_enabled = true;
     p.pitch_shift_semitones[0] = 7.0F;
+    p.global_mix_enabled = true;
+    p.global_mix_offset_percentage_points = 20.0F;
     tabletfx::PlexDelay delay(48000.0F, 100.0F, p);
     std::array<float, 512U> audio{};
     audio[0] = 0.8F;
@@ -572,6 +648,8 @@ int main() {
     try {
         test_line_timing_count_pan_and_dry_path();
         test_kill_dry_removes_direct_signal_and_keeps_wet_output();
+        test_project_global_mix_offset_defaults_clamps_and_preserves_base_mix();
+        test_project_global_mix_matches_static_mix_without_extra_signal_path();
         test_input_select_routes_stereo_sources_to_wet_matrix();
         test_input_diffusion_smears_only_the_wet_delay_send();
         test_matrix_diffusion_routes_energy_to_other_line();

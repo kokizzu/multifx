@@ -97,6 +97,8 @@ void HallReverb::configure(HallReverbParameters parameters) noexcept {
         std::min(18000.0F, sample_rate_ * 0.45F));
     parameters.mix = std::clamp(finite_or(parameters.mix, 0.25F), 0.0F, 1.0F);
     parameters.level_db = std::clamp(finite_or(parameters.level_db, 0.0F), -24.0F, 12.0F);
+    parameters.global_mix_offset = std::clamp(
+        finite_or(parameters.global_mix_offset, 0.0F), -50.0F, 50.0F);
     parameters_ = parameters;
     target_decay_seconds_ = parameters_.decay_seconds;
     update_targets();
@@ -109,6 +111,10 @@ void HallReverb::update_targets() noexcept {
         std::exp(-kPiTimesTwo * parameters_.damping_hz / sample_rate_);
     target_predelay_samples_ = parameters_.pre_delay_ms * sample_rate_ / 1000.0F;
     target_mix_ = parameters_.mix;
+    if (parameters_.global_mix_enabled) {
+        target_mix_ = std::clamp(
+            target_mix_ + parameters_.global_mix_offset * 0.01F, 0.0F, 1.0F);
+    }
     target_level_ = std::pow(10.0F, parameters_.level_db / 20.0F);
 
     for (std::uint16_t channel = 0; channel < channels_; ++channel) {

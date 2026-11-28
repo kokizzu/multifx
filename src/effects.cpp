@@ -837,7 +837,7 @@ float Delay::shape_delay_feedback(float value, std::uint16_t channel) noexcept {
 void Delay::retarget_parameters() noexcept {
     if (parameter_ramp_total_ <= 1) {
         feedback_ = target_feedback_;
-        mix_ = target_mix_;
+        mix_ = target_effective_mix();
         feedback_step_ = 0.0F;
         mix_step_ = 0.0F;
         parameter_ramp_remaining_ = 0;
@@ -846,7 +846,7 @@ void Delay::retarget_parameters() noexcept {
     parameter_ramp_remaining_ = parameter_ramp_total_;
     const float count = static_cast<float>(parameter_ramp_total_);
     feedback_step_ = (target_feedback_ - feedback_) / count;
-    mix_step_ = (target_mix_ - mix_) / count;
+    mix_step_ = (target_effective_mix() - mix_) / count;
 }
 
 void Delay::advance_ramps() noexcept {
@@ -856,7 +856,7 @@ void Delay::advance_ramps() noexcept {
         --parameter_ramp_remaining_;
         if (parameter_ramp_remaining_ == 0) {
             feedback_ = target_feedback_;
-            mix_ = target_mix_;
+            mix_ = target_effective_mix();
             feedback_step_ = 0.0F;
             mix_step_ = 0.0F;
         }
@@ -935,6 +935,32 @@ void Delay::process(std::span<float> interleaved, std::uint16_t channels) noexce
         return static_cast<float>(std::clamp(
             value, -static_cast<double>(maximum), static_cast<double>(maximum)));
     };
+    const auto make_bbd_mod_mix_gains = [](float mix, float mod_amount) noexcept {
+        const float bounded_mix = std::clamp(mix, 0.0F, 1.0F);
+        const float amount = std::clamp(mod_amount, 0.0F, 1.0F);
+        const float classic_dry = 1.0F - bounded_mix;
+        const float classic_wet = bounded_mix;
+        const float equal_power_dry = std::sqrt(1.0F - bounded_mix);
+        const float equal_power_wet = std::sqrt(bounded_mix);
+        // Project-authored MOD law: interpolate toward equal-power gains so
+        // uncorrelated dry and delayed signals retain approximate RMS as Mix
+        // moves. Correlated signals can peak at sqrt(2) (+3.01 dB) at 50% Mix.
+        return std::array<float, 2>{
+            classic_dry + amount * (equal_power_dry - classic_dry),
+            classic_wet + amount * (equal_power_wet - classic_wet)};
+    };
+    const bool use_bbd_mod_mix = bbd_mod_mix_ > 0.0F;
+    std::array<float, 2> mod_mix_coefficients{};
+    std::array<std::array<float, 2>, 2> mod_dual_mix_coefficients{};
+    if (use_bbd_mod_mix) {
+        mod_mix_coefficients = make_bbd_mod_mix_gains(mix_, bbd_mod_mix_);
+        if (dual_routing_mix_ != 0.0F || dual_routing_ramp_remaining_ > 0) {
+            mod_dual_mix_coefficients[0] =
+                make_bbd_mod_mix_gains(dual_mix_[0], bbd_mod_mix_);
+            mod_dual_mix_coefficients[1] =
+                make_bbd_mod_mix_gains(dual_mix_[1], bbd_mod_mix_);
+        }
+    }
     for (std::size_t frame = 0; frame < frames; ++frame) {
         tape_modulation_samples_ = 0.0F;
         if (tape_mix_ > 0.0F || tape_ramp_remaining_ > 0) {
@@ -1004,8 +1030,14 @@ void Delay::process(std::span<float> interleaved, std::uint16_t channels) noexce
                     delayed = old_delay + (new_delay - old_delay) * transition_progress;
                 }
 
-                const double output_value = static_cast<double>(input) * (1.0 - mix_) +
-                                            static_cast<double>(delayed) * mix_;
+                double output_value;
+                if (use_bbd_mod_mix) {
+                    output_value = static_cast<double>(input) * mod_mix_coefficients[0] +
+                                   static_cast<double>(delayed) * mod_mix_coefficients[1];
+                } else {
+                    output_value = static_cast<double>(input) * (1.0 - mix_) +
+                                   static_cast<double>(delayed) * mix_;
+                }
                 interleaved[input_index] = bound(output_value);
                 const double feedback_value = static_cast<double>(input) +
                                               static_cast<double>(delayed) * feedback_;
@@ -1054,14 +1086,29 @@ void Delay::process(std::span<float> interleaved, std::uint16_t channels) noexce
             for (std::uint16_t channel = 0; channel < 2; ++channel) {
                 const std::uint16_t opposite = static_cast<std::uint16_t>(1U - channel);
                 ping_pong_taps[channel] = normal_taps[opposite];
-                const float normal_output = inputs[channel] * (1.0F - mix_) +
-                                            normal_taps[channel] * mix_;
-                const float ping_output = inputs[channel] * (1.0F - mix_) +
-                                          ping_pong_taps[channel] * mix_;
-                const float dual_output = inputs[channel] * (1.0F - dual_mix_[channel]) +
-                                          dual_taps[channel] * dual_mix_[channel];
-                const float multitap_output_channel =
-                    inputs[channel] * (1.0F - mix_) + multitap_output[channel] * mix_;
+                float normal_output;
+                float ping_output;
+                float dual_output;
+                float multitap_output_channel;
+                if (use_bbd_mod_mix) {
+                    normal_output = inputs[channel] * mod_mix_coefficients[0] +
+                                    normal_taps[channel] * mod_mix_coefficients[1];
+                    ping_output = inputs[channel] * mod_mix_coefficients[0] +
+                                  ping_pong_taps[channel] * mod_mix_coefficients[1];
+                    dual_output = inputs[channel] * mod_dual_mix_coefficients[channel][0] +
+                                  dual_taps[channel] * mod_dual_mix_coefficients[channel][1];
+                    multitap_output_channel = inputs[channel] * mod_mix_coefficients[0] +
+                                              multitap_output[channel] * mod_mix_coefficients[1];
+                } else {
+                    normal_output = inputs[channel] * (1.0F - mix_) +
+                                    normal_taps[channel] * mix_;
+                    ping_output = inputs[channel] * (1.0F - mix_) +
+                                  ping_pong_taps[channel] * mix_;
+                    dual_output = inputs[channel] * (1.0F - dual_mix_[channel]) +
+                                  dual_taps[channel] * dual_mix_[channel];
+                    multitap_output_channel =
+                        inputs[channel] * (1.0F - mix_) + multitap_output[channel] * mix_;
+                }
                 const double output_value =
                     static_cast<double>(normal_weight) * normal_output +
                     static_cast<double>(ping_weight) * ping_output +
@@ -1111,13 +1158,30 @@ void Delay::process(std::span<float> interleaved, std::uint16_t channels) noexce
             const float normal_weight = std::clamp(1.0F - ping_weight - dual_weight -
                                                    multitap_weight,
                                                    0.0F, 1.0F);
-            const float normal_output = input * (1.0F - mix_) + normal_delayed * mix_;
+            float normal_output;
+            float dual_output;
+            float multitap_output_mono;
             const float average_dual_mix = 0.5F * (dual_mix_[0] + dual_mix_[1]);
-            const float dual_wet = 0.5F *
-                (dual_taps[0] * dual_mix_[0] + dual_taps[1] * dual_mix_[1]);
-            const float dual_output = input * (1.0F - average_dual_mix) + dual_wet;
-            const float multitap_output_mono = input * (1.0F - mix_) +
-                                                multitap_output[0] * mix_;
+            if (use_bbd_mod_mix) {
+                normal_output = input * mod_mix_coefficients[0] +
+                                normal_delayed * mod_mix_coefficients[1];
+                const float dual_dry_gain = 0.5F *
+                    (mod_dual_mix_coefficients[0][0] +
+                     mod_dual_mix_coefficients[1][0]);
+                const float dual_wet = 0.5F *
+                    (dual_taps[0] * mod_dual_mix_coefficients[0][1] +
+                     dual_taps[1] * mod_dual_mix_coefficients[1][1]);
+                dual_output = input * dual_dry_gain + dual_wet;
+                multitap_output_mono = input * mod_mix_coefficients[0] +
+                                       multitap_output[0] * mod_mix_coefficients[1];
+            } else {
+                normal_output = input * (1.0F - mix_) + normal_delayed * mix_;
+                const float dual_wet = 0.5F *
+                    (dual_taps[0] * dual_mix_[0] + dual_taps[1] * dual_mix_[1]);
+                dual_output = input * (1.0F - average_dual_mix) + dual_wet;
+                multitap_output_mono = input * (1.0F - mix_) +
+                                       multitap_output[0] * mix_;
+            }
             interleaved[frame] = bound(
                 static_cast<double>(normal_weight + ping_weight) * normal_output +
                 static_cast<double>(dual_weight) * dual_output +
@@ -1259,7 +1323,7 @@ void Delay::reset() noexcept {
     write_frame_ = 0;
     bypassed_cleared_ = false;
     feedback_ = target_feedback_;
-    mix_ = target_mix_;
+    mix_ = target_effective_mix();
     feedback_step_ = 0.0F;
     mix_step_ = 0.0F;
     parameter_ramp_remaining_ = 0;

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import difflib
 from difflib import unified_diff
 from pathlib import Path
 import subprocess
@@ -79,12 +80,11 @@ CHECKPOINT_PATHS = (
     "scripts/doctor.py",
     "scripts/publish_checkpoint.py",
     "scripts/repo_status.py",
-    "scripts/run_cmake.py",
+    "scripts/web.py",
     "scripts/test_audio_fixtures.py",
     "scripts/test_offline_cli.py",
     "scripts/audio_regression.py",
     "scripts/validate_docs.py",
-    "scripts/web.py",
     "src/effects/poly_pitch_shifter.cpp",
     "src/effects/mid_overdrive.cpp",
     "src/effects/high_gain_distortion.cpp",
@@ -119,6 +119,7 @@ CHECKPOINT_PATHS = (
     "tests/wasapi_compile.cpp",
     "web/app.js",
     "web/audio-worklet.js",
+    "web/fractal_multitap_global_mix_test.js",
     "web/index.html",
     "web/style.css",
     "web/wav_decoder.js",
@@ -214,6 +215,76 @@ FEATURE_MODULE_PATHS = (
 )
 
 CHECKPOINT_PATHS = CHECKPOINT_PATHS + FEATURE_MODULE_PATHS
+CHECKPOINT_PATHS = tuple(dict.fromkeys((*CHECKPOINT_PATHS, *(
+    "apps/fender_virtual_capo_mix_bench.cpp",
+    "apps/feedback_matrix_delay_bench.cpp",
+    "apps/fractal_global_mix_additional_bench.cpp",
+    "apps/fractal_global_mix_flanger_bench.cpp",
+    "apps/fractal_reverse_delay_bench.cpp",
+    "apps/fractal_three_voice_synth_mix_bench.cpp",
+    "apps/headrush_bbd_mode_bench.cpp",
+    "apps/headrush_phaser_stereo_bench.cpp",
+    "apps/mercator_distortion_bench.cpp",
+    "apps/plex_verb_bench.cpp",
+    "include/tabletfx/effects/compressor.hpp",
+    "include/tabletfx/effects/feedback_matrix_delay.hpp",
+    "include/tabletfx/effects/flanger.hpp",
+    "include/tabletfx/effects/fractal_reverse_delay.hpp",
+    "include/tabletfx/effects/fractal_three_voice_synth.hpp",
+    "include/tabletfx/effects/hall_reverb.hpp",
+    "include/tabletfx/effects/loop_quantizer.hpp",
+    "include/tabletfx/effects/looper.hpp",
+    "include/tabletfx/effects/megatap_delay.hpp",
+    "include/tabletfx/effects/modulated_delay.hpp",
+    "include/tabletfx/effects/multi_delay.hpp",
+    "include/tabletfx/effects/plex_delay.hpp",
+    "include/tabletfx/effects/plex_verb.hpp",
+    "include/tabletfx/effects/poly_pitch_shifter.hpp",
+    "include/tabletfx/effects/studio_pan_delay.hpp",
+    "include/tabletfx/effects/ten_tap_delay.hpp",
+    "make/publish.mk",
+    "make/research.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/record_euclidean_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/test_checkpoint_line_selectors.py",
+    "src/effects/feedback_matrix_delay.cpp",
+    "src/effects/flanger.cpp",
+    "src/effects/fractal_reverse_delay.cpp",
+    "src/effects/fractal_three_voice_synth.cpp",
+    "src/effects/hall_reverb.cpp",
+    "src/effects/loop_quantizer.cpp",
+    "src/effects/manual_thru_zero_flanger.cpp",
+    "src/effects/megatap_delay.cpp",
+    "src/effects/modulated_delay.cpp",
+    "src/effects/multi_delay.cpp",
+    "src/effects/plex_delay.cpp",
+    "src/effects/plex_verb.cpp",
+    "src/effects/phaser.cpp",
+    "src/effects/poly_pitch_shifter.cpp",
+    "src/effects/studio_pan_delay.cpp",
+    "src/effects/ten_tap_delay.cpp",
+    "tests/test_compressor.cpp",
+    "tests/test_delay.cpp",
+    "tests/test_feedback_matrix_delay.cpp",
+    "tests/test_flanger.cpp",
+    "tests/test_fractal_reverse_delay.cpp",
+    "tests/test_fractal_three_voice_synth.cpp",
+    "tests/test_hall_reverb.cpp",
+    "tests/test_looper.cpp",
+    "tests/test_loop_quantizer.cpp",
+    "tests/test_modulated_delay.cpp",
+    "tests/test_multi_delay.cpp",
+    "tests/test_plex_delay.cpp",
+    "tests/test_plex_verb.cpp",
+    "tests/test_phaser.cpp",
+    "tests/test_poly_pitch_shifter.cpp",
+    "tests/test_studio_pan_delay.cpp",
+    "tests/test_ten_tap_delay.cpp",
+    "web/fractal_global_mix_additional_test.js",
+    "web/fractal_pitch_global_mix_test.js",
+))))
 DLY08_CHECKPOINT_PATHS = (
     "Makefile",
     "scripts/publish_checkpoint.py",
@@ -664,6 +735,7 @@ FORMANT_CONTROL_LFO_CHECKPOINT_PATHS = (
     "IMPLEMENTATION_CHECKLIST.md",
     "LATENCY_AND_QUALITY.md",
     "make/publish.mk",
+    "RESEARCH.md",
     "research-state.json",
     "scripts/audio_regression.py",
     "scripts/publish_checkpoint.py",
@@ -803,7 +875,6 @@ FENDER_TREMOLO_DUTY_CYCLE_CHECKPOINT_PATHS = (
     "web/index.html",
 )
 FENDER_MEMORY_DELAY_CHECKPOINT_PATHS = (
-    "CMakeLists.txt",
     "EFFECTS_MATRIX.md",
     "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
@@ -811,10 +882,9 @@ FENDER_MEMORY_DELAY_CHECKPOINT_PATHS = (
     "apps/fender_memory_delay_bench.cpp",
     "include/tabletfx/effects/modulated_delay.hpp",
     "make/publish.mk",
+    "RESEARCH.md",
     "research-state.json",
-    "scripts/publish_checkpoint.py",
     "scripts/run_cmake.py",
-    "scripts/web.py",
     "src/effects/modulated_delay.cpp",
     "src/web/wasm_chain.cpp",
     "tests/test_modulated_delay.cpp",
@@ -1051,6 +1121,7 @@ FRACTAL_RESONATOR_EFFECT_CHECKPOINT_PATHS = (
     "make/publish.mk",
     "scripts/publish_checkpoint.py",
 )
+
 FRACTAL_RESONATOR_INPUT_GAIN_CHECKPOINT_PATHS = (
     "apps/offline_render.cpp",
     "include/tabletfx/effects/four_band_resonator.hpp",
@@ -1390,7 +1461,6 @@ POLY_SUSTAIN_CHECKPOINT_PATHS = (
     "make/publish.mk",
     "research-state.json",
     "scripts/publish_checkpoint.py",
-    "scripts/validate_docs.py",
     "scripts/web.py",
     "src/effects/poly_sustain.cpp",
     "src/effects/pitch_sequence.cpp",
@@ -1483,9 +1553,6 @@ FRACTAL_CHORUS_DELAY_RANGE_CHECKPOINT_PATHS = (
     "make/publish.mk",
     "scripts/publish_checkpoint.py",
 )
-VOLUME_PAN_CHECKPOINT_PATHS = (
-    "apps/offline_render.cpp",
-    "CMakeLists.txt",
 SYNTH_TEXTURE_REVERB_CHECKPOINT_PATHS = (
     "CMakeLists.txt",
     "FLAGSHIP_EFFECT_COMPARISON.md",
@@ -1510,6 +1577,9 @@ SYNTH_TEXTURE_REVERB_CHECKPOINT_PATHS = (
 )
 
 
+VOLUME_PAN_CHECKPOINT_PATHS = (
+    "apps/offline_render.cpp",
+    "CMakeLists.txt",
     "EFFECTS_MATRIX.md",
     "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
@@ -2140,9 +2210,7 @@ FRACTAL_THREE_VOICE_SYNTH_CHECKPOINT_PATHS = (
 )
 FRACTAL_SURROUND_DELAY_CHECKPOINT_PATHS = (
     "make/publish.mk",
-    "CMakeLists.txt",
     "apps/fractal_surround_delay_bench.cpp",
-    "include/tabletfx/effects.hpp",
     "include/tabletfx/effects/fractal_surround_delay.hpp",
     "src/effects/fractal_surround_delay.cpp",
     "tests/test_fractal_surround_delay.cpp",
@@ -2369,7 +2437,6 @@ FENDER_STUDIO_DELAY_PAN_CHECKPOINT_PATHS = (
     "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
     "LATENCY_AND_QUALITY.md",
-    "RESEARCH.md",
     "research-state.json",
     "apps/studio_pan_delay_bench.cpp",
     "include/tabletfx/effects.hpp",
@@ -3262,7 +3329,7 @@ CHECKPOINTS = {
         PRIME_REVERB_TAILS_CHECKPOINT_PATHS,
         "feat: add optional reverb tails on bypass",
     ),
-    "all": (CHECKPOINT_PATHS, "feat: add multi-head delay, compressors, and EQs"),
+    "all": (CHECKPOINT_PATHS, "feat: add researched flagship effect updates"),
     "dly08": (DLY08_CHECKPOINT_PATHS, "feat: add multi-head tape echo"),
     "effect-modules": (EFFECT_MODULE_CHECKPOINT_PATHS,
                        "feat: add optical, FET and graphic EQ processors"),
@@ -3340,7 +3407,7 @@ CHECKPOINTS = {
     ),
     "fender-memory-delay": (
         FENDER_MEMORY_DELAY_CHECKPOINT_PATHS,
-        "feat: complete flagship delay picker and add Memory Delay",
+        "feat: add independent Fender Memory Delay stereo timing",
     ),
     "fractal-source-correction": (
         FRACTAL_SOURCE_CORRECTION_CHECKPOINT_PATHS,
@@ -3581,7 +3648,7 @@ CHECKPOINTS = {
     ),
     "fender-studio-delay-pan": (
         FENDER_STUDIO_DELAY_PAN_CHECKPOINT_PATHS,
-        "feat: add Studio Delay envelope pan mode mapping",
+        "feat: add project-authored Studio Pan Delay",
     ),
     "fender-volume-pedal-mute": (
         FENDER_VOLUME_PEDAL_MUTE_CHECKPOINT_PATHS,
@@ -3700,19 +3767,30 @@ CHECKPOINTS = {
 PARTIAL_CHECKPOINT_HUNKS = {
     "fender-harmonic-tremolo-mode": {
         "CMakeLists.txt": ("fender_harmonic_tremolo_mode_bench",),
-        "EFFECTS_MATRIX.md": ("Current Fender Tone Master Pro Harmonic Tremolo Mode Switch checkpoint",),
-        "FLAGSHIP_EFFECT_COMPARISON.md": ("Modulation / harmonic tremolo",),
+        "EFFECTS_MATRIX.md": (
+            "Current Fender Tone Master Pro Harmonic Tremolo Mode Switch checkpoint",
+            "The existing Modulation picker ID 63 adds a 6G4/6G4A selector",
+        ),
+        "FLAGSHIP_EFFECT_COMPARISON.md": (
+            "Modulation / harmonic tremolo",
+            "current firmware page lists **v1.8.87 (2026-11-23)**",
+            "current firmware page lists v1.8.87 (2026-11-23)",
+        ),
         "IMPLEMENTATION_CHECKLIST.md": (
             "Fender Tone Master Pro Harmonic Tremolo Mode Switch",
             "6G4/6G4A selector",
         ),
         "LATENCY_AND_QUALITY.md": ("Fender Tone Master Pro Harmonic Tremolo mode switch",),
-        "RESEARCH.md": ("Mode Switch integration (2026-11-27)",),
+        "RESEARCH.md": (
+            "Mode Switch integration (2026-11-27)",
+            "At the original 2026-11-22 check, the current page entry was v1.8.85",
+        ),
         "make/publish.mk": ("test-fender-harmonic-tremolo-mode", "fender-harmonic-tremolo-mode"),
         "research-state.json": (
             "Fender Tone Master Pro Harmonic Tremolo Mode Switch",
             '"next_device": "XRecer XR1"',
             '"previous_checkpoint_commit": "a38ed39233d7aa27b45174110b1de8fe7bfe9944"',
+            "make test and make diff-check pass; no GitHub workflow files changed.",
         ),
         "scripts/publish_checkpoint.py": (
             "FENDER_HARMONIC_TREMOLO_MODE_CHECKPOINT_PATHS",
@@ -3722,11 +3800,10 @@ PARTIAL_CHECKPOINT_HUNKS = {
         "scripts/run_cmake.py": ("bench_fender_harmonic_tremolo_mode", "bench-fender-harmonic-tremolo-mode"),
         "scripts/web.py": ("test_fender_harmonic_tremolo_mode", "test-fender-harmonic-tremolo-mode"),
         "src/web/wasm_chain.cpp": (
-            "configure_harmonic_tremolo",
-            "parameters.mode",
+            "set_mode(mode == 1U",
         ),
         "web/app.js": ("runFenderHarmonicTremoloModeBrowserSmokeTest", "harmonicTremoloMode"),
-        "web/audio-worklet.js": ("0.5, 120, 2, 0, 1, 0",),
+        "web/audio-worklet.js": ("[3, 0.65, 700, 0, 0, 120, 1, 1, 10, 0]",),
         "web/index.html": ("harmonic-tremolo-mode", "1963 6G4A"),
     },
     "fractal-vco-response": {
@@ -3926,28 +4003,35 @@ PARTIAL_CHECKPOINT_HUNKS = {
             '"CMakeLists.txt"',
             '"include/tabletfx/effects.hpp"',
         ),
-        "CMakeLists.txt": ("fractal_surround_delay",),
-        "include/tabletfx/effects.hpp": ("fractal_surround_delay.hpp",),
         "src/web/wasm_chain.cpp": (
             "FractalSurroundDelay",
             "effects_.size() + 24",
+            "global_mix_enabled",
         ),
-        "scripts/run_cmake.py": ("fractal-surround-delay",),
-        "scripts/web.py": ("fractal-surround-delay",),
+        "scripts/run_cmake.py": ("fractal_surround_delay",),
+        "scripts/web.py": ("fractal_surround_delay",),
         "web/app.js": (
-            "fractalSurroundDelay",
-            "Surround Delay",
-            "19 of ${effectRows.length}",
+            "fractalSurroundDelay: [375, 100, 100, 35, 35, 100, 50, 100, 25, 0, 0, 0]",
+            "fractalSurroundDelayGlobalMixEnabled",
+            "const completeValues = [...values, globalMixEnabled, globalMixOffset];",
+            "async function runFractalSurroundDelayBrowserSmokeTest",
+            'selftest") === "fractal-surround-delay"',
         ),
-        "web/audio-worklet.js": ("fractal-surround-delay",),
+        "web/audio-worklet.js": (
+            "fractal-surround-delay",
+            "message.value.length === 12",
+        ),
         "web/index.html": (
             "fractal-surround-time-ms",
             "Fractal FM9-family Surround Delay controls",
+            "fractal-surround-global-mix-enabled",
+            "fractal-surround-global-mix-offset",
         ),
         "EFFECTS_MATRIX.md": ("## Fractal FM9-family Surround Delay",),
         "FLAGSHIP_EFFECT_COMPARISON.md": (
-            "## Flagship effect implementation checklist",
-            "## Fractal FM9-family Surround Delay",
+            "now supports an optional, default-off Global Mix offset",
+            "- [x] Fractal FM9-family Surround Delay Global Mix follow-up",
+            "## Fractal FM9-family Global Mix — Surround Delay subset",
         ),
         "IMPLEMENTATION_CHECKLIST.md": (
             "## Fractal FM9-family Surround Delay",
@@ -3956,7 +4040,10 @@ PARTIAL_CHECKPOINT_HUNKS = {
             "## Fractal FM9-family Surround Delay",
         ),
         "RESEARCH.md": ("## Fractal FM9-family Surround Delay",),
-        "research-state.json": ("Fractal FM9-family Surround Delay",),
+        "research-state.json": (
+            "Fractal FM9-family Global Mix — Surround Delay subset",
+            "Audit the existing Megatap Delay",
+        ),
     },
     "fractal-plex-shift": {
         "make/publish.mk": ("PUBLISH_CHECKPOINTS += fractal-plex-shift",),
@@ -3966,31 +4053,35 @@ PARTIAL_CHECKPOINT_HUNKS = {
             '"fractal-plex-shift": {',
         ),
         "CMakeLists.txt": ("fractal_plex_shift",),
-        "include/tabletfx/effects/plex_delay.hpp": (
-            "pitch_shift_enabled",
-            "Plex Shift subset",
-        ),
-        "src/effects/plex_delay.cpp": (
-            "read_pitch_history",
-            "pitch_shift_enabled",
-        ),
-        "tests/test_plex_delay.cpp": (
-            "test_plex_shift_default_identity_and_voice_pitch",
-            "test_plex_shift_reverse_granules_and_bounds",
-        ),
         "src/web/wasm_chain.cpp": (
             "configure_plex_shift",
+            "configure_plex_shift_line",
             "tf_chain_set_plex_shift",
+            "tf_chain_set_plex_shift_line",
         ),
         "scripts/run_cmake.py": ("fractal_plex_shift",),
         "scripts/web.py": ("_tf_chain_set_plex_shift",),
-        "web/app.js": ("runPlexDelayBrowserSmokeTest", "pitchShiftEnabled"),
-        "web/audio-worklet.js": ("_tf_chain_set_plex_shift",),
-        "web/index.html": ("plex-delay-type", "optional per-line pitch"),
+        "web/app.js": (
+            "runPlexDelayBrowserSmokeTest",
+            "pitchShiftEnabled",
+            "shiftDifferenceRms",
+            "pitchShiftSemitones",
+        ),
+        "web/audio-worklet.js": (
+            "_tf_chain_set_plex_shift",
+            "_tf_chain_set_plex_shift_line",
+            "pitchShiftSemitones",
+        ),
+        "web/index.html": (
+            "plex-delay-type",
+            "pitchShiftSemitones",
+            "Master Pitch · scales shifts",
+        ),
         "EFFECTS_MATRIX.md": ("Current Fractal FM9-family Plex Shift checkpoint",),
         "FLAGSHIP_EFFECT_COMPARISON.md": (
             "Current Fractal FM9-family Plex Shift checkpoint",
             "Fractal FM9-family Plex Shift: rechecked",
+            "existing Plex Matrix Delay row at ID 76 now has",
         ),
         "IMPLEMENTATION_CHECKLIST.md": (
             "## Fractal FM9-family Plex Shift",
@@ -4002,34 +4093,47 @@ PARTIAL_CHECKPOINT_HUNKS = {
         "research-state.json": ("Fractal FM9-family Plex Shift",),
     },
     "fender-memory-delay": {
-        "CMakeLists.txt": ("fender_memory_delay",),
+        "EFFECTS_MATRIX.md": (
+            "## Fender Tone Master Pro Memory Delay",
+            "linked stereo timing by default",
+        ),
+        "FLAGSHIP_EFFECT_COMPARISON.md": (
+            "Memory Delay control roles are represented at Delay picker ID 118",
+            "Fender Tone Master Pro Memory Delay: categorized Delay picker ID 118",
+        ),
+        "IMPLEMENTATION_CHECKLIST.md": (
+            "## Fender Tone Master Pro — Memory Delay",
+            "Add a project-authored Memory Delay in Delay at picker ID 118",
+        ),
+        "LATENCY_AND_QUALITY.md": (
+            "## Fender Tone Master Pro Memory Delay",
+            "Independent stereo timing",
+        ),
+        "RESEARCH.md": (
+            "Stereo Memory Delay has separate left/right times and tap divisions.",
+        ),
         "include/tabletfx/effects/modulated_delay.hpp": (
             "input_gain_db",
             "grit_percent",
             "ModulatedDelayMode::vibrato",
             "spillover",
+            "right_time_ms",
+            "independent_stereo_times",
         ),
         "make/publish.mk": (
             "publish-fender-memory-delay-plan:",
             "stage-fender-memory-delay:",
             "publish-fender-memory-delay:",
+            "test-fender-memory-delay:",
+            "bench-fender-memory-delay:",
         ),
-        "scripts/publish_checkpoint.py": (
-            "FENDER_MEMORY_DELAY_CHECKPOINT_PATHS",
-            '"fender-memory-delay": (',
-            '"fender-memory-delay": {',
-            '"memoryDelay"',
-            "remaining_diff",
-            "checkpoint-marked hunks",
-            "allow_no_match",
-            "complete flagship delay picker",
-        ),
-        "scripts/run_cmake.py": ("fender_memory_delay",),
-        "scripts/web.py": ("_tf_chain_set_fender_memory_delay",),
+        "scripts/run_cmake.py": ("fender_memory_delay", "bench-fender-memory-delay"),
         "src/effects/modulated_delay.cpp": (
             "current_input_gain_",
             "current_grit_amplitude_",
             "process_bypassed",
+            "current_right_time_samples_",
+            "right_time_ms",
         ),
         "src/web/wasm_chain.cpp": (
             "fender_memory_delay_",
@@ -4039,6 +4143,7 @@ PARTIAL_CHECKPOINT_HUNKS = {
         "tests/test_modulated_delay.cpp": (
             "test_memory_delay_gain_only_changes_the_recorded_wet_input",
             "test_memory_delay_spillover_keeps_the_dry_path_and_stops_recording",
+            "test_stereo_memory_delay_times_are_independent_only_when_enabled",
         ),
         "web/app.js": (
             "fenderMemoryDelay",
@@ -4051,6 +4156,8 @@ PARTIAL_CHECKPOINT_HUNKS = {
             "fender-memory-delay",
             "Memory Delay controls",
             "Memory Delay · project-authored Fender control roles",
+            "fender-memory-delay-independent-stereo",
+            "fender-memory-delay-right-time-ms",
         ),
     },
     "tone-master-small-hall": {
@@ -4098,16 +4205,6 @@ PARTIAL_CHECKPOINT_HUNKS = {
         "research-state.json": ("Fender Tone Master Pro Modulated Small Hall",),
     },
 }
-
-
-def git(*args: str, capture: bool = True) -> str:
-    result = subprocess.run(
-        ["git", *args], cwd=ROOT, capture_output=capture, text=True, check=False
-    )
-    if result.returncode != 0:
-        detail = "\n".join(part.strip() for part in (result.stdout, result.stderr) if part.strip())
-        raise SystemExit(detail or f"git {' '.join(args)} failed with status {result.returncode}")
-    return result.stdout if capture else ""
 
 PARTIAL_CHECKPOINT_HUNKS["headrush-phase-invert"] = {
     "CMakeLists.txt": ("tabletfx_phase_invert_tests", "headrush_phase_invert_bench"),
@@ -4167,7 +4264,10 @@ def git(*args: str, capture: bool = True) -> str:
     return result.stdout if capture else ""
 
 
-def select_patch_hunks(diff: str, markers: tuple[str, ...]) -> tuple[str, int, int]:
+def select_patch_hunks(
+    diff: str, markers: tuple[str, ...], *,
+    insertion_only_markers: tuple[str, ...] = (),
+) -> tuple[str, int, int]:
     lines = diff.splitlines(keepends=True)
     header: list[str] = []
     hunks: list[list[str]] = []
@@ -4185,13 +4285,38 @@ def select_patch_hunks(diff: str, markers: tuple[str, ...]) -> tuple[str, int, i
         hunks.append(current)
 
     # Fractal Surround Delay wires the picker across several separate file regions.
-    selected = [
-        hunk for hunk in hunks
-        if any(
+    selected = []
+    for hunk in hunks:
+        matches_checkpoint = any(
             line.startswith("+") and not line.startswith("+++") and marker in line
             for line in hunk for marker in markers
         )
-    ]
+        if not matches_checkpoint:
+            continue
+        if any(
+            line.startswith("+") and not line.startswith("+++") and marker in line
+            for line in hunk for marker in insertion_only_markers
+        ):
+            hunk_header = hunk[0].rstrip("\n")
+            try:
+                ranges, suffix = hunk_header[3:].split("@@", 1)
+                old_range, new_range = ranges.split()
+                old_start, old_count = (int(value) for value in old_range[1:].split(","))
+                new_start, new_count = (int(value) for value in new_range[1:].split(","))
+            except (ValueError, IndexError) as error:
+                raise SystemExit("Cannot isolate insertion-only checkpoint hunk header") from error
+            deleted = [line for line in hunk[1:] if line.startswith("-") and not line.startswith("---")]
+            added = [line for line in hunk[1:] if line.startswith("+") and not line.startswith("+++")]
+            context = [line for line in hunk[1:] if not line.startswith(("+", "-", "\\"))]
+            if old_count != len(deleted) + len(context) or new_count != len(added) + len(context):
+                raise SystemExit(
+                    "Insertion-only checkpoint hunk has unexpected line counts"
+                )
+            hunk = [
+                f"@@ -{old_start},{len(context)} +{new_start},{len(added) + len(context)} @@{suffix}\n",
+                *(line for line in hunk[1:] if not line.startswith("-")),
+            ]
+        selected.append(hunk)
     if not selected:
         raise SystemExit(
             "Expected at least one checkpoint-specific patch hunk, found none"
@@ -4203,6 +4328,7 @@ CHECKPOINTS["fractal-resonator-effect"] = (
     FRACTAL_RESONATOR_EFFECT_CHECKPOINT_PATHS,
     "feat: add project-authored Fractal Resonator",
 )  # publish this feature as one bounded primary-branch checkpoint
+
 PARTIAL_CHECKPOINT_HUNKS["phaser-stage-controls"] = {
     "EFFECTS_MATRIX.md": ("4/6/8/10/12 stages",),
     "FLAGSHIP_EFFECT_COMPARISON.md": (
@@ -4261,49 +4387,6 @@ PARTIAL_CHECKPOINT_HUNKS["phaser-stage-controls"] = {
 }
 
 
-def stage_partial_path(
-    path: str, markers: tuple[str, ...], *, allow_no_match: bool = False
-) -> None:
-    # Fractal Surround Delay checkpoint recovery reuses the exact marker selection.
-    # Minimal-context checkpoint patches keep adjacent, unrelated edits out of the index.
-    diff = git("diff", "--no-ext-diff", "--unified=1", "--", path)
-    try:
-        patch, _, _ = select_patch_hunks(diff, markers)
-    except SystemExit as error:
-        if allow_no_match and "Expected at least one checkpoint-specific patch hunk" in str(error):
-            return
-        raise SystemExit(f"Cannot stage {path}: {error}") from error
-    temporary_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", prefix="multifx-checkpoint-", suffix=".patch",
-            delete=False,
-        ) as temporary:
-            temporary.write(patch)
-            temporary_path = Path(temporary.name)
-        # Minimal-context hunks are used to isolate adjacent user work. Git
-        # requires --unidiff-zero to apply a patch with no context lines.
-        apply_args = ["apply", "--cached"]
-        if context == 0:
-            apply_args.append("--unidiff-zero")
-        git(*apply_args, str(temporary_path), capture=False)
-    finally:
-        if temporary_path is not None:
-            temporary_path.unlink(missing_ok=True)
-
-
-def stage_checkpoint_paths(checkpoint: str, paths: list[str]) -> None:
-    pre_staged = set(git("diff", "--cached", "--name-only").splitlines())
-    if pre_staged:
-        if not pre_staged.issubset(set(paths)):
-            raise SystemExit(
-                "Refusing to stage over unrelated index changes: " + ", ".join(sorted(pre_staged))
-            )
-        # Fractal Surround Delay checkpoint recovery may resume after a partial
-        # attempt, but only when each staged partial file still matches markers.
-        verify_partial_staging(checkpoint, pre_staged)
-        partial = PARTIAL_CHECKPOINT_HUNKS.get(checkpoint, {})
-        # Checkpoint-untracked-recovery: git diff omits untracked files, so stage
 PARTIAL_CHECKPOINT_HUNKS["synth-texture-reverb"] = {
     "CMakeLists.txt": (
         "tabletfx_synth_texture_reverb_bench",
@@ -4360,55 +4443,217 @@ from checkpoint_line_selectors import (
 )
 
 
+def stage_partial_path(
+    path: str, markers: tuple[str, ...], *, context: int = 1,
+    insertion_only_markers: tuple[str, ...] = (), allow_no_match: bool = False,
+    checkpoint: str | None = None,
+) -> None:
+    # Fractal Surround Delay checkpoint recovery reuses the exact marker selection.
+    # Minimal-context checkpoint patches keep adjacent, unrelated edits out of the index.
+    diff = git("diff", "--no-ext-diff", f"--unified={context}", "--", path)
+    try:
+        line_patch = (
+            select_checkpoint_line_patch(checkpoint, path, diff)
+            if checkpoint is not None else None
+        )
+        if line_patch is not None:
+            patch = line_patch
+        else:
+            patch, _, _ = select_patch_hunks(
+                diff, markers, insertion_only_markers=insertion_only_markers,
+            )
+    except ValueError as error:
+        raise SystemExit(f"Cannot stage {path}: {error}") from error
+    except SystemExit as error:
+        if allow_no_match and "Expected at least one checkpoint-specific patch hunk" in str(error):
+            return
+        raise SystemExit(f"Cannot stage {path}: {error}") from error
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", prefix="multifx-checkpoint-", suffix=".patch",
+            delete=False,
+        ) as temporary:
+            temporary.write(patch)
+            temporary_path = Path(temporary.name)
+        # Minimal-context hunks are used to isolate adjacent user work. Git
+        # requires --unidiff-zero to apply a patch with no context lines.
+        apply_args = ["apply", "--cached"]
+        if context == 0 or line_patch is not None:
+            apply_args.append("--unidiff-zero")
+        git(*apply_args, str(temporary_path), capture=False)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+
+def stage_phaser_global_mix_web_app() -> None:
+    """Stage only Phaser UI edits from the heavily shared browser entry point."""
+    path = "web/app.js"
+    base = git("show", f"HEAD:{path}").splitlines(keepends=True)
+    current = Path(path).read_text(encoding="utf-8").splitlines(keepends=True)
+    markers = (
+        "const phaserGlobalMixEnabled =",
+        "phaserGlobalMixEnabled.checked ? 1 : 0",
+        "Number(phaserGlobalMixOffset.value)",
+        "phaserGlobalMixOffsetValue.value =",
+        "DEFAULT_PARAMETERS.phaser.length !== 12",
+        "phaserStereo, phaserGlobalMixEnabled, phaserGlobalMixOffset]",
+        "phaserGlobalMixEnabled.checked || phaserGlobalMixOffset.value",
+    )
+    selected: list[tuple[int, int, int, int]] = []
+    for tag, old_start, old_end, new_start, new_end in difflib.SequenceMatcher(
+        a=base, b=current, autojunk=False,
+    ).get_opcodes():
+        if tag == "equal":
+            continue
+        changed = "".join(current[new_start:new_end])
+        if "fractal-multitap-global-mix" in changed:
+            continue
+        if any(marker in changed for marker in markers):
+            selected.append((old_start, old_end, new_start, new_end))
+
+    desired = base.copy()
+    for old_start, old_end, new_start, new_end in reversed(selected):
+        desired[old_start:old_end] = current[new_start:new_end]
+    phaser_start = next((
+        index for index, line in enumerate(current)
+        if 'get("selftest") === "fractal-phaser-global-mix"' in line
+    ), None)
+    if phaser_start is None:
+        raise SystemExit("Cannot find the Phaser browser self-test block in web/app.js")
+    phaser_end = next((
+        index for index in range(phaser_start, len(current))
+        if 'document.title = "PASS · TabletFX Phaser Global Mix browser test";' in current[index]
+    ), None)
+    if phaser_end is None:
+        raise SystemExit("Cannot find the end of the Phaser browser self-test block")
+    while phaser_end + 1 < len(current) and current[phaser_end + 1].strip() in ("return;", "}"):
+        phaser_end += 1
+    phaser_block = current[phaser_start:phaser_end + 1]
+    anchor = next((
+        index for index, line in enumerate(desired)
+        if 'testResult.textContent = "Checking Ducking Delay tempo sync, repeat cuts, and modulation on local guitar audio…";' in line
+    ), None)
+    if anchor is None:
+        raise SystemExit("Cannot find the stable browser test insertion anchor")
+    desired[anchor + 1:anchor + 1] = phaser_block
+    patch = "".join(difflib.unified_diff(
+        base,
+        desired,
+        fromfile=f"a/{path}",
+        tofile=f"b/{path}",
+        n=3,
+    ))
+    if not patch:
+        raise SystemExit("Phaser UI staging patch is empty")
+    subprocess.run(
+        ["git", "apply", "--cached", "--check"],
+        input=patch,
+        text=True,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "apply", "--cached"],
+        input=patch,
+        text=True,
+        check=True,
+    )
+    print(f"Staged {len(selected)} isolated Phaser UI edit(s) from {path}.")
+
+
+def already_verified_line_selected_path(
+    path: str, staged_paths: set[str], line_selected_paths: dict[str, object]
+) -> bool:
+    """Identify paths whose staged exact-line patch was verified before resuming."""
+    return path in staged_paths and path in line_selected_paths
+
+
+def stage_checkpoint_paths(checkpoint: str, paths: list[str]) -> None:
+    pre_staged = set(git("diff", "--cached", "--name-only").splitlines())
+    if pre_staged:
+        if not pre_staged.issubset(set(paths)):
+            raise SystemExit(
+                "Refusing to stage over unrelated index changes: " + ", ".join(sorted(pre_staged))
+            )
+        # Fractal Surround Delay checkpoint recovery may resume after a partial
+        # attempt, but only when each staged partial file still matches markers.
+        verify_partial_staging(checkpoint, pre_staged)
+        partial = PARTIAL_CHECKPOINT_HUNKS.get(checkpoint, {})
+        line_partial = PARTIAL_CHECKPOINT_LINE_SELECTORS.get(checkpoint, {})
+        # Checkpoint-untracked-recovery: git diff omits untracked files, so stage
         # an explicitly listed new checkpoint file before inspecting its diff.
         status = git("status", "--porcelain=v1", "--untracked-files=all")
         untracked = {
             line[3:] for line in status.splitlines() if line.startswith("?? ")
         }
         for path in paths:
+            # The exact staged selector was verified above; do not try to
+            # select its already-staged lines from the residual worktree diff.
+            if already_verified_line_selected_path(path, pre_staged, line_partial):
+                continue
             if path in untracked:
+                if path in line_partial:
+                    raise SystemExit(f"Line-selected checkpoint path is untracked and cannot be scoped safely: {path}")
                 git("add", "--", path, capture=False)
                 continue
-            remaining_diff = git("diff", "--no-ext-diff", "--unified=3", "--", path)
+            remaining_context = 0 if path in line_partial else 3
+            remaining_diff = git(
+                "diff", "--no-ext-diff", f"--unified={remaining_context}", "--", path
+            )
             if not remaining_diff:
                 continue
             markers = partial.get(path)
-            if markers is None:
+            if markers is None and path not in line_partial:
                 git("add", "--", path, capture=False)
             else:
                 # Resume a partially staged path by selecting only remaining
                 # checkpoint-marked hunks rather than broad-staging its edits.
                 stage_partial_path(
-                    path, markers, context=partial_checkpoint_context(checkpoint, path),
+                    path, markers or (),
+                    context=(0 if path in line_partial else partial_checkpoint_context(checkpoint, path)),
+                    insertion_only_markers=partial_checkpoint_insertion_only_markers(checkpoint, path),
                     allow_no_match=True,
+                    checkpoint=checkpoint,
                 )
         return
 
     partial = PARTIAL_CHECKPOINT_HUNKS.get(checkpoint, {})
+    line_partial = PARTIAL_CHECKPOINT_LINE_SELECTORS.get(checkpoint, {})
     status = git("status", "--porcelain=v1", "--untracked-files=all")
     untracked = {
         line[3:] for line in status.splitlines() if line.startswith("?? ")
     }
     for path in paths:
         if path in untracked:
+            if path in line_partial:
+                raise SystemExit(f"Line-selected checkpoint path is untracked and cannot be scoped safely: {path}")
             # A new file has no diff hunks until Git knows about it. The
             # checkpoint path allowlist is the explicit scope for staging it.
             git("add", "--", path, capture=False)
             continue
+        if checkpoint == "fractal-phaser-global-mix" and path == "web/app.js":
+            stage_phaser_global_mix_web_app()
+            continue
         markers = partial.get(path)
-        if markers is None:
+        if markers is None and path not in line_partial:
             git("add", "--", path, capture=False)
             continue
 
         stage_partial_path(
-            path, markers, context=partial_checkpoint_context(checkpoint, path)
+            path, markers or (),
+            context=(0 if path in line_partial else partial_checkpoint_context(checkpoint, path)),
+            insertion_only_markers=partial_checkpoint_insertion_only_markers(checkpoint, path),
+            checkpoint=checkpoint,
         )
 
 
 def verify_partial_staging(
     checkpoint: str, staged_paths: set[str] | None = None
 ) -> None:
-    for path, markers in PARTIAL_CHECKPOINT_HUNKS.get(checkpoint, {}).items():
+    partial = PARTIAL_CHECKPOINT_HUNKS.get(checkpoint, {})
+    line_partial = PARTIAL_CHECKPOINT_LINE_SELECTORS.get(checkpoint, {})
+    for path in sorted(set(partial) | set(line_partial)):
         if staged_paths is not None and path not in staged_paths:
             # Fractal Surround Delay checkpoint recovery validates staged files only.
             continue
@@ -4452,7 +4697,10 @@ def verify_partial_staging(
         context = partial_checkpoint_context(checkpoint, path)
         diff = git("diff", "--cached", "--no-ext-diff", f"--unified={context}", "--", path)
         try:
-            _, hunk_count, selected_hunk_count = select_patch_hunks(diff, markers)
+            _, hunk_count, selected_hunk_count = select_patch_hunks(
+                diff, markers,
+                insertion_only_markers=partial_checkpoint_insertion_only_markers(checkpoint, path),
+            )
         except SystemExit as error:
             # Fractal Surround Delay checkpoint recovery identifies a bad staged file.
             raise SystemExit(f"Invalid staged hunks in {path}: {error}") from error
@@ -4542,18 +4790,41 @@ def plan(checkpoint: str) -> list[str]:
     untracked = {line[3:] for line in status.splitlines() if line.startswith("?? ")}
     staged_paths = set(git("diff", "--cached", "--name-only").splitlines())
     partial = PARTIAL_CHECKPOINT_HUNKS.get(checkpoint, {})
+    line_partial = PARTIAL_CHECKPOINT_LINE_SELECTORS.get(checkpoint, {})
     # Show the exact checkpoint patch before publication, including partial-file selections.
     print("Exact patch selected for this checkpoint:")
     for path in paths:
-        context = partial_checkpoint_context(checkpoint, path) if path in partial else 1
+        context = (
+            0 if path in line_partial else
+            partial_checkpoint_context(checkpoint, path) if path in partial else 1
+        )
         staged_diff = git("diff", "--no-ext-diff", f"--unified={context}", "--cached", "--", path)
         unstaged_diff = git("diff", "--no-ext-diff", f"--unified={context}", "--", path)
         diff = staged_diff if path in staged_paths else unstaged_diff
-        if path in partial and diff:
+        if path in line_partial and diff:
             try:
-                diff, _, _ = select_patch_hunks(diff, partial[path])
-            except SystemExit:
-                diff = ""
+                selected = select_checkpoint_line_patch(checkpoint, path, diff)
+            except ValueError as error:
+                headers = ", ".join(
+                    line for line in diff.splitlines() if line.startswith("@@ ")
+                )
+                raise SystemExit(
+                    f"Cannot select exact checkpoint lines in {path}: {error}; "
+                    f"available hunks: {headers}"
+                ) from error
+            if path in staged_paths and selected != diff:
+                raise SystemExit(
+                    f"Staged diff in {path} is not exactly the checkpoint line selection"
+                )
+            diff = selected
+        elif path in partial and diff:
+            try:
+                diff, _, _ = select_patch_hunks(
+                    diff, partial[path],
+                    insertion_only_markers=partial_checkpoint_insertion_only_markers(checkpoint, path),
+                )
+            except SystemExit as error:
+                print(f"Unselected candidate diff for {path}: {error}")
         if diff:
             print(diff, end="" if diff.endswith("\n") else "\n")
         elif path in untracked:
@@ -4657,6 +4928,8 @@ def main() -> None:
         plan(args.checkpoint)
     elif args.mode == "stage":
         stage(args.checkpoint)
+    elif args.mode == "unstage":
+        unstage(args.checkpoint)
     else:
         publish(args.checkpoint)
 
@@ -4737,6 +5010,31 @@ PARTIAL_CHECKPOINT_HUNKS["stadium-dynamics-sidechain"] = {
 # Sidechain browser parameter isolated from the pending Phaser stereo defaults.
 PARTIAL_CHECKPOINT_CONTEXT = {
     "stadium-dynamics-sidechain": {"web/app.js": 0},
+    "fractal-multitap-global-mix": {"web/app.js": 1, "scripts/web.py": 0},
+    "synth-texture-reverb": {
+        "CMakeLists.txt": 0,
+        "FLAGSHIP_EFFECT_COMPARISON.md": 0,
+        "IMPLEMENTATION_CHECKLIST.md": 0,
+        "LATENCY_AND_QUALITY.md": 0,
+        "make/effects.mk": 0,
+        "research-state.json": 0,
+        "scripts/checkpoint_line_selectors.py": 0,
+        "scripts/publish_checkpoint.py": 0,
+        "scripts/run_cmake.py": 0,
+        "scripts/test_checkpoint_line_selectors.py": 0,
+        "web/audio-worklet.js": 0,
+        "web/index.html": 0,
+    },
+}
+PARTIAL_CHECKPOINT_INSERTION_ONLY_HUNKS = {
+    "fractal-multitap-global-mix": {
+        "web/app.js": ("runFractalMultitapGlobalMixBrowserSmokeTest",),
+    },
+    "euclidean-delay": {
+        "web/app.js": ("runEuclideanDelayBrowserSmokeTest",),
+        "scripts/web.py": ("euclidean_delay_only", "test-euclidean-delay"),
+        "scripts/publish_checkpoint.py": ("EUCLIDEAN_DELAY_CHECKPOINT_PATHS",),
+    },
 }
 
 
@@ -4744,8 +5042,11 @@ def partial_checkpoint_context(checkpoint: str, path: str) -> int:
     return PARTIAL_CHECKPOINT_CONTEXT.get(checkpoint, {}).get(path, 1)
 
 
+def partial_checkpoint_insertion_only_markers(checkpoint: str, path: str) -> tuple[str, ...]:
+    return PARTIAL_CHECKPOINT_INSERTION_ONLY_HUNKS.get(checkpoint, {}).get(path, ())
+
+
 ESSEX_VIBE_CHECKPOINT_PATHS = (
-    "CMakeLists.txt",
     "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
     "LATENCY_AND_QUALITY.md",
@@ -4770,7 +5071,6 @@ CHECKPOINTS["essex-vibe"] = (
     "feat: add categorized Essex Vibe",
 )
 PARTIAL_CHECKPOINT_HUNKS["essex-vibe"] = {
-    "CMakeLists.txt": ("src/effects/essex_vibe.cpp", "tabletfx_essex_vibe"),
     "FLAGSHIP_EFFECT_COMPARISON.md": ("## Line 6 Helix Stadium XL — Essex Vibe",),
     "IMPLEMENTATION_CHECKLIST.md": ("## Line 6 Helix Stadium XL — Essex Vibe",),
     "LATENCY_AND_QUALITY.md": ("Essex Vibe",),
@@ -4792,6 +5092,7 @@ PARTIAL_CHECKPOINT_HUNKS["essex-vibe"] = {
     "web/app.js": ("runEssexVibeBrowserSmokeTest", "essex-vibe"),
     "web/index.html": ("essex-vibe-rate", "Essex Vibe"),
 }
+
 EUCLIDEAN_DELAY_CHECKPOINT_PATHS = (
     "CMakeLists.txt",
     "EFFECTS_MATRIX.md",
@@ -4821,6 +5122,7 @@ EUCLIDEAN_DELAY_CHECKPOINT_PATHS = (
     "web/audio-worklet.js",
     "web/index.html",
 )
+
 CHECKPOINTS["euclidean-delay"] = (
     EUCLIDEAN_DELAY_CHECKPOINT_PATHS,
     "feat: add categorized Euclidean Delay",
@@ -4848,6 +5150,8 @@ PARTIAL_CHECKPOINT_HUNKS["euclidean-delay"] = {
     "web/app.js": ("runEuclideanDelayBrowserSmokeTest", "euclidean-delay"),
     "web/index.html": ("euclidean-delay-step-time", "Euclidean Delay"),
 }
+
+
 FRACTAL_GLOBAL_MIX_CHORUS_CHECKPOINT_PATHS = (
     "EFFECTS_MATRIX.md",
     "FLAGSHIP_EFFECT_COMPARISON.md",
@@ -4912,7 +5216,7 @@ PARTIAL_CHECKPOINT_HUNKS["fractal-global-mix-chorus"] = {
     "web/index.html": ("chorus-global-mix-enabled", "project Global Effects Mix offset"),
 }
 PARTIAL_CHECKPOINT_CONTEXT["fractal-global-mix-chorus"] = {
-    "make/publish.mk": 0,
+    "make/publish.mk": 12,
     "scripts/publish_checkpoint.py": 0,
     "scripts/web.py": 0,
     "src/web/wasm_chain.cpp": 0,
@@ -5213,7 +5517,7 @@ PARTIAL_CHECKPOINT_CONTEXT["fractal-megatap-global-mix"] = {
     "RESEARCH.md": 0,
     "make/publish.mk": 0,
     "scripts/publish_checkpoint.py": 1,
-    "scripts/run_cmake.py": 1,
+    "scripts/run_cmake.py": 4,
     "scripts/web.py": 0,
     "src/effects/megatap_delay.cpp": 0,
     "src/web/wasm_chain.cpp": 0,
@@ -5307,8 +5611,7 @@ PARTIAL_CHECKPOINT_HUNKS["fractal-multitap-global-mix"] = {
         'selftest") === "fractal-multitap-global-mix"',
     ),
     "web/audio-worklet.js": (
-        "Number(parameters.globalMixEnabled ?? 0)",
-        "Number(parameters.globalMixOffset ?? 0)",
+        "parameters.phaser || [0.5, 250, 1600, 0.2, 4, 0.5, 0, 120, 4, 1, 0, 0]",
     ),
     "web/fractal_multitap_global_mix_test.js": (
         "export async function runFractalMultitapGlobalMixBrowserSmokeTest",
@@ -5454,6 +5757,227 @@ PARTIAL_CHECKPOINT_CONTEXT["fractal-phaser-global-mix"] = {
     "web/index.html": 1,
 }
 
+FRACTAL_GLOBAL_MIX_ADDITIONAL_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "research-state.json",
+    "apps/fractal_global_mix_additional_bench.cpp",
+    "apps/fender_virtual_capo_mix_bench.cpp",
+    "include/tabletfx/effects/hall_reverb.hpp",
+    "include/tabletfx/effects/plex_delay.hpp",
+    "include/tabletfx/effects/poly_pitch_shifter.hpp",
+    "include/tabletfx/effects/ten_tap_delay.hpp",
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "src/effects/hall_reverb.cpp",
+    "src/effects/plex_delay.cpp",
+    "src/effects/poly_pitch_shifter.cpp",
+    "src/effects/ten_tap_delay.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_hall_reverb.cpp",
+    "tests/test_plex_delay.cpp",
+    "tests/test_poly_pitch_shifter.cpp",
+    "tests/test_ten_tap_delay.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/fractal_global_mix_additional_test.js",
+    "web/fractal_pitch_global_mix_test.js",
+    "web/index.html",
+)
+CHECKPOINTS["fractal-global-mix-additional"] = (
+    FRACTAL_GLOBAL_MIX_ADDITIONAL_CHECKPOINT_PATHS,
+    "feat: add project Global Mix offsets to Pitch, Plex, Reverb, and Ten-Tap",
+)
+PARTIAL_CHECKPOINT_HUNKS["fractal-global-mix-additional"] = {
+    "CMakeLists.txt": ("tabletfx_fractal_global_mix_additional_bench",),
+    "EFFECTS_MATRIX.md": (
+        "## Fractal FM9-family Global Mix — Pitch, Plex Delay, Reverb, and Ten-Tap",
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "## Fractal FM9-family Global Mix — Pitch, Plex Delay, Reverb, and Ten-Tap",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "Fractal FM9-family Global Mix — Pitch, Plex Delay, Reverb, and Ten-Tap",
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        "Fractal FM9-family Global Mix — Pitch, Plex Delay, Reverb, and Ten-Tap",
+    ),
+    "RESEARCH.md": (
+        "## Fractal FM9-family Global Mix — Pitch, Plex Delay, Reverb, and Ten-Tap",
+    ),
+    "research-state.json": (
+        "Fractal FM9-family Global Mix — Pitch, Plex Delay, Reverb, and Ten-Tap subset",
+    ),
+    "apps/fractal_global_mix_additional_bench.cpp": (
+        "Project-authored Fractal-family Global Mix configuration benchmark",
+    ),
+    "apps/fender_virtual_capo_mix_bench.cpp": ("global_mix_offset_pp=",),
+    "include/tabletfx/effects/hall_reverb.hpp": ("bool global_mix_enabled = false",),
+    "include/tabletfx/effects/plex_delay.hpp": ("global_mix_offset_percentage_points",),
+    "include/tabletfx/effects/poly_pitch_shifter.hpp": ("global_mix_enabled_ = false",),
+    "include/tabletfx/effects/ten_tap_delay.hpp": ("bool global_mix_enabled = false",),
+    "make/publish.mk": (
+        "web-test-fractal-global-mix-additional",
+        "bench-fractal-global-mix-additional",
+        "PUBLISH_CHECKPOINTS += fractal-global-mix-additional",
+    ),
+    "scripts/publish_checkpoint.py": (
+        "FRACTAL_GLOBAL_MIX_ADDITIONAL_CHECKPOINT_PATHS",
+        'CHECKPOINTS["fractal-global-mix-additional"]',
+        'PARTIAL_CHECKPOINT_HUNKS["fractal-global-mix-additional"]',
+    ),
+    "scripts/run_cmake.py": (
+        "bench-fractal-global-mix-additional",
+        "def bench_fractal_global_mix_additional",
+    ),
+    "scripts/web.py": (
+        "test-fractal-global-mix-additional",
+        "test-fractal-pitch-global-mix",
+    ),
+    "src/effects/hall_reverb.cpp": ("parameters_.global_mix_enabled",),
+    "src/effects/plex_delay.cpp": ("effective_mix_ = parameters_.global_mix_enabled",),
+    "src/effects/poly_pitch_shifter.cpp": ("global_mix_enabled_ = enabled",),
+    "src/effects/ten_tap_delay.cpp": ("parameters_.global_mix_enabled",),
+    "src/web/wasm_chain.cpp": (
+        "configure_resonator",
+        "configure_fractal_global_mix_additional",
+    ),
+    "tests/test_hall_reverb.cpp": ("test_project_global_mix_offset();",),
+    "tests/test_plex_delay.cpp": (
+        "test_project_global_mix_offset_defaults_clamps_and_preserves_base_mix",
+    ),
+    "tests/test_poly_pitch_shifter.cpp": (
+        "test_global_mix_offset_preserves_base_and_defaults_off",
+    ),
+    "tests/test_ten_tap_delay.cpp": ("test_project_global_mix_is_opt_in_and_preserves_base_mix",),
+    "web/app.js": (
+        "runFractalGlobalMixAdditionalBrowserSmokeTest",
+        "runFractalPitchGlobalMixBrowserSmokeTest",
+    ),
+    "web/audio-worklet.js": ("fractal-global-mix-additional", "pitch-global-mix"),
+    "web/fractal_global_mix_additional_test.js": (
+        "export async function runFractalGlobalMixAdditionalBrowserSmokeTest",
+    ),
+    "web/fractal_pitch_global_mix_test.js": (
+        "export async function runFractalPitchGlobalMixBrowserSmokeTest",
+    ),
+    "web/index.html": (
+        "hall-reverb-global-mix-enabled",
+        "ten-tap-delay-global-mix-enabled",
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-global-mix-additional"] = {
+    "CMakeLists.txt": 0,
+    "EFFECTS_MATRIX.md": 0,
+    "FLAGSHIP_EFFECT_COMPARISON.md": 0,
+    "IMPLEMENTATION_CHECKLIST.md": 0,
+    "LATENCY_AND_QUALITY.md": 0,
+    "RESEARCH.md": 0,
+    "research-state.json": 0,
+    "apps/fractal_global_mix_additional_bench.cpp": 0,
+    "apps/fender_virtual_capo_mix_bench.cpp": 0,
+    "include/tabletfx/effects/hall_reverb.hpp": 0,
+    "include/tabletfx/effects/plex_delay.hpp": 0,
+    "include/tabletfx/effects/poly_pitch_shifter.hpp": 0,
+    "include/tabletfx/effects/ten_tap_delay.hpp": 0,
+    "make/publish.mk": 0,
+    "scripts/publish_checkpoint.py": 0,
+    "scripts/run_cmake.py": 0,
+    "scripts/web.py": 0,
+    "src/effects/hall_reverb.cpp": 0,
+    "src/effects/plex_delay.cpp": 0,
+    "src/effects/poly_pitch_shifter.cpp": 0,
+    "src/effects/ten_tap_delay.cpp": 0,
+    "src/web/wasm_chain.cpp": 0,
+    "tests/test_hall_reverb.cpp": 0,
+    "tests/test_plex_delay.cpp": 0,
+    "tests/test_poly_pitch_shifter.cpp": 0,
+    "tests/test_ten_tap_delay.cpp": 0,
+    "web/app.js": 0,
+    "web/audio-worklet.js": 0,
+    "web/index.html": 0,
+}
+
+PRIME_DRUM_MACHINE_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "apps/prime_drum_machine_bench.cpp",
+    "include/tabletfx/effects/prime_drum_machine.hpp",
+    "make/effects.mk",
+    "research-state.json",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "src/effects/prime_drum_machine.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_prime_drum_machine.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["prime-drum-machine"] = (
+    PRIME_DRUM_MACHINE_CHECKPOINT_PATHS,
+    "feat: add categorized project drum machine",
+)
+PARTIAL_CHECKPOINT_HUNKS["prime-drum-machine"] = {
+    "CMakeLists.txt": (
+        "src/effects/prime_drum_machine.cpp",
+        "tabletfx_prime_drum_machine_bench",
+        "tabletfx_prime_drum_machine_tests",
+    ),
+    "EFFECTS_MATRIX.md": ("Current picker addition (2026-11-28)", "prime-drum-machine"),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "2026-11-28**. This compares manufacturer-documented",
+        "## HeadRush Prime Drum Machine — project-authored generator",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": ("## HeadRush Prime Drum Machine — categorized project-authored generator",),
+    "LATENCY_AND_QUALITY.md": ("## HeadRush Prime Drum Machine project-authored generator",),
+    "make/effects.mk": ("test-prime-drum-machine:", "web-test-prime-drum-machine:", "bench-prime-drum-machine:"),
+    "research-state.json": (
+        "HeadRush Prime — Drum Machine project-authored generator",
+        '"previous_checkpoint_commit": "7daffa073cc2ef31db113eb4b3231be9ecb2b847"',
+        '"next_device": "Fender Tone Master Pro"',
+        "Implemented and verified a project-authored, default-disabled drum generator",
+    ),
+    "scripts/run_cmake.py": ("bench_prime_drum_machine", "bench-prime-drum-machine"),
+    "scripts/web.py": (
+        "prime_drum_machine_only",
+        "test-prime-drum-machine",
+        "src/effects/prime_drum_machine.cpp",
+    ),
+    "src/web/wasm_chain.cpp": ("prime_drum_machine_", "prime_drum_machine_only"),
+    "web/app.js": (
+        "primeDrumMachine",
+        "prime-drum-machine",
+        'loopIds.join(",") !== "60,65,98,127"',
+        "parityEnabled[127] = false",
+    ),
+    "web/audio-worklet.js": ("prime-drum-machine", "primeDrumMachine"),
+    "web/index.html": ("prime-drum-machine", "HeadRush Prime · project-authored generator"),
+}
+PARTIAL_CHECKPOINT_CONTEXT["prime-drum-machine"] = {
+    path: 0 for path in PRIME_DRUM_MACHINE_CHECKPOINT_PATHS
+    if path not in {
+        "apps/prime_drum_machine_bench.cpp",
+        "include/tabletfx/effects/prime_drum_machine.hpp",
+        "src/effects/prime_drum_machine.cpp",
+        "tests/test_prime_drum_machine.cpp",
+    }
+}
+
+PARTIAL_CHECKPOINT_CONTEXT["fender-memory-delay"] = {
+    path: 1 if path == "scripts/publish_checkpoint.py" else 0
+    for path in FENDER_MEMORY_DELAY_CHECKPOINT_PATHS
+}
+
 FRACTAL_FLANGER_AUTO_DEPTH_CHECKPOINT_PATHS = (
     "EFFECTS_MATRIX.md",
     "FLAGSHIP_EFFECT_COMPARISON.md",
@@ -5527,5 +6051,6 @@ PARTIAL_CHECKPOINT_HUNKS["fractal-flanger-auto-depth"] = {
 PARTIAL_CHECKPOINT_CONTEXT["fractal-flanger-auto-depth"] = {
     path: 0 for path in FRACTAL_FLANGER_AUTO_DEPTH_CHECKPOINT_PATHS
 }
+
 if __name__ == "__main__":
     main()

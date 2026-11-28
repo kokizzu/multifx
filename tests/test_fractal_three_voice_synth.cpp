@@ -63,6 +63,16 @@ FractalThreeVoiceSynthConfig single_voice(
     return config;
 }
 
+std::array<float, 512> render_mono(
+    const FractalThreeVoiceSynthConfig& config,
+    const std::uint32_t seed = 0x13572468U) {
+    FractalThreeVoiceSynth synth(kSampleRate, config, seed);
+    std::array<float, 512> audio{};
+    audio.fill(0.125F);
+    synth.process(audio, 1U);
+    return audio;
+}
+
 void fill_sine(std::span<float> samples, const float frequency_hz,
                const float amplitude) {
     for (std::size_t i = 0U; i < samples.size(); ++i) {
@@ -206,6 +216,52 @@ void test_guitar_default_and_bass_tracking_range() {
     assert(detected_hz > 22.8F);
     assert(detected_hz < 23.5F);
     assert(std::abs(synth_a.voice_frequency_hz(0U) - detected_hz) < 0.05F);
+}
+
+void test_off_waveform_skips_voice_work_and_keeps_shared_tracking() {
+    FractalThreeVoiceSynthConfig config;
+    config.voices[0].waveform = FractalSynthWaveform::Off;
+    config.voices[0].tracking = FractalSynthTracking::EnvelopeOnly;
+    config.voices[1].waveform = FractalSynthWaveform::Sine;
+    config.voices[1].tracking = FractalSynthTracking::PitchAndEnvelope;
+    config.voices[1].attack_ms = 0.0F;
+    config.voices[1].level = 0.5F;
+    config.voices[2].waveform = FractalSynthWaveform::Off;
+    config.voices[2].tracking = FractalSynthTracking::Quantize;
+
+    FractalThreeVoiceSynth synth(kSampleRate, config, 0x2468ace0U);
+    std::array<float, kAnalysisFrames> audio{};
+    fill_sine(audio, 440.0F, 0.5F);
+    synth.process(audio, 1U);
+
+    assert(synth.detected_input_frequency_hz() > 430.0F);
+    assert(synth.detected_input_frequency_hz() < 450.0F);
+    assert(synth.voice_frequency_hz(1U) > 430.0F);
+    assert(synth.voice_frequency_hz(1U) < 450.0F);
+    assert(synth.voice_envelope(1U) > 0.35F);
+    assert(synth.voice_envelope(0U) == 0.0F);
+    assert(synth.voice_envelope(2U) == 0.0F);
+
+    config.voices[0].waveform = FractalSynthWaveform::Sine;
+    config.voices[0].tracking = FractalSynthTracking::EnvelopeOnly;
+    config.voices[0].attack_ms = 0.0F;
+    synth.reset();
+    synth.configure(config);
+    audio.fill(1.0F);
+    synth.process(audio, 1U);
+    assert(synth.voice_envelope(0U) > 0.9F);
+
+    config.voices[0].waveform = FractalSynthWaveform::Off;
+    synth.configure(config);
+    assert(synth.voice_envelope(0U) == 0.0F);
+    fill_sine(audio, 440.0F, 0.5F);
+    synth.process(audio, 1U);
+    assert(synth.voice_envelope(0U) == 0.0F);
+    // Disabling another voice must not interrupt the active voice's shared
+    // pitch tracker or envelope follower.
+    assert(synth.detected_input_frequency_hz() > 430.0F);
+    assert(synth.detected_input_frequency_hz() < 450.0F);
+    assert(synth.voice_envelope(1U) > 0.35F);
 }
 
 void test_filter_and_stereo_pan() {
@@ -380,10 +436,219 @@ void test_block_output_level_bounds_smoothing_and_partitioning() {
     assert(whole.config().output_level_db == 0.0F);
 }
 
+void test_project_mix_law_and_global_mix_offsets() {
+    FractalThreeVoiceSynth default_configured(kSampleRate);
+    assert(default_configured.config().mix == 0.5F);
+    assert(default_configured.config().global_mix_enabled == false);
+    assert(default_configured.config().global_mix_offset_percentage_points ==
+           0.0F);
+
+    auto base = single_voice(FractalSynthWaveform::Sawtooth,
+                             FractalSynthTracking::Off, 330.0F);
+    const auto dry_config = [&] {
+        auto config = base;
+        config.mix = 0.0F;
+        return config;
+    }();
+    const auto wet_config = [&] {
+        auto config = base;
+        config.mix = 1.0F;
+        return config;
+    }();
+    const auto midpoint_config = [&] {
+        auto config = base;
+        config.mix = 0.5F;
+        return config;
+    }();
+    const auto quarter_config = [&] {
+        auto config = base;
+        config.mix = 0.25F;
+        return config;
+    }();
+    const auto three_quarter_config = [&] {
+        auto config = base;
+        config.mix = 0.75F;
+        return config;
+    }();
+
+    const auto dry = render_mono(dry_config);
+    const auto wet = render_mono(wet_config);
+    const auto midpoint = render_mono(midpoint_config);
+    const auto quarter = render_mono(quarter_config);
+    const auto three_quarter = render_mono(three_quarter_config);
+    for (std::size_t i = 0U; i < midpoint.size(); ++i) {
+        const double dry_sample = static_cast<double>(dry[i]);
+        const double wet_sample = static_cast<double>(wet[i]);
+        const float expected_midpoint = static_cast<float>(dry_sample + wet_sample);
+        const float expected_quarter = static_cast<float>(dry_sample +
+                                                          wet_sample * 0.5);
+        const float expected_three_quarter = static_cast<float>(
+            dry_sample * 0.5 + wet_sample);
+        assert(std::abs(midpoint[i] - expected_midpoint) < 2.0e-7F);
+        assert(std::abs(quarter[i] - expected_quarter) < 2.0e-7F);
+        assert(std::abs(three_quarter[i] - expected_three_quarter) < 2.0e-7F);
+    }
+
+    // Global Mix is opt-in. A stored offset has no audible effect until enabled.
+    auto disabled_offset = midpoint_config;
+    disabled_offset.global_mix_offset_percentage_points = 21.0F;
+    const auto disabled_output = render_mono(disabled_offset);
+    assert(disabled_offset.global_mix_enabled == false);
+    assert(disabled_offset.global_mix_offset_percentage_points == 21.0F);
+    assert(disabled_output == midpoint);
+
+    auto positive_offset = midpoint_config;
+    positive_offset.global_mix_enabled = true;
+    positive_offset.global_mix_offset_percentage_points = 20.0F;
+    auto positive_equivalent = midpoint_config;
+    positive_equivalent.mix = 0.7F;
+    assert(render_mono(positive_offset) == render_mono(positive_equivalent));
+
+    auto negative_offset = midpoint_config;
+    negative_offset.global_mix_enabled = true;
+    negative_offset.global_mix_offset_percentage_points = -20.0F;
+    auto negative_equivalent = midpoint_config;
+    negative_equivalent.mix = 0.3F;
+    assert(render_mono(negative_offset) == render_mono(negative_equivalent));
+
+    auto upper_clamp = midpoint_config;
+    upper_clamp.mix = 0.8F;
+    upper_clamp.global_mix_enabled = true;
+    upper_clamp.global_mix_offset_percentage_points = 50.0F;
+    auto wet_endpoint = midpoint_config;
+    wet_endpoint.mix = 1.0F;
+    assert(render_mono(upper_clamp) == render_mono(wet_endpoint));
+
+    auto lower_clamp = midpoint_config;
+    lower_clamp.mix = 0.2F;
+    lower_clamp.global_mix_enabled = true;
+    lower_clamp.global_mix_offset_percentage_points = -50.0F;
+    auto dry_endpoint = midpoint_config;
+    dry_endpoint.mix = 0.0F;
+    assert(render_mono(lower_clamp) == render_mono(dry_endpoint));
+
+    FractalThreeVoiceSynth normalized(kSampleRate);
+    auto invalid = midpoint_config;
+    invalid.mix = std::numeric_limits<float>::quiet_NaN();
+    invalid.global_mix_enabled = true;
+    invalid.global_mix_offset_percentage_points =
+        std::numeric_limits<float>::quiet_NaN();
+    normalized.configure(invalid);
+    assert(normalized.config().mix == 0.5F);
+    assert(normalized.config().global_mix_offset_percentage_points == 0.0F);
+    assert(render_mono(invalid) == midpoint);
+
+    invalid.mix = std::numeric_limits<float>::infinity();
+    invalid.global_mix_offset_percentage_points =
+        std::numeric_limits<float>::infinity();
+    normalized.configure(invalid);
+    assert(normalized.config().mix == 0.5F);
+    assert(normalized.config().global_mix_offset_percentage_points == 0.0F);
+    assert(render_mono(invalid) == midpoint);
+    invalid.mix = -std::numeric_limits<float>::infinity();
+    invalid.global_mix_offset_percentage_points =
+        -std::numeric_limits<float>::infinity();
+    normalized.configure(invalid);
+    assert(normalized.config().mix == 0.5F);
+    assert(normalized.config().global_mix_offset_percentage_points == 0.0F);
+    assert(render_mono(invalid) == midpoint);
+
+    invalid = midpoint_config;
+    invalid.mix = 4.0F;
+    normalized.configure(invalid);
+    assert(normalized.config().mix == 1.0F);
+    invalid.mix = -4.0F;
+    normalized.configure(invalid);
+    assert(normalized.config().mix == 0.0F);
+
+    auto over_range = midpoint_config;
+    over_range.global_mix_enabled = true;
+    over_range.global_mix_offset_percentage_points = 90.0F;
+    normalized.configure(over_range);
+    assert(normalized.config().global_mix_offset_percentage_points == 50.0F);
+    auto under_range = midpoint_config;
+    under_range.global_mix_enabled = true;
+    under_range.global_mix_offset_percentage_points = -90.0F;
+    normalized.configure(under_range);
+    assert(normalized.config().global_mix_offset_percentage_points == -50.0F);
+
+    // The same midpoint law holds for the original stereo path.
+    std::array<float, 512> stereo_input{};
+    for (std::size_t frame = 0U; frame < stereo_input.size() / 2U; ++frame) {
+        stereo_input[frame * 2U] = 0.1F;
+        stereo_input[frame * 2U + 1U] = -0.08F;
+    }
+    auto stereo_midpoint_config = midpoint_config;
+    auto stereo_dry_config = midpoint_config;
+    auto stereo_wet_config = midpoint_config;
+    stereo_dry_config.mix = 0.0F;
+    stereo_wet_config.mix = 1.0F;
+    FractalThreeVoiceSynth stereo_midpoint(kSampleRate, stereo_midpoint_config,
+                                           0x24681357U);
+    FractalThreeVoiceSynth stereo_dry(kSampleRate, stereo_dry_config,
+                                      0x24681357U);
+    FractalThreeVoiceSynth stereo_wet(kSampleRate, stereo_wet_config,
+                                      0x24681357U);
+    auto stereo = stereo_input;
+    auto stereo_dry_audio = stereo_input;
+    auto stereo_wet_audio = stereo_input;
+    stereo_midpoint.process(stereo, 2U);
+    stereo_dry.process(stereo_dry_audio, 2U);
+    stereo_wet.process(stereo_wet_audio, 2U);
+    for (std::size_t i = 0U; i < stereo.size(); ++i) {
+        const float expected = static_cast<float>(
+            static_cast<double>(stereo_dry_audio[i]) +
+            static_cast<double>(stereo_wet_audio[i]));
+        assert(std::abs(stereo[i] - expected) < 2.0e-7F);
+    }
+}
+
+void test_mix_reset_partition_continuity() {
+    auto config = single_voice(FractalSynthWaveform::Square,
+                               FractalSynthTracking::Off);
+    config.voices[0].attack_ms = 2.0F;
+    config.mix = 0.36F;
+    config.global_mix_enabled = true;
+    config.global_mix_offset_percentage_points = 17.0F;
+
+    std::array<float, 2400> input{};
+    fill_sine(input, 220.0F, 0.4F);
+    auto whole_audio = input;
+    auto partitioned_audio = input;
+    FractalThreeVoiceSynth whole(kSampleRate, config, 0x55aa33ccU);
+    FractalThreeVoiceSynth partitioned(kSampleRate, config, 0x55aa33ccU);
+    whole.process(whole_audio, 1U);
+
+    std::size_t offset = 0U;
+    for (const std::size_t block_frames : {1U, 17U, 128U, 257U, 64U, 511U}) {
+        const std::size_t frames = std::min(
+            block_frames, partitioned_audio.size() - offset);
+        partitioned.process(
+            std::span<float>(partitioned_audio.data() + offset, frames), 1U);
+        offset += frames;
+        if (offset == partitioned_audio.size()) break;
+    }
+    if (offset < partitioned_audio.size()) {
+        partitioned.process(
+            std::span<float>(partitioned_audio.data() + offset,
+                             partitioned_audio.size() - offset),
+            1U);
+    }
+    assert(whole_audio == partitioned_audio);
+
+    whole.reset();
+    auto reset_audio = input;
+    whole.process(reset_audio, 1U);
+    assert(whole_audio == reset_audio);
+}
+
 void test_process_does_not_allocate() {
     auto config = single_voice(FractalSynthWaveform::Sawtooth,
                                FractalSynthTracking::PitchAndEnvelope);
     config.output_level_db = -6.0F;
+    config.mix = 0.42F;
+    config.global_mix_enabled = true;
+    config.global_mix_offset_percentage_points = -12.0F;
     synth_a.reset();
     synth_a.configure(config);
     std::array<float, 4096> audio{};
@@ -434,10 +699,13 @@ int main() {
     test_manual_frequency_shift_tuning_and_waveforms();
     test_tracker_pitch_env_only_and_quantize();
     test_guitar_default_and_bass_tracking_range();
+    test_off_waveform_skips_voice_work_and_keeps_shared_tracking();
     test_filter_and_stereo_pan();
     test_noise_waveforms_are_finite_and_repeatable_after_reset();
     test_bounds_invalid_values_and_safe_layouts();
     test_block_output_level_bounds_smoothing_and_partitioning();
+    test_project_mix_law_and_global_mix_offsets();
+    test_mix_reset_partition_continuity();
     test_process_does_not_allocate();
     std::fprintf(stdout, "All TabletFX three-voice synth tests passed.\n");
     return 0;

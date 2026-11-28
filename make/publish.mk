@@ -9,7 +9,7 @@ PUBLISH_CHECKPOINTS := \
  five-band-eq phrase-looper note-generator enhancer resonant-delay harmonic-tremolo \
   auto-swell-delay shuffling-looper ten-tap-delay auto-pan megatap-delay de-esser \
   dual-engine-distortion vibe multi-delay porta-preamp pitch-sequence rhythm-tap-delay plex-delay flagship-delays \
-  celestial-reverb cloud-reverb mercator-dist fractal-three-voice-synth fractal-tzf octobot am-ring-mod tape-echo octave-fuzz fractal-xvr asheville-pattrn rock-box-dist rock-box-boost stereo-panner headrush-bbd-mode headrush-cverb-ten-second-ir poly-sustain step-filter-delay fractal-volume-pan deluxe-looper
+    celestial-reverb cloud-reverb mercator-dist fractal-three-voice-synth fractal-tzf octobot am-ring-mod tape-echo octave-fuzz fractal-xvr asheville-pattrn rock-box-dist rock-box-boost stereo-panner headrush-bbd-mode headrush-cverb-ten-second-ir poly-sustain step-filter-delay fractal-volume-pan deluxe-looper
 PUBLISH_CHECKPOINTS += fender-pitch-sequence-audit
 PUBLISH_CHECKPOINTS += fender-virtual-capo-mix
 PUBLISH_CHECKPOINTS += fender-studio-delay-pan
@@ -32,6 +32,10 @@ PUBLISH_CHECKPOINTS += phaser-stage-controls
 inspect-stadium-delay-trails:
 	$(PYTHON) scripts/inspect_delay_trails.py
 PUBLISH_CHECKPOINTS += stadium-delay-trails
+
+.PHONY: test-delay-unit
+test-delay-unit:
+	$(PYTHON) scripts/run_cmake.py test-delay-unit
 
 .PHONY: test-stadium-delay-trails web-test-stadium-delay-trails
 test-stadium-delay-trails:
@@ -255,6 +259,24 @@ test-fractal-resonator-input-gain:
 web-test-fractal-resonator-input-gain: web-build
 	$(PYTHON) scripts/web.py test-fractal-resonator-input-gain
 
+.PHONY: test-fractal-resonator web-test-fractal-resonator
+test-fractal-resonator:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_resonator_tests
+
+web-test-fractal-resonator: test-fractal-resonator web-build
+	$(PYTHON) scripts/web.py test-fractal-resonator
+
+.PHONY: test-fractal-three-voice-synth-mix web-test-fractal-three-voice-synth-mix
+test-fractal-three-voice-synth-mix:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_fractal_three_voice_synth_tests
+
+web-test-fractal-three-voice-synth-mix: test-fractal-three-voice-synth-mix web-build
+	$(PYTHON) scripts/web.py test-fractal-three-voice-synth-mix
+
+.PHONY: bench-fractal-three-voice-synth-mix
+bench-fractal-three-voice-synth-mix:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-three-voice-synth-mix
+
 .PHONY: test-step-tremolo web-test-step-tremolo inspect-web-build-path inspect-web-smoke-path
 .PHONY: test-optical-tremolo test-fractal-bias-trem web-test-fractal-bias-trem
 .PHONY: test-vibe test-vibratone test-note-generator web-test-fender-vibratone web-test-fender-universe-vibe web-test-line6-four-osc-generator test-poly-detune web-test-line6-poly-detune web-test-fractal-poly-pitch-range web-test-fender-pedal-shifter web-test-fractal-diatonic-custom-scale test-fender-pedal-shifter
@@ -297,6 +319,18 @@ web-test-line6-poly-detune: web-build
 web-test-fractal-poly-pitch-range: web-build
 	$(PYTHON) scripts/web.py test-fractal-poly-pitch-range
 
+.PHONY: web-test-fractal-pitch-global-mix
+web-test-fractal-pitch-global-mix: web-build
+	$(PYTHON) scripts/web.py test-fractal-pitch-global-mix
+
+.PHONY: web-test-fractal-global-mix-additional
+web-test-fractal-global-mix-additional: test web-build
+	$(PYTHON) scripts/web.py test-fractal-global-mix-additional
+
+.PHONY: bench-fractal-global-mix-additional
+bench-fractal-global-mix-additional:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-global-mix-additional
+
 test-fender-pedal-shifter:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_poly_pitch_shifter_tests
 
@@ -314,6 +348,32 @@ inspect-web-build-path:
 
 inspect-web-smoke-path:
 	$(PYTHON) scripts/web.py inspect-smoke-path
+
+.PHONY: inspect-stage-helper
+inspect-stage-helper:
+	$(PYTHON) scripts/inspect_stage_helper.py
+
+.PHONY: validate-phaser-staged-index
+validate-phaser-staged-index:
+	$(PYTHON) scripts/validate_phaser_staged_index.py
+.PHONY: inspect-effect-draft-sources
+inspect-effect-draft-sources:
+	$(PYTHON) scripts/inspect_effect_draft_sources.py
+
+.PHONY: inspect-prime-drum-machine-draft inspect-loop-quantizer-draft inspect-studio-pan-delay-draft
+inspect-prime-drum-machine-draft:
+	$(PYTHON) scripts/inspect_effect_draft_sources.py include/tabletfx/effects/prime_drum_machine.hpp src/effects/prime_drum_machine.cpp tests/test_prime_drum_machine.cpp apps/prime_drum_machine_bench.cpp
+
+inspect-loop-quantizer-draft:
+	$(PYTHON) scripts/inspect_effect_draft_sources.py include/tabletfx/effects/loop_quantizer.hpp src/effects/loop_quantizer.cpp tests/test_loop_quantizer.cpp
+
+inspect-studio-pan-delay-draft:
+	$(PYTHON) scripts/inspect_effect_draft_sources.py include/tabletfx/effects/studio_pan_delay.hpp src/effects/studio_pan_delay.cpp tests/test_studio_pan_delay.cpp apps/studio_pan_delay_bench.cpp
+
+.PHONY: inspect-phaser-effect-integration
+inspect-phaser-effect-integration:
+	$(PYTHON) scripts/inspect_effect_draft_sources.py --phaser-integration
+
 PUBLISH_CHECKPOINTS += prime-reverb-tails
 PUBLISH_CHECKPOINTS += fractal-synth-output-level
 PUBLISH_CHECKPOINTS += fender-3d-chorus
@@ -328,9 +388,30 @@ PUBLISH_CHECKPOINTS += fractal-global-mix-delay
 PUBLISH_CHECKPOINTS += fractal-megatap-global-mix
 PUBLISH_CHECKPOINTS += fractal-multitap-global-mix
 PUBLISH_CHECKPOINTS += fractal-phaser-global-mix
+PUBLISH_CHECKPOINTS += fractal-global-mix-additional
 PUBLISH_CHECKPOINTS += essex-vibe
 PUBLISH_CHECKPOINTS += euclidean-delay
 PUBLISH_CHECKPOINTS += synth-texture-reverb
+PUBLISH_CHECKPOINTS += prime-drum-machine
+
+.PHONY: test-publish-checkpoint-line-selector
+test-publish-checkpoint-line-selector:
+	python3 scripts/test_checkpoint_line_selectors.py
+	python3 scripts/test_checkpoint_line_replacements.py
+
+.PHONY: inspect-publish-checkpoint-line-selector
+inspect-publish-checkpoint-line-selector:
+	python3 scripts/inspect_checkpoint_line_selectors.py
+
+.PHONY: inspect-checkpoint-line-operations
+inspect-checkpoint-line-operations:
+	python3 scripts/inspect_checkpoint_line_operations.py
+
+.PHONY: inspect-synth-selector-ranges
+inspect-synth-selector-ranges:
+	python3 scripts/inspect_synth_selector_ranges.py
+
+
 
 .PHONY: $(foreach checkpoint,$(PUBLISH_CHECKPOINTS),publish-$(checkpoint)-plan stage-$(checkpoint) publish-$(checkpoint))
 
@@ -340,12 +421,20 @@ publish-plan:
 publish-checkpoint:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint "$(CHECKPOINT)"
 
+
+
 .PHONY: publish-tone-master-modulated-large-hall-plan stage-tone-master-modulated-large-hall
 publish-tone-master-modulated-large-hall-plan:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint "tone-master-modulated-large-hall"
 
 stage-tone-master-modulated-large-hall:
 	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint "tone-master-modulated-large-hall"
+
+inspect-prime-doc-sections:
+	$(PYTHON) scripts/inspect_prime_docs.py
+
+inspect-studio-delay-memory:
+	$(PYTHON) scripts/inspect_studio_delay_memory.py
 
 define publish-checkpoint-rules
 publish-$(1)-plan:
@@ -453,6 +542,16 @@ stage-fender-memory-delay:
 
 publish-fender-memory-delay:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fender-memory-delay
+
+.PHONY: test-fender-memory-delay web-test-fender-memory-delay bench-fender-memory-delay
+test-fender-memory-delay:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_modulated_delay_tests
+
+web-test-fender-memory-delay: test-fender-memory-delay web-build
+	$(PYTHON) scripts/web.py test
+
+bench-fender-memory-delay:
+	$(PYTHON) scripts/run_cmake.py bench-fender-memory-delay
  .PHONY: inspect-stadium-delay-probe
 inspect-stadium-delay-probe:
 	python3 scripts/inspect_stadium_delay_probe.py
@@ -498,7 +597,6 @@ web-test-fractal-surround-delay: test-fractal-surround-delay web-build
 bench-fractal-surround-delay:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-surround-delay
 
-.PHONY: publish-plan-fractal-global-mix-delay
 .PHONY: test-fractal-megatap-global-mix web-test-fractal-megatap-global-mix bench-fractal-megatap-global-mix
 test-fractal-megatap-global-mix:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_megatap_delay_tests
@@ -531,20 +629,89 @@ bench-fractal-phaser-global-mix:
 .PHONY: publish-plan-fractal-global-mix-delay
 publish-plan-fractal-global-mix-delay:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-global-mix-delay
+.PHONY: inspect-resonator-context
+inspect-resonator-context:
+	python3 scripts/inspect_effect_context.py CMakeLists.txt include/tabletfx/effects.hpp src/effects.cpp src/web/wasm_chain.cpp::effect_count web/audio-worklet.js::const EFFECTS web/app.js::EFFECT_NAMES web/app.js::effect-category-filter web/app.js::expectedEffectIds web/index.html::data-effect="121"
+.PHONY: inspect-checkpoint-selection
+inspect-checkpoint-selection:
+	python3 scripts/inspect_checkpoint_selection.py
+.PHONY: inspect-resonator-api
+inspect-resonator-api:
+	python3 scripts/inspect_effect_context.py CMakeLists.txt::tabletfx_core include/tabletfx/effects.hpp::class src/effects.cpp::class src/web/wasm_chain.cpp::effect_count web/audio-worklet.js::EFFECTS web/app.js::EFFECT_NAMES web/app.js::effect-category-filter web/app.js::expectedEffectIds
+.PHONY: inspect-resonator-web
+inspect-resonator-web:
+	python3 scripts/inspect_effect_context.py src/web/wasm_chain.cpp::effect_count src/web/wasm_chain.cpp::process_effect src/web/wasm_chain.cpp::set_enabled web/audio-worklet.js::EFFECTS web/app.js::EFFECT_NAMES web/app.js::EFFECT_CATEGORIES web/app.js::expectedEffectIds web/index.html::data-effect
+.PHONY: inspect-resonator-bench-context
+inspect-resonator-bench-context:
+	python3 scripts/inspect_effect_context.py apps/resonator_bench.cpp::callback apps/studio_pan_delay_bench.cpp::elapsed_nanoseconds scripts/run_cmake.py::bench-fractal-phaser-global-mix
+.PHONY: bench-resonator
+bench-resonator:
+	$(PYTHON) scripts/run_cmake.py bench-resonator
+.PHONY: inspect-resonator-module
+inspect-resonator-module:
+	python3 scripts/inspect_effect_context.py include/tabletfx/effects/resonator.hpp src/effects/resonator.cpp
+
+.PHONY: inspect-resonator-web-focused
+inspect-resonator-web-focused:
+	python3 scripts/inspect_effect_context.py src/web/wasm_chain.cpp::121U src/web/wasm_chain.cpp::pitch_ring_mod_ src/web/wasm_chain.cpp::tf_chain_set_pitch_ring_mod web/audio-worklet.js::pitchRingMod web/app.js::pitchRingMod web/app.js::runPitchRingModBrowserSmokeTest web/app.js::expectedEffectIds web/index.html::pitch-ring-mod scripts/web.py::pitch_ring_mod
+.PHONY: inspect-loop-runtime-context
+inspect-loop-runtime-context:
+	python3 scripts/inspect_effect_context.py 'include/tabletfx/effects/looper.hpp::[[nodiscard]] bool record() noexcept' 'include/tabletfx/effects/looper.hpp::LooperState state()' 'include/tabletfx/effects/looper.hpp::void process(std::span<float>' 'include/tabletfx/effects/looper.hpp::if (state_ == LooperState::Recording)' 'include/tabletfx/effects/looper.hpp::const std::size_t destination = loop_frames_ * channels_;' 'include/tabletfx/effects/looper.hpp::void stop()' 'include/tabletfx/effects/looper.hpp::stop();' 'include/tabletfx/effects/looper.hpp::void begin_replacement_recording' 'include/tabletfx/effects/looper.hpp::std::unique_ptr<float[]>' 'include/tabletfx/effects/looper.hpp::auto_record_enabled_' 'tests/test_looper.cpp::#include' 'tests/test_looper.cpp::operator new(std::size_t' 'tests/test_looper.cpp::test_process_does_not_allocate' 'CMakeLists.txt::src/effects.cpp' 'CMakeLists.txt::tabletfx_looper_tests' 'tests/test_looper.cpp::int main'
+
+.PHONY: inspect-resonator-wasm-header
+inspect-resonator-wasm-header:
+	python3 scripts/inspect_effect_context.py src/web/wasm_chain.cpp::tabletfx/effects.hpp src/web/wasm_chain.cpp::tf_chain_set_pitch_ring_mod
+
+.PHONY: inspect-resonator-picker-category
+inspect-resonator-picker-category:
+	python3 scripts/inspect_effect_context.py web/index.html::data-effect=\"121\" web/index.html::effect-category-filter web/index.html::id=\"effect-search\" web/app.js::function\ updateEffectBrowser web/app.js::Pitch\ Ring\ Mod web/app.js::pitchRingMod: web/app.js::expectedEffectIds web/app.js::runPitchRingModBrowserSmokeTest
+
+.PHONY: inspect-resonator-bridge-review
+inspect-resonator-bridge-review:
+	python3 scripts/inspect_effect_context.py src/web/wasm_chain.cpp::configure_resonator src/web/wasm_chain.cpp::parameters.mode src/web/wasm_chain.cpp::manual_frequency_hz src/web/wasm_chain.cpp::filter_location src/web/wasm_chain.cpp::input_mode 'src/web/wasm_chain.cpp::resonator_->set_parameters' src/web/wasm_chain.cpp::tf_chain_set_resonator 'src/web/wasm_chain.cpp::resonator_->reset' 'src/web/wasm_chain.cpp::make_unique<tabletfx::Resonator>' src/web/wasm_chain.cpp::122U src/web/wasm_chain.cpp::effect_count web/audio-worklet.js::resonator web/app.js::resonatorControls web/app.js::runResonatorBrowserSmokeTest web/app.js::resonator: web/index.html::Fractal\ Resonator\ controls scripts/web.py::resonator.cpp
+
+.PHONY: inspect-fender-phaser-docs
+inspect-fender-phaser-docs:
+	python3 scripts/inspect_effect_context.py 'IMPLEMENTATION_CHECKLIST.md::stage-count gap' 'FLAGSHIP_EFFECT_COMPARISON.md::Phaser' 'FLAGSHIP_EFFECT_COMPARISON.md::PHASER' 'research-state.json::phaser' 'research-state.json::next'
+
+.PHONY: inspect-flagship-checklist
+inspect-flagship-checklist:
+	python3 scripts/inspect_effect_context.py IMPLEMENTATION_CHECKLIST.md::AXOM IMPLEMENTATION_CHECKLIST.md::ToneMaster IMPLEMENTATION_CHECKLIST.md::Stadium IMPLEMENTATION_CHECKLIST.md::FM9 IMPLEMENTATION_CHECKLIST.md::HeadRush IMPLEMENTATION_CHECKLIST.md::XR1 FLAGSHIP_EFFECT_COMPARISON.md::AXOM FLAGSHIP_EFFECT_COMPARISON.md::ToneMaster FLAGSHIP_EFFECT_COMPARISON.md::Stadium FLAGSHIP_EFFECT_COMPARISON.md::FM9 FLAGSHIP_EFFECT_COMPARISON.md::HeadRush FLAGSHIP_EFFECT_COMPARISON.md::XR1
+
+.PHONY: inspect-main-goal-prompt
+inspect-main-goal-prompt:
+	python3 scripts/inspect_main_goal_prompt.py
+
+.PHONY: inspect-resonator-web-layout
+inspect-resonator-web-layout:
+	python3 scripts/inspect_effect_context.py web/app.js::EFFECT_NAMES web/app.js::EFFECT_CATEGORIES web/app.js::pitchRingMod: web/app.js::runPitchRingModBrowserSmokeTest web/app.js::expectedEffectIds web/index.html::Pitch\ Ring\ Mod\ controls scripts/web.py::pitch_ring_mod.cpp scripts/run_cmake.py::def\ bench_resonator make/publish.mk::bench-resonator
+
+.PHONY: bench-studio-pan-delay
+bench-studio-pan-delay:
+	$(PYTHON) scripts/run_cmake.py bench-studio-pan-delay
+
+.PHONY: bench-headrush-bbd-mode
+bench-headrush-bbd-mode:
+	$(PYTHON) scripts/run_cmake.py bench-headrush-bbd-mode
+
+.PHONY: inspect-current-feature-docs
+inspect-current-feature-docs:
+	@python3 scripts/inspect_effect_context.py src/effects.cpp::resonator src/effects.cpp::studio_pan_delay include/tabletfx/effects.hpp::resonator.hpp include/tabletfx/effects.hpp::studio_pan_delay.hpp
+
+.PHONY: inspect-studio-web-layout
+inspect-studio-web-layout:
+	@python3 scripts/inspect_effect_context.py web/index.html::data-effect=\"122\" web/index.html::data-category=\"filter\" web/app.js::The\ Delay\ category\ must\ include\ the\ current\ delay\ effects web/app.js::let\ resonatorSmoke web/app.js::runResonatorBrowserSmokeTest web/app.js::Checking\ Fractal\ Resonator scripts/web.py::_tf_chain_set_resonator scripts/web.py::expectedEffectIds scripts/web.py::resonator src/web/wasm_chain.cpp::tf_chain_set_resonator web/audio-worklet.js::resonator
+
 .PHONY: publish-fractal-resonator-effect-plan stage-fractal-resonator-effect publish-fractal-resonator-effect
 publish-fractal-resonator-effect-plan:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint "fractal-resonator-effect"
+
 stage-fractal-resonator-effect:
 	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint "fractal-resonator-effect"
+
 publish-fractal-resonator-effect:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint "fractal-resonator-effect"
 
-.PHONY: test-fender-memory-delay web-test-fender-memory-delay bench-fender-memory-delay
-test-fender-memory-delay:
-	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_modulated_delay_tests
-
-web-test-fender-memory-delay: test-fender-memory-delay web-build
-	$(PYTHON) scripts/web.py test
-
-bench-fender-memory-delay:
-	$(PYTHON) scripts/run_cmake.py bench-fender-memory-delay
+.PHONY: bench-essex-vibe
+bench-essex-vibe:
+	$(PYTHON) scripts/run_cmake.py bench-essex-vibe

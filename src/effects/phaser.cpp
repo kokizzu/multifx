@@ -44,6 +44,8 @@ void Phaser::set_parameters(PhaserParameters parameters) noexcept {
     parameters.feedback = bounded(parameters.feedback, 0.2F,
                                    -kMaximumFeedback, kMaximumFeedback);
     parameters.mix = bounded(parameters.mix, 0.5F, 0.0F, 1.0F);
+    parameters.global_mix_offset = bounded(parameters.global_mix_offset,
+                                           0.0F, -50.0F, 50.0F);
     parameters.smoothing_ms = bounded(parameters.smoothing_ms, 10.0F, 0.0F, 1000.0F);
     parameters_ = parameters;
 
@@ -51,12 +53,12 @@ void Phaser::set_parameters(PhaserParameters parameters) noexcept {
     target_maximum_coefficient_ = coefficient_for_frequency(parameters_.maximum_hz);
     target_feedback_ = parameters_.feedback;
     target_mix_ = parameters_.mix;
-    prepare_lfo();
-    retarget(false);
     if (parameters_.global_mix_enabled) {
         target_mix_ = std::clamp(target_mix_ + parameters_.global_mix_offset * 0.01F,
                                  0.0F, 1.0F);
     }
+    prepare_lfo();
+    retarget(false);
 }
 
 bool Phaser::valid_tap_division(DelayDivision division) noexcept {

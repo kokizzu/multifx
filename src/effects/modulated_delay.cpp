@@ -60,6 +60,7 @@ ModulatedDelay::ModulatedDelay(float sample_rate, std::uint16_t channels,
                                  ? 1.0F
                                  : 0.0F;
     time_step_ = 0.0F;
+    right_time_step_ = 0.0F;
     feedback_step_ = 0.0F;
     mix_step_ = 0.0F;
     rate_step_ = 0.0F;
@@ -76,13 +77,13 @@ void ModulatedDelay::configure(ModulatedDelayParameters parameters) noexcept {
     parameters.time_ms = bounded(parameters.time_ms, 350.0F,
                                  kMinimumTimeMs,
                                  std::min(kMaximumTimeMs, max_delay_ms_));
-    parameters.feedback = bounded(parameters.feedback, 0.25F,
     parameters.right_time_ms = bounded(
         parameters.right_time_ms, parameters.time_ms, kMinimumTimeMs,
         std::min(kMaximumTimeMs, max_delay_ms_));
     if (!parameters.independent_stereo_times) {
         parameters.right_time_ms = parameters.time_ms;
     }
+    parameters.feedback = bounded(parameters.feedback, 0.25F,
                                   0.0F, kMaximumFeedback);
     parameters.mix = bounded(parameters.mix, 0.25F, 0.0F, 1.0F);
     parameters.rate_hz = bounded(parameters.rate_hz, 0.8F, 0.05F,
@@ -104,6 +105,20 @@ void ModulatedDelay::configure(ModulatedDelayParameters parameters) noexcept {
         parameters.stereo_spread_degrees, 180.0F, 0.0F, 180.0F);
     parameters.trigger_threshold_db = bounded(
         parameters.trigger_threshold_db, -24.0F, kMinimumTriggerDb, 0.0F);
+    parameters.input_gain_db = bounded(
+        parameters.input_gain_db, parameters_.input_gain_db,
+        kMinimumInputGainDb, kMaximumInputGainDb);
+    parameters.grit_percent = bounded(
+        parameters.grit_percent, parameters_.grit_percent,
+        0.0F, kMaximumGritPercent);
+    switch (parameters.mode) {
+    case ModulatedDelayMode::chorus:
+    case ModulatedDelayMode::vibrato:
+        break;
+    default:
+        parameters.mode = parameters_.mode;
+        break;
+    }
     switch (parameters.waveform) {
     case ModulatedDelayWaveform::sine:
     case ModulatedDelayWaveform::triangle:
@@ -116,11 +131,17 @@ void ModulatedDelay::configure(ModulatedDelayParameters parameters) noexcept {
     }
 
     const float new_time_samples = static_cast<float>(samples_for_ms(parameters.time_ms));
+    const float new_right_time_samples =
+        static_cast<float>(samples_for_ms(parameters.right_time_ms));
     target_time_samples_ = new_time_samples;
+    target_right_time_samples_ = new_right_time_samples;
     const float new_depth_samples = static_cast<float>(
         static_cast<double>(sample_rate_) * parameters.depth_ms / 1000.0);
     time_step_ = (new_time_samples - current_time_samples_) /
                  static_cast<float>(ramp_total_);
+    right_time_step_ =
+        (new_right_time_samples - current_right_time_samples_) /
+        static_cast<float>(ramp_total_);
     feedback_step_ = (parameters.feedback - current_feedback_) /
                      static_cast<float>(ramp_total_);
     mix_step_ = (parameters.mix - current_mix_) /
@@ -131,17 +152,12 @@ void ModulatedDelay::configure(ModulatedDelayParameters parameters) noexcept {
                   static_cast<float>(ramp_total_);
     spread_step_ = (parameters.stereo_spread_degrees - current_spread_degrees_) /
                    static_cast<float>(ramp_total_);
-    const float new_right_time_samples =
-        static_cast<float>(samples_for_ms(parameters.right_time_ms));
     const float new_input_gain = std::pow(10.0F, parameters.input_gain_db / 20.0F);
     input_gain_step_ = (new_input_gain - current_input_gain_) /
                        static_cast<float>(ramp_total_);
     const float new_grit_amplitude = parameters.grit_percent / 100.0F *
                                      kMaximumGritNoiseAmplitude;
     grit_amplitude_step_ = (new_grit_amplitude - current_grit_amplitude_) /
-    right_time_step_ =
-        (new_right_time_samples - current_right_time_samples_) /
-        static_cast<float>(ramp_total_);
                            static_cast<float>(ramp_total_);
     const float new_vibrato_blend = parameters.mode == ModulatedDelayMode::vibrato
                                         ? 1.0F
@@ -184,7 +200,8 @@ void ModulatedDelay::process_impl(std::span<float> interleaved,
                 delay_samples_for_channel(channel), channel);
         }
 
-        if (parameters_.waveform == ModulatedDelayWaveform::triggered_ramp) {
+        if (capture_input &&
+            parameters_.waveform == ModulatedDelayWaveform::triggered_ramp) {
             const bool above_threshold = input_peak >= trigger_amplitude_;
             if (above_threshold && trigger_armed_) {
                 phase_ = 0.0F;
@@ -242,11 +259,13 @@ void ModulatedDelay::reset() noexcept {
     write_frame_ = 0;
     phase_ = 0.0F;
     random_state_ = 0x6d2b79f5U;
+    grit_random_state_ = 0x13579bdfU;
     random_current_ = random_value(random_state_);
     random_next_ = random_value(random_state_);
     trigger_armed_ = true;
     has_triggered_ = false;
     current_time_samples_ = target_time_samples_;
+    current_right_time_samples_ = target_right_time_samples_;
     current_feedback_ = parameters_.feedback;
     current_mix_ = parameters_.mix;
     current_rate_hz_ = parameters_.rate_hz;
@@ -260,12 +279,12 @@ void ModulatedDelay::reset() noexcept {
                                  ? 1.0F
                                  : 0.0F;
     time_step_ = 0.0F;
+    right_time_step_ = 0.0F;
     feedback_step_ = 0.0F;
     mix_step_ = 0.0F;
     rate_step_ = 0.0F;
     depth_step_ = 0.0F;
     spread_step_ = 0.0F;
-    current_right_time_samples_ = target_right_time_samples_;
     input_gain_step_ = 0.0F;
     grit_amplitude_step_ = 0.0F;
     vibrato_blend_step_ = 0.0F;
@@ -342,6 +361,7 @@ void ModulatedDelay::advance_ramps() noexcept {
     --ramp_remaining_;
     if (ramp_remaining_ == 0U) {
         current_time_samples_ = target_time_samples_;
+        current_right_time_samples_ = target_right_time_samples_;
         current_feedback_ = parameters_.feedback;
         current_mix_ = parameters_.mix;
         current_rate_hz_ = parameters_.rate_hz;
@@ -356,12 +376,12 @@ void ModulatedDelay::advance_ramps() noexcept {
                                      : 0.0F;
     } else {
         current_time_samples_ += time_step_;
+        current_right_time_samples_ += right_time_step_;
         current_feedback_ += feedback_step_;
         current_mix_ += mix_step_;
         current_rate_hz_ += rate_step_;
         current_depth_samples_ += depth_step_;
         current_spread_degrees_ += spread_step_;
-        current_right_time_samples_ = target_right_time_samples_;
         current_input_gain_ += input_gain_step_;
         current_grit_amplitude_ += grit_amplitude_step_;
         current_vibrato_blend_ += vibrato_blend_step_;
@@ -369,4 +389,3 @@ void ModulatedDelay::advance_ramps() noexcept {
 }
 
 } // namespace tabletfx
-        current_right_time_samples_ += right_time_step_;

@@ -717,6 +717,35 @@ class BoundedSpanSelectorTests(unittest.TestCase):
         self.assertIn("+  resonator_only();", selected)
         self.assertNotIn("unrelated_effect", selected)
 
+    def test_header_specific_line_count_handles_staged_hunk_merge(self):
+        original_header = "@@ -1,0 +1,3 @@"
+        merged_header = "@@ -1,0 +1,4 @@"
+        operations = ({
+            "span": {
+                "hunk_headers": [original_header, merged_header],
+                "start": "+feature start",
+                "line_count_by_header": {
+                    original_header: 2,
+                    merged_header: 3,
+                },
+            },
+        },)
+        fixtures = (
+            (original_header, "+feature start\n+feature verified\n+later feature\n"),
+            (merged_header, "+feature start\n+merged adjacent\n+feature verified\n+later feature\n"),
+        )
+        for header, body in fixtures:
+            diff = (
+                "diff --git a/a.cpp b/a.cpp\n"
+                "--- a/a.cpp\n"
+                "+++ b/a.cpp\n"
+                f"{header}\n"
+                + body
+            )
+            selected = select_exact_line_operations(diff, operations)
+            self.assertIn("+feature verified", selected)
+            self.assertNotIn("+later feature", selected)
+
     def test_staged_replacement_accepts_unique_values_across_adjacent_hunks(self):
         staged = (
             "diff --git a/src/web/wasm_chain.cpp b/src/web/wasm_chain.cpp\n"
@@ -1435,5 +1464,7 @@ class EuclideanDelaySelectorTests(unittest.TestCase):
         self.assertNotIn("unrelated prior audit", selected)
         self.assertNotIn("unrelated future audit", selected)
         self.assertNotIn("HeadRush Prime current catalog", selected)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

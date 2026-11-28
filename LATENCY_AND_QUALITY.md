@@ -597,6 +597,8 @@ The project-authored synth shares one monophonic detector across three generated
 
 On Ryzen 9 5950X/GCC 13.3 Release, 48 kHz stereo/128-frame blocks (2.667 ms deadline; 2,000 warm-up, 5,000 measured calls), all three voices active in Pitch + envelope mode measured **Guitar** p50/p95/p99/p99.9/max **11.7641/15.1125/17.0858/20.6417/22.3742%** and **Bass** **11.8406/17.3034/20.9259/27.9432/50.2461%** of the callback deadline. Owned processor state was **1,031,344 B**. Input was deterministic synthetic benchmark data; the Bass-mode peak is a material callback spike and these isolated CPU figures do not predict tablet/device behavior or tracking accuracy.
 
+**Synth Mix follow-up (2026-11-27):** A dedicated 48 kHz stereo/128-frame benchmark (3,000 warm-up, 20,000 measured calls) on the same Ryzen 9 5950X/GCC 13.3 Release used deterministic 110 Hz harmonic input and a fixed synth seed. Mix 50%/Global Mix Off measured p50/p95/p99/p99.9/max **10.4043/11.3212/11.8638/16.5845/38.6332%** of the 2.667 ms callback budget. Global Mix +20 pp measured **10.5175/11.8724/12.4503/17.4949/19.7132%**; −20 pp measured **10.4857/11.7423/12.0569/16.3043/34.7889%**. Mix 0 measured **10.4932/11.7495/12.3022/17.1826/20.9312%**. The all-voices-off profile still runs the shared input detector and measured p50/p95/p99/p99.9/max **10.4846/10.8250/11.1367/12.0266/16.7975%**. All profiles had **0/20,000 deadline misses**, finite output, and zero warm-up/measured process allocations. Native effect state is **1,031,392 B**, 48 B above the previous three-voice build; no new audio buffer or fixed latency was added. These isolated processor-call measurements include the existing note detector and three voices; the maxima contain scheduler outliers, and this is not a tablet/device guarantee.
+
 The browser smoke now plays the local prerecorded Guitar-TECHS DI through three active voices (Sine/Triangle/Square), Pitch + envelope tracking and Bass range at picker ID 78. It changed 95,596 samples with RMS difference 0.44038 versus dry input. `make web-test` also passed the wider native/WASM chain comparison. These establish operation and numeric parity, not useful musical levels, note accuracy, listening quality or performance on hardware. Real-bass input and human listening remain outstanding.
 
 ### Previous Mono Guitar Synth and 56-stage chain (2026-11-22)
@@ -877,7 +879,7 @@ All measured calls stayed below the deadline. The 26.8556% disabled-offset maxim
 
 ## Fender Tone Master Pro Memory Delay (2026-11-26)
 
-At 48 kHz stereo, the project allocates 768,256 B of native effect state, including 768,024 B for the two-second delay ring; the browser/WASM effect reports 768,216 B. `process()` performs no heap allocations. The direct dry path has zero fixed algorithmic latency; repeats use the selected delay time. This is project memory and timing, not Fender hardware specifications.
+At 48 kHz stereo, the project allocates 768,272 B of native effect state, including 768,024 B for the two-second delay ring; the browser/WASM effect reports 768,236 B. The added stereo-time state is fixed object data; `process()` performs no heap allocations and needs no extra ring. The direct dry path has zero fixed algorithmic latency; repeats use the selected delay time. This is project memory and timing, not Fender hardware specifications.
 
 The isolated benchmark uses AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.667 ms deadline), 3,000 warm-up and 20,000 measured callbacks. CPU percentages are processor-call time relative to one callback deadline:
 
@@ -889,7 +891,7 @@ The isolated benchmark uses AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame 
 | Linked stereo timing | 0.231% | 0.235% | 0.297% | 2.219% | 768,272 B | 0/20,000 |
 | Independent stereo timing | 0.231% | 0.235% | 0.310% | 1.092% | 768,272 B | 0/20,000 |
 
-The browser/WASM local prerecorded Guitar-TECHS stereo DI test measured 768,216 B and passed two audible Play captures with distinct input and Chorus/Vibrato responses. `make test`, `make web-build`, `make web-browser-test`, `make windows-cross-build`, and `make bench` pass. These isolated desktop timings do not predict tablet performance. Human listening and target-device measurements remain open.
+The browser/WASM local prerecorded Guitar-TECHS stereo DI test measured 768,236 B and passed three audible Play captures with distinct input, Chorus/Vibrato, and independent-right timing responses. Native regression confirms linked and independent settings produce identical left-channel output for identical stereo input while the right output changes. `make test` passes 130 CTests and 13 fixture-safety checks; the full browser/native run, Windows MinGW core/offline build, and five-profile benchmark pass. These isolated desktop timings do not predict tablet performance. Human listening and target-device measurements remain open.
 
 ## Fender Tone Master Pro Modulated Small Hall (2026-11-26)
 
@@ -1050,15 +1052,41 @@ On AMD Ryzen 9 5950X Release at 48 kHz stereo with 128-frame callbacks (2.667 ms
 | Envelope | 0.0979% | 0.0990% | 0.1005% | 0.3068% | 0.4448% |
 
 The 20,000-callback run had no deadline misses. Browser/WASM local guitar playback changed output RMS by 0.227378 relative to dry, and reset replay difference was 0. The browser result validates control plumbing and deterministic reset, not Fender algorithm or sound parity. These desktop figures do not predict Android, Windows, or other target-device timing.
+
 ## Line 6 Helix Stadium Essex Vibe — 2026-11-27
 
 The project-authored native module reports 1,128 B state and 0 samples fixed latency. It uses fixed all-pass state and performs no processing-time allocation. On AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames (2.667 ms callback), callback load was p50/p95/p99/p99.9/max **0.09675/0.10575/0.151875/0.329663/28.9433%** (max 771.821 µs). The maximum remained below one callback budget; this processor benchmark does not include browser/UI overhead and is not a target-device guarantee.
+
+*** End of File
 ## Essex Vibe browser/WASM playback checkpoint (2026-11-27)
 
 HeadlessChrome 151 played local prerecorded stereo guitar audio through Essex Vibe at Modulation picker ID 124. Active-vs-bypass output RMS difference was 0.1674; reset/replay output difference was 0. The browser reports 1,124 B for the effect and 82,544,872 B for the chain; WASM linear memory remained fixed at 100,663,296 B. Native state is 1,128 B. The processor adds zero fixed samples and performs no allocation in its audio callback. Native Ryzen 9 5950X Release timing at 48 kHz stereo/128 frames: p50/p95/p99/p99.9/max 0.09675/0.10575/0.151875/0.329663/28.9433% of the 2.667 ms callback (maximum 771.821 µs; no deadline misses). These desktop processor timings do not predict tablet performance. Human listening and target-device timing remain manual.
+
+*** End of File
+
 ## Essex Vibe processor optimization rerun (2026-11-28)
 
 The native review removed an unused phase accumulator and its per-frame update. Native state decreased from 1,128 B to 1,120 B; the all-pass recurrence remains the active phase source. The latest `make bench-essex-vibe` rerun on AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames (2.667 ms callback) measured p50/p95/p99/p99.9/max load of **0.084/0.0844125/0.105/0.253875/0.946163%** (maximum 25.231 µs; finite output). Native tests verify no processing-time allocation, and fixed algorithmic latency remains zero. A full `make web-test` passed on 2026-11-28, including the optimized local-guitar browser/WASM path; active effect state was 1,116 B, chain state 82,545,444 B, and linear memory stayed fixed at 100,663,296 B. An earlier full browser run had an unrelated Global Mix capture failure; the successful rerun does not rule out suite repeatability issues. These desktop processor timings do not predict target-device performance.
+
+*** End of File
+
+## Fractal FM9-family Global Mix — Pitch, Plex Delay, Reverb, and Ten-Tap (2026-11-27)
+
+Measurements below are isolated native processor-call time as a share of a 2.6667 ms callback budget on AMD Ryzen 9 5950X, Release, 48 kHz stereo, 128 frames/callback. They do not measure Fractal DSP or target-device load. The Mix offset is combined during configuration; it adds no per-sample calculation. The three additional-block benchmarks monitor process allocations and callback-budget misses. Pitch's dedicated benchmark records timing but does not count deadline misses.
+
+| Existing processor | Native state | WASM effect state | Fixed feature latency | Profile | p50 | p95 | p99 | p99.9 | Max |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| Pitch shifter, ID 22 | 496,088 B | 491,484 B | 0 added; existing shifter latency 256 samples (5.333 ms at 48 kHz) | +20 pp stored, Off | 10.013% | 10.798% | 12.112% | 15.441% | 20.870% |
+| Pitch shifter, ID 22 | 496,088 B | 491,484 B | 0 added | +20 pp enabled | 10.230% | 11.583% | 13.898% | 18.375% | 24.694% |
+| Pitch shifter, ID 22 | 496,088 B | 491,484 B | 0 added | −20 pp enabled | 10.750% | 12.037% | 14.007% | 17.072% | 33.806% |
+| Plex Matrix Delay, ID 76 | 1,132,168 B | 1,132,036 B | 0 added | Default Off | 0.2445% | 0.3698% | 0.4542% | 0.6090% | 1.2360% |
+| Plex Matrix Delay, ID 76 | 1,132,168 B | 1,132,036 B | 0 added | +20 pp enabled | 0.2438% | 0.2494% | 0.2565% | 0.5100% | 0.7977% |
+| Ten-Tap Delay, ID 66 | 768,512 B | 768,396 B | 0 added | Default Off | 0.3101% | 0.3131% | 0.5224% | 0.6514% | 1.3092% |
+| Ten-Tap Delay, ID 66 | 768,512 B | 768,396 B | 0 added | +20 pp enabled | 0.3098% | 0.3195% | 0.5438% | 0.6132% | 4.8466% |
+| Hall Reverb, ID 29 | 193,764 B | 193,524 B | 0 added | Default Off | 0.1916% | 0.2381% | 0.3218% | 0.4706% | 1.9835% |
+| Hall Reverb, ID 29 | 193,764 B | 193,524 B | 0 added | +20 pp enabled | 0.1916% | 0.1939% | 0.2513% | 0.4185% | 0.5021% |
+
+Plex, Ten-Tap, and Hall each had 0 process allocations and 0/20,000 callback-budget misses for all four tested profiles (default, +20 pp stored/disabled, +20 pp enabled, −20 pp enabled). The Pitch CPU figures are total pitch-shifter time, not incremental Global Mix cost; the project-only offset is not applied inside the processing loop. Pitch's measured maximum was 33.806% of the callback budget. The browser chain uses a fixed 100,663,296 B WASM linear memory; effect-state figures isolate each selected effect. Desktop tail maxima are scheduler-sensitive and these measurements do not predict Android/Linux, Windows runtime, or multi-effect-chain performance. Human listening and target-device timing remain manual.
 ## Line 6 Helix Stadium Euclidean Delay processor-call benchmark (2026-11-27)
 
 Ryzen 9 5950X, Release build, 48 kHz stereo, 128 frames per callback (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks. Native effect state is 768,216 B, including a 768,000 B stereo ring; fixed latency is zero and `process()` uses zero allocations. Percentages are isolated processor-call duration relative to the callback deadline.
@@ -1071,3 +1099,29 @@ Ryzen 9 5950X, Release build, 48 kHz stereo, 128 frames per callback (2.6667 ms 
 | Muted, 0/16 pulses | 0.1455% | 0.1530% | 0.2246% | 0.3649% | 0.9773% | 0/20,000 |
 
 These are desktop measurements, not an Android/Linux or Windows device estimate. The browser chain keeps a fixed 100,663,296 B WASM heap; Euclidean Delay's 768,160 B browser state is allocated only while enabled. Full-chain CPU and physical listening remain unmeasured.
+
+## Line 6 Helix Stadium Euclidean Delay remeasurement (2026-11-28)
+
+After removing temporary diagnostic state, the current 48 kHz stereo native effect owns 768,272 B, adds zero fixed latency, and allocates nothing in `process()`. On the same Ryzen 9 5950X Release setup (128-frame callbacks, 2,666.6667 µs budget, 3,000 warm-up / 20,000 measured callbacks), callback load as p50/p95/p99/p99.9/max is:
+
+| Pattern | p50 | p95 | p99 | p99.9 | Maximum | Deadline misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Default, 3/8 pulses | 0.1444% | 0.1508% | 0.1969% | 0.3694% | 0.9608% | 0/20,000 |
+| Sparse, 1/16 pulses | 0.1436% | 0.1508% | 0.2254% | 0.4778% | 1.2690% | 0/20,000 |
+| Dense, 8/16 pulses | 0.1437% | 0.1515% | 0.2258% | 0.4628% | 0.7002% | 0/20,000 |
+| Muted, 0/16 pulses | 0.1437% | 0.2213% | 0.2288% | 0.4714% | 1.1419% | 0/20,000 |
+
+The focused HeadlessChrome 151 test captured the stored bypass tail from local prerecorded Guitar-TECHS DI and then zero input: the first 0.8-second window measured RMS 0.0199466, followed by 0.00073736. Browser effect memory is 768,208 B, chain memory is 82,495,724 B, and the fixed WASM heap is 100,663,296 B. The previous section's benchmark and browser-state values remain the earlier measurement; this retest does not establish target-device performance or manufacturer parity.
+
+*** End of File
+## Studio Pan Delay earlier repeat run (superseded; 2026-11-28)
+
+AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms callback), 2,000 warm-up and 20,000 measured callbacks. The active delay state is 768,288 B; fixed algorithmic latency is 0 frames, wet repeat delay is parameter-controlled, and processing allocates nothing. All three modes had 0/20,000 deadline misses.
+
+| Pan mode | p50 | p95 | p99 | p99.9 | max |
+|---|---:|---:|---:|---:|---:|
+| Sine | 0.0986% | 0.1549% | 0.1909% | 0.5847% | 1.6343% |
+| Triangle | 0.0983% | 0.1253% | 0.1575% | 0.4099% | 1.5908% |
+| Envelope | 0.0986% | 0.1493% | 0.1748% | 0.3619% | 1.5143% |
+
+The newer Studio Pan Delay benchmark above supersedes this earlier run. This historical run is retained for comparison; host percentiles do not establish Android, Windows, or other target-device timing. Browser/WASM Play on the local stereo guitar DI reports 768,224 B active effect state (768,016 B delay ring) and 208 B while bypassed/unprepared; the chain uses a fixed 100,663,296 B WASM heap. The full `make web-test` passed after adding worklet barriers to the Essex Vibe smoke, including Studio Pan Delay wet/dry and deterministic reset capture. This verifies local playback/control plumbing only, not Fender algorithm or sound parity.

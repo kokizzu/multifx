@@ -105,6 +105,25 @@ void FractalThreeVoiceSynth::configure(
     config_.output_level_db = bounded(
         config_.output_level_db, 0.0F,
         kMinimumOutputLevelDb, kMaximumOutputLevelDb);
+    config_.mix = bounded(config_.mix, 0.5F, 0.0F, 1.0F);
+    config_.global_mix_offset_percentage_points = bounded(
+        config_.global_mix_offset_percentage_points, 0.0F, -50.0F, 50.0F);
+    const float global_offset = config_.global_mix_enabled
+        ? config_.global_mix_offset_percentage_points * 0.01F
+        : 0.0F;
+    const float effective_mix = std::clamp(config_.mix + global_offset,
+                                           0.0F, 1.0F);
+    // TabletFX-authored law, not a reverse-engineered Fractal curve: over
+    // [0, 0.5], dry stays at unity while wet rises linearly from 0 to 1; over
+    // [0.5, 1], wet stays at unity while dry falls linearly from 1 to 0.
+    // Therefore the midpoint exactly retains the prior dry + wet output.
+    if (effective_mix <= 0.5F) {
+        mix_dry_gain_ = 1.0F;
+        mix_wet_gain_ = effective_mix * 2.0F;
+    } else {
+        mix_dry_gain_ = (1.0F - effective_mix) * 2.0F;
+        mix_wet_gain_ = 1.0F;
+    }
     const float requested_output_gain = std::pow(
         10.0F, config_.output_level_db / 20.0F);
     if (requested_output_gain != output_level_target_gain_) {
@@ -149,6 +168,15 @@ void FractalThreeVoiceSynth::configure(
         parameters.level = bounded(parameters.level, 0.25F, 0.0F, 1.0F);
 
         auto& state = state_[voice];
+        if (parameters.waveform == FractalSynthWaveform::Off) {
+            // Disabling a voice also discards its detector envelope and
+            // post-oscillator filter history. This prevents stale state from
+            // appearing when the voice is enabled again, while keeping this
+            // work on the control path rather than the audio callback.
+            state.envelope = 0.0F;
+            state.filter_state_1 = 0.0F;
+            state.filter_state_2 = 0.0F;
+        }
         state.attack_coefficient = time_coefficient(parameters.attack_ms);
         state.release_coefficient = time_coefficient(kEnvelopeReleaseMs);
         state.pitch_smoothing_coefficient = time_coefficient(kPitchSmoothingMs);
@@ -606,6 +634,12 @@ void FractalThreeVoiceSynth::process(
         float wet_right = 0.0F;
         for (std::size_t voice = 0U; voice < kVoiceCount; ++voice) {
             const auto& parameters = config_.voices[voice];
+            if (parameters.waveform == FractalSynthWaveform::Off) {
+                // Fractal's guide says OFF helps conserve CPU. Keep shared
+                // pitch detection above active for any enabled voice, but do
+                // no per-voice detector, envelope, oscillator, or filter work.
+                continue;
+            }
             auto& state = state_[voice];
             update_frequency(voice, detected);
 
@@ -655,15 +689,23 @@ void FractalThreeVoiceSynth::process(
 
         if (channels == 1U) {
             interleaved[offset] = finite_output(
-                (static_cast<double>(input_left) +
-                 static_cast<double>(wet_left + wet_right) * 0.70710678) *
+                (static_cast<double>(input_left) *
+                     static_cast<double>(mix_dry_gain_) +
+                 static_cast<double>(wet_left + wet_right) * 0.70710678 *
+                     static_cast<double>(mix_wet_gain_)) *
                 output_level_gain_);
         } else {
             interleaved[offset] = finite_output(
-                (static_cast<double>(input_left) + wet_left) *
+                (static_cast<double>(input_left) *
+                     static_cast<double>(mix_dry_gain_) +
+                 static_cast<double>(wet_left) *
+                     static_cast<double>(mix_wet_gain_)) *
                 output_level_gain_);
             interleaved[offset + 1U] = finite_output(
-                (static_cast<double>(input_right) + wet_right) *
+                (static_cast<double>(input_right) *
+                     static_cast<double>(mix_dry_gain_) +
+                 static_cast<double>(wet_right) *
+                     static_cast<double>(mix_wet_gain_)) *
                 output_level_gain_);
         }
     }

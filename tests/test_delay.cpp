@@ -602,6 +602,60 @@ void test_bbd_mod_repeat_gain_match_improves_feedback_linearity() {
             "MOD repeat gain matching should reduce the typical-level loss");
 }
 
+void test_bbd_mod_equal_power_mix_preserves_decorrelated_rms() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 16000;
+    constexpr std::size_t measure_from = 4000;
+    constexpr double pi = 3.14159265358979323846;
+    tabletfx::Delay delay(sample_rate, 1, 20.0F, 5.0F, 0.0F, 0.5F);
+    delay.configure_bbd_style(true);
+    delay.configure_bbd_mode(true);
+    delay.reset();
+
+    std::array<float, frames> input{};
+    std::array<float, frames> processed{};
+    for (std::size_t frame = 0; frame < frames; ++frame) {
+        const double time = static_cast<double>(frame) / sample_rate;
+        const float sample = 0.2F * static_cast<float>(
+            std::sin(2.0 * pi * 400.0 * time) +
+            std::sin(2.0 * pi * 700.0 * time));
+        input[frame] = sample;
+        processed[frame] = sample;
+    }
+    delay.process(processed, 1);
+
+    double input_energy = 0.0;
+    double output_energy = 0.0;
+    for (std::size_t frame = measure_from; frame < frames; ++frame) {
+        input_energy += static_cast<double>(input[frame]) * input[frame];
+        output_energy += static_cast<double>(processed[frame]) * processed[frame];
+    }
+    const double rms_ratio = std::sqrt(output_energy / input_energy);
+    require(rms_ratio > 0.95 && rms_ratio < 1.05,
+            "BBD MOD equal-power Mix should retain approximate RMS for decorrelated paths");
+}
+
+void test_bbd_mod_equal_power_mix_bounds_correlated_peak() {
+    constexpr float sample_rate = 8000.0F;
+    constexpr float input_level = 0.01F;
+    tabletfx::Delay delay(sample_rate, 1, 10.0F, 0.125F, 0.0F, 0.5F);
+    delay.configure_bbd_style(true);
+    delay.configure_bbd_mode(true);
+    delay.reset();
+
+    std::array<float, 512> constant{};
+    constant.fill(input_level);
+    delay.process(constant, 1);
+
+    const float delayed_level = std::abs(delay.tap_sample(0));
+    const float reference_level = std::max(input_level, delayed_level);
+    const float output_level = std::abs(constant.back());
+    const float equal_power_limit = std::sqrt(2.0F) * reference_level;
+    require(output_level > 1.35F * reference_level &&
+                output_level <= equal_power_limit + 2.0e-5F,
+            "correlated MOD Mix 50% peak must stay within the equal-power +3 dB bound");
+}
+
 void test_tape_echo_character_changes_are_smoothed() {
     tabletfx::Delay delay(48000.0F, 1, 50.0F, 8.0F, 0.0F, 1.0F);
     std::array<float, 512> steady{};
@@ -993,6 +1047,53 @@ void test_repeat_filters_bypass_stereo_bounds_reset_and_allocations() {
     require(after == before, "repeat-filtered delay processing allocated memory");
 }
 
+void test_repeat_filter_ramps_are_block_partition_invariant() {
+    tabletfx::Delay whole(48000.0F, 1, 10.0F, 1.0F, 0.82F, 1.0F);
+    tabletfx::Delay split(48000.0F, 1, 10.0F, 1.0F, 0.82F, 1.0F);
+
+    std::array<float, 512> whole_history{};
+    std::array<float, 512> split_history{};
+    for (std::size_t i = 0; i < whole_history.size(); ++i) {
+        const float sample = 0.2F * std::sin(static_cast<float>(i) * 0.037F);
+        whole_history[i] = sample;
+        split_history[i] = sample;
+    }
+    whole_history[0] += 0.7F;
+    split_history[0] += 0.7F;
+    whole.process(whole_history, 1);
+    split.process(split_history, 1);
+
+    whole.configure_repeat_filters(true, 850.0F, 9200.0F);
+    split.configure_repeat_filters(true, 850.0F, 9200.0F);
+
+    std::array<float, 4096> whole_audio{};
+    std::array<float, 4096> split_audio{};
+    for (std::size_t i = 0; i < whole_audio.size(); ++i) {
+        float sample = 0.25F * std::sin(static_cast<float>(i) * 0.013F) +
+                       0.12F * std::sin(static_cast<float>(i) * 0.171F);
+        if (i % 193U == 0U) sample += 0.45F;
+        whole_audio[i] = sample;
+        split_audio[i] = sample;
+    }
+
+    whole.process(whole_audio, 1);
+    constexpr std::array<std::size_t, 6> blocks{1, 127, 53, 300, 17, 211};
+    std::size_t offset = 0;
+    std::size_t block = 0;
+    while (offset < split_audio.size()) {
+        const std::size_t count = std::min(blocks[block % blocks.size()],
+                                           split_audio.size() - offset);
+        split.process(std::span<float>(split_audio).subspan(offset, count), 1);
+        offset += count;
+        ++block;
+    }
+
+    for (std::size_t i = 0; i < whole_audio.size(); ++i) {
+        require(near(whole_audio[i], split_audio[i], 1.0e-6F),
+                "repeat-filter parameter ramps depend on callback block partitioning");
+    }
+}
+
 void test_trails_on_bypass_default_off_clears_and_preserves_dry_audio() {
     tabletfx::Delay delay(1000.0F, 1, 100.0F, 4.0F, 0.5F, 1.0F);
     std::array<float, 1> impulse{1.0F};
@@ -1130,6 +1231,8 @@ int main() {
         test_bbd_style_colors_echoes_without_allocating();
         test_bbd_mod_mode_changes_repeat_saturation_without_allocating();
     test_bbd_mod_repeat_gain_match_improves_feedback_linearity();
+        test_bbd_mod_equal_power_mix_preserves_decorrelated_rms();
+        test_bbd_mod_equal_power_mix_bounds_correlated_peak();
         test_tape_echo_modulation_saturation_and_no_allocation();
         test_tape_echo_character_changes_are_smoothed();
         test_tape_heads_select_spacing_and_mono_combinations();
@@ -1143,6 +1246,7 @@ int main() {
         test_global_mix_offset_processing_allocates_nothing();
         test_repeat_filters_shape_delay_path_and_preserve_dry_audio();
         test_repeat_filters_bypass_stereo_bounds_reset_and_allocations();
+        test_repeat_filter_ramps_are_block_partition_invariant();
         test_trails_on_bypass_default_off_clears_and_preserves_dry_audio();
         test_trails_on_bypass_drains_wet_without_exciting_delay();
         test_layout_invalid_audio_and_process_allocation();

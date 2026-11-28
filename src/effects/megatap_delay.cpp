@@ -200,6 +200,8 @@ void MegatapDelay::set_parameters(MegatapDelayParameters parameters) noexcept {
     parameters.input_gain_db = bounded(parameters.input_gain_db,
         parameters_.input_gain_db, -24.0F, 24.0F);
     parameters.mix = bounded(parameters.mix, parameters_.mix, 0.0F, 1.0F);
+    parameters.global_mix_offset = bounded(
+        parameters.global_mix_offset, 0.0F, -0.5F, 0.5F);
     parameters.level_db = bounded(parameters.level_db,
         parameters_.level_db, -24.0F, 12.0F);
     if (!valid_input_select(parameters.input_select)) {

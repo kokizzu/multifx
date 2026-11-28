@@ -142,6 +142,8 @@ function configurePlexDelay(module, chain, parameters = {}) {
     parameters.inputDiffusionMix ?? 0,
     parameters.inputDiffusionTimeMs ?? 10,
     parameters.killDry ? 1 : 0,
+    Number(parameters.globalMixEnabled ?? false),
+    Number(parameters.globalMixOffsetPercentagePoints ?? 0),
   );
   module._tf_chain_set_plex_delay_advanced(
     chain, Number(parameters.wetFilterType ?? 0),
@@ -274,6 +276,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_output_gain(this.chain, parameters.outputGainDb ?? 0);
       const compressor = parameters.compressor || [-18, 3, 6, 8, 100, 0];
       module._tf_chain_set_compressor(this.chain, ...compressor);
+      module._tf_chain_set_compressor_sidechain_source(
+        this.chain, Number(parameters.compressorSidechainSource ?? 0) | 0,
+      );
       const opticalCompressor = parameters.opticalCompressor || [-24, 3, 6, 10, 80, 600, 10, 0];
       module._tf_chain_set_optical_compressor(this.chain, ...opticalCompressor);
       const fetCompressor = parameters.fetCompressor || [-24, 8, 2, 0.1, 50, 0];
@@ -286,7 +291,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_shelf_tilt_eq(this.chain, ...shelfTiltEQ);
        const roomReverb = parameters.roomReverb || [0, 0.8, 10, 6000, 0.2, 0, 0];
        module._tf_chain_set_room_reverb(this.chain, ...roomReverb);
-        const hallReverb = parameters.hallReverb || [3.2, 32, 9000, 100, 0.25, 0, 0];
+        const hallReverb = parameters.hallReverb || [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0];
         module._tf_chain_set_hall_reverb(this.chain, ...hallReverb);
         const plateReverb = parameters.plateReverb || [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0];
         module._tf_chain_set_plate_reverb(this.chain, ...plateReverb);
@@ -342,13 +347,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
        module._tf_chain_set_five_band_eq(this.chain, ...fiveBandEq);
       const delay = parameters.delay || [350, 0.25, 0.25];
       module._tf_chain_set_delay(this.chain, ...delay);
-       module._tf_chain_set_delay_trails_on_bypass(
-         this.chain, parameters.delayTrailsOnBypass ? 1 : 0,
-       );
       const delayGlobalMix = parameters.delayGlobalMix || [0, 0];
       module._tf_chain_set_delay_global_mix(
         this.chain, delayGlobalMix[0], delayGlobalMix[1],
       );
+       module._tf_chain_set_delay_trails_on_bypass(
+         this.chain, parameters.delayTrailsOnBypass ? 1 : 0,
+       );
       module._tf_chain_set_delay_bbd_style(this.chain, parameters.delayBbd ? 1 : 0);
       module._tf_chain_set_delay_bbd_mode(this.chain, parameters.delayBbdMode ? 1 : 0);
       const tape = parameters.delayTape || [0, 0.45, 0.35, 0.3, 0.08, 6];
@@ -389,6 +394,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         module._tf_chain_set_pitch(this.chain, parameters.pitchSemitones ?? 0);
       }
       module._tf_chain_set_pitch_mix(this.chain, parameters.pitchMix ?? 1);
+      const pitchGlobalMix = parameters.pitchGlobalMix || [0, 0];
+      module._tf_chain_set_pitch_global_mix(
+        this.chain,
+        Number(pitchGlobalMix[0] ?? 0),
+        Number(pitchGlobalMix[1] ?? 0),
+      );
       const filters = parameters.filters || [80, 12000];
       module._tf_chain_set_filters(this.chain, ...filters);
       const pedalCompressor = parameters.pedalCompressor || [0.45, 0.45, 0.25, 0];
@@ -427,8 +438,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
        module._tf_chain_set_shuffling_looper_options(this.chain, ...shufflingLooper);
       const tenTapDelay = parameters.tenTapDelay ||
         [4, 220, 120, 0, 30, 0, 50, 100, 1, 100, 0, 20000, 0.25, 0, 0,
-          0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-      module._tf_chain_set_ten_tap_delay_options(this.chain, ...tenTapDelay.slice(0, 15));
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      module._tf_chain_set_ten_tap_delay_options(
+        this.chain, ...tenTapDelay.slice(0, 15),
+        Number(tenTapDelay[25] ?? 0), Number(tenTapDelay[26] ?? 0));
       tenTapDelay.slice(15, 25).forEach((level, index) => {
         module._tf_chain_set_ten_tap_delay_level(this.chain, index, level);
       });
@@ -527,6 +540,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
        module._tf_chain_set_tone_master_pro_3d_chorus(
          this.chain, parameters.toneMasterPro3DChorus ?? 0,
        );
+      const fractalSurroundDelay = parameters.fractalSurroundDelay ||
+        [375, 100, 100, 35, 35, 100, 50, 100, 25, 0, 0, 0];
+      module._tf_chain_set_fractal_surround_delay(
+        this.chain, ...fractalSurroundDelay,
+      );
       const tripleDoubleChorus = parameters.tripleDoubleChorus ||
         [0, 0, 0.8, 7, 5, 8, 0.1, 0.2, 1];
       module._tf_chain_set_triple_double_chorus(this.chain, ...tripleDoubleChorus);
@@ -576,7 +594,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureFractalThreeVoiceSynth(parameters.fractalThreeVoiceSynth ||
         [3, 2, 440, 0, 0, 0.5, 0, 12000, 0.707, 5, 0.25,
           3, 2, 440, 12, 0, 0.5, -0.35, 12000, 0.707, 10, 0.2,
-          3, 2, 440, -12, 0, 0.5, 0.35, 12000, 0.707, 20, 0.2, 0, 0]);
+          3, 2, 440, -12, 0, 0.5, 0.35, 12000, 0.707, 20, 0.2, 0, 0, 0.5, 0, 0]);
       this.configureEnhancer(parameters.enhancer ||
         [0, 1, 0.25, 120, 12000, 7, 0, 0, 1, 0, 1]);
       this.configureResonantDelay(parameters.resonantDelay ||
@@ -663,6 +681,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
       this.configureStudioPanDelay(
         parameters.studioPanDelay || [350, 0.25, 0.25, 0.5, 0.75, 0],
+      );
+      this.configureEssexVibe(
+        parameters.essexVibe || [0.8, 0.65, 0, 2, 0, 1],
       );
       this.configureEuclideanDelay(
         parameters.euclideanDelay ||
@@ -812,12 +833,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureManualThruZeroFlanger(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 13) {
+    if (!this.module || !this.chain || !Array.isArray(values) ||
+        (values.length !== 13 && values.length !== 15)) {
       return;
     }
-    const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
+    const normalized = values.length === 13 ? [...values, 0, 1] : values;
+    const pointer = this.module._malloc(normalized.length * Float32Array.BYTES_PER_ELEMENT);
     if (!pointer) return;
-    this.module.HEAPF32.set(values, pointer >>> 2);
+    this.module.HEAPF32.set(normalized, pointer >>> 2);
     this.module._tf_chain_set_manual_thru_zero_flanger(this.chain, pointer);
     this.module._free(pointer);
   }
@@ -1253,7 +1276,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   configureFractalThreeVoiceSynth(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
-        (values.length !== 34 && values.length !== 35)) {
+        (values.length !== 34 && values.length !== 35 && values.length !== 38)) {
       return;
     }
     const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
@@ -1293,6 +1316,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.module._free(pointer);
   }
 
+  configurePitchRingMod(values) {
+    if (!this.module || !this.chain || !Array.isArray(values) ||
+        values.length !== 5) {
+      return;
+    }
+    this.module._tf_chain_set_pitch_ring_mod(this.chain, ...values);
+  }
+
   configureResonator(values) {
     // Keep this 39-float payload order synchronized with WasmChain's setter.
     if (!this.module || !this.chain || !Array.isArray(values) ||
@@ -1317,6 +1348,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.module._tf_chain_set_studio_pan_delay(this.chain, ...values);
   }
 
+  configureEssexVibe(values) {
+    if (!this.module || !this.chain || !Array.isArray(values) ||
+        values.length !== 6) {
+      return;
+    }
+    this.module._tf_chain_set_essex_vibe(this.chain, ...values);
+  }
+
   configureEuclideanDelay(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
         values.length !== 10) {
@@ -1324,6 +1363,23 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     }
     this.module._tf_chain_set_euclidean_delay(this.chain, ...values);
   }
+
+  configureSynthTextureReverb(values) {
+    if (!this.module || !this.chain || !Array.isArray(values) ||
+        values.length !== 7) {
+      return;
+    }
+    this.module._tf_chain_set_synth_texture_reverb(this.chain, ...values);
+  }
+
+  configurePrimeDrumMachine(values) {
+    if (!this.module || !this.chain || !Array.isArray(values) ||
+        values.length !== 16) {
+      return;
+    }
+    this.module._tf_chain_set_prime_drum_machine(this.chain, ...values);
+  }
+
   configureEnhancer(values) {
     if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 11) {
       return;
@@ -1367,16 +1423,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         active: this.active,
       });
       return;
-      return;
-
-  configureSynthTextureReverb(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) ||
-        values.length !== 7) {
-      return;
     }
-    this.module._tf_chain_set_synth_texture_reverb(this.chain, ...values);
-  }
-
+    if (message.type === "test-effect-memory") {
+      const index = Number(message.index);
+      const bytes = this.module && this.chain && Number.isInteger(index)
+        ? this.module._tf_chain_effect_memory_bytes(this.chain, index)
+        : 0;
+      this.port.postMessage({
+        type: "test-effect-memory-result",
+        token: message.token,
+        index,
+        bytes,
+      });
+      return;
     }
     if (message.type === "active") {
       this.active = Boolean(message.value);
@@ -1385,6 +1444,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "capture-reset") {
       this.captureOffset = 0;
       this.captureComplete = false;
+      if (this.captureControl) {
+        Atomics.store(this.captureControl, 0, 0);
+        Atomics.store(this.captureControl, 1, 0);
+      }
     } else if (message.type === "enable" && this.ready) {
       const index = message.index | 0;
       if (index >= 0 && index < EFFECTS.length) {
@@ -1421,6 +1484,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
           });
         } else if (index === EFFECTS.indexOf("euclidean-delay")) {
+          const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
+            this.chain, index,
+          );
+          this.port.postMessage({
+            type: "effect-memory",
+            index,
+            effectMemoryBytes,
+            memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
+          });
+        } else if (index === EFFECTS.indexOf("synth-texture-reverb")) {
           const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
             this.chain, index,
           );
@@ -1473,6 +1546,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_pitch(this.chain, Number(message.value));
     } else if (message.type === "pitch-mix" && this.ready) {
       this.module._tf_chain_set_pitch_mix(this.chain, Number(message.value));
+    } else if (message.type === "pitch-global-mix" && this.ready) {
+      this.module._tf_chain_set_pitch_global_mix(
+        this.chain,
+        message.enabled ? 1 : 0,
+        Number(message.offset),
+      );
     } else if (message.type === "pitch-expression-position" && this.ready) {
       this.module._tf_chain_set_pitch_expression(
         this.chain, Number(message.targetSemitones), Number(message.position),
@@ -1582,7 +1661,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "shuffling-looper-options" && this.ready) {
       this.module._tf_chain_set_shuffling_looper_options(this.chain, ...message.value);
     } else if (message.type === "ten-tap-delay-options" && this.ready) {
-      this.module._tf_chain_set_ten_tap_delay_options(this.chain, ...message.value.slice(0, 15));
+      this.module._tf_chain_set_ten_tap_delay_options(
+        this.chain, ...message.value.slice(0, 15),
+        Number(message.value[25] ?? 0), Number(message.value[26] ?? 0));
       message.value.slice(15, 25).forEach((level, index) => {
         this.module._tf_chain_set_ten_tap_delay_level(this.chain, index, level);
       });
@@ -1699,6 +1780,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureEssexVibe(message.value);
     } else if (message.type === "euclidean-delay" && this.ready) {
       this.configureEuclideanDelay(message.value);
+    } else if (message.type === "synth-texture-reverb" && this.ready) {
+      this.configureSynthTextureReverb(message.value);
     } else if (message.type === "prime-drum-machine" && this.ready) {
       this.configurePrimeDrumMachine(message.value);
     } else if (message.type === "prime-drum-machine-control" && this.ready) {
@@ -1783,8 +1866,6 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "fractal-three-voice-synth" && this.ready) {
       this.configureFractalThreeVoiceSynth(message.value);
     } else if (message.type === "enhancer" && this.ready) {
-    } else if (message.type === "synth-texture-reverb" && this.ready) {
-      this.configureSynthTextureReverb(message.value);
       this.configureEnhancer(message.value);
     } else if (message.type === "resonant-delay" && this.ready) {
       this.configureResonantDelay(message.value);
@@ -1853,6 +1934,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.module._tf_chain_set_delay(this.chain, delay.delayMs,
           delay.feedback, delay.mix);
       }
+      this.module._tf_chain_set_delay_global_mix(
+        this.chain, delay.globalMixEnabled ? 1 : 0, delay.globalMixOffset,
+      );
       this.module._tf_chain_set_delay_trails_on_bypass(
         this.chain, delay.trailsOnBypass ? 1 : 0,
       );
@@ -2283,7 +2367,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       Atomics.store(this.stats, 0, sequence + 1);
     }
 
-    if (this.capture && this.captureControl && !this.captureComplete) {
+    if (this.active && this.capture && this.captureControl &&
+        !this.captureComplete) {
       for (let i = 0; i < samples && this.captureOffset < this.capture.length; i += 1) {
         this.capture[this.captureOffset] = heap[this.outputIndex + i];
         this.captureOffset += 1;

@@ -3,13 +3,16 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/euclidean_delay.hpp"
 #include "tabletfx/effects/synth_texture_reverb.hpp"
+#include "tabletfx/effects/prime_drum_machine.hpp"
 #include "tabletfx/effects/resonator.hpp"
 #include "tabletfx/effects/studio_pan_delay.hpp"
 #include "tabletfx/effects/essex_vibe.hpp"
+#include "tabletfx/effects/mercator_distortion.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/dimension_chorus.hpp"
 #include "tabletfx/effects/tone_master_pro_3d_chorus.hpp"
+#include "tabletfx/effects/fractal_surround_delay.hpp"
 #include "tabletfx/effects/compressor.hpp"
 #include "tabletfx/effects/envelope_wah.hpp"
 #include "tabletfx/effects/flanger.hpp"
@@ -170,17 +173,17 @@ public:
                   static_cast<std::uint16_t>(channels))),
           pitch_ring_mod_(std::make_unique<tabletfx::effects::PitchRingMod>(
               static_cast<float>(sample_rate),
-        effects_.reserve(96);
-        effects_.push_back({std::make_unique<tabletfx::Gain>(
-          resonator_(std::make_unique<tabletfx::Resonator>(
               static_cast<std::uint16_t>(channels))),
+          resonator_(std::make_unique<tabletfx::Resonator>(
               static_cast<float>(sample_rate))),
           studio_pan_delay_(std::make_unique<tabletfx::StudioPanDelay>(
               static_cast<float>(sample_rate),
-              tabletfx::StudioPanDelayParameters{.bypass = true})) {
-                                0.0F, static_cast<float>(sample_rate), 10.0F),
+              tabletfx::StudioPanDelayParameters{.bypass = true})),
           essex_vibe_(std::make_unique<tabletfx::EssexVibe>(
               static_cast<float>(sample_rate))) {
+        effects_.reserve(126);
+        effects_.push_back({std::make_unique<tabletfx::Gain>(
+                                0.0F, static_cast<float>(sample_rate), 10.0F),
                             false});
         effects_.push_back({std::make_unique<tabletfx::VolumePedal>(
                                 static_cast<float>(sample_rate)),
@@ -469,7 +472,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-    return effects_.size() + 30;
+    return effects_.size() + 34;
     }
 
     [[nodiscard]] float* input_data() noexcept { return input_.data(); }
@@ -698,9 +701,6 @@ public:
             synth_texture_reverb_enabled_ = true;
             return true;
         }
-        if (index >= effects_.size()) {
-            return false;
-        }
         if (index == 127U) {
             if (!enabled) {
                 prime_drum_machine_enabled_ = false;
@@ -723,6 +723,9 @@ public:
             }
             prime_drum_machine_enabled_ = true;
             return true;
+        }
+        if (index >= effects_.size()) {
+            return false;
         }
         if ((index >= 28U && index <= 31U) && effects_[index].enabled && !enabled) {
             bool spillover = false;
@@ -1098,6 +1101,8 @@ public:
                 essex_vibe_->process(
                     std::span<float>(output_.data(), samples), channels_);
             }
+            return;
+        }
         if (index == 125U) {
             if (euclidean_delay_ && euclidean_delay_enabled_) {
                 euclidean_delay_->process(
@@ -1107,6 +1112,7 @@ public:
                     std::span<float>(output_.data(), samples), channels_);
             }
             return;
+        }
         if (index == 126U) {
             if (synth_texture_reverb_enabled_ && synth_texture_reverb_) {
                 synth_texture_reverb_->process(
@@ -1118,12 +1124,6 @@ public:
             }
             return;
         }
-        if (index >= effects_.size()) {
-            return;
-        }
-        if (!effects_[index].enabled && index != 38U && index != 64U) {
-            effects_[index].effect->process_bypassed(
-                std::span<float>(work_.data(), samples), channels_);
         if (index == 127U) {
             if (prime_drum_machine_enabled_ && prime_drum_machine_) {
                 prime_drum_machine_->process(
@@ -1131,6 +1131,12 @@ public:
             }
             return;
         }
+        if (index >= effects_.size()) {
+            return;
+        }
+        if (!effects_[index].enabled && index != 38U && index != 64U) {
+            effects_[index].effect->process_bypassed(
+                std::span<float>(work_.data(), samples), channels_);
             return;
         }
         effects_[index].effect->process(std::span<float>(work_.data(), samples), channels_);
@@ -1202,13 +1208,13 @@ public:
         studio_pan_delay_->reset();
         essex_vibe_->reset();
         if (euclidean_delay_) euclidean_delay_->reset();
+        if (prime_drum_machine_) prime_drum_machine_->reset();
         stereo_filter_->reset();
         step_tremolo_->reset();
         deluxe_looper_->reset();
         chromatic_pitch_delay_->reset();
         cabinet_ir_.reset();
         octave_divider_.reset();
-        if (prime_drum_machine_) prime_drum_machine_->reset();
         double_take_.reset();
         xr1_global_eq_.reset();
         stadium_seven_band_peq_.reset();
@@ -1226,6 +1232,7 @@ public:
             fractal_diatonic_harmonizer_->reset();
         }
         tone_master_pro_3d_chorus_.reset();
+        fractal_surround_delay_.reset();
         signal_controls_.reset();
         tuner_.reset();
         input_meter_.reset();
@@ -1597,7 +1604,8 @@ public:
         std::uint32_t division, float decay_percent, float shuffle_percent,
         float spread_percent, float ratio_percent, std::uint32_t pan_shape,
         float pan_alpha_percent, float low_cut_hz, float high_cut_hz,
-        float mix, float level_db, std::uint32_t mono) noexcept {
+        float mix, float level_db, std::uint32_t mono,
+        std::uint32_t global_mix_enabled, float global_mix_offset) noexcept {
         auto* delay = static_cast<tabletfx::TenTapDelay*>(effects_[66].effect.get());
         auto parameters = delay->parameters();
         parameters.tap_count = static_cast<std::uint8_t>(
@@ -1618,6 +1626,8 @@ public:
         parameters.mix = mix;
         parameters.level_db = level_db;
         parameters.mono = mono != 0U;
+        parameters.global_mix_enabled = global_mix_enabled != 0U;
+        parameters.global_mix_offset = global_mix_offset;
         delay->set_parameters(parameters);
     }
 
@@ -1673,7 +1683,8 @@ public:
         float mix, float level_db, float balance,
         std::uint32_t input_select, float input_diffusion_mix,
         float input_diffusion_time_ms,
-        std::uint32_t kill_dry) noexcept {
+        std::uint32_t kill_dry, std::uint32_t global_mix_enabled,
+        float global_mix_offset_percentage_points) noexcept {
         auto* delay = static_cast<tabletfx::PlexDelay*>(
             effects_[76].effect.get());
         auto parameters = delay->parameters();
@@ -1696,6 +1707,9 @@ public:
         parameters.input_diffusion_time_ms = input_diffusion_time_ms;
         parameters.input_gain_db = input_gain_db;
         parameters.mix = mix;
+        parameters.global_mix_enabled = global_mix_enabled != 0U;
+        parameters.global_mix_offset_percentage_points =
+            global_mix_offset_percentage_points;
         parameters.kill_dry = kill_dry != 0U;
         parameters.level_db = level_db;
         parameters.balance = balance;
@@ -1838,10 +1852,10 @@ public:
         parameters.input_select = static_cast<tabletfx::MegatapInputSelect>(
             std::min(input_select, 2U));
         parameters.envelope_enabled = envelope_enabled != 0U;
-        delay->set_parameters(parameters);
-    }
         parameters.global_mix_enabled = megatap_global_mix_enabled != 0U;
         parameters.global_mix_offset = megatap_global_mix_offset;
+        delay->set_parameters(parameters);
+    }
 
     void configure_de_esser(float detector_frequency_hz, float detector_q,
                             float threshold_dbfs, float max_reduction_db,
@@ -1955,7 +1969,8 @@ public:
 
     void configure_multi_delay_global(
         float tempo_bpm, float low_cut_hz, float high_cut_hz,
-        float input_gain_db, float mix, float level_db) noexcept {
+        float input_gain_db, float mix, float level_db,
+        std::uint32_t global_mix_enabled, float global_mix_offset) noexcept {
         auto* delay = static_cast<tabletfx::MultiDelay*>(effects_[72].effect.get());
         auto parameters = delay->parameters();
         parameters.tempo_bpm = tempo_bpm;
@@ -2233,13 +2248,13 @@ public:
             ->configure(delay_ms, feedback, mix);
     }
 
-    [[nodiscard]] float delay_time_ms() const noexcept {
-        return static_cast<const tabletfx::Delay*>(effects_[21].effect.get())
     void configure_delay_global_mix(bool enabled, float offset) noexcept {
         static_cast<tabletfx::Delay*>(effects_[21].effect.get())
             ->configure_global_mix_offset(enabled, offset);
     }
 
+    [[nodiscard]] float delay_time_ms() const noexcept {
+        return static_cast<const tabletfx::Delay*>(effects_[21].effect.get())
             ->delay_time_ms();
     }
 
@@ -2333,6 +2348,14 @@ public:
     void configure_pitch_mix(float mix) noexcept {
         static_cast<tabletfx::PolyPitchShifter*>(effects_[22].effect.get())
             ->set_mix(mix);
+    }
+
+    void configure_pitch_global_mix(std::uint32_t enabled,
+                                    float offset_percentage_points) noexcept {
+        auto* shifter =
+            static_cast<tabletfx::PolyPitchShifter*>(effects_[22].effect.get());
+        shifter->set_global_mix_enabled(enabled != 0U);
+        shifter->set_global_mix_offset_percentage_points(offset_percentage_points);
     }
 
     void configure_pitch_expression(float target_semitones,
@@ -2483,7 +2506,6 @@ public:
         }
         tremolo->set_tempo_sync(tempo_sync != 0, tempo_bpm, beats_per_cycle);
         tremolo->set_stereo_alternation(stereo_alternation != 0);
-        tremolo->set_smoothing_ms(smoothing_ms);
     }
 
     void configure_auto_swell_delay(
@@ -2532,9 +2554,9 @@ public:
         parameters.low_cut_hz = low_cut_hz;
         parameters.high_cut_hz = high_cut_hz;
         parameters.stereo_width = stereo_width;
-        static_cast<tabletfx::Chorus*>(effects_[16].effect.get())
         parameters.global_mix_enabled = global_mix_enabled != 0U;
         parameters.global_mix_offset = global_mix_offset;
+        static_cast<tabletfx::Chorus*>(effects_[16].effect.get())
             ->set_parameters(parameters);
     }
 
@@ -2557,9 +2579,9 @@ public:
         parameters.low_cut_hz = low_cut_hz;
         parameters.high_cut_hz = high_cut_hz;
         parameters.stereo_width = stereo_width;
-        static_cast<tabletfx::Chorus*>(effects_[16].effect.get())
         parameters.global_mix_enabled = global_mix_enabled != 0U;
         parameters.global_mix_offset = global_mix_offset;
+        static_cast<tabletfx::Chorus*>(effects_[16].effect.get())
             ->set_parameters(parameters);
     }
 
@@ -3023,9 +3045,11 @@ public:
         const float* values, std::uint32_t value_count) noexcept {
         constexpr std::uint32_t kLegacyParameterCount = 34U;
         constexpr std::uint32_t kParameterCount = 35U;
+        constexpr std::uint32_t kMixParameterCount = 38U;
         if (values == nullptr ||
             (value_count != kLegacyParameterCount &&
-             value_count != kParameterCount)) {
+             value_count != kParameterCount &&
+             value_count != kMixParameterCount)) {
             return;
         }
         const auto selector = [](float value, std::uint32_t maximum) noexcept {
@@ -3041,8 +3065,14 @@ public:
         };
         tabletfx::effects::FractalThreeVoiceSynthConfig config;
         config.output_level_db = value_count == kParameterCount
+            || value_count == kMixParameterCount
             ? values[34U]
             : 0.0F;
+        if (value_count == kMixParameterCount) {
+            config.mix = values[35U];
+            config.global_mix_enabled = std::isfinite(values[36U]) && values[36U] >= 0.5F;
+            config.global_mix_offset_percentage_points = values[37U];
+        }
         config.tracking_mode =
             static_cast<tabletfx::effects::FractalSynthTrackingMode>(
                 selector(values[33U], 1U));
@@ -3459,17 +3489,22 @@ public:
         parameters.mode = mode == 1U ? tabletfx::FlangerMode::Filter
                                      : tabletfx::FlangerMode::Flanger;
         parameters.color = color;
-        static_cast<tabletfx::Flanger*>(effects_[17].effect.get())
-            ->set_parameters(parameters);
         parameters.global_mix_enabled = global_mix_enabled != 0U;
         parameters.global_mix_offset = global_mix_offset;
+        parameters.auto_depth =
+            static_cast<tabletfx::FlangerAutoDepth>(auto_depth);
+        static_cast<tabletfx::Flanger*>(effects_[17].effect.get())
+            ->set_parameters(parameters);
     }
 
     void configure_phaser(float rate_hz, float minimum_hz, float maximum_hz,
                           float feedback, std::uint32_t stages,
                           float mix, std::uint32_t tempo_sync,
                           float tempo_bpm,
-                          std::uint32_t tap_division) noexcept {
+                          std::uint32_t tap_division,
+                          std::uint32_t stereo,
+                          std::uint32_t global_mix_enabled,
+                          float global_mix_offset) noexcept {
         tabletfx::PhaserParameters parameters;
         parameters.rate_hz = rate_hz;
         parameters.tempo_sync = tempo_sync != 0U;
@@ -3491,10 +3526,6 @@ public:
     void configure_vibrato(float rate_hz, float depth_ms, float mix) noexcept {
         tabletfx::VibratoParameters parameters;
         parameters.rate_hz = rate_hz;
-        parameters.auto_depth =
-            static_cast<tabletfx::FlangerAutoDepth>(auto_depth);
-        static_cast<tabletfx::Flanger*>(effects_[17].effect.get())
-            ->set_parameters(parameters);
         parameters.depth_ms = depth_ms;
         parameters.mix = mix;
         static_cast<tabletfx::Vibrato*>(effects_[19].effect.get())
@@ -3586,7 +3617,9 @@ public:
 
     void configure_hall_reverb(float decay_seconds, float pre_delay_ms,
                                float damping_hz, float low_cut_hz, float mix,
-                               float level_db, std::uint32_t spillover) noexcept {
+                               float level_db, std::uint32_t spillover,
+                               std::uint32_t global_mix_enabled,
+                               float global_mix_offset) noexcept {
         auto* reverb = static_cast<tabletfx::HallReverb*>(effects_[29].effect.get());
         tabletfx::HallReverbParameters parameters;
         parameters.decay_seconds = decay_seconds;
@@ -3596,6 +3629,8 @@ public:
         parameters.mix = mix;
         parameters.level_db = level_db;
         parameters.spillover = spillover != 0U;
+        parameters.global_mix_enabled = global_mix_enabled != 0U;
+        parameters.global_mix_offset = global_mix_offset;
         reverb->configure(parameters);
     }
 
@@ -4091,6 +4126,7 @@ public:
         parameters.bypass = !studio_pan_delay_enabled_;
         studio_pan_delay_->configure(parameters);
     }
+
     void configure_essex_vibe(float rate_hz, float depth, float trem,
                               std::uint32_t stages, float spread,
                               float level) noexcept {
@@ -4103,6 +4139,7 @@ public:
         parameters.level = level;
         essex_vibe_->configure(essex_vibe_->sample_rate(), parameters);
     }
+
     void configure_euclidean_delay_filters(float low_cut_hz,
                                            float high_cut_hz,
                                            std::uint32_t trails) noexcept {
@@ -4126,6 +4163,7 @@ public:
             }
         }
     }
+
     void configure_synth_texture_reverb(
         float mix, float texture, float decay_seconds, float damping_hz,
         float level_db, float envelope_release_ms,
@@ -4147,46 +4185,6 @@ public:
             }
         }
     }
-    void configure_euclidean_delay(float step_time_ms, float steps,
-                                   float pulses, float rotation,
-                                   float feedback, float mix,
-                                   float level_db) noexcept {
-        auto parameters = euclidean_delay_parameters_;
-        const auto bounded_float = [](float value, float fallback,
-                                      float minimum, float maximum) noexcept {
-            if (!std::isfinite(value)) return fallback;
-            return std::clamp(value, minimum, maximum);
-        };
-        parameters.step_time_ms = bounded_float(
-            step_time_ms, parameters.step_time_ms, 10.0F, 2000.0F);
-        const auto bounded_integer = [](float value, std::uint8_t fallback,
-                                        std::uint8_t minimum,
-                                        std::uint8_t maximum) noexcept {
-            if (!std::isfinite(value)) return fallback;
-            const float bounded = std::clamp(
-                value, static_cast<float>(minimum),
-                static_cast<float>(maximum));
-            return static_cast<std::uint8_t>(std::lround(bounded));
-        };
-        parameters.steps = bounded_integer(steps, parameters.steps, 1U, 16U);
-        parameters.pulses = bounded_integer(
-            pulses, parameters.pulses, 0U, parameters.steps);
-        parameters.rotation = bounded_integer(
-            rotation, parameters.rotation, 0U,
-            static_cast<std::uint8_t>(parameters.steps - 1U));
-        parameters.feedback = bounded_float(
-            feedback, parameters.feedback, 0.0F, 0.85F);
-        parameters.mix = bounded_float(mix, parameters.mix, 0.0F, 1.0F);
-        parameters.level_db = bounded_float(
-            level_db, parameters.level_db, -24.0F, 12.0F);
-        euclidean_delay_parameters_ = parameters;
-        if (euclidean_delay_) euclidean_delay_->configure(parameters);
-    }
-    void configure_filtered_delay(float time_ms, float feedback, float mix,
-                                  float low_cut_hz, float high_cut_hz,
-                                  std::uint32_t time_mode, float tempo_bpm,
-                                  std::uint32_t division) noexcept {
-        auto* effect = static_cast<tabletfx::FilteredDelay*>(
 
     void configure_prime_drum_machine(
         double tempo_bpm, float mix, float volume, float intensity,
@@ -4228,6 +4226,47 @@ public:
         }
     }
 
+    void configure_euclidean_delay(float step_time_ms, float steps,
+                                   float pulses, float rotation,
+                                   float feedback, float mix,
+                                   float level_db) noexcept {
+        auto parameters = euclidean_delay_parameters_;
+        const auto bounded_float = [](float value, float fallback,
+                                      float minimum, float maximum) noexcept {
+            if (!std::isfinite(value)) return fallback;
+            return std::clamp(value, minimum, maximum);
+        };
+        parameters.step_time_ms = bounded_float(
+            step_time_ms, parameters.step_time_ms, 10.0F, 2000.0F);
+        const auto bounded_integer = [](float value, std::uint8_t fallback,
+                                        std::uint8_t minimum,
+                                        std::uint8_t maximum) noexcept {
+            if (!std::isfinite(value)) return fallback;
+            const float bounded = std::clamp(
+                value, static_cast<float>(minimum),
+                static_cast<float>(maximum));
+            return static_cast<std::uint8_t>(std::lround(bounded));
+        };
+        parameters.steps = bounded_integer(steps, parameters.steps, 1U, 16U);
+        parameters.pulses = bounded_integer(
+            pulses, parameters.pulses, 0U, parameters.steps);
+        parameters.rotation = bounded_integer(
+            rotation, parameters.rotation, 0U,
+            static_cast<std::uint8_t>(parameters.steps - 1U));
+        parameters.feedback = bounded_float(
+            feedback, parameters.feedback, 0.0F, 0.85F);
+        parameters.mix = bounded_float(mix, parameters.mix, 0.0F, 1.0F);
+        parameters.level_db = bounded_float(
+            level_db, parameters.level_db, -24.0F, 12.0F);
+        euclidean_delay_parameters_ = parameters;
+        if (euclidean_delay_) euclidean_delay_->configure(parameters);
+    }
+
+    void configure_filtered_delay(float time_ms, float feedback, float mix,
+                                  float low_cut_hz, float high_cut_hz,
+                                  std::uint32_t time_mode, float tempo_bpm,
+                                  std::uint32_t division) noexcept {
+        auto* effect = static_cast<tabletfx::FilteredDelay*>(
             effects_[41].effect.get());
         auto parameters = effect->parameters();
         parameters.time_ms = time_ms;
@@ -4457,6 +4496,7 @@ public:
         bytes += studio_pan_delay_->memory_bytes();
         bytes += essex_vibe_->memory_bytes();
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
+        if (prime_drum_machine_) bytes += prime_drum_machine_->memory_bytes();
         bytes += stereo_filter_->memory_bytes();
         bytes += step_tremolo_->memory_bytes();
         bytes += deluxe_looper_->memory_bytes();
@@ -4498,7 +4538,6 @@ public:
         if (index == 96U) {
             const std::size_t bytes = stereo_filter_->memory_bytes();
             return bytes > std::numeric_limits<std::uint32_t>::max()
-        if (prime_drum_machine_) bytes += prime_drum_machine_->memory_bytes();
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
@@ -4655,6 +4694,7 @@ public:
             return bytes > std::numeric_limits<std::uint32_t>::max()
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
+        }
         if (index == 125U) {
             if (!euclidean_delay_) return 0U;
             const std::size_t bytes = euclidean_delay_->memory_bytes();
@@ -4665,6 +4705,13 @@ public:
         if (index == 126U) {
             if (!synth_texture_reverb_) return 0U;
             const std::size_t bytes = synth_texture_reverb_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
+        if (index == 127U) {
+            if (!prime_drum_machine_) return 0U;
+            const std::size_t bytes = prime_drum_machine_->memory_bytes();
             return bytes > std::numeric_limits<std::uint32_t>::max()
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
@@ -4711,13 +4758,6 @@ private:
         case 114U: return stadium_seven_band_peq_enabled_;
         case 115U: return fractal_diatonic_harmonizer_enabled_;
         case 116U: return tone_master_pro_3d_chorus_enabled_;
-        if (index == 127U) {
-            if (!prime_drum_machine_) return 0U;
-            const std::size_t bytes = prime_drum_machine_->memory_bytes();
-            return bytes > std::numeric_limits<std::uint32_t>::max()
-                       ? std::numeric_limits<std::uint32_t>::max()
-                       : static_cast<std::uint32_t>(bytes);
-        }
         case 117U: return fractal_surround_delay_enabled_;
         case 118U: return fender_memory_delay_enabled_;
         case 119U: return tone_master_small_hall_enabled_;
@@ -4728,6 +4768,7 @@ private:
         case 124U: return essex_vibe_enabled_;
         case 125U: return euclidean_delay_enabled_ && euclidean_delay_ != nullptr;
         case 126U: return synth_texture_reverb_enabled_ && synth_texture_reverb_ != nullptr;
+        case 127U: return prime_drum_machine_enabled_ && prime_drum_machine_ != nullptr;
         default: return false;
         }
     }
@@ -4770,7 +4811,6 @@ private:
     tabletfx::MutantFilter mutant_filter_;
     tabletfx::ToneMasterPro3DChorus tone_master_pro_3d_chorus_;
     tabletfx::FractalSurroundDelay fractal_surround_delay_;
-        case 127U: return prime_drum_machine_enabled_ && prime_drum_machine_ != nullptr;
     std::unique_ptr<tabletfx::ModulatedDelay> fender_memory_delay_;
     std::unique_ptr<tabletfx::ToneMasterSmallHallReverb> tone_master_small_hall_;
     std::unique_ptr<tabletfx::ToneMasterModulatedLargeHallReverb>
@@ -4784,6 +4824,9 @@ private:
     std::unique_ptr<tabletfx::effects::SynthTextureReverb> synth_texture_reverb_;
     tabletfx::effects::SynthTextureReverbParameters synth_texture_reverb_parameters_{};
     bool synth_texture_reverb_enabled_ = false;
+    std::unique_ptr<tabletfx::effects::DrumMachine> prime_drum_machine_;
+    tabletfx::effects::DrumMachineParameters prime_drum_machine_parameters_{};
+    bool prime_drum_machine_enabled_ = false;
     std::unique_ptr<tabletfx::effects::FractalChromaticHarmonizer>
         fractal_chromatic_harmonizer_;
     std::unique_ptr<tabletfx::effects::FractalDiatonicHarmonizer>
@@ -4826,9 +4869,6 @@ private:
     bool xr1_global_eq_enabled_ = false;
     bool stadium_seven_band_peq_enabled_ = false;
 };
-    std::unique_ptr<tabletfx::effects::DrumMachine> prime_drum_machine_;
-    tabletfx::effects::DrumMachineParameters prime_drum_machine_parameters_{};
-    bool prime_drum_machine_enabled_ = false;
 
 WasmChain* as_chain(void* opaque) noexcept {
     return static_cast<WasmChain*>(opaque);
@@ -5199,11 +5239,12 @@ TABLETFX_WASM_EXPORT void tf_chain_set_room_reverb(
 TABLETFX_WASM_EXPORT void tf_chain_set_hall_reverb(
     void* opaque, float decay_seconds, float pre_delay_ms, float damping_hz,
     float low_cut_hz, float mix, float level_db,
-    std::uint32_t spillover) noexcept {
+    std::uint32_t spillover, std::uint32_t global_mix_enabled,
+    float global_mix_offset) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_hall_reverb(
             decay_seconds, pre_delay_ms, damping_hz, low_cut_hz, mix, level_db,
-            spillover);
+            spillover, global_mix_enabled, global_mix_offset);
     }
 }
 
@@ -5554,11 +5595,11 @@ TABLETFX_WASM_EXPORT void tf_chain_set_harmonic_tremolo(
     void* opaque, float rate_hz, float depth, float crossover_hz,
     std::uint32_t waveform, std::uint32_t tempo_sync, float tempo_bpm,
     float beats_per_cycle, std::uint32_t stereo_alternation,
-    float smoothing_ms) noexcept {
+    float smoothing_ms, std::uint32_t mode) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_harmonic_tremolo(
             rate_hz, depth, crossover_hz, waveform, tempo_sync, tempo_bpm,
-            beats_per_cycle, stereo_alternation, smoothing_ms);
+            beats_per_cycle, stereo_alternation, smoothing_ms, mode);
     }
 }
 
@@ -6077,11 +6118,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_phaser(
     void* opaque, float rate_hz, float minimum_hz, float maximum_hz,
     float feedback, std::uint32_t stages, float mix,
     std::uint32_t tempo_sync, float tempo_bpm,
-    std::uint32_t tap_division, std::uint32_t stereo) noexcept {
+    std::uint32_t tap_division, std::uint32_t stereo,
+    std::uint32_t global_mix_enabled, float global_mix_offset) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_phaser(rate_hz, minimum_hz, maximum_hz,
                                            feedback, stages, mix, tempo_sync,
-                                           tempo_bpm, tap_division);
+                                           tempo_bpm, tap_division, stereo,
+                                           global_mix_enabled, global_mix_offset);
     }
 }
 
@@ -6293,12 +6336,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_ten_tap_delay_options(
     std::uint32_t division, float decay_percent, float shuffle_percent,
     float spread_percent, float ratio_percent, std::uint32_t pan_shape,
     float pan_alpha_percent, float low_cut_hz, float high_cut_hz, float mix,
-    float level_db, std::uint32_t mono) noexcept {
+    float level_db, std::uint32_t mono,
+    std::uint32_t global_mix_enabled, float global_mix_offset) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_ten_tap_delay(
             tap_count, delay_time_ms, tempo_bpm, division, decay_percent,
             shuffle_percent, spread_percent, ratio_percent, pan_shape,
-            pan_alpha_percent, low_cut_hz, high_cut_hz, mix, level_db, mono);
+            pan_alpha_percent, low_cut_hz, high_cut_hz, mix, level_db, mono,
+            global_mix_enabled, global_mix_offset);
     }
 }
 
@@ -6323,14 +6368,16 @@ TABLETFX_WASM_EXPORT void tf_chain_set_plex_delay_global(
     float high_cut_hz, float pre_delay_ms, std::uint32_t stack_mode,
     float input_gain_db, float mix, float level_db, float balance,
     std::uint32_t input_select, float input_diffusion_mix,
-    float input_diffusion_time_ms, std::uint32_t kill_dry) noexcept {
+    float input_diffusion_time_ms, std::uint32_t kill_dry,
+    std::uint32_t global_mix_enabled,
+    float global_mix_offset_percentage_points) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_plex_delay_global(
             active_lines, tempo_bpm, master_time, master_level, master_pan,
             decay_seconds, diffusion, low_cut_hz, high_cut_hz,
             pre_delay_ms, stack_mode, input_gain_db, mix, level_db, balance,
             input_select, input_diffusion_mix, input_diffusion_time_ms,
-            kill_dry);
+            kill_dry, global_mix_enabled, global_mix_offset_percentage_points);
     }
 }
 
@@ -6477,10 +6524,12 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_line(
 
 TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_global(
     void* opaque, float tempo_bpm, float low_cut_hz, float high_cut_hz,
-    float input_gain_db, float mix, float level_db) noexcept {
+    float input_gain_db, float mix, float level_db,
+    std::uint32_t global_mix_enabled, float global_mix_offset) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_multi_delay_global(
-            tempo_bpm, low_cut_hz, high_cut_hz, input_gain_db, mix, level_db);
+            tempo_bpm, low_cut_hz, high_cut_hz, input_gain_db, mix, level_db,
+            global_mix_enabled, global_mix_offset);
     }
 }
 
@@ -6567,6 +6616,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_delay(void* opaque, float delay_ms,
     }
 }
 
+TABLETFX_WASM_EXPORT void tf_chain_set_delay_global_mix(
+    void* opaque, std::uint32_t enabled, float offset) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_delay_global_mix(enabled != 0U, offset);
+    }
+}
+
 TABLETFX_WASM_EXPORT float tf_chain_delay_time_ms(void* opaque) noexcept {
     return opaque != nullptr ? as_chain(opaque)->delay_time_ms() : 0.0F;
 }
@@ -6600,13 +6656,6 @@ TABLETFX_WASM_EXPORT void tf_chain_set_delay_trails_on_bypass(
 
 TABLETFX_WASM_EXPORT void tf_chain_set_delay_bbd_style(
     void* opaque, std::uint32_t enabled) noexcept {
-TABLETFX_WASM_EXPORT void tf_chain_set_delay_global_mix(
-    void* opaque, std::uint32_t enabled, float offset) noexcept {
-    if (opaque != nullptr) {
-        as_chain(opaque)->configure_delay_global_mix(enabled != 0U, offset);
-    }
-}
-
     if (opaque != nullptr) {
         as_chain(opaque)->configure_delay_bbd_style(enabled != 0U);
     }
@@ -6688,6 +6737,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_pitch_mix(void* opaque, float mix) noexce
     }
 }
 
+TABLETFX_WASM_EXPORT void tf_chain_set_pitch_global_mix(
+    void* opaque, std::uint32_t enabled, float offset_percentage_points) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_pitch_global_mix(
+            enabled, offset_percentage_points);
+    }
+}
+
 TABLETFX_WASM_EXPORT void tf_chain_set_pitch_expression(
     void* opaque, float target_semitones, float position) noexcept {
     if (opaque != nullptr) {
@@ -6760,6 +6817,8 @@ TABLETFX_WASM_EXPORT void tf_chain_set_essex_vibe(
         as_chain(opaque)->configure_essex_vibe(
             rate_hz, depth, trem, stages, spread, level);
     }
+}
+
 TABLETFX_WASM_EXPORT void tf_chain_set_euclidean_delay(
     void* opaque, float step_time_ms, float steps, float pulses,
     float rotation, float feedback, float mix, float level_db,
@@ -6782,7 +6841,6 @@ TABLETFX_WASM_EXPORT void tf_chain_set_synth_texture_reverb(
             envelope_release_ms, spillover);
     }
 }
-} // extern "C"
 TABLETFX_WASM_EXPORT void tf_chain_set_prime_drum_machine(
     void* opaque, double tempo_bpm, float mix, float volume, float intensity,
     float groove, float kick_mix, float snare_mix, float cymbal_mix,
@@ -6802,3 +6860,4 @@ TABLETFX_WASM_EXPORT void tf_chain_prime_drum_machine_control(
         as_chain(opaque)->control_prime_drum_machine(control, value);
     }
 }
+} // extern "C"

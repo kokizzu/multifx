@@ -84,16 +84,16 @@ public:
             return;
         }
 
-        const std::size_t frames = interleaved.size() / channels;
+        const std::size_t frames = std::min(interleaved.size() / channels,
+                                            detector.size() / channels);
         for (std::size_t frame = 0; frame < frames; ++frame) {
             const std::size_t offset = frame * channels;
             float linked_peak = 0.0F;
             for (std::uint16_t channel = 0; channel < channels; ++channel) {
-                float& sample = interleaved[offset + channel];
-                if (!std::isfinite(sample)) {
-                    sample = 0.0F;
+                const float detector_sample = detector[offset + channel];
+                if (std::isfinite(detector_sample)) {
+                    linked_peak = std::max(linked_peak, std::abs(detector_sample));
                 }
-                linked_peak = std::max(linked_peak, std::abs(sample));
             }
 
             const float detector_coefficient = linked_peak > envelope_
@@ -115,7 +115,8 @@ public:
             }
 
             for (std::uint16_t channel = 0; channel < channels; ++channel) {
-                interleaved[offset + channel] *= gain_;
+                float& sample = interleaved[offset + channel];
+                sample = std::isfinite(sample) ? sample * gain_ : 0.0F;
             }
         }
     }

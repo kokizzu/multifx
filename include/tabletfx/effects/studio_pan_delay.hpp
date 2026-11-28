@@ -16,9 +16,34 @@ enum class StudioDelayPanMode : std::uint8_t {
     Envelope,
 };
 
+// Project-authored beat divisions; Fender documents Tap Division but does not
+// publish the selectable division list.
+enum class StudioDelayTapDivision : std::uint8_t {
+    Whole,
+    DottedHalf,
+    Half,
+    DottedQuarter,
+    Quarter,
+    QuarterTriplet,
+    DottedEighth,
+    Eighth,
+    EighthTriplet,
+    DottedSixteenth,
+    Sixteenth,
+    SixteenthTriplet,
+    DottedThirtySecond,
+    ThirtySecond,
+    DottedSixtyFourth,
+    SixtyFourth,
+};
+
 struct StudioPanDelayParameters {
-    // Time/feedback/Mix defaults and Feedback bounds are project-authored.
+    // Free time is retained while sync is enabled. Its default, tempo range,
+    // and note divisions below are project-authored choices.
     float delay_time_ms = 350.0F;
+    bool tempo_sync = false;
+    float tempo_bpm = 120.0F; // project range 20..300 BPM
+    StudioDelayTapDivision tap_division = StudioDelayTapDivision::Quarter;
     float feedback = 0.25F; // project range 0..0.9
     float mix = 0.25F;      // project range 0..1, linear dry/wet
 
@@ -44,11 +69,14 @@ struct StudioPanDelayParameters {
  * bounds/defaults, envelope interpretation, panning law, and smoothing are
  * project-authored choices, not Fender defaults or DSP.
  *
- * The implemented subset is a fixed-time stereo feedback delay with wet-repeat
- * panning. The project does not implement Tap Division/tempo sync, Low/High Cut,
- * delay-time Mod controls, or Spillover, and does not reproduce Fender DSP or
- * sound. The guide does not define Envelope behavior; here it means a smoothed
- * input-level detector reduces Pan Depth as input level rises. Mono input is
+ * The implemented subset is a stereo feedback delay with wet-repeat panning
+ * and project-authored optional tempo sync. Tempo sync is disabled by default;
+ * its 20–300 BPM range, 120 BPM default, and whole-through-1/64 division list
+ * are project choices because the guide does not publish them. The project does
+ * not implement Low/High Cut, delay-time Mod controls, or Spillover, and does not
+ * reproduce Fender DSP or sound. The guide does not define Envelope behavior;
+ * here it means a smoothed input-level detector reduces Pan Depth as input
+ * level rises. Mono input is
  * accepted but cannot produce stereo panning. The dry path has zero fixed
  * latency. An active instance allocates its ring during construction; a
  * bypassed instance defers allocation until prepare() or activation. process()
@@ -93,6 +121,9 @@ public:
     // call repeatedly; never allocates from process().
     [[nodiscard]] bool prepare() noexcept;
     void set_delay_time_ms(float delay_time_ms) noexcept;
+    void set_tempo_sync(bool enabled) noexcept;
+    void set_tempo_bpm(float tempo_bpm) noexcept;
+    void set_tap_division(StudioDelayTapDivision division) noexcept;
     void set_feedback(float feedback) noexcept;
     void set_mix(float mix) noexcept;
     void set_pan_rate_hz(float rate_hz) noexcept;
@@ -113,6 +144,9 @@ private:
     static constexpr float kMaximumFeedback = 0.9F;
     static constexpr float kMinimumRateHz = 0.05F;
     static constexpr float kMaximumRateHz = 20.0F;
+    static constexpr float kMinimumTempoBpm = 20.0F;
+    static constexpr float kMaximumTempoBpm = 300.0F;
+    static constexpr float kDefaultTempoBpm = 120.0F;
     static constexpr float kDefaultDelayMs = 350.0F;
     static constexpr float kDefaultFeedback = 0.25F;
     static constexpr float kDefaultMix = 0.25F;
@@ -134,6 +168,8 @@ private:
         StudioDelayPanMode mode) noexcept;
     [[nodiscard]] float waveform_value() const noexcept;
     [[nodiscard]] float delay_frames_for_ms(float milliseconds) const noexcept;
+    [[nodiscard]] float selected_delay_time_ms() const noexcept;
+    void update_delay_target() noexcept;
     [[nodiscard]] std::size_t control_ramp_frames() const noexcept;
     [[nodiscard]] float read_delayed(float delay_frames,
                                      std::size_t channel) const noexcept;

@@ -58,6 +58,8 @@ void Flanger::set_parameters(FlangerParameters parameters) noexcept {
         parameters.right_channel_phase_degrees, 180.0F, 0.0F, 360.0F);
     parameters.smoothing_ms = bounded(parameters.smoothing_ms, 10.0F, 0.0F,
                                       1000.0F);
+    parameters.global_mix_offset = bounded(parameters.global_mix_offset, 0.0F,
+                                            -0.5F, 0.5F);
     parameters_ = parameters;
     if (parameters_.right_channel_phase_degrees == 180.0F) {
         target_right_phase_sine_ = 0.0F;
@@ -135,8 +137,6 @@ FlangerMode Flanger::sanitize_mode(FlangerMode mode) noexcept {
     return FlangerMode::Flanger;
 }
 
-float Flanger::filter_delay_ms(float rate_setting) noexcept {
-    // The guide describes different static tonalities at different Rate
 FlangerAutoDepth Flanger::sanitize_auto_depth(
     FlangerAutoDepth auto_depth) noexcept {
     switch (auto_depth) {
@@ -175,6 +175,8 @@ float Flanger::auto_depth_scale(FlangerAutoDepth auto_depth,
     return bounded(scale, 1.0F, 0.125F, 2.0F);
 }
 
+float Flanger::filter_delay_ms(float rate_setting) noexcept {
+    // The guide describes different static tonalities at different Rate
     // positions but publishes no mapping. This linear 0.5..10 ms mapping is a
     // project choice that reuses the existing short delay line.
     const float rate = bounded(rate_setting, 0.25F, kFilterMinimumRate,

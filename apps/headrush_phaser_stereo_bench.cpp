@@ -42,13 +42,13 @@ Percentiles summarize(const std::vector<double>& sorted) {
             percentile(sorted, 0.99), percentile(sorted, 0.999), sorted.back()};
 }
 
-bool run_profile(bool stereo) {
+bool run_profile(std::uint8_t stages, bool stereo) {
     tabletfx::PhaserParameters parameters;
     parameters.rate_hz = 0.8F;
     parameters.minimum_hz = 180.0F;
     parameters.maximum_hz = 2400.0F;
     parameters.feedback = 0.25F;
-    parameters.stages = 6U;
+    parameters.stages = stages;
     parameters.mix = 0.65F;
     parameters.stereo = stereo;
     tabletfx::Phaser phaser(kSampleRate, kChannels, parameters);
@@ -119,7 +119,14 @@ bool run_profile(bool stereo) {
 } // namespace
 
 int main() {
-    if (!run_profile(true) || !run_profile(false)) {
+    for (const std::uint8_t stages :
+         std::array<std::uint8_t, 5>{4U, 6U, 8U, 10U, 12U}) {
+        if (!run_profile(stages, true)) {
+            std::cerr << "Phaser stage-count benchmark produced non-finite output.\n";
+            return 1;
+        }
+    }
+    if (!run_profile(6U, false)) {
         std::cerr << "Phaser stereo benchmark produced non-finite output.\n";
         return 1;
     }

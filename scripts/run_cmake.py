@@ -86,6 +86,14 @@ def test(cmake: str, ctest: str, test_filter: str = "",
     run(command)
 
 
+def test_delay_unit(cmake: str, ctest: str) -> None:
+    configure(cmake)
+    run([cmake, "--build", str(BUILD_DIR), "--target", "tabletfx_delay_tests",
+         "--parallel", str(min(4, os.cpu_count() or 1))])
+    run([ctest, "--test-dir", str(BUILD_DIR), "-C", "Release",
+         "--output-on-failure", "-R", "^tabletfx_delay_tests$"])
+
+
 def build_windows(cmake: str) -> None:
     compiler = shutil.which("x86_64-w64-mingw32-g++")
     if not compiler:
@@ -126,6 +134,17 @@ def bench_feedback_generator(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_mercator_distortion(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_mercator_distortion_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_mercator_distortion_bench"
+    )
+    run([str(executable)])
+
+
 def bench_shuffling_looper(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -148,6 +167,17 @@ def bench_fractal_chorus_tempo(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_fractal_global_mix_flanger(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_fractal_global_mix_flanger_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_fractal_global_mix_flanger_bench"
+    )
+    run([str(executable)])
+
+
 def bench_headrush_phaser_stereo(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -155,6 +185,17 @@ def bench_headrush_phaser_stereo(cmake: str) -> None:
         "tabletfx_headrush_phaser_stereo_bench.exe"
         if os.name == "nt"
         else "tabletfx_headrush_phaser_stereo_bench"
+    )
+    run([str(executable)])
+
+
+def bench_fender_memory_delay(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_fender_memory_delay_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_fender_memory_delay_bench"
     )
     run([str(executable)])
 
@@ -177,17 +218,6 @@ def bench_headrush_phase_invert(cmake: str) -> None:
         "tabletfx_headrush_phase_invert_bench.exe"
         if os.name == "nt"
         else "tabletfx_headrush_phase_invert_bench"
-    )
-    run([str(executable)])
-
-
-def bench_fender_memory_delay(cmake: str) -> None:
-    build(cmake)
-    print(f"CPU: {cpu_name()}")
-    executable = BUILD_DIR / (
-        "tabletfx_fender_memory_delay_bench.exe"
-        if os.name == "nt"
-        else "tabletfx_fender_memory_delay_bench"
     )
     run([str(executable)])
 
@@ -225,6 +255,17 @@ def bench_fender_tremolo_duty_cycle(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_pitch_ring_mod(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_pitch_ring_mod_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_pitch_ring_mod_bench"
+    )
+    run([str(executable)])
+
+
 def cpu_name() -> str:
     if os.name == "nt":
         return os.environ.get("PROCESSOR_IDENTIFIER", platform.processor() or "unknown")
@@ -241,32 +282,53 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=("bench-fractal-global-mix-delay", "bench-fractal-surround-delay", "bench-fractal-megatap-global-mix", "bench-fractal-multitap-global-mix", "bench-fractal-phaser-global-mix", "configure", "build", "test", "bench",
-                 "bench-fractal-diatonic-harmonizer",
-            "bench-essex-vibe",
+        choices=(
             "bench-euclidean-delay",
+            "bench-fractal-global-mix-delay",
+            "bench-fractal-surround-delay",
+            "bench-fractal-megatap-global-mix",
+            "bench-fractal-multitap-global-mix",
+            "bench-fractal-phaser-global-mix",
+            "bench-fractal-global-mix-additional",
+            "bench-resonator",
+            "bench-studio-pan-delay",
+            "bench-essex-vibe",
             "bench-synth-texture-reverb",
             "bench-prime-drum-machine",
+            "test-delay-unit",
+            "bench-headrush-bbd-mode",
+            "configure",
+            "build",
+            "test",
+            "bench",
+                 "bench-fractal-diatonic-harmonizer",
+                 "bench-fractal-three-voice-synth-mix",
                   "bench-feedback-generator", "bench-shuffling-looper",
                    "bench-fractal-chorus-tempo", "bench-fender-tremolo-duty-cycle",
                   "bench-pitch-ring-mod", "bench-headrush-phaser-stereo",
+                  "bench-stadium-dynamics-sidechain",
                   "bench-headrush-phase-invert",
+                  "bench-fractal-global-mix-flanger",
+                  "bench-fender-memory-delay",
                    "bench-fractal-flanger-vco",
-                   "bench-fender-harmonic-tremolo-mode",
-                 "windows-build"),
+                 "bench-fender-harmonic-tremolo-mode",
+                 "bench-mercator-distortion",
+                  "windows-build"),
     )
     parser.add_argument("--test-filter", default="")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
     action = args.action
     cmake = find_cmake()
-    ctest = find_ctest(cmake) if action == "test" else None
+    ctest = find_ctest(cmake) if action in ("test", "test-delay-unit") else None
     if action == "configure":
         configure(cmake)
     elif action == "build":
         build(cmake)
     elif action == "test":
         test(cmake, ctest or "ctest", args.test_filter, args.verbose)
+    elif action == "test-delay-unit":
+        test_delay_unit(cmake, ctest or "ctest")
     elif action == "bench":
         build(cmake)
         print(f"CPU: {cpu_name()}")
@@ -274,7 +336,6 @@ def main() -> None:
         run([str(executable), "--bench"])
         xr1_benchmark = BUILD_DIR / (
             "tabletfx_xr1_global_eq_bench.exe"
-                  "bench-fractal-global-mix-flanger",
             if os.name == "nt"
             else "tabletfx_xr1_global_eq_bench"
         )
@@ -298,8 +359,6 @@ def main() -> None:
         )
         run([str(tone_master_3d_benchmark)])
         fractal_surround_delay_benchmark = BUILD_DIR / (
-                  "bench-fractal-global-mix-flanger",
-                  "bench-fender-memory-delay",
             "tabletfx_fractal_surround_delay_bench.exe"
             if os.name == "nt"
             else "tabletfx_fractal_surround_delay_bench"
@@ -329,20 +388,38 @@ def main() -> None:
             else "tabletfx_tone_master_modulated_large_hall_bench"
         )
         run([str(tone_master_modulated_large_hall_benchmark)])
+        pitch_ring_mod_benchmark = BUILD_DIR / (
+            "tabletfx_pitch_ring_mod_bench.exe"
+            if os.name == "nt"
+            else "tabletfx_pitch_ring_mod_bench"
+        )
+        run([str(pitch_ring_mod_benchmark)])
+        essex_vibe_benchmark = BUILD_DIR / (
+            "tabletfx_essex_vibe_bench.exe"
+            if os.name == "nt"
+            else "tabletfx_essex_vibe_bench"
+        )
+        run([str(essex_vibe_benchmark)])
     elif action == "bench-fractal-diatonic-harmonizer":
         bench_fractal_diatonic_harmonizer(cmake)
     elif action == "bench-feedback-generator":
         bench_feedback_generator(cmake)
+    elif action == "bench-mercator-distortion":
+        bench_mercator_distortion(cmake)
     elif action == "bench-shuffling-looper":
         bench_shuffling_looper(cmake)
     elif action == "bench-fractal-chorus-tempo":
         bench_fractal_chorus_tempo(cmake)
+    elif action == "bench-fractal-global-mix-flanger":
+        bench_fractal_global_mix_flanger(cmake)
     elif action == "bench-fender-tremolo-duty-cycle":
         bench_fender_tremolo_duty_cycle(cmake)
     elif action == "bench-pitch-ring-mod":
         bench_pitch_ring_mod(cmake)
     elif action == "bench-headrush-phaser-stereo":
         bench_headrush_phaser_stereo(cmake)
+    elif action == "bench-fender-memory-delay":
+        bench_fender_memory_delay(cmake)
     elif action == "bench-stadium-dynamics-sidechain":
         bench_stadium_dynamics_sidechain(cmake)
     elif action == "bench-headrush-phase-invert":
@@ -363,14 +440,24 @@ def main() -> None:
         bench_fractal_multitap_global_mix(cmake)
     elif action == "bench-fractal-phaser-global-mix":
         bench_fractal_phaser_global_mix(cmake)
+    elif action == "bench-fractal-global-mix-additional":
+        bench_fractal_global_mix_additional(cmake)
+    elif action == "bench-resonator":
+        bench_resonator(cmake)
+    elif action == "bench-studio-pan-delay":
+        bench_studio_pan_delay(cmake)
     elif action == "bench-essex-vibe":
         bench_essex_vibe(cmake)
     elif action == "bench-synth-texture-reverb":
         bench_synth_texture_reverb(cmake)
     elif action == "bench-prime-drum-machine":
         bench_prime_drum_machine(cmake)
+    elif action == "bench-fractal-three-voice-synth-mix":
+        bench_fractal_three_voice_synth_mix(cmake)
     elif action == "bench-euclidean-delay":
         bench_euclidean_delay(cmake)
+    elif action == "bench-headrush-bbd-mode":
+        bench_headrush_bbd_mode(cmake)
 
 
 def bench_fractal_global_mix_delay(cmake: str) -> None:
@@ -406,8 +493,6 @@ def bench_fractal_megatap_global_mix(cmake: str) -> None:
     run([str(executable)])
 
 
-    elif action == "bench-fender-memory-delay":
-        bench_fender_memory_delay(cmake)
 def bench_fractal_multitap_global_mix(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -430,6 +515,46 @@ def bench_fractal_phaser_global_mix(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_fractal_global_mix_additional(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_fractal_global_mix_additional_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_fractal_global_mix_additional_bench"
+    )
+    run([str(executable)])
+
+
+def bench_resonator(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_resonator_bench.exe" if os.name == "nt" else "tabletfx_resonator_bench"
+    )
+    run([str(executable)])
+
+
+def bench_studio_pan_delay(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_studio_pan_delay_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_studio_pan_delay_bench"
+    )
+    run([str(executable)])
+
+
+def bench_essex_vibe(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_essex_vibe_bench.exe" if os.name == "nt" else "tabletfx_essex_vibe_bench"
+    )
+    run([str(executable)])
+
+
 def bench_synth_texture_reverb(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -440,6 +565,7 @@ def bench_synth_texture_reverb(cmake: str) -> None:
     )
     run([str(executable)])
 
+
 def bench_prime_drum_machine(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -449,6 +575,19 @@ def bench_prime_drum_machine(cmake: str) -> None:
         else "tabletfx_prime_drum_machine_bench"
     )
     run([str(executable)])
+
+
+def bench_fractal_three_voice_synth_mix(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_fractal_three_voice_synth_mix_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_fractal_three_voice_synth_mix_bench"
+    )
+    run([str(executable)])
+
+
 def bench_euclidean_delay(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -458,6 +597,21 @@ def bench_euclidean_delay(cmake: str) -> None:
         else "tabletfx_euclidean_delay_bench"
     )
     run([str(executable)])
+
+
+def bench_headrush_bbd_mode(cmake: str) -> None:
+    configure(cmake)
+    run([cmake, "--build", str(BUILD_DIR), "--target",
+         "tabletfx_headrush_bbd_mode_bench", "--parallel",
+         str(min(4, os.cpu_count() or 1))])
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_headrush_bbd_mode_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_headrush_bbd_mode_bench"
+    )
+    run([str(executable)])
+
 
 if __name__ == "__main__":
     main()

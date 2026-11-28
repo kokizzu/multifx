@@ -49,7 +49,8 @@ void test_defaults_bounds_and_stage_choices() {
                 defaults.minimum_hz == 250.0F &&
                 defaults.maximum_hz == 1600.0F && defaults.feedback == 0.2F &&
                 defaults.stages == 4 && defaults.mix == 0.5F &&
-                defaults.smoothing_ms == 10.0F,
+                defaults.smoothing_ms == 10.0F && defaults.stereo &&
+                !defaults.global_mix_enabled && defaults.global_mix_offset == 0.0F,
             "sane phaser defaults changed");
     require(phaser.memory_bytes() == sizeof(phaser),
             "phaser fixed-state memory estimate is inaccurate");
@@ -295,13 +296,17 @@ void test_notch_and_selectable_stages() {
     require(output_ratio < 0.4F,
             "four-stage phaser did not create a dry/wet cancellation notch");
 
-    std::array<float, 1024> four{}, six{}, eight{};
-    four[0] = six[0] = eight[0] = 1.0F;
+    std::array<float, 1024> four{}, six{}, eight{}, ten{}, twelve{};
+    four[0] = six[0] = eight[0] = ten[0] = twelve[0] = 1.0F;
     tabletfx::Phaser four_effect(48000.0F, 1, parameters);
     parameters.stages = 6;
     tabletfx::Phaser six_effect(48000.0F, 1, parameters);
     parameters.stages = 8;
     tabletfx::Phaser eight_effect(48000.0F, 1, parameters);
+    parameters.stages = 10;
+    tabletfx::Phaser ten_effect(48000.0F, 1, parameters);
+    parameters.stages = 12;
+    tabletfx::Phaser twelve_effect(48000.0F, 1, parameters);
     four_effect.process(four, 1);
     six_effect.process(six, 1);
     eight_effect.process(eight, 1);
@@ -317,7 +322,7 @@ void test_notch_and_selectable_stages() {
     std::array<float, 1024> prior_tail{};
     prior_tail[0] = 1.0F;
     switching.process(prior_tail, 1);
-    parameters.stages = 4;
+    parameters.stages = 10;
     switching.set_parameters(parameters);
     std::array<float, 128> cleared_tail{};
     switching.process(cleared_tail, 1);
@@ -449,8 +454,14 @@ void test_no_allocations_invalid_samples_and_layout() {
     std::array<float, 512> block{};
     block.fill(0.25F);
     tabletfx::Phaser stereo;
+    tabletfx::PhaserParameters linked_parameters;
+    linked_parameters.stereo = false;
+    tabletfx::Phaser linked(48000.0F, 2, linked_parameters);
     const std::size_t before_allocations = allocation_count.load(std::memory_order_relaxed);
-    for (int iteration = 0; iteration < 100; ++iteration) stereo.process(block, 2);
+    for (int iteration = 0; iteration < 100; ++iteration) {
+        stereo.process(block, 2);
+        linked.process(block, 2);
+    }
     const std::size_t after_allocations = allocation_count.load(std::memory_order_relaxed);
     require(before_allocations == after_allocations, "phaser allocated during process()");
     require(std::all_of(block.begin(), block.end(),

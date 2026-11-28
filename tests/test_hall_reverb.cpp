@@ -46,7 +46,8 @@ void test_defaults_bounds_and_owned_memory() {
     const auto defaults = reverb.parameters();
     require(defaults.decay_seconds == 3.2F && defaults.pre_delay_ms == 32.0F &&
                 defaults.damping_hz == 9000.0F && defaults.low_cut_hz == 100.0F &&
-                defaults.mix == 0.25F && defaults.level_db == 0.0F,
+                defaults.mix == 0.25F && defaults.level_db == 0.0F &&
+                !defaults.global_mix_enabled && defaults.global_mix_offset == 0.0F,
             "Hall reverb defaults changed unexpectedly");
     require(reverb.id() == "hall-reverb", "Hall reverb id changed unexpectedly");
     require(reverb.memory_bytes() > sizeof(reverb) && reverb.memory_bytes() < 210000,
@@ -59,11 +60,13 @@ void test_defaults_bounds_and_owned_memory() {
     extreme.low_cut_hz = 100000.0F;
     extreme.mix = 3.0F;
     extreme.level_db = 50.0F;
+    extreme.global_mix_offset = 100.0F;
     reverb.configure(extreme);
     const auto bounded = reverb.parameters();
     require(bounded.decay_seconds == 12.0F && bounded.pre_delay_ms == 120.0F &&
                 bounded.damping_hz == 18000.0F && bounded.low_cut_hz == 1500.0F &&
-                bounded.mix == 1.0F && bounded.level_db == 12.0F,
+                bounded.mix == 1.0F && bounded.level_db == 12.0F &&
+                bounded.global_mix_offset == 50.0F,
             "Hall reverb controls were not clamped to documented safe ranges");
 
     tabletfx::HallReverbParameters invalid;
@@ -73,12 +76,90 @@ void test_defaults_bounds_and_owned_memory() {
     invalid.low_cut_hz = std::numeric_limits<float>::quiet_NaN();
     invalid.mix = std::numeric_limits<float>::quiet_NaN();
     invalid.level_db = std::numeric_limits<float>::infinity();
+    invalid.global_mix_offset = std::numeric_limits<float>::quiet_NaN();
     reverb.configure(invalid);
     const auto safe = reverb.parameters();
     require(safe.decay_seconds == 3.2F && safe.pre_delay_ms == 32.0F &&
                 safe.damping_hz == 9000.0F && safe.low_cut_hz == 100.0F &&
-                safe.mix == 0.25F && safe.level_db == 0.0F,
+                safe.mix == 0.25F && safe.level_db == 0.0F &&
+                safe.global_mix_offset == 0.0F,
             "non-finite Hall reverb controls must fall back to defaults");
+}
+
+void test_project_global_mix_offset() {
+    tabletfx::HallReverbParameters project_parameters;
+    project_parameters.pre_delay_ms = 0.0F;
+    project_parameters.mix = 0.35F;
+    project_parameters.global_mix_enabled = true;
+    project_parameters.global_mix_offset = 10.0F;
+    tabletfx::HallReverb project(48000.0F, 1, project_parameters);
+
+    auto equivalent_parameters = project_parameters;
+    equivalent_parameters.mix = 0.45F;
+    equivalent_parameters.global_mix_enabled = false;
+    equivalent_parameters.global_mix_offset = 0.0F;
+    tabletfx::HallReverb equivalent(48000.0F, 1, equivalent_parameters);
+
+    std::vector<float> project_audio(4096, 0.0F);
+    for (std::size_t index = 0; index < 320; ++index) {
+        project_audio[index] = 0.6F * std::sin(0.037F * static_cast<float>(index));
+    }
+    auto equivalent_audio = project_audio;
+    project.process(project_audio, 1);
+    equivalent.process(equivalent_audio, 1);
+    require(project_audio == equivalent_audio,
+            "enabled project Global Mix should match its equivalent static Mix");
+    require(project.parameters().mix == 0.35F &&
+                project.parameters().global_mix_offset == 10.0F,
+            "project Global Mix must retain base Mix and its offset separately");
+
+    project_parameters.global_mix_enabled = false;
+    auto base_only_parameters = project_parameters;
+    base_only_parameters.global_mix_offset = 0.0F;
+    tabletfx::HallReverb base_only(48000.0F, 1, base_only_parameters);
+    tabletfx::HallReverb offset_disabled(48000.0F, 1, project_parameters);
+    std::vector<float> base_audio(2048, 0.0F);
+    for (std::size_t index = 0; index < 240; ++index) {
+        base_audio[index] = 0.5F * std::sin(0.029F * static_cast<float>(index));
+    }
+    auto offset_audio = base_audio;
+    base_only.process(base_audio, 1);
+    offset_disabled.process(offset_audio, 1);
+    require(base_audio == offset_audio,
+            "disabled project Global Mix must ignore a stored offset");
+
+    project_parameters.mix = 0.95F;
+    project_parameters.global_mix_enabled = true;
+    project_parameters.global_mix_offset = 50.0F;
+    tabletfx::HallReverb clamped_wet(48000.0F, 1, project_parameters);
+    auto full_wet_parameters = project_parameters;
+    full_wet_parameters.mix = 1.0F;
+    full_wet_parameters.global_mix_enabled = false;
+    full_wet_parameters.global_mix_offset = 0.0F;
+    tabletfx::HallReverb full_wet(48000.0F, 1, full_wet_parameters);
+    std::vector<float> clamped_audio(2048, 0.0F);
+    clamped_audio[0] = 0.75F;
+    auto full_wet_audio = clamped_audio;
+    clamped_wet.process(clamped_audio, 1);
+    full_wet.process(full_wet_audio, 1);
+    require(clamped_audio == full_wet_audio,
+            "positive project Global Mix must clamp effective Mix to 100 percent");
+
+    project_parameters.mix = 0.05F;
+    project_parameters.global_mix_offset = -50.0F;
+    tabletfx::HallReverb clamped_dry(48000.0F, 1, project_parameters);
+    auto full_dry_parameters = project_parameters;
+    full_dry_parameters.mix = 0.0F;
+    full_dry_parameters.global_mix_enabled = false;
+    full_dry_parameters.global_mix_offset = 0.0F;
+    tabletfx::HallReverb full_dry(48000.0F, 1, full_dry_parameters);
+    std::vector<float> clamped_dry_audio(1024, 0.0F);
+    clamped_dry_audio[0] = 0.75F;
+    auto full_dry_audio = clamped_dry_audio;
+    clamped_dry.process(clamped_dry_audio, 1);
+    full_dry.process(full_dry_audio, 1);
+    require(clamped_dry_audio == full_dry_audio,
+            "negative project Global Mix must clamp effective Mix to 0 percent");
 }
 
 void test_dry_path_and_wet_predelay() {
@@ -309,6 +390,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_owned_memory();
+        test_project_global_mix_offset();
         test_dry_path_and_wet_predelay();
         test_decay_and_damping_change_the_tail();
         test_stereo_isolation_reset_and_channel_guard();

@@ -1,5 +1,6 @@
 #include "tabletfx/effects/compressor.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -159,7 +160,9 @@ void test_variable_block_sizes_and_no_process_allocations() {
     std::array<float, 7> irregular_block{0.1F, -0.1F, 0.2F, -0.2F,
                                           0.3F, -0.3F, 0.4F};
     std::array<float, 256 * 2> stereo_block{};
+    std::array<float, 256 * 2> external_detector{};
     stereo_block.fill(0.2F);
+    external_detector.fill(0.4F);
 
     compressor.process(one_frame, 1);
     compressor.process(irregular_block, 1);
@@ -206,6 +209,8 @@ int main() {
     try {
         test_steady_state_transfer_curve();
         test_stereo_link_preserves_relative_image();
+        test_external_detector_compresses_audio_without_changing_its_level();
+        test_block_input_detector_matches_legacy_processing();
         test_defaults_bounds_reset_and_nonfinite_input();
         test_variable_block_sizes_and_no_process_allocations();
         std::cout << "All TabletFX compressor tests passed.\n";

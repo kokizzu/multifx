@@ -79,8 +79,10 @@ struct MegatapDelayParameters {
  * numeric ranges and defaults are not stated. The class models the documented
  * delay/tap controls, time/amplitude shaping and randomization, pan/spread,
  * feedback selection, wet tone cuts, diffusion, and input envelope concepts.
- * It does not expose Fractal's separate Bypass Mode, Balance, Global Mix, or
- * spillover controls.
+ * It also offers a project-only, default-off Global Mix offset bounded to
+ * ±50 percentage points. The project adds it to base Mix and clamps the
+ * result; this is not a claim about Fractal's undocumented combination law.
+ * Separate Bypass Mode, Balance, and spillover controls remain absent.
  *
  * This class implements a related general-purpose delay, not Fractal DSP,
  * presets, parameter curves, or sound/control parity. The documented four-

@@ -4,11 +4,13 @@ PYTHON ?= python3
 	test-pitch-ring-mod \
 	audio-fixtures-plan audio-fixtures-fetch audio-fixtures-verify audio-fixtures-inspect \
 	test-audio-fixtures windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
-web-build web-browser-test web-test web-serve diff-check bench-pitch-ring-mod
+	web-build web-browser-test web-test web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
+	bench-mercator-distortion
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
 CHECKPOINT ?= all
+EFFECT_DRAFT ?= octobot
 
 bootstrap-docs:
 	$(PYTHON) scripts/bootstrap_docs.py
@@ -19,8 +21,14 @@ doctor:
 repo-status:
 	$(PYTHON) scripts/repo_status.py
 
+inspect-effect-draft:
+	$(PYTHON) scripts/inspect_effect_draft.py "$(EFFECT_DRAFT)"
+
 test-docs:
 	$(PYTHON) scripts/validate_docs.py
+
+inspect-effects-doc-status:
+	$(PYTHON) scripts/inspect_effects_doc_status.py
 
 configure:
 	$(PYTHON) scripts/run_cmake.py configure
@@ -40,6 +48,9 @@ bench:
 bench-pitch-ring-mod:
 	$(PYTHON) scripts/run_cmake.py bench-pitch-ring-mod
 
+bench-mercator-distortion:
+	$(PYTHON) scripts/run_cmake.py bench-mercator-distortion
+
 test-pitch-ring-mod:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_pitch_ring_mod_tests
 
@@ -57,6 +68,7 @@ audio-fixtures-verify:
 
 audio-fixtures-inspect:
 	$(PYTHON) scripts/audio_fixtures.py inspect --repo-root . --data-dir "$(DATA_DIR)" --link "$(FIXTURE_LINK)"
+
 
 test-audio-fixtures:
 	$(PYTHON) scripts/test_audio_fixtures.py
@@ -79,12 +91,17 @@ web-test: test web-build
 web-browser-test:
 	$(PYTHON) scripts/web.py test
 
+web-test-mercator-distortion: test web-build
+	$(PYTHON) scripts/web.py test-mercator-distortion
+
 web-serve: web-build
 	$(PYTHON) scripts/web.py serve
 
 diff-check:
 	$(PYTHON) scripts/check_repo_diff.py
 
+
 include make/effects.mk
 include make/research.mk
+include make/inspect.mk
 include make/publish.mk

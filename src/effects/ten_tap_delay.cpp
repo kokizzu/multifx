@@ -229,6 +229,8 @@ void TenTapDelay::set_parameters(TenTapDelayParameters parameters) noexcept {
         parameters.low_cut_hz = std::max(0.0F, parameters.high_cut_hz - 1.0F);
     }
     parameters.mix = bounded(parameters.mix, parameters_.mix, 0.0F, 1.0F);
+    parameters.global_mix_offset = bounded(
+        parameters.global_mix_offset, 0.0F, -50.0F, 50.0F);
     parameters.level_db = bounded(parameters.level_db, parameters_.level_db,
                                    -24.0F, 12.0F);
 
@@ -237,6 +239,12 @@ void TenTapDelay::set_parameters(TenTapDelayParameters parameters) noexcept {
         level = bounded(level, 0.0F, kMinimumLevelDb, kMaximumLevelDb);
     }
     parameters_ = parameters;
+    effective_mix_ = parameters_.mix;
+    if (parameters_.global_mix_enabled) {
+        effective_mix_ = std::clamp(
+            effective_mix_ + parameters_.global_mix_offset * 0.01F,
+            0.0F, 1.0F);
+    }
 
     const std::size_t max_frames = capacity_frames_ - 1U;
     const float ratio = parameters_.ratio_percent / 100.0F;
@@ -388,8 +396,8 @@ void TenTapDelay::process(std::span<float> interleaved,
         if (channels_ == 1U) {
             const float wet = filter_wet(bounded_signal(wet_mono * master_level), 0U);
             interleaved[offset] = bounded_signal(
-                static_cast<double>(dry[0]) * (1.0 - parameters_.mix) +
-                static_cast<double>(wet) * parameters_.mix);
+                static_cast<double>(dry[0]) * (1.0 - effective_mix_) +
+                static_cast<double>(wet) * effective_mix_);
         } else {
             const float wet_l = filter_wet(
                 bounded_signal(wet_left * master_level), 0U);
@@ -398,18 +406,18 @@ void TenTapDelay::process(std::span<float> interleaved,
             if (parameters_.mono) {
                 const float wet = 0.5F * (wet_l + wet_r);
                 interleaved[offset] = bounded_signal(
-                    static_cast<double>(dry[0]) * (1.0 - parameters_.mix) +
-                    static_cast<double>(wet) * parameters_.mix);
+                    static_cast<double>(dry[0]) * (1.0 - effective_mix_) +
+                    static_cast<double>(wet) * effective_mix_);
                 interleaved[offset + 1U] = bounded_signal(
-                    static_cast<double>(dry[1]) * (1.0 - parameters_.mix) +
-                    static_cast<double>(wet) * parameters_.mix);
+                    static_cast<double>(dry[1]) * (1.0 - effective_mix_) +
+                    static_cast<double>(wet) * effective_mix_);
             } else {
                 interleaved[offset] = bounded_signal(
-                    static_cast<double>(dry[0]) * (1.0 - parameters_.mix) +
-                    static_cast<double>(wet_l) * parameters_.mix);
+                    static_cast<double>(dry[0]) * (1.0 - effective_mix_) +
+                    static_cast<double>(wet_l) * effective_mix_);
                 interleaved[offset + 1U] = bounded_signal(
-                    static_cast<double>(dry[1]) * (1.0 - parameters_.mix) +
-                    static_cast<double>(wet_r) * parameters_.mix);
+                    static_cast<double>(dry[1]) * (1.0 - effective_mix_) +
+                    static_cast<double>(wet_r) * effective_mix_);
             }
         }
         write_frame_ = (write_frame_ + 1U) % capacity_frames_;
