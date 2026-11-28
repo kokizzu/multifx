@@ -56,6 +56,8 @@ void test_defaults_and_project_bounds() {
     require(delay.id() == "studio-delay" &&
                 defaults.delay_time_ms == 350.0F &&
                 defaults.feedback == 0.25F && defaults.mix == 0.25F &&
+                defaults.low_cut_hz == 0.0F &&
+                defaults.high_cut_hz == 0.0F &&
                 defaults.pan_rate_hz == 0.5F && defaults.pan_depth == 0.75F &&
                 defaults.pan_mode == StudioDelayPanMode::Sine &&
                 !defaults.tempo_sync && defaults.tempo_bpm == 120.0F &&
@@ -96,6 +98,23 @@ void test_defaults_and_project_bounds() {
     delay.set_mix(std::numeric_limits<float>::quiet_NaN());
     require(delay.parameters().mix == 1.0F,
             "non-finite Mix did not retain its last valid value");
+
+    delay.set_low_cut_hz(-1.0F);
+    require(delay.parameters().low_cut_hz == 0.0F,
+            "non-positive Low Cut did not disable its project filter");
+    delay.set_low_cut_hz(1.0F);
+    require(delay.parameters().low_cut_hz == 20.0F,
+            "Low Cut did not enforce its project minimum");
+    delay.set_low_cut_hz(std::numeric_limits<float>::quiet_NaN());
+    require(delay.parameters().low_cut_hz == 20.0F,
+            "non-finite Low Cut did not retain its last valid value");
+    delay.set_high_cut_hz(100000.0F);
+    require(delay.parameters().high_cut_hz == 20000.0F,
+            "High Cut did not enforce the project upper limit at 48 kHz");
+    tabletfx::StudioPanDelay low_rate(8000.0F, 60.0F);
+    low_rate.set_high_cut_hz(100000.0F);
+    require(near(low_rate.parameters().high_cut_hz, 3600.0F),
+            "High Cut did not stay below the project Nyquist safety margin");
 
     delay.set_pan_rate_hz(0.0F);
     require(delay.parameters().pan_rate_hz == 0.05F,
@@ -361,6 +380,48 @@ void test_feedback_decays_and_remains_bounded() {
             "bounded feedback tail did not decay over repeated echoes");
 }
 
+void test_repeat_low_and_high_cut_filters_leave_dry_signal_unchanged() {
+    using tabletfx::StudioPanDelay;
+
+    const auto render_first_echo = [](float low_cut_hz,
+                                      float high_cut_hz) {
+        auto parameters = impulse_parameters();
+        parameters.low_cut_hz = low_cut_hz;
+        parameters.high_cut_hz = high_cut_hz;
+        StudioPanDelay delay(8000.0F, 60.0F, parameters);
+        std::array<float, 600U * 2U> audio{};
+        audio[0] = 1.0F;
+        audio[1] = 1.0F;
+        delay.process(audio, 2U);
+        return std::array<float, 2U>{audio[240U * 2U],
+                                     audio[240U * 2U + 1U]};
+    };
+
+    const auto unfiltered = render_first_echo(0.0F, 0.0F);
+    const auto low_cut = render_first_echo(1000.0F, 0.0F);
+    const auto high_cut = render_first_echo(0.0F, 1000.0F);
+    require(near(unfiltered[0], 1.0F) && near(unfiltered[1], 1.0F),
+            "disabled repeat filters changed the prior echo output");
+    require(low_cut[0] > 0.3F && low_cut[0] < 0.8F &&
+                near(low_cut[0], low_cut[1]),
+            "Low Cut did not change the repeat path or broke stereo symmetry");
+    require(high_cut[0] > 0.3F && high_cut[0] < 0.8F &&
+                near(high_cut[0], high_cut[1]),
+            "High Cut did not change the repeat path or broke stereo symmetry");
+
+    auto dry_parameters = impulse_parameters();
+    dry_parameters.mix = 0.0F;
+    dry_parameters.low_cut_hz = 1000.0F;
+    dry_parameters.high_cut_hz = 1000.0F;
+    StudioPanDelay dry(8000.0F, 60.0F, dry_parameters);
+    std::array<float, 16U> dry_audio{};
+    dry_audio[0] = 0.5F;
+    dry_audio[1] = -0.25F;
+    dry.process(dry_audio, 2U);
+    require(dry_audio[0] == 0.5F && dry_audio[1] == -0.25F,
+            "repeat EQ altered the immediate dry path");
+}
+
 void test_sine_triangle_and_envelope_pan_the_wet_repeats() {
     using tabletfx::StudioDelayPanMode;
     using tabletfx::StudioPanDelay;
@@ -522,6 +583,7 @@ int main() {
         test_bypassed_instance_defers_storage_until_control_activation();
         test_impulse_echo_uses_fixed_stereo_delay();
         test_feedback_decays_and_remains_bounded();
+        test_repeat_low_and_high_cut_filters_leave_dry_signal_unchanged();
         test_sine_triangle_and_envelope_pan_the_wet_repeats();
         test_mix_ramp_and_bypass_behavior();
         test_reset_finite_input_safety_and_allocation_free_processing();

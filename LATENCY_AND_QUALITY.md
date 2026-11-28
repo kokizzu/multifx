@@ -1127,3 +1127,20 @@ AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms callback), 2,000 
 | Envelope | 0.0986% | 0.1493% | 0.1748% | 0.3619% | 1.5143% |
 
 The newer Studio Pan Delay benchmark above supersedes this earlier run. This historical run is retained for comparison; host percentiles do not establish Android, Windows, or other target-device timing. Browser/WASM Play on the local stereo guitar DI reports 768,224 B active effect state (768,016 B delay ring) and 208 B while bypassed/unprepared; the chain uses a fixed 100,663,296 B WASM heap. The full `make web-test` passed after adding worklet barriers to the Essex Vibe smoke, including Studio Pan Delay wet/dry and deterministic reset capture. This verifies local playback/control plumbing only, not Fender algorithm or sound parity.
+
+## Studio Pan Delay repeat cuts follow-up — 2026-11-29
+
+Low Cut and High Cut filter the feedback repeat path only; the direct dry signal remains unchanged. Both are project-authored one-pole filters because Fender's checked guide names the controls but does not specify their topology, range, or defaults. Zero disables each filter; active values are bounded to 20 Hz through `min(20 kHz, 0.45 × sample rate)`. No extra delay line, fixed latency, or `process()` allocation is added.
+
+Native active state is 768,336 B. Browser/WASM reports 260 B while bypassed/unprepared and 768,276 B active, including the unchanged 768,016 B stereo ring; the browser test uses a fixed 100,663,296 B heap. On AMD Ryzen 9 5950X Release at 48 kHz stereo, 128-frame callbacks (2.6667 ms deadline), 2,000 warm-up and 20,000 measured callbacks, each profile had 0/20,000 deadline misses:
+
+| Pan mode | Repeat-cut profile | p50 | p95 | p99 | p99.9 | max |
+|---|---|---:|---:|---:|---:|---:|
+| Sine | Off | 0.1091% | 0.1129% | 0.1819% | 0.3480% | 0.6938% |
+| Triangle | Off | 0.1095% | 0.1133% | 0.1759% | 0.3540% | 0.9356% |
+| Envelope | Off | 0.1091% | 0.1129% | 0.1793% | 0.4159% | 0.6840% |
+| Sine | Low 250 Hz + High 8 kHz | 0.1313% | 0.1324% | 0.1658% | 0.3953% | 1.3860% |
+| Triangle | Low 250 Hz + High 8 kHz | 0.1313% | 0.1324% | 0.2111% | 0.3994% | 0.9615% |
+| Envelope | Low 250 Hz + High 8 kHz | 0.1313% | 0.2070% | 0.2160% | 0.4395% | 1.2608% |
+
+These are whole-processor callback profiles, not a controlled estimate of incremental filter CPU; host scheduling varies. They show this implementation's measured callback share on this desktop and do not establish target-device performance or Fender DSP/sound parity. Native and browser tests verify that cuts change the repeat output while leaving the dry path unchanged and that reset is deterministic. The browser smoke used the local prerecorded stereo Guitar-TECHS DI.

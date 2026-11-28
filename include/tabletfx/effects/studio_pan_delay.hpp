@@ -47,6 +47,12 @@ struct StudioPanDelayParameters {
     float feedback = 0.25F; // project range 0..0.9
     float mix = 0.25F;      // project range 0..1, linear dry/wet
 
+    // Fender documents Low Cut and High Cut on the delay repeats but publishes
+    // no numeric ranges/defaults. Zero disables each project-authored one-pole
+    // filter; enabled values use 20 Hz..min(20 kHz, 0.45 * sample rate).
+    float low_cut_hz = 0.0F;
+    float high_cut_hz = 0.0F;
+
     // Fender documents Pan Rate, Pan Depth, and these three modes, but not
     // numeric ranges or defaults. These ranges/defaults are project choices.
     float pan_rate_hz = 0.5F; // project range 0.05..20 Hz
@@ -69,12 +75,15 @@ struct StudioPanDelayParameters {
  * bounds/defaults, envelope interpretation, panning law, and smoothing are
  * project-authored choices, not Fender defaults or DSP.
  *
- * The implemented subset is a stereo feedback delay with wet-repeat panning
- * and project-authored optional tempo sync. Tempo sync is disabled by default;
+ * The implemented subset is a stereo feedback delay with wet-repeat panning,
+ * optional project-authored Low/High Cut filters on the repeat feedback path,
+ * and optional tempo sync. The cut controls default off and use one-pole
+ * project filters; their ranges, topology, and defaults are not Fender values.
+ * Tempo sync is disabled by default;
  * its 20–300 BPM range, 120 BPM default, and whole-through-1/64 division list
  * are project choices because the guide does not publish them. The project does
- * not implement Low/High Cut, delay-time Mod controls, or Spillover, and does not
- * reproduce Fender DSP or sound. The guide does not define Envelope behavior;
+ * not implement delay-time Mod controls or Spillover, and does not reproduce
+ * Fender DSP or sound. The guide does not define Envelope behavior;
  * here it means a smoothed input-level detector reduces Pan Depth as input
  * level rises. Mono input is
  * accepted but cannot produce stereo panning. The dry path has zero fixed
@@ -126,6 +135,8 @@ public:
     void set_tap_division(StudioDelayTapDivision division) noexcept;
     void set_feedback(float feedback) noexcept;
     void set_mix(float mix) noexcept;
+    void set_low_cut_hz(float frequency_hz) noexcept;
+    void set_high_cut_hz(float frequency_hz) noexcept;
     void set_pan_rate_hz(float rate_hz) noexcept;
     void set_pan_depth(float depth) noexcept;
     void set_pan_mode(StudioDelayPanMode mode) noexcept;
@@ -144,6 +155,8 @@ private:
     static constexpr float kMaximumFeedback = 0.9F;
     static constexpr float kMinimumRateHz = 0.05F;
     static constexpr float kMaximumRateHz = 20.0F;
+    static constexpr float kMinimumCutHz = 20.0F;
+    static constexpr float kMaximumCutHz = 20000.0F;
     static constexpr float kMinimumTempoBpm = 20.0F;
     static constexpr float kMaximumTempoBpm = 300.0F;
     static constexpr float kDefaultTempoBpm = 120.0F;
@@ -161,6 +174,8 @@ private:
 
     [[nodiscard]] static float bounded(float value, float fallback,
                                        float minimum, float maximum) noexcept;
+    [[nodiscard]] float bounded_cutoff(float value,
+                                       float fallback) const noexcept;
     [[nodiscard]] static StudioDelayPanMode sanitize_mode(
         StudioDelayPanMode mode) noexcept;
     [[nodiscard]] static float safe_signal(float sample) noexcept;
@@ -174,6 +189,9 @@ private:
     [[nodiscard]] float read_delayed(float delay_frames,
                                      std::size_t channel) const noexcept;
     void update_envelope_coefficients() noexcept;
+    void update_repeat_filter_coefficients() noexcept;
+    [[nodiscard]] float filter_repeat_sample(float sample,
+                                             std::size_t channel) noexcept;
     void prepare_oscillator() noexcept;
     void start_delay_ramp(float target) noexcept;
     void start_feedback_ramp(float target) noexcept;
@@ -202,6 +220,12 @@ private:
     float target_mix_ = kDefaultMix;
     float mix_step_ = 0.0F;
     std::size_t mix_ramp_remaining_ = 0U;
+
+    float low_cut_coefficient_ = 0.0F;
+    float high_cut_coefficient_ = 0.0F;
+    std::array<float, 2U> low_cut_previous_input_{};
+    std::array<float, 2U> low_cut_previous_output_{};
+    std::array<float, 2U> high_cut_previous_output_{};
 
     float effective_pan_rate_hz_ = 0.5F;
     float phase_increment_ = 0.0F;

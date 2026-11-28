@@ -518,7 +518,7 @@ const DEFAULT_PARAMETERS = {
     1, 1, 1, 1, 0,
     0.8, 1, 1, 1, 0.35, 0, 0, 0, 0, 0,
   ],
-  studioPanDelay: [350, 0.25, 0.25, 0.5, 0.75, 0],
+  studioPanDelay: [350, 0.25, 0.25, 0.5, 0.75, 0, 0, 0],
   essexVibe: [0.8, 0.65, 0, 2, 0, 1],
   euclideanDelay: [125, 8, 3, 0, 0.25, 0.25, 0, 20, 20000, 0],
   synthTextureReverb: [0.25, 0.45, 4.5, 7200, 0, 240, 0],
@@ -2575,6 +2575,8 @@ const studioPanDelayControls = [
   document.querySelector("#studio-pan-delay-pan-rate"),
   document.querySelector("#studio-pan-delay-pan-depth"),
   document.querySelector("#studio-pan-delay-pan-mode"),
+  document.querySelector("#studio-pan-delay-low-cut"),
+  document.querySelector("#studio-pan-delay-high-cut"),
 ];
 const essexVibeControls = [
   document.querySelector("#essex-vibe-rate"),
@@ -8528,6 +8530,8 @@ function updateStudioPanDelay() {
     Number(studioPanDelayControls[3].value),
     Number(studioPanDelayControls[4].value) / 100,
     Number(studioPanDelayControls[5].value),
+    Number(studioPanDelayControls[6].value),
+    Number(studioPanDelayControls[7].value),
   ];
   const formats = [
     (value) => `${Math.round(value)} ms`,
@@ -8536,6 +8540,8 @@ function updateStudioPanDelay() {
     (value) => `${value.toFixed(2)} Hz`,
     (value) => `${Math.round(value * 100)}%`,
     (value) => ["Sine", "Triangle", "Envelope"][value] || "Sine",
+    (value) => value <= 0 ? "Off" : `${Math.round(value)} Hz`,
+    (value) => value <= 0 ? "Off" : `${Math.round(value)} Hz`,
   ];
   studioPanDelayControls.forEach((control, index) => {
     const output = control.parentElement.querySelector("output");
@@ -19793,9 +19799,9 @@ async function runStudioPanDelayBrowserSmokeTest(
     if (row?.dataset.category !== "delay" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
         !row.querySelector(".effect-name")?.textContent.startsWith("Studio Pan Delay") ||
-        !checkbox || checkbox.checked || studioPanDelayControls.length !== 6 ||
+        !checkbox || checkbox.checked || studioPanDelayControls.length !== 8 ||
         EFFECT_NAMES.length <= effectIndex || effectMemory.length !== EFFECT_NAMES.length ||
-        DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0" ||
+        DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0,0,0" ||
         unpreparedEffectMemoryBytes <= 0 || unpreparedEffectMemoryBytes > 1024) {
       throw new Error(`Studio Pan Delay picker/default/memory check failed: category=${row?.dataset.category}, parameters=${DEFAULT_PARAMETERS.studioPanDelay.join(",")}, memory=${effectMemory.length}/${effectMemory[effectIndex]}.`);
     }
@@ -19805,6 +19811,8 @@ async function runStudioPanDelayBrowserSmokeTest(
       [studioPanDelayControls[2], "0", "100"],
       [studioPanDelayControls[3], "0.05", "20"],
       [studioPanDelayControls[4], "0", "100"],
+      [studioPanDelayControls[6], "0", "20000"],
+      [studioPanDelayControls[7], "0", "20000"],
     ]) {
       if (control.min !== minimum || control.max !== maximum) {
         throw new Error(`Studio Pan Delay project bounds mismatch for ${control.id}: ${control.min}..${control.max}.`);
@@ -19847,6 +19855,7 @@ async function runStudioPanDelayBrowserSmokeTest(
       const uiValues = [
         parameters[0], parameters[1], parameters[2] * 100,
         parameters[3], parameters[4] * 100, parameters[5],
+        parameters[6] ?? 0, parameters[7] ?? 0,
       ];
       studioPanDelayControls.forEach((control, index) => {
         control.value = String(uiValues[index]);
@@ -19887,14 +19896,22 @@ async function runStudioPanDelayBrowserSmokeTest(
     const wetParameters = [80, 0.3, 0.65, 1.5, 1, 1];
     const wet = await capture(wetParameters);
     const repeated = await capture(wetParameters);
+    const lowCutParameters = [...wetParameters, 600, 0];
+    const highCutParameters = [...wetParameters, 0, 5000];
+    const lowCut = await capture(lowCutParameters);
+    const highCut = await capture(highCutParameters);
     const wetDifference = difference(wet, dry);
     const resetDifference = difference(wet, repeated);
+    const lowCutDifference = difference(lowCut, wet);
+    const highCutDifference = difference(highCut, wet);
     const peak = wet.reduce((maximum, sample) => Math.max(maximum, Math.abs(sample)), 0);
     if (!(peak > 0.001) || !(wetDifference.rms > 0.00001) ||
         !(wetDifference.peak > 0.0001) || resetDifference.rms > 0.00001 ||
         resetDifference.peak > 0.0001 ||
+        !(lowCutDifference.rms > 0.000001) ||
+        !(highCutDifference.rms > 0.000001) ||
         wet.some((sample) => !Number.isFinite(sample))) {
-      throw new Error(`Studio Pan Delay Play/reset check failed: peak=${peak}, wetRms=${wetDifference.rms}, wetPeak=${wetDifference.peak}, resetRms=${resetDifference.rms}, resetPeak=${resetDifference.peak}.`);
+      throw new Error(`Studio Delay Play/filter/reset check failed: peak=${peak}, wetRms=${wetDifference.rms}, wetPeak=${wetDifference.peak}, lowCutRms=${lowCutDifference.rms}, highCutRms=${highCutDifference.rms}, resetRms=${resetDifference.rms}, resetPeak=${resetDifference.peak}.`);
     }
     return {
       effectIndex,
@@ -19904,6 +19921,10 @@ async function runStudioPanDelayBrowserSmokeTest(
       panRateHz: wetParameters[3],
       panDepth: wetParameters[4],
       panMode: "Triangle",
+      lowCutParameters: lowCutParameters.slice(6),
+      highCutParameters: highCutParameters.slice(6),
+      lowCutDifferenceRms: lowCutDifference.rms,
+      highCutDifferenceRms: highCutDifference.rms,
       peak,
       wetDifferenceRms: wetDifference.rms,
       resetDifferenceRms: resetDifference.rms,
@@ -20980,7 +21001,7 @@ async function runBrowserSelfTest() {
                    !EFFECT_NAMES[123]?.startsWith("Studio Pan Delay · project-authored") ||
                    effectRows[123]?.dataset.category !== "delay" ||
                    effectRows[123]?.querySelector(".effect-category-tag")?.textContent !== "Delay" ||
-                   DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0" ||
+                    DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0,0,0" ||
                    !EFFECT_NAMES[124]?.startsWith("Essex Vibe · project-authored controls") ||
                    effectRows[124]?.dataset.category !== "modulation" ||
                    effectRows[124]?.querySelector(".effect-category-tag")?.textContent !== "Modulation" ||

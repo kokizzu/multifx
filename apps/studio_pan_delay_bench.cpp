@@ -48,7 +48,8 @@ void fill_input(std::array<float, kFramesPerCallback * kChannels>& audio,
     }
 }
 
-void benchmark_mode(tabletfx::StudioDelayPanMode mode) {
+void benchmark_mode(tabletfx::StudioDelayPanMode mode,
+                    bool repeat_filters_enabled) {
     tabletfx::StudioPanDelayParameters parameters;
     parameters.delay_time_ms = 350.0F;
     parameters.feedback = 0.35F;
@@ -56,6 +57,8 @@ void benchmark_mode(tabletfx::StudioDelayPanMode mode) {
     parameters.pan_rate_hz = 1.7F;
     parameters.pan_depth = 1.0F;
     parameters.pan_mode = mode;
+    parameters.low_cut_hz = repeat_filters_enabled ? 250.0F : 0.0F;
+    parameters.high_cut_hz = repeat_filters_enabled ? 8000.0F : 0.0F;
     tabletfx::StudioPanDelay effect(kSampleRate, parameters);
     std::array<float, kFramesPerCallback * kChannels> audio{};
     std::vector<double> elapsed_nanoseconds;
@@ -81,12 +84,16 @@ void benchmark_mode(tabletfx::StudioDelayPanMode mode) {
     const auto as_callback_percent = [](double nanoseconds) {
         return 100.0 * nanoseconds / kCallbackNanoseconds;
     };
-    std::cout << mode_name(mode) << ": object+fixed-delay-state="
+    std::cout << mode_name(mode)
+              << (repeat_filters_enabled ? " with Low/High Cut" : " default")
+              << ": object+fixed-delay-state="
               << effect.memory_bytes()
               << " B, fixed-latency=" << effect.fixed_latency_frames()
               << " frames, delay=" << effect.parameters().delay_time_ms
               << " ms, feedback=" << effect.parameters().feedback
               << ", Mix=" << effect.parameters().mix
+              << ", Low Cut=" << effect.parameters().low_cut_hz
+              << " Hz, High Cut=" << effect.parameters().high_cut_hz << " Hz"
               << "; deadline-misses=" << deadline_misses << "/"
               << kMeasuredCallbacks
               << ", callback-load p50/p95/p99/p99.9/max="
@@ -111,7 +118,10 @@ int main() {
               << (kCallbackNanoseconds / 1.0e6) << " ms deadline, "
               << kWarmupCallbacks << " warmup, " << kMeasuredCallbacks
               << " measured callbacks\n";
-    benchmark_mode(tabletfx::StudioDelayPanMode::Sine);
-    benchmark_mode(tabletfx::StudioDelayPanMode::Triangle);
-    benchmark_mode(tabletfx::StudioDelayPanMode::Envelope);
+    for (const auto mode : {tabletfx::StudioDelayPanMode::Sine,
+                            tabletfx::StudioDelayPanMode::Triangle,
+                            tabletfx::StudioDelayPanMode::Envelope}) {
+        benchmark_mode(mode, false);
+        benchmark_mode(mode, true);
+    }
 }

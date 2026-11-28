@@ -253,7 +253,7 @@ def build_web() -> None:
         "_tf_chain_set_modulated_delay", "_tf_chain_set_fender_memory_delay",
         "_tf_chain_set_tone_master_small_hall",
         "_tf_chain_set_tone_master_modulated_large_hall",
-        "_tf_chain_set_essex_vibe",
+        "_tf_chain_set_essex_vibe", "_tf_chain_set_studio_pan_delay",
         "_tf_chain_set_euclidean_delay",
         "_tf_chain_set_synth_texture_reverb",
         "_tf_chain_set_prime_drum_machine",

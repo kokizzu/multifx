@@ -100,11 +100,16 @@ void StudioPanDelay::configure(StudioPanDelayParameters parameters) noexcept {
     parameters.feedback = bounded(parameters.feedback, kDefaultFeedback,
                                   kMinimumFeedback, kMaximumFeedback);
     parameters.mix = bounded(parameters.mix, kDefaultMix, 0.0F, 1.0F);
+    parameters.low_cut_hz = bounded_cutoff(parameters.low_cut_hz,
+                                           parameters_.low_cut_hz);
+    parameters.high_cut_hz = bounded_cutoff(parameters.high_cut_hz,
+                                            parameters_.high_cut_hz);
     parameters.pan_rate_hz = bounded(parameters.pan_rate_hz, 0.5F,
                                      kMinimumRateHz, kMaximumRateHz);
     parameters.pan_depth = bounded(parameters.pan_depth, 0.75F, 0.0F, 1.0F);
     parameters.pan_mode = sanitize_mode(parameters.pan_mode);
     parameters_ = parameters;
+    update_repeat_filter_coefficients();
 
     if (storage_.empty()) {
         if (!parameters_.bypass) {
@@ -221,6 +226,18 @@ void StudioPanDelay::set_mix(float mix) noexcept {
     start_mix_ramp(parameters_.mix);
 }
 
+void StudioPanDelay::set_low_cut_hz(float frequency_hz) noexcept {
+    parameters_.low_cut_hz = bounded_cutoff(frequency_hz,
+                                            parameters_.low_cut_hz);
+    update_repeat_filter_coefficients();
+}
+
+void StudioPanDelay::set_high_cut_hz(float frequency_hz) noexcept {
+    parameters_.high_cut_hz = bounded_cutoff(frequency_hz,
+                                             parameters_.high_cut_hz);
+    update_repeat_filter_coefficients();
+}
+
 void StudioPanDelay::set_pan_rate_hz(float rate_hz) noexcept {
     parameters_.pan_rate_hz = bounded(rate_hz, parameters_.pan_rate_hz,
                                      kMinimumRateHz, kMaximumRateHz);
@@ -258,10 +275,10 @@ void StudioPanDelay::process(std::span<float> interleaved,
         const float dry_right = channels == 2U
             ? safe_signal(interleaved[offset + 1U])
             : dry_left;
-        const float delayed_left = read_delayed(current_delay_frames_, 0U);
-        const float delayed_right = channels == 2U
-            ? read_delayed(current_delay_frames_, 1U)
-            : delayed_left;
+        const float delayed_left = filter_repeat_sample(
+            read_delayed(current_delay_frames_, 0U), 0U);
+        const float delayed_right = filter_repeat_sample(
+            read_delayed(current_delay_frames_, 1U), 1U);
 
         const float detector = channels == 2U
             ? std::sqrt(0.5F * (dry_left * dry_left + dry_right * dry_right))
@@ -341,6 +358,9 @@ void StudioPanDelay::reset() noexcept {
     sine_phase_ = 0.0F;
     cosine_phase_ = 1.0F;
     envelope_level_ = 0.0F;
+    low_cut_previous_input_.fill(0.0F);
+    low_cut_previous_output_.fill(0.0F);
+    high_cut_previous_output_.fill(0.0F);
     current_depth_ = parameters_.pan_depth;
     depth_target_ = current_depth_;
     depth_step_ = 0.0F;
@@ -356,6 +376,14 @@ float StudioPanDelay::bounded(float value, float fallback,
                               float minimum, float maximum) noexcept {
     if (!std::isfinite(value)) value = fallback;
     return std::clamp(value, minimum, maximum);
+}
+
+float StudioPanDelay::bounded_cutoff(float value,
+                                     float fallback) const noexcept {
+    if (!std::isfinite(value)) value = fallback;
+    if (value <= 0.0F) return 0.0F;
+    const float maximum = std::min(kMaximumCutHz, 0.45F * sample_rate_);
+    return std::clamp(value, kMinimumCutHz, maximum);
 }
 
 StudioDelayPanMode StudioPanDelay::sanitize_mode(
@@ -450,6 +478,49 @@ void StudioPanDelay::update_envelope_coefficients() noexcept {
         1.0 - std::exp(-1.0 / std::max(attack_frames, 1.0)));
     release_coefficient_ = static_cast<float>(
         1.0 - std::exp(-1.0 / std::max(release_frames, 1.0)));
+}
+
+void StudioPanDelay::update_repeat_filter_coefficients() noexcept {
+    low_cut_coefficient_ = parameters_.low_cut_hz > 0.0F
+        ? std::exp(-kTwoPi * parameters_.low_cut_hz / sample_rate_)
+        : 0.0F;
+    high_cut_coefficient_ = parameters_.high_cut_hz > 0.0F
+        ? std::exp(-kTwoPi * parameters_.high_cut_hz / sample_rate_)
+        : 0.0F;
+}
+
+float StudioPanDelay::filter_repeat_sample(float sample,
+                                           std::size_t channel) noexcept {
+    if (parameters_.low_cut_hz <= 0.0F &&
+        parameters_.high_cut_hz <= 0.0F) {
+        low_cut_previous_input_[channel] = sample;
+        low_cut_previous_output_[channel] = 0.0F;
+        high_cut_previous_output_[channel] = sample;
+        return sample;
+    }
+
+    if (parameters_.low_cut_hz > 0.0F) {
+        const float filtered = low_cut_coefficient_ *
+            (low_cut_previous_output_[channel] + sample -
+             low_cut_previous_input_[channel]);
+        low_cut_previous_input_[channel] = sample;
+        low_cut_previous_output_[channel] = safe_signal(filtered);
+        sample = low_cut_previous_output_[channel];
+    } else {
+        low_cut_previous_input_[channel] = sample;
+        low_cut_previous_output_[channel] = 0.0F;
+    }
+
+    if (parameters_.high_cut_hz > 0.0F) {
+        const float filtered =
+            (1.0F - high_cut_coefficient_) * sample +
+            high_cut_coefficient_ * high_cut_previous_output_[channel];
+        high_cut_previous_output_[channel] = safe_signal(filtered);
+        sample = high_cut_previous_output_[channel];
+    } else {
+        high_cut_previous_output_[channel] = sample;
+    }
+    return safe_signal(sample);
 }
 
 void StudioPanDelay::prepare_oscillator() noexcept {

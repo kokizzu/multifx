@@ -13,6 +13,7 @@ PUBLISH_CHECKPOINTS := \
 PUBLISH_CHECKPOINTS += fender-pitch-sequence-audit
 PUBLISH_CHECKPOINTS += fender-virtual-capo-mix
 PUBLISH_CHECKPOINTS += fender-studio-delay-pan
+PUBLISH_CHECKPOINTS += fender-studio-delay-repeat-eq
 PUBLISH_CHECKPOINTS += fender-volume-pedal-mute
 PUBLISH_CHECKPOINTS += fm9-formant-control-lfo
 PUBLISH_CHECKPOINTS += headrush-prime-drop-tune

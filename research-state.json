@@ -52,7 +52,7 @@
         "qualification": "Fender documents Time, Tap Division, Feedback, Mix, Low/High Cut, Mod Rate/Depth/Mode, Pan Rate/Depth/Mode, and Spillover, but numeric defaults/ranges and the Envelope response are not documented. This implementation is project-authored and does not claim Fender settings, DSP, or sound parity."
       },
       "documented_controls": "Studio Delay: Time, Tap Division, Feedback, Mix, Low Cut, High Cut, Mod Rate, Mod Depth, Mod Mode, Pan Rate, Pan Depth, Pan Mode, Spillover. Only Time 30–2,000 ms is documented in checked firmware notes.",
-      "project_controls": "Time 30–2,000 ms (350); Feedback 0–0.9 (0.25); Mix 0–100% (25); Pan Rate 0.05–20 Hz (0.5); Pan Depth 0–100% (75); Sine/Triangle/Envelope. Two-second stereo ring is prepared only on activation; wet repeats follow Time; no tempo division, delay-time modulation, tone cuts, or Spillover.",
+      "project_controls": "Time 30–2,000 ms (350); Feedback 0–0.9 (0.25); Mix 0–100% (25); Pan Rate 0.05–20 Hz (0.5); Pan Depth 0–100% (75); Sine/Triangle/Envelope. Follow-up 2026-11-29 added repeat-only one-pole Low/High Cut, each default Off (0 Hz), project range 20 Hz..min(20 kHz, 0.45 × sample rate). Two-second stereo ring is prepared only on activation; wet repeats follow Time; no tempo division, delay-time modulation, or Spillover.",
       "verification": {
         "native": "The current local worktree make test passed documentation checks, 13 fixture-safety checks, and 129/129 CTests, including Studio Pan Delay defaults, bounds, stereo repeats, pan modes, reset, block partitioning, memory preparation, and no process allocation. IDs 124–126 are later uncommitted effects and remain separate checkpoints.",
         "browser": "Full make web-test passed in the current working tree with 127 picker rows; this stable ID123 checkpoint contains IDs 0–123 (124 rows). Local stereo prerecorded Guitar-TECHS DI Play activated Studio Pan Delay with wet/dry RMS difference 0.227378, zero reset replay difference, and browser/native chain comparison. Active effect state is 768,224 B in the fixed 100,663,296 B WASM heap; 208 B while disabled/unprepared.",
@@ -60,7 +60,30 @@
         "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.6667 ms deadline, 2,000 warm-up and 20,000 measured callbacks; 0/20,000 misses. Sine p50/p95/p99/p99.9/max 0.0979/0.1223/0.1526/0.3761/2.5156%; Triangle 0.0979/0.0990/0.1511/0.3296/0.7181%; Envelope 0.0979/0.0990/0.1005/0.3068/0.4448%. Native state 768,288 B; fixed latency 0 samples; process allocation none.",
         "diff_check": "make diff-check passed after the Studio Pan Delay documentation/state updates; no workflow files changed."
       },
-      "remaining": "Tap Division/tempo, Mod Rate/Depth/Mode, Low/High Cut, Spillover, and exact Envelope behavior remain unimplemented or undocumented; installed firmware, physical Fender comparison, human listening, and Android/Windows target-device timing remain manual/unverified."
+      "remaining": "At the initial 2026-11-28 checkpoint, Tap Division/tempo, Mod Rate/Depth/Mode, Low/High Cut, and Spillover remained. The 2026-11-29 follow-up implements project-authored repeat Low/High Cut; Tap Division/tempo, Mod Rate/Depth/Mode, Spillover, and exact Envelope behavior remain unimplemented or undocumented. Installed firmware, physical Fender comparison, human listening, and Android/Windows target-device timing remain manual/unverified."
+    },
+    {
+      "name": "Fender Tone Master Pro Studio Delay Low/High Cut — project-authored repeat filters",
+      "status": "Native DSP and browser/WASM control path implemented and automated checks passed; hardware listening and target-device timing remain manual.",
+      "date": "2026-11-29",
+      "picker_index": 123,
+      "category": "Delay",
+      "official_source": {
+        "title": "Tone Master Pro Model Guide and firmware history",
+        "revision": "Model Guide v1.1.100 / Rev. A, printed p. 50; firmware v1.6.34 documents Studio Delay Time 30–2,000 ms; current listed v1.8.87 is dated 2026-11-23 and its notes do not mention Studio Delay. Installed device firmware is unknown.",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+        "downloads_url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "qualification": "Fender names Low Cut and High Cut but does not publish numeric defaults/ranges or filter topology. The one-pole repeat-path filters and their range/default are project-authored; no Fender DSP or sound parity is claimed."
+      },
+      "documented_controls": "Studio Delay includes Low Cut and High Cut; the checked guide does not publish their ranges, defaults, or filter topology.",
+      "project_controls": "Low Cut and High Cut are one-pole filters on the feedback repeat path; dry audio is unchanged. Each defaults to Off at 0 Hz; active range is 20 Hz..min(20 kHz, 0.45 × sample rate).",
+      "verification": {
+        "native": "make web-test passed the full native/browser suite, including 130 CTests and 13 fixture-safety checks; Studio Delay tests cover cutoff response, unchanged dry path, bounds, reset, and no process allocation.",
+        "browser": "HeadlessChrome 151 on local stereo prerecorded Guitar-TECHS DI; picker ID 123, category Delay. Low Cut 600 Hz and High Cut 5 kHz each produced nonzero output differences from the unfiltered playback; wet/dry RMS difference 0.227378; reset replay difference 0. Active effect state 768,276 B including the 768,016 B ring; bypassed/unprepared state 260 B; fixed WASM heap 100,663,296 B.",
+        "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms deadline), 2,000 warm-up and 20,000 measured callbacks. All six mode/profile combinations had 0/20,000 misses. With Low 250 Hz + High 8 kHz, Sine p50/p95/p99/p99.9/max was 0.1313/0.1324/0.1658/0.3953/1.3860%; Triangle 0.1313/0.1324/0.2111/0.3994/0.9615%; Envelope 0.1313/0.2070/0.2160/0.4395/1.2608%. Native active state 768,336 B; fixed latency zero; process allocation none. These host profiles do not isolate incremental filter CPU and do not establish target-device performance.",
+        "windows": "Windows MinGW cross-build passed after this follow-up; native Windows UI/runtime and Android target-device execution remain unverified."
+      },
+      "remaining": "Tap Division/tempo, Mod Rate/Depth/Mode, Spillover, and exact Envelope behavior remain unimplemented or undocumented. Installed firmware confirmation, physical Fender comparison, human listening, and Android/Windows target-device timing remain manual/unverified."
     },
     {
       "name": "Fender Tone Master Pro Cirrostratus Synthverb concept — project-authored Synth Texture Reverb",

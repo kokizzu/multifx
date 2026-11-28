@@ -2433,6 +2433,24 @@ STEREO_PANNER_CHECKPOINT_PATHS = (
     "web/index.html",
 )
 
+FENDER_STUDIO_DELAY_REPEAT_EQ_CHECKPOINT_PATHS = (
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "research-state.json",
+    "apps/studio_pan_delay_bench.cpp",
+    "include/tabletfx/effects/studio_pan_delay.hpp",
+    "scripts/publish_checkpoint.py",
+    "scripts/web.py",
+    "src/effects/studio_pan_delay.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_studio_pan_delay.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+    "make/publish.mk",
+)
+
 FENDER_STUDIO_DELAY_PAN_CHECKPOINT_PATHS = (
     "CMakeLists.txt",
     "EFFECTS_MATRIX.md",
@@ -3661,6 +3679,10 @@ CHECKPOINTS = {
     "fender-studio-delay-pan": (
         FENDER_STUDIO_DELAY_PAN_CHECKPOINT_PATHS,
         "feat: add project-authored Studio Pan Delay",
+    ),
+    "fender-studio-delay-repeat-eq": (
+        FENDER_STUDIO_DELAY_REPEAT_EQ_CHECKPOINT_PATHS,
+        "feat: add Studio Delay repeat cut controls",
     ),
     "fender-volume-pedal-mute": (
         FENDER_VOLUME_PEDAL_MUTE_CHECKPOINT_PATHS,
