@@ -64,6 +64,12 @@ struct FractalThreeVoiceSynthConfig {
     // dry and synthesized signals are both unity, preserving the original
     // additive output. The Blocks Guide names Mix but does not publish its law.
     float mix = 0.5F;
+    // Project-authored Balance [-100, 100], default center. The Blocks Guide
+    // says Balance shifts overall L/R level and affects both wet and dry, but
+    // does not publish bounds, a default, or a response curve. TabletFX keeps
+    // the favored channel at unity and linearly attenuates only the opposite
+    // channel; mono processing ignores Balance.
+    float balance = 0.0F;
     // Optional project-authored percentage-point offset. The guide documents
     // Global Mix and the common +/-50% range, but not Synth Mix interaction.
     bool global_mix_enabled = false;
@@ -83,9 +89,11 @@ struct FractalThreeVoiceSynthConfig {
 // Waveforms, most ranges, envelopes, filtering, panning and DSP are project
 // choices, not Fractal settings or sound parity. The project-authored output
 // Level affects the complete block output. Mix and the opt-in Global Mix
-// offset use an explicitly project-authored dry/wet law; Balance, Bypass Mode,
-// and spillover remain outside this processor. This is not a claim of Fractal
-// settings, DSP, or sound parity.
+// offset use an explicitly project-authored dry/wet law. Balance is applied
+// after wet/dry mixing to both stereo output channels using the project-authored
+// linear opposite-channel attenuation above. Bypass Mode and spillover remain
+// outside this processor. This is not a claim of Fractal settings, DSP, or
+// sound parity.
 class FractalThreeVoiceSynth final : public tabletfx::Effect {
 public:
     explicit FractalThreeVoiceSynth(
@@ -180,6 +188,8 @@ private:
     // Precomputed during configure; process performs no mix coefficient work.
     float mix_dry_gain_ = 1.0F;
     float mix_wet_gain_ = 1.0F;
+    float balance_left_gain_ = 1.0F;
+    float balance_right_gain_ = 1.0F;
     float output_level_gain_ = 1.0F;
     float output_level_target_gain_ = 1.0F;
     float output_level_gain_step_ = 0.0F;

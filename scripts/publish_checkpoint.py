@@ -2186,7 +2186,9 @@ MERCATOR_DIST_CHECKPOINT_PATHS = (
 )
 FRACTAL_THREE_VOICE_SYNTH_CHECKPOINT_PATHS = (
     "make/publish.mk",
-    "CMakeLists.txt",
+    "apps/fractal_three_voice_synth_mix_bench.cpp",
+    "LATENCY_AND_QUALITY.md",
+    "research-state.json",
     "apps/offline_render.cpp",
     "include/tabletfx/effects.hpp",
     "include/tabletfx/effects/fractal_three_voice_synth.hpp",
@@ -3586,7 +3588,7 @@ CHECKPOINTS = {
                       "feat: add project-authored three-stage distortion"),
     "fractal-three-voice-synth": (
         FRACTAL_THREE_VOICE_SYNTH_CHECKPOINT_PATHS,
-        "test: verify three-voice synth browser and Bass paths",
+        "feat: add Fractal Synth Balance control",
     ),
     "fractal-surround-delay": (
         FRACTAL_SURROUND_DELAY_CHECKPOINT_PATHS,

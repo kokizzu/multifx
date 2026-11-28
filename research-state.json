@@ -349,6 +349,30 @@
       "remaining": "Human listening, target-device timing, Prime v5.2 guide/control continuity, installed firmware, and any Eleven Reverb ranges/defaults/DSP remain unverified."
     },
     {
+      "name": "Fractal FM9-family Synth Balance control",
+      "status": "verified; native and browser/WASM tests pass, Windows cross-build and benchmark pass; manual audio/device checks remain",
+      "date": "2026-11-29",
+      "picker_index": 78,
+      "category": "Synth",
+      "official_source": {
+        "title": "Fractal Audio Blocks Guide and FM9 downloads",
+        "revision": "Blocks Guide cover dated November 2026, printed pp. 4 and 102. FM9 v12.0 lists Original/Turbo, not Mark II Turbo by name; installed firmware is unknown.",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "release_notes_url": "https://www.fractalaudio.com/fm9-downloads/",
+        "qualification": "The guide describes Balance as shifting stereo balance and attenuating the opposite side on wet and dry paths, but gives no numeric range, default, response curve, DSP, or latency. Exact Mark II Turbo applicability and installed firmware remain unverified."
+      },
+      "documented_controls": "The shared Synth Mix page lists Mix, Level, Balance, Bypass, Bypass Mode, and Global Mix. Printed p. 4 describes Balance behavior; p. 102 lists it for Synth. Fractal does not publish Balance bounds/default/curve in this guide.",
+      "project_controls": "Project-authored Balance is added to the existing Synth row at picker ID 78 with −100…+100, default 0. It attenuates only the opposite stereo output after the dry/wet mix; center is identity and mono is unchanged. No new effect row, audio buffer, fixed latency, or process-time allocation is added. Native state is 1,031,400 B, 8 B above the prior Mix/Global Mix build. This is not Fractal settings or sound parity.",
+      "verification": {
+        "native": "make test-fractal-three-voice-synth-mix passes the focused CTest. The full make test passed documentation validation, 13 fixture checks, and 130/130 CTest cases.",
+        "browser": "make web-test-fractal-three-voice-synth-mix passed HeadlessChrome 151 with local prerecorded 48 kHz stereo guitar DI. Global Mix equivalence and clamps matched exactly; left, center, and right Balance captures differed as expected.",
+        "windows": "make windows-cross-build passes the MinGW shared core and offline renderer; compile-only, not Windows UI/runtime testing.",
+        "benchmark": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 20,000 measured callbacks, 50% Mix: full Synth Balance center p50/p95/p99/p99.9/max 10.6661/12.2073/13.2011/17.6304/34.0018%; hard left 10.5085/11.5930/12.3659/16.5548/29.5470%; hard right 10.6495/12.0978/13.3383/17.8527/26.2616% of the 2.667 ms callback. Each profile had 0 deadline misses, zero process allocations, and 1,031,400 B state. This is full Synth cost, not isolated Balance overhead; close CPU figures do not resolve marginal cost above measurement noise and are not a target-device guarantee.",
+        "diff_check": "make diff-check passes without whitespace errors or workflow changes."
+      },
+      "remaining": "Human listening, physical-device behavior, tablet CPU/memory, exact Mark II Turbo applicability, installed firmware, and Fractal settings/DSP/sound parity remain open."
+    },
+    {
       "name": "Fractal FM9-family three-voice Synth comparison and browser verification",
       "status": "verified; automated tests pass; manual audio checks remain",
       "picker_index": 78,

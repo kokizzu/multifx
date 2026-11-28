@@ -642,6 +642,155 @@ void test_mix_reset_partition_continuity() {
     assert(whole_audio == reset_audio);
 }
 
+void test_balance_center_hard_edges_mono_and_bounds() {
+    FractalThreeVoiceSynth default_synth(kSampleRate);
+    assert(default_synth.config().balance == 0.0F);
+
+    FractalThreeVoiceSynthConfig dry_config;
+    dry_config.voices[0].waveform = FractalSynthWaveform::Off;
+    dry_config.voices[1].waveform = FractalSynthWaveform::Off;
+    dry_config.voices[2].waveform = FractalSynthWaveform::Off;
+    dry_config.mix = 0.5F;
+
+    std::array<float, 2048> stereo_input{};
+    for (std::size_t frame = 0U; frame < stereo_input.size() / 2U; ++frame) {
+        stereo_input[frame * 2U] = 0.2F * std::sin(
+            kPi * 2.0F * 220.0F * static_cast<float>(frame) / kSampleRate);
+        stereo_input[frame * 2U + 1U] = -0.15F * std::sin(
+            kPi * 2.0F * 330.0F * static_cast<float>(frame) / kSampleRate);
+    }
+
+    auto centered_audio = stereo_input;
+    FractalThreeVoiceSynth centered(kSampleRate, dry_config);
+    centered.process(centered_audio, 2U);
+    // At center, the new control preserves the old dry output exactly.
+    assert(centered_audio == stereo_input);
+
+    auto left_config = dry_config;
+    left_config.balance = -100.0F;
+    FractalThreeVoiceSynth left(kSampleRate, left_config);
+    auto left_audio = stereo_input;
+    left.process(left_audio, 2U);
+    auto right_config = dry_config;
+    right_config.balance = 100.0F;
+    FractalThreeVoiceSynth right(kSampleRate, right_config);
+    auto right_audio = stereo_input;
+    right.process(right_audio, 2U);
+    for (std::size_t frame = 0U; frame < stereo_input.size() / 2U; ++frame) {
+        const std::size_t index = frame * 2U;
+        assert(left_audio[index] == centered_audio[index]);
+        assert(left_audio[index + 1U] == 0.0F);
+        assert(right_audio[index] == 0.0F);
+        assert(right_audio[index + 1U] == centered_audio[index + 1U]);
+    }
+
+    auto mono_center_config = dry_config;
+    auto mono_left_config = dry_config;
+    mono_left_config.balance = -100.0F;
+    std::array<float, 512> mono_center{};
+    mono_center.fill(0.25F);
+    auto mono_left = mono_center;
+    FractalThreeVoiceSynth mono_center_synth(kSampleRate, mono_center_config);
+    FractalThreeVoiceSynth mono_left_synth(kSampleRate, mono_left_config);
+    mono_center_synth.process(mono_center, 1U);
+    mono_left_synth.process(mono_left, 1U);
+    assert(mono_left == mono_center);
+
+    auto normalized = dry_config;
+    normalized.balance = 150.0F;
+    FractalThreeVoiceSynth bounded_synth(kSampleRate, normalized);
+    assert(bounded_synth.config().balance == 100.0F);
+    normalized.balance = -150.0F;
+    bounded_synth.configure(normalized);
+    assert(bounded_synth.config().balance == -100.0F);
+    normalized.balance = std::numeric_limits<float>::quiet_NaN();
+    bounded_synth.configure(normalized);
+    assert(bounded_synth.config().balance == 0.0F);
+    normalized.balance = std::numeric_limits<float>::infinity();
+    bounded_synth.configure(normalized);
+    assert(bounded_synth.config().balance == 0.0F);
+}
+
+void test_balance_affects_wet_stereo_and_partition_reset_continuity() {
+    auto wet_config = single_voice(FractalSynthWaveform::Sawtooth,
+                                   FractalSynthTracking::Off, 330.0F);
+    wet_config.mix = 1.0F;
+    std::array<float, 2048> silence{};
+
+    FractalThreeVoiceSynth centered(kSampleRate, wet_config, 0x4a71c2d3U);
+    auto center_audio = silence;
+    centered.process(center_audio, 2U);
+
+    auto right_balance_config = wet_config;
+    right_balance_config.balance = 100.0F;
+    FractalThreeVoiceSynth right_balance(
+        kSampleRate, right_balance_config, 0x4a71c2d3U);
+    auto right_audio = silence;
+    right_balance.process(right_audio, 2U);
+
+    auto left_balance_config = wet_config;
+    left_balance_config.balance = -100.0F;
+    FractalThreeVoiceSynth left_balance(
+        kSampleRate, left_balance_config, 0x4a71c2d3U);
+    auto left_audio = silence;
+    left_balance.process(left_audio, 2U);
+    for (std::size_t frame = 0U; frame < center_audio.size() / 2U; ++frame) {
+        const std::size_t index = frame * 2U;
+        assert(right_audio[index] == 0.0F);
+        assert(right_audio[index + 1U] == center_audio[index + 1U]);
+        assert(left_audio[index] == center_audio[index]);
+        assert(left_audio[index + 1U] == 0.0F);
+    }
+
+    auto partition_config = single_voice(FractalSynthWaveform::Square,
+                                         FractalSynthTracking::Off, 110.0F);
+    partition_config.mix = 0.37F;
+    partition_config.balance = -42.5F;
+    std::array<float, 4096> whole_audio{};
+    for (std::size_t frame = 0U; frame < whole_audio.size() / 2U; ++frame) {
+        whole_audio[frame * 2U] = 0.3F * std::sin(
+            kPi * 2.0F * 165.0F * static_cast<float>(frame) / kSampleRate);
+        whole_audio[frame * 2U + 1U] = 0.2F * std::sin(
+            kPi * 2.0F * 220.0F * static_cast<float>(frame) / kSampleRate);
+    }
+    auto partitioned_audio = whole_audio;
+    FractalThreeVoiceSynth whole(kSampleRate, partition_config, 0x0badc0deU);
+    FractalThreeVoiceSynth partitioned(kSampleRate, partition_config,
+                                       0x0badc0deU);
+    whole.process(whole_audio, 2U);
+
+    std::size_t offset_frames = 0U;
+    const std::size_t total_frames = partitioned_audio.size() / 2U;
+    for (const std::size_t block_frames : {1U, 17U, 128U, 257U, 64U, 511U}) {
+        const std::size_t frames = std::min(
+            block_frames, total_frames - offset_frames);
+        partitioned.process(
+            std::span<float>(partitioned_audio.data() + offset_frames * 2U,
+                             frames * 2U),
+            2U);
+        offset_frames += frames;
+        if (offset_frames == total_frames) break;
+    }
+    if (offset_frames < total_frames) {
+        partitioned.process(
+            std::span<float>(partitioned_audio.data() + offset_frames * 2U,
+                             (total_frames - offset_frames) * 2U),
+            2U);
+    }
+    assert(whole_audio == partitioned_audio);
+
+    whole.reset();
+    auto reset_audio = std::array<float, 4096>{};
+    for (std::size_t frame = 0U; frame < reset_audio.size() / 2U; ++frame) {
+        reset_audio[frame * 2U] = 0.3F * std::sin(
+            kPi * 2.0F * 165.0F * static_cast<float>(frame) / kSampleRate);
+        reset_audio[frame * 2U + 1U] = 0.2F * std::sin(
+            kPi * 2.0F * 220.0F * static_cast<float>(frame) / kSampleRate);
+    }
+    whole.process(reset_audio, 2U);
+    assert(whole_audio == reset_audio);
+}
+
 void test_process_does_not_allocate() {
     auto config = single_voice(FractalSynthWaveform::Sawtooth,
                                FractalSynthTracking::PitchAndEnvelope);
@@ -657,6 +806,24 @@ void test_process_does_not_allocate() {
     synth_a.process(audio, 1U);
     assert(allocation_count.load(std::memory_order_relaxed) == 0U);
     for (const float sample : audio) {
+        assert(std::isfinite(sample));
+    }
+
+    config.tracking_mode = FractalSynthTrackingMode::Guitar;
+    config.balance = -63.5F;
+    synth_a.reset();
+    synth_a.configure(config);
+    std::array<float, 2048> stereo_audio{};
+    for (std::size_t frame = 0U; frame < stereo_audio.size() / 2U; ++frame) {
+        const float sample = 0.4F * std::sin(
+            kPi * 2.0F * 220.0F * static_cast<float>(frame) / kSampleRate);
+        stereo_audio[frame * 2U] = sample;
+        stereo_audio[frame * 2U + 1U] = sample;
+    }
+    allocation_count.store(0U, std::memory_order_relaxed);
+    synth_a.process(stereo_audio, 2U);
+    assert(allocation_count.load(std::memory_order_relaxed) == 0U);
+    for (const float sample : stereo_audio) {
         assert(std::isfinite(sample));
     }
 
@@ -706,6 +873,8 @@ int main() {
     test_block_output_level_bounds_smoothing_and_partitioning();
     test_project_mix_law_and_global_mix_offsets();
     test_mix_reset_partition_continuity();
+    test_balance_center_hard_edges_mono_and_bounds();
+    test_balance_affects_wet_stereo_and_partition_reset_continuity();
     test_process_does_not_allocate();
     std::fprintf(stdout, "All TabletFX three-voice synth tests passed.\n");
     return 0;

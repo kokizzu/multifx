@@ -3046,10 +3046,12 @@ public:
         constexpr std::uint32_t kLegacyParameterCount = 34U;
         constexpr std::uint32_t kParameterCount = 35U;
         constexpr std::uint32_t kMixParameterCount = 38U;
+        constexpr std::uint32_t kBalanceParameterCount = 39U;
         if (values == nullptr ||
             (value_count != kLegacyParameterCount &&
              value_count != kParameterCount &&
-             value_count != kMixParameterCount)) {
+             value_count != kMixParameterCount &&
+             value_count != kBalanceParameterCount)) {
             return;
         }
         const auto selector = [](float value, std::uint32_t maximum) noexcept {
@@ -3066,12 +3068,17 @@ public:
         tabletfx::effects::FractalThreeVoiceSynthConfig config;
         config.output_level_db = value_count == kParameterCount
             || value_count == kMixParameterCount
+            || value_count == kBalanceParameterCount
             ? values[34U]
             : 0.0F;
-        if (value_count == kMixParameterCount) {
+        if (value_count == kMixParameterCount ||
+            value_count == kBalanceParameterCount) {
             config.mix = values[35U];
             config.global_mix_enabled = std::isfinite(values[36U]) && values[36U] >= 0.5F;
             config.global_mix_offset_percentage_points = values[37U];
+        }
+        if (value_count == kBalanceParameterCount) {
+            config.balance = values[38U];
         }
         config.tracking_mode =
             static_cast<tabletfx::effects::FractalSynthTrackingMode>(

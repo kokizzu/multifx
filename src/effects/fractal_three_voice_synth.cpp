@@ -106,6 +106,7 @@ void FractalThreeVoiceSynth::configure(
         config_.output_level_db, 0.0F,
         kMinimumOutputLevelDb, kMaximumOutputLevelDb);
     config_.mix = bounded(config_.mix, 0.5F, 0.0F, 1.0F);
+    config_.balance = bounded(config_.balance, 0.0F, -100.0F, 100.0F);
     config_.global_mix_offset_percentage_points = bounded(
         config_.global_mix_offset_percentage_points, 0.0F, -50.0F, 50.0F);
     const float global_offset = config_.global_mix_enabled
@@ -124,6 +125,15 @@ void FractalThreeVoiceSynth::configure(
         mix_dry_gain_ = (1.0F - effective_mix) * 2.0F;
         mix_wet_gain_ = 1.0F;
     }
+    // Project-authored law: keep the selected side at unity and linearly
+    // attenuate only the opposite side. The manufacturer documents the
+    // direction and wet/dry coverage, but not this response curve or range.
+    balance_left_gain_ = config_.balance > 0.0F
+        ? 1.0F - config_.balance * 0.01F
+        : 1.0F;
+    balance_right_gain_ = config_.balance < 0.0F
+        ? 1.0F + config_.balance * 0.01F
+        : 1.0F;
     const float requested_output_gain = std::pow(
         10.0F, config_.output_level_db / 20.0F);
     if (requested_output_gain != output_level_target_gain_) {
@@ -700,13 +710,13 @@ void FractalThreeVoiceSynth::process(
                      static_cast<double>(mix_dry_gain_) +
                  static_cast<double>(wet_left) *
                      static_cast<double>(mix_wet_gain_)) *
-                output_level_gain_);
+                output_level_gain_ * balance_left_gain_);
             interleaved[offset + 1U] = finite_output(
                 (static_cast<double>(input_right) *
                      static_cast<double>(mix_dry_gain_) +
                  static_cast<double>(wet_right) *
                      static_cast<double>(mix_wet_gain_)) *
-                output_level_gain_);
+                output_level_gain_ * balance_right_gain_);
         }
     }
 }

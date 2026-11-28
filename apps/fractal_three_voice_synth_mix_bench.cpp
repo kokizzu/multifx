@@ -187,6 +187,14 @@ int main() {
     FractalThreeVoiceSynthConfig default_mix;
     const bool default_ok = run_profile("default_mix", default_mix);
 
+    FractalThreeVoiceSynthConfig balance_left;
+    balance_left.balance = -100.0F;
+    const bool balance_left_ok = run_profile("balance_left_hard", balance_left);
+
+    FractalThreeVoiceSynthConfig balance_right;
+    balance_right.balance = 100.0F;
+    const bool balance_right_ok = run_profile("balance_right_hard", balance_right);
+
     FractalThreeVoiceSynthConfig mix_off;
     mix_off.mix = 0.0F;
     const bool mix_off_ok = run_profile("mix_off", mix_off);
@@ -214,8 +222,9 @@ int main() {
     single_active.voices[2].waveform = FractalSynthWaveform::Off;
     const bool single_active_ok = run_profile("single_voice_active", single_active);
 
-    return default_ok && mix_off_ok && plus_twenty_ok && minus_twenty_ok &&
-                   all_off_ok && single_active_ok
+    return default_ok && balance_left_ok && balance_right_ok && mix_off_ok &&
+                   plus_twenty_ok && minus_twenty_ok && all_off_ok &&
+                   single_active_ok
                ? 0
                : 1;
 }

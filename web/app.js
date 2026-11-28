@@ -380,7 +380,7 @@ const DEFAULT_PARAMETERS = {
     3, 2, 440, 0, 0, 0.5, 0, 12000, 0.707, 5, 0.25,
     3, 2, 440, 12, 0, 0.5, -0.35, 12000, 0.707, 10, 0.2,
     3, 2, 440, -12, 0, 0.5, 0.35, 12000, 0.707, 20, 0.2,
-    0, 0, 0.5, 0, 0,
+    0, 0, 0.5, 0, 0, 0,
   ],
   enhancer: [0, 1, 0.25, 120, 12000, 7, 0, 0, 1, 0, 1],
   resonantDelay: [350, 0.35, 800, 2, 0.25],
@@ -611,6 +611,7 @@ const fractalThreeVoiceSynthControlsContainer = document.querySelector(
 let fractalThreeVoiceSynthMixControl = null;
 let fractalThreeVoiceSynthGlobalMixEnabledControl = null;
 let fractalThreeVoiceSynthGlobalMixOffsetControl = null;
+let fractalThreeVoiceSynthBalanceControl = null;
 const fractalChromaticHarmonizerControlsContainer = document.querySelector(
   "#fractal-chromatic-harmonizer-controls",
 );
@@ -1053,6 +1054,26 @@ function buildFractalThreeVoiceSynthControls() {
     fractalThreeVoiceSynthGlobalMixOffsetControl,
   );
   fractalThreeVoiceSynthControlsContainer.append(globalMixOffsetLabel);
+
+  const balanceLabel = document.createElement("label");
+  balanceLabel.className = "mix-control";
+  balanceLabel.htmlFor = "fractal-three-voice-synth-balance";
+  const balanceTitle = document.createElement("span");
+  balanceTitle.textContent = "Balance · project range";
+  const balanceOutput = document.createElement("output");
+  balanceOutput.id = "fractal-three-voice-synth-balance-value";
+  balanceOutput.htmlFor = "fractal-three-voice-synth-balance";
+  fractalThreeVoiceSynthBalanceControl = document.createElement("input");
+  fractalThreeVoiceSynthBalanceControl.id = "fractal-three-voice-synth-balance";
+  fractalThreeVoiceSynthBalanceControl.type = "range";
+  fractalThreeVoiceSynthBalanceControl.min = "-100";
+  fractalThreeVoiceSynthBalanceControl.max = "100";
+  fractalThreeVoiceSynthBalanceControl.step = "1";
+  fractalThreeVoiceSynthBalanceControl.value = "0";
+  balanceLabel.append(
+    balanceTitle, balanceOutput, fractalThreeVoiceSynthBalanceControl,
+  );
+  fractalThreeVoiceSynthControlsContainer.append(balanceLabel);
 
   const trackingLabel = document.createElement("label");
   trackingLabel.className = "mix-control";
@@ -7024,7 +7045,8 @@ function updateFractalThreeVoiceSynth() {
   const mix = Number(fractalThreeVoiceSynthMixControl?.value ?? 0.5);
   const globalMixEnabled = Boolean(fractalThreeVoiceSynthGlobalMixEnabledControl?.checked);
   const globalMixOffset = Number(fractalThreeVoiceSynthGlobalMixOffsetControl?.value ?? 0);
-  values.push(mix, globalMixEnabled ? 1 : 0, globalMixOffset);
+  const balance = Number(fractalThreeVoiceSynthBalanceControl?.value ?? 0);
+  values.push(mix, globalMixEnabled ? 1 : 0, globalMixOffset, balance);
   DEFAULT_PARAMETERS.fractalThreeVoiceSynth = values;
   const formatters = [
     (value, control) => control.selectedOptions[0]?.textContent || "Sine",
@@ -7064,6 +7086,12 @@ function updateFractalThreeVoiceSynth() {
   if (globalMixOffsetOutput) {
     globalMixOffsetOutput.value = `${globalMixOffset > 0 ? "+" : ""}${globalMixOffset} pp`;
   }
+  const balanceOutput = fractalThreeVoiceSynthBalanceControl?.parentElement.querySelector("output");
+  if (balanceOutput) {
+    balanceOutput.value = balance === 0
+      ? "Center"
+      : `${Math.abs(balance)}% ${balance < 0 ? "Left" : "Right"}`;
+  }
   if (workletNode) {
     workletNode.port.postMessage({
       type: "fractal-three-voice-synth",
@@ -7080,6 +7108,7 @@ for (const control of [
   fractalThreeVoiceSynthMixControl,
   fractalThreeVoiceSynthGlobalMixEnabledControl,
   fractalThreeVoiceSynthGlobalMixOffsetControl,
+  fractalThreeVoiceSynthBalanceControl,
 ]) {
   control.addEventListener("input", updateFractalThreeVoiceSynth);
   control.addEventListener("change", updateFractalThreeVoiceSynth);
@@ -18521,6 +18550,7 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
     mix: fractalThreeVoiceSynthMixControl.value,
     globalMixEnabled: fractalThreeVoiceSynthGlobalMixEnabledControl.checked,
     globalMixOffset: fractalThreeVoiceSynthGlobalMixOffsetControl.value,
+    balance: fractalThreeVoiceSynthBalanceControl.value,
   };
   try {
     await processorReady;
@@ -18553,6 +18583,7 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
     fractalThreeVoiceSynthMixControl.value = "0.5";
     fractalThreeVoiceSynthGlobalMixEnabledControl.checked = false;
     fractalThreeVoiceSynthGlobalMixOffsetControl.value = "0";
+    fractalThreeVoiceSynthBalanceControl.value = "0";
     updateFractalThreeVoiceSynth();
     const checkboxes = [...document.querySelectorAll("[data-effect]")];
     let barrierSequence = 0;
@@ -18669,11 +18700,12 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
       fractalThreeVoiceSynthMixControl.value = String(mix);
       fractalThreeVoiceSynthGlobalMixEnabledControl.checked = globalMixEnabled;
       fractalThreeVoiceSynthGlobalMixOffsetControl.value = String(globalMixOffset);
+      fractalThreeVoiceSynthBalanceControl.value = "0";
       updateFractalThreeVoiceSynth();
       await waitForBrowserSmokeWorkletBarrier();
       return capture(true);
     };
-    const compareCaptures = (left, right) => {
+    const measureCaptureDifference = (left, right) => {
       let maxAbsoluteDifference = 0;
       let differenceSquares = 0;
       let referenceSquares = 0;
@@ -18686,25 +18718,62 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
       const relativeRmsError = Math.sqrt(
         differenceSquares / Math.max(1e-20, referenceSquares),
       );
+      return { maxAbsoluteDifference, relativeRmsError };
+    };
+    const compareCaptures = (left, right, label = "capture") => {
+      const difference = measureCaptureDifference(left, right);
+      const { maxAbsoluteDifference, relativeRmsError } = difference;
       if (maxAbsoluteDifference > 1e-6 || relativeRmsError > 1e-6) {
-        throw new Error(`Synth Global Mix comparison failed: ${JSON.stringify({
+        throw new Error(`Synth Global Mix ${label} comparison failed: ${JSON.stringify({
           maxAbsoluteDifference, relativeRmsError,
         })}`);
       }
-      return { maxAbsoluteDifference, relativeRmsError };
+      return difference;
     };
     const mixBase = await compareMixCapture(0.5, false, 0);
     const disabledOffset = await compareMixCapture(0.5, false, 20);
-    const disabledOffsetIdentity = compareCaptures(disabledOffset, mixBase);
+    const disabledOffsetIdentity = compareCaptures(
+      disabledOffset, mixBase, "disabled offset identity",
+    );
     const enabledOffset = await compareMixCapture(0.5, true, 20);
     const staticMixEquivalent = await compareMixCapture(0.7, false, 0);
-    const enabledOffsetEquivalence = compareCaptures(enabledOffset, staticMixEquivalent);
+    const enabledOffsetEquivalence = compareCaptures(
+      enabledOffset, staticMixEquivalent, "enabled offset equivalence",
+    );
     const upperGlobalMix = await compareMixCapture(0.75, true, 50);
     const upperStaticMix = await compareMixCapture(1, false, 0);
-    const upperClamp = compareCaptures(upperGlobalMix, upperStaticMix);
+    const upperClamp = compareCaptures(upperGlobalMix, upperStaticMix, "upper clamp");
     const lowerGlobalMix = await compareMixCapture(0.25, true, -50);
     const lowerStaticMix = await compareMixCapture(0, false, 0);
-    const lowerClamp = compareCaptures(lowerGlobalMix, lowerStaticMix);
+    const lowerClamp = compareCaptures(lowerGlobalMix, lowerStaticMix, "lower clamp");
+    const compareBalanceCapture = async (balance) => {
+      fractalThreeVoiceSynthMixControl.value = "0.5";
+      fractalThreeVoiceSynthGlobalMixEnabledControl.checked = false;
+      fractalThreeVoiceSynthGlobalMixOffsetControl.value = "0";
+      fractalThreeVoiceSynthBalanceControl.value = String(balance);
+      updateFractalThreeVoiceSynth();
+      await waitForBrowserSmokeWorkletBarrier();
+      return capture(true);
+    };
+    const balanceCenter = await compareBalanceCapture(0);
+    const balanceLeft = await compareBalanceCapture(-100);
+    const balanceRight = await compareBalanceCapture(100);
+    const balanceLeftDifference = measureCaptureDifference(
+      balanceLeft, balanceCenter,
+    );
+    const balanceRightDifference = measureCaptureDifference(
+      balanceRight, balanceCenter,
+    );
+    const balanceEndpointDifference = measureCaptureDifference(
+      balanceLeft, balanceRight,
+    );
+    if (balanceLeftDifference.relativeRmsError < 1e-4 ||
+        balanceRightDifference.relativeRmsError < 1e-4 ||
+        balanceEndpointDifference.relativeRmsError < 1e-3) {
+      throw new Error(
+        `Fractal Synth Balance control did not produce distinct stereo output: ${JSON.stringify({ balanceLeftDifference, balanceRightDifference, balanceEndpointDifference })}`,
+      );
+    }
     return {
       enabledEffectIndex: 78,
       generatedVoices: 3,
@@ -18727,6 +18796,9 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
         enabledOffsetEquivalence,
         upperClamp,
         lowerClamp,
+      balanceLeftDifference,
+      balanceRightDifference,
+      balanceEndpointDifference,
       },
     };
   } finally {
@@ -18741,6 +18813,8 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
         previousMixControls.globalMixEnabled;
       fractalThreeVoiceSynthGlobalMixOffsetControl.value =
         previousMixControls.globalMixOffset;
+      fractalThreeVoiceSynthBalanceControl.value =
+        previousMixControls.balance;
       updateFractalThreeVoiceSynth();
       const checkboxes = [...document.querySelectorAll("[data-effect]")];
       checkboxes.forEach((checkbox, index) => {
@@ -20787,6 +20861,11 @@ async function runBrowserSelfTest() {
                fractalThreeVoiceSynthControls[34]?.min !== "-24" ||
                fractalThreeVoiceSynthControls[34]?.max !== "12" ||
                fractalThreeVoiceSynthControls[34]?.step !== "0.1" ||
+                fractalThreeVoiceSynthBalanceControl?.id !== "fractal-three-voice-synth-balance" ||
+                fractalThreeVoiceSynthBalanceControl?.min !== "-100" ||
+                fractalThreeVoiceSynthBalanceControl?.max !== "100" ||
+                fractalThreeVoiceSynthBalanceControl?.step !== "1" ||
+                fractalThreeVoiceSynthBalanceControl?.value !== "0" ||
              !EFFECT_NAMES[79]?.startsWith("Cloud Reverb") ||
           !EFFECT_NAMES[80]?.startsWith("Three-Stage Distortion") ||
           !EFFECT_NAMES[81]?.startsWith("Manual Through-Zero Flanger") ||
