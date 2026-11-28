@@ -51,6 +51,16 @@ double budget_percent(double microseconds) {
     return microseconds * 100.0 / kBudgetUs;
 }
 
+std::string_view auto_depth_name(tabletfx::FlangerAutoDepth value) {
+    switch (value) {
+    case tabletfx::FlangerAutoDepth::Off: return "off";
+    case tabletfx::FlangerAutoDepth::Low: return "low";
+    case tabletfx::FlangerAutoDepth::Medium: return "medium";
+    case tabletfx::FlangerAutoDepth::High: return "high";
+    }
+    return "invalid";
+}
+
 bool run_profile(std::string_view name, tabletfx::FlangerParameters parameters) {
     tabletfx::Flanger flanger(kSampleRate, kChannels, parameters);
     std::array<float, kBlockSamples> source{};
@@ -105,6 +115,8 @@ bool run_profile(std::string_view name, tabletfx::FlangerParameters parameters) 
               << " global_mix_offset=" << parameters.global_mix_offset
               << " effective_mix=" << effective_mix
               << " memory_bytes=" << flanger.memory_bytes()
+              << " auto_depth_profile=" << auto_depth_name(parameters.auto_depth)
+              << " effective_depth_ms=" << effective_depth_ms
               << " fixed_added_latency_frames=0"
               << " process_allocations=" << process_allocations
               << " deadline_misses=" << deadline_misses
@@ -143,5 +155,26 @@ int main() {
     const bool disabled_ok = run_profile("flanger_global_mix_disabled", disabled);
     disabled.global_mix_enabled = true;
     const bool enabled_ok = run_profile("flanger_global_mix_enabled_plus_20pp", disabled);
-    return disabled_ok && enabled_ok ? 0 : 1;
+    constexpr std::array<tabletfx::FlangerAutoDepth, 4> profiles{
+        tabletfx::FlangerAutoDepth::Off,
+        tabletfx::FlangerAutoDepth::Low,
+        tabletfx::FlangerAutoDepth::Medium,
+        tabletfx::FlangerAutoDepth::High,
+    };
+    constexpr std::array<std::string_view, 4> names{
+        "flanger_auto_depth_off",
+        "flanger_auto_depth_low_project_profile",
+        "flanger_auto_depth_medium_project_profile",
+        "flanger_auto_depth_high_project_profile",
+    };
+    bool auto_depth_ok = true;
+    for (std::size_t i = 0; i < profiles.size(); ++i) {
+        tabletfx::FlangerParameters parameters;
+        parameters.rate_hz = 4.0F;
+        parameters.base_delay_ms = 3.0F;
+        parameters.depth_ms = 1.2F;
+        parameters.auto_depth = profiles[i];
+        auto_depth_ok = run_profile(names[i], parameters) && auto_depth_ok;
+    }
+    return disabled_ok && enabled_ok && auto_depth_ok ? 0 : 1;
 }

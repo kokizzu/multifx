@@ -2755,6 +2755,15 @@
         <label class="mix-control" for="flanger-color">
           <span>Filter Color · project range</span>
           <output id="flanger-color-value" for="flanger-color">35%</output>
+        <label class="mix-control" for="flanger-auto-depth">
+          <span>Auto Depth · project profiles</span>
+          <select id="flanger-auto-depth">
+            <option value="0" selected>Off · preserve current sound</option>
+            <option value="1">Low</option>
+            <option value="2">Medium</option>
+            <option value="3">High</option>
+          </select>
+        </label>
           <input id="flanger-color" type="range" min="0" max="0.9" step="0.01" value="0.35" disabled>
         </label>
         <label class="mix-control" for="flanger-mix">
@@ -2786,6 +2795,7 @@
             <option value="free" selected>Free rate</option>
             <option value="0">Whole</option>
             <option value="1">Dotted half</option>
+      <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide</a> describes Flanger Auto Depth as scaling Depth with Rate. The checked guide does not publish a selector list or mapping, and its applicability to FM9 Mark II Turbo firmware is unverified; the <a href="https://www.fractalaudio.com/fm9-downloads/" target="_blank" rel="noreferrer">FM9 downloads page</a> currently lists v12.0 for FM9 Original/Turbo, not Mark II Turbo by name. Off/Low/Medium/High and their curve here are project choices; Off preserves the prior sound. The profile is calculated only when parameters change, adding no per-sample work, delay storage, or fixed latency. No Fractal DSP, settings, or sound parity is claimed.</p>
             <option value="2">Half</option>
             <option value="3">Dotted quarter</option>
             <option value="4">Quarter</option>

@@ -12,6 +12,9 @@ LineSelectorOperation = str | dict[str, object]
 PARTIAL_CHECKPOINT_LINE_SELECTORS: dict[
     str, dict[str, tuple[LineSelectorOperation, ...]]
 ] = {}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS: dict[
+    str, dict[str, tuple[LineSelectorOperation, ...]]
+] = {}
 
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-resonator-effect"] = {
     "CMakeLists.txt": (
@@ -2004,7 +2007,152 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["synth-texture-reverb"] = {
 }
 def select_checkpoint_line_patch(checkpoint: str, path: str, diff: str) -> str | None:
     """Apply a checkpoint/path exact-line selector, or return None if absent."""
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {
+    "scripts/publish_checkpoint.py": (
+        "+    select_staged_checkpoint_line_patch,",
+        {
+            "span": {
+                "hunk_context": "@@ -4413",
+                "start": "+        if path in line_partial:",
+                "line_count": 36,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -5419",
+                "start": "+FRACTAL_FLANGER_AUTO_DEPTH_CHECKPOINT_PATHS = (",
+                "line_count": 73,
+            }
+        },
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        "+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS: dict[",
+        "+    str, dict[str, tuple[LineSelectorOperation, ...]]",
+        "+] = {}",
+        {
+            "span": {
+                "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {',
+                "end": "+}",
+                "end_after_start": True,
+                "expected_line_count": 91,
+            }
+        },
+        {
+            "span": {
+                "start": '+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {',
+                "end": "+}",
+                "end_after_start": True,
+                "expected_line_count": 46,
+            }
+        },
+        {
+            "span": {
+                "start": "+def select_staged_checkpoint_line_patch(",
+                "end": "+    return select_exact_line_operations(diff, operations)",
+                "end_after_start": True,
+                "expected_line_count": 8,
+            }
+        },
+    ),
+    "web/app.js": (
+        {
+            "span": {
+                "hunk_context": "@@ -1916",
+                "start": '+const flangerGlobalMixEnabled = document.querySelector("#flanger-global-mix-enabled");',
+                "line_count": 3,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -7273",
+                "start": "+  const globalMixEnabled = flangerGlobalMixEnabled.checked;",
+                "line_count": 3,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -7318",
+                "start": "-  flangerGlobalMixEnabled, flangerGlobalMixOffset]) {",
+                "line_count": 2,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -15360",
+                "start": "-  const previousControls = [flangerMix.value, flangerGlobalMixEnabled.checked,",
+                "line_count": 4,
+            }
+        },
+        {
+            "span": {
+                "start": "-      effectId: 15,",
+                "line_count": 60,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -22218",
+                "start": '-        if (new URLSearchParams(location.search).get("selftest") === "fractal-chorus-tempo") {',
+                "line_count": 6,
+            }
+        },
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {
+    "web/app.js": (
+        {
+            "span": {
+                "hunk_context": "@@ -1916",
+                "start": '+const flangerGlobalMixEnabled = document.querySelector("#flanger-global-mix-enabled");',
+                "line_count": 3,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -7273",
+                "start": "+  const globalMixEnabled = flangerGlobalMixEnabled.checked;",
+                "line_count": 3,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -7318",
+                "start": "-  flangerGlobalMixEnabled, flangerGlobalMixOffset]) {",
+                "line_count": 2,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -15360",
+                "start": "-  const previousControls = [flangerMix.value, flangerGlobalMixEnabled.checked,",
+                "line_count": 4,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -15448",
+                "start": "-      effectId: 15,",
+                "line_count": 60,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -22218",
+                "start": '-        if (new URLSearchParams(location.search).get("selftest") === "fractal-chorus-tempo") {',
+                "line_count": 6,
+            }
+        },
+    ),
+}
     operations = PARTIAL_CHECKPOINT_LINE_SELECTORS.get(checkpoint, {}).get(path)
     if operations is None:
         return None
+    return select_exact_line_operations(diff, operations)
+def select_staged_checkpoint_line_patch(
+    checkpoint: str, path: str, diff: str,
+) -> str | None:
+    """Validate a staged exact-line patch, using staged-specific hunks if needed."""
+    operations = STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS.get(checkpoint, {}).get(path)
+    if operations is None:
+        return select_checkpoint_line_patch(checkpoint, path, diff)
     return select_exact_line_operations(diff, operations)

@@ -51,7 +51,9 @@ void test_defaults_bounds_and_memory() {
                 defaults.feedback_polarity == tabletfx::FlangerFeedbackPolarity::Positive &&
                 defaults.mix == 0.35F &&
                 defaults.right_channel_phase_degrees == 180.0F &&
-                defaults.smoothing_ms == 10.0F,
+                defaults.smoothing_ms == 10.0F &&
+                defaults.auto_depth == tabletfx::FlangerAutoDepth::Off &&
+                flanger.effective_depth_ms() == defaults.depth_ms,
             "sane flanger defaults changed");
     require(flanger.memory_bytes() == sizeof(flanger) + 1156U * sizeof(float),
             "stereo flanger storage estimate is inaccurate at 48 kHz");
@@ -95,7 +97,9 @@ void test_defaults_bounds_and_memory() {
                 finite.right_channel_phase_degrees == 180.0F &&
                 finite.smoothing_ms == 10.0F &&
                 finite.mode == tabletfx::FlangerMode::Flanger &&
-                finite.color == 0.35F,
+                finite.color == 0.35F && finite.global_mix_offset == 0.0F &&
+                !finite.global_mix_enabled &&
+                finite.auto_depth == tabletfx::FlangerAutoDepth::Off,
             "non-finite flanger parameters did not use safe defaults");
 }
 
@@ -108,6 +112,60 @@ void test_global_mix_offset_is_opt_in_clamped_and_mode_scoped() {
     require(disabled.parameters().mix == 0.3F &&
                 !disabled.parameters().global_mix_enabled &&
                 disabled.effective_mix() == 0.3F,
+void test_auto_depth_is_off_by_default_and_scales_with_rate() {
+    tabletfx::FlangerParameters parameters;
+    parameters.rate_hz = 4.0F;
+    parameters.base_delay_ms = 3.0F;
+    parameters.depth_ms = 1.2F;
+    parameters.smoothing_ms = 0.0F;
+
+    tabletfx::Flanger off(48000.0F, 2, parameters);
+    auto low_parameters = parameters;
+    low_parameters.auto_depth = tabletfx::FlangerAutoDepth::Low;
+    tabletfx::Flanger low(48000.0F, 2, low_parameters);
+    auto medium_parameters = parameters;
+    medium_parameters.auto_depth = tabletfx::FlangerAutoDepth::Medium;
+    tabletfx::Flanger medium(48000.0F, 2, medium_parameters);
+    auto high_parameters = parameters;
+    high_parameters.auto_depth = tabletfx::FlangerAutoDepth::High;
+    tabletfx::Flanger high(48000.0F, 2, high_parameters);
+
+    require(off.effective_depth_ms() == parameters.depth_ms &&
+                low.effective_depth_ms() < parameters.depth_ms &&
+                low.effective_depth_ms() > medium.effective_depth_ms() &&
+                medium.effective_depth_ms() > high.effective_depth_ms() &&
+                high.effective_depth_ms() > 0.0F,
+            "project Auto Depth levels must reduce depth increasingly as Rate rises");
+
+    high_parameters.rate_hz = 0.25F;
+    high.set_parameters(high_parameters);
+    require(high.effective_depth_ms() > 1.2F,
+            "project Auto Depth must increase depth below its one-Hz reference");
+
+    auto filter_parameters = high_parameters;
+    filter_parameters.mode = tabletfx::FlangerMode::Filter;
+    tabletfx::Flanger filter(48000.0F, 2, filter_parameters);
+    require(filter.effective_depth_ms() == 0.0F,
+            "Auto Depth must not add modulation depth to static Filter mode");
+
+    parameters.rate_hz = 4.0F;
+    std::vector<float> input(8192U);
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        input[i] = 0.25F * std::sin(2.0F * 3.14159265358979323846F *
+                                    311.0F * static_cast<float>(i / 2U) /
+                                    48000.0F);
+    }
+    auto off_output = input;
+    auto high_output = input;
+    off.process(off_output, 2);
+    high_parameters.rate_hz = 4.0F;
+    high.set_parameters(high_parameters);
+    high.reset();
+    high.process(high_output, 2);
+    require(off_output != high_output,
+            "enabled Auto Depth did not change the modulated delay output");
+}
+
             "disabled Global Mix changed the stored or effective base Mix");
 
     auto enabled_parameters = base;
@@ -639,6 +697,7 @@ int main() {
         test_stereo_phase_relationship();
         test_delay_feedback_and_polarity();
         test_stereo_isolation_mix_and_modulation();
+        test_auto_depth_is_off_by_default_and_scales_with_rate();
         test_smoothing_block_invariance_and_reset();
         test_invalid_samples_and_no_process_allocations();
         test_invalid_construction();

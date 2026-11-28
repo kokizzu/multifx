@@ -28,6 +28,7 @@ Flanger::Flanger(float sample_rate, std::uint16_t channels,
 void Flanger::set_parameters(FlangerParameters parameters) noexcept {
     parameters.rate_hz = bounded(parameters.rate_hz, 0.25F, 0.05F, 8.0F);
     parameters.mode = sanitize_mode(parameters.mode);
+    parameters.auto_depth = sanitize_auto_depth(parameters.auto_depth);
     parameters.color = bounded(parameters.color, 0.35F, 0.0F,
                                kFilterMaximumColor);
     parameters.tempo_bpm = bounded(parameters.tempo_bpm, 120.0F,
@@ -75,7 +76,11 @@ void Flanger::set_parameters(FlangerParameters parameters) noexcept {
     target_base_delay_ms_ = filter_mode
                                 ? filter_delay_ms(parameters_.rate_hz)
                                 : parameters_.base_delay_ms;
-    target_depth_ms_ = filter_mode ? 0.0F : parameters_.depth_ms;
+    const float scaled_depth_ms = parameters_.depth_ms *
+        auto_depth_scale(parameters_.auto_depth, effective_rate_hz());
+    target_depth_ms_ = filter_mode
+                           ? 0.0F
+                           : std::min(scaled_depth_ms, maximum_depth);
     if (filter_mode) {
         // The project-authored static comb interprets Color as positive
         // feedback/intensity. Tap Division and tempo sync intentionally do
@@ -132,6 +137,44 @@ FlangerMode Flanger::sanitize_mode(FlangerMode mode) noexcept {
 
 float Flanger::filter_delay_ms(float rate_setting) noexcept {
     // The guide describes different static tonalities at different Rate
+FlangerAutoDepth Flanger::sanitize_auto_depth(
+    FlangerAutoDepth auto_depth) noexcept {
+    switch (auto_depth) {
+    case FlangerAutoDepth::Off:
+    case FlangerAutoDepth::Low:
+    case FlangerAutoDepth::Medium:
+    case FlangerAutoDepth::High:
+        return auto_depth;
+    }
+    return FlangerAutoDepth::Off;
+}
+
+float Flanger::auto_depth_scale(FlangerAutoDepth auto_depth,
+                                float rate_hz) noexcept {
+    float exponent = 0.0F;
+    switch (auto_depth) {
+    case FlangerAutoDepth::Off:
+        return 1.0F;
+    case FlangerAutoDepth::Low:
+        exponent = 0.15F;
+        break;
+    case FlangerAutoDepth::Medium:
+        exponent = 0.30F;
+        break;
+    case FlangerAutoDepth::High:
+        exponent = 0.45F;
+        break;
+    }
+
+    // Project-authored curve: keep the depth-to-rate relationship mild for
+    // LOW, MEDIUM, and HIGH, with a one-Hz reference and bounded extremes.
+    // Fractal publishes the control choices and purpose, not this equation.
+    const float rate = bounded(rate_hz, 1.0F, 0.05F,
+                               kMaximumSynchronizedRateHz);
+    const float scale = std::exp2(exponent * std::log2(1.0F / rate));
+    return bounded(scale, 1.0F, 0.125F, 2.0F);
+}
+
     // positions but publishes no mapping. This linear 0.5..10 ms mapping is a
     // project choice that reuses the existing short delay line.
     const float rate = bounded(rate_setting, 0.25F, kFilterMinimumRate,

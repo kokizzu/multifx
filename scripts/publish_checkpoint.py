@@ -4356,6 +4356,7 @@ PARTIAL_CHECKPOINT_HUNKS["synth-texture-reverb"] = {
 from checkpoint_line_selectors import (
     PARTIAL_CHECKPOINT_LINE_SELECTORS,
     select_checkpoint_line_patch,
+    select_staged_checkpoint_line_patch,
 )
 
 
@@ -4411,6 +4412,42 @@ def verify_partial_staging(
         if staged_paths is not None and path not in staged_paths:
             # Fractal Surround Delay checkpoint recovery validates staged files only.
             continue
+        if path in line_partial:
+            diff = git("diff", "--cached", "--no-ext-diff", "--unified=0", "--", path)
+            try:
+                selected = select_staged_checkpoint_line_patch(
+                    checkpoint, path, diff,
+                )
+            except ValueError as error:
+                raise SystemExit(f"Invalid staged lines in {path}: {error}") from error
+            selected_lines = [
+                line for line in selected.splitlines()
+                if (line.startswith("+") and not line.startswith("+++"))
+                or (line.startswith("-") and not line.startswith("---"))
+            ]
+            staged_lines = [
+                line for line in diff.splitlines()
+                if (line.startswith("+") and not line.startswith("+++"))
+                or (line.startswith("-") and not line.startswith("---"))
+            ]
+            if selected_lines != staged_lines:
+                mismatch = next(
+                    (
+                        index
+                        for index, pair in enumerate(zip(selected_lines, staged_lines))
+                        if pair[0] != pair[1]
+                    ),
+                    min(len(selected_lines), len(staged_lines)),
+                )
+                raise SystemExit(
+                    f"Refusing to publish staged operations that differ from exact line selector in {path}; "
+                    f"selected_operations={len(selected_lines)}, staged_operations={len(staged_lines)}, "
+                    f"first_difference={mismatch + 1}, "
+                    f"selected={selected_lines[mismatch] if mismatch < len(selected_lines) else '<end>'!r}, "
+                    f"staged={staged_lines[mismatch] if mismatch < len(staged_lines) else '<end>'!r}"
+                )
+            continue
+        markers = partial[path]
         # Validate staged minimal-context hunks with the same selector used during staging.
         context = partial_checkpoint_context(checkpoint, path)
         diff = git("diff", "--cached", "--no-ext-diff", f"--unified={context}", "--", path)
@@ -5417,5 +5454,78 @@ PARTIAL_CHECKPOINT_CONTEXT["fractal-phaser-global-mix"] = {
     "web/index.html": 1,
 }
 
+FRACTAL_FLANGER_AUTO_DEPTH_CHECKPOINT_PATHS = (
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "apps/fractal_global_mix_flanger_bench.cpp",
+    "include/tabletfx/effects/flanger.hpp",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "src/effects/flanger.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_flanger.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["fractal-flanger-auto-depth"] = (
+    FRACTAL_FLANGER_AUTO_DEPTH_CHECKPOINT_PATHS,
+    "feat: add project Flanger Auto Depth profiles",
+)
+PARTIAL_CHECKPOINT_HUNKS["fractal-flanger-auto-depth"] = {
+    "EFFECTS_MATRIX.md": ("Auto Depth defaults Off",),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "At the separate generic Flanger row ID 17, a project Auto Depth selector",
+        "separate generic Flanger at ID 17 has project-only Off/Low/Medium/High Auto Depth profiles",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "## Fractal FM9-family Flanger Auto Depth project profiles",
+        "separate generic Flanger Auto Depth project profiles are completed above",
+    ),
+    "apps/fractal_global_mix_flanger_bench.cpp": (
+        "auto_depth_name",
+        "flanger_auto_depth_off",
+    ),
+    "include/tabletfx/effects/flanger.hpp": (
+        "enum class FlangerAutoDepth",
+        "effective_depth_ms()",
+        "sanitize_auto_depth",
+    ),
+    "make/publish.mk": ("PUBLISH_CHECKPOINTS += fractal-flanger-auto-depth",),
+    "research-state.json": (
+        "Fractal FM9-family Flanger Auto Depth project profiles",
+        "Validate and publish the existing source-backed Mercator Dist implementation",
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        'PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"]',
+    ),
+    "scripts/publish_checkpoint.py": (
+        "FRACTAL_FLANGER_AUTO_DEPTH_CHECKPOINT_PATHS",
+        'CHECKPOINTS["fractal-flanger-auto-depth"]',
+        'PARTIAL_CHECKPOINT_HUNKS["fractal-flanger-auto-depth"]',
+    ),
+    "src/effects/flanger.cpp": (
+        "sanitize_auto_depth",
+        "auto_depth_scale",
+    ),
+    "src/web/wasm_chain.cpp": ("auto_depth",),
+    "tests/test_flanger.cpp": (
+        "FlangerAutoDepth::Off",
+        "test_auto_depth_is_off_by_default_and_scales_with_rate",
+    ),
+    "web/app.js": ("flangerAutoDepth", "Auto Depth project profiles"),
+    "web/audio-worklet.js": ("flangerAutoDepth",),
+    "web/index.html": (
+        "flanger-auto-depth",
+        "Auto Depth · project profiles",
+        "Fractal Audio Blocks Guide</a> describes Flanger Auto Depth",
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-flanger-auto-depth"] = {
+    path: 0 for path in FRACTAL_FLANGER_AUTO_DEPTH_CHECKPOINT_PATHS
+}
 if __name__ == "__main__":
     main()

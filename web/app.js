@@ -1914,6 +1914,9 @@ const flangerRightPhase = document.querySelector("#flanger-right-phase-degrees")
 const flangerRightPhaseValue = document.querySelector("#flanger-right-phase-value");
 const flangerMix = document.querySelector("#flanger-mix");
 const flangerMixValue = document.querySelector("#flanger-mix-value");
+const flangerGlobalMixEnabled = document.querySelector("#flanger-global-mix-enabled");
+const flangerGlobalMixOffset = document.querySelector("#flanger-global-mix-offset");
+const flangerGlobalMixOffsetValue = document.querySelector("#flanger-global-mix-offset-value");
 const flangerTapDivision = document.querySelector("#flanger-tap-division");
 const flangerTempoBpm = document.querySelector("#flanger-tempo-bpm");
 const flangerTempoBpmValue = document.querySelector("#flanger-tempo-bpm-value");
@@ -7271,6 +7274,9 @@ function updateFlanger() {
   const tempoSync = !filterMode && flangerTapDivision.value !== "free";
   const division = tempoSync ? Number(flangerTapDivision.value) : 4;
   const tempoBpm = Number(flangerTempoBpm.value);
+  const globalMixEnabled = flangerGlobalMixEnabled.checked;
+  const globalMixOffset = Number(flangerGlobalMixOffset.value) / 100;
+  const autoDepth = Number(flangerAutoDepth.value);
   const freeRateHz = Number(flangerRate.value);
   const synchronizedRateHz = Math.min(
     80,
@@ -7315,7 +7321,7 @@ function updateFlanger() {
 for (const control of [flangerRate, flangerDelay, flangerDepth, flangerFeedback,
   flangerPolarity, flangerRightPhase, flangerMix, flangerTapDivision,
   flangerTempoBpm, flangerMode, flangerColor,
-  flangerGlobalMixEnabled, flangerGlobalMixOffset]) {
+  flangerGlobalMixEnabled, flangerGlobalMixOffset, flangerAutoDepth]) {
   control.addEventListener("input", updateFlanger);
   control.addEventListener("change", updateFlanger);
 }
@@ -15357,7 +15363,9 @@ async function runFractalGlobalMixChorusBrowserSmokeTest(reference, captureView,
 async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
-  const previousControls = [flangerMix.value, flangerGlobalMixEnabled.checked,
+  const previousControls = [flangerRate.value, flangerDelay.value,
+    flangerDepth.value, flangerMode.value, flangerAutoDepth.value,
+    flangerMix.value, flangerGlobalMixEnabled.checked,
     flangerGlobalMixOffset.value];
   try {
     await processorReady;
@@ -15445,8 +15453,64 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
     }
     return {
       category: "Modulation",
-      effectId: 15,
-      projectClipRangePercent: [0, 100],
+    flangerRate.value = "4";
+    flangerDepth.value = "1.2";
+    const autoDepthCaptures = [];
+    for (const profile of [0, 1, 2, 3]) {
+      autoDepthCaptures.push(await captureAt(0.35, false, 0, profile));
+    }
+    const autoDepthDifferences = autoDepthCaptures.slice(1).map((capture) =>
+      rmsDifference(autoDepthCaptures[0], capture));
+    const profilesAreDistinct = autoDepthCaptures.every((capture, index) =>
+      autoDepthCaptures.slice(index + 1).every((other) =>
+        rmsDifference(capture, other) > 1e-7));
+    if (autoDepthDifferences.some((difference) => difference < 1e-7) ||
+        !profilesAreDistinct) {
+      throw new Error(`Auto Depth project profiles did not produce distinct output: ${autoDepthDifferences.join(", ")}.`);
+    }
+    flangerMode.value = "filter";
+    updateFlanger();
+    if (!flangerAutoDepth.disabled) {
+      throw new Error("Auto Depth must be disabled for static Filter mode.");
+    }
+    flangerMode.value = "flanger";
+    updateFlanger();
+    return {
+      category: "Modulation",
+      effectId: 17,
+      baseMix: 0.3,
+      offsetPoints: 20,
+      defaultEnabled: false,
+      projectOffsetBoundsPoints: [-50, 50],
+      disabledOffsetRms: disabledDifference,
+      enabledOffsetRms: enabledDifference,
+      upperClampRms: upperClampDifference,
+      lowerClampRms: lowerClampDifference,
+      autoDepthProjectProfiles: ["Off", "Low", "Medium", "High"],
+      autoDepthProfileRmsDifferenceFromOff: autoDepthDifferences,
+      autoDepthDistinctProfiles: profilesAreDistinct,
+      effectMemoryBytes: effectMemory[17],
+      addedAudioBuffers: 0,
+    };
+  } finally {
+    stopSource(false);
+    [flangerRate.value, flangerDelay.value, flangerDepth.value,
+      flangerMode.value, flangerAutoDepth.value, flangerMix.value,
+      flangerGlobalMixEnabled.checked, flangerGlobalMixOffset.value] = previousControls;
+    updateFlanger();
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({
+        type: "enable", index, value: previousEffectState[index],
+      });
+    });
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
       zeroDefaultPreserved: true,
       playCaptures: 3,
       partialDifferenceRms: partialDifference,
@@ -22215,9 +22279,9 @@ async function runEuclideanDelayBrowserSmokeTest(
           document.title = "PASS · TabletFX Phaser Tap Division browser test";
           return;
         }
-        if (new URLSearchParams(location.search).get("selftest") === "fractal-chorus-tempo") {
-          testResult.textContent = "Checking Chorus quarter-note tempo sync with local guitar audio…";
-          const chorusTempoSmoke = await runFractalChorusTempoBrowserSmokeTest(
+        if (new URLSearchParams(location.search).get("selftest") === "fractal-global-mix-flanger") {
+          testResult.textContent = "Checking Flanger Global Mix and Auto Depth profiles with local guitar audio…";
+          const globalMixSmoke = await runFractalGlobalMixFlangerBrowserSmokeTest(
             reference, captureView, captureBuffer,
           );
           const focusedReport = {

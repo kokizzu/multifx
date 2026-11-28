@@ -156,6 +156,7 @@ PUBLISH_CHECKPOINTS += stadium-seven-band-peq
 PUBLISH_CHECKPOINTS += fractal-chorus-tempo
 PUBLISH_CHECKPOINTS += fractal-global-mix-chorus
 PUBLISH_CHECKPOINTS += fractal-global-mix-flanger
+PUBLISH_CHECKPOINTS += fractal-flanger-auto-depth
 
 .PHONY: test-fractal-chorus-tempo web-test-fractal-chorus-tempo bench-fractal-chorus-tempo
 test-fractal-chorus-tempo:

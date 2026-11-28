@@ -20,6 +20,13 @@ enum class FlangerMode : std::uint8_t {
     Filter,
 };
 
+enum class FlangerAutoDepth : std::uint8_t {
+    Off,
+    Low,
+    Medium,
+    High,
+};
+
 struct FlangerParameters {
     float rate_hz = 0.25F;
     bool tempo_sync = false;
@@ -67,6 +74,8 @@ public:
     void reset() noexcept override;
 
 private:
+    [[nodiscard]] float effective_depth_ms() const noexcept { return target_depth_ms_; }
+    [[nodiscard]] float effective_mix() const noexcept { return target_mix_; }
     static constexpr float kMinimumSampleRate = 8000.0F;
     static constexpr float kMaximumSampleRate = 384000.0F;
     static constexpr float kMinimumTempoBpm = 20.0F;
@@ -91,6 +100,10 @@ private:
     void retarget(bool immediate) noexcept;
     void advance_modulator() noexcept;
 
+    [[nodiscard]] static FlangerAutoDepth sanitize_auto_depth(
+        FlangerAutoDepth auto_depth) noexcept;
+    [[nodiscard]] static float auto_depth_scale(FlangerAutoDepth auto_depth,
+                                                float rate_hz) noexcept;
     float sample_rate_ = 48000.0F;
     std::uint16_t channels_ = 2;
     std::size_t capacity_frames_ = 0;
