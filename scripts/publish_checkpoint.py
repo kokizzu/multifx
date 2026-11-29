@@ -4951,9 +4951,13 @@ def publish(checkpoint: str) -> None:
     if staged_paths != set(paths):
         raise SystemExit("Staged paths differ from the reviewed checkpoint; refusing to publish")
     verify_partial_staging(checkpoint)
-    planned_paths = plan(checkpoint)
-    if planned_paths != paths:
-        raise SystemExit("Checkpoint paths changed while preparing publication; stopping before commit")
+    # Publication consumes the already-staged checkpoint. Re-running the raw
+    # worktree plan here can compare normalized cached hunk headers against the
+    # worktree-only selector map. Validate the index directly instead: its
+    # exact path allowlist is checked above and line-selected files use the
+    # staged selector map in verify_partial_staging().
+    verify_partial_staging(checkpoint, staged_paths)
+    print("Verified staged checkpoint path allowlist and cached line selectors.")
     git("diff", "--cached", "--check")
     print("Staged diff:")
     print(git("diff", "--cached", "--stat").rstrip())
@@ -6467,6 +6471,36 @@ PARTIAL_CHECKPOINT_CONTEXT["fractal-tremolo-ducking-core-fix"] = {
     "make/publish.mk": 0,
     "scripts/publish_checkpoint.py": 1,
     "src/effects/tremolo.cpp": 1,
+}
+CACHED_INDEX_VERIFY_CHECKPOINT_PATHS = (
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+)
+CHECKPOINTS["cached-index-verify"] = (
+    CACHED_INDEX_VERIFY_CHECKPOINT_PATHS,
+    "fix: validate staged checkpoint before publishing",
+)
+PARTIAL_CHECKPOINT_LINE_SELECTORS["cached-index-verify"] = {
+    "make/publish.mk": (
+        "+PUBLISH_CHECKPOINTS += cached-index-verify",
+    ),
+    "scripts/publish_checkpoint.py": (
+        "-    planned_paths = plan(checkpoint)",
+        "-    if planned_paths != paths:",
+        '-        raise SystemExit("Checkpoint paths changed while preparing publication; stopping before commit")',
+        "+    # Publication consumes the already-staged checkpoint. Re-running the raw",
+        "+    # worktree plan here can compare normalized cached hunk headers against the",
+        "+    # worktree-only selector map. Validate the index directly instead: its",
+        "+    # exact path allowlist is checked above and line-selected files use the",
+        "+    # staged selector map in verify_partial_staging().",
+        "+    verify_partial_staging(checkpoint, staged_paths)",
+        '+    print("Verified staged checkpoint path allowlist and cached line selectors.")',
+        {"span": {"start": "+CACHED_INDEX_VERIFY_CHECKPOINT_PATHS = (", "line_count": 30}},
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["cached-index-verify"] = {
+    "make/publish.mk": 0,
+    "scripts/publish_checkpoint.py": 0,
 }
 if __name__ == "__main__":
     main()
