@@ -33,11 +33,16 @@
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Line 6 Helix Stadium XL",
-    "next_feature": "Continue with the Fractal FM9 Mark II Turbo three-oscillator Synth comparison and verify the existing project implementation against current manufacturer documentation. Then select the next exact-source gap that can add useful, accurately qualified model-specific controls.",
+    "next_device": "Fractal FM9 Mark II Turbo",
+    "next_feature": "Finish the documented Tremolo Ducking control at the existing Modulation ID 15 by wiring its tested native implementation to the categorized browser/WASM control and validating Windows; then continue the exact-source gap audit. Do not duplicate the already-covered four-voice chromatic pitch function.",
     "qualification": "Maintain exact-model and firmware qualifications, source URLs, categorized placement, project-authored control labels, CPU/memory/latency measurements, and manual-test remainder. The full browser suite has historical intermittent Global Mix capture failures; a successful run does not eliminate them. Keep expression-volume, footswitch-display, and general-research cursors untouched."
   },
   "completed_checkpoints": [
+    {
+      "name": "HeadRush Prime Global EQ — separate browser output profiles",
+      "status": "Project-authored XLR and 1/4-inch four-band profiles are implemented as a browser output setting, separate from in-chain EQ ID 113; browser playback selects one profile because the web app has one stereo output. Native 131/131 CTests, focused HeadlessChrome 151 local prerecorded Guitar-TECHS DI profile/gain/reset/latency checks, and Windows MinGW cross-build passed. The 420 B core state adds zero frames of latency; enabled EQ is 0.106% p95 and 0.188% p99 of a 2.667 ms stereo/128-frame callback on Ryzen 9 5950X. Prime v5.0 §4.21 documents the control roles but no numeric limits/defaults. The older 2023 FAQ claim that Prime has no separate output EQ conflicts with v1/v4/v5 manuals; the current v5.2 manual is listed but unreadable in this audit. Physical routing, headphone EQ, installed firmware, and hardware listening remain open.",
+      "date": "2026-11-29"
+    },
     {
       "name": "Fender Tone Master Pro Studio Delay — project-authored Studio Pan Delay",
       "status": "Software checkpoint verified locally; publishing this stable picker ID before later local IDs. Project-authored fixed-time stereo delay with Sine/Triangle/Envelope pan modes, 30–2,000 ms Time (350 ms default), Feedback 0.25, Mix 25%, Pan Rate 0.5 Hz, Pan Depth 75%; other defaults/ranges and Envelope curve are not Fender specifications.",

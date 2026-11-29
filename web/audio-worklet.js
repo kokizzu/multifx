@@ -120,6 +120,36 @@ function configureMultiDelay(module, chain, parameters = {}) {
   }
 }
 
+function configurePrimeGlobalEq(module, chain, parameters = {}) {
+  const defaultBands = [
+    { frequencyHz: 90, gainDb: 0, quality: 1 },
+    { frequencyHz: 350, gainDb: 0, quality: 1 },
+    { frequencyHz: 2500, gainDb: 0, quality: 1 },
+    { frequencyHz: 8000, gainDb: 0, quality: 1 },
+  ];
+  const configureBus = (busIndex, key) => {
+    const bus = parameters[key] || {};
+    const bands = defaultBands.map((defaults, index) => {
+      const band = bus.bands?.[index] || {};
+      return [
+        Number(band.frequencyHz ?? defaults.frequencyHz),
+        Number(band.gainDb ?? defaults.gainDb),
+        Number(band.quality ?? defaults.quality),
+      ];
+    });
+    module._tf_chain_set_prime_global_eq_bus(
+      chain, busIndex, bus.eqOn ? 1 : 0, Number(bus.levelDb ?? 0),
+      Number(bus.lowBandMode ?? 0), Number(bus.highBandMode ?? 0),
+      ...bands[0], ...bands[1], ...bands[2], ...bands[3],
+    );
+  };
+  configureBus(0, "xlr");
+  configureBus(1, "quarterInch");
+  module._tf_chain_set_prime_global_eq_output_bus(
+    chain, parameters.browserProfile === "xlr" ? 0 : 1,
+  );
+}
+
 function configurePlexDelay(module, chain, parameters = {}) {
   const defaults = [
     [45, 0, 9, 1, -0.85], [70, 0, 8, 1, -0.6],
@@ -274,6 +304,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_tuner_muted(this.chain, config.tunerMuted ? 1 : 0);
       module._tf_chain_set_input_gain(this.chain, parameters.inputGainDb ?? 0);
       module._tf_chain_set_output_gain(this.chain, parameters.outputGainDb ?? 0);
+      configurePrimeGlobalEq(module, this.chain, parameters.primeGlobalEq || {});
       const compressor = parameters.compressor || [-18, 3, 6, 8, 100, 0];
       module._tf_chain_set_compressor(this.chain, ...compressor);
       module._tf_chain_set_compressor_sidechain_source(
@@ -1550,6 +1581,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_ramp_input_gain(this.chain, Number(message.value));
     } else if (message.type === "output-gain" && this.ready) {
       this.module._tf_chain_ramp_output_gain(this.chain, Number(message.value));
+    } else if (message.type === "prime-global-eq" && this.ready) {
+      configurePrimeGlobalEq(this.module, this.chain, message.value || {});
     } else if (message.type === "pitch-semitones" && this.ready) {
       this.module._tf_chain_set_pitch(this.chain, Number(message.value));
     } else if (message.type === "pitch-mix" && this.ready) {
@@ -2087,6 +2120,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         module._tf_chain_process_effect(chain, effect);
       }
       module._tf_chain_process_output_gain(chain);
+      module._tf_chain_process_prime_global_eq(chain);
       module._tf_chain_process_output_limiter(chain);
       return {
         output: module.HEAPF32.slice(outputIndex, outputIndex + input.length),
@@ -2329,6 +2363,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.module._tf_chain_process_output_gain(this.chain);
     const outputGainElapsedMs = nowMs() - outputGainStartMs;
     if (this.stats) this.stats[ringOffset + OUTPUT_LEVEL_INDEX] = Math.round(outputGainElapsedMs * 1000000);
+    this.module._tf_chain_process_prime_global_eq(this.chain);
     const limiterStartMs = nowMs();
     this.module._tf_chain_process_output_limiter(this.chain);
     const limiterElapsedMs = nowMs() - limiterStartMs;

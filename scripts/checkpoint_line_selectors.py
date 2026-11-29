@@ -2438,3 +2438,85 @@ def select_staged_checkpoint_line_patch(
     if operations is None:
         return select_checkpoint_line_patch(checkpoint, path, diff)
     return select_exact_line_operations(diff, operations)
+PARTIAL_CHECKPOINT_LINE_SELECTORS["prime-global-eq"] = {
+    "make/effects.mk": (
+        {"span": {"start": "+.PHONY: bench-prime-global-eq", "line_count": 3}},
+        {"span": {"start": "+.PHONY: web-test-prime-global-eq", "line_count": 3}},
+    ),
+    "CMakeLists.txt": (
+        "+    src/effects/prime_global_eq.cpp",
+        "+add_executable(tabletfx_prime_global_eq_bench apps/prime_global_eq_bench.cpp)",
+        "+target_link_libraries(tabletfx_prime_global_eq_bench PRIVATE tabletfx_core)",
+        "+add_executable(tabletfx_prime_global_eq_tests tests/test_prime_global_eq.cpp)",
+        "+target_link_libraries(tabletfx_prime_global_eq_tests PRIVATE tabletfx_core)",
+        "+add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_tests)",
+    ),
+    "make/publish.mk": (
+        "+PUBLISH_CHECKPOINTS += prime-global-eq",
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["prime-global-eq"] = {', "line_count": 82}},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+PRIME_GLOBAL_EQ_CHECKPOINT_PATHS = (", "line_count": 26}},
+    ),
+    "scripts/web.py": (
+        "+                 prime_global_eq_only: bool = False,",
+        '+        "_tf_chain_set_prime_global_eq_bus",',
+        '+        "_tf_chain_set_prime_global_eq_output_bus",',
+        '+        "_tf_chain_process_prime_global_eq",',
+        '+        str(ROOT / "src" / "effects" / "prime_global_eq.cpp"),',
+        {"span": {"start": "+        if prime_global_eq_only and prerecorded_guitar_source is None:", "line_count": 4}},
+        "+        elif prime_global_eq_only:",
+        '+            url = base_url + "/web/index.html?selftest=prime-global-eq"',
+        "+        \"test-prime-global-eq\",",
+        {"span": {"start": "+    elif action == \"test-prime-global-eq\":", "line_count": 2}},
+    ),
+    "scripts/run_cmake.py": (
+        {"span": {"hunk_context": "@@ -235,0 +236,22 @@ def bench_fractal_flanger_vco(cmake: str) -> None:", "start": "+def bench_prime_global_eq(cmake: str) -> None:", "line_count": 9}},
+        '-                   "bench-fractal-flanger-vco",',
+        '+                  "bench-fractal-flanger-vco", "bench-prime-global-eq",',
+        "+    elif action == \"bench-prime-global-eq\":",
+        "+        bench_prime_global_eq(cmake)",
+    ),
+    "src/web/wasm_chain.cpp": (
+        '+#include "tabletfx/effects/prime_global_eq.hpp"',
+        "+          prime_global_eq_(static_cast<float>(sample_rate)),",
+        {"span": {"hunk_context": "@@ -1197", "start": "+    void process_prime_global_eq() noexcept {", "line_count": 19}},
+        "+        prime_global_eq_.reset();",
+        {"span": {"hunk_context": "@@ -2384", "start": "+    void configure_prime_global_eq_bus(", "line_count": 27}},
+        "+    tabletfx::effects::PrimeGlobalEq prime_global_eq_;",
+        "+    std::uint32_t prime_global_eq_output_bus_ = 1U;",
+        {"span": {"hunk_context": "@@ -5057", "start": "+TABLETFX_WASM_EXPORT void tf_chain_set_prime_global_eq_bus(", "line_count": 22}},
+        {"span": {"hunk_context": "@@ -5093", "start": "+TABLETFX_WASM_EXPORT void tf_chain_process_prime_global_eq(void* opaque) noexcept {", "line_count": 6}},
+    ),
+    "web/app.js": (
+        {"span": {"start": "+function makeDefaultPrimeGlobalEqParameters() {", "line_count": 17}},
+        "+  primeGlobalEq: makeDefaultPrimeGlobalEqParameters(),",
+        {"span": {"start": "+const primeGlobalEqBrowserProfile = document.querySelector(\"#prime-global-eq-browser-profile\");", "line_count": 4}},
+        {"span": {"start": "+function appendPrimeGlobalEqRange(parent, id, title, min, max, step, initial, format) {", "line_count": 418}},
+        {"span": {"start": "+      if (new URLSearchParams(location.search).get(\"selftest\") === \"prime-global-eq\") {", "line_count": 16}},
+    ),
+    "web/audio-worklet.js": (
+        {"span": {"start": "+function configurePrimeGlobalEq(module, chain, parameters = {}) {", "line_count": 30}},
+        "+      configurePrimeGlobalEq(module, this.chain, parameters.primeGlobalEq || {});",
+        {"span": {"start": "+    } else if (message.type === \"prime-global-eq\" && this.ready) {", "line_count": 2}},
+        {"span": {"hunk_context": "@@ -2089", "start": "+      module._tf_chain_process_prime_global_eq(chain);", "line_count": 1}},
+        {"span": {"hunk_context": "@@ -2331", "start": "+    this.module._tf_chain_process_prime_global_eq(this.chain);", "line_count": 1}},
+    ),
+    "web/index.html": (
+        {"span": {"start": "+      <section class=\"effect-parameter-group global-output-setting\" aria-labelledby=\"prime-global-eq-title\">", "line_count": 16}},
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "-| HeadRush Prime | Prime's product page lists PARA EQ and identifies it as inspired by Avid Custom Parametric EQ. Its Prime v5.0.0 User Guide separately documents a four-band Global EQ with EQ On, output Level, Low/High shelf-or-cut choices, and Low, Low Mid, High Mid, and High bands with frequency, gain, and quality/Q controls. | The reviewed Prime-specific sources do not provide the Para EQ block's control table/ranges or the Global EQ numeric limits. Do not substitute Global EQ settings for the effect block or use the detailed Pedalboard/Gigboard/MX5 effect list. [Prime product page](https://www.headrushfx.com/products/prime/) · [Prime User Guide v5.0.0](https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf) |",
+        "+| HeadRush Prime | The product page lists PARA EQ, inspired by Avid Custom Parametric EQ. Prime User Guide v5.0.0 §4.21 (p. 63) separately documents global four-band profiles for XLR and 1/4-inch outputs: EQ On, output Level, Low/High Shelf-or-Cut, and Low, Low Mid, High Mid, and High Frequency/Gain/Quality(Q) controls. The profiles apply globally across presets. | Numeric limits/defaults are unpublished. TabletFX implements two project-authored profiles as a browser output setting; the browser has one stereo output and applies the selected profile only. This is separate from the in-chain effect picker and does not model physical jack routing or headphone EQ. An official 2023 FAQ said there were no separate output EQs, but that predates and conflicts with Prime v1.0/v4.0/v5.0 manuals; the FAQ is stale for this feature. HeadRush lists a v5.2 guide, but its PDF was not readable in this review and v5.2-specific control continuity remains unverified. [Prime product page and downloads](https://www.headrushfx.com/products/prime/) · [Prime User Guide v5.0.0](https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf) · [Older Prime FAQ, modified 2023-06-02](https://support.headrushfx.com/en/support/solutions/articles/69000839264-headrush-prime-faq-why-is-my-xlr-output-louder-than-my-1-4-) |",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "-- [x] Classified Global EQ and Drum Machine outside the in-chain effect picker. Prime Global EQ is a four-band parametric EQ per XLR and 1/4-inch output set, with EQ On, Level, Low/High Shelf-or-Cut, and per-band Frequency/Gain/Quality controls; ranges/defaults are unstated. TabletFX ID 113 is an in-chain EQ, so independent output routing remains uncovered. Prime's Drum Machine is a separate rhythm source, not an effect; firmware v5.0 notes 16 kits and 134 styles/15 genres, and its guide documents transition, fill, accent, kit, and style controls without numeric ranges/defaults. v5.1 adds Remote control. Do not add it to the effect picker as part of this audit.",
+        "+- [x] Classified Global EQ and Drum Machine outside the in-chain effect picker. Prime Global EQ is a four-band parametric EQ per XLR and 1/4-inch output set, with EQ On, Level, Low/High Shelf-or-Cut, and per-band Frequency/Gain/Quality controls; ranges/defaults are unstated. TabletFX ID 113 remains an in-chain EQ. Prime's Drum Machine is a separate rhythm source, not an effect; firmware v5.0 notes 16 kits and 134 styles/15 genres, and its guide documents transition, fill, accent, kit, and style controls without numeric ranges/defaults. v5.1 adds Remote control. Do not add it to the effect picker as part of this audit.",
+        "-- [ ] Separate XLR/1/4-inch Global EQ routing remains a project gap distinct from in-chain EQ ID 113. Treat a future Drum Machine as a separate-source feature only, not an effect implementation.",
+        "+- [x] Implemented separate project-authored XLR and 1/4-inch Prime Global EQ profiles as a browser output setting, outside the in-chain ID 113 EQ and effect picker. Each profile exposes four bands, EQ On, output Level, per-band Frequency/Gain/Q, and Low/High Shelf-or-Cut controls. Native `make test` passed 131/131 CTests; focused HeadlessChrome 151 Play/browser checks on local prerecorded Guitar-TECHS DI passed profile separation, −6 dB gain, reset, and zero-added-latency assertions. `make windows-cross-build` passed. On Ryzen 9 5950X, 48 kHz stereo/128 frames: state is 420 B, fixed latency is 0 frames, and enabled four-band EQ p95/p99 uses 0.106%/0.188% of the 2.667 ms callback; disabled p95/p99 is 0.025%/0.026%. Project ranges/defaults are not Prime specifications.",
+    ),
+    "research-state.json": (
+        '-    "next_device": "Line 6 Helix Stadium XL",',
+        '+    "next_device": "Fractal FM9 Mark II Turbo",',

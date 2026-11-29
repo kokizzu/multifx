@@ -28,6 +28,7 @@ add_library(tabletfx_core
     src/effects/euclidean_delay.cpp
     src/effects/synth_texture_reverb.cpp
     src/effects/prime_drum_machine.cpp
+    src/effects/prime_global_eq.cpp
     src/effects/pitch_feedback_delay.cpp
     src/effects/feedback_generator.cpp
     src/effects/shimmer_reverb.cpp
@@ -151,6 +152,8 @@ target_link_libraries(tabletfx_offline PRIVATE tabletfx_core)
 add_executable(tabletfx_xr1_global_eq_bench apps/xr1_global_eq_bench.cpp)
 target_link_libraries(tabletfx_xr1_global_eq_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_prime_global_eq_bench apps/prime_global_eq_bench.cpp)
+target_link_libraries(tabletfx_prime_global_eq_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_fender_virtual_capo_mix_bench
     apps/fender_virtual_capo_mix_bench.cpp)
 target_link_libraries(tabletfx_fender_virtual_capo_mix_bench PRIVATE tabletfx_core)
@@ -294,6 +297,9 @@ if(BUILD_TESTING)
     target_link_libraries(tabletfx_xr1_global_eq_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_xr1_global_eq_tests COMMAND tabletfx_xr1_global_eq_tests)
 
+add_executable(tabletfx_prime_global_eq_tests tests/test_prime_global_eq.cpp)
+target_link_libraries(tabletfx_prime_global_eq_tests PRIVATE tabletfx_core)
+add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_tests)
     add_executable(tabletfx_filter_tests tests/test_filters.cpp)
     target_link_libraries(tabletfx_filter_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_filter_tests COMMAND tabletfx_filter_tests)

@@ -418,6 +418,7 @@ inspect-synth-selector-ranges:
 
 
 
+PUBLISH_CHECKPOINTS += prime-global-eq
 .PHONY: $(foreach checkpoint,$(PUBLISH_CHECKPOINTS),publish-$(checkpoint)-plan stage-$(checkpoint) publish-$(checkpoint))
 
 publish-plan:

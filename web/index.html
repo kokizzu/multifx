@@ -106,6 +106,22 @@
         </div>
         <p id="phase-invert-note" class="hint">Off by default. The project applies polarity inversion after the selected enabled block on every channel. The setting is dormant while that block is bypassed; it adds no buffer or fixed delay.</p>
       </section>
+      <section class="effect-parameter-group global-output-setting" aria-labelledby="prime-global-eq-title">
+        <h3 id="prime-global-eq-title">HeadRush Prime Global EQ · browser output setting</h3>
+        <p class="hint">The Prime User Guide v5.0, §4.21 describes separate XLR and 1/4-inch profiles, each with EQ On, Level, four Frequency/Gain/Quality bands, and Shelf/Cut modes on the edge bands. The guide gives no numeric ranges or factory defaults; the values here are project-authored. This selector applies one chosen profile to this browser’s single stereo output. It does not model physical jack routing or headphone EQ; headphone coverage and installed firmware are unknown. EQ is off and Level is 0 dB by default, with no additional fixed sample latency.</p>
+        <div class="gain-controls">
+          <label class="mix-control" for="prime-global-eq-browser-profile">
+            <span>Profile used for browser playback</span>
+            <output for="prime-global-eq-browser-profile">1/4-inch</output>
+            <select id="prime-global-eq-browser-profile">
+              <option value="quarter-inch" selected>1/4-inch</option>
+              <option value="xlr">XLR</option>
+            </select>
+          </label>
+          <button class="button" id="prime-global-eq-reset" type="button">Reset Prime Global EQ</button>
+        </div>
+        <div id="prime-global-eq-profile-controls" class="global-output-eq-profiles"></div>
+      </section>
       <div id="effects-list" class="effects-list">
         <label class="effect-row" data-category="utility"><input type="checkbox" data-effect="0" checked><span class="effect-number">01</span><span class="effect-name">Input trim</span><span class="effect-default">0 dB</span><span class="effect-category-tag">Utility</span></label>
         <label class="effect-row" data-category="utility"><input type="checkbox" data-effect="1" checked><span class="effect-number">02</span><span class="effect-name">Volume pedal</span><span class="effect-default">Audio taper · 0–100%</span><span class="effect-category-tag">Utility</span></label>

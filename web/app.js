@@ -281,6 +281,23 @@ const EFFECT_NAMES = [
   "Drum Machine · project-authored patterns",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
+function makeDefaultPrimeGlobalEqParameters() {
+  const makeBus = () => ({
+    eqOn: false, levelDb: 0, lowBandMode: 0, highBandMode: 0,
+    bands: [
+      { frequencyHz: 90, gainDb: 0, quality: 1 },
+      { frequencyHz: 350, gainDb: 0, quality: 1 },
+      { frequencyHz: 2500, gainDb: 0, quality: 1 },
+      { frequencyHz: 8000, gainDb: 0, quality: 1 },
+    ],
+  });
+  return {
+    browserProfile: "quarter-inch",
+    xlr: makeBus(),
+    quarterInch: makeBus(),
+  };
+}
+
 const DEFAULT_PARAMETERS = {
   volumePan: [1, -96, 0, 0, 0, 0, -100, 100, 0, 0, 0],
   stereoFilter: [1, 1000, 2, 0.707, 0, 0, 0, -100, 100, 0, 5, 0.5, 0.5, 0, 0, 0, 0, 0.5, 50, 4000, 0, 0, 1, 0, 120, 1, -36, 5, 80, 0, 0.25, 0, 0, 4, 50],
@@ -327,6 +344,7 @@ const DEFAULT_PARAMETERS = {
   },
   inputGainDb: 0,
   outputGainDb: 0,
+  primeGlobalEq: makeDefaultPrimeGlobalEqParameters(),
   volumePedal: [1, -96, 0, 1],
   noiseGate: [-60, -72, 3, 2, 20, 80],
   cleanBoostDb: 0,
@@ -1283,6 +1301,10 @@ const inputTrim = document.querySelector("#input-trim-db");
 const inputTrimValue = document.querySelector("#input-trim-value");
 const outputGain = document.querySelector("#output-gain-db");
 const outputGainValue = document.querySelector("#output-gain-value");
+const primeGlobalEqBrowserProfile = document.querySelector("#prime-global-eq-browser-profile");
+const primeGlobalEqProfileContainer = document.querySelector("#prime-global-eq-profile-controls");
+const primeGlobalEqReset = document.querySelector("#prime-global-eq-reset");
+const primeGlobalEqProfileControls = {};
 const pitchMode = document.querySelector("#pitch-mode");
 const pitchSemitones = document.querySelector("#pitch-semitones");
 const pitchSemitonesLabel = document.querySelector("#pitch-semitones-label");
@@ -5679,6 +5701,424 @@ inputTrim.addEventListener("input", () => {
   inputTrimValue.value = `${value.toFixed(1)} dB`;
   if (workletNode) workletNode.port.postMessage({ type: "input-gain", value });
 });
+
+function appendPrimeGlobalEqRange(parent, id, title, min, max, step, initial, format) {
+  const label = document.createElement("label");
+  label.className = "mix-control";
+  label.htmlFor = id;
+  const caption = document.createElement("span");
+  caption.textContent = title;
+  const value = document.createElement("output");
+  value.htmlFor = id;
+  const control = document.createElement("input");
+  control.id = id;
+  control.type = "range";
+  control.min = String(min);
+  control.max = String(max);
+  control.step = String(step);
+  control.value = String(initial);
+  label.append(caption, value, control);
+  parent.append(label);
+  return { control, value, format };
+}
+
+function appendPrimeGlobalEqToggle(parent, id, title, initial) {
+  const label = document.createElement("label");
+  label.className = "mix-control";
+  label.htmlFor = id;
+  const caption = document.createElement("span");
+  caption.textContent = title;
+  const value = document.createElement("output");
+  value.htmlFor = id;
+  const control = document.createElement("input");
+  control.id = id;
+  control.type = "checkbox";
+  control.checked = Boolean(initial);
+  label.append(caption, value, control);
+  parent.append(label);
+  return { control, value };
+}
+
+function appendPrimeGlobalEqSelect(parent, id, title, choices, initial) {
+  const label = document.createElement("label");
+  label.className = "mix-control";
+  label.htmlFor = id;
+  const caption = document.createElement("span");
+  caption.textContent = title;
+  const value = document.createElement("output");
+  value.htmlFor = id;
+  const control = document.createElement("select");
+  control.id = id;
+  for (const [choiceValue, choiceText] of choices) {
+    const option = document.createElement("option");
+    option.value = String(choiceValue);
+    option.textContent = choiceText;
+    control.append(option);
+  }
+  control.value = String(initial);
+  label.append(caption, value, control);
+  parent.append(label);
+  return { control, value };
+}
+
+function primeGlobalEqBandLabel(index) {
+  return `Band ${index + 1}`;
+}
+
+function syncPrimeGlobalEqProfileControls(parameters) {
+  primeGlobalEqBrowserProfile.value = parameters.browserProfile === "xlr"
+    ? "xlr" : "quarter-inch";
+  primeGlobalEqBrowserProfile.parentElement.querySelector("output").value =
+    primeGlobalEqBrowserProfile.value === "xlr" ? "XLR" : "1/4-inch";
+  for (const [key, profile] of [
+    ["xlr", parameters.xlr],
+    ["quarterInch", parameters.quarterInch],
+  ]) {
+    const controls = primeGlobalEqProfileControls[key];
+    if (!controls || !profile) continue;
+    controls.eqOn.control.checked = Boolean(profile.eqOn);
+    controls.levelDb.control.value = String(profile.levelDb);
+    controls.lowBandMode.control.value = String(profile.lowBandMode);
+    controls.highBandMode.control.value = String(profile.highBandMode);
+    profile.bands.forEach((band, index) => {
+      controls.bands[index].frequencyHz.control.value = String(band.frequencyHz);
+      controls.bands[index].gainDb.control.value = String(band.gainDb);
+      controls.bands[index].quality.control.value = String(band.quality);
+    });
+    controls.eqOn.value.value = profile.eqOn ? "On" : "Off";
+    controls.levelDb.value.value = `${Number(profile.levelDb).toFixed(1)} dB`;
+    controls.lowBandMode.value.value =
+      controls.lowBandMode.control.selectedOptions[0].textContent;
+    controls.highBandMode.value.value =
+      controls.highBandMode.control.selectedOptions[0].textContent;
+    profile.bands.forEach((band, index) => {
+      const bandControls = controls.bands[index];
+      bandControls.frequencyHz.value.value = bandControls.frequencyHz.format(band.frequencyHz);
+      bandControls.gainDb.value.value = bandControls.gainDb.format(band.gainDb);
+      bandControls.quality.value.value = bandControls.quality.format(band.quality);
+    });
+  }
+}
+
+function readPrimeGlobalEqProfileControls(key) {
+  const controls = primeGlobalEqProfileControls[key];
+  return {
+    eqOn: controls.eqOn.control.checked,
+    levelDb: Number(controls.levelDb.control.value),
+    lowBandMode: Number(controls.lowBandMode.control.value),
+    highBandMode: Number(controls.highBandMode.control.value),
+    bands: controls.bands.map((band) => ({
+      frequencyHz: Number(band.frequencyHz.control.value),
+      gainDb: Number(band.gainDb.control.value),
+      quality: Number(band.quality.control.value),
+    })),
+  };
+}
+
+function updatePrimeGlobalEqParameterState(sendToWorklet = true) {
+  if (!primeGlobalEqProfileControls.xlr ||
+      !primeGlobalEqProfileControls.quarterInch) return;
+  DEFAULT_PARAMETERS.primeGlobalEq = {
+    browserProfile: primeGlobalEqBrowserProfile.value === "xlr"
+      ? "xlr" : "quarter-inch",
+    xlr: readPrimeGlobalEqProfileControls("xlr"),
+    quarterInch: readPrimeGlobalEqProfileControls("quarterInch"),
+  };
+  syncPrimeGlobalEqProfileControls(DEFAULT_PARAMETERS.primeGlobalEq);
+  if (sendToWorklet && workletNode) {
+    workletNode.port.postMessage({
+      type: "prime-global-eq",
+      value: JSON.parse(JSON.stringify(DEFAULT_PARAMETERS.primeGlobalEq)),
+    });
+  }
+}
+
+function buildPrimeGlobalEqProfileControls() {
+  primeGlobalEqProfileContainer.replaceChildren();
+  const parameters = DEFAULT_PARAMETERS.primeGlobalEq;
+  for (const [key, title] of [["xlr", "XLR profile"], ["quarterInch", "1/4-inch profile"]]) {
+    const profile = parameters[key];
+    const details = document.createElement("details");
+    details.className = "global-output-eq-profile";
+    details.open = key === "quarterInch";
+    const summary = document.createElement("summary");
+    summary.textContent = title;
+    details.append(summary);
+    const controlsContainer = document.createElement("div");
+    controlsContainer.className = "gain-controls";
+    const eqOn = appendPrimeGlobalEqToggle(
+      controlsContainer, `prime-global-eq-${key}-on`, "EQ On", profile.eqOn,
+    );
+    const levelDb = appendPrimeGlobalEqRange(
+      controlsContainer, `prime-global-eq-${key}-level`, "Output Level · project scale",
+      -24, 12, 0.5, profile.levelDb,
+      (value) => `${Number(value).toFixed(1)} dB`,
+    );
+    const modeChoices = [[0, "Shelf"], [1, "Cut"]];
+    const lowBandMode = appendPrimeGlobalEqSelect(
+      controlsContainer, `prime-global-eq-${key}-low-mode`, "Low Band mode · project mapping",
+      modeChoices, profile.lowBandMode,
+    );
+    const highBandMode = appendPrimeGlobalEqSelect(
+      controlsContainer, `prime-global-eq-${key}-high-mode`, "High Band mode · project mapping",
+      modeChoices, profile.highBandMode,
+    );
+    const bands = profile.bands.map((band, index) => {
+      const bandTitle = primeGlobalEqBandLabel(index);
+      const section = document.createElement("section");
+      section.className = "global-output-eq-band";
+      const heading = document.createElement("h4");
+      heading.textContent = bandTitle;
+      section.append(heading);
+      const bandControls = document.createElement("div");
+      bandControls.className = "gain-controls";
+      const frequencyHz = appendPrimeGlobalEqRange(
+        bandControls, `prime-global-eq-${key}-band-${index}-frequency`,
+        `${bandTitle} Frequency · project scale`, 20, 20000, 1,
+        band.frequencyHz, (value) => `${Number(value)} Hz`,
+      );
+      const gainDb = appendPrimeGlobalEqRange(
+        bandControls, `prime-global-eq-${key}-band-${index}-gain`,
+        `${bandTitle} Gain · project scale`, -18, 18, 0.5,
+        band.gainDb, (value) => `${Number(value) > 0 ? "+" : ""}${Number(value).toFixed(1)} dB`,
+      );
+      const quality = appendPrimeGlobalEqRange(
+        bandControls, `prime-global-eq-${key}-band-${index}-quality`,
+        `${bandTitle} Quality · project scale`, 0.25, 4, 0.05,
+        band.quality, (value) => Number(value).toFixed(2),
+      );
+      section.append(bandControls);
+      controlsContainer.append(section);
+      return { frequencyHz, gainDb, quality };
+    });
+    details.append(controlsContainer);
+    primeGlobalEqProfileContainer.append(details);
+    primeGlobalEqProfileControls[key] = {
+      eqOn, levelDb, lowBandMode, highBandMode, bands,
+    };
+  }
+  syncPrimeGlobalEqProfileControls(parameters);
+  for (const controls of Object.values(primeGlobalEqProfileControls)) {
+    const listeners = [controls.eqOn, controls.levelDb, controls.lowBandMode, controls.highBandMode,
+      ...controls.bands.flatMap((band) => [band.frequencyHz, band.gainDb, band.quality])];
+    for (const item of listeners) {
+      const eventName = item.control.type === "range" ? "input" : "change";
+      item.control.addEventListener(eventName, () => updatePrimeGlobalEqParameterState());
+    }
+  }
+}
+
+primeGlobalEqBrowserProfile.addEventListener("change", () => updatePrimeGlobalEqParameterState());
+primeGlobalEqReset.addEventListener("click", () => {
+  DEFAULT_PARAMETERS.primeGlobalEq = makeDefaultPrimeGlobalEqParameters();
+  syncPrimeGlobalEqProfileControls(DEFAULT_PARAMETERS.primeGlobalEq);
+  updatePrimeGlobalEqParameterState();
+  workletNode?.port.postMessage({ type: "reset" });
+});
+buildPrimeGlobalEqProfileControls();
+
+async function runPrimeGlobalEqBrowserSmokeTest({
+  reference, captureView, captureBuffer, waitForCapture, effectRows,
+}) {
+  const previousEffects = enabledEffects();
+  const previousPhase = phaseInvertByEffect.slice();
+  const previousParameters = JSON.parse(JSON.stringify(DEFAULT_PARAMETERS.primeGlobalEq));
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const samplesToCapture = reference.samples.length;
+  let barrierSequence = 0;
+
+  const waitForWorkletBarrier = () => new Promise((resolve, reject) => {
+    const token = `prime-global-eq-${++barrierSequence}`;
+    const timeout = setTimeout(() => {
+      workletNode.port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out waiting for Prime Global EQ worklet synchronization."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
+      clearTimeout(timeout);
+      workletNode.port.removeEventListener("message", onMessage);
+      resolve();
+    };
+    workletNode.port.addEventListener("message", onMessage);
+    workletNode.port.postMessage({ type: "test-barrier", token });
+  });
+
+  const setEffects = async (enabled) => {
+    effectRows.forEach((row, index) => {
+      const box = row.querySelector("[data-effect]");
+      const value = index === 0 && enabled;
+      if (box) box.checked = value;
+      phaseInvertByEffect[index] = 0;
+      workletNode.port.postMessage({ type: "enable", index, value });
+      workletNode.port.postMessage({ type: "phase-invert", index, value: false });
+    });
+    await waitForWorkletBarrier();
+  };
+
+  const setParameters = async (parameters) => {
+    syncPrimeGlobalEqProfileControls(parameters);
+    updatePrimeGlobalEqParameterState();
+    await waitForWorkletBarrier();
+  };
+
+  const captureCurrent = async (label) => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    await waitForWorkletBarrier();
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error(`Timed out starting ${label} playback from the local guitar DI.`)),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, samplesToCapture);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice(0, samplesToCapture);
+  };
+
+  const rms = (samples) => {
+    let energy = 0;
+    for (const sample of samples) energy += sample * sample;
+    return Math.sqrt(energy / Math.max(1, samples.length));
+  };
+
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || reference.channels !== 2 ||
+        decodedAudio.numberOfChannels !== 2 || effectRows.length !== 128) {
+      throw new Error("Prime Global EQ browser test requires the stereo prerecorded guitar DI and current picker.");
+    }
+    const inChainEq = effectRows[113]?.querySelector(".effect-name")?.textContent || "";
+    if (!inChainEq.includes("Global EQ · project-authored XR1-inspired in-chain EQ")) {
+      throw new Error("The existing in-chain Global EQ must remain distinct from the Prime output setting.");
+    }
+    if (DEFAULT_PARAMETERS.primeGlobalEq.browserProfile !== "quarter-inch" ||
+        DEFAULT_PARAMETERS.primeGlobalEq.xlr.eqOn ||
+        DEFAULT_PARAMETERS.primeGlobalEq.quarterInch.eqOn ||
+        DEFAULT_PARAMETERS.primeGlobalEq.xlr.levelDb !== 0 ||
+        DEFAULT_PARAMETERS.primeGlobalEq.quarterInch.levelDb !== 0 ||
+        primeGlobalEqBrowserProfile.value !== "quarter-inch") {
+      throw new Error("Prime Global EQ must start bypassed with neutral independent profiles.");
+    }
+    const initial = JSON.stringify(DEFAULT_PARAMETERS.primeGlobalEq);
+    if (JSON.stringify(JSON.parse(initial)) !== initial ||
+        DEFAULT_PARAMETERS.primeGlobalEq.xlr === DEFAULT_PARAMETERS.primeGlobalEq.quarterInch) {
+      throw new Error("Prime Global EQ profiles must serialize independently without aliasing.");
+    }
+
+    await setEffects(true);
+    const baseline = await captureCurrent("bypassed Prime Global EQ");
+
+    const neutral = makeDefaultPrimeGlobalEqParameters();
+    neutral.quarterInch.eqOn = true;
+    await setParameters(neutral);
+    const neutralEnabled = await captureCurrent("neutral enabled Prime Global EQ");
+    let neutralMaxDifference = 0;
+    for (let index = 0; index < baseline.length; index += 1) {
+      neutralMaxDifference = Math.max(
+        neutralMaxDifference, Math.abs(baseline[index] - neutralEnabled[index]),
+      );
+    }
+    if (neutralMaxDifference > 2e-5) {
+      throw new Error(`Neutral Prime EQ altered the sample-aligned dry signal (${neutralMaxDifference}).`);
+    }
+
+    const levelOnly = makeDefaultPrimeGlobalEqParameters();
+    levelOnly.quarterInch.levelDb = -6;
+    await setParameters(levelOnly);
+    const levelOutput = await captureCurrent("Prime Global EQ output Level");
+    const baselineRms = rms(baseline);
+    const levelRatio = rms(levelOutput) / Math.max(1e-9, baselineRms);
+    const expectedLevelRatio = 10 ** (-6 / 20);
+    if (Math.abs(levelRatio - expectedLevelRatio) > 0.04) {
+      throw new Error(`Per-profile Level did not act while EQ was bypassed (${levelRatio}).`);
+    }
+
+    const independent = makeDefaultPrimeGlobalEqParameters();
+    independent.xlr.eqOn = true;
+    independent.xlr.bands[1].frequencyHz = 1100;
+    independent.xlr.bands[1].gainDb = 12;
+    independent.quarterInch.eqOn = true;
+    independent.quarterInch.bands[1].frequencyHz = 1100;
+    independent.quarterInch.bands[1].gainDb = -12;
+    independent.browserProfile = "quarter-inch";
+    await setParameters(independent);
+    const quarterOutput = await captureCurrent("1/4-inch browser profile");
+    independent.browserProfile = "xlr";
+    await setParameters(independent);
+    const xlrOutput = await captureCurrent("XLR browser profile");
+    let busDifferenceEnergy = 0;
+    for (let index = 0; index < quarterOutput.length; index += 1) {
+      const difference = quarterOutput[index] - xlrOutput[index];
+      busDifferenceEnergy += difference * difference;
+    }
+    const busDifferenceRms = Math.sqrt(busDifferenceEnergy / quarterOutput.length);
+    if (busDifferenceRms < 0.005) {
+      throw new Error("Selecting XLR and 1/4-inch did not select their independent EQ profiles.");
+    }
+
+    const serializedIndependent = JSON.stringify(independent);
+    const roundTrip = JSON.parse(serializedIndependent);
+    if (JSON.stringify(roundTrip) !== serializedIndependent ||
+        roundTrip.xlr.bands[1].gainDb !== 12 ||
+        roundTrip.quarterInch.bands[1].gainDb !== -12) {
+      throw new Error("Prime Global EQ settings did not survive profile serialization.");
+    }
+    await setParameters(roundTrip);
+    primeGlobalEqReset.click();
+    await waitForWorkletBarrier();
+    const resetParameters = makeDefaultPrimeGlobalEqParameters();
+    if (JSON.stringify(DEFAULT_PARAMETERS.primeGlobalEq) !== JSON.stringify(resetParameters) ||
+        primeGlobalEqBrowserProfile.value !== "quarter-inch") {
+      throw new Error("Reset did not restore both independent Prime Global EQ profiles.");
+    }
+    const resetOutput = await captureCurrent("reset Prime Global EQ");
+    let resetDifference = 0;
+    for (let index = 0; index < baseline.length; index += 1) {
+      resetDifference = Math.max(resetDifference, Math.abs(baseline[index] - resetOutput[index]));
+    }
+    if (resetDifference > 2e-5) {
+      throw new Error(`Reset did not restore sample-aligned bypass output (${resetDifference}).`);
+    }
+    return {
+      result: "passed",
+      browserPlaybackProfileOnly: true,
+      headphoneCoverage: "unknown",
+      bypassNeutralMaxSampleDifference: neutralMaxDifference,
+      minus6dBLevelRmsRatio: levelRatio,
+      expectedMinus6dBLevelRmsRatio: expectedLevelRatio,
+      xlrVersusQuarterInchDifferenceRms: busDifferenceRms,
+      resetMaxSampleDifference: resetDifference,
+      fixedSampleLatencyAdded: 0,
+      processorMemoryBytes: chainMemoryBytes,
+    };
+  } finally {
+    stopSource(false);
+    DEFAULT_PARAMETERS.primeGlobalEq = previousParameters;
+    syncPrimeGlobalEqProfileControls(previousParameters);
+    updatePrimeGlobalEqParameterState();
+    effectRows.forEach((row, index) => {
+      const box = row.querySelector("[data-effect]");
+      if (box) box.checked = previousEffects[index];
+      phaseInvertByEffect[index] = previousPhase[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffects[index] });
+      workletNode?.port.postMessage({
+        type: "phase-invert", index, value: previousPhase[index] !== 0,
+      });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
 
 outputGain.addEventListener("input", () => {
   const value = Number(outputGain.value);
@@ -23464,6 +23904,22 @@ async function runBrowserSelfTest() {
      ));
      await prepareProcessor(testOptions);
      await ensureConvolutionIRLoaded();
+      if (new URLSearchParams(location.search).get("selftest") === "prime-global-eq") {
+        testResult.textContent = "Checking Prime Global EQ output profiles with local guitar playback…";
+        const primeGlobalEqSmoke = await runPrimeGlobalEqBrowserSmokeTest({
+          reference, captureView, captureBuffer, waitForCapture, effectRows,
+        });
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          primeGlobalEq: primeGlobalEqSmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Prime Global EQ browser test";
+        return;
+      }
       if (new URLSearchParams(location.search).get("selftest") === "prime-drum-machine") {
         testResult.textContent = "Checking the project-authored Drum Machine with local guitar playback…";
         const initialEffectState = enabledEffects();

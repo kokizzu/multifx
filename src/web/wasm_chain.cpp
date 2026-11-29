@@ -4,6 +4,7 @@
 #include "tabletfx/effects/euclidean_delay.hpp"
 #include "tabletfx/effects/synth_texture_reverb.hpp"
 #include "tabletfx/effects/prime_drum_machine.hpp"
+#include "tabletfx/effects/prime_global_eq.hpp"
 #include "tabletfx/effects/resonator.hpp"
 #include "tabletfx/effects/studio_pan_delay.hpp"
 #include "tabletfx/effects/essex_vibe.hpp"
@@ -128,6 +129,7 @@ public:
           output_(static_cast<std::size_t>(channels) * max_frames, 0.0F),
           output_gain_(0.0F, static_cast<float>(sample_rate), 10.0F),
           output_limiter_(static_cast<float>(sample_rate), -1.0F, 80.0F),
+          prime_global_eq_(static_cast<float>(sample_rate)),
           signal_controls_(static_cast<float>(sample_rate)),
           tuner_(static_cast<float>(sample_rate)),
           cabinet_ir_(static_cast<float>(sample_rate),
@@ -1195,12 +1197,32 @@ public:
         output_meter_.process(std::span<const float>(output_.data(), samples), channels_);
     }
 
+    void process_prime_global_eq() noexcept {
+        if (frames_ == 0U || prime_global_eq_output_bus_ > 1U) {
+            return;
+        }
+        const auto& config = prime_global_eq_.config();
+        const auto& bus = prime_global_eq_output_bus_ == 0U
+            ? config.xlr : config.quarter_inch;
+        if (!bus.eq_on && bus.level_db == 0.0F) {
+            return;
+        }
+        const std::size_t samples = static_cast<std::size_t>(frames_) * channels_;
+        std::span<float> output(output_.data(), samples);
+        if (prime_global_eq_output_bus_ == 0U) {
+            prime_global_eq_.process_xlr(output, channels_);
+        } else {
+            prime_global_eq_.process_quarter_inch(output, channels_);
+        }
+    }
+
     void reset() noexcept {
         for (EffectEntry& entry : effects_) {
             entry.effect->reset();
         }
         output_gain_.reset();
         output_limiter_.reset();
+        prime_global_eq_.reset();
         tone_master_small_hall_->reset();
         tone_master_modulated_large_hall_->reset();
         pitch_ring_mod_->reset();
@@ -2380,6 +2402,33 @@ public:
 
     void configure_output_gain(float gain_db) noexcept {
         output_gain_.set_gain_db_immediate(gain_db);
+    }
+
+    void configure_prime_global_eq_bus(
+        std::uint32_t output_bus, std::uint32_t eq_on, float level_db,
+        std::uint32_t low_band_mode, std::uint32_t high_band_mode,
+        float frequency_0, float gain_0, float quality_0,
+        float frequency_1, float gain_1, float quality_1,
+        float frequency_2, float gain_2, float quality_2,
+        float frequency_3, float gain_3, float quality_3) noexcept {
+        if (output_bus > 1U) return;
+        auto config = prime_global_eq_.config();
+        auto& bus = output_bus == 0U ? config.xlr : config.quarter_inch;
+        bus.eq_on = eq_on != 0U;
+        bus.level_db = level_db;
+        bus.low_band_mode = static_cast<tabletfx::effects::PrimeGlobalEqEdgeMode>(
+            low_band_mode);
+        bus.high_band_mode = static_cast<tabletfx::effects::PrimeGlobalEqEdgeMode>(
+            high_band_mode);
+        bus.bands = {{{frequency_0, gain_0, quality_0},
+                      {frequency_1, gain_1, quality_1},
+                      {frequency_2, gain_2, quality_2},
+                      {frequency_3, gain_3, quality_3}}};
+        prime_global_eq_.configure(config);
+    }
+
+    void set_prime_global_eq_output_bus(std::uint32_t output_bus) noexcept {
+        if (output_bus <= 1U) prime_global_eq_output_bus_ = output_bus;
     }
 
     void ramp_input_gain(float gain_db) noexcept {
@@ -4809,6 +4858,7 @@ private:
     std::unique_ptr<tabletfx::ChromaticPitchDelay> chromatic_pitch_delay_;
     tabletfx::Gain output_gain_;
     tabletfx::PeakLimiter output_limiter_;
+    tabletfx::effects::PrimeGlobalEq prime_global_eq_;
     tabletfx::SignalControls signal_controls_;
     tabletfx::ChromaticTuner tuner_;
     tabletfx::LevelMeter input_meter_;
@@ -4857,6 +4907,7 @@ private:
     bool fractal_chromatic_harmonizer_parameters_valid_ = false;
     bool output_gain_enabled_ = true;
     bool output_limiter_enabled_ = true;
+    std::uint32_t prime_global_eq_output_bus_ = 1U;
     bool stereo_filter_enabled_ = false;
     bool step_tremolo_enabled_ = false;
     bool deluxe_looper_enabled_ = false;
@@ -5055,6 +5106,28 @@ TABLETFX_WASM_EXPORT void tf_chain_set_output_gain(void* opaque, float gain_db) 
     }
 }
 
+TABLETFX_WASM_EXPORT void tf_chain_set_prime_global_eq_bus(
+    void* opaque, std::uint32_t output_bus, std::uint32_t eq_on,
+    float level_db, std::uint32_t low_band_mode,
+    std::uint32_t high_band_mode, float frequency_0, float gain_0,
+    float quality_0, float frequency_1, float gain_1, float quality_1,
+    float frequency_2, float gain_2, float quality_2, float frequency_3,
+    float gain_3, float quality_3) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_prime_global_eq_bus(
+            output_bus, eq_on, level_db, low_band_mode, high_band_mode,
+            frequency_0, gain_0, quality_0, frequency_1, gain_1, quality_1,
+            frequency_2, gain_2, quality_2, frequency_3, gain_3, quality_3);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_prime_global_eq_output_bus(
+    void* opaque, std::uint32_t output_bus) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->set_prime_global_eq_output_bus(output_bus);
+    }
+}
+
 TABLETFX_WASM_EXPORT void tf_chain_ramp_input_gain(void* opaque, float gain_db) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->ramp_input_gain(gain_db);
@@ -5088,6 +5161,12 @@ TABLETFX_WASM_EXPORT void tf_chain_finish(void* opaque, std::uint32_t frames) no
 TABLETFX_WASM_EXPORT void tf_chain_process_output_gain(void* opaque) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->process_output_gain();
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_process_prime_global_eq(void* opaque) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->process_prime_global_eq();
     }
 }
 

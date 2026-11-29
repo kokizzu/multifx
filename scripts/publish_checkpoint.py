@@ -6190,4 +6190,30 @@ PARTIAL_CHECKPOINT_CONTEXT["studio-delay-tempo-sync"] = {
     "scripts/publish_checkpoint.py": 0,
 }
 
+PRIME_GLOBAL_EQ_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "apps/prime_global_eq_bench.cpp",
+    "include/tabletfx/effects/prime_global_eq.hpp",
+    "make/publish.mk",
+    "make/effects.mk",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/run_cmake.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/web.py",
+    "src/effects/prime_global_eq.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_prime_global_eq.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "research-state.json",
+)
+CHECKPOINTS["prime-global-eq"] = (
+    PRIME_GLOBAL_EQ_CHECKPOINT_PATHS,
+    "feat: add Prime Global EQ browser output profile",
+)
+
+if __name__ == "__main__":
     main()

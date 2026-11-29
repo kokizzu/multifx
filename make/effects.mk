@@ -29,3 +29,9 @@ web-test-prime-drum-machine: test-prime-drum-machine web-build
 
 bench-prime-drum-machine:
 	$(PYTHON) scripts/run_cmake.py bench-prime-drum-machine
+.PHONY: bench-prime-global-eq
+bench-prime-global-eq:
+	python3 scripts/run_cmake.py bench-prime-global-eq
+.PHONY: web-test-prime-global-eq
+web-test-prime-global-eq: web-build
+	$(PYTHON) scripts/web.py test-prime-global-eq
