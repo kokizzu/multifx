@@ -618,3 +618,128 @@ void test_ducking_partition_reset_and_allocation() {
     require(before == after,
             "Tremolo Ducking allocated memory inside process()");
 }
+void test_start_phase_defaults_bounds_and_engagement() {
+    tabletfx::TremoloParameters defaults;
+    require(defaults.start_phase_degrees == 0.0F &&
+                !defaults.start_phase_on_engage,
+            "Start Phase must preserve free-running behavior by default");
+
+    tabletfx::Tremolo bounded;
+    bounded.set_start_phase_degrees(400.0F);
+    require(bounded.parameters().start_phase_degrees == 360.0F,
+            "Start Phase above 360 degrees was not clamped");
+    bounded.set_start_phase_degrees(-10.0F);
+    require(bounded.parameters().start_phase_degrees == 0.0F,
+            "negative Start Phase was not clamped");
+    bounded.set_start_phase_degrees(135.0F);
+    bounded.set_start_phase_degrees(std::numeric_limits<float>::quiet_NaN());
+    require(bounded.parameters().start_phase_degrees == 135.0F,
+            "non-finite Start Phase did not retain the current value");
+
+    tabletfx::TremoloParameters parameters;
+    parameters.rate_hz = 1.0F;
+    parameters.depth = 1.0F;
+    parameters.depth_smoothing_ms = 0.0F;
+    parameters.start_phase_degrees = 180.0F;
+
+    std::vector<float> pre_roll(2000U, 1.0F);
+    std::array<float, 8> free_running_output{};
+    free_running_output.fill(1.0F);
+    tabletfx::Tremolo free_running(8000.0F, parameters);
+    free_running.process(pre_roll, 1U);
+    free_running.engage();
+    free_running.process(free_running_output, 1U);
+    require(free_running_output[0] > 0.99F,
+            "Start Phase changed the current phase while engage-reset was off");
+
+    parameters.start_phase_on_engage = true;
+    std::vector<float> phase_preroll(2000U, 1.0F);
+    std::array<float, 8> fixed_phase_output{};
+    fixed_phase_output.fill(1.0F);
+    tabletfx::Tremolo fixed_phase(8000.0F, parameters);
+    fixed_phase.process(phase_preroll, 1U);
+    fixed_phase.engage();
+    fixed_phase.process(fixed_phase_output, 1U);
+    require(std::abs(fixed_phase_output[0] - 0.5F) < 1.0e-4F,
+            "engage-reset did not start at the configured 180-degree phase");
+}
+
+void test_start_phase_partition_reset_and_allocation() {
+    tabletfx::TremoloParameters parameters;
+    parameters.rate_hz = 3.25F;
+    parameters.depth = 0.8F;
+    parameters.ducking_amount = 0.35F;
+    parameters.start_phase_degrees = 271.0F;
+    parameters.start_phase_on_engage = true;
+
+    tabletfx::Tremolo whole(48000.0F, parameters);
+    tabletfx::Tremolo partitioned(48000.0F, parameters);
+    std::array<float, 1024> input{};
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        input[i] = static_cast<float>(static_cast<int>(i % 31U) - 15) / 18.0F;
+    }
+    auto whole_output = input;
+    auto partitioned_output = input;
+    whole.engage();
+    partitioned.engage();
+    whole.process(whole_output, 2U);
+    std::size_t offset = 0U;
+    for (const std::size_t block_size : {32U, 128U, 8U, 256U, 90U, 510U}) {
+        partitioned.process(
+            std::span<float>(partitioned_output.data() + offset, block_size), 2U);
+        offset += block_size;
+    }
+    require(offset == partitioned_output.size() &&
+                whole_output == partitioned_output,
+            "Start Phase processing changed with block partitioning");
+
+    whole.reset();
+    partitioned.reset();
+    whole.engage();
+    partitioned.engage();
+    whole_output = input;
+    partitioned_output = input;
+    whole.process(whole_output, 2U);
+    partitioned.process(partitioned_output, 2U);
+    require(whole_output == partitioned_output,
+            "reset and re-engage did not restore the configured Start Phase");
+
+    tabletfx::Tremolo allocation_check(48000.0F, parameters);
+    allocation_check.engage();
+    std::array<float, 256> allocation_block{};
+    allocation_block.fill(0.6F);
+    const std::size_t before = allocation_count.load(std::memory_order_relaxed);
+    allocation_check.process(allocation_block, 2U);
+    const std::size_t after = allocation_count.load(std::memory_order_relaxed);
+    require(before == after,
+            "Start Phase caused an allocation inside process()");
+}
+
+int main() {
+    try {
+        test_ducking_defaults_bounds_and_input_level_response();
+        test_ducking_partition_reset_and_allocation();
+        test_start_phase_defaults_bounds_and_engagement();
+        test_start_phase_partition_reset_and_allocation();
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return EXIT_FAILURE;
+    }
+    try {
+        test_defaults_bounds_and_memory();
+        test_waveforms_and_depth_endpoints();
+        test_square_duty_cycle_and_other_waveforms_unaffected();
+        test_lfo_clip_shape_and_default_identity();
+        test_tempo_sync_conversion_and_bounds();
+        test_variable_blocks_phase_continuity_and_stereo_link();
+        test_modulation_phase_reset_preserves_smoothing();
+        test_depth_ramp_is_monotonic_retargetable_and_block_invariant();
+        test_duty_cycle_ramp_is_smoothed_and_block_invariant();
+        test_invalid_samples_and_zero_process_allocations();
+        std::cout << "All TabletFX tremolo tests passed.\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "TEST FAILURE: " << error.what() << '\n';
+        return 1;
+    }
+}

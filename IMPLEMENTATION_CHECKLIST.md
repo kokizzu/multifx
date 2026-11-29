@@ -995,6 +995,14 @@ Total source requirements: 327; approved additions: 12.
 - [x] `make windows-cross-build` passes the Windows MinGW core/offline renderer. `make bench` measures 4,840 B native state and p50/p95/p99/p99.9/max callback use 0.0308/0.0311/0.0495/0.0570/0.2291% of 2.667 ms on Ryzen 9 5950X Release.
 - [ ] Human listening and physical Tone Master Pro comparison remain manual. Keep manufacturer DSP, ranges/defaults, and sound parity unclaimed.
 
+## Fractal FM9-family Tremolo Start Phase (2026-11-29)
+
+- [x] Check the November 2026 Fractal Audio Blocks Guide, printed p. 106: Start Phase fixes the LFO cycle point when the effect is engaged. The guide publishes no numeric range, default, curve, DSP cost, or latency. Trigger Threshold is separate and not implemented here; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.
+- [x] Add a project-authored 0–360° phase setting to existing Modulation Tremolo ID 15. Engage reset is explicitly opt-in/default off, preserving free-running behavior. Appended parameter-vector values default to phase 0°/off when omitted by older saved settings; 360° wraps to 0°.
+- [x] Keep the controls in the categorized Tremolo UI row. Focused HeadlessChrome 151 local stereo Guitar-TECHS DI captures (48 kHz) distinguish 0° and 180° (RMS difference 0.008201400309302245) and repeat 180° exactly (RMS difference 0); effect state 128 B and fixed path latency 0 frames.
+- [x] Native Tremolo CTest passes engage/default/range/partition/reset/allocation checks; `make windows-cross-build` passes. Ryzen 9 5950X Release benchmark, 48 kHz stereo/128 frames, 152 B object/state and 1,024 B caller block: reset-on-engage p95/p99/p99.9/max 0.0626/0.0656/0.2509/0.3679% of the 2.6667 ms callback budget; processing adds no fixed latency or allocation.
+- [ ] Fractal DSP/settings/sound parity, exact Mark II Turbo applicability, installed firmware, human listening, and physical-device behavior remain unverified.
+
 ## Fender Tone Master Pro — Tremolo LFO Clip (2026-11-26)
 
 - [x] Check exact-model Model Guide v1.1.100 / Rev. A (p. 34): Tremolo lists Rate, Intensity, Duty Cycle, Tap Division, Shape, and LFO Clip. LFO Clip is described as adjusting clipping percentage; its range, default, curve, DSP, and latency are not published. Firmware history checked through v1.8.87 (2026-11-23); installed firmware is unknown.

@@ -270,9 +270,21 @@ void Tremolo::process(std::span<float> interleaved,
 }
 
 void Tremolo::reset_modulation_phase() noexcept {
-    phase_ = 0.0F;
-    sine_phase_ = 0.0F;
-    cosine_phase_ = 1.0F;
+    set_phase_position(0.0F);
+}
+
+void Tremolo::engage() noexcept {
+    if (!parameters_.start_phase_on_engage) return;
+    const float phase = parameters_.start_phase_degrees >= 360.0F
+        ? 0.0F : parameters_.start_phase_degrees / 360.0F;
+    set_phase_position(phase);
+}
+
+void Tremolo::set_phase_position(float phase) noexcept {
+    phase_ = phase - std::floor(phase);
+    const float radians = kTwoPi * phase_;
+    sine_phase_ = std::sin(radians);
+    cosine_phase_ = std::cos(radians);
     normalization_counter_ = 0;
 }
 

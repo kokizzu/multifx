@@ -70,7 +70,8 @@ void run_profile(std::string_view name, float ducking_amount) {
         std::cout << ' ' << label << '=' << std::fixed << std::setprecision(4)
                   << nanoseconds * 100.0 / kCallbackBudgetNanoseconds << '%';
     };
-    std::cout << name << " ducking=" << ducking_amount;
+    std::cout << name << " ducking=" << ducking_amount
+              << " reset_on_engage=" << (start_phase_on_engage ? "on" : "off");
     report("p50", 0.50);
     report("p95", 0.95);
     report("p99", 0.99);

@@ -2372,6 +2372,13 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {
     ),
 }
 
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-start-phase"] = {
+    "web/index.html": (
+        {"span": {"hunk_header": "@@ -1689,0 +1690,8 @@", "start": "+        <label class=\"mix-control\" for=\"tremolo-start-phase-degrees\">", "line_count": 8}},
+        {"span": {"hunk_header": "@@ -1690,0 +1699 @@", "start": "+      <p class=\"hint\">Fractal Audio’s November 2026 Blocks Guide, printed p. 106, says Start Phase fixes the LFO cycle point when the effect is engaged; it publishes no numeric range, default, or implementation details. The 0–360° control is project-authored, and its engage reset defaults off to preserve free-running behavior. Trigger Threshold is a separate feature and is not implemented here.</p>", "line_count": 1}},
+    ),
+}
+
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {
     "web/app.js": (
         {

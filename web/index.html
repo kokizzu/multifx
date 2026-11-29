@@ -1687,7 +1687,16 @@
           <output id="tremolo-duty-value" for="tremolo-duty-percent">50%</output>
           <input id="tremolo-duty-percent" type="range" min="5" max="95" step="1" value="50" disabled>
         </label>
+        <label class="mix-control" for="tremolo-start-phase-degrees">
+          <span>Start phase · project mapping</span><output id="tremolo-start-phase-value" for="tremolo-start-phase-degrees">0°</output>
+          <input id="tremolo-start-phase-degrees" type="range" min="0" max="360" step="1" value="0">
+        </label>
+        <label class="toggle-control" for="tremolo-start-phase-on-engage">
+          <input id="tremolo-start-phase-on-engage" type="checkbox">
+          <span>Reset LFO to Start Phase when engaged</span>
+        </label>
       </div>
+      <p class="hint">Fractal Audio’s November 2026 Blocks Guide, printed p. 106, says Start Phase fixes the LFO cycle point when the effect is engaged; it publishes no numeric range, default, or implementation details. The 0–360° control is project-authored, and its engage reset defaults off to preserve free-running behavior. Trigger Threshold is a separate feature and is not implemented here.</p>
       <div class="effect-parameter-group" aria-label="Harmonic Tremolo controls">
         <h3>Harmonic Tremolo · project-authored</h3>
         <p class="hint">A complementary low/high frequency split uses opposing amplitude modulation; optional stereo alternation swaps the band assignment in the right channel. Fender’s Tone Master Pro Model Guide v1.1.100 / Rev. A (printed p. 33) lists Speed, Intensity, Shape, Tap Division, and a switch between the 1960 6G4 and 1963 6G4A versions, but does not describe their circuit differences or numeric values. This project keeps its existing output as 6G4; 6G4A applies a project-authored 1.25× crossover shift, bounded by the project maximum. The mapping is an audible project choice, not a Fender circuit model, setting, or sound match. The guide’s table is for Harmonic Tremolo; it does not establish the Stereo Harmonic Tremolo added in firmware 1.4.71.</p>

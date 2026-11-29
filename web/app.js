@@ -1431,6 +1431,9 @@ const tremoloLfoClip = document.querySelector("#tremolo-lfo-clip-percent");
 const tremoloLfoClipValue = document.querySelector("#tremolo-lfo-clip-value");
 const tremoloDuty = document.querySelector("#tremolo-duty-percent");
 const tremoloDutyValue = document.querySelector("#tremolo-duty-value");
+const tremoloStartPhase = document.querySelector("#tremolo-start-phase-degrees");
+const tremoloStartPhaseValue = document.querySelector("#tremolo-start-phase-value");
+const tremoloStartPhaseOnEngage = document.querySelector("#tremolo-start-phase-on-engage");
 const harmonicTremoloRate = document.querySelector("#harmonic-tremolo-rate-hz");
 const harmonicTremoloDepth = document.querySelector("#harmonic-tremolo-depth");
 const harmonicTremoloCrossover = document.querySelector("#harmonic-tremolo-crossover-hz");
@@ -6936,6 +6939,8 @@ function updateTremolo() {
     Number(tremoloDivision.value),
     Number(tremoloLfoClip.value),
     Number(tremoloDuty.value),
+    Number(tremoloStartPhase.value),
+    tremoloStartPhaseOnEngage.checked ? 1 : 0,
   ];
   DEFAULT_PARAMETERS.tremolo = values;
   tremoloRateValue.value = `${Number(tremoloRate.value).toFixed(2)} Hz`;
@@ -6943,6 +6948,7 @@ function updateTremolo() {
   tremoloBpmValue.value = `${tremoloBpm.value} BPM`;
   tremoloLfoClipValue.value = `${Number(tremoloLfoClip.value).toFixed(0)}%`;
   tremoloDutyValue.value = `${Number(tremoloDuty.value).toFixed(0)}%`;
+  tremoloStartPhaseValue.value = `${Number(tremoloStartPhase.value).toFixed(0)}°`;
   tremoloDuty.disabled = waveform !== 2;
   if (workletNode) workletNode.port.postMessage({ type: "tremolo", value: values });
 }
@@ -6950,6 +6956,11 @@ function updateTremolo() {
 for (const control of [tremoloRate, tremoloDepth, tremoloWaveform,
   tremoloSync, tremoloBpm, tremoloDivision, tremoloLfoClip, tremoloDuty,
   tremoloDucking]) {
+  control.addEventListener("input", updateTremolo);
+  control.addEventListener("change", updateTremolo);
+}
+
+for (const control of [tremoloStartPhase, tremoloStartPhaseOnEngage]) {
   control.addEventListener("input", updateTremolo);
   control.addEventListener("change", updateTremolo);
 }
@@ -16755,6 +16766,7 @@ async function runFenderHarmonicTremoloModeBrowserSmokeTest(reference, captureVi
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
+      await waitForWorkletBarrier(workletNode.port, "fractal-tremolo-ducking-reset");
       playButton.click();
       await Promise.race([
         playTask,
@@ -16810,6 +16822,144 @@ async function runFenderHarmonicTremoloModeBrowserSmokeTest(reference, captureVi
       workletNode?.port.postMessage({
         type: "enable", index, value: previousEffectState[index],
       });
+    });
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runFractalTremoloStartPhaseBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousControls = [tremoloRate.value, tremoloDepth.value,
+    tremoloWaveform.value, tremoloSync.value, tremoloBpm.value,
+    tremoloDivision.value, tremoloLfoClip.value, tremoloDuty.value,
+    tremoloStartPhase.value,
+    tremoloStartPhaseOnEngage.checked];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+      throw new Error("Tremolo Start Phase smoke requires the local stereo guitar DI fixture.");
+    }
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "modulation";
+    updateEffectBrowser();
+
+    const rows = [...document.querySelectorAll('[data-effect="15"]')];
+    const row = rows[0]?.closest(".effect-row");
+    if (rows.length !== 1 || row?.dataset.category !== "modulation" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
+        tremoloStartPhase.min !== "0" || tremoloStartPhase.max !== "360" ||
+        tremoloStartPhase.step !== "1" || tremoloStartPhase.value !== "0" ||
+        tremoloStartPhaseOnEngage.checked ||
+        DEFAULT_PARAMETERS.tremolo[9] !== 0 || DEFAULT_PARAMETERS.tremolo[10] !== 0 ||
+        !(effectMemory[15] > 0)) {
+      throw new Error("Tremolo Start Phase UI defaults, serialization, or category are invalid.");
+    }
+
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      const enabled = index === 0 || index === 15;
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index, value: enabled });
+    });
+    tremoloRate.value = "1";
+    tremoloDepth.value = "1";
+    tremoloWaveform.value = "sine";
+    tremoloSync.value = "off";
+    tremoloBpm.value = "120";
+    tremoloDivision.value = "1";
+    tremoloLfoClip.value = "0";
+    tremoloDuty.value = "50";
+    tremoloStartPhaseOnEngage.checked = true;
+
+    const sampleCount = Math.min(reference.samples.length, 2048);
+    let barrierSequence = 0;
+    const waitForWorkletBarrier = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = `fractal-tremolo-start-phase-${++barrierSequence}`;
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the Tremolo Start Phase worklet barrier."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({ type: "test-barrier", token });
+    });
+    const captureAtPhase = async (degrees) => {
+      tremoloStartPhase.value = String(degrees);
+      updateTremolo();
+      if (DEFAULT_PARAMETERS.tremolo[9] !== degrees ||
+          DEFAULT_PARAMETERS.tremolo[10] !== 1) {
+        throw new Error(`Start Phase ${degrees}° did not serialize to the worklet parameter vector.`);
+      }
+      await waitForWorkletBarrier();
+      workletNode.port.postMessage({ type: "active", value: false });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      workletNode.port.postMessage({ type: "enable", index: 15, value: false });
+      await waitForWorkletBarrier();
+      document.querySelector('[data-effect="15"]').checked = true;
+      workletNode.port.postMessage({ type: "enable", index: 15, value: true });
+      await waitForWorkletBarrier();
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      const source = audioContext.createBufferSource();
+      source.buffer = decodedAudio;
+      source.connect(workletNode);
+      activeSource = source;
+      playbackStartedAt = audioContext.currentTime;
+      workletNode.port.postMessage({ type: "active", value: true });
+      source.start(0);
+      await waitForCapture(captureView, sampleCount);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice(0, sampleCount);
+      if (!output.every(Number.isFinite)) {
+        throw new Error(`Start Phase ${degrees}° produced non-finite audio.`);
+      }
+      return output;
+    };
+
+    const rmsDifference = (left, right) => Math.sqrt(left.reduce(
+      (sum, sample, index) => sum + (sample - right[index]) ** 2, 0,
+    ) / left.length);
+    const phaseZero = await captureAtPhase(0);
+    const memoryBytes = effectMemory[15];
+    const phaseHalfTurn = await captureAtPhase(180);
+    const repeatedHalfTurn = await captureAtPhase(180);
+    const phaseDifferenceRms = rmsDifference(phaseZero, phaseHalfTurn);
+    const resetDifferenceRms = rmsDifference(phaseHalfTurn, repeatedHalfTurn);
+    if (phaseDifferenceRms < 1e-5 || resetDifferenceRms > 1e-7 ||
+        effectMemory[15] !== memoryBytes || tremoloStartPhaseValue.value !== "180°") {
+      throw new Error("Tremolo Start Phase did not reset deterministically on engage or changed state storage.");
+    }
+    return {
+      category: "Modulation", effectId: 15,
+      projectStartPhaseRangeDegrees: [0, 360],
+      resetOnEngageDefault: false, optInResetEnabled: true,
+      localDiOutputCaptured: true, capturedSamples: sampleCount,
+      phaseDifferenceRms, repeatedResetDifferenceRms: resetDifferenceRms,
+      effectMemoryBytes: memoryBytes, fixedPathLatencyFrames: 0,
+    };
+  } finally {
+    stopSource(false);
+    [tremoloRate.value, tremoloDepth.value, tremoloWaveform.value,
+      tremoloSync.value, tremoloBpm.value, tremoloDivision.value,
+      tremoloLfoClip.value, tremoloDuty.value,
+      tremoloStartPhase.value, tremoloStartPhaseOnEngage.checked] = previousControls;
+    updateTremolo();
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
     });
     effectCategoryFilter.value = previousCategory;
     updateEffectBrowser();
@@ -24765,6 +24915,24 @@ async function runBrowserSelfTest() {
           document.title = "PASS · TabletFX Tremolo LFO Clip browser test";
           return;
         }
+        if (new URLSearchParams(location.search).get("selftest") === "fractal-tremolo-start-phase") {
+          testResult.textContent = "Checking Tremolo Start Phase with local guitar DI…";
+          const tremoloStartPhaseSmoke = await runFractalTremoloStartPhaseBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            tremoloStartPhase: tremoloStartPhaseSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Tremolo Start Phase browser test";
+          return;
+        }
         if (new URLSearchParams(location.search).get("selftest") === "fender-tremolo-duty-cycle") {
           testResult.textContent = "Checking project-authored Square Duty Cycle with local guitar audio…";
           const tremoloDutySmoke = await runFenderTremoloDutyCycleBrowserSmokeTest(
@@ -25816,4 +25984,20 @@ async function runBrowserSelfTest() {
 
  if (new URLSearchParams(location.search).has("selftest")) {
   void runBrowserSelfTest();
+}
+function waitForWorkletBarrier(port, token) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      port.removeEventListener("message", onMessage);
+      reject(new Error(`Timed out waiting for worklet barrier ${token}.`));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
+      clearTimeout(timeout);
+      port.removeEventListener("message", onMessage);
+      resolve();
+    };
+    port.addEventListener("message", onMessage);
+    port.postMessage({ type: "test-barrier", token });
+  });
 }

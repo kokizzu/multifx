@@ -34,7 +34,7 @@
   "continuation_cursor": {
     "task": "categorized flagship effects",
     "next_device": "Fractal FM9 Mark II Turbo",
-    "next_feature": "Continue the exact-source Fractal FM9-family audit with the documented Tremolo Start Phase control, implementing it only if its source applicability and project behavior can be clearly distinguished. Keep the current generic picker membership and do not duplicate the already-covered four-voice chromatic pitch function.",
+    "next_feature": "Continue the exact-source Fractal FM9-family audit with the separate Tremolo Trigger Threshold restart behavior: verify exact model/firmware applicability and its documented semantics, then consider it as a separate project-authored control without conflating it with Start Phase. Keep current generic picker membership and do not duplicate the already-covered four-voice chromatic pitch function.",
     "qualification": "Maintain exact-model and firmware qualifications, source URLs, categorized placement, project-authored control labels, CPU/memory/latency measurements, and manual-test remainder. The full browser suite has historical intermittent Global Mix capture failures; a successful run does not eliminate them. Keep expression-volume, footswitch-display, and general-research cursors untouched."
   },
   "completed_checkpoints": [
@@ -658,6 +658,28 @@
       }
     },
     {
+    {
+      "name": "Fractal FM9-family Tremolo Start Phase project-authored engage reset",
+      "status": "verified",
+      "picker_index": 15,
+      "category": "Modulation",
+      "official_source": {
+        "title": "Fractal Audio Systems Blocks Guide — Complete Reference for Blocks and Parameters",
+        "revision": "November 2026 cover date checked 2026-11-29; printed p. 106; FM9-family guide. Firmware v12.0 downloads list FM9 Original/Turbo but do not name Mark II Turbo separately; installed firmware unknown.",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "firmware_url": "https://www.fractalaudio.com/fm9-downloads/",
+        "qualification": "The guide says Start Phase fixes the LFO cycle point when the effect is engaged. It also documents Trigger Threshold as a separate restart when playing begins. It publishes no Start Phase numeric range, default, curve, DSP cost, or latency. Exact Mark II Turbo applicability and installed firmware remain unknown."
+      },
+      "documented_controls": "Start Phase fixes the Tremolo LFO cycle point when the effect is engaged. Trigger Threshold is a separate restart behavior when playing begins and is not implemented by this checkpoint.",
+      "project_controls": "Added to existing generic Tremolo at Modulation picker ID 15. Phase range 0–360° is project-authored; 360° wraps to 0°. A separate reset-on-engage toggle defaults off to preserve free-running behavior. Older parameter vectors that omit appended values use phase 0° and reset off. No per-sample branch, extra buffer, allocation, or fixed path latency was added.",
+      "verification": {
+        "native_ctest": "make test-fractal-tremolo-start-phase passed (tabletfx_tremolo_tests, 1/1); covers default/free-run, bounds, engage reset, stereo block partition invariance, reset reproducibility, and no process allocation.",
+        "browser": "make web-test-fractal-tremolo-start-phase passed with local prerecorded Guitar-TECHS stereo DI in HeadlessChrome 151 at 48 kHz; 0° versus 180° first-2,048-sample RMS difference 0.008201400309302245, repeated 180° engage-reset RMS difference 0, browser-reported effect state 128 B, fixed path latency 0 frames.",
+        "windows": "make windows-cross-build passed for the MinGW core, offline renderer, and benchmark executable.",
+        "isolated_benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame block, callback budget 2,666.6667 us: native Tremolo object/state 152 B, caller block 1,024 B, fixed path latency 0 frames. With Start Phase reset-on-engage enabled and engaged before profiling, p50/p95/p99/p99.9/max was 0.0623/0.0626/0.0656/0.2509/0.3679% of callback budget. Processing adds no phase-control work per sample.",
+        "notes": "Project software checks only. No Fractal DSP/settings/sound parity, exact Mark II Turbo applicability, installed-firmware verification, physical-device validation, or human-listening claim."
+      }
+    },
       "name": "Fender Tone Master Pro Vibratone project-authored Modulation implementation",
       "status": "verified",
       "picker_index": 106,

@@ -810,6 +810,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  fractal_global_mix_flanger_only: bool = False,
                  fender_tremolo_lfo_clip_only: bool = False,
                   fractal_tremolo_ducking_only: bool = False,
+                  fractal_tremolo_start_phase_only: bool = False,
                  fender_tremolo_duty_cycle_only: bool = False,
                   fender_harmonic_tremolo_mode_only: bool = False,
                  fractal_tzf_auto_only: bool = False,
@@ -1433,6 +1434,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fender-tremolo-lfo-clip"
         elif fractal_tremolo_ducking_only:
             url = base_url + "/web/index.html?selftest=fractal-tremolo-ducking"
+        elif fractal_tremolo_start_phase_only:
+            url = base_url + "/web/index.html?selftest=fractal-tremolo-start-phase"
         elif fender_tremolo_duty_cycle_only:
             url = base_url + "/web/index.html?selftest=fender-tremolo-duty-cycle"
         elif fender_harmonic_tremolo_mode_only:
@@ -1831,6 +1834,7 @@ def main() -> None:
         "test-fractal-global-mix-flanger",
         "test-fender-tremolo-lfo-clip",
         "test-fractal-tremolo-ducking",
+        "test-fractal-tremolo-start-phase",
         "test-fender-tremolo-duty-cycle",
         "test-fender-harmonic-tremolo-mode",
         "test-fractal-tzf-auto",
@@ -1906,6 +1910,8 @@ def main() -> None:
         browser_test(fender_tremolo_lfo_clip_only=True)
     elif action == "test-fractal-tremolo-ducking":
         browser_test(fractal_tremolo_ducking_only=True)
+    elif action == "test-fractal-tremolo-start-phase":
+        browser_test(fractal_tremolo_start_phase_only=True)
     elif action == "test-fender-tremolo-duty-cycle":
         browser_test(fender_tremolo_duty_cycle_only=True)
     elif action == "test-fender-harmonic-tremolo-mode":

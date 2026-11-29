@@ -813,6 +813,9 @@ public:
         if (index == 86U && effects_[index].enabled && !enabled) {
             effects_[index].effect->reset();
         }
+        if (index == 15U && enabled && !effects_[index].enabled) {
+            static_cast<tabletfx::Tremolo*>(effects_[index].effect.get())->engage();
+        }
         effects_[index].enabled = enabled;
         return true;
     }
@@ -2506,7 +2509,9 @@ public:
                            float beats_per_cycle,
                            float lfo_clip_percent,
                            float duty_cycle_percent,
-                           float ducking_amount) noexcept {
+                           float ducking_amount,
+                           float start_phase_degrees,
+                           std::uint32_t start_phase_on_engage) noexcept {
         auto* tremolo = static_cast<tabletfx::Tremolo*>(effects_[15].effect.get());
         tremolo->set_rate_hz(rate_hz);
         tremolo->set_lfo_clip_percent(lfo_clip_percent);
@@ -2520,6 +2525,9 @@ public:
             break;
         default:
             tremolo->set_waveform(tabletfx::TremoloWaveform::Sine);
+        tremolo->set_ducking_amount(ducking_amount);
+        tremolo->set_start_phase_degrees(start_phase_degrees);
+        tremolo->set_start_phase_on_engage(start_phase_on_engage != 0U);
         tremolo->set_ducking_amount(ducking_amount);
             break;
         }
@@ -5684,13 +5692,16 @@ TABLETFX_WASM_EXPORT void tf_chain_set_tremolo(
     void* opaque, float rate_hz, float depth, std::uint32_t waveform,
     std::uint32_t tempo_sync, float tempo_bpm, float beats_per_cycle,
     float lfo_clip_percent, float duty_cycle_percent,
-    float ducking_amount) noexcept {
+    float ducking_amount, float start_phase_degrees,
+    std::uint32_t start_phase_on_engage) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_tremolo(rate_hz, depth, waveform,
                                             tempo_sync, tempo_bpm,
                                             beats_per_cycle, lfo_clip_percent,
                                             duty_cycle_percent,
-                                            ducking_amount);
+                                            ducking_amount,
+                                            start_phase_degrees,
+                                            start_phase_on_engage);
     }
 }
 

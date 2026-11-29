@@ -6301,6 +6301,110 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-ducking"] = {
 }
 
 TREMOLO_DUCKING_HEADER_FIX_CHECKPOINT_PATHS = (
+FRACTAL_TREMOLO_START_PHASE_CHECKPOINT_PATHS = (
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "apps/fractal_tremolo_ducking_bench.cpp",
+    "include/tabletfx/effects/tremolo.hpp",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/publish_checkpoint.py",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/web.py",
+    "scripts/unstage_checkpoint_index.py",
+    "src/effects/tremolo.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_tremolo.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["fractal-tremolo-start-phase"] = (
+    FRACTAL_TREMOLO_START_PHASE_CHECKPOINT_PATHS,
+    "feat: add project Tremolo Start Phase control",
+)
+PARTIAL_CHECKPOINT_HUNKS["fractal-tremolo-start-phase"] = {
+    "EFFECTS_MATRIX.md": ("Project-authored Start Phase adds a 0–360°",),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("## Fractal FM9-family Tremolo Start Phase",),
+    "IMPLEMENTATION_CHECKLIST.md": ("## Fractal FM9-family Tremolo Start Phase",),
+    "apps/fractal_tremolo_ducking_bench.cpp": ("reset_on_engage=",),
+    "include/tabletfx/effects/tremolo.hpp": (
+        "start_phase_degrees", "set_start_phase_degrees", "void engage() noexcept",
+    ),
+    "make/publish.mk": ("fractal-tremolo-start-phase",),
+    "research-state.json": (
+        "separate Tremolo Trigger Threshold restart behavior",
+        "Fractal FM9-family Tremolo Start Phase project-authored engage reset",
+    ),
+    "scripts/publish_checkpoint.py": (
+        "FRACTAL_TREMOLO_START_PHASE_CHECKPOINT_PATHS",
+        'CHECKPOINTS["fractal-tremolo-start-phase"]',
+        'PARTIAL_CHECKPOINT_HUNKS["fractal-tremolo-start-phase"]',
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        'STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-start-phase"] = {',
+    ),
+    "scripts/web.py": ("fractal_tremolo_start_phase_only", "test-fractal-tremolo-start-phase"),
+    "scripts/unstage_checkpoint_index.py": (
+        "fractal-tremolo-start-phase",
+        "git apply",
+        "--unidiff-zero",
+    ),
+    "src/effects/tremolo.cpp": (
+        "parameters.start_phase_degrees = bounded", "void Tremolo::engage() noexcept",
+    ),
+    "src/web/wasm_chain.cpp": (
+        "if (index == 15U && enabled", "start_phase_on_engage",
+    ),
+    "tests/test_tremolo.cpp": (
+        "test_start_phase_defaults_bounds_and_engagement",
+        "test_start_phase_partition_reset_and_allocation",
+    ),
+    "web/app.js": (
+        "tremoloStartPhase", "runFractalTremoloStartPhaseBrowserSmokeTest",
+        "fractal-tremolo-start-phase",
+    ),
+    "web/audio-worklet.js": (
+        "Number(tremolo[9] ?? 0)", "0, 0, 120, 1, 0, 50, 0, 0, 0",
+    ),
+    "web/index.html": ("tremolo-start-phase-degrees", "printed p. 106"),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-tremolo-start-phase"] = {
+    path: 0 for path in FRACTAL_TREMOLO_START_PHASE_CHECKPOINT_PATHS
+}
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-start-phase"] = {
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {"start": "+## Fractal FM9-family Tremolo Start Phase — project-authored engage reset (2026-11-29)", "line_count": 8}},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {"start": "+## Fractal FM9-family Tremolo Start Phase (2026-11-29)", "line_count": 8}},
+    ),
+    "make/publish.mk": (
+        {"span": {"start": "+.PHONY: test-fractal-tremolo-start-phase web-test-fractal-tremolo-start-phase", "line_count": 7}},
+        {"span": {"start": "+.PHONY: fractal-tremolo-start-phase-plan fractal-tremolo-start-phase-stage fractal-tremolo-start-phase-publish", "line_count": 10}},
+        {"span": {"start": "+PUBLISH_CHECKPOINTS += fractal-tremolo-start-phase", "line_count": 1}},
+    ),
+    "web/app.js": (
+        {"span": {"start": "+const tremoloStartPhase = document.querySelector(\"#tremolo-start-phase-degrees\");", "line_count": 3}},
+        {"span": {"start": "+    Number(tremoloStartPhase.value),", "line_count": 2}},
+        {"span": {"start": "+  tremoloStartPhaseValue.value = `${Number(tremoloStartPhase.value).toFixed(0)}°`;", "line_count": 1}},
+        {"span": {"start": "+for (const control of [tremoloStartPhase, tremoloStartPhaseOnEngage]) {", "line_count": 5}},
+        {"span": {"hunk_context": "@@ -16757", "start": "+      await waitForWorkletBarrier(workletNode.port, \"fractal-tremolo-ducking-reset\");", "line_count": 1}},
+        {"span": {"start": "+async function runFractalTremoloStartPhaseBrowserSmokeTest(reference, captureView, captureBuffer) {", "line_count": 138}},
+        {"span": {"start": "+        if (new URLSearchParams(location.search).get(\"selftest\") === \"fractal-tremolo-start-phase\") {", "line_count": 18}},
+        {"span": {"hunk_context": "@@ -25819", "start": "+function waitForWorkletBarrier(port, token) {", "line_count": 16}},
+    ),
+    "web/index.html": (
+        {"span": {"hunk_header": "@@ -1689,0 +1695,12 @@", "start": "+        <label class=\"mix-control\" for=\"tremolo-start-phase-degrees\">", "line_count": 8}},
+        {"span": {"hunk_header": "@@ -1690,0 +1708,2 @@", "start": "+      <p class=\"hint\">Fractal Audio’s November 2026 Blocks Guide, printed p. 106, says Start Phase fixes the LFO cycle point when the effect is engaged; it publishes no numeric range, default, or implementation details. The 0–360° control is project-authored, and its engage reset defaults off to preserve free-running behavior. Trigger Threshold is a separate feature and is not implemented here.</p>", "line_count": 1}},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": "+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS[\"fractal-tremolo-start-phase\"] = {", "line_count": 7}},
+    ),
+}
+
     "include/tabletfx/effects/tremolo.hpp",
     "make/publish.mk",
     "scripts/publish_checkpoint.py",

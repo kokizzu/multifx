@@ -114,6 +114,23 @@ test-fractal-tremolo-ducking:
 
 web-test-fractal-tremolo-ducking: test-fractal-tremolo-ducking web-build
 	$(PYTHON) scripts/web.py test-fractal-tremolo-ducking
+.PHONY: test-fractal-tremolo-start-phase web-test-fractal-tremolo-start-phase
+test-fractal-tremolo-start-phase:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_tremolo_tests
+
+web-test-fractal-tremolo-start-phase: test-fractal-tremolo-start-phase web-build
+	$(PYTHON) scripts/web.py test-fractal-tremolo-start-phase
+
+.PHONY: fractal-tremolo-start-phase-plan fractal-tremolo-start-phase-stage fractal-tremolo-start-phase-publish
+fractal-tremolo-start-phase-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-tremolo-start-phase
+
+fractal-tremolo-start-phase-stage:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fractal-tremolo-start-phase
+
+fractal-tremolo-start-phase-publish:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-tremolo-start-phase
+
 .PHONY: tremolo-ducking-header-fix-plan tremolo-ducking-header-fix-stage tremolo-ducking-header-fix-publish
 tremolo-ducking-header-fix-plan:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint tremolo-ducking-header-fix
@@ -184,6 +201,7 @@ PUBLISH_CHECKPOINTS += fractal-global-mix-chorus
 PUBLISH_CHECKPOINTS += fractal-global-mix-flanger
 PUBLISH_CHECKPOINTS += fractal-flanger-auto-depth
 PUBLISH_CHECKPOINTS += fractal-tremolo-ducking
+PUBLISH_CHECKPOINTS += fractal-tremolo-start-phase
 PUBLISH_CHECKPOINTS += tremolo-ducking-header-fix
 
 

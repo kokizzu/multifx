@@ -24,6 +24,11 @@ struct TremoloParameters {
     float duty_cycle_percent = 50.0F;
     TremoloWaveform waveform = TremoloWaveform::Sine;
     bool tempo_sync = false;
+    // Project-authored 0–360° LFO position used only when reset-on-engage is on.
+    float start_phase_degrees = 0.0F;
+    // Fractal Blocks Guide describes a fixed LFO cycle point on engage, but
+    // publishes no numeric default. Off preserves the existing free-running mode.
+    bool start_phase_on_engage = false;
     float tempo_bpm = 120.0F;
     // Duration of one modulation cycle in quarter-note beats: 1 = quarter,
     // 0.5 = eighth, 2 = half note. Swing is not applied by this DSP block.
@@ -57,6 +62,8 @@ public:
     void set_duty_cycle_percent(float duty_cycle_percent) noexcept;
     void set_depth_smoothing_ms(float smoothing_ms) noexcept;
     void set_waveform(TremoloWaveform waveform) noexcept;
+    void set_start_phase_degrees(float degrees) noexcept;
+    void set_start_phase_on_engage(bool enabled) noexcept;
     void set_tempo_sync(bool enabled, float bpm,
     void set_ducking_amount(float amount) noexcept;
                         float beats_per_cycle) noexcept;
@@ -78,6 +85,9 @@ public:
     // continue unchanged.
     void reset_modulation_phase() noexcept override;
     void reset() noexcept override;
+    // Called on a false-to-true effect enable transition. This is opt-in and
+    // does not add processing latency or per-sample work.
+    void engage() noexcept;
 
 private:
     static constexpr float kMinimumSampleRate = 8000.0F;
