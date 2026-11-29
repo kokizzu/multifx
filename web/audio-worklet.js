@@ -306,6 +306,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_tuner_muted(this.chain, config.tunerMuted ? 1 : 0);
       module._tf_chain_set_input_gain(this.chain, parameters.inputGainDb ?? 0);
       module._tf_chain_set_output_gain(this.chain, parameters.outputGainDb ?? 0);
+      const cabinetIrFilters = parameters.cabinetIrFilters || [0, 80, 0, 12000];
+      module._tf_chain_set_cabinet_ir_filters(
+        this.chain,
+        Number(cabinetIrFilters[0]) ? 1 : 0,
+        Number(cabinetIrFilters[1] ?? 80),
+        Number(cabinetIrFilters[2]) ? 1 : 0,
+        Number(cabinetIrFilters[3] ?? 12000),
+      );
       configurePrimeGlobalEq(module, this.chain, parameters.primeGlobalEq || {});
       const compressor = parameters.compressor || [-18, 3, 6, 8, 100, 0];
       module._tf_chain_set_compressor(this.chain, ...compressor);

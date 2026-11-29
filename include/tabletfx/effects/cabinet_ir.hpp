@@ -11,6 +11,17 @@
 
 namespace tabletfx {
 
+// Project-authored cabinet-output filters. The XR1 V1.1.0 Single IR - Cab
+// control surface names HPF and LPF, but does not publish their ranges, slopes,
+// defaults, placement, or DSP. TabletFX uses first-order 6 dB/octave filters
+// after convolution, disabled by default to preserve the existing IR sound.
+struct CabinetIrFilterParameters {
+    bool hpf_enabled = false;
+    float hpf_hz = 80.0F;
+    bool lpf_enabled = false;
+    float lpf_hz = 12000.0F;
+};
+
 // Project-authored mono cabinet convolution. The XR1 FAQ specifies a 24-bit,
 // 48 kHz WAV of exactly 2,048 samples for its Cabinet IR Loader. Its public
 // material does not define the dual-loader channel behavior, so this effect
@@ -47,6 +58,15 @@ public:
         return impulse_frames_;
     }
 
+    // Project-selected HPF/LPF settings affect only the convolved output.
+    // Bounds and filter slopes are TabletFX choices, not XR1 specifications.
+    // Configure while the processor is inactive in process(); coefficient
+    // updates do not allocate, and filters add no samples of latency.
+    void configure_filters(CabinetIrFilterParameters parameters) noexcept;
+    [[nodiscard]] CabinetIrFilterParameters filter_parameters() const noexcept {
+        return filter_parameters_;
+    }
+
     // The WAV reader must verify RIFF/PCM structure and provide the original
     // bits-per-sample value. This method enforces the manufacturer's documented
     // mono, 24-bit, 48 kHz, 2,048-frame shape and resamples the accepted IR to
@@ -74,6 +94,8 @@ private:
     void transform(std::array<Complex, kFftFrames>& values,
                    bool inverse) const noexcept;
     void process_partition() noexcept;
+    [[nodiscard]] float filter_convolved_sample(float sample,
+                                                std::uint16_t channel) noexcept;
 
     float sample_rate_ = 48000.0F;
     std::uint16_t channels_ = 2;
@@ -87,6 +109,12 @@ private:
     std::array<float, kPartitionFrames * 2> input_block_{};
     std::array<float, kPartitionFrames * 2> output_block_{};
     std::array<float, kPartitionFrames * 2> overlap_{};
+    CabinetIrFilterParameters filter_parameters_{};
+    float hpf_pole_ = 0.0F;
+    float lpf_pole_ = 0.0F;
+    std::array<float, 2> hpf_previous_input_{};
+    std::array<float, 2> hpf_previous_output_{};
+    std::array<float, 2> lpf_previous_output_{};
     std::size_t impulse_frames_ = 0;
     std::size_t partition_count_ = 0;
     std::size_t history_write_partition_ = 0;

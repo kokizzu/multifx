@@ -341,6 +341,7 @@ def main() -> None:
                   "bench-stadium-dynamics-sidechain",
             "bench-fast-hard-gate",
             "bench-plex-verb",
+            "bench-xr1-cabinet-ir-filters",
                   "bench-headrush-phase-invert",
                   "bench-fractal-global-mix-flanger",
                   "bench-fender-memory-delay",
@@ -461,6 +462,8 @@ def main() -> None:
         bench_fast_hard_gate(cmake)
     elif action == "bench-plex-verb":
         bench_plex_verb(cmake)
+    elif action == "bench-xr1-cabinet-ir-filters":
+        bench_xr1_cabinet_ir_filters(cmake)
     elif action == "bench-headrush-phase-invert":
         bench_headrush_phase_invert(cmake)
     elif action == "bench-fractal-flanger-vco":

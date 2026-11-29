@@ -68,3 +68,13 @@ web-test-fractal-plex-verb: test-plex-verb web-build
 
 bench-plex-verb:
 	$(PYTHON) scripts/run_cmake.py bench-plex-verb
+.PHONY: test-xr1-cabinet-ir test-xr1-cabinet-ir-filters web-test-xr1-cabinet-ir-filters bench-xr1-cabinet-ir-filters
+test-xr1-cabinet-ir:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_cabinet_ir_tests
+
+test-xr1-cabinet-ir-filters: web-build
+	$(PYTHON) scripts/web.py test-xr1-cabinet-ir-filters
+
+web-test-xr1-cabinet-ir-filters: test-xr1-cabinet-ir test-xr1-cabinet-ir-filters
+
+bench-xr1-cabinet-ir-filters:

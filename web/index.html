@@ -1093,6 +1093,13 @@
           <input id="cabinet-ir-file" type="file" accept=".wav,audio/wav">
         </label>
         <p id="cabinet-ir-status" class="hint" role="status">No Cabinet IR loaded; the enabled block passes audio through.</p>
+        <p class="hint">Optional HPF and LPF are project-authored first-order controls after the IR convolution. Their ranges, cutoff defaults, and slopes are not specified by XRecer; both filters start Off so the original Cabinet IR sound is preserved.</p>
+        <div class="gain-controls">
+          <label class="mix-control" for="cabinet-ir-hpf-enabled"><span>Enable HPF</span><output id="cabinet-ir-hpf-enabled-value" for="cabinet-ir-hpf-enabled">Off</output><input id="cabinet-ir-hpf-enabled" type="checkbox"></label>
+          <label class="mix-control" for="cabinet-ir-hpf-hz"><span>HPF cutoff · project range</span><output id="cabinet-ir-hpf-hz-value" for="cabinet-ir-hpf-hz">80 Hz</output><input id="cabinet-ir-hpf-hz" type="range" min="20" max="2000" step="1" value="80" disabled></label>
+          <label class="mix-control" for="cabinet-ir-lpf-enabled"><span>Enable LPF</span><output id="cabinet-ir-lpf-enabled-value" for="cabinet-ir-lpf-enabled">Off</output><input id="cabinet-ir-lpf-enabled" type="checkbox"></label>
+          <label class="mix-control" for="cabinet-ir-lpf-hz"><span>LPF cutoff · project range</span><output id="cabinet-ir-lpf-hz-value" for="cabinet-ir-lpf-hz">12000 Hz</output><input id="cabinet-ir-lpf-hz" type="range" min="1000" max="20000" step="1" value="12000" disabled></label>
+        </div>
       </div>
       <div class="effect-parameter-group" aria-label="Octave Divider controls">
         <h3>Octave Divider · project-authored flip-flop style</h3>

@@ -2549,11 +2549,13 @@ XR1_CABINET_IR_CHECKPOINT_PATHS = (
     "IMPLEMENTATION_CHECKLIST.md",
     "LATENCY_AND_QUALITY.md",
     "RESEARCH.md",
-    "research-state.json",
+    "apps/cabinet_ir_filter_bench.cpp",
     "apps/offline_render.cpp",
     "include/tabletfx/effects/cabinet_ir.hpp",
-    "make/publish.mk",
+    "make/effects.mk",
+    "scripts/checkpoint_line_selectors.py",
     "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
     "scripts/web.py",
     "src/effects/cabinet_ir.cpp",
     "src/web/wasm_chain.cpp",
@@ -5024,7 +5026,7 @@ def publish(checkpoint: str) -> None:
         staged_paths = set(git("diff", "--cached", "--name-only").splitlines())
     if staged_paths != set(paths):
         raise SystemExit("Staged paths differ from the reviewed checkpoint; refusing to publish")
-    verify_partial_staging(checkpoint)
+    verify_partial_staging(checkpoint, staged_paths)
     # Publication consumes the already-staged checkpoint. Re-running the raw
     # worktree plan here can compare normalized cached hunk headers against the
     # worktree-only selector map. Validate the index directly instead: its
@@ -5059,7 +5061,7 @@ def stage(checkpoint: str) -> None:
             "Staged paths differ from the selected checkpoint; "
             "review the index and stop before commit"
         )
-    verify_partial_staging(checkpoint)
+    verify_partial_staging(checkpoint, staged_paths)
     git("diff", "--cached", "--check")
     print(f"Repository: {remote_url}")
     print(f"Branch: {branch} (verified upstream default; local HEAD matches origin/main)")

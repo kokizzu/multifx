@@ -1892,6 +1892,7 @@ def main() -> None:
         "test-prime-drum-machine",
         "test-fast-hard-gate",
         "test-fractal-plex-verb",
+        "test-xr1-cabinet-ir-filters",
     ))
     action = parser.parse_args().action
     if action == "bootstrap-toolchain":
@@ -1918,6 +1919,8 @@ def main() -> None:
         browser_test(fast_hard_gate_only=True)
     elif action == "test-fractal-plex-verb":
         browser_test(fractal_plex_verb_only=True)
+    elif action == "test-xr1-cabinet-ir-filters":
+        browser_test(cabinet_ir_filters_only=True)
     elif action == "test-studio-pan-delay":
         browser_test(studio_pan_delay_only=True)
     elif action == "test-stadium-dynamics-sidechain":

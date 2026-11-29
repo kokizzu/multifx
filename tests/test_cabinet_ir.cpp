@@ -31,6 +31,97 @@ bool near(float actual, float expected, float tolerance = 3.0e-5F) {
     return std::abs(actual - expected) <= tolerance;
 }
 
+float steady_sine_rms(float frequency_hz, bool hpf_enabled, float hpf_hz,
+                      bool lpf_enabled, float lpf_hz) {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t sample_count = 48000;
+    constexpr std::size_t measured_frames = 12000;
+    tabletfx::CabinetIr effect(sample_rate, 1);
+    std::array<float, tabletfx::CabinetIr::kRequiredIrFrames> ir{};
+    ir[0] = 1.0F;
+    if (!effect.load_impulse_response(ir, 1, 48000, 24)) return 0.0F;
+
+    tabletfx::CabinetIrFilterParameters filters;
+    filters.hpf_enabled = hpf_enabled;
+    filters.hpf_hz = hpf_hz;
+    filters.lpf_enabled = lpf_enabled;
+    filters.lpf_hz = lpf_hz;
+    effect.configure_filters(filters);
+
+    std::vector<float> samples(sample_count);
+    for (std::size_t frame = 0; frame < samples.size(); ++frame) {
+        samples[frame] = 0.5F * std::sin(
+            2.0F * std::numbers::pi_v<float> * frequency_hz *
+            static_cast<float>(frame) / sample_rate);
+    }
+    effect.process(samples, 1);
+
+    const std::size_t start = samples.size() - measured_frames;
+    double sum_squares = 0.0;
+    for (std::size_t frame = start; frame < samples.size(); ++frame) {
+        const double value = samples[frame];
+        sum_squares += value * value;
+    }
+    return static_cast<float>(std::sqrt(
+        sum_squares / static_cast<double>(measured_frames)));
+}
+
+void project_authored_filter_defaults_bounds_and_sample_rate_limit() {
+    tabletfx::CabinetIr effect(48000.0F, 1);
+    const auto defaults = effect.filter_parameters();
+    check(!defaults.hpf_enabled && !defaults.lpf_enabled,
+          "cabinet filters should default off to preserve existing IR sound");
+    check(near(defaults.hpf_hz, 80.0F) && near(defaults.lpf_hz, 12000.0F),
+          "disabled project filter controls should expose stable sane defaults");
+
+    tabletfx::CabinetIrFilterParameters requested;
+    requested.hpf_enabled = true;
+    requested.hpf_hz = -100.0F;
+    requested.lpf_enabled = true;
+    requested.lpf_hz = 50000.0F;
+    effect.configure_filters(requested);
+    const auto bounded = effect.filter_parameters();
+    check(near(bounded.hpf_hz, tabletfx::CabinetIr::kMinimumHpfHz) &&
+              near(bounded.lpf_hz, tabletfx::CabinetIr::kMaximumLpfHz),
+          "project filter controls should clamp frequencies to documented project bounds");
+
+    requested.hpf_hz = std::numeric_limits<float>::quiet_NaN();
+    requested.lpf_hz = std::numeric_limits<float>::infinity();
+    effect.configure_filters(requested);
+    const auto finite = effect.filter_parameters();
+    check(near(finite.hpf_hz, tabletfx::CabinetIr::kMinimumHpfHz) &&
+              near(finite.lpf_hz, tabletfx::CabinetIr::kMaximumLpfHz),
+          "non-finite cutoff updates should retain the prior finite settings");
+
+    tabletfx::CabinetIr low_rate(8000.0F, 1);
+    requested.hpf_hz = 8000.0F;
+    requested.lpf_hz = 50000.0F;
+    low_rate.configure_filters(requested);
+    const auto rate_limited = low_rate.filter_parameters();
+    check(near(rate_limited.hpf_hz, tabletfx::CabinetIr::kMaximumHpfHz) &&
+              near(rate_limited.lpf_hz, 3600.0F),
+          "filter cutoffs should stay below the sample-rate safety ceiling");
+}
+
+void project_authored_filters_have_independent_high_and_low_cut_response() {
+    const float low_input = steady_sine_rms(100.0F, false, 80.0F, false, 12000.0F);
+    const float high_input = steady_sine_rms(8000.0F, false, 80.0F, false, 12000.0F);
+    const float high_pass_low = steady_sine_rms(100.0F, true, 1000.0F, false, 12000.0F);
+    const float high_pass_high = steady_sine_rms(4000.0F, true, 1000.0F, false, 12000.0F);
+    const float low_pass_high = steady_sine_rms(8000.0F, false, 80.0F, true, 1000.0F);
+    const float low_pass_low = steady_sine_rms(100.0F, false, 80.0F, true, 1000.0F);
+    check(low_input > 0.3F && high_input > 0.3F,
+          "disabled filter reference should retain low and high tones");
+    check(high_pass_low / low_input < 0.2F,
+          "project HPF should attenuate frequencies well below its cutoff");
+    check(high_pass_high / steady_sine_rms(4000.0F, false, 80.0F, false, 12000.0F) > 0.85F,
+          "project HPF should preserve frequencies well above its cutoff");
+    check(low_pass_high / high_input < 0.2F,
+          "project LPF should attenuate frequencies well above its cutoff");
+    check(low_pass_low / low_input > 0.85F,
+          "project LPF should preserve frequencies well below its cutoff");
+}
+
 void exact_xr1_format_is_required_and_valid_ir_is_immediate() {
     tabletfx::CabinetIr effect(48000.0F, 1);
     check(effect.id() == "cabinet-ir",
@@ -192,6 +283,7 @@ void bypass_is_transparent_and_discards_stale_history() {
     ir[1] = 1.0F;
     check(effect.load_impulse_response(ir, 1, 48000, 24),
           "IR should load before bypass checks");
+    effect.configure_filters({true, 250.0F, true, 10000.0F});
 
     std::array<float, tabletfx::CabinetIr::kPartitionFrames> input{};
     input[0] = 0.5F;
@@ -227,6 +319,9 @@ void process_is_block_invariant_finite_and_allocation_free() {
     check(single.load_impulse_response(ir, 1, 48000, 24) &&
               chunked.load_impulse_response(ir, 1, 48000, 24),
           "test IR should load before block-invariance check");
+    const tabletfx::CabinetIrFilterParameters filters{
+    single.configure_filters(filters);
+    chunked.configure_filters(filters);
 
     std::array<float, 4096> source{};
     for (std::size_t index = 0; index < source.size(); ++index) {
@@ -288,6 +383,8 @@ void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
 int main() {
+    project_authored_filter_defaults_bounds_and_sample_rate_limit();
+    project_authored_filters_have_independent_high_and_low_cut_response();
     exact_xr1_format_is_required_and_valid_ir_is_immediate();
     invalid_format_is_rejected_without_replacing_loaded_ir();
     mono_ir_processes_stereo_channels_independently();

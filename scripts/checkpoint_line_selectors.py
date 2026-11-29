@@ -3065,3 +3065,183 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-verb"] = {
         {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-verb"] = {', "end": "+}", "end_after_start": True}},
     ),
 }
+PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"] = {
+    "CMakeLists.txt": (
+        "+add_executable(tabletfx_cabinet_ir_filter_bench",
+        "+    apps/cabinet_ir_filter_bench.cpp)",
+        "+target_link_libraries(tabletfx_cabinet_ir_filter_bench PRIVATE tabletfx_core)",
+    ),
+    "EFFECTS_MATRIX.md": (
+        {"replace": {
+            "before": "-| cabinet-ir | Project-authored mono cabinet convolution for a local user-supplied IR. Input file contract follows the XR1 FAQ shape: integer PCM WAV, mono, 24-bit, 48 kHz, exactly 2,048 frames; the mono-only rule is a conservative project limit because the FAQ does not document channel count or dual-loader semantics. The loaded response is resampled off the audio callback when the host rate differs. | Mono or stereo host input, one independent mono kernel per channel; fixed 64-frame latency (1.333 ms at 48 kHz). 54,248 B owned state for the measured stereo configuration. | make test passed native IR format/load/convolution/stereo/reset/bypass/no-allocation coverage. make web-test verified category, local-file validation and playback with prerecorded guitar DI; Windows MinGW core build passed. Desktop Ryzen 9 5950X, Release, 48 kHz stereo/128 frames p50/p95/p99/p99.9/max = 1.1652/1.4802/2.2793/3.1640/4.4071% of the callback budget. These measurements do not establish XR1 latency/DSP, real-time device performance, or audibility; human listening and hardware checks remain open. |",
+            "current": "+| cabinet-ir | Project-authored mono cabinet convolution for a local user-supplied IR. XR1 User Manual V1.1.0 “Single IR - Cab” names HPF and LPF, but gives no numeric ranges/defaults, slopes, placement, DSP, or latency. Project-authored controls: HPF Off / 80 Hz (20–2,000 Hz); LPF Off / 12 kHz (1,000–20,000 Hz); each is independently switchable. First-order 6 dB/octave filters run after convolution; cutoffs are capped below 0.45×sample rate. All numbers, filter design, and placement are project choices. The input contract remains the XR1 FAQ shape (mono 24-bit/48 kHz PCM WAV, 2,048 frames); XR1 channel and “dual” behavior remain unspecified. | Mono/stereo host input with one independent mono kernel per channel; the existing 64-frame partition is 1.333 ms at 48 kHz. Native owned stereo state is 54,296 B, including 48 B fixed filter state; browser reports 54,248 B filter-effect state. No dynamic filter storage or process-time allocation. Filters add no further samples of latency. | Native tests cover default-Off compatibility, project bounds, frequency response, non-finite values, stereo, reset, and zero allocation. HeadlessChrome 151 Play/capture on the existing local Guitar-TECHS stereo DI verifies category/ID 100, audible filter changes (filtered output RMS difference 0.0199885 from filter-off; total chain difference 0.0492539), and exact default-Off replay (RMS error 0); 64-frame IR latency is unchanged. Browser processor state is 81,752,784 B and WASM heap 100,663,296 B. MinGW Windows core/offline build passes; native Windows runtime remains untested. Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 10,000 measured callbacks: filters off 1.2657/1.4959/1.6932/2.0160/5.0409%; HPF 1.2792/1.4963/1.7430/2.0393/3.9320%; LPF 1.1592/1.4393/1.4910/2.0022/3.1730%; both 1.2780/1.4610/1.7262/2.1083/4.8369% p50/p95/p99/p99.9/max, each 0/10,000 deadline misses. Earlier LPF profiling had a single >deadline outlier; this repeat did not, so treat the desktop maximum as host-sensitive and verify on target hardware. These are project processor-call measurements, not XR1 DSP or device guarantees. Listening, physical hardware, installed firmware, and target-device timing remain open. |",
+            "selected": "+| cabinet-ir | Project-authored mono cabinet convolution for a local user-supplied IR. XR1 User Manual V1.1.0 “Single IR - Cab” names HPF and LPF, but gives no numeric ranges/defaults, slopes, placement, DSP, or latency. Project-authored controls: HPF Off / 80 Hz (20–2,000 Hz); LPF Off / 12 kHz (1,000–20,000 Hz); each is independently switchable. First-order 6 dB/octave filters run after convolution; cutoffs are capped below 0.45×sample rate. All numbers, filter design, and placement are project choices. The input contract remains the XR1 FAQ shape (mono 24-bit/48 kHz PCM WAV, 2,048 frames); XR1 channel and “dual” behavior remain unspecified. | Mono/stereo host input with one independent mono kernel per channel; the existing 64-frame partition is 1.333 ms at 48 kHz. Native owned stereo state is 54,296 B, including 48 B fixed filter state; browser reports 54,248 B filter-effect state. No dynamic filter storage or process-time allocation. Filters add no further samples of latency. | Native tests cover default-Off compatibility, project bounds, frequency response, non-finite values, stereo, reset, and zero allocation. HeadlessChrome 151 Play/capture on the existing local Guitar-TECHS stereo DI verifies category/ID 100, audible filter changes (filtered output RMS difference 0.0199885 from filter-off; total chain difference 0.0492539), and exact default-Off replay (RMS error 0); 64-frame IR latency is unchanged. Browser processor state is 81,752,784 B and WASM heap 100,663,296 B. MinGW Windows core/offline build passes; native Windows runtime remains untested. Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 10,000 measured callbacks: filters off 1.2657/1.4959/1.6932/2.0160/5.0409%; HPF 1.2792/1.4963/1.7430/2.0393/3.9320%; LPF 1.1592/1.4393/1.4910/2.0022/3.1730%; both 1.2780/1.4610/1.7262/2.1083/4.8369% p50/p95/p99/p99.9/max, each 0/10,000 deadline misses. Earlier LPF profiling had a single >deadline outlier; this repeat did not, so treat the desktop maximum as host-sensitive and verify on target hardware. These are project processor-call measurements, not XR1 DSP or device guarantees. Listening, physical hardware, installed firmware, and target-device timing remain open. |",
+            "hunk_header": "@@ -187,2 +196,2 @@ The current categorized browser picker has 116 entries, including Stereo Filter",
+            "allow_intervening_changes": True,
+            "allow_cross_hunk_staged": True,
+        }},
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {"start": "+## XRecer XR1 Single IR - Cab HPF/LPF controls (2026-11-30)", "line_count": 6}},
+        {"replace": {
+            "before": "-| [~] | XRecer XR1 — exact model controls remain source-blocked by the unreadable manual portal. | The project-authored single-mono Cabinet IR loader is implemented at picker index 100 for the FAQ-specified 24-bit/48 kHz/2,048-frame file shape; channel count and dual semantics remain unknown. No XR1 DSP, timing, or device parity is claimed; the physical send/return path and other model-level controls remain unverified. |",
+            "current": "+| [~] | XRecer XR1 — V1.1.0 “Single IR - Cab” lists HPF and LPF, without numeric bounds/defaults, slopes, placement, DSP, or latency; the FAQ file shape is confirmed, while channel and dual-loader semantics remain unspecified. | Cabinet IR ID 100 has project-authored HPF/LPF controls Off by default (HPF 80 Hz, project range 20–2,000 Hz; LPF 12 kHz, 1,000–20,000 Hz), first-order 6 dB/octave after convolution. They add 48 B fixed state, no callback allocation or extra latency; the existing 64-frame (1.333 ms at 48 kHz) latency remains. These are project choices, not XR1 parity. Listening, hardware, installed firmware, target-device timing, and physical send/return remain open. |",
+            "selected": "+| [~] | XRecer XR1 — V1.1.0 “Single IR - Cab” lists HPF and LPF, without numeric bounds/defaults, slopes, placement, DSP, or latency; the FAQ file shape is confirmed, while channel and dual-loader semantics remain unspecified. | Cabinet IR ID 100 has project-authored HPF/LPF controls Off by default (HPF 80 Hz, project range 20–2,000 Hz; LPF 12 kHz, 1,000–20,000 Hz), first-order 6 dB/octave after convolution. They add 48 B fixed state, no callback allocation or extra latency; the existing 64-frame (1.333 ms at 48 kHz) latency remains. These are project choices, not XR1 parity. Listening, hardware, installed firmware, target-device timing, and physical send/return remain open. |",
+            "hunk_header": "@@ -433 +444 @@ Implementation order for verified gaps: Poly Sustain has a project-authored parti",
+            "allow_intervening_changes": True,
+            "allow_cross_hunk_staged": True,
+        }},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {"start": "+## XRecer XR1 Single IR - Cab HPF/LPF control roles (2026-11-30)", "line_count": 8}},
+        {"replace": {
+            "before": "-- [~] **XRecer XR1 — Cabinet IR and external routing.** A single-mono Cabinet IR effect is integrated in the native core, IR Loader picker at ID 100, browser/WASM local-file path, focused automated tests, and Windows core cross-build. It accepts the FAQ-specified 24-bit/48 kHz WAV with exactly 2,048 samples and resamples after load to the host rate. The FAQ does not state IR channel count or “dual” behavior, so only mono IR import is supported; no XR1 latency/DSP parity is claimed. The 64-frame partition adds 1.333 ms at 48 kHz. The separate project Convolution Reverb remains a room IR path with 1,024-frame latency. The physical FX Loop Send/Return/Mix path remains unimplemented; FAQ two-loop count conflicts with the product-page graphic’s three.",
+            "current": "+- [~] **XRecer XR1 — Cabinet IR and external routing.** Cabinet IR picker ID 100 now has source-backed, project-authored HPF/LPF controls, both Off by default, with first-order 6 dB/octave filters after convolution and no added latency; HPF/LPF bounds and cutoffs are project choices because the V1.1.0 “Single IR - Cab” section publishes no numeric values, slopes, placement, DSP, or latency. The FAQ file shape is 24-bit/48 kHz WAV, 2,048 samples, but channel count and “dual” behavior are unspecified; only mono IR import is supported. The existing 64-frame partition adds 1.333 ms at 48 kHz. Native/browser prerecorded-DI tests and Windows MinGW core/offline build pass; isolated filter CPU, state, browser capture, and target limitations are in EFFECTS_MATRIX.md and LATENCY_AND_QUALITY.md. The separate project Convolution Reverb remains a room IR path with 1,024-frame latency. Physical FX Loop Send/Return/Mix remains unimplemented; the FAQ’s two-loop count conflicts with the product I/O graphic’s three.",
+            "selected": "+- [~] **XRecer XR1 — Cabinet IR and external routing.** Cabinet IR picker ID 100 now has source-backed, project-authored HPF/LPF controls, both Off by default, with first-order 6 dB/octave filters after convolution and no added latency; HPF/LPF bounds and cutoffs are project choices because the V1.1.0 “Single IR - Cab” section publishes no numeric values, slopes, placement, DSP, or latency. The FAQ file shape is 24-bit/48 kHz WAV, 2,048 samples, but channel count and “dual” behavior are unspecified; only mono IR import is supported. The existing 64-frame partition adds 1.333 ms at 48 kHz. Native/browser prerecorded-DI tests and Windows MinGW core/offline build pass; isolated filter CPU, state, browser capture, and target limitations are in EFFECTS_MATRIX.md and LATENCY_AND_QUALITY.md. The separate project Convolution Reverb remains a room IR path with 1,024-frame latency. Physical FX Loop Send/Return/Mix remains unimplemented; the FAQ’s two-loop count conflicts with the product I/O graphic’s three.",
+            "hunk_header": "@@ -501 +525 @@ This is a focused, source-backed backlog for the six named processors, not a new",
+            "allow_intervening_changes": True,
+            "allow_cross_hunk_staged": True,
+        }},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start": "+make bench-xr1-cabinet-ir-filters on an AMD Ryzen 9 5950X, Release, 48 kHz stereo/128-frame blocks (2.667 ms deadline), 2,000 warm-up and 10,000 measured callbacks reports p50/p95/p99/p99.9/max as a percent of the deadline: filters off 1.2657/1.4959/1.6932/2.0160/5.0409; HPF only 1.2792/1.4963/1.7430/2.0393/3.9320; LPF only 1.1592/1.4393/1.4910/2.0022/3.1730; both 1.2780/1.4610/1.7262/2.1083/4.8369. Each repeat had 0/10,000 deadline misses. One earlier LPF-only sample had a single >deadline callback, absent from this rerun; desktop maxima are host-sensitive and should be checked on target hardware. The focused HeadlessChrome 151 test uses the existing local Guitar-TECHS stereo DI: filtering changes captured audio, explicit Off exactly reproduces the default-Off capture, and the convolver retains 64-frame latency. Native tests cover bounds, response, invalid values, stereo, reset, and zero allocation; the Windows MinGW core cross-build passes. This is not an XR1 latency/DSP or real-device guarantee. Manual listening, physical hardware, installed firmware, and target-device timing remain open. [XR1 User Manual V1.1.0](https://wiki.xrecer.com/docs/intro/index.html) · [XR1 Effects List](https://wiki.xrecer.com/docs/effect-list/index.html) · [XR1 FAQ](https://www.xrecer.com/pages/faq)", "line_count": 1}},
+    ),
+    "research-state.json": (
+        {"span": {"hunk_header": "@@ -3 +3 @@", "start": "-  \"updated\": \"2026-11-29\",", "line_count": 2}},
+        {"span": {"hunk_header": "@@ -7 +7 @@", "start": "-  \"previous_checkpoint_commit\": \"e26214f2baaa482b483f95fe316baa30e87ef586\",", "line_count": 6}},
+        {"span": {"hunk_header": "@@ -11,3 +11,2 @@", "start": "-    \"category\": \"Reverb\",", "line_count": 5}},
+        {"span": {"hunk_header": "@@ -15,2 +14,2 @@", "start": "-      \"title\": \"Fractal Audio Blocks Guide and FM9 Downloads page\",", "line_count": 4}},
+        {"span": {"hunk_header": "@@ -18,3 +17,3 @@", "start": "-        \"https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf\",", "line_count": 6}},
+        {"span": {"hunk_header": "@@ -22 +21 @@", "start": "-      \"qualification\": \"The FM9 Downloads page links the Blocks Guide but its scope description names Axe-Fx III/FM3. The FM9 manual's Auto Depth example is for Chorus, not Flanger. The guide documents Flanger Auto Depth's purpose but not values/equation; exact Mark II Turbo applicability and installed firmware remain unknown.\",", "line_count": 2}},
+        {"span": {"hunk_header": "@@ -24,3 +23,3 @@", "start": "-    \"documented_controls\": \"The Blocks Guide lists Auto Depth Off/Low/Med/High and says it scales Depth with Rate to maintain consistency; it recommends Off for precise or extreme sounds. It publishes no profile curves/equation, numeric bounds, or default.\",", "line_count": 6}},
+        {"span": {"hunk_header": "@@ -28,9 +27,4 @@", "start": "-      \"native\": \"`make test` passed documentation validation, fixture checks, and 131/131 CTests. Focused Flanger assertions cover Off/default, rate scaling, Filter-mode scope, output change, bounds, invalid fallback, block behavior, and zero process allocation.\",", "line_count": 13}},
+        {"span": {"hunk_header": "@@ -39,5 +33,7 @@", "start": "-      \"Human listening and physical FM9 comparison\",", "line_count": 12}},
+        {"span": {"hunk_header": "@@ -47,3 +43,3 @@", "start": "-    \"next_device\": \"Fractal FM9 Mark II Turbo\",", "line_count": 6}},
+        {"span": {"hunk_header": "@@ -51,0 +48,65 @@", "start": "+    {", "line_count": 65}},
+        {"span": {"hunk_header": "@@ -2151 +2208 @@", "start": "-  \"current_checkpoint\": {", "line_count": 4}},
+        {"span": {"hunk_header": "@@ -2154,3 +2211,2 @@", "start": "-    \"category\": \"Reverb\",", "line_count": 5}},
+        {"span": {"hunk_header": "@@ -2158,2 +2214,2 @@", "start": "-      \"title\": \"Fractal Audio Blocks Guide and FM9 Downloads page\",", "line_count": 4}},
+        {"span": {"hunk_header": "@@ -2161,3 +2217,3 @@", "start": "-        \"https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf\",", "line_count": 6}},
+        {"span": {"hunk_header": "@@ -2165 +2221 @@", "start": "-      \"qualification\": \"The FM9 Downloads page links the Blocks Guide but describes its scope as Axe-Fx III/FM3. The FM9 manual's Auto Depth example is for Chorus, not Flanger. Exact Mark II Turbo applicability and installed firmware are unknown.\",", "line_count": 2}},
+        {"span": {"hunk_header": "@@ -2167,3 +2223,3 @@", "start": "-    \"documented_controls\": \"The Blocks Guide lists Auto Depth Off/Low/Med/High and says it scales Depth with Rate to maintain consistency; it recommends Off for precise or extreme sounds. It publishes no profile curves/equation, numeric bounds, or default.\",", "line_count": 6}},
+        {"span": {"hunk_header": "@@ -2171,9 +2227,4 @@", "start": "-      \"native\": \"`make test` passed documentation validation, fixture checks, and 131/131 CTests. Focused Flanger assertions cover Off/default, rate scaling, Filter-mode scope, output change, bounds, invalid fallback, block behavior, and zero process allocation.\",", "line_count": 13}},
+        {"span": {"hunk_header": "@@ -2182,5 +2233,7 @@", "start": "-      \"Human listening and physical FM9 comparison\",", "line_count": 12}},
+    ),
+    "include/tabletfx/effects/cabinet_ir.hpp": (
+        {"span": {"start": "+// Project-authored cabinet-output filters. The XR1 V1.1.0 Single IR - Cab", "line_count": 11}},
+        {"span": {"start": "+    // Project-selected HPF/LPF settings affect only the convolved output.", "line_count": 9}},
+        "+    [[nodiscard]] float filter_convolved_sample(float sample,",
+        "+                                                std::uint16_t channel) noexcept;",
+        {"span": {"start": "+    CabinetIrFilterParameters filter_parameters_{};", "line_count": 6}},
+    ),
+    "scripts/publish_checkpoint.py": (
+        '-    "research-state.json",',
+        {"span": {"hunk_headers": [
+            "@@ -2552 +2553 @@ XR1_CABINET_IR_CHECKPOINT_PATHS = (",
+            "@@ -2552 +2552 @@ XR1_CABINET_IR_CHECKPOINT_PATHS = (",
+        ], "start": "+    \"apps/cabinet_ir_filter_bench.cpp\",", "line_count": 1}},
+        {"span": {"hunk_headers": [
+            "@@ -2555 +2556,2 @@ XR1_CABINET_IR_CHECKPOINT_PATHS = (",
+            "@@ -2555 +2555,2 @@ XR1_CABINET_IR_CHECKPOINT_PATHS = (",
+        ], "start": "-    \"make/publish.mk\",", "line_count": 3}},
+        {"span": {"hunk_headers": [
+            "@@ -2556,0 +2559 @@ XR1_CABINET_IR_CHECKPOINT_PATHS = (",
+            "@@ -2556,0 +2558 @@ XR1_CABINET_IR_CHECKPOINT_PATHS = (",
+        ], "start": "+    \"scripts/run_cmake.py\",", "line_count": 1}},
+        {"replace": {
+            "before": "-    verify_partial_staging(checkpoint)",
+            "current": "+    verify_partial_staging(checkpoint, staged_paths)",
+            "selected": "+    verify_partial_staging(checkpoint, staged_paths)",
+            "hunk_headers": [
+                "@@ -5027 +5015 @@ def publish(checkpoint: str) -> None:",
+                "@@ -5027 +5029 @@ def publish(checkpoint: str) -> None:",
+            ],
+        }},
+        {"replace": {
+            "before": "-    verify_partial_staging(checkpoint)",
+            "current": "+    verify_partial_staging(checkpoint, staged_paths)",
+            "selected": "+    verify_partial_staging(checkpoint, staged_paths)",
+            "hunk_headers": [
+                "@@ -5062 +5050 @@ def stage(checkpoint: str) -> None:",
+                "@@ -5062 +5064 @@ def stage(checkpoint: str) -> None:",
+            ],
+        }},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {
+            "start": "+PARTIAL_CHECKPOINT_LINE_SELECTORS[\"xr1-cabinet-ir\"] = {",
+            "end": "+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS[\"xr1-cabinet-ir\"] = PARTIAL_CHECKPOINT_LINE_SELECTORS[\"xr1-cabinet-ir\"]",
+            "end_after_start": True,
+        }},
+    ),
+    "scripts/test_checkpoint_line_selectors.py": (
+        {"span": {
+            "start": "+    def test_xr1_cabinet_ir_selector_scopes_processor_changes(self):",
+            "end": "+        self.assertNotIn(\"unrelatedFutureGuard\", selected)",
+            "end_after_start": True,
+        }},
+    ),
+    "scripts/run_cmake.py": (
+        '+            "bench-xr1-cabinet-ir-filters",',
+        {"span": {"start": '+    elif action == "bench-xr1-cabinet-ir-filters":', "line_count": 2}},
+    ),
+    "scripts/web.py": (
+        '+        "test-xr1-cabinet-ir-filters",',
+        {"span": {"start": '+    elif action == "test-xr1-cabinet-ir-filters":', "line_count": 2}},
+    ),
+    "make/effects.mk": (
+        {"span": {"start": "+.PHONY: test-xr1-cabinet-ir test-xr1-cabinet-ir-filters web-test-xr1-cabinet-ir-filters bench-xr1-cabinet-ir-filters", "line_count": 10}},
+    ),
+    "src/effects/cabinet_ir.cpp": (
+        {"span": {"start": "+float bounded_filter_frequency(float value, float fallback, float minimum,", "line_count": 7}},
+        {"span": {"start": "+void CabinetIr::configure_filters(", "line_count": 30}},
+        {"span": {"start": "+float CabinetIr::filter_convolved_sample(float sample,", "line_count": 33}},
+        "+            output_block_[index] = filter_convolved_sample(convolved, channel);",
+    ),
+    "src/web/wasm_chain.cpp": (
+        {"span": {"start": "+    void configure_cabinet_ir_filters(", "line_count": 11}},
+        {"span": {"start": "+TABLETFX_WASM_EXPORT void tf_chain_set_cabinet_ir_filters(", "line_count": 9}},
+    ),
+    "tests/test_cabinet_ir.cpp": (
+        {"span": {"start": "+float steady_sine_rms(float frequency_hz, bool hpf_enabled, float hpf_hz,", "line_count": 91}},
+        "+    effect.configure_filters({true, 250.0F, true, 10000.0F});",
+        "+    const tabletfx::CabinetIrFilterParameters filters{",
+        "+    single.configure_filters(filters);",
+        "+    chunked.configure_filters(filters);",
+        "+    project_authored_filter_defaults_bounds_and_sample_rate_limit();",
+        "+    project_authored_filters_have_independent_high_and_low_cut_response();",
+    ),
+    "web/app.js": (
+        "+  cabinetIrFilters: [0, 80, 0, 12000],",
+        {"span": {"start": '+const cabinetIrHpfEnabled = document.querySelector("#cabinet-ir-hpf-enabled");', "line_count": 8}},
+        {"span": {"start": "+function updateCabinetIRFilters() {", "line_count": 17}},
+        {"span": {"start": "+for (const control of [cabinetIrHpfEnabled, cabinetIrLpfEnabled]) {", "line_count": 9}},
+        {"span": {"start": "+  const previousCabinetIRFilterControls = [", "line_count": 8}},
+        {"span": {"hunk_headers": [
+            "@@ -14075,14 +14417,70 @@ async function runCabinetIrBrowserSmokeTest(",
+            "@@ -14075,14 +14118,70 @@ async function runCabinetIrBrowserSmokeTest(",
+        ], "start": "-    workletNode.port.postMessage({ type: \"reset\" });", "line_count": 84}},
+        "-    const actual = new Float32Array(captureBuffer);",
+        {"span": {"start": "+    let filterDifferenceSquares = 0;", "line_count": 2}},
+        {"span": {"start": "-    for (let frame = 0; frame < decodedAudio.length; frame += 1) {", "line_count": 22}},
+        {"span": {"start": "+      peak = Math.max(peak, Math.abs(value));", "line_count": 8}},
+        {"span": {"start": "-    const differenceRms = Math.sqrt(", "line_count": 7}},
+        {"span": {"start": "+    if (filterDifferenceRms < 1e-5 || disabledDifferenceRms > 1e-7) {", "line_count": 4}},
+        {"span": {"start": "+      cabinetIrFilters: {", "line_count": 7}},
+        {"span": {"start": "+      cabinetIrHpfEnabled.checked = previousCabinetIRFilterControls[0];", "line_count": 10}},
+        {"replace": {
+            "before": '-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb"].includes(',
+            "current": '+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters"].includes(',
+            "selected": '+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters"].includes(',
+        }},
+        {"span": {"start": '+     if (new URLSearchParams(location.search).get("selftest") === "cabinet-ir-filters") {', "line_count": 18}},
+    ),
+    "web/audio-worklet.js": (
+        {"span": {"start": "+      const cabinetIrFilters = parameters.cabinetIrFilters || [0, 80, 0, 12000];", "line_count": 8}},
+    ),
+    "web/index.html": (
+        {"span": {"start": '+        <p class="hint">Optional HPF and LPF are project-authored first-order controls after the IR convolution. Their ranges, cutoff defaults, and slopes are not specified by XRecer; both filters start Off so the original Cabinet IR sound is preserved.</p>', "line_count": 7}},
+    ),
+}
+
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"] = PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"]

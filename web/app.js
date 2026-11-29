@@ -305,6 +305,7 @@ const DEFAULT_PARAMETERS = {
   stepTremolo: [4, 0.75, 8, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 4],
   octaveDivider: [1, 0.45, -0.25, 0.2, 0.25, 0.65, 1],
   doubleTake: [2, 0.25, 0.55, 0.85, 0.15, 0],
+  cabinetIrFilters: [0, 80, 0, 12000],
   eq5Graphic: [0, 0, 0, 0, 0, 0],
   xr1GlobalEq: [
     0, 0, 0, 80, 0.707, 0,
@@ -598,6 +599,14 @@ const convolutionIrFileInput = document.querySelector("#convolution-ir-file");
 const convolutionIrStatus = document.querySelector("#convolution-ir-status");
 const cabinetIrFileInput = document.querySelector("#cabinet-ir-file");
 const cabinetIrStatus = document.querySelector("#cabinet-ir-status");
+const cabinetIrHpfEnabled = document.querySelector("#cabinet-ir-hpf-enabled");
+const cabinetIrHpfEnabledValue = document.querySelector("#cabinet-ir-hpf-enabled-value");
+const cabinetIrHpfHz = document.querySelector("#cabinet-ir-hpf-hz");
+const cabinetIrHpfHzValue = document.querySelector("#cabinet-ir-hpf-hz-value");
+const cabinetIrLpfEnabled = document.querySelector("#cabinet-ir-lpf-enabled");
+const cabinetIrLpfEnabledValue = document.querySelector("#cabinet-ir-lpf-enabled-value");
+const cabinetIrLpfHz = document.querySelector("#cabinet-ir-lpf-hz");
+const cabinetIrLpfHzValue = document.querySelector("#cabinet-ir-lpf-hz-value");
 const effectCategoryFilter = document.querySelector("#effect-category-filter");
 const effectSearch = document.querySelector("#effect-search");
 const phaseInvertTarget = document.querySelector("#phase-invert-target");
@@ -4901,6 +4910,23 @@ async function ensureCabinetIRLoaded() {
   await result;
 }
 
+function updateCabinetIRFilters() {
+  const parameters = [
+    cabinetIrHpfEnabled.checked ? 1 : 0,
+    Number(cabinetIrHpfHz.value),
+    cabinetIrLpfEnabled.checked ? 1 : 0,
+    Number(cabinetIrLpfHz.value),
+  ];
+  cabinetIrHpfHz.disabled = !cabinetIrHpfEnabled.checked;
+  cabinetIrLpfHz.disabled = !cabinetIrLpfEnabled.checked;
+  cabinetIrHpfEnabledValue.value = cabinetIrHpfEnabled.checked ? "On" : "Off";
+  cabinetIrHpfHzValue.value = `${parameters[1]} Hz`;
+  cabinetIrLpfEnabledValue.value = cabinetIrLpfEnabled.checked ? "On" : "Off";
+  cabinetIrLpfHzValue.value = `${parameters[3]} Hz`;
+  DEFAULT_PARAMETERS.cabinetIrFilters = parameters;
+  workletNode?.port.postMessage({ type: "cabinet-ir-filters", value: parameters });
+}
+
 async function disposeProcessorNode(node) {
   if (!node) return;
   await new Promise((resolve) => {
@@ -5400,6 +5426,15 @@ cabinetIrFileInput.addEventListener("change", () => {
   const task = loadCabinetIRFile(file);
   task.catch(() => {});
 });
+
+for (const control of [cabinetIrHpfEnabled, cabinetIrLpfEnabled]) {
+  control.addEventListener("change", updateCabinetIRFilters);
+}
+for (const control of [cabinetIrHpfHz, cabinetIrLpfHz]) {
+  control.addEventListener("input", updateCabinetIRFilters);
+  control.addEventListener("change", updateCabinetIRFilters);
+}
+updateCabinetIRFilters();
 
 playButton.addEventListener("click", () => {
   playTask = startPlayback();
@@ -13974,6 +14009,14 @@ async function runCabinetIrBrowserSmokeTest(
 ) {
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
+  const previousCabinetIRFilterControls = [
+    cabinetIrHpfEnabled.checked,
+    cabinetIrHpfHz.value,
+    cabinetIrLpfEnabled.checked,
+    cabinetIrLpfHz.value,
+  ];
+  const previousCabinetIRFilterParameters =
+    DEFAULT_PARAMETERS.cabinetIrFilters.slice();
   const makeCopy = () => cabinetIRBytes.slice(0);
   const expectFormatError = (name, bytes, messagePart) => {
     try {
@@ -14072,52 +14115,123 @@ async function runCabinetIrBrowserSmokeTest(
     });
     if (!checkbox.checked) checkbox.click();
     if (!checkbox.checked) throw new Error("Cabinet IR picker row did not enable its processor.");
-    workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
-    Atomics.store(captureView, 0, 0);
-    Atomics.store(captureView, 1, 0);
-    playbackOffset = 0;
-    playButton.click();
-    await Promise.race([
-      playTask,
-      new Promise((_, reject) => setTimeout(
-        () => reject(new Error("Timed out starting Cabinet IR guitar playback.")), 5000,
-      )),
-    ]);
-    await waitForCapture(captureView, reference.samples.length);
-    stopSource(false);
+    if (cabinetIrHpfEnabled.checked || !cabinetIrHpfHz.disabled ||
+        cabinetIrHpfHz.value !== "80" ||
+        cabinetIrLpfEnabled.checked || cabinetIrLpfHz.value !== "12000" ||
+        !cabinetIrLpfHz.disabled || cabinetIrHpfHz.min !== "20" ||
+        cabinetIrHpfHz.max !== "2000" ||
+        cabinetIrLpfHz.min !== "1000" || cabinetIrLpfHz.max !== "20000") {
+      throw new Error("Cabinet IR project HPF/LPF controls do not have their Off defaults and project ranges.");
+    }
+    cabinetIrHpfEnabled.checked = false;
+    cabinetIrHpfHz.value = "80";
+    cabinetIrLpfEnabled.checked = false;
+    cabinetIrLpfHz.value = "12000";
+    updateCabinetIRFilters();
+    if (JSON.stringify(DEFAULT_PARAMETERS.cabinetIrFilters) !==
+        JSON.stringify([0, 80, 0, 12000])) {
+      throw new Error("Cabinet IR project filters do not default to Off at their project cutoffs.");
+    }
 
-    const actual = new Float32Array(captureBuffer);
+    let barrierSequence = 0;
+    const waitForWorkletBarrier = () => new Promise((resolve, reject) => {
+      const token = `cabinet-ir-filter-${++barrierSequence}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the Cabinet IR filter worklet barrier."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({ type: "test-barrier", token });
+    });
+    const capturePlayback = async () => {
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForWorkletBarrier();
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Cabinet IR guitar playback.")), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
+    };
+    const cabinetIRDisabled = await capturePlayback();
+
+    cabinetIrHpfEnabled.checked = true;
+    cabinetIrHpfHz.value = "200";
+    cabinetIrLpfEnabled.checked = true;
+    cabinetIrLpfHz.value = "8000";
+    updateCabinetIRFilters();
+    if (cabinetIrHpfHz.disabled || cabinetIrLpfHz.disabled) {
+      throw new Error("Enabling Cabinet IR filters did not enable their cutoff controls.");
+    }
+    await waitForWorkletBarrier();
+    const cabinetIRFiltered = await capturePlayback();
+
+    cabinetIrHpfEnabled.checked = false;
+    cabinetIrLpfEnabled.checked = false;
+    updateCabinetIRFilters();
+    await waitForWorkletBarrier();
+    const cabinetIRExplicitlyDisabled = await capturePlayback();
+
     let peak = 0;
     let differenceSquares = 0;
+    let filterDifferenceSquares = 0;
+    let disabledDifferenceSquares = 0;
     let changedSamples = 0;
-    for (let frame = 0; frame < decodedAudio.length; frame += 1) {
-      for (let channel = 0; channel < reference.channels; channel += 1) {
-        const sampleIndex = frame * reference.channels + channel;
-        const value = actual[sampleIndex];
-        const dry = decodedAudio.getChannelData(
-          Math.min(channel, decodedAudio.numberOfChannels - 1),
-        )[frame];
-        if (!Number.isFinite(value)) {
-          throw new Error("Cabinet IR produced a non-finite sample from prerecorded guitar audio.");
-        }
-        peak = Math.max(peak, Math.abs(value));
-        const difference = value - dry;
-        differenceSquares += difference * difference;
-        if (Math.abs(difference) > 1e-6) changedSamples += 1;
+    for (let sampleIndex = 0; sampleIndex < reference.samples.length; sampleIndex += 1) {
+      const value = cabinetIRDisabled[sampleIndex];
+      const dry = decodedAudio.getChannelData(
+        sampleIndex % reference.channels,
+      )[Math.floor(sampleIndex / reference.channels)];
+      if (!Number.isFinite(value) || !Number.isFinite(cabinetIRFiltered[sampleIndex]) ||
+          !Number.isFinite(cabinetIRExplicitlyDisabled[sampleIndex])) {
+        throw new Error("Cabinet IR HPF/LPF produced a non-finite sample from prerecorded guitar audio.");
       }
+      peak = Math.max(peak, Math.abs(value));
+      const difference = value - dry;
+      differenceSquares += difference * difference;
+      const filterDifference = cabinetIRFiltered[sampleIndex] - value;
+      filterDifferenceSquares += filterDifference * filterDifference;
+      const disabledDifference = cabinetIRExplicitlyDisabled[sampleIndex] - value;
+      disabledDifferenceSquares += disabledDifference * disabledDifference;
+      if (Math.abs(difference) > 1e-6) changedSamples += 1;
     }
-    const differenceRms = Math.sqrt(
-      differenceSquares / Math.max(1, decodedAudio.length * reference.channels),
-    );
+    const sampleCount = Math.max(1, reference.samples.length);
+    const differenceRms = Math.sqrt(differenceSquares / sampleCount);
+    const filterDifferenceRms = Math.sqrt(filterDifferenceSquares / sampleCount);
+    const disabledDifferenceRms = Math.sqrt(disabledDifferenceSquares / sampleCount);
     if (peak < 1e-5 || differenceRms < 1e-5 || changedSamples < 32) {
       throw new Error("Cabinet IR did not produce changed local guitar playback: " +
         JSON.stringify({ peak, differenceRms, changedSamples }));
+    }
+    if (filterDifferenceRms < 1e-5 || disabledDifferenceRms > 1e-7) {
+      throw new Error("Cabinet IR filter capture did not verify active filtering and unchanged Off sound: " +
+        JSON.stringify({ filterDifferenceRms, disabledDifferenceRms }));
     }
     return {
       category: "IR Loader",
       enabledEffectIndex: 100,
       format: "mono PCM24 · 48 kHz · 2,048 samples",
+      cabinetIrFilters: {
+        default: "Off",
+        projectCutoffRangesHz: { hpf: [20, 2000], lpf: [1000, 20000] },
+        testCutoffsHz: { hpf: 200, lpf: 8000 },
+        filterDifferenceRms,
+        explicitlyDisabledDifferenceRms: disabledDifferenceRms,
+      },
       latencyFrames: cabinetIRLatencyFrames,
       latencyMsAt48000Hz: cabinetIRLatencyFrames * 1000 / 48000,
       rejectedFormats,
@@ -14144,6 +14258,16 @@ async function runCabinetIrBrowserSmokeTest(
       updateEffectBrowser();
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
+      cabinetIrHpfEnabled.checked = previousCabinetIRFilterControls[0];
+      cabinetIrHpfHz.value = previousCabinetIRFilterControls[1];
+      cabinetIrLpfEnabled.checked = previousCabinetIRFilterControls[2];
+      cabinetIrLpfHz.value = previousCabinetIRFilterControls[3];
+      updateCabinetIRFilters();
+      DEFAULT_PARAMETERS.cabinetIrFilters = previousCabinetIRFilterParameters;
+      workletNode.port.postMessage({
+        type: "cabinet-ir-filters",
+        value: previousCabinetIRFilterParameters,
+      });
     }
   }
 }
@@ -22281,7 +22405,7 @@ async function runBrowserSelfTest() {
     const effectIds = effectRows.map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
     const expectedEffectIds = Array.from({ length: 130 }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     if (!focusedEffectOnly && (EFFECT_NAMES.length !== 129 || effectRows.length !== 129 ||
@@ -24751,6 +24875,24 @@ async function runBrowserSelfTest() {
        [convolutionIRBytes], "browser-convolution-ir.wav", { type: "audio/wav" },
      ));
      await prepareProcessor(testOptions);
+     if (new URLSearchParams(location.search).get("selftest") === "cabinet-ir-filters") {
+       testResult.textContent = "Checking XR1 Cabinet IR HPF/LPF controls with prerecorded guitar DI Play/capture…";
+       const cabinetIRSmoke = await runCabinetIrBrowserSmokeTest(
+         reference, captureView, captureBuffer, cabinetIRBytes,
+       );
+       const focusedReport = {
+         result: "passed",
+         browser: navigator.userAgent,
+         sampleRate: audioContext.sampleRate,
+         channels: reference.channels,
+         frames: reference.frames,
+         cabinetIR: cabinetIRSmoke,
+       };
+       testResult.dataset.status = "passed";
+       testResult.textContent = JSON.stringify(focusedReport);
+       document.title = "PASS · XR1 Cabinet IR HPF/LPF browser test";
+       return;
+     }
      await ensureConvolutionIRLoaded();
       if (new URLSearchParams(location.search).get("selftest") === "studio-pan-delay") {
         testResult.textContent = "Checking Studio Pan Delay modulation and spillover with local guitar playback…";

@@ -25,6 +25,13 @@ std::uint16_t checked_channels(std::uint16_t channels) {
     return channels;
 }
 
+float bounded_filter_frequency(float value, float fallback, float minimum,
+                               float maximum, float sample_rate) noexcept {
+    if (!std::isfinite(value)) value = fallback;
+    const float nyquist_safe_maximum = sample_rate * 0.45F;
+    return std::clamp(value, minimum, std::min(maximum, nyquist_safe_maximum));
+}
+
 float finite_internal_sample(float value) noexcept {
     return std::isfinite(value) ? std::clamp(value, -16.0F, 16.0F) : 0.0F;
 }
@@ -55,6 +62,36 @@ std::size_t CabinetIr::memory_bytes() const noexcept {
     return sizeof(*this) +
            (impulse_spectra_.capacity() + input_spectra_.capacity()) *
                sizeof(Complex);
+}
+
+void CabinetIr::configure_filters(
+    CabinetIrFilterParameters parameters) noexcept {
+    const bool hpf_enable_changed =
+        parameters.hpf_enabled != filter_parameters_.hpf_enabled;
+    const bool lpf_enable_changed =
+        parameters.lpf_enabled != filter_parameters_.lpf_enabled;
+
+    parameters.hpf_hz = bounded_filter_frequency(
+        parameters.hpf_hz, filter_parameters_.hpf_hz, kMinimumHpfHz,
+        kMaximumHpfHz, sample_rate_);
+    parameters.lpf_hz = bounded_filter_frequency(
+        parameters.lpf_hz, filter_parameters_.lpf_hz, kMinimumLpfHz,
+        kMaximumLpfHz, sample_rate_);
+    filter_parameters_ = parameters;
+
+    hpf_pole_ = std::exp(-2.0F * std::numbers::pi_v<float> *
+                         filter_parameters_.hpf_hz / sample_rate_);
+    lpf_pole_ = std::exp(-2.0F * std::numbers::pi_v<float> *
+                         filter_parameters_.lpf_hz / sample_rate_);
+
+    // Starting a newly enabled stage from a cleared history avoids reusing
+    // state from an earlier enable period. Frequency-only changes preserve the
+    // integrator state and do not clear the convolution tail.
+    if (hpf_enable_changed) {
+        hpf_previous_input_.fill(0.0F);
+        hpf_previous_output_.fill(0.0F);
+    }
+    if (lpf_enable_changed) lpf_previous_output_.fill(0.0F);
 }
 
 bool CabinetIr::load_impulse_response(std::span<const float> mono_pcm,
@@ -185,6 +222,39 @@ void CabinetIr::reset() noexcept {
     bypassed_ = false;
 }
 
+float CabinetIr::filter_convolved_sample(float sample,
+                                         std::uint16_t channel) noexcept {
+    if (!filter_parameters_.hpf_enabled && !filter_parameters_.lpf_enabled) {
+        hpf_previous_input_[channel] = sample;
+        hpf_previous_output_[channel] = sample;
+        lpf_previous_output_[channel] = sample;
+        return sample;
+    }
+
+    if (filter_parameters_.hpf_enabled) {
+        const float high_pass = hpf_pole_ *
+            (hpf_previous_output_[channel] + sample -
+             hpf_previous_input_[channel]);
+        hpf_previous_input_[channel] = sample;
+        hpf_previous_output_[channel] = finite_internal_sample(high_pass);
+        sample = hpf_previous_output_[channel];
+    } else {
+        hpf_previous_input_[channel] = sample;
+        hpf_previous_output_[channel] = sample;
+    }
+
+    if (filter_parameters_.lpf_enabled) {
+        const float low_pass =
+            (1.0F - lpf_pole_) * sample +
+            lpf_pole_ * lpf_previous_output_[channel];
+        lpf_previous_output_[channel] = finite_internal_sample(low_pass);
+        sample = lpf_previous_output_[channel];
+    } else {
+        lpf_previous_output_[channel] = sample;
+    }
+    return finite_internal_sample(sample);
+}
+
 void CabinetIr::transform(std::array<Complex, kFftFrames>& values,
                           bool inverse) const noexcept {
     for (std::size_t index = 0; index < kFftFrames; ++index) {
@@ -258,6 +328,7 @@ void CabinetIr::process_partition() noexcept {
             const std::size_t index = frame * channels_ + channel;
             output_block_[index] = finite_internal_sample(
                 transform_buffer_[frame].real() + overlap_[index]);
+            output_block_[index] = filter_convolved_sample(convolved, channel);
             overlap_[index] = finite_internal_sample(
                 transform_buffer_[frame + kPartitionFrames].real());
         }

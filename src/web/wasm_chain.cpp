@@ -3601,6 +3601,17 @@ public:
             static_cast<std::uint16_t>(bits_per_sample));
     }
 
+    void configure_cabinet_ir_filters(
+        std::uint32_t hpf_enabled, float hpf_hz,
+        std::uint32_t lpf_enabled, float lpf_hz) noexcept {
+        tabletfx::CabinetIrFilterParameters parameters;
+        parameters.hpf_enabled = hpf_enabled != 0U;
+        parameters.hpf_hz = hpf_hz;
+        parameters.lpf_enabled = lpf_enabled != 0U;
+        parameters.lpf_hz = lpf_hz;
+        cabinet_ir_.configure_filters(parameters);
+    }
+
     [[nodiscard]] static constexpr std::uint32_t cabinet_ir_latency_frames() noexcept {
         return static_cast<std::uint32_t>(tabletfx::CabinetIr::kLatencyFrames);
     }
@@ -6245,6 +6256,15 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_load_cabinet_ir(
 
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_cabinet_ir_latency_frames() noexcept {
     return WasmChain::cabinet_ir_latency_frames();
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_cabinet_ir_filters(
+    void* opaque, std::uint32_t hpf_enabled, float hpf_hz,
+    std::uint32_t lpf_enabled, float lpf_hz) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_cabinet_ir_filters(
+            hpf_enabled, hpf_hz, lpf_enabled, lpf_hz);
+    }
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_set_octave_divider(

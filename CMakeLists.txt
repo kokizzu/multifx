@@ -227,6 +227,9 @@ target_link_libraries(tabletfx_fast_hard_gate_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_plex_verb_bench apps/plex_verb_bench.cpp)
 target_link_libraries(tabletfx_plex_verb_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_cabinet_ir_filter_bench
+    apps/cabinet_ir_filter_bench.cpp)
+target_link_libraries(tabletfx_cabinet_ir_filter_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_tone_master_pro_3d_chorus_bench
     apps/tone_master_pro_3d_chorus_bench.cpp)
 target_link_libraries(tabletfx_tone_master_pro_3d_chorus_bench PRIVATE tabletfx_core)
