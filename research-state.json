@@ -1767,10 +1767,10 @@
       "documented_controls": "Threshold detector source; Off/block input default and external input-level examples. Stadium routing behavior is not reproduced.",
       "project_controls": "Studio Compressor ID 6 uses Block Input by default or the project-only Pre-effect Dry Chain detector; existing dry buffer is reused. Project compressor settings, bounds, DSP, and detector semantics do not claim Stadium parity.",
       "verification": {
-        "native": "make test passes all 123 CTest cases and 13 fixture-safety checks, including focused compressor detector and zero-allocation coverage.",
-        "browser": "make web-test-stadium-dynamics-sidechain passes HeadlessChrome 151 local stereo Guitar-TECHS DI playback; relative RMS difference between sources is 0.777148. No new audio buffers; 60 B browser effect state.",
+        "native": "make test passes all 131 CTest cases and 13 fixture-safety checks, including focused compressor detector and zero-allocation coverage; make test-stadium-dynamics-sidechain also passes the focused compressor CTest.",
+        "browser": "make web-test-stadium-dynamics-sidechain passes HeadlessChrome 151 local stereo Guitar-TECHS DI playback; relative RMS difference between sources is 0.777148. No new audio buffers; 60 B browser effect state. The current 128-effect worktree chain reports 81,727,276 B; this is not incremental sidechain memory.",
         "windows": "make windows-cross-build passes MinGW shared-core and offline renderer compilation.",
-        "benchmark": "48 kHz stereo/128 frames, 20,000 calls/profile; p50/p95/p99/p99.9/max are 0.1069/0.1283/0.1511/0.5272/6.3564% for Block Input and 0.1046/0.1069/0.1485/0.3492/0.8010% for Pre-effect Dry Chain. Zero misses; native state 64 B; no allocation. The Block Input maximum is an OS scheduling outlier.",
+        "benchmark": "Fresh make bench-stadium-dynamics-sidechain on AMD Ryzen 9 5950X, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 calls/profile; p50/p95/p99/p99.9/max are 0.0930/0.0934/0.1226/0.3034/1.3388% for Block Input and 0.0911/0.0919/0.1249/0.2948/14.5808% for Pre-effect Dry Chain. Each maximum is below the 2.6667 ms deadline (0/20,000 misses); native state 64 B; no allocation. The Pre-effect Dry Chain maximum is scheduling-sensitive.",
         "diff_check": "make test-docs and make diff-check pass; no GitHub workflow files changed."
       },
       "remaining": "External buses/filtering, other dynamics blocks, broad ducking, human listening, physical comparison, installed firmware, native Windows UI/runtime, and target-device timing remain open."

@@ -21909,8 +21909,10 @@ async function runBrowserSelfTest() {
     const effectIds = effectRows.map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
     const expectedEffectIds = Array.from({ length: 128 }, (_, index) => index);
-    const studioPanDelayOnly = new URLSearchParams(location.search).get("selftest") === "studio-pan-delay";
-    if (!studioPanDelayOnly && (EFFECT_NAMES.length !== 128 || effectRows.length !== 128 ||
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain"].includes(
+      new URLSearchParams(location.search).get("selftest"),
+    );
+    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 128 || effectRows.length !== 128 ||
         effectIds.join(",") !== expectedEffectIds.join(",") || initialEffectState[28] ||
         EFFECT_NAMES[64] !== "Auto-Swell Delay · project-authored" ||
         EFFECT_NAMES[65] !== "Shuffling Looper · project-authored" ||

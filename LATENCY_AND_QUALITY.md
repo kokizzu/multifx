@@ -16,10 +16,10 @@ HeadlessChrome 151 played the local prerecorded Guitar-TECHS stereo DI through D
 
 | Detector mode | p50 | p95 | p99 | p99.9 | Max | Fixed state | Allocations | Deadline misses |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Block Input (default) | 0.1069% | 0.1283% | 0.1511% | 0.5272% | 6.3564% | 64 B native / 60 B WASM | 0 | 0/20,000 |
-| Pre-effect Dry Chain | 0.1046% | 0.1069% | 0.1485% | 0.3492% | 0.8010% | 64 B native / 60 B WASM | 0 | 0/20,000 |
+| Block Input (default) | 0.0930% | 0.0934% | 0.1226% | 0.3034% | 1.3388% | 64 B native / 60 B WASM | 0 | 0/20,000 |
+| Pre-effect Dry Chain | 0.0911% | 0.0919% | 0.1249% | 0.2948% | 14.5808% | 64 B native / 60 B WASM | 0 | 0/20,000 |
 
-Percentages are processor-call time divided by the callback deadline; maximum values are scheduling-sensitive and the Block Input maximum is an OS scheduling outlier. This is not a tablet or whole-chain guarantee. Native tests, browser/WASM playback, the MinGW Windows core/offline-renderer build, and the focused Release benchmark pass. Hardware listening, external-bus routing, native Windows UI/runtime, and target-device timing remain manual.
+Percentages are processor-call time divided by the callback deadline; maximum values are scheduling-sensitive, with the Pre-effect Dry Chain maximum an outlier. This is not a tablet or whole-chain guarantee. Native tests, browser/WASM playback, the MinGW Windows core/offline-renderer build, and the focused Release benchmark pass. Hardware listening, external-bus routing, native Windows UI/runtime, and target-device timing remain manual.
 
 ## Fender Tone Master Pro Harmonic Tremolo mode switch (2026-11-27)
 
