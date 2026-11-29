@@ -61,11 +61,11 @@ public:
     void set_lfo_clip_percent(float clip_percent) noexcept;
     void set_duty_cycle_percent(float duty_cycle_percent) noexcept;
     void set_depth_smoothing_ms(float smoothing_ms) noexcept;
+    void set_ducking_amount(float amount) noexcept;
     void set_waveform(TremoloWaveform waveform) noexcept;
     void set_start_phase_degrees(float degrees) noexcept;
     void set_start_phase_on_engage(bool enabled) noexcept;
     void set_tempo_sync(bool enabled, float bpm,
-    void set_ducking_amount(float amount) noexcept;
                         float beats_per_cycle) noexcept;
 
     [[nodiscard]] TremoloParameters parameters() const noexcept {
@@ -90,6 +90,7 @@ public:
     void engage() noexcept;
 
 private:
+    void set_phase_position(float phase) noexcept;
     static constexpr float kMinimumSampleRate = 8000.0F;
     static constexpr float kMaximumSampleRate = 384000.0F;
     static constexpr float kMinimumRateHz = 0.05F;

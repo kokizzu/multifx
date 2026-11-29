@@ -496,25 +496,6 @@ void operator delete[](void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
-int main() {
-    try {
-        test_defaults_bounds_and_memory();
-        test_waveforms_and_depth_endpoints();
-        test_square_duty_cycle_and_other_waveforms_unaffected();
-        test_lfo_clip_shape_and_default_identity();
-        test_tempo_sync_conversion_and_bounds();
-        test_variable_blocks_phase_continuity_and_stereo_link();
-        test_modulation_phase_reset_preserves_smoothing();
-        test_depth_ramp_is_monotonic_retargetable_and_block_invariant();
-        test_duty_cycle_ramp_is_smoothed_and_block_invariant();
-        test_invalid_samples_and_zero_process_allocations();
-        std::cout << "All TabletFX tremolo tests passed.\n";
-        return 0;
-    } catch (const std::exception& error) {
-        std::cerr << "TEST FAILURE: " << error.what() << '\n';
-        return 1;
-    }
-}
 void test_ducking_defaults_bounds_and_input_level_response() {
     tabletfx::TremoloParameters defaults;
     require(defaults.ducking_amount == 0.0F,
@@ -717,6 +698,7 @@ void test_start_phase_partition_reset_and_allocation() {
 
 int main() {
     try {
+        // Run the new Ducking and Start Phase coverage before the base suite.
         test_ducking_defaults_bounds_and_input_level_response();
         test_ducking_partition_reset_and_allocation();
         test_start_phase_defaults_bounds_and_engagement();

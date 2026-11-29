@@ -6502,5 +6502,50 @@ PARTIAL_CHECKPOINT_CONTEXT["cached-index-verify"] = {
     "make/publish.mk": 0,
     "scripts/publish_checkpoint.py": 0,
 }
+FRACTAL_TREMOLO_START_PHASE_CORE_FIX_CHECKPOINT_PATHS = (
+    "include/tabletfx/effects/tremolo.hpp",
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+    "src/effects/tremolo.cpp",
+    "tests/test_tremolo.cpp",
+)
+
+CHECKPOINTS["fractal-tremolo-start-phase-core-fix"] = (
+    FRACTAL_TREMOLO_START_PHASE_CORE_FIX_CHECKPOINT_PATHS,
+    "fix: restore Tremolo Start Phase and Ducking core",
+)
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-start-phase-core-fix"] = {
+    "include/tabletfx/effects/tremolo.hpp": (
+        "-    void set_ducking_amount(float amount) noexcept;",
+        "+    void set_ducking_amount(float amount) noexcept;",
+        "+    void set_phase_position(float phase) noexcept;",
+    ),
+    "make/publish.mk": (
+        "+PUBLISH_CHECKPOINTS += fractal-tremolo-start-phase-core-fix",
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+FRACTAL_TREMOLO_START_PHASE_CORE_FIX_CHECKPOINT_PATHS = (", "line_count": 45}},
+    ),
+    "src/effects/tremolo.cpp": (
+        {"span": {"hunk_context": "@@ -55,0 +56,2", "start": "+    parameters_.start_phase_degrees = bounded(", "line_count": 2}},
+        {"span": {"start": "+void Tremolo::set_start_phase_degrees(float degrees) noexcept {", "line_count": 9}},
+        {"span": {"start": "-void Tremolo::set_ducking_amount(float amount) noexcept {", "line_count": 8}},
+        {"span": {"hunk_context": "@@ -196,0 +200,3", "start": "+                duty_cycle_ramp_step_ = 0.0F;", "line_count": 3}},
+        {"span": {"hunk_context": "@@ -213,3 +218,0", "start": "-        }", "line_count": 3}},
+        "-    ducking_envelope_ = 0.0F;",
+    ),
+    "tests/test_tremolo.cpp": (
+        {"span": {"start": "-int main() {", "line_count": 19}},
+        "+        // Run the new Ducking and Start Phase coverage before the base suite.",
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-tremolo-start-phase-core-fix"] = {
+    "include/tabletfx/effects/tremolo.hpp": 0,
+    "make/publish.mk": 0,
+    "scripts/publish_checkpoint.py": 0,
+    "src/effects/tremolo.cpp": 0,
+    "tests/test_tremolo.cpp": 0,
+}
 if __name__ == "__main__":
     main()

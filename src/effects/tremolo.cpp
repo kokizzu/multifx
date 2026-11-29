@@ -53,6 +53,8 @@ void Tremolo::configure(float sample_rate,
     parameters.depth_smoothing_ms = bounded(parameters.depth_smoothing_ms, 10.0F,
                                              0.0F, 1000.0F);
     parameters_ = parameters;
+    parameters_.start_phase_degrees = bounded(
+        parameters_.start_phase_degrees, 0.0F, 0.0F, 360.0F);
     current_depth_ = parameters_.depth;
     target_depth_ = parameters_.depth;
     depth_ramp_step_ = 0.0F;
@@ -95,6 +97,15 @@ void Tremolo::set_depth(float depth) noexcept {
     depth_ramp_remaining_ = ramp_frames;
 }
 
+void Tremolo::set_start_phase_degrees(float degrees) noexcept {
+    parameters_.start_phase_degrees = bounded(
+        degrees, parameters_.start_phase_degrees, 0.0F, 360.0F);
+}
+
+void Tremolo::set_start_phase_on_engage(bool enabled) noexcept {
+    parameters_.start_phase_on_engage = enabled;
+}
+
 void Tremolo::set_lfo_clip_percent(float clip_percent) noexcept {
     parameters_.lfo_clip_percent = bounded(clip_percent,
                                           parameters_.lfo_clip_percent,
@@ -107,14 +118,6 @@ void Tremolo::set_duty_cycle_percent(float duty_cycle_percent) noexcept {
         kMinimumDutyCyclePercent, kMaximumDutyCyclePercent);
     target_duty_cycle_percent_ = parameters_.duty_cycle_percent;
     const double requested_frames = static_cast<double>(sample_rate_) *
-void Tremolo::set_ducking_amount(float amount) noexcept {
-    parameters_.ducking_amount = bounded(amount, parameters_.ducking_amount,
-                                         0.0F, 1.0F);
-    if (parameters_.ducking_amount == 0.0F) {
-        ducking_envelope_ = 0.0F;
-    }
-}
-
                                     static_cast<double>(parameters_.depth_smoothing_ms) /
                                     1000.0;
     const std::size_t ramp_frames = static_cast<std::size_t>(
@@ -194,6 +197,9 @@ void Tremolo::process(std::span<float> interleaved,
             --duty_cycle_ramp_remaining_;
             if (duty_cycle_ramp_remaining_ == 0) {
                 current_duty_cycle_percent_ = target_duty_cycle_percent_;
+                duty_cycle_ramp_step_ = 0.0F;
+            }
+        }
         const std::size_t offset = frame * channels;
         if (ducking_enabled) {
             float input_peak = 0.0F;
@@ -210,9 +216,6 @@ void Tremolo::process(std::span<float> interleaved,
             ducking_envelope_ +=
                 coefficient * (target_envelope - ducking_envelope_);
             ducking_envelope_ = std::clamp(ducking_envelope_, 0.0F, 1.0F);
-        }
-                duty_cycle_ramp_step_ = 0.0F;
-            }
         }
         float waveform_value = sine_phase_;
         if (parameters_.waveform == TremoloWaveform::Triangle) {
@@ -303,7 +306,6 @@ float Tremolo::bounded(float value, float fallback,
                        float minimum, float maximum) noexcept {
     return std::isfinite(value) ? std::clamp(value, minimum, maximum) : fallback;
 }
-    ducking_envelope_ = 0.0F;
 
 void Tremolo::prepare_oscillator() noexcept {
     const float rate = parameters_.tempo_sync
