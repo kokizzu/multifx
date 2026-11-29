@@ -6605,5 +6605,34 @@ PARTIAL_CHECKPOINT_CONTEXT["fractal-tremolo-start-phase-core-fix"] = {
     "src/effects/tremolo.cpp": 0,
     "tests/test_tremolo.cpp": 0,
 }
+FENDER_STUDIO_DELAY_MODULATION_CHECKPOINT_PATHS = (
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "apps/studio_pan_delay_bench.cpp",
+    "include/tabletfx/effects/studio_pan_delay.hpp",
+    "make/effects.mk",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/test_checkpoint_line_selectors.py",
+    "scripts/web.py",
+    "src/effects/studio_pan_delay.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_studio_pan_delay.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["fender-studio-delay-modulation"] = (
+    FENDER_STUDIO_DELAY_MODULATION_CHECKPOINT_PATHS,
+    "feat: add Studio Pan Delay modulation and spillover",
+)
+PARTIAL_CHECKPOINT_CONTEXT["fender-studio-delay-modulation"] = {
+    path: 0 for path in FENDER_STUDIO_DELAY_MODULATION_CHECKPOINT_PATHS
+}
+
 if __name__ == "__main__":
     main()

@@ -1,5 +1,9 @@
 .PHONY: test-euclidean-delay web-test-euclidean-delay bench-euclidean-delay
 
+.PHONY: web-test-studio-pan-delay
+web-test-studio-pan-delay: web-build
+	$(PYTHON) scripts/web.py test-studio-pan-delay
+
 test-euclidean-delay:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_euclidean_delay_tests
 

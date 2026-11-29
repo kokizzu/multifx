@@ -4193,7 +4193,11 @@ public:
                                     float high_cut_hz,
                                     std::uint32_t tempo_sync,
                                     float tempo_bpm,
-                                    std::uint32_t tap_division) noexcept {
+                                    std::uint32_t tap_division,
+                                    float mod_rate_hz,
+                                    float mod_depth_ms,
+                                    std::uint32_t mod_mode,
+                                    std::uint32_t spillover) noexcept {
         auto parameters = studio_pan_delay_->parameters();
         parameters.delay_time_ms = delay_time_ms;
         parameters.feedback = feedback;
@@ -4208,6 +4212,11 @@ public:
         parameters.tempo_bpm = tempo_bpm;
         parameters.tap_division = static_cast<tabletfx::StudioDelayTapDivision>(
             std::min(tap_division, 15U));
+        parameters.mod_rate_hz = mod_rate_hz;
+        parameters.mod_depth_ms = mod_depth_ms;
+        parameters.mod_mode = static_cast<tabletfx::StudioDelayModMode>(
+            std::min(mod_mode, 3U));
+        parameters.spillover = spillover != 0U;
         parameters.bypass = !studio_pan_delay_enabled_;
         studio_pan_delay_->configure(parameters);
     }
@@ -6926,11 +6935,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_studio_pan_delay(
     void* opaque, float delay_time_ms, float feedback, float mix,
     float pan_rate_hz, float pan_depth, std::uint32_t pan_mode,
     float low_cut_hz, float high_cut_hz, std::uint32_t tempo_sync,
-    float tempo_bpm, std::uint32_t tap_division) noexcept {
+    float tempo_bpm, std::uint32_t tap_division, float mod_rate_hz,
+    float mod_depth_ms, std::uint32_t mod_mode,
+    std::uint32_t spillover) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_studio_pan_delay(
             delay_time_ms, feedback, mix, pan_rate_hz, pan_depth, pan_mode,
-            low_cut_hz, high_cut_hz, tempo_sync, tempo_bpm, tap_division);
+            low_cut_hz, high_cut_hz, tempo_sync, tempo_bpm, tap_division,
+            mod_rate_hz, mod_depth_ms, mod_mode, spillover);
     }
 }
 TABLETFX_WASM_EXPORT void tf_chain_set_essex_vibe(

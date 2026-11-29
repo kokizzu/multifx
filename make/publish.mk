@@ -204,6 +204,32 @@ PUBLISH_CHECKPOINTS += fractal-synth-bass-latency
 PUBLISH_CHECKPOINTS += fractal-tremolo-ducking
 PUBLISH_CHECKPOINTS += fractal-tremolo-start-phase
 PUBLISH_CHECKPOINTS += tremolo-ducking-header-fix
+PUBLISH_CHECKPOINTS += fender-studio-delay-modulation
+
+.PHONY: fender-studio-delay-modulation-plan fender-studio-delay-modulation-stage fender-studio-delay-modulation-publish inspect-fender-studio-delay-modulation-diff
+fender-studio-delay-modulation-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fender-studio-delay-modulation
+
+fender-studio-delay-modulation-stage:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fender-studio-delay-modulation
+
+fender-studio-delay-modulation-publish:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fender-studio-delay-modulation
+
+inspect-fender-studio-delay-modulation-diff:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint fender-studio-delay-modulation --match studio --match studio_pan_delay --match studioPanDelay --match "Studio Pan Delay" --match fender-studio-delay --match modulation --match Modulation --match mod_rate --match mod_depth --match mod_mode --match "Mod Rate" --match "Mod Depth" --match "Mod Mode" --match spillover --match Spillover
+
+inspect-studio-delay-modulation-code-diff:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint fender-studio-delay-modulation --path apps/studio_pan_delay_bench.cpp --path include/tabletfx/effects/studio_pan_delay.hpp --path src/effects/studio_pan_delay.cpp --path tests/test_studio_pan_delay.cpp
+
+inspect-studio-delay-modulation-browser-diff:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint fender-studio-delay-modulation --path src/web/wasm_chain.cpp --path web/app.js --path web/audio-worklet.js --path web/index.html --match studio --match studio_pan_delay --match studioPanDelay --match "Studio Pan Delay" --match mod_rate --match mod_depth --match mod_mode --match spillover
+
+inspect-studio-delay-modulation-tooling-diff:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint fender-studio-delay-modulation --path make/effects.mk --path make/publish.mk --path scripts/checkpoint_line_selectors.py --path scripts/publish_checkpoint.py --path scripts/test_checkpoint_line_selectors.py --path scripts/web.py --match studio --match Studio --match fender-studio-delay --match FENDER_STUDIO_DELAY_MODULATION --match spillover
+
+inspect-studio-delay-modulation-docs-diff:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint fender-studio-delay-modulation --path EFFECTS_MATRIX.md --path FLAGSHIP_EFFECT_COMPARISON.md --path IMPLEMENTATION_CHECKLIST.md --path LATENCY_AND_QUALITY.md --path research-state.json --match studio-pan-delay --match "Studio Pan Delay" --match "Studio Delay" --match fender-studio-delay --match spillover
 
 
 .PHONY: test-fractal-chorus-tempo web-test-fractal-chorus-tempo bench-fractal-chorus-tempo

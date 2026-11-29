@@ -840,7 +840,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  fractal_global_mix_additional_only: bool = False,
                  euclidean_delay_only: bool = False,
                  synth_texture_reverb_only: bool = False,
-                 prime_drum_machine_only: bool = False) -> None:
+                  prime_drum_machine_only: bool = False,
+                  studio_pan_delay_only: bool = False) -> None:
     compiler = emscripten_cpp()
     if compiler is None or not (WEB_BUILD_DIR / "tabletfx_wasm.js").is_file():
         raise SystemExit("Build the browser module first with `make web-build`")
@@ -880,6 +881,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             if (fractal_resonator_input_gain_only or fractal_resonator_effect_only
                     or fractal_three_voice_synth_mix_only
                     or fractal_diatonic_harmonizer_only
+                    or studio_pan_delay_only
                     or stereo_panner_only or formant_control_lfo_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
@@ -1380,7 +1382,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         with urllib.request.urlopen(base_url + "/web/worklet-smoke.js", timeout=5) as response:
             print(f"Served /web/worklet-smoke.js: HTTP {response.status}, {response.headers.get('Content-Type')}")
         LocalWebHandler.request_paths = []
-        if euclidean_delay_only:
+        if studio_pan_delay_only:
+            url = base_url + "/web/index.html?selftest=studio-pan-delay"
+        elif euclidean_delay_only:
             url = base_url + "/web/index.html?selftest=euclidean-delay"
         elif prime_drum_machine_only:
             url = base_url + "/web/index.html?selftest=prime-drum-machine"
@@ -1697,7 +1701,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 + ("\n" + stderr if stderr else "")
             )
         report = json.loads(result.get("text", "{}"))
-        if volume_pan_only:
+        if studio_pan_delay_only:
+            print("Focused Studio Pan Delay browser/WASM local-guitar modulation and spillover smoke passed.")
+            print(json.dumps(report, indent=2))
+        elif volume_pan_only:
             print("Focused Volume/Pan browser/WASM Play smoke passed.")
             print(json.dumps(report, indent=2))
         elif stereo_panner_only:
@@ -1862,6 +1869,7 @@ def main() -> None:
         "test-fractal-surround-delay",
         "test-fractal-megatap-global-mix",
         "test-euclidean-delay",
+        "test-studio-pan-delay",
         "test-synth-texture-reverb",
         "test-prime-drum-machine",
     ))
@@ -1886,6 +1894,8 @@ def main() -> None:
         browser_test(synth_texture_reverb_only=True)
     elif action == "test-prime-drum-machine":
         browser_test(prime_drum_machine_only=True)
+    elif action == "test-studio-pan-delay":
+        browser_test(studio_pan_delay_only=True)
     elif action == "test-stadium-dynamics-sidechain":
         browser_test(stadium_dynamics_sidechain_only=True)
     elif action == "test-formant-control-lfo":

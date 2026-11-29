@@ -1466,5 +1466,77 @@ class EuclideanDelaySelectorTests(unittest.TestCase):
         self.assertNotIn("HeadRush Prime current catalog", selected)
 
 
+class StudioDelayModulationSelectorTests(unittest.TestCase):
+    def test_mapping_is_exact_and_excludes_unrelated_sidechain_hunks(self):
+        expected_paths = {
+            "EFFECTS_MATRIX.md",
+            "FLAGSHIP_EFFECT_COMPARISON.md",
+            "IMPLEMENTATION_CHECKLIST.md",
+            "LATENCY_AND_QUALITY.md",
+            "apps/studio_pan_delay_bench.cpp",
+            "include/tabletfx/effects/studio_pan_delay.hpp",
+            "make/effects.mk",
+            "make/publish.mk",
+            "research-state.json",
+            "scripts/checkpoint_line_selectors.py",
+            "scripts/publish_checkpoint.py",
+            "scripts/test_checkpoint_line_selectors.py",
+            "scripts/web.py",
+            "src/effects/studio_pan_delay.cpp",
+            "src/web/wasm_chain.cpp",
+            "tests/test_studio_pan_delay.cpp",
+            "web/app.js",
+            "web/audio-worklet.js",
+            "web/index.html",
+        }
+        selectors = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "fender-studio-delay-modulation"
+        ]
+        self.assertEqual(set(selectors), expected_paths)
+        app_spans = selectors["web/app.js"]
+        self.assertTrue(all("span" in operation for operation in app_spans))
+        self.assertFalse(
+            any("sidechain" in str(operation).lower() for operation in app_spans)
+        )
+
+        blocks = [
+            "diff --git a/web/app.js b/web/app.js",
+            "index 1234567..7654321 100644",
+            "--- a/web/app.js",
+            "+++ b/web/app.js",
+        ]
+        expected_operations = 0
+        for span_operation in app_spans:
+            span = span_operation["span"]
+            old_start = int(span["hunk_context"].split()[1].split(",")[0][1:])
+            start = span["start"]
+            count = span["line_count"]
+            old_count = 1 if start.startswith("-") else 0
+            new_count = count - old_count
+            blocks.append(
+                f"@@ -{old_start},{old_count} +{old_start + 1},{new_count} @@ fixture"
+            )
+            blocks.append(start)
+            blocks.extend(
+                f"+studio-fixture-{old_start}-{index}"
+                for index in range(count - 1)
+            )
+            expected_operations += count
+        blocks.extend([
+            "@@ -99999,0 +100000,1 @@ unrelated Sidechain guard",
+            "+const sidechainOnly = true;",
+        ])
+        selected = select_checkpoint_line_patch(
+            "fender-studio-delay-modulation",
+            "web/app.js",
+            "\n".join(blocks) + "\n",
+        )
+        selected_operations = [
+            line for line in selected.splitlines()
+            if (line.startswith("+") and not line.startswith("+++"))
+            or (line.startswith("-") and not line.startswith("---"))
+        ]
+        self.assertEqual(len(selected_operations), expected_operations)
+        self.assertNotIn("sidechain", selected.lower())
 if __name__ == "__main__":
     unittest.main(verbosity=2)

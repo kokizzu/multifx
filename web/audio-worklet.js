@@ -714,7 +714,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         ],
       );
       this.configureStudioPanDelay(
-        parameters.studioPanDelay || [350, 0.25, 0.25, 0.5, 0.75, 0, 0, 0, 0, 120, 4],
+        parameters.studioPanDelay || [350, 0.25, 0.25, 0.5, 0.75, 0, 0, 0, 0, 120, 4, 0.8, 0, 0, 0],
       );
       this.configureEssexVibe(
         parameters.essexVibe || [0.8, 0.65, 0, 2, 0, 1],

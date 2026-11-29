@@ -104,12 +104,19 @@ void StudioPanDelay::configure(StudioPanDelayParameters parameters) noexcept {
                                            parameters_.low_cut_hz);
     parameters.high_cut_hz = bounded_cutoff(parameters.high_cut_hz,
                                             parameters_.high_cut_hz);
+    parameters.mod_rate_hz = bounded(parameters.mod_rate_hz, 0.8F,
+                                     kMinimumModRateHz, kMaximumModRateHz);
+    parameters.mod_depth_ms = bounded(parameters.mod_depth_ms, 0.0F,
+                                      kMinimumModDepthMs,
+                                      kMaximumModDepthMs);
+    parameters.mod_mode = sanitize_mod_mode(parameters.mod_mode);
     parameters.pan_rate_hz = bounded(parameters.pan_rate_hz, 0.5F,
                                      kMinimumRateHz, kMaximumRateHz);
     parameters.pan_depth = bounded(parameters.pan_depth, 0.75F, 0.0F, 1.0F);
     parameters.pan_mode = sanitize_mode(parameters.pan_mode);
     parameters_ = parameters;
     update_repeat_filter_coefficients();
+    prepare_mod_oscillator();
 
     if (storage_.empty()) {
         if (!parameters_.bypass) {
@@ -138,6 +145,10 @@ void StudioPanDelay::configure(StudioPanDelayParameters parameters) noexcept {
         depth_target_ = parameters_.pan_depth;
         mode_weights_ = mode_weights(parameters_.pan_mode);
         mode_targets_ = mode_weights_;
+        current_mod_depth_ms_ = parameters_.mod_depth_ms;
+        mod_depth_target_ms_ = current_mod_depth_ms_;
+        mod_mode_weights_ = mod_mode_weights(parameters_.mod_mode);
+        mod_mode_targets_ = mod_mode_weights_;
         initialized_ = true;
         return;
     }
@@ -147,6 +158,8 @@ void StudioPanDelay::configure(StudioPanDelayParameters parameters) noexcept {
     start_mix_ramp(parameters_.mix);
     start_depth_ramp(parameters_.pan_depth);
     start_mode_ramp(parameters_.pan_mode);
+    start_mod_depth_ramp(parameters_.mod_depth_ms);
+    start_mod_mode_ramp(parameters_.mod_mode);
 }
 
 bool StudioPanDelay::prepare() noexcept {
@@ -238,6 +251,29 @@ void StudioPanDelay::set_high_cut_hz(float frequency_hz) noexcept {
     update_repeat_filter_coefficients();
 }
 
+void StudioPanDelay::set_mod_rate_hz(float rate_hz) noexcept {
+    parameters_.mod_rate_hz = bounded(rate_hz, parameters_.mod_rate_hz,
+                                      kMinimumModRateHz,
+                                      kMaximumModRateHz);
+    prepare_mod_oscillator();
+}
+
+void StudioPanDelay::set_mod_depth_ms(float depth_ms) noexcept {
+    parameters_.mod_depth_ms = bounded(depth_ms, parameters_.mod_depth_ms,
+                                       kMinimumModDepthMs,
+                                       kMaximumModDepthMs);
+    start_mod_depth_ramp(parameters_.mod_depth_ms);
+}
+
+void StudioPanDelay::set_mod_mode(StudioDelayModMode mode) noexcept {
+    parameters_.mod_mode = sanitize_mod_mode(mode);
+    start_mod_mode_ramp(parameters_.mod_mode);
+}
+
+void StudioPanDelay::set_spillover(bool enabled) noexcept {
+    parameters_.spillover = enabled;
+}
+
 void StudioPanDelay::set_pan_rate_hz(float rate_hz) noexcept {
     parameters_.pan_rate_hz = bounded(rate_hz, parameters_.pan_rate_hz,
                                      kMinimumRateHz, kMaximumRateHz);
@@ -275,14 +311,30 @@ void StudioPanDelay::process(std::span<float> interleaved,
         const float dry_right = channels == 2U
             ? safe_signal(interleaved[offset + 1U])
             : dry_left;
-        const float delayed_left = filter_repeat_sample(
-            read_delayed(current_delay_frames_, 0U), 0U);
-        const float delayed_right = filter_repeat_sample(
-            read_delayed(current_delay_frames_, 1U), 1U);
-
         const float detector = channels == 2U
             ? std::sqrt(0.5F * (dry_left * dry_left + dry_right * dry_right))
             : std::abs(dry_left);
+        if (detector <= kModTriggerRearmThreshold) {
+            modulation_trigger_armed_ = true;
+        } else if (detector >= kModTriggerThreshold &&
+                   modulation_trigger_armed_) {
+            triggered_mod_phase_ = 0.0F;
+            triggered_mod_sine_phase_ = 0.0F;
+            triggered_mod_cosine_phase_ = 1.0F;
+            modulation_trigger_armed_ = false;
+        }
+
+        const float modulation_delay_frames =
+            current_mod_depth_ms_ * sample_rate_ / 1000.0F *
+            modulation_value();
+        const float read_delay_frames = std::clamp(
+            current_delay_frames_ + modulation_delay_frames, 1.0F,
+            static_cast<float>(capacity_frames_ - 2U));
+        const float delayed_left = filter_repeat_sample(
+            read_delayed(read_delay_frames, 0U), 0U);
+        const float delayed_right = filter_repeat_sample(
+            read_delayed(read_delay_frames, 1U), 1U);
+
         const float envelope_coefficient = detector > envelope_level_
             ? attack_coefficient_
             : release_coefficient_;
@@ -310,8 +362,12 @@ void StudioPanDelay::process(std::span<float> interleaved,
         }
 
         if (parameters_.bypass) {
-            interleaved[offset] = dry_left;
-            if (channels == 2U) interleaved[offset + 1U] = dry_right;
+            const float tail_scale = parameters_.spillover ? current_mix_ : 0.0F;
+            interleaved[offset] = safe_signal(dry_left + tail_scale * wet_left);
+            if (channels == 2U) {
+                interleaved[offset + 1U] =
+                    safe_signal(dry_right + tail_scale * wet_right);
+            }
         } else {
             interleaved[offset] = safe_signal(
                 dry_left * (1.0F - current_mix_) + wet_left * current_mix_);
@@ -331,6 +387,7 @@ void StudioPanDelay::process(std::span<float> interleaved,
             input_right + current_feedback_ * delayed_right);
         if (++write_frame_ == capacity_frames_) write_frame_ = 0U;
         advance_oscillator();
+        advance_modulation();
     }
 
     const std::size_t processed_values = frames * channel_count;
@@ -369,6 +426,25 @@ void StudioPanDelay::reset() noexcept {
     mode_targets_ = mode_weights_;
     mode_steps_.fill(0.0F);
     mode_ramp_remaining_ = 0U;
+    prepare_mod_oscillator();
+    mod_phase_ = 0.0F;
+    mod_sine_phase_ = 0.0F;
+    mod_cosine_phase_ = 1.0F;
+    triggered_mod_phase_ = 0.0F;
+    triggered_mod_sine_phase_ = 0.0F;
+    triggered_mod_cosine_phase_ = 1.0F;
+    mod_normalization_counter_ = 0U;
+    modulation_random_state_ = 0x6D2B79F5U;
+    held_random_modulation_ = next_random_modulation();
+    modulation_trigger_armed_ = true;
+    current_mod_depth_ms_ = parameters_.mod_depth_ms;
+    mod_depth_target_ms_ = current_mod_depth_ms_;
+    mod_depth_step_ms_ = 0.0F;
+    mod_depth_ramp_remaining_ = 0U;
+    mod_mode_weights_ = mod_mode_weights(parameters_.mod_mode);
+    mod_mode_targets_ = mod_mode_weights_;
+    mod_mode_steps_.fill(0.0F);
+    mod_mode_ramp_remaining_ = 0U;
     normalization_counter_ = 0U;
 }
 
@@ -397,6 +473,18 @@ StudioDelayPanMode StudioPanDelay::sanitize_mode(
     return StudioDelayPanMode::Sine;
 }
 
+StudioDelayModMode StudioPanDelay::sanitize_mod_mode(
+    StudioDelayModMode mode) noexcept {
+    switch (mode) {
+    case StudioDelayModMode::Sine:
+    case StudioDelayModMode::Triangle:
+    case StudioDelayModMode::Random:
+    case StudioDelayModMode::Triggered:
+        return mode;
+    }
+    return StudioDelayModMode::Sine;
+}
+
 float StudioPanDelay::safe_signal(float sample) noexcept {
     if (!std::isfinite(sample)) return 0.0F;
     return std::clamp(sample, -kMaximumSignal, kMaximumSignal);
@@ -415,11 +503,36 @@ std::array<float, 3U> StudioPanDelay::mode_weights(
     return {1.0F, 0.0F, 0.0F};
 }
 
+std::array<float, 4U> StudioPanDelay::mod_mode_weights(
+    StudioDelayModMode mode) noexcept {
+    switch (sanitize_mod_mode(mode)) {
+    case StudioDelayModMode::Sine:
+        return {1.0F, 0.0F, 0.0F, 0.0F};
+    case StudioDelayModMode::Triangle:
+        return {0.0F, 1.0F, 0.0F, 0.0F};
+    case StudioDelayModMode::Random:
+        return {0.0F, 0.0F, 1.0F, 0.0F};
+    case StudioDelayModMode::Triggered:
+        return {0.0F, 0.0F, 0.0F, 1.0F};
+    }
+    return {1.0F, 0.0F, 0.0F, 0.0F};
+}
+
 float StudioPanDelay::waveform_value() const noexcept {
     const float triangle = phase_ < 0.5F ? -1.0F + 4.0F * phase_
                                          : 3.0F - 4.0F * phase_;
     return (mode_weights_[0U] + mode_weights_[2U]) * sine_phase_ +
            mode_weights_[1U] * triangle;
+}
+
+float StudioPanDelay::modulation_value() const noexcept {
+    const float triangle = mod_phase_ < 0.5F
+        ? -1.0F + 4.0F * mod_phase_
+        : 3.0F - 4.0F * mod_phase_;
+    return mod_mode_weights_[0U] * mod_sine_phase_ +
+           mod_mode_weights_[1U] * triangle +
+           mod_mode_weights_[2U] * held_random_modulation_ +
+           mod_mode_weights_[3U] * triggered_mod_sine_phase_;
 }
 
 float StudioPanDelay::selected_delay_time_ms() const noexcept {
@@ -532,6 +645,15 @@ void StudioPanDelay::prepare_oscillator() noexcept {
     cosine_increment_ = std::cos(radians);
 }
 
+void StudioPanDelay::prepare_mod_oscillator() noexcept {
+    mod_phase_increment_ = std::clamp(parameters_.mod_rate_hz,
+                                      kMinimumModRateHz,
+                                      kMaximumModRateHz) / sample_rate_;
+    const float radians = kTwoPi * mod_phase_increment_;
+    mod_sine_increment_ = std::sin(radians);
+    mod_cosine_increment_ = std::cos(radians);
+}
+
 void StudioPanDelay::start_delay_ramp(float target) noexcept {
     if (target == target_delay_frames_) return;
     target_delay_frames_ = target;
@@ -575,6 +697,26 @@ void StudioPanDelay::start_mode_ramp(StudioDelayPanMode mode) noexcept {
     }
 }
 
+void StudioPanDelay::start_mod_depth_ramp(float target) noexcept {
+    if (target == mod_depth_target_ms_) return;
+    mod_depth_target_ms_ = target;
+    mod_depth_ramp_remaining_ = control_ramp_frames();
+    mod_depth_step_ms_ = (target - current_mod_depth_ms_) /
+                         static_cast<float>(mod_depth_ramp_remaining_);
+}
+
+void StudioPanDelay::start_mod_mode_ramp(StudioDelayModMode mode) noexcept {
+    const auto target = mod_mode_weights(mode);
+    if (target == mod_mode_targets_) return;
+    mod_mode_targets_ = target;
+    mod_mode_ramp_remaining_ = control_ramp_frames();
+    for (std::size_t index = 0U; index < mod_mode_weights_.size(); ++index) {
+        mod_mode_steps_[index] =
+            (mod_mode_targets_[index] - mod_mode_weights_[index]) /
+            static_cast<float>(mod_mode_ramp_remaining_);
+    }
+}
+
 void StudioPanDelay::advance_controls() noexcept {
     if (delay_ramp_remaining_ > 0U) {
         current_delay_frames_ += delay_frames_step_;
@@ -613,6 +755,22 @@ void StudioPanDelay::advance_controls() noexcept {
             mode_steps_.fill(0.0F);
         }
     }
+    if (mod_depth_ramp_remaining_ > 0U) {
+        current_mod_depth_ms_ += mod_depth_step_ms_;
+        if (--mod_depth_ramp_remaining_ == 0U) {
+            current_mod_depth_ms_ = mod_depth_target_ms_;
+            mod_depth_step_ms_ = 0.0F;
+        }
+    }
+    if (mod_mode_ramp_remaining_ > 0U) {
+        for (std::size_t index = 0U; index < mod_mode_weights_.size(); ++index) {
+            mod_mode_weights_[index] += mod_mode_steps_[index];
+        }
+        if (--mod_mode_ramp_remaining_ == 0U) {
+            mod_mode_weights_ = mod_mode_targets_;
+            mod_mode_steps_.fill(0.0F);
+        }
+    }
 }
 
 void StudioPanDelay::advance_oscillator() noexcept {
@@ -638,6 +796,58 @@ void StudioPanDelay::advance_oscillator() noexcept {
         }
         normalization_counter_ = 0U;
     }
+}
+
+void StudioPanDelay::advance_modulation() noexcept {
+    mod_phase_ += mod_phase_increment_;
+    if (mod_phase_ >= 1.0F) {
+        mod_phase_ -= 1.0F;
+        held_random_modulation_ = next_random_modulation();
+    }
+
+    const float next_sine = mod_sine_phase_ * mod_cosine_increment_ +
+                            mod_cosine_phase_ * mod_sine_increment_;
+    const float next_cosine = mod_cosine_phase_ * mod_cosine_increment_ -
+                              mod_sine_phase_ * mod_sine_increment_;
+    mod_sine_phase_ = next_sine;
+    mod_cosine_phase_ = next_cosine;
+
+    triggered_mod_phase_ += mod_phase_increment_;
+    if (triggered_mod_phase_ >= 1.0F) triggered_mod_phase_ -= 1.0F;
+    const float next_triggered_sine =
+        triggered_mod_sine_phase_ * mod_cosine_increment_ +
+        triggered_mod_cosine_phase_ * mod_sine_increment_;
+    const float next_triggered_cosine =
+        triggered_mod_cosine_phase_ * mod_cosine_increment_ -
+        triggered_mod_sine_phase_ * mod_sine_increment_;
+    triggered_mod_sine_phase_ = next_triggered_sine;
+    triggered_mod_cosine_phase_ = next_triggered_cosine;
+
+    if (++mod_normalization_counter_ == 4096U) {
+        const auto normalize = [](float& sine, float& cosine) noexcept {
+            const float magnitude_squared = sine * sine + cosine * cosine;
+            if (std::isfinite(magnitude_squared) && magnitude_squared > 0.0F) {
+                const float inverse_magnitude = 1.0F / std::sqrt(magnitude_squared);
+                sine *= inverse_magnitude;
+                cosine *= inverse_magnitude;
+            } else {
+                sine = 0.0F;
+                cosine = 1.0F;
+            }
+        };
+        normalize(mod_sine_phase_, mod_cosine_phase_);
+        normalize(triggered_mod_sine_phase_, triggered_mod_cosine_phase_);
+        mod_normalization_counter_ = 0U;
+    }
+}
+
+float StudioPanDelay::next_random_modulation() noexcept {
+    std::uint32_t value = modulation_random_state_;
+    value ^= value << 13U;
+    value ^= value >> 17U;
+    value ^= value << 5U;
+    modulation_random_state_ = value;
+    return static_cast<float>(value >> 8U) * (2.0F / 16777215.0F) - 1.0F;
 }
 
 } // namespace tabletfx

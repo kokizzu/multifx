@@ -1184,3 +1184,21 @@ On AMD Ryzen 9 5950X Release at 48 kHz stereo with 128-frame callbacks (2.667 ms
 | 2 Hz (smoothing enabled) | 5.050 µs | 5.130 µs | 7.510 µs | 12.570 µs | 36.671 µs | 0.189% |
 
 The p50 difference was 0.230 µs, about 0.009 percentage points of the 2.667 ms callback budget (4.8% of the bypassed p50 processor-call time). This is a single-host microbenchmark, not a portable CPU guarantee. `make web-test` passed its browser/native comparison and Through-Zero Flanger smoke on the local prerecorded Guitar-TECHS DI; the smoke confirmed the 50 Hz default matches the legacy 15-value parameter tuple and that 2 Hz changes the rendered output. Detailed browser RMS values were not emitted in the retained summary.
+
+## Fender Tone Master Pro Studio Pan Delay Modulation and Spillover — 2026-11-29
+
+The older Model Guide v1.1.100 / Rev. A, printed p. 50, names Mod Rate, Mod Depth, Mod Mode, and Spillover; it describes SINE, TRI, RAND, and TRIG qualitatively, with TRIG restarting a ramp when input reaches a threshold. That guide publishes no numeric modulation ranges/defaults, waveform curves, trigger threshold, or DSP topology. A newer official Guide-H PDF is listed in current Fender downloads, but the available document reader rejected the PDF; its revision and Studio Delay parameter details are unverified. Firmware notes through v1.8.87 dated 2026-11-23 list no Studio Delay changes. TabletFX uses project-authored Mod Rate 0.05–10 Hz (0.8 Hz default), Mod Depth 0–10 ms (0 ms default, peak excursion around the selected delay), and Sine/Triangle/Random/Triggered modes (Sine default). Triggered mode uses a project-authored −36 dBFS crossing and rearms below −42 dBFS. Spillover defaults off; when on, bypass passes dry at unity, adds the stored wet tail at the current Mix, and stops writing incoming audio into the delay ring. These are project controls and do not claim Fender settings, DSP, or sound parity.
+
+The new state is held in the existing processor object and uses the existing two-second stereo ring. Native effect memory is 768,480 B, 144 B above the prior repeat-cut profile; browser/WASM state is 392 B unprepared and 768,408 B active, including the existing 768,016 B ring. No ring storage is added. Fixed latency remains zero and native `process()` allocates nothing. The focused browser test on HeadlessChrome 151 at 48 kHz stereo with 48,000 local Guitar-TECHS DI frames verified Delay ID 123, modulation-difference RMS 0.050976, Sine/Triangle/Random mode differences 0.052267/0.050886/0.051261, a Spillover-on/off tail difference of RMS 0.020169 and peak 0.102591, and reset replay RMS 0. Its tail check primes with prerecorded guitar, then drains a direct silent source through the ready worklet without resetting the DSP chain. On AMD Ryzen 9 5950X Release at 48 kHz stereo/128-frame callbacks (2.6667 ms deadline), 2,000 warm-up and 20,000 measured callbacks, all seven profiles had 0/20,000 deadline misses. Values are whole-processor callback budget percentages, not an isolated DSP delta:
+
+| Modulation / bypass profile | p50 | p95 | p99 | p99.9 | max | Misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Sine, depth 0 ms (baseline) | 0.1271% | 0.2321% | 0.2415% | 0.5921% | 0.9896% | 0/20,000 |
+| Sine, depth 10 ms / rate 3 Hz | 0.1260% | 0.2231% | 0.2351% | 0.5727% | 1.0410% | 0/20,000 |
+| Triangle, depth 10 ms / rate 3 Hz | 0.1268% | 0.2216% | 0.2640% | 0.6383% | 1.8905% | 0/20,000 |
+| Random, depth 10 ms / rate 3 Hz | 0.1264% | 0.2314% | 0.2411% | 0.6334% | 1.5799% | 0/20,000 |
+| Triggered, depth 10 ms / rate 3 Hz | 0.2370% | 0.2629% | 0.3559% | 4.5072% | 23.9793% | 0/20,000 |
+| Random tail drain, bypass, Spillover off | 0.2036% | 0.2944% | 0.3476% | 0.7002% | 1.4528% | 0/20,000 |
+| Random tail drain, bypass, Spillover on | 0.2059% | 0.3446% | 0.3949% | 0.7504% | 1.8308% | 0/20,000 |
+
+The active processor profiles show no clear modulation CPU increase above host timing variability at these percentiles; bypass-tail drain is the more expensive path because it continues reading the existing ring. The bypass profiles use a primed delay tail and feed no new input while measuring. Desktop timings do not establish Android, Windows-device, or Fender DSP performance.

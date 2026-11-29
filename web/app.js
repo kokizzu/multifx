@@ -536,7 +536,7 @@ const DEFAULT_PARAMETERS = {
     1, 1, 1, 1, 0,
     0.8, 1, 1, 1, 0.35, 0, 0, 0, 0, 0,
   ],
-  studioPanDelay: [350, 0.25, 0.25, 0.5, 0.75, 0, 0, 0, 0, 120, 4],
+  studioPanDelay: [350, 0.25, 0.25, 0.5, 0.75, 0, 0, 0, 0, 120, 4, 0.8, 0, 0, 0],
   essexVibe: [0.8, 0.65, 0, 2, 0, 1],
   euclideanDelay: [125, 8, 3, 0, 0.25, 0.25, 0, 20, 20000, 0],
   synthTextureReverb: [0.25, 0.45, 4.5, 7200, 0, 240, 0],
@@ -2606,6 +2606,12 @@ const studioPanDelayControls = [
   document.querySelector("#studio-pan-delay-low-cut"),
   document.querySelector("#studio-pan-delay-high-cut"),
 ];
+const studioPanDelayModControls = [
+  document.querySelector("#studio-pan-delay-mod-rate"),
+  document.querySelector("#studio-pan-delay-mod-depth"),
+  document.querySelector("#studio-pan-delay-mod-mode"),
+];
+const studioPanDelaySpillover = document.querySelector("#studio-pan-delay-spillover");
 const studioPanDelayTempoSync = document.querySelector("#studio-pan-delay-tempo-sync");
 const studioPanDelayTempoBpm = document.querySelector("#studio-pan-delay-tempo-bpm");
 const studioPanDelayTapDivision = document.querySelector("#studio-pan-delay-tap-division");
@@ -8998,6 +9004,10 @@ function updateStudioPanDelay() {
     tempoSync ? 1 : 0,
     Number(studioPanDelayTempoBpm.value),
     Number(studioPanDelayTapDivision.value),
+    Number(studioPanDelayModControls[0].value),
+    Number(studioPanDelayModControls[1].value),
+    Number(studioPanDelayModControls[2].value),
+    studioPanDelaySpillover.checked ? 1 : 0,
   ];
   const formats = [
     (value) => `${Math.round(value)} ms`,
@@ -9013,6 +9023,10 @@ function updateStudioPanDelay() {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = formats[index](values[index]);
   });
+  const modRateOutput = studioPanDelayModControls[0].parentElement.querySelector("output");
+  if (modRateOutput) modRateOutput.value = `${values[11].toFixed(2)} Hz`;
+  const modDepthOutput = studioPanDelayModControls[1].parentElement.querySelector("output");
+  if (modDepthOutput) modDepthOutput.value = `${values[12].toFixed(2)} ms`;
   const tempoOutput = studioPanDelayTempoBpm.parentElement.querySelector("output");
   if (tempoOutput) tempoOutput.value = `${values[9]} BPM`;
   studioPanDelayTempoBpm.disabled = !tempoSync;
@@ -9465,7 +9479,11 @@ for (const control of studioPanDelayControls) {
   control.addEventListener("change", updateStudioPanDelay);
 }
 for (const control of [studioPanDelayTempoSync, studioPanDelayTempoBpm,
-  studioPanDelayTapDivision]) {
+  studioPanDelayTapDivision, studioPanDelaySpillover]) {
+  control.addEventListener("input", updateStudioPanDelay);
+  control.addEventListener("change", updateStudioPanDelay);
+}
+for (const control of studioPanDelayModControls) {
   control.addEventListener("input", updateStudioPanDelay);
   control.addEventListener("change", updateStudioPanDelay);
 }
@@ -20650,6 +20668,8 @@ async function runStudioPanDelayBrowserSmokeTest(
   const effectIndex = 123;
   const previousEffectState = enabledEffects();
   const previousValues = studioPanDelayControls.map((control) => control.value);
+  const previousModValues = studioPanDelayModControls.map((control) => control.value);
+  const previousSpillover = studioPanDelaySpillover.checked;
   const previousTempoSync = studioPanDelayTempoSync.checked;
   const previousTempoBpm = studioPanDelayTempoBpm.value;
   const previousTapDivision = studioPanDelayTapDivision.value;
@@ -20669,8 +20689,9 @@ async function runStudioPanDelayBrowserSmokeTest(
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
         !row.querySelector(".effect-name")?.textContent.startsWith("Studio Pan Delay") ||
         !checkbox || checkbox.checked || studioPanDelayControls.length !== 8 ||
+        studioPanDelayModControls.length !== 3 || studioPanDelaySpillover.checked ||
         EFFECT_NAMES.length <= effectIndex || effectMemory.length !== EFFECT_NAMES.length ||
-        DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0,0,0,0,120,4" ||
+        DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0,0,0,0,120,4,0.8,0,0,0" ||
         unpreparedEffectMemoryBytes <= 0 || unpreparedEffectMemoryBytes > 1024) {
       throw new Error(`Studio Pan Delay picker/default/memory check failed: category=${row?.dataset.category}, parameters=${DEFAULT_PARAMETERS.studioPanDelay.join(",")}, memory=${effectMemory.length}/${effectMemory[effectIndex]}.`);
     }
@@ -20682,6 +20703,8 @@ async function runStudioPanDelayBrowserSmokeTest(
       [studioPanDelayControls[4], "0", "100"],
       [studioPanDelayControls[6], "0", "20000"],
       [studioPanDelayControls[7], "0", "20000"],
+      [studioPanDelayModControls[0], "0.05", "10"],
+      [studioPanDelayModControls[1], "0", "10"],
     ]) {
       if (control.min !== minimum || control.max !== maximum) {
         throw new Error(`Studio Pan Delay project bounds mismatch for ${control.id}: ${control.min}..${control.max}.`);
@@ -20690,6 +20713,14 @@ async function runStudioPanDelayBrowserSmokeTest(
     if (studioPanDelayControls[5].options.length !== 3 ||
         [...studioPanDelayControls[5].options].map((option) => option.textContent).join(",") !== "Sine,Triangle,Envelope") {
       throw new Error("Studio Pan Delay must expose the Sine, Triangle, and Envelope pan modes.");
+    }
+    if (studioPanDelayModControls[2].options.length !== 4 ||
+        [...studioPanDelayModControls[2].options].map((option) => option.textContent).join(",") !== "Sine,Triangle,Random,Triggered" ||
+        studioPanDelayModControls[0].value !== "0.8" ||
+        studioPanDelayModControls[1].value !== "0" ||
+        studioPanDelayModControls[2].value !== "0" ||
+        studioPanDelaySpillover.checked) {
+      throw new Error("Studio Pan Delay modulation/spillover defaults or choices mismatch.");
     }
     const expectedTapDivisions = [
       "Whole", "Dotted Half", "Half", "Dotted Quarter", "Quarter",
@@ -20746,10 +20777,16 @@ async function runStudioPanDelayBrowserSmokeTest(
         parameters[3], parameters[4] * 100, parameters[5],
         parameters[6] ?? 0, parameters[7] ?? 0,
         parameters[8] ?? 0, parameters[9] ?? 120, parameters[10] ?? 4,
+        parameters[11] ?? 0.8, parameters[12] ?? 0,
+        parameters[13] ?? 0, parameters[14] ?? 0,
       ];
       studioPanDelayControls.forEach((control, index) => {
         control.value = String(uiValues[index]);
       });
+      studioPanDelayModControls.forEach((control, index) => {
+        control.value = String(uiValues[index + 11]);
+      });
+      studioPanDelaySpillover.checked = Boolean(uiValues[14]);
       studioPanDelayTempoSync.checked = Boolean(uiValues[8]);
       studioPanDelayTempoBpm.value = String(uiValues[9]);
       studioPanDelayTapDivision.value = String(uiValues[10]);
@@ -20822,14 +20859,86 @@ async function runStudioPanDelayBrowserSmokeTest(
     const resetDifference = difference(wet, repeated);
     const lowCutDifference = difference(lowCut, wet);
     const highCutDifference = difference(highCut, wet);
+    const modulatedParameters = [80, 0.3, 0.65, 1.5, 1, 1, 0, 0, 0, 120, 4, 0.8, 10, 0, 0];
+    const modulated = await capture(modulatedParameters);
+    const modulationDifference = difference(modulated, wet);
+    const modeCaptures = [];
+    for (const mode of [0, 1, 2, 3]) {
+      modeCaptures.push(await capture([
+        ...modulatedParameters.slice(0, 13), mode, 0,
+      ]));
+    }
+    const modulationModeDifferences = modeCaptures.slice(1).map((samples) =>
+      difference(samples, modeCaptures[0]));
     const peak = wet.reduce((maximum, sample) => Math.max(maximum, Math.abs(sample)), 0);
     if (!(peak > 0.001) || !(wetDifference.rms > 0.00001) ||
         !(wetDifference.peak > 0.0001) || resetDifference.rms > 0.00001 ||
         resetDifference.peak > 0.0001 ||
         !(lowCutDifference.rms > 0.000001) ||
         !(highCutDifference.rms > 0.000001) ||
+        !(modulationDifference.rms > 0.000001) ||
+        modeCaptures.some((samples) => samples.some((sample) => !Number.isFinite(sample))) ||
         wet.some((sample) => !Number.isFinite(sample))) {
-      throw new Error(`Studio Delay Play/filter/reset check failed: peak=${peak}, wetRms=${wetDifference.rms}, wetPeak=${wetDifference.peak}, lowCutRms=${lowCutDifference.rms}, highCutRms=${highCutDifference.rms}, resetRms=${resetDifference.rms}, resetPeak=${resetDifference.peak}.`);
+      throw new Error(`Studio Delay Play/filter/modulation/reset check failed: peak=${peak}, wetRms=${wetDifference.rms}, wetPeak=${wetDifference.peak}, lowCutRms=${lowCutDifference.rms}, highCutRms=${highCutDifference.rms}, modulationRms=${modulationDifference.rms}, resetRms=${resetDifference.rms}, resetPeak=${resetDifference.peak}.`);
+    }
+    const spilloverSeedParameters = [80, 0.8, 0.65, 1.5, 1, 1, 0, 0, 0, 120, 4, 0.8, 0, 0, 1];
+    const spilloverSeed = await capture(spilloverSeedParameters);
+    const spilloverSeedDifference = difference(spilloverSeed, dry);
+    if (DEFAULT_PARAMETERS.studioPanDelay[14] !== 1) {
+      throw new Error("Studio Pan Delay spillover toggle did not reach its 15-value WASM configuration.");
+    }
+    checkbox.checked = false;
+    workletNode.port.postMessage({ type: "enable", index: effectIndex, value: false });
+    await waitForBrowserSmokeWorkletBarrier();
+    const bypassCaptureSamples = Math.min(
+      reference.samples.length,
+      Math.max(1, Math.floor(audioContext.sampleRate * 0.25) * reference.channels),
+    );
+    const bypassCaptureFrames = Math.max(
+      1,
+      Math.floor(bypassCaptureSamples / reference.channels),
+    );
+    const bypassSilence = audioContext.createBuffer(
+      reference.channels, bypassCaptureFrames, audioContext.sampleRate,
+    );
+    const captureWhileBypassed = async () => {
+      // startPlayback() resets the WASM chain; feed silence directly to retain the primed ring.
+      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForBrowserSmokeWorkletBarrier();
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      const source = audioContext.createBufferSource();
+      source.buffer = bypassSilence;
+      source.connect(workletNode);
+      source.onended = () => {
+        if (activeSource === source) activeSource = null;
+        source.disconnect();
+      };
+      activeSource = source;
+      playbackStartedAt = audioContext.currentTime;
+      workletNode.port.postMessage({ type: "active", value: true });
+      source.start(0);
+      try {
+        await waitForCapture(captureView, bypassCaptureSamples);
+      } finally {
+        await stopBrowserSmokePlaybackAndWait();
+      }
+      return new Float32Array(captureBuffer).slice(0, bypassCaptureSamples);
+    };
+    const spilloverTail = await captureWhileBypassed();
+    workletNode.port.postMessage({ type: "reset" });
+    await waitForBrowserSmokeWorkletBarrier();
+    const bypassDry = await captureWhileBypassed();
+    const spilloverDifference = difference(spilloverTail, bypassDry);
+    const spilloverEnabled = spilloverDifference.rms > 0.000001 &&
+      spilloverDifference.peak > 0.00001;
+    studioPanDelaySpillover.checked = false;
+    updateStudioPanDelay();
+    if (!spilloverEnabled || DEFAULT_PARAMETERS.studioPanDelay[14] !== 0 ||
+        DEFAULT_PARAMETERS.studioPanDelay.length !== 15 ||
+        spilloverTail.some((sample) => !Number.isFinite(sample))) {
+      throw new Error(`Studio Pan Delay bypass spillover browser check failed: seed=${spilloverSeedDifference.rms}/${spilloverSeedDifference.peak}, tail=${spilloverDifference.rms}/${spilloverDifference.peak}, enabled=${spilloverEnabled}.`);
     }
     return {
       effectIndex,
@@ -20843,6 +20952,13 @@ async function runStudioPanDelayBrowserSmokeTest(
       highCutParameters: highCutParameters.slice(6),
       lowCutDifferenceRms: lowCutDifference.rms,
       highCutDifferenceRms: highCutDifference.rms,
+      modRateHz: modulatedParameters[11],
+      modDepthMs: modulatedParameters[12],
+      modulationDifferenceRms: modulationDifference.rms,
+      modulationModeDifferencesRms: modulationModeDifferences.map((item) => item.rms),
+      spilloverToggleVerified: spilloverEnabled,
+      spilloverDifferenceRms: spilloverDifference.rms,
+      spilloverDifferencePeak: spilloverDifference.peak,
       peak,
       wetDifferenceRms: wetDifference.rms,
       resetDifferenceRms: resetDifference.rms,
@@ -20866,6 +20982,10 @@ async function runStudioPanDelayBrowserSmokeTest(
     studioPanDelayControls.forEach((control, index) => {
       control.value = previousValues[index];
     });
+    studioPanDelayModControls.forEach((control, index) => {
+      control.value = previousModValues[index];
+    });
+    studioPanDelaySpillover.checked = previousSpillover;
     studioPanDelayTempoSync.checked = previousTempoSync;
     studioPanDelayTempoBpm.value = previousTempoBpm;
     studioPanDelayTapDivision.value = previousTapDivision;
@@ -21789,7 +21909,8 @@ async function runBrowserSelfTest() {
     const effectIds = effectRows.map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
     const expectedEffectIds = Array.from({ length: 128 }, (_, index) => index);
-    if (EFFECT_NAMES.length !== 128 || effectRows.length !== 128 ||
+    const studioPanDelayOnly = new URLSearchParams(location.search).get("selftest") === "studio-pan-delay";
+    if (!studioPanDelayOnly && (EFFECT_NAMES.length !== 128 || effectRows.length !== 128 ||
         effectIds.join(",") !== expectedEffectIds.join(",") || initialEffectState[28] ||
         EFFECT_NAMES[64] !== "Auto-Swell Delay · project-authored" ||
         EFFECT_NAMES[65] !== "Shuffling Looper · project-authored" ||
@@ -24235,6 +24356,24 @@ async function runBrowserSelfTest() {
      ));
      await prepareProcessor(testOptions);
      await ensureConvolutionIRLoaded();
+      if (new URLSearchParams(location.search).get("selftest") === "studio-pan-delay") {
+        testResult.textContent = "Checking Studio Pan Delay modulation and spillover with local guitar playback…";
+        const studioPanDelaySmoke = await runStudioPanDelayBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          studioPanDelay: studioPanDelaySmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Studio Pan Delay browser test";
+        return;
+      }
       if (new URLSearchParams(location.search).get("selftest") === "prime-global-eq") {
         testResult.textContent = "Checking Prime Global EQ output profiles with local guitar playback…";
         const primeGlobalEqSmoke = await runPrimeGlobalEqBrowserSmokeTest({

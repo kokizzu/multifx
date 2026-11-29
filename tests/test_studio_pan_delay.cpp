@@ -46,8 +46,18 @@ std::vector<float> render_constant_envelope(float level) {
     return audio;
 }
 
+std::vector<float> modulated_delay_input() {
+    std::vector<float> audio(1200U * 2U, 0.0F);
+    audio[0] = 1.0F;
+    audio[1] = 1.0F;
+    audio[600U * 2U] = 0.6F;
+    audio[600U * 2U + 1U] = 0.6F;
+    return audio;
+}
+
 void test_defaults_and_project_bounds() {
     using tabletfx::StudioDelayPanMode;
+    using tabletfx::StudioDelayModMode;
     using tabletfx::StudioDelayTapDivision;
     using tabletfx::StudioPanDelay;
 
@@ -60,6 +70,10 @@ void test_defaults_and_project_bounds() {
                 defaults.high_cut_hz == 0.0F &&
                 defaults.pan_rate_hz == 0.5F && defaults.pan_depth == 0.75F &&
                 defaults.pan_mode == StudioDelayPanMode::Sine &&
+                defaults.mod_rate_hz == 0.8F &&
+                defaults.mod_depth_ms == 0.0F &&
+                defaults.mod_mode == StudioDelayModMode::Sine &&
+                !defaults.spillover &&
                 !defaults.tempo_sync && defaults.tempo_bpm == 120.0F &&
                 defaults.tap_division == StudioDelayTapDivision::Quarter &&
                 !defaults.bypass,
@@ -131,6 +145,31 @@ void test_defaults_and_project_bounds() {
     delay.set_pan_mode(static_cast<StudioDelayPanMode>(255U));
     require(delay.parameters().pan_mode == StudioDelayPanMode::Sine,
             "invalid Pan Mode did not fall back to Sine");
+
+    delay.set_mod_rate_hz(0.0F);
+    require(delay.parameters().mod_rate_hz == 0.05F,
+            "Mod Rate did not enforce the project minimum");
+    delay.set_mod_rate_hz(100.0F);
+    require(delay.parameters().mod_rate_hz == 10.0F,
+            "Mod Rate did not enforce the project maximum");
+    delay.set_mod_rate_hz(std::numeric_limits<float>::quiet_NaN());
+    require(delay.parameters().mod_rate_hz == 10.0F,
+            "non-finite Mod Rate did not retain its last valid value");
+    delay.set_mod_depth_ms(-1.0F);
+    require(delay.parameters().mod_depth_ms == 0.0F,
+            "negative Mod Depth was not bounded to zero");
+    delay.set_mod_depth_ms(12.0F);
+    require(delay.parameters().mod_depth_ms == 10.0F,
+            "Mod Depth did not enforce the project maximum");
+    delay.set_mod_depth_ms(std::numeric_limits<float>::infinity());
+    require(delay.parameters().mod_depth_ms == 10.0F,
+            "non-finite Mod Depth did not retain its last valid value");
+    delay.set_mod_mode(static_cast<StudioDelayModMode>(255U));
+    require(delay.parameters().mod_mode == StudioDelayModMode::Sine,
+            "invalid Mod Mode did not fall back to Sine");
+    delay.set_spillover(true);
+    require(delay.parameters().spillover,
+            "Spillover setter did not retain its selected state");
 
     auto shorter = impulse_parameters();
     StudioPanDelay capped(8000.0F, 60.0F, shorter);
@@ -459,6 +498,96 @@ void test_sine_triangle_and_envelope_pan_the_wet_repeats() {
             "Envelope mode did not reduce panning for louder input");
 }
 
+void test_mod_modes_change_wet_delay_and_reset_deterministically() {
+    using tabletfx::StudioDelayModMode;
+    using tabletfx::StudioPanDelay;
+
+    constexpr std::array<StudioDelayModMode, 4U> modes{
+        StudioDelayModMode::Sine, StudioDelayModMode::Triangle,
+        StudioDelayModMode::Random, StudioDelayModMode::Triggered};
+    std::array<std::vector<float>, modes.size()> outputs;
+    for (std::size_t index = 0U; index < modes.size(); ++index) {
+        auto parameters = impulse_parameters();
+        parameters.delay_time_ms = 30.0F;
+        parameters.mod_rate_hz = 4.0F;
+        parameters.mod_depth_ms = 8.0F;
+        parameters.mod_mode = modes[index];
+        StudioPanDelay delay(8000.0F, 60.0F, parameters);
+        const auto input = modulated_delay_input();
+        outputs[index] = input;
+        delay.process(outputs[index], 2U);
+        auto repeated = input;
+        delay.reset();
+        delay.process(repeated, 2U);
+        require(outputs[index] == repeated,
+                "Mod Mode output was not deterministic after reset");
+    }
+
+    for (std::size_t index = 1U; index < outputs.size(); ++index) {
+        double difference = 0.0;
+        for (std::size_t sample = 0U; sample < outputs[index].size(); ++sample) {
+            const double delta = static_cast<double>(outputs[index][sample]) -
+                                 static_cast<double>(outputs[0U][sample]);
+            difference += delta * delta;
+        }
+        const double rms = std::sqrt(difference /
+                                     static_cast<double>(outputs[index].size()));
+        require(rms > 1.0e-4,
+                "a Mod Mode did not change the wet delay output");
+    }
+
+    auto parameters = impulse_parameters();
+    parameters.mix = 0.0F;
+    parameters.mod_depth_ms = 10.0F;
+    parameters.mod_mode = StudioDelayModMode::Random;
+    StudioPanDelay dry(8000.0F, 60.0F, parameters);
+    std::array<float, 16U> dry_audio{0.2F, -0.1F, 0.3F, -0.4F,
+                                     0.5F, -0.6F, 0.7F, -0.8F,
+                                     0.1F, -0.2F, 0.3F, -0.4F,
+                                     0.5F, -0.6F, 0.7F, -0.8F};
+    const auto original = dry_audio;
+    dry.process(dry_audio, 2U);
+    require(dry_audio == original && dry.fixed_latency_frames() == 0U,
+            "delay-time modulation changed the immediate dry path or latency");
+}
+
+void test_spillover_passes_dry_and_only_reveals_existing_tail() {
+    using tabletfx::StudioPanDelay;
+
+    const auto capture_bypassed_tail = [](bool spillover) {
+        auto parameters = impulse_parameters();
+        parameters.delay_time_ms = 30.0F;
+        parameters.feedback = 0.5F;
+        parameters.mix = 0.5F;
+        parameters.spillover = spillover;
+        StudioPanDelay delay(8000.0F, 60.0F, parameters);
+
+        std::array<float, 240U * 2U> priming{};
+        priming[0] = 1.0F;
+        priming[1] = 1.0F;
+        delay.process(priming, 2U);
+        delay.set_bypass(true);
+
+        std::array<float, 300U * 2U> bypassed{};
+        bypassed[10U * 2U] = 0.25F;
+        bypassed[10U * 2U + 1U] = -0.125F;
+        delay.process(bypassed, 2U);
+        return bypassed;
+    };
+
+    const auto without_spillover = capture_bypassed_tail(false);
+    const auto with_spillover = capture_bypassed_tail(true);
+    require(near(without_spillover[0U], 0.0F) &&
+                near(with_spillover[0U], 0.5F),
+            "Spillover did not select whether a stored tail is audible on bypass");
+    require(with_spillover[10U * 2U] == 0.25F &&
+                with_spillover[10U * 2U + 1U] == -0.125F,
+            "Spillover bypass did not preserve unity dry pass-through");
+    require(near(with_spillover[250U * 2U], 0.0F) &&
+                near(with_spillover[250U * 2U + 1U], 0.0F),
+            "bypassed input leaked into the delay ring and reappeared later");
+}
+
 void test_mix_ramp_and_bypass_behavior() {
     using tabletfx::StudioPanDelay;
     auto parameters = impulse_parameters();
@@ -511,6 +640,9 @@ void test_reset_finite_input_safety_and_allocation_free_processing() {
     auto parameters = impulse_parameters();
     parameters.feedback = 0.7F;
     parameters.pan_mode = StudioDelayPanMode::Envelope;
+    parameters.mod_depth_ms = 4.0F;
+    parameters.mod_mode = tabletfx::StudioDelayModMode::Random;
+    parameters.spillover = true;
     StudioPanDelay delay(48000.0F, 100.0F, parameters);
     std::array<float, 128U> priming{};
     priming[0] = 0.5F;
@@ -585,6 +717,8 @@ int main() {
         test_feedback_decays_and_remains_bounded();
         test_repeat_low_and_high_cut_filters_leave_dry_signal_unchanged();
         test_sine_triangle_and_envelope_pan_the_wet_repeats();
+        test_mod_modes_change_wet_delay_and_reset_deterministically();
+        test_spillover_passes_dry_and_only_reveals_existing_tail();
         test_mix_ramp_and_bypass_behavior();
         test_reset_finite_input_safety_and_allocation_free_processing();
         std::cout << "Studio Pan Delay tests passed\n";

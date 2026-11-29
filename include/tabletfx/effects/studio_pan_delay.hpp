@@ -16,6 +16,15 @@ enum class StudioDelayPanMode : std::uint8_t {
     Envelope,
 };
 
+// Project-authored modulation choices; Fender names Mod Mode but does not
+// publish its selectable values.
+enum class StudioDelayModMode : std::uint8_t {
+    Sine,
+    Triangle,
+    Random,
+    Triggered,
+};
+
 // Project-authored beat divisions; Fender documents Tap Division but does not
 // publish the selectable division list.
 enum class StudioDelayTapDivision : std::uint8_t {
@@ -53,6 +62,16 @@ struct StudioPanDelayParameters {
     float low_cut_hz = 0.0F;
     float high_cut_hz = 0.0F;
 
+    // Fender documents Mod Rate, Mod Depth, and Mod Mode but publishes no
+    // values/defaults. These bounds/defaults are project choices. Depth is
+    // the peak delay-time excursion on either side of the selected delay.
+    float mod_rate_hz = 0.8F; // project range 0.05..10 Hz
+    float mod_depth_ms = 0.0F; // project range 0..10 ms
+    StudioDelayModMode mod_mode = StudioDelayModMode::Sine;
+
+    // Project-authored bypass tail behavior, default off.
+    bool spillover = false;
+
     // Fender documents Pan Rate, Pan Depth, and these three modes, but not
     // numeric ranges or defaults. These ranges/defaults are project choices.
     float pan_rate_hz = 0.5F; // project range 0.05..20 Hz
@@ -75,15 +94,26 @@ struct StudioPanDelayParameters {
  * bounds/defaults, envelope interpretation, panning law, and smoothing are
  * project-authored choices, not Fender defaults or DSP.
  *
- * The implemented subset is a stereo feedback delay with wet-repeat panning,
+ * This implementation uses project-authored Mod Rate/Depth/Mode and Spillover
+ * controls. Modulation changes the wet delay read position independently of
+ * Pan Rate/Depth/Mode. Project Mod Rate is 0.05..10 Hz (default 0.8 Hz), Mod
+ * Depth is 0..10 ms peak excursion (default 0), and Mod Mode offers
+ * Sine/Triangle/Random/Triggered (default Sine); Fender publishes no curves,
+ * range, or defaults. Triggered mode restarts its modulation phase on an input
+ * crossing above a project-authored -36 dBFS threshold and rearms below
+ * -42 dBFS. Spillover defaults off; when enabled, bypass passes dry at unity,
+ * adds the stored wet tail at the current Mix level, and stops feeding new
+ * input to the ring. These controls do not claim Fender settings or DSP parity.
+ *
+ * The implemented effect is a stereo feedback delay with wet-repeat panning,
  * optional project-authored Low/High Cut filters on the repeat feedback path,
- * and optional tempo sync. The cut controls default off and use one-pole
- * project filters; their ranges, topology, and defaults are not Fender values.
+ * optional tempo sync, and delay-time modulation. The cut controls default
+ * off and use one-pole project filters; their ranges, topology, and defaults
+ * are not Fender values.
  * Tempo sync is disabled by default;
  * its 20–300 BPM range, 120 BPM default, and whole-through-1/64 division list
- * are project choices because the guide does not publish them. The project does
- * not implement delay-time Mod controls or Spillover, and does not reproduce
- * Fender DSP or sound. The guide does not define Envelope behavior;
+ * are project choices because the guide does not publish them. The project
+ * does not reproduce Fender DSP or sound. The guide does not define Envelope behavior;
  * here it means a smoothed input-level detector reduces Pan Depth as input
  * level rises. Mono input is
  * accepted but cannot produce stereo panning. The dry path has zero fixed
@@ -137,6 +167,10 @@ public:
     void set_mix(float mix) noexcept;
     void set_low_cut_hz(float frequency_hz) noexcept;
     void set_high_cut_hz(float frequency_hz) noexcept;
+    void set_mod_rate_hz(float rate_hz) noexcept;
+    void set_mod_depth_ms(float depth_ms) noexcept;
+    void set_mod_mode(StudioDelayModMode mode) noexcept;
+    void set_spillover(bool enabled) noexcept;
     void set_pan_rate_hz(float rate_hz) noexcept;
     void set_pan_depth(float depth) noexcept;
     void set_pan_mode(StudioDelayPanMode mode) noexcept;
@@ -155,6 +189,13 @@ private:
     static constexpr float kMaximumFeedback = 0.9F;
     static constexpr float kMinimumRateHz = 0.05F;
     static constexpr float kMaximumRateHz = 20.0F;
+    static constexpr float kMinimumModRateHz = 0.05F;
+    static constexpr float kMaximumModRateHz = 10.0F;
+    static constexpr float kMinimumModDepthMs = 0.0F;
+    static constexpr float kMaximumModDepthMs = 10.0F;
+    // Trigger threshold and rearm hysteresis are project-authored choices.
+    static constexpr float kModTriggerThreshold = 0.015848932F; // -36 dBFS
+    static constexpr float kModTriggerRearmThreshold = 0.007943282F; // -42 dBFS
     static constexpr float kMinimumCutHz = 20.0F;
     static constexpr float kMaximumCutHz = 20000.0F;
     static constexpr float kMinimumTempoBpm = 20.0F;
@@ -178,10 +219,15 @@ private:
                                        float fallback) const noexcept;
     [[nodiscard]] static StudioDelayPanMode sanitize_mode(
         StudioDelayPanMode mode) noexcept;
+    [[nodiscard]] static StudioDelayModMode sanitize_mod_mode(
+        StudioDelayModMode mode) noexcept;
     [[nodiscard]] static float safe_signal(float sample) noexcept;
     [[nodiscard]] static std::array<float, 3U> mode_weights(
         StudioDelayPanMode mode) noexcept;
+    [[nodiscard]] static std::array<float, 4U> mod_mode_weights(
+        StudioDelayModMode mode) noexcept;
     [[nodiscard]] float waveform_value() const noexcept;
+    [[nodiscard]] float modulation_value() const noexcept;
     [[nodiscard]] float delay_frames_for_ms(float milliseconds) const noexcept;
     [[nodiscard]] float selected_delay_time_ms() const noexcept;
     void update_delay_target() noexcept;
@@ -193,13 +239,18 @@ private:
     [[nodiscard]] float filter_repeat_sample(float sample,
                                              std::size_t channel) noexcept;
     void prepare_oscillator() noexcept;
+    void prepare_mod_oscillator() noexcept;
     void start_delay_ramp(float target) noexcept;
     void start_feedback_ramp(float target) noexcept;
     void start_mix_ramp(float target) noexcept;
     void start_depth_ramp(float target) noexcept;
     void start_mode_ramp(StudioDelayPanMode mode) noexcept;
+    void start_mod_depth_ramp(float target) noexcept;
+    void start_mod_mode_ramp(StudioDelayModMode mode) noexcept;
     void advance_controls() noexcept;
     void advance_oscillator() noexcept;
+    void advance_modulation() noexcept;
+    [[nodiscard]] float next_random_modulation() noexcept;
 
     float sample_rate_ = 48000.0F;
     float requested_max_delay_ms_ = kMaximumDelayMs;
@@ -226,6 +277,28 @@ private:
     std::array<float, 2U> low_cut_previous_input_{};
     std::array<float, 2U> low_cut_previous_output_{};
     std::array<float, 2U> high_cut_previous_output_{};
+
+    float mod_phase_increment_ = 0.0F;
+    float mod_phase_ = 0.0F;
+    float mod_sine_increment_ = 0.0F;
+    float mod_cosine_increment_ = 1.0F;
+    float mod_sine_phase_ = 0.0F;
+    float mod_cosine_phase_ = 1.0F;
+    float triggered_mod_phase_ = 0.0F;
+    float triggered_mod_sine_phase_ = 0.0F;
+    float triggered_mod_cosine_phase_ = 1.0F;
+    float held_random_modulation_ = 0.0F;
+    std::uint32_t modulation_random_state_ = 0x6D2B79F5U;
+    bool modulation_trigger_armed_ = true;
+    float current_mod_depth_ms_ = 0.0F;
+    float mod_depth_target_ms_ = 0.0F;
+    float mod_depth_step_ms_ = 0.0F;
+    std::size_t mod_depth_ramp_remaining_ = 0U;
+    std::array<float, 4U> mod_mode_weights_{1.0F, 0.0F, 0.0F, 0.0F};
+    std::array<float, 4U> mod_mode_steps_{};
+    std::array<float, 4U> mod_mode_targets_{1.0F, 0.0F, 0.0F, 0.0F};
+    std::size_t mod_mode_ramp_remaining_ = 0U;
+    std::uint32_t mod_normalization_counter_ = 0U;
 
     float effective_pan_rate_hz_ = 0.5F;
     float phase_increment_ = 0.0F;
