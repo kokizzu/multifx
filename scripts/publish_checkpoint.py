@@ -4554,7 +4554,11 @@ def stage_partial_path(
 ) -> None:
     # Fractal Surround Delay checkpoint recovery reuses the exact marker selection.
     # Minimal-context checkpoint patches keep adjacent, unrelated edits out of the index.
-    diff = git("diff", "--no-ext-diff", f"--unified={context}", "--", path)
+    diff_args = ["diff", "--no-ext-diff", f"--unified={context}"]
+    if checkpoint == "fast-hard-gate":
+        # The browser smoke resembles the adjacent Tremolo test; patience keeps
+        # the independent new function as an insertion for exact staging.
+        diff_args.append("--patience")
     try:
         line_patch = (
             select_checkpoint_line_patch(checkpoint, path, diff)
@@ -4764,6 +4768,10 @@ def verify_partial_staging(
         if path in line_partial:
             diff = git("diff", "--cached", "--no-ext-diff", "--unified=0", "--", path)
             try:
+            diff_options = ["--no-ext-diff", "--unified=0"]
+            if checkpoint == "fast-hard-gate":
+                diff_options.append("--patience")
+            diff = git("diff", "--cached", *diff_options, "--", path)
                 selected = select_staged_checkpoint_line_patch(
                     checkpoint, path, diff,
                 )
@@ -4905,6 +4913,13 @@ def plan(checkpoint: str) -> list[str]:
         staged_diff = git("diff", "--no-ext-diff", f"--unified={context}", "--cached", "--", path)
         unstaged_diff = git("diff", "--no-ext-diff", f"--unified={context}", "--", path)
         diff = staged_diff if path in staged_paths else unstaged_diff
+        diff_options = ["--no-ext-diff", f"--unified={context}"]
+        if checkpoint == "fast-hard-gate":
+            # Keep review/staging selectors aligned with the patience diff used
+            # to isolate the browser smoke from its adjacent Tremolo test.
+            diff_options.append("--patience")
+        staged_diff = git("diff", *diff_options, "--cached", "--", path)
+        unstaged_diff = git("diff", *diff_options, "--", path)
         if path in line_partial and diff:
             try:
                 selected = select_checkpoint_line_patch(checkpoint, path, diff)
@@ -5026,11 +5041,116 @@ def unstage(checkpoint: str) -> None:
         print("  " + path)
 
 
+def filter_diff_hunks(diff: str, markers: tuple[str, ...]) -> str:
+    """Show only zero-context diff hunks containing a requested marker."""
+    if not markers:
+        return diff
+    folded_markers = tuple(marker.casefold() for marker in markers)
+    output: list[str] = []
+    file_header: list[str] = []
+    hunk: list[str] = []
+    file_header_emitted = False
+
+    def flush_hunk() -> None:
+        nonlocal file_header_emitted
+        if not hunk:
+            return
+        haystack = "".join((*file_header, *hunk)).casefold()
+        if any(marker in haystack for marker in folded_markers):
+            if not file_header_emitted:
+                output.extend(file_header)
+                file_header_emitted = True
+            output.extend(hunk)
+
+    for line in diff.splitlines(keepends=True):
+        if line.startswith("diff --git "):
+            flush_hunk()
+            file_header = [line]
+            hunk = []
+            file_header_emitted = False
+        elif line.startswith("@@ "):
+            flush_hunk()
+            hunk = [line]
+        elif hunk:
+            hunk.append(line)
+        else:
+            file_header.append(line)
+    flush_hunk()
+    return "".join(output)
+FAST_HARD_GATE_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "apps/fast_hard_gate_bench.cpp",
+    "include/tabletfx/effects.hpp",
+    "include/tabletfx/effects/fast_hard_gate.hpp",
+    "make/effects.mk",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/publish_checkpoint.py",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "src/effects/fast_hard_gate.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_fast_hard_gate.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["fast-hard-gate"] = (
+    FAST_HARD_GATE_CHECKPOINT_PATHS,
+    "feat: add project-authored Fast Hard Gate",
+)
+PARTIAL_CHECKPOINT_HUNKS["fast-hard-gate"] = {
+    "CMakeLists.txt": ("fast_hard_gate",),
+    "EFFECTS_MATRIX.md": ("Current picker addition (2026-11-29)", "`fast-hard-gate`"),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("## Line 6 Helix Stadium XL Hard Gate",),
+    "IMPLEMENTATION_CHECKLIST.md": ("`DYN-02`",),
+    "LATENCY_AND_QUALITY.md": ("## Line 6 Helix Stadium Hard Gate",),
+    "RESEARCH.md": ("## Line 6 Helix Stadium XL Hard Gate source boundary",),
+    "include/tabletfx/effects.hpp": ("fast_hard_gate.hpp",),
+    "make/effects.mk": ("test-fast-hard-gate",),
+    "make/publish.mk": ("PUBLISH_CHECKPOINTS += fast-hard-gate", "publish-fast-hard-gate"),
+    "research-state.json": (
+        "Line 6 Helix Stadium XL Hard Gate audit and project-authored Fast Hard Gate",
+        "Fractal Audio FM9 Mark II Turbo",
+    ),
+    "scripts/publish_checkpoint.py": (
+        "FAST_HARD_GATE_CHECKPOINT_PATHS",
+        'CHECKPOINTS["fast-hard-gate"]',
+        'PARTIAL_CHECKPOINT_HUNKS["fast-hard-gate"]',
+    ),
+    "scripts/run_cmake.py": ("bench_fast_hard_gate", "bench-fast-hard-gate"),
+    "scripts/web.py": (
+        "fast_hard_gate_only",
+        "test-fast-hard-gate",
+        "fast_hard_gate.cpp",
+    ),
+    "src/web/wasm_chain.cpp": (
+        "fast_hard_gate_",
+        "configure_fast_hard_gate",
+        "tf_chain_set_fast_hard_gate",
+    ),
+    "web/app.js": (
+        "fastHardGate",
+        "Fast Hard Gate · project-authored",
+        "EFFECT_NAMES.length !== 129",
+        "parityEnabled[128] = false",
+    ),
+    "web/audio-worklet.js": ("fast-hard-gate", "fastHardGate"),
+    "web/index.html": ("data-effect=\"128\"", "fast-hard-gate-threshold-db"),
+}
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("plan", "stage", "unstage", "publish"))
     parser.add_argument("--checkpoint", choices=tuple(CHECKPOINTS),
                         default=DEFAULT_CHECKPOINT)
+    parser.add_argument("--match", action="append", default=[],
+                        help="Show only diff hunks containing a marker; repeat as needed")
     args = parser.parse_args()
     if args.mode == "plan":
         plan(args.checkpoint)
@@ -5038,6 +5158,12 @@ def main() -> None:
         stage(args.checkpoint)
     elif args.mode == "unstage":
         unstage(args.checkpoint)
+        diff_command = ["git", "diff", "--no-ext-diff", "--unified=0"]
+        if args.checkpoint == "fast-hard-gate":
+            diff_command.append("--patience")
+            [*diff_command, "HEAD", "--", *paths],
+            print("Diff marker filter:", ", ".join(args.match))
+        print(filter_diff_hunks(result.stdout, tuple(args.match)), end="")
     else:
         publish(args.checkpoint)
 
@@ -5133,6 +5259,15 @@ PARTIAL_CHECKPOINT_CONTEXT = {
         "web/audio-worklet.js": 0,
         "web/index.html": 0,
     },
+}
+PARTIAL_CHECKPOINT_CONTEXT["fast-hard-gate"] = {
+    path: 0 for path in FAST_HARD_GATE_CHECKPOINT_PATHS
+    if path not in {
+        "apps/fast_hard_gate_bench.cpp",
+        "include/tabletfx/effects/fast_hard_gate.hpp",
+        "src/effects/fast_hard_gate.cpp",
+        "tests/test_fast_hard_gate.cpp",
+    }
 }
 PARTIAL_CHECKPOINT_INSERTION_ONLY_HUNKS = {
     "fractal-multitap-global-mix": {

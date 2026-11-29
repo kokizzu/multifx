@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(tabletfx_core
     src/effects.cpp
+    src/effects/fast_hard_gate.cpp
     src/effects/loop_quantizer.cpp
     src/channel_conversion.cpp
     src/parallel_mixer.cpp
@@ -219,6 +220,9 @@ add_executable(tabletfx_stadium_dynamics_sidechain_bench
     apps/stadium_dynamics_sidechain_bench.cpp)
 target_link_libraries(tabletfx_stadium_dynamics_sidechain_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_fast_hard_gate_bench apps/fast_hard_gate_bench.cpp)
+target_link_libraries(tabletfx_fast_hard_gate_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_tone_master_pro_3d_chorus_bench
     apps/tone_master_pro_3d_chorus_bench.cpp)
 target_link_libraries(tabletfx_tone_master_pro_3d_chorus_bench PRIVATE tabletfx_core)
@@ -339,6 +343,10 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_noise_gate_tests tests/test_noise_gate.cpp)
     target_link_libraries(tabletfx_noise_gate_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_noise_gate_tests COMMAND tabletfx_noise_gate_tests)
+
+    add_executable(tabletfx_fast_hard_gate_tests tests/test_fast_hard_gate.cpp)
+    target_link_libraries(tabletfx_fast_hard_gate_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_fast_hard_gate_tests COMMAND tabletfx_fast_hard_gate_tests)
 
     add_executable(tabletfx_clean_boost_tests tests/test_clean_boost.cpp)
     target_link_libraries(tabletfx_clean_boost_tests PRIVATE tabletfx_core)

@@ -211,6 +211,17 @@ def bench_stadium_dynamics_sidechain(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_fast_hard_gate(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_fast_hard_gate_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_fast_hard_gate_bench"
+    )
+    run([str(executable)])
+
+
 def bench_headrush_phase_invert(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -328,6 +339,7 @@ def main() -> None:
                    "bench-fractal-chorus-tempo", "bench-fender-tremolo-duty-cycle",
                   "bench-pitch-ring-mod", "bench-headrush-phaser-stereo",
                   "bench-stadium-dynamics-sidechain",
+            "bench-fast-hard-gate",
                   "bench-headrush-phase-invert",
                   "bench-fractal-global-mix-flanger",
                   "bench-fender-memory-delay",
@@ -444,6 +456,8 @@ def main() -> None:
         bench_fender_memory_delay(cmake)
     elif action == "bench-stadium-dynamics-sidechain":
         bench_stadium_dynamics_sidechain(cmake)
+    elif action == "bench-fast-hard-gate":
+        bench_fast_hard_gate(cmake)
     elif action == "bench-headrush-phase-invert":
         bench_headrush_phase_invert(cmake)
     elif action == "bench-fractal-flanger-vco":

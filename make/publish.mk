@@ -806,3 +806,13 @@ publish-fractal-resonator-effect:
 .PHONY: bench-essex-vibe
 bench-essex-vibe:
 	$(PYTHON) scripts/run_cmake.py bench-essex-vibe
+PUBLISH_CHECKPOINTS += fast-hard-gate
+.PHONY: publish-fast-hard-gate-plan stage-fast-hard-gate publish-fast-hard-gate
+publish-fast-hard-gate-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint "fast-hard-gate"
+stage-fast-hard-gate:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint "fast-hard-gate"
+publish-fast-hard-gate:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint "fast-hard-gate"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint "fast-hard-gate" --path web/app.js --match fastHardGate --match "Fast Hard Gate" --match "length !== 129" --match "length: 129" --match "length, 129" --match "parityEnabled[128] = false"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint "fast-hard-gate" --path research-state.json --match "Line 6 Helix Stadium XL Hard Gate audit"

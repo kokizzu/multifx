@@ -48,3 +48,13 @@ bench-prime-global-eq:
 .PHONY: web-test-prime-global-eq
 web-test-prime-global-eq: web-build
 	$(PYTHON) scripts/web.py test-prime-global-eq
+
+.PHONY: test-fast-hard-gate web-test-fast-hard-gate bench-fast-hard-gate
+test-fast-hard-gate:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_fast_hard_gate_tests
+
+web-test-fast-hard-gate: test-fast-hard-gate web-build
+	$(PYTHON) scripts/web.py test-fast-hard-gate
+
+bench-fast-hard-gate:
+	$(PYTHON) scripts/run_cmake.py bench-fast-hard-gate

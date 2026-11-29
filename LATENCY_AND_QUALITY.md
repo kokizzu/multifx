@@ -1,5 +1,13 @@
 # Latency, quality, and DSP-load protocol
 
+## Line 6 Helix Stadium Hard Gate — project-authored fast gate (2026-11-29)
+
+Stadium's current [model catalogue](https://line6.com/helix-stadium-models/) lists a Mono/Stereo Line 6 Original Hard Gate, but the current [Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) does not publish its individual controls, numeric bounds, or defaults. Its generic Dynamics Sidechain behavior is not a Hard Gate parameter table. TabletFX therefore uses its own threshold −55 dB, floor −96 dB, hysteresis 4 dB, attack 0.2 ms, hold 35 ms, and release 30 ms. This section measures only that project processor.
+
+The native Fast Hard Gate owns 88 B of fixed state; the browser/WASM effect reports 68 B in the 81,727,344 B chain. It adds zero fixed audio-path samples and `process()` performs no allocations. HeadlessChrome 151 played the existing local Guitar-TECHS stereo DI through the categorized Dynamics row (ID 128): the focused UI-to-Play/capture test measured dry RMS 0.0592033, gated RMS 0.0337345, and relative difference RMS 0.806618 using test-only controls derived from the recorded file. This validates the browser signal path, not a preset sound or gate-quality judgment.
+
+On an AMD Ryzen 9 5950X Release build, 48 kHz stereo with 128-frame callbacks (2.6667 ms), after 3,000 warm-up and 20,000 measured calls, the default and threshold-transition stress profiles each had 0/20,000 deadline misses and zero processing allocations. p50/p95/p99/p99.9/max were 0.0191/0.0191/0.0240/0.0308/0.5501% (default) and 0.0191/0.0251/0.0289/0.1024/0.6139% (transition stress). These are isolated desktop DSP calls, not total-chain timing, audio-device latency, or a target-device estimate. `make windows-cross-build` compiled the shared core and offline renderer; it does not validate the native Windows UI/audio runtime. Human listening and Android/Linux/Windows device timing remain open.
+
 ## HeadRush Prime Drum Machine project-authored generator (2026-11-28)
 
 The Prime User Guide v5.0.0 and v5.2.0 cumulative notes identify a Drum Machine feature and list 16 kits/134 styles but do not publish its numeric controls, defaults, DSP use, latency, or CPU budget. TabletFX's separate synthesized rhythm source is a project implementation at Loop & performance picker ID 127; it does not load samples and starts disabled. Its four styles, bounds, defaults, and synthesis are project choices.

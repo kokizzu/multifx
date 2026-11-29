@@ -1,5 +1,11 @@
 # Research and source audit
 
+## Line 6 Helix Stadium XL Hard Gate source boundary (2026-11-29)
+
+The official [Stadium model catalogue](https://line6.com/helix-stadium-models/) lists Hard Gate as a Mono/Stereo Line 6 Original in Dynamics, first appearing in v1.0. The live [Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) documents a shared Dynamics Sidechain parameter except for Feedbacker, default Off/block input, and example alternate source levels; it does not publish Hard Gate-specific controls, numeric ranges, or defaults. Its selector says v1.4 Rev D while the manual landing footer displays Rev E / firmware v1.4.1. Official [hardware v1.4.2 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes) are dated 2026-10-27 and do not identify the installed firmware. Do not borrow legacy Helix gate settings.
+
+The project Fast Hard Gate is an explicitly project-authored linked peak gate. Its thresholds, hysteresis, hold, and smoothing are not manufacturer specifications. It uses no lookahead or dynamic process storage; the measured state, CPU, local guitar-DI playback, and Windows cross-build are recorded in `EFFECTS_MATRIX.md` and `LATENCY_AND_QUALITY.md`. It does not claim Line 6 algorithm, DSP, routing, settings, or sound parity. Manual listening and hardware measurements remain open.
+
 ## Line 6 Helix Stadium Dynamics Sidechain project mode (2026-11-27)
 
 The current live [Helix Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) selector reads v1.4 Rev D / v1.3 Rev B / v1.2. Its common parameter table says Sidechain is offered for Dynamics except Feedbacker, defaults Off (the block input), and can use other input levels such as Instrument, Mic, Return, USB, or S/PDIF. The complete source list and numeric ranges are not published. Hardware [v1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes) list v1.4.2 dated 2026-10-27 without a Sidechain note; absence of a note does not establish unchanged behavior. Installed firmware is unknown.

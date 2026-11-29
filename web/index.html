@@ -1260,6 +1260,33 @@
         </label>
       </div>
       <div class="gain-controls">
+        <label class="mix-control" for="fast-hard-gate-threshold-db">
+          <span>Fast gate threshold</span><output id="fast-hard-gate-threshold-value" for="fast-hard-gate-threshold-db">−55 dB</output>
+          <input id="fast-hard-gate-threshold-db" data-fast-hard-gate-control="threshold" type="range" min="-120" max="0" step="1" value="-55">
+        </label>
+        <label class="mix-control" for="fast-hard-gate-floor-db">
+          <span>Closed floor</span><output id="fast-hard-gate-floor-value" for="fast-hard-gate-floor-db">−96 dB</output>
+          <input id="fast-hard-gate-floor-db" data-fast-hard-gate-control="floor" type="range" min="-120" max="0" step="1" value="-96">
+        </label>
+        <label class="mix-control" for="fast-hard-gate-hysteresis-db">
+          <span>Fast gate hysteresis</span><output id="fast-hard-gate-hysteresis-value" for="fast-hard-gate-hysteresis-db">4 dB</output>
+          <input id="fast-hard-gate-hysteresis-db" data-fast-hard-gate-control="hysteresis" type="range" min="0" max="24" step="0.5" value="4">
+        </label>
+        <label class="mix-control" for="fast-hard-gate-attack-ms">
+          <span>Fast gate attack</span><output id="fast-hard-gate-attack-value" for="fast-hard-gate-attack-ms">0.2 ms</output>
+          <input id="fast-hard-gate-attack-ms" data-fast-hard-gate-control="attack" type="range" min="0.05" max="100" step="0.05" value="0.2">
+        </label>
+        <label class="mix-control" for="fast-hard-gate-hold-ms">
+          <span>Fast gate hold</span><output id="fast-hard-gate-hold-value" for="fast-hard-gate-hold-ms">35 ms</output>
+          <input id="fast-hard-gate-hold-ms" data-fast-hard-gate-control="hold" type="range" min="0" max="5000" step="5" value="35">
+        </label>
+        <label class="mix-control" for="fast-hard-gate-release-ms">
+          <span>Fast gate release</span><output id="fast-hard-gate-release-value" for="fast-hard-gate-release-ms">30 ms</output>
+          <input id="fast-hard-gate-release-ms" data-fast-hard-gate-control="release" type="range" min="0.5" max="1000" step="0.5" value="30">
+        </label>
+      </div>
+      <p class="help-text" data-fast-hard-gate-note>Project-authored linked peak gate settings; these are not vendor-model parameters.</p>
+      <div class="gain-controls">
         <label class="mix-control" for="limiter-ceiling-db">
           <span>Peak ceiling</span><output id="limiter-ceiling-value" for="limiter-ceiling-db">−1 dBFS</output>
           <input id="limiter-ceiling-db" type="range" min="-24" max="0" step="0.5" value="-1">

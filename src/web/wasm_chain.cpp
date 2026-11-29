@@ -471,6 +471,8 @@ public:
         chromatic_pitch_delay_ =
             std::make_unique<tabletfx::ChromaticPitchDelay>(
                 static_cast<float>(sample_rate), channels);
+        fast_hard_gate_ = std::make_unique<tabletfx::FastHardGate>(
+            static_cast<float>(sample_rate));
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
@@ -724,6 +726,11 @@ public:
                 }
             }
             prime_drum_machine_enabled_ = true;
+            return true;
+        }
+        if (index == 128U) {
+            fast_hard_gate_enabled_ = enabled;
+            if (!enabled) fast_hard_gate_->reset();
             return true;
         }
         if (index >= effects_.size()) {
@@ -1136,6 +1143,13 @@ public:
             }
             return;
         }
+        if (index == 128U) {
+            if (fast_hard_gate_enabled_) {
+                fast_hard_gate_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1234,6 +1248,7 @@ public:
         essex_vibe_->reset();
         if (euclidean_delay_) euclidean_delay_->reset();
         if (prime_drum_machine_) prime_drum_machine_->reset();
+        fast_hard_gate_->reset();
         stereo_filter_->reset();
         step_tremolo_->reset();
         deluxe_looper_->reset();
@@ -2465,6 +2480,19 @@ public:
         parameters.release_ms = release_ms;
         static_cast<tabletfx::NoiseGate*>(effects_[4].effect.get())
             ->configure(static_cast<float>(sample_rate_), parameters);
+    }
+
+    void configure_fast_hard_gate(float threshold_db, float floor_db,
+                                  float hysteresis_db, float attack_ms,
+                                  float hold_ms, float release_ms) noexcept {
+        tabletfx::FastHardGateParameters parameters;
+        parameters.threshold_db = threshold_db;
+        parameters.floor_db = floor_db;
+        parameters.hysteresis_db = hysteresis_db;
+        parameters.attack_ms = attack_ms;
+        parameters.hold_ms = hold_ms;
+        parameters.release_ms = release_ms;
+        fast_hard_gate_->configure(static_cast<float>(sample_rate_), parameters);
     }
 
     void configure_volume_pedal(float position, float minimum_db,
@@ -4591,6 +4619,7 @@ public:
         bytes += essex_vibe_->memory_bytes();
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
         if (prime_drum_machine_) bytes += prime_drum_machine_->memory_bytes();
+        bytes += fast_hard_gate_->memory_bytes();
         bytes += stereo_filter_->memory_bytes();
         bytes += step_tremolo_->memory_bytes();
         bytes += deluxe_looper_->memory_bytes();
@@ -4810,6 +4839,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 128U) {
+            const std::size_t bytes = fast_hard_gate_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -4863,6 +4898,7 @@ private:
         case 125U: return euclidean_delay_enabled_ && euclidean_delay_ != nullptr;
         case 126U: return synth_texture_reverb_enabled_ && synth_texture_reverb_ != nullptr;
         case 127U: return prime_drum_machine_enabled_ && prime_drum_machine_ != nullptr;
+        case 128U: return fast_hard_gate_enabled_;
         default: return false;
         }
     }
@@ -4881,6 +4917,7 @@ private:
     std::unique_ptr<tabletfx::StepTremolo> step_tremolo_;
     std::unique_ptr<tabletfx::DeluxeLooper> deluxe_looper_;
     std::unique_ptr<tabletfx::ChromaticPitchDelay> chromatic_pitch_delay_;
+    std::unique_ptr<tabletfx::FastHardGate> fast_hard_gate_;
     tabletfx::Gain output_gain_;
     tabletfx::PeakLimiter output_limiter_;
     tabletfx::effects::PrimeGlobalEq prime_global_eq_;
@@ -4922,6 +4959,7 @@ private:
     std::unique_ptr<tabletfx::effects::DrumMachine> prime_drum_machine_;
     tabletfx::effects::DrumMachineParameters prime_drum_machine_parameters_{};
     bool prime_drum_machine_enabled_ = false;
+    bool fast_hard_gate_enabled_ = false;
     std::unique_ptr<tabletfx::effects::FractalChromaticHarmonizer>
         fractal_chromatic_harmonizer_;
     std::unique_ptr<tabletfx::effects::FractalDiatonicHarmonizer>
@@ -5512,6 +5550,16 @@ TABLETFX_WASM_EXPORT void tf_chain_set_noise_gate(
         as_chain(opaque)->configure_noise_gate(threshold_db, attenuation_db,
                                               hysteresis_db, attack_ms,
                                               hold_ms, release_ms);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_fast_hard_gate(
+    void* opaque, float threshold_db, float floor_db, float hysteresis_db,
+    float attack_ms, float hold_ms, float release_ms) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_fast_hard_gate(
+            threshold_db, floor_db, hysteresis_db, attack_ms, hold_ms,
+            release_ms);
     }
 }
 

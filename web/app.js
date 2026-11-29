@@ -279,6 +279,7 @@ const EFFECT_NAMES = [
   "Euclidean Delay · project-authored controls",
   "Synth Texture Reverb · project-authored controls",
   "Drum Machine · project-authored patterns",
+  "Fast Hard Gate · project-authored peak detector",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -347,6 +348,7 @@ const DEFAULT_PARAMETERS = {
   primeGlobalEq: makeDefaultPrimeGlobalEqParameters(),
   volumePedal: [1, -96, 0, 1],
   noiseGate: [-60, -72, 3, 2, 20, 80],
+  fastHardGate: [-55, -96, 4, 0.2, 35, 30],
   cleanBoostDb: 0,
   overdrive: [0.15, -3, 0.35],
   midOverdrive: [0.18, 6, -4, 0.4],
@@ -1337,6 +1339,20 @@ const noiseGateHold = document.querySelector("#noise-gate-hold-ms");
 const noiseGateHoldValue = document.querySelector("#noise-gate-hold-value");
 const noiseGateRelease = document.querySelector("#noise-gate-release-ms");
 const noiseGateReleaseValue = document.querySelector("#noise-gate-release-value");
+const fastHardGateThreshold = document.querySelector("#fast-hard-gate-threshold-db");
+const fastHardGateThresholdValue = document.querySelector("#fast-hard-gate-threshold-value");
+const fastHardGateFloor = document.querySelector("#fast-hard-gate-floor-db");
+const fastHardGateFloorValue = document.querySelector("#fast-hard-gate-floor-value");
+const fastHardGateHysteresis = document.querySelector("#fast-hard-gate-hysteresis-db");
+const fastHardGateHysteresisValue = document.querySelector("#fast-hard-gate-hysteresis-value");
+const fastHardGateAttack = document.querySelector("#fast-hard-gate-attack-ms");
+const fastHardGateAttackValue = document.querySelector("#fast-hard-gate-attack-value");
+const fastHardGateHold = document.querySelector("#fast-hard-gate-hold-ms");
+const fastHardGateHoldValue = document.querySelector("#fast-hard-gate-hold-value");
+const fastHardGateRelease = document.querySelector("#fast-hard-gate-release-ms");
+const fastHardGateReleaseValue = document.querySelector("#fast-hard-gate-release-value");
+const fastHardGateControls = [fastHardGateThreshold, fastHardGateFloor,
+  fastHardGateHysteresis, fastHardGateAttack, fastHardGateHold, fastHardGateRelease];
 const limiterCeiling = document.querySelector("#limiter-ceiling-db");
 const limiterCeilingValue = document.querySelector("#limiter-ceiling-value");
 const limiterRelease = document.querySelector("#limiter-release-ms");
@@ -6002,7 +6018,7 @@ async function runPrimeGlobalEqBrowserSmokeTest({
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext || reference.channels !== 2 ||
-        decodedAudio.numberOfChannels !== 2 || effectRows.length !== 128) {
+        decodedAudio.numberOfChannels !== 2 || effectRows.length !== 129) {
       throw new Error("Prime Global EQ browser test requires the stereo prerecorded guitar DI and current picker.");
     }
     const inChainEq = effectRows[113]?.querySelector(".effect-name")?.textContent || "";
@@ -6269,6 +6285,33 @@ for (const control of [noiseGateThreshold, noiseGateAttenuation, noiseGateHyster
   noiseGateAttack, noiseGateHold, noiseGateRelease]) {
   control.addEventListener("input", updateNoiseGate);
   control.addEventListener("change", updateNoiseGate);
+}
+
+function updateFastHardGate() {
+  if (Number(fastHardGateFloor.value) > Number(fastHardGateThreshold.value)) {
+    fastHardGateFloor.value = fastHardGateThreshold.value;
+  }
+  const values = [
+    Number(fastHardGateThreshold.value),
+    Number(fastHardGateFloor.value),
+    Number(fastHardGateHysteresis.value),
+    Number(fastHardGateAttack.value),
+    Number(fastHardGateHold.value),
+    Number(fastHardGateRelease.value),
+  ];
+  DEFAULT_PARAMETERS.fastHardGate = values;
+  fastHardGateThresholdValue.value = `${fastHardGateThreshold.value} dB`;
+  fastHardGateFloorValue.value = `${fastHardGateFloor.value} dB`;
+  fastHardGateHysteresisValue.value = `${fastHardGateHysteresis.value} dB`;
+  fastHardGateAttackValue.value = `${fastHardGateAttack.value} ms`;
+  fastHardGateHoldValue.value = `${fastHardGateHold.value} ms`;
+  fastHardGateReleaseValue.value = `${fastHardGateRelease.value} ms`;
+  if (workletNode) workletNode.port.postMessage({ type: "fast-hard-gate", value: values });
+}
+
+for (const control of fastHardGateControls) {
+  control.addEventListener("input", updateFastHardGate);
+  control.addEventListener("change", updateFastHardGate);
 }
 
 function updateLimiter() {
@@ -17283,6 +17326,148 @@ async function runFractalTremoloDuckingBrowserSmokeTest(reference, captureView, 
   }
 }
 
+async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 128;
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = fastHardGateControls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.fastHardGate];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        reference.channels !== decodedAudio.numberOfChannels) {
+      throw new Error("Fast Hard Gate smoke requires the local prerecorded guitar DI fixture.");
+    }
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    if (!row || row.dataset.category !== "dynamics" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Fast Hard Gate · project-authored") ||
+        fastHardGateControls.length !== 6 || previousEffectState[effectIndex] ||
+        previousParameters.join(",") !== "-55,-96,4,0.2,35,30" ||
+        effectMemory[effectIndex] <= 0 || effectMemory[effectIndex] > 1024) {
+      throw new Error("Fast Hard Gate category, defaults, or bounded-state report is invalid.");
+    }
+    for (const [control, minimum, maximum] of [
+      [fastHardGateThreshold, "-120", "0"],
+      [fastHardGateFloor, "-120", "0"],
+      [fastHardGateHysteresis, "0", "24"],
+      [fastHardGateAttack, "0.05", "100"],
+      [fastHardGateHold, "0", "5000"],
+      [fastHardGateRelease, "0.5", "1000"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum) {
+        throw new Error(`Fast Hard Gate project bounds mismatch for ${control.id}.`);
+      }
+    }
+
+    effectCategoryFilter.value = "dynamics";
+    effectSearch.value = "fast hard gate";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Dynamics picker cannot find Fast Hard Gate.");
+    await audioContext.resume();
+    stopSource(false);
+
+    const framePeaks = [];
+    const frameCount = decodedAudio.length;
+    const sampleStride = Math.max(1, Math.floor(frameCount / 4096));
+    for (let frame = 0; frame < frameCount; frame += sampleStride) {
+      let peak = 0;
+      for (let channel = 0; channel < decodedAudio.numberOfChannels; channel += 1) {
+        peak = Math.max(peak, Math.abs(decodedAudio.getChannelData(channel)[frame]));
+      }
+      framePeaks.push(peak);
+    }
+    framePeaks.sort((left, right) => left - right);
+    const representativePeak = framePeaks[Math.floor(framePeaks.length * 0.99)] || 0;
+    if (!(representativePeak > 1e-6)) {
+      throw new Error("Prerecorded guitar DI is unexpectedly silent.");
+    }
+    const thresholdDb = Math.round(Math.max(-120, Math.min(0,
+      20 * Math.log10(representativePeak))));
+    const floorDb = Math.max(-120, thresholdDb - 48);
+    [thresholdDb, floorDb, 4, 0.05, 0, 0.5].forEach((value, index) => {
+      fastHardGateControls[index].value = String(value);
+    });
+    updateFastHardGate();
+
+    const capture = async (gateEnabled) => {
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = index === 0 || (gateEnabled && index === effectIndex);
+        workletNode.port.postMessage({ type: "enable", index, value: box.checked });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Fast Hard Gate local-audio playback.")), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer).slice();
+    };
+
+    const dry = await capture(false);
+    const gated = await capture(true);
+    let differenceSquares = 0;
+    let drySquares = 0;
+    let gatedSquares = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      if (!Number.isFinite(dry[index]) || !Number.isFinite(gated[index])) {
+        throw new Error("Fast Hard Gate produced non-finite browser output.");
+      }
+      const difference = gated[index] - dry[index];
+      differenceSquares += difference * difference;
+      drySquares += dry[index] * dry[index];
+      gatedSquares += gated[index] * gated[index];
+    }
+    const dryRms = Math.sqrt(drySquares / Math.max(1, dry.length));
+    const gatedRms = Math.sqrt(gatedSquares / Math.max(1, gated.length));
+    const relativeDifferenceRms = Math.sqrt(differenceSquares / Math.max(1, dry.length)) /
+      Math.max(dryRms, 1e-12);
+    if (!(dryRms > 1e-6) || relativeDifferenceRms < 0.02 || gatedRms >= dryRms * 0.99) {
+      throw new Error(`Fast Hard Gate did not change local-guitar playback enough (dry=${dryRms}, gated=${gatedRms}, relative difference=${relativeDifferenceRms}).`);
+    }
+    return {
+      category: "Dynamics",
+      effectId: effectIndex,
+      controlOrigin: "project-authored; not vendor-model parameters",
+      thresholdDb,
+      floorDb,
+      dryRms,
+      gatedRms,
+      relativeDifferenceRms,
+      effectStateBytes: effectMemory[effectIndex],
+      chainMemoryBytes,
+      addedAudioBuffers: 0,
+      playback: "local prerecorded guitar DI through Play/capture",
+    };
+  } finally {
+    stopSource(false);
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    fastHardGateControls.forEach((control, index) => {
+      control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.fastHardGate = previousParameters;
+    updateFastHardGate();
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
 async function runStadiumDynamicsSidechainBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
@@ -21028,7 +21213,7 @@ async function runEssexVibeBrowserSmokeTest(
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
         !row.querySelector(".effect-name")?.textContent.startsWith("Essex Vibe") ||
         !checkbox || checkbox.checked || essexVibeControls.length !== 6 ||
-        EFFECT_NAMES.length !== 128 || effectMemory.length !== EFFECT_NAMES.length ||
+        EFFECT_NAMES.length !== 129 || effectMemory.length !== EFFECT_NAMES.length ||
         DEFAULT_PARAMETERS.essexVibe.join(",") !== defaults ||
         effectMemory[effectIndex] <= 0 || effectMemory[effectIndex] > 2048) {
       throw new Error(`Essex Vibe picker/default/memory check failed: category=${row?.dataset.category}, parameters=${DEFAULT_PARAMETERS.essexVibe.join(",")}, memory=${effectMemory.length}/${effectMemory[effectIndex]}.`);
@@ -21168,7 +21353,7 @@ async function runResonatorBrowserSmokeTest(
         !row.querySelector(".effect-name")?.textContent.includes("not a pitch-tracked synth") ||
         !checkbox || checkbox.checked || resonatorControls.length !== 39 ||
         resonatorControls.map((control) => Number(control.value)).join(",") !== expectedDefaults.join(",") ||
-        EFFECT_NAMES.length !== 128 || effectMemory.length !== EFFECT_NAMES.length ||
+        EFFECT_NAMES.length !== 129 || effectMemory.length !== EFFECT_NAMES.length ||
         DEFAULT_PARAMETERS.resonator.join(",") !== expectedDefaults.join(",") ||
         effectMemory[effectIndex] <= 0 || effectMemory[effectIndex] >= 1_000_000) {
       throw new Error(`Fractal Resonator picker/default/memory check failed: category=${row?.dataset.category}, parameters=${DEFAULT_PARAMETERS.resonator.length}/${DEFAULT_PARAMETERS.resonator.join(",")}, memory=${effectMemory.length}/${effectMemory[effectIndex]}.`);
@@ -21406,7 +21591,7 @@ async function runEuclideanDelayBrowserSmokeTest(
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
         !row.querySelector(".effect-name")?.textContent.startsWith("Euclidean Delay") ||
         !checkbox || checkbox.checked || euclideanDelayControls.length !== 10 ||
-        EFFECT_NAMES.length !== 128 || effectMemory.length !== EFFECT_NAMES.length ||
+        EFFECT_NAMES.length !== 129 || effectMemory.length !== EFFECT_NAMES.length ||
         DEFAULT_PARAMETERS.euclideanDelay.join(",") !== defaults ||
         uiDefaults !== "125,8,3,0,0.25,25,0,20,20000,false" ||
         euclideanDelayControls[9].checked ||
@@ -21908,11 +22093,11 @@ async function runBrowserSelfTest() {
     const initialEffectState = enabledEffects();
     const effectIds = effectRows.map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
-    const expectedEffectIds = Array.from({ length: 128 }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain"].includes(
+    const expectedEffectIds = Array.from({ length: 129 }, (_, index) => index);
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
-    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 128 || effectRows.length !== 128 ||
+    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 129 || effectRows.length !== 129 ||
         effectIds.join(",") !== expectedEffectIds.join(",") || initialEffectState[28] ||
         EFFECT_NAMES[64] !== "Auto-Swell Delay · project-authored" ||
         EFFECT_NAMES[65] !== "Shuffling Looper · project-authored" ||
@@ -22078,6 +22263,11 @@ async function runBrowserSelfTest() {
                      effectRows[127]?.querySelector(".effect-category-tag")?.textContent !== "Loop & performance" ||
                      DEFAULT_PARAMETERS.primeDrumMachine.join(",") !== "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0" ||
                      primeDrumMachineControls.length !== 16 ||
+                      !EFFECT_NAMES[128]?.startsWith("Fast Hard Gate · project-authored peak detector") ||
+                      effectRows[128]?.dataset.category !== "dynamics" ||
+                      effectRows[128]?.querySelector(".effect-category-tag")?.textContent !== "Dynamics" ||
+                      DEFAULT_PARAMETERS.fastHardGate.join(",") !== "-55,-96,4,0.2,35,30" ||
+                      fastHardGateControls.length !== 6 || initialEffectState[128] ||
                      DEFAULT_PARAMETERS.euclideanDelay.join(",") !== "125,8,3,0,0.25,0.25,0,20,20000,0" ||
                      euclideanDelayControls.length !== 10 ||
         initialEffectState[64] || initialEffectState[65] || initialEffectState[66] ||
@@ -23891,6 +24081,8 @@ async function runBrowserSelfTest() {
         parityEnabled[126] = false;
     // Prime Drum Machine is a generator with no offline CLI parity stage.
     parityEnabled[127] = false;
+    // Fast Hard Gate is covered by its focused browser test, not the offline renderer.
+    parityEnabled[128] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -23930,6 +24122,7 @@ async function runBrowserSelfTest() {
         vibratone: [0, 0.8, 0, 6.5, 0.85, 0, 650, 0.5, 0],
         volumePedal: [0.92, -96, 0, 1],
         noiseGate: [-60, -72, 3, 2, 20, 80],
+        fastHardGate: [-55, -96, 4, 0.2, 35, 30],
         cleanBoostDb: 3,
         overdrive: [0.15, -3, 0.35],
         midOverdrive: [0.18, 6, -4, 0.4],
@@ -24163,6 +24356,12 @@ async function runBrowserSelfTest() {
     noiseGateAttack.value = "2";
     noiseGateHold.value = "20";
     noiseGateRelease.value = "80";
+    fastHardGateThreshold.value = "-55";
+    fastHardGateFloor.value = "-96";
+    fastHardGateHysteresis.value = "4";
+    fastHardGateAttack.value = "0.2";
+    fastHardGateHold.value = "35";
+    fastHardGateRelease.value = "30";
     limiterCeiling.value = "-1";
     limiterRelease.value = "80";
     wahPosition.value = "62";
@@ -24325,6 +24524,7 @@ async function runBrowserSelfTest() {
     }
     updateVolumePedal();
     updateNoiseGate();
+    updateFastHardGate();
     updateLimiter();
     updateWah();
     updateEnvelopeWah();
@@ -24360,6 +24560,24 @@ async function runBrowserSelfTest() {
      await ensureConvolutionIRLoaded();
       if (new URLSearchParams(location.search).get("selftest") === "studio-pan-delay") {
         testResult.textContent = "Checking Studio Pan Delay modulation and spillover with local guitar playback…";
+       if (new URLSearchParams(location.search).get("selftest") === "fast-hard-gate") {
+         testResult.textContent = "Checking Fast Hard Gate category and Play output with local guitar DI…";
+         const fastHardGateSmoke = await runFastHardGateBrowserSmokeTest(
+           reference, captureView, captureBuffer,
+         );
+         const focusedReport = {
+           result: "passed",
+           browser: navigator.userAgent,
+           sampleRate: audioContext.sampleRate,
+           channels: reference.channels,
+           frames: reference.frames,
+           fastHardGate: fastHardGateSmoke,
+         };
+         testResult.dataset.status = "passed";
+         testResult.textContent = JSON.stringify(focusedReport);
+         document.title = "PASS · TabletFX Fast Hard Gate browser test";
+         return;
+       }
         const studioPanDelaySmoke = await runStudioPanDelayBrowserSmokeTest(
           reference, captureView, captureBuffer,
         );
@@ -24661,7 +24879,7 @@ async function runBrowserSelfTest() {
         };
         try {
           const row = effectRows[126];
-          if (effectRows.length !== 128 || row?.dataset.category !== "reverb" ||
+          if (effectRows.length !== 129 || row?.dataset.category !== "reverb" ||
               row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
               initialEffectState[126] ||
               DEFAULT_PARAMETERS.synthTextureReverb.join(",") !== "0.25,0.45,4.5,7200,0,240,0" ||

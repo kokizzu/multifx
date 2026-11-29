@@ -1,6 +1,6 @@
 # Effects matrix
 
-**Current picker addition (2026-11-28):** the categorized browser picker contains 128 effects. The older 116-entry count in the snapshot paragraph below predates later additions. HeadRush Prime's project-authored Drum Machine is ID 127 / display number 128 in **Loop & performance**, disabled by default.
+**Current picker addition (2026-11-29):** the categorized browser picker contains 129 effects. The older counts in the snapshot paragraphs below predate later additions. HeadRush Prime's project-authored Drum Machine is ID 127 / display number 128 in **Loop & performance**, disabled by default; the project-authored Fast Hard Gate is Dynamics ID 128 / display number 129, also disabled by default.
 
 | Stable ID | Category | Project implementation and qualification |
 |---|---|---|

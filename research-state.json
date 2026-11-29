@@ -2037,6 +2037,42 @@
         "Human listening and physical FM9 comparison",
         "Exact Mark II Turbo applicability and installed device firmware",
         "Android/Linux/Windows target-device timing"
+    {
+      "name": "Line 6 Helix Stadium XL Hard Gate audit and project-authored Fast Hard Gate",
+      "date": "2026-11-29",
+      "category": "Dynamics",
+      "picker_index": 128,
+      "status": "Native, browser/WASM local-DI, benchmark, Windows cross-build, and repository checks passed; human/device checks remain.",
+      "official_sources": [
+        {
+          "title": "Helix Stadium model catalogue",
+          "revision": "Current model list checked 2026-11-29.",
+          "url": "https://line6.com/helix-stadium-models/"
+        },
+        {
+          "title": "Helix Stadium live Effects manual",
+          "revision": "Selector v1.4 Rev D; landing footer v1.4 Rev E / firmware v1.4.1. Current manual firmware applicability is not unambiguous.",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+        },
+        {
+          "title": "Helix Stadium 1.4 release notes",
+          "revision": "Hardware v1.4.2 dated 2026-10-27; installed firmware unknown.",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        }
+      ],
+      "documented_controls": "The catalogue lists Hard Gate as Mono/Stereo, Line 6 Original, Dynamics, first appearing in v1.0. The shared Dynamics Sidechain parameter excludes Feedbacker and defaults Off/block input, with example alternate input levels. No Hard Gate-specific controls, ranges, or defaults are published.",
+      "project_controls": "Fast Hard Gate at Dynamics ID 128/display 129, disabled by default. Project values: threshold −55 dB, floor −96 dB, hysteresis 4 dB, attack 0.2 ms, hold 35 ms, release 30 ms. Stereo-linked direct peak detection, threshold hysteresis, sample-count hold, smoothed transitions, no lookahead; values and behavior are project-authored, not Line 6 specifications.",
+      "verification": {
+        "native": "make test-fast-hard-gate passed focused CTest 1/1; bounds, threshold/hysteresis/hold/reset, linked stereo attack/release, finite input, floor convergence, and zero process allocation covered.",
+        "browser": "make web-test-fast-hard-gate passed HeadlessChrome 151 on the existing local prerecorded Guitar-TECHS stereo DI through categorized Dynamics ID 128. Dry RMS 0.0592033, gated RMS 0.0337345, relative difference RMS 0.806618; test used derived non-default thresholds and restored/stopped after capture. WASM processor state 68 B within 81,727,344 B chain.",
+        "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks. Native fixed state 88 B, zero fixed samples, zero processing allocations, 0/20,000 misses. Default p50/p95/p99/p99.9/max 0.0191/0.0191/0.0240/0.0308/0.5501%; transition stress 0.0191/0.0251/0.0289/0.1024/0.6139% of 2.6667 ms callback deadline.",
+        "windows": "make windows-cross-build passed the MinGW shared-core and offline-renderer build; it does not verify a native Windows UI/audio runtime."
+      },
+      "remaining": [
+        "Human listening and physical Stadium XL comparison",
+        "Installed Stadium firmware confirmation",
+        "Android/Linux/Windows target-device timing and native UI/audio checks",
+        "No Line 6 settings, algorithm, routing, DSP, or sound parity claim"
       ]
 },
 {

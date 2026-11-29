@@ -2790,3 +2790,213 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-studio-delay-modulation"] = {
     ),
 }
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-studio-delay-modulation"] = PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-studio-delay-modulation"]
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fast-hard-gate"] = {
+    "CMakeLists.txt": (
+        "+    src/effects/fast_hard_gate.cpp",
+        {"span": {"start": "+add_executable(tabletfx_fast_hard_gate_bench apps/fast_hard_gate_bench.cpp)", "line_count": 3}},
+        {"span": {"start": "+    add_executable(tabletfx_fast_hard_gate_tests tests/test_fast_hard_gate.cpp)", "line_count": 4}},
+    ),
+    "EFFECTS_MATRIX.md": (
+        "-**Current picker addition (2026-11-28):** the categorized browser picker contains 128 effects. The older 116-entry count in the snapshot paragraph below predates later additions. HeadRush Prime's project-authored Drum Machine is ID 127 / display number 128 in **Loop & performance**, disabled by default.",
+        "+**Current picker addition (2026-11-29):** the categorized browser picker contains 129 effects. The older counts in the snapshot paragraphs below predate later additions. HeadRush Prime's project-authored Drum Machine is ID 127 / display number 128 in **Loop & performance**, disabled by default; the project-authored Fast Hard Gate is Dynamics ID 128 / display number 129, also disabled by default.",
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "-Research snapshot: **2026-11-28**. This compares manufacturer-documented categories and representative features for the named flagship processors. It is a focused documentation check, not a fresh audit of every algorithm in every firmware or of the whole effects catalogue. Product names below identify documented examples; TabletFX implementations should use project-authored names, controls, and signal paths rather than copy proprietary presets or imply circuit emulation.",
+        "+Research snapshot: **2026-11-29**. This compares manufacturer-documented categories and representative features for the named flagship processors. It is a focused documentation check, not a fresh audit of every algorithm in every firmware or of the whole effects catalogue. Product names below identify documented examples; TabletFX implementations should use project-authored names, controls, and signal paths rather than copy proprietary presets or imply circuit emulation.",
+        {"span": {"start": "+## Line 6 Helix Stadium XL Hard Gate and project fast gate (2026-11-29)", "line_count": 5}},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "-| [ ] | `DYN-02` | P1 | Fast hard gate for high-gain rhythms. | [ ] | [ ] | [ ] | Not started |",
+        "+| [x] | `DYN-02` | P1 | Fast hard gate for high-gain rhythms. | [x] | [x] | [ ] | Project-authored Fast Hard Gate at Dynamics ID 128; linked peak detector, hysteresis, hold, smoothed transitions, safe project defaults, finite-input handling, bounded fixed state, and zero process allocations. Focused CTest and HeadlessChrome local Guitar-TECHS DI Play/capture pass; MinGW Windows shared-core/offline build passes. Ryzen 9 5950X Release at 48 kHz stereo/128 frames reports 0.0191/0.0251/0.0289/0.1024/0.6139% p50/p95/p99/p99.9/max under transition stress, 0/20,000 misses, 88 B native state, and 0 added latency. Stadium's Hard Gate-specific controls/ranges/defaults are unpublished; project values do not claim Line 6 parity. Human listening and device checks remain open. |",
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium Hard Gate — project-authored fast gate (2026-11-29)", "line_count": 8}},
+    ),
+    "RESEARCH.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium XL Hard Gate source boundary (2026-11-29)", "line_count": 6}},
+    ),
+    "include/tabletfx/effects.hpp": (
+        '+#include "tabletfx/effects/fast_hard_gate.hpp"',
+    ),
+    "make/effects.mk": (
+        {"span": {"hunk_headers": ["@@ -50,0 +59,10 @@ web-test-prime-global-eq: web-build", "@@ -50,0 +51,10 @@ web-test-prime-global-eq: web-build"], "start": "+", "start_occurrence": 1, "expected_start_count": 3, "line_count": 10}},
+    ),
+    "make/publish.mk": (
+        "+PUBLISH_CHECKPOINTS += fast-hard-gate",
+        "+.PHONY: publish-fast-hard-gate-plan stage-fast-hard-gate publish-fast-hard-gate",
+        "+publish-fast-hard-gate-plan:",
+        '+\t$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint "fast-hard-gate"',
+        "+stage-fast-hard-gate:",
+        '+\t$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint "fast-hard-gate"',
+        "+publish-fast-hard-gate:",
+        '+\t$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint "fast-hard-gate"',
+        '+\t$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint "fast-hard-gate" --path web/app.js --match fastHardGate --match "Fast Hard Gate" --match "length !== 129" --match "length: 129" --match "length, 129" --match "parityEnabled[128] = false"',
+        '+\t$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint "fast-hard-gate" --path research-state.json --match "Line 6 Helix Stadium XL Hard Gate audit"',
+    ),
+    "research-state.json": (
+        {"span": {"hunk_header": "@@ -2039,0 +2073,64 @@", "start": "+    {", "start_occurrence": 2, "expected_start_count": 2, "line_count": 36}},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fast-hard-gate"] = {', "end": "+}", "end_after_start": True}},
+        {"span": {"start": '+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fast-hard-gate"] = {', "end": "+}", "end_after_start": True}},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+def filter_diff_hunks(diff: str, markers: tuple[str, ...]) -> str:", "end": '+    return "".join(output)', "end_after_start": True}},
+        {"span": {"start": "+FAST_HARD_GATE_CHECKPOINT_PATHS = (", "end": "+)", "end_after_start": True}},
+        {"span": {"start": '+CHECKPOINTS["fast-hard-gate"] = (', "end": "+)", "end_after_start": True}},
+        {"span": {"start": '+PARTIAL_CHECKPOINT_HUNKS["fast-hard-gate"] = {', "end": "+}", "end_after_start": True}},
+        {"span": {"start": '+PARTIAL_CHECKPOINT_CONTEXT["fast-hard-gate"] = {', "end": "+}", "end_after_start": True}},
+        '-    diff = git("diff", "--no-ext-diff", f"--unified={context}", "--", path)',
+        {"span": {"start": '+    diff_args = ["diff", "--no-ext-diff", f"--unified={context}"]', "line_count": 5}},
+        {"span": {"start": '+            diff_options = ["--no-ext-diff", "--unified=0"]', "line_count": 4}},
+        {"span": {"start": '+        diff_options = ["--no-ext-diff", f"--unified={context}"]', "line_count": 7}},
+        '+    parser.add_argument("--match", action="append", default=[],',
+        '+                        help="Show only diff hunks containing a marker; repeat as needed")',
+        {"span": {"start": '+        diff_command = ["git", "diff", "--no-ext-diff", "--unified=0"]', "line_count": 3}},
+        '+            [*diff_command, "HEAD", "--", *paths],',
+        '+            print("Diff marker filter:", ", ".join(args.match))',
+        '+        print(filter_diff_hunks(result.stdout, tuple(args.match)), end="")',
+    ),
+    "scripts/run_cmake.py": (
+        {"span": {"start": "+def bench_fast_hard_gate(cmake: str) -> None:", "line_count": 11}},
+        '+            "bench-fast-hard-gate",',
+        '+    elif action == "bench-fast-hard-gate":',
+        '+        bench_fast_hard_gate(cmake)',
+    ),
+    "scripts/web.py": (
+        '+        "_tf_chain_set_fast_hard_gate",',
+        '+        str(ROOT / "src" / "effects" / "fast_hard_gate.cpp"),',
+        '-                  studio_pan_delay_only: bool = False) -> None:',
+        '+                 studio_pan_delay_only: bool = False,',
+        '+                 fast_hard_gate_only: bool = False) -> None:',
+        '+                    or fast_hard_gate_only',
+        '+        if fast_hard_gate_only:',
+        '+            url = base_url + "/web/index.html?selftest=fast-hard-gate"',
+        '-        if studio_pan_delay_only:',
+        '+        elif studio_pan_delay_only:',
+        '+        elif fast_hard_gate_only:',
+        '+            print("Focused Fast Hard Gate browser/WASM local-guitar Play and reset smoke passed.")',
+        '+            print(json.dumps(report, indent=2))',
+        '+        "test-fast-hard-gate",',
+        '+    elif action == "test-fast-hard-gate":',
+        '+        browser_test(fast_hard_gate_only=True)',
+    ),
+    "src/web/wasm_chain.cpp": (
+        '+        fast_hard_gate_ = std::make_unique<tabletfx::FastHardGate>(',
+        '+            static_cast<float>(sample_rate));',
+        {"span": {"hunk_header": "@@ -728,0 +731,5 @@ public:", "start": "+        if (index == 128U) {", "line_count": 5}},
+        {"span": {"hunk_header": "@@ -1138,0 +1146,7 @@ public:", "start": "+        if (index == 128U) {", "line_count": 7}},
+        '+        fast_hard_gate_->reset();',
+        {"span": {"start": "+    void configure_fast_hard_gate(float threshold_db, float floor_db,", "line_count": 13}},
+        '+        bytes += fast_hard_gate_->memory_bytes();',
+        {"span": {"hunk_headers": ["@@ -4812,0 +4850,6 @@ public:", "@@ -4812,0 +4842,6 @@ public:"], "start": "+        if (index == 128U) {", "line_count": 6}},
+        '+        case 128U: return fast_hard_gate_enabled_;',
+        '+    std::unique_ptr<tabletfx::FastHardGate> fast_hard_gate_;',
+        '+    bool fast_hard_gate_enabled_ = false;',
+        {"span": {"start": "+TABLETFX_WASM_EXPORT void tf_chain_set_fast_hard_gate(", "line_count": 10}},
+    ),
+    "web/app.js": (
+        '+  "Fast Hard Gate · project-authored peak detector",',
+        '+  fastHardGate: [-55, -96, 4, 0.2, 35, 30],',
+        {"span": {"start": '+const fastHardGateThreshold = document.querySelector("#fast-hard-gate-threshold-db");', "line_count": 14}},
+        {
+            "line": {
+                "operation": "-        decodedAudio.numberOfChannels !== 2 || effectRows.length !== 128) {",
+                "hunk_context": "async function runPrimeGlobalEqBrowserSmokeTest",
+                "expected_count": 1,
+            }
+        },
+        {
+            "line": {
+                "operation": "+        decodedAudio.numberOfChannels !== 2 || effectRows.length !== 129) {",
+                "hunk_context": "async function runPrimeGlobalEqBrowserSmokeTest",
+                "expected_count": 1,
+            }
+        },
+        {"span": {"start": "+function updateFastHardGate() {", "line_count": 27}},
+        {"span": {"start": "+async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBuffer) {", "line_count": 142}},
+        {
+            "line": {
+                "operation": "-        EFFECT_NAMES.length !== 128 || effectMemory.length !== EFFECT_NAMES.length ||",
+                "hunk_context": "async function runEssexVibeBrowserSmokeTest",
+                "expected_count": 1,
+            }
+        },
+        {
+            "line": {
+                "operation": "+        EFFECT_NAMES.length !== 129 || effectMemory.length !== EFFECT_NAMES.length ||",
+                "hunk_context": "async function runEssexVibeBrowserSmokeTest",
+                "expected_count": 1,
+            }
+        },
+        {
+            "line": {
+                "operation": "-        EFFECT_NAMES.length !== 128 || effectMemory.length !== EFFECT_NAMES.length ||",
+                "hunk_context": "async function runResonatorBrowserSmokeTest",
+                "expected_count": 1,
+            }
+        },
+        {
+            "line": {
+                "operation": "+        EFFECT_NAMES.length !== 129 || effectMemory.length !== EFFECT_NAMES.length ||",
+                "hunk_context": "async function runResonatorBrowserSmokeTest",
+                "expected_count": 1,
+            }
+        },
+        {
+            "line": {
+                "operation": "-        EFFECT_NAMES.length !== 128 || effectMemory.length !== EFFECT_NAMES.length ||",
+                "hunk_context": "async function runEuclideanDelayBrowserSmokeTest",
+                "expected_count": 1,
+            }
+        },
+        {
+            "line": {
+                "operation": "+        EFFECT_NAMES.length !== 129 || effectMemory.length !== EFFECT_NAMES.length ||",
+                "hunk_context": "async function runEuclideanDelayBrowserSmokeTest",
+                "expected_count": 1,
+            }
+        },
+        '-    const expectedEffectIds = Array.from({ length: 128 }, (_, index) => index);',
+        '+    const expectedEffectIds = Array.from({ length: 129 }, (_, index) => index);',
+        '-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain"].includes(',
+        '+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate"].includes(',
+        '-    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 128 || effectRows.length !== 128 ||',
+        '+    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 129 || effectRows.length !== 129 ||',
+        {"span": {"start": '+                      !EFFECT_NAMES[128]?.startsWith("Fast Hard Gate · project-authored peak detector") ||', "line_count": 5}},
+        {"span": {"start": "+    // Fast Hard Gate is covered by its focused browser test, not the offline renderer.", "line_count": 2}},
+        '+        fastHardGate: [-55, -96, 4, 0.2, 35, 30],',
+        {"span": {"start": '+    fastHardGateThreshold.value = "-55";', "line_count": 6}},
+        {"line": {"operation": "+    updateFastHardGate();", "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        {"span": {"start": '+       if (new URLSearchParams(location.search).get("selftest") === "fast-hard-gate") {', "line_count": 18}},
+        {
+            "line": {
+                "operation": "-          if (effectRows.length !== 128 || row?.dataset.category !== \"reverb\" ||",
+                "hunk_context": "async function runBrowserSelfTest()",
+                "expected_count": 1,
+            }
+        },
+        {
+            "line": {
+                "operation": "+          if (effectRows.length !== 129 || row?.dataset.category !== \"reverb\" ||",
+                "hunk_context": "async function runBrowserSelfTest()",
+                "expected_count": 1,
+            }
+        },
+    ),
+    "web/audio-worklet.js": (
+        '+EFFECTS.push("fast-hard-gate");',
+        '+      const fastHardGate = parameters.fastHardGate || [-55, -96, 4, 0.2, 35, 30];',
+        '+      module._tf_chain_set_fast_hard_gate(this.chain, ...fastHardGate);',
+        '+    } else if (message.type === "fast-hard-gate" && this.ready) {',
+        '+      this.module._tf_chain_set_fast_hard_gate(this.chain, ...message.value);',
+    ),
+    "web/index.html": (
+        {"span": {"start": '+      <div class="gain-controls">', "line_count": 27}},
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fast-hard-gate"] = {
+    "research-state.json": (
+        {"span": {"hunk_header": "@@ -2039,0 +2040,36 @@", "start": "+    {", "line_count": 36}},
+    ),
+}
