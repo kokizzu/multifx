@@ -1463,6 +1463,8 @@ const shufflingLooperRepeatProbability = document.querySelector("#shuffling-loop
 const shufflingLooperSmoothing = document.querySelector("#shuffling-looper-smoothing");
 const shufflingLooperSequenceDrift = document.querySelector("#shuffling-looper-sequence-drift");
 const shufflingLooperPlayback = document.querySelector("#shuffling-looper-playback");
+const tremoloDucking = document.querySelector("#tremolo-ducking-percent");
+const tremoloDuckingValue = document.querySelector("#tremolo-ducking-value");
 const shufflingLooperLowCut = document.querySelector("#shuffling-looper-low-cut-hz");
 const shufflingLooperHighCut = document.querySelector("#shuffling-looper-high-cut-hz");
 const shufflingLooperInterval1 = document.querySelector("#shuffling-looper-interval-1");
@@ -6946,7 +6948,8 @@ function updateTremolo() {
 }
 
 for (const control of [tremoloRate, tremoloDepth, tremoloWaveform,
-  tremoloSync, tremoloBpm, tremoloDivision, tremoloLfoClip, tremoloDuty]) {
+  tremoloSync, tremoloBpm, tremoloDivision, tremoloLfoClip, tremoloDuty,
+  tremoloDucking]) {
   control.addEventListener("input", updateTremolo);
   control.addEventListener("change", updateTremolo);
 }
@@ -6982,6 +6985,7 @@ function updateHarmonicTremolo() {
 }
 
 for (const control of [harmonicTremoloRate, harmonicTremoloDepth,
+    Number(tremoloDucking.value) / 100,
   harmonicTremoloCrossover, harmonicTremoloWaveform, harmonicTremoloSync,
   harmonicTremoloBpm, harmonicTremoloDivision, harmonicTremoloStereo,
   harmonicTremoloSmoothing, harmonicTremoloMode]) {
@@ -6989,6 +6993,7 @@ for (const control of [harmonicTremoloRate, harmonicTremoloDepth,
   control.addEventListener("change", updateHarmonicTremolo);
 }
 
+  tremoloDuckingValue.value = `${Number(tremoloDucking.value).toFixed(0)}%`;
 function updateAutoSwellDelay() {
   const feedback = Number(autoSwellDelayFeedback.value) / 100;
   const mix = Number(autoSwellDelayMix.value) / 100;
@@ -16909,6 +16914,125 @@ async function runHeadRushPhaseInvertBrowserSmokeTest(reference, captureView, ca
     }
 
     return {
+async function runFractalTremoloDuckingBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousControls = [tremoloRate.value, tremoloDepth.value,
+    tremoloWaveform.value, tremoloSync.value, tremoloBpm.value,
+    tremoloDivision.value, tremoloLfoClip.value, tremoloDuty.value,
+    tremoloDucking.value];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+      throw new Error("Tremolo Ducking smoke requires the local stereo guitar DI fixture.");
+    }
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "modulation";
+    updateEffectBrowser();
+    const rows = [...document.querySelectorAll('[data-effect="15"]')];
+    const row = rows[0]?.closest(".effect-row");
+    if (rows.length !== 1 || row?.dataset.category !== "modulation" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
+        tremoloDucking.min !== "0" || tremoloDucking.max !== "100" ||
+        tremoloDucking.step !== "1" || tremoloDucking.value !== "0" ||
+        tremoloDuckingValue.value !== "0%" ||
+        DEFAULT_PARAMETERS.tremolo[8] !== 0 || !(effectMemory[15] > 0)) {
+      throw new Error("Tremolo Ducking range, serialized zero default, or Modulation category is invalid.");
+    }
+
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      const enabled = index === 0 || index === 15;
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index, value: enabled });
+    });
+    tremoloRate.value = "1";
+    tremoloDepth.value = "1";
+    tremoloWaveform.value = "sine";
+    tremoloSync.value = "off";
+    tremoloBpm.value = "120";
+    tremoloDivision.value = "1";
+    tremoloLfoClip.value = "0";
+    tremoloDuty.value = "50";
+
+    const captureAt = async (amountPercent) => {
+      tremoloDucking.value = String(amountPercent);
+      updateTremolo();
+      if (DEFAULT_PARAMETERS.tremolo[8] !== amountPercent / 100) {
+        throw new Error(`Ducking ${amountPercent}% was not serialized to the worklet parameter vector.`);
+      }
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Tremolo Ducking playback.")), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice();
+      let peak = 0;
+      for (let i = 0; i < output.length; i += 1) {
+        if (!Number.isFinite(output[i])) throw new Error(`Tremolo output is not finite at ${i}.`);
+        peak = Math.max(peak, Math.abs(output[i]));
+      }
+      if (peak < 1e-5) throw new Error("Tremolo Ducking output is silent.");
+      return output;
+    };
+
+    const unducked = await captureAt(0);
+    const memoryBytes = effectMemory[15];
+    const halfDucked = await captureAt(50);
+    const fullyDucked = await captureAt(100);
+    const repeatedFullDucking = await captureAt(100);
+    const rmsDifference = (left, right) => Math.sqrt(left.reduce(
+      (sum, sample, index) => sum + (sample - right[index]) ** 2, 0,
+    ) / left.length);
+    const halfDifference = rmsDifference(unducked, halfDucked);
+    const fullDifference = rmsDifference(unducked, fullyDucked);
+    const resetDifference = rmsDifference(fullyDucked, repeatedFullDucking);
+    if (tremoloDuckingValue.value !== "100%" ||
+        halfDifference < 1e-5 || fullDifference <= halfDifference ||
+        resetDifference > 1e-7 || effectMemory[15] !== memoryBytes) {
+      throw new Error("Tremolo Ducking output, deterministic reset, or state checks failed.");
+    }
+    return {
+      category: "Modulation",
+      effectId: 15,
+      projectDuckingRangePercent: [0, 100],
+      zeroDefaultAndBypassPreserved: true,
+      playCaptures: 4,
+      halfDifferenceRms: halfDifference,
+      fullDifferenceRms: fullDifference,
+      repeatedAfterResetDifferenceRms: resetDifference,
+      effectMemoryBytes: memoryBytes,
+      fixedPathLatencyFrames: 0,
+    };
+  } finally {
+    stopSource(false);
+    [tremoloRate.value, tremoloDepth.value, tremoloWaveform.value,
+      tremoloSync.value, tremoloBpm.value, tremoloDivision.value,
+      tremoloLfoClip.value, tremoloDuty.value, tremoloDucking.value] = previousControls;
+    updateTremolo();
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({
+        type: "enable", index, value: previousEffectState[index],
+      });
+    });
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
       category: "Utility",
       targetEffectId: 0,
       categorizedTargets: options.length,
@@ -25008,6 +25132,24 @@ async function runBrowserSelfTest() {
            defaults: DEFAULT_PARAMETERS.multiDelay,
            effectNames: EFFECT_NAMES,
            updateOptions: updateMultiDelayOptions,
+        if (new URLSearchParams(location.search).get("selftest") === "fractal-tremolo-ducking") {
+          testResult.textContent = "Checking project-authored Tremolo Ducking with local guitar audio…";
+          const tremoloDuckingSmoke = await runFractalTremoloDuckingBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            tremoloDucking: tremoloDuckingSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Tremolo Ducking browser test";
+          return;
+        }
            controls: {
              all: multiDelayControls,
              globalMixEnabled: multiDelayGlobalMixEnabled,

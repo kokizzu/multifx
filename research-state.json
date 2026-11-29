@@ -34,7 +34,7 @@
   "continuation_cursor": {
     "task": "categorized flagship effects",
     "next_device": "Fractal FM9 Mark II Turbo",
-    "next_feature": "Finish the documented Tremolo Ducking control at the existing Modulation ID 15 by wiring its tested native implementation to the categorized browser/WASM control and validating Windows; then continue the exact-source gap audit. Do not duplicate the already-covered four-voice chromatic pitch function.",
+    "next_feature": "Continue the exact-source Fractal FM9-family audit with the documented Tremolo Start Phase control, implementing it only if its source applicability and project behavior can be clearly distinguished. Keep the current generic picker membership and do not duplicate the already-covered four-voice chromatic pitch function.",
     "qualification": "Maintain exact-model and firmware qualifications, source URLs, categorized placement, project-authored control labels, CPU/memory/latency measurements, and manual-test remainder. The full browser suite has historical intermittent Global Mix capture failures; a successful run does not eliminate them. Keep expression-volume, footswitch-display, and general-research cursors untouched."
   },
   "completed_checkpoints": [
@@ -633,6 +633,28 @@
         "windows": "make windows-cross-build passed for the MinGW core and offline renderer.",
         "isolated_benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warm-up and 5,000 measured blocks: p50/p95/p99/p99.9/max 0.0570/0.1118/0.1256/0.7474/1.7708% of a 2.667 ms deadline; native sizeof 136 B, zero fixed latency, no process allocation. Desktop processor-call estimate, not target-device performance.",
         "notes": "Automated implementation checks only. No Fractal DSP/settings/sound parity, human listening, or physical-device test."
+      }
+    },
+    {
+      "name": "Fractal FM9-family Tremolo Ducking project-authored control",
+      "status": "verified",
+      "picker_index": 15,
+      "category": "Modulation",
+      "official_source": {
+        "title": "Fractal Audio Systems Blocks Guide — Complete Reference for Blocks and Parameters",
+        "revision": "November 2026 cover date checked 2026-11-29; printed p. 107; FM9-family guide. Firmware v12.0 is listed for FM9 Original/Turbo but does not name Mark II Turbo separately; installed firmware unknown.",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "firmware_url": "https://www.fractalaudio.com/fm9-downloads/",
+        "qualification": "The guide says input level reduces Tremolo depth and zero means off; it publishes no numeric amount range, detector threshold/curve, or timing. Exact applicability to FM9 Mark II Turbo and installed firmware remain unknown."
+      },
+      "documented_controls": "Tremolo Ducking amount; input level reduces tremolo depth, with zero meaning off. No numeric range or threshold is published.",
+      "project_controls": "Added to the existing generic Tremolo at Modulation picker index 15; no new picker item. Normalized amount 0–1, default 0, with project-selected full-scale envelope reference and 5 ms attack/100 ms release. This is not a Fractal range, threshold, timing, DSP, or sound match.",
+      "verification": {
+        "native_ctest": "make test-fractal-tremolo-ducking passed (tabletfx_tremolo_tests, 1/1).",
+        "browser": "make web-test-fractal-tremolo-ducking passed in HeadlessChrome 151 with the existing local prerecorded Guitar-TECHS DI at 48 kHz stereo; 4 captures at 0/50/100/100%, zero default/bypass preserved, half/full output-difference RMS 0.001189599765/0.002379199578, repeated full output after reset difference RMS 0, browser-reported effect state 120 B, fixed path latency 0 frames.",
+        "windows": "make windows-cross-build passed for the MinGW core and offline renderer.",
+        "isolated_benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.667 ms callback: native object/state 144 B, caller block 1,024 B, fixed path latency 0 frames. Off p50/p95/p99/p99.9/max 0.0634/0.0634/0.0649/0.2580/0.4992%; full ducking 0.0634/0.0638/0.0664/0.2588/0.7414% of callback budget.",
+        "notes": "Project software checks only. Allocation-free native processing is covered by the Tremolo tests. No Fractal DSP/settings/sound parity, physical-device validation, or human listening claim."
       }
     },
     {

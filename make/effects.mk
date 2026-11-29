@@ -29,6 +29,9 @@ web-test-prime-drum-machine: test-prime-drum-machine web-build
 
 bench-prime-drum-machine:
 	$(PYTHON) scripts/run_cmake.py bench-prime-drum-machine
+.PHONY: bench-fractal-tremolo-ducking
+bench-fractal-tremolo-ducking:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-tremolo-ducking
 .PHONY: bench-prime-global-eq
 bench-prime-global-eq:
 	python3 scripts/run_cmake.py bench-prime-global-eq

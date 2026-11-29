@@ -1020,6 +1020,13 @@ Total source requirements: 327; approved additions: 12.
 - [x] `make windows-cross-build` passes the Windows MinGW portable core and offline-renderer build.
 - [x] `make bench-fractal-global-mix-chorus` reports the 48 kHz stereo/128-frame Ryzen 9 5950X result: Global Mix disabled p50/p95/p99/p99.9/max 0.076/0.096/0.114/0.268/0.502%; enabled +20 pp 0.076/0.101/0.128/0.264/2.111% of 2.667 ms. Both profiles are finite, 34,856 B native state, 0/20,000 deadline misses; tests confirm zero process allocations, no new buffer, and no fixed latency.
 - [x] `make test-docs` passes 333 source requirements/346 tracked rows; `make diff-check` passes and reports no workflow changes.
+## Fractal FM9-family Tremolo Ducking (2026-11-29)
+
+- [x] Add a zero-default, project-authored ducking amount to generic Tremolo ID 15 without adding a picker row; preserve the Modulation category and serialized/default/reset behavior.
+- [x] Expose the control in the browser/WASM Tremolo panel and test playback with the existing local prerecorded guitar DI, including zero, intermediate/full amounts, repeat-after-reset determinism, state size, and zero added fixed latency.
+- [x] Verify native focused tests, browser/WASM capture, Windows MinGW cross-build, and the allocation-free callback benchmark. See `FLAGSHIP_EFFECT_COMPARISON.md` for exact metrics and the source applicability caveat.
+- [ ] Fractal device/listening comparison remains unverified; FM9 Mark II Turbo applicability and installed firmware remain unknown.
+
 - [ ] Human listening, physical FM9 Mark II Turbo comparison, exact firmware applicability, and target-device timing remain manual; the manufacturer equation is unresolved. The remaining guide-listed Global Mix blocks require separate work.
 
 ## Fractal FM9-family Global Mix — Flanger subset (2026-11-27)

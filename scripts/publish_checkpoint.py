@@ -6215,5 +6215,90 @@ CHECKPOINTS["prime-global-eq"] = (
     "feat: add Prime Global EQ browser output profile",
 )
 
+FRACTAL_TREMOLO_DUCKING_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "apps/fractal_tremolo_ducking_bench.cpp",
+    "include/tabletfx/effects/tremolo.hpp",
+    "make/effects.mk",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "src/effects/tremolo.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_tremolo.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["fractal-tremolo-ducking"] = (
+    FRACTAL_TREMOLO_DUCKING_CHECKPOINT_PATHS,
+    "feat: add project Tremolo Ducking control",
+)
+PARTIAL_CHECKPOINT_HUNKS["fractal-tremolo-ducking"] = {
+    "CMakeLists.txt": ("tabletfx_fractal_tremolo_ducking_bench",),
+    "EFFECTS_MATRIX.md": ("Optional project-authored input ducking defaults to zero",),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("## Fractal FM9-family Tremolo Ducking",),
+    "IMPLEMENTATION_CHECKLIST.md": ("## Fractal FM9-family Tremolo Ducking",),
+    "include/tabletfx/effects/tremolo.hpp": ("set_ducking_amount", "ducking_envelope_"),
+    "make/effects.mk": ("bench-fractal-tremolo-ducking",),
+    "make/publish.mk": ("fractal-tremolo-ducking",),
+    "research-state.json": ("Fractal FM9-family Tremolo Ducking project-authored control",),
+    "scripts/publish_checkpoint.py": (
+        "FRACTAL_TREMOLO_DUCKING_CHECKPOINT_PATHS",
+        'CHECKPOINTS["fractal-tremolo-ducking"]',
+        'PARTIAL_CHECKPOINT_HUNKS["fractal-tremolo-ducking"]',
+    ),
+    "scripts/run_cmake.py": ("bench_fractal_tremolo_ducking", "bench-fractal-tremolo-ducking"),
+    "scripts/web.py": ("fractal_tremolo_ducking_only", "test-fractal-tremolo-ducking"),
+    "src/effects/tremolo.cpp": ("set_ducking_amount", "ducking_envelope_"),
+    "src/web/wasm_chain.cpp": ("ducking_amount", "set_ducking_amount"),
+    "tests/test_tremolo.cpp": ("ducking_amount", "ducking_does_not_allocate"),
+    "web/app.js": (
+        "tremoloDucking",
+        "runFractalTremoloDuckingBrowserSmokeTest",
+        "fractal-tremolo-ducking",
+    ),
+    "web/audio-worklet.js": ("Number(tremolo[8] ?? 0)", "0, 0, 120, 1, 0, 50, 0"),
+    "web/index.html": ("tremolo-ducking-percent", "Fractal Audio Blocks Guide, November 2026, p. 107"),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-tremolo-ducking"] = {
+    path: 0 for path in FRACTAL_TREMOLO_DUCKING_CHECKPOINT_PATHS
+    if path not in {"apps/fractal_tremolo_ducking_bench.cpp"}
+}
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-ducking"] = {
+    "CMakeLists.txt": (
+        "+add_executable(tabletfx_fractal_tremolo_ducking_bench",
+        "+    apps/fractal_tremolo_ducking_bench.cpp)",
+        "+target_link_libraries(tabletfx_fractal_tremolo_ducking_bench PRIVATE tabletfx_core)",
+    ),
+    "make/effects.mk": (
+        "+.PHONY: bench-fractal-tremolo-ducking",
+        "+bench-fractal-tremolo-ducking:",
+        "+\t$(PYTHON) scripts/run_cmake.py bench-fractal-tremolo-ducking",
+    ),
+    "scripts/run_cmake.py": (
+        '+                  "bench-fractal-tremolo-ducking",',
+        '+    elif action == "bench-fractal-tremolo-ducking":',
+        "+        bench_fractal_tremolo_ducking(cmake)",
+        {"span": {"start": "+def bench_fractal_tremolo_ducking(cmake: str) -> None:", "line_count": 11}},
+    ),
+    "research-state.json": (
+        {
+            "span": {
+                "hunk_context": "@@ -637,",
+                "start": "+    {",
+                "line_count": 22,
+            }
+        },
+        '-    "next_feature": "Finish the documented Tremolo Ducking control at the existing Modulation ID 15 by wiring its tested native implementation to the categorized browser/WASM control and validating Windows; then continue the exact-source gap audit. Do not duplicate the already-covered four-voice chromatic pitch function.",',
+        '+    "next_feature": "Continue the exact-source Fractal FM9-family audit with the documented Tremolo Start Phase control, implementing it only if its source applicability and project behavior can be clearly distinguished. Keep the current generic picker membership and do not duplicate the already-covered four-voice chromatic pitch function.",',
+    ),
+}
+
 if __name__ == "__main__":
     main()

@@ -57,6 +57,7 @@ public:
     void set_depth_smoothing_ms(float smoothing_ms) noexcept;
     void set_waveform(TremoloWaveform waveform) noexcept;
     void set_tempo_sync(bool enabled, float bpm,
+    void set_ducking_amount(float amount) noexcept;
                         float beats_per_cycle) noexcept;
 
     [[nodiscard]] TremoloParameters parameters() const noexcept {
@@ -106,6 +107,9 @@ private:
     std::size_t duty_cycle_ramp_remaining_ = 0;
     float phase_increment_ = 0.0F;
     float sine_increment_ = 0.0F;
+    float ducking_envelope_ = 0.0F;
+    float ducking_attack_coefficient_ = 0.0F;
+    float ducking_release_coefficient_ = 0.0F;
     float cosine_increment_ = 1.0F;
     float phase_ = 0.0F;
     float sine_phase_ = 0.0F;

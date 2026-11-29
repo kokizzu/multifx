@@ -107,6 +107,13 @@ test-fender-tremolo-lfo-clip:
 web-test-fender-tremolo-lfo-clip: test web-build
 	$(PYTHON) scripts/web.py test-fender-tremolo-lfo-clip
 
+.PHONY: test-fractal-tremolo-ducking web-test-fractal-tremolo-ducking
+test-fractal-tremolo-ducking:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_tremolo_tests
+
+web-test-fractal-tremolo-ducking: test-fractal-tremolo-ducking web-build
+	$(PYTHON) scripts/web.py test-fractal-tremolo-ducking
+
 .PHONY: test-fractal-tzf-auto web-test-fractal-tzf-auto
 test-fractal-tzf-auto:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_manual_thru_zero_flanger_tests
@@ -165,6 +172,8 @@ PUBLISH_CHECKPOINTS += fractal-chorus-tempo
 PUBLISH_CHECKPOINTS += fractal-global-mix-chorus
 PUBLISH_CHECKPOINTS += fractal-global-mix-flanger
 PUBLISH_CHECKPOINTS += fractal-flanger-auto-depth
+PUBLISH_CHECKPOINTS += fractal-tremolo-ducking
+
 
 .PHONY: test-fractal-chorus-tempo web-test-fractal-chorus-tempo bench-fractal-chorus-tempo
 test-fractal-chorus-tempo:

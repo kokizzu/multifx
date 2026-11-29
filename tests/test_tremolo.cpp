@@ -515,3 +515,106 @@ int main() {
         return 1;
     }
 }
+void test_ducking_defaults_bounds_and_input_level_response() {
+    tabletfx::TremoloParameters defaults;
+    require(defaults.ducking_amount == 0.0F,
+            "Tremolo Ducking must default to zero/off");
+
+    tabletfx::Tremolo control;
+    control.set_ducking_amount(1.5F);
+    require(control.parameters().ducking_amount == 1.0F,
+            "ducking amount above the project range was not clamped");
+    control.set_ducking_amount(-0.1F);
+    require(control.parameters().ducking_amount == 0.0F,
+            "negative ducking amount was not clamped to zero");
+    control.set_ducking_amount(std::numeric_limits<float>::quiet_NaN());
+    require(control.parameters().ducking_amount == 0.0F,
+            "non-finite ducking amount changed the safe default");
+
+    tabletfx::TremoloParameters parameters;
+    parameters.rate_hz = 1.0F;
+    parameters.depth = 1.0F;
+    parameters.depth_smoothing_ms = 0.0F;
+    std::vector<float> full_level(1600U, 1.0F);
+    std::vector<float> low_level(1600U, 0.1F);
+    parameters.ducking_amount = 1.0F;
+    tabletfx::Tremolo full_level_tremolo(8000.0F, parameters);
+    tabletfx::Tremolo low_level_tremolo(8000.0F, parameters);
+    full_level_tremolo.process(full_level, 1U);
+    low_level_tremolo.process(low_level, 1U);
+    const float full_level_gain = full_level[800U];
+    const float low_level_gain = low_level[800U] / 0.1F;
+    require(full_level_gain > low_level_gain + 0.15F,
+            "higher input level did not reduce Tremolo depth more strongly");
+
+    parameters.ducking_amount = 0.0F;
+    std::vector<float> original(1600U);
+    for (std::size_t i = 0; i < original.size(); ++i) {
+        original[i] = static_cast<float>(static_cast<int>(i % 23U) - 11) / 16.0F;
+    }
+    std::vector<float> baseline = original;
+    std::vector<float> explicit_off = original;
+    tabletfx::Tremolo baseline_tremolo(8000.0F, parameters);
+    tabletfx::Tremolo explicit_off_tremolo(8000.0F, parameters);
+    baseline_tremolo.process(baseline, 1U);
+    explicit_off_tremolo.set_ducking_amount(0.0F);
+    explicit_off_tremolo.process(explicit_off, 1U);
+    require(baseline == explicit_off,
+            "zero Ducking changed the pre-existing Tremolo output");
+}
+void test_ducking_partition_reset_and_allocation() {
+    tabletfx::TremoloParameters parameters;
+    parameters.rate_hz = 1.7F;
+    parameters.depth = 0.9F;
+    parameters.ducking_amount = 0.8F;
+    parameters.depth_smoothing_ms = 0.0F;
+
+    constexpr std::size_t frame_count = 4096U;
+    std::vector<float> input(frame_count * 2U);
+    for (std::size_t frame = 0; frame < frame_count; ++frame) {
+        const float level = frame < 1200U ? 0.08F
+            : frame < 2600U ? 0.95F
+                            : frame < 3400U ? 0.0F : 0.42F;
+        const float sign = (frame % 2U) == 0U ? 1.0F : -1.0F;
+        input[frame * 2U] = level * sign;
+        input[frame * 2U + 1U] = level * 0.75F * -sign;
+    }
+    std::vector<float> whole_block = input;
+    std::vector<float> partitioned = input;
+    tabletfx::Tremolo whole(48000.0F, parameters);
+    tabletfx::Tremolo chunks(48000.0F, parameters);
+    whole.process(whole_block, 2U);
+    for (std::size_t frame = 0; frame < frame_count;) {
+        const std::size_t count =
+            std::min(frame_count - frame, 1U + (frame * 37U) % 191U);
+        chunks.process(std::span<float>(partitioned).subspan(frame * 2U,
+                                                              count * 2U),
+                       2U);
+        frame += count;
+    }
+    require(whole_block == partitioned,
+            "ducking output changed with process block partitioning");
+
+    tabletfx::Tremolo reused(48000.0F, parameters);
+    tabletfx::Tremolo fresh(48000.0F, parameters);
+    std::array<float, 1024> pre_roll{};
+    pre_roll.fill(0.9F);
+    reused.process(pre_roll, 1U);
+    reused.reset();
+    std::array<float, 256> after_reset{};
+    after_reset.fill(0.45F);
+    std::array<float, 256> fresh_output = after_reset;
+    reused.process(after_reset, 1U);
+    fresh.process(fresh_output, 1U);
+    require(after_reset == fresh_output,
+            "reset did not clear the ducking envelope with the LFO state");
+
+    tabletfx::Tremolo allocation_check(48000.0F, parameters);
+    std::array<float, 256> allocation_block{};
+    allocation_block.fill(0.6F);
+    const std::size_t before = allocation_count.load(std::memory_order_relaxed);
+    allocation_check.process(allocation_block, 2U);
+    const std::size_t after = allocation_count.load(std::memory_order_relaxed);
+    require(before == after,
+            "Tremolo Ducking allocated memory inside process()");
+}

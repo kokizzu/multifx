@@ -260,6 +260,9 @@ add_executable(tabletfx_fender_harmonic_tremolo_mode_bench
     apps/fender_harmonic_tremolo_mode_bench.cpp)
 target_link_libraries(tabletfx_fender_harmonic_tremolo_mode_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_fractal_tremolo_ducking_bench
+    apps/fractal_tremolo_ducking_bench.cpp)
+target_link_libraries(tabletfx_fractal_tremolo_ducking_bench PRIVATE tabletfx_core)
 
 include(CTest)
 if(BUILD_TESTING)

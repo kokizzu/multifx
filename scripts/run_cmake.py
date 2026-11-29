@@ -233,6 +233,17 @@ def bench_fractal_flanger_vco(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_fractal_tremolo_ducking(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_fractal_tremolo_ducking_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_fractal_tremolo_ducking_bench"
+    )
+    run([str(executable)])
+
+
 def bench_prime_global_eq(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -321,6 +332,7 @@ def main() -> None:
                   "bench-fender-memory-delay",
                   "bench-fractal-flanger-vco", "bench-prime-global-eq",
                  "bench-fender-harmonic-tremolo-mode",
+                  "bench-fractal-tremolo-ducking",
                  "bench-mercator-distortion",
                   "windows-build"),
     )
@@ -439,6 +451,8 @@ def main() -> None:
         bench_prime_global_eq(cmake)
     elif action == "bench-fender-harmonic-tremolo-mode":
         bench_fender_harmonic_tremolo_mode(cmake)
+    elif action == "bench-fractal-tremolo-ducking":
+        bench_fractal_tremolo_ducking(cmake)
     elif action == "windows-build":
         build_windows(cmake)
     elif action == "bench-fractal-global-mix-delay":

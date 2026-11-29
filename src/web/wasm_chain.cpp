@@ -2505,7 +2505,8 @@ public:
                            std::uint32_t tempo_sync, float tempo_bpm,
                            float beats_per_cycle,
                            float lfo_clip_percent,
-                           float duty_cycle_percent) noexcept {
+                           float duty_cycle_percent,
+                           float ducking_amount) noexcept {
         auto* tremolo = static_cast<tabletfx::Tremolo*>(effects_[15].effect.get());
         tremolo->set_rate_hz(rate_hz);
         tremolo->set_lfo_clip_percent(lfo_clip_percent);
@@ -2519,6 +2520,7 @@ public:
             break;
         default:
             tremolo->set_waveform(tabletfx::TremoloWaveform::Sine);
+        tremolo->set_ducking_amount(ducking_amount);
             break;
         }
         tremolo->set_tempo_sync(tempo_sync != 0, tempo_bpm, beats_per_cycle);
@@ -5681,12 +5683,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_envelope_wah(
 TABLETFX_WASM_EXPORT void tf_chain_set_tremolo(
     void* opaque, float rate_hz, float depth, std::uint32_t waveform,
     std::uint32_t tempo_sync, float tempo_bpm, float beats_per_cycle,
-    float lfo_clip_percent, float duty_cycle_percent) noexcept {
+    float lfo_clip_percent, float duty_cycle_percent,
+    float ducking_amount) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_tremolo(rate_hz, depth, waveform,
                                             tempo_sync, tempo_bpm,
                                             beats_per_cycle, lfo_clip_percent,
-                                            duty_cycle_percent);
+                                            duty_cycle_percent,
+                                            ducking_amount);
     }
 }
 
