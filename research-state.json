@@ -6,10 +6,11 @@
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "e26214f2baaa482b483f95fe316baa30e87ef586",
   "latest_audit": {
-    "name": "Fractal FM9-family Flanger Auto Depth project profiles",
-    "date": "2026-11-28",
-    "category": "Modulation",
-    "picker_index": 17,
+    "name": "Fractal FM9-family Plex Verb role coverage",
+    "date": "2026-11-30",
+    "category": "Reverb",
+    "picker_index": 129,
+    "display_number": 130,
     "official_source": {
       "title": "Fractal Audio Blocks Guide and FM9 Downloads page",
       "revision": "Blocks Guide checked 2026-11-29, printed Flanger p. 50; FM9 Owner's Manual v3.x dated 2022-08-17; firmware v12.0 dated 2026-07-07 is listed for Original/Turbo, not Mark II Turbo by name.",
@@ -2074,31 +2075,63 @@
         "Android/Linux/Windows target-device timing and native UI/audio checks",
         "No Line 6 settings, algorithm, routing, DSP, or sound parity claim"
       ]
-},
-{
-  "name": "Fractal FM9-family Through-Zero Flanger LFO Bypass Reset",
-  "status": "Native, local-DI browser/WASM, Windows cross-build, focused benchmark, and repository documentation/research checks passed; human/device checks remain. The reset toggle's incremental CPU cost was not isolated.",
-  "date": "2026-11-29",
-  "picker_index": 81,
-  "category": "Modulation",
-  "official_source": {
-    "title": "Fractal Audio Blocks Guide and FM9 firmware downloads",
-    "revision": "Blocks Guide copyright 2026, Flanger printed p. 49. Current FM9 downloads page lists firmware v12.0 for FM9 Original and FM9 Turbo, dated 2026-07-07; it does not name Mk II Turbo explicitly. Installed device firmware is unknown.",
-    "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-    "downloads_url": "https://www.fractalaudio.com/fm9-downloads/",
-    "qualification": "The guide describes LFO Bypass Reset: Off leaves the LFO free-running while the effect is bypassed; On starts from a fixed point when engaged. It does not specify the exact phase, numeric range, or default. The project-selected 0° phase and Off default are not Fractal specifications. FM9-family evidence does not establish exact Mark II Turbo applicability or installed firmware."
-  },
-  "documented_controls": "Boolean LFO Bypass Reset: Off leaves the LFO free-running while bypassed; On resets it to a fixed point on engagement. Exact phase, numeric bounds, and vendor default are unpublished.",
-  "project_controls": "The existing Through-Zero Flanger at picker ID 81 in Modulation adds a default-off Boolean. When enabled, re-engagement resets the LFO to project-selected 0°. Off preserves free-running behavior. The 0° point and Off default are project choices; no separate processor, buffer, fixed latency, or process-time allocation is intended.",
-  "verification": {
-    "native": "make web-test passed 13 audio-fixture safety checks and 130/130 CTests, including the Through-Zero Flanger reset tests and process-time allocation check.",
-    "browser": "make web-test passed HeadlessChrome 151 with local prerecorded Guitar-TECHS DI directinput_01.wav. The default-off control preserves the legacy parameter tuple; legacy 13/15/16-value payload parity and 2 Hz LFO smoothing passed. A single continuous local-DI playback exercised 0.41 s enabled, 0.71 s bypassed, and 0.75 s re-enabled segments; the Off/On reset-output difference assertion passed. Exact bypassResetRms and peak values were not retained in the tool output. Browser/native chain comparison passed with max absolute error 1.6506e-6 and RMS error 3.3035e-7.",
-    "windows": "make windows-cross-build passed MinGW shared-core and offline-renderer compilation; native Windows UI/runtime is not covered.",
-    "benchmark": "make bench-fractal-flanger-vco passed on AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames (2.667 ms deadline). Both existing profiles report 15,696 B effect state and 384 configured maximum path-latency frames. High Cut 50 Hz p95 is 7.321 us (0.275%); 2 Hz p95 is 5.100 us (0.191%). These profiles do not isolate lfo_bypass_reset enabled/disabled transitions, so the toggle-specific incremental CPU cost remains unmeasured.",
-    "latency": "The reset option adds no audio buffer or fixed delay. Existing maximum configured path latency remains 384 frames (8 ms at 48 kHz).",
-    "documentation": "make test-docs passed (333 source requirements, 346 tracked rows); make research-verify passed (83 completed checkpoints, 18 queued items); make diff-check passed with no workflow changes."
-  },
-  "remaining": "The Fractal guide's exact reset phase is unpublished; the project uses 0°. Exact Mark II Turbo applicability, installed firmware, physical Fractal behavior, human listening, and target-device timing remain unknown or manual. The reset toggle's incremental CPU cost was not isolated. Do not claim Fractal settings, DSP, or sound parity."
+    },
+    {
+      "name": "Fractal FM9-family Through-Zero Flanger LFO Bypass Reset",
+      "status": "Native, local-DI browser/WASM, Windows cross-build, focused benchmark, and repository documentation/research checks passed; human/device checks remain. The reset toggle's incremental CPU cost was not isolated.",
+      "date": "2026-11-29",
+      "picker_index": 81,
+      "category": "Modulation",
+      "official_source": {
+        "title": "Fractal Audio Blocks Guide and FM9 firmware downloads",
+        "revision": "Blocks Guide copyright 2026, Flanger printed p. 49. Current FM9 downloads page lists firmware v12.0 for FM9 Original and FM9 Turbo, dated 2026-07-07; it does not name Mk II Turbo explicitly. Installed device firmware is unknown.",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "downloads_url": "https://www.fractalaudio.com/fm9-downloads/",
+        "qualification": "The guide describes LFO Bypass Reset: Off leaves the LFO free-running while the effect is bypassed; On starts from a fixed point when engaged. It does not specify the exact phase, numeric range, or default. The project-selected 0° phase and Off default are not Fractal specifications. FM9-family evidence does not establish exact Mark II Turbo applicability or installed firmware."
+      },
+      "documented_controls": "Boolean LFO Bypass Reset: Off leaves the LFO free-running while bypassed; On resets it to a fixed point on engagement. Exact phase, numeric bounds, and vendor default are unpublished.",
+      "project_controls": "The existing Through-Zero Flanger at picker ID 81 in Modulation adds a default-off Boolean. When enabled, re-engagement resets the LFO to project-selected 0°. Off preserves free-running behavior. The 0° point and Off default are project choices; no separate processor, buffer, fixed latency, or process-time allocation is intended.",
+      "verification": {
+        "native": "make web-test passed 13 audio-fixture safety checks and 130/130 CTests, including the Through-Zero Flanger reset tests and process-time allocation check.",
+        "browser": "make web-test passed HeadlessChrome 151 with local prerecorded Guitar-TECHS DI directinput_01.wav. The default-off control preserves the legacy parameter tuple; legacy 13/15/16-value payload parity and 2 Hz LFO smoothing passed. A single continuous local-DI playback exercised 0.41 s enabled, 0.71 s bypassed, and 0.75 s re-enabled segments; the Off/On reset-output difference assertion passed. Exact bypassResetRms and peak values were not retained in the tool output. Browser/native chain comparison passed with max absolute error 1.6506e-6 and RMS error 3.3035e-7.",
+        "windows": "make windows-cross-build passed MinGW shared-core and offline-renderer compilation; native Windows UI/runtime is not covered.",
+        "benchmark": "make bench-fractal-flanger-vco passed on AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames (2.667 ms deadline). Both existing profiles report 15,696 B effect state and 384 configured maximum path-latency frames. High Cut 50 Hz p95 is 7.321 us (0.275%); 2 Hz p95 is 5.100 us (0.191%). These profiles do not isolate lfo_bypass_reset enabled/disabled transitions, so the toggle-specific incremental CPU cost remains unmeasured.",
+        "latency": "The reset option adds no audio buffer or fixed delay. Existing maximum configured path latency remains 384 frames (8 ms at 48 kHz).",
+        "documentation": "make test-docs passed (333 source requirements, 346 tracked rows); make research-verify passed (83 completed checkpoints, 18 queued items); make diff-check passed with no workflow changes."
+      },
+      "remaining": "The Fractal guide's exact reset phase is unpublished; the project uses 0°. Exact Mark II Turbo applicability, installed firmware, physical Fractal behavior, human listening, and target-device timing remain unknown or manual. The reset toggle's incremental CPU cost was not isolated. Do not claim Fractal settings, DSP, or sound parity."
+    },
+    {
+      "name": "Fractal FM9-family Plex Verb role coverage",
+      "date": "2026-11-30",
+      "category": "Reverb",
+      "picker_index": 129,
+      "display_number": 130,
+      "official_source": {
+        "title": "Fractal Audio Systems Blocks Guide and FM9 Downloads page",
+        "revision": "Blocks Guide November 2026 cover; printed pp. 87–90. The PDF lists FM9, while FM9 Downloads describes the guide as covering Axe-Fx III/FM3. Firmware v12.0 dated 2026-07-07 is listed for FM9 Original/Turbo, not Mark II Turbo by name; installed firmware is unknown.",
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ],
+        "qualification": "The manufacturer describes Plex Verb as a type within Plex Delay and names Reverb Size and Decay Time. It does not publish those controls' numeric bounds/defaults, a Plex Verb-specific line count/topology, or explicit FM9 Mark II Turbo applicability. Do not infer Fractal DSP/settings/sound parity."
+      },
+      "documented_controls": "Plex Verb is one of five core Plex Delay types and is described as a spacious reverb with few parameters. Its named controls are Reverb Size and Decay Time. Shared Plex Delay Mix/Level parameters include Mix, Level, Balance, Bypass, Bypass Mode, Input Gain, Input Select, Kill Dry, and Global Mix; spillover is documented for the block. Numeric Plex Verb ranges/defaults and a separate topology are unpublished.",
+      "project_controls": "Four-Line Feedback Reverb · project-authored at Reverb ID 129/display 130, disabled by default. Project controls: Size 0–1 (0.5), Decay 0.2–12 s (3 s), Mix 0–100% (25%). Four-line structure and all project parameter mappings are project choices, not Fractal specifications. It allocates state only when enabled; dry algorithmic latency is 0 samples, while wet onset is 1,065 samples at default Size and 1,528 samples at maximum Size.",
+      "status": "Automated native, local prerecorded-guitar browser/WASM, Windows MinGW cross-build, and isolated benchmark checks passed. Manual listening, physical-device comparison, installed firmware, exact Mark II Turbo applicability, and target-device timing remain.",
+      "verification": {
+        "native": "`make test` passed documentation validation, 13 audio-fixture safety tests, and all 133/133 CTests, including Plex Verb defaults/bounds, signal, reset, wet-onset, memory, and no-process-allocation coverage.",
+        "browser": "`make web-test-fractal-plex-verb` passed HeadlessChrome 151 with the existing local Guitar-TECHS stereo DI through the categorized Reverb ID 129 Play/capture path. Dry RMS 0.0569744; 0% Mix error RMS 0; wet difference RMS 0.0601934; reset replay error RMS 0. Active effect state 97,056 B; disabled state 0 B; fixed dry latency 0 frames.",
+        "benchmark": "`make bench-plex-verb` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 3,000 warm-up and 20,000 measured callbacks. Native state 97,096 B, zero process allocations, zero dry-path samples, wet onset 1,065/1,528 samples (default/maximum Size), 0/20,000 deadline misses per profile. Default p50/p95/p99/p99.9/max callback budget 0.3397/0.3446/0.5201/0.6034/1.2762%; maximum Size/long Decay 0.3379/0.4320/0.5737/0.8663/11.9640% of 2.6667 ms.",
+        "windows": "`make windows-cross-build` passed all 45 MinGW shared-core/offline-renderer targets. Native Windows UI/audio runtime validation remains open.",
+        "documentation": "`make test` passed documentation validation (333 source requirements, 346 tracked rows), 13 audio-fixture safety tests, and all 133/133 CTests. Separate focused documentation, research, and diff checks also passed."
+      },
+      "remaining": [
+        "Human listening and physical FM9 comparison",
+        "Exact Mark II Turbo applicability and installed firmware",
+        "Android/Linux/Windows target-device timing and native Windows runtime/UI checks",
+        "Fractal Plex Verb algorithm, settings, DSP, and sound parity are not established"
+      ]
     }
   ],
   "previous_checkpoint": {
@@ -2113,6 +2146,14 @@
     "date": "2026-11-28",
     "category": "Modulation",
     "picker_index": 17,
+    "status": "Previous completed checkpoint; full source qualifications and verification remain in completed_checkpoints."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Plex Verb role coverage",
+    "date": "2026-11-30",
+    "category": "Reverb",
+    "picker_index": 129,
+    "display_number": 130,
     "official_source": {
       "title": "Fractal Audio Blocks Guide and FM9 Downloads page",
       "revision": "Blocks Guide checked 2026-11-29, printed Flanger p. 50; FM9 Owner's Manual v3.x dated 2022-08-17; firmware v12.0 dated 2026-07-07 is listed for Original/Turbo, not Mark II Turbo by name.",

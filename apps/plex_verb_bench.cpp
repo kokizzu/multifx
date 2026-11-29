@@ -55,6 +55,18 @@ void prepare_input(Block& block, std::size_t callback) {
     }
 }
 
+std::size_t wet_onset_samples(tabletfx::PlexVerbParameters parameters) {
+    parameters.mix = 1.0F;
+    tabletfx::PlexVerb effect(kSampleRate, 1U, parameters);
+    std::array<float, 8192U> impulse{};
+    impulse[0U] = 1.0F;
+    effect.process(impulse, 1U);
+    for (std::size_t index = 0U; index < impulse.size(); ++index) {
+        if (std::abs(impulse[index]) > 1.0e-7F) return index;
+    }
+    return impulse.size();
+}
+
 void run_profile(const Profile& profile) {
     tabletfx::PlexVerb effect(kSampleRate, kChannels, profile.parameters);
     Block block{};
@@ -84,7 +96,9 @@ void run_profile(const Profile& profile) {
 
     std::cout << profile.name
               << " memory_bytes=" << effect.memory_bytes()
-              << " fixed_dry_path_latency_samples=0"
+              << " algorithmic_dry_path_latency_samples=0"
+              << " project_wet_onset_samples="
+              << wet_onset_samples(profile.parameters)
               << " p50=" << percent_of_deadline(percentile(timings, 0.50))
               << "% p95=" << percent_of_deadline(percentile(timings, 0.95))
               << "% p99=" << percent_of_deadline(percentile(timings, 0.99))
@@ -109,7 +123,9 @@ int main() {
               << kFramesPerCallback << " frames per callback, "
               << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
               << " measured callbacks. The 2.6667 ms deadline is a desktop "
-              << "callback budget, not a target-device guarantee.\n";
+              << "callback budget, not a target-device guarantee. "
+              << "The zero-sample dry-path value is processor algorithmic "
+              << "latency, not end-to-end audio-route latency.\n";
     run_profile({"project-default", project_default});
     run_profile({"maximum-project-size-long-decay", large_slow_tail});
     return 0;

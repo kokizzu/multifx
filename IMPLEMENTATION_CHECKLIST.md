@@ -2,6 +2,16 @@
 
 Status marks in the first column mean: [x] implemented and verified, [~] partially implemented with verified tests, and [ ] not complete. The native/browser test columns are tracked separately; human hardware checks remain open where marked.
 
+## Fractal FM9-family Plex Verb role coverage (2026-11-30)
+
+- [x] Checked the official November 2026 Blocks Guide, printed pp. 87–90: Plex Verb is a **type within Plex Delay**; its named controls are Reverb Size and Decay Time. No numeric bounds/defaults, dedicated topology, or Mark II Turbo-specific applicability is documented. FM9 firmware v12.0 is listed for Original/Turbo only; installed firmware is unknown.
+- [x] Added Four-Line Feedback Reverb · project-authored at categorized Reverb ID 129/display 130; disabled by default. Project ranges/defaults: Size 0–1 (0.5), Decay 0.2–12 s (3 s), Mix 0–100% (25%). These are project choices, not Fractal settings.
+- [x] `make web-test-fractal-plex-verb` passed focused native CTest and HeadlessChrome/WASM Play/reset with the existing local stereo Guitar-TECHS DI. It checks Reverb categorization, defaults/bounds, 0% Mix transparency, audible wet output, deterministic reset replay, and 0 B disabled / 97,056 B active browser effect state.
+- [x] `make bench-plex-verb` passed on Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks. Native state 97,096 B; no processing allocation; fixed dry latency 0 samples; wet onset 1,065 samples at default Size and 1,528 at maximum Size. Default p50/p95/p99/p99.9/max callback cost 0.3397/0.3446/0.5201/0.6034/1.2762%; maximum-Size/long-Decay profile 0.3379/0.4320/0.5737/0.8663/11.9640%; 0/20,000 misses in both profiles. The maximum-size maximum was a callback outlier, still below the deadline.
+- [x] `make windows-cross-build` passed all 45 MinGW shared-core/offline-renderer targets; native Windows UI/audio remains untested. `make test-docs`, `make research-verify`, and `make diff-check` passed (333 documentation requirements, 346 tracked rows; 89 completed checkpoints, 18 queued; no workflow changes).
+- [ ] Manual listening, physical FM9 comparison, installed firmware and Mark II Turbo applicability, plus Android/Linux/Windows target-device timing remain open.
+- [x] Do not claim Fractal topology, settings, DSP, or sound parity. Preserve the distinction between zero dry latency and the reverb's measured wet onset.
+
 ## Fractal FM9-family Synth Balance control (2026-11-29)
 
 - [x] Checked the November 2026 Fractal Audio Blocks Guide, printed pp. 4 and 102. The common Mix-page Balance control shifts the stereo balance and attenuates the opposite side; it affects both wet and dry paths. Fractal does not publish its numeric range, default, or response curve. FM9 downloads list v12.0 for Original/Turbo, not Mark II Turbo by name; exact applicability and installed firmware are unknown.

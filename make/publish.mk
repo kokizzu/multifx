@@ -481,11 +481,13 @@ PUBLISH_CHECKPOINTS += euclidean-delay
 PUBLISH_CHECKPOINTS += synth-texture-reverb
 PUBLISH_CHECKPOINTS += prime-drum-machine
 PUBLISH_CHECKPOINTS += make-optional-inspect
+PUBLISH_CHECKPOINTS += fractal-plex-verb
 
 .PHONY: test-publish-checkpoint-line-selector
 test-publish-checkpoint-line-selector:
 	python3 scripts/test_checkpoint_line_selectors.py
 	python3 scripts/test_checkpoint_line_replacements.py
+	python3 scripts/test_checkpoint_patch_rebase.py
 
 .PHONY: inspect-publish-checkpoint-line-selector
 inspect-publish-checkpoint-line-selector:

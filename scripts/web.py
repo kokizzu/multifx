@@ -405,6 +405,7 @@ def build_web() -> None:
          str(ROOT / "src" / "effects" / "prime_drum_machine.cpp"),
         str(ROOT / "src" / "effects" / "prime_global_eq.cpp"),
         str(ROOT / "src" / "effects" / "fast_hard_gate.cpp"),
+        str(ROOT / "src" / "effects" / "plex_verb.cpp"),
         str(ROOT / "src" / "effects" / "volume_pedal.cpp"),
         str(ROOT / "src" / "effects" / "wah.cpp"),
         str(ROOT / "src" / "level_meter.cpp"),
@@ -844,7 +845,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  synth_texture_reverb_only: bool = False,
                   prime_drum_machine_only: bool = False,
                  studio_pan_delay_only: bool = False,
-                 fast_hard_gate_only: bool = False) -> None:
+                  fast_hard_gate_only: bool = False,
+                  fractal_plex_verb_only: bool = False) -> None:
     compiler = emscripten_cpp()
     if compiler is None or not (WEB_BUILD_DIR / "tabletfx_wasm.js").is_file():
         raise SystemExit("Build the browser module first with `make web-build`")
@@ -886,6 +888,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     or fractal_diatonic_harmonizer_only
                     or studio_pan_delay_only
                     or fast_hard_gate_only
+                     or fractal_plex_verb_only
                     or stereo_panner_only or formant_control_lfo_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
@@ -1386,7 +1389,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         with urllib.request.urlopen(base_url + "/web/worklet-smoke.js", timeout=5) as response:
             print(f"Served /web/worklet-smoke.js: HTTP {response.status}, {response.headers.get('Content-Type')}")
         LocalWebHandler.request_paths = []
-        if fast_hard_gate_only:
+        if fractal_plex_verb_only:
+            url = base_url + "/web/index.html?selftest=fractal-plex-verb"
+        elif fast_hard_gate_only:
             url = base_url + "/web/index.html?selftest=fast-hard-gate"
         elif studio_pan_delay_only:
             url = base_url + "/web/index.html?selftest=studio-pan-delay"
@@ -1691,6 +1696,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or fractal_resonator_input_gain_only
                 or fractal_surround_delay_only
                 else stereo_tape_echo_expression,
+                or fractal_surround_delay_only or fractal_plex_verb_only
             )
         finally:
             server.shutdown()
@@ -1709,6 +1715,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         report = json.loads(result.get("text", "{}"))
         if studio_pan_delay_only:
             print("Focused Studio Pan Delay browser/WASM local-guitar modulation and spillover smoke passed.")
+            print(json.dumps(report, indent=2))
+        elif fractal_plex_verb_only:
+            print("Focused project Feedback Reverb browser/WASM local-guitar Play and reset smoke passed.")
             print(json.dumps(report, indent=2))
         elif fast_hard_gate_only:
             print("Focused Fast Hard Gate browser/WASM local-guitar Play and reset smoke passed.")
@@ -1882,6 +1891,7 @@ def main() -> None:
         "test-synth-texture-reverb",
         "test-prime-drum-machine",
         "test-fast-hard-gate",
+        "test-fractal-plex-verb",
     ))
     action = parser.parse_args().action
     if action == "bootstrap-toolchain":
@@ -1906,6 +1916,8 @@ def main() -> None:
         browser_test(prime_drum_machine_only=True)
     elif action == "test-fast-hard-gate":
         browser_test(fast_hard_gate_only=True)
+    elif action == "test-fractal-plex-verb":
+        browser_test(fractal_plex_verb_only=True)
     elif action == "test-studio-pan-delay":
         browser_test(studio_pan_delay_only=True)
     elif action == "test-stadium-dynamics-sidechain":

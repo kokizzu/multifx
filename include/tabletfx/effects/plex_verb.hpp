@@ -18,7 +18,9 @@ struct PlexVerbParameters {
     float reverb_size = 0.5F;
     // Project range 0.2..12 seconds, default 3 seconds.
     float decay_seconds = 3.0F;
-    // Project range 0..1, default 0.25; linear dry/wet crossfade.
+    // Project range 0..1, default 0.25; linear dry/wet crossfade. A settled
+    // Mix of 0 passes finite input samples through sample-exactly; only the
+    // feedback-network excitation uses the bounded wet-input level.
     float mix = 0.25F;
 };
 

@@ -69,6 +69,7 @@
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/peak_limiter.hpp"
 #include "tabletfx/effects/phase_invert.hpp"
+#include "tabletfx/effects/plex_verb.hpp"
 #include "tabletfx/effects/round_fuzz.hpp"
 #include "tabletfx/effects/pedal_compressor.hpp"
 #include "tabletfx/effects/phaser.hpp"
@@ -733,6 +734,16 @@ public:
             if (!enabled) fast_hard_gate_->reset();
             return true;
         }
+        if (index == 129U) {
+            if (enabled && !plex_verb_) {
+                plex_verb_ = std::make_unique<tabletfx::PlexVerb>(
+                    static_cast<float>(sample_rate_), channels_,
+                    plex_verb_parameters_);
+            }
+            plex_verb_enabled_ = enabled;
+            if (!enabled && plex_verb_) plex_verb_->reset();
+            return true;
+        }
         if (index >= effects_.size()) {
             return false;
         }
@@ -1150,6 +1161,13 @@ public:
             }
             return;
         }
+        if (index == 129U) {
+            if (plex_verb_enabled_ && plex_verb_) {
+                plex_verb_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1249,6 +1267,7 @@ public:
         if (euclidean_delay_) euclidean_delay_->reset();
         if (prime_drum_machine_) prime_drum_machine_->reset();
         fast_hard_gate_->reset();
+        if (plex_verb_) plex_verb_->reset();
         stereo_filter_->reset();
         step_tremolo_->reset();
         deluxe_looper_->reset();
@@ -2493,6 +2512,26 @@ public:
         parameters.hold_ms = hold_ms;
         parameters.release_ms = release_ms;
         fast_hard_gate_->configure(static_cast<float>(sample_rate_), parameters);
+    }
+
+    void configure_plex_verb(float reverb_size, float decay_seconds,
+                             float mix_percent) noexcept {
+        if (!std::isfinite(reverb_size)) {
+            reverb_size = plex_verb_parameters_.reverb_size;
+        }
+        if (!std::isfinite(decay_seconds)) {
+            decay_seconds = plex_verb_parameters_.decay_seconds;
+        }
+        if (!std::isfinite(mix_percent)) {
+            mix_percent = plex_verb_parameters_.mix * 100.0F;
+        }
+        plex_verb_parameters_.reverb_size =
+            std::clamp(reverb_size, 0.0F, 1.0F);
+        plex_verb_parameters_.decay_seconds =
+            std::clamp(decay_seconds, 0.2F, 12.0F);
+        plex_verb_parameters_.mix =
+            std::clamp(mix_percent * 0.01F, 0.0F, 1.0F);
+        if (plex_verb_) plex_verb_->configure(plex_verb_parameters_);
     }
 
     void configure_volume_pedal(float position, float minimum_db,
@@ -4620,6 +4659,7 @@ public:
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
         if (prime_drum_machine_) bytes += prime_drum_machine_->memory_bytes();
         bytes += fast_hard_gate_->memory_bytes();
+        if (plex_verb_) bytes += plex_verb_->memory_bytes();
         bytes += stereo_filter_->memory_bytes();
         bytes += step_tremolo_->memory_bytes();
         bytes += deluxe_looper_->memory_bytes();
@@ -4845,6 +4885,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 129U && plex_verb_) {
+            const std::size_t bytes = plex_verb_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -4899,6 +4945,7 @@ private:
         case 126U: return synth_texture_reverb_enabled_ && synth_texture_reverb_ != nullptr;
         case 127U: return prime_drum_machine_enabled_ && prime_drum_machine_ != nullptr;
         case 128U: return fast_hard_gate_enabled_;
+        case 129U: return plex_verb_enabled_ && plex_verb_ != nullptr;
         default: return false;
         }
     }
@@ -4918,6 +4965,7 @@ private:
     std::unique_ptr<tabletfx::DeluxeLooper> deluxe_looper_;
     std::unique_ptr<tabletfx::ChromaticPitchDelay> chromatic_pitch_delay_;
     std::unique_ptr<tabletfx::FastHardGate> fast_hard_gate_;
+    std::unique_ptr<tabletfx::PlexVerb> plex_verb_;
     tabletfx::Gain output_gain_;
     tabletfx::PeakLimiter output_limiter_;
     tabletfx::effects::PrimeGlobalEq prime_global_eq_;
@@ -4960,6 +5008,8 @@ private:
     tabletfx::effects::DrumMachineParameters prime_drum_machine_parameters_{};
     bool prime_drum_machine_enabled_ = false;
     bool fast_hard_gate_enabled_ = false;
+    tabletfx::PlexVerbParameters plex_verb_parameters_{};
+    bool plex_verb_enabled_ = false;
     std::unique_ptr<tabletfx::effects::FractalChromaticHarmonizer>
         fractal_chromatic_harmonizer_;
     std::unique_ptr<tabletfx::effects::FractalDiatonicHarmonizer>
@@ -5560,6 +5610,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_fast_hard_gate(
         as_chain(opaque)->configure_fast_hard_gate(
             threshold_db, floor_db, hysteresis_db, attack_ms, hold_ms,
             release_ms);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_plex_verb(
+    void* opaque, float reverb_size, float decay_seconds,
+    float mix_percent) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_plex_verb(
+            reverb_size, decay_seconds, mix_percent);
     }
 }
 

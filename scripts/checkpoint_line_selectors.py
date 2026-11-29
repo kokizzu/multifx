@@ -3000,3 +3000,68 @@ STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fast-hard-gate"] = {
         {"span": {"hunk_header": "@@ -2039,0 +2040,36 @@", "start": "+    {", "line_count": 36}},
     ),
 }
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-verb"] = {
+    "make/publish.mk": (
+        "+\tpython3 scripts/test_checkpoint_patch_rebase.py",
+        "+PUBLISH_CHECKPOINTS += fractal-plex-verb",
+    ),
+    "scripts/publish_checkpoint.py": (
+        "+import re",
+        "+            patch = rebase_zero_context_patch(patch)",
+        {
+            "span": {
+                "start": "+def rebase_zero_context_patch(patch: str) -> str:",
+                "line_count": 57,
+            }
+        },
+        {
+            "span": {
+                "start": "+FRACTAL_PLEX_VERB_CHECKPOINT_PATHS = (",
+                "line_count": 60,
+            }
+        },
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {
+            "span": {
+                "start": "+## Fractal FM9-family Plex Verb role coverage (2026-11-30)",
+                "line_count": 10,
+            }
+        },
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {
+            "span": {
+                "hunk_header": "@@ -2,0 +3,8 @@",
+                "start": "+## Fractal FM9-family Plex Verb role coverage — project-authored feedback reverb (2026-11-30)",
+                "line_count": 8,
+            }
+        },
+    ),
+    "web/app.js": (
+        "+  plexVerb: [0.5, 3, 25],",
+        {"span": {"start": "+const plexVerbSize = document.querySelector(\"#plex-verb-size\");", "line_count": 7}},
+        {"span": {"start": "+function updatePlexVerb() {", "line_count": 15}},
+        {"span": {"start": "+async function runFractalPlexVerbBrowserSmokeTest(reference, captureView, captureBuffer) {", "line_count": 164}},
+        "-    const expectedEffectIds = Array.from({ length: 129 }, (_, index) => index);",
+        "+    const expectedEffectIds = Array.from({ length: 130 }, (_, index) => index);",
+        '-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate"].includes(',
+        '+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb"].includes(',
+        {"span": {"start": '+                       !EFFECT_NAMES[129]?.startsWith("Four-Line Feedback Reverb · project-authored") ||', "line_count": 5}},
+        {"span": {"start": "+    // Fractal Plex Verb has a focused browser test and no offline CLI parity stage.", "line_count": 2}},
+        {"span": {"start": '+        if (new URLSearchParams(location.search).get("selftest") === "fractal-plex-verb") {', "line_count": 18}},
+    ),
+    "scripts/web.py": (
+        '+        str(ROOT / "src" / "effects" / "plex_verb.cpp"),',
+        {"span": {"start": "-                 fast_hard_gate_only: bool = False) -> None:", "line_count": 3}},
+        "+                     or fractal_plex_verb_only",
+        {"span": {"start": "-        if fast_hard_gate_only:", "line_count": 4}},
+        "+                or fractal_surround_delay_only or fractal_plex_verb_only",
+        {"span": {"start": "+        elif fractal_plex_verb_only:", "line_count": 3}},
+        '+        "test-fractal-plex-verb",',
+        {"span": {"start": '+    elif action == "test-fractal-plex-verb":', "line_count": 2}},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-verb"] = {', "end": "+}", "end_after_start": True}},
+    ),
+}

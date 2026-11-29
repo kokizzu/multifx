@@ -58,3 +58,13 @@ web-test-fast-hard-gate: test-fast-hard-gate web-build
 
 bench-fast-hard-gate:
 	$(PYTHON) scripts/run_cmake.py bench-fast-hard-gate
+
+.PHONY: test-plex-verb web-test-fractal-plex-verb bench-plex-verb
+test-plex-verb:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_plex_verb_tests
+
+web-test-fractal-plex-verb: test-plex-verb web-build
+	$(PYTHON) scripts/web.py test-fractal-plex-verb
+
+bench-plex-verb:
+	$(PYTHON) scripts/run_cmake.py bench-plex-verb

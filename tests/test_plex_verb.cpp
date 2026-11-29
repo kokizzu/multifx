@@ -111,6 +111,15 @@ void test_wet_mix_and_immediate_dry_path() {
     require(dry_audio == source,
             "Mix 0 must preserve the finite dry signal sample-for-sample");
 
+    const std::array<float, 8U> extreme_finite{
+        std::numeric_limits<float>::max(),
+        std::numeric_limits<float>::lowest(),
+        128.0F, -128.0F, 64.0F, -64.0F, 8.01F, -8.01F};
+    auto extreme_dry_audio = extreme_finite;
+    dry.process(extreme_dry_audio, 1U);
+    require(extreme_dry_audio == extreme_finite,
+            "settled Mix 0 must preserve every finite float exactly");
+
     tabletfx::PlexVerbParameters wet_parameters;
     wet_parameters.mix = 1.0F;
     wet_parameters.decay_seconds = 0.8F;
@@ -133,6 +142,44 @@ void test_wet_mix_and_immediate_dry_path() {
         const float expected = 0.5F * source[index] + 0.5F * wet_audio[index];
         require(std::abs(half_audio[index] - expected) < 2.0e-6F,
                 "Mix must use the project linear dry/wet crossfade");
+    }
+}
+
+void test_wet_mix_has_zero_algorithmic_dry_latency() {
+    constexpr float mix = 0.375F;
+    tabletfx::PlexVerbParameters parameters;
+    parameters.mix = mix;
+    tabletfx::PlexVerb effect(48000.0F, 1U, parameters);
+
+    std::array<float, 64U> impulse{};
+    impulse[0U] = 0.75F;
+    effect.process(impulse, 1U);
+
+    require(first_nonzero(impulse) == 0U,
+            "the dry component must appear in the current sample");
+    require(std::abs(impulse[0U] - 0.75F * (1.0F - mix)) < 1.0e-7F,
+            "the first sample must contain the immediate dry component only");
+}
+
+void test_wet_onset_tracks_project_size_mapping() {
+    constexpr float sample_rate = 48000.0F;
+    for (const float size : {0.0F, 0.5F, 1.0F}) {
+        tabletfx::PlexVerbParameters parameters;
+        parameters.reverb_size = size;
+        parameters.mix = 1.0F;
+        tabletfx::PlexVerb effect(sample_rate, 1U, parameters);
+        std::array<float, 4096U> impulse{};
+        impulse[0U] = 1.0F;
+        effect.process(impulse, 1U);
+
+        const std::size_t expected = static_cast<std::size_t>(std::floor(
+            sample_rate * 0.0193F * (0.65F + size)));
+        const std::size_t actual = first_nonzero(impulse);
+        const std::size_t difference = actual > expected
+                                           ? actual - expected
+                                           : expected - actual;
+        require(difference <= 1U,
+                "wet onset should follow the project-authored size delay");
     }
 }
 
@@ -270,6 +317,8 @@ int main() {
     try {
         test_defaults_bounds_and_memory();
         test_wet_mix_and_immediate_dry_path();
+        test_wet_mix_has_zero_algorithmic_dry_latency();
+    test_wet_onset_tracks_project_size_mapping();
         test_finite_signal_and_partition_continuity();
         test_reset_reproduces_initial_state();
         test_process_does_not_allocate();

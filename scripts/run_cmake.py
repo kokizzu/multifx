@@ -340,6 +340,7 @@ def main() -> None:
                   "bench-pitch-ring-mod", "bench-headrush-phaser-stereo",
                   "bench-stadium-dynamics-sidechain",
             "bench-fast-hard-gate",
+            "bench-plex-verb",
                   "bench-headrush-phase-invert",
                   "bench-fractal-global-mix-flanger",
                   "bench-fender-memory-delay",
@@ -458,6 +459,8 @@ def main() -> None:
         bench_stadium_dynamics_sidechain(cmake)
     elif action == "bench-fast-hard-gate":
         bench_fast_hard_gate(cmake)
+    elif action == "bench-plex-verb":
+        bench_plex_verb(cmake)
     elif action == "bench-headrush-phase-invert":
         bench_headrush_phase_invert(cmake)
     elif action == "bench-fractal-flanger-vco":

@@ -7,6 +7,7 @@ import argparse
 import difflib
 from difflib import unified_diff
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -4570,6 +4571,7 @@ def stage_partial_path(
             patch, _, _ = select_patch_hunks(
                 diff, markers, insertion_only_markers=insertion_only_markers,
             )
+            patch = rebase_zero_context_patch(patch)
     except ValueError as error:
         raise SystemExit(f"Cannot stage {path}: {error}") from error
     except SystemExit as error:
@@ -4594,6 +4596,63 @@ def stage_partial_path(
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)
 
+
+def rebase_zero_context_patch(patch: str) -> str:
+    """Rebase selected zero-context hunks onto their original file positions.
+
+    A filtered worktree diff can carry new-side line numbers that include
+    unselected edits. Recompute those positions using only the selected hunks,
+    so ``git apply --cached --unidiff-zero`` places each hunk in the index at
+    the matching old-side location.
+    """
+    lines = patch.splitlines(keepends=True)
+    output: list[str] = []
+    cumulative_delta = 0
+    index = 0
+    pattern = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$")
+    while index < len(lines):
+        line = lines[index]
+        match = pattern.match(line.rstrip("\n")) if line.startswith("@@") else None
+        if match is None:
+            output.append(line)
+            index += 1
+            continue
+
+        old_start = int(match.group(1))
+        old_count = int(match.group(2) or 1)
+        new_count = int(match.group(4) or 1)
+        body: list[str] = []
+        index += 1
+        while index < len(lines) and not lines[index].startswith("@@"):
+            body.append(lines[index])
+            index += 1
+
+        additions = sum(1 for item in body if item.startswith("+") and not item.startswith("+++"))
+        deletions = sum(1 for item in body if item.startswith("-") and not item.startswith("---"))
+        operations = [
+            item for item in body
+            if (item.startswith("+") and not item.startswith("+++"))
+            or (item.startswith("-") and not item.startswith("---"))
+        ]
+        if any(item.startswith(" ") for item in body):
+            raise ValueError("cannot rebase a zero-context patch containing context lines")
+        if additions != new_count or deletions != old_count or not operations:
+            raise ValueError(
+                "zero-context hunk counts do not match selected operations: "
+                f"header=({old_count},{new_count}), body=({deletions},{additions})"
+            )
+
+        if operations[0].startswith("+"):
+            new_start = old_start + cumulative_delta + 1
+        else:
+            new_start = old_start + cumulative_delta - (0 if additions else 1)
+        old_range = str(old_start) if old_count == 1 else f"{old_start},{old_count}"
+        new_range = str(new_start) if new_count == 1 else f"{new_start},{new_count}"
+        suffix = match.group(5)
+        output.append(f"@@ -{old_range} +{new_range} @@{suffix}\n")
+        output.extend(body)
+        cumulative_delta += additions - deletions
+    return "".join(output)
 
 def stage_phaser_global_mix_web_app() -> None:
     """Stage only Phaser UI edits from the heavily shared browser entry point."""
@@ -6767,6 +6826,66 @@ CHECKPOINTS["fender-studio-delay-modulation"] = (
 )
 PARTIAL_CHECKPOINT_CONTEXT["fender-studio-delay-modulation"] = {
     path: 0 for path in FENDER_STUDIO_DELAY_MODULATION_CHECKPOINT_PATHS
+}
+
+FRACTAL_PLEX_VERB_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "apps/plex_verb_bench.cpp",
+    "include/tabletfx/effects.hpp",
+    "include/tabletfx/effects/plex_verb.hpp",
+    "make/effects.mk",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/test_checkpoint_patch_rebase.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "src/effects/plex_verb.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_plex_verb.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["fractal-plex-verb"] = (
+    FRACTAL_PLEX_VERB_CHECKPOINT_PATHS,
+    "feat: add categorized project-authored Plex Verb coverage",
+)
+PARTIAL_CHECKPOINT_HUNKS["fractal-plex-verb"] = {
+    "CMakeLists.txt": ("plex_verb",),
+    "EFFECTS_MATRIX.md": ("Current picker addition (2026-11-30)", "`plex-verb`"),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("## Fractal FM9-family Plex Verb role coverage",),
+    "IMPLEMENTATION_CHECKLIST.md": ("## Fractal FM9-family Plex Verb role coverage",),
+    "LATENCY_AND_QUALITY.md": ("## Fractal Plex Verb processor-call benchmark",),
+    "RESEARCH.md": ("## Fractal FM9-family Plex Verb source boundary",),
+    "include/tabletfx/effects.hpp": ("plex_verb.hpp",),
+    "make/effects.mk": ("test-fractal-plex-verb", "bench-plex-verb"),
+    "make/publish.mk": ("fractal-plex-verb",),
+    "research-state.json": ("Fractal FM9-family Plex Verb role coverage",),
+    "scripts/checkpoint_line_selectors.py": (
+        'PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-verb"]',
+        'STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-verb"]',
+    ),
+    "scripts/publish_checkpoint.py": (
+        "FRACTAL_PLEX_VERB_CHECKPOINT_PATHS",
+        'CHECKPOINTS["fractal-plex-verb"]',
+        'PARTIAL_CHECKPOINT_HUNKS["fractal-plex-verb"]',
+    ),
+    "scripts/run_cmake.py": ("plex-verb",),
+    "scripts/web.py": ("plex-verb", "plex_verb.cpp", "fractal_plex_verb_only"),
+    "src/web/wasm_chain.cpp": ("plex_verb",),
+    "web/app.js": ("plexVerb", "plex-verb", "Plex Verb"),
+    "web/audio-worklet.js": ("plex-verb", "plexVerb"),
+    "web/index.html": ("data-effect=\"129\"", "plex-verb"),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-plex-verb"] = {
+    path: 0 for path in FRACTAL_PLEX_VERB_CHECKPOINT_PATHS
 }
 
 if __name__ == "__main__":

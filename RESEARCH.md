@@ -1,5 +1,13 @@
 # Research and source audit
 
+## Fractal FM9-family Plex Verb source boundary (2026-11-30)
+
+The current official [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) has a November 2026 cover and lists FM9 in its product comparison table. It labels Plex Verb as one of five core types within the Plex Delay block; the FM9 [Downloads page](https://www.fractalaudio.com/fm9-downloads/) describes the guide as covering Axe-Fx III/FM3, so the guide-scope wording is inconsistent. The Plex section calls Plex Verb a spacious reverb with few parameters and names Reverb Size and Decay Time on printed pp. 87–90. The guide describes a shared feedback matrix for Plex Delay, but does not specify Plex Verb's own line count/topology or numeric control bounds/defaults. Common Mix/Level parameters include Mix, Level, Balance, Bypass, Bypass Mode, Input Gain, Input Select, Kill Dry, and Global Mix; spillover is documented for the block.
+
+The FM9 Downloads page currently lists firmware v12.0 for FM9 Original and FM9 Turbo (2026-07-07) and does not name Mark II Turbo separately. Installed device firmware is unknown. Keep exact Mark II Turbo applicability unresolved.
+
+The project implementation is Four-Line Feedback Reverb at Reverb picker ID 129/display 130. Its four-line structure, Size/Decay/Mix ranges/defaults, and DSP are project-authored choices. Native and local-prerecorded-guitar HeadlessChrome/WASM tests and the isolated Ryzen callback benchmark pass. Native state is 97,096 B; browser active state is 97,056 B and disabled state 0 B; no processing allocation or added dry-path samples; wet onset is 1,065 samples at default Size and 1,528 at maximum Size. Do not claim Fractal topology/settings/DSP/sound parity. Human listening, physical-device comparison, installed firmware, Mark II Turbo applicability, and target-device timing remain open.
+
 ## Line 6 Helix Stadium XL Hard Gate source boundary (2026-11-29)
 
 The official [Stadium model catalogue](https://line6.com/helix-stadium-models/) lists Hard Gate as a Mono/Stereo Line 6 Original in Dynamics, first appearing in v1.0. The live [Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) documents a shared Dynamics Sidechain parameter except for Feedbacker, default Off/block input, and example alternate source levels; it does not publish Hard Gate-specific controls, numeric ranges, or defaults. Its selector says v1.4 Rev D while the manual landing footer displays Rev E / firmware v1.4.1. Official [hardware v1.4.2 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes) are dated 2026-10-27 and do not identify the installed firmware. Do not borrow legacy Helix gate settings.

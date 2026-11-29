@@ -186,7 +186,9 @@ void PlexVerb::process(std::span<float> interleaved,
             const float original = interleaved[sample_index];
             const float finite_input =
                 std::isfinite(original) ? original : 0.0F;
-            const float dry = std::clamp(finite_input, -8.0F, 8.0F);
+            // Bound only the feedback-network excitation. The dry branch must
+            // remain transparent, including when the settled Mix is zero.
+            const float wet_input = std::clamp(finite_input, -8.0F, 8.0F);
 
             std::array<float, kLineCount> taps{};
             for (std::size_t line = 0U; line < kLineCount; ++line) {
@@ -211,7 +213,8 @@ void PlexVerb::process(std::span<float> interleaved,
                 wet += taps[line] * 0.25F;
                 const std::size_t index = slot(channel, line);
                 const float write_value =
-                    dry * 0.25F + feedback[line] * feedback_gain_[index];
+                    wet_input * 0.25F +
+                    feedback[line] * feedback_gain_[index];
                 const float safe_write = std::isfinite(write_value)
                     ? std::clamp(write_value, -kMaximumInternalSample,
                                  kMaximumInternalSample)
@@ -219,12 +222,17 @@ void PlexVerb::process(std::span<float> interleaved,
                 storage_[index * ring_capacity_ + write_frame_] = safe_write;
             }
 
-            const float output = dry * (1.0F - mix_) + wet * mix_;
-            interleaved[sample_index] =
-                std::isfinite(output)
-                    ? std::clamp(output, -kMaximumInternalSample,
-                                 kMaximumInternalSample)
-                    : 0.0F;
+            if (mix_ == 0.0F) {
+                interleaved[sample_index] = finite_input;
+            } else {
+                const float output =
+                    finite_input * (1.0F - mix_) + wet * mix_;
+                interleaved[sample_index] =
+                    std::isfinite(output)
+                        ? std::clamp(output, -kMaximumInternalSample,
+                                     kMaximumInternalSample)
+                        : 0.0F;
+            }
         }
 
         ++write_frame_;

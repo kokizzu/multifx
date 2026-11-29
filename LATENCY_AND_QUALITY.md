@@ -1,5 +1,13 @@
 # Latency, quality, and DSP-load protocol
 
+## Fractal FM9-family Plex Verb role coverage — project-authored feedback reverb (2026-11-30)
+
+The November 2026 [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf), printed pp. 87–90, describes Plex Verb as a type inside Plex Delay and names Reverb Size and Decay Time; it publishes no numeric bounds/defaults or separate topology. The PDF cover lists FM9, though the FM9 Downloads page describes the guide as covering Axe-Fx III/FM3. The project uses Size 0–1 (0.5), Decay 0.2–12 s (3 s), Mix 0–100% (25%), disabled by default. These are project-authored controls, not Fractal values.
+
+Native state is 97,096 B; active browser/WASM effect state is 97,056 B and is 0 B while disabled. Processing performs no allocation, the dry path adds 0 samples, and wet onset is 1,065 samples at default Size and 1,528 at maximum Size. HeadlessChrome 151 played local Guitar-TECHS stereo DI through the Reverb picker row: dry RMS 0.0569744, settled zero-Mix error RMS 0, wet difference RMS 0.0601934, and reset replay error RMS 0.
+
+On AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.6667 ms deadline), with 3,000 warm-up and 20,000 measured calls, both profiles had zero deadline misses. Default Size/Decay p50/p95/p99/p99.9/max were 0.3397/0.3446/0.5201/0.6034/1.2762% of the callback budget. Maximum Size/long Decay measured 0.3379/0.4320/0.5737/0.8663/11.9640%. The maximum-size max is a callback outlier; it remained below the deadline, with 0/20,000 misses. These are isolated desktop processor calls, not full-chain or target-device guarantees.
+
 ## Line 6 Helix Stadium Hard Gate — project-authored fast gate (2026-11-29)
 
 Stadium's current [model catalogue](https://line6.com/helix-stadium-models/) lists a Mono/Stereo Line 6 Original Hard Gate, but the current [Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) does not publish its individual controls, numeric bounds, or defaults. Its generic Dynamics Sidechain behavior is not a Hard Gate parameter table. TabletFX therefore uses its own threshold −55 dB, floor −96 dB, hysteresis 4 dB, attack 0.2 ms, hold 35 ms, and release 30 ms. This section measures only that project processor.

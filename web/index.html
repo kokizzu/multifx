@@ -251,6 +251,8 @@
         <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="125"><span class="effect-number">126</span><span class="effect-name">Euclidean Delay · project-authored controls</span><span class="effect-default">125 ms · 8 steps · 3 pulses · disabled by default</span><span class="effect-category-tag">Delay</span></label>
         <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="126"><span class="effect-number">127</span><span class="effect-name">Synth Texture Reverb · project-authored</span><span class="effect-default">25% mix · 0.45 texture · 4.5 s decay · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
         <label class="effect-row" data-category="loop"><input type="checkbox" data-effect="127"><span class="effect-number">128</span><span class="effect-name">Drum Machine · project-authored patterns</span><span class="effect-default">Stopped · 120 BPM · disabled by default</span><span class="effect-category-tag">Loop &amp; performance</span></label>
+        <label class="effect-row" data-category="dynamics"><input type="checkbox" data-effect="128"><span class="effect-number">129</span><span class="effect-name">Fast Hard Gate · project-authored peak detector</span><span class="effect-default">−55 dB threshold · −96 dB floor · disabled by default</span><span class="effect-category-tag">Dynamics</span></label>
+        <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="129"><span class="effect-number">130</span><span class="effect-name">Four-Line Feedback Reverb · project-authored</span><span class="effect-default">0.50 size · 3.0 s decay · 25% wet · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -1286,6 +1288,21 @@
         </label>
       </div>
       <p class="help-text" data-fast-hard-gate-note>Project-authored linked peak gate settings; these are not vendor-model parameters.</p>
+      <div class="gain-controls">
+        <label class="mix-control" for="plex-verb-size">
+          <span>Feedback reverb size</span><output id="plex-verb-size-value" for="plex-verb-size">0.50</output>
+          <input id="plex-verb-size" type="range" min="0" max="1" step="0.01" value="0.5">
+        </label>
+        <label class="mix-control" for="plex-verb-decay-seconds">
+          <span>Feedback reverb decay</span><output id="plex-verb-decay-value" for="plex-verb-decay-seconds">3.0 s</output>
+          <input id="plex-verb-decay-seconds" type="range" min="0.2" max="12" step="0.1" value="3">
+        </label>
+        <label class="mix-control" for="plex-verb-mix-percent">
+          <span>Feedback reverb mix</span><output id="plex-verb-mix-value" for="plex-verb-mix-percent">25%</output>
+          <input id="plex-verb-mix-percent" type="range" min="0" max="100" step="1" value="25">
+        </label>
+      </div>
+      <p class="help-text" data-plex-verb-note>Project-authored four-line feedback network. Fractal Plex Verb documents Reverb Size and Decay Time roles, but its numeric bounds, defaults, and topology are unpublished.</p>
       <div class="gain-controls">
         <label class="mix-control" for="limiter-ceiling-db">
           <span>Peak ceiling</span><output id="limiter-ceiling-value" for="limiter-ceiling-db">−1 dBFS</output>

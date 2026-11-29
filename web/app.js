@@ -349,6 +349,7 @@ const DEFAULT_PARAMETERS = {
   volumePedal: [1, -96, 0, 1],
   noiseGate: [-60, -72, 3, 2, 20, 80],
   fastHardGate: [-55, -96, 4, 0.2, 35, 30],
+  plexVerb: [0.5, 3, 25],
   cleanBoostDb: 0,
   overdrive: [0.15, -3, 0.35],
   midOverdrive: [0.18, 6, -4, 0.4],
@@ -1353,6 +1354,13 @@ const fastHardGateRelease = document.querySelector("#fast-hard-gate-release-ms")
 const fastHardGateReleaseValue = document.querySelector("#fast-hard-gate-release-value");
 const fastHardGateControls = [fastHardGateThreshold, fastHardGateFloor,
   fastHardGateHysteresis, fastHardGateAttack, fastHardGateHold, fastHardGateRelease];
+const plexVerbSize = document.querySelector("#plex-verb-size");
+const plexVerbSizeValue = document.querySelector("#plex-verb-size-value");
+const plexVerbDecay = document.querySelector("#plex-verb-decay-seconds");
+const plexVerbDecayValue = document.querySelector("#plex-verb-decay-value");
+const plexVerbMix = document.querySelector("#plex-verb-mix-percent");
+const plexVerbMixValue = document.querySelector("#plex-verb-mix-value");
+const plexVerbControls = [plexVerbSize, plexVerbDecay, plexVerbMix];
 const limiterCeiling = document.querySelector("#limiter-ceiling-db");
 const limiterCeilingValue = document.querySelector("#limiter-ceiling-value");
 const limiterRelease = document.querySelector("#limiter-release-ms");
@@ -6312,6 +6320,21 @@ function updateFastHardGate() {
 for (const control of fastHardGateControls) {
   control.addEventListener("input", updateFastHardGate);
   control.addEventListener("change", updateFastHardGate);
+}
+
+function updatePlexVerb() {
+  const values = [Number(plexVerbSize.value), Number(plexVerbDecay.value),
+    Number(plexVerbMix.value)];
+  DEFAULT_PARAMETERS.plexVerb = values;
+  plexVerbSizeValue.value = Number(plexVerbSize.value).toFixed(2);
+  plexVerbDecayValue.value = `${Number(plexVerbDecay.value).toFixed(1)} s`;
+  plexVerbMixValue.value = `${plexVerbMix.value}%`;
+  if (workletNode) workletNode.port.postMessage({ type: "plex-verb", value: values });
+}
+
+for (const control of plexVerbControls) {
+  control.addEventListener("input", updatePlexVerb);
+  control.addEventListener("change", updatePlexVerb);
 }
 
 function updateLimiter() {
@@ -17468,6 +17491,170 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
   }
 }
 
+async function runFractalPlexVerbBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 129;
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = plexVerbControls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.plexVerb];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        reference.channels !== decodedAudio.numberOfChannels) {
+      throw new Error("Feedback Reverb smoke requires the local prerecorded guitar DI fixture.");
+    }
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    if (!row || row.dataset.category !== "reverb" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Four-Line Feedback Reverb · project-authored") ||
+        plexVerbControls.length !== 3 || previousEffectState[effectIndex] ||
+        previousParameters.join(",") !== "0.5,3,25" ||
+        effectMemory[effectIndex] !== 0) {
+      throw new Error("Feedback Reverb category, defaults, or bounded-state report is invalid.");
+    }
+    for (const [control, minimum, maximum] of [
+      [plexVerbSize, "0", "1"],
+      [plexVerbDecay, "0.2", "12"],
+      [plexVerbMix, "0", "100"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum) {
+        throw new Error(`Feedback Reverb project bounds mismatch for ${control.id}.`);
+      }
+    }
+
+    effectCategoryFilter.value = "reverb";
+    effectSearch.value = "feedback reverb";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Reverb picker cannot find Feedback Delay Reverb.");
+    await audioContext.resume();
+    stopSource(false);
+
+    const capture = async (enabled) => {
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = index === 0 || (enabled && index === effectIndex);
+        workletNode.port.postMessage({ type: "enable", index, value: box.checked });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Feedback Reverb local-audio playback.")),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer).slice();
+    };
+    const readActiveEffectMemory = () => new Promise((resolve, reject) => {
+      const token = `feedback-reverb-memory-${Date.now()}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading Feedback Reverb active memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({
+        type: "test-effect-memory",
+        token,
+        index: effectIndex,
+      });
+    });
+
+    plexVerbMix.value = "0";
+    updatePlexVerb();
+    const dry = await capture(false);
+    const zeroMix = await capture(true);
+    const settleFrames = Math.floor(audioContext.sampleRate * 0.05) * reference.channels;
+    let zeroMixErrorSquares = 0;
+    let drySquares = 0;
+    for (let index = Math.min(settleFrames, dry.length); index < dry.length; index += 1) {
+      if (!Number.isFinite(dry[index]) || !Number.isFinite(zeroMix[index])) {
+        throw new Error("Feedback Reverb produced non-finite zero-mix browser output.");
+      }
+      const difference = zeroMix[index] - dry[index];
+      zeroMixErrorSquares += difference * difference;
+      drySquares += dry[index] * dry[index];
+    }
+    const zeroMixErrorRms = Math.sqrt(zeroMixErrorSquares / Math.max(1, dry.length - settleFrames));
+    const dryRms = Math.sqrt(drySquares / Math.max(1, dry.length - settleFrames));
+    if (!(dryRms > 1e-6) || zeroMixErrorRms > Math.max(1e-6, dryRms * 1e-5)) {
+      throw new Error(`Settled zero Mix did not pass guitar through transparently (dry=${dryRms}, error=${zeroMixErrorRms}).`);
+    }
+
+    plexVerbSize.value = "0.75";
+    plexVerbDecay.value = "4.8";
+    plexVerbMix.value = "100";
+    updatePlexVerb();
+    await capture(true);
+    const activeEffectStateBytes = await readActiveEffectMemory();
+    if (!(activeEffectStateBytes > 0 && activeEffectStateBytes <= 1000000)) {
+      throw new Error(`Feedback Reverb active memory was not reported within its project bound: ${activeEffectStateBytes}.`);
+    }
+    const wet = await capture(true);
+    const replay = await capture(true);
+    let wetDifferenceSquares = 0;
+    let replayDifferenceSquares = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      if (!Number.isFinite(wet[index]) || !Number.isFinite(replay[index])) {
+        throw new Error("Feedback Reverb produced non-finite wet browser output.");
+      }
+      const difference = wet[index] - dry[index];
+      const replayDifference = replay[index] - wet[index];
+      wetDifferenceSquares += difference * difference;
+      replayDifferenceSquares += replayDifference * replayDifference;
+    }
+    const wetDifferenceRms = Math.sqrt(wetDifferenceSquares / Math.max(1, dry.length));
+    const replayErrorRms = Math.sqrt(replayDifferenceSquares / Math.max(1, dry.length));
+    if (wetDifferenceRms < 0.002 || replayErrorRms > 1e-5) {
+      throw new Error(`Feedback Reverb wet output or reset replay failed (wet difference=${wetDifferenceRms}, replay error=${replayErrorRms}).`);
+    }
+    return {
+      category: "Reverb",
+      effectId: effectIndex,
+      controlOrigin: "project-authored role coverage; not Fractal settings or topology",
+      projectParameters: DEFAULT_PARAMETERS.plexVerb,
+      dryRms,
+      settledZeroMixErrorRms: zeroMixErrorRms,
+      wetDifferenceRms,
+      resetReplayErrorRms: replayErrorRms,
+      effectStateBytes: activeEffectStateBytes,
+      chainMemoryBytes,
+      fixedDryPathLatencyFrames: 0,
+      playback: "local prerecorded guitar DI through Play/capture",
+    };
+  } finally {
+    stopSource(false);
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    plexVerbControls.forEach((control, index) => {
+      control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.plexVerb = previousParameters;
+    updatePlexVerb();
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
 async function runStadiumDynamicsSidechainBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
@@ -22093,8 +22280,8 @@ async function runBrowserSelfTest() {
     const initialEffectState = enabledEffects();
     const effectIds = effectRows.map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
-    const expectedEffectIds = Array.from({ length: 129 }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate"].includes(
+    const expectedEffectIds = Array.from({ length: 130 }, (_, index) => index);
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     if (!focusedEffectOnly && (EFFECT_NAMES.length !== 129 || effectRows.length !== 129 ||
@@ -22268,6 +22455,11 @@ async function runBrowserSelfTest() {
                       effectRows[128]?.querySelector(".effect-category-tag")?.textContent !== "Dynamics" ||
                       DEFAULT_PARAMETERS.fastHardGate.join(",") !== "-55,-96,4,0.2,35,30" ||
                       fastHardGateControls.length !== 6 || initialEffectState[128] ||
+                       !EFFECT_NAMES[129]?.startsWith("Four-Line Feedback Reverb · project-authored") ||
+                       effectRows[129]?.dataset.category !== "reverb" ||
+                       effectRows[129]?.querySelector(".effect-category-tag")?.textContent !== "Reverb" ||
+                       DEFAULT_PARAMETERS.plexVerb.join(",") !== "0.5,3,25" ||
+                       plexVerbControls.length !== 3 || initialEffectState[129] ||
                      DEFAULT_PARAMETERS.euclideanDelay.join(",") !== "125,8,3,0,0.25,0.25,0,20,20000,0" ||
                      euclideanDelayControls.length !== 10 ||
         initialEffectState[64] || initialEffectState[65] || initialEffectState[66] ||
@@ -24083,6 +24275,8 @@ async function runBrowserSelfTest() {
     parityEnabled[127] = false;
     // Fast Hard Gate is covered by its focused browser test, not the offline renderer.
     parityEnabled[128] = false;
+    // Fractal Plex Verb has a focused browser test and no offline CLI parity stage.
+    parityEnabled[129] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -24562,6 +24756,24 @@ async function runBrowserSelfTest() {
         testResult.textContent = "Checking Studio Pan Delay modulation and spillover with local guitar playback…";
        if (new URLSearchParams(location.search).get("selftest") === "fast-hard-gate") {
          testResult.textContent = "Checking Fast Hard Gate category and Play output with local guitar DI…";
+        if (new URLSearchParams(location.search).get("selftest") === "fractal-plex-verb") {
+          testResult.textContent = "Checking Feedback Reverb category and local-guitar playback…";
+          const feedbackReverbSmoke = await runFractalPlexVerbBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            feedbackReverb: feedbackReverbSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Feedback Reverb browser test";
+          return;
+        }
          const fastHardGateSmoke = await runFastHardGateBrowserSmokeTest(
            reference, captureView, captureBuffer,
          );
