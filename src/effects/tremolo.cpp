@@ -27,6 +27,8 @@ Tremolo::Tremolo(float sample_rate, TremoloParameters parameters) noexcept {
 
 void Tremolo::configure(float sample_rate,
                         TremoloParameters parameters) noexcept {
+    constexpr float kDuckingAttackSeconds = 0.005F;
+    constexpr float kDuckingReleaseSeconds = 0.100F;
     sample_rate_ = std::isfinite(sample_rate) &&
                            sample_rate >= kMinimumSampleRate &&
                            sample_rate <= kMaximumSampleRate
@@ -35,6 +37,8 @@ void Tremolo::configure(float sample_rate,
     parameters.rate_hz = bounded(parameters.rate_hz, 5.0F,
                                  kMinimumRateHz, kMaximumRateHz);
     parameters.depth = bounded(parameters.depth, 0.5F, 0.0F, 1.0F);
+    parameters.ducking_amount = bounded(parameters.ducking_amount, 0.0F,
+                                        0.0F, 1.0F);
     parameters.lfo_clip_percent = bounded(parameters.lfo_clip_percent, 0.0F,
                                           0.0F, 100.0F);
     parameters.duty_cycle_percent = bounded(
@@ -57,6 +61,10 @@ void Tremolo::configure(float sample_rate,
     target_duty_cycle_percent_ = parameters_.duty_cycle_percent;
     duty_cycle_ramp_step_ = 0.0F;
     duty_cycle_ramp_remaining_ = 0;
+    const float attack_samples = sample_rate_ * kDuckingAttackSeconds;
+    const float release_samples = sample_rate_ * kDuckingReleaseSeconds;
+    ducking_attack_coefficient_ = 1.0F - std::exp(-1.0F / attack_samples);
+    ducking_release_coefficient_ = 1.0F - std::exp(-1.0F / release_samples);
     prepare_oscillator();
     reset();
 }
@@ -151,6 +159,14 @@ void Tremolo::set_tempo_sync(bool enabled, float bpm,
     prepare_oscillator();
 }
 
+void Tremolo::set_ducking_amount(float amount) noexcept {
+    parameters_.ducking_amount = bounded(amount, parameters_.ducking_amount,
+                                         0.0F, 1.0F);
+    if (parameters_.ducking_amount == 0.0F) {
+        ducking_envelope_ = 0.0F;
+    }
+}
+
 void Tremolo::process(std::span<float> interleaved,
                       std::uint16_t channels) noexcept {
     if (channels == 0) {
@@ -158,6 +174,7 @@ void Tremolo::process(std::span<float> interleaved,
     }
 
     const bool lfo_clip_enabled = parameters_.lfo_clip_percent > 0.0F;
+    const bool ducking_enabled = parameters_.ducking_amount > 0.0F;
     const float lfo_clip_threshold =
         1.0F - 0.005F * parameters_.lfo_clip_percent;
     const float lfo_clip_normalization =
@@ -261,6 +278,7 @@ void Tremolo::reset_modulation_phase() noexcept {
 
 void Tremolo::reset() noexcept {
     reset_modulation_phase();
+    ducking_envelope_ = 0.0F;
     current_depth_ = target_depth_;
     depth_ramp_step_ = 0.0F;
     depth_ramp_remaining_ = 0;

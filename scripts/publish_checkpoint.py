@@ -6334,5 +6334,35 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["tremolo-ducking-header-fix"] = {
     ),
 }
 
+FRACTAL_TREMOLO_DUCKING_CORE_FIX_CHECKPOINT_PATHS = (
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+    "src/effects/tremolo.cpp",
+)
+CHECKPOINTS["fractal-tremolo-ducking-core-fix"] = (
+    FRACTAL_TREMOLO_DUCKING_CORE_FIX_CHECKPOINT_PATHS,
+    "fix: repair Tremolo Ducking core processing",
+)
+PARTIAL_CHECKPOINT_HUNKS["fractal-tremolo-ducking-core-fix"] = {
+    "make/publish.mk": ("PUBLISH_CHECKPOINTS += fractal-tremolo-ducking-core-fix",),
+    "scripts/publish_checkpoint.py": (
+        "FRACTAL_TREMOLO_DUCKING_CORE_FIX_CHECKPOINT_PATHS",
+        'CHECKPOINTS["fractal-tremolo-ducking-core-fix"]',
+        'PARTIAL_CHECKPOINT_HUNKS["fractal-tremolo-ducking-core-fix"]',
+    ),
+    "src/effects/tremolo.cpp": (
+        "parameters.ducking_amount = bounded",
+        "kDuckingAttackSeconds",
+        "ducking_release_coefficient_",
+        "void Tremolo::set_ducking_amount",
+        "const bool ducking_enabled",
+        "ducking_envelope_ = 0.0F",
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-tremolo-ducking-core-fix"] = {
+    "make/publish.mk": 0,
+    "scripts/publish_checkpoint.py": 1,
+    "src/effects/tremolo.cpp": 1,
+}
 if __name__ == "__main__":
     main()
