@@ -17,6 +17,7 @@ enum class TremoloWaveform : std::uint8_t {
 struct TremoloParameters {
     float rate_hz = 5.0F;
     float depth = 0.5F;
+    float ducking_amount = 0.0F;
     // Project-authored symmetric LFO hard-clip amount; 0 preserves the source wave.
     float lfo_clip_percent = 0.0F;
     // Project-authored square-wave on-time. It is ignored by other waveforms.

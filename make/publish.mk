@@ -113,6 +113,16 @@ test-fractal-tremolo-ducking:
 
 web-test-fractal-tremolo-ducking: test-fractal-tremolo-ducking web-build
 	$(PYTHON) scripts/web.py test-fractal-tremolo-ducking
+.PHONY: tremolo-ducking-header-fix-plan tremolo-ducking-header-fix-stage tremolo-ducking-header-fix-publish
+tremolo-ducking-header-fix-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint tremolo-ducking-header-fix
+
+tremolo-ducking-header-fix-stage:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint tremolo-ducking-header-fix
+
+tremolo-ducking-header-fix-publish:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint tremolo-ducking-header-fix
+
 
 .PHONY: test-fractal-tzf-auto web-test-fractal-tzf-auto
 test-fractal-tzf-auto:
@@ -173,6 +183,7 @@ PUBLISH_CHECKPOINTS += fractal-global-mix-chorus
 PUBLISH_CHECKPOINTS += fractal-global-mix-flanger
 PUBLISH_CHECKPOINTS += fractal-flanger-auto-depth
 PUBLISH_CHECKPOINTS += fractal-tremolo-ducking
+PUBLISH_CHECKPOINTS += tremolo-ducking-header-fix
 
 
 .PHONY: test-fractal-chorus-tempo web-test-fractal-chorus-tempo bench-fractal-chorus-tempo

@@ -6300,5 +6300,39 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-ducking"] = {
     ),
 }
 
+TREMOLO_DUCKING_HEADER_FIX_CHECKPOINT_PATHS = (
+    "include/tabletfx/effects/tremolo.hpp",
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+)
+CHECKPOINTS["tremolo-ducking-header-fix"] = (
+    TREMOLO_DUCKING_HEADER_FIX_CHECKPOINT_PATHS,
+    "fix: restore Tremolo Ducking parameter field",
+)
+PARTIAL_CHECKPOINT_HUNKS["tremolo-ducking-header-fix"] = {
+    "include/tabletfx/effects/tremolo.hpp": ("ducking_amount = 0.0F",),
+    "make/publish.mk": ("tremolo-ducking-header-fix",),
+    "scripts/publish_checkpoint.py": (
+        "TREMOLO_DUCKING_HEADER_FIX_CHECKPOINT_PATHS",
+        'CHECKPOINTS["tremolo-ducking-header-fix"]',
+        'PARTIAL_CHECKPOINT_LINE_SELECTORS["tremolo-ducking-header-fix"]',
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["tremolo-ducking-header-fix"] = {
+    path: 0 for path in TREMOLO_DUCKING_HEADER_FIX_CHECKPOINT_PATHS
+}
+PARTIAL_CHECKPOINT_LINE_SELECTORS["tremolo-ducking-header-fix"] = {
+    "include/tabletfx/effects/tremolo.hpp": (
+        "+    float ducking_amount = 0.0F;",
+    ),
+    "make/publish.mk": (
+        {"span": {"start": "+.PHONY: tremolo-ducking-header-fix-plan tremolo-ducking-header-fix-stage tremolo-ducking-header-fix-publish", "line_count": 10}},
+        {"span": {"start": "+PUBLISH_CHECKPOINTS += tremolo-ducking-header-fix", "line_count": 1}},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+TREMOLO_DUCKING_HEADER_FIX_CHECKPOINT_PATHS = (", "line_count": 34}},
+    ),
+}
+
 if __name__ == "__main__":
     main()
