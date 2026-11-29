@@ -323,6 +323,7 @@ def main() -> None:
             "bench",
                  "bench-fractal-diatonic-harmonizer",
                  "bench-fractal-three-voice-synth-mix",
+                 "bench-fractal-three-voice-synth-bass",
                   "bench-feedback-generator", "bench-shuffling-looper",
                    "bench-fractal-chorus-tempo", "bench-fender-tremolo-duty-cycle",
                   "bench-pitch-ring-mod", "bench-headrush-phaser-stereo",
@@ -479,6 +480,8 @@ def main() -> None:
         bench_prime_drum_machine(cmake)
     elif action == "bench-fractal-three-voice-synth-mix":
         bench_fractal_three_voice_synth_mix(cmake)
+    elif action == "bench-fractal-three-voice-synth-bass":
+        bench_fractal_three_voice_synth_bass(cmake)
     elif action == "bench-euclidean-delay":
         bench_euclidean_delay(cmake)
     elif action == "bench-headrush-bbd-mode":
@@ -609,6 +612,20 @@ def bench_fractal_three_voice_synth_mix(cmake: str) -> None:
         "tabletfx_fractal_three_voice_synth_mix_bench.exe"
         if os.name == "nt"
         else "tabletfx_fractal_three_voice_synth_mix_bench"
+    )
+    run([str(executable)])
+
+
+def bench_fractal_three_voice_synth_bass(cmake: str) -> None:
+    configure(cmake)
+    run([cmake, "--build", str(BUILD_DIR), "--target",
+         "tabletfx_fractal_three_voice_synth_bass_latency_bench", "--parallel",
+         str(min(4, os.cpu_count() or 1))])
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_fractal_three_voice_synth_bass_latency_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_fractal_three_voice_synth_bass_latency_bench"
     )
     run([str(executable)])
 

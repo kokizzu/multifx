@@ -260,10 +260,17 @@ void FractalThreeVoiceSynth::process_bass_detector(
         : 0.0F;
     bass_detector_write_ =
         (bass_detector_write_ + 1U) % kBassDetectorFrame;
-    bass_detector_count_ = std::min(
-        bass_detector_count_ + 1U, kBassDetectorFrame);
 
     if (bass_detector_count_ < kBassDetectorFrame) {
+        ++bass_detector_count_;
+        if (bass_detector_count_ < kBassDetectorFrame) {
+            return;
+        }
+        // Use the first complete window immediately. Waiting for an additional
+        // hop before the first estimate adds avoidable onset latency, especially
+        // for the lowest bass notes. Later estimates still follow the same hop.
+        bass_detector_hop_count_ = 0U;
+        bass_detected_frequency_hz_ = detect_bass_pitch();
         return;
     }
     ++bass_detector_hop_count_;

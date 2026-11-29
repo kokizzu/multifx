@@ -84,8 +84,11 @@ struct FractalThreeVoiceSynthConfig {
 // Bass mode adds a project-authored low-frequency detector reaching about F#0
 // (23.1 Hz); its analysis window, YIN-style estimation, and confidence bound
 // are project choices, not Fractal settings or tracking-quality parity. It uses
-// a 1024-sample window plus a 256-sample hop after decimation near 8 kHz, so
-// bass-mode onset response can take roughly 0.1–0.22 seconds before buffering.
+// a 768-sample window plus a 256-sample hop after decimation near 8 kHz. In the
+// deterministic F#0 test, the first nonzero report is an inaccurate estimate
+// at 21.333 ms; the first estimate within 2% arrives at 96 ms and the generated
+// voice settles within 1% at 117.333 ms. These are tracking-response values,
+// not fixed audio-path latency; this processor adds zero fixed sample delay.
 // Waveforms, most ranges, envelopes, filtering, panning and DSP are project
 // choices, not Fractal settings or sound parity. The project-authored output
 // Level affects the complete block output. Mix and the opt-in Global Mix
@@ -129,7 +132,7 @@ private:
     static constexpr float kMinimumBassTrackedHz = 23.125F;
     static constexpr float kMaximumBassFallbackHz = 55.0F;
     static constexpr float kBassDetectorTargetRate = 8000.0F;
-    static constexpr std::size_t kBassDetectorFrame = 1024U;
+    static constexpr std::size_t kBassDetectorFrame = 768U;
     static constexpr std::size_t kBassDetectorHop = 256U;
     static constexpr float kMinimumOutputLevelDb = -24.0F;
     static constexpr float kMaximumOutputLevelDb = 12.0F;

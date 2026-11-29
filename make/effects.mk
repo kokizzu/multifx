@@ -29,6 +29,12 @@ web-test-prime-drum-machine: test-prime-drum-machine web-build
 
 bench-prime-drum-machine:
 	$(PYTHON) scripts/run_cmake.py bench-prime-drum-machine
+.PHONY: bench-fractal-three-voice-synth-bass
+bench-fractal-three-voice-synth-bass:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-three-voice-synth-bass
+.PHONY: inspect-fractal-synth-bass-benchmark
+inspect-fractal-synth-bass-benchmark:
+	$(PYTHON) scripts/inspect_fractal_synth_bass_benchmark.py
 .PHONY: bench-fractal-tremolo-ducking
 bench-fractal-tremolo-ducking:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-tremolo-ducking

@@ -200,6 +200,7 @@ PUBLISH_CHECKPOINTS += fractal-chorus-tempo
 PUBLISH_CHECKPOINTS += fractal-global-mix-chorus
 PUBLISH_CHECKPOINTS += fractal-global-mix-flanger
 PUBLISH_CHECKPOINTS += fractal-flanger-auto-depth
+PUBLISH_CHECKPOINTS += fractal-synth-bass-latency
 PUBLISH_CHECKPOINTS += fractal-tremolo-ducking
 PUBLISH_CHECKPOINTS += fractal-tremolo-start-phase
 PUBLISH_CHECKPOINTS += tremolo-ducking-header-fix
@@ -242,6 +243,13 @@ bench-fractal-global-mix-flanger:
 publish-plan-fractal-global-mix-flanger:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-global-mix-flanger
 
+.PHONY: fractal-synth-bass-latency-plan fractal-synth-bass-latency-stage fractal-synth-bass-latency-publish
+fractal-synth-bass-latency-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-synth-bass-latency
+fractal-synth-bass-latency-stage:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fractal-synth-bass-latency
+fractal-synth-bass-latency-publish:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-synth-bass-latency
 .PHONY: publish-plan-fractal-global-mix-chorus
 publish-plan-fractal-global-mix-chorus:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-global-mix-chorus

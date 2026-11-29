@@ -2445,6 +2445,143 @@ def select_staged_checkpoint_line_patch(
     if operations is None:
         return select_checkpoint_line_patch(checkpoint, path, diff)
     return select_exact_line_operations(diff, operations)
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-synth-bass-latency"] = {
+    "make/effects.mk": (
+        "+.PHONY: bench-fractal-three-voice-synth-bass",
+        "+bench-fractal-three-voice-synth-bass:",
+        "+\t$(PYTHON) scripts/run_cmake.py bench-fractal-three-voice-synth-bass",
+        "+.PHONY: inspect-fractal-synth-bass-benchmark",
+        "+inspect-fractal-synth-bass-benchmark:",
+        "+\t$(PYTHON) scripts/inspect_fractal_synth_bass_benchmark.py",
+    ),
+    "make/publish.mk": (
+        "+PUBLISH_CHECKPOINTS += fractal-synth-bass-latency",
+        "+.PHONY: fractal-synth-bass-latency-plan fractal-synth-bass-latency-stage fractal-synth-bass-latency-publish",
+        "+fractal-synth-bass-latency-plan:",
+        "+\t$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-synth-bass-latency",
+        "+fractal-synth-bass-latency-stage:",
+        "+\t$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fractal-synth-bass-latency",
+        "+fractal-synth-bass-latency-publish:",
+        "+\t$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-synth-bass-latency",
+    ),
+    "scripts/run_cmake.py": (
+        {
+            "span": {
+                "hunk_context": "@@ -325,0 +339",
+                "start": '+                 "bench-fractal-three-voice-synth-bass",',
+                "line_count": 1,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -481,0 +499,2",
+                "start": '+    elif action == "bench-fractal-three-voice-synth-bass":',
+                "line_count": 2,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -615,0 +635,14",
+                "start": "+def bench_fractal_three_voice_synth_bass(cmake: str) -> None:",
+                "line_count": 14,
+            }
+        },
+    ),
+    "scripts/publish_checkpoint.py": (
+        {
+            "span": {
+                "start": "+FRACTAL_SYNTH_BASS_LATENCY_CHECKPOINT_PATHS = (",
+                "line_count": 18,
+            }
+        },
+        {
+            "span": {
+                "start": '+PARTIAL_CHECKPOINT_HUNKS["fractal-synth-bass-latency"] = {',
+                "line_count": 36,
+            }
+        },
+        {
+            "span": {
+                "start": '+CHECKPOINTS["fractal-synth-bass-latency"] = (',
+                "line_count": 4,
+            }
+        },
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {
+            "span": {
+                "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-synth-bass-latency"] = {',
+                "end": "+}",
+                "end_after_start": True,
+            }
+        },
+        {
+            "span": {
+                "start": '+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-synth-bass-latency"] = {',
+                "end": "+}",
+                "end_after_start": True,
+            }
+        },
+    ),
+    "scripts/publish_checkpoint.py": (
+        {
+            "span": {
+                "start": "+FRACTAL_SYNTH_BASS_LATENCY_CHECKPOINT_PATHS = (",
+                "line_count": 18,
+            }
+        },
+        {
+            "span": {
+                "start": '+PARTIAL_CHECKPOINT_HUNKS["fractal-synth-bass-latency"] = {',
+                "line_count": 36,
+            }
+        },
+        {
+            "span": {
+                "start": '+CHECKPOINTS["fractal-synth-bass-latency"] = (',
+                "line_count": 4,
+            }
+        },
+    ),
+    "src/effects/fractal_three_voice_synth.cpp": (
+        "-    bass_detector_count_ = std::min(",
+        "-        bass_detector_count_ + 1U, kBassDetectorFrame);",
+        "+        ++bass_detector_count_;",
+        "+        if (bass_detector_count_ < kBassDetectorFrame) {",
+        "+            return;",
+        "+        }",
+        "+        // Use the first complete window immediately. Waiting for an additional",
+        "+        // hop before the first estimate adds avoidable onset latency, especially",
+        "+        // for the lowest bass notes. Later estimates still follow the same hop.",
+        "+        bass_detector_hop_count_ = 0U;",
+        "+        bass_detected_frequency_hz_ = detect_bass_pitch();",
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-synth-bass-latency"] = {
+    "scripts/run_cmake.py": (
+        {
+            "span": {
+                "hunk_context": "@@ -325,0 +326",
+                "start": '+                 "bench-fractal-three-voice-synth-bass",',
+                "line_count": 1,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -481,0 +483,2",
+                "start": '+    elif action == "bench-fractal-three-voice-synth-bass":',
+                "line_count": 2,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -615,0 +619,14",
+                "start": "+def bench_fractal_three_voice_synth_bass(cmake: str) -> None:",
+                "line_count": 14,
+            }
+        },
+    ),
+}
 PARTIAL_CHECKPOINT_LINE_SELECTORS["prime-global-eq"] = {
     "make/effects.mk": (
         {"span": {"start": "+.PHONY: bench-prime-global-eq", "line_count": 3}},

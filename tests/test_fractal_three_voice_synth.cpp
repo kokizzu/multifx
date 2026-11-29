@@ -218,6 +218,103 @@ void test_guitar_default_and_bass_tracking_range() {
     assert(std::abs(synth_a.voice_frequency_hz(0U) - detected_hz) < 0.05F);
 }
 
+void test_bass_detector_initial_onset_latency() {
+    auto config = single_voice(FractalSynthWaveform::Sine,
+                               FractalSynthTracking::PitchAndEnvelope);
+    config.tracking_mode = FractalSynthTrackingMode::Bass;
+    config.voices[0].attack_ms = 0.0F;
+    FractalThreeVoiceSynth synth(kSampleRate, config);
+
+    constexpr float frequency_hz = 23.125F;
+    constexpr std::size_t kMaximumOnsetFrames = 768U * 6U;
+    std::size_t onset_frames = 0U;
+    for (std::size_t frame = 0U; frame < 24000U; ++frame) {
+        const float phase = 2.0F * 3.14159265358979323846F * frequency_hz *
+                            static_cast<float>(frame) / kSampleRate;
+        std::array<float, 1> sample{0.5F * std::sin(phase)};
+        synth.process(sample, 1U);
+        const float detected_hz = synth.detected_input_frequency_hz();
+        if (detected_hz > 22.8F && detected_hz < 23.5F) {
+            onset_frames = frame + 1U;
+            break;
+        }
+    }
+    std::fprintf(stderr,
+                 "F#0 bass tracker first valid pitch at %zu frames (%.3f ms)\n",
+                 onset_frames,
+                 static_cast<double>(onset_frames) * 1000.0 / kSampleRate);
+    assert(onset_frames > 0U);
+    assert(onset_frames == kMaximumOnsetFrames);
+}
+
+void test_bass_short_frame_low_notes_attack_and_chord_behavior() {
+    constexpr std::array low_notes_hz{
+        23.125F, 27.5F, 30.8677F, 36.7081F, 41.2034F, 46.2493F};
+    constexpr std::size_t kFirstFrameInputFrames = 768U * 6U;
+    for (const float frequency_hz : low_notes_hz) {
+        auto config = single_voice(FractalSynthWaveform::Sine,
+                                   FractalSynthTracking::PitchAndEnvelope);
+        config.tracking_mode = FractalSynthTrackingMode::Bass;
+        config.voices[0].attack_ms = 0.0F;
+        FractalThreeVoiceSynth synth(kSampleRate, config);
+        std::array<float, kFirstFrameInputFrames> audio{};
+        for (std::size_t frame = 0U; frame < audio.size(); ++frame) {
+            const float phase = 2.0F * 3.14159265358979323846F * frequency_hz *
+                                static_cast<float>(frame) / kSampleRate;
+            const float attack = std::min(1.0F, static_cast<float>(frame) / 240.0F);
+            audio[frame] = 0.45F * attack * std::sin(phase);
+        }
+        synth.process(audio, 1U);
+        const float detected_hz = synth.detected_input_frequency_hz();
+        assert(detected_hz >= 23.125F && detected_hz <= 55.0F);
+        assert(std::abs(detected_hz - frequency_hz) <
+               std::max(0.5F, frequency_hz * 0.025F));
+    }
+
+    // A transient and second harmonic should not cause a persistent octave-up
+    // estimate for the lowest supported note.
+    auto harmonic_config = single_voice(FractalSynthWaveform::Sine,
+                                        FractalSynthTracking::PitchAndEnvelope);
+    harmonic_config.tracking_mode = FractalSynthTrackingMode::Bass;
+    harmonic_config.voices[0].attack_ms = 0.0F;
+    FractalThreeVoiceSynth harmonic_synth(kSampleRate, harmonic_config);
+    std::array<float, kFirstFrameInputFrames> harmonic_audio{};
+    for (std::size_t frame = 0U; frame < harmonic_audio.size(); ++frame) {
+        const float phase = 2.0F * 3.14159265358979323846F * 23.125F *
+                            static_cast<float>(frame) / kSampleRate;
+        harmonic_audio[frame] = 0.4F * std::sin(phase) +
+                                0.2F * std::sin(2.0F * phase);
+    }
+    harmonic_audio[0] += 1.0F;
+    harmonic_synth.process(harmonic_audio, 1U);
+    const float harmonic_detected_hz = harmonic_synth.detected_input_frequency_hz();
+    assert(harmonic_detected_hz > 22.8F && harmonic_detected_hz < 23.5F);
+
+    // Chords are not a supported polyphonic tracking claim; this checks that a
+    // two-note low input is rejected or reduced to one plausible monophonic note.
+    auto chord_config = single_voice(FractalSynthWaveform::Sine,
+                                     FractalSynthTracking::PitchAndEnvelope);
+    chord_config.tracking_mode = FractalSynthTrackingMode::Bass;
+    chord_config.voices[0].attack_ms = 0.0F;
+    FractalThreeVoiceSynth chord_synth(kSampleRate, chord_config);
+    std::array<float, kFirstFrameInputFrames> chord_audio{};
+    for (std::size_t frame = 0U; frame < chord_audio.size(); ++frame) {
+        const float phase = 2.0F * 3.14159265358979323846F *
+                            static_cast<float>(frame) / kSampleRate;
+        chord_audio[frame] = 0.4F * std::sin(23.125F * phase) +
+                             0.25F * std::sin(30.8677F * phase);
+    }
+    chord_synth.process(chord_audio, 1U);
+    const float chord_detected_hz = chord_synth.detected_input_frequency_hz();
+    assert(chord_detected_hz == 0.0F ||
+           std::abs(chord_detected_hz - 23.125F) < 0.8F ||
+           std::abs(chord_detected_hz - 30.8677F) < 0.8F);
+    if (chord_detected_hz > 0.0F) {
+        assert(std::abs(chord_synth.voice_frequency_hz(0U) - chord_detected_hz) <
+               0.05F);
+    }
+}
+
 void test_off_waveform_skips_voice_work_and_keeps_shared_tracking() {
     FractalThreeVoiceSynthConfig config;
     config.voices[0].waveform = FractalSynthWaveform::Off;
@@ -866,6 +963,8 @@ int main() {
     test_manual_frequency_shift_tuning_and_waveforms();
     test_tracker_pitch_env_only_and_quantize();
     test_guitar_default_and_bass_tracking_range();
+    test_bass_detector_initial_onset_latency();
+    test_bass_short_frame_low_notes_attack_and_chord_behavior();
     test_off_waveform_skips_voice_work_and_keeps_shared_tracking();
     test_filter_and_stereo_pan();
     test_noise_waveforms_are_finite_and_repeatable_after_reset();

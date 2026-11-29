@@ -167,6 +167,11 @@ add_executable(tabletfx_fractal_three_voice_synth_mix_bench
 target_link_libraries(tabletfx_fractal_three_voice_synth_mix_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_euclidean_delay_bench apps/euclidean_delay_bench.cpp)
+add_executable(tabletfx_fractal_three_voice_synth_bass_latency_bench
+    apps/fractal_three_voice_synth_bass_latency_bench.cpp)
+target_link_libraries(tabletfx_fractal_three_voice_synth_bass_latency_bench
+    PRIVATE tabletfx_core)
+
 target_link_libraries(tabletfx_euclidean_delay_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_synth_texture_reverb_bench

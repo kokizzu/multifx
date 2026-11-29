@@ -6162,6 +6162,64 @@ PARTIAL_CHECKPOINT_CONTEXT["fractal-flanger-auto-depth"] = {
 
 if __name__ == "__main__":
 STUDIO_DELAY_TEMPO_SYNC_CHECKPOINT_PATHS = (
+FRACTAL_SYNTH_BASS_LATENCY_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "apps/fractal_three_voice_synth_bass_latency_bench.cpp",
+    "include/tabletfx/effects/fractal_three_voice_synth.hpp",
+    "make/effects.mk",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/inspect_fractal_synth_bass_benchmark.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
+    "src/effects/fractal_three_voice_synth.cpp",
+    "tests/test_fractal_three_voice_synth.cpp",
+)
+
+PARTIAL_CHECKPOINT_HUNKS["fractal-synth-bass-latency"] = {
+    "CMakeLists.txt": (
+        "tabletfx_fractal_three_voice_synth_bass_latency_bench",
+    ),
+    "EFFECTS_MATRIX.md": (
+        "Fractal FM9-family Synth Bass detector and callback checkpoint",
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "Fractal FM9-family Synth Bass tracking response and benchmark",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "Fractal FM9-family Synth Bass tracking response and benchmark",
+    ),
+    "include/tabletfx/effects/fractal_three_voice_synth.hpp": (
+        "768-sample window plus a 256-sample hop",
+        "kBassDetectorFrame = 768U",
+    ),
+    "research-state.json": (
+        "bass_tracking_benchmark",
+    ),
+    "scripts/run_cmake.py": (
+        "bench-fractal-three-voice-synth-bass",
+        "def bench_fractal_three_voice_synth_bass",
+    ),
+    "src/effects/fractal_three_voice_synth.cpp": (
+        "bass_detector_count_ = std::min(",
+        "Use the first complete window immediately",
+    ),
+    "tests/test_fractal_three_voice_synth.cpp": (
+        "test_bass_detector_initial_onset_latency",
+        "test_bass_short_frame_low_notes_attack_and_chord_behavior",
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-synth-bass-latency"] = {
+    path: 0 for path in FRACTAL_SYNTH_BASS_LATENCY_CHECKPOINT_PATHS
+}
+CHECKPOINTS["fractal-synth-bass-latency"] = (
+    FRACTAL_SYNTH_BASS_LATENCY_CHECKPOINT_PATHS,
+    "perf: reduce Fractal synth bass onset latency",
+)
     "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
     "LATENCY_AND_QUALITY.md",
