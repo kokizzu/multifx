@@ -7,6 +7,35 @@
 
 namespace tabletfx {
 
+float flanger_auto_depth_scale(const FlangerAutoDepth auto_depth,
+                               const float rate_hz) noexcept {
+    float exponent = 0.0F;
+    switch (auto_depth) {
+    case FlangerAutoDepth::Off:
+        return 1.0F;
+    case FlangerAutoDepth::Low:
+        exponent = 0.15F;
+        break;
+    case FlangerAutoDepth::Medium:
+        exponent = 0.30F;
+        break;
+    case FlangerAutoDepth::High:
+        exponent = 0.45F;
+        break;
+    default:
+        return 1.0F;
+    }
+
+    // Project-authored curve: keep the depth-to-rate relationship mild for
+    // LOW, MEDIUM, and HIGH, with a one-Hz reference and bounded extremes.
+    // Fractal publishes the control purpose, not this equation.
+    const float rate = std::isfinite(rate_hz)
+        ? std::clamp(rate_hz, 0.05F, 80.0F)
+        : 1.0F;
+    const float scale = std::exp2(exponent * std::log2(1.0F / rate));
+    return std::clamp(scale, 0.125F, 2.0F);
+}
+
 Flanger::Flanger(float sample_rate, std::uint16_t channels,
                  FlangerParameters parameters)
     : sample_rate_(sample_rate), channels_(channels) {
@@ -79,7 +108,7 @@ void Flanger::set_parameters(FlangerParameters parameters) noexcept {
                                 ? filter_delay_ms(parameters_.rate_hz)
                                 : parameters_.base_delay_ms;
     const float scaled_depth_ms = parameters_.depth_ms *
-        auto_depth_scale(parameters_.auto_depth, effective_rate_hz());
+        flanger_auto_depth_scale(parameters_.auto_depth, effective_rate_hz());
     target_depth_ms_ = filter_mode
                            ? 0.0F
                            : std::min(scaled_depth_ms, maximum_depth);

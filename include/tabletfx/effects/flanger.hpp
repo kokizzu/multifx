@@ -49,11 +49,12 @@ struct FlangerParameters {
     // Project-authored static-comb feedback/intensity control used only by
     // Filter mode: 0..0.9, default 0.35. It is not a Fender Color scale.
     float color = 0.35F;
-    // A Fractal family guide says Auto Depth scales Depth with Rate, but the
-    // checked official sources do not establish the Flanger choices or curve
-    // for this exact FM9 revision. Off/Low/Medium/High are project profiles;
-    // they are applied only when parameters change, never per audio sample.
-    // Off preserves the existing output.
+    // The November 2026 Fractal Blocks Guide (Flanger p. 50) lists OFF/LOW/
+    // MED/HIGH and says Auto Depth scales Depth with Rate for consistency. It
+    // publishes no profile curves, bounds, or default. Project profiles use
+    // exponents 0.15/0.30/0.45 around 1 Hz, clamped to 0.125..2.0; they are
+    // applied only when parameters change, never per audio sample. Off preserves
+    // the existing output. Applicability to FM9 Mark II Turbo is unverified.
     FlangerAutoDepth auto_depth = FlangerAutoDepth::Off;
 };
 

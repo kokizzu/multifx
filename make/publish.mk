@@ -259,6 +259,16 @@ inspect-web-effect-path:
 .PHONY: test-fender-pedal-detune web-test-fender-pedal-detune
 test-fender-pedal-detune:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_pedal_detune_tests
+.PHONY: fractal-flanger-auto-depth-plan fractal-flanger-auto-depth-stage fractal-flanger-auto-depth-publish
+fractal-flanger-auto-depth-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-flanger-auto-depth
+
+fractal-flanger-auto-depth-stage:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fractal-flanger-auto-depth
+
+fractal-flanger-auto-depth-publish:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-flanger-auto-depth
+
 
 web-test-fender-pedal-detune: web-build
 	$(PYTHON) scripts/web.py test-fender-pedal-detune

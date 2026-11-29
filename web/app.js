@@ -12486,6 +12486,24 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     }
     await audioContext.resume();
     stopSource(false);
+    const bypassResetControl = manualThruZeroFlangerControls[16];
+    if (!bypassResetControl) {
+      throw new Error("LFO Bypass Reset control is missing from the existing Flanger row.");
+    }
+    const autoDepthControl = manualThruZeroFlangerControls[17];
+    if (!autoDepthControl || manualThruZeroFlangerControls.length !== 18 ||
+        autoDepthControl.value !== "0" ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger.length !== 18 ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger[17] !== 0 ||
+        !autoDepthControl.disabled) {
+      throw new Error("Manual Through-Zero Flanger Auto Depth must default Off and disable outside Auto mode.");
+    }
+    const bypassResetOutput = bypassResetControl.parentElement.querySelector("output");
+    if (bypassResetControl.checked ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger[16] !== 0 ||
+        bypassResetOutput.value !== "Off") {
+      throw new Error("LFO Bypass Reset must be present and default Off.");
+    }
     const checkboxes = [...document.querySelectorAll("[data-effect]")];
     const captureMode = async (
       mode, vcoResponse = 0, vcoExponent = 1, maximumDurationSeconds = null,
@@ -12579,8 +12597,20 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       return captureContinuation(0.75, { startPlayback: false, stopAfterCapture: true });
     };
     const autoOutput = await captureMode(1);
+    if (autoDepthControl.disabled) {
+      throw new Error("Auto Depth selector must enable in Auto mode.");
+    }
     const manualOutput = await captureMode(2);
+    if (!autoDepthControl.disabled) {
+      throw new Error("Auto Depth selector must disable in Manual mode.");
+    }
     const offOutput = await captureMode(0);
+    if (!autoDepthControl.disabled) {
+      throw new Error("Auto Depth selector must disable when Through-Zero mode is Off.");
+    }
+    const autoDepthLow = await captureMode(1, 0, 1, 1.75, 50, false, 0, 1);
+    const autoDepthMedium = await captureMode(1, 0, 1, 1.75, 50, false, 0, 2);
+    const autoDepthHigh = await captureMode(1, 0, 1, 1.75, 50, false, 0, 3);
     const linearResponse = await captureMode(1, 0, 1, 1.75);
     const exponentialResponse = await captureMode(1, 1, 1.5, 1.75);
     const squareLawResponse = await captureMode(1, 2, 1, 1.75);
@@ -16381,6 +16411,24 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
       workletNode.port.postMessage({ type: "enable", index, value: enabled });
     });
 
+    let barrierSequence = 0;
+    const waitForWorkletBarrier = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = `fractal-global-mix-flanger-${++barrierSequence}`;
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the Flanger Global Mix worklet barrier."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({ type: "test-barrier", token });
+    });
+
     const captureAt = async (baseMix, enabled, offsetPoints, autoDepth = 0) => {
       flangerMix.value = String(baseMix);
       flangerGlobalMixEnabled.checked = enabled;
@@ -16397,8 +16445,10 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
       if (DEFAULT_PARAMETERS.flangerAutoDepth !== autoDepth) {
         throw new Error("Flanger Auto Depth selection did not update the project parameter state.");
       }
+      await waitForWorkletBarrier();
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForWorkletBarrier();
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
@@ -23189,7 +23239,14 @@ async function runBrowserSelfTest() {
         !manualTzfHint.includes("Square Law") ||
         !manualTzfHint.includes("x^Exponent") ||
         !manualTzfHint.includes("not milliseconds") ||
-        !manualTzfHint.includes("384 frames of path latency at 48 kHz")) {
+         !manualTzfHint.includes("384 frames of path latency at 48 kHz") ||
+         !manualTzfBypassResetHint.includes("free-running while bypassed") ||
+         !manualTzfBypassResetHint.includes("fixed point when enabled") ||
+         !manualTzfBypassResetHint.includes("does not specify the exact reset phase") ||
+          !manualTzfBypassResetHint.includes("this project uses 0°") ||
+          !manualTzfAutoDepthHint.includes("Auto Depth Off/Low/Med/High") ||
+          !manualTzfAutoDepthHint.includes("same project-authored profiles") ||
+          !manualTzfAutoDepthHint.includes("not claimed")) {
       throw new Error("Manual Through-Zero Flanger controls or source/latency qualifications are missing or incorrect.");
     }
     manualThruZeroFlangerControls[2].value = "6.25";

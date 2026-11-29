@@ -3354,6 +3354,12 @@ public:
         if (values == nullptr) return;
         tabletfx::effects::OctobotParameters parameters;
         parameters.direct = values[0];
+        const auto auto_depth = static_cast<int>(values[17]);
+        parameters.auto_depth = auto_depth == 1
+            ? tabletfx::FlangerAutoDepth::Low
+            : auto_depth == 2 ? tabletfx::FlangerAutoDepth::Medium
+            : auto_depth == 3 ? tabletfx::FlangerAutoDepth::High
+                              : tabletfx::FlangerAutoDepth::Off;
         parameters.down = values[1];
         parameters.sizzle = values[2];
         static_cast<tabletfx::effects::Octobot*>(effects_[82].effect.get())

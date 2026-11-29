@@ -12,7 +12,7 @@
     "picker_index": 17,
     "official_source": {
       "title": "Fractal Audio Blocks Guide and FM9 Downloads page",
-      "revision": "Blocks Guide checked 2026-11-28, printed p. 44; official FM9 Owner's Manual v3.x dated 2022-08-17; FM9 firmware v12.0 dated 2026-07-07 is listed for Original/Turbo, not Mark II Turbo by name.",
+      "revision": "Blocks Guide checked 2026-11-29, printed Flanger p. 50; FM9 Owner's Manual v3.x dated 2022-08-17; firmware v12.0 dated 2026-07-07 is listed for Original/Turbo, not Mark II Turbo by name.",
       "urls": [
         "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
         "https://www.fractalaudio.com/fm9-downloads/",
@@ -20,16 +20,26 @@
       ],
       "qualification": "The FM9 Downloads page links the Blocks Guide but its scope description names Axe-Fx III/FM3. The FM9 manual's Auto Depth example is for Chorus, not Flanger. The guide documents Flanger Auto Depth's purpose but not values/equation; exact Mark II Turbo applicability and installed firmware remain unknown."
     },
-    "documented_controls": "The Blocks Guide describes Auto Depth as scaling Flanger Depth with Rate for a consistent sound and recommends Off for precise or extreme sounds. No Flanger selector list, numeric limits/default, or curve is given.",
-    "project_controls": "Existing Modulation Flanger ID 17 exposes Off/Low/Medium/High project profiles. Off is default and preserves previous output; other profiles scale depth at parameter updates using project exponents 0.15/0.30/0.45 around 1 Hz, clamped 0.125–2.0. Filter mode disables/ignores the setting. This is not a Fractal value mapping.",
-    "status": "Native, browser/WASM, Windows cross-build, and desktop callback checks pass; manual/device checks remain. No row, delay buffer, fixed latency, or per-sample Auto Depth work was added.",
+    "documented_controls": "The Blocks Guide lists Auto Depth Off/Low/Med/High and says it scales Depth with Rate to maintain consistency; it recommends Off for precise or extreme sounds. It publishes no profile curves/equation, numeric bounds, or default.",
+    "project_controls": "Existing Modulation Flanger ID 17 and Through-Zero Flanger ID 81 use the same project-authored Off/Low/Medium/High profiles, default Off. Low/Medium/High scale depth on parameter changes only using project exponents 0.15/0.30/0.45 around 1 Hz, clamped to 0.125–2.0. ID 81 enables the selector only in Auto mode; other modes ignore it. Filter mode disables/ignores Auto Depth. This is not a Fractal value mapping; it adds no per-sample Auto Depth work, audio buffer/state, or fixed path latency.",
+    "status": "Native 131/131 CTests, HeadlessChrome/WASM local-DI checks, MinGW Windows cross-build, and isolated desktop callback benchmark pass for the documented project controls. Human listening and physical-device checks remain.",
     "verification": {
-      "native": "make test-fractal-global-mix-flanger passed focused Flanger CTest 1/1 and offline CLI checks, including Auto Depth Off/default, rate scaling, Filter-mode scope, invalid fallback, and allocation-free processing.",
-      "browser": "make web-test-fractal-global-mix-flanger passed HeadlessChrome 151 on local prerecorded stereo Guitar-TECHS DI. Modulation ID 17, Off default, Filter-mode disable, four distinct profiles and browser/native comparison passed; profile RMS differences from Off were 0.034861/0.009541/0.012871; active browser effect state 4,812 B in the fixed 100,663,296 B heap.",
-      "benchmark": "Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 3,000 warm-up/20,000 measured and 2.667 ms deadline. Off/Low/Medium/High p50/p95/p99/p99.9/max: 0.059/0.059/0.059/0.233/0.288%, 0.059/0.059/0.059/0.239/0.375%, 0.059/0.059/0.059/0.245/0.478%, 0.059/0.059/0.059/0.258/0.385%; 0/20,000 misses per profile, 4,848 B native state, no process allocations or fixed latency.",
-      "windows": "make windows-cross-build passed MinGW shared-core and offline-renderer compilation; native Windows UI/runtime remains unverified.",
-      "remaining": ["Human listening", "Physical FM9 comparison", "Exact Mark II Turbo applicability and installed firmware", "Android/Linux/Windows target-device timing"]
-    }
+      "native": "`make test` passed documentation validation, fixture checks, and 131/131 CTests. Focused Flanger assertions cover Off/default, rate scaling, Filter-mode scope, output change, bounds, invalid fallback, block behavior, and zero process allocation.",
+      "browser": "`make web-test-fractal-global-mix-flanger` passed HeadlessChrome 151 on local prerecorded stereo Guitar-TECHS DI. It verifies Modulation ID 17, Off default, Filter-mode disable, Global Mix behavior, four distinct Auto Depth profiles, and browser/native chain comparison; ID 81 verifies the same profiles only in Auto mode. ID 17 RMS differences from Off: Low 0.005416, Medium 0.009541, High 0.012871; upper/lower clamp captures are both zero. Active browser effect state is 4,812 B in the fixed 100,663,296 B WASM heap.",
+      "benchmark": "`make bench-fractal-global-mix-flanger` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 3,000 warm-up and 20,000 measured callbacks, reports 4,848 B native state, zero fixed latency, zero process allocations, and 0/20,000 deadline misses per profile. Off/Low/Medium/High p50/p95/p99/p99.9/max callback cost as percent of the 2.667 ms deadline: 0.059/0.090/0.093/0.307/0.780%, 0.059/0.059/0.092/0.292/1.010%, 0.059/0.059/0.091/0.291/0.882%, and 0.059/0.059/0.092/0.304/0.965%. Isolated desktop measurements do not establish target-device or full-chain performance.",
+      "windows": "`make windows-cross-build` passed 46 MinGW targets for the shared core and offline renderer; native Windows UI/runtime is not validated.",
+      "remaining": [
+        "Human listening and physical FM9 comparison",
+        "Exact Mark II Turbo applicability and installed firmware",
+        "Android/Linux/Windows target-device timing"
+      ]
+    },
+    "remaining": [
+      "Human listening and physical FM9 comparison",
+      "Exact Mark II Turbo applicability and installed device firmware",
+      "Android/Linux/Windows target-device timing"
+    ],
+    "additional_picker_index": 81
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
@@ -2000,7 +2010,7 @@
       "picker_index": 17,
       "official_source": {
         "title": "Fractal Audio Blocks Guide and FM9 Downloads page",
-        "revision": "Blocks Guide checked 2026-11-28, printed p. 44; FM9 Owner's Manual v3.x dated 2022-08-17; firmware v12.0 dated 2026-07-07 is listed for Original/Turbo, not Mark II Turbo by name.",
+        "revision": "Blocks Guide checked 2026-11-29, printed Flanger p. 50; FM9 Owner's Manual v3.x dated 2022-08-17; firmware v12.0 dated 2026-07-07 is listed for Original/Turbo, not Mark II Turbo by name.",
         "urls": [
           "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
           "https://www.fractalaudio.com/fm9-downloads/",
@@ -2008,14 +2018,19 @@
         ],
         "qualification": "The FM9 Downloads page links the Blocks Guide but describes its scope as Axe-Fx III/FM3. The FM9 manual's Auto Depth example is for Chorus, not Flanger. Exact Mark II Turbo applicability and installed firmware are unknown."
       },
-      "documented_controls": "The Blocks Guide says Auto Depth scales Flanger Depth with Rate and can be turned off for precise or extreme sounds. It publishes no Flanger selector list, numeric bounds/default, or mapping.",
-      "project_controls": "Existing Modulation Flanger ID 17 uses project-authored Off/Low/Medium/High profiles. Off is default and preserves prior output. Low/Medium/High use exponents 0.15/0.30/0.45 about 1 Hz with depth scaling clamped to 0.125–2.0, calculated on parameter updates only. Filter mode disables/ignores Auto Depth. This is not a Fractal value mapping; no effect row, delay buffer, fixed latency, or per-sample Auto Depth work was added.",
-      "status": "Native, HeadlessChrome/WASM, MinGW Windows cross-build, and desktop callback checks pass; human/device verification remains.",
+      "documented_controls": "The Blocks Guide lists Auto Depth Off/Low/Med/High and says it scales Depth with Rate to maintain consistency; it recommends Off for precise or extreme sounds. It publishes no profile curves/equation, numeric bounds, or default.",
+      "project_controls": "Existing Modulation Flanger ID 17 and Through-Zero Flanger ID 81 use the same project-authored Off/Low/Medium/High profiles, default Off. Low/Medium/High scale depth on parameter changes only using project exponents 0.15/0.30/0.45 around 1 Hz, clamped to 0.125–2.0. ID 81 enables the selector only in Auto mode; other modes ignore it. Filter mode disables/ignores Auto Depth. This is not a Fractal value mapping; it adds no per-sample Auto Depth work, audio buffer/state, or fixed path latency.",
+      "status": "Native 131/131 CTests, HeadlessChrome/WASM local-DI checks, MinGW Windows cross-build, and isolated desktop callback benchmark pass for the documented project controls. Human listening and physical-device checks remain.",
       "verification": {
-        "native": "make test-fractal-global-mix-flanger passed focused Flanger CTest 1/1 and offline CLI checks for defaults, rate scaling, Filter-mode scope, output change, bounds, invalid fallback, and zero processing allocation.",
-        "browser": "make web-test-fractal-global-mix-flanger passed HeadlessChrome 151 on local prerecorded stereo Guitar-TECHS DI. Modulation ID 17, Off default, Filter-mode disable, four distinct profiles, and browser/native comparison passed; profile RMS differences from Off were 0.034861/0.009541/0.012871. Active effect state 4,812 B in the fixed 100,663,296 B heap.",
-        "benchmark": "Ryzen 9 5950X Release at 48 kHz stereo/128 frames, 3,000 warm-up/20,000 measured, 2.667 ms deadline. Off/Low/Medium/High p50/p95/p99/p99.9/max are 0.059/0.059/0.059/0.233/0.288%, 0.059/0.059/0.059/0.239/0.375%, 0.059/0.059/0.059/0.245/0.478%, and 0.059/0.059/0.059/0.258/0.385%; each 0/20,000 misses; native state 4,848 B; no allocations or fixed latency.",
-        "windows": "make windows-cross-build passed MinGW shared-core and offline-renderer compilation; native Windows UI/runtime is not validated."
+        "native": "`make test` passed documentation validation, fixture checks, and 131/131 CTests. Focused Flanger assertions cover Off/default, rate scaling, Filter-mode scope, output change, bounds, invalid fallback, block behavior, and zero process allocation.",
+        "browser": "`make web-test-fractal-global-mix-flanger` passed HeadlessChrome 151 on local prerecorded stereo Guitar-TECHS DI. It verifies Modulation ID 17, Off default, Filter-mode disable, Global Mix behavior, four distinct Auto Depth profiles, and browser/native chain comparison; ID 81 verifies the same profiles only in Auto mode. ID 17 RMS differences from Off: Low 0.005416, Medium 0.009541, High 0.012871; upper/lower clamp captures are both zero. Active browser effect state is 4,812 B in the fixed 100,663,296 B WASM heap.",
+        "benchmark": "`make bench-fractal-global-mix-flanger` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 3,000 warm-up and 20,000 measured callbacks, reports 4,848 B native state, zero fixed latency, zero process allocations, and 0/20,000 deadline misses per profile. Off/Low/Medium/High p50/p95/p99/p99.9/max callback cost as percent of the 2.667 ms deadline: 0.059/0.090/0.093/0.307/0.780%, 0.059/0.059/0.092/0.292/1.010%, 0.059/0.059/0.091/0.291/0.882%, and 0.059/0.059/0.092/0.304/0.965%. Isolated desktop measurements do not establish target-device or full-chain performance.",
+        "windows": "`make windows-cross-build` passed 46 MinGW targets for the shared core and offline renderer; native Windows UI/runtime is not validated.",
+        "remaining": [
+          "Human listening and physical FM9 comparison",
+          "Exact Mark II Turbo applicability and installed firmware",
+          "Android/Linux/Windows target-device timing"
+        ]
       },
       "remaining": [
         "Human listening and physical FM9 comparison",
@@ -2063,7 +2078,7 @@
     "picker_index": 17,
     "official_source": {
       "title": "Fractal Audio Blocks Guide and FM9 Downloads page",
-      "revision": "Blocks Guide checked 2026-11-28, printed p. 44; FM9 Owner's Manual v3.x dated 2022-08-17; firmware v12.0 dated 2026-07-07 lists Original/Turbo, not Mark II Turbo by name.",
+      "revision": "Blocks Guide checked 2026-11-29, printed Flanger p. 50; FM9 Owner's Manual v3.x dated 2022-08-17; firmware v12.0 dated 2026-07-07 is listed for Original/Turbo, not Mark II Turbo by name.",
       "urls": [
         "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
         "https://www.fractalaudio.com/fm9-downloads/",
@@ -2071,16 +2086,26 @@
       ],
       "qualification": "The FM9 Downloads page links the Blocks Guide but describes its scope as Axe-Fx III/FM3. The FM9 manual's Auto Depth example is for Chorus, not Flanger. Exact Mark II Turbo applicability and installed firmware are unknown."
     },
-    "documented_controls": "The Blocks Guide says Auto Depth scales Flanger Depth with Rate and can be turned off for precise or extreme sounds. It publishes no Flanger selector list, numeric bounds/default, or mapping.",
-    "project_controls": "Existing Modulation Flanger ID 17 uses project-authored Off/Low/Medium/High profiles. Off is default and preserves previous output. Low/Medium/High use exponents 0.15/0.30/0.45 about 1 Hz and clamp depth scaling to 0.125–2.0; evaluation occurs on parameter changes. Filter mode disables/ignores Auto Depth. No row, delay buffer, fixed latency, or per-sample Auto Depth work is added.",
-    "status": "Native, HeadlessChrome/WASM, MinGW Windows cross-build, and desktop callback checks pass; human/device verification remains.",
+    "documented_controls": "The Blocks Guide lists Auto Depth Off/Low/Med/High and says it scales Depth with Rate to maintain consistency; it recommends Off for precise or extreme sounds. It publishes no profile curves/equation, numeric bounds, or default.",
+    "project_controls": "Existing Modulation Flanger ID 17 and Through-Zero Flanger ID 81 use the same project-authored Off/Low/Medium/High profiles, default Off. Low/Medium/High scale depth on parameter changes only using project exponents 0.15/0.30/0.45 around 1 Hz, clamped to 0.125–2.0. ID 81 enables the selector only in Auto mode; other modes ignore it. Filter mode disables/ignores Auto Depth. This is not a Fractal value mapping; it adds no per-sample Auto Depth work, audio buffer/state, or fixed path latency.",
+    "status": "Native 131/131 CTests, HeadlessChrome/WASM local-DI checks, MinGW Windows cross-build, and isolated desktop callback benchmark pass for the documented project controls. Human listening and physical-device checks remain.",
     "verification": {
-      "native": "make test-fractal-global-mix-flanger passes focused Flanger CTest 1/1 and offline CLI checks for Auto Depth defaults, rate scaling, Filter-mode scope, output change, bounds, invalid fallback, and zero processing allocation.",
-      "browser": "make web-test-fractal-global-mix-flanger passes HeadlessChrome 151 on local prerecorded stereo Guitar-TECHS DI. It checks Modulation ID 17, Off default, Filter-mode disable, all four distinct profiles, and browser/native comparison. RMS differences from Off: Low 0.034861, Medium 0.009541, High 0.012871. Browser effect state 4,812 B in the fixed 100,663,296 B heap.",
-      "benchmark": "Ryzen 9 5950X Release at 48 kHz stereo/128 frames, 3,000 warm-up/20,000 measured, 2.667 ms deadline. Off/Low/Medium/High p50/p95/p99/p99.9/max are 0.059/0.059/0.059/0.233/0.288%, 0.059/0.059/0.059/0.239/0.375%, 0.059/0.059/0.059/0.245/0.478%, and 0.059/0.059/0.059/0.258/0.385%; each 0/20,000 misses, 4,848 B native state, no allocations or fixed latency.",
-      "windows": "make windows-cross-build passes MinGW shared-core and offline-renderer compilation; native Windows UI/runtime is not validated.",
-      "remaining": ["Human listening", "Physical FM9 comparison", "Exact Mark II Turbo applicability and installed firmware", "Android/Linux/Windows target-device timing"]
-    }
+      "native": "`make test` passed documentation validation, fixture checks, and 131/131 CTests. Focused Flanger assertions cover Off/default, rate scaling, Filter-mode scope, output change, bounds, invalid fallback, block behavior, and zero process allocation.",
+      "browser": "`make web-test-fractal-global-mix-flanger` passed HeadlessChrome 151 on local prerecorded stereo Guitar-TECHS DI. It verifies Modulation ID 17, Off default, Filter-mode disable, Global Mix behavior, four distinct Auto Depth profiles, and browser/native chain comparison; ID 81 verifies the same profiles only in Auto mode. ID 17 RMS differences from Off: Low 0.005416, Medium 0.009541, High 0.012871; upper/lower clamp captures are both zero. Active browser effect state is 4,812 B in the fixed 100,663,296 B WASM heap.",
+      "benchmark": "`make bench-fractal-global-mix-flanger` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 3,000 warm-up and 20,000 measured callbacks, reports 4,848 B native state, zero fixed latency, zero process allocations, and 0/20,000 deadline misses per profile. Off/Low/Medium/High p50/p95/p99/p99.9/max callback cost as percent of the 2.667 ms deadline: 0.059/0.090/0.093/0.307/0.780%, 0.059/0.059/0.092/0.292/1.010%, 0.059/0.059/0.091/0.291/0.882%, and 0.059/0.059/0.092/0.304/0.965%. Isolated desktop measurements do not establish target-device or full-chain performance.",
+      "windows": "`make windows-cross-build` passed 46 MinGW targets for the shared core and offline renderer; native Windows UI/runtime is not validated.",
+      "remaining": [
+        "Human listening and physical FM9 comparison",
+        "Exact Mark II Turbo applicability and installed firmware",
+        "Android/Linux/Windows target-device timing"
+      ]
+    },
+    "remaining": [
+      "Human listening and physical FM9 comparison",
+      "Exact Mark II Turbo applicability and installed device firmware",
+      "Android/Linux/Windows target-device timing"
+    ],
+    "additional_picker_index": 81
   },
   "next_research": [
     {
