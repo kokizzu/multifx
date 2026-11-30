@@ -284,6 +284,7 @@ const EFFECT_NAMES = [
   "Two-Stage Fuzz · project-authored",
   "Two-Lane Glooper-Inspired Looper · project-authored",
   "Ladder Filter / Touch-Ladder · project-authored",
+  "Stereo Harmonic Tremolo · project-authored",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -368,6 +369,7 @@ const DEFAULT_PARAMETERS = {
   envelopeWah: [0.5, 350, 2200, 4, 0, 5, 80, 5, 0],
   tremolo: [5, 0.5, 0, 0, 120, 1, 0, 50],
   harmonicTremolo: [3, 0.65, 700, 0, 0, 120, 1, 1, 10, 0],
+  stereoHarmonicTremolo: [3, 0.55, 800, 0.7, 0.65, 10],
   chorus: [0.8, 15, 7, 0.3, 0, 120, 1],
   chorusTone: [0, 0, 1],
   chorusGlobalMix: [0, 0],
@@ -1526,6 +1528,160 @@ const harmonicTremoloDivision = document.querySelector("#harmonic-tremolo-beats-
 const harmonicTremoloStereo = document.querySelector("#harmonic-tremolo-stereo-alternation");
 const harmonicTremoloSmoothing = document.querySelector("#harmonic-tremolo-smoothing-ms");
 const harmonicTremoloMode = document.querySelector("#harmonic-tremolo-mode");
+const stereoHarmonicTremoloRate = document.querySelector("#stereo-harmonic-tremolo-rate-hz");
+const stereoHarmonicTremoloDepth = document.querySelector("#stereo-harmonic-tremolo-depth");
+const stereoHarmonicTremoloCrossover = document.querySelector("#stereo-harmonic-tremolo-crossover-hz");
+const stereoHarmonicTremoloWidth = document.querySelector("#stereo-harmonic-tremolo-width");
+const stereoHarmonicTremoloMix = document.querySelector("#stereo-harmonic-tremolo-mix");
+const stereoHarmonicTremoloSmoothing = document.querySelector("#stereo-harmonic-tremolo-smoothing-ms");
+function updateStereoHarmonicTremolo() {
+  const values = [
+    Number(stereoHarmonicTremoloRate.value),
+    Number(stereoHarmonicTremoloDepth.value),
+    Number(stereoHarmonicTremoloCrossover.value),
+    Number(stereoHarmonicTremoloWidth.value),
+    Number(stereoHarmonicTremoloMix.value),
+    Number(stereoHarmonicTremoloSmoothing.value),
+  ];
+  DEFAULT_PARAMETERS.stereoHarmonicTremolo = values;
+  stereoHarmonicTremoloRate.parentElement.querySelector("output").value =
+    `${Number(stereoHarmonicTremoloRate.value).toFixed(2)} Hz`;
+  stereoHarmonicTremoloDepth.parentElement.querySelector("output").value =
+    `${Math.round(Number(stereoHarmonicTremoloDepth.value) * 100)}%`;
+  stereoHarmonicTremoloCrossover.parentElement.querySelector("output").value =
+    `${Math.round(Number(stereoHarmonicTremoloCrossover.value))} Hz`;
+  stereoHarmonicTremoloWidth.parentElement.querySelector("output").value =
+    `${Math.round(Number(stereoHarmonicTremoloWidth.value) * 100)}%`;
+  stereoHarmonicTremoloMix.parentElement.querySelector("output").value =
+    `${Math.round(Number(stereoHarmonicTremoloMix.value) * 100)}%`;
+  stereoHarmonicTremoloSmoothing.parentElement.querySelector("output").value =
+    `${Number(stereoHarmonicTremoloSmoothing.value).toFixed(1)} ms`;
+  workletNode?.port.postMessage({
+    type: "stereo-harmonic-tremolo",
+    value: values,
+  });
+}
+for (const control of [
+  stereoHarmonicTremoloRate,
+  stereoHarmonicTremoloDepth,
+  stereoHarmonicTremoloCrossover,
+  stereoHarmonicTremoloWidth,
+  stereoHarmonicTremoloMix,
+  stereoHarmonicTremoloSmoothing,
+]) {
+  control.addEventListener("input", updateStereoHarmonicTremolo);
+  control.addEventListener("change", updateStereoHarmonicTremolo);
+}
+
+async function runStereoHarmonicTremoloBrowserSmokeTest(
+  reference, captureView, captureBuffer,
+) {
+  await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+    throw new Error("Stereo Harmonic Tremolo smoke requires the local stereo guitar DI fixture.");
+  }
+  await audioContext.resume();
+  stopSource(false);
+  effectCategoryFilter.value = "modulation";
+  updateEffectBrowser();
+  const row = document.querySelector('[data-effect="133"]')?.closest(".effect-row");
+  const effectInput = row?.querySelector('[data-effect="133"]');
+  if (row?.dataset.category !== "modulation" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "134" ||
+      effectInput?.checked ||
+      DEFAULT_PARAMETERS.stereoHarmonicTremolo.join(",") !== "3,0.55,800,0.7,0.65,10") {
+    throw new Error("Stereo Harmonic Tremolo must be categorized, disabled by default, and expose its defaults.");
+  }
+
+  const boxes = [...document.querySelectorAll("[data-effect]")];
+  for (const box of boxes) {
+    const index = Number(box.dataset.effect);
+    const enabled = index === 0 || index === 133;
+    box.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index, value: enabled });
+  }
+  if (!effectInput.checked) {
+    throw new Error("Stereo Harmonic Tremolo picker ID 133 did not enable in the audio chain.");
+  }
+  stereoHarmonicTremoloRate.value = "6.4";
+  stereoHarmonicTremoloDepth.value = "0.9";
+  stereoHarmonicTremoloCrossover.value = "1500";
+  stereoHarmonicTremoloWidth.value = "0.9";
+  stereoHarmonicTremoloMix.value = "0.8";
+  stereoHarmonicTremoloSmoothing.value = "0";
+  updateStereoHarmonicTremolo();
+  if (DEFAULT_PARAMETERS.stereoHarmonicTremolo.join(",") !== "6.4,0.9,1500,0.9,0.8,0" ||
+      stereoHarmonicTremoloCrossover.parentElement.querySelector("output").value !== "1500 Hz" ||
+      stereoHarmonicTremoloWidth.parentElement.querySelector("output").value !== "90%") {
+    throw new Error("Stereo Harmonic Tremolo controls did not reach the project processor settings.");
+  }
+
+  const capture = async () => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting Stereo Harmonic Tremolo playback.")), 5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice();
+  };
+  const first = await capture();
+  let peak = 0;
+  let squaredDifference = 0;
+  let channelDifference = 0;
+  for (let i = 0; i < first.length; i += 1) {
+    if (!Number.isFinite(first[i])) {
+      throw new Error(`Stereo Harmonic Tremolo produced a non-finite sample at ${i}.`);
+    }
+    peak = Math.max(peak, Math.abs(first[i]));
+    const difference = first[i] - reference.samples[i];
+    squaredDifference += difference * difference;
+    if ((i & 1) === 0 && i + 1 < first.length) {
+      channelDifference = Math.max(channelDifference, Math.abs(first[i] - first[i + 1]));
+    }
+  }
+  const differenceRms = Math.sqrt(squaredDifference / first.length);
+  if (peak < 1e-5 || differenceRms < 1e-4) {
+    throw new Error(`Stereo Harmonic Tremolo Play capture must produce non-silent output distinct from dry guitar (peak ${peak}, dry RMS difference ${differenceRms}, L/R max difference ${channelDifference}).`);
+  }
+  const memoryDeadline = performance.now() + 2000;
+  while (effectMemory[133] <= 0 && performance.now() < memoryDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  if (effectMemory[133] <= 0) {
+    throw new Error("Stereo Harmonic Tremolo did not report active effect memory.");
+  }
+  const replay = await capture();
+  let repeatError = 0;
+  for (let i = 0; i < first.length; i += 1) {
+    repeatError = Math.max(repeatError, Math.abs(first[i] - replay[i]));
+  }
+  if (repeatError > 1e-6) {
+    throw new Error(`Stereo Harmonic Tremolo reset replay differed by ${repeatError}.`);
+  }
+  return {
+    pickerId: 133,
+    displayNumber: 134,
+    category: "Modulation",
+    frames: reference.frames,
+    peak,
+    differenceRms,
+    maximumLeftRightDifference: channelDifference,
+    resetReplayMaxError: repeatError,
+    activeEffectMemoryBytes: effectMemory[133],
+    parameters: [...DEFAULT_PARAMETERS.stereoHarmonicTremolo],
+  };
+}
 const autoSwellDelayTime = document.querySelector("#auto-swell-delay-time-ms");
 const autoSwellDelayFeedback = document.querySelector("#auto-swell-delay-feedback");
 const autoSwellDelayMix = document.querySelector("#auto-swell-delay-mix");
@@ -23061,8 +23217,8 @@ async function runBrowserSelfTest() {
     const initialEffectState = enabledEffects();
     const effectIds = effectRows.map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
-    const expectedEffectIds = Array.from({ length: 133 }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter"].includes(
+    const expectedEffectIds = Array.from({ length: 134 }, (_, index) => index);
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     if (!focusedEffectOnly && (EFFECT_NAMES.length !== 132 || effectRows.length !== 132 ||
@@ -25077,6 +25233,8 @@ async function runBrowserSelfTest() {
     parityEnabled[130] = false;
     // The Glooper-inspired looper has a focused Play/capture browser test and no offline CLI parity stage.
     parityEnabled[131] = false;
+     // Stereo Harmonic Tremolo has its own local-guitar Play smoke, not an offline CLI reference stage.
+     parityEnabled[133] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -26465,6 +26623,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Prime Phase Invert browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "stereo-harmonic-tremolo") {
+          testResult.textContent = "Playing local guitar through Stereo Harmonic Tremolo…";
+          const stereoHarmonicTremoloSmoke = await runStereoHarmonicTremoloBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            stereoHarmonicTremolo: stereoHarmonicTremoloSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Stereo Harmonic Tremolo browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "fender-harmonic-tremolo-mode") {

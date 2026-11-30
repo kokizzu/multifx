@@ -256,6 +256,7 @@
         <label class="effect-row" data-category="drive"><input type="checkbox" data-effect="130"><span class="effect-number">131</span><span class="effect-name">Two-Stage Fuzz · project-authored</span><span class="effect-default">0.65 Sustain · 0 dB Level · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
         <label class="effect-row" data-category="loop"><input type="checkbox" data-effect="131"><span class="effect-number">132</span><span class="effect-name">Two-Lane Glooper-Inspired Looper · project-authored</span><span class="effect-default">2 s per lane · 0.25–4× playback · disabled by default</span><span class="effect-category-tag">Loop &amp; performance</span></label>
         <label class="effect-row" data-category="filter"><input type="checkbox" data-effect="132"><span class="effect-number">133</span><span class="effect-name">Ladder Filter / Touch-Ladder · project-authored</span><span class="effect-default">Low-pass · 4-pole · 1 kHz · disabled by default</span><span class="effect-category-tag">Filters &amp; wah</span></label>
+        <label class="effect-row" data-category="modulation"><input type="checkbox" data-effect="133"><span class="effect-number">134</span><span class="effect-name">Stereo Harmonic Tremolo · project-authored</span><span class="effect-default">3 Hz · 55% depth · 800 Hz split · 70% width</span><span class="effect-category-tag">Modulation</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -1911,6 +1912,18 @@
         </label>
       </div>
       <p class="hint">Fractal Audio’s November 2026 Blocks Guide, printed p. 106, says Start Phase fixes the LFO cycle point when the effect is engaged; it publishes no numeric range, default, or implementation details. The 0–360° control is project-authored, and its engage reset defaults off to preserve free-running behavior. Trigger Threshold is a separate feature and is not implemented here.</p>
+      <div class="effect-parameter-group" aria-label="Stereo Harmonic Tremolo controls">
+        <h3>Stereo Harmonic Tremolo · project-authored</h3>
+        <p class="hint">Fender Tone Master Pro firmware v1.4.71 introduced Stereo Harmonic Tremolo; Fender describes frequency bands moving between left and right channels. These project controls and processing are independent choices and do not claim Fender algorithm or control parity. <a href="https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates">Firmware history</a> · <a href="https://www.fender.com/articles/instruments/tone-master-pro-firmware-update">feature description</a>.</p>
+        <div class="gain-controls">
+          <label class="mix-control" for="stereo-harmonic-tremolo-rate-hz"><span>Rate</span><output for="stereo-harmonic-tremolo-rate-hz">3.00 Hz</output><input id="stereo-harmonic-tremolo-rate-hz" type="range" min="0.05" max="15" step="0.01" value="3"></label>
+          <label class="mix-control" for="stereo-harmonic-tremolo-depth"><span>Depth</span><output for="stereo-harmonic-tremolo-depth">55%</output><input id="stereo-harmonic-tremolo-depth" type="range" min="0" max="1" step="0.01" value="0.55"></label>
+          <label class="mix-control" for="stereo-harmonic-tremolo-crossover-hz"><span>Crossover</span><output for="stereo-harmonic-tremolo-crossover-hz">800 Hz</output><input id="stereo-harmonic-tremolo-crossover-hz" type="range" min="80" max="6000" step="1" value="800"></label>
+          <label class="mix-control" for="stereo-harmonic-tremolo-width"><span>Stereo width</span><output for="stereo-harmonic-tremolo-width">70%</output><input id="stereo-harmonic-tremolo-width" type="range" min="0" max="1" step="0.01" value="0.7"></label>
+          <label class="mix-control" for="stereo-harmonic-tremolo-mix"><span>Mix</span><output for="stereo-harmonic-tremolo-mix">65%</output><input id="stereo-harmonic-tremolo-mix" type="range" min="0" max="1" step="0.01" value="0.65"></label>
+          <label class="mix-control" for="stereo-harmonic-tremolo-smoothing-ms"><span>Parameter smoothing</span><output for="stereo-harmonic-tremolo-smoothing-ms">10.0 ms</output><input id="stereo-harmonic-tremolo-smoothing-ms" type="range" min="0" max="100" step="1" value="10"></label>
+        </div>
+      </div>
       <div class="effect-parameter-group" aria-label="Harmonic Tremolo controls">
         <h3>Harmonic Tremolo · project-authored</h3>
         <p class="hint">A complementary low/high frequency split uses opposing amplitude modulation; optional stereo alternation swaps the band assignment in the right channel. Fender’s Tone Master Pro Model Guide v1.1.100 / Rev. A (printed p. 33) lists Speed, Intensity, Shape, Tap Division, and a switch between the 1960 6G4 and 1963 6G4A versions, but does not describe their circuit differences or numeric values. This project keeps its existing output as 6G4; 6G4A applies a project-authored 1.25× crossover shift, bounded by the project maximum. The mapping is an audible project choice, not a Fender circuit model, setting, or sound match. The guide’s table is for Harmonic Tremolo; it does not establish the Stereo Harmonic Tremolo added in firmware 1.4.71.</p>

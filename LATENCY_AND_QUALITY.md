@@ -1,5 +1,18 @@
 # Latency, quality, and DSP-load protocol
 
+## Fender Tone Master Pro Stereo Harmonic Tremolo — project-authored (2026-11-30)
+
+The project-authored stereo two-band tremolo keeps fixed processor state only: 136 B native state, no delay line/lookahead, and zero added sample delay. Its complementary one-pole split has frequency-dependent phase response; this is not fixed algorithmic latency. Native processing performs no heap allocation. These controls and DSP are project choices, not Fender settings or parity.
+
+Release benchmark, AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame blocks, 2.66667 ms callback budget, 20,000 callbacks/profile:
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Native state |
+|---|---:|---:|---:|---:|---:|---:|
+| Default parameters | 0.05% | 0.08% | 0.08% | 0.23% | 1.68% | 136 B |
+| Worst LFO/stereo settings | 0.05% | 0.05% | 0.07% | 0.21% | 0.35% | 136 B |
+
+These isolated processor-call timings are desktop measurements, not full-chain or Windows/Android/Linux device predictions. The default-profile maximum is a scheduling-sensitive outlier. The focused browser/WASM smoke captures 48,000 local guitar-DI frames (peak 0.1800281, dry RMS difference 0.0392785), verifies deterministic reset replay (maximum error 0), and reports 112 B active effect memory. This browser fixture is dual-mono, so its left/right maximum difference is 0; the native regression test exercises stereo band movement with distinct channel content. The generic browser/native comparison excludes SHT because the offline CLI has no SHT stage. `make test-stereo-harmonic-tremolo`, `make web-test-stereo-harmonic-tremolo`, and `make windows-cross-build` pass. See `make bench-stereo-harmonic-tremolo` for the repeatable local benchmark.
+
 ## Fractal FM9-family Ladder Filter / Touch-Ladder — project-authored (2026-11-30)
 
 The project-authored effect is a fixed-state four-stage ladder-style filter with no delay line, lookahead, or heap-owned buffer. Native processor state is 200 B and active browser/WASM effect state is 196 B; processing performs no allocation and adds zero sample delay. The browser reported 81,908,244 B for the whole processor chain inside a fixed 100,663,296 B WASM heap; neither number is the Ladder Filter's incremental effect memory. Its IIR phase response is frequency-dependent, which is normal filter behavior rather than fixed signal-path latency. The browser smoke checks active-effect memory reporting while playing the local prerecorded Guitar-TECHS DI.

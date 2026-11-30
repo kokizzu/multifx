@@ -74,6 +74,7 @@ add_library(tabletfx_core
     src/effects/chromatic_pitch_delay.cpp
     src/effects/tremolo.cpp
     src/effects/harmonic_tremolo.cpp
+    src/effects/stereo_harmonic_tremolo.cpp
     src/effects/auto_swell_delay.cpp
     src/effects/shuffling_looper.cpp
     src/effects/ten_tap_delay.cpp
@@ -232,6 +233,10 @@ target_link_libraries(tabletfx_plex_verb_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_ladder_filter_bench apps/ladder_filter_bench.cpp)
 target_link_libraries(tabletfx_ladder_filter_bench PRIVATE tabletfx_core)
+
+add_executable(tabletfx_stereo_harmonic_tremolo_bench
+    apps/stereo_harmonic_tremolo_bench.cpp)
+target_link_libraries(tabletfx_stereo_harmonic_tremolo_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_cabinet_ir_filter_bench
     apps/cabinet_ir_filter_bench.cpp)
@@ -413,6 +418,12 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_ladder_filter_tests tests/test_ladder_filter.cpp)
     target_link_libraries(tabletfx_ladder_filter_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_ladder_filter_tests COMMAND tabletfx_ladder_filter_tests)
+
+    add_executable(tabletfx_stereo_harmonic_tremolo_tests
+        tests/test_stereo_harmonic_tremolo.cpp)
+    target_link_libraries(tabletfx_stereo_harmonic_tremolo_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_stereo_harmonic_tremolo_tests
+        COMMAND tabletfx_stereo_harmonic_tremolo_tests)
 
     add_executable(tabletfx_studio_pan_delay_tests tests/test_studio_pan_delay.cpp)
     target_link_libraries(tabletfx_studio_pan_delay_tests PRIVATE tabletfx_core)

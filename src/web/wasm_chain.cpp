@@ -79,6 +79,7 @@
 #include "tabletfx/effects/three_band_eq.hpp"
 #include "tabletfx/effects/tremolo.hpp"
 #include "tabletfx/effects/harmonic_tremolo.hpp"
+#include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
 #include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/volume_pedal.hpp"
 #include "tabletfx/effects/manual_thru_zero_flanger.hpp"
@@ -777,6 +778,25 @@ public:
             if (!enabled && ladder_filter_) ladder_filter_->reset();
             return true;
         }
+        if (index == 133U) {
+            if (enabled && !stereo_harmonic_tremolo_) {
+                try {
+                    stereo_harmonic_tremolo_ =
+                        std::make_unique<tabletfx::StereoHarmonicTremolo>(
+                            static_cast<float>(sample_rate_));
+                } catch (...) {
+                    stereo_harmonic_tremolo_enabled_ = false;
+                    return false;
+                }
+                configure_stereo_harmonic_tremolo(
+                    stereo_harmonic_tremolo_parameters_.data());
+            }
+            stereo_harmonic_tremolo_enabled_ = enabled;
+            if (!enabled && stereo_harmonic_tremolo_) {
+                stereo_harmonic_tremolo_->reset();
+            }
+            return true;
+        }
         if (index >= effects_.size()) {
             return false;
         }
@@ -1216,6 +1236,14 @@ public:
             }
             return;
         }
+        if (index == 133U) {
+            if (stereo_harmonic_tremolo_enabled_ &&
+                stereo_harmonic_tremolo_) {
+                stereo_harmonic_tremolo_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1311,6 +1339,7 @@ public:
         pitch_ring_mod_->reset();
         resonator_->reset();
         if (ladder_filter_) ladder_filter_->reset();
+        if (stereo_harmonic_tremolo_) stereo_harmonic_tremolo_->reset();
         studio_pan_delay_->reset();
         essex_vibe_->reset();
         if (euclidean_delay_) euclidean_delay_->reset();
@@ -4717,6 +4746,9 @@ public:
         bytes += pitch_ring_mod_->memory_bytes();
         bytes += resonator_->memory_bytes();
         if (ladder_filter_) bytes += ladder_filter_->memory_bytes();
+        if (stereo_harmonic_tremolo_) {
+            bytes += stereo_harmonic_tremolo_->memory_bytes();
+        }
         bytes += studio_pan_delay_->memory_bytes();
         bytes += essex_vibe_->memory_bytes();
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
@@ -4967,6 +4999,13 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 133U && stereo_harmonic_tremolo_) {
+            const std::size_t bytes =
+                stereo_harmonic_tremolo_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5025,6 +5064,8 @@ private:
         case 130U: return muff_fuzz_enabled_ && muff_fuzz_ != nullptr;
         case 131U: return glooper_enabled_ && glooper_ != nullptr;
         case 132U: return ladder_filter_enabled_ && ladder_filter_ != nullptr;
+        case 133U: return stereo_harmonic_tremolo_enabled_ &&
+                          stereo_harmonic_tremolo_ != nullptr;
         default: return false;
         }
     }
@@ -5087,6 +5128,19 @@ public:
             ladder_filter_->configure(
                 static_cast<float>(sample_rate_), parameters);
         }
+    }
+
+    void configure_stereo_harmonic_tremolo(const float* values) noexcept {
+        if (values == nullptr) return;
+        std::copy_n(values, stereo_harmonic_tremolo_parameters_.size(),
+                    stereo_harmonic_tremolo_parameters_.data());
+        if (!stereo_harmonic_tremolo_) return;
+        stereo_harmonic_tremolo_->set_smoothing_ms(values[5]);
+        stereo_harmonic_tremolo_->set_rate_hz(values[0]);
+        stereo_harmonic_tremolo_->set_depth(values[1]);
+        stereo_harmonic_tremolo_->set_crossover_hz(values[2]);
+        stereo_harmonic_tremolo_->set_stereo_width(values[3]);
+        stereo_harmonic_tremolo_->set_mix(values[4]);
     }
 
     [[nodiscard]] bool glooper_command(std::uint32_t lane,
@@ -5180,6 +5234,11 @@ public:
         0.0F, 1.0F, 0.0F, 0.0F, 1000.0F, 220.0F, 2400.0F,
         0.20F, 0.0F, 0.0F, 1.0F, 0.5F, 0.0F, 50.0F, 0.5F,
         5.0F, 80.0F, 0.2F, 5.0F, 10.0F};
+    std::unique_ptr<tabletfx::StereoHarmonicTremolo>
+        stereo_harmonic_tremolo_;
+    bool stereo_harmonic_tremolo_enabled_ = false;
+    std::array<float, 6> stereo_harmonic_tremolo_parameters_{
+        3.0F, 0.55F, 800.0F, 0.7F, 0.65F, 10.0F};
     std::unique_ptr<tabletfx::effects::FractalChromaticHarmonizer>
         fractal_chromatic_harmonizer_;
     std::unique_ptr<tabletfx::effects::FractalDiatonicHarmonizer>
@@ -5824,6 +5883,16 @@ TABLETFX_WASM_EXPORT void tf_chain_set_ladder_filter(
             touch_sensitivity, touch_attack_ms, touch_release_ms,
             touch_emphasis, touch_sweep_shape, smoothing_ms};
         as_chain(opaque)->configure_ladder_filter(values.data());
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_stereo_harmonic_tremolo(
+    void* opaque, float rate_hz, float depth, float crossover_hz,
+    float stereo_width, float mix, float smoothing_ms) noexcept {
+    if (opaque != nullptr) {
+        const std::array<float, 6> values{
+            rate_hz, depth, crossover_hz, stereo_width, mix, smoothing_ms};
+        as_chain(opaque)->configure_stereo_harmonic_tremolo(values.data());
     }
 }
 

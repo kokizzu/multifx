@@ -7631,5 +7631,58 @@ PARTIAL_CHECKPOINT_CONTEXT["porta-box424-classification"] = {
     path: 0 for path in PORTA_BOX424_CLASSIFICATION_CHECKPOINT_PATHS
 }
 
+FENDER_STEREO_HARMONIC_TREMOLO_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "research-state.json",
+    "make/effects.mk",
+    "make/publish.mk",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "include/tabletfx/effects.hpp",
+    "include/tabletfx/effects/stereo_harmonic_tremolo.hpp",
+    "src/effects/stereo_harmonic_tremolo.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_stereo_harmonic_tremolo.cpp",
+    "apps/stereo_harmonic_tremolo_bench.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["fender-stereo-harmonic-tremolo"] = (
+    FENDER_STEREO_HARMONIC_TREMOLO_CHECKPOINT_PATHS,
+    "feat: add project-authored Stereo Harmonic Tremolo",
+)
+PARTIAL_CHECKPOINT_HUNKS["fender-stereo-harmonic-tremolo"] = {
+    "CMakeLists.txt": ("stereo_harmonic_tremolo",),
+    "EFFECTS_MATRIX.md": ("Stereo Harmonic Tremolo",),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("Stereo Harmonic Tremolo",),
+    "IMPLEMENTATION_CHECKLIST.md": ("Stereo Harmonic Tremolo",),
+    "LATENCY_AND_QUALITY.md": ("Stereo Harmonic Tremolo",),
+    "RESEARCH.md": ("Stereo Harmonic Tremolo",),
+    "research-state.json": ("Stereo Harmonic Tremolo",),
+    "make/effects.mk": ("stereo-harmonic-tremolo",),
+    "make/publish.mk": ("fender-stereo-harmonic-tremolo",),
+    "scripts/checkpoint_line_selectors.py": ("fender-stereo-harmonic-tremolo",),
+    "scripts/publish_checkpoint.py": ("FENDER_STEREO_HARMONIC_TREMOLO_CHECKPOINT_PATHS", "fender-stereo-harmonic-tremolo"),
+    "scripts/run_cmake.py": ("stereo_harmonic_tremolo", "stereo-harmonic-tremolo"),
+    "scripts/web.py": ("stereo_harmonic_tremolo", "stereo-harmonic-tremolo"),
+    "include/tabletfx/effects.hpp": ("stereo_harmonic_tremolo.hpp",),
+    "src/web/wasm_chain.cpp": ("stereo_harmonic_tremolo", "StereoHarmonicTremolo"),
+    "web/app.js": ("stereoHarmonicTremolo", "stereo-harmonic-tremolo", "Stereo Harmonic Tremolo"),
+    "web/audio-worklet.js": ("stereo-harmonic-tremolo", "stereoHarmonicTremolo"),
+    "web/index.html": ("stereo-harmonic-tremolo", "Stereo Harmonic Tremolo"),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fender-stereo-harmonic-tremolo"] = {
+    path: 0 for path in FENDER_STEREO_HARMONIC_TREMOLO_CHECKPOINT_PATHS
+}
+
+
 if __name__ == "__main__":
     main()

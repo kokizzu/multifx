@@ -1,5 +1,15 @@
 # Implementation checklist
 
+## Fender Tone Master Pro Stereo Harmonic Tremolo (2026-11-30)
+
+- [x] Check Fender's v1.4.71 introduction and official feature description of stereo frequency-band movement; note that installed firmware is unknown.
+- [x] Keep vendor evidence at the feature level; document all numeric settings and DSP as project-authored.
+- [x] Add disabled-by-default Stereo Harmonic Tremolo at categorized Modulation picker ID 133 / display 134 without changing existing IDs.
+- [x] Pass focused native regression tests and callback benchmark; record 136 B state and desktop callback-budget percentiles.
+- [x] Pass focused browser/WASM local prerecorded Guitar-TECHS DI Play, control, reset, and active-memory capture; pass the generic browser/native chain comparison (SHT excluded because the CLI has no matching stage).
+- [x] Pass Windows MinGW shared-core/offline-renderer build.
+- [ ] Human listening and Tone Master Pro comparison; test target Linux/Android/Windows hardware and confirm device-specific CPU use.
+
 ## Fractal FM9-family Ladder Filter / Touch-Ladder (2026-11-30)
 
 - [x] Check the November 2026 Blocks Guide and FM9 firmware download listing; keep Mark II Turbo firmware applicability qualified.
@@ -141,7 +151,7 @@ Status marks in the first column mean: [x] implemented and verified, [~] partial
 - [x] Check official firmware history through current v1.8.87 (23 Nov 2026), exact model guide v1.1.100 / Rev. A, and the current guide H link. The current guide H PDF could not be text-extracted, so later model parameter tables stay unverified.
 - [x] Record manufacturer model/control families for chorus, flanger, phaser, tremolo, vibe/rotary, and panning; numeric ranges/defaults remain unpublished in the recovered guide.
 - [x] Map broad function coverage to existing categorized TabletFX effects without claiming Fender model parity. Orbit overlaps the existing Stereo Panner/Auto-Pan, so no duplicate DSP is needed.
-- [x] Verify TabletFX's existing Harmonic Tremolo already supports the Stereo Harmonic Tremolo's defining left/right alternating-band behavior via its project-authored `Stereo band alternation` setting and existing DSP tests. No duplicate processor is needed. Do not transfer the separate mono Harmonic Tremolo's 6G4/6G4A mode switch to the Fender Stereo model.
+- [x] Verify the existing Harmonic Tremolo's project-authored `Stereo band alternation` mode and native tests: it swaps low/high modulation-gain assignments on the right channel while keeping each channel's audio local. This is related but partial coverage; it does not cross-route frequency bands between channels. Fender's v1.4.71 release notes describe bands split between left and right but do not specify the DSP or routing. The separate project-authored Stereo Harmonic Tremolo implements cross-channel band routing/mixing as an interpretation of that description; no Fender DSP, control, or sound parity is claimed. Do not transfer the separate mono Harmonic Tremolo's 6G4/6G4A mode switch to the Fender Stereo model.
 - [ ] Recover current guide H control tables for post-v1.1.100 models; the exact current parameter text remains unresolved. Human listening and a physical Fender comparison remain manual.
 
 ### Stereo Harmonic Tremolo coverage correction

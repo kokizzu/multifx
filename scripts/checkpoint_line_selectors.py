@@ -3531,3 +3531,44 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-classification"] = {
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-classification"] = (
     PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-classification"]
 )
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-stereo-harmonic-tremolo"] = {
+    "make/publish.mk": (
+        "+.PHONY: publish-fender-stereo-harmonic-tremolo-plan stage-fender-stereo-harmonic-tremolo publish-fender-stereo-harmonic-tremolo",
+        "+publish-fender-stereo-harmonic-tremolo-plan:",
+        "+\t$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fender-stereo-harmonic-tremolo",
+        "+stage-fender-stereo-harmonic-tremolo:",
+        "+\t$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fender-stereo-harmonic-tremolo",
+        "+publish-fender-stereo-harmonic-tremolo:",
+        "+\t$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fender-stereo-harmonic-tremolo",
+    ),
+    "scripts/run_cmake.py": (
+        {"span": {
+            "start": "+def bench_stereo_harmonic_tremolo(cmake: str) -> None:",
+            "line_count": 6,
+        }},
+        '+            "bench-stereo-harmonic-tremolo",',
+        '+    elif action == "bench-stereo-harmonic-tremolo":',
+        "+        bench_stereo_harmonic_tremolo(cmake)",
+    ),
+    "web/app.js": (
+        '+  "Stereo Harmonic Tremolo · project-authored",',
+        "+  stereoHarmonicTremolo: [3, 0.55, 800, 0.7, 0.65, 10],",
+        {"span": {
+            "start": '+const stereoHarmonicTremoloRate = document.querySelector("#stereo-harmonic-tremolo-rate-hz");',
+            "line_count": 154,
+        }},
+        "-    const expectedEffectIds = Array.from({ length: 133 }, (_, index) => index);",
+        "+    const expectedEffectIds = Array.from({ length: 134 }, (_, index) => index);",
+        '-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter"].includes(',
+        '+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo"].includes(',
+        "+     // Stereo Harmonic Tremolo has its own local-guitar Play smoke, not an offline CLI reference stage.",
+        "+     parityEnabled[133] = false;",
+        {"span": {
+            "start": '+        if (new URLSearchParams(location.search).get("selftest") === "stereo-harmonic-tremolo") {',
+            "line_count": 18,
+        }},
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-stereo-harmonic-tremolo"] = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+    "fender-stereo-harmonic-tremolo"
+]

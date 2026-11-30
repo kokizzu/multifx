@@ -79,6 +79,16 @@ web-test-fractal-ladder-filter: test-fractal-ladder-filter web-build
 bench-fractal-ladder-filter:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-ladder-filter
 
+.PHONY: test-stereo-harmonic-tremolo web-test-stereo-harmonic-tremolo bench-stereo-harmonic-tremolo
+test-stereo-harmonic-tremolo:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_stereo_harmonic_tremolo_tests
+
+web-test-stereo-harmonic-tremolo: test-stereo-harmonic-tremolo web-build
+	$(PYTHON) scripts/web.py test-stereo-harmonic-tremolo
+
+bench-stereo-harmonic-tremolo:
+	$(PYTHON) scripts/run_cmake.py bench-stereo-harmonic-tremolo
+
 .PHONY: test-xr1-cabinet-ir test-xr1-cabinet-ir-filters web-test-xr1-cabinet-ir-filters bench-xr1-cabinet-ir-filters
 test-xr1-cabinet-ir:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_cabinet_ir_tests

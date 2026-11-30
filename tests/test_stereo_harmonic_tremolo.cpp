@@ -1,0 +1,227 @@
+#include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <iostream>
+#include <limits>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+void require(bool condition, const std::string& message) {
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
+float rms(std::span<const float> signal, std::size_t begin,
+          std::size_t end) {
+    begin = std::min(begin, signal.size());
+    end = std::min(end, signal.size());
+    if (end <= begin) {
+        return 0.0F;
+    }
+    double sum = 0.0;
+    for (std::size_t index = begin; index < end; ++index) {
+        const double sample = signal[index];
+        sum += sample * sample;
+    }
+    return static_cast<float>(std::sqrt(sum / static_cast<double>(end - begin)));
+}
+
+std::vector<float> render_tone(float frequency_hz,
+                               tabletfx::StereoHarmonicTremoloParameters parameters) {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 48000U;
+    parameters.smoothing_ms = 0.0F;
+    tabletfx::StereoHarmonicTremolo effect(sample_rate, parameters);
+    std::vector<float> audio(frames);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        audio[frame] = std::sin(
+            2.0F * 3.14159265358979323846F * frequency_hz *
+            static_cast<float>(frame) / sample_rate);
+    }
+    effect.process(audio, 1U);
+    return audio;
+}
+
+void test_defaults_bounds_and_memory() {
+    tabletfx::StereoHarmonicTremolo effect;
+    const auto defaults = effect.parameters();
+    require(effect.id() == "stereo-harmonic-tremolo",
+            "stable effect ID changed");
+    require(defaults.rate_hz == 3.0F && defaults.depth == 0.55F &&
+                defaults.crossover_hz == 800.0F &&
+                defaults.stereo_width == 0.7F && defaults.mix == 0.65F &&
+                defaults.smoothing_ms == 10.0F,
+            "project-authored default controls changed unexpectedly");
+    require(effect.memory_bytes() == sizeof(effect),
+            "the effect must report its fixed in-object state accurately");
+
+    tabletfx::StereoHarmonicTremoloParameters extreme;
+    extreme.rate_hz = 1000.0F;
+    extreme.depth = -2.0F;
+    extreme.crossover_hz = 0.0F;
+    extreme.stereo_width = 4.0F;
+    extreme.mix = 3.0F;
+    extreme.smoothing_ms = 1000.0F;
+    effect.configure(48000.0F, extreme);
+    const auto bounded = effect.parameters();
+    require(bounded.rate_hz == 15.0F && bounded.depth == 0.0F &&
+                bounded.crossover_hz == 80.0F && bounded.stereo_width == 1.0F &&
+                bounded.mix == 1.0F && bounded.smoothing_ms == 100.0F,
+            "controls were not clamped to project-authored bounds");
+
+    tabletfx::StereoHarmonicTremoloParameters invalid;
+    invalid.rate_hz = std::numeric_limits<float>::quiet_NaN();
+    invalid.depth = std::numeric_limits<float>::infinity();
+    invalid.crossover_hz = std::numeric_limits<float>::quiet_NaN();
+    invalid.stereo_width = std::numeric_limits<float>::infinity();
+    invalid.mix = std::numeric_limits<float>::quiet_NaN();
+    invalid.smoothing_ms = std::numeric_limits<float>::quiet_NaN();
+    effect.configure(std::numeric_limits<float>::infinity(), invalid);
+    const auto safe = effect.parameters();
+    require(safe.rate_hz == 3.0F && safe.depth == 0.55F &&
+                safe.crossover_hz == 800.0F && safe.stereo_width == 0.7F &&
+                safe.mix == 0.65F && safe.smoothing_ms == 10.0F,
+            "non-finite values must fall back to project defaults");
+}
+
+void test_zero_depth_and_zero_mix_are_transparent() {
+    tabletfx::StereoHarmonicTremoloParameters parameters;
+    parameters.depth = 0.0F;
+    parameters.mix = 1.0F;
+    parameters.smoothing_ms = 0.0F;
+    tabletfx::StereoHarmonicTremolo mono(48000.0F, parameters);
+    std::array<float, 64U> mono_audio{};
+    for (std::size_t index = 0U; index < mono_audio.size(); ++index) {
+        mono_audio[index] = std::sin(static_cast<float>(index) * 0.13F);
+    }
+    const auto mono_original = mono_audio;
+    mono.process(mono_audio, 1U);
+    for (std::size_t index = 0U; index < mono_audio.size(); ++index) {
+        require(std::abs(mono_audio[index] - mono_original[index]) < 2.0e-6F,
+                "zero depth must reconstruct the dry mono signal");
+    }
+
+    parameters.depth = 1.0F;
+    parameters.mix = 0.0F;
+    tabletfx::StereoHarmonicTremolo stereo(48000.0F, parameters);
+    std::array<float, 64U> stereo_audio{};
+    for (std::size_t index = 0U; index < stereo_audio.size(); ++index) {
+        stereo_audio[index] = std::cos(static_cast<float>(index) * 0.07F);
+    }
+    const auto stereo_original = stereo_audio;
+    stereo.process(stereo_audio, 2U);
+    for (std::size_t index = 0U; index < stereo_audio.size(); ++index) {
+        require(std::abs(stereo_audio[index] - stereo_original[index]) < 2.0e-6F,
+                "zero mix must preserve stereo input exactly");
+    }
+}
+
+void test_low_and_high_bands_tremolo_in_opposite_phases() {
+    tabletfx::StereoHarmonicTremoloParameters parameters;
+    parameters.rate_hz = 2.0F;
+    parameters.depth = 1.0F;
+    parameters.stereo_width = 0.0F;
+    parameters.mix = 1.0F;
+    parameters.smoothing_ms = 0.0F;
+    const auto low = render_tone(60.0F, parameters);
+    const auto high = render_tone(8000.0F, parameters);
+
+    constexpr std::size_t window = 1920U;
+    const float low_minimum = rms(low, 6000U - window / 2U,
+                                  6000U + window / 2U);
+    const float low_maximum = rms(low, 18000U - window / 2U,
+                                  18000U + window / 2U);
+    const float high_maximum = rms(high, 6000U - window / 2U,
+                                   6000U + window / 2U);
+    const float high_minimum = rms(high, 18000U - window / 2U,
+                                   18000U + window / 2U);
+    require(low_maximum > low_minimum * 8.0F,
+            "low-band level did not follow the low-band LFO phase");
+    require(high_maximum > high_minimum * 8.0F,
+            "high-band level did not follow the opposing LFO phase");
+    require(low_minimum < low_maximum && high_minimum < high_maximum,
+            "both split bands must be modulated");
+}
+
+void test_stereo_band_movement_and_invalid_samples() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 24000U;
+    tabletfx::StereoHarmonicTremoloParameters parameters;
+    parameters.rate_hz = 2.0F;
+    parameters.depth = 1.0F;
+    parameters.stereo_width = 1.0F;
+    parameters.mix = 1.0F;
+    parameters.smoothing_ms = 0.0F;
+    tabletfx::StereoHarmonicTremolo effect(sample_rate, parameters);
+    std::vector<float> audio(frames * 2U);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        audio[frame * 2U] = std::sin(
+            2.0F * 3.14159265358979323846F * 8000.0F *
+            static_cast<float>(frame) / sample_rate);
+    }
+    effect.process(audio, 2U);
+
+    std::vector<float> left(frames);
+    std::vector<float> right(frames);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        left[frame] = audio[frame * 2U];
+        right[frame] = audio[frame * 2U + 1U];
+    }
+    constexpr std::size_t window = 1920U;
+    const float right_during_high_phase = rms(
+        right, 6000U - window / 2U, 6000U + window / 2U);
+    const float left_during_high_phase = rms(
+        left, 6000U - window / 2U, 6000U + window / 2U);
+    const float right_during_low_phase = rms(
+        right, 18000U - window / 2U, 18000U + window / 2U);
+    require(right_during_high_phase > left_during_high_phase * 3.0F,
+            "upper-band energy did not move toward the right channel");
+    require(right_during_high_phase > right_during_low_phase * 5.0F,
+            "upper-band level was not suppressed in the opposing LFO phase");
+
+    std::array<float, 4U> invalid{
+        std::numeric_limits<float>::quiet_NaN(),
+        std::numeric_limits<float>::infinity(), -2.0F, 2.0F};
+    effect.process(invalid, 2U);
+    for (const float sample : invalid) {
+        require(std::isfinite(sample),
+                "non-finite input must not propagate through the effect");
+    }
+}
+
+void test_unsupported_layout_is_left_untouched() {
+    tabletfx::StereoHarmonicTremolo effect;
+    std::array<float, 6U> audio{0.1F, -0.2F, 0.3F, -0.4F, 0.5F, -0.6F};
+    const auto original = audio;
+    effect.process(audio, 3U);
+    require(audio == original,
+            "unsupported channel layouts must remain untouched");
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_defaults_bounds_and_memory();
+        test_zero_depth_and_zero_mix_are_transparent();
+        test_low_and_high_bands_tremolo_in_opposite_phases();
+        test_stereo_band_movement_and_invalid_samples();
+        test_unsupported_layout_is_left_untouched();
+        std::cout << "Stereo harmonic tremolo tests passed\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "Stereo harmonic tremolo test failed: " << error.what()
+                  << '\n';
+        return 1;
+    }
+}

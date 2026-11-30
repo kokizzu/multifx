@@ -861,3 +861,10 @@ fractal-tremolo-trigger-threshold-browser-unstage:
 
 fractal-tremolo-trigger-threshold-browser-publish:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-tremolo-trigger-threshold-browser
+.PHONY: publish-fender-stereo-harmonic-tremolo-plan stage-fender-stereo-harmonic-tremolo publish-fender-stereo-harmonic-tremolo
+publish-fender-stereo-harmonic-tremolo-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fender-stereo-harmonic-tremolo
+stage-fender-stereo-harmonic-tremolo:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fender-stereo-harmonic-tremolo
+publish-fender-stereo-harmonic-tremolo:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fender-stereo-harmonic-tremolo
