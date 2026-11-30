@@ -762,6 +762,21 @@ public:
             if (!enabled && glooper_) glooper_->reset();
             return true;
         }
+        if (index == 132U) {
+            if (enabled && !ladder_filter_) {
+                try {
+                    ladder_filter_ = std::make_unique<tabletfx::LadderFilter>(
+                        static_cast<float>(sample_rate_));
+                } catch (...) {
+                    ladder_filter_enabled_ = false;
+                    return false;
+                }
+                configure_ladder_filter(ladder_filter_parameters_.data());
+            }
+            ladder_filter_enabled_ = enabled;
+            if (!enabled && ladder_filter_) ladder_filter_->reset();
+            return true;
+        }
         if (index >= effects_.size()) {
             return false;
         }
@@ -1194,6 +1209,13 @@ public:
             }
             return;
         }
+        if (index == 132U) {
+            if (ladder_filter_enabled_ && ladder_filter_) {
+                ladder_filter_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1288,6 +1310,7 @@ public:
         tone_master_modulated_large_hall_->reset();
         pitch_ring_mod_->reset();
         resonator_->reset();
+        if (ladder_filter_) ladder_filter_->reset();
         studio_pan_delay_->reset();
         essex_vibe_->reset();
         if (euclidean_delay_) euclidean_delay_->reset();
@@ -4693,6 +4716,7 @@ public:
         bytes += tone_master_modulated_large_hall_->memory_bytes();
         bytes += pitch_ring_mod_->memory_bytes();
         bytes += resonator_->memory_bytes();
+        if (ladder_filter_) bytes += ladder_filter_->memory_bytes();
         bytes += studio_pan_delay_->memory_bytes();
         bytes += essex_vibe_->memory_bytes();
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
@@ -4937,6 +4961,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 132U && ladder_filter_) {
+            const std::size_t bytes = ladder_filter_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -4994,6 +5024,7 @@ private:
         case 129U: return plex_verb_enabled_ && plex_verb_ != nullptr;
         case 130U: return muff_fuzz_enabled_ && muff_fuzz_ != nullptr;
         case 131U: return glooper_enabled_ && glooper_ != nullptr;
+        case 132U: return ladder_filter_enabled_ && ladder_filter_ != nullptr;
         default: return false;
         }
     }
@@ -5012,6 +5043,49 @@ public:
             glooper_->set_reverse(lane, values[offset + 2U] != 0.0F);
             glooper_->set_frozen(lane, values[offset + 3U] != 0.0F);
             glooper_->set_overdub(lane, values[offset + 4U] != 0.0F);
+        }
+    }
+
+    void configure_ladder_filter(const float* values) noexcept {
+        if (values == nullptr) return;
+        std::copy_n(values, ladder_filter_parameters_.size(),
+                    ladder_filter_parameters_.data());
+        auto choice = [](float value, int maximum) noexcept {
+            if (!std::isfinite(value)) return 0;
+            return static_cast<int>(std::lround(
+                std::clamp(value, 0.0F, static_cast<float>(maximum))));
+        };
+        tabletfx::LadderFilterParameters parameters;
+        parameters.mode = choice(values[0], 1) == 0
+                              ? tabletfx::LadderFilterMode::LowPass
+                              : tabletfx::LadderFilterMode::BandPass;
+        parameters.order = choice(values[1], 1) == 0
+                               ? tabletfx::LadderFilterOrder::TwoPole
+                               : tabletfx::LadderFilterOrder::FourPole;
+        parameters.cutoff_control = static_cast<tabletfx::LadderCutoffControl>(
+            choice(values[2], 2));
+        parameters.lfo_waveform = static_cast<tabletfx::LadderLfoWaveform>(
+            choice(values[3], 2));
+        parameters.cutoff_hz = values[4];
+        parameters.start_frequency_hz = values[5];
+        parameters.stop_frequency_hz = values[6];
+        parameters.resonance = values[7];
+        parameters.drive_db = values[8];
+        parameters.bass_compensation = values[9];
+        parameters.mix = values[10];
+        parameters.lfo_rate_hz = values[11];
+        parameters.lfo_phase = values[12];
+        parameters.lfo_duty_percent = values[13];
+        parameters.touch_sensitivity = values[14];
+        parameters.touch_attack_ms = values[15];
+        parameters.touch_release_ms = values[16];
+        parameters.touch_emphasis = values[17];
+        parameters.sweep_shape = values[18];
+        parameters.smoothing_ms = values[19];
+        ladder_filter_current_parameters_ = parameters;
+        if (ladder_filter_) {
+            ladder_filter_->configure(
+                static_cast<float>(sample_rate_), parameters);
         }
     }
 
@@ -5099,6 +5173,13 @@ public:
     std::array<float, 10> glooper_parameters_{
         1.0F, 0.5F, 0.0F, 0.0F, 0.0F,
         1.0F, 0.5F, 0.0F, 0.0F, 0.0F};
+    std::unique_ptr<tabletfx::LadderFilter> ladder_filter_;
+    bool ladder_filter_enabled_ = false;
+    tabletfx::LadderFilterParameters ladder_filter_current_parameters_{};
+    std::array<float, 20> ladder_filter_parameters_{
+        0.0F, 1.0F, 0.0F, 0.0F, 1000.0F, 220.0F, 2400.0F,
+        0.20F, 0.0F, 0.0F, 1.0F, 0.5F, 0.0F, 50.0F, 0.5F,
+        5.0F, 80.0F, 0.2F, 5.0F, 10.0F};
     std::unique_ptr<tabletfx::effects::FractalChromaticHarmonizer>
         fractal_chromatic_harmonizer_;
     std::unique_ptr<tabletfx::effects::FractalDiatonicHarmonizer>
@@ -5724,6 +5805,25 @@ TABLETFX_WASM_EXPORT void tf_chain_set_glooper(
             lane0_overdub, lane1_rate, lane1_level, lane1_reverse,
             lane1_frozen, lane1_overdub};
         as_chain(opaque)->configure_glooper(values.data());
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_ladder_filter(
+    void* opaque, float mode, float order, float cutoff_control,
+    float lfo_waveform, float cutoff_hz, float start_frequency_hz,
+    float stop_frequency_hz, float resonance, float drive_db,
+    float bass_compensation, float mix, float lfo_rate_hz,
+    float lfo_phase, float lfo_duty_percent, float touch_sensitivity,
+    float touch_attack_ms, float touch_release_ms, float touch_emphasis,
+    float touch_sweep_shape, float smoothing_ms) noexcept {
+    if (opaque != nullptr) {
+        const std::array<float, 20> values{
+            mode, order, cutoff_control, lfo_waveform, cutoff_hz,
+            start_frequency_hz, stop_frequency_hz, resonance, drive_db,
+            bass_compensation, mix, lfo_rate_hz, lfo_phase, lfo_duty_percent,
+            touch_sensitivity, touch_attack_ms, touch_release_ms,
+            touch_emphasis, touch_sweep_shape, smoothing_ms};
+        as_chain(opaque)->configure_ladder_filter(values.data());
     }
 }
 

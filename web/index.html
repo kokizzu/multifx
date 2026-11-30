@@ -255,6 +255,7 @@
         <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="129"><span class="effect-number">130</span><span class="effect-name">Four-Line Feedback Reverb · project-authored</span><span class="effect-default">0.50 size · 3.0 s decay · 25% wet · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
         <label class="effect-row" data-category="drive"><input type="checkbox" data-effect="130"><span class="effect-number">131</span><span class="effect-name">Two-Stage Fuzz · project-authored</span><span class="effect-default">0.65 Sustain · 0 dB Level · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
         <label class="effect-row" data-category="loop"><input type="checkbox" data-effect="131"><span class="effect-number">132</span><span class="effect-name">Two-Lane Glooper-Inspired Looper · project-authored</span><span class="effect-default">2 s per lane · 0.25–4× playback · disabled by default</span><span class="effect-category-tag">Loop &amp; performance</span></label>
+        <label class="effect-row" data-category="filter"><input type="checkbox" data-effect="132"><span class="effect-number">133</span><span class="effect-name">Ladder Filter / Touch-Ladder · project-authored</span><span class="effect-default">Low-pass · 4-pole · 1 kHz · disabled by default</span><span class="effect-category-tag">Filters &amp; wah</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -1424,6 +1425,90 @@
           <select id="mutant-filter-direction"><option value="0" selected>Up with attack</option><option value="1">Down with attack</option></select>
         </label>
         <p class="effect-default">TabletFX controls are project-authored; Line 6 does not publish the Stadium model's exact control table.</p>
+      </div>
+      <div class="gain-controls" aria-label="Project-authored Ladder Filter controls">
+        <p class="effect-default">Project-authored control ranges and defaults; no Fractal algorithm parity is claimed. Touch cutoff follows the audio entering this block and has no external control source.</p>
+        <label class="mix-control" for="ladder-filter-mode">
+          <span>Ladder Filter · project-authored mode</span>
+          <select id="ladder-filter-mode"><option value="0" selected>Low-pass</option><option value="1">Band-pass</option></select>
+        </label>
+        <label class="mix-control" for="ladder-filter-order">
+          <span>Ladder Filter · project-authored poles</span>
+          <select id="ladder-filter-order"><option value="0">2-pole</option><option value="1" selected>4-pole</option></select>
+        </label>
+        <label class="mix-control" for="ladder-filter-control">
+          <span>Ladder Filter · project-authored cutoff control</span>
+          <select id="ladder-filter-control"><option value="0" selected>Static</option><option value="1">LFO</option><option value="2">Touch · input envelope</option></select>
+        </label>
+        <label class="mix-control" for="ladder-filter-waveform">
+          <span>Ladder Filter · project-authored LFO waveform</span>
+          <select id="ladder-filter-waveform"><option value="0" selected>Sine</option><option value="1">Triangle</option><option value="2">Square</option></select>
+        </label>
+        <label class="mix-control" for="ladder-filter-cutoff-hz">
+          <span>Ladder Filter · project-authored static cutoff</span><output id="ladder-filter-cutoff-hz-value" for="ladder-filter-cutoff-hz">1000 Hz</output>
+          <input id="ladder-filter-cutoff-hz" type="range" min="20" max="18000" step="10" value="1000">
+        </label>
+        <label class="mix-control" for="ladder-filter-start-hz">
+          <span>Ladder Filter · project-authored sweep start</span><output id="ladder-filter-start-hz-value" for="ladder-filter-start-hz">220 Hz</output>
+          <input id="ladder-filter-start-hz" type="range" min="20" max="18000" step="10" value="220">
+        </label>
+        <label class="mix-control" for="ladder-filter-stop-hz">
+          <span>Ladder Filter · project-authored sweep stop</span><output id="ladder-filter-stop-hz-value" for="ladder-filter-stop-hz">2400 Hz</output>
+          <input id="ladder-filter-stop-hz" type="range" min="20" max="18000" step="10" value="2400">
+        </label>
+        <label class="mix-control" for="ladder-filter-resonance">
+          <span>Ladder Filter · project-authored resonance</span><output id="ladder-filter-resonance-value" for="ladder-filter-resonance">0.20</output>
+          <input id="ladder-filter-resonance" type="range" min="0" max="0.96" step="0.01" value="0.2">
+        </label>
+        <label class="mix-control" for="ladder-filter-drive-db">
+          <span>Ladder Filter · project-authored drive</span><output id="ladder-filter-drive-db-value" for="ladder-filter-drive-db">0.0 dB</output>
+          <input id="ladder-filter-drive-db" type="range" min="-12" max="24" step="0.5" value="0">
+        </label>
+        <label class="mix-control" for="ladder-filter-bass-comp">
+          <span>Ladder Filter · project-authored LP bass compensation</span><output id="ladder-filter-bass-comp-value" for="ladder-filter-bass-comp">0%</output>
+          <input id="ladder-filter-bass-comp" type="range" min="0" max="1" step="0.01" value="0">
+        </label>
+        <label class="mix-control" for="ladder-filter-mix">
+          <span>Ladder Filter · project-authored mix</span><output id="ladder-filter-mix-value" for="ladder-filter-mix">100%</output>
+          <input id="ladder-filter-mix" type="range" min="0" max="1" step="0.01" value="1">
+        </label>
+        <label class="mix-control" for="ladder-filter-lfo-rate">
+          <span>Ladder Filter · project-authored LFO rate</span><output id="ladder-filter-lfo-rate-value" for="ladder-filter-lfo-rate">0.50 Hz</output>
+          <input id="ladder-filter-lfo-rate" type="range" min="0.01" max="20" step="0.01" value="0.5">
+        </label>
+        <label class="mix-control" for="ladder-filter-lfo-phase">
+          <span>Ladder Filter · project-authored LFO phase</span><output id="ladder-filter-lfo-phase-value" for="ladder-filter-lfo-phase">0%</output>
+          <input id="ladder-filter-lfo-phase" type="range" min="0" max="1" step="0.01" value="0">
+        </label>
+        <label class="mix-control" for="ladder-filter-lfo-duty">
+          <span>Ladder Filter · project-authored square duty</span><output id="ladder-filter-lfo-duty-value" for="ladder-filter-lfo-duty">50%</output>
+          <input id="ladder-filter-lfo-duty" type="range" min="1" max="99" step="1" value="50">
+        </label>
+        <label class="mix-control" for="ladder-filter-touch-sensitivity">
+          <span>Ladder Filter · project-authored touch sensitivity</span><output id="ladder-filter-touch-sensitivity-value" for="ladder-filter-touch-sensitivity">0.50</output>
+          <input id="ladder-filter-touch-sensitivity" type="range" min="0" max="1" step="0.01" value="0.5">
+        </label>
+        <label class="mix-control" for="ladder-filter-touch-attack">
+          <span>Ladder Filter · project-authored touch attack</span><output id="ladder-filter-touch-attack-value" for="ladder-filter-touch-attack">5 ms</output>
+          <input id="ladder-filter-touch-attack" type="range" min="0.1" max="200" step="0.1" value="5">
+        </label>
+        <label class="mix-control" for="ladder-filter-touch-release">
+          <span>Ladder Filter · project-authored touch release</span><output id="ladder-filter-touch-release-value" for="ladder-filter-touch-release">80 ms</output>
+          <input id="ladder-filter-touch-release" type="range" min="1" max="1000" step="1" value="80">
+        </label>
+        <label class="mix-control" for="ladder-filter-touch-emphasis">
+          <span>Ladder Filter · project-authored touch emphasis</span><output id="ladder-filter-touch-emphasis-value" for="ladder-filter-touch-emphasis">0.20</output>
+          <input id="ladder-filter-touch-emphasis" type="range" min="0" max="1" step="0.01" value="0.2">
+        </label>
+        <label class="mix-control" for="ladder-filter-touch-shape">
+          <span>Ladder Filter · project-authored touch sweep shape</span><output id="ladder-filter-touch-shape-value" for="ladder-filter-touch-shape">5.0</output>
+          <input id="ladder-filter-touch-shape" type="range" min="0" max="10" step="0.1" value="5">
+        </label>
+        <label class="mix-control" for="ladder-filter-smoothing">
+          <span>Ladder Filter · project-authored cutoff smoothing</span><output id="ladder-filter-smoothing-value" for="ladder-filter-smoothing">10 ms</output>
+          <input id="ladder-filter-smoothing" type="range" min="0" max="100" step="1" value="10">
+        </label>
+        <p class="effect-default">The Touch control’s sweep uses the documented 100 Hz–10 kHz span; project-authored detector and response settings remain adjustable above.</p>
       </div>
       <div class="gain-controls">
         <label class="mix-control" for="clean-boost-db">

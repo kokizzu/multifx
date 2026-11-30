@@ -161,6 +161,7 @@ def build_web() -> None:
         "_tf_chain_set_noise_gate",
         "_tf_chain_set_fast_hard_gate",
         "_tf_chain_set_glooper", "_tf_chain_glooper_command",
+        "_tf_chain_set_ladder_filter",
         "_tf_chain_set_limiter", "_tf_chain_set_notch_filter",
         "_tf_chain_set_formant_filter",
         "_tf_chain_set_harmonic_resonator",
@@ -408,6 +409,8 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "fast_hard_gate.cpp"),
         str(ROOT / "src" / "effects" / "plex_verb.cpp"),
         str(ROOT / "src" / "effects" / "glooper.cpp"),
+        str(ROOT / "src" / "effects" / "ladder_filter.cpp"),
+        str(ROOT / "src" / "effects" / "prime_global_eq.cpp"),
         str(ROOT / "src" / "effects" / "volume_pedal.cpp"),
         str(ROOT / "src" / "effects" / "wah.cpp"),
         str(ROOT / "src" / "level_meter.cpp"),
@@ -851,7 +854,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   fractal_plex_verb_only: bool = False,
                   cabinet_ir_filters_only: bool = False,
                   muff_fuzz_only: bool = False,
-                  glooper_only: bool = False) -> None:
+                  glooper_only: bool = False,
+                  ladder_filter_only: bool = False) -> None:
     compiler = emscripten_cpp()
     if compiler is None or not (WEB_BUILD_DIR / "tabletfx_wasm.js").is_file():
         raise SystemExit("Build the browser module first with `make web-build`")
@@ -895,7 +899,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     or fast_hard_gate_only
                      or fractal_plex_verb_only
                      or cabinet_ir_filters_only
-                    or muff_fuzz_only or glooper_only
+                     or muff_fuzz_only or glooper_only or ladder_filter_only
                     or stereo_panner_only or formant_control_lfo_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
@@ -1398,6 +1402,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         LocalWebHandler.request_paths = []
         if fractal_plex_verb_only:
             url = base_url + "/web/index.html?selftest=fractal-plex-verb"
+        elif ladder_filter_only:
+            url = base_url + "/web/index.html?selftest=ladder-filter"
         elif muff_fuzz_only:
             url = base_url + "/web/index.html?selftest=muff-fuzz"
         elif glooper_only:
@@ -1712,6 +1718,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or fractal_surround_delay_only
                 else stereo_tape_echo_expression,
                 or fractal_surround_delay_only or fractal_plex_verb_only
+                or ladder_filter_only
                 or glooper_only
             )
         finally:
@@ -1734,6 +1741,12 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(json.dumps(report, indent=2))
         elif fractal_plex_verb_only:
             print("Focused project Feedback Reverb browser/WASM local-guitar Play and reset smoke passed.")
+            print(json.dumps(report, indent=2))
+        elif ladder_filter_only:
+            print("Focused project-authored Ladder Filter browser/WASM local-guitar Play, parameter, reset, and memory smoke passed.")
+            print(json.dumps(report, indent=2))
+        elif cabinet_ir_filters_only:
+            print("Focused XR1 Cabinet IR HPF/LPF browser/WASM local-guitar Play and capture smoke passed.")
             print(json.dumps(report, indent=2))
         elif fast_hard_gate_only:
             print("Focused Fast Hard Gate browser/WASM local-guitar Play and reset smoke passed.")
@@ -1917,6 +1930,7 @@ def main() -> None:
         "test-xr1-cabinet-ir-filters",
         "test-muff-fuzz",
         "test-glooper",
+        "test-fractal-ladder-filter",
     ))
     action = parser.parse_args().action
     if action == "bootstrap-toolchain":
@@ -1947,6 +1961,8 @@ def main() -> None:
         browser_test(glooper_only=True)
     elif action == "test-fractal-plex-verb":
         browser_test(fractal_plex_verb_only=True)
+    elif action == "test-fractal-ladder-filter":
+        browser_test(ladder_filter_only=True)
     elif action == "test-xr1-cabinet-ir-filters":
         browser_test(cabinet_ir_filters_only=True)
     elif action == "test-studio-pan-delay":

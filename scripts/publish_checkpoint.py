@@ -7480,6 +7480,56 @@ PARTIAL_CHECKPOINT_CONTEXT["muff-fuzz"] = {
     path: 0 for path in MUFF_FUZZ_CHECKPOINT_PATHS
 }
 
+FRACTAL_LADDER_FILTER_EFFECT_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "research-state.json",
+    "make/effects.mk",
+    "make/publish.mk",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/web.py",
+    "include/tabletfx/effects.hpp",
+    "include/tabletfx/effects/ladder_filter.hpp",
+    "src/effects/ladder_filter.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_ladder_filter.cpp",
+    "apps/ladder_filter_bench.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["fractal-ladder-filter-effect"] = (
+    FRACTAL_LADDER_FILTER_EFFECT_CHECKPOINT_PATHS,
+    "feat: add categorized Ladder Filter effect",
+)
+PARTIAL_CHECKPOINT_HUNKS["fractal-ladder-filter-effect"] = {
+    "CMakeLists.txt": ("ladder_filter",),
+    "EFFECTS_MATRIX.md": ("Current picker additions and classifications (2026-11-30)", "`ladder-filter`"),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("Fractal FM9-family Ladder Filter / Touch-Ladder",),
+    "IMPLEMENTATION_CHECKLIST.md": ("Fractal FM9-family Ladder Filter / Touch-Ladder",),
+    "LATENCY_AND_QUALITY.md": ("Fractal FM9-family Ladder Filter / Touch-Ladder",),
+    "RESEARCH.md": ("Fractal FM9-family Ladder Filter / Touch-Ladder",),
+    "research-state.json": ("Ladder Filter / Touch-Ladder — categorized project-authored filter",),
+    "make/effects.mk": ("fractal-ladder-filter",),
+    "make/publish.mk": ("fractal-ladder-filter-effect",),
+    "scripts/checkpoint_line_selectors.py": ("fractal-ladder-filter-effect",),
+    "scripts/publish_checkpoint.py": ("FRACTAL_LADDER_FILTER_EFFECT_CHECKPOINT_PATHS", "fractal-ladder-filter-effect"),
+    "scripts/web.py": ("ladder_filter", "test-fractal-ladder-filter"),
+    "include/tabletfx/effects.hpp": ("ladder_filter.hpp",),
+    "src/web/wasm_chain.cpp": ("ladder_filter", "LadderFilter"),
+    "web/app.js": ("ladderFilter", "ladder-filter", "Touch-Ladder"),
+    "web/audio-worklet.js": ("ladder-filter", "ladderFilter"),
+    "web/index.html": ("ladder-filter", "Ladder Filter / Touch-Ladder"),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-ladder-filter-effect"] = {
+    path: 0 for path in FRACTAL_LADDER_FILTER_EFFECT_CHECKPOINT_PATHS
+}
+
 FRACTAL_TREMOLO_TRIGGER_THRESHOLD_BROWSER_CHECKPOINT_PATHS = (
     "EFFECTS_MATRIX.md",
     "FLAGSHIP_EFFECT_COMPARISON.md",

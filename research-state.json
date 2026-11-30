@@ -2820,6 +2820,39 @@
           "Android/Linux/Windows target-device timing and native runtime/UI checks"
         ]
       }
+    },
+    {
+      "device": "Fractal FM9 family",
+      "feature": "Ladder Filter / Touch-Ladder — categorized project-authored filter",
+      "date": "2026-11-30",
+      "picker_index": 132,
+      "display_number": 133,
+      "category": "Filters & wah",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "revision": "November 2026 guide; FM9 Downloads firmware v12.0 listing checked 2026-11-30.",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf"
+        },
+        {
+          "title": "FM9 downloads and firmware compatibility",
+          "revision": "Firmware v12.0 dated 2026-07-07 lists FM9 Original/Turbo, not Mark II Turbo by name; installed firmware is unknown.",
+          "url": "https://www.fractalaudio.com/fm9-downloads/"
+        }
+      ],
+      "documented_controls": "Ladder Filter documents LP/BP, Resonance, Drive, LP-only Bass Comp, and 2-/4-pole order with four poles as the default. Touch-Ladder replaces Frequency/LFO with Start/Stop Frequency (100 Hz–10 kHz), Sweep Shape, block/physical Detector Source, Sensitivity, Attack, Release, and Emphasis. Most numeric bounds/defaults are unpublished.",
+      "project_controls": "Disabled-by-default picker ID 132 in Filters & wah. The project-authored filter uses LP/BP, two/four poles, static/LFO/Touch cutoff, project ranges/defaults, and a block-input Touch detector only. It does not claim Fractal settings, topology, DSP, hardware detector routing, or sound parity.",
+      "verification": {
+        "native": "make test passed 136/136 CTests and 13/13 audio-fixture safety tests, including Ladder Filter regression tests.",
+        "browser": "make web-test-fractal-ladder-filter passed HeadlessChrome 151 at 48 kHz/48,000 frames on local prerecorded stereo Guitar-TECHS DI; picker ID 132, Filters & wah. The LFO and Touch parameter captures differed by RMS 0.0142612. Active effect memory is 196 B; whole-chain report 81,908,244 B inside fixed 100,663,296 B WASM memory.",
+        "windows": "make windows-cross-build passed for the MinGW shared core and offline renderer; native Windows UI/runtime is not covered.",
+        "benchmark": "AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames, 20,000 callbacks/profile. State 200 B, no processing allocation or added sample delay. Default p50/p95/p99/p99.9/max 0.1174/0.1478/0.1819/0.4253/2.7361%; worst LFO 0.1808/0.2592/0.2667/0.5576/4.1667%; Touch 0.1748/0.1767/0.2445/0.4403/0.9799% of the 2.6667 ms callback budget. Desktop-only processor-call results; see LATENCY_AND_QUALITY.md."
+      },
+      "remaining": [
+        "Human listening and physical FM9 comparison",
+        "Verify exact Mark II Turbo compatibility if Fractal publishes a model-specific firmware entry",
+        "Measure on Android/Linux/Windows target hardware; desktop callback timing is not a device guarantee"
+      ]
     }
   ],
   "constraints": [

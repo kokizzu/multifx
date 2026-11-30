@@ -85,6 +85,7 @@ add_library(tabletfx_core
     src/effects/vibe.cpp
     src/effects/essex_vibe.cpp
     src/effects/multi_delay.cpp
+    src/effects/ladder_filter.cpp
     src/effects/plex_delay.cpp
     src/effects/celestial_reverb.cpp
     src/effects/cloud_reverb.cpp
@@ -228,6 +229,9 @@ target_link_libraries(tabletfx_fast_hard_gate_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_plex_verb_bench apps/plex_verb_bench.cpp)
 target_link_libraries(tabletfx_plex_verb_bench PRIVATE tabletfx_core)
+
+add_executable(tabletfx_ladder_filter_bench apps/ladder_filter_bench.cpp)
+target_link_libraries(tabletfx_ladder_filter_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_cabinet_ir_filter_bench
     apps/cabinet_ir_filter_bench.cpp)
@@ -405,6 +409,10 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_resonator_tests tests/test_resonator.cpp)
     target_link_libraries(tabletfx_resonator_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_resonator_tests COMMAND tabletfx_resonator_tests)
+
+    add_executable(tabletfx_ladder_filter_tests tests/test_ladder_filter.cpp)
+    target_link_libraries(tabletfx_ladder_filter_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_ladder_filter_tests COMMAND tabletfx_ladder_filter_tests)
 
     add_executable(tabletfx_studio_pan_delay_tests tests/test_studio_pan_delay.cpp)
     target_link_libraries(tabletfx_studio_pan_delay_tests PRIVATE tabletfx_core)

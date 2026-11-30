@@ -1,5 +1,16 @@
 # Implementation checklist
 
+## Fractal FM9-family Ladder Filter / Touch-Ladder (2026-11-30)
+
+- [x] Check the November 2026 Blocks Guide and FM9 firmware download listing; keep Mark II Turbo firmware applicability qualified.
+- [x] Record documented controls, published Touch sweep span, four-pole default, and missing numeric tables in the model comparison.
+- [x] Add a disabled-by-default, project-authored Ladder Filter at categorized Filters & wah picker ID 132 / display 133 without changing existing IDs.
+- [x] Pass native Ladder Filter regression tests and the 136-test CTest suite.
+- [x] Pass local prerecorded Guitar-TECHS DI browser/WASM Play, controls, reset, and effect-memory smoke test.
+- [x] Pass the Windows MinGW shared-core/offline-renderer cross-build and report native state / callback-budget usage.
+- [ ] Human listening and physical FM9 comparison; test on target Linux/Android/Windows hardware and confirm device-specific CPU use.
+- [ ] Verify Mark II Turbo firmware support if Fractal publishes an exact-model compatibility entry; the checked v12.0 download lists Original/Turbo only.
+
 ## Line 6 Helix Stadium PortaBox 424 control-role classification (2026-11-30)
 
 - [x] Checked the official Stadium v1.4 release notes: PortaBox 424 is listed as a Mono/Stereo Distortion based on the JHS Pedals 424 Gain Stage (itself based on the Tascam Portastudio 424 channel). The documented controls are Gain 1, Gain 2, Bass, Treble, and Level; the source publishes no numeric ranges/defaults, DSP, latency, or parameter table. Hardware notes were checked through v1.4.2 (2026-10-27); installed firmware is unknown.

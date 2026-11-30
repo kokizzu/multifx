@@ -1,5 +1,19 @@
 # Latency, quality, and DSP-load protocol
 
+## Fractal FM9-family Ladder Filter / Touch-Ladder — project-authored (2026-11-30)
+
+The project-authored effect is a fixed-state four-stage ladder-style filter with no delay line, lookahead, or heap-owned buffer. Native processor state is 200 B and active browser/WASM effect state is 196 B; processing performs no allocation and adds zero sample delay. The browser reported 81,908,244 B for the whole processor chain inside a fixed 100,663,296 B WASM heap; neither number is the Ladder Filter's incremental effect memory. Its IIR phase response is frequency-dependent, which is normal filter behavior rather than fixed signal-path latency. The browser smoke checks active-effect memory reporting while playing the local prerecorded Guitar-TECHS DI.
+
+Release benchmark, AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame blocks, 2.66667 ms callback budget, 20,000 callbacks/profile:
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Native state |
+|---|---:|---:|---:|---:|---:|---:|
+| Default parameters | 0.1174% | 0.1478% | 0.1819% | 0.4253% | 2.7361% | 200 B |
+| Worst LFO settings | 0.1808% | 0.2592% | 0.2667% | 0.5576% | 4.1667% | 200 B |
+| Touch envelope settings | 0.1748% | 0.1767% | 0.2445% | 0.4403% | 0.9799% | 200 B |
+
+These are isolated processor-call measurements on one desktop CPU, not whole-chain cost or a Windows/Android/Linux target-device prediction. The maximum values include scheduling-sensitive outliers; the percentile tail is the more useful estimate of steady callback demand. See `make bench-fractal-ladder-filter` for the repeatable local benchmark.
+
 ## Line 6 Helix Stadium PortaBox 424 control-role coverage (2026-11-30)
 
 The existing project-authored Porta Preamp at Drive & fuzz ID 73 / display 74 is used for the five documented PortaBox control roles. It is a two-stage soft-clipping preamp with project-authored shelves, ranges, and defaults; this is not Line 6/JHS circuit, DSP, or sound parity. The processor stores 128 B at 48 kHz stereo, adds no fixed latency, and performs no allocation in `process()`.

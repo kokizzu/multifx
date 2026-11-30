@@ -53,6 +53,7 @@ EFFECTS.push("fast-hard-gate");
 EFFECTS.push("plex-verb");
 EFFECTS.push("muff-fuzz");
 EFFECTS.push("glooper");
+EFFECTS.push("ladder-filter");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -457,6 +458,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_muff_fuzz(this.chain, ...muffFuzz);
       const glooper = parameters.glooper || [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0];
       module._tf_chain_set_glooper(this.chain, ...glooper);
+      const ladderFilter = parameters.ladderFilter || [0, 1, 0, 0, 1000, 220, 2400, 0.2, 0, 0, 1, 0.5, 0, 50, 0.5, 5, 80, 0.2, 5, 10];
+      module._tf_chain_set_ladder_filter(this.chain, ...ladderFilter);
       const volumePedal = parameters.volumePedal || [1, -96, 0, 1];
       module._tf_chain_set_volume_pedal(this.chain, ...volumePedal);
       this.configureVolumePan(parameters.volumePan ||
@@ -1567,6 +1570,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             effectMemoryBytes,
             memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
           });
+        } else if (index === EFFECTS.indexOf("ladder-filter")) {
+          const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
+            this.chain, index,
+          );
+          this.port.postMessage({
+            type: "effect-memory",
+            index,
+            effectMemoryBytes,
+            memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
+          });
         }
       }
     } else if (message.type === "phase-invert" && this.ready) {
@@ -1870,6 +1883,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_muff_fuzz(this.chain, ...message.value);
     } else if (message.type === "glooper-parameters" && this.ready) {
       this.module._tf_chain_set_glooper(this.chain, ...message.value);
+    } else if (message.type === "ladder-filter" && this.ready) {
+      this.module._tf_chain_set_ladder_filter(this.chain, ...message.value);
     } else if (message.type === "glooper-command" && this.ready) {
       const accepted = this.module._tf_chain_glooper_command(
         this.chain, Number(message.lane), Number(message.command),

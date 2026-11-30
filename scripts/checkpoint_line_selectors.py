@@ -3359,6 +3359,75 @@ STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-brow
         }},
     ),
 }
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-ladder-filter-effect"] = {
+    "research-state.json": (
+        {
+            "span": {
+                "hunk_header": "@@ -2822,0 +2839,33 @@",
+                "start": "+    },",
+                "start_occurrence": 1,
+                "expected_start_count": [1],
+                "line_count": 33,
+            }
+        },
+    ),
+    "web/app.js": (
+        '+  "Ladder Filter / Touch-Ladder · project-authored",',
+        '+  ladderFilter: [0, 1, 0, 0, 1000, 220, 2400, 0.2, 0, 0, 1, 0.5, 0, 50, 0.5, 5, 80, 0.2, 5, 10],',
+        {"span": {"start": "+const ladderFilterControls = [", "line_count": 22}},
+        {"span": {"start": "+function updateLadderFilter() {", "line_count": 39}},
+        {
+            "span": {
+                "start": "+async function runLadderFilterBrowserSmokeTest(reference, captureView, captureBuffer) {",
+                "line_count": 161,
+            }
+        },
+        {
+            "span": {
+                "start": '+                          !EFFECT_NAMES[132]?.startsWith("Ladder Filter / Touch-Ladder · project-authored") ||',
+                "line_count": 5,
+            }
+        },
+        {
+            "line": {
+                "operation": "-    const expectedEffectIds = Array.from({ length: 132 }, (_, index) => index);",
+                "hunk_context": "async function runBrowserSelfTest()",
+                "expected_count": 1,
+            }
+        },
+        {
+            "line": {
+                "operation": "+    const expectedEffectIds = Array.from({ length: 133 }, (_, index) => index);",
+                "hunk_context": "async function runBrowserSelfTest()",
+                "expected_count": 1,
+            }
+        },
+        {
+            "line": {
+                "operation": '-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase"].includes(',
+                "hunk_context": "async function runBrowserSelfTest()",
+                "expected_count": 1,
+            }
+        },
+        {
+            "line": {
+                "operation": '+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter"].includes(',
+                "hunk_context": "async function runBrowserSelfTest()",
+                "expected_count": 1,
+            }
+        },
+        {
+            "span": {
+                "start": '+         if (new URLSearchParams(location.search).get("selftest") === "ladder-filter") {',
+                "line_count": 18,
+            }
+        },
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-ladder-filter-effect"] = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+    "fractal-ladder-filter-effect"
+]
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-classification"] = {
     "CMakeLists.txt": (
         "+add_executable(tabletfx_porta_preamp_bench apps/porta_preamp_bench.cpp)",

@@ -821,6 +821,17 @@ publish-fast-hard-gate:
 
 PUBLISH_CHECKPOINTS += muff-fuzz
 PUBLISH_CHECKPOINTS += porta-box424-classification
+PUBLISH_CHECKPOINTS += fractal-ladder-filter-effect
+
+.PHONY: publish-fractal-ladder-filter-effect-plan stage-fractal-ladder-filter-effect publish-fractal-ladder-filter-effect
+publish-fractal-ladder-filter-effect-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint "fractal-ladder-filter-effect"
+
+stage-fractal-ladder-filter-effect:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint "fractal-ladder-filter-effect"
+
+publish-fractal-ladder-filter-effect:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint "fractal-ladder-filter-effect"
 .PHONY: publish-porta-box424-classification-plan stage-porta-box424-classification publish-porta-box424-classification
 publish-porta-box424-classification-plan:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint "porta-box424-classification"

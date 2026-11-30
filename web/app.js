@@ -283,6 +283,7 @@ const EFFECT_NAMES = [
   "Four-Line Feedback Reverb · project-authored",
   "Two-Stage Fuzz · project-authored",
   "Two-Lane Glooper-Inspired Looper · project-authored",
+  "Ladder Filter / Touch-Ladder · project-authored",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -361,6 +362,7 @@ const DEFAULT_PARAMETERS = {
   roundFuzz: [0.55, -6, 0.85],
   muffFuzz: [0.65, 0, 0.5, 0, 0.5],
   glooper: [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0],
+  ladderFilter: [0, 1, 0, 0, 1000, 220, 2400, 0.2, 0, 0, 1, 0.5, 0, 50, 0.5, 5, 80, 0.2, 5, 10],
   limiter: [-1, 80],
   wah: [0.5, 350, 2200, 4, 0],
   envelopeWah: [0.5, 350, 2200, 4, 0, 5, 80, 5, 0],
@@ -1462,6 +1464,28 @@ const muffFuzzCleanBlend = document.querySelector("#muff-fuzz-clean-blend");
 const muffFuzzCleanBlendValue = document.querySelector("#muff-fuzz-clean-blend-value");
 const muffFuzzMids = document.querySelector("#muff-fuzz-mids");
 const muffFuzzMidsValue = document.querySelector("#muff-fuzz-mids-value");
+const ladderFilterControls = [
+  document.querySelector("#ladder-filter-mode"),
+  document.querySelector("#ladder-filter-order"),
+  document.querySelector("#ladder-filter-control"),
+  document.querySelector("#ladder-filter-waveform"),
+  document.querySelector("#ladder-filter-cutoff-hz"),
+  document.querySelector("#ladder-filter-start-hz"),
+  document.querySelector("#ladder-filter-stop-hz"),
+  document.querySelector("#ladder-filter-resonance"),
+  document.querySelector("#ladder-filter-drive-db"),
+  document.querySelector("#ladder-filter-bass-comp"),
+  document.querySelector("#ladder-filter-mix"),
+  document.querySelector("#ladder-filter-lfo-rate"),
+  document.querySelector("#ladder-filter-lfo-phase"),
+  document.querySelector("#ladder-filter-lfo-duty"),
+  document.querySelector("#ladder-filter-touch-sensitivity"),
+  document.querySelector("#ladder-filter-touch-attack"),
+  document.querySelector("#ladder-filter-touch-release"),
+  document.querySelector("#ladder-filter-touch-emphasis"),
+  document.querySelector("#ladder-filter-touch-shape"),
+  document.querySelector("#ladder-filter-smoothing"),
+];
 const glooperLaneControls = [0, 1].map((lane) => ({
   rate: document.querySelector(`#glooper-lane-${lane}-rate`),
   level: document.querySelector(`#glooper-lane-${lane}-level`),
@@ -7079,6 +7103,45 @@ for (const control of muffFuzzControls) {
   control.addEventListener("input", updateMuffFuzz);
   control.addEventListener("change", updateMuffFuzz);
 }
+
+function updateLadderFilter() {
+  const values = ladderFilterControls.map((control) => Number(control.value));
+  values[0] = Math.round(values[0]);
+  values[1] = Math.round(values[1]);
+  values[2] = Math.round(values[2]);
+  values[3] = Math.round(values[3]);
+  DEFAULT_PARAMETERS.ladderFilter = values;
+  const displays = [
+    [`#ladder-filter-cutoff-hz-value`, `${Math.round(values[4])} Hz`],
+    [`#ladder-filter-start-hz-value`, `${Math.round(values[5])} Hz`],
+    [`#ladder-filter-stop-hz-value`, `${Math.round(values[6])} Hz`],
+    [`#ladder-filter-resonance-value`, values[7].toFixed(2)],
+    [`#ladder-filter-drive-db-value`, `${values[8].toFixed(1)} dB`],
+    [`#ladder-filter-bass-comp-value`, `${Math.round(values[9] * 100)}%`],
+    [`#ladder-filter-mix-value`, `${Math.round(values[10] * 100)}%`],
+    [`#ladder-filter-lfo-rate-value`, `${values[11].toFixed(2)} Hz`],
+    [`#ladder-filter-lfo-phase-value`, `${Math.round(values[12] * 100)}%`],
+    [`#ladder-filter-lfo-duty-value`, `${Math.round(values[13])}%`],
+    [`#ladder-filter-touch-sensitivity-value`, values[14].toFixed(2)],
+    [`#ladder-filter-touch-attack-value`, `${values[15].toFixed(1)} ms`],
+    [`#ladder-filter-touch-release-value`, `${Math.round(values[16])} ms`],
+    [`#ladder-filter-touch-emphasis-value`, values[17].toFixed(2)],
+    [`#ladder-filter-touch-shape-value`, values[18].toFixed(1)],
+    [`#ladder-filter-smoothing-value`, `${Math.round(values[19])} ms`],
+  ];
+  for (const [selector, value] of displays) {
+    document.querySelector(selector).value = value;
+  }
+  if (workletNode) {
+    workletNode.port.postMessage({ type: "ladder-filter", value: values });
+  }
+}
+
+for (const control of ladderFilterControls) {
+  control.addEventListener("input", updateLadderFilter);
+  control.addEventListener("change", updateLadderFilter);
+}
+updateLadderFilter();
 
 function updateGlooperParameters() {
   const values = glooperLaneControls.flatMap((lane) => [
@@ -19478,6 +19541,167 @@ async function runFractalDiatonicHarmonizerBrowserSmokeTest(reference, captureVi
   }
 }
 
+async function runLadderFilterBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 132;
+  const row = document.querySelector('.effect-row [data-effect="132"]')?.closest(".effect-row");
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = ladderFilterControls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.ladderFilter];
+  let barrierSequence = 0;
+  const waitForBarrier = () => waitForWorkletBarrier(
+    workletNode.port, `ladder-filter-${++barrierSequence}`,
+  );
+  const readEffectMemory = () => new Promise((resolve, reject) => {
+    const token = `ladder-filter-memory-${Date.now()}-${++barrierSequence}`;
+    const timeout = setTimeout(() => {
+      workletNode.port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out reading Ladder Filter effect memory."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "test-effect-memory-result" || event.data.token !== token) return;
+      clearTimeout(timeout);
+      workletNode.port.removeEventListener("message", onMessage);
+      resolve(Number(event.data.bytes));
+    };
+    workletNode.port.addEventListener("message", onMessage);
+    workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
+  });
+  const renderPlayCapture = async () => {
+    stopSource(false);
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    await waitForBarrier();
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting Ladder Filter Play from the local guitar DI.")),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice(0, reference.samples.length);
+  };
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        reference.channels !== decodedAudio.numberOfChannels || !row ||
+        row.dataset.category !== "filter" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Filters & wah" ||
+        document.querySelectorAll(".effect-row").length !== 133 ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Ladder Filter / Touch-Ladder · project-authored") ||
+        DEFAULT_PARAMETERS.ladderFilter.join(",") !==
+          "0,1,0,0,1000,220,2400,0.2,0,0,1,0.5,0,50,0.5,5,80,0.2,5,10" ||
+        previousEffectState[effectIndex]) {
+      throw new Error("Ladder Filter browser test requires the categorized 133-effect picker, disabled default, and local prerecorded guitar DI.");
+    }
+    await audioContext.resume();
+    effectCategoryFilter.value = "filter";
+    effectSearch.value = "";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("Ladder Filter must appear in the Filters & wah category.");
+
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      const enabled = index === 0 || index === effectIndex;
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index, value: enabled });
+    });
+    await waitForBarrier();
+    const activeMemoryBytes = await readEffectMemory();
+    if (!(activeMemoryBytes > 0) || !(chainMemoryBytes > 0) || !(wasmMemoryBytes > 0)) {
+      throw new Error(`Ladder Filter memory reporting failed (effect ${activeMemoryBytes}, chain ${chainMemoryBytes}, WASM ${wasmMemoryBytes}).`);
+    }
+
+    ladderFilterControls[0].value = "1";
+    ladderFilterControls[1].value = "1";
+    ladderFilterControls[2].value = "1";
+    ladderFilterControls[3].value = "1";
+    ladderFilterControls[4].value = "900";
+    ladderFilterControls[5].value = "180";
+    ladderFilterControls[6].value = "6200";
+    ladderFilterControls[7].value = "0.72";
+    ladderFilterControls[8].value = "8";
+    ladderFilterControls[9].value = "0.4";
+    ladderFilterControls[10].value = "1";
+    ladderFilterControls[11].value = "2";
+    ladderFilterControls[12].value = "0.25";
+    ladderFilterControls[13].value = "50";
+    updateLadderFilter();
+    await waitForBarrier();
+    const lfoCapture = await renderPlayCapture();
+
+    ladderFilterControls[2].value = "2";
+    ladderFilterControls[14].value = "0.9";
+    ladderFilterControls[15].value = "5";
+    ladderFilterControls[16].value = "100";
+    ladderFilterControls[17].value = "0.35";
+    ladderFilterControls[18].value = "3";
+    ladderFilterControls[19].value = "5";
+    updateLadderFilter();
+    await waitForBarrier();
+    const touchCapture = await renderPlayCapture();
+
+    let peak = 0;
+    let activeSamples = 0;
+    let differenceSquares = 0;
+    for (let index = 0; index < lfoCapture.length; index += 1) {
+      const sample = touchCapture[index];
+      if (!Number.isFinite(sample) || !Number.isFinite(lfoCapture[index])) {
+        throw new Error("Ladder Filter Play capture contains non-finite samples.");
+      }
+      const magnitude = Math.abs(sample);
+      peak = Math.max(peak, magnitude);
+      if (magnitude > 1e-6) activeSamples += 1;
+      const difference = sample - lfoCapture[index];
+      differenceSquares += difference * difference;
+    }
+    const parameterDifferenceRms = Math.sqrt(
+      differenceSquares / Math.max(1, lfoCapture.length),
+    );
+    if (peak < 1e-5 || activeSamples < 32 || parameterDifferenceRms < 1e-6) {
+      throw new Error(`Ladder Filter did not produce a changed local-guitar Play capture (peak ${peak}, active samples ${activeSamples}, parameter RMS ${parameterDifferenceRms}).`);
+    }
+    if (!(effectMemory[effectIndex] > 0)) {
+      throw new Error(`Ladder Filter per-effect memory was not reported to the picker (value ${effectMemory[effectIndex]}).`);
+    }
+    return {
+      effectMemoryBytes: activeMemoryBytes,
+      pickerMemoryBytes: effectMemory[effectIndex],
+      chainMemoryBytes,
+      wasmMemoryBytes,
+      capturedSamples: touchCapture.length,
+      peak,
+      activeSamples,
+      lfoVsTouchRms: parameterDifferenceRms,
+      cutoffControls: ["Static", "LFO", "Touch · block input"],
+      resetBetweenCaptures: true,
+    };
+  } finally {
+    stopSource(false);
+    ladderFilterControls.forEach((control, index) => {
+      control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.ladderFilter = previousParameters;
+    updateLadderFilter();
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({
+        type: "enable", index, value: previousEffectState[index],
+      });
+    });
+    workletNode?.port.postMessage({ type: "reset" });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+  }
+}
+
 async function runMutantFilterBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousControls = mutantFilterControls.map((control) => control.value);
@@ -22837,8 +23061,8 @@ async function runBrowserSelfTest() {
     const initialEffectState = enabledEffects();
     const effectIds = effectRows.map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
-    const expectedEffectIds = Array.from({ length: 132 }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase"].includes(
+    const expectedEffectIds = Array.from({ length: 133 }, (_, index) => index);
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     if (!focusedEffectOnly && (EFFECT_NAMES.length !== 132 || effectRows.length !== 132 ||
@@ -23028,6 +23252,11 @@ async function runBrowserSelfTest() {
                          DEFAULT_PARAMETERS.glooper.join(",") !== "1,0.5,0,0,0,1,0.5,0,0,0" ||
                          glooperLaneControls.length !== 2 || initialEffectState[131] ||
                      DEFAULT_PARAMETERS.euclideanDelay.join(",") !== "125,8,3,0,0.25,0.25,0,20,20000,0" ||
+                          !EFFECT_NAMES[132]?.startsWith("Ladder Filter / Touch-Ladder · project-authored") ||
+                          effectRows[132]?.dataset.category !== "filter" ||
+                          effectRows[132]?.querySelector(".effect-category-tag")?.textContent !== "Filters & wah" ||
+                          DEFAULT_PARAMETERS.ladderFilter.join(",") !== "0,1,0,0,1000,220,2400,0.2,0,0,1,0.5,0,50,0.5,5,80,0.2,5,10" ||
+                          ladderFilterControls.length !== 20 || initialEffectState[132] ||
                      euclideanDelayControls.length !== 10 ||
         initialEffectState[64] || initialEffectState[65] || initialEffectState[66] ||
          initialEffectState[67] || initialEffectState[68] ||
@@ -25399,6 +25628,24 @@ async function runBrowserSelfTest() {
        }
         if (new URLSearchParams(location.search).get("selftest") === "glooper") {
          testResult.textContent = "Recording and playing a two-lane Glooper-inspired loop with local guitar DI…";
+         if (new URLSearchParams(location.search).get("selftest") === "ladder-filter") {
+           testResult.textContent = "Checking Ladder Filter controls, local-guitar Play/capture, reset, and memory reporting…";
+           const ladderFilterSmoke = await runLadderFilterBrowserSmokeTest(
+             reference, captureView, captureBuffer,
+           );
+           const focusedReport = {
+             result: "passed",
+             browser: navigator.userAgent,
+             sampleRate: audioContext.sampleRate,
+             channels: reference.channels,
+             frames: reference.frames,
+             ladderFilter: ladderFilterSmoke,
+           };
+           testResult.dataset.status = "passed";
+           testResult.textContent = JSON.stringify(focusedReport);
+           document.title = "PASS · TabletFX project-authored Ladder Filter browser test";
+           return;
+         }
          const glooperSmoke = await runGlooperBrowserSmokeTest(
            reference, captureView, captureBuffer,
          );
