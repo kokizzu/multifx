@@ -125,6 +125,19 @@ web-smoke-heliosphere-delay:
 bench-heliosphere-delay:
 	$(PYTHON) scripts/run_cmake.py bench-heliosphere-delay
 
+.PHONY: test-crystal-echoes web-test-crystal-echoes web-smoke-crystal-echoes bench-crystal-echoes
+test-crystal-echoes:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_crystal_echoes_tests --test-filter tabletfx_crystal_echoes_tests --verbose
+
+web-test-crystal-echoes: test-crystal-echoes web-build
+	$(PYTHON) scripts/web.py test-crystal-echoes
+
+web-smoke-crystal-echoes:
+	$(PYTHON) scripts/web.py test-crystal-echoes
+
+bench-crystal-echoes:
+	$(PYTHON) scripts/run_cmake.py bench-crystal-echoes
+
 .PHONY: test-dynamic-bloom web-test-dynamic-bloom web-smoke-dynamic-bloom bench-dynamic-bloom
 test-dynamic-bloom:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_dynamic_bloom_tests

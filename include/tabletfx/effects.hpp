@@ -44,6 +44,7 @@
 #include "tabletfx/effects/nonlinear_reverb.hpp"
 #include "tabletfx/effects/heliosphere_delay.hpp"
 #include "tabletfx/effects/dynamic_bloom.hpp"
+#include "tabletfx/effects/crystal_echoes.hpp"
 #include "tabletfx/effects/auto_swell_delay.hpp"
 #include "tabletfx/effects/auto_pan.hpp"
 #include "tabletfx/effects/megatap_delay.hpp"

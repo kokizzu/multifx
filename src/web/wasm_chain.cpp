@@ -8,6 +8,7 @@
 #include "tabletfx/effects/resonator.hpp"
 #include "tabletfx/effects/studio_pan_delay.hpp"
 #include "tabletfx/effects/dynamic_bloom.hpp"
+#include "tabletfx/effects/crystal_echoes.hpp"
 #include "tabletfx/effects/essex_vibe.hpp"
 #include "tabletfx/effects/mercator_distortion.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
@@ -482,7 +483,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-    return effects_.size() + 34;
+        return effects_.size() + 45; // Includes Crystal Echoes at optional ID 138.
     }
 
     [[nodiscard]] float* input_data() noexcept { return input_.data(); }
@@ -857,6 +858,20 @@ public:
                 configure_dynamic_bloom(dynamic_bloom_parameters_.data());
             }
             dynamic_bloom_enabled_ = enabled;
+            return true;
+        }
+        if (index == 138U) {
+            if (enabled && !crystal_echoes_) {
+                try {
+                    crystal_echoes_ = std::make_unique<tabletfx::CrystalEchoes>(
+                        static_cast<float>(sample_rate_));
+                } catch (...) {
+                    crystal_echoes_enabled_ = false;
+                    return false;
+                }
+                configure_crystal_echoes(crystal_echoes_parameters_.data());
+            }
+            crystal_echoes_enabled_ = enabled;
             return true;
         }
         if (index >= effects_.size()) {
@@ -1346,6 +1361,13 @@ public:
             }
             return;
         }
+        if (index == 138U) {
+            if (crystal_echoes_ && crystal_echoes_enabled_) {
+                const std::span<float> block(output_.data(), samples);
+                crystal_echoes_->process(block, channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1450,6 +1472,7 @@ public:
         if (nonlinear_reverb_) nonlinear_reverb_->reset();
         if (heliosphere_delay_) heliosphere_delay_->reset();
         if (dynamic_bloom_) dynamic_bloom_->reset();
+        if (crystal_echoes_) crystal_echoes_->reset();
         studio_pan_delay_->reset();
         essex_vibe_->reset();
         if (euclidean_delay_) euclidean_delay_->reset();
@@ -4863,6 +4886,7 @@ public:
         if (nonlinear_reverb_) bytes += nonlinear_reverb_->memory_bytes();
         if (heliosphere_delay_) bytes += heliosphere_delay_->memory_bytes();
         if (dynamic_bloom_) bytes += dynamic_bloom_->memory_bytes();
+        if (crystal_echoes_) bytes += crystal_echoes_->memory_bytes();
         bytes += studio_pan_delay_->memory_bytes();
         bytes += essex_vibe_->memory_bytes();
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
@@ -5144,6 +5168,12 @@ public:
                         ? std::numeric_limits<std::uint32_t>::max()
                         : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 138U && crystal_echoes_) {
+            const std::size_t bytes = crystal_echoes_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                         ? std::numeric_limits<std::uint32_t>::max()
+                         : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5208,6 +5238,7 @@ private:
         case 135U: return nonlinear_reverb_enabled_ && nonlinear_reverb_ != nullptr;
         case 136U: return heliosphere_delay_enabled_ && heliosphere_delay_ != nullptr;
         case 137U: return dynamic_bloom_enabled_ && dynamic_bloom_ != nullptr;
+        case 138U: return crystal_echoes_enabled_ && crystal_echoes_ != nullptr;
         default: return false;
         }
     }
@@ -5374,6 +5405,38 @@ public:
         dynamic_bloom_->configure(parameters);
     }
 
+    void configure_crystal_echoes(const float* values) noexcept {
+        if (values == nullptr) return;
+        std::copy_n(values, crystal_echoes_parameters_.size(),
+                    crystal_echoes_parameters_.data());
+        if (!crystal_echoes_) return;
+        tabletfx::CrystalEchoesParameters parameters;
+        parameters.shift_semitones = {values[0], values[1]};
+        parameters.detune_cents = {values[2], values[3]};
+        parameters.delay_ms = {values[4], values[5]};
+        parameters.splice_time_ms = {values[6], values[7]};
+        parameters.delay_beats = {values[8], values[9]};
+        parameters.splice_beats = {values[10], values[11]};
+        parameters.feedback = {values[12], values[13]};
+        parameters.voice_level = {values[14], values[15]};
+        parameters.pan = {values[16], values[17]};
+        parameters.delay_tempo_sync = {values[18] != 0.0F,
+                                        values[19] != 0.0F};
+        parameters.splice_tempo_sync = {values[20] != 0.0F,
+                                        values[21] != 0.0F};
+        parameters.tempo_bpm = values[22];
+        parameters.crossfade_time_ms = values[23];
+        parameters.diffusion = values[24];
+        parameters.diffusion_time_ms = values[25];
+        parameters.mix = values[26];
+        parameters.output_level = values[27];
+        parameters.feedback_mode = static_cast<tabletfx::CrystalFeedbackMode>(
+            std::clamp(static_cast<int>(values[28]), 0, 2));
+        parameters.direction = static_cast<tabletfx::CrystalDirection>(
+            std::clamp(static_cast<int>(values[29]), 0, 1));
+        crystal_echoes_->set_parameters(parameters);
+    }
+
     [[nodiscard]] bool glooper_command(std::uint32_t lane,
                                        std::uint32_t command) noexcept {
         if (!glooper_ || lane >= tabletfx::effects::Glooper::kLaneCount) {
@@ -5487,6 +5550,13 @@ public:
     std::array<float, 18> dynamic_bloom_parameters_{
         2.4F, 0.0F, 1.0F, 0.65F, -24.0F, 8.0F, 180.0F, 12.0F, 8000.0F,
         0.35F, 250.0F, 0.0F, 0.0F, 0.0F, 0.75F, 0.25F, 0.0F, 1.0F};
+    std::unique_ptr<tabletfx::CrystalEchoes> crystal_echoes_;
+    bool crystal_echoes_enabled_ = false;
+    std::array<float, 30> crystal_echoes_parameters_{
+        12.0F, 7.0F, 0.0F, 0.0F, 350.0F, 525.0F, 80.0F, 80.0F,
+        1.0F, 1.5F, 0.5F, 0.5F, 0.28F, 0.24F, 0.55F, 0.55F,
+        -0.65F, 0.65F, 0.0F, 0.0F, 0.0F, 0.0F, 120.0F, 20.0F,
+        0.0F, 8.0F, 0.30F, 1.0F, 0.0F, 0.0F};
     std::unique_ptr<tabletfx::effects::FractalChromaticHarmonizer>
         fractal_chromatic_harmonizer_;
     std::unique_ptr<tabletfx::effects::FractalDiatonicHarmonizer>
@@ -6194,6 +6264,32 @@ TABLETFX_WASM_EXPORT void tf_chain_set_dynamic_bloom(
             damping_hz, mot_rate_hz, low_freq_hz, low_gain_db, low_cut_hz,
             high_cut_hz, diffusion, mix, level_db, trails};
         as_chain(opaque)->configure_dynamic_bloom(values.data());
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_crystal_echoes(
+    void* opaque,
+    float shift_1, float shift_2, float detune_1, float detune_2,
+    float delay_1_ms, float delay_2_ms, float splice_1_ms, float splice_2_ms,
+    float delay_1_beats, float delay_2_beats,
+    float splice_1_beats, float splice_2_beats,
+    float feedback_1, float feedback_2,
+    float level_1, float level_2, float pan_1, float pan_2,
+    float delay_1_sync, float delay_2_sync,
+    float splice_1_sync, float splice_2_sync,
+    float tempo_bpm, float crossfade_ms, float diffusion,
+    float diffusion_time_ms, float mix, float output_level,
+    float feedback_mode, float direction) {
+    if (opaque != nullptr) {
+        const std::array<float, 30> values{
+            shift_1, shift_2, detune_1, detune_2,
+            delay_1_ms, delay_2_ms, splice_1_ms, splice_2_ms,
+            delay_1_beats, delay_2_beats, splice_1_beats, splice_2_beats,
+            feedback_1, feedback_2, level_1, level_2, pan_1, pan_2,
+            delay_1_sync, delay_2_sync, splice_1_sync, splice_2_sync,
+            tempo_bpm, crossfade_ms, diffusion, diffusion_time_ms, mix,
+            output_level, feedback_mode, direction};
+        as_chain(opaque)->configure_crystal_echoes(values.data());
     }
 }
 

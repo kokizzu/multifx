@@ -905,3 +905,17 @@ stage-stadium-dynamic-bloom:
 
 publish-stadium-dynamic-bloom:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint stadium-dynamic-bloom
+
+PUBLISH_CHECKPOINTS += fractal-crystal-echoes
+.PHONY: publish-fractal-crystal-echoes-plan stage-fractal-crystal-echoes publish-fractal-crystal-echoes
+publish-fractal-crystal-echoes-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-crystal-echoes
+
+stage-fractal-crystal-echoes:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fractal-crystal-echoes
+
+publish-fractal-crystal-echoes:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-crystal-echoes
+
+inspect-fractal-crystal-echoes-staged-index:
+	$(PYTHON) scripts/inspect_checkpoint_line_operations.py --checkpoint fractal-crystal-echoes

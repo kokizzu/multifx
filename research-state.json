@@ -3055,6 +3055,36 @@
         "Measure CPU, memory headroom, and audio behavior on Android/Linux/Windows target devices",
         "No Line 6 settings, DSP topology, or sound parity is established"
       ]
+    },
+    {
+      "name": "Fractal Crystal Echoes — project-authored granular pitch delay",
+      "device": "Fractal FM9 family; FM9 Mark II Turbo applicability unverified",
+      "feature": "Crystal Echoes-inspired two-voice granular pitch delay; no polyphonic note tracking",
+      "date": "2026-12-01",
+      "picker_index": 138,
+      "display_number": 139,
+      "category": "Pitch",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Blocks Guide",
+          "revision": "Current guide cover dated November 2026, printed p. 84. It documents Crystal Echoes controls and published Shift/Detune/Delay limits, but does not state exact FM9 Mark II Turbo firmware applicability or installed firmware.",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=84"
+        }
+      ],
+      "documented_controls": "Two pitch voices with Shift, Detune, Splice Time/Tempo, Delay/Tempo, Feedback, Level, and Pan; DUAL/BOTH/PING-PONG feedback modes; reverse granules play in recorded snippet order; Diffusion, Diffusion Time, and Crossfade Time. Published bounds: Shift ±24 semitones, Detune ±50 cents without LFO, Delay 0–2,000 ms. The guide does not publish numeric bounds/defaults for the other controls, exact pitch-tracking behavior, or firmware applicability for FM9 Mark II Turbo.",
+      "project_controls": "Disabled-by-default Pitch ID 138/display 139. Defaults: shifts +12/+7 semitones; detunes 0/0 cents; delays 350/525 ms; splices 80/80 ms; feedback 0.28/0.24; levels 0.55/0.55; pans −0.65/+0.65; crossfade 20 ms; diffusion 0; diffusion time 8 ms; mix 30%; output gain 1.0; DUAL feedback; forward direction; 120 BPM. The guide-stated Shift/Detune/Delay spans are retained; other bounds, defaults, DSP, and splice/diffusion behavior are project-authored. BOTH averages voice returns as a project normalization choice. Immediate dry path; fixed bounded histories; no input note tracker/polyphonic tracking. No Fractal DSP/settings/sound parity.",
+      "verification": {
+        "native": "make test-crystal-echoes passed focused CTest 1/1. Coverage includes reverse snippet order, splice seam/crossfade continuity, independent pitch voices, DUAL/BOTH/PING-PONG routing, bounded feedback decay/no sustained clipping, stereo, block invariance, reset, finite output, and no process allocation. Measured squared routing differences were BOTH=1199.98 and PING-PONG=3976.37 on the sustained guitar-like fixture.",
+        "browser": "make web-test-crystal-echoes passed native CTest and browser/WASM Play with the local stereo Guitar Techs DI at 48 kHz: 48,000 guitar frames plus 96,000 silent frames. Picker ID 138/display 139/category Pitch and all 30 controls passed. Wet-vs-dry input difference RMS 0.0387643116, peak 0.1278400272; post-input tail-window difference RMS 0.0126657965. Active Crystal effect memory was 1,142,104 B, not whole-chain memory. The web-only stage has no offline CLI reference and is excluded from the 79-stage CLI parity count.",
+        "windows": "make windows-cross-build passed the MinGW C++ core, offline-renderer, and Crystal benchmark build.",
+        "benchmark": "make bench-crystal-echoes on AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames, 2.6667 ms budget, 1,000 warmups and 10,000 measured callbacks/profile. Native state 1,142,296 B; zero fixed dry latency. Callback-budget share p50/p95/p99/p99.9/max: default 0.5914/0.7946/0.9075/1.2038/1.6448%; maximum settings 0.6761/0.8415/1.0628/1.3219/2.3779%. Desktop host measurements do not predict target-device performance."
+      },
+      "remaining": [
+        "Human listening and physical comparison with the named Fractal hardware remain open.",
+        "Exact FM9 Mark II Turbo model/firmware applicability and installed device firmware remain unverified.",
+        "Fractal defaults/ranges for splice, diffusion, crossfade, feedback, level, pan, and other undocumented controls remain unknown.",
+        "Measure CPU and memory headroom on target devices; desktop callback results are not device guarantees."
+      ]
     }
   ],
   "constraints": [

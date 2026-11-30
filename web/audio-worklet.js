@@ -59,6 +59,7 @@ EFFECTS.push("ratchet");
 EFFECTS.push("nonlinear-reverb");
 EFFECTS.push("heliosphere-delay");
   EFFECTS.push("dynamic-bloom");
+  EFFECTS.push("crystal-echoes");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -1625,7 +1626,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             effectMemoryBytes,
             memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
           });
-        } else if (index === EFFECTS.indexOf("dynamic-bloom")) {
+        } else if (index === EFFECTS.indexOf("dynamic-bloom") ||
+                   index === EFFECTS.indexOf("crystal-echoes")) {
           const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
             this.chain, index,
           );
@@ -1980,6 +1982,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_heliosphere_delay(this.chain, ...message.value);
     } else if (message.type === "dynamic-bloom" && this.ready) {
       this.module._tf_chain_set_dynamic_bloom(this.chain, ...message.value);
+    } else if (message.type === "crystal-echoes" && this.ready) {
+      this.module._tf_chain_set_crystal_echoes(this.chain, ...message.value);
     } else if (message.type === "auto-swell-delay" && this.ready) {
       this.module._tf_chain_set_auto_swell_delay(this.chain, ...message.value);
     } else if (message.type === "chorus" && this.ready) {

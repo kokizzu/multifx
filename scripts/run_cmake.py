@@ -86,6 +86,20 @@ def test(cmake: str, ctest: str, test_filter: str = "",
     run(command)
 
 
+def test_target(cmake: str, ctest: str, target: str, test_filter: str,
+                verbose: bool = False) -> None:
+    if not target or not test_filter:
+        raise SystemExit("test-target requires --build-target and --test-filter")
+    configure(cmake)
+    run([cmake, "--build", str(BUILD_DIR), "--target", target,
+         "--parallel", str(min(4, os.cpu_count() or 1))])
+    command = [ctest, "--test-dir", str(BUILD_DIR), "-C", "Release",
+               "--output-on-failure", "-R", test_filter]
+    if verbose:
+        command.append("-V")
+    run(command)
+
+
 def test_delay_unit(cmake: str, ctest: str) -> None:
     configure(cmake)
     run([cmake, "--build", str(BUILD_DIR), "--target", "tabletfx_delay_tests",
@@ -259,6 +273,39 @@ def bench_dynamic_bloom(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_crystal_echoes(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_crystal_echoes_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_crystal_echoes_bench"
+    )
+    run([str(executable)])
+
+
+def bench_fractal_ladder_filter(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_ladder_filter_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_ladder_filter_bench"
+    )
+    run([str(executable)])
+
+
+def bench_xr1_cabinet_ir_filters(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_cabinet_ir_filter_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_cabinet_ir_filter_bench"
+    )
+    run([str(executable)])
+
+
 def bench_headrush_phase_invert(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -375,6 +422,7 @@ def main() -> None:
             "bench-synth-texture-reverb",
             "bench-prime-drum-machine",
             "test-delay-unit",
+            "test-target",
             "bench-headrush-bbd-mode",
             "configure",
             "build",
@@ -394,6 +442,7 @@ def main() -> None:
              "bench-nonlinear-reverb",
              "bench-heliosphere-delay",
              "bench-dynamic-bloom",
+             "bench-crystal-echoes",
             "bench-xr1-cabinet-ir-filters",
                   "bench-headrush-phase-invert",
                   "bench-fractal-global-mix-flanger",
@@ -411,7 +460,7 @@ def main() -> None:
     args = parser.parse_args()
     action = args.action
     cmake = find_cmake()
-    ctest = find_ctest(cmake) if action in ("test", "test-delay-unit") else None
+    ctest = find_ctest(cmake) if action in ("test", "test-delay-unit", "test-target") else None
     if action == "configure":
         configure(cmake)
     elif action == "build":
@@ -420,6 +469,9 @@ def main() -> None:
         test(cmake, ctest or "ctest", args.test_filter, args.verbose)
     elif action == "test-delay-unit":
         test_delay_unit(cmake, ctest or "ctest")
+    elif action == "test-target":
+        test_target(cmake, ctest or "ctest", args.build_target,
+                    args.test_filter, args.verbose)
     elif action == "bench":
         build(cmake)
         print(f"CPU: {cpu_name()}")
@@ -533,6 +585,8 @@ def main() -> None:
         bench_heliosphere_delay(cmake)
     elif action == "bench-dynamic-bloom":
         bench_dynamic_bloom(cmake)
+    elif action == "bench-crystal-echoes":
+        bench_crystal_echoes(cmake)
     elif action == "bench-xr1-cabinet-ir-filters":
         bench_xr1_cabinet_ir_filters(cmake)
     elif action == "bench-headrush-phase-invert":

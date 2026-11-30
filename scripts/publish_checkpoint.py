@@ -7889,6 +7889,63 @@ PARTIAL_CHECKPOINT_HUNKS["stadium-dynamic-bloom"] = {
 }
 PARTIAL_CHECKPOINT_CONTEXT["stadium-dynamic-bloom"] = {
     path: 0 for path in STADIUM_DYNAMIC_BLOOM_CHECKPOINT_PATHS
+}
+
+FRACTAL_CRYSTAL_ECHOES_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "research-state.json",
+    "make/effects.mk",
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "include/tabletfx/effects.hpp",
+    "include/tabletfx/effects/crystal_echoes.hpp",
+    "src/effects/crystal_echoes.cpp",
+    "tests/test_crystal_echoes.cpp",
+    "apps/crystal_echoes_bench.cpp",
+    "src/web/wasm_chain.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+    "scripts/inspect_checkpoint_line_operations.py",
+)
+CHECKPOINTS["fractal-crystal-echoes"] = (
+    FRACTAL_CRYSTAL_ECHOES_CHECKPOINT_PATHS,
+    "feat: add project-authored Crystal Echoes pitch delay",
+)
+PARTIAL_CHECKPOINT_HUNKS["fractal-crystal-echoes"] = {
+    "CMakeLists.txt": ("crystal_echoes",),
+    "EFFECTS_MATRIX.md": ("Crystal Echoes", "139 effects"),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("Crystal Echoes"),
+    "IMPLEMENTATION_CHECKLIST.md": ("PIT-19", "Crystal Echoes"),
+    "LATENCY_AND_QUALITY.md": ("Crystal Echoes", "1,142,296 B"),
+    "RESEARCH.md": ("Crystal Echoes — project-authored granular pitch delay",),
+    "research-state.json": ("Fractal Crystal Echoes — project-authored granular pitch delay",),
+    "make/effects.mk": ("crystal-echoes",),
+    "make/publish.mk": ("fractal-crystal-echoes",),
+    "scripts/publish_checkpoint.py": ("FRACTAL_CRYSTAL_ECHOES_CHECKPOINT_PATHS", "fractal-crystal-echoes"),
+    "scripts/run_cmake.py": ("crystal_echoes", "test-target", "bench-crystal-echoes"),
+    "scripts/web.py": ("crystal_echoes", "crystal-echoes"),
+    "include/tabletfx/effects.hpp": ("crystal_echoes.hpp",),
+    "src/web/wasm_chain.cpp": (
+        "crystal_echoes",
+        "Crystal Echoes at optional ID 138",
+        "tf_chain_set_crystal_echoes",
+    ),
+    "web/app.js": ("Crystal Echoes", "crystalEchoes", "parityEnabled[138]"),
+    "web/audio-worklet.js": ("crystal-echoes", "crystalEchoes"),
+    "web/index.html": ('data-effect="138"', "Crystal Echoes"),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-crystal-echoes"] = {
+    path: 0 for path in FRACTAL_CRYSTAL_ECHOES_CHECKPOINT_PATHS
+}
+
 
 if __name__ == "__main__":
     main()

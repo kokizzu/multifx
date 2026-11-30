@@ -79,6 +79,7 @@ add_library(tabletfx_core
     src/effects/nonlinear_reverb.cpp
     src/effects/heliosphere_delay.cpp
     src/effects/dynamic_bloom.cpp
+    src/effects/crystal_echoes.cpp
     src/effects/auto_swell_delay.cpp
     src/effects/shuffling_looper.cpp
     src/effects/ten_tap_delay.cpp
@@ -250,6 +251,9 @@ add_executable(tabletfx_heliosphere_delay_bench apps/heliosphere_delay_bench.cpp
 target_link_libraries(tabletfx_heliosphere_delay_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_dynamic_bloom_bench apps/dynamic_bloom_bench.cpp)
 target_link_libraries(tabletfx_dynamic_bloom_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_crystal_echoes_bench apps/crystal_echoes_bench.cpp)
+target_link_libraries(tabletfx_crystal_echoes_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_cabinet_ir_filter_bench
     apps/cabinet_ir_filter_bench.cpp)
 target_link_libraries(tabletfx_cabinet_ir_filter_bench PRIVATE tabletfx_core)
@@ -453,6 +457,10 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_dynamic_bloom_tests tests/test_dynamic_bloom.cpp)
     target_link_libraries(tabletfx_dynamic_bloom_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_dynamic_bloom_tests COMMAND tabletfx_dynamic_bloom_tests)
+    add_executable(tabletfx_crystal_echoes_tests tests/test_crystal_echoes.cpp)
+    target_link_libraries(tabletfx_crystal_echoes_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_crystal_echoes_tests COMMAND tabletfx_crystal_echoes_tests)
+
     add_executable(tabletfx_studio_pan_delay_tests tests/test_studio_pan_delay.cpp)
     target_link_libraries(tabletfx_studio_pan_delay_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_studio_pan_delay_tests COMMAND tabletfx_studio_pan_delay_tests)

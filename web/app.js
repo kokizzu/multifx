@@ -288,6 +288,7 @@ const EFFECT_NAMES = [
   "Ratchet · project-authored buffer sampler",
   "Nonlinear Reverb · project-authored Helix Stadium-inspired",
   "Dynamic Bloom Reverb · project-authored",
+  "Crystal Echoes · project-authored Fractal-inspired pitch delay",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -376,6 +377,7 @@ const DEFAULT_PARAMETERS = {
   ratchet: [0.125, 0.5, 1, 0],
   nonlinearReverb: [1.2, 15, 3, 0, 0.35, 0, 0.55, 80, 12000, 0.15, 0.5, 0.7, 1],
   dynamicBloom: [2.4, 0, 1, 0.65, -24, 8, 180, 12, 8000, 0.35, 250, 0, 0, 0, 0.75, 0.25, 0, 1],
+  crystalEchoes: [12, 7, 0, 0, 350, 525, 80, 80, 1, 1.5, 0.5, 0.5, 0.28, 0.24, 0.55, 0.55, -0.65, 0.65, 0, 0, 0, 0, 120, 20, 0, 8, 0.3, 1, 0, 0],
   chorus: [0.8, 15, 7, 0.3, 0, 120, 1],
   chorusTone: [0, 0, 1],
   chorusGlobalMix: [0, 0],
@@ -1724,6 +1726,105 @@ function updateDynamicBloom() {
 for (const control of Object.values(dynamicBloomControls)) {
   control.addEventListener("input", updateDynamicBloom);
   control.addEventListener("change", updateDynamicBloom);
+}
+
+const crystalEchoesControls = {
+  shift1: document.querySelector("#crystal-echoes-shift-1"),
+  shift2: document.querySelector("#crystal-echoes-shift-2"),
+  detune1: document.querySelector("#crystal-echoes-detune-1"),
+  detune2: document.querySelector("#crystal-echoes-detune-2"),
+  delay1: document.querySelector("#crystal-echoes-delay-1-ms"),
+  delay2: document.querySelector("#crystal-echoes-delay-2-ms"),
+  splice1: document.querySelector("#crystal-echoes-splice-1-ms"),
+  splice2: document.querySelector("#crystal-echoes-splice-2-ms"),
+  delayBeats1: document.querySelector("#crystal-echoes-delay-1-beats"),
+  delayBeats2: document.querySelector("#crystal-echoes-delay-2-beats"),
+  spliceBeats1: document.querySelector("#crystal-echoes-splice-1-beats"),
+  spliceBeats2: document.querySelector("#crystal-echoes-splice-2-beats"),
+  feedback1: document.querySelector("#crystal-echoes-feedback-1"),
+  feedback2: document.querySelector("#crystal-echoes-feedback-2"),
+  level1: document.querySelector("#crystal-echoes-level-1"),
+  level2: document.querySelector("#crystal-echoes-level-2"),
+  pan1: document.querySelector("#crystal-echoes-pan-1"),
+  pan2: document.querySelector("#crystal-echoes-pan-2"),
+  delaySync1: document.querySelector("#crystal-echoes-delay-sync-1"),
+  delaySync2: document.querySelector("#crystal-echoes-delay-sync-2"),
+  spliceSync1: document.querySelector("#crystal-echoes-splice-sync-1"),
+  spliceSync2: document.querySelector("#crystal-echoes-splice-sync-2"),
+  tempo: document.querySelector("#crystal-echoes-tempo"),
+  crossfade: document.querySelector("#crystal-echoes-crossfade"),
+  diffusion: document.querySelector("#crystal-echoes-diffusion"),
+  diffusionTime: document.querySelector("#crystal-echoes-diffusion-time"),
+  mix: document.querySelector("#crystal-echoes-mix"),
+  outputLevel: document.querySelector("#crystal-echoes-output-level"),
+  feedbackMode: document.querySelector("#crystal-echoes-feedback-mode"),
+  direction: document.querySelector("#crystal-echoes-direction"),
+};
+function updateCrystalEchoes() {
+  const c = crystalEchoesControls;
+  const values = [
+    Number(c.shift1.value), Number(c.shift2.value),
+    Number(c.detune1.value), Number(c.detune2.value),
+    Number(c.delay1.value), Number(c.delay2.value),
+    Number(c.splice1.value), Number(c.splice2.value),
+    Number(c.delayBeats1.value), Number(c.delayBeats2.value),
+    Number(c.spliceBeats1.value), Number(c.spliceBeats2.value),
+    Number(c.feedback1.value) / 100, Number(c.feedback2.value) / 100,
+    Number(c.level1.value) / 100, Number(c.level2.value) / 100,
+    Number(c.pan1.value) / 100, Number(c.pan2.value) / 100,
+    Number(c.delaySync1.checked), Number(c.delaySync2.checked),
+    Number(c.spliceSync1.checked), Number(c.spliceSync2.checked),
+    Number(c.tempo.value), Number(c.crossfade.value),
+    Number(c.diffusion.value) / 100, Number(c.diffusionTime.value),
+    Number(c.mix.value) / 100, Number(c.outputLevel.value) / 100,
+    Number(c.feedbackMode.value), Number(c.direction.value),
+  ];
+  DEFAULT_PARAMETERS.crystalEchoes = values;
+  const show = (control, value) => {
+    const output = control.parentElement.querySelector("output");
+    if (output) output.value = value;
+  };
+  show(c.shift1, `${values[0].toFixed(1)} st`);
+  show(c.shift2, `${values[1].toFixed(1)} st`);
+  show(c.detune1, `${values[2].toFixed(1)} cents`);
+  show(c.detune2, `${values[3].toFixed(1)} cents`);
+  show(c.delay1, `${values[4].toFixed(0)} ms`);
+  show(c.delay2, `${values[5].toFixed(0)} ms`);
+  show(c.splice1, `${values[6].toFixed(1)} ms`);
+  show(c.splice2, `${values[7].toFixed(1)} ms`);
+  show(c.delayBeats1, `${values[8].toFixed(3)} beats`);
+  show(c.delayBeats2, `${values[9].toFixed(3)} beats`);
+  show(c.spliceBeats1, `${values[10].toFixed(3)} beats`);
+  show(c.spliceBeats2, `${values[11].toFixed(3)} beats`);
+  show(c.feedback1, `${(values[12] * 100).toFixed(0)}%`);
+  show(c.feedback2, `${(values[13] * 100).toFixed(0)}%`);
+  show(c.level1, `${(values[14] * 100).toFixed(0)}%`);
+  show(c.level2, `${(values[15] * 100).toFixed(0)}%`);
+  show(c.pan1, `${(values[16] * 100).toFixed(0)}%`);
+  show(c.pan2, `${(values[17] * 100).toFixed(0)}%`);
+  show(c.delaySync1, values[18] ? "On" : "Off");
+  show(c.delaySync2, values[19] ? "On" : "Off");
+  show(c.spliceSync1, values[20] ? "On" : "Off");
+  show(c.spliceSync2, values[21] ? "On" : "Off");
+  show(c.tempo, `${values[22].toFixed(0)} BPM`);
+  show(c.crossfade, `${values[23].toFixed(1)} ms`);
+  show(c.diffusion, `${(values[24] * 100).toFixed(0)}%`);
+  show(c.diffusionTime, `${values[25].toFixed(1)} ms`);
+  show(c.mix, `${(values[26] * 100).toFixed(0)}%`);
+  show(c.outputLevel, `${(values[27] * 100).toFixed(0)}%`);
+  show(c.feedbackMode, ["Dual", "Both", "Ping-Pong"][values[28]]);
+  show(c.direction, values[29] ? "Reverse" : "Forward");
+  c.delay1.disabled = c.delaySync1.checked;
+  c.delay2.disabled = c.delaySync2.checked;
+  c.splice1.disabled = c.spliceSync1.checked;
+  c.splice2.disabled = c.spliceSync2.checked;
+  workletNode?.port.postMessage({ type: "crystal-echoes", value: values });
+}
+for (const control of Object.values(crystalEchoesControls)) {
+  control.addEventListener(control.type === "range" ? "input" : "change",
+    updateCrystalEchoes);
+}
+
 async function runStereoHarmonicTremoloBrowserSmokeTest(
   reference, captureView, captureBuffer,
 ) {
@@ -2371,6 +2472,110 @@ async function runDynamicBloomBrowserSmokeTest(
     activeEffectMemoryBytes: effectMemory[137],
   };
 }
+
+async function runCrystalEchoesBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+    throw new Error("Crystal Echoes smoke requires the local stereo Guitar Techs DI fixture.");
+  }
+  await audioContext.resume();
+  stopSource(false);
+  effectCategoryFilter.value = "pitch";
+  updateEffectBrowser();
+  const row = document.querySelector('[data-effect="138"]')?.closest(".effect-row");
+  const effectInput = row?.querySelector('[data-effect="138"]');
+  const expectedParameters = "12,7,0,0,350,525,80,80,1,1.5,0.5,0.5,0.28,0.24,0.55,0.55,-0.65,0.65,0,0,0,0,120,20,0,8,0.3,1,0,0";
+  if (row?.dataset.category !== "pitch" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Pitch" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "139" ||
+      effectInput?.checked ||
+      DEFAULT_PARAMETERS.crystalEchoes.join(",") !== expectedParameters ||
+      Object.values(crystalEchoesControls).length !== 30) {
+    throw new Error("Crystal Echoes must be Pitch ID 138/display 139, disabled by default, with all project controls exposed.");
+  }
+
+  for (const box of document.querySelectorAll("[data-effect]")) {
+    const enabled = Number(box.dataset.effect) === 0;
+    box.checked = enabled;
+    workletNode.port.postMessage({
+      type: "enable", index: Number(box.dataset.effect), value: enabled,
+    });
+  }
+  const capture = async () => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting Crystal Echoes playback.")), 5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice();
+  };
+  updateCrystalEchoes();
+  const dry = await capture();
+  crystalEchoesControls.mix.value = "100";
+  updateCrystalEchoes();
+  effectInput.checked = true;
+  workletNode.port.postMessage({ type: "enable", index: 138, value: true });
+  const wet = await capture();
+  const measure = (samples, expected, startFrame, endFrame) => {
+    const first = startFrame * reference.channels;
+    const last = Math.min(endFrame * reference.channels, samples.length, expected.length);
+    let squaredDifference = 0;
+    let peak = 0;
+    for (let index = first; index < last; index += 1) {
+      if (!Number.isFinite(samples[index])) {
+        throw new Error(`Crystal Echoes produced a non-finite sample at ${index}.`);
+      }
+      const difference = samples[index] - expected[index];
+      squaredDifference += difference * difference;
+      peak = Math.max(peak, Math.abs(samples[index]));
+    }
+    return {
+      peak,
+      differenceRms: Math.sqrt(squaredDifference / Math.max(last - first, 1)),
+    };
+  };
+  const wetSignal = measure(wet, dry, 0, reference.frames);
+  const tailStartFrame = 48000;
+  if (reference.frames <= tailStartFrame) {
+    throw new Error("Crystal Echoes fixture must include post-input silence for its delayed-tail check.");
+  }
+  const wetTail = measure(wet, dry, tailStartFrame, reference.frames);
+  if (wetSignal.differenceRms < 1e-5 || wetSignal.peak < 1e-5 ||
+      wetTail.differenceRms < 1e-6) {
+    throw new Error(`Crystal Echoes did not produce a measurable pitch-delay signal/tail (whole ${wetSignal.differenceRms}, tail ${wetTail.differenceRms}).`);
+  }
+  const memoryDeadline = performance.now() + 2000;
+  while (effectMemory[138] <= 0 && performance.now() < memoryDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  if (effectMemory[138] <= 0) {
+    throw new Error("Crystal Echoes did not report active effect memory.");
+  }
+  crystalEchoesControls.mix.value = "30";
+  updateCrystalEchoes();
+  return {
+    pickerId: 138,
+    displayNumber: 139,
+    category: "Pitch",
+    frames: reference.frames,
+    projectParameters: [...DEFAULT_PARAMETERS.crystalEchoes],
+    guitarEffectDifferenceRms: wetSignal.differenceRms,
+    guitarPeak: wetSignal.peak,
+    postInputTailDifferenceRms: wetTail.differenceRms,
+    activeEffectMemoryBytes: effectMemory[138],
+  };
+}
+
 const autoSwellDelayTime = document.querySelector("#auto-swell-delay-time-ms");
 const autoSwellDelayFeedback = document.querySelector("#auto-swell-delay-feedback");
 const autoSwellDelayMix = document.querySelector("#auto-swell-delay-mix");
@@ -24111,8 +24316,13 @@ async function runBrowserSelfTest() {
                               !EFFECT_NAMES[137]?.startsWith("Dynamic Bloom Reverb · project-authored") ||
                               effectRows[137]?.dataset.category !== "reverb" ||
                               effectRows[137]?.querySelector(".effect-category-tag")?.textContent !== "Reverb" ||
-                              DEFAULT_PARAMETERS.dynamicBloom.join(",") !== "2.4,0,1,0.65,-24,8,180,12,8000,0.35,250,0,0,0,0.75,0.25,0,1" ||
-                              Object.values(dynamicBloomControls).length !== 18 ||
+                               DEFAULT_PARAMETERS.dynamicBloom.join(",") !== "2.4,0,1,0.65,-24,8,180,12,8000,0.35,250,0,0,0,0.75,0.25,0,1" ||
+                               Object.values(dynamicBloomControls).length !== 18 ||
+                                !EFFECT_NAMES[138]?.startsWith("Crystal Echoes · project-authored Fractal-inspired pitch delay") ||
+                                effectRows[138]?.dataset.category !== "pitch" ||
+                                effectRows[138]?.querySelector(".effect-category-tag")?.textContent !== "Pitch" ||
+                                DEFAULT_PARAMETERS.crystalEchoes.join(",") !== "12,7,0,0,350,525,80,80,1,1.5,0.5,0.5,0.28,0.24,0.55,0.55,-0.65,0.65,0,0,0,0,120,20,0,8,0.3,1,0,0" ||
+                                Object.values(crystalEchoesControls).length !== 30 ||
                            DEFAULT_PARAMETERS.ratchet.join(",") !== "0.125,0.5,1,0" ||
                            initialEffectState[134] ||
                      euclideanDelayControls.length !== 10 ||
@@ -24154,7 +24364,7 @@ async function runBrowserSelfTest() {
                      throw new Error(`The effect picker must list 126 ordered, categorized effects (IDs 0–125), including Fractal Diatonic Harmony, 3D Chorus, Surround Delay, both Tone Master halls, Pitch Ring Mod, Fractal Resonator, Studio Pan Delay, Essex Vibe, and Euclidean Delay; existing effect IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[125]}, row125=${effectRows[125]?.dataset.category}/${effectRows[125]?.querySelector(".effect-category-tag")?.textContent}, enabled=${initialEffectState[125]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
      }
            !row.querySelector(".effect-category-tag")))) {
-                              throw new Error(`The effect picker must list 138 ordered, categorized effects (IDs 0–137), including the existing Fractal and Stadium entries, project-authored effects through Dynamic Bloom Reverb ID 137; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[137]}, ratchetEnabled=${initialEffectState[134]}, nonlinearEnabled=${initialEffectState[135]}, heliosphereEnabled=${initialEffectState[136]}, dynamicBloomEnabled=${initialEffectState[137]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
+                               throw new Error(`The effect picker must list 139 ordered, categorized effects (IDs 0–138), including the existing Fractal and Stadium entries, project-authored effects through Crystal Echoes ID 138; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[138]}, ratchetEnabled=${initialEffectState[134]}, nonlinearEnabled=${initialEffectState[135]}, heliosphereEnabled=${initialEffectState[136]}, dynamicBloomEnabled=${initialEffectState[137]}, crystalEchoesEnabled=${initialEffectState[138]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
      }
       const rockBoxDistRanges = [
         [rockBoxDistControls[0], "0", "1"],
@@ -25941,7 +26151,12 @@ async function runBrowserSelfTest() {
      parityEnabled[133] = false;
       // Ratchet has its own local-guitar Play smoke, not an offline CLI reference stage.
       parityEnabled[134] = false;
-    parityEnabled[137] = false;
+       // Heliosphere-Inspired Delay has its own local-guitar Play smoke, not a CLI reference stage.
+       parityEnabled[136] = false;
+    // Dynamic Bloom has its own local-guitar Play smoke, not a CLI reference stage.
+     parityEnabled[137] = false;
+     // Crystal Echoes has its own local Guitar Techs DI smoke, not a CLI reference stage.
+     parityEnabled[138] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -27402,6 +27617,22 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Dynamic Bloom browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "crystal-echoes") {
+          testResult.textContent = "Playing local Guitar Techs DI through project-authored Crystal Echoes…";
+          const crystalEchoesSmoke = await runCrystalEchoesBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            crystalEchoes: crystalEchoesSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Crystal Echoes browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "fender-harmonic-tremolo-mode") {
