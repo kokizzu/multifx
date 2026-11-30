@@ -269,6 +269,7 @@ def build_web() -> None:
         "_tf_chain_set_wah", "_tf_chain_set_tremolo",
         "_tf_chain_set_harmonic_tremolo",
         "_tf_chain_set_stereo_harmonic_tremolo",
+        "_tf_chain_set_ratchet",
         "_tf_chain_set_auto_swell_delay",
         "_tf_chain_set_chorus",
         "_tf_chain_set_chorus_min_range",
@@ -371,6 +372,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "tremolo.cpp"),
         str(ROOT / "src" / "effects" / "harmonic_tremolo.cpp"),
         str(ROOT / "src" / "effects" / "stereo_harmonic_tremolo.cpp"),
+        str(ROOT / "src" / "effects" / "ratchet.cpp"),
         str(ROOT / "src" / "effects" / "auto_swell_delay.cpp"),
         str(ROOT / "src" / "effects" / "shuffling_looper.cpp"),
         str(ROOT / "src" / "effects" / "ten_tap_delay.cpp"),
@@ -858,7 +860,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   muff_fuzz_only: bool = False,
                   glooper_only: bool = False,
                   ladder_filter_only: bool = False,
-                  stereo_harmonic_tremolo_only: bool = False) -> None:
+                  stereo_harmonic_tremolo_only: bool = False,
+                  ratchet_only: bool = False) -> None:
     compiler = emscripten_cpp()
     if compiler is None or not (WEB_BUILD_DIR / "tabletfx_wasm.js").is_file():
         raise SystemExit("Build the browser module first with `make web-build`")
@@ -903,7 +906,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                      or fractal_plex_verb_only
                      or cabinet_ir_filters_only
                      or muff_fuzz_only or glooper_only or ladder_filter_only
-                     or stereo_harmonic_tremolo_only
+                      or stereo_harmonic_tremolo_only or ratchet_only
                     or stereo_panner_only or formant_control_lfo_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
@@ -1410,6 +1413,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=ladder-filter"
         elif stereo_harmonic_tremolo_only:
             url = base_url + "/web/index.html?selftest=stereo-harmonic-tremolo"
+        elif ratchet_only:
+            url = base_url + "/web/index.html?selftest=ratchet"
         elif muff_fuzz_only:
             url = base_url + "/web/index.html?selftest=muff-fuzz"
         elif glooper_only:
@@ -1726,6 +1731,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or fractal_surround_delay_only or fractal_plex_verb_only
                 or ladder_filter_only
                 or stereo_harmonic_tremolo_only
+                or ratchet_only
                 or glooper_only
             )
         finally:
@@ -1939,6 +1945,7 @@ def main() -> None:
         "test-glooper",
         "test-fractal-ladder-filter",
         "test-stereo-harmonic-tremolo",
+        "test-ratchet",
     ))
     action = parser.parse_args().action
     if action == "bootstrap-toolchain":
@@ -1973,6 +1980,8 @@ def main() -> None:
         browser_test(ladder_filter_only=True)
     elif action == "test-stereo-harmonic-tremolo":
         browser_test(stereo_harmonic_tremolo_only=True)
+    elif action == "test-ratchet":
+        browser_test(ratchet_only=True)
     elif action == "test-xr1-cabinet-ir-filters":
         browser_test(cabinet_ir_filters_only=True)
     elif action == "test-studio-pan-delay":

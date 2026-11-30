@@ -10,6 +10,15 @@
 - [x] Pass Windows MinGW shared-core/offline-renderer build.
 - [ ] Human listening and Tone Master Pro comparison; test target Linux/Android/Windows hardware and confirm device-specific CPU use.
 
+## Line 6 Helix Stadium XL Ratchet (2026-11-30)
+
+- [x] Check the current Stadium model list (Ratchet is Mono/Stereo, Line 6 Original, first appearing in 1.0), live Effects manual selector v1.4 Rev D (landing footer Rev E / firmware v1.4.1), hardware v1.4.2 notes (2026-10-27), and legacy Helix 3.15 notes. Installed hardware firmware is unknown; legacy note examples do not establish current Stadium DSP/settings.
+- [x] Add the disabled-by-default project-authored Ratchet at categorized Delay picker ID 134 / display number 135. Project Time is 1–2000 ms (125 ms), FX Level 0–100% (50%), Level 0–200% (100%); documented Operation labels are Normal (default), Dry Kill, and Mute All. Line 6 numeric ranges/defaults are unpublished.
+- [x] `make test-ratchet` passes focused native tests for capture/loop boundary, operation modes, bypass/re-engage, reset, mono/stereo, finite samples, unsupported layouts, max storage bound/reuse, and no process-time allocations.
+- [x] `make web-test-ratchet` passes Headless Chrome with the local prerecorded stereo guitar DI: categorized/default-disabled ID, Normal wet difference vs same-browser dry capture, active memory report, deterministic reset/replay, Dry Kill loop, Mute All silence, and bypass identity. The offline CLI parity chain correctly excludes Ratchet because it has no Ratchet reference stage.
+- [x] `make windows-cross-build` passes MinGW shared-core/offline-renderer/benchmark compilation. `make bench-ratchet` at 48 kHz stereo / 128 frames reports default capture memory 48,088 B; maximum 2.0 s / 96,000-frame stereo capture memory 768,088 B. Latest Ryzen 9 5950X Release p50/p95/p99/p99.9/max is 0.0401/0.0401/0.0405/0.1894/1.8705% of the 2.6667 ms callback. These are desktop measurements, not target-device estimates.
+- [ ] Manual listening, physical Stadium comparison, installed firmware confirmation, and target Linux/Android/Windows device timing remain open. Normal dry input has zero fixed sample latency; audible repeat begins after capture completes (125 ms default, 2 s maximum). No Line 6 DSP, settings, or sound parity is claimed.
+
 ## Fractal FM9-family Ladder Filter / Touch-Ladder (2026-11-30)
 
 - [x] Check the November 2026 Blocks Guide and FM9 firmware download listing; keep Mark II Turbo firmware applicability qualified.

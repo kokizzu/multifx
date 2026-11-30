@@ -7683,6 +7683,58 @@ PARTIAL_CHECKPOINT_CONTEXT["fender-stereo-harmonic-tremolo"] = {
     path: 0 for path in FENDER_STEREO_HARMONIC_TREMOLO_CHECKPOINT_PATHS
 }
 
+STADIUM_RATCHET_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "research-state.json",
+    "make/effects.mk",
+    "make/publish.mk",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "include/tabletfx/effects.hpp",
+    "include/tabletfx/effects/ratchet.hpp",
+    "src/effects/ratchet.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_ratchet.cpp",
+    "apps/ratchet_bench.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["stadium-ratchet"] = (
+    STADIUM_RATCHET_CHECKPOINT_PATHS,
+    "feat: add project-authored Helix Stadium Ratchet",
+)
+PARTIAL_CHECKPOINT_HUNKS["stadium-ratchet"] = {
+    "CMakeLists.txt": ("ratchet",),
+    "EFFECTS_MATRIX.md": ("Ratchet Buffer Sampler",),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("Helix Stadium Ratchet",),
+    "IMPLEMENTATION_CHECKLIST.md": ("Helix Stadium Ratchet",),
+    "LATENCY_AND_QUALITY.md": ("Helix Stadium Ratchet",),
+    "RESEARCH.md": ("Helix Stadium Ratchet",),
+    "research-state.json": ("Helix Stadium XL — Ratchet",),
+    "make/effects.mk": ("ratchet",),
+    "make/publish.mk": ("stadium-ratchet",),
+    "scripts/checkpoint_line_selectors.py": ("stadium-ratchet",),
+    "scripts/publish_checkpoint.py": ("STADIUM_RATCHET_CHECKPOINT_PATHS", "stadium-ratchet"),
+    "scripts/run_cmake.py": ("ratchet",),
+    "scripts/web.py": ("ratchet",),
+    "include/tabletfx/effects.hpp": ("ratchet.hpp",),
+    "src/web/wasm_chain.cpp": ("ratchet",),
+    "web/app.js": ("Ratchet", "ratchet"),
+    "web/audio-worklet.js": ("ratchet",),
+    "web/index.html": ("Ratchet", "ratchet"),
+}
+PARTIAL_CHECKPOINT_CONTEXT["stadium-ratchet"] = {
+    path: 0 for path in STADIUM_RATCHET_CHECKPOINT_PATHS
+}
+
 
 if __name__ == "__main__":
     main()

@@ -3572,3 +3572,121 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-stereo-harmonic-tremolo"] = {
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-stereo-harmonic-tremolo"] = PARTIAL_CHECKPOINT_LINE_SELECTORS[
     "fender-stereo-harmonic-tremolo"
 ]
+PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-ratchet"] = {
+    "CMakeLists.txt": (
+        "+    src/effects/ratchet.cpp",
+        "+add_executable(tabletfx_ratchet_bench apps/ratchet_bench.cpp)",
+        "+target_link_libraries(tabletfx_ratchet_bench PRIVATE tabletfx_core)",
+        "+    add_executable(tabletfx_ratchet_tests tests/test_ratchet.cpp)",
+        "+    target_link_libraries(tabletfx_ratchet_tests PRIVATE tabletfx_core)",
+        "+    add_test(NAME tabletfx_ratchet_tests COMMAND tabletfx_ratchet_tests)",
+    ),
+    "EFFECTS_MATRIX.md": (
+        "-**Current picker additions and classifications (2026-11-30):** the categorized browser picker contains 134 effects. Stereo Harmonic Tremolo is project-authored at ID 133 / display number 134 in **Modulation**, disabled by default. The Fractal-family Ladder Filter / Touch-Ladder is project-authored at ID 132 / display number 133 in **Filters & wah**, disabled by default. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**. The existing Porta Preamp at picker ID 73 / display 74 is correctly listed under **Drive & fuzz** as PortaBox 424-inspired role coverage; it was not duplicated.",
+        "+**Current picker additions and classifications (2026-11-30):** the categorized browser picker contains 135 effects. Ratchet is project-authored at ID 134 / display number 135 in **Delay**, disabled by default. Stereo Harmonic Tremolo is project-authored at ID 133 / display number 134 in **Modulation**, disabled by default. The Fractal-family Ladder Filter / Touch-Ladder is project-authored at ID 132 / display number 133 in **Filters & wah**, disabled by default. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**. The existing Porta Preamp at picker ID 73 / display 74 is correctly listed under **Drive & fuzz** as PortaBox 424-inspired role coverage; it was not duplicated.",
+        "+| `ratchet` | Delay | Line 6 Helix Stadium Ratchet: post-engage audio-snippet capture/repeat; documented Time examples 1/1, 1/16, 1/32; Normal/Dry Kill/Mute All, FX Level, Level. Project-authored parameters (1–2000 ms, 0–100% FX Level, 0–200% Level) because Line 6 publishes no numeric ranges/defaults beyond Normal. Mono/stereo role coverage only; no Line 6 DSP/settings/sound parity. Picker ID 134 / display 135; disabled by default. Native/WASM state and desktop benchmark, browser Play/reset/operation checks, and Windows cross-build are in `LATENCY_AND_QUALITY.md`; human listening and device timing remain open. |",
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "+| Delay | **Ratchet:** post-engage captured audio snippet loops; Time examples 1/1, 1/16, 1/32; Operation Normal/Dry Kill/Mute All; FX Level and Level. | Project-authored Ratchet is categorized at Delay ID 134 / display 135. Its values are independent choices because Line 6 publishes no numeric bounds/defaults for these controls beyond Normal as the Operation default. See the dated implementation/checklist entry below. |",
+        {"span": {"start": "+### Line 6 Helix Stadium XL Ratchet — project-authored (2026-11-30)", "line_count": 6}},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium XL Ratchet (2026-11-30)", "line_count": 9}},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium Ratchet — project-authored (2026-11-30)", "line_count": 6}},
+    ),
+    "RESEARCH.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium XL Ratchet (2026-11-30)", "line_count": 8}},
+    ),
+    "research-state.json": (
+        {"span": {"hunk_header": "@@ -2856,0 +2857,43 @@", "start": "+    {", "line_count": 43}},
+    ),
+    "make/effects.mk": (
+        {"span": {"start": "+.PHONY: test-ratchet web-test-ratchet bench-ratchet", "line_count": 9}},
+    ),
+    "make/publish.mk": (
+        "+.PHONY: publish-stadium-ratchet-plan stage-stadium-ratchet publish-stadium-ratchet",
+        "+publish-stadium-ratchet-plan:",
+        "+\t$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint stadium-ratchet",
+        "+stage-stadium-ratchet:",
+        "+\t$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint stadium-ratchet",
+        "+publish-stadium-ratchet:",
+        "+\t$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint stadium-ratchet",
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-ratchet"] = {', "line_count": 118}},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+STADIUM_RATCHET_CHECKPOINT_PATHS = (", "line_count": 52}},
+    ),
+    "scripts/run_cmake.py": (
+        {"span": {"start": "+def bench_ratchet(cmake: str) -> None:", "line_count": 9}},
+        '+             "bench-ratchet",',
+        '+    elif action == "bench-ratchet":',
+        "+        bench_ratchet(cmake)",
+    ),
+    "scripts/web.py": (
+        '+        "_tf_chain_set_ratchet",',
+        '+        str(ROOT / "src" / "effects" / "ratchet.cpp"),',
+        "-                  stereo_harmonic_tremolo_only: bool = False) -> None:",
+        "+                  stereo_harmonic_tremolo_only: bool = False,",
+        "+                  ratchet_only: bool = False) -> None:",
+        "-                     or stereo_harmonic_tremolo_only",
+        "+                      or stereo_harmonic_tremolo_only or ratchet_only",
+        "+        elif ratchet_only:",
+        '+            url = base_url + "/web/index.html?selftest=ratchet"',
+        "+                or ratchet_only",
+        '+        "test-ratchet",',
+        '+    elif action == "test-ratchet":',
+        "+        browser_test(ratchet_only=True)",
+    ),
+    "include/tabletfx/effects.hpp": (
+        '+#include "tabletfx/effects/ratchet.hpp"',
+    ),
+    "src/web/wasm_chain.cpp": (
+        {"span": {"hunk_header": "@@ -82,0 +83 @@", "start": '+#include "tabletfx/effects/ratchet.hpp"', "line_count": 1}},
+        {"span": {"hunk_header": "@@ -799,0 +801,13 @@ public:", "start": "+        if (index == 134U) {", "line_count": 13}},
+        {"span": {"hunk_header": "@@ -1246,0 +1261,7 @@ public:", "start": "+        if (index == 134U) {", "line_count": 7}},
+        {"span": {"hunk_header": "@@ -1342,0 +1364,5 @@ public:", "start": "+        if (ratchet_) {", "line_count": 5}},
+        {"span": {"hunk_header": "@@ -4751,0 +4778 @@ public:", "start": "+        if (ratchet_) bytes += ratchet_->memory_bytes();", "line_count": 1}},
+        {"span": {"hunk_header": "@@ -5008,0 +5036,6 @@ public:", "start": "+        if (index == 134U && ratchet_) {", "line_count": 6}},
+        {"span": {"hunk_header": "@@ -5068,0 +5102 @@ private:", "start": "+        case 134U: return ratchet_ != nullptr && ratchet_->enabled();", "line_count": 1}},
+        {"span": {"hunk_header": "@@ -5145,0 +5180,14 @@ public:", "start": "+    void configure_ratchet(const float* values) noexcept {", "line_count": 14}},
+        {"span": {"hunk_header": "@@ -5241,0 +5290,2 @@ public:", "start": "+    std::unique_ptr<tabletfx::effects::Ratchet> ratchet_;", "line_count": 2}},
+        {"span": {"hunk_header": "@@ -5898,0 +5949,10 @@ TABLETFX_WASM_EXPORT void tf_chain_set_stereo_harmonic_tremolo(", "start": "+TABLETFX_WASM_EXPORT void tf_chain_set_ratchet(", "line_count": 10}},
+    ),
+    "web/audio-worklet.js": (
+        '+EFFECTS.push("ratchet");',
+        {"span": {"start": '+        } else if (index === EFFECTS.indexOf("ratchet")) {', "line_count": 10}},
+        {"span": {"start": '+    } else if (message.type === "ratchet" && this.ready) {', "line_count": 2}},
+    ),
+    "web/app.js": (
+        '+  "Ratchet · project-authored buffer sampler",',
+        "+  ratchet: [0.125, 0.5, 1, 0],",
+        {"span": {"start": '+const ratchetTime = document.querySelector("#ratchet-time-ms");', "line_count": 25}},
+        {"span": {"start": "+async function runRatchetBrowserSmokeTest(reference, captureView, captureBuffer) {", "line_count": 136}},
+        {"line": {"operation": "+    const expectedEffectIds = Array.from({ length: 135 }, (_, index) => index);", "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        "-    const expectedEffectIds = Array.from({ length: 134 }, (_, index) => index);",
+        "-    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 132 || effectRows.length !== 132 ||",
+        {"line": {"operation": "+    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 135 || effectRows.length !== 135 ||", "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        '+                           !EFFECT_NAMES[134]?.startsWith("Ratchet · project-authored buffer sampler") ||',
+        '+                           effectRows[134]?.dataset.category !== "delay" ||',
+        '+                           effectRows[134]?.querySelector(".effect-category-tag")?.textContent !== "Delay" ||',
+        '+                           DEFAULT_PARAMETERS.ratchet.join(",") !== "0.125,0.5,1,0" ||',
+        "+                           initialEffectState[134] ||",
+        {"span": {"hunk_header": "@@ -23454,0 +23623,2 @@ async function runBrowserSelfTest() {", "start": "+                           throw new Error(`The effect picker must list 135 ordered, categorized effects (IDs 0–134), including the existing Fractal and Stadium entries, project-authored effects through Ladder Filter, Stereo Harmonic Tremolo ID 133, and Ratchet ID 134; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[134]}, enabled=${initialEffectState[134]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);", "line_count": 2}},
+        "-      throw new Error(`Delay category check failed: expected 22 IDs 21,38,39,40,41,42,54,55,62,64,66,68,72,75,76,84,91,92,117,118,123,125; actual=${delayIds.join(\",\")}, count=${effectCount.value}; the chain state must remain unchanged.`);",
+        "+      throw new Error(`Delay category check failed: expected 23 IDs including Ratchet 134; actual=${delayIds.join(\",\")}, count=${effectCount.value}; the chain state must remain unchanged.`);",
+        "+      // Ratchet has its own local-guitar Play smoke, not an offline CLI reference stage.",
+        "+      parityEnabled[134] = false;",
+        {"span": {"start": '+        if (new URLSearchParams(location.search).get("selftest") === "ratchet") {', "line_count": 18}},
+    ),
+    "web/index.html": (
+        '+        <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="134"><span class="effect-number">135</span><span class="effect-name">Ratchet Buffer Sampler · project-authored</span><span class="effect-default">125 ms · Normal · 50% FX Level · disabled by default</span><span class="effect-category-tag">Delay</span></label>',
+        {"span": {"start": '+      <div class="effect-parameter-group" aria-label="Ratchet controls">', "line_count": 10}},
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-ratchet"] = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+    "stadium-ratchet"
+]

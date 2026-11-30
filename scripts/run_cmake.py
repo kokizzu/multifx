@@ -239,6 +239,15 @@ def bench_stereo_harmonic_tremolo(cmake: str) -> None:
     executable = BUILD_DIR / ("tabletfx_stereo_harmonic_tremolo_bench.exe" if os.name == "nt" else "tabletfx_stereo_harmonic_tremolo_bench")
     run([str(executable)])
 
+def bench_ratchet(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_ratchet_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_ratchet_bench"
+    )
+    run([str(executable)])
 def bench_headrush_phase_invert(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -370,6 +379,7 @@ def main() -> None:
             "bench-fast-hard-gate",
             "bench-plex-verb",
             "bench-stereo-harmonic-tremolo",
+             "bench-ratchet",
             "bench-xr1-cabinet-ir-filters",
                   "bench-headrush-phase-invert",
                   "bench-fractal-global-mix-flanger",
@@ -501,6 +511,8 @@ def main() -> None:
         bench_plex_verb(cmake)
     elif action == "bench-stereo-harmonic-tremolo":
         bench_stereo_harmonic_tremolo(cmake)
+    elif action == "bench-ratchet":
+        bench_ratchet(cmake)
     elif action == "bench-xr1-cabinet-ir-filters":
         bench_xr1_cabinet_ir_filters(cmake)
     elif action == "bench-headrush-phase-invert":

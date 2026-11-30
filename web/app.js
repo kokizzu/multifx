@@ -285,6 +285,7 @@ const EFFECT_NAMES = [
   "Two-Lane Glooper-Inspired Looper · project-authored",
   "Ladder Filter / Touch-Ladder · project-authored",
   "Stereo Harmonic Tremolo · project-authored",
+  "Ratchet · project-authored buffer sampler",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -370,6 +371,7 @@ const DEFAULT_PARAMETERS = {
   tremolo: [5, 0.5, 0, 0, 120, 1, 0, 50],
   harmonicTremolo: [3, 0.65, 700, 0, 0, 120, 1, 1, 10, 0],
   stereoHarmonicTremolo: [3, 0.55, 800, 0.7, 0.65, 10],
+  ratchet: [0.125, 0.5, 1, 0],
   chorus: [0.8, 15, 7, 0.3, 0, 120, 1],
   chorusTone: [0, 0, 1],
   chorusGlobalMix: [0, 0],
@@ -1573,6 +1575,31 @@ for (const control of [
   control.addEventListener("change", updateStereoHarmonicTremolo);
 }
 
+const ratchetTime = document.querySelector("#ratchet-time-ms");
+const ratchetOperation = document.querySelector("#ratchet-operation");
+const ratchetFxLevel = document.querySelector("#ratchet-fx-level");
+const ratchetLevel = document.querySelector("#ratchet-level");
+function updateRatchet() {
+  const values = [
+    Number(ratchetTime.value) / 1000,
+    Number(ratchetFxLevel.value),
+    Number(ratchetLevel.value),
+    Number(ratchetOperation.value),
+  ];
+  DEFAULT_PARAMETERS.ratchet = values;
+  ratchetTime.parentElement.querySelector("output").value =
+    `${Math.round(Number(ratchetTime.value))} ms`;
+  ratchetFxLevel.parentElement.querySelector("output").value =
+    `${Math.round(Number(ratchetFxLevel.value) * 100)}%`;
+  ratchetLevel.parentElement.querySelector("output").value =
+    `${Math.round(Number(ratchetLevel.value) * 100)}%`;
+  workletNode?.port.postMessage({ type: "ratchet", value: values });
+}
+for (const control of [ratchetTime, ratchetOperation, ratchetFxLevel, ratchetLevel]) {
+  control.addEventListener("input", updateRatchet);
+  control.addEventListener("change", updateRatchet);
+}
+
 async function runStereoHarmonicTremoloBrowserSmokeTest(
   reference, captureView, captureBuffer,
 ) {
@@ -1682,6 +1709,142 @@ async function runStereoHarmonicTremoloBrowserSmokeTest(
     parameters: [...DEFAULT_PARAMETERS.stereoHarmonicTremolo],
   };
 }
+async function runRatchetBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+    throw new Error("Ratchet smoke requires the local stereo guitar DI fixture.");
+  }
+  await audioContext.resume();
+  stopSource(false);
+  effectCategoryFilter.value = "delay";
+  updateEffectBrowser();
+  const row = document.querySelector('[data-effect="134"]')?.closest(".effect-row");
+  const effectInput = row?.querySelector('[data-effect="134"]');
+  if (row?.dataset.category !== "delay" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "135" ||
+      effectInput?.checked ||
+      DEFAULT_PARAMETERS.ratchet.join(",") !== "0.125,0.5,1,0") {
+    throw new Error("Ratchet must be categorized in Delay, disabled by default, and expose its project defaults.");
+  }
+
+  for (const box of document.querySelectorAll("[data-effect]")) {
+    const index = Number(box.dataset.effect);
+    const enabled = index === 0;
+    box.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index, value: enabled });
+  }
+  const capture = async () => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting Ratchet playback.")), 5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice();
+  };
+  const dryReference = await capture();
+  for (const box of document.querySelectorAll("[data-effect]")) {
+    const index = Number(box.dataset.effect);
+    const enabled = index === 0 || index === 134;
+    box.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index, value: enabled });
+  }
+  updateRatchet();
+  if (!effectInput.checked) {
+    throw new Error("Ratchet picker ID 134 did not enable in the audio chain.");
+  }
+  const measure = (samples, expected) => {
+    let peak = 0;
+    let squaredDifference = 0;
+    for (let index = 0; index < samples.length; index += 1) {
+      if (!Number.isFinite(samples[index])) {
+        throw new Error(`Ratchet produced a non-finite sample at ${index}.`);
+      }
+      peak = Math.max(peak, Math.abs(samples[index]));
+      const difference = samples[index] - expected[index];
+      squaredDifference += difference * difference;
+    }
+    return {
+      peak,
+      differenceRms: Math.sqrt(squaredDifference / Math.max(samples.length, 1)),
+    };
+  };
+
+  const normal = await capture();
+  const normalMetrics = measure(normal, dryReference);
+  if (normalMetrics.peak < 1e-5 || normalMetrics.differenceRms < 1e-4) {
+    throw new Error(`Ratchet Normal Play capture was silent or dry (peak ${normalMetrics.peak}, difference RMS ${normalMetrics.differenceRms}).`);
+  }
+  const memoryDeadline = performance.now() + 2000;
+  while (effectMemory[134] <= 0 && performance.now() < memoryDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  if (effectMemory[134] <= 0) {
+    throw new Error("Ratchet did not report active effect memory.");
+  }
+  const normalReplay = await capture();
+  let resetReplayMaxError = 0;
+  for (let index = 0; index < normal.length; index += 1) {
+    resetReplayMaxError = Math.max(
+      resetReplayMaxError, Math.abs(normal[index] - normalReplay[index]),
+    );
+  }
+  if (resetReplayMaxError > 1e-6) {
+    throw new Error(`Ratchet reset replay differed by ${resetReplayMaxError}.`);
+  }
+
+  ratchetOperation.value = "1";
+  updateRatchet();
+  const dryKill = await capture();
+  const dryKillMetrics = measure(dryKill, new Float32Array(dryKill.length));
+  if (dryKillMetrics.peak < 1e-5) {
+    throw new Error("Ratchet Dry Kill did not emit its captured loop.");
+  }
+
+  ratchetOperation.value = "2";
+  updateRatchet();
+  const muteAll = await capture();
+  const muteMetrics = measure(muteAll, new Float32Array(muteAll.length));
+  if (muteMetrics.peak > 1e-7) {
+    throw new Error(`Ratchet Mute All was not silent (peak ${muteMetrics.peak}).`);
+  }
+
+  ratchetOperation.value = "0";
+  updateRatchet();
+  effectInput.checked = false;
+  workletNode.port.postMessage({ type: "enable", index: 134, value: false });
+  const bypassed = await capture();
+  const bypassMetrics = measure(bypassed, dryReference);
+  if (bypassMetrics.differenceRms > 1e-5) {
+    throw new Error(`Ratchet bypass changed the dry guitar (RMS error ${bypassMetrics.differenceRms}).`);
+  }
+
+  return {
+    pickerId: 134,
+    displayNumber: 135,
+    category: "Delay",
+    frames: reference.frames,
+    projectParameters: [...DEFAULT_PARAMETERS.ratchet],
+    normalPeak: normalMetrics.peak,
+    normalDryDifferenceRms: normalMetrics.differenceRms,
+    dryKillPeak: dryKillMetrics.peak,
+    muteAllPeak: muteMetrics.peak,
+    bypassDryDifferenceRms: bypassMetrics.differenceRms,
+    resetReplayMaxError,
+    activeEffectMemoryBytes: effectMemory[134],
+  };
+}
+
 const autoSwellDelayTime = document.querySelector("#auto-swell-delay-time-ms");
 const autoSwellDelayFeedback = document.querySelector("#auto-swell-delay-feedback");
 const autoSwellDelayMix = document.querySelector("#auto-swell-delay-mix");
@@ -23217,11 +23380,11 @@ async function runBrowserSelfTest() {
     const initialEffectState = enabledEffects();
     const effectIds = effectRows.map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
-    const expectedEffectIds = Array.from({ length: 134 }, (_, index) => index);
+    const expectedEffectIds = Array.from({ length: 135 }, (_, index) => index);
     const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
-    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 132 || effectRows.length !== 132 ||
+    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 135 || effectRows.length !== 135 ||
         effectIds.join(",") !== expectedEffectIds.join(",") || initialEffectState[28] ||
         EFFECT_NAMES[64] !== "Auto-Swell Delay · project-authored" ||
         EFFECT_NAMES[65] !== "Shuffling Looper · project-authored" ||
@@ -23413,6 +23576,11 @@ async function runBrowserSelfTest() {
                           effectRows[132]?.querySelector(".effect-category-tag")?.textContent !== "Filters & wah" ||
                           DEFAULT_PARAMETERS.ladderFilter.join(",") !== "0,1,0,0,1000,220,2400,0.2,0,0,1,0.5,0,50,0.5,5,80,0.2,5,10" ||
                           ladderFilterControls.length !== 20 || initialEffectState[132] ||
+                           !EFFECT_NAMES[134]?.startsWith("Ratchet · project-authored buffer sampler") ||
+                           effectRows[134]?.dataset.category !== "delay" ||
+                           effectRows[134]?.querySelector(".effect-category-tag")?.textContent !== "Delay" ||
+                           DEFAULT_PARAMETERS.ratchet.join(",") !== "0.125,0.5,1,0" ||
+                           initialEffectState[134] ||
                      euclideanDelayControls.length !== 10 ||
         initialEffectState[64] || initialEffectState[65] || initialEffectState[66] ||
          initialEffectState[67] || initialEffectState[68] ||
@@ -23452,6 +23620,8 @@ async function runBrowserSelfTest() {
                      throw new Error(`The effect picker must list 126 ordered, categorized effects (IDs 0–125), including Fractal Diatonic Harmony, 3D Chorus, Surround Delay, both Tone Master halls, Pitch Ring Mod, Fractal Resonator, Studio Pan Delay, Essex Vibe, and Euclidean Delay; existing effect IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[125]}, row125=${effectRows[125]?.dataset.category}/${effectRows[125]?.querySelector(".effect-category-tag")?.textContent}, enabled=${initialEffectState[125]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
      }
            !row.querySelector(".effect-category-tag")))) {
+                           throw new Error(`The effect picker must list 135 ordered, categorized effects (IDs 0–134), including the existing Fractal and Stadium entries, project-authored effects through Ladder Filter, Stereo Harmonic Tremolo ID 133, and Ratchet ID 134; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[134]}, enabled=${initialEffectState[134]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
+     }
       const rockBoxDistRanges = [
         [rockBoxDistControls[0], "0", "1"],
         [rockBoxDistControls[1], "0", "1"],
@@ -24861,7 +25031,7 @@ async function runBrowserSelfTest() {
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     if (delayIds.join(",") !== "21,38,39,40,41,42,54,55,62,64,66,68,72,75,76,84,91,92,117,118,123,125" || effectCount.value !== `22 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
-      throw new Error(`Delay category check failed: expected 22 IDs 21,38,39,40,41,42,54,55,62,64,66,68,72,75,76,84,91,92,117,118,123,125; actual=${delayIds.join(",")}, count=${effectCount.value}; the chain state must remain unchanged.`);
+      throw new Error(`Delay category check failed: expected 23 IDs including Ratchet 134; actual=${delayIds.join(",")}, count=${effectCount.value}; the chain state must remain unchanged.`);
     }
     effectCategoryFilter.value = "reverb";
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
@@ -25235,6 +25405,8 @@ async function runBrowserSelfTest() {
     parityEnabled[131] = false;
      // Stereo Harmonic Tremolo has its own local-guitar Play smoke, not an offline CLI reference stage.
      parityEnabled[133] = false;
+      // Ratchet has its own local-guitar Play smoke, not an offline CLI reference stage.
+      parityEnabled[134] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -26641,6 +26813,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Stereo Harmonic Tremolo browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "ratchet") {
+          testResult.textContent = "Playing local guitar through Ratchet…";
+          const ratchetSmoke = await runRatchetBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            ratchet: ratchetSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Ratchet browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "fender-harmonic-tremolo-mode") {

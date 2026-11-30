@@ -55,6 +55,7 @@ EFFECTS.push("muff-fuzz");
 EFFECTS.push("glooper");
 EFFECTS.push("ladder-filter");
 EFFECTS.push("stereo-harmonic-tremolo");
+EFFECTS.push("ratchet");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -1591,6 +1592,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             effectMemoryBytes,
             memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
           });
+        } else if (index === EFFECTS.indexOf("ratchet")) {
+          const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
+            this.chain, index,
+          );
+          this.port.postMessage({
+            type: "effect-memory",
+            index,
+            effectMemoryBytes,
+            memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
+          });
         }
       }
     } else if (message.type === "phase-invert" && this.ready) {
@@ -1928,6 +1939,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_stereo_harmonic_tremolo(
         this.chain, ...message.value,
       );
+    } else if (message.type === "ratchet" && this.ready) {
+      this.module._tf_chain_set_ratchet(this.chain, ...message.value);
     } else if (message.type === "auto-swell-delay" && this.ready) {
       this.module._tf_chain_set_auto_swell_delay(this.chain, ...message.value);
     } else if (message.type === "chorus" && this.ready) {

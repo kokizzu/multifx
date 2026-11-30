@@ -11,6 +11,12 @@ Release benchmark, AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame blocks, 2.66667 m
 | Default parameters | 0.05% | 0.08% | 0.08% | 0.23% | 1.68% | 136 B |
 | Worst LFO/stereo settings | 0.05% | 0.05% | 0.07% | 0.21% | 0.35% | 136 B |
 
+## Line 6 Helix Stadium Ratchet — project-authored (2026-11-30)
+
+At 48 kHz stereo, the default 125 ms capture uses 48,088 B native state; the project maximum of 2.0 s / 96,000 frames uses 768,088 B. These totals include the effect object and capture storage. The maximum-setting test checks the exact configured byte bound and confirms shorter/re-expanded configurations reuse the allocation. `process()` performs no heap allocation. The ordinary dry input path has zero fixed sample latency; the repeated snippet cannot begin until capture completes (125 ms default, up to 2 s). This capture wait is separate from fixed input-path latency.
+
+`make bench-ratchet` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.6667 ms budget), 20,000 calls: p50/p95/p99/p99.9/max = 0.0401/0.0401/0.0405/0.1894/1.8705% of the callback budget. The benchmark times the default capture configuration and separately reports the maximum capture memory. This isolated desktop measurement is not a target-device performance estimate. Focused HeadlessChrome local-DI Play/reset/operation/bypass checks and Windows MinGW cross-build pass. Manual listening and physical-unit/target-device checks remain open; Ratchet is excluded from CLI parity because the offline renderer has no Ratchet reference implementation.
+
 These isolated processor-call timings are desktop measurements, not full-chain or Windows/Android/Linux device predictions. The default-profile maximum is a scheduling-sensitive outlier. The focused browser/WASM smoke captures 48,000 local guitar-DI frames (peak 0.1800281, dry RMS difference 0.0392785), verifies deterministic reset replay (maximum error 0), and reports 112 B active effect memory. This browser fixture is dual-mono, so its left/right maximum difference is 0; the native regression test exercises stereo band movement with distinct channel content. The generic browser/native comparison excludes SHT because the offline CLI has no SHT stage. `make test-stereo-harmonic-tremolo`, `make web-test-stereo-harmonic-tremolo`, and `make windows-cross-build` pass. See `make bench-stereo-harmonic-tremolo` for the repeatable local benchmark.
 
 ## Fractal FM9-family Ladder Filter / Touch-Ladder — project-authored (2026-11-30)

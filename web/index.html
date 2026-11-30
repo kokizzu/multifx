@@ -257,6 +257,7 @@
         <label class="effect-row" data-category="loop"><input type="checkbox" data-effect="131"><span class="effect-number">132</span><span class="effect-name">Two-Lane Glooper-Inspired Looper · project-authored</span><span class="effect-default">2 s per lane · 0.25–4× playback · disabled by default</span><span class="effect-category-tag">Loop &amp; performance</span></label>
         <label class="effect-row" data-category="filter"><input type="checkbox" data-effect="132"><span class="effect-number">133</span><span class="effect-name">Ladder Filter / Touch-Ladder · project-authored</span><span class="effect-default">Low-pass · 4-pole · 1 kHz · disabled by default</span><span class="effect-category-tag">Filters &amp; wah</span></label>
         <label class="effect-row" data-category="modulation"><input type="checkbox" data-effect="133"><span class="effect-number">134</span><span class="effect-name">Stereo Harmonic Tremolo · project-authored</span><span class="effect-default">3 Hz · 55% depth · 800 Hz split · 70% width</span><span class="effect-category-tag">Modulation</span></label>
+        <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="134"><span class="effect-number">135</span><span class="effect-name">Ratchet Buffer Sampler · project-authored</span><span class="effect-default">125 ms · Normal · 50% FX Level · disabled by default</span><span class="effect-category-tag">Delay</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -1922,6 +1923,16 @@
           <label class="mix-control" for="stereo-harmonic-tremolo-width"><span>Stereo width</span><output for="stereo-harmonic-tremolo-width">70%</output><input id="stereo-harmonic-tremolo-width" type="range" min="0" max="1" step="0.01" value="0.7"></label>
           <label class="mix-control" for="stereo-harmonic-tremolo-mix"><span>Mix</span><output for="stereo-harmonic-tremolo-mix">65%</output><input id="stereo-harmonic-tremolo-mix" type="range" min="0" max="1" step="0.01" value="0.65"></label>
           <label class="mix-control" for="stereo-harmonic-tremolo-smoothing-ms"><span>Parameter smoothing</span><output for="stereo-harmonic-tremolo-smoothing-ms">10.0 ms</output><input id="stereo-harmonic-tremolo-smoothing-ms" type="range" min="0" max="100" step="1" value="10"></label>
+        </div>
+      </div>
+      <div class="effect-parameter-group" aria-label="Ratchet controls">
+        <h3>Ratchet Buffer Sampler · project-authored</h3>
+        <p class="hint">Line 6 describes Ratchet as capturing a short snippet after the block is enabled and repeating it until bypass. Helix/HX 3.15 documents Time examples 1/1, 1/16, and 1/32; Operation Normal, Dry Kill, and Mute All; FX Level and Level. Normal is the documented default. The Stadium model list identifies Ratchet as Mono/Stereo, first appearing in 1.0. This project uses a 1–2,000 ms duration slider (the listed note examples correspond to 2,000, 125, and 62.5 ms at 120 BPM), FX Level 0–100%, Level 0–200%, with project defaults 125 ms / 50% / 100%. Numeric ranges and those numeric defaults are not published Line 6 settings, and the buffer playback is a project-authored implementation, not Line 6 DSP parity. <a href="https://kb.line6.com/helix-3-15-release-notes">Helix/HX 3.15 Release Notes</a> · <a href="https://line6.com/helix-stadium-models/">Helix Stadium Models</a>.</p>
+        <div class="gain-controls">
+          <label class="mix-control" for="ratchet-time-ms"><span>Time</span><output for="ratchet-time-ms">125 ms</output><input id="ratchet-time-ms" type="range" min="1" max="2000" step="1" value="125"></label>
+          <label class="mix-control" for="ratchet-operation"><span>Operation</span><select id="ratchet-operation"><option value="0" selected>Normal</option><option value="1">Dry Kill</option><option value="2">Mute All</option></select></label>
+          <label class="mix-control" for="ratchet-fx-level"><span>FX Level</span><output for="ratchet-fx-level">50%</output><input id="ratchet-fx-level" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+          <label class="mix-control" for="ratchet-level"><span>Level</span><output for="ratchet-level">100%</output><input id="ratchet-level" type="range" min="0" max="2" step="0.01" value="1"></label>
         </div>
       </div>
       <div class="effect-parameter-group" aria-label="Harmonic Tremolo controls">

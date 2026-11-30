@@ -2855,6 +2855,49 @@
       ]
     },
     {
+      "device": "Line 6 Helix Stadium XL",
+      "feature": "Ratchet — project-authored post-engage audio capture/repeat effect",
+      "date": "2026-11-30",
+      "picker_index": 134,
+      "display_number": 135,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Helix Stadium model catalogue",
+          "revision": "Current live model list checked 2026-11-30; Ratchet is Mono/Stereo, Line 6 Original, first appearing in firmware 1.0.",
+          "url": "https://line6.com/helix-stadium-models/"
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "revision": "Current selector v1.4 Rev D; landing footer reports Rev E / firmware v1.4.1. No Ratchet numeric table beyond documented control roles; installed hardware firmware is unknown.",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+        },
+        {
+          "title": "Helix 3.15 Release Notes",
+          "revision": "Legacy Helix Ratchet description checked 2026-11-30; its note divisions and operation descriptions are not assumed to establish current Stadium DSP/settings parity.",
+          "url": "https://kb.line6.com/helix-3-15-release-notes"
+        },
+        {
+          "title": "Helix Stadium 1.4 Release Notes",
+          "revision": "Hardware v1.4.2 dated 2026-10-27; Native v1.4.1 dated 2026-10-29. No Ratchet-specific change is listed; installed hardware firmware is unknown.",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        }
+      ],
+      "documented_controls": "The legacy 3.15 notes describe post-engage short-snippet capture/repeat, Time note examples 1/1, 1/16, and 1/32, Operation Normal (default), Dry Kill, or Mute All, plus FX Level and Level. Line 6 publishes no numeric bounds/defaults for these controls beyond Normal; current exact-model firmware applicability of the legacy behavior is not independently established.",
+      "project_controls": "Project-authored Time 1–2000 ms (125 ms default, 1/16 at 120 BPM), FX Level 0–100% (50%), Level 0–200% (100%), and Normal/Dry Kill/Mute All choices. These values and DSP do not claim Line 6 settings or parity.",
+      "verification": {
+        "native": "make test-ratchet passed the focused CTest for capture/loop boundary, modes, bypass/re-engage/reset, mono/stereo, finite samples, unsupported layouts, maximum 48 kHz stereo buffer bound/reuse, and process-time allocation.",
+        "browser": "make web-test-ratchet passed Headless Chrome using the local prerecorded stereo guitar DI: picker/default, audible Normal output against a same-browser dry capture, active memory report, reset replay (maximum error 0), Dry Kill loop output, Mute All silence, and bypass identity. Ratchet is excluded from the offline CLI parity chain because no Ratchet reference stage exists.",
+        "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer/benchmark build.",
+        "benchmark": "make bench-ratchet on AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames, 2.6667 ms budget, 20,000 calls: default capture state 48,088 B; maximum 2.0 s / 96,000-frame stereo capture 768,088 B. Default-profile p50/p95/p99/p99.9/max is 0.0401/0.0401/0.0405/0.1894/1.8705% of the callback. Desktop measurements do not predict target-device timing."
+      },
+      "remaining": [
+        "Manual listening, physical Stadium comparison, installed device firmware confirmation, and target Linux/Android/Windows timing remain open.",
+        "Normal mode has no fixed input-path latency, but captured-loop playback begins after capture completes: 125 ms by default and up to 2 seconds at the project maximum.",
+        "No Line 6 algorithm, numeric setting, DSP, or sound parity is claimed."
+      ]
+    },
+    {
       "device": "Fractal FM9 family",
       "feature": "Ladder Filter / Touch-Ladder — categorized project-authored filter",
       "date": "2026-11-30",

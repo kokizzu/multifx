@@ -80,6 +80,7 @@
 #include "tabletfx/effects/tremolo.hpp"
 #include "tabletfx/effects/harmonic_tremolo.hpp"
 #include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
+#include "tabletfx/effects/ratchet.hpp"
 #include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/volume_pedal.hpp"
 #include "tabletfx/effects/manual_thru_zero_flanger.hpp"
@@ -797,6 +798,19 @@ public:
             }
             return true;
         }
+        if (index == 134U) {
+            if (enabled && !ratchet_) {
+                try {
+                    ratchet_ = std::make_unique<tabletfx::effects::Ratchet>(
+                        static_cast<float>(sample_rate_), channels_);
+                } catch (...) {
+                    return false;
+                }
+                configure_ratchet(ratchet_parameters_.data());
+            }
+            if (ratchet_) ratchet_->set_enabled(enabled);
+            return true;
+        }
         if (index >= effects_.size()) {
             return false;
         }
@@ -1244,6 +1258,13 @@ public:
             }
             return;
         }
+        if (index == 134U) {
+            if (ratchet_) {
+                ratchet_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1340,6 +1361,11 @@ public:
         resonator_->reset();
         if (ladder_filter_) ladder_filter_->reset();
         if (stereo_harmonic_tremolo_) stereo_harmonic_tremolo_->reset();
+        if (ratchet_) {
+            const bool was_enabled = ratchet_->enabled();
+            ratchet_->reset();
+            if (was_enabled) ratchet_->engage();
+        }
         studio_pan_delay_->reset();
         essex_vibe_->reset();
         if (euclidean_delay_) euclidean_delay_->reset();
@@ -4749,6 +4775,7 @@ public:
         if (stereo_harmonic_tremolo_) {
             bytes += stereo_harmonic_tremolo_->memory_bytes();
         }
+        if (ratchet_) bytes += ratchet_->memory_bytes();
         bytes += studio_pan_delay_->memory_bytes();
         bytes += essex_vibe_->memory_bytes();
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
@@ -5006,6 +5033,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 134U && ratchet_) {
+            const std::size_t bytes = ratchet_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5066,6 +5099,7 @@ private:
         case 132U: return ladder_filter_enabled_ && ladder_filter_ != nullptr;
         case 133U: return stereo_harmonic_tremolo_enabled_ &&
                           stereo_harmonic_tremolo_ != nullptr;
+        case 134U: return ratchet_ != nullptr && ratchet_->enabled();
         default: return false;
         }
     }
@@ -5141,6 +5175,20 @@ public:
         stereo_harmonic_tremolo_->set_crossover_hz(values[2]);
         stereo_harmonic_tremolo_->set_stereo_width(values[3]);
         stereo_harmonic_tremolo_->set_mix(values[4]);
+    }
+
+    void configure_ratchet(const float* values) noexcept {
+        if (values == nullptr) return;
+        std::copy_n(values, ratchet_parameters_.size(), ratchet_parameters_.data());
+        if (!ratchet_) return;
+        if (!ratchet_->set_time_seconds(values[0])) return;
+        ratchet_->set_fx_level(values[1]);
+        ratchet_->set_level(values[2]);
+        const float operation = std::isfinite(values[3])
+                                    ? std::round(values[3])
+                                    : 0.0F;
+        ratchet_->set_operation(static_cast<tabletfx::effects::RatchetOperation>(
+            std::clamp(operation, 0.0F, 2.0F)));
     }
 
     [[nodiscard]] bool glooper_command(std::uint32_t lane,
@@ -5239,6 +5287,8 @@ public:
     bool stereo_harmonic_tremolo_enabled_ = false;
     std::array<float, 6> stereo_harmonic_tremolo_parameters_{
         3.0F, 0.55F, 800.0F, 0.7F, 0.65F, 10.0F};
+    std::unique_ptr<tabletfx::effects::Ratchet> ratchet_;
+    std::array<float, 4> ratchet_parameters_{0.125F, 0.5F, 1.0F, 0.0F};
     std::unique_ptr<tabletfx::effects::FractalChromaticHarmonizer>
         fractal_chromatic_harmonizer_;
     std::unique_ptr<tabletfx::effects::FractalDiatonicHarmonizer>
@@ -5893,6 +5943,16 @@ TABLETFX_WASM_EXPORT void tf_chain_set_stereo_harmonic_tremolo(
         const std::array<float, 6> values{
             rate_hz, depth, crossover_hz, stereo_width, mix, smoothing_ms};
         as_chain(opaque)->configure_stereo_harmonic_tremolo(values.data());
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_ratchet(
+    void* opaque, float time_seconds, float fx_level, float level,
+    float operation) noexcept {
+    if (opaque != nullptr) {
+        const std::array<float, 4> values{
+            time_seconds, fx_level, level, operation};
+        as_chain(opaque)->configure_ratchet(values.data());
     }
 }
 

@@ -89,6 +89,15 @@ web-test-stereo-harmonic-tremolo: test-stereo-harmonic-tremolo web-build
 bench-stereo-harmonic-tremolo:
 	$(PYTHON) scripts/run_cmake.py bench-stereo-harmonic-tremolo
 
+.PHONY: test-ratchet web-test-ratchet bench-ratchet
+test-ratchet:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_ratchet_tests
+
+web-test-ratchet: test-ratchet web-build
+	$(PYTHON) scripts/web.py test-ratchet
+
+bench-ratchet:
+	$(PYTHON) scripts/run_cmake.py bench-ratchet
 .PHONY: test-xr1-cabinet-ir test-xr1-cabinet-ir-filters web-test-xr1-cabinet-ir-filters bench-xr1-cabinet-ir-filters
 test-xr1-cabinet-ir:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_cabinet_ir_tests

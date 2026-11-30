@@ -868,3 +868,10 @@ stage-fender-stereo-harmonic-tremolo:
 	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fender-stereo-harmonic-tremolo
 publish-fender-stereo-harmonic-tremolo:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fender-stereo-harmonic-tremolo
+.PHONY: publish-stadium-ratchet-plan stage-stadium-ratchet publish-stadium-ratchet
+publish-stadium-ratchet-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint stadium-ratchet
+stage-stadium-ratchet:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint stadium-ratchet
+publish-stadium-ratchet:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint stadium-ratchet
