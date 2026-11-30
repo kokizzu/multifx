@@ -145,6 +145,17 @@ def bench_mercator_distortion(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_muff_fuzz(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_muff_fuzz_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_muff_fuzz_bench"
+    )
+    run([str(executable)])
+
+
 def bench_shuffling_looper(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -348,7 +359,8 @@ def main() -> None:
                   "bench-fractal-flanger-vco", "bench-prime-global-eq",
                  "bench-fender-harmonic-tremolo-mode",
                   "bench-fractal-tremolo-ducking",
-                 "bench-mercator-distortion",
+                   "bench-mercator-distortion",
+                   "bench-muff-fuzz",
                   "windows-build"),
     )
     parser.add_argument("--test-filter", default="")
@@ -442,6 +454,8 @@ def main() -> None:
         bench_feedback_generator(cmake)
     elif action == "bench-mercator-distortion":
         bench_mercator_distortion(cmake)
+    elif action == "bench-muff-fuzz":
+        bench_muff_fuzz(cmake)
     elif action == "bench-shuffling-looper":
         bench_shuffling_looper(cmake)
     elif action == "bench-fractal-chorus-tempo":

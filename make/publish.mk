@@ -818,3 +818,14 @@ publish-fast-hard-gate:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint "fast-hard-gate"
 	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint "fast-hard-gate" --path web/app.js --match fastHardGate --match "Fast Hard Gate" --match "length !== 129" --match "length: 129" --match "length, 129" --match "parityEnabled[128] = false"
 	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint "fast-hard-gate" --path research-state.json --match "Line 6 Helix Stadium XL Hard Gate audit"
+
+PUBLISH_CHECKPOINTS += muff-fuzz
+.PHONY: publish-muff-fuzz-plan stage-muff-fuzz publish-muff-fuzz
+publish-muff-fuzz-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint "muff-fuzz"
+
+stage-muff-fuzz:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint "muff-fuzz"
+
+publish-muff-fuzz:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint "muff-fuzz"

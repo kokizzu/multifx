@@ -3065,6 +3065,82 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-verb"] = {
         {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-verb"] = {', "end": "+}", "end_after_start": True}},
     ),
 }
+PARTIAL_CHECKPOINT_LINE_SELECTORS["muff-fuzz"] = {
+    "CMakeLists.txt": (
+        "+    src/effects/muff_fuzz.cpp",
+        "+add_executable(tabletfx_muff_fuzz_bench apps/muff_fuzz_bench.cpp)",
+        "+target_link_libraries(tabletfx_muff_fuzz_bench PRIVATE tabletfx_core)",
+        "+    add_executable(tabletfx_muff_fuzz_tests tests/test_muff_fuzz.cpp)",
+        "+    target_link_libraries(tabletfx_muff_fuzz_tests PRIVATE tabletfx_core)",
+        "+    add_test(NAME tabletfx_muff_fuzz_tests COMMAND tabletfx_muff_fuzz_tests)",
+    ),
+    "src/web/wasm_chain.cpp": (
+        {"span": {"start": '+#include "tabletfx/effects/muff_fuzz.hpp"', "line_count": 1}},
+        {"span": {"start": "+            if (enabled && !muff_fuzz_) {", "line_count": 1}},
+        {"span": {"start": "+            if (muff_fuzz_enabled_ && muff_fuzz_) {", "line_count": 1}},
+        {"span": {"start": "+        if (muff_fuzz_) muff_fuzz_->reset();", "line_count": 1}},
+        {"span": {"start": "+    void configure_muff_fuzz(float sustain, float level_db, float tone,", "line_count": 1}},
+        {"span": {"start": "+        if (index == 130U && muff_fuzz_) {", "line_count": 1}},
+        {"span": {"start": "+        case 130U: return muff_fuzz_enabled_ && muff_fuzz_ != nullptr;", "line_count": 1}},
+        {"span": {"start": "+    std::unique_ptr<tabletfx::MuffFuzz> muff_fuzz_;", "line_count": 1}},
+        {"span": {"start": "+    tabletfx::MuffFuzzParameters muff_fuzz_parameters_{};", "line_count": 1}},
+        {"span": {"start": "+TABLETFX_WASM_EXPORT void tf_chain_set_muff_fuzz(", "line_count": 1}},
+    ),
+    "research-state.json": (
+        {"span": {"start": '-  "previous_checkpoint_commit": "e26214f2baaa482b483f95fe316baa30e87ef586",', "line_count": 2}},
+        {"span": {"hunk_context": "@@ -9", "start": '-    "name": "Fractal FM9-family Plex Verb role coverage",', "line_count": 2}},
+        {"span": {"hunk_context": "@@ -2134", "start": "+    },", "line_count": 31}},
+        {"span": {"hunk_context": "@@ -2152", "start": '-    "name": "Fractal FM9-family Plex Verb role coverage",', "line_count": 2}},
+    ),
+    "scripts/test_checkpoint_line_selectors.py": (
+        {"span": {
+            "start": "+class MuffFuzzResearchStateMergeTests(unittest.TestCase):",
+            "line_count": 119,
+        }},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start": "+## Fender Big Green / Big Horn Fuzz control-role coverage — project-authored Two-Stage Fuzz (2026-11-30)", "line_count": 12}},
+    ),
+    "web/audio-worklet.js": (
+        "+EFFECTS.push(\"muff-fuzz\");",
+        "+      const muffFuzz = parameters.muffFuzz || [0.65, 0, 0.5, 0, 0.5];",
+        "+      module._tf_chain_set_muff_fuzz(this.chain, ...muffFuzz);",
+        "+    } else if (message.type === \"muff-fuzz\" && this.ready) {",
+        "+      this.module._tf_chain_set_muff_fuzz(this.chain, ...message.value);",
+    ),
+    "web/index.html": (
+        "+        <label class=\"effect-row\" data-category=\"drive\"><input type=\"checkbox\" data-effect=\"130\"><span class=\"effect-number\">131</span><span class=\"effect-name\">Two-Stage Fuzz · project-authored</span><span class=\"effect-default\">0.65 Sustain · 0 dB Level · disabled by default</span><span class=\"effect-category-tag\">Drive &amp; fuzz</span></label>",
+        {"span": {"start": "+      <p class=\"hint\">Two-Stage Fuzz is a project-authored processor, not a Tone Master Pro model or a circuit/sound match. Its bounds and defaults are project choices. Tone 0–1 maps approximately 350 Hz–12 kHz (sample-rate limited); Mids 0–1 maps −9…+9 dB. Clean signal Blend direction: 0% = fuzz only, 100% = clean only. This direction is not the Big Horn Blend knob mapping.</p>", "line_count": 23}},
+    ),
+    "web/app.js": (
+        '+  "Four-Line Feedback Reverb · project-authored",',
+        '+  "Two-Stage Fuzz · project-authored",',
+        "+  muffFuzz: [0.65, 0, 0.5, 0, 0.5],",
+        {"span": {"start": '+const muffFuzzSustain = document.querySelector("#muff-fuzz-sustain");', "line_count": 10}},
+        {"span": {"start": "+const muffFuzzControls = [", "line_count": 20}},
+        {"span": {"start": "+async function runMuffFuzzBrowserSmokeTest(reference, captureView, captureBuffer) {", "line_count": 17}},
+        {"span": {"start": '+                        !EFFECT_NAMES[130]?.startsWith("Two-Stage Fuzz · project-authored") ||', "line_count": 5}},
+        {"line": {"operation": "-    const expectedEffectIds = Array.from({ length: 130 }, (_, index) => index);", "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        {"line": {"operation": "+    const expectedEffectIds = Array.from({ length: 131 }, (_, index) => index);", "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        {"line": {"operation": '-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters"].includes(', "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        {"line": {"operation": '+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz"].includes(', "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        {"line": {"operation": '-    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 129 || effectRows.length !== 129 ||', "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        {"line": {"operation": '+    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 131 || effectRows.length !== 131 ||', "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        {"line": {"operation": '-         if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,80,82,85,88,89" ||', "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        {"line": {"operation": '+         if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,80,82,85,88,89,130" ||', "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        {"line": {"operation": '-                      effectCount.value !== `13 of ${effectRows.length}` ||', "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        {"line": {"operation": '+                      effectCount.value !== `14 of ${effectRows.length}` ||', "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        {"line": {"operation": '-      if (reverbIds.join(",") !== "28,29,30,31,57,58,77,79,119,120,126" || effectCount.value !== `11 of ${effectRows.length}` ||', "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        {"line": {"operation": '+      if (reverbIds.join(",") !== "28,29,30,31,57,58,77,79,119,120,126,129" || effectCount.value !== `12 of ${effectRows.length}` ||', "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        {"span": {"start": "+    // Two-Stage Fuzz has a focused browser test and no offline CLI parity stage.", "line_count": 2}},
+        {"span": {"start": '+       if (new URLSearchParams(location.search).get("selftest") === "muff-fuzz") {', "line_count": 17}},
+        {"line": {"operation": '-          if (effectRows.length !== 129 || row?.dataset.category !== "reverb" ||', "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+        {"line": {"operation": '+           if (effectRows.length !== 131 || row?.dataset.category !== "reverb" ||', "hunk_context": "async function runBrowserSelfTest()", "expected_count": 1}},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["muff-fuzz"] = {', "end": "+}", "end_after_start": True}},
+    ),
+}
 PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"] = {
     "CMakeLists.txt": (
         "+add_executable(tabletfx_cabinet_ir_filter_bench",

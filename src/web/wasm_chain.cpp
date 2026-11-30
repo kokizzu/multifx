@@ -66,6 +66,7 @@
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
 #include "tabletfx/effects/high_gain_distortion.hpp"
 #include "tabletfx/effects/mid_overdrive.hpp"
+#include "tabletfx/effects/muff_fuzz.hpp"
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/peak_limiter.hpp"
 #include "tabletfx/effects/phase_invert.hpp"
@@ -744,6 +745,7 @@ public:
             if (!enabled && plex_verb_) plex_verb_->reset();
             return true;
         }
+            if (enabled && !muff_fuzz_) {
         if (index >= effects_.size()) {
             return false;
         }
@@ -1168,6 +1170,7 @@ public:
             }
             return;
         }
+            if (muff_fuzz_enabled_ && muff_fuzz_) {
         if (index >= effects_.size()) {
             return;
         }
@@ -1268,6 +1271,7 @@ public:
         if (prime_drum_machine_) prime_drum_machine_->reset();
         fast_hard_gate_->reset();
         if (plex_verb_) plex_verb_->reset();
+        if (muff_fuzz_) muff_fuzz_->reset();
         stereo_filter_->reset();
         step_tremolo_->reset();
         deluxe_looper_->reset();
@@ -2534,6 +2538,7 @@ public:
         if (plex_verb_) plex_verb_->configure(plex_verb_parameters_);
     }
 
+    void configure_muff_fuzz(float sustain, float level_db, float tone,
     void configure_volume_pedal(float position, float minimum_db,
                                 float maximum_db, std::uint32_t taper) noexcept {
         auto* pedal = static_cast<tabletfx::VolumePedal*>(effects_[1].effect.get());
@@ -4902,6 +4907,7 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 130U && muff_fuzz_) {
         if (index >= effects_.size()) {
             return 0;
         }
@@ -4957,6 +4963,7 @@ private:
         case 127U: return prime_drum_machine_enabled_ && prime_drum_machine_ != nullptr;
         case 128U: return fast_hard_gate_enabled_;
         case 129U: return plex_verb_enabled_ && plex_verb_ != nullptr;
+        case 130U: return muff_fuzz_enabled_ && muff_fuzz_ != nullptr;
         default: return false;
         }
     }
@@ -4977,6 +4984,7 @@ private:
     std::unique_ptr<tabletfx::ChromaticPitchDelay> chromatic_pitch_delay_;
     std::unique_ptr<tabletfx::FastHardGate> fast_hard_gate_;
     std::unique_ptr<tabletfx::PlexVerb> plex_verb_;
+    std::unique_ptr<tabletfx::MuffFuzz> muff_fuzz_;
     tabletfx::Gain output_gain_;
     tabletfx::PeakLimiter output_limiter_;
     tabletfx::effects::PrimeGlobalEq prime_global_eq_;
@@ -5021,6 +5029,7 @@ private:
     bool fast_hard_gate_enabled_ = false;
     tabletfx::PlexVerbParameters plex_verb_parameters_{};
     bool plex_verb_enabled_ = false;
+    tabletfx::MuffFuzzParameters muff_fuzz_parameters_{};
     std::unique_ptr<tabletfx::effects::FractalChromaticHarmonizer>
         fractal_chromatic_harmonizer_;
     std::unique_ptr<tabletfx::effects::FractalDiatonicHarmonizer>
@@ -5633,6 +5642,7 @@ TABLETFX_WASM_EXPORT void tf_chain_set_plex_verb(
     }
 }
 
+TABLETFX_WASM_EXPORT void tf_chain_set_muff_fuzz(
 TABLETFX_WASM_EXPORT void tf_chain_set_volume_pedal(
     void* opaque, float position, float minimum_db, float maximum_db,
     std::uint32_t taper) noexcept {

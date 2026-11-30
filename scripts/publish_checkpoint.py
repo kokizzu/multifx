@@ -4371,6 +4371,437 @@ def git(*args: str, capture: bool = True) -> str:
     return result.stdout if capture else ""
 
 
+def _muff_fuzz_repair_remote_state(text: str) -> str:
+    """Repair only the two exact malformed history boundaries in the base."""
+    try:
+        json.loads(text)
+        return text
+    except json.JSONDecodeError as original_error:
+        pattern = re.compile(
+            r"(?m)^(?P<indent>[ \t]*)\{(?P<nl>\r?\n)"
+            r"(?P=indent)\{(?P=nl)(?P<field_indent>[ \t]*)"
+            + re.escape(MUFF_FUZZ_BAD_BRACE_MARKER)
+        )
+        matches = list(pattern.finditer(text))
+        if len(matches) != 1:
+            raise ValueError(
+                "Remote research-state is invalid JSON and does not contain "
+                "exactly one known duplicate Tremolo record opener"
+            ) from original_error
+
+        match = matches[0]
+        repaired = (
+            text[:match.start()]
+            + match.group("indent") + "{" + match.group("nl")
+            + match.group("field_indent") + MUFF_FUZZ_BAD_BRACE_MARKER
+            + text[match.end():]
+        )
+        try:
+            json.loads(repaired)
+            return repaired
+        except json.JSONDecodeError as second_error:
+            missing_object = re.compile(
+                r"(?m)^(?P<indent> {4})},(?P<nl>\r?\n)"
+                r"(?P<field_indent> {6})"
+                + re.escape(MUFF_FUZZ_MISSING_OBJECT_MARKER)
+            )
+            missing_matches = list(missing_object.finditer(repaired))
+            if (
+                second_error.msg != "Expecting ',' delimiter"
+                or len(missing_matches) != 1
+                or second_error.lineno != repaired[:missing_matches[0].start()].count("\n") + 2
+            ):
+                lines = repaired.splitlines()
+                first_line = max(1, second_error.lineno - 8)
+                last_line = min(len(lines), second_error.lineno + 8)
+                context = " | ".join(
+                    f"{line_number}: {lines[line_number - 1]}"
+                    for line_number in range(first_line, last_line + 1)
+                )
+                raise ValueError(
+                    "Removing the known duplicated Tremolo opener did not make "
+                    "remote research-state valid JSON: "
+                    f"{second_error.msg} at line {second_error.lineno}, "
+                    f"column {second_error.colno}; context: {context}"
+                ) from second_error
+
+            missing = missing_matches[0]
+            repaired = (
+                repaired[:missing.start()]
+                + missing.group("indent") + "}," + missing.group("nl")
+                + missing.group("indent") + "{" + missing.group("nl")
+                + missing.group("field_indent") + MUFF_FUZZ_MISSING_OBJECT_MARKER
+                + repaired[missing.end():]
+            )
+            try:
+                json.loads(repaired)
+            except json.JSONDecodeError as error:
+                incomplete_plex = re.compile(
+                    r"(?m)^(?P<item_indent> {8})"
+                    + re.escape(MUFF_FUZZ_OPEN_PLEX_REMAINING_MARKER)
+                    + r"(?P<nl>\r?\n)(?P<next_indent> {4})\{"
+                )
+                incomplete_matches = list(incomplete_plex.finditer(repaired))
+                if (
+                    error.msg != "Expecting ',' delimiter"
+                    or len(incomplete_matches) != 1
+                    or error.lineno != repaired[:incomplete_matches[0].start()].count("\n") + 2
+                ):
+                    lines = repaired.splitlines()
+                    first_line = max(1, error.lineno - 8)
+                    last_line = min(len(lines), error.lineno + 8)
+                    context = " | ".join(
+                        f"{line_number}: {lines[line_number - 1]}"
+                        for line_number in range(first_line, last_line + 1)
+                    )
+                    raise ValueError(
+                        "Known research-state repairs left invalid JSON: "
+                        f"{error.msg} at line {error.lineno}, column {error.colno}; "
+                        f"context: {context}"
+                    ) from error
+
+                incomplete = incomplete_matches[0]
+                repaired = (
+                    repaired[:incomplete.start()]
+                    + incomplete.group("item_indent")
+                    + MUFF_FUZZ_OPEN_PLEX_REMAINING_MARKER
+                    + incomplete.group("nl")
+                    + "      ]" + incomplete.group("nl")
+                    + "    }," + incomplete.group("nl")
+                    + incomplete.group("next_indent") + "{"
+                    + repaired[incomplete.end():]
+                )
+                try:
+                    json.loads(repaired)
+                except json.JSONDecodeError as final_error:
+                    lines = repaired.splitlines()
+                    first_line = max(1, final_error.lineno - 8)
+                    last_line = min(len(lines), final_error.lineno + 8)
+                    context = " | ".join(
+                        f"{line_number}: {lines[line_number - 1]}"
+                        for line_number in range(first_line, last_line + 1)
+                    )
+                    raise ValueError(
+                        "Known research-state repairs left invalid JSON: "
+                        f"{final_error.msg} at line {final_error.lineno}, "
+                        f"column {final_error.colno}; context: {context}"
+                    ) from final_error
+        return repaired
+
+
+def _root_json_members(text: str) -> list[dict[str, object]]:
+    """Read ordered root members without collapsing duplicate JSON keys."""
+    decoder = json.JSONDecoder()
+    position = 0
+
+    def skip_space(index: int) -> int:
+        while index < len(text) and text[index].isspace():
+            index += 1
+        return index
+
+    position = skip_space(position)
+    if position >= len(text) or text[position] != "{":
+        raise ValueError("research-state root must be a JSON object")
+    position += 1
+    members: list[dict[str, object]] = []
+    while True:
+        position = skip_space(position)
+        if position >= len(text):
+            raise ValueError("research-state root object is unterminated")
+        if text[position] == "}":
+            position = skip_space(position + 1)
+            if position != len(text):
+                raise ValueError("research-state has trailing non-JSON content")
+            return members
+
+        key_start = position
+        key, key_end = decoder.raw_decode(text, position)
+        if not isinstance(key, str):
+            raise ValueError("research-state root contains a non-string key")
+        position = skip_space(key_end)
+        if position >= len(text) or text[position] != ":":
+            raise ValueError(f"research-state root key {key!r} has no colon")
+        value_start = skip_space(position + 1)
+        value, value_end = decoder.raw_decode(text, value_start)
+        members.append({
+            "key": key,
+            "key_start": key_start,
+            "start": value_start,
+            "end": value_end,
+            "value": value,
+        })
+        position = skip_space(value_end)
+        if position >= len(text):
+            raise ValueError("research-state root object is unterminated")
+        if text[position] == ",":
+            position += 1
+            continue
+        if text[position] == "}":
+            position = skip_space(position + 1)
+            if position != len(text):
+                raise ValueError("research-state has trailing non-JSON content")
+            return members
+        raise ValueError("research-state root member separator is invalid")
+
+
+def _one_root_member(
+    members: list[dict[str, object]], key: str,
+) -> dict[str, object]:
+    matches = [member for member in members if member["key"] == key]
+    if len(matches) != 1:
+        raise ValueError(f"expected exactly one root {key!r} member")
+    return matches[0]
+
+
+def _muff_fuzz_record_is_model(value: object) -> bool:
+    if not isinstance(value, dict):
+        return False
+    source = value.get("official_source")
+    revision = source.get("revision", "") if isinstance(source, dict) else ""
+    qualification = source.get("qualification", "") if isinstance(source, dict) else ""
+    return (
+        value.get("name") == MUFF_FUZZ_NAME
+        and value.get("date") == "2026-11-30"
+        and value.get("picker_index") == 130
+        and value.get("display_number") == 131
+        and "v1.8.87" in revision
+        and "2026-11-23" in revision
+        and "Virtual Capo" in qualification
+    )
+
+
+def _muff_fuzz_json_fragment(value: object, root_indent: int) -> str:
+    encoded = json.dumps(value, ensure_ascii=False, indent=2)
+    lines = encoded.splitlines()
+    if len(lines) == 1:
+        return encoded
+    return lines[0] + "\n" + "\n".join(
+        " " * root_indent + line for line in lines[1:]
+    )
+
+
+def merge_muff_fuzz_research_state(
+    remote_base_text: str, local_text: str, base_commit: str,
+) -> str:
+    """Merge only the verified Fuzz checkpoint onto the remote Plex Verb base."""
+    if base_commit != MUFF_FUZZ_BASE_COMMIT:
+        raise ValueError(
+            f"unexpected Fuzz base commit {base_commit!r}; "
+            f"expected {MUFF_FUZZ_BASE_COMMIT}"
+        )
+
+    base_text = _muff_fuzz_repair_remote_state(remote_base_text)
+    base = json.loads(base_text)
+    local = json.loads(local_text)
+    if not isinstance(base, dict) or not isinstance(local, dict):
+        raise ValueError("research-state documents must be JSON objects")
+
+    base_members = _root_json_members(base_text)
+    source_latest = local.get("latest_audit")
+    source_current = local.get("current_checkpoint")
+    local_records = local.get("completed_checkpoints")
+    if not isinstance(local_records, list):
+        raise ValueError("local completed_checkpoints must be an array")
+    fuzz_records = [
+        record for record in local_records
+        if isinstance(record, dict) and record.get("name") == MUFF_FUZZ_NAME
+    ]
+    if len(fuzz_records) != 1 or not _muff_fuzz_record_is_model(fuzz_records[0]):
+        raise ValueError("local state must contain exactly one full v1.8.87 Fuzz history record")
+    if (
+        not isinstance(source_latest, dict)
+        or source_latest.get("name") != MUFF_FUZZ_NAME
+        or source_latest.get("picker_index") != 130
+    ):
+        raise ValueError("local latest_audit is not the expected Fuzz record")
+    if (
+        not isinstance(source_current, dict)
+        or source_current.get("name") != MUFF_FUZZ_NAME
+        or source_current.get("picker_index") != 130
+    ):
+        raise ValueError("local current_checkpoint is not the expected Fuzz record")
+    # The checkpoint's source refresh was recorded in completed_checkpoints;
+    # carry that exact current source evidence into the full root records while
+    # retaining their distinct status, verification, and remaining fields.
+    local_latest = dict(source_latest)
+    local_current = dict(source_current)
+    for record in (local_latest, local_current):
+        record["official_source"] = fuzz_records[0]["official_source"]
+        record["documented_controls"] = fuzz_records[0]["documented_controls"]
+    if not _muff_fuzz_record_is_model(local_latest):
+        raise ValueError("local latest_audit is not the refreshed v1.8.87 Fuzz record")
+    if not _muff_fuzz_record_is_model(local_current):
+        raise ValueError("local current_checkpoint is not the refreshed v1.8.87 Fuzz record")
+
+    latest = base.get("latest_audit")
+    cursor = base.get("continuation_cursor")
+    base_current = base.get("current_checkpoint")
+    base_records = base.get("completed_checkpoints")
+    if not isinstance(latest, dict) or latest.get("name") != MUFF_FUZZ_PREDECESSOR:
+        raise ValueError("remote latest_audit is not the expected Plex Verb predecessor")
+    if not isinstance(base_current, dict) or base_current.get("name") != MUFF_FUZZ_PREDECESSOR:
+        raise ValueError("remote current_checkpoint is not the expected Plex Verb predecessor")
+    if not isinstance(base_records, list) or not base_records:
+        raise ValueError("remote completed_checkpoints is missing its predecessor history")
+    if not isinstance(base_records[-1], dict) or base_records[-1].get("name") != MUFF_FUZZ_PREDECESSOR:
+        raise ValueError("remote completed history does not end at Plex Verb ID129")
+    if base_current.get("picker_index") != 129 or base_records[-1].get("picker_index") != 129:
+        raise ValueError("remote Plex Verb predecessor is not picker ID129")
+    if any(
+        isinstance(record, dict) and record.get("name") == MUFF_FUZZ_NAME
+        for record in base_records
+    ):
+        raise ValueError("remote completed history already contains the Fuzz record")
+    if not isinstance(cursor, dict):
+        raise ValueError("remote continuation_cursor is missing")
+    if (
+        cursor.get("next_device") != "Fractal FM9 Mark II Turbo"
+        or "Tremolo Trigger Threshold" not in str(cursor.get("next_feature", ""))
+    ):
+        raise ValueError("remote Fractal Tremolo Trigger Threshold cursor changed")
+
+    current_members = [
+        member for member in base_members if member["key"] == "current_checkpoint"
+    ]
+    if len(current_members) != 2:
+        raise ValueError("remote base must retain its two reviewed current_checkpoint keys")
+    if current_members[-1]["value"] != base_current:
+        raise ValueError("effective remote current_checkpoint does not match Plex Verb")
+
+    required_keys = (
+        "updated", "previous_checkpoint_commit", "latest_audit",
+        "previous_checkpoint", "continuation_cursor", "completed_checkpoints",
+    )
+    root_values = {member["key"] for member in base_members}
+    if any(key not in root_values for key in required_keys):
+        raise ValueError("remote research-state is missing a required merge member")
+    if any(
+        sum(member["key"] == key for member in base_members) != 1
+        for key in required_keys
+    ):
+        raise ValueError("remote research-state has ambiguous merge members")
+
+    previous = {
+        key: base_current[key]
+        for key in ("name", "date", "category", "picker_index", "display_number")
+        if key in base_current
+    }
+    previous["status"] = (
+        "Previous completed checkpoint; full source qualifications and verification "
+        "remain in completed_checkpoints."
+    )
+
+    edits: list[tuple[int, int, str]] = []
+    replacements = {
+        "updated": local.get("updated"),
+        "previous_checkpoint_commit": base_commit,
+        "latest_audit": local_latest,
+        "previous_checkpoint": previous,
+    }
+    for key, value in replacements.items():
+        member = _one_root_member(base_members, key)
+        edits.append((
+            int(member["start"]), int(member["end"]),
+            _muff_fuzz_json_fragment(value, root_indent=2),
+        ))
+    edits.append((
+        int(current_members[-1]["start"]), int(current_members[-1]["end"]),
+        _muff_fuzz_json_fragment(local_current, root_indent=2),
+    ))
+
+    history_member = _one_root_member(base_members, "completed_checkpoints")
+    array_start = int(history_member["start"])
+    array_end = int(history_member["end"])
+    if base_text[array_start] != "[" or base_text[array_end - 1] != "]":
+        raise ValueError("remote completed_checkpoints span is not an array")
+    last_content = array_end - 2
+    while last_content > array_start and base_text[last_content].isspace():
+        last_content -= 1
+    if last_content <= array_start:
+        insertion = "\n    " + _muff_fuzz_json_fragment(fuzz_records[0], root_indent=4)
+        insertion_at = array_start + 1
+    else:
+        insertion = ",\n    " + _muff_fuzz_json_fragment(fuzz_records[0], root_indent=4)
+        insertion_at = last_content + 1
+    edits.append((insertion_at, insertion_at, insertion))
+
+    result = base_text
+    for start, end, replacement in sorted(edits, key=lambda edit: edit[0], reverse=True):
+        result = result[:start] + replacement + result[end:]
+
+    merged = json.loads(result)
+    if merged.get("latest_audit") != local_latest or merged.get("current_checkpoint") != local_current:
+        raise ValueError("merged Fuzz latest/current records failed round-trip verification")
+    if merged.get("continuation_cursor") != cursor:
+        raise ValueError("merged state did not preserve the remote Fractal cursor")
+    if merged.get("previous_checkpoint", {}).get("name") != MUFF_FUZZ_PREDECESSOR:
+        raise ValueError("merged state did not retain Plex Verb as the predecessor")
+    if merged.get("previous_checkpoint_commit") != base_commit:
+        raise ValueError("merged state did not retain the verified predecessor commit")
+    if merged.get("completed_checkpoints", [])[:-1] != base_records:
+        raise ValueError("merged state changed older completed checkpoint history")
+    if merged.get("completed_checkpoints", [])[-1] != fuzz_records[0]:
+        raise ValueError("merged state did not append the full Fuzz history record")
+    return result
+
+
+def muff_fuzz_research_state_patch(
+    remote_base_text: str, local_text: str, base_commit: str,
+) -> str:
+    merged = merge_muff_fuzz_research_state(remote_base_text, local_text, base_commit)
+    diff = unified_diff(
+        remote_base_text.splitlines(keepends=True),
+        merged.splitlines(keepends=True),
+        fromfile="a/research-state.json",
+        tofile="b/research-state.json",
+        n=3,
+    )
+    return "diff --git a/research-state.json b/research-state.json\n" + "".join(diff)
+
+
+def verify_muff_fuzz_staged_research_state(
+    staged_state: str, remote_state: str, local_state: str, base_commit: str,
+) -> None:
+    expected = merge_muff_fuzz_research_state(
+        remote_state, local_state, base_commit,
+    )
+    if staged_state != expected:
+        raise SystemExit(
+            "Staged research-state.json differs from the deterministic Fuzz merge"
+        )
+
+
+def stage_muff_fuzz_research_state() -> None:
+    base_commit = git("rev-parse", "HEAD").strip()
+    remote_state = git("show", "HEAD:research-state.json")
+    local_state = (ROOT / "research-state.json").read_text(encoding="utf-8")
+    try:
+        patch = muff_fuzz_research_state_patch(
+            remote_state, local_state, base_commit,
+        )
+    except ValueError as error:
+        raise SystemExit(f"Cannot merge Fuzz research-state safely: {error}") from error
+    subprocess.run(
+        ["git", "apply", "--cached", "--check"],
+        input=patch,
+        text=True,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "apply", "--cached"],
+        input=patch,
+        text=True,
+        check=True,
+    )
+    verify_muff_fuzz_staged_research_state(
+        git("show", ":research-state.json"),
+        remote_state,
+        local_state,
+        base_commit,
+    )
+    print("Staged exact deterministic Fuzz research-state merge.")
+
+
 def select_patch_hunks(
     diff: str, markers: tuple[str, ...], *,
     insertion_only_markers: tuple[str, ...] = (),
@@ -4429,6 +4860,64 @@ def select_patch_hunks(
             "Expected at least one checkpoint-specific patch hunk, found none"
         )
     return "".join(header + [line for hunk in selected for line in hunk]), len(hunks), len(selected)
+
+
+def validate_muff_fuzz_browser_smoke_patch(patch: str, base_app_js: str) -> None:
+    """Require the Fuzz smoke wrapper to be a clean insertion at its stable app anchor."""
+    if not patch.startswith(
+        "diff --git a/web/app.js b/web/app.js\n"
+    ) or "+++ b/web/app.js\n" not in patch.splitlines(keepends=True)[:4]:
+        raise SystemExit("Selected Two-Stage Fuzz patch must be scoped to web/app.js")
+    lines = patch.splitlines()
+    anchor = "async function runFastHardGateBrowserSmokeTest("
+    base_lines = base_app_js.splitlines()
+    anchor_indexes = [index for index, line in enumerate(base_lines) if anchor in line]
+    if len(anchor_indexes) != 1:
+        raise SystemExit("Cannot validate the Two-Stage Fuzz smoke insertion anchor")
+    expected_old_start = anchor_indexes[0]
+
+    matching_hunks: list[list[str]] = []
+    current_header: str | None = None
+    current_body: list[str] = []
+    for line in lines:
+        if line.startswith("@@"):
+            if current_header is not None and any(
+                item.startswith("+") and not item.startswith("+++")
+                and "async function runMuffFuzzBrowserSmokeTest(" in item
+                for item in current_body
+            ):
+                matching_hunks.append([current_header, *current_body])
+            current_header = line
+            current_body = []
+        elif current_header is not None:
+            current_body.append(line)
+    if current_header is not None and any(
+        item.startswith("+") and not item.startswith("+++")
+        and "async function runMuffFuzzBrowserSmokeTest(" in item
+        for item in current_body
+    ):
+        matching_hunks.append([current_header, *current_body])
+
+    if len(matching_hunks) != 1:
+        raise SystemExit("Expected exactly one Two-Stage Fuzz browser smoke wrapper hunk")
+    hunk = matching_hunks[0]
+    match = re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", hunk[0])
+    if match is None:
+        raise SystemExit("Cannot parse the Two-Stage Fuzz smoke insertion hunk")
+    old_start = int(match.group(1))
+    old_count = int(match.group(2) or 1)
+    deletions = [line for line in hunk[1:] if line.startswith("-") and not line.startswith("---")]
+    if old_start != expected_old_start or old_count != 0 or deletions:
+        raise SystemExit(
+            "Two-Stage Fuzz browser smoke must be an insertion immediately before "
+            "the existing Fast Hard Gate smoke; refusing an ambiguous replacement hunk"
+        )
+
+
+def validate_selected_checkpoint_patch(checkpoint: str, path: str, patch: str) -> None:
+    if checkpoint == "muff-fuzz" and path == "web/app.js":
+        base_app_js = git("show", "HEAD:web/app.js")
+        validate_muff_fuzz_browser_smoke_patch(patch, base_app_js)
 
 
 CHECKPOINTS["fractal-resonator-effect"] = (
@@ -4558,9 +5047,9 @@ def stage_partial_path(
     # Fractal Surround Delay checkpoint recovery reuses the exact marker selection.
     # Minimal-context checkpoint patches keep adjacent, unrelated edits out of the index.
     diff_args = ["diff", "--no-ext-diff", f"--unified={context}"]
-    if checkpoint == "fast-hard-gate":
-        # The browser smoke resembles the adjacent Tremolo test; patience keeps
-        # the independent new function as an insertion for exact staging.
+    if checkpoint in ("fast-hard-gate", "muff-fuzz"):
+        # Browser smoke functions can resemble adjacent tests; patience keeps
+        # each independent new function as an insertion for exact staging.
         diff_args.append("--patience")
     try:
         line_patch = (
@@ -4757,6 +5246,10 @@ def stage_checkpoint_paths(checkpoint: str, paths: list[str]) -> None:
             line[3:] for line in status.splitlines() if line.startswith("?? ")
         }
         for path in paths:
+            if checkpoint == "muff-fuzz" and path == "research-state.json":
+                if path not in pre_staged:
+                    stage_muff_fuzz_research_state()
+                continue
             # The exact staged selector was verified above; do not try to
             # select its already-staged lines from the residual worktree diff.
             if already_verified_line_selected_path(path, pre_staged, line_partial):
@@ -4794,6 +5287,9 @@ def stage_checkpoint_paths(checkpoint: str, paths: list[str]) -> None:
         line[3:] for line in status.splitlines() if line.startswith("?? ")
     }
     for path in paths:
+        if checkpoint == "muff-fuzz" and path == "research-state.json":
+            stage_muff_fuzz_research_state()
+            continue
         if path in untracked:
             if path in line_partial:
                 raise SystemExit(f"Line-selected checkpoint path is untracked and cannot be scoped safely: {path}")
@@ -4825,6 +5321,17 @@ def verify_partial_staging(
     for path in sorted(set(partial) | set(line_partial)):
         if staged_paths is not None and path not in staged_paths:
             # Fractal Surround Delay checkpoint recovery validates staged files only.
+            continue
+        if checkpoint == "muff-fuzz" and path == "research-state.json":
+            base_commit = git("rev-parse", "HEAD").strip()
+            remote_state = git("show", "HEAD:research-state.json")
+            local_state = (ROOT / path).read_text(encoding="utf-8")
+            verify_muff_fuzz_staged_research_state(
+                git("show", ":research-state.json"),
+                remote_state,
+                local_state,
+                base_commit,
+            )
             continue
         if path in line_partial:
             diff = git("diff", "--cached", "--no-ext-diff", "--unified=0", "--", path)
@@ -4981,6 +5488,28 @@ def plan(checkpoint: str) -> list[str]:
             diff_options.append("--patience")
         staged_diff = git("diff", *diff_options, "--cached", "--", path)
         unstaged_diff = git("diff", *diff_options, "--", path)
+        diff = staged_diff if path in staged_paths else unstaged_diff
+        if checkpoint == "muff-fuzz" and path == "research-state.json":
+            remote_state = git("show", "HEAD:research-state.json")
+            local_state = (ROOT / path).read_text(encoding="utf-8")
+            try:
+                merged_state = merge_muff_fuzz_research_state(
+                    remote_state, local_state, base_commit,
+                )
+                selected_state_patch = muff_fuzz_research_state_patch(
+                    remote_state, local_state, base_commit,
+                )
+            except ValueError as error:
+                raise SystemExit(f"Cannot merge Fuzz research-state safely: {error}") from error
+            if path in staged_paths:
+                verify_muff_fuzz_staged_research_state(
+                    git("show", ":research-state.json"),
+                    remote_state,
+                    local_state,
+                    base_commit,
+                )
+            print(selected_state_patch, end="")
+            continue
         if path in line_partial and diff:
             try:
                 selected = select_checkpoint_line_patch(checkpoint, path, diff)
@@ -6888,6 +7417,67 @@ PARTIAL_CHECKPOINT_HUNKS["fractal-plex-verb"] = {
 }
 PARTIAL_CHECKPOINT_CONTEXT["fractal-plex-verb"] = {
     path: 0 for path in FRACTAL_PLEX_VERB_CHECKPOINT_PATHS
+}
+
+MUFF_FUZZ_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "Makefile",
+    "RESEARCH.md",
+    "apps/muff_fuzz_bench.cpp",
+    "include/tabletfx/effects/muff_fuzz.hpp",
+    "make/effects.mk",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/test_checkpoint_line_selectors.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "src/effects/muff_fuzz.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_muff_fuzz.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+    "web/muff_fuzz_smoke.js",
+)
+CHECKPOINTS["muff-fuzz"] = (
+    MUFF_FUZZ_CHECKPOINT_PATHS,
+    "feat: add categorized project-authored Two-Stage Fuzz",
+)
+PARTIAL_CHECKPOINT_HUNKS["muff-fuzz"] = {
+    "CMakeLists.txt": ("src/effects/muff_fuzz.cpp", "tabletfx_muff_fuzz_tests", "muff_fuzz_bench"),
+    "EFFECTS_MATRIX.md": ("Current picker additions (2026-11-30)", "`muff-fuzz`"),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("Fender Tone Master Pro — Big Green / Big Horn Fuzz",),
+    "IMPLEMENTATION_CHECKLIST.md": ("Fender Tone Master Pro — Big Green / Big Horn Fuzz", "`DRV-13`"),
+    "LATENCY_AND_QUALITY.md": ("Fender Big Green / Big Horn Fuzz control-role coverage",),
+    "Makefile": ("bench-muff-fuzz",),
+    "RESEARCH.md": ("Fender Tone Master Pro Big Green / Big Horn Fuzz source boundary",),
+    "make/effects.mk": ("test-muff-fuzz", "web-test-muff-fuzz"),
+    "make/publish.mk": ("PUBLISH_CHECKPOINTS += muff-fuzz",),
+    "research-state.json": ("Fender Tone Master Pro Big Green / Big Horn Fuzz control roles", "c3583c0076b75b7227c546b04f1508729f7edc8e"),
+    "scripts/publish_checkpoint.py": ("validate_muff_fuzz_browser_smoke_patch", "MUFF_FUZZ_CHECKPOINT_PATHS", 'CHECKPOINTS["muff-fuzz"]', 'PARTIAL_CHECKPOINT_HUNKS["muff-fuzz"]', 'checkpoint in ("fast-hard-gate", "muff-fuzz")', "stage_muff_fuzz_research_state", "verify_muff_fuzz_staged_research_state"),
+    "scripts/checkpoint_line_selectors.py": ('PARTIAL_CHECKPOINT_LINE_SELECTORS["muff-fuzz"]',),
+    "scripts/test_checkpoint_line_selectors.py": ("class MuffFuzzResearchStateMergeTests",),
+    "scripts/run_cmake.py": ("bench_muff_fuzz", "bench-muff-fuzz"),
+    "scripts/web.py": ("muff_fuzz_only", "muff-fuzz"),
+    "web/audio-worklet.js": ("muff-fuzz", "muffFuzz"),
+    "web/index.html": ("muff-fuzz", "Two-Stage Fuzz"),
+    "src/web/wasm_chain.cpp": ("muff_fuzz", "muffFuzz", "muff-fuzz"),
+    "web/app.js": (
+        "runMuffFuzzBrowserSmokeTestModule",
+        "muffFuzz",
+        "muff-fuzz",
+        "Two-Stage Fuzz",
+        "EFFECT_NAMES[130]",
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["muff-fuzz"] = {
+    path: 0 for path in MUFF_FUZZ_CHECKPOINT_PATHS
 }
 
 if __name__ == "__main__":

@@ -280,6 +280,8 @@ const EFFECT_NAMES = [
   "Synth Texture Reverb · project-authored controls",
   "Drum Machine · project-authored patterns",
   "Fast Hard Gate · project-authored peak detector",
+  "Four-Line Feedback Reverb · project-authored",
+  "Two-Stage Fuzz · project-authored",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -356,6 +358,7 @@ const DEFAULT_PARAMETERS = {
   midOverdrive: [0.18, 6, -4, 0.4],
   highGainDistortion: [0.75, 100, 9000, 5200, -9, 1],
   roundFuzz: [0.55, -6, 0.85],
+  muffFuzz: [0.65, 0, 0.5, 0, 0.5],
   limiter: [-1, 80],
   wah: [0.5, 350, 2200, 4, 0],
   envelopeWah: [0.5, 350, 2200, 4, 0, 5, 80, 5, 0],
@@ -1447,6 +1450,16 @@ const roundFuzzLevel = document.querySelector("#round-fuzz-level-db");
 const roundFuzzLevelValue = document.querySelector("#round-fuzz-level-value");
 const roundFuzzMix = document.querySelector("#round-fuzz-mix");
 const roundFuzzMixValue = document.querySelector("#round-fuzz-mix-value");
+const muffFuzzSustain = document.querySelector("#muff-fuzz-sustain");
+const muffFuzzSustainValue = document.querySelector("#muff-fuzz-sustain-value");
+const muffFuzzLevel = document.querySelector("#muff-fuzz-level-db");
+const muffFuzzLevelValue = document.querySelector("#muff-fuzz-level-value");
+const muffFuzzTone = document.querySelector("#muff-fuzz-tone");
+const muffFuzzToneValue = document.querySelector("#muff-fuzz-tone-value");
+const muffFuzzCleanBlend = document.querySelector("#muff-fuzz-clean-blend");
+const muffFuzzCleanBlendValue = document.querySelector("#muff-fuzz-clean-blend-value");
+const muffFuzzMids = document.querySelector("#muff-fuzz-mids");
+const muffFuzzMidsValue = document.querySelector("#muff-fuzz-mids-value");
 const tunerReference = document.querySelector("#tuner-reference-hz");
 const tunerReferenceValue = document.querySelector("#tuner-reference-value");
 const tunerMuteOutput = document.querySelector("#tuner-mute-output");
@@ -7033,6 +7046,26 @@ function updateRoundFuzz() {
 for (const control of [roundFuzzAmount, roundFuzzLevel, roundFuzzMix]) {
   control.addEventListener("input", updateRoundFuzz);
   control.addEventListener("change", updateRoundFuzz);
+}
+
+const muffFuzzControls = [
+  muffFuzzSustain, muffFuzzLevel, muffFuzzTone, muffFuzzCleanBlend, muffFuzzMids,
+];
+
+function updateMuffFuzz() {
+  const values = muffFuzzControls.map((control) => Number(control.value));
+  DEFAULT_PARAMETERS.muffFuzz = values;
+  muffFuzzSustainValue.value = values[0].toFixed(2);
+  muffFuzzLevelValue.value = `${values[1].toFixed(1)} dB`;
+  muffFuzzToneValue.value = values[2].toFixed(2);
+  muffFuzzCleanBlendValue.value = `${Math.round(values[3] * 100)}% clean`;
+  muffFuzzMidsValue.value = `${((values[4] - 0.5) * 18).toFixed(1)} dB`;
+  if (workletNode) workletNode.port.postMessage({ type: "muff-fuzz", value: values });
+}
+
+for (const control of muffFuzzControls) {
+  control.addEventListener("input", updateMuffFuzz);
+  control.addEventListener("change", updateMuffFuzz);
 }
 
 function updateTremolo() {
@@ -17473,6 +17506,23 @@ async function runFractalTremoloDuckingBrowserSmokeTest(reference, captureView, 
   }
 }
 
+async function runMuffFuzzBrowserSmokeTest(reference, captureView, captureBuffer) {
+  return runMuffFuzzBrowserSmokeTestModule({
+    reference, captureView, captureBuffer, processorReady,
+    getAppState: () => ({
+      enabledEffects, effectCategoryFilter, effectSearch, muffFuzzControls,
+      DEFAULT_PARAMETERS, workletNode, decodedAudio, audioContext, EFFECT_NAMES,
+      effectMemory, muffFuzzSustain, muffFuzzLevel, muffFuzzTone,
+      muffFuzzCleanBlend, muffFuzzMids, muffFuzzCleanBlendValue,
+      updateEffectBrowser, stopSource,
+      resetPlaybackOffset: () => { playbackOffset = 0; },
+      playButton, getPlayTask: () => playTask,
+      nextBarrierToken: () => ++browserSmokeBarrierSequence,
+      waitForCapture, chainMemoryBytes, wasmMemoryBytes, updateMuffFuzz,
+    }),
+  });
+}
+
 async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBuffer) {
   const effectIndex = 128;
   const previousEffectState = enabledEffects();
@@ -22404,11 +22454,11 @@ async function runBrowserSelfTest() {
     const initialEffectState = enabledEffects();
     const effectIds = effectRows.map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
-    const expectedEffectIds = Array.from({ length: 130 }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters"].includes(
+    const expectedEffectIds = Array.from({ length: 131 }, (_, index) => index);
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
-    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 129 || effectRows.length !== 129 ||
+    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 131 || effectRows.length !== 131 ||
         effectIds.join(",") !== expectedEffectIds.join(",") || initialEffectState[28] ||
         EFFECT_NAMES[64] !== "Auto-Swell Delay · project-authored" ||
         EFFECT_NAMES[65] !== "Shuffling Looper · project-authored" ||
@@ -22584,6 +22634,11 @@ async function runBrowserSelfTest() {
                        effectRows[129]?.querySelector(".effect-category-tag")?.textContent !== "Reverb" ||
                        DEFAULT_PARAMETERS.plexVerb.join(",") !== "0.5,3,25" ||
                        plexVerbControls.length !== 3 || initialEffectState[129] ||
+                        !EFFECT_NAMES[130]?.startsWith("Two-Stage Fuzz · project-authored") ||
+                        effectRows[130]?.dataset.category !== "drive" ||
+                        effectRows[130]?.querySelector(".effect-category-tag")?.textContent !== "Drive & fuzz" ||
+                        DEFAULT_PARAMETERS.muffFuzz.join(",") !== "0.65,0,0.5,0,0.5" ||
+                        muffFuzzControls.length !== 5 || initialEffectState[130] ||
                      DEFAULT_PARAMETERS.euclideanDelay.join(",") !== "125,8,3,0,0.25,0.25,0,20,20000,0" ||
                      euclideanDelayControls.length !== 10 ||
         initialEffectState[64] || initialEffectState[65] || initialEffectState[66] ||
@@ -23762,8 +23817,8 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const driveIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-         if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,80,82,85,88,89" ||
-                      effectCount.value !== `13 of ${effectRows.length}` ||
+         if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,80,82,85,88,89,130" ||
+                      effectCount.value !== `14 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
       throw new Error("The Drive & fuzz filter must include the distortion, boost, fuzz, crusher, and three-stage processors while preserving the current chain state.");
     }
@@ -24039,7 +24094,7 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const reverbIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-      if (reverbIds.join(",") !== "28,29,30,31,57,58,77,79,119,120,126" || effectCount.value !== `11 of ${effectRows.length}` ||
+      if (reverbIds.join(",") !== "28,29,30,31,57,58,77,79,119,120,126,129" || effectCount.value !== `12 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
         throw new Error("The Reverb filter must include Room, Hall, Plate, Spring, Shimmer, Convolution, Celestial, Cloud Reverb, Modulated Small Hall, Modulated Large Hall, and Synth Texture Reverb without changing enabled state.");
     }
@@ -24401,6 +24456,8 @@ async function runBrowserSelfTest() {
     parityEnabled[128] = false;
     // Fractal Plex Verb has a focused browser test and no offline CLI parity stage.
     parityEnabled[129] = false;
+    // Two-Stage Fuzz has a focused browser test and no offline CLI parity stage.
+    parityEnabled[130] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -24932,6 +24989,23 @@ async function runBrowserSelfTest() {
          document.title = "PASS · TabletFX Fast Hard Gate browser test";
          return;
        }
+       if (new URLSearchParams(location.search).get("selftest") === "muff-fuzz") {
+        testResult.textContent = "Checking categorized Two-Stage Fuzz with local guitar DI Play/capture…";
+        const muffFuzzSmoke = await runMuffFuzzBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          muffFuzz: muffFuzzSmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Two-Stage Fuzz browser test";
+        return;
         const studioPanDelaySmoke = await runStudioPanDelayBrowserSmokeTest(
           reference, captureView, captureBuffer,
         );
@@ -25233,7 +25307,7 @@ async function runBrowserSelfTest() {
         };
         try {
           const row = effectRows[126];
-          if (effectRows.length !== 129 || row?.dataset.category !== "reverb" ||
+           if (effectRows.length !== 131 || row?.dataset.category !== "reverb" ||
               row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
               initialEffectState[126] ||
               DEFAULT_PARAMETERS.synthTextureReverb.join(",") !== "0.25,0.45,4.5,7200,0,240,0" ||

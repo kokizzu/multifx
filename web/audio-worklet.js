@@ -51,6 +51,7 @@ EFFECTS.push("synth-texture-reverb");
 EFFECTS.push("prime-drum-machine");
 EFFECTS.push("fast-hard-gate");
 EFFECTS.push("plex-verb");
+EFFECTS.push("muff-fuzz");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -451,6 +452,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_fast_hard_gate(this.chain, ...fastHardGate);
       const plexVerb = parameters.plexVerb || [0.5, 3, 25];
       module._tf_chain_set_plex_verb(this.chain, ...plexVerb);
+      const muffFuzz = parameters.muffFuzz || [0.65, 0, 0.5, 0, 0.5];
+      module._tf_chain_set_muff_fuzz(this.chain, ...muffFuzz);
       const volumePedal = parameters.volumePedal || [1, -96, 0, 1];
       module._tf_chain_set_volume_pedal(this.chain, ...volumePedal);
       this.configureVolumePan(parameters.volumePan ||
@@ -1860,6 +1863,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_fast_hard_gate(this.chain, ...message.value);
     } else if (message.type === "plex-verb" && this.ready) {
       this.module._tf_chain_set_plex_verb(this.chain, ...message.value);
+    } else if (message.type === "muff-fuzz" && this.ready) {
+      this.module._tf_chain_set_muff_fuzz(this.chain, ...message.value);
     } else if (message.type === "wah" && this.ready) {
       this.module._tf_chain_set_wah(this.chain, ...message.value);
     } else if (message.type === "envelope-wah" && this.ready) {

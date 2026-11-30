@@ -78,3 +78,11 @@ test-xr1-cabinet-ir-filters: web-build
 web-test-xr1-cabinet-ir-filters: test-xr1-cabinet-ir test-xr1-cabinet-ir-filters
 
 bench-xr1-cabinet-ir-filters:
+	$(PYTHON) scripts/run_cmake.py bench-xr1-cabinet-ir-filters
+
+.PHONY: test-muff-fuzz web-test-muff-fuzz
+test-muff-fuzz:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_muff_fuzz_tests
+
+web-test-muff-fuzz: test-muff-fuzz web-build
+	$(PYTHON) scripts/web.py test-muff-fuzz

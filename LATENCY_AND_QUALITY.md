@@ -1219,3 +1219,15 @@ The new state is held in the existing processor object and uses the existing two
 | Random tail drain, bypass, Spillover on | 0.2059% | 0.3446% | 0.3949% | 0.7504% | 1.8308% | 0/20,000 |
 
 The active processor profiles show no clear modulation CPU increase above host timing variability at these percentiles; bypass-tail drain is the more expensive path because it continues reading the existing ring. The bypass profiles use a primed delay tail and feed no new input while measuring. Desktop timings do not establish Android, Windows-device, or Fender DSP performance.
+## Fender Big Green / Big Horn Fuzz control-role coverage — project-authored Two-Stage Fuzz (2026-11-30)
+
+The Tone Master Pro Model Guide v1.1.100 / Rev A names Sustain, Level, Tone, Blend, and Mids for Big Green and Big Horn Fuzz. Numeric ranges/defaults and circuit DSP are unpublished. TabletFX's Sustain 0–1 (0.65), Level −24…+12 dB (0 dB), Tone 0–1 (0.5), Clean signal Blend 0–1 (0), and Mids 0–1 (0.5) are project-authored. Clean signal Blend is 0=fuzz only and 1=clean only; this direction is not represented as Big Horn's fully-clockwise-full-effect convention. Firmware history was checked through v1.8.85 (2026-11-18); installed unit firmware is unknown.
+
+On AMD Ryzen 9 5950X Release at 48 kHz stereo/128-frame callbacks (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks, default and high-Sustain profiles each missed 0/20,000 deadlines, allocated 0 times in processing, and used 152 B of native effect state. Values below are whole-processor callback budget percentages, not an isolated effect-only CPU delta:
+
+| Profile | p50 | p95 | p99 | p99.9 | max | Misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Default controls | 0.0368% | 0.0461% | 0.0626% | 0.1980% | 1.4513% | 0/20,000 |
+| High Sustain | 0.0356% | 0.0360% | 0.0608% | 0.1789% | 1.2867% | 0/20,000 |
+
+The focused HeadlessChrome 151 test played the existing local Guitar-TECHS stereo DI through Drive & fuzz ID 130 at 48 kHz. Dry RMS was 0.0592033 and fuzz RMS was 0.8684967; the capture confirms an output difference, not subjective quality or a Fender match. A 100% clean-signal Blend capture matched the dry output to approximately 2.66×10⁻¹⁶ RMS error after the control ramp. Active effect state was 140 B; the latest whole-chain measurement was 81,703,016 B and the fixed WASM heap was 100,663,296 B. The effect adds zero fixed latency. Native automated tests and the Windows MinGW shared-core/offline-renderer cross-build pass; native Windows runtime, device timing, and human listening remain untested.

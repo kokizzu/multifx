@@ -1538,5 +1538,124 @@ class StudioDelayModulationSelectorTests(unittest.TestCase):
         ]
         self.assertEqual(len(selected_operations), expected_operations)
         self.assertNotIn("sidechain", selected.lower())
+class MuffFuzzResearchStateMergeTests(unittest.TestCase):
+    def test_remote_base_merge_preserves_cursor_history_and_full_fuzz_records(self):
+        from publish_checkpoint import (
+            MUFF_FUZZ_BASE_COMMIT,
+            MUFF_FUZZ_NAME,
+            MUFF_FUZZ_PREDECESSOR,
+            ROOT,
+            _muff_fuzz_repair_remote_state,
+            _root_json_members,
+            git,
+            merge_muff_fuzz_research_state,
+        )
+
+        remote_text = git("show", "HEAD:research-state.json")
+        local_text = (ROOT / "research-state.json").read_text(encoding="utf-8")
+        remote = json.loads(_muff_fuzz_repair_remote_state(remote_text))
+        merged_text = merge_muff_fuzz_research_state(
+            remote_text, local_text, MUFF_FUZZ_BASE_COMMIT,
+        )
+        merged = json.loads(merged_text)
+        local = json.loads(local_text)
+        local_fuzz_history = next(
+            record for record in local["completed_checkpoints"]
+            if record["name"] == MUFF_FUZZ_NAME
+        )
+        expected_latest = dict(local["latest_audit"])
+        expected_current = dict(local["current_checkpoint"])
+        for record in (expected_latest, expected_current):
+            record["official_source"] = local_fuzz_history["official_source"]
+            record["documented_controls"] = local_fuzz_history["documented_controls"]
+
+        self.assertEqual(merged["latest_audit"], expected_latest)
+        self.assertEqual(merged["current_checkpoint"], expected_current)
+        self.assertEqual(merged["continuation_cursor"], remote["continuation_cursor"])
+        self.assertEqual(merged["previous_checkpoint"]["name"], MUFF_FUZZ_PREDECESSOR)
+        self.assertEqual(merged["previous_checkpoint_commit"], MUFF_FUZZ_BASE_COMMIT)
+        self.assertEqual(
+            merged["completed_checkpoints"][:-1], remote["completed_checkpoints"],
+        )
+        self.assertEqual(
+            len(merged["completed_checkpoints"]),
+            len(remote["completed_checkpoints"]) + 1,
+        )
+        self.assertEqual(
+            merged["completed_checkpoints"][-1]["name"], MUFF_FUZZ_NAME,
+        )
+        self.assertIn("v1.8.87", merged["completed_checkpoints"][-1]["official_source"]["revision"])
+        self.assertEqual(
+            len([m for m in _root_json_members(merged_text) if m["key"] == "current_checkpoint"]),
+            2,
+        )
+        self.assertNotIn(
+            '    {\n    {\n      "name": "Fractal FM9-family Tremolo Start Phase project-authored engage reset"',
+            merged_text,
+        )
+
+    def test_rejects_unexpected_base_and_unrelated_invalid_json(self):
+        from publish_checkpoint import (
+            MUFF_FUZZ_BAD_BRACE_MARKER,
+            MUFF_FUZZ_BASE_COMMIT,
+            ROOT,
+            git,
+            merge_muff_fuzz_research_state,
+        )
+
+        remote_text = git("show", "HEAD:research-state.json")
+        local_text = (ROOT / "research-state.json").read_text(encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "unexpected Fuzz base commit"):
+            merge_muff_fuzz_research_state(remote_text, local_text, "0" * 40)
+        malformed = remote_text.replace(
+            MUFF_FUZZ_BAD_BRACE_MARKER,
+            '"name": "Unrecognized malformed checkpoint opener"',
+            1,
+        )
+        with self.assertRaisesRegex(ValueError, "does not contain exactly one known duplicate"):
+            merge_muff_fuzz_research_state(
+                malformed,
+                local_text,
+                MUFF_FUZZ_BASE_COMMIT,
+            )
+
+    def test_staged_blob_must_equal_deterministic_fuzz_merge(self):
+        from unittest.mock import patch
+
+        from publish_checkpoint import (
+            MUFF_FUZZ_BASE_COMMIT,
+            ROOT,
+            git,
+            merge_muff_fuzz_research_state,
+            verify_partial_staging,
+        )
+
+        remote_text = git("show", "HEAD:research-state.json")
+        local_text = (ROOT / "research-state.json").read_text(encoding="utf-8")
+        merged_text = merge_muff_fuzz_research_state(
+            remote_text, local_text, MUFF_FUZZ_BASE_COMMIT,
+        )
+
+        for staged_text, should_fail in ((merged_text, False), (merged_text + "\n", True)):
+            def fake_git(*args):
+                responses = {
+                    ("rev-parse", "HEAD"): MUFF_FUZZ_BASE_COMMIT,
+                    ("show", "HEAD:research-state.json"): remote_text,
+                    ("show", ":research-state.json"): staged_text,
+                }
+                if args not in responses:
+                    raise AssertionError(f"Unexpected git query in staged-state regression: {args!r}")
+                return responses[args]
+
+            with patch("publish_checkpoint.git", side_effect=fake_git):
+                if should_fail:
+                    with self.assertRaisesRegex(
+                        SystemExit, "Staged research-state.json differs from the deterministic Fuzz merge",
+                    ):
+                        verify_partial_staging("muff-fuzz", {"research-state.json"})
+                else:
+                    verify_partial_staging("muff-fuzz", {"research-state.json"})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

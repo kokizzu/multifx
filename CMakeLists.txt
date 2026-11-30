@@ -57,6 +57,7 @@ add_library(tabletfx_core
     src/effects/mid_overdrive.cpp
     src/effects/high_gain_distortion.cpp
     src/effects/round_fuzz.cpp
+    src/effects/muff_fuzz.cpp
     src/effects/filters.cpp
     src/effects/pedal_compressor.cpp
     src/effects/optical_compressor.cpp
@@ -276,6 +277,8 @@ add_executable(tabletfx_fender_harmonic_tremolo_mode_bench
     apps/fender_harmonic_tremolo_mode_bench.cpp)
 target_link_libraries(tabletfx_fender_harmonic_tremolo_mode_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_muff_fuzz_bench apps/muff_fuzz_bench.cpp)
+target_link_libraries(tabletfx_muff_fuzz_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_fractal_tremolo_ducking_bench
     apps/fractal_tremolo_ducking_bench.cpp)
 target_link_libraries(tabletfx_fractal_tremolo_ducking_bench PRIVATE tabletfx_core)
@@ -704,6 +707,9 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_round_fuzz_tests tests/test_round_fuzz.cpp)
     target_link_libraries(tabletfx_round_fuzz_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_round_fuzz_tests COMMAND tabletfx_round_fuzz_tests)
+    add_executable(tabletfx_muff_fuzz_tests tests/test_muff_fuzz.cpp)
+    target_link_libraries(tabletfx_muff_fuzz_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_muff_fuzz_tests COMMAND tabletfx_muff_fuzz_tests)
 
     add_executable(tabletfx_delay_tests tests/test_delay.cpp)
     target_link_libraries(tabletfx_delay_tests PRIVATE tabletfx_core)

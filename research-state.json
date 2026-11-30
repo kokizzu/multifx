@@ -1,46 +1,41 @@
 {
   "schema_version": 1,
-  "updated": "2026-11-29",
+  "updated": "2026-11-30",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "e26214f2baaa482b483f95fe316baa30e87ef586",
+  "previous_checkpoint_commit": "c3583c0076b75b7227c546b04f1508729f7edc8e",
   "latest_audit": {
-    "name": "Fractal FM9-family Plex Verb role coverage",
+    "name": "Fender Tone Master Pro Big Green / Big Horn Fuzz control roles",
     "date": "2026-11-30",
-    "category": "Reverb",
-    "picker_index": 129,
-    "display_number": 130,
+    "category": "Drive & fuzz",
+    "picker_index": 130,
+    "display_number": 131,
     "official_source": {
-      "title": "Fractal Audio Blocks Guide and FM9 Downloads page",
-      "revision": "Blocks Guide checked 2026-11-29, printed Flanger p. 50; FM9 Owner's Manual v3.x dated 2022-08-17; firmware v12.0 dated 2026-07-07 is listed for Original/Turbo, not Mark II Turbo by name.",
+      "title": "Fender Tone Master Pro Model Guide and firmware/update history",
+      "revision": "Model Guide v1.1.100 / Rev A. Firmware history checked through v1.8.87 dated 2026-11-23; installed device firmware is unknown.",
       "urls": [
-        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "https://www.fractalaudio.com/fm9-downloads/",
-        "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf"
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ],
-      "qualification": "The FM9 Downloads page links the Blocks Guide but its scope description names Axe-Fx III/FM3. The FM9 manual's Auto Depth example is for Chorus, not Flanger. The guide documents Flanger Auto Depth's purpose but not values/equation; exact Mark II Turbo applicability and installed firmware remain unknown."
+      "qualification": "Big Green Fuzz and Big Horn Fuzz list Sustain, Level, Tone, Blend, and Mids. The Guide describes Big Green Blend as a clean/overdriven mix and Big Horn's fully-clockwise position as full effect. Numeric ranges/defaults and circuit DSP are unpublished; v1.8.87 notes (2026-11-23) list a Virtual Capo semitone correction and no fuzz-control change."
     },
-    "documented_controls": "The Blocks Guide lists Auto Depth Off/Low/Med/High and says it scales Depth with Rate to maintain consistency; it recommends Off for precise or extreme sounds. It publishes no profile curves/equation, numeric bounds, or default.",
-    "project_controls": "Existing Modulation Flanger ID 17 and Through-Zero Flanger ID 81 use the same project-authored Off/Low/Medium/High profiles, default Off. Low/Medium/High scale depth on parameter changes only using project exponents 0.15/0.30/0.45 around 1 Hz, clamped to 0.125–2.0. ID 81 enables the selector only in Auto mode; other modes ignore it. Filter mode disables/ignores Auto Depth. This is not a Fractal value mapping; it adds no per-sample Auto Depth work, audio buffer/state, or fixed path latency.",
-    "status": "Native 131/131 CTests, HeadlessChrome/WASM local-DI checks, MinGW Windows cross-build, and isolated desktop callback benchmark pass for the documented project controls. Human listening and physical-device checks remain.",
+    "documented_controls": "Both fuzz entries name Sustain, Level, Tone, Blend, and Mids. Their Blend descriptions differ. The Guide publishes no numeric ranges/defaults or modeled circuit internals.",
+    "project_controls": "Project-authored Two-Stage Fuzz at Drive & fuzz ID 130/display 131, disabled by default. Sustain 0–1 (0.65), Level −24…+12 dB (0 dB), Tone 0–1 (0.5; project frequency mapping about 350 Hz–12 kHz, sample-rate limited), Clean signal Blend 0–1 (0; 0=fuzz-only, 1=clean-only), Mids 0–1 (0.5; project mapping −9…+9 dB). These mappings and orientation are project choices, not Fender settings or circuit/sound parity.",
+    "status": "Focused native, categorized local prerecorded-guitar browser/WASM Play-capture, isolated callback benchmark, and Windows MinGW shared-core/offline-renderer checks passed. Human listening, physical Fender comparison, installed firmware, and target-device timing remain.",
     "verification": {
-      "native": "`make test` passed documentation validation, fixture checks, and 131/131 CTests. Focused Flanger assertions cover Off/default, rate scaling, Filter-mode scope, output change, bounds, invalid fallback, block behavior, and zero process allocation.",
-      "browser": "`make web-test-fractal-global-mix-flanger` passed HeadlessChrome 151 on local prerecorded stereo Guitar-TECHS DI. It verifies Modulation ID 17, Off default, Filter-mode disable, Global Mix behavior, four distinct Auto Depth profiles, and browser/native chain comparison; ID 81 verifies the same profiles only in Auto mode. ID 17 RMS differences from Off: Low 0.005416, Medium 0.009541, High 0.012871; upper/lower clamp captures are both zero. Active browser effect state is 4,812 B in the fixed 100,663,296 B WASM heap.",
-      "benchmark": "`make bench-fractal-global-mix-flanger` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 3,000 warm-up and 20,000 measured callbacks, reports 4,848 B native state, zero fixed latency, zero process allocations, and 0/20,000 deadline misses per profile. Off/Low/Medium/High p50/p95/p99/p99.9/max callback cost as percent of the 2.667 ms deadline: 0.059/0.090/0.093/0.307/0.780%, 0.059/0.059/0.092/0.292/1.010%, 0.059/0.059/0.091/0.291/0.882%, and 0.059/0.059/0.092/0.304/0.965%. Isolated desktop measurements do not establish target-device or full-chain performance.",
-      "windows": "`make windows-cross-build` passed 46 MinGW targets for the shared core and offline renderer; native Windows UI/runtime is not validated.",
-      "remaining": [
-        "Human listening and physical FM9 comparison",
-        "Exact Mark II Turbo applicability and installed firmware",
-        "Android/Linux/Windows target-device timing"
-      ]
+      "native": "make test-muff-fuzz passed defaults/bounds, control response, stereo isolation, reset/finite-recovery, and zero-process-allocation checks.",
+      "browser": "make web-test-muff-fuzz passed HeadlessChrome 151 local Guitar-TECHS stereo-DI Play/capture at 48 kHz. Fuzz output differed from dry; a 100% clean-signal Blend capture matched dry to about 2.66e-16 RMS after the ramp. Active effect state 140 B, latest chain memory 81,703,016 B, fixed WASM heap 100,663,296 B, fixed latency 0.",
+      "benchmark": "make bench-muff-fuzz on Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up/20,000 measured. Default p50/p95/p99/p99.9/max 0.0368/0.0461/0.0626/0.1980/1.4513%; high Sustain 0.0356/0.0360/0.0608/0.1789/1.2867%; each 0/20,000 deadline misses; 0 process allocations; native state 152 B.",
+      "windows": "make windows-cross-build passed MinGW shared core and offline renderer; native Windows UI/runtime remains untested."
     },
     "remaining": [
-      "Human listening and physical FM9 comparison",
-      "Exact Mark II Turbo applicability and installed device firmware",
-      "Android/Linux/Windows target-device timing"
-    ],
-    "additional_picker_index": 81
+      "Human listening and physical Fender Big Green/Big Horn comparison",
+      "Installed Tone Master Pro firmware",
+      "Native Windows runtime/UI",
+      "Android/Linux/Windows target-device timing",
+      "Fender circuit/settings/DSP/sound parity is not established"
+    ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
@@ -670,7 +665,6 @@
       }
     },
     {
-    {
       "name": "Fractal FM9-family Tremolo Start Phase project-authored engage reset",
       "status": "verified",
       "picker_index": 15,
@@ -692,6 +686,7 @@
         "notes": "Project software checks only. No Fractal DSP/settings/sound parity, exact Mark II Turbo applicability, installed-firmware verification, physical-device validation, or human-listening claim."
       }
     },
+    {
       "name": "Fender Tone Master Pro Vibratone project-authored Modulation implementation",
       "status": "verified",
       "picker_index": 106,
@@ -2038,6 +2033,8 @@
         "Human listening and physical FM9 comparison",
         "Exact Mark II Turbo applicability and installed device firmware",
         "Android/Linux/Windows target-device timing"
+      ]
+    },
     {
       "name": "Line 6 Helix Stadium XL Hard Gate audit and project-authored Fast Hard Gate",
       "date": "2026-11-29",
@@ -2132,14 +2129,46 @@
         "Android/Linux/Windows target-device timing and native Windows runtime/UI checks",
         "Fractal Plex Verb algorithm, settings, DSP, and sound parity are not established"
       ]
+    },
+    {
+      "name": "Fender Tone Master Pro Big Green / Big Horn Fuzz control roles",
+      "date": "2026-11-30",
+      "category": "Drive & fuzz",
+      "picker_index": 130,
+      "display_number": 131,
+      "official_source": {
+        "title": "Fender Tone Master Pro Model Guide and firmware/update history",
+        "revision": "Model Guide v1.1.100 / Rev A. Firmware history checked through v1.8.87 dated 2026-11-23; installed device firmware is unknown.",
+        "urls": [
+          "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        ],
+        "qualification": "Big Green Fuzz and Big Horn Fuzz list Sustain, Level, Tone, Blend, and Mids. The Guide describes Big Green Blend as a clean/overdriven mix and Big Horn's fully-clockwise position as full effect. Numeric ranges/defaults and circuit DSP are unpublished; v1.8.87 notes (2026-11-23) list a Virtual Capo semitone correction and no fuzz-control change."
+      },
+      "documented_controls": "Both fuzz entries name Sustain, Level, Tone, Blend, and Mids. Their Blend descriptions differ. The Guide publishes no numeric ranges/defaults or modeled circuit internals.",
+      "project_controls": "Project-authored Two-Stage Fuzz at ID 130/display 131, Drive & fuzz, disabled by default: Sustain 0–1 (0.65), Level −24…+12 dB (0 dB), Tone 0–1 (0.5; project mapping about 350 Hz–12 kHz, sample-rate limited), Clean signal Blend 0–1 (0; 0=fuzz-only, 1=clean-only), and Mids 0–1 (0.5; project mapping −9…+9 dB). Numeric maps/orientation are project choices; no Fender settings/circuit/DSP/sound parity is claimed.",
+      "verification": {
+        "native": "make test-muff-fuzz passed defaults/bounds, every-control response, stereo isolation, reset/finite recovery, and zero-process-allocation checks.",
+        "browser": "make web-test-muff-fuzz passed HeadlessChrome 151 with existing local Guitar-TECHS stereo DI and the categorized Drive & fuzz ID 130 Play/capture route. Fuzz output differed from dry; 100% clean-signal Blend matched dry to approximately 2.66e-16 RMS after the ramp. Active effect state 140 B; chain memory 81,727,592 B; fixed WASM heap 100,663,296 B; fixed latency 0.",
+        "benchmark": "make bench-muff-fuzz on Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured. Default p50/p95/p99/p99.9/max 0.0368/0.0461/0.0626/0.1980/1.4513%; high Sustain 0.0356/0.0360/0.0608/0.1789/1.2867%; both 0/20,000 misses, 0 process allocations, and 152 B native state.",
+        "windows": "make windows-cross-build passed MinGW shared-core/offline-renderer compilation; native Windows UI/runtime was not tested."
+      },
+      "status": "Focused native, browser Play/capture, benchmark, and Windows cross-build checks passed. Human listening, physical comparison, installed firmware, and target-device timing remain.",
+      "remaining": [
+        "Human listening and physical Fender Big Green/Big Horn comparison",
+        "Installed Tone Master Pro firmware",
+        "Native Windows runtime/UI and Android/Linux/Windows target-device timing",
+        "Fender circuit/settings/DSP/sound parity is not established"
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "HeadRush Prime — Drum Machine project-authored generator",
-    "date": "2026-11-28",
-    "category": "Loop & performance",
-    "picker_index": 127,
-    "status": "Previously published. Full Prime source qualifications, controls, verification, and manual remainder are retained in completed_checkpoints."
+    "name": "Fractal FM9-family Plex Verb role coverage",
+    "date": "2026-11-30",
+    "category": "Reverb",
+    "picker_index": 129,
+    "display_number": 130,
+    "status": "Previous completed checkpoint; full source qualifications and verification remain in completed_checkpoints."
   },
   "current_checkpoint": {
     "name": "Fractal FM9-family Flanger Auto Depth project profiles",
@@ -2149,41 +2178,35 @@
     "status": "Previous completed checkpoint; full source qualifications and verification remain in completed_checkpoints."
   },
   "current_checkpoint": {
-    "name": "Fractal FM9-family Plex Verb role coverage",
+    "name": "Fender Tone Master Pro Big Green / Big Horn Fuzz control roles",
     "date": "2026-11-30",
-    "category": "Reverb",
-    "picker_index": 129,
-    "display_number": 130,
+    "category": "Drive & fuzz",
+    "picker_index": 130,
+    "display_number": 131,
     "official_source": {
-      "title": "Fractal Audio Blocks Guide and FM9 Downloads page",
-      "revision": "Blocks Guide checked 2026-11-29, printed Flanger p. 50; FM9 Owner's Manual v3.x dated 2022-08-17; firmware v12.0 dated 2026-07-07 is listed for Original/Turbo, not Mark II Turbo by name.",
+      "title": "Fender Tone Master Pro Model Guide and firmware/update history",
+      "revision": "Model Guide v1.1.100 / Rev A. Firmware history checked through v1.8.87 dated 2026-11-23; installed device firmware is unknown.",
       "urls": [
-        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "https://www.fractalaudio.com/fm9-downloads/",
-        "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf"
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ],
-      "qualification": "The FM9 Downloads page links the Blocks Guide but describes its scope as Axe-Fx III/FM3. The FM9 manual's Auto Depth example is for Chorus, not Flanger. Exact Mark II Turbo applicability and installed firmware are unknown."
+      "qualification": "Big Green Fuzz and Big Horn Fuzz list Sustain, Level, Tone, Blend, and Mids. The Guide describes Big Green Blend as a clean/overdriven mix and Big Horn's fully-clockwise position as full effect. Numeric ranges/defaults and circuit DSP are unpublished; v1.8.87 notes (2026-11-23) list a Virtual Capo semitone correction and no fuzz-control change."
     },
-    "documented_controls": "The Blocks Guide lists Auto Depth Off/Low/Med/High and says it scales Depth with Rate to maintain consistency; it recommends Off for precise or extreme sounds. It publishes no profile curves/equation, numeric bounds, or default.",
-    "project_controls": "Existing Modulation Flanger ID 17 and Through-Zero Flanger ID 81 use the same project-authored Off/Low/Medium/High profiles, default Off. Low/Medium/High scale depth on parameter changes only using project exponents 0.15/0.30/0.45 around 1 Hz, clamped to 0.125–2.0. ID 81 enables the selector only in Auto mode; other modes ignore it. Filter mode disables/ignores Auto Depth. This is not a Fractal value mapping; it adds no per-sample Auto Depth work, audio buffer/state, or fixed path latency.",
-    "status": "Native 131/131 CTests, HeadlessChrome/WASM local-DI checks, MinGW Windows cross-build, and isolated desktop callback benchmark pass for the documented project controls. Human listening and physical-device checks remain.",
+    "documented_controls": "Both fuzz entries name Sustain, Level, Tone, Blend, and Mids. Their Blend descriptions differ. The Guide publishes no numeric ranges/defaults or modeled circuit internals.",
+    "project_controls": "Project-authored Two-Stage Fuzz at Drive & fuzz picker ID 130/display 131, disabled by default: Sustain 0–1 (0.65), Level −24…+12 dB (0 dB), Tone 0–1 (0.5; project mapping about 350 Hz–12 kHz, sample-rate limited), Clean signal Blend 0–1 (0; 0=fuzz-only, 1=clean-only), and Mids 0–1 (0.5; project mapping −9…+9 dB). Mappings/orientation are project choices; no Fender settings/circuit/DSP/sound parity is claimed.",
+    "status": "Focused native, categorized local prerecorded-guitar browser/WASM Play-capture, isolated benchmark, and Windows MinGW core/offline-renderer checks passed. Human listening, physical comparison, installed firmware, and target-device timing remain.",
     "verification": {
-      "native": "`make test` passed documentation validation, fixture checks, and 131/131 CTests. Focused Flanger assertions cover Off/default, rate scaling, Filter-mode scope, output change, bounds, invalid fallback, block behavior, and zero process allocation.",
-      "browser": "`make web-test-fractal-global-mix-flanger` passed HeadlessChrome 151 on local prerecorded stereo Guitar-TECHS DI. It verifies Modulation ID 17, Off default, Filter-mode disable, Global Mix behavior, four distinct Auto Depth profiles, and browser/native chain comparison; ID 81 verifies the same profiles only in Auto mode. ID 17 RMS differences from Off: Low 0.005416, Medium 0.009541, High 0.012871; upper/lower clamp captures are both zero. Active browser effect state is 4,812 B in the fixed 100,663,296 B WASM heap.",
-      "benchmark": "`make bench-fractal-global-mix-flanger` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 3,000 warm-up and 20,000 measured callbacks, reports 4,848 B native state, zero fixed latency, zero process allocations, and 0/20,000 deadline misses per profile. Off/Low/Medium/High p50/p95/p99/p99.9/max callback cost as percent of the 2.667 ms deadline: 0.059/0.090/0.093/0.307/0.780%, 0.059/0.059/0.092/0.292/1.010%, 0.059/0.059/0.091/0.291/0.882%, and 0.059/0.059/0.092/0.304/0.965%. Isolated desktop measurements do not establish target-device or full-chain performance.",
-      "windows": "`make windows-cross-build` passed 46 MinGW targets for the shared core and offline renderer; native Windows UI/runtime is not validated.",
-      "remaining": [
-        "Human listening and physical FM9 comparison",
-        "Exact Mark II Turbo applicability and installed firmware",
-        "Android/Linux/Windows target-device timing"
-      ]
+      "native": "make test-muff-fuzz passed defaults/bounds, every-control response, stereo isolation, reset/finite recovery, and zero-process-allocation checks.",
+      "browser": "make web-test-muff-fuzz passed HeadlessChrome 151 with existing local Guitar-TECHS stereo DI through categorized Drive & fuzz ID 130. Fuzz output differed from dry; 100% clean-signal Blend matched dry to approximately 2.66e-16 RMS after the ramp. Active effect state 140 B; latest chain memory 81,703,016 B; fixed WASM heap 100,663,296 B; fixed latency 0.",
+      "benchmark": "make bench-muff-fuzz on Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 3,000 warm-up/20,000 measured: default 0.0368/0.0461/0.0626/0.1980/1.4513%; high Sustain 0.0356/0.0360/0.0608/0.1789/1.2867% p50/p95/p99/p99.9/max; both 0/20,000 deadline misses; 0 process allocations; 152 B native state.",
+      "windows": "make windows-cross-build passed MinGW shared core and offline renderer; native Windows UI/runtime remains untested."
     },
     "remaining": [
-      "Human listening and physical FM9 comparison",
-      "Exact Mark II Turbo applicability and installed device firmware",
-      "Android/Linux/Windows target-device timing"
-    ],
-    "additional_picker_index": 81
+      "Human listening and physical Fender Big Green/Big Horn comparison",
+      "Installed Tone Master Pro firmware",
+      "Native Windows runtime/UI and Android/Linux/Windows target-device timing",
+      "Fender circuit/settings/DSP/sound parity is not established"
+    ]
   },
   "next_research": [
     {

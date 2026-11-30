@@ -5,7 +5,7 @@ PYTHON ?= python3
 	audio-fixtures-plan audio-fixtures-fetch audio-fixtures-verify audio-fixtures-inspect \
 	test-audio-fixtures windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
 	web-build web-browser-test web-test web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
-	bench-mercator-distortion
+	bench-mercator-distortion bench-muff-fuzz
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
@@ -50,6 +50,9 @@ bench-pitch-ring-mod:
 
 bench-mercator-distortion:
 	$(PYTHON) scripts/run_cmake.py bench-mercator-distortion
+
+bench-muff-fuzz:
+	$(PYTHON) scripts/run_cmake.py bench-muff-fuzz
 
 test-pitch-ring-mod:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_pitch_ring_mod_tests

@@ -253,6 +253,7 @@
         <label class="effect-row" data-category="loop"><input type="checkbox" data-effect="127"><span class="effect-number">128</span><span class="effect-name">Drum Machine · project-authored patterns</span><span class="effect-default">Stopped · 120 BPM · disabled by default</span><span class="effect-category-tag">Loop &amp; performance</span></label>
         <label class="effect-row" data-category="dynamics"><input type="checkbox" data-effect="128"><span class="effect-number">129</span><span class="effect-name">Fast Hard Gate · project-authored peak detector</span><span class="effect-default">−55 dB threshold · −96 dB floor · disabled by default</span><span class="effect-category-tag">Dynamics</span></label>
         <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="129"><span class="effect-number">130</span><span class="effect-name">Four-Line Feedback Reverb · project-authored</span><span class="effect-default">0.50 size · 3.0 s decay · 25% wet · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
+        <label class="effect-row" data-category="drive"><input type="checkbox" data-effect="130"><span class="effect-number">131</span><span class="effect-name">Two-Stage Fuzz · project-authored</span><span class="effect-default">0.65 Sustain · 0 dB Level · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -1697,6 +1698,29 @@
         <label class="mix-control" for="round-fuzz-mix">
           <span>Round fuzz mix</span><output id="round-fuzz-mix-value" for="round-fuzz-mix">85%</output>
           <input id="round-fuzz-mix" type="range" min="0" max="1" step="0.01" value="0.85">
+        </label>
+      </div>
+      <p class="hint">Two-Stage Fuzz is a project-authored processor, not a Tone Master Pro model or a circuit/sound match. Its bounds and defaults are project choices. Tone 0–1 maps approximately 350 Hz–12 kHz (sample-rate limited); Mids 0–1 maps −9…+9 dB. Clean signal Blend direction: 0% = fuzz only, 100% = clean only. This direction is not the Big Horn Blend knob mapping.</p>
+      <div class="gain-controls" aria-label="Two-Stage Fuzz project-authored controls">
+        <label class="mix-control" for="muff-fuzz-sustain">
+          <span>Sustain · project-authored</span><output id="muff-fuzz-sustain-value" for="muff-fuzz-sustain">0.65</output>
+          <input id="muff-fuzz-sustain" type="range" min="0" max="1" step="0.01" value="0.65">
+        </label>
+        <label class="mix-control" for="muff-fuzz-level-db">
+          <span>Level · project-authored</span><output id="muff-fuzz-level-value" for="muff-fuzz-level-db">0.0 dB</output>
+          <input id="muff-fuzz-level-db" type="range" min="-24" max="12" step="0.5" value="0">
+        </label>
+        <label class="mix-control" for="muff-fuzz-tone">
+          <span>Tone · project-authored</span><output id="muff-fuzz-tone-value" for="muff-fuzz-tone">0.50</output>
+          <input id="muff-fuzz-tone" type="range" min="0" max="1" step="0.01" value="0.5">
+        </label>
+        <label class="mix-control" for="muff-fuzz-clean-blend">
+          <span>Clean signal Blend · project-authored</span><output id="muff-fuzz-clean-blend-value" for="muff-fuzz-clean-blend">0% clean</output>
+          <input id="muff-fuzz-clean-blend" type="range" min="0" max="1" step="0.01" value="0">
+        </label>
+        <label class="mix-control" for="muff-fuzz-mids">
+          <span>Mids · project-authored</span><output id="muff-fuzz-mids-value" for="muff-fuzz-mids">0.0 dB</output>
+          <input id="muff-fuzz-mids" type="range" min="0" max="1" step="0.01" value="0.5">
         </label>
       </div>
       <div class="gain-controls tuner-controls" aria-label="Chromatic tuner">

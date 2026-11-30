@@ -846,7 +846,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   prime_drum_machine_only: bool = False,
                  studio_pan_delay_only: bool = False,
                   fast_hard_gate_only: bool = False,
-                  fractal_plex_verb_only: bool = False) -> None:
+                  fractal_plex_verb_only: bool = False,
+                  cabinet_ir_filters_only: bool = False,
+                  muff_fuzz_only: bool = False) -> None:
     compiler = emscripten_cpp()
     if compiler is None or not (WEB_BUILD_DIR / "tabletfx_wasm.js").is_file():
         raise SystemExit("Build the browser module first with `make web-build`")
@@ -889,6 +891,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     or studio_pan_delay_only
                     or fast_hard_gate_only
                      or fractal_plex_verb_only
+                     or cabinet_ir_filters_only
+                    or muff_fuzz_only
                     or stereo_panner_only or formant_control_lfo_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
@@ -1391,6 +1395,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         LocalWebHandler.request_paths = []
         if fractal_plex_verb_only:
             url = base_url + "/web/index.html?selftest=fractal-plex-verb"
+        elif muff_fuzz_only:
+            url = base_url + "/web/index.html?selftest=muff-fuzz"
+        elif cabinet_ir_filters_only:
+            url = base_url + "/web/index.html?selftest=cabinet-ir-filters"
         elif fast_hard_gate_only:
             url = base_url + "/web/index.html?selftest=fast-hard-gate"
         elif studio_pan_delay_only:
@@ -1722,6 +1730,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif fast_hard_gate_only:
             print("Focused Fast Hard Gate browser/WASM local-guitar Play and reset smoke passed.")
             print(json.dumps(report, indent=2))
+        elif muff_fuzz_only:
+            print("Focused project-authored Two-Stage Fuzz browser/WASM local-guitar Play and capture smoke passed.")
+            print(json.dumps(report, indent=2))
         elif volume_pan_only:
             print("Focused Volume/Pan browser/WASM Play smoke passed.")
             print(json.dumps(report, indent=2))
@@ -1893,6 +1904,7 @@ def main() -> None:
         "test-fast-hard-gate",
         "test-fractal-plex-verb",
         "test-xr1-cabinet-ir-filters",
+        "test-muff-fuzz",
     ))
     action = parser.parse_args().action
     if action == "bootstrap-toolchain":
@@ -1917,6 +1929,8 @@ def main() -> None:
         browser_test(prime_drum_machine_only=True)
     elif action == "test-fast-hard-gate":
         browser_test(fast_hard_gate_only=True)
+    elif action == "test-muff-fuzz":
+        browser_test(muff_fuzz_only=True)
     elif action == "test-fractal-plex-verb":
         browser_test(fractal_plex_verb_only=True)
     elif action == "test-xr1-cabinet-ir-filters":
