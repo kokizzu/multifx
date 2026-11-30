@@ -3762,3 +3762,103 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-nonlinear-reverb"] = {
         '+#include "tabletfx/effects/nonlinear_reverb.hpp"',
     ),
     "src/web/wasm_chain.cpp": (
+PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"] = {
+    "CMakeLists.txt": (
+        "+    src/effects/heliosphere_delay.cpp",
+        "+add_executable(tabletfx_heliosphere_delay_bench apps/heliosphere_delay_bench.cpp)",
+        "+target_link_libraries(tabletfx_heliosphere_delay_bench PRIVATE tabletfx_core)",
+        "+    add_executable(tabletfx_heliosphere_delay_tests",
+        "+        tests/test_heliosphere_delay.cpp)",
+        "+    target_link_libraries(tabletfx_heliosphere_delay_tests PRIVATE tabletfx_core)",
+        "+    add_test(NAME tabletfx_heliosphere_delay_tests",
+        "+        COMMAND tabletfx_heliosphere_delay_tests)",
+    ),
+    "EFFECTS_MATRIX.md": (
+        "-**Current picker additions and classifications (2026-12-01):** the categorized browser picker contains 136 effects. Nonlinear Reverb is project-authored at ID 135 / display number 136 in **Reverb**, disabled by default. Ratchet is project-authored at ID 134 / display number 135 in **Delay**, disabled by default. Stereo Harmonic Tremolo is project-authored at ID 133 / display number 134 in **Modulation**, disabled by default. The Fractal-family Ladder Filter / Touch-Ladder is project-authored at ID 132 / display number 133 in **Filters & wah**, disabled by default. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**. The existing Porta Preamp at picker ID 73 / display 74 is correctly listed under **Drive & fuzz** as PortaBox 424-inspired role coverage; it was not duplicated.",
+        "+**Current picker additions and classifications (2026-12-01):** the categorized browser picker contains 137 effects. Heliosphere-Inspired Delay is project-authored at ID 136 / display number 137 in **Delay**, disabled by default. Nonlinear Reverb is project-authored at ID 135 / display number 136 in **Reverb**, disabled by default. Ratchet is project-authored at ID 134 / display number 135 in **Delay**, disabled by default. Stereo Harmonic Tremolo is project-authored at ID 133 / display number 134 in **Modulation**, disabled by default. The Fractal-family Ladder Filter / Touch-Ladder is project-authored at ID 132 / display number 133 in **Filters & wah**, disabled by default. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**. The existing Porta Preamp at picker ID 73 / display 74 is correctly listed under **Drive & fuzz** as PortaBox 424-inspired role coverage; it was not duplicated.",
+        {"span": {"start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 5}},
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ({"span": {"hunk_header": "@@ -1111,0 +1118,8 @@ Focused native and categorized browser Play/capture tests, an isolated desktop c", "start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 7}},),
+    "IMPLEMENTATION_CHECKLIST.md": ({"span": {"hunk_header": "@@ -1223,0 +1229,7 @@ Total source requirements: 327; approved additions: 12.", "start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 6}},),
+    "LATENCY_AND_QUALITY.md": ({"span": {"hunk_header": "@@ -1305,0 +1308,8 @@ The project-authored Reverb picker ID 135 / display 136 uses a fixed, preallocat", "start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 7}},),
+    "RESEARCH.md": ({"span": {"hunk_header": "@@ -936,0 +937,8 @@ TabletFX adds a project-authored eight-shape wet-tail reverb at Reverb picker ID", "start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 7}},),
+    "research-state.json": ({"span": {"hunk_header": "@@ -2303,0 +2336,41 @@", "start": "+    },", "line_count": 41}},),
+    "make/effects.mk": ({"span": {"start": "+.PHONY: test-heliosphere-delay web-test-heliosphere-delay web-smoke-heliosphere-delay", "line_count": 14}},),
+    "make/publish.mk": ({"span": {"hunk_header": "@@ -887,0 +1025,11 @@ publish-stadium-nonlinear-reverb:", "start": "+PUBLISH_CHECKPOINTS += stadium-heliosphere-delay", "line_count": 10}},),
+    "scripts/checkpoint_line_selectors.py": ({"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"] = {', "line_count": 100}},),
+    "scripts/publish_checkpoint.py": ({"span": {"start": "+STADIUM_HELIOSPHERE_DELAY_CHECKPOINT_PATHS = (", "line_count": 52}},),
+    "scripts/run_cmake.py": (
+        '+             "bench-heliosphere-delay",',
+        '+    elif action == "bench-heliosphere-delay":',
+        '+        bench_heliosphere_delay(cmake)',
+    ),
+    "scripts/web.py": (
+        '+        "_tf_chain_set_heliosphere_delay",',
+        '+        str(ROOT / "src" / "effects" / "heliosphere_delay.cpp"),',
+        {"line": {"hunk_context": "def browser_test(", "operation": "+                  heliosphere_delay_only: bool = False) -> None:", "expected_count": 1}},
+        {"line": {"hunk_context": "def browser_test(", "operation": "+                        or nonlinear_reverb_only or heliosphere_delay_only", "expected_count": 1}},
+        {"span": {"hunk_header": "@@ -933,0 +956,3 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start": "+        if heliosphere_delay_only:", "line_count": 3}},
+        {"span": {"hunk_header": "@@ -1426,0 +1452,2 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start": "+        elif heliosphere_delay_only:", "line_count": 2}},
+        '+        "test-heliosphere-delay",',
+        '+    elif action == "test-heliosphere-delay":',
+        '+        browser_test(heliosphere_delay_only=True)',
+    ),
+    "include/tabletfx/effects.hpp": ('+#include "tabletfx/effects/heliosphere_delay.hpp"',),
+    "src/web/wasm_chain.cpp": (
+        {"span": {"hunk_header": "@@ -829,0 +838,16 @@ public:", "start": "+        if (index == 136U) {", "line_count": 16}},
+        {"span": {"hunk_header": "@@ -1294,0 +1325,11 @@ public:", "start": "+        if (index == 136U) {", "line_count": 11}},
+        {"span": {"hunk_header": "@@ -1396,0 +1438 @@ public:", "start": "+        if (heliosphere_delay_) heliosphere_delay_->reset();", "line_count": 1}},
+        {"span": {"hunk_header": "@@ -4807,0 +4867 @@ public:", "start": "+        if (heliosphere_delay_) bytes += heliosphere_delay_->memory_bytes();", "line_count": 1}},
+        {"span": {"hunk_header": "@@ -5076,0 +5142,6 @@ public:", "start": "+        if (index == 136U && heliosphere_delay_) {", "line_count": 6}},
+        {"span": {"hunk_header": "@@ -5138,0 +5210 @@ private:", "start": "+        case 136U: return heliosphere_delay_enabled_ && heliosphere_delay_ != nullptr;", "line_count": 1}},
+        {"span": {"hunk_header": "@@ -5256,0 +5329,20 @@ public:", "start": "+    void configure_heliosphere_delay(const float* values) noexcept {", "line_count": 20}},
+        {"span": {"hunk_header": "@@ -5359,0 +5454,5 @@ public:", "start": "+    std::unique_ptr<tabletfx::effects::HeliosphereDelay> heliosphere_delay_;", "line_count": 5}},
+        {"span": {"hunk_header": "@@ -6039,0 +6147,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_nonlinear_reverb(", "start": "+TABLETFX_WASM_EXPORT void tf_chain_set_heliosphere_delay(", "line_count": 13}},
+    ),
+    "web/app.js": (
+        '+  "Heliosphere-Inspired Delay · project-authored",',
+        '+  heliosphereDelay: [380, 0.35, 0.5, 1, 0.25, 0, 0.7, 0.3, 2.4, 0, 1],',
+        {"span": {"hunk_header": "@@ -1666,0 +1705,45 @@ for (const control of Object.values(nonlinearReverbControls)) {", "start": "+const heliosphereDelayControls = {", "line_count": 45}},
+        {"span": {"hunk_header": "@@ -2151,0 +2236,161 @@ async function runNonlinearReverbBrowserSmokeTest(", "start": "+async function runHeliosphereDelayBrowserSmokeTest(", "line_count": 161}},
+        {"span": {"hunk_header": "@@ -23888,0 +24425,3 @@ async function runBrowserSelfTest() {", "start": "+      const expectedEffectIds = Array.from({ length: 137 }, (_, index) => index);", "line_count": 3}},
+        {"span": {"hunk_header": "@@ -23930 +24469 @@ async function runBrowserSelfTest() {", "start": '+      throw new Error(`Delay category check failed: expected 24 IDs including Heliosphere ID 136; actual=${delayIds.join(",")}, count=${effectCount.value}; the chain state must remain unchanged.`);', "line_count": 1}},
+        {"span": {"hunk_header": "@@ -23930 +24469 @@ async function runBrowserSelfTest() {", "start": "+", "line_count": 1}},
+        {"span": {"hunk_header": "@@ -25341 +25895 @@ async function runBrowserSelfTest() {", "start": "+        effect_count.value = String(effectRows.length);", "line_count": 1}},
+        {"span": {"hunk_header": "@@ -25716,0 +26274,2 @@ async function runBrowserSelfTest() {", "start": "+        parityEnabled[136] = false;", "line_count": 2}},
+        {"span": {"hunk_header": "@@ -27160,0 +27741,18 @@ async function runBrowserSelfTest() {", "start": '+        if (new URLSearchParams(location.search).get("selftest") === "heliosphere-delay") {', "line_count": 18}},
+    ),
+    "web/audio-worklet.js": (
+        '+EFFECTS.push("heliosphere-delay");',
+        {"span": {"hunk_header": "@@ -1615,0 +1647,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {", "start": '+        } else if (index === EFFECTS.indexOf("heliosphere-delay")) {', "line_count": 10}},
+        {"span": {"hunk_header": "@@ -1956,0 +2002,2 @@ class TabletFxProcessor extends AudioWorkletProcessor {", "start": '+    } else if (message.type === "heliosphere-delay" && this.ready) {', "line_count": 2}},
+    ),
+    "web/index.html": (
+        '+        <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="136"><span class="effect-number">137</span><span class="effect-name">Heliosphere-Inspired Delay · project-authored</span><span class="effect-default">380 ms · 35% feedback · 30% feedback-loop reverb · disabled by default</span><span class="effect-category-tag">Delay</span></label>',
+        {"span": {"hunk_header": "@@ -1957,0 +1965,17 @@", "start": '+      <div class="effect-parameter-group" aria-label="Heliosphere-Inspired Delay controls">', "line_count": 17}},
+    ),
+}
+PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["web/app.js"] = (
+    '-                            throw new Error(`The effect picker must list 136 ordered, categorized effects (IDs 0–135), including the existing Fractal and Stadium entries, project-authored effects through Ladder Filter, Stereo Harmonic Tremolo ID 133, Ratchet ID 134, and Nonlinear Reverb ID 135; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[135]}, ratchetEnabled=${initialEffectState[134]}, enabled=${initialEffectState[135]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);',
+    '+                             throw new Error(`The effect picker must list 137 ordered, categorized effects (IDs 0–136), including the existing Fractal and Stadium entries, project-authored effects through Ladder Filter, Stereo Harmonic Tremolo ID 133, Ratchet ID 134, Nonlinear Reverb ID 135, and Heliosphere-Inspired Delay ID 136; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[136]}, ratchetEnabled=${initialEffectState[134]}, nonlinearEnabled=${initialEffectState[135]}, heliosphereEnabled=${initialEffectState[136]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);',
+    '-    if (delayIds.join(",") !== "21,38,39,40,41,42,54,55,62,64,66,68,72,75,76,84,91,92,117,118,123,125" || effectCount.value !== `22 of ${effectRows.length}` ||',
+    '+    if (delayIds.join(",") !== "21,38,39,40,41,42,54,55,62,64,66,68,72,75,76,84,91,92,117,118,123,125,134,136" || effectCount.value !== `24 of ${effectRows.length}` ||',
+    '-      throw new Error(`Delay category check failed: expected 23 IDs including Ratchet 134; actual=${delayIds.join(",")}, count=${effectCount.value}; the chain state must remain unchanged.`);',
+    '+      throw new Error(`Delay category check failed: expected 24 IDs including Ratchet 134 and Heliosphere-Inspired Delay 136; actual=${delayIds.join(",")}, count=${effectCount.value}; the chain state must remain unchanged.`);',
+)
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"] = {**PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"],
+    "scripts/checkpoint_line_selectors.py": ({"span": {"hunk_headers": ["@@ -3764,0 +3765,85 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS[\"stadium-nonlinear-reverb\"] = {", "@@ -3764,0 +3765,100 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS[\"stadium-nonlinear-reverb\"] = {"], "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"] = {', "line_count_by_header": {"@@ -3764,0 +3765,85 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS[\"stadium-nonlinear-reverb\"] = {": 85, "@@ -3764,0 +3765,100 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS[\"stadium-nonlinear-reverb\"] = {": 100}}},),
+    "scripts/web.py": ('+        "_tf_chain_set_heliosphere_delay",', '+        str(ROOT / "src" / "effects" / "heliosphere_delay.cpp"),', {"line": {"hunk_context": "def browser_test(", "operation": "+                  heliosphere_delay_only: bool = False) -> None:", "expected_count": 1}}, {"line": {"hunk_context": "def browser_test(", "operation": "+                        or nonlinear_reverb_only or heliosphere_delay_only", "expected_count": 1}}, {"span": {"hunk_context": "@@ -933,0 +938,3 @@ def browser_test(", "start": "+        if heliosphere_delay_only:", "line_count": 3}}, {"span": {"hunk_context": "@@ -1426,0 +1434,2 @@ def browser_test(", "start": "+        elif heliosphere_delay_only:", "line_count": 2}}, '+        "test-heliosphere-delay",', '+    elif action == "test-heliosphere-delay":', '+        browser_test(heliosphere_delay_only=True)'),
+    "src/web/wasm_chain.cpp": ({"span": {"hunk_header": "@@ -829,0 +830,16 @@ public:", "start": "+        if (index == 136U) {", "line_count": 16}}, {"span": {"hunk_header": "@@ -1294,0 +1311,11 @@ public:", "start": "+        if (index == 136U) {", "line_count": 11}}, {"span": {"hunk_header": "@@ -1396,0 +1424 @@ public:", "start": "+        if (heliosphere_delay_) heliosphere_delay_->reset();", "line_count": 1}}, {"span": {"hunk_header": "@@ -4807,0 +4836 @@ public:", "start": "+        if (heliosphere_delay_) bytes += heliosphere_delay_->memory_bytes();", "line_count": 1}}, {"span": {"hunk_header": "@@ -5076,0 +5106,6 @@ public:", "start": "+        if (index == 136U && heliosphere_delay_) {", "line_count": 6}}, {"span": {"hunk_header": "@@ -5138,0 +5174 @@ private:", "start": "+        case 136U: return heliosphere_delay_enabled_ && heliosphere_delay_ != nullptr;", "line_count": 1}}, {"span": {"hunk_header": "@@ -5256,0 +5293,20 @@ public:", "start": "+    void configure_heliosphere_delay(const float* values) noexcept {", "line_count": 20}}, {"span": {"hunk_header": "@@ -5359,0 +5416,5 @@ public:", "start": "+    std::unique_ptr<tabletfx::effects::HeliosphereDelay> heliosphere_delay_;", "line_count": 5}}, {"span": {"hunk_header": "@@ -6039,0 +6101,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_nonlinear_reverb(", "start": "+TABLETFX_WASM_EXPORT void tf_chain_set_heliosphere_delay(", "line_count": 13}}),
+    "web/audio-worklet.js": ('+EFFECTS.push("heliosphere-delay");', {"span": {"hunk_header": "@@ -1615,0 +1617,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {", "start": '+        } else if (index === EFFECTS.indexOf("heliosphere-delay")) {', "line_count": 10}}, {"span": {"hunk_header": "@@ -1956,0 +1968,2 @@ class TabletFxProcessor extends AudioWorkletProcessor {", "start": '+    } else if (message.type === "heliosphere-delay" && this.ready) {', "line_count": 2}}),
+    "web/index.html": ('+        <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="136"><span class="effect-number">137</span><span class="effect-name">Heliosphere-Inspired Delay · project-authored</span><span class="effect-default">380 ms · 35% feedback · 30% feedback-loop reverb · disabled by default</span><span class="effect-category-tag">Delay</span></label>', {"span": {"hunk_header": "@@ -1957,0 +1959,17 @@", "start": '+      <div class="effect-parameter-group" aria-label="Heliosphere-Inspired Delay controls">', "line_count": 17}}),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["FLAGSHIP_EFFECT_COMPARISON.md"] = (
+    {"span": {"hunk_context": "@@ -1111,0 +1112,7 @@ Focused native and categorized browser Play/capture tests", "start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 7}},
+)
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["IMPLEMENTATION_CHECKLIST.md"] = (
+    {"span": {"hunk_context": "@@ -1223,0 +1224,6 @@ Total source requirements: 327; approved additions: 12.", "start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 6}},
+)
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["LATENCY_AND_QUALITY.md"] = ({"span": {"hunk_context": "@@ -1305,0 +1306,7 @@ The project-authored Reverb picker ID 135 / display 136 uses a fixed, preallocat", "start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 7}},)
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["RESEARCH.md"] = ({"span": {"hunk_context": "@@ -936,0 +937,7 @@ TabletFX adds a project-authored eight-shape wet-tail reverb at Reverb picker ID", "start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 7}},)
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["make/publish.mk"] = ({"span": {"hunk_context": "@@ -887,0 +888,10 @@ publish-stadium-nonlinear-reverb:", "start": "+PUBLISH_CHECKPOINTS += stadium-heliosphere-delay", "line_count": 10}},)
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["research-state.json"] = ({"span": {"hunk_header": "@@ -2303,0 +2304,41 @@", "start": "+    },", "line_count": 41}},)

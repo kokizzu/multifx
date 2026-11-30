@@ -2301,6 +2301,47 @@
         "Measure CPU and audio behavior on Android/Linux/Windows target devices; desktop callback timing is not a device estimate.",
         "The broader REV-12 reverse/nonlinear reverb gap remains open; this shaped-tail implementation is not reverse reverb."
       ]
+    },
+    {
+      "name": "Helix Stadium Heliosphere-Inspired Delay — project-authored feedback delay",
+      "device": "Line 6 Helix Stadium XL",
+      "feature": "Heliosphere-Inspired Delay — project-authored reverb-in-feedback delay",
+      "date": "2026-12-01",
+      "picker_index": 136,
+      "display_number": 137,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Helix Stadium model catalogue",
+          "revision": "Current live list checked 2026-12-01; Heliosphere Mono/Stereo is listed as a Line 6 Original, first appearing in Stadium v1.0. Installed hardware firmware is unknown.",
+          "url": "https://line6.com/helix-stadium-models/"
+        },
+        {
+          "title": "Line 6 software/effects page",
+          "revision": "Current product reference checked 2026-12-01; describes reverb injected into the delay feedback loop and names the controls. It does not publish numeric ranges/defaults or the implementation topology.",
+          "url": "https://line6.com/software/index.html"
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "revision": "v1.4.1 / Rev E documentation checked 2026-12-01. No Heliosphere-specific numeric table found; installed hardware firmware remains unknown.",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+        }
+      ],
+      "documented_controls": "The official effect reference names Time, Feedback, Rate, Depth, Mix, Level, stereo Scale, Rev Mix, Rev Decay, Headroom, and Trails, and describes reverb injected into the delay feedback loop. Time can toggle between milliseconds/seconds and note values. Numeric bounds/defaults and detailed DSP/topology are unpublished. The current manual is v1.4.1 / Rev E; exact installed firmware is unknown.",
+      "project_controls": "Project-authored Delay at picker ID136/display137, disabled by default. Defaults: Time 380 ms, Feedback 35%, Rate 0.5 Hz, Depth 1 ms, Mix 25%, Level 0 dB, Scale 70%, Rev Mix 30%, Rev Decay 2.4 s, Headroom 0 dB, Trails On. Project ranges: Time 1–2,000 ms; Feedback 0–95%; Rate 0.05–8 Hz; Depth 0–5 ms; Mix 0–100%; Level −24…+12 dB; Scale 25–100%; Rev Mix 0–100%; Rev Decay 0.1–8 s; Headroom −12…+12 dB. All numeric values/ranges and DSP are project choices. UI currently has no Time note-value mode.",
+      "verification": {
+        "native": "make test-heliosphere-delay passed focused CTest coverage for parameter bounds/defaults, feedback/reverb path behavior, stereo, trails, reset/bypass, finite output, fixed memory, and no process-time allocation.",
+        "browser": "make web-test-heliosphere-delay passed Headless Chrome 151 using the local stereo Guitar-TECHS DI at 48 kHz, with 48,000 input frames plus 96,000 silence frames. Picker category/ID and defaults pass; processed-vs-dry RMS difference was 0.0115951754, post-input tail-window difference 0.0049190668, Trails On retained the tail, Trails Off residual was 0. Active browser effect memory was 830,472 B. The offline CLI parity set remains 79 because no Heliosphere reference stage exists.",
+        "windows": "make windows-cross-build passed MinGW shared-core/offline-renderer/benchmark compilation; it does not validate a native Windows UI/runtime.",
+        "benchmark": "make bench-heliosphere-delay on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warmups and 20,000 callbacks/profile, 2.66667 ms deadline. Native memory 830,688 B, fixed latency 0. Default p50/p95/p99/p99.9/max callback-budget percentages 0.22687/0.23363/0.35287/0.56588/5.09903%; maximum controls 0.22800/0.23404/0.34313/0.56325/3.79961%; zero deadline misses. Desktop host timing does not predict target-device performance."
+      },
+      "remaining": [
+        "Human listening and physical Stadium comparison remain open.",
+        "Installed hardware firmware and exact numeric parameter applicability remain unknown.",
+        "Time note-value selection is not implemented in the project UI.",
+        "Android/Linux/Windows device timing and audio-route checks remain open; desktop callback results are not device estimates.",
+        "No Line 6 settings, detailed DSP/topology, or sound parity is claimed."
+      ]
     }
   ],
   "previous_checkpoint": {

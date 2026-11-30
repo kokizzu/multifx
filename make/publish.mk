@@ -885,3 +885,13 @@ stage-stadium-nonlinear-reverb:
 
 publish-stadium-nonlinear-reverb:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint stadium-nonlinear-reverb
+PUBLISH_CHECKPOINTS += stadium-heliosphere-delay
+.PHONY: publish-stadium-heliosphere-delay-plan stage-stadium-heliosphere-delay publish-stadium-heliosphere-delay
+publish-stadium-heliosphere-delay-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint stadium-heliosphere-delay
+
+stage-stadium-heliosphere-delay:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint stadium-heliosphere-delay
+
+publish-stadium-heliosphere-delay:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint stadium-heliosphere-delay

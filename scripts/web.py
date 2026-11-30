@@ -271,6 +271,7 @@ def build_web() -> None:
         "_tf_chain_set_stereo_harmonic_tremolo",
         "_tf_chain_set_ratchet",
         "_tf_chain_set_nonlinear_reverb",
+        "_tf_chain_set_heliosphere_delay",
         "_tf_chain_set_auto_swell_delay",
         "_tf_chain_set_chorus",
         "_tf_chain_set_chorus_min_range",
@@ -375,6 +376,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "stereo_harmonic_tremolo.cpp"),
         str(ROOT / "src" / "effects" / "ratchet.cpp"),
         str(ROOT / "src" / "effects" / "nonlinear_reverb.cpp"),
+        str(ROOT / "src" / "effects" / "heliosphere_delay.cpp"),
         str(ROOT / "src" / "effects" / "auto_swell_delay.cpp"),
         str(ROOT / "src" / "effects" / "shuffling_looper.cpp"),
         str(ROOT / "src" / "effects" / "ten_tap_delay.cpp"),
@@ -866,6 +868,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   ratchet_only: bool = False,
                   nonlinear_reverb_only: bool = False) -> None:
     compiler = emscripten_cpp()
+                  heliosphere_delay_only: bool = False) -> None:
     if compiler is None or not (WEB_BUILD_DIR / "tabletfx_wasm.js").is_file():
         raise SystemExit("Build the browser module first with `make web-build`")
     chrome = shutil.which("google-chrome")
@@ -912,6 +915,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                        or stereo_harmonic_tremolo_only or ratchet_only
                        or nonlinear_reverb_only
                     or stereo_panner_only or formant_control_lfo_only
+                        or nonlinear_reverb_only or heliosphere_delay_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
                     or fender_stereo_flanger_phase_only
@@ -931,6 +935,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if nonlinear_reverb_only:
             append_pcm_silence(input_path, 24000)
             print("Nonlinear Reverb tail check: appended 24,000 zero PCM frames (500 ms) after the 48,000-frame DI.")
+        if heliosphere_delay_only:
+            append_pcm_silence(input_path, 96000)
+            print("Heliosphere Delay tail check: appended 96,000 zero PCM frames (2 s) after the 48,000-frame DI.")
         make_tuner_test_audio(tuner_path)
         make_convolution_test_ir(convolution_ir_path)
         make_cabinet_ir_test_wav(cabinet_ir_path)
@@ -1424,6 +1431,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=ratchet"
         elif nonlinear_reverb_only:
             url = base_url + "/web/index.html?selftest=nonlinear-reverb"
+        elif heliosphere_delay_only:
+            url = base_url + "/web/index.html?selftest=heliosphere-delay"
         elif muff_fuzz_only:
             url = base_url + "/web/index.html?selftest=muff-fuzz"
         elif glooper_only:
@@ -1956,6 +1965,7 @@ def main() -> None:
         "test-stereo-harmonic-tremolo",
         "test-ratchet",
         "test-nonlinear-reverb",
+        "test-heliosphere-delay",
     ))
     action = parser.parse_args().action
     if action == "bootstrap-toolchain":
@@ -1994,6 +2004,8 @@ def main() -> None:
         browser_test(ratchet_only=True)
     elif action == "test-nonlinear-reverb":
         browser_test(nonlinear_reverb_only=True)
+    elif action == "test-heliosphere-delay":
+        browser_test(heliosphere_delay_only=True)
     elif action == "test-xr1-cabinet-ir-filters":
         browser_test(cabinet_ir_filters_only=True)
     elif action == "test-studio-pan-delay":

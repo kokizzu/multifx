@@ -77,6 +77,7 @@ add_library(tabletfx_core
     src/effects/stereo_harmonic_tremolo.cpp
     src/effects/ratchet.cpp
     src/effects/nonlinear_reverb.cpp
+    src/effects/heliosphere_delay.cpp
     src/effects/auto_swell_delay.cpp
     src/effects/shuffling_looper.cpp
     src/effects/ten_tap_delay.cpp
@@ -244,6 +245,8 @@ add_executable(tabletfx_ratchet_bench apps/ratchet_bench.cpp)
 target_link_libraries(tabletfx_ratchet_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_nonlinear_reverb_bench apps/nonlinear_reverb_bench.cpp)
 target_link_libraries(tabletfx_nonlinear_reverb_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_heliosphere_delay_bench apps/heliosphere_delay_bench.cpp)
+target_link_libraries(tabletfx_heliosphere_delay_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_cabinet_ir_filter_bench
     apps/cabinet_ir_filter_bench.cpp)
 target_link_libraries(tabletfx_cabinet_ir_filter_bench PRIVATE tabletfx_core)
@@ -439,6 +442,11 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     target_link_libraries(tabletfx_nonlinear_reverb_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_nonlinear_reverb_tests
         COMMAND tabletfx_nonlinear_reverb_tests)
+    add_executable(tabletfx_heliosphere_delay_tests
+        tests/test_heliosphere_delay.cpp)
+    target_link_libraries(tabletfx_heliosphere_delay_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_heliosphere_delay_tests
+        COMMAND tabletfx_heliosphere_delay_tests)
     add_executable(tabletfx_studio_pan_delay_tests tests/test_studio_pan_delay.cpp)
     target_link_libraries(tabletfx_studio_pan_delay_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_studio_pan_delay_tests COMMAND tabletfx_studio_pan_delay_tests)

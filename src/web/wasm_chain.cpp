@@ -827,6 +827,22 @@ public:
             nonlinear_reverb_enabled_ = enabled;
             return true;
         }
+        if (index == 136U) {
+            if (enabled && !heliosphere_delay_) {
+                try {
+                    heliosphere_delay_ =
+                        std::make_unique<tabletfx::effects::HeliosphereDelay>(
+                            static_cast<float>(sample_rate_), channels_);
+                } catch (...) {
+                    heliosphere_delay_enabled_ = false;
+                    return false;
+                }
+                configure_heliosphere_delay(
+                    heliosphere_delay_parameters_.data());
+            }
+            heliosphere_delay_enabled_ = enabled;
+            return true;
+        }
         if (index >= effects_.size()) {
             return false;
         }
@@ -1292,6 +1308,17 @@ public:
             }
             return;
         }
+        if (index == 136U) {
+            if (heliosphere_delay_) {
+                const std::span<float> block(output_.data(), samples);
+                if (heliosphere_delay_enabled_) {
+                    heliosphere_delay_->process(block, channels_);
+                } else {
+                    heliosphere_delay_->process_bypassed(block, channels_);
+                }
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1394,6 +1421,7 @@ public:
             if (was_enabled) ratchet_->engage();
         }
         if (nonlinear_reverb_) nonlinear_reverb_->reset();
+        if (heliosphere_delay_) heliosphere_delay_->reset();
         studio_pan_delay_->reset();
         essex_vibe_->reset();
         if (euclidean_delay_) euclidean_delay_->reset();
@@ -4805,6 +4833,7 @@ public:
         }
         if (ratchet_) bytes += ratchet_->memory_bytes();
         if (nonlinear_reverb_) bytes += nonlinear_reverb_->memory_bytes();
+        if (heliosphere_delay_) bytes += heliosphere_delay_->memory_bytes();
         bytes += studio_pan_delay_->memory_bytes();
         bytes += essex_vibe_->memory_bytes();
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
@@ -5074,6 +5103,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 136U && heliosphere_delay_) {
+            const std::size_t bytes = heliosphere_delay_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                        ? std::numeric_limits<std::uint32_t>::max()
+                        : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5136,6 +5171,7 @@ private:
                           stereo_harmonic_tremolo_ != nullptr;
         case 134U: return ratchet_ != nullptr && ratchet_->enabled();
         case 135U: return nonlinear_reverb_enabled_ && nonlinear_reverb_ != nullptr;
+        case 136U: return heliosphere_delay_enabled_ && heliosphere_delay_ != nullptr;
         default: return false;
         }
     }
@@ -5254,6 +5290,26 @@ public:
         nonlinear_reverb_->configure(parameters);
     }
 
+    void configure_heliosphere_delay(const float* values) noexcept {
+        if (values == nullptr) return;
+        std::copy_n(values, heliosphere_delay_parameters_.size(),
+                    heliosphere_delay_parameters_.data());
+        if (!heliosphere_delay_) return;
+        tabletfx::effects::HeliosphereDelayParameters parameters;
+        parameters.time_ms = values[0];
+        parameters.feedback = values[1];
+        parameters.rate_hz = values[2];
+        parameters.depth_ms = values[3];
+        parameters.mix = values[4];
+        parameters.level_db = values[5];
+        parameters.scale = values[6];
+        parameters.reverb_mix = values[7];
+        parameters.reverb_decay_seconds = values[8];
+        parameters.headroom_db = values[9];
+        parameters.trails = values[10] != 0.0F;
+        heliosphere_delay_->configure(parameters);
+    }
+
     [[nodiscard]] bool glooper_command(std::uint32_t lane,
                                        std::uint32_t command) noexcept {
         if (!glooper_ || lane >= tabletfx::effects::Glooper::kLaneCount) {
@@ -5357,6 +5413,11 @@ public:
     std::array<float, 13> nonlinear_reverb_parameters_{
         1.2F, 15.0F, 3.0F, 0.0F, 0.35F, 0.0F, 0.55F, 80.0F, 12000.0F,
         0.15F, 0.5F, 0.7F, 1.0F};
+    std::unique_ptr<tabletfx::effects::HeliosphereDelay> heliosphere_delay_;
+    bool heliosphere_delay_enabled_ = false;
+    std::array<float, 11> heliosphere_delay_parameters_{
+        380.0F, 0.35F, 0.5F, 1.0F, 0.25F, 0.0F,
+        0.7F, 0.3F, 2.4F, 0.0F, 1.0F};
     std::unique_ptr<tabletfx::effects::FractalChromaticHarmonizer>
         fractal_chromatic_harmonizer_;
     std::unique_ptr<tabletfx::effects::FractalDiatonicHarmonizer>
@@ -6034,6 +6095,19 @@ TABLETFX_WASM_EXPORT void tf_chain_set_nonlinear_reverb(
             decay_seconds, predelay_ms, shape, late_dry, mix, level_db,
             diffusion, low_cut_hz, high_cut_hz, mod, rate_hz, spread, trails};
         as_chain(opaque)->configure_nonlinear_reverb(values.data());
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_heliosphere_delay(
+    void* opaque, float time_ms, float feedback, float rate_hz,
+    float depth_ms, float mix, float level_db, float scale,
+    float reverb_mix, float reverb_decay_seconds, float headroom_db,
+    float trails) noexcept {
+    if (opaque != nullptr) {
+        const std::array<float, 11> values{
+            time_ms, feedback, rate_hz, depth_ms, mix, level_db, scale,
+            reverb_mix, reverb_decay_seconds, headroom_db, trails};
+        as_chain(opaque)->configure_heliosphere_delay(values.data());
     }
 }
 

@@ -111,6 +111,20 @@ web-smoke-nonlinear-reverb: ## Run focused browser checks against the existing W
 bench-nonlinear-reverb:
 	$(PYTHON) scripts/run_cmake.py bench-nonlinear-reverb
 
+.PHONY: test-heliosphere-delay web-test-heliosphere-delay web-smoke-heliosphere-delay
+test-heliosphere-delay:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_heliosphere_delay_tests
+
+web-test-heliosphere-delay: test-heliosphere-delay web-build
+	$(PYTHON) scripts/web.py test-heliosphere-delay
+
+web-smoke-heliosphere-delay:
+	$(PYTHON) scripts/web.py test-heliosphere-delay
+
+.PHONY: bench-heliosphere-delay
+bench-heliosphere-delay:
+	$(PYTHON) scripts/run_cmake.py bench-heliosphere-delay
+
 
 .PHONY: test-xr1-cabinet-ir test-xr1-cabinet-ir-filters web-test-xr1-cabinet-ir-filters bench-xr1-cabinet-ir-filters
 test-xr1-cabinet-ir:

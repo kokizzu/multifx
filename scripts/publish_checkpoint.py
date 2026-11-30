@@ -7787,6 +7787,58 @@ PARTIAL_CHECKPOINT_CONTEXT["stadium-nonlinear-reverb"] = {
     path: 0 for path in STADIUM_NONLINEAR_REVERB_CHECKPOINT_PATHS
 }
 
+STADIUM_HELIOSPHERE_DELAY_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "research-state.json",
+    "make/effects.mk",
+    "make/publish.mk",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "include/tabletfx/effects.hpp",
+    "include/tabletfx/effects/heliosphere_delay.hpp",
+    "src/effects/heliosphere_delay.cpp",
+    "tests/test_heliosphere_delay.cpp",
+    "apps/heliosphere_delay_bench.cpp",
+    "src/web/wasm_chain.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["stadium-heliosphere-delay"] = (
+    STADIUM_HELIOSPHERE_DELAY_CHECKPOINT_PATHS,
+    "feat: add project-authored Heliosphere-inspired delay",
+)
+PARTIAL_CHECKPOINT_HUNKS["stadium-heliosphere-delay"] = {
+    "CMakeLists.txt": ("heliosphere_delay",),
+    "EFFECTS_MATRIX.md": ("Heliosphere-Inspired Delay", "Current picker additions and classifications"),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("Heliosphere-Inspired Delay",),
+    "IMPLEMENTATION_CHECKLIST.md": ("Heliosphere-Inspired Delay",),
+    "LATENCY_AND_QUALITY.md": ("Heliosphere-Inspired Delay",),
+    "RESEARCH.md": ("Heliosphere-Inspired Delay",),
+    "research-state.json": ("Helix Stadium Heliosphere-Inspired Delay — project-authored feedback delay",),
+    "make/effects.mk": ("heliosphere-delay",),
+    "make/publish.mk": ("stadium-heliosphere-delay",),
+    "scripts/checkpoint_line_selectors.py": ("stadium-heliosphere-delay",),
+    "scripts/publish_checkpoint.py": ("STADIUM_HELIOSPHERE_DELAY_CHECKPOINT_PATHS", "stadium-heliosphere-delay"),
+    "scripts/run_cmake.py": ("heliosphere-delay",),
+    "scripts/web.py": ("heliosphere_delay", "heliosphere-delay"),
+    "include/tabletfx/effects.hpp": ("heliosphere_delay.hpp",),
+    "src/web/wasm_chain.cpp": ("heliosphere_delay",),
+    "web/app.js": ("Heliosphere-Inspired Delay", "heliosphereDelay"),
+    "web/audio-worklet.js": ("heliosphere-delay", "heliosphereDelay"),
+    "web/index.html": ("Heliosphere-Inspired Delay", "heliosphere-delay"),
+}
+PARTIAL_CHECKPOINT_CONTEXT["stadium-heliosphere-delay"] = {
+    path: 0 for path in STADIUM_HELIOSPHERE_DELAY_CHECKPOINT_PATHS
+}
+
 
 if __name__ == "__main__":
     main()
