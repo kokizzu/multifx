@@ -820,6 +820,14 @@ publish-fast-hard-gate:
 	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint "fast-hard-gate" --path research-state.json --match "Line 6 Helix Stadium XL Hard Gate audit"
 
 PUBLISH_CHECKPOINTS += muff-fuzz
+PUBLISH_CHECKPOINTS += porta-box424-classification
+.PHONY: publish-porta-box424-classification-plan stage-porta-box424-classification publish-porta-box424-classification
+publish-porta-box424-classification-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint "porta-box424-classification"
+stage-porta-box424-classification:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint "porta-box424-classification"
+publish-porta-box424-classification:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint "porta-box424-classification"
 .PHONY: publish-muff-fuzz-plan stage-muff-fuzz publish-muff-fuzz
 publish-muff-fuzz-plan:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint "muff-fuzz"

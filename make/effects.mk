@@ -93,3 +93,6 @@ web-test-glooper: test-glooper web-build
 	$(PYTHON) scripts/web.py test-glooper
 bench-glooper:
 	$(PYTHON) scripts/run_cmake.py bench-glooper
+.PHONY: bench-porta-preamp
+bench-porta-preamp:
+	python3 scripts/run_cmake.py bench-porta-preamp

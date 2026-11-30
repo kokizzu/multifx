@@ -11495,6 +11495,11 @@ async function runPortaPreampBrowserSmokeTest(reference, captureView, captureBuf
     index === 73 || index === 75 || index === 77);
   try {
     await processorReady;
+    const portaBoxRow = document.querySelector('.effect-row input[data-effect="73"]')?.closest(".effect-row");
+    if (!portaBoxRow || portaBoxRow.dataset.category !== "drive" ||
+        portaBoxRow.querySelector(".effect-category-tag")?.textContent.trim() !== "Drive & fuzz") {
+      throw new Error("PortaBox 424-inspired drive must appear under Drive & fuzz.");
+    }
     if (!workletNode || !decodedAudio || !audioContext) {
       throw new Error("Porta Preamp smoke test requires the ready browser chain and local guitar audio.");
     }

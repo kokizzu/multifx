@@ -3359,3 +3359,106 @@ STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-brow
         }},
     ),
 }
+PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-classification"] = {
+    "CMakeLists.txt": (
+        "+add_executable(tabletfx_porta_preamp_bench apps/porta_preamp_bench.cpp)",
+        "+target_link_libraries(tabletfx_porta_preamp_bench PRIVATE tabletfx_core)",
+    ),
+    "EFFECTS_MATRIX.md": (
+        {
+            "replace": {
+                "before": "-**Current picker additions (2026-11-30):** the categorized browser picker contains 132 effects. The older counts in the snapshot paragraphs below predate later additions. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Project-authored Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**, disabled by default; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**.",
+                "current": "+**Current picker additions and classifications (2026-11-30):** the categorized browser picker contains 132 effects; this PortaBox 424 correction changes no inventory count or stable index. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**. The existing Porta Preamp at picker ID 73 / display 74 is now correctly listed under **Drive & fuzz** as PortaBox 424-inspired role coverage; it was not duplicated.",
+                "selected": "+**Current picker additions and classifications (2026-11-30):** the categorized browser picker contains 132 effects; this PortaBox 424 correction changes no inventory count or stable index. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**. The existing Porta Preamp at picker ID 73 / display 74 is now correctly listed under **Drive & fuzz** as PortaBox 424-inspired role coverage; it was not duplicated.",
+                "hunk_header": "@@ -3 +3 @@",
+            }
+        },
+    ),
+    "make/effects.mk": (
+        {
+            "span": {
+                "start": "+.PHONY: bench-porta-preamp",
+                "line_count": 3,
+            }
+        },
+    ),
+    "make/publish.mk": (
+        "+PUBLISH_CHECKPOINTS += porta-box424-classification",
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {
+            "span": {
+                "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-classification"] = {',
+                "end": '+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-classification"] = PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-classification"]',
+                "end_after_start": True,
+            }
+        },
+    ),
+    "scripts/publish_checkpoint.py": (
+        {
+            "span": {
+                "start": "+PORTA_BOX424_CLASSIFICATION_CHECKPOINT_PATHS = (",
+                "line_count": 17,
+            }
+        },
+        {
+            "span": {
+                "start": '+CHECKPOINTS["porta-box424-classification"] = (',
+                "line_count": 4,
+            }
+        },
+        {
+            "span": {
+                "start": '+PARTIAL_CHECKPOINT_HUNKS["porta-box424-classification"] = {',
+                "line_count": 16,
+            }
+        },
+        {
+            "span": {
+                "start": '+PARTIAL_CHECKPOINT_CONTEXT["porta-box424-classification"] = {',
+                "line_count": 3,
+            }
+        },
+    ),
+    "scripts/run_cmake.py": (
+        '+            "bench-porta-preamp",',
+        {
+            "span": {
+                "start": "+def bench_porta_preamp(cmake: str) -> None:",
+                "line_count": 12,
+            }
+        },
+        '+    elif action == "bench-porta-preamp":',
+        "+        bench_porta_preamp(cmake)",
+    ),
+    "scripts/web.py": (
+        '+        "test-porta-preamp",',
+        '+    elif action == "test-porta-preamp":',
+        "+        browser_test(porta_preamp_only=True)",
+    ),
+    "web/app.js": (
+        '+  "PortaBox 424-inspired drive · project-authored",',
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-classification"] = (
+    PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-classification"]
+)
+PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-classification"] = {
+    "make/publish.mk": (
+        "+PUBLISH_CHECKPOINTS += porta-box424-classification",
+        "+.PHONY: publish-porta-box424-classification-plan stage-porta-box424-classification publish-porta-box424-classification",
+        "+publish-porta-box424-classification-plan:",
+        '+\t$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint "porta-box424-classification"',
+        "+stage-porta-box424-classification:",
+        '+\t$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint "porta-box424-classification"',
+        "+publish-porta-box424-classification:",
+        '+\t$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint "porta-box424-classification"',
+    ),
+    "scripts/web.py": (
+        '+            "const portaPreampWasmBytes=module._tf_chain_effect_memory_bytes(chain,73);"',
+        '+            "portaPreamp:{category:\'Drive & fuzz\',effectIndex:73,memoryBytes:portaPreampWasmBytes},"',
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-classification"] = (
+    PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-classification"]
+)

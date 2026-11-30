@@ -244,6 +244,17 @@ def bench_headrush_phase_invert(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_porta_preamp(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_porta_preamp_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_porta_preamp_bench"
+    )
+    run([str(executable)])
+
+
 def bench_fractal_flanger_vco(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -361,7 +372,7 @@ def main() -> None:
                   "bench-fractal-tremolo-ducking",
                    "bench-mercator-distortion",
                    "bench-muff-fuzz",
-            "bench-glooper",
+             "bench-glooper", "bench-porta-preamp",
                   "windows-build"),
     )
     parser.add_argument("--test-filter", default="")
@@ -459,6 +470,8 @@ def main() -> None:
         bench_muff_fuzz(cmake)
     elif action == "bench-glooper":
         bench_glooper(cmake)
+    elif action == "bench-porta-preamp":
+        bench_porta_preamp(cmake)
     elif action == "bench-shuffling-looper":
         bench_shuffling_looper(cmake)
     elif action == "bench-fractal-chorus-tempo":

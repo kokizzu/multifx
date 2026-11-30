@@ -1,6 +1,6 @@
 # Effects matrix
 
-**Current picker additions (2026-11-30):** the categorized browser picker contains 132 effects. The older counts in the snapshot paragraphs below predate later additions. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Project-authored Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**, disabled by default; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**.
+**Current picker additions and classifications (2026-11-30):** the categorized browser picker contains 132 effects; this PortaBox 424 correction changes no inventory count or stable index. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**. The existing Porta Preamp at picker ID 73 / display 74 is now correctly listed under **Drive & fuzz** as PortaBox 424-inspired role coverage; it was not duplicated.
 
 | Stable ID | Category | Project implementation and qualification |
 |---|---|---|

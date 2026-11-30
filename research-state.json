@@ -6,14 +6,14 @@
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "09157f8db4ef13865ef23dc09c9dce383a9494d1",
   "latest_audit": {
-    "name": "Fender Tone Master Pro Glooper qualitative behavior and project coverage",
+    "name": "Line 6 Helix Stadium PortaBox 424 control-role mapping",
     "date": "2026-11-30",
     "category": "Loop & performance",
     "picker_index": 131,
     "display_number": 132,
     "official_source": {
-      "title": "Tone Master Pro Glooper feature article and firmware history",
-      "revision": "Glooper is listed as introduced in v1.4.71. Firmware histories checked 2026-11-30 differ by region: U.S. v1.8.87 dated 2026-11-23; Australia v1.8.85 dated 2026-11-18. Installed hardware firmware is unknown.",
+      "title": "Line 6 Helix Stadium v1.4 Effects release notes",
+      "revision": "The v1.4 notes identify PortaBox 424 as a Mono/Stereo Distortion based on the JHS Pedals 424 Gain Stage; hardware notes were checked through v1.4.2 dated 2026-10-27. Installed firmware is unknown.",
       "urls": [
         "https://www.fender.com/articles/instruments/tone-master-pro-firmware-update",
         "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
@@ -2225,6 +2225,37 @@
         "Native Windows UI/runtime and Android/Linux/Windows target-device timing",
         "Fender controls, loop count/capacity, DSP, latency, or sound parity are not established"
       ]
+    },
+    {
+      "name": "Line 6 Helix Stadium PortaBox 424 control-role mapping",
+      "date": "2026-11-30",
+      "category": "Drive & fuzz",
+      "picker_index": 73,
+      "display_number": 74,
+      "official_source": {
+        "title": "Line 6 Helix Stadium v1.4 Effects release notes",
+        "revision": "The v1.4 notes identify PortaBox 424 as a Mono/Stereo Distortion based on the JHS Pedals 424 Gain Stage; hardware notes were checked through v1.4.2 dated 2026-10-27. Installed firmware is unknown.",
+        "urls": [
+          "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        ],
+        "qualification": "Line 6 names Gain 1, Gain 2, Bass, Treble, and Level but publishes no numeric ranges/defaults, DSP, or latency. This project reclassifies its existing Porta Preamp for control-role coverage; this is not a Line 6/JHS circuit, algorithm, DSP, or sound-parity claim."
+      },
+      "documented_controls": "Gain 1, Gain 2, Bass, Treble, and Level. No numeric bounds/defaults or DSP/latency specification was found in the checked release notes.",
+      "project_controls": "Existing project-authored two-stage soft-clipping Porta Preamp at Drive & fuzz ID 73/display 74. Gain 1/2 ranges −12…+24 dB (defaults +6/+3 dB), Bass/Treble −12…+12 dB (0 dB), Level −24…+12 dB (0 dB), 10 ms smoothing, and 220 Hz / 3 kHz shelves. It remains disabled by default; no processor or inventory-count change was made.",
+      "status": "Official control roles verified and mapped to the existing categorized processor. Native/browser checks, full local-guitar/WASM suite, MinGW build, and isolated benchmark passed. The 128 B processor has zero fixed latency and no process allocation. Human listening, physical-device comparison, installed firmware, and target-device timing remain.",
+      "verification": {
+        "native": "make web-test passed all 135 native CTest cases and 13 audio-fixture safety tests; make bench-porta-preamp passed native defaults/high-gain measurements.",
+        "browser": "One complete make web-test run passed the categorized picker assertions and HeadlessChrome 151 browser/native guitar-chain comparison using local prerecorded DI. The 10-second stereo C-Verb case reported 120,848,384 B WASM linear-memory high-water and 81,028,252 B whole-chain storage under the 128 MiB maximum; the main chain reported 83,494,040 B. These are whole-chain figures, not the Porta Preamp's per-effect memory. Later full-suite reruns failed in unrelated Fractal Resonator and Through-Zero Flanger browser captures; a focused Fractal Resonator run passed once then failed a reset-replay comparison in a later rerun. Treat the aggregate browser suite as flaky, not reliably green. Porta Preamp native state is 128 B; its WASM object memory is not yet isolated.",
+      "benchmark": "Ryzen 9 5950X Release, 48 kHz stereo, 128-frame/2.6667 ms callbacks, 3,000 warm-up and 20,000 measured calls. Default p50/p95/p99/p99.9/max: 0.1358/0.1984/0.2505/0.3904/0.7373%; +24 dB both gains: 0.2494/0.3259/0.4605/0.6687/3.8165%. Both had 0/20,000 deadline misses; state 128 B.",
+        "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build; native Windows UI/runtime remains untested."
+      },
+      "remaining": [
+        "Human listening and physical Line 6/JHS comparison",
+        "Installed Stadium firmware",
+        "Native Windows UI/runtime and Android/Linux/Windows target-device timing",
+        "Line 6/JHS circuit, DSP, numeric settings, and sound parity are not established",
+        "The existing all-effects browser-chain memory remains a separate optimization concern"
+      ]
     }
   ],
   "previous_checkpoint": {
@@ -2248,9 +2279,17 @@
     "category": "Loop & performance",
     "picker_index": 131,
     "display_number": 132,
+    "status": "Previous completed checkpoint; full source qualifications and verification remain in completed_checkpoints."
+  },
+  "current_checkpoint": {
+    "name": "Line 6 Helix Stadium PortaBox 424 control-role mapping",
+    "date": "2026-11-30",
+    "category": "Drive & fuzz",
+    "picker_index": 73,
+    "display_number": 74,
     "official_source": {
-      "title": "Tone Master Pro Glooper feature article and firmware history",
-      "revision": "Glooper is listed as introduced in v1.4.71. Firmware histories checked 2026-11-30 differ by region: U.S. v1.8.87 dated 2026-11-23; Australia v1.8.85 dated 2026-11-18. Installed hardware firmware is unknown.",
+      "title": "Line 6 Helix Stadium v1.4 Effects release notes",
+      "revision": "The v1.4 notes identify PortaBox 424 as a Mono/Stereo Distortion based on the JHS Pedals 424 Gain Stage; hardware notes were checked through v1.4.2 dated 2026-10-27. Installed firmware is unknown.",
       "urls": [
         "https://www.fender.com/articles/instruments/tone-master-pro-firmware-update",
         "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",

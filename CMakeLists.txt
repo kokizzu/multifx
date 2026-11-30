@@ -286,6 +286,11 @@ target_link_libraries(tabletfx_fractal_tremolo_ducking_bench PRIVATE tabletfx_co
 
 add_executable(tabletfx_glooper_bench apps/glooper_bench.cpp)
 target_link_libraries(tabletfx_glooper_bench PRIVATE tabletfx_core)
+
+add_executable(tabletfx_porta_preamp_bench apps/porta_preamp_bench.cpp)
+target_link_libraries(tabletfx_porta_preamp_bench PRIVATE tabletfx_core)
+
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(tabletfx_essex_vibe_tests tests/test_essex_vibe.cpp)

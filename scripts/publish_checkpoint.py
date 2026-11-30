@@ -7524,5 +7524,62 @@ PARTIAL_CHECKPOINT_HUNKS["fractal-tremolo-trigger-threshold-browser"] = {
 PARTIAL_CHECKPOINT_CONTEXT["fractal-tremolo-trigger-threshold-browser"] = {
     path: 0 for path in FRACTAL_TREMOLO_TRIGGER_THRESHOLD_BROWSER_CHECKPOINT_PATHS
 }
+
+PORTA_BOX424_CLASSIFICATION_CHECKPOINT_PATHS = (
+    "apps/porta_preamp_bench.cpp",
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "make/effects.mk",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "web/app.js",
+    "web/index.html",
+)
+CHECKPOINTS["porta-box424-classification"] = (
+    PORTA_BOX424_CLASSIFICATION_CHECKPOINT_PATHS,
+    "docs: classify Porta Preamp by PortaBox 424 control roles",
+)
+PARTIAL_CHECKPOINT_HUNKS["porta-box424-classification"] = {
+    "CMakeLists.txt": ("tabletfx_porta_preamp_bench",),
+    "EFFECTS_MATRIX.md": ("PortaBox 424 correction",),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("PortaBox 424",),
+    "IMPLEMENTATION_CHECKLIST.md": ("PortaBox 424", "Porta Preamp"),
+    "LATENCY_AND_QUALITY.md": ("Porta Preamp", "porta_preamp"),
+    "make/effects.mk": ("bench-porta-preamp",),
+    "make/publish.mk": (
+        "PUBLISH_CHECKPOINTS += porta-box424-classification",
+        ".PHONY: publish-porta-box424-classification-plan stage-porta-box424-classification publish-porta-box424-classification",
+        "publish-porta-box424-classification-plan:",
+        "stage-porta-box424-classification:",
+        "publish-porta-box424-classification:",
+    ),
+    "research-state.json": ("PortaBox 424",),
+    "scripts/checkpoint_line_selectors.py": (
+        'PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-classification"] = {',
+    ),
+    "scripts/publish_checkpoint.py": (
+        "PORTA_BOX424_CLASSIFICATION_CHECKPOINT_PATHS",
+        'CHECKPOINTS["porta-box424-classification"]',
+        'PARTIAL_CHECKPOINT_HUNKS["porta-box424-classification"]',
+    ),
+    "scripts/run_cmake.py": ("bench_porta_preamp", "bench-porta-preamp"),
+    "scripts/web.py": (
+        "portaPreampWasmBytes",
+        "portaPreamp:{category:'Drive & fuzz',effectIndex:73,memoryBytes:portaPreampWasmBytes}",
+    ),
+    "web/app.js": ("PortaBox 424-inspired drive", "portaPreamp"),
+    "web/index.html": ("PortaBox 424-inspired drive", 'data-effect="72"'),
+}
+PARTIAL_CHECKPOINT_CONTEXT["porta-box424-classification"] = {
+    path: 0 for path in PORTA_BOX424_CLASSIFICATION_CHECKPOINT_PATHS
+}
+
 if __name__ == "__main__":
     main()

@@ -1,5 +1,18 @@
 # Latency, quality, and DSP-load protocol
 
+## Line 6 Helix Stadium PortaBox 424 control-role coverage (2026-11-30)
+
+The existing project-authored Porta Preamp at Drive & fuzz ID 73 / display 74 is used for the five documented PortaBox control roles. It is a two-stage soft-clipping preamp with project-authored shelves, ranges, and defaults; this is not Line 6/JHS circuit, DSP, or sound parity. The processor stores 128 B at 48 kHz stereo, adds no fixed latency, and performs no allocation in `process()`.
+
+The isolated Release benchmark used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame callbacks (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks per profile. Values are the share of one callback deadline; both profiles had 0/20,000 deadline misses:
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Default controls | 0.1358% | 0.1984% | 0.2505% | 0.3904% | 0.7373% | 0/20,000 |
+| Both gain stages at +24 dB | 0.2494% | 0.3259% | 0.4605% | 0.6687% | 3.8165% | 0/20,000 |
+
+The browser suite's whole-chain 10-second stereo C-Verb case uses 81,028,252 B of reported chain storage and 120,848,384 B of WebAssembly linear memory under the 128 MiB ceiling. The ordinary browser/native guitar-chain comparison reported 83,494,040 B across the processor inventory. These figures describe the whole effect engine, not Porta Preamp's 128 B object. They also reveal that current all-effects chain memory remains large; this feature did not increase its buffer allocation. Desktop timing does not predict Android, Linux-device, Windows, or live-guitar performance.
+
 ## Fender Tone Master Pro Glooper-inspired two-lane looper (2026-11-30)
 
 Fender's [feature article](https://www.fender.com/articles/instruments/tone-master-pro-firmware-update) describes Glooper as multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed; its [firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates) records v1.4.71. The exact number/capacity of loops, controls, numeric ranges/defaults, algorithm, DSP, and latency are unpublished. The U.S. firmware page lists v1.8.87 dated 2026-11-23; the Australian page lists v1.8.85 dated 2026-11-18. Installed firmware is unknown. TabletFX's two lanes, two-second capacity, controls, and defaults are project-authored. Rate changes use linear resampling and change pitch; they do not implement pitch-preserving shifting.
