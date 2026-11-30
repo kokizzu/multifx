@@ -76,6 +76,7 @@ add_library(tabletfx_core
     src/effects/harmonic_tremolo.cpp
     src/effects/stereo_harmonic_tremolo.cpp
     src/effects/ratchet.cpp
+    src/effects/nonlinear_reverb.cpp
     src/effects/auto_swell_delay.cpp
     src/effects/shuffling_looper.cpp
     src/effects/ten_tap_delay.cpp
@@ -241,6 +242,8 @@ target_link_libraries(tabletfx_stereo_harmonic_tremolo_bench PRIVATE tabletfx_co
 
 add_executable(tabletfx_ratchet_bench apps/ratchet_bench.cpp)
 target_link_libraries(tabletfx_ratchet_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_nonlinear_reverb_bench apps/nonlinear_reverb_bench.cpp)
+target_link_libraries(tabletfx_nonlinear_reverb_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_cabinet_ir_filter_bench
     apps/cabinet_ir_filter_bench.cpp)
 target_link_libraries(tabletfx_cabinet_ir_filter_bench PRIVATE tabletfx_core)
@@ -431,6 +434,11 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_ratchet_tests tests/test_ratchet.cpp)
     target_link_libraries(tabletfx_ratchet_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_ratchet_tests COMMAND tabletfx_ratchet_tests)
+    add_executable(tabletfx_nonlinear_reverb_tests
+        tests/test_nonlinear_reverb.cpp)
+    target_link_libraries(tabletfx_nonlinear_reverb_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_nonlinear_reverb_tests
+        COMMAND tabletfx_nonlinear_reverb_tests)
     add_executable(tabletfx_studio_pan_delay_tests tests/test_studio_pan_delay.cpp)
     target_link_libraries(tabletfx_studio_pan_delay_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_studio_pan_delay_tests COMMAND tabletfx_studio_pan_delay_tests)

@@ -2256,6 +2256,51 @@
         "Line 6/JHS circuit, DSP, numeric settings, and sound parity are not established",
         "The existing all-effects browser-chain memory remains a separate optimization concern"
       ]
+    },
+    {
+      "name": "Helix Stadium Nonlinear Reverb — project-authored shaped-tail reverb",
+      "device": "Line 6 Helix Stadium XL",
+      "feature": "Nonlinear Reverb — project-authored shaped-tail reverb",
+      "date": "2026-12-01",
+      "picker_index": 135,
+      "display_number": 136,
+      "category": "Reverb",
+      "official_sources": [
+        {
+          "title": "Helix Stadium model catalogue",
+          "revision": "Current live list checked 2026-12-01; Nonlinear Reverb is a Mono/Stereo Line 6 Original. Installed hardware firmware is unknown.",
+          "url": "https://line6.com/helix-stadium-models/"
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "revision": "Current selector v1.4 Rev E / firmware v1.4.1 documentation checked 2026-12-01. Common Reverb controls are described, but no model-specific Nonlinear table; documentation does not establish installed hardware firmware.",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+        },
+        {
+          "title": "Helix/HX 3.70/3.71 release notes",
+          "revision": "Legacy Helix/HX family evidence only. Names the controls and Decay 1 ms–2.000 s; does not establish the current Stadium control table/defaults. The Inverse Triangle ramp wording is ambiguous.",
+          "url": "https://line6.com/support/page/kb/effects-controllers/helix/helixhx-370371-release-notes-r1052/"
+        },
+        {
+          "title": "Helix Stadium 1.4 release notes",
+          "revision": "Hardware v1.4.2 notes dated 2026-10-27 checked; no Nonlinear-specific parameter change listed. Installed firmware remains unknown.",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        }
+      ],
+      "documented_controls": "Legacy Helix/HX notes name Decay (1 ms–2.000 s), Predelay, Shape (Linear, Log, Inverse Log, Gauss, Inverse Gauss, Triangle, Inverse Triangle, Full), Late Dry, Mix, Level, Diffusion, Low/High Cut, Mod, Rate, stereo Spread, and Trails. This legacy list does not establish identical Stadium controls or values. Stadium-specific numeric bounds/defaults, DSP topology, latency, and per-block firmware applicability remain unpublished in the checked material. The legacy Inverse Triangle ramp wording duplicates Triangle.",
+      "project_controls": "Project-authored Reverb at ID 135/display 136. Defaults: Decay 1,200 ms, Predelay 15 ms, Gauss, Late Dry 0%, Mix 35%, Level 0 dB, Diffusion 55%, Low/High Cut 80/12,000 Hz, Mod 15%, Rate 0.50 Hz, Spread 70%, Trails On. Project bounds: Decay 1–2,000 ms (legacy source publishes this span), Predelay 0–250 ms, Late Dry/Mix/Diffusion/Mod/Spread 0–100%, Level −24…+12 dB, Low Cut 20–2,000 Hz, High Cut 2,000–20,000 Hz, Rate 0.05–8 Hz, and eight project-handled shapes. DSP/topology and all other bounds/defaults are project choices, not Line 6 settings or parity.",
+      "verification": {
+        "native": "make test-nonlinear-reverb passed focused CTest 1/1, covering defaults/bounds, eight distinct tail envelopes, retrigger/re-arm, bypass/trails, stereo/diffusion, reset, finite samples, memory bound, and zero process-time allocation.",
+        "browser": "make web-test-nonlinear-reverb passed Headless Chrome using the existing local stereo Guitar-TECHS DI, 48,000 input frames plus 24,000 silent tail frames at 48 kHz. Browser/native chain comparison passed. In frames 48,000–71,999, Gaussian wet-vs-dry RMS was 0.0001256441, Full-vs-Gaussian RMS 0.0010776971, Trails On bypass residual 0.0003589833, and Trails Off residual 0. The test-only scheduler applied both bypass changes at exactly 96,000 interleaved samples; active browser effect memory was 162,800 B.",
+        "windows": "make windows-cross-build passed MinGW shared-core/offline-renderer/benchmark compilation; native Windows UI/runtime is not covered.",
+        "benchmark": "make bench-nonlinear-reverb on AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames with 2.667 ms deadline: native memory 163,000 B for both profiles. Default p50/p95/p99/p99.9/max 0.3795/0.534412/0.639750/1.295290/5.928530%; maximum 2 s decay/250 ms predelay 0.382912/0.518663/0.633413/0.994538/2.295080%. Desktop host measurements do not predict target-device timing."
+      },
+      "remaining": [
+        "Human listening and physical Stadium comparison remain open.",
+        "Confirm installed hardware firmware and exact control applicability; current docs do not establish these.",
+        "Measure CPU and audio behavior on Android/Linux/Windows target devices; desktop callback timing is not a device estimate.",
+        "The broader REV-12 reverse/nonlinear reverb gap remains open; this shaped-tail implementation is not reverse reverb."
+      ]
     }
   ],
   "previous_checkpoint": {

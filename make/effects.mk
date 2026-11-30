@@ -98,6 +98,20 @@ web-test-ratchet: test-ratchet web-build
 
 bench-ratchet:
 	$(PYTHON) scripts/run_cmake.py bench-ratchet
+.PHONY: test-nonlinear-reverb
+test-nonlinear-reverb:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_nonlinear_reverb_tests
+
+.PHONY: web-test-nonlinear-reverb web-smoke-nonlinear-reverb bench-nonlinear-reverb
+web-test-nonlinear-reverb: test-nonlinear-reverb web-build
+	$(PYTHON) scripts/web.py test-nonlinear-reverb
+web-smoke-nonlinear-reverb: ## Run focused browser checks against the existing WASM build.
+	$(PYTHON) scripts/web.py test-nonlinear-reverb
+
+bench-nonlinear-reverb:
+	$(PYTHON) scripts/run_cmake.py bench-nonlinear-reverb
+
+
 .PHONY: test-xr1-cabinet-ir test-xr1-cabinet-ir-filters web-test-xr1-cabinet-ir-filters bench-xr1-cabinet-ir-filters
 test-xr1-cabinet-ir:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_cabinet_ir_tests

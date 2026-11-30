@@ -380,6 +380,7 @@ def main() -> None:
             "bench-plex-verb",
             "bench-stereo-harmonic-tremolo",
              "bench-ratchet",
+             "bench-nonlinear-reverb",
             "bench-xr1-cabinet-ir-filters",
                   "bench-headrush-phase-invert",
                   "bench-fractal-global-mix-flanger",
@@ -513,6 +514,8 @@ def main() -> None:
         bench_stereo_harmonic_tremolo(cmake)
     elif action == "bench-ratchet":
         bench_ratchet(cmake)
+    elif action == "bench-nonlinear-reverb":
+        bench_nonlinear_reverb(cmake)
     elif action == "bench-xr1-cabinet-ir-filters":
         bench_xr1_cabinet_ir_filters(cmake)
     elif action == "bench-headrush-phase-invert":

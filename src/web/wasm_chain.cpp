@@ -811,6 +811,22 @@ public:
             if (ratchet_) ratchet_->set_enabled(enabled);
             return true;
         }
+        if (index == 135U) {
+            if (enabled && !nonlinear_reverb_) {
+                try {
+                    nonlinear_reverb_ =
+                        std::make_unique<tabletfx::effects::NonlinearReverb>(
+                            static_cast<float>(sample_rate_), channels_);
+                } catch (...) {
+                    nonlinear_reverb_enabled_ = false;
+                    return false;
+                }
+                configure_nonlinear_reverb(
+                    nonlinear_reverb_parameters_.data());
+            }
+            nonlinear_reverb_enabled_ = enabled;
+            return true;
+        }
         if (index >= effects_.size()) {
             return false;
         }
@@ -1265,6 +1281,17 @@ public:
             }
             return;
         }
+        if (index == 135U) {
+            if (nonlinear_reverb_) {
+                const std::span<float> block(output_.data(), samples);
+                if (nonlinear_reverb_enabled_) {
+                    nonlinear_reverb_->process(block, channels_);
+                } else {
+                    nonlinear_reverb_->process_bypassed(block, channels_);
+                }
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1366,6 +1393,7 @@ public:
             ratchet_->reset();
             if (was_enabled) ratchet_->engage();
         }
+        if (nonlinear_reverb_) nonlinear_reverb_->reset();
         studio_pan_delay_->reset();
         essex_vibe_->reset();
         if (euclidean_delay_) euclidean_delay_->reset();
@@ -4776,6 +4804,7 @@ public:
             bytes += stereo_harmonic_tremolo_->memory_bytes();
         }
         if (ratchet_) bytes += ratchet_->memory_bytes();
+        if (nonlinear_reverb_) bytes += nonlinear_reverb_->memory_bytes();
         bytes += studio_pan_delay_->memory_bytes();
         bytes += essex_vibe_->memory_bytes();
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
@@ -5039,6 +5068,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 135U && nonlinear_reverb_) {
+            const std::size_t bytes = nonlinear_reverb_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5100,6 +5135,7 @@ private:
         case 133U: return stereo_harmonic_tremolo_enabled_ &&
                           stereo_harmonic_tremolo_ != nullptr;
         case 134U: return ratchet_ != nullptr && ratchet_->enabled();
+        case 135U: return nonlinear_reverb_enabled_ && nonlinear_reverb_ != nullptr;
         default: return false;
         }
     }
@@ -5189,6 +5225,33 @@ public:
                                     : 0.0F;
         ratchet_->set_operation(static_cast<tabletfx::effects::RatchetOperation>(
             std::clamp(operation, 0.0F, 2.0F)));
+    }
+
+    void configure_nonlinear_reverb(const float* values) noexcept {
+        if (values == nullptr) return;
+        std::copy_n(values, nonlinear_reverb_parameters_.size(),
+                    nonlinear_reverb_parameters_.data());
+        if (!nonlinear_reverb_) return;
+        tabletfx::effects::NonlinearReverbParameters parameters;
+        parameters.decay_seconds = values[0];
+        parameters.predelay_ms = values[1];
+        const float shape = std::isfinite(values[2])
+                                ? std::round(values[2])
+                                : 3.0F;
+        parameters.shape = static_cast<
+            tabletfx::effects::NonlinearReverbShape>(
+                std::clamp(shape, 0.0F, 7.0F));
+        parameters.late_dry = values[3];
+        parameters.mix = values[4];
+        parameters.level_db = values[5];
+        parameters.diffusion = values[6];
+        parameters.low_cut_hz = values[7];
+        parameters.high_cut_hz = values[8];
+        parameters.mod = values[9];
+        parameters.rate_hz = values[10];
+        parameters.spread = values[11];
+        parameters.trails = values[12] != 0.0F;
+        nonlinear_reverb_->configure(parameters);
     }
 
     [[nodiscard]] bool glooper_command(std::uint32_t lane,
@@ -5289,6 +5352,11 @@ public:
         3.0F, 0.55F, 800.0F, 0.7F, 0.65F, 10.0F};
     std::unique_ptr<tabletfx::effects::Ratchet> ratchet_;
     std::array<float, 4> ratchet_parameters_{0.125F, 0.5F, 1.0F, 0.0F};
+    std::unique_ptr<tabletfx::effects::NonlinearReverb> nonlinear_reverb_;
+    bool nonlinear_reverb_enabled_ = false;
+    std::array<float, 13> nonlinear_reverb_parameters_{
+        1.2F, 15.0F, 3.0F, 0.0F, 0.35F, 0.0F, 0.55F, 80.0F, 12000.0F,
+        0.15F, 0.5F, 0.7F, 1.0F};
     std::unique_ptr<tabletfx::effects::FractalChromaticHarmonizer>
         fractal_chromatic_harmonizer_;
     std::unique_ptr<tabletfx::effects::FractalDiatonicHarmonizer>
@@ -5953,6 +6021,19 @@ TABLETFX_WASM_EXPORT void tf_chain_set_ratchet(
         const std::array<float, 4> values{
             time_seconds, fx_level, level, operation};
         as_chain(opaque)->configure_ratchet(values.data());
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_nonlinear_reverb(
+    void* opaque, float decay_seconds, float predelay_ms, float shape,
+    float late_dry, float mix, float level_db, float diffusion,
+    float low_cut_hz, float high_cut_hz, float mod, float rate_hz,
+    float spread, float trails) noexcept {
+    if (opaque != nullptr) {
+        const std::array<float, 13> values{
+            decay_seconds, predelay_ms, shape, late_dry, mix, level_db,
+            diffusion, low_cut_hz, high_cut_hz, mod, rate_hz, spread, trails};
+        as_chain(opaque)->configure_nonlinear_reverb(values.data());
     }
 }
 

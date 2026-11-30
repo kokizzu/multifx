@@ -41,6 +41,7 @@
 #include "tabletfx/effects/harmonic_tremolo.hpp"
 #include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
 #include "tabletfx/effects/ratchet.hpp"
+#include "tabletfx/effects/nonlinear_reverb.hpp"
 #include "tabletfx/effects/auto_swell_delay.hpp"
 #include "tabletfx/effects/auto_pan.hpp"
 #include "tabletfx/effects/megatap_delay.hpp"

@@ -19,6 +19,16 @@
 - [x] `make windows-cross-build` passes MinGW shared-core/offline-renderer/benchmark compilation. `make bench-ratchet` at 48 kHz stereo / 128 frames reports default capture memory 48,088 B; maximum 2.0 s / 96,000-frame stereo capture memory 768,088 B. Latest Ryzen 9 5950X Release p50/p95/p99/p99.9/max is 0.0401/0.0401/0.0405/0.1894/1.8705% of the 2.6667 ms callback. These are desktop measurements, not target-device estimates.
 - [ ] Manual listening, physical Stadium comparison, installed firmware confirmation, and target Linux/Android/Windows device timing remain open. Normal dry input has zero fixed sample latency; audible repeat begins after capture completes (125 ms default, 2 s maximum). No Line 6 DSP, settings, or sound parity is claimed.
 
+## Line 6 Helix Stadium XL Nonlinear Reverb (2026-12-01)
+
+- [x] Check the current Stadium catalogue and live v1.4 effects manual; preserve the distinction between current Stadium documentation and legacy Helix/HX 3.70/3.71 controls. Installed device firmware remains unknown.
+- [x] Record the documented control names and legacy Decay range, the unpublished Stadium-specific numeric settings, and the unresolved legacy Inverse Triangle wording. Keep the broader REV-12 reverse/nonlinear reverb checklist item unchanged; this project implementation does not complete a reverse reverb.
+- [x] Add the project-authored Nonlinear Reverb at categorized Reverb picker ID 135 / display 136 with project defaults/ranges, immediate dry path, bounded storage, and no process-time allocations.
+- [x] `make test-nonlinear-reverb` passes the focused native test for all eight tail shapes, response/range bounds, bypass/trails, re-arm behavior, reset, mono/stereo, finite values, memory bounds, and zero process allocations.
+- [x] `make web-test-nonlinear-reverb` passes Headless Chrome using the existing local stereo Guitar-TECHS DI plus 24,000 silent tail frames. It verifies categorized/default behavior, audible wet and shape differences, active WASM memory, Trails On tail continuation, Trails Off clearing, and sample-accurate test-only bypass at 96,000 interleaved samples. Browser/native chain comparison passes.
+- [x] `make windows-cross-build` passes the MinGW shared core, offline renderer, and benchmark build. `make bench-nonlinear-reverb` records 163,000 B native state for default and maximum configurations; fresh callback-budget percentiles are in `LATENCY_AND_QUALITY.md`.
+- [ ] Human listening and physical Stadium comparison, installed firmware confirmation, and target Linux/Android/Windows device timing remain open. No Line 6 controls, topology, DSP, or sound parity is claimed.
+
 ## Fractal FM9-family Ladder Filter / Touch-Ladder (2026-11-30)
 
 - [x] Check the November 2026 Blocks Guide and FM9 firmware download listing; keep Mark II Turbo firmware applicability qualified.

@@ -3690,3 +3690,75 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-ratchet"] = {
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-ratchet"] = PARTIAL_CHECKPOINT_LINE_SELECTORS[
     "stadium-ratchet"
 ]
+PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-nonlinear-reverb"] = {
+    "CMakeLists.txt": (
+        "+    src/effects/nonlinear_reverb.cpp",
+        "+add_executable(tabletfx_nonlinear_reverb_bench apps/nonlinear_reverb_bench.cpp)",
+        "+target_link_libraries(tabletfx_nonlinear_reverb_bench PRIVATE tabletfx_core)",
+        "+    add_executable(tabletfx_nonlinear_reverb_tests",
+        "+        tests/test_nonlinear_reverb.cpp)",
+        "+    target_link_libraries(tabletfx_nonlinear_reverb_tests PRIVATE tabletfx_core)",
+        "+    add_test(NAME tabletfx_nonlinear_reverb_tests",
+        "+        COMMAND tabletfx_nonlinear_reverb_tests)",
+    ),
+    "EFFECTS_MATRIX.md": (
+        "-**Current picker additions and classifications (2026-11-30):** the categorized browser picker contains 135 effects. Ratchet is project-authored at ID 134 / display number 135 in **Delay**, disabled by default. Stereo Harmonic Tremolo is project-authored at ID 133 / display number 134 in **Modulation**, disabled by default. The Fractal-family Ladder Filter / Touch-Ladder is project-authored at ID 132 / display number 133 in **Filters & wah**, disabled by default. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**. The existing Porta Preamp at picker ID 73 / display 74 is correctly listed under **Drive & fuzz** as PortaBox 424-inspired role coverage; it was not duplicated.",
+        "+**Current picker additions and classifications (2026-12-01):** the categorized browser picker contains 136 effects. Nonlinear Reverb is project-authored at ID 135 / display number 136 in **Reverb**, disabled by default. Ratchet is project-authored at ID 134 / display number 135 in **Delay**, disabled by default. Stereo Harmonic Tremolo is project-authored at ID 133 / display number 134 in **Modulation**, disabled by default. The Fractal-family Ladder Filter / Touch-Ladder is project-authored at ID 132 / display number 133 in **Filters & wah**, disabled by default. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**. The existing Porta Preamp at picker ID 73 / display 74 is correctly listed under **Drive & fuzz** as PortaBox 424-inspired role coverage; it was not duplicated.",
+        {"span": {"start": "+## Line 6 Helix Stadium XL Nonlinear Reverb (2026-12-01)", "line_count": 5}},
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium XL — Nonlinear Reverb (2026-12-01)", "line_count": 9}},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium XL Nonlinear Reverb (2026-12-01)", "line_count": 10}},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium XL Nonlinear Reverb (2026-12-01)", "line_count": 7}},
+    ),
+    "RESEARCH.md": (
+        {"span": {"hunk_header": "@@ -926,0 +927,10 @@ TabletFX implements its own opt-in ±50 percentage-point offset on existing Pitc", "start": "+", "start_occurrence": 1, "expected_start_count": [5], "line_count": 10}},
+    ),
+    "research-state.json": (
+        {"span": {"hunk_header": "@@ -2258,0 +2291,45 @@", "start": "+    },", "line_count": 45}},
+    ),
+    "make/effects.mk": (
+        {"span": {"hunk_header": "@@ -100,0 +112,15 @@ bench-ratchet:", "start": "+.PHONY: test-nonlinear-reverb", "line_count": 14}},
+    ),
+    "make/publish.mk": (
+        {"span": {"start": "+PUBLISH_CHECKPOINTS += stadium-nonlinear-reverb", "line_count": 10}},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-nonlinear-reverb"] = {', "line_count": 72}},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+STADIUM_NONLINEAR_REVERB_CHECKPOINT_PATHS = (", "line_count": 52}},
+    ),
+    "scripts/run_cmake.py": (
+        '+             "bench-nonlinear-reverb",',
+        '+    elif action == "bench-nonlinear-reverb":',
+        "+        bench_nonlinear_reverb(cmake)",
+    ),
+    "scripts/web.py": (
+        '+        "_tf_chain_set_nonlinear_reverb",',
+        '+        str(ROOT / "src" / "effects" / "nonlinear_reverb.cpp"),',
+        "-                  ratchet_only: bool = False) -> None:",
+        "+                  ratchet_only: bool = False,",
+        "+                  nonlinear_reverb_only: bool = False) -> None:",
+        "-                      or stereo_harmonic_tremolo_only or ratchet_only",
+        "+                       or stereo_harmonic_tremolo_only or ratchet_only",
+        "+                       or nonlinear_reverb_only",
+        "+        if nonlinear_reverb_only:",
+        "+            append_pcm_silence(input_path, 24000)",
+        '+            print("Nonlinear Reverb tail check: appended 24,000 zero PCM frames (500 ms) after the 48,000-frame DI.")',
+        "+        elif nonlinear_reverb_only:",
+        '+            url = base_url + "/web/index.html?selftest=nonlinear-reverb"',
+        "-                or ratchet_only",
+        "+                or ratchet_only or nonlinear_reverb_only",
+        '+        "test-nonlinear-reverb",',
+        '+    elif action == "test-nonlinear-reverb":',
+        "+        browser_test(nonlinear_reverb_only=True)",
+    ),
+    "include/tabletfx/effects.hpp": (
+        '+#include "tabletfx/effects/nonlinear_reverb.hpp"',
+    ),
+    "src/web/wasm_chain.cpp": (

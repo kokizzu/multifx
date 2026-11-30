@@ -7735,6 +7735,58 @@ PARTIAL_CHECKPOINT_CONTEXT["stadium-ratchet"] = {
     path: 0 for path in STADIUM_RATCHET_CHECKPOINT_PATHS
 }
 
+STADIUM_NONLINEAR_REVERB_CHECKPOINT_PATHS = (
+    "apps/nonlinear_reverb_bench.cpp",
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "research-state.json",
+    "include/tabletfx/effects.hpp",
+    "include/tabletfx/effects/nonlinear_reverb.hpp",
+    "make/effects.mk",
+    "make/publish.mk",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "src/effects/nonlinear_reverb.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_nonlinear_reverb.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["stadium-nonlinear-reverb"] = (
+    STADIUM_NONLINEAR_REVERB_CHECKPOINT_PATHS,
+    "feat: add project-authored Helix Stadium Nonlinear Reverb",
+)
+PARTIAL_CHECKPOINT_HUNKS["stadium-nonlinear-reverb"] = {
+    "CMakeLists.txt": ("nonlinear_reverb",),
+    "EFFECTS_MATRIX.md": ("Nonlinear Reverb", "Current picker additions and classifications"),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("Helix Stadium XL — Nonlinear Reverb",),
+    "IMPLEMENTATION_CHECKLIST.md": ("Helix Stadium XL Nonlinear Reverb",),
+    "LATENCY_AND_QUALITY.md": ("Helix Stadium XL Nonlinear Reverb",),
+    "RESEARCH.md": ("Helix Stadium XL Nonlinear Reverb",),
+    "research-state.json": ("Helix Stadium Nonlinear Reverb — project-authored shaped-tail reverb",),
+    "make/effects.mk": ("nonlinear-reverb",),
+    "make/publish.mk": ("stadium-nonlinear-reverb",),
+    "scripts/checkpoint_line_selectors.py": ("stadium-nonlinear-reverb",),
+    "scripts/publish_checkpoint.py": ("STADIUM_NONLINEAR_REVERB_CHECKPOINT_PATHS", "stadium-nonlinear-reverb"),
+    "scripts/run_cmake.py": ("nonlinear-reverb",),
+    "scripts/web.py": ("nonlinear_reverb", "nonlinear-reverb"),
+    "include/tabletfx/effects.hpp": ("nonlinear_reverb.hpp",),
+    "src/web/wasm_chain.cpp": ("nonlinear_reverb",),
+    "web/app.js": ("Nonlinear Reverb", "nonlinearReverb"),
+    "web/audio-worklet.js": ("nonlinear-reverb", "nonlinearReverb"),
+    "web/index.html": ("Nonlinear Reverb", "nonlinear-reverb"),
+}
+PARTIAL_CHECKPOINT_CONTEXT["stadium-nonlinear-reverb"] = {
+    path: 0 for path in STADIUM_NONLINEAR_REVERB_CHECKPOINT_PATHS
+}
+
 
 if __name__ == "__main__":
     main()

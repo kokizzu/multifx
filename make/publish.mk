@@ -875,3 +875,13 @@ stage-stadium-ratchet:
 	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint stadium-ratchet
 publish-stadium-ratchet:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint stadium-ratchet
+PUBLISH_CHECKPOINTS += stadium-nonlinear-reverb
+.PHONY: publish-stadium-nonlinear-reverb-plan stage-stadium-nonlinear-reverb publish-stadium-nonlinear-reverb
+publish-stadium-nonlinear-reverb-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint stadium-nonlinear-reverb
+
+stage-stadium-nonlinear-reverb:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint stadium-nonlinear-reverb
+
+publish-stadium-nonlinear-reverb:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint stadium-nonlinear-reverb

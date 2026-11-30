@@ -286,6 +286,7 @@ const EFFECT_NAMES = [
   "Ladder Filter / Touch-Ladder · project-authored",
   "Stereo Harmonic Tremolo · project-authored",
   "Ratchet · project-authored buffer sampler",
+  "Nonlinear Reverb · project-authored Helix Stadium-inspired",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -372,6 +373,7 @@ const DEFAULT_PARAMETERS = {
   harmonicTremolo: [3, 0.65, 700, 0, 0, 120, 1, 1, 10, 0],
   stereoHarmonicTremolo: [3, 0.55, 800, 0.7, 0.65, 10],
   ratchet: [0.125, 0.5, 1, 0],
+  nonlinearReverb: [1.2, 15, 3, 0, 0.35, 0, 0.55, 80, 12000, 0.15, 0.5, 0.7, 1],
   chorus: [0.8, 15, 7, 0.3, 0, 120, 1],
   chorusTone: [0, 0, 1],
   chorusGlobalMix: [0, 0],
@@ -1600,6 +1602,68 @@ for (const control of [ratchetTime, ratchetOperation, ratchetFxLevel, ratchetLev
   control.addEventListener("change", updateRatchet);
 }
 
+const nonlinearReverbControls = {
+  decay: document.querySelector("#nonlinear-reverb-decay-ms"),
+  predelay: document.querySelector("#nonlinear-reverb-predelay-ms"),
+  shape: document.querySelector("#nonlinear-reverb-shape"),
+  lateDry: document.querySelector("#nonlinear-reverb-late-dry"),
+  mix: document.querySelector("#nonlinear-reverb-mix"),
+  level: document.querySelector("#nonlinear-reverb-level-db"),
+  diffusion: document.querySelector("#nonlinear-reverb-diffusion"),
+  lowCut: document.querySelector("#nonlinear-reverb-low-cut-hz"),
+  highCut: document.querySelector("#nonlinear-reverb-high-cut-hz"),
+  mod: document.querySelector("#nonlinear-reverb-mod"),
+  rate: document.querySelector("#nonlinear-reverb-rate-hz"),
+  spread: document.querySelector("#nonlinear-reverb-spread"),
+  trails: document.querySelector("#nonlinear-reverb-trails"),
+};
+function updateNonlinearReverb() {
+  const c = nonlinearReverbControls;
+  const values = [
+    Number(c.decay.value) / 1000,
+    Number(c.predelay.value),
+    Number(c.shape.value),
+    Number(c.lateDry.value) / 100,
+    Number(c.mix.value) / 100,
+    Number(c.level.value),
+    Number(c.diffusion.value) / 100,
+    Number(c.lowCut.value),
+    Number(c.highCut.value),
+    Number(c.mod.value) / 100,
+    Number(c.rate.value),
+    Number(c.spread.value) / 100,
+    c.trails.checked ? 1 : 0,
+  ];
+  DEFAULT_PARAMETERS.nonlinearReverb = values;
+  c.decay.parentElement.querySelector("output").value =
+    `${Math.round(Number(c.decay.value))} ms`;
+  c.predelay.parentElement.querySelector("output").value =
+    `${Math.round(Number(c.predelay.value))} ms`;
+  c.lateDry.parentElement.querySelector("output").value =
+    `${Math.round(Number(c.lateDry.value))}%`;
+  c.mix.parentElement.querySelector("output").value =
+    `${Math.round(Number(c.mix.value))}%`;
+  c.level.parentElement.querySelector("output").value =
+    `${Number(c.level.value).toFixed(1)} dB`;
+  c.diffusion.parentElement.querySelector("output").value =
+    `${Math.round(Number(c.diffusion.value))}%`;
+  c.lowCut.parentElement.querySelector("output").value =
+    `${Math.round(Number(c.lowCut.value))} Hz`;
+  c.highCut.parentElement.querySelector("output").value =
+    `${Math.round(Number(c.highCut.value)).toLocaleString()} Hz`;
+  c.mod.parentElement.querySelector("output").value =
+    `${Math.round(Number(c.mod.value))}%`;
+  c.rate.parentElement.querySelector("output").value =
+    `${Number(c.rate.value).toFixed(2)} Hz`;
+  c.spread.parentElement.querySelector("output").value =
+    `${Math.round(Number(c.spread.value))}%`;
+  workletNode?.port.postMessage({ type: "nonlinear-reverb", value: values });
+}
+for (const control of Object.values(nonlinearReverbControls)) {
+  control.addEventListener("input", updateNonlinearReverb);
+  control.addEventListener("change", updateNonlinearReverb);
+}
+
 async function runStereoHarmonicTremoloBrowserSmokeTest(
   reference, captureView, captureBuffer,
 ) {
@@ -1842,6 +1906,246 @@ async function runRatchetBrowserSmokeTest(reference, captureView, captureBuffer)
     bypassDryDifferenceRms: bypassMetrics.differenceRms,
     resetReplayMaxError,
     activeEffectMemoryBytes: effectMemory[134],
+  };
+}
+
+async function runNonlinearReverbBrowserSmokeTest(
+  reference, captureView, captureBuffer,
+) {
+  await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+    throw new Error("Nonlinear Reverb smoke requires the local stereo guitar DI fixture.");
+  }
+  await audioContext.resume();
+  stopSource(false);
+  effectCategoryFilter.value = "reverb";
+  updateEffectBrowser();
+  const row = document.querySelector('[data-effect="135"]')?.closest(".effect-row");
+  const effectInput = row?.querySelector('[data-effect="135"]');
+  if (row?.dataset.category !== "reverb" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "136" ||
+      effectInput?.checked ||
+      DEFAULT_PARAMETERS.nonlinearReverb.join(",") !==
+        "1.2,15,3,0,0.35,0,0.55,80,12000,0.15,0.5,0.7,1") {
+    throw new Error("Nonlinear Reverb must be categorized in Reverb, disabled by default, and expose its project defaults.");
+  }
+
+  for (const box of document.querySelectorAll("[data-effect]")) {
+    const index = Number(box.dataset.effect);
+    const enabled = index === 0;
+    box.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index, value: enabled });
+  }
+  const waitForWorkletMessage = (type) => new Promise((resolve, reject) => {
+    const listener = (event) => {
+      if (event.data?.type !== type) return;
+      clearTimeout(timeout);
+      workletNode.port.removeEventListener("message", listener);
+      resolve(event.data);
+    };
+    const timeout = setTimeout(() => {
+      workletNode.port.removeEventListener("message", listener);
+      reject(new Error(`Timed out waiting for ${type} from the audio worklet.`));
+    }, 2000);
+    workletNode.port.addEventListener("message", listener);
+    workletNode.port.start();
+  });
+  const updateParameters = () => updateNonlinearReverb();
+  const setReverbEnabledAndWait = async (enabled) => {
+    const acknowledgment = waitForWorkletMessage("enabled-state");
+    effectInput.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index: 135, value: enabled });
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const applied = await acknowledgment;
+    if (applied.value?.[135] !== enabled) {
+      throw new Error(`Worklet did not apply Reverb enable=${enabled}.`);
+    }
+    return applied;
+  };
+  updateParameters();
+  let lastBypassAppliedSampleCount = -1;
+  const capture = async (resetChain = true, bypassAtFrame = null) => {
+    if (resetChain) workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    let bypassApplied = null;
+    if (bypassAtFrame !== null) {
+      const expectedSampleCount = bypassAtFrame * reference.channels;
+      const scheduledAck = waitForWorkletMessage("test-effect-enable-scheduled");
+      const appliedAck = waitForWorkletMessage("test-effect-enable-applied");
+      effectInput.checked = false;
+      workletNode.port.postMessage({
+        type: "test-enable-at-capture-sample",
+        index: 135,
+        value: false,
+        sampleCount: expectedSampleCount,
+      });
+      const scheduled = await scheduledAck;
+      if (scheduled.index !== 135 || scheduled.value !== false ||
+          scheduled.sampleCount !== expectedSampleCount) {
+        throw new Error(`Worklet rejected sample-accurate bypass scheduling: ${JSON.stringify(scheduled)}.`);
+      }
+      bypassApplied = appliedAck;
+    }
+    playButton.click();
+    const playback = Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting Nonlinear Reverb playback.")), 5000,
+      )),
+    ]);
+    if (bypassApplied !== null) {
+      const applied = await bypassApplied;
+      lastBypassAppliedSampleCount = applied.captureSampleCount;
+      const expectedSampleCount = bypassAtFrame * reference.channels;
+      if (!applied.accepted || applied.enabled !== false ||
+          applied.captureSampleCount !== expectedSampleCount ||
+          applied.scheduledSampleCount !== expectedSampleCount) {
+        throw new Error(`WASM bypass was not applied at its requested sample boundary: ${JSON.stringify(applied)}.`);
+      }
+    }
+    await playback;
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice();
+  };
+  const dry = await capture();
+  for (const box of document.querySelectorAll("[data-effect]")) {
+    const index = Number(box.dataset.effect);
+    const enabled = index === 0 || index === 135;
+    box.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index, value: enabled });
+  }
+  updateParameters();
+  if (!effectInput.checked) {
+    throw new Error("Nonlinear Reverb picker ID 135 did not enable in the audio chain.");
+  }
+
+  const measure = (samples, expected) => {
+    let peak = 0;
+    let squaredDifference = 0;
+    for (let index = 0; index < samples.length; index += 1) {
+      if (!Number.isFinite(samples[index])) {
+        throw new Error(`Nonlinear Reverb produced a non-finite sample at ${index}.`);
+      }
+      peak = Math.max(peak, Math.abs(samples[index]));
+      const difference = samples[index] - expected[index];
+      squaredDifference += difference * difference;
+    }
+    return {
+      peak,
+      differenceRms: Math.sqrt(squaredDifference / Math.max(samples.length, 1)),
+    };
+  };
+
+  const measureWindow = (samples, expected, startFrame, endFrame) => {
+    const first = startFrame * reference.channels;
+    const last = Math.min(endFrame * reference.channels, samples.length, expected.length);
+    let squaredDifference = 0;
+    let firstChangedFrame = -1;
+    let lastChangedFrame = -1;
+    for (let index = first; index < last; index += 1) {
+      const difference = samples[index] - expected[index];
+      squaredDifference += difference * difference;
+      if (Math.abs(difference) > 1e-8) {
+        const changedFrame = Math.floor(index / reference.channels);
+        if (firstChangedFrame < 0) firstChangedFrame = changedFrame;
+        lastChangedFrame = changedFrame;
+      }
+    }
+    return {
+      startFrame,
+      endFrame: Math.floor(last / reference.channels),
+      differenceRms: Math.sqrt(squaredDifference / Math.max(last - first, 1)),
+      firstChangedFrame,
+      lastChangedFrame,
+    };
+  };
+  const gaussian = await capture();
+  const gaussianMetrics = measure(gaussian, dry);
+  if (gaussianMetrics.peak < 1e-5 || gaussianMetrics.differenceRms < 1e-5) {
+    throw new Error(`Nonlinear Reverb Gaussian capture was silent or dry (peak ${gaussianMetrics.peak}, difference RMS ${gaussianMetrics.differenceRms}).`);
+  }
+  const memoryDeadline = performance.now() + 2000;
+  while (effectMemory[135] <= 0 && performance.now() < memoryDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  if (effectMemory[135] <= 0) {
+    throw new Error("Nonlinear Reverb did not report active effect memory.");
+  }
+
+  nonlinearReverbControls.shape.value = "7";
+  updateParameters();
+  const full = await capture();
+  const shapeDifference = measure(full, gaussian);
+  const tailWindowStartFrame = 48000;
+  const tailWindowEndFrame = reference.frames;
+  if (tailWindowEndFrame <= tailWindowStartFrame) {
+    throw new Error(`Nonlinear Reverb test fixture lacks post-input tail frames: ${reference.frames}.`);
+  }
+  const tailShapeDifference = measureWindow(
+    full, gaussian, tailWindowStartFrame, tailWindowEndFrame,
+  );
+  const gaussianTailWet = measureWindow(
+    gaussian, dry, tailWindowStartFrame, tailWindowEndFrame,
+  );
+  if (shapeDifference.differenceRms < 1e-6 ||
+      tailShapeDifference.differenceRms < 1e-6 ||
+      gaussianTailWet.differenceRms < 1e-6) {
+    throw new Error(`Full and Gaussian shapes did not differ in local guitar playback (RMS ${shapeDifference.differenceRms}).`);
+  }
+
+  nonlinearReverbControls.shape.value = "3";
+  nonlinearReverbControls.trails.checked = true;
+  updateParameters();
+  const bypassed = await capture(true, tailWindowStartFrame);
+  const trailsBypassAppliedSampleCount = lastBypassAppliedSampleCount;
+  const bypassMetrics = measure(bypassed, dry);
+  const bypassTailMetrics = measureWindow(
+    bypassed, dry, tailWindowStartFrame, tailWindowEndFrame,
+  );
+  if (bypassed.length !== dry.length ||
+      !nonlinearReverbControls.trails.checked ||
+      bypassTailMetrics.differenceRms < 1e-6) {
+    throw new Error(`Trails On bypass did not preserve the post-input reverb tail (frames ${tailWindowStartFrame}–${tailWindowEndFrame - 1}, RMS ${bypassTailMetrics.differenceRms}).`);
+  }
+
+  nonlinearReverbControls.trails.checked = false;
+  updateParameters();
+  await setReverbEnabledAndWait(true);
+  const noTrails = await capture(true, tailWindowStartFrame);
+  const trailsOffBypassAppliedSampleCount = lastBypassAppliedSampleCount;
+  const noTrailsTailMetrics = measureWindow(
+    noTrails, dry, tailWindowStartFrame, tailWindowEndFrame,
+  );
+  if (noTrailsTailMetrics.differenceRms > 1e-6) {
+    throw new Error(`Trails Off bypass leaked a post-input reverb tail (frames ${tailWindowStartFrame}–${tailWindowEndFrame - 1}, RMS ${noTrailsTailMetrics.differenceRms}, changed ${noTrailsTailMetrics.firstChangedFrame}–${noTrailsTailMetrics.lastChangedFrame}, bypassAppliedAt=${trailsOffBypassAppliedSampleCount}).`);
+  }
+  nonlinearReverbControls.trails.checked = true;
+  updateNonlinearReverb();
+  return {
+    pickerId: 135,
+    displayNumber: 136,
+    category: "Reverb",
+    frames: reference.frames,
+    projectParameters: [...DEFAULT_PARAMETERS.nonlinearReverb],
+    gaussianPeak: gaussianMetrics.peak,
+    gaussianDryDifferenceRms: gaussianMetrics.differenceRms,
+    fullVsGaussianDifferenceRms: shapeDifference.differenceRms,
+    tailWindowStartFrame,
+    tailWindowEndFrame,
+    gaussianTailWetDifferenceRms: gaussianTailWet.differenceRms,
+    fullVsGaussianTailDifferenceRms: tailShapeDifference.differenceRms,
+    trailsBypassDryDifferenceRms: bypassMetrics.differenceRms,
+    trailsBypassTailDifferenceRms: bypassTailMetrics.differenceRms,
+    trailsOffBypassTailDifferenceRms: noTrailsTailMetrics.differenceRms,
+    trailsBypassAppliedSampleCount,
+    trailsOffBypassAppliedSampleCount,
+    activeEffectMemoryBytes: effectMemory[135],
   };
 }
 
@@ -23577,8 +23881,11 @@ async function runBrowserSelfTest() {
                           DEFAULT_PARAMETERS.ladderFilter.join(",") !== "0,1,0,0,1000,220,2400,0.2,0,0,1,0.5,0,50,0.5,5,80,0.2,5,10" ||
                           ladderFilterControls.length !== 20 || initialEffectState[132] ||
                            !EFFECT_NAMES[134]?.startsWith("Ratchet · project-authored buffer sampler") ||
-                           effectRows[134]?.dataset.category !== "delay" ||
-                           effectRows[134]?.querySelector(".effect-category-tag")?.textContent !== "Delay" ||
+                            effectRows[134]?.dataset.category !== "delay" ||
+                            effectRows[134]?.querySelector(".effect-category-tag")?.textContent !== "Delay" ||
+                            !EFFECT_NAMES[135]?.startsWith("Nonlinear Reverb · project-authored Helix Stadium-inspired") ||
+                            effectRows[135]?.dataset.category !== "reverb" ||
+                            effectRows[135]?.querySelector(".effect-category-tag")?.textContent !== "Reverb" ||
                            DEFAULT_PARAMETERS.ratchet.join(",") !== "0.125,0.5,1,0" ||
                            initialEffectState[134] ||
                      euclideanDelayControls.length !== 10 ||
@@ -23620,7 +23927,7 @@ async function runBrowserSelfTest() {
                      throw new Error(`The effect picker must list 126 ordered, categorized effects (IDs 0–125), including Fractal Diatonic Harmony, 3D Chorus, Surround Delay, both Tone Master halls, Pitch Ring Mod, Fractal Resonator, Studio Pan Delay, Essex Vibe, and Euclidean Delay; existing effect IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[125]}, row125=${effectRows[125]?.dataset.category}/${effectRows[125]?.querySelector(".effect-category-tag")?.textContent}, enabled=${initialEffectState[125]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
      }
            !row.querySelector(".effect-category-tag")))) {
-                           throw new Error(`The effect picker must list 135 ordered, categorized effects (IDs 0–134), including the existing Fractal and Stadium entries, project-authored effects through Ladder Filter, Stereo Harmonic Tremolo ID 133, and Ratchet ID 134; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[134]}, enabled=${initialEffectState[134]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
+                            throw new Error(`The effect picker must list 136 ordered, categorized effects (IDs 0–135), including the existing Fractal and Stadium entries, project-authored effects through Ladder Filter, Stereo Harmonic Tremolo ID 133, Ratchet ID 134, and Nonlinear Reverb ID 135; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[135]}, ratchetEnabled=${initialEffectState[134]}, enabled=${initialEffectState[135]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
      }
       const rockBoxDistRanges = [
         [rockBoxDistControls[0], "0", "1"],
@@ -26831,6 +27138,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Ratchet browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "nonlinear-reverb") {
+          testResult.textContent = "Playing local guitar through Nonlinear Reverb…";
+          const nonlinearReverbSmoke = await runNonlinearReverbBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            nonlinearReverb: nonlinearReverbSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Nonlinear Reverb browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "fender-harmonic-tremolo-mode") {
