@@ -895,3 +895,13 @@ stage-stadium-heliosphere-delay:
 
 publish-stadium-heliosphere-delay:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint stadium-heliosphere-delay
+PUBLISH_CHECKPOINTS += stadium-dynamic-bloom
+.PHONY: publish-stadium-dynamic-bloom-plan stage-stadium-dynamic-bloom publish-stadium-dynamic-bloom
+publish-stadium-dynamic-bloom-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint stadium-dynamic-bloom
+
+stage-stadium-dynamic-bloom:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint stadium-dynamic-bloom
+
+publish-stadium-dynamic-bloom:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint stadium-dynamic-bloom

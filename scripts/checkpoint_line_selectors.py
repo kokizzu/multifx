@@ -3862,3 +3862,117 @@ STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["LATENCY_A
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["RESEARCH.md"] = ({"span": {"hunk_context": "@@ -936,0 +937,7 @@ TabletFX adds a project-authored eight-shape wet-tail reverb at Reverb picker ID", "start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 7}},)
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["make/publish.mk"] = ({"span": {"hunk_context": "@@ -887,0 +888,10 @@ publish-stadium-nonlinear-reverb:", "start": "+PUBLISH_CHECKPOINTS += stadium-heliosphere-delay", "line_count": 10}},)
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["research-state.json"] = ({"span": {"hunk_header": "@@ -2303,0 +2304,41 @@", "start": "+    },", "line_count": 41}},)
+DYNAMIC_BLOOM_LINE_SELECTORS = {
+    "CMakeLists.txt": (
+        "+    src/effects/dynamic_bloom.cpp",
+        "+add_executable(tabletfx_dynamic_bloom_bench apps/dynamic_bloom_bench.cpp)",
+        "+target_link_libraries(tabletfx_dynamic_bloom_bench PRIVATE tabletfx_core)",
+        "+    add_executable(tabletfx_dynamic_bloom_tests tests/test_dynamic_bloom.cpp)",
+        "+    target_link_libraries(tabletfx_dynamic_bloom_tests PRIVATE tabletfx_core)",
+        "+    add_test(NAME tabletfx_dynamic_bloom_tests COMMAND tabletfx_dynamic_bloom_tests)",
+    ),
+    "EFFECTS_MATRIX.md": (
+        {"range": {"hunk_header": "@@ -3 +3 @@", "start_index": 0, "end_index": 2, "sha256": "be00cba4b9f64f2eca4119465a85850adffb4aa8b9f9a231166adeb33c3534ab"}},
+        {"range": {"hunk_header": "@@ -6,0 +7 @@", "start_index": 0, "end_index": 1, "sha256": "aa11d7262932b1121deeff229b9c9bc8450e513d7cbc9a8feb67dedc1f24e7b1"}},
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium XL Dynamic Bloom Reverb (2026-12-01)", "line_count": 7}},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium XL Dynamic Bloom Reverb (2026-12-01)", "line_count": 6}},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium XL Dynamic Bloom Reverb (2026-12-01)", "line_count": 7}},
+    ),
+    "RESEARCH.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium XL Dynamic Bloom Reverb (2026-12-01)", "line_count": 7}},
+    ),
+    "research-state.json": (
+        {"line": {"operation": "+    },", "hunk_context": "@@ -3017,0", "expected_count": 1}},
+        {"span": {"hunk_context": "@@ -3017,0", "start": "+    {", "line_count": 39}},
+    ),
+    "make/effects.mk": (
+        {"span": {"start": "+.PHONY: test-dynamic-bloom web-test-dynamic-bloom web-smoke-dynamic-bloom bench-dynamic-bloom", "end": "+\t$(PYTHON) scripts/run_cmake.py bench-dynamic-bloom", "end_after_start": True}},
+    ),
+    "make/publish.mk": (
+        {"span": {"start": "+PUBLISH_CHECKPOINTS += stadium-dynamic-bloom", "end": "+\t$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint stadium-dynamic-bloom", "end_after_start": True}},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+STADIUM_DYNAMIC_BLOOM_CHECKPOINT_PATHS = (", "end": "+    path: 0 for path in STADIUM_DYNAMIC_BLOOM_CHECKPOINT_PATHS", "end_after_start": True}},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": "+DYNAMIC_BLOOM_LINE_SELECTORS = {", "line_count": 114}},
+    ),
+    "scripts/run_cmake.py": (
+        {"span": {"start": "+def bench_dynamic_bloom(cmake: str) -> None:", "end": "+def bench_fractal_ladder_filter(cmake: str) -> None:", "end_after_start": True, "end_exclusive": True}},
+        '+             "bench-dynamic-bloom",',
+        '+    elif action == "bench-dynamic-bloom":',
+        '+        bench_dynamic_bloom(cmake)',
+    ),
+    "scripts/web.py": (
+        '+        "_tf_chain_set_dynamic_bloom",',
+        '+        str(ROOT / "src" / "effects" / "dynamic_bloom.cpp"),',
+        '-                  nonlinear_reverb_only: bool = False) -> None:',
+        '+                  nonlinear_reverb_only: bool = False,',
+        '+                  dynamic_bloom_only: bool = False) -> None:',
+        '+                        or dynamic_bloom_only',
+        '+        if dynamic_bloom_only:',
+        '+            append_pcm_silence(input_path, 96000)',
+        '+            print("Dynamic Bloom tail check: appended 96,000 zero PCM frames (2 s) after the 48,000-frame prerecorded DI.")',
+        '+        elif dynamic_bloom_only:',
+        '+            url = base_url + "/web/index.html?selftest=dynamic-bloom"',
+        '+        "test-dynamic-bloom",',
+        '+    elif action == "test-dynamic-bloom":',
+        '+        browser_test(dynamic_bloom_only=True)',
+    ),
+    "include/tabletfx/effects.hpp": (
+        '+#include "tabletfx/effects/dynamic_bloom.hpp"',
+    ),
+    "src/web/wasm_chain.cpp": (
+        '+#include "tabletfx/effects/dynamic_bloom.hpp"',
+        {"span": {"hunk_context": "@@ -845,0", "start": "+        if (index == 137U) {", "line_count": 15}},
+        {"span": {"hunk_context": "@@ -1321,0", "start": "+        if (index == 137U) {", "line_count": 11}},
+        '+        if (dynamic_bloom_) dynamic_bloom_->reset();',
+        '+        if (dynamic_bloom_) bytes += dynamic_bloom_->memory_bytes();',
+        {"span": {"hunk_context": "@@ -5111,0", "start": "+        if (index == 137U && dynamic_bloom_) {", "line_count": 6}},
+        '+        case 137U: return dynamic_bloom_enabled_ && dynamic_bloom_ != nullptr;',
+        {"span": {"hunk_context": "@@ -5312,0", "start": "+    void configure_dynamic_bloom(const float* values) noexcept {", "line_count": 28}},
+        {"span": {"hunk_context": "@@ -5420,0", "start": "+    std::unique_ptr<tabletfx::effects::DynamicBloomReverb> dynamic_bloom_;", "line_count": 5}},
+        {"span": {"hunk_context": "@@ -6113,0", "start": "+TABLETFX_WASM_EXPORT void tf_chain_set_dynamic_bloom(", "line_count": 17}},
+    ),
+    "web/app.js": (
+        '+  "Dynamic Bloom Reverb · project-authored",',
+        '+  dynamicBloom: [2.4, 0, 1, 0.65, -24, 8, 180, 12, 8000, 0.35, 250, 0, 0, 0, 0.75, 0.25, 0, 1],',
+        {"span": {"start": "+const dynamicBloomControls = {", "end": '+  control.addEventListener("change", updateDynamicBloom);', "end_after_start": True}},
+        {"span": {"start": "+async function runDynamicBloomBrowserSmokeTest(", "end": "+}", "end_after_start": True}},
+        '+                              !EFFECT_NAMES[137]?.startsWith("Dynamic Bloom Reverb · project-authored") ||',
+        '+                              effectRows[137]?.dataset.category !== "reverb" ||',
+        '+                              effectRows[137]?.querySelector(".effect-category-tag")?.textContent !== "Reverb" ||',
+        '+                              DEFAULT_PARAMETERS.dynamicBloom.join(",") !== "2.4,0,1,0.65,-24,8,180,12,8000,0.35,250,0,0,0,0.75,0.25,0,1" ||',
+        '+                              Object.values(dynamicBloomControls).length !== 18 ||',
+        '-                             throw new Error(`The effect picker must list 137 ordered, categorized effects (IDs 0–136), including the existing Fractal and Stadium entries, project-authored effects through Ladder Filter, Stereo Harmonic Tremolo ID 133, Ratchet ID 134, Nonlinear Reverb ID 135, and Heliosphere-Inspired Delay ID 136; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[136]}, ratchetEnabled=${initialEffectState[134]}, nonlinearEnabled=${initialEffectState[135]}, heliosphereEnabled=${initialEffectState[136]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);',
+        '+                              throw new Error(`The effect picker must list 138 ordered, categorized effects (IDs 0–137), including the existing Fractal and Stadium entries, project-authored effects through Dynamic Bloom Reverb ID 137; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[137]}, ratchetEnabled=${initialEffectState[134]}, nonlinearEnabled=${initialEffectState[135]}, heliosphereEnabled=${initialEffectState[136]}, dynamicBloomEnabled=${initialEffectState[137]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);',
+        {"span": {"start": '+        if (new URLSearchParams(location.search).get("selftest") === "dynamic-bloom") {', "line_count": 18}},
+        '+    parityEnabled[137] = false;',
+    ),
+    "web/audio-worklet.js": (
+        '+  EFFECTS.push("dynamic-bloom");',
+        {"span": {"start": '+        } else if (index === EFFECTS.indexOf("dynamic-bloom")) {', "line_count": 10}},
+        '+    } else if (message.type === "dynamic-bloom" && this.ready) {',
+        '+      this.module._tf_chain_set_dynamic_bloom(this.chain, ...message.value);',
+    ),
+    "web/index.html": (
+        {"span": {"start": '+        <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="137"><span class="effect-number">138</span><span class="effect-name">Dynamic Bloom Reverb · project-authored</span><span class="effect-default">2.4 s · Medium rise · 25% mix · disabled by default</span><span class="effect-category-tag">Reverb</span></label>', "line_count": 1}},
+        {"span": {"start": '+      <div class="effect-parameter-group" aria-label="Dynamic Bloom Reverb controls">', "line_count": 24}},
+    ),
+}
+PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-dynamic-bloom"] = DYNAMIC_BLOOM_LINE_SELECTORS
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-dynamic-bloom"] = {
+    **DYNAMIC_BLOOM_LINE_SELECTORS,
+    "scripts/run_cmake.py": (
+        {"span": {"hunk_context": "@@ -250,0 +251,11", "start": "+def bench_dynamic_bloom(cmake: str) -> None:", "line_count": 11}},
+        '+             "bench-dynamic-bloom",',
+        '+    elif action == "bench-dynamic-bloom":',
+        '+        bench_dynamic_bloom(cmake)',
+    ),
+}

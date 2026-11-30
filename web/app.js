@@ -287,6 +287,7 @@ const EFFECT_NAMES = [
   "Stereo Harmonic Tremolo · project-authored",
   "Ratchet · project-authored buffer sampler",
   "Nonlinear Reverb · project-authored Helix Stadium-inspired",
+  "Dynamic Bloom Reverb · project-authored",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -374,6 +375,7 @@ const DEFAULT_PARAMETERS = {
   stereoHarmonicTremolo: [3, 0.55, 800, 0.7, 0.65, 10],
   ratchet: [0.125, 0.5, 1, 0],
   nonlinearReverb: [1.2, 15, 3, 0, 0.35, 0, 0.55, 80, 12000, 0.15, 0.5, 0.7, 1],
+  dynamicBloom: [2.4, 0, 1, 0.65, -24, 8, 180, 12, 8000, 0.35, 250, 0, 0, 0, 0.75, 0.25, 0, 1],
   chorus: [0.8, 15, 7, 0.3, 0, 120, 1],
   chorusTone: [0, 0, 1],
   chorusGlobalMix: [0, 0],
@@ -1664,6 +1666,64 @@ for (const control of Object.values(nonlinearReverbControls)) {
   control.addEventListener("change", updateNonlinearReverb);
 }
 
+const dynamicBloomControls = {
+  decay: document.querySelector("#dynamic-bloom-decay-s"),
+  infinite: document.querySelector("#dynamic-bloom-infinite"),
+  rise: document.querySelector("#dynamic-bloom-rise"),
+  duckAmount: document.querySelector("#dynamic-bloom-duck-amount"),
+  duckThreshold: document.querySelector("#dynamic-bloom-duck-threshold-db"),
+  duckAttack: document.querySelector("#dynamic-bloom-duck-attack-ms"),
+  duckRelease: document.querySelector("#dynamic-bloom-duck-release-ms"),
+  predelay: document.querySelector("#dynamic-bloom-predelay-ms"),
+  damping: document.querySelector("#dynamic-bloom-damping-hz"),
+  motRate: document.querySelector("#dynamic-bloom-mot-rate-hz"),
+  lowFrequency: document.querySelector("#dynamic-bloom-low-freq-hz"),
+  lowGain: document.querySelector("#dynamic-bloom-low-gain-db"),
+  lowCut: document.querySelector("#dynamic-bloom-low-cut-hz"),
+  highCut: document.querySelector("#dynamic-bloom-high-cut-hz"),
+  diffusion: document.querySelector("#dynamic-bloom-diffusion"),
+  mix: document.querySelector("#dynamic-bloom-mix"),
+  level: document.querySelector("#dynamic-bloom-level-db"),
+  trails: document.querySelector("#dynamic-bloom-trails"),
+};
+function updateDynamicBloom() {
+  const c = dynamicBloomControls;
+  c.decay.disabled = c.infinite.checked;
+  const values = [
+    Number(c.decay.value), Number(c.infinite.checked), Number(c.rise.value),
+    Number(c.duckAmount.value) / 100, Number(c.duckThreshold.value),
+    Number(c.duckAttack.value), Number(c.duckRelease.value),
+    Number(c.predelay.value), Number(c.damping.value), Number(c.motRate.value),
+    Number(c.lowFrequency.value), Number(c.lowGain.value),
+    Number(c.lowCut.value), Number(c.highCut.value),
+    Number(c.diffusion.value) / 100, Number(c.mix.value) / 100,
+    Number(c.level.value), Number(c.trails.checked),
+  ];
+  DEFAULT_PARAMETERS.dynamicBloom = values;
+  const show = (control, value) => {
+    const output = control.parentElement.querySelector("output");
+    if (output) output.value = value;
+  };
+  show(c.decay, `${values[0].toFixed(1)} s`);
+  show(c.duckAmount, `${Math.round(values[3] * 100)}%`);
+  show(c.duckThreshold, `${values[4].toFixed(1)} dBFS`);
+  show(c.duckAttack, `${values[5].toFixed(1)} ms`);
+  show(c.duckRelease, `${Math.round(values[6])} ms`);
+  show(c.predelay, `${Math.round(values[7])} ms`);
+  show(c.damping, `${Math.round(values[8]).toLocaleString()} Hz`);
+  show(c.motRate, `${values[9].toFixed(2)} Hz`);
+  show(c.lowFrequency, `${Math.round(values[10]).toLocaleString()} Hz`);
+  show(c.lowGain, `${values[11].toFixed(1)} dB`);
+  show(c.lowCut, values[12] === 0 ? "Off" : `${Math.round(values[12]).toLocaleString()} Hz`);
+  show(c.highCut, values[13] === 0 ? "Off" : `${Math.round(values[13]).toLocaleString()} Hz`);
+  show(c.diffusion, `${Math.round(values[14] * 100)}%`);
+  show(c.mix, `${Math.round(values[15] * 100)}%`);
+  show(c.level, `${values[16].toFixed(1)} dB`);
+  workletNode?.port.postMessage({ type: "dynamic-bloom", value: values });
+}
+for (const control of Object.values(dynamicBloomControls)) {
+  control.addEventListener("input", updateDynamicBloom);
+  control.addEventListener("change", updateDynamicBloom);
 async function runStereoHarmonicTremoloBrowserSmokeTest(
   reference, captureView, captureBuffer,
 ) {
@@ -2149,6 +2209,168 @@ async function runNonlinearReverbBrowserSmokeTest(
   };
 }
 
+async function runDynamicBloomBrowserSmokeTest(
+  reference, captureView, captureBuffer,
+) {
+  await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+    throw new Error("Dynamic Bloom smoke requires the local stereo guitar DI fixture.");
+  }
+  await audioContext.resume();
+  stopSource(false);
+  effectCategoryFilter.value = "reverb";
+  updateEffectBrowser();
+  const row = document.querySelector('[data-effect="137"]')?.closest(".effect-row");
+  const effectInput = row?.querySelector('[data-effect="137"]');
+  const expectedParameters = "2.4,0,1,0.65,-24,8,180,12,8000,0.35,250,0,0,0,0.75,0.25,0,1";
+  if (row?.dataset.category !== "reverb" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "138" ||
+      effectInput?.checked ||
+      DEFAULT_PARAMETERS.dynamicBloom.join(",") !== expectedParameters ||
+      Object.values(dynamicBloomControls).length !== 18) {
+    throw new Error("Dynamic Bloom must be Reverb ID 137/display 138, disabled by default, with its project parameters exposed.");
+  }
+
+  for (const box of document.querySelectorAll("[data-effect]")) {
+    const enabled = Number(box.dataset.effect) === 0;
+    box.checked = enabled;
+    workletNode.port.postMessage({
+      type: "enable", index: Number(box.dataset.effect), value: enabled,
+    });
+  }
+  const waitForWorkletMessage = (type) => new Promise((resolve, reject) => {
+    const listener = (event) => {
+      if (event.data?.type !== type) return;
+      clearTimeout(timeout);
+      workletNode.port.removeEventListener("message", listener);
+      resolve(event.data);
+    };
+    const timeout = setTimeout(() => {
+      workletNode.port.removeEventListener("message", listener);
+      reject(new Error(`Timed out waiting for ${type} from the audio worklet.`));
+    }, 2000);
+    workletNode.port.addEventListener("message", listener);
+    workletNode.port.start();
+  });
+  updateDynamicBloom();
+  const capture = async (bypassAtFrame = null) => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    let bypassApplied = null;
+    if (bypassAtFrame !== null) {
+      const expectedSampleCount = bypassAtFrame * reference.channels;
+      const scheduledAck = waitForWorkletMessage("test-effect-enable-scheduled");
+      const appliedAck = waitForWorkletMessage("test-effect-enable-applied");
+      effectInput.checked = false;
+      workletNode.port.postMessage({
+        type: "test-enable-at-capture-sample",
+        index: 137,
+        value: false,
+        sampleCount: expectedSampleCount,
+      });
+      const scheduled = await scheduledAck;
+      if (scheduled.index !== 137 || scheduled.value !== false ||
+          scheduled.sampleCount !== expectedSampleCount) {
+        throw new Error(`Dynamic Bloom sample-accurate bypass scheduling failed: ${JSON.stringify(scheduled)}.`);
+      }
+      bypassApplied = appliedAck;
+    }
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting Dynamic Bloom playback.")), 5000,
+      )),
+    ]);
+    if (bypassApplied !== null) {
+      const applied = await bypassApplied;
+      const expectedSampleCount = bypassAtFrame * reference.channels;
+      if (!applied.accepted || applied.enabled !== false ||
+          applied.captureSampleCount !== expectedSampleCount ||
+          applied.scheduledSampleCount !== expectedSampleCount) {
+        throw new Error(`Dynamic Bloom bypass missed its requested sample boundary: ${JSON.stringify(applied)}.`);
+      }
+    }
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice();
+  };
+  const dry = await capture();
+  dynamicBloomControls.mix.value = "100";
+  updateDynamicBloom();
+  effectInput.checked = true;
+  workletNode.port.postMessage({ type: "enable", index: 137, value: true });
+  const wet = await capture();
+  const measure = (samples, expected, startFrame, endFrame) => {
+    const first = startFrame * reference.channels;
+    const last = Math.min(endFrame * reference.channels, samples.length, expected.length);
+    let squaredDifference = 0;
+    let peak = 0;
+    for (let index = first; index < last; index += 1) {
+      if (!Number.isFinite(samples[index])) {
+        throw new Error(`Dynamic Bloom produced a non-finite sample at ${index}.`);
+      }
+      const difference = samples[index] - expected[index];
+      squaredDifference += difference * difference;
+      peak = Math.max(peak, Math.abs(samples[index]));
+    }
+    return {
+      peak,
+      differenceRms: Math.sqrt(squaredDifference / Math.max(last - first, 1)),
+    };
+  };
+  const wetSignal = measure(wet, dry, 0, reference.frames);
+  if (wetSignal.differenceRms < 1e-5 || wetSignal.peak < 1e-5) {
+    throw new Error(`Dynamic Bloom did not produce an audible result from the local guitar fixture (difference ${wetSignal.differenceRms}, peak ${wetSignal.peak}).`);
+  }
+  const memoryDeadline = performance.now() + 2000;
+  while (effectMemory[137] <= 0 && performance.now() < memoryDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  if (effectMemory[137] <= 0) {
+    throw new Error("Dynamic Bloom did not report active effect memory.");
+  }
+
+  const tailStartFrame = 48000;
+  if (reference.frames <= tailStartFrame) {
+    throw new Error("Dynamic Bloom fixture must include at least one second for its tail/bypass check.");
+  }
+  dynamicBloomControls.trails.checked = true;
+  updateDynamicBloom();
+  effectInput.checked = true;
+  workletNode.port.postMessage({ type: "enable", index: 137, value: true });
+  const trailsOn = await capture(tailStartFrame);
+  const trailsOnTail = measure(trailsOn, dry, tailStartFrame, reference.frames);
+  dynamicBloomControls.trails.checked = false;
+  updateDynamicBloom();
+  effectInput.checked = true;
+  workletNode.port.postMessage({ type: "enable", index: 137, value: true });
+  const trailsOff = await capture(tailStartFrame);
+  const trailsOffTail = measure(trailsOff, dry, tailStartFrame, reference.frames);
+  dynamicBloomControls.trails.checked = true;
+  dynamicBloomControls.mix.value = "25";
+  updateDynamicBloom();
+  if (trailsOnTail.differenceRms < 1e-6 || trailsOffTail.differenceRms > 1e-6) {
+    throw new Error(`Dynamic Bloom bypass Trails behavior failed (On ${trailsOnTail.differenceRms}, Off ${trailsOffTail.differenceRms}).`);
+  }
+  return {
+    pickerId: 137,
+    displayNumber: 138,
+    category: "Reverb",
+    frames: reference.frames,
+    projectParameters: [...DEFAULT_PARAMETERS.dynamicBloom],
+    guitarEffectDifferenceRms: wetSignal.differenceRms,
+    guitarPeak: wetSignal.peak,
+    trailsOnTailDifferenceRms: trailsOnTail.differenceRms,
+    trailsOffTailDifferenceRms: trailsOffTail.differenceRms,
+    activeEffectMemoryBytes: effectMemory[137],
+  };
+}
 const autoSwellDelayTime = document.querySelector("#auto-swell-delay-time-ms");
 const autoSwellDelayFeedback = document.querySelector("#auto-swell-delay-feedback");
 const autoSwellDelayMix = document.querySelector("#auto-swell-delay-mix");
@@ -23886,6 +24108,11 @@ async function runBrowserSelfTest() {
                             !EFFECT_NAMES[135]?.startsWith("Nonlinear Reverb · project-authored Helix Stadium-inspired") ||
                             effectRows[135]?.dataset.category !== "reverb" ||
                             effectRows[135]?.querySelector(".effect-category-tag")?.textContent !== "Reverb" ||
+                              !EFFECT_NAMES[137]?.startsWith("Dynamic Bloom Reverb · project-authored") ||
+                              effectRows[137]?.dataset.category !== "reverb" ||
+                              effectRows[137]?.querySelector(".effect-category-tag")?.textContent !== "Reverb" ||
+                              DEFAULT_PARAMETERS.dynamicBloom.join(",") !== "2.4,0,1,0.65,-24,8,180,12,8000,0.35,250,0,0,0,0.75,0.25,0,1" ||
+                              Object.values(dynamicBloomControls).length !== 18 ||
                            DEFAULT_PARAMETERS.ratchet.join(",") !== "0.125,0.5,1,0" ||
                            initialEffectState[134] ||
                      euclideanDelayControls.length !== 10 ||
@@ -23927,7 +24154,7 @@ async function runBrowserSelfTest() {
                      throw new Error(`The effect picker must list 126 ordered, categorized effects (IDs 0–125), including Fractal Diatonic Harmony, 3D Chorus, Surround Delay, both Tone Master halls, Pitch Ring Mod, Fractal Resonator, Studio Pan Delay, Essex Vibe, and Euclidean Delay; existing effect IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[125]}, row125=${effectRows[125]?.dataset.category}/${effectRows[125]?.querySelector(".effect-category-tag")?.textContent}, enabled=${initialEffectState[125]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
      }
            !row.querySelector(".effect-category-tag")))) {
-                             throw new Error(`The effect picker must list 137 ordered, categorized effects (IDs 0–136), including the existing Fractal and Stadium entries, project-authored effects through Ladder Filter, Stereo Harmonic Tremolo ID 133, Ratchet ID 134, Nonlinear Reverb ID 135, and Heliosphere-Inspired Delay ID 136; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[136]}, ratchetEnabled=${initialEffectState[134]}, nonlinearEnabled=${initialEffectState[135]}, heliosphereEnabled=${initialEffectState[136]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
+                              throw new Error(`The effect picker must list 138 ordered, categorized effects (IDs 0–137), including the existing Fractal and Stadium entries, project-authored effects through Dynamic Bloom Reverb ID 137; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[137]}, ratchetEnabled=${initialEffectState[134]}, nonlinearEnabled=${initialEffectState[135]}, heliosphereEnabled=${initialEffectState[136]}, dynamicBloomEnabled=${initialEffectState[137]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
      }
       const rockBoxDistRanges = [
         [rockBoxDistControls[0], "0", "1"],
@@ -25714,6 +25941,7 @@ async function runBrowserSelfTest() {
      parityEnabled[133] = false;
       // Ratchet has its own local-guitar Play smoke, not an offline CLI reference stage.
       parityEnabled[134] = false;
+    parityEnabled[137] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -27156,6 +27384,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Nonlinear Reverb browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "dynamic-bloom") {
+          testResult.textContent = "Playing local Guitar Techs DI through project-authored Dynamic Bloom Reverb…";
+          const dynamicBloomSmoke = await runDynamicBloomBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            dynamicBloom: dynamicBloomSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Dynamic Bloom browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "fender-harmonic-tremolo-mode") {

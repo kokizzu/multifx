@@ -7839,6 +7839,56 @@ PARTIAL_CHECKPOINT_CONTEXT["stadium-heliosphere-delay"] = {
     path: 0 for path in STADIUM_HELIOSPHERE_DELAY_CHECKPOINT_PATHS
 }
 
+STADIUM_DYNAMIC_BLOOM_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "research-state.json",
+    "make/effects.mk",
+    "make/publish.mk",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "include/tabletfx/effects.hpp",
+    "include/tabletfx/effects/dynamic_bloom.hpp",
+    "src/effects/dynamic_bloom.cpp",
+    "tests/test_dynamic_bloom.cpp",
+    "apps/dynamic_bloom_bench.cpp",
+    "src/web/wasm_chain.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["stadium-dynamic-bloom"] = (
+    STADIUM_DYNAMIC_BLOOM_CHECKPOINT_PATHS,
+    "feat: add project-authored Dynamic Bloom reverb",
+)
+PARTIAL_CHECKPOINT_HUNKS["stadium-dynamic-bloom"] = {
+    "CMakeLists.txt": ("dynamic_bloom",),
+    "EFFECTS_MATRIX.md": ("Dynamic Bloom Reverb", "Current picker additions and classifications"),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("Dynamic Bloom Reverb",),
+    "IMPLEMENTATION_CHECKLIST.md": ("Dynamic Bloom Reverb",),
+    "LATENCY_AND_QUALITY.md": ("Dynamic Bloom Reverb",),
+    "RESEARCH.md": ("Dynamic Bloom Reverb",),
+    "research-state.json": ("Helix Stadium Dynamic Bloom — project-authored feedback bloom reverb",),
+    "make/effects.mk": ("dynamic-bloom",),
+    "make/publish.mk": ("stadium-dynamic-bloom",),
+    "scripts/checkpoint_line_selectors.py": ("stadium-dynamic-bloom",),
+    "scripts/publish_checkpoint.py": ("STADIUM_DYNAMIC_BLOOM_CHECKPOINT_PATHS", "stadium-dynamic-bloom"),
+    "scripts/run_cmake.py": ("dynamic_bloom", "dynamic-bloom"),
+    "scripts/web.py": ("dynamic_bloom", "dynamic-bloom"),
+    "include/tabletfx/effects.hpp": ("dynamic_bloom.hpp",),
+    "src/web/wasm_chain.cpp": ("dynamic_bloom", "tf_chain_set_dynamic_bloom"),
+    "web/app.js": ("Dynamic Bloom Reverb", "dynamicBloom"),
+    "web/audio-worklet.js": ("dynamic-bloom", "dynamicBloom"),
+    "web/index.html": ("Dynamic Bloom", "dynamic-bloom"),
+}
+PARTIAL_CHECKPOINT_CONTEXT["stadium-dynamic-bloom"] = {
+    path: 0 for path in STADIUM_DYNAMIC_BLOOM_CHECKPOINT_PATHS
 
 if __name__ == "__main__":
     main()

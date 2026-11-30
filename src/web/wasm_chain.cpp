@@ -7,6 +7,7 @@
 #include "tabletfx/effects/prime_global_eq.hpp"
 #include "tabletfx/effects/resonator.hpp"
 #include "tabletfx/effects/studio_pan_delay.hpp"
+#include "tabletfx/effects/dynamic_bloom.hpp"
 #include "tabletfx/effects/essex_vibe.hpp"
 #include "tabletfx/effects/mercator_distortion.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
@@ -843,6 +844,21 @@ public:
             heliosphere_delay_enabled_ = enabled;
             return true;
         }
+        if (index == 137U) {
+            if (enabled && !dynamic_bloom_) {
+                try {
+                    dynamic_bloom_ =
+                        std::make_unique<tabletfx::effects::DynamicBloomReverb>(
+                            static_cast<float>(sample_rate_), channels_);
+                } catch (...) {
+                    dynamic_bloom_enabled_ = false;
+                    return false;
+                }
+                configure_dynamic_bloom(dynamic_bloom_parameters_.data());
+            }
+            dynamic_bloom_enabled_ = enabled;
+            return true;
+        }
         if (index >= effects_.size()) {
             return false;
         }
@@ -1319,6 +1335,17 @@ public:
             }
             return;
         }
+        if (index == 137U) {
+            if (dynamic_bloom_) {
+                const std::span<float> block(output_.data(), samples);
+                if (dynamic_bloom_enabled_) {
+                    dynamic_bloom_->process(block, channels_);
+                } else {
+                    dynamic_bloom_->process_bypassed(block, channels_);
+                }
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1422,6 +1449,7 @@ public:
         }
         if (nonlinear_reverb_) nonlinear_reverb_->reset();
         if (heliosphere_delay_) heliosphere_delay_->reset();
+        if (dynamic_bloom_) dynamic_bloom_->reset();
         studio_pan_delay_->reset();
         essex_vibe_->reset();
         if (euclidean_delay_) euclidean_delay_->reset();
@@ -4834,6 +4862,7 @@ public:
         if (ratchet_) bytes += ratchet_->memory_bytes();
         if (nonlinear_reverb_) bytes += nonlinear_reverb_->memory_bytes();
         if (heliosphere_delay_) bytes += heliosphere_delay_->memory_bytes();
+        if (dynamic_bloom_) bytes += dynamic_bloom_->memory_bytes();
         bytes += studio_pan_delay_->memory_bytes();
         bytes += essex_vibe_->memory_bytes();
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
@@ -5109,6 +5138,12 @@ public:
                         ? std::numeric_limits<std::uint32_t>::max()
                         : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 137U && dynamic_bloom_) {
+            const std::size_t bytes = dynamic_bloom_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                        ? std::numeric_limits<std::uint32_t>::max()
+                        : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5172,6 +5207,7 @@ private:
         case 134U: return ratchet_ != nullptr && ratchet_->enabled();
         case 135U: return nonlinear_reverb_enabled_ && nonlinear_reverb_ != nullptr;
         case 136U: return heliosphere_delay_enabled_ && heliosphere_delay_ != nullptr;
+        case 137U: return dynamic_bloom_enabled_ && dynamic_bloom_ != nullptr;
         default: return false;
         }
     }
@@ -5310,6 +5346,34 @@ public:
         heliosphere_delay_->configure(parameters);
     }
 
+    void configure_dynamic_bloom(const float* values) noexcept {
+        if (values == nullptr) return;
+        std::copy_n(values, dynamic_bloom_parameters_.size(),
+                    dynamic_bloom_parameters_.data());
+        if (!dynamic_bloom_) return;
+        tabletfx::effects::DynamicBloomParameters parameters;
+        parameters.decay_seconds = values[0];
+        parameters.infinite_decay = values[1] != 0.0F;
+        parameters.rise_time = static_cast<tabletfx::effects::DynamicBloomRiseTime>(
+            std::clamp(static_cast<int>(values[2]), 0, 2));
+        parameters.duck_amount = values[3];
+        parameters.duck_threshold_db = values[4];
+        parameters.duck_attack_ms = values[5];
+        parameters.duck_release_ms = values[6];
+        parameters.predelay_ms = values[7];
+        parameters.damping_hz = values[8];
+        parameters.mot_rate_hz = values[9];
+        parameters.low_freq_hz = values[10];
+        parameters.low_gain_db = values[11];
+        parameters.low_cut_hz = values[12];
+        parameters.high_cut_hz = values[13];
+        parameters.diffusion = values[14];
+        parameters.mix = values[15];
+        parameters.level_db = values[16];
+        parameters.trails = values[17] != 0.0F;
+        dynamic_bloom_->configure(parameters);
+    }
+
     [[nodiscard]] bool glooper_command(std::uint32_t lane,
                                        std::uint32_t command) noexcept {
         if (!glooper_ || lane >= tabletfx::effects::Glooper::kLaneCount) {
@@ -5418,6 +5482,11 @@ public:
     std::array<float, 11> heliosphere_delay_parameters_{
         380.0F, 0.35F, 0.5F, 1.0F, 0.25F, 0.0F,
         0.7F, 0.3F, 2.4F, 0.0F, 1.0F};
+    std::unique_ptr<tabletfx::effects::DynamicBloomReverb> dynamic_bloom_;
+    bool dynamic_bloom_enabled_ = false;
+    std::array<float, 18> dynamic_bloom_parameters_{
+        2.4F, 0.0F, 1.0F, 0.65F, -24.0F, 8.0F, 180.0F, 12.0F, 8000.0F,
+        0.35F, 250.0F, 0.0F, 0.0F, 0.0F, 0.75F, 0.25F, 0.0F, 1.0F};
     std::unique_ptr<tabletfx::effects::FractalChromaticHarmonizer>
         fractal_chromatic_harmonizer_;
     std::unique_ptr<tabletfx::effects::FractalDiatonicHarmonizer>
@@ -6108,6 +6177,23 @@ TABLETFX_WASM_EXPORT void tf_chain_set_heliosphere_delay(
             time_ms, feedback, rate_hz, depth_ms, mix, level_db, scale,
             reverb_mix, reverb_decay_seconds, headroom_db, trails};
         as_chain(opaque)->configure_heliosphere_delay(values.data());
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_dynamic_bloom(
+    void* opaque, float decay_seconds, float infinite_decay, float rise_time,
+    float duck_amount, float duck_threshold_db, float duck_attack_ms,
+    float duck_release_ms, float predelay_ms, float damping_hz,
+    float mot_rate_hz, float low_freq_hz, float low_gain_db,
+    float low_cut_hz, float high_cut_hz, float diffusion, float mix,
+    float level_db, float trails) noexcept {
+    if (opaque != nullptr) {
+        const std::array<float, 18> values{
+            decay_seconds, infinite_decay, rise_time, duck_amount,
+            duck_threshold_db, duck_attack_ms, duck_release_ms, predelay_ms,
+            damping_hz, mot_rate_hz, low_freq_hz, low_gain_db, low_cut_hz,
+            high_cut_hz, diffusion, mix, level_db, trails};
+        as_chain(opaque)->configure_dynamic_bloom(values.data());
     }
 }
 

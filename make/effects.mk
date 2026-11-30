@@ -125,6 +125,18 @@ web-smoke-heliosphere-delay:
 bench-heliosphere-delay:
 	$(PYTHON) scripts/run_cmake.py bench-heliosphere-delay
 
+.PHONY: test-dynamic-bloom web-test-dynamic-bloom web-smoke-dynamic-bloom bench-dynamic-bloom
+test-dynamic-bloom:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_dynamic_bloom_tests
+
+web-test-dynamic-bloom: test-dynamic-bloom web-build
+	$(PYTHON) scripts/web.py test-dynamic-bloom
+
+web-smoke-dynamic-bloom:
+	$(PYTHON) scripts/web.py test-dynamic-bloom
+
+bench-dynamic-bloom:
+	$(PYTHON) scripts/run_cmake.py bench-dynamic-bloom
 
 .PHONY: test-xr1-cabinet-ir test-xr1-cabinet-ir-filters web-test-xr1-cabinet-ir-filters bench-xr1-cabinet-ir-filters
 test-xr1-cabinet-ir:

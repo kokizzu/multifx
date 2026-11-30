@@ -3015,6 +3015,46 @@
         "Verify exact Mark II Turbo compatibility if Fractal publishes a model-specific firmware entry",
         "Measure on Android/Linux/Windows target hardware; desktop callback timing is not a device guarantee"
       ]
+    },
+    {
+      "name": "Helix Stadium Dynamic Bloom — project-authored feedback bloom reverb",
+      "device": "Line 6 Helix Stadium XL",
+      "feature": "Dynamic Bloom Reverb — project-authored rising wet bloom with feedback-only ducking",
+      "date": "2026-12-01",
+      "picker_index": 137,
+      "display_number": 138,
+      "category": "Reverb",
+      "official_sources": [
+        {
+          "title": "Helix Stadium model catalogue",
+          "revision": "Current live list checked 2026-12-01; Dynamic Bloom is Mono/Stereo, Line 6 Original, first appearing in Stadium v1.0. Installed hardware firmware is unknown.",
+          "url": "https://line6.com/helix-stadium-models/"
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "revision": "v1.4.1 / Rev E documentation checked 2026-12-01; no model-specific Dynamic Bloom parameter table was found. This does not establish installed device firmware.",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+        },
+        {
+          "title": "Helix/HX 3.70/3.71 release notes",
+          "revision": "Legacy Helix/HX family-level Dynamic Bloom evidence only; not proof of current Stadium controls or DSP parity.",
+          "url": "https://line6.com/support/page/kb/effects-controllers/helix/helixhx-370371-release-notes-r1052/"
+        }
+      ],
+      "documented_controls": "The legacy Helix/HX family notes name Decay (0.1–45 s or Infinity), Damping, Mot Rate, Rise Time (Short/Medium/Long, Medium default), Mix (0–100%), Low Freq, Low Gain, Low Cut, High Cut, Level, Trails, and ducking in the feedback path. Stadium-specific applicability, ranges/defaults beyond the family statements, and DSP topology are not established by the checked Stadium documentation.",
+      "project_controls": "Disabled-by-default Reverb at picker ID 137/display 138. Project defaults/ranges: finite Decay 2.4 s, 0.1–45 s plus Infinity; Rise Time Medium with project timing Short 0.15 s / Medium 0.45 s / Long 1.2 s; Damping 8,000 Hz (500–18,000); Mot Rate 0.35 Hz (0–10) with fixed project 10% motion depth; Low Freq 250 Hz (20–20,000); Low Gain 0 dB (−12…+12) mapped to a decay-time multiplier of 2^(dB/6); Low/High Cut off, otherwise 20–20,000 Hz; Duck amount 0.65 (0–1), threshold −24 dBFS (−60…−6), attack 8 ms (0.1–100), release 180 ms (5–2,000); Predelay 12 ms (0–200); Diffusion 0.75 (0–1); Mix 25% (0–100); Level 0 dB (−24…+12); Trails on. Except for explicitly cited legacy family values/choices, mappings/defaults and DSP are project-authored. Infinity uses unity feedback and a hard ±8 state clamp as a project stability bound. Ducking affects feedback only; the dry path is immediate. No Line 6 settings, algorithm, DSP, or sound parity is claimed.",
+      "verification": {
+        "native": "make test-dynamic-bloom passed focused CTest 1/1, including parameter endpoints, finite/bounded Infinity behavior, dry-path/bypass/trails, and no process-time allocation.",
+        "browser": "make web-test-dynamic-bloom passed HeadlessChrome 151 with the existing local Guitar-TECHS direct-input guitar recording at 48 kHz (48,000 guitar frames plus 96,000 silent frames). Browser/native chain comparison, Reverb picker ID 137/display 138, Play output, tail/trails behavior, and feedback duck/cut assertions passed. Post-input wet-vs-dry tail difference RMS was 0.0032839882 with Trails On and Trails Off residual was zero; active effect memory was 140,476 B. This verifies behavior, not perceptual quality or Stadium parity. The 79-stage offline CLI parity count is unchanged; the new web-only stage is excluded.",
+        "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer/benchmark build.",
+        "benchmark": "AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames, 2,000 warmups and 20,000 callbacks/profile, 2.667 ms deadline. Native state 140,676 B. Default p50/p95/p99/p99.9/max callback-budget percentages: 0.295125/0.297787/0.561038/0.708375/2.26958%; maximum dynamics: 0.310875/0.3135/0.508875/0.7755/1.59679%. No target-device performance inference."
+      },
+      "remaining": [
+        "Human listening and physical Stadium comparison",
+        "Confirm installed Stadium firmware and whether each legacy Helix/HX control applies to this Stadium model",
+        "Measure CPU, memory headroom, and audio behavior on Android/Linux/Windows target devices",
+        "No Line 6 settings, DSP topology, or sound parity is established"
+      ]
     }
   ],
   "constraints": [

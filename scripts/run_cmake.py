@@ -248,6 +248,17 @@ def bench_ratchet(cmake: str) -> None:
         else "tabletfx_ratchet_bench"
     )
     run([str(executable)])
+def bench_dynamic_bloom(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_dynamic_bloom_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_dynamic_bloom_bench"
+    )
+    run([str(executable)])
+
+
 def bench_headrush_phase_invert(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -382,6 +393,7 @@ def main() -> None:
              "bench-ratchet",
              "bench-nonlinear-reverb",
              "bench-heliosphere-delay",
+             "bench-dynamic-bloom",
             "bench-xr1-cabinet-ir-filters",
                   "bench-headrush-phase-invert",
                   "bench-fractal-global-mix-flanger",
@@ -519,6 +531,8 @@ def main() -> None:
         bench_nonlinear_reverb(cmake)
     elif action == "bench-heliosphere-delay":
         bench_heliosphere_delay(cmake)
+    elif action == "bench-dynamic-bloom":
+        bench_dynamic_bloom(cmake)
     elif action == "bench-xr1-cabinet-ir-filters":
         bench_xr1_cabinet_ir_filters(cmake)
     elif action == "bench-headrush-phase-invert":
