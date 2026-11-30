@@ -281,6 +281,34 @@ void test_stereo_link_finite_recovery_trigger_and_no_allocation() {
             "non-finite input did not recover to finite output");
 }
 
+void test_trigger_crossing_restarts_at_start_phase() {
+    tabletfx::OpticalTremoloParameters triggered_parameters;
+    triggered_parameters.rate_hz = 7.0F;
+    triggered_parameters.depth = 0.8F;
+    triggered_parameters.start_phase_degrees = 90.0F;
+    triggered_parameters.trigger_enabled = true;
+    triggered_parameters.trigger_threshold_dbfs = -90.0F;
+    tabletfx::OpticalTremolo triggered(48000.0F, triggered_parameters);
+
+    // Let the waiting LFO free-run away from Start Phase while the detector
+    // remains below threshold, then apply an onset that crosses immediately.
+    std::array<float, 128> silence{};
+    triggered.process(silence, 1U);
+
+    auto reference_parameters = triggered_parameters;
+    reference_parameters.trigger_enabled = false;
+    tabletfx::OpticalTremolo reference(48000.0F, reference_parameters);
+    reference.reset();
+
+    std::array<float, 64> onset{};
+    onset.fill(0.5F);
+    auto expected = onset;
+    triggered.process(onset, 1U);
+    reference.process(expected, 1U);
+    require(onset == expected,
+            "trigger crossing did not restart the LFO at configured Start Phase");
+}
+
 void test_channel_and_block_edge_cases() {
     tabletfx::OpticalTremolo effect;
     std::array<float, 3> partial{0.2F, -0.3F, 0.7F};
@@ -323,6 +351,7 @@ int main() {
         test_all_lfo_shapes_and_deterministic_random_reset();
         test_lfo_tempo_mix_phase_and_reset();
         test_stereo_link_finite_recovery_trigger_and_no_allocation();
+        test_trigger_crossing_restarts_at_start_phase();
         test_channel_and_block_edge_cases();
         std::cout << "optical tremolo tests passed\n";
         return 0;

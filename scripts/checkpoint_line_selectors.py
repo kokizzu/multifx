@@ -3321,3 +3321,41 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"] = {
 }
 
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"] = PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"]
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-browser"] = {
+    "research-state.json": (
+        {"span": {
+            "hunk_headers": ["@@ -46,0 +47,65 @@", "@@ -46,0 +47,33 @@"],
+            "start": "+    {",
+            "start_occurrence": 2,
+            "expected_start_count": [2],
+            "end": "+    },",
+            "end_occurrence": 2,
+        }},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+FRACTAL_TREMOLO_TRIGGER_THRESHOLD_BROWSER_CHECKPOINT_PATHS = (", "line_count": 11}},
+        {"span": {"start": '+CHECKPOINTS["fractal-tremolo-trigger-threshold-browser"] = (', "line_count": 4}},
+        {"span": {"start": '+PARTIAL_CHECKPOINT_HUNKS["fractal-tremolo-trigger-threshold-browser"] = {', "line_count": 26}},
+        {"span": {"start": '+PARTIAL_CHECKPOINT_CONTEXT["fractal-tremolo-trigger-threshold-browser"] = {', "line_count": 3}},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-browser"] = {', "end": "+}", "end_after_start": True}},
+        {"span": {"start": '+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-browser"] = {', "end": "+}", "end_after_start": True}},
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-browser"] = {
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-browser"] = {', "end": "+}", "end_after_start": True}},
+        {"span": {"start": '+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-browser"] = {', "end": "+}", "end_after_start": True}},
+    ),
+    "research-state.json": (
+        {"span": {
+            "hunk_header": "@@ -46,0 +47,33 @@",
+            "start": "+    {",
+            "start_occurrence": 1,
+            "expected_start_count": [1],
+            "end": "+    },",
+            "end_occurrence": 1,
+        }},
+    ),
+}

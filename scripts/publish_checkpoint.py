@@ -7480,5 +7480,49 @@ PARTIAL_CHECKPOINT_CONTEXT["muff-fuzz"] = {
     path: 0 for path in MUFF_FUZZ_CHECKPOINT_PATHS
 }
 
+FRACTAL_TREMOLO_TRIGGER_THRESHOLD_BROWSER_CHECKPOINT_PATHS = (
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/publish_checkpoint.py",
+    "scripts/checkpoint_line_selectors.py",
+    "tests/test_optical_tremolo.cpp",
+    "web/app.js",
+)
+CHECKPOINTS["fractal-tremolo-trigger-threshold-browser"] = (
+    FRACTAL_TREMOLO_TRIGGER_THRESHOLD_BROWSER_CHECKPOINT_PATHS,
+    "test: verify Optical Tremolo trigger behavior in browser",
+)
+PARTIAL_CHECKPOINT_HUNKS["fractal-tremolo-trigger-threshold-browser"] = {
+    "EFFECTS_MATRIX.md": ("Fractal Tremolo Trigger Threshold audit (updated 2026-11-30)",),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "existing Optical/Neon Tremolo at Modulation ID 104 implements that behavior",
+        "separate Trigger Threshold browser regression uses the same local Guitar-TECHS",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": ("Focused native and browser regressions verify restart after the LFO free-runs",),
+    "make/publish.mk": (
+        "web-test-fractal-tremolo-start-phase: test-fractal-tremolo-start-phase test-optical-tremolo web-build",
+        "fractal-tremolo-trigger-threshold-browser-plan:",
+    ),
+    "research-state.json": ("Focused HeadlessChrome 151 browser/WASM regression uses the existing local Guitar-TECHS stereo DI",),
+    "scripts/publish_checkpoint.py": (
+        "FRACTAL_TREMOLO_TRIGGER_THRESHOLD_BROWSER_CHECKPOINT_PATHS",
+        'CHECKPOINTS["fractal-tremolo-trigger-threshold-browser"]',
+        'PARTIAL_CHECKPOINT_HUNKS["fractal-tremolo-trigger-threshold-browser"]',
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        'PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-browser"] = {',
+    ),
+    "tests/test_optical_tremolo.cpp": ("test_trigger_crossing_restarts_at_start_phase",),
+    "web/app.js": (
+        "runFractalOpticalTremoloTriggerBrowserSmokeTest",
+        "focusedEffectOnly",
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-tremolo-trigger-threshold-browser"] = {
+    path: 0 for path in FRACTAL_TREMOLO_TRIGGER_THRESHOLD_BROWSER_CHECKPOINT_PATHS
+}
 if __name__ == "__main__":
     main()

@@ -45,6 +45,39 @@
   },
   "completed_checkpoints": [
     {
+      "name": "Fractal FM9-family Tremolo Trigger Threshold coverage and Synth Bass latency audit",
+      "status": "Verified 2026-11-29. The November 2026 Blocks Guide p. 107 says Tremolo Trigger Threshold restarts the cycle when playing begins; Off leaves the LFO free-running and Start Phase sets the restart position. Existing project Optical/Neon Tremolo ID 104 already covers this behavior; no duplicate generic Tremolo ID 15 control is needed. The guide publishes no numeric threshold range/default or detector timing/hysteresis. The existing Synth ID 78 is three generated voices with monophonic input tracking, not chord tracking. Manual-only remainder: human listening, real-bass tracking quality, target-device timing, exact FM9 Mark II Turbo applicability, and installed firmware.",
+      "date": "2026-11-29",
+      "picker_index": 104,
+      "additional_picker_index": 78,
+      "category": "Modulation / Synth",
+      "official_source": {
+        "title": "Fractal Audio Systems Blocks Guide — Complete Reference for Blocks and Parameters",
+        "revision": "November 2026 cover; printed Synth p. 102 and Tremolo/Panner p. 107. FM9 firmware v12.0 lists Original/Turbo but not Mark II Turbo by name; installed firmware is unknown.",
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+          "https://www.fractalaudio.com/about/"
+        ],
+        "qualification": "FM9-family guide evidence. Exact Mark II Turbo firmware applicability and installed firmware remain unknown. Project controls, tracking quality, DSP, and sound are not Fractal parity."
+      },
+      "documented_controls": "Tremolo Trigger Threshold restarts the LFO when playing begins; Off leaves it free-running, and Start Phase selects the restart point. The Synth uses three oscillators with shared monophonic Guitar/Bass tracking; Bass reaches about F♯0. Three generated voices do not imply polyphonic input tracking. Most Synth numeric ranges/defaults, DSP, and latency are unpublished.",
+      "project_controls": "Optical/Neon Tremolo ID 104 already implements project-authored trigger Off/free-run and threshold crossing restart at Start Phase; its threshold is −90…0 dBFS, stored −36 dBFS, with project detector timing. Generic Tremolo ID 15 does not gain a duplicate trigger control. Synth ID 78 Bass uses a 768-frame analysis window and 256-frame hop near 8 kHz; first accurate F♯0 estimate is 96 ms, 1% voice settling is 117.333 ms, and the 21.333 ms first nonzero estimate is inaccurate. Fixed audio-path delay is 0 frames.",
+      "verification": {
+        "optical_native": "make test-optical-tremolo passed CTest 1/1. Added a deterministic regression: after the waiting LFO free-runs through silence, an onset crossing must match a reference reset at configured Start Phase.",
+        "optical_browser": "Focused HeadlessChrome 151 browser/WASM regression uses the existing local Guitar-TECHS stereo DI at 48 kHz and picker ID 104. Identical input after 0 ms versus 100 ms silence produces identical output with threshold reset enabled (RMS difference 0), while trigger off preserves a free-running phase difference (RMS difference 0.047156339054137575); repeated triggered capture is deterministic (RMS difference 0). Captured signal RMS 0.05306949131738068, effect state 208 B, fixed latency 0 frames. No added download or fixture.",
+        "optical_windows": "The existing Windows MinGW core/offline-renderer cross-build passed in the Optical/Neon implementation checkpoint.",
+        "synth_benchmark": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.667 ms callback: Bass p95/p99/max 14.8/18.2/42.2%; state 1,030,376 B; zero processing allocations, zero fixed sample delay, zero deadline misses. These are isolated desktop measurements, not target-device performance."
+      },
+      "remaining": [
+        "Human listening and real guitar/bass tracking checks",
+        "Target-device CPU and latency",
+        "Exact FM9 Mark II Turbo applicability and installed firmware",
+        "Fractal DSP/settings/sound parity"
+      ]
+    },
+    {
       "name": "HeadRush Prime Global EQ — separate browser output profiles",
       "status": "Project-authored XLR and 1/4-inch four-band profiles are implemented as a browser output setting, separate from in-chain EQ ID 113; browser playback selects one profile because the web app has one stereo output. Native 131/131 CTests, focused HeadlessChrome 151 local prerecorded Guitar-TECHS DI profile/gain/reset/latency checks, and Windows MinGW cross-build passed. The 420 B core state adds zero frames of latency; enabled EQ is 0.106% p95 and 0.188% p99 of a 2.667 ms stereo/128-frame callback on Ryzen 9 5950X. Prime v5.0 §4.21 documents the control roles but no numeric limits/defaults. The older 2023 FAQ claim that Prime has no separate output EQ conflicts with v1/v4/v5 manuals; the current v5.2 manual is listed but unreadable in this audit. Physical routing, headphone EQ, installed firmware, and hardware listening remain open.",
       "date": "2026-11-29"

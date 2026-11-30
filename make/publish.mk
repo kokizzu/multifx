@@ -118,7 +118,7 @@ web-test-fractal-tremolo-ducking: test-fractal-tremolo-ducking web-build
 test-fractal-tremolo-start-phase:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_tremolo_tests
 
-web-test-fractal-tremolo-start-phase: test-fractal-tremolo-start-phase web-build
+web-test-fractal-tremolo-start-phase: test-fractal-tremolo-start-phase test-optical-tremolo web-build
 	$(PYTHON) scripts/web.py test-fractal-tremolo-start-phase
 
 .PHONY: fractal-tremolo-start-phase-plan fractal-tremolo-start-phase-stage fractal-tremolo-start-phase-publish
@@ -829,3 +829,16 @@ stage-muff-fuzz:
 
 publish-muff-fuzz:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint "muff-fuzz"
+
+.PHONY: fractal-tremolo-trigger-threshold-browser-plan fractal-tremolo-trigger-threshold-browser-stage fractal-tremolo-trigger-threshold-browser-unstage fractal-tremolo-trigger-threshold-browser-publish
+fractal-tremolo-trigger-threshold-browser-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-tremolo-trigger-threshold-browser
+
+fractal-tremolo-trigger-threshold-browser-stage:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fractal-tremolo-trigger-threshold-browser
+
+fractal-tremolo-trigger-threshold-browser-unstage:
+	$(PYTHON) scripts/publish_checkpoint.py unstage --checkpoint fractal-tremolo-trigger-threshold-browser
+
+fractal-tremolo-trigger-threshold-browser-publish:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-tremolo-trigger-threshold-browser

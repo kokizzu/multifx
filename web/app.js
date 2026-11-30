@@ -17233,6 +17233,9 @@ async function runFractalTremoloStartPhaseBrowserSmokeTest(reference, captureVie
         effectMemory[15] !== memoryBytes || tremoloStartPhaseValue.value !== "180°") {
       throw new Error("Tremolo Start Phase did not reset deterministically on engage or changed state storage.");
     }
+    const opticalTriggerThreshold = await runFractalOpticalTremoloTriggerBrowserSmokeTest(
+      reference, captureView, captureBuffer,
+    );
     return {
       category: "Modulation", effectId: 15,
       projectStartPhaseRangeDegrees: [0, 360],
@@ -17256,6 +17259,201 @@ async function runFractalTremoloStartPhaseBrowserSmokeTest(reference, captureVie
     updateEffectBrowser();
     workletNode?.port.postMessage({ type: "reset" });
     workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runFractalOpticalTremoloTriggerBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const previousControls = opticalTremoloControls.map((control) =>
+    control.type === "checkbox" ? control.checked : control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.opticalTremolo];
+  try {
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+      throw new Error("Fractal Optical Tremolo trigger smoke requires the local stereo guitar DI fixture.");
+    }
+    effectCategoryFilter.value = "modulation";
+    updateEffectBrowser();
+    const rows = [...document.querySelectorAll('[data-effect="104"]')];
+    const row = rows[0]?.closest(".effect-row");
+    if (rows.length !== 1 || row?.dataset.category !== "modulation" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
+        opticalTremoloControls[10].min !== "0" ||
+        opticalTremoloControls[10].max !== "360" ||
+        opticalTremoloControls[12].min !== "-90" ||
+        opticalTremoloControls[12].max !== "0" ||
+        opticalTremoloControls[11].checked ||
+        DEFAULT_PARAMETERS.opticalTremolo[11] !== 0) {
+      throw new Error("Optical Tremolo Trigger Threshold defaults, bounds, or category are invalid.");
+    }
+
+    const setProjectParameters = (triggerEnabled) => {
+      opticalTremoloControls[0].value = "0";
+      opticalTremoloControls[1].value = "5";
+      opticalTremoloControls[2].value = "80";
+      opticalTremoloControls[3].value = "0";
+      opticalTremoloControls[4].checked = false;
+      opticalTremoloControls[5].value = "120";
+      opticalTremoloControls[6].value = "1";
+      opticalTremoloControls[7].value = "50";
+      opticalTremoloControls[8].value = "50";
+      opticalTremoloControls[9].value = "0";
+      opticalTremoloControls[10].value = "90";
+      opticalTremoloControls[11].checked = triggerEnabled;
+      opticalTremoloControls[12].value = "-36";
+      opticalTremoloControls[13].value = "0";
+      opticalTremoloControls[14].value = "100";
+      opticalTremoloControls[15].value = "0";
+      opticalTremoloControls[16].value = "0";
+      opticalTremoloControls[17].value = "0";
+      updateOpticalTremoloOptions();
+      const values = DEFAULT_PARAMETERS.opticalTremolo;
+      if (values[10] !== 90 || values[11] !== Number(triggerEnabled) ||
+          values[12] !== -36 || values[14] !== 1) {
+        throw new Error("Optical Tremolo Start Phase or Trigger Threshold did not serialize to the worklet.");
+      }
+    };
+
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      const enabled = index === 0 || index === 104;
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index, value: enabled });
+    });
+
+    let barrierSequence = 0;
+    const waitForWorkletBarrier = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = `fractal-optical-tremolo-trigger-${++barrierSequence}`;
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the Optical Tremolo Trigger Threshold worklet barrier."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({ type: "test-barrier", token });
+    });
+
+    const sampleCount = Math.min(
+      reference.samples.length,
+      new Float32Array(captureBuffer).length,
+      Math.floor(audioContext.sampleRate * 0.15) * reference.channels,
+    );
+    if (sampleCount < reference.channels * 32) {
+      throw new Error("Local stereo guitar DI is too short for the Optical Tremolo trigger check.");
+    }
+    let stableMemoryBytes = null;
+    const captureAtTriggerSetting = async (triggerEnabled, preRollMs) => {
+      setProjectParameters(triggerEnabled);
+      await waitForWorkletBarrier();
+      workletNode.port.postMessage({ type: "active", value: false });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      workletNode.port.postMessage({ type: "enable", index: 104, value: false });
+      await waitForWorkletBarrier();
+      document.querySelector('[data-effect="104"]').checked = true;
+      workletNode.port.postMessage({ type: "enable", index: 104, value: true });
+      workletNode.port.postMessage({ type: "active", value: true });
+      await waitForWorkletBarrier();
+
+      const preRollFrames = Math.round(audioContext.sampleRate * preRollMs / 1000);
+      if (preRollFrames > 0) {
+        const silence = audioContext.createBuffer(
+          reference.channels, preRollFrames, audioContext.sampleRate,
+        );
+        const silenceSource = audioContext.createBufferSource();
+        silenceSource.buffer = silence;
+        silenceSource.connect(workletNode);
+        await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(
+            new Error("Timed out while advancing the Optical Tremolo during silent pre-roll."),
+          ), 5000);
+          silenceSource.onended = () => {
+            clearTimeout(timeout);
+            silenceSource.disconnect();
+            resolve();
+          };
+          silenceSource.start(0);
+        });
+      }
+
+      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForWorkletBarrier();
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      const source = audioContext.createBufferSource();
+      source.buffer = decodedAudio;
+      source.connect(workletNode);
+      activeSource = source;
+      playbackStartedAt = audioContext.currentTime;
+      source.start(0);
+      await waitForCapture(captureView, sampleCount);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice(0, sampleCount);
+      if (!output.every(Number.isFinite)) {
+        throw new Error("Optical Tremolo Trigger Threshold produced non-finite browser audio.");
+      }
+      const currentMemoryBytes = effectMemory[104];
+      if (stableMemoryBytes === null) stableMemoryBytes = currentMemoryBytes;
+      else if (stableMemoryBytes !== currentMemoryBytes) {
+        throw new Error(`Optical Tremolo state changed across trigger modes: ${stableMemoryBytes}/${currentMemoryBytes} B.`);
+      }
+      return output;
+    };
+
+    const rmsDifference = (left, right) => Math.sqrt(left.reduce(
+      (sum, sample, index) => sum + (sample - right[index]) ** 2, 0,
+    ) / left.length);
+    const triggeredAtZeroPreRoll = await captureAtTriggerSetting(true, 0);
+    const triggeredAfterSilentPreRoll = await captureAtTriggerSetting(true, 100);
+    const triggeredRepeat = await captureAtTriggerSetting(true, 100);
+    const freeRunningAtZeroPreRoll = await captureAtTriggerSetting(false, 0);
+    const freeRunningAfterSilentPreRoll = await captureAtTriggerSetting(false, 100);
+    const triggerResetDifferenceRms = rmsDifference(
+      triggeredAtZeroPreRoll, triggeredAfterSilentPreRoll,
+    );
+    const triggerRepeatDifferenceRms = rmsDifference(
+      triggeredAfterSilentPreRoll, triggeredRepeat,
+    );
+    const freeRunPhaseDifferenceRms = rmsDifference(
+      freeRunningAtZeroPreRoll, freeRunningAfterSilentPreRoll,
+    );
+    const memoryBytes = effectMemory[104];
+    const signalRms = Math.sqrt(triggeredAtZeroPreRoll.reduce(
+      (sum, sample) => sum + sample * sample, 0,
+    ) / triggeredAtZeroPreRoll.length);
+    if (!(signalRms > 1e-5) || triggerResetDifferenceRms > 2e-5 ||
+        triggerRepeatDifferenceRms > 2e-5 || freeRunPhaseDifferenceRms < 1e-4 ||
+        memoryBytes !== stableMemoryBytes || opticalTremoloControls[10].value !== "90" ||
+        opticalTremoloControls[12].value !== "-36") {
+      throw new Error(`Optical Tremolo trigger did not restart at Start Phase after local guitar onset: signal=${signalRms}, triggered=${triggerResetDifferenceRms}, repeat=${triggerRepeatDifferenceRms}, freeRun=${freeRunPhaseDifferenceRms}, memory=${memoryBefore}/${memoryBytes}.`);
+    }
+    return {
+      category: "Modulation",
+      effectId: 104,
+      documentedRoles: ["Start Phase", "Trigger Threshold"],
+      projectStartPhaseDegrees: 90,
+      projectTriggerThresholdDbfs: -36,
+      localGuitarPlayCapture: true,
+      capturedSamples: sampleCount,
+      triggerResetDifferenceRms,
+      triggerRepeatDifferenceRms,
+      freeRunPhaseDifferenceRms,
+      signalRms,
+      effectMemoryBytes: memoryBytes,
+      fixedPathLatencyFrames: 0,
+    };
+  } finally {
+    opticalTremoloControls.forEach((control, index) => {
+      if (control.type === "checkbox") control.checked = Boolean(previousControls[index]);
+      else control.value = String(previousControls[index]);
+    });
+    updateOpticalTremoloOptions();
+    DEFAULT_PARAMETERS.opticalTremolo = previousParameters;
   }
 }
 
@@ -22455,7 +22653,7 @@ async function runBrowserSelfTest() {
     const effectIds = effectRows.map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
     const expectedEffectIds = Array.from({ length: 131 }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "fractal-tremolo-start-phase"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     if (!focusedEffectOnly && (EFFECT_NAMES.length !== 131 || effectRows.length !== 131 ||
