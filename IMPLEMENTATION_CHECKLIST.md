@@ -1,5 +1,24 @@
 # Implementation checklist
 
+## Fender Tone Master Pro Glooper-inspired two-lane looper (2026-11-30)
+
+- [x] **Automated implementation coverage:** Fender's update history records Glooper in v1.4.71; the feature article describes multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed. The manufacturer publishes no exact loop count/capacity, controls, ranges/defaults, DSP, or latency. TabletFX adds a project-authored, disabled-by-default two-lane looper at picker ID 131 / display 132 in **Loop & performance**. Each lane is limited to two seconds and has rate 0.25–4× (1× default), level 0–1 (0.5 default), and Reverse/Freeze/Overdub Off by default. These are project choices, not Fender settings or parity.
+- [x] `make test-glooper` passed native coverage. `make web-test-glooper` passed HeadlessChrome 151 using prerecorded stereo Guitar-TECHS DI through the visible browser Record, Finish/Play, Restart playback, and app Play controls; 96,000 samples were captured in both dry and loop passes, with playback difference RMS 0.0638389 and peak 0.191193. `make windows-cross-build` passed the MinGW shared-core/offline-renderer build.
+- [x] `make bench-glooper` passed on an AMD Ryzen 9 5950X Release build at 48 kHz stereo, 128-frame callbacks, a 2.6667 ms deadline, 1,000 warm-up and 5,000 measured callbacks/profile. All six profiles had zero deadline misses and zero `process()` allocations. Glooper native state is 1,536,096 B; the browser report's 81,907,896 B is whole-chain memory, not standalone Glooper memory. It adds zero fixed latency.
+- [ ] Human listening, physical Tone Master Pro comparison, installed firmware confirmation, native Windows UI/runtime, and target-device CPU/latency remain open. The browser and desktop benchmarks do not establish device behavior or Fender parity. The project uses variable-rate linear resampling, which changes pitch and is not pitch-preserving shifting.
+
+## Persistent application acceptance requirements
+
+Apply these requirements across effect implementations and product changes; verify the relevant items in each feature checkpoint before acceptance.
+
+- [ ] **Platforms:** Maintain Android and Linux support. Add Windows alongside the portable core and browser/WASM app; Windows MinGW builds must include the shared core, and a successful cross-compile is not native Windows UI/runtime validation.
+- [ ] **Browser/WASM audition:** The browser can load local prerecorded guitar audio, play it through the selected effect chain, and let the user compare processed output. Verify the actual categorized picker and playback path with local guitar audio; do not download dependency packages or audio fixtures without explicit need and approval.
+- [ ] **Categorized picker:** Keep effect choices organized by effect type and preserve distinct effect families; do not turn a broad product capability name into an unsupported effect model.
+- [ ] **Defaults and compatibility:** Choose sane defaults that preserve existing sound. Make behavior-changing additions opt-in where practical and preserve existing presets/configurations.
+- [ ] **Real-time audio path:** Prioritize low latency, predictable callback time, bounded memory, and minimal CPU. Do not allocate or lock in the processing callback; prepare bounded storage during setup or control updates.
+- [ ] **Measured acceptance:** Before accepting each effect, report isolated DSP use as a percentage of callback deadline with p50/p95/p99/p99.9/max and deadline misses where practical. Record native and WASM memory, fixed path latency, effect-specific wet latency when applicable, and processing allocations.
+- [ ] **Focused verification:** Test defaults, bounds, edge cases, signal behavior, reset/partition continuity, memory, and zero-allocation guarantees as applicable. Record platform and hardware limits; a prerecorded-guitar browser pass is not a physical-device or real-instrument validation.
+
 Status marks in the first column mean: [x] implemented and verified, [~] partially implemented with verified tests, and [ ] not complete. The native/browser test columns are tracked separately; human hardware checks remain open where marked.
 
 ## XRecer XR1 Single IR - Cab HPF/LPF control roles (2026-11-30)

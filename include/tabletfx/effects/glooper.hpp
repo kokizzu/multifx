@@ -1,0 +1,156 @@
+#pragma once
+
+#include "tabletfx/effect.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string_view>
+
+namespace tabletfx::effects {
+
+enum class GlooperLaneState : std::uint8_t {
+    Empty,
+    Recording,
+    Playing,
+    Stopped,
+};
+
+struct GlooperLaneParameters {
+    // Project-authored controls. Fender does not publish Glooper control
+    // names, numeric ranges, defaults, or buffer limits.
+    float playback_rate = 1.0F;  // [0.25, 4]; resampling also changes pitch.
+    float level = 0.5F;          // [0, 1].
+    bool reverse = false;
+    bool frozen = false;
+    bool overdub = false;
+};
+
+/*
+ * A project-authored, two-lane looping processor inspired by the high-level
+ * Fender Tone Master Pro Glooper description. Fender describes multiple loops
+ * at different speeds that can be adjusted, pitch-shifted, frozen, and
+ * reversed, but publishes no exact control table, lane count, loop duration,
+ * numeric bounds/defaults, DSP, or latency. Two lanes, two seconds per lane,
+ * the controls below, and their behavior are project choices; this class does
+ * not claim Fender settings, algorithm, DSP, or sound parity.
+ *
+ * At 48 kHz stereo, the two fixed loop buffers own 1,536,000 bytes in total.
+ * All storage is allocated once in the constructor. process() performs no
+ * allocation, locking, or deferred buffer growth. Recording passes the dry
+ * input immediately, and playback is mixed into that same frame, so the
+ * processor adds zero fixed latency. A rate change uses linear resampling;
+ * faster/slower playback therefore changes pitch and is not pitch-preserving
+ * time stretching. Rates above 1 may skip source samples and alias.
+ *
+ * Recording destructively replaces that lane's previous loop. Reaching the
+ * fixed capacity automatically finalizes the recording and starts playback.
+ * Freeze while recording finalizes the captured part and prevents subsequent
+ * capture/overdub writes; frozen playback continues. Overdub is a project
+ * choice that blends each incoming sample into the playing loop at the
+ * current playback position (90% previous sample, 10% new input). Transport
+ * and parameter changes must be serialized with process() by the host.
+ */
+class Glooper final : public tabletfx::Effect {
+public:
+    static constexpr std::size_t kLaneCount = 2U;
+    static constexpr float kDefaultSampleRate = 48000.0F;
+    static constexpr float kMinimumSampleRate = 8000.0F;
+    static constexpr float kMaximumSampleRate = 96000.0F;
+    static constexpr float kLaneDurationSeconds = 2.0F;
+    static constexpr float kMinimumPlaybackRate = 0.25F;
+    static constexpr float kMaximumPlaybackRate = 4.0F;
+    static constexpr float kMinimumLevel = 0.0F;
+    static constexpr float kMaximumLevel = 1.0F;
+    static constexpr std::uint16_t kMinimumChannels = 1U;
+    static constexpr std::uint16_t kMaximumChannels = 2U;
+    static constexpr float kSampleCeiling = 16.0F;
+
+    explicit Glooper(float sample_rate = kDefaultSampleRate,
+                     std::uint16_t channels = 2U);
+
+    Glooper(const Glooper&) = delete;
+    Glooper& operator=(const Glooper&) = delete;
+    Glooper(Glooper&&) = delete;
+    Glooper& operator=(Glooper&&) = delete;
+
+    [[nodiscard]] std::string_view id() const noexcept override;
+    [[nodiscard]] std::size_t memory_bytes() const noexcept override;
+
+    [[nodiscard]] float sample_rate() const noexcept { return sample_rate_; }
+    [[nodiscard]] std::uint16_t channels() const noexcept { return channels_; }
+    [[nodiscard]] std::size_t capacity_frames() const noexcept {
+        return capacity_frames_;
+    }
+    [[nodiscard]] float capacity_seconds() const noexcept {
+        return static_cast<float>(capacity_frames_) / sample_rate_;
+    }
+    [[nodiscard]] std::size_t storage_bytes() const noexcept {
+        return capacity_frames_ * kLaneCount *
+               static_cast<std::size_t>(channels_) * sizeof(float);
+    }
+    [[nodiscard]] static constexpr std::size_t fixed_latency_frames() noexcept {
+        return 0U;
+    }
+
+    [[nodiscard]] GlooperLaneState state(std::size_t lane) const noexcept;
+    [[nodiscard]] std::size_t loop_frames(std::size_t lane) const noexcept;
+    [[nodiscard]] bool has_loop(std::size_t lane) const noexcept;
+    [[nodiscard]] const GlooperLaneParameters& parameters(
+        std::size_t lane) const noexcept;
+
+    // Begin destructive replacement recording for one lane.
+    [[nodiscard]] bool record(std::size_t lane) noexcept;
+    // Finalize a recording and begin playback from its first frame.
+    [[nodiscard]] bool stop_recording(std::size_t lane) noexcept;
+    // Start playback from the direction-dependent loop boundary.
+    [[nodiscard]] bool play(std::size_t lane) noexcept;
+    // Stop a lane without deleting its loop.
+    void stop(std::size_t lane) noexcept;
+    // Clear one lane; other lanes continue unaffected.
+    [[nodiscard]] bool clear(std::size_t lane) noexcept;
+
+    // Non-finite rates/levels retain their previous value; finite values clamp
+    // to the project-authored bounds.
+    void set_playback_rate(std::size_t lane, float rate) noexcept;
+    void set_level(std::size_t lane, float level) noexcept;
+    void set_reverse(std::size_t lane, bool reverse) noexcept;
+    // Freezing during capture finalizes the portion captured so far. Frozen
+    // lanes keep playing but do not capture or overdub input.
+    void set_frozen(std::size_t lane, bool frozen) noexcept;
+    void set_overdub(std::size_t lane, bool enabled) noexcept;
+
+    // Clears both loops and transport while retaining lane parameter values.
+    void reset() noexcept override;
+
+    void process(std::span<float> interleaved,
+                 std::uint16_t channels) noexcept override;
+
+private:
+    struct Lane {
+        GlooperLaneParameters parameters{};
+        GlooperLaneState state = GlooperLaneState::Empty;
+        std::size_t loop_frames = 0U;
+        double playhead = 0.0;
+    };
+
+    [[nodiscard]] static std::uint16_t validate_channels(std::uint16_t channels);
+    [[nodiscard]] bool valid_lane(std::size_t lane) const noexcept;
+    [[nodiscard]] float* lane_samples(std::size_t lane) noexcept;
+    [[nodiscard]] const float* lane_samples(std::size_t lane) const noexcept;
+    void finish_recording(std::size_t lane) noexcept;
+    [[nodiscard]] float read_sample(std::size_t lane, double position,
+                                    std::size_t channel) const noexcept;
+    void write_overdub(std::size_t lane, double position,
+                       std::span<const float> input) noexcept;
+
+    float sample_rate_ = kDefaultSampleRate;
+    const std::uint16_t channels_;
+    std::size_t capacity_frames_ = 0U;
+    std::unique_ptr<float[]> samples_;
+    std::array<Lane, kLaneCount> lanes_{};
+};
+
+}  // namespace tabletfx::effects

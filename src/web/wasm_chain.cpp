@@ -67,6 +67,7 @@
 #include "tabletfx/effects/high_gain_distortion.hpp"
 #include "tabletfx/effects/mid_overdrive.hpp"
 #include "tabletfx/effects/muff_fuzz.hpp"
+#include "tabletfx/effects/glooper.hpp"
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/peak_limiter.hpp"
 #include "tabletfx/effects/phase_invert.hpp"
@@ -746,6 +747,21 @@ public:
             return true;
         }
             if (enabled && !muff_fuzz_) {
+        if (index == 131U) {
+            if (enabled && !glooper_) {
+                try {
+                    glooper_ = std::make_unique<tabletfx::effects::Glooper>(
+                        static_cast<float>(sample_rate_), channels_);
+                } catch (...) {
+                    glooper_enabled_ = false;
+                    return false;
+                }
+                configure_glooper(glooper_parameters_.data());
+            }
+            glooper_enabled_ = enabled;
+            if (!enabled && glooper_) glooper_->reset();
+            return true;
+        }
         if (index >= effects_.size()) {
             return false;
         }
@@ -1171,6 +1187,13 @@ public:
             return;
         }
             if (muff_fuzz_enabled_ && muff_fuzz_) {
+        if (index == 131U) {
+            if (glooper_enabled_ && glooper_) {
+                glooper_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -4908,6 +4931,12 @@ public:
                        : static_cast<std::uint32_t>(bytes);
         }
         if (index == 130U && muff_fuzz_) {
+        if (index == 131U && glooper_) {
+            const std::size_t bytes = glooper_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -4964,6 +4993,41 @@ private:
         case 128U: return fast_hard_gate_enabled_;
         case 129U: return plex_verb_enabled_ && plex_verb_ != nullptr;
         case 130U: return muff_fuzz_enabled_ && muff_fuzz_ != nullptr;
+        case 131U: return glooper_enabled_ && glooper_ != nullptr;
+        default: return false;
+        }
+    }
+
+public:
+    void configure_glooper(const float* values) noexcept {
+        if (values == nullptr) return;
+        std::copy_n(values, glooper_parameters_.size(),
+                    glooper_parameters_.data());
+        if (!glooper_) return;
+        for (std::size_t lane = 0U;
+             lane < tabletfx::effects::Glooper::kLaneCount; ++lane) {
+            const std::size_t offset = lane * 5U;
+            glooper_->set_playback_rate(lane, values[offset]);
+            glooper_->set_level(lane, values[offset + 1U]);
+            glooper_->set_reverse(lane, values[offset + 2U] != 0.0F);
+            glooper_->set_frozen(lane, values[offset + 3U] != 0.0F);
+            glooper_->set_overdub(lane, values[offset + 4U] != 0.0F);
+        }
+    }
+
+    [[nodiscard]] bool glooper_command(std::uint32_t lane,
+                                       std::uint32_t command) noexcept {
+        if (!glooper_ || lane >= tabletfx::effects::Glooper::kLaneCount) {
+            return false;
+        }
+        switch (command) {
+        case 0U: return glooper_->record(lane);
+        case 1U: return glooper_->stop_recording(lane);
+        case 2U: return glooper_->play(lane);
+        case 3U:
+            glooper_->stop(lane);
+            return true;
+        case 4U: return glooper_->clear(lane);
         default: return false;
         }
     }
@@ -5030,6 +5094,11 @@ private:
     tabletfx::PlexVerbParameters plex_verb_parameters_{};
     bool plex_verb_enabled_ = false;
     tabletfx::MuffFuzzParameters muff_fuzz_parameters_{};
+    std::unique_ptr<tabletfx::effects::Glooper> glooper_;
+    bool glooper_enabled_ = false;
+    std::array<float, 10> glooper_parameters_{
+        1.0F, 0.5F, 0.0F, 0.0F, 0.0F,
+        1.0F, 0.5F, 0.0F, 0.0F, 0.0F};
     std::unique_ptr<tabletfx::effects::FractalChromaticHarmonizer>
         fractal_chromatic_harmonizer_;
     std::unique_ptr<tabletfx::effects::FractalDiatonicHarmonizer>
@@ -5643,6 +5712,28 @@ TABLETFX_WASM_EXPORT void tf_chain_set_plex_verb(
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_set_muff_fuzz(
+TABLETFX_WASM_EXPORT void tf_chain_set_glooper(
+    void* opaque,
+    float lane0_rate, float lane0_level, float lane0_reverse,
+    float lane0_frozen, float lane0_overdub,
+    float lane1_rate, float lane1_level, float lane1_reverse,
+    float lane1_frozen, float lane1_overdub) noexcept {
+    if (opaque != nullptr) {
+        const std::array<float, 10> values{
+            lane0_rate, lane0_level, lane0_reverse, lane0_frozen,
+            lane0_overdub, lane1_rate, lane1_level, lane1_reverse,
+            lane1_frozen, lane1_overdub};
+        as_chain(opaque)->configure_glooper(values.data());
+    }
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_glooper_command(
+    void* opaque, std::uint32_t lane, std::uint32_t command) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->glooper_command(lane, command)
+               ? 1U
+               : 0U;
+}
 TABLETFX_WASM_EXPORT void tf_chain_set_volume_pedal(
     void* opaque, float position, float minimum_db, float maximum_db,
     std::uint32_t taper) noexcept {

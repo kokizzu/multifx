@@ -52,6 +52,7 @@ EFFECTS.push("prime-drum-machine");
 EFFECTS.push("fast-hard-gate");
 EFFECTS.push("plex-verb");
 EFFECTS.push("muff-fuzz");
+EFFECTS.push("glooper");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -454,6 +455,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_plex_verb(this.chain, ...plexVerb);
       const muffFuzz = parameters.muffFuzz || [0.65, 0, 0.5, 0, 0.5];
       module._tf_chain_set_muff_fuzz(this.chain, ...muffFuzz);
+      const glooper = parameters.glooper || [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0];
+      module._tf_chain_set_glooper(this.chain, ...glooper);
       const volumePedal = parameters.volumePedal || [1, -96, 0, 1];
       module._tf_chain_set_volume_pedal(this.chain, ...volumePedal);
       this.configureVolumePan(parameters.volumePan ||
@@ -1865,6 +1868,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_plex_verb(this.chain, ...message.value);
     } else if (message.type === "muff-fuzz" && this.ready) {
       this.module._tf_chain_set_muff_fuzz(this.chain, ...message.value);
+    } else if (message.type === "glooper-parameters" && this.ready) {
+      this.module._tf_chain_set_glooper(this.chain, ...message.value);
+    } else if (message.type === "glooper-command" && this.ready) {
+      const accepted = this.module._tf_chain_glooper_command(
+        this.chain, Number(message.lane), Number(message.command),
+      );
+      this.port.postMessage({
+        type: "glooper-command-result",
+        lane: Number(message.lane),
+        command: Number(message.command),
+        accepted: Boolean(accepted),
+      });
     } else if (message.type === "wah" && this.ready) {
       this.module._tf_chain_set_wah(this.chain, ...message.value);
     } else if (message.type === "envelope-wah" && this.ready) {

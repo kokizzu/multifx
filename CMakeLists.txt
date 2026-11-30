@@ -58,6 +58,7 @@ add_library(tabletfx_core
     src/effects/high_gain_distortion.cpp
     src/effects/round_fuzz.cpp
     src/effects/muff_fuzz.cpp
+    src/effects/glooper.cpp
     src/effects/filters.cpp
     src/effects/pedal_compressor.cpp
     src/effects/optical_compressor.cpp
@@ -283,6 +284,8 @@ add_executable(tabletfx_fractal_tremolo_ducking_bench
     apps/fractal_tremolo_ducking_bench.cpp)
 target_link_libraries(tabletfx_fractal_tremolo_ducking_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_glooper_bench apps/glooper_bench.cpp)
+target_link_libraries(tabletfx_glooper_bench PRIVATE tabletfx_core)
 include(CTest)
 if(BUILD_TESTING)
     add_executable(tabletfx_essex_vibe_tests tests/test_essex_vibe.cpp)
@@ -456,6 +459,9 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     target_link_libraries(tabletfx_looper_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_looper_tests COMMAND tabletfx_looper_tests)
 
+    add_executable(tabletfx_glooper_tests tests/test_glooper.cpp)
+    target_link_libraries(tabletfx_glooper_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_glooper_tests COMMAND tabletfx_glooper_tests)
     add_executable(tabletfx_loop_quantizer_tests tests/test_loop_quantizer.cpp)
     target_link_libraries(tabletfx_loop_quantizer_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_loop_quantizer_tests COMMAND tabletfx_loop_quantizer_tests)

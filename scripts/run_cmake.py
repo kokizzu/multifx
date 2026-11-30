@@ -361,6 +361,7 @@ def main() -> None:
                   "bench-fractal-tremolo-ducking",
                    "bench-mercator-distortion",
                    "bench-muff-fuzz",
+            "bench-glooper",
                   "windows-build"),
     )
     parser.add_argument("--test-filter", default="")
@@ -456,6 +457,8 @@ def main() -> None:
         bench_mercator_distortion(cmake)
     elif action == "bench-muff-fuzz":
         bench_muff_fuzz(cmake)
+    elif action == "bench-glooper":
+        bench_glooper(cmake)
     elif action == "bench-shuffling-looper":
         bench_shuffling_looper(cmake)
     elif action == "bench-fractal-chorus-tempo":
@@ -685,6 +688,18 @@ def bench_headrush_bbd_mode(cmake: str) -> None:
         "tabletfx_headrush_bbd_mode_bench.exe"
         if os.name == "nt"
         else "tabletfx_headrush_bbd_mode_bench"
+    )
+    run([str(executable)])
+
+
+def bench_glooper(cmake: str) -> None:
+    configure(cmake)
+    run([cmake, "--build", str(BUILD_DIR), "--target",
+         "tabletfx_glooper_bench", "--parallel",
+         str(min(4, os.cpu_count() or 1))])
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_glooper_bench.exe" if os.name == "nt" else "tabletfx_glooper_bench"
     )
     run([str(executable)])
 

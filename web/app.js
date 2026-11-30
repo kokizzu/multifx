@@ -282,6 +282,7 @@ const EFFECT_NAMES = [
   "Fast Hard Gate · project-authored peak detector",
   "Four-Line Feedback Reverb · project-authored",
   "Two-Stage Fuzz · project-authored",
+  "Two-Lane Glooper-Inspired Looper · project-authored",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -359,6 +360,7 @@ const DEFAULT_PARAMETERS = {
   highGainDistortion: [0.75, 100, 9000, 5200, -9, 1],
   roundFuzz: [0.55, -6, 0.85],
   muffFuzz: [0.65, 0, 0.5, 0, 0.5],
+  glooper: [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0],
   limiter: [-1, 80],
   wah: [0.5, 350, 2200, 4, 0],
   envelopeWah: [0.5, 350, 2200, 4, 0, 5, 80, 5, 0],
@@ -1460,6 +1462,16 @@ const muffFuzzCleanBlend = document.querySelector("#muff-fuzz-clean-blend");
 const muffFuzzCleanBlendValue = document.querySelector("#muff-fuzz-clean-blend-value");
 const muffFuzzMids = document.querySelector("#muff-fuzz-mids");
 const muffFuzzMidsValue = document.querySelector("#muff-fuzz-mids-value");
+const glooperLaneControls = [0, 1].map((lane) => ({
+  rate: document.querySelector(`#glooper-lane-${lane}-rate`),
+  level: document.querySelector(`#glooper-lane-${lane}-level`),
+  reverse: document.querySelector(`#glooper-lane-${lane}-reverse`),
+  frozen: document.querySelector(`#glooper-lane-${lane}-frozen`),
+  overdub: document.querySelector(`#glooper-lane-${lane}-overdub`),
+  status: document.querySelector(`#glooper-lane-${lane}-status`),
+  rateValue: document.querySelector(`#glooper-lane-${lane}-rate-value`),
+  levelValue: document.querySelector(`#glooper-lane-${lane}-level-value`),
+}));
 const tunerReference = document.querySelector("#tuner-reference-hz");
 const tunerReferenceValue = document.querySelector("#tuner-reference-value");
 const tunerMuteOutput = document.querySelector("#tuner-mute-output");
@@ -7066,6 +7078,53 @@ function updateMuffFuzz() {
 for (const control of muffFuzzControls) {
   control.addEventListener("input", updateMuffFuzz);
   control.addEventListener("change", updateMuffFuzz);
+}
+
+function updateGlooperParameters() {
+  const values = glooperLaneControls.flatMap((lane) => [
+    Number(lane.rate.value), Number(lane.level.value), Number(lane.reverse.checked),
+    Number(lane.frozen.checked), Number(lane.overdub.checked),
+  ]);
+  DEFAULT_PARAMETERS.glooper = values;
+  glooperLaneControls.forEach((lane) => {
+    lane.rateValue.value = `${Number(lane.rate.value).toFixed(2)}×`;
+    lane.levelValue.value = `${Math.round(Number(lane.level.value) * 100)}%`;
+    lane.status.value = lane.frozen.checked
+      ? "Frozen · playback continues"
+      : "Parameters updated";
+    lane.status.dataset.state = lane.frozen.checked ? "frozen" : "ready";
+  });
+  if (workletNode) {
+    workletNode.port.postMessage({ type: "glooper-parameters", value: values });
+  }
+}
+
+const glooperCommandNumbers = { record: 0, finish: 1, play: 2, stop: 3, clear: 4 };
+for (const button of document.querySelectorAll("[data-glooper-command]")) {
+  button.addEventListener("click", () => {
+    const laneIndex = Number(button.dataset.glooperLane);
+    const lane = glooperLaneControls[laneIndex];
+    const command = glooperCommandNumbers[button.dataset.glooperCommand];
+    if (!lane || command === undefined || !workletNode) return;
+    workletNode.port.postMessage({
+      type: "glooper-command", lane: laneIndex, command,
+    });
+    const status = {
+      record: "Recording · press Finish / play to start loop",
+      finish: "Finish / play requested",
+      play: "Playback requested",
+      stop: "Stopped · loop retained",
+      clear: "Cleared · ready to record",
+    }[button.dataset.glooperCommand];
+    lane.status.value = status;
+    lane.status.dataset.state = button.dataset.glooperCommand;
+  });
+}
+for (const lane of glooperLaneControls) {
+  for (const control of [lane.rate, lane.level, lane.reverse, lane.frozen, lane.overdub]) {
+    control.addEventListener("input", updateGlooperParameters);
+    control.addEventListener("change", updateGlooperParameters);
+  }
 }
 
 function updateTremolo() {
@@ -17721,6 +17780,127 @@ async function runMuffFuzzBrowserSmokeTest(reference, captureView, captureBuffer
   });
 }
 
+async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const row = document.querySelector('.effect-row [data-effect="131"]')?.closest(".effect-row");
+  const checkbox = row?.querySelector("[data-effect]");
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousParameters = [...DEFAULT_PARAMETERS.glooper];
+  const previousControls = glooperLaneControls.map((lane) => ({
+    rate: lane.rate.value, level: lane.level.value,
+    reverse: lane.reverse.checked, frozen: lane.frozen.checked,
+    overdub: lane.overdub.checked,
+  }));
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        reference.channels !== 2 || decodedAudio.numberOfChannels !== 2 ||
+        !checkbox || row.dataset.category !== "loop" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Loop & performance" ||
+        document.querySelectorAll(".effect-row").length !== 132 || EFFECT_NAMES[131] !== "Two-Lane Glooper-Inspired Looper · project-authored" ||
+        DEFAULT_PARAMETERS.glooper.join(",") !== "1,0.5,0,0,0,1,0.5,0,0,0") {
+      throw new Error("Glooper browser test requires the categorized 132-effect picker and local prerecorded stereo guitar DI.");
+    }
+
+    effectCategoryFilter.value = "loop";
+    effectSearch.value = "";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("Glooper must appear in the Loop & performance filter.");
+
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      box.checked = index === 131;
+      workletNode.port.postMessage({ type: "enable", index, value: index === 131 });
+    });
+    glooperLaneControls[0].rate.value = "1";
+    glooperLaneControls[0].level.value = "1";
+    glooperLaneControls[0].reverse.checked = false;
+    glooperLaneControls[0].frozen.checked = false;
+    glooperLaneControls[0].overdub.checked = false;
+    glooperLaneControls[1].level.value = "0";
+    updateGlooperParameters();
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+
+    const clearButton = document.querySelector('[data-glooper-command="clear"][data-glooper-lane="0"]');
+    const recordButton = document.querySelector('[data-glooper-command="record"][data-glooper-lane="0"]');
+    const finishButton = document.querySelector('[data-glooper-command="finish"][data-glooper-lane="0"]');
+    const playLoopButton = document.querySelector('[data-glooper-command="play"][data-glooper-lane="0"]');
+    clearButton.click();
+    recordButton.click();
+    await waitForBrowserSmokeWorkletBarrier(false);
+    playbackOffset = 0;
+    playButton.click();
+    await playTask;
+    await waitForCapture(captureView, reference.samples.length);
+    const dryCapture = Float32Array.from(new Float32Array(captureBuffer));
+    stopSource(false);
+
+    finishButton.click();
+    playLoopButton.click();
+    await waitForBrowserSmokeWorkletBarrier(false);
+    workletNode.port.postMessage({ type: "capture-reset" });
+    playbackOffset = 0;
+    playButton.click();
+    await playTask;
+    await waitForCapture(captureView, reference.samples.length);
+    const loopCapture = new Float32Array(captureBuffer);
+    stopSource(false);
+
+    const compareSamples = Math.min(
+      dryCapture.length, loopCapture.length,
+      Math.floor(audioContext.sampleRate * 0.25) * reference.channels,
+    );
+    let differenceEnergy = 0;
+    let differencePeak = 0;
+    for (let index = 0; index < compareSamples; index += 1) {
+      const difference = loopCapture[index] - dryCapture[index];
+      differenceEnergy += difference * difference;
+      differencePeak = Math.max(differencePeak, Math.abs(difference));
+    }
+    const differenceRms = compareSamples > 0
+      ? Math.sqrt(differenceEnergy / compareSamples) : 0;
+    if (!Number.isFinite(differenceRms) || differenceRms < 1e-5 || differencePeak < 1e-4) {
+      throw new Error(`Glooper Play test did not capture audible loop output (RMS difference ${differenceRms}, peak ${differencePeak}).`);
+    }
+    return {
+      category: "Loop & performance",
+      targetEffectId: 131,
+      projectAuthored: true,
+      twoLanes: glooperLaneControls.length === 2,
+      rateBounds: [0.25, 4],
+      dryCaptureSamples: dryCapture.length,
+      loopCaptureSamples: loopCapture.length,
+      playbackDifferenceRms: differenceRms,
+      playbackDifferencePeak: differencePeak,
+      chainMemoryBytes,
+      wasmMemoryBytes,
+    };
+  } finally {
+    stopSource(false);
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({
+        type: "enable", index, value: previousEffectState[index],
+      });
+    });
+    glooperLaneControls.forEach((lane, index) => {
+      lane.rate.value = previousControls[index].rate;
+      lane.level.value = previousControls[index].level;
+      lane.reverse.checked = previousControls[index].reverse;
+      lane.frozen.checked = previousControls[index].frozen;
+      lane.overdub.checked = previousControls[index].overdub;
+    });
+    DEFAULT_PARAMETERS.glooper = previousParameters;
+    updateGlooperParameters();
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
 async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBuffer) {
   const effectIndex = 128;
   const previousEffectState = enabledEffects();
@@ -22652,11 +22832,11 @@ async function runBrowserSelfTest() {
     const initialEffectState = enabledEffects();
     const effectIds = effectRows.map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
-    const expectedEffectIds = Array.from({ length: 131 }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "fractal-tremolo-start-phase"].includes(
+    const expectedEffectIds = Array.from({ length: 132 }, (_, index) => index);
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
-    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 131 || effectRows.length !== 131 ||
+    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 132 || effectRows.length !== 132 ||
         effectIds.join(",") !== expectedEffectIds.join(",") || initialEffectState[28] ||
         EFFECT_NAMES[64] !== "Auto-Swell Delay · project-authored" ||
         EFFECT_NAMES[65] !== "Shuffling Looper · project-authored" ||
@@ -22837,6 +23017,11 @@ async function runBrowserSelfTest() {
                         effectRows[130]?.querySelector(".effect-category-tag")?.textContent !== "Drive & fuzz" ||
                         DEFAULT_PARAMETERS.muffFuzz.join(",") !== "0.65,0,0.5,0,0.5" ||
                         muffFuzzControls.length !== 5 || initialEffectState[130] ||
+                         !EFFECT_NAMES[131]?.startsWith("Two-Lane Glooper-Inspired Looper · project-authored") ||
+                         effectRows[131]?.dataset.category !== "loop" ||
+                         effectRows[131]?.querySelector(".effect-category-tag")?.textContent !== "Loop & performance" ||
+                         DEFAULT_PARAMETERS.glooper.join(",") !== "1,0.5,0,0,0,1,0.5,0,0,0" ||
+                         glooperLaneControls.length !== 2 || initialEffectState[131] ||
                      DEFAULT_PARAMETERS.euclideanDelay.join(",") !== "125,8,3,0,0.25,0.25,0,20,20000,0" ||
                      euclideanDelayControls.length !== 10 ||
         initialEffectState[64] || initialEffectState[65] || initialEffectState[66] ||
@@ -22874,9 +23059,9 @@ async function runBrowserSelfTest() {
               initialEffectState[62] || initialEffectState[63] || initialEffectState[64] ||
               initialEffectState[65] ||
          effectRows.some((row) => !knownCategories.has(row.dataset.category) ||
-          !row.querySelector(".effect-category-tag"))) {
                      throw new Error(`The effect picker must list 126 ordered, categorized effects (IDs 0–125), including Fractal Diatonic Harmony, 3D Chorus, Surround Delay, both Tone Master halls, Pitch Ring Mod, Fractal Resonator, Studio Pan Delay, Essex Vibe, and Euclidean Delay; existing effect IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[125]}, row125=${effectRows[125]?.dataset.category}/${effectRows[125]?.querySelector(".effect-category-tag")?.textContent}, enabled=${initialEffectState[125]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
      }
+           !row.querySelector(".effect-category-tag")))) {
       const rockBoxDistRanges = [
         [rockBoxDistControls[0], "0", "1"],
         [rockBoxDistControls[1], "0", "1"],
@@ -24656,6 +24841,8 @@ async function runBrowserSelfTest() {
     parityEnabled[129] = false;
     // Two-Stage Fuzz has a focused browser test and no offline CLI parity stage.
     parityEnabled[130] = false;
+    // The Glooper-inspired looper has a focused Play/capture browser test and no offline CLI parity stage.
+    parityEnabled[131] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -25204,6 +25391,23 @@ async function runBrowserSelfTest() {
         testResult.textContent = JSON.stringify(focusedReport);
         document.title = "PASS · TabletFX Two-Stage Fuzz browser test";
         return;
+       }
+        if (new URLSearchParams(location.search).get("selftest") === "glooper") {
+         testResult.textContent = "Recording and playing a two-lane Glooper-inspired loop with local guitar DI…";
+         const glooperSmoke = await runGlooperBrowserSmokeTest(
+           reference, captureView, captureBuffer,
+         );
+         const focusedReport = {
+           result: "passed",
+           browser: navigator.userAgent,
+           sampleRate: audioContext.sampleRate,
+           channels: reference.channels,
+           frames: reference.frames,
+           glooper: glooperSmoke,
+         };
+         testResult.dataset.status = "passed";
+         testResult.textContent = JSON.stringify(focusedReport);
+         document.title = "PASS · TabletFX Glooper-inspired looper browser test";
         const studioPanDelaySmoke = await runStudioPanDelayBrowserSmokeTest(
           reference, captureView, captureBuffer,
         );

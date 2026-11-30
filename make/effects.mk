@@ -86,3 +86,10 @@ test-muff-fuzz:
 
 web-test-muff-fuzz: test-muff-fuzz web-build
 	$(PYTHON) scripts/web.py test-muff-fuzz
+.PHONY: test-glooper web-test-glooper bench-glooper
+test-glooper:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_glooper_tests
+web-test-glooper: test-glooper web-build
+	$(PYTHON) scripts/web.py test-glooper
+bench-glooper:
+	$(PYTHON) scripts/run_cmake.py bench-glooper

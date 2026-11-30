@@ -1,5 +1,24 @@
 # Latency, quality, and DSP-load protocol
 
+## Fender Tone Master Pro Glooper-inspired two-lane looper (2026-11-30)
+
+Fender's [feature article](https://www.fender.com/articles/instruments/tone-master-pro-firmware-update) describes Glooper as multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed; its [firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates) records v1.4.71. The exact number/capacity of loops, controls, numeric ranges/defaults, algorithm, DSP, and latency are unpublished. The U.S. firmware page lists v1.8.87 dated 2026-11-23; the Australian page lists v1.8.85 dated 2026-11-18. Installed firmware is unknown. TabletFX's two lanes, two-second capacity, controls, and defaults are project-authored. Rate changes use linear resampling and change pitch; they do not implement pitch-preserving shifting.
+
+The standalone native Glooper state is 1,536,096 B at 48 kHz stereo, including 1,536,000 B of preallocated stereo loop samples. `process()` performs no allocations and adds zero fixed latency; input passes through in the current frame. At different playback rates, interpolation can skip/repeat source positions, particularly above 1×. The browser's 81,907,896 B `chainMemoryBytes` report is the entire chain, and its fixed WebAssembly heap is 100,663,296 B; these are not the standalone Glooper allocation.
+
+The isolated desktop benchmark used an AMD Ryzen 9 5950X 16-Core Processor, Release build, 48 kHz stereo, 128-frame callbacks (2.6667 ms deadline), 1,000 warm-up callbacks, and 5,000 measured callbacks per profile. Values are p50/p95/p99/p99.9/max as percent of one callback deadline; each profile had 0/5,000 deadline misses:
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Empty / bypassed-equivalent | 0.0143% | 0.0146% | 0.0259% | 0.0319% | 0.0349% | 0/5,000 |
+| Recording two lanes | 0.0296% | 0.0304% | 0.0398% | 0.0998% | 0.2652% | 0/5,000 |
+| Simultaneous playback at different rates | 0.1384% | 0.2025% | 0.2205% | 0.5771% | 0.6874% | 0/5,000 |
+| Overdub two lanes | 0.1403% | 0.1410% | 0.1414% | 0.3360% | 0.9724% | 0/5,000 |
+| Reverse and forward playback | 0.1406% | 0.1414% | 0.2149% | 0.3341% | 0.5737% | 0/5,000 |
+| Frozen playback | 0.1380% | 0.1388% | 0.2021% | 0.3435% | 0.8074% | 0/5,000 |
+
+`make test-glooper` passed focused native tests, `make web-test-glooper` passed local prerecorded-guitar browser UI Play/capture, and `make windows-cross-build` passed the MinGW shared-core/offline-renderer build. Desktop timing is a project measurement, not a total-chain result or a target-device estimate. Human listening, physical-device comparison, installed firmware, native Windows UI/runtime, and target-device timing remain open; no Fender DSP, latency, or sound parity is claimed.
+
 ## Fractal FM9-family Plex Verb role coverage — project-authored feedback reverb (2026-11-30)
 
 The November 2026 [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf), printed pp. 87–90, describes Plex Verb as a type inside Plex Delay and names Reverb Size and Decay Time; it publishes no numeric bounds/defaults or separate topology. The PDF cover lists FM9, though the FM9 Downloads page describes the guide as covering Axe-Fx III/FM3. The project uses Size 0–1 (0.5), Decay 0.2–12 s (3 s), Mix 0–100% (25%), disabled by default. These are project-authored controls, not Fractal values.
