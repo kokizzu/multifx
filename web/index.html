@@ -264,6 +264,7 @@
         <label class="effect-row" data-category="pitch"><input type="checkbox" data-effect="138"><span class="effect-number">139</span><span class="effect-name">Crystal Echoes · project-authored Fractal-inspired pitch delay</span><span class="effect-default">+12 / +7 st · 350 / 525 ms · Dual feedback · disabled by default</span><span class="effect-category-tag">Pitch</span></label>
         <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="139"><span class="effect-number">140</span><span class="effect-name">Crisscross Delay · project-authored Line 6-inspired</span><span class="effect-default">320 / 480 ms · dual crossfeed · disabled by default</span><span class="effect-category-tag">Delay</span></label>
         <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="140"><span class="effect-number">141</span><span class="effect-name">Tesselator Delay · project-authored Line 6-inspired captured-sequence delay</span><span class="effect-default">250 ms · 1 step · normal direction · disabled by default</span><span class="effect-category-tag">Delay</span></label>
+        <label class="effect-row" data-category="instrument-simulation"><input type="checkbox" data-effect="141"><span class="effect-number">142</span><span class="effect-name">Acoustic Simulator · project-authored HeadRush Prime-inspired role</span><span class="effect-default">Natural · body +2 dB · hollow −3 dB · attack +2 dB · 75% mix · disabled by default</span><span class="effect-category-tag">Instrument simulation</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -2083,6 +2084,19 @@
           <label class="mix-control" for="tesselator-level"><span>Level · project range −60…+12 dB</span><output for="tesselator-level">0.0 dB</output><input id="tesselator-level" type="range" min="-60" max="12" step="0.1" value="0"></label>
           <label class="mix-control" for="tesselator-operation"><span>Operation</span><select id="tesselator-operation"><option value="0" selected>Normal</option><option value="1">Dry Kill</option><option value="2">Mute All</option></select></label>
           <label class="mix-control" for="tesselator-transition"><span>Transition · project range 0–20 ms</span><output for="tesselator-transition">5 ms</output><input id="tesselator-transition" type="range" min="0" max="20" step="0.1" value="5"></label>
+        </div>
+      </div>
+      <div class="effect-parameter-group" aria-label="Acoustic Simulator controls">
+        <h3>Acoustic Simulator · project-authored tone shaping</h3>
+        <p class="hint">HeadRush Prime's model catalog names Acoustic Sim and attributes it to BOSS AC-3 inspiration. These TabletFX controls and filters are project-authored; they do not reproduce Prime or AC-3 DSP, parameters, or sound. They shape magnetic-pickup guitar with fixed EQ profiles, not an acoustic-body model or IR.</p>
+        <div class="gain-controls">
+          <label class="mix-control" for="acoustic-simulator-character"><span>Character · project-authored EQ profile</span><select id="acoustic-simulator-character"><option value="0" selected>Natural</option><option value="1">Full Body</option><option value="2">Attack</option><option value="3">Piezo-like</option></select></label>
+          <label class="mix-control" for="acoustic-simulator-body-db"><span>Body · −12…+12 dB around 180 Hz</span><output for="acoustic-simulator-body-db">2.0 dB</output><input id="acoustic-simulator-body-db" type="range" min="-12" max="12" step="0.1" value="2"></label>
+          <label class="mix-control" for="acoustic-simulator-hollow-db"><span>Hollow · −12…+12 dB around 650 Hz</span><output for="acoustic-simulator-hollow-db">−3.0 dB</output><input id="acoustic-simulator-hollow-db" type="range" min="-12" max="12" step="0.1" value="-3"></label>
+          <label class="mix-control" for="acoustic-simulator-attack-db"><span>Attack · −12…+12 dB above 3.3 kHz</span><output for="acoustic-simulator-attack-db">2.0 dB</output><input id="acoustic-simulator-attack-db" type="range" min="-12" max="12" step="0.1" value="2"></label>
+          <label class="mix-control" for="acoustic-simulator-mix"><span>Mix · 0% is exact dry</span><output for="acoustic-simulator-mix">75%</output><input id="acoustic-simulator-mix" type="range" min="0" max="100" step="1" value="75"></label>
+          <label class="mix-control" for="acoustic-simulator-level-db"><span>Wet Level · project range −24…+12 dB</span><output for="acoustic-simulator-level-db">0.0 dB</output><input id="acoustic-simulator-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="acoustic-simulator-smoothing-ms"><span>Parameter smoothing · 0–1,000 ms</span><output for="acoustic-simulator-smoothing-ms">10 ms</output><input id="acoustic-simulator-smoothing-ms" type="range" min="0" max="1000" step="1" value="10"></label>
         </div>
       </div>
       <div class="effect-parameter-group" aria-label="Harmonic Tremolo controls">

@@ -11,6 +11,7 @@
 #include "tabletfx/effects/crystal_echoes.hpp"
 #include "tabletfx/effects/crisscross_delay.hpp"
 #include "tabletfx/effects/tesselator_delay.hpp"
+#include "tabletfx/effects/acoustic_simulator.hpp"
 #include "tabletfx/effects/essex_vibe.hpp"
 #include "tabletfx/effects/mercator_distortion.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
@@ -485,12 +486,15 @@ public:
             static_cast<float>(sample_rate));
         tesselator_delay_ = std::make_unique<tabletfx::TesselatorDelay>(
             static_cast<float>(sample_rate));
+        acoustic_simulator_ = std::make_unique<tabletfx::AcousticSimulator>(
+            static_cast<float>(sample_rate));
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 46; // Includes Crisscross Delay at optional ID 139.
+        return effects_.size() + 48; // Optional IDs 140–141 include Acoustic Simulator.
     }
 
+    bool acoustic_simulator_enabled_ = false;
     [[nodiscard]] float* input_data() noexcept { return input_.data(); }
     [[nodiscard]] float* work_data() noexcept { return work_.data(); }
     [[nodiscard]] float* output_data() noexcept { return output_.data(); }
@@ -896,6 +900,11 @@ public:
         if (index == 140U) {
             if (!tesselator_delay_) return false;
             tesselator_delay_->set_enabled(enabled);
+            return true;
+        }
+        if (index == 141U) {
+            if (!acoustic_simulator_) return false;
+            acoustic_simulator_enabled_ = enabled;
             return true;
         }
         if (index >= effects_.size()) {
@@ -1410,6 +1419,13 @@ public:
             }
             return;
         }
+        if (index == 141U) {
+            if (acoustic_simulator_ && acoustic_simulator_enabled_) {
+                const std::span<float> block(output_.data(), samples);
+                acoustic_simulator_->process(block, channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1517,6 +1533,7 @@ public:
         if (crystal_echoes_) crystal_echoes_->reset();
         if (crisscross_delay_) crisscross_delay_->reset();
         if (tesselator_delay_) tesselator_delay_->reset();
+        if (acoustic_simulator_) acoustic_simulator_->reset();
         studio_pan_delay_->reset();
         essex_vibe_->reset();
         if (euclidean_delay_) euclidean_delay_->reset();
@@ -4939,6 +4956,7 @@ public:
         if (crystal_echoes_) bytes += crystal_echoes_->memory_bytes();
         if (crisscross_delay_) bytes += crisscross_delay_->memory_bytes();
         if (tesselator_delay_) bytes += tesselator_delay_->memory_bytes();
+        if (acoustic_simulator_) bytes += acoustic_simulator_->memory_bytes();
         bytes += studio_pan_delay_->memory_bytes();
         bytes += essex_vibe_->memory_bytes();
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
@@ -5238,6 +5256,12 @@ public:
                          ? std::numeric_limits<std::uint32_t>::max()
                          : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 141U && acoustic_simulator_) {
+            const std::size_t bytes = acoustic_simulator_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                         ? std::numeric_limits<std::uint32_t>::max()
+                         : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5305,6 +5329,7 @@ private:
         case 138U: return crystal_echoes_enabled_ && crystal_echoes_ != nullptr;
         case 139U: return crisscross_delay_enabled_ && crisscross_delay_ != nullptr;
         case 140U: return tesselator_delay_ != nullptr && tesselator_delay_->enabled();
+        case 141U: return acoustic_simulator_ != nullptr && acoustic_simulator_enabled_;
         default: return false;
         }
     }
@@ -5533,6 +5558,27 @@ public:
         crisscross_delay_->set_parameters(parameters);
     }
 
+    void configure_acoustic_simulator(const float* values) noexcept {
+        if (values == nullptr) return;
+        std::copy_n(values, acoustic_simulator_parameters_.size(),
+                    acoustic_simulator_parameters_.data());
+        if (!acoustic_simulator_) return;
+
+        tabletfx::AcousticSimulatorParameters parameters;
+        const float character = std::isfinite(values[0])
+                                    ? std::clamp(values[0], 0.0F, 3.0F)
+                                    : 0.0F;
+        parameters.character = static_cast<tabletfx::AcousticCharacter>(
+            static_cast<std::uint8_t>(character));
+        parameters.body_db = values[1];
+        parameters.hollow_db = values[2];
+        parameters.attack_db = values[3];
+        parameters.mix = values[4];
+        parameters.level_db = values[5];
+        parameters.smoothing_ms = values[6];
+        acoustic_simulator_->set_parameters(parameters);
+    }
+
     void configure_tesselator_delay(const float* values) noexcept {
         if (values == nullptr) return;
         std::copy_n(values, tesselator_delay_parameters_.size(),
@@ -5683,6 +5729,9 @@ public:
     std::array<float, 14> tesselator_delay_parameters_{
         250.0F, 250.0F, 1.0F, 0.0F, 0.0F, 0.0F, 100.0F,
         0.0F, 20.0F, 20000.0F, 0.0F, 0.0F, 0.0F, 5.0F};
+    std::unique_ptr<tabletfx::AcousticSimulator> acoustic_simulator_;
+    std::array<float, 7> acoustic_simulator_parameters_{
+        0.0F, 2.0F, -3.0F, 2.0F, 0.75F, 0.0F, 10.0F};
     std::unique_ptr<tabletfx::CrystalEchoes> crystal_echoes_;
     bool crystal_echoes_enabled_ = false;
     std::array<float, 30> crystal_echoes_parameters_{
@@ -6458,6 +6507,16 @@ TABLETFX_WASM_EXPORT void tf_chain_set_tesselator_delay(
     }
 }
 
+TABLETFX_WASM_EXPORT void tf_chain_set_acoustic_simulator(
+    void* opaque, float character, float body_db, float hollow_db,
+    float attack_db, float mix, float level_db, float smoothing_ms) {
+    if (opaque != nullptr) {
+        const std::array<float, 7> values{
+            character, body_db, hollow_db, attack_db, mix, level_db,
+            smoothing_ms};
+        as_chain(opaque)->configure_acoustic_simulator(values.data());
+    }
+}
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_glooper_command(
     void* opaque, std::uint32_t lane, std::uint32_t command) noexcept {
     return opaque != nullptr &&

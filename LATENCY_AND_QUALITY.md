@@ -8,6 +8,27 @@ The project effect uses a preallocated stereo history capped at 1 MiB. At 48 kHz
 
 `make test-tesselator-delay`, `make web-test-tesselator-delay`, and `make windows-cross-build` passed. The browser test played the existing local prerecorded stereo guitar DI, verified a nonzero captured-sequence difference (RMS 0.0660593; peak 0.1780877), exact Mute All silence (RMS/peak 0), and 768,160 B active effect memory. Browser/native comparison passed. The Windows result covers the MinGW shared core, offline renderer, and benchmarks, not a native Windows UI/audio-device session. Human listening and target-device checks remain open.
 
+## HeadRush Prime Acoustic Sim role — project-authored Acoustic Simulator (2026-12-01)
+
+The current [HeadRush Prime product page](https://www.headrushfx.com/products/prime/) lists Acoustic Sim under EQ and its model card says “Inspired by Boss® Acoustic Simulator”; it lists Acoustic Pre separately as HeadRush Original. The page provides no Acoustic Sim control table, ranges, or defaults. The v5.2 guide is listed but could not be inspected in this pass; the readable v5.0 guide does not provide an Acoustic Sim parameter table. The project controls, ranges, defaults, and signal processing are authored for this project and do not claim Prime/BOSS settings, DSP, or sound parity.
+
+The optional Acoustic Simulator is picker ID 141 / display 142 under **Instrument simulation**, disabled by default. Its project-authored role uses body/character profiles, resonance/body shaping, attack/upper-harmonic shaping, Mix, and Level. Native state reports 360 B and active browser/WASM state reports 344 B; these differ by ABI. The effect adds zero fixed latency and `process()` performs no allocations.
+
+`make test-acoustic-simulator`, `make web-test-acoustic-simulator`, `make windows-cross-build`, and `make bench-acoustic-simulator` passed. Headless Chrome exercised the actual Play button with 48,000 frames of the existing local stereo guitar DI at 48 kHz. Enabled-vs-dry output differed by RMS 0.00726142 / peak 0.03335172; the processed output differed from the prerecorded dry fixture by RMS 0.05153051 / peak 0.20113659. Mix at zero matched dry exactly (maximum error 0), disabled bypass maximum error was 9.41e-14, changed parameters altered output (RMS 0.05503531 / peak 0.22838092), and reset repeated exactly (maximum error 0). The effect-specific browser memory report was 344 B; the separate 82,872,112 B report from the fresh browser run is for the entire chain, not this effect.
+
+Run 1 of `make bench-acoustic-simulator` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.6667 ms budget), recorded about 0.092% p50 callback-budget use and per-profile maxima from 0.410% to 1.060%. Run 2, repeated on 2026-12-01, measured 20,000 callbacks per profile and reported the following p50/max percentages:
+
+| Profile | p50 | Max | Deadline misses |
+|---|---:|---:|---:|
+| Neutral | 0.073% | 0.644% | 0/20,000 |
+| Default | 0.073% | 0.387% | 0/20,000 |
+| Full body | 0.073% | 0.939% | 0/20,000 |
+| Attack | 0.073% | 0.523% | 0/20,000 |
+| Piezo-like | 0.074% | 0.377% | 0/20,000 |
+| Maximum profile | 0.074% | 2.103% | 0/20,000 |
+
+Run 2 p50 values span 0.073–0.074%, and its maxima span 0.377–2.103% of the 2.6667 ms callback budget; all profiles had 0/20,000 deadline misses. It reported 360 B native state, zero fixed-added-latency frames, and zero process allocations in every profile.
+
 ## Fender Tone Master Pro Stereo Harmonic Tremolo — project-authored (2026-11-30)
 
 The project-authored stereo two-band tremolo keeps fixed processor state only: 136 B native state, no delay line/lookahead, and zero added sample delay. Its complementary one-pole split has frequency-dependent phase response; this is not fixed algorithmic latency. Native processing performs no heap allocation. These controls and DSP are project choices, not Fender settings or parity.

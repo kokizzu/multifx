@@ -3234,6 +3234,41 @@
         "Exact Mark II Turbo applicability and installed unit firmware are unverified.",
         "Measure CPU/audio behavior on Android/Linux/Windows target hardware; desktop benchmark is not a device guarantee."
       ]
+    },
+    {
+      "name": "HeadRush Prime Acoustic Sim — project-authored Acoustic Simulator",
+      "status": "Functional project-authored electric-to-acoustic-style role coverage implemented and verified through focused native, browser Play, Windows cross-build, and benchmark checks; Prime/BOSS controls, DSP, sound parity, and manual/device comparison remain open.",
+      "device": "HeadRush Prime",
+      "feature": "Project-authored electric-to-acoustic-style instrument simulation; no Prime/BOSS settings, DSP, or sound parity",
+      "date": "2026-12-01",
+      "picker_index": 141,
+      "display_number": 142,
+      "category": "Instrument simulation",
+      "official_sources": [
+        {
+          "title": "HeadRush Prime product page",
+          "url": "https://www.headrushfx.com/products/prime/",
+          "revision": "Current live catalog checked 2026-12-01; Acoustic Sim appears under EQ and its model card says Inspired by Boss Acoustic Simulator. Acoustic Pre is listed separately as HeadRush Original. The page gives no Acoustic Sim parameter table or numeric controls."
+        },
+        {
+          "title": "HeadRush Prime User Guide",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+          "revision": "Readable v5.0.0 guide checked; no Acoustic Sim model-specific control table. The listed v5.2.0 guide could not be inspected in this pass; installed device firmware is unknown."
+        }
+      ],
+      "documented_controls": "The current product page documents the Acoustic Sim name and BOSS Acoustic Simulator inspiration, but does not list Prime controls, numeric ranges, or defaults. Acoustic Pre is a separate model identified as HeadRush Original. Exact Prime/BOSS settings, DSP, and sound parity are unverified.",
+      "project_controls": "Optional project-authored effect at picker ID 141/display 142, categorized as Instrument simulation and disabled by default. Project controls use body/character profiles, body/resonance and upper-harmonic/attack shaping, Mix, and Level; all controls, ranges, and defaults are project choices, not copied Prime/BOSS specifications. Acoustic-body IR loading and Acoustic Pre remain separate features.",
+      "verification": {
+        "native": "make test-acoustic-simulator passed the focused native CTest coverage for profiles/controls, finite output, bypass, and limits.",
+        "browser": "make web-test-acoustic-simulator passed Headless Chrome using the local stereo prerecorded guitar DI at 48 kHz for 48,000 frames. Actual Play output changed versus dry (RMS 0.00726142, peak 0.03335172); Mix=0 maximum error was 0, disabled bypass maximum error 9.41e-14, changed parameters produced RMS 0.05503531 / peak 0.22838092 difference, and reset repeat maximum error was 0. Effect-specific active WASM memory was 344 B; the separate 82,872,112 B figure from the fresh browser run is whole-chain memory, not this effect.",
+        "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer/benchmark build; native Windows UI/audio-device runtime is not covered.",
+        "benchmark": "Run 1 of make bench-acoustic-simulator on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.6667 ms budget) recorded about 0.092% p50 and per-profile maxima 0.410–1.060%. Run 2 on 2026-12-01 measured 20,000 callbacks/profile: neutral p50/max 0.073/0.644%, default 0.073/0.387%, full body 0.073/0.939%, attack 0.073/0.523%, piezo-like 0.074/0.377%, maximum profile 0.074/2.103%; p50 values span 0.073–0.074%, maxima span 0.377–2.103%, and all six profiles had 0/20,000 deadline misses. Each profile reported 360 B native state, zero added latency frames, and zero process allocations. Active WASM state is 344 B (ABI-dependent). Fresh Run 3 on 2026-12-01 measured 20,000 callbacks/profile: neutral p50/p95/p99/p99.9/max 0.092/0.133/0.142/0.308/0.827%; default 0.075/0.075/0.104/0.260/0.717%; full body 0.075/0.075/0.076/0.275/0.881%; attack 0.075/0.076/0.076/0.276/2.368%; piezo-like 0.075/0.114/0.117/0.317/0.832%; maximum profile 0.075/0.076/0.112/0.315/0.529%. All profiles had 0/20,000 deadline misses; Run 3 reported 360 B native state, 344 B active WASM state, zero fixed latency, and zero process allocations. These are host-only desktop measurements; they do not predict device CPU/audio behavior or identify a cause for the different maxima."
+      },
+      "remaining": [
+        "Human listening and physical HeadRush/BOSS comparison remain open; no hardware sound parity is claimed.",
+        "Confirm Prime installed firmware and whether any controls differ from the checked catalog/manual evidence.",
+        "Measure audio/CPU on target Android/Linux/Windows devices; desktop benchmark results are not device guarantees."
+      ]
     }
   ],
   "constraints": [

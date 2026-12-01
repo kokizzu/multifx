@@ -291,6 +291,7 @@ const EFFECT_NAMES = [
   "Crystal Echoes · project-authored Fractal-inspired pitch delay",
   "Crisscross Delay · project-authored Line 6-inspired",
   "Tesselator Delay · project-authored Line 6 Tesselator-inspired captured-sequence delay",
+  "Acoustic Simulator · project-authored HeadRush Prime-inspired role",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -382,6 +383,7 @@ const DEFAULT_PARAMETERS = {
   crystalEchoes: [12, 7, 0, 0, 350, 525, 80, 80, 1, 1.5, 0.5, 0.5, 0.28, 0.24, 0.55, 0.55, -0.65, 0.65, 0, 0, 0, 0, 120, 20, 0, 8, 0.3, 1, 0, 0],
   crisscrossDelay: [320, 480, 0.35, 0.35, -0.75, 0.75, 0.2, 0, 0.25, 0, 0, 180, 24, 48000, 20, 20000, 0, 25, 0],
   tesselatorDelay: [250, 250, 1, 0, 0, 0, 100, 0, 20, 20000, 0, 0, 0, 5],
+  acousticSimulator: [0, 2, -3, 2, 0.75, 0, 10],
   chorus: [0.8, 15, 7, 0.3, 0, 120, 1],
   chorusTone: [0, 0, 1],
   chorusGlobalMix: [0, 0],
@@ -1844,6 +1846,44 @@ for (const control of Object.values(tesselatorDelayControls)) {
     updateTesselatorDelay);
 }
 
+const acousticSimulatorControls = {
+  character: document.querySelector("#acoustic-simulator-character"),
+  bodyDb: document.querySelector("#acoustic-simulator-body-db"),
+  hollowDb: document.querySelector("#acoustic-simulator-hollow-db"),
+  attackDb: document.querySelector("#acoustic-simulator-attack-db"),
+  mix: document.querySelector("#acoustic-simulator-mix"),
+  levelDb: document.querySelector("#acoustic-simulator-level-db"),
+  smoothingMs: document.querySelector("#acoustic-simulator-smoothing-ms"),
+};
+function updateAcousticSimulator() {
+  const c = acousticSimulatorControls;
+  const values = [
+    Number(c.character.value), Number(c.bodyDb.value),
+    Number(c.hollowDb.value), Number(c.attackDb.value),
+    Number(c.mix.value) / 100, Number(c.levelDb.value),
+    Number(c.smoothingMs.value),
+  ];
+  const labels = [
+    [c.bodyDb, `${Number(c.bodyDb.value).toFixed(1)} dB`],
+    [c.hollowDb, `${Number(c.hollowDb.value).toFixed(1)} dB`],
+    [c.attackDb, `${Number(c.attackDb.value).toFixed(1)} dB`],
+    [c.mix, `${Math.round(Number(c.mix.value))}%`],
+    [c.levelDb, `${Number(c.levelDb.value).toFixed(1)} dB`],
+    [c.smoothingMs, `${Math.round(Number(c.smoothingMs.value))} ms`],
+  ];
+  for (const [control, label] of labels) {
+    control.parentElement.querySelector("output").textContent = label;
+  }
+  workletNode?.port.postMessage({ type: "acoustic-simulator", value: values });
+}
+for (const control of Object.values(acousticSimulatorControls)) {
+  control.addEventListener(control.type === "range" ? "input" : "change",
+    updateAcousticSimulator);
+}
+
+const portaBox424Controls = {
+  gain1Db: document.querySelector("#porta-box424-gain1"),
+  gain2Db: document.querySelector("#porta-box424-gain2"),
 const crystalEchoesControls = {
   shift1: document.querySelector("#crystal-echoes-shift-1"),
   shift2: document.querySelector("#crystal-echoes-shift-2"),
@@ -2827,6 +2867,203 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
     manualTimesUnchangedByDefault: !multibandAutoAttackRelease.checked,
   };
 }
+async function runAcousticSimulatorBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  const effectRows = Array.from(document.querySelectorAll(".effect-row"));
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || decodedAudio.sampleRate !== 48000 ||
+      reference.channels !== 2 || reference.samples.length !== reference.frames * reference.channels) {
+    throw new Error("Acoustic Simulator smoke requires the local stereo prerecorded guitar DI.");
+  }
+  if (EFFECT_NAMES.length !== 144 || effectRows.length !== 144) {
+    throw new Error(`Expected 144 effect entries in the current picker; got ${EFFECT_NAMES.length}/${effectRows.length}.`);
+  }
+
+  const previousEffects = Array.from(document.querySelectorAll("[data-effect]"),
+    (box) => box.checked);
+  const previousParameters = Object.fromEntries(
+    Object.entries(acousticSimulatorControls).map(([name, control]) => [name, control.value]),
+  );
+  const previousCategory = effectCategoryFilter.value;
+  let reportedMemory = null;
+  const onWorkletMessage = (event) => {
+    if (event.data?.type === "effect-memory" && event.data.index === 141) {
+      reportedMemory = event.data;
+    }
+  };
+  workletNode.port.addEventListener("message", onWorkletMessage);
+
+  const setEnabled = (enabled) => {
+    const checkbox = document.querySelector('[data-effect="141"]');
+    checkbox.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index: 141, value: enabled });
+  };
+  const capture = async (label) => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error(`Timed out starting ${label} playback from the local guitar DI.`)),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    const samples = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    for (let index = 0; index < samples.length; index += 1) {
+      if (!Number.isFinite(samples[index])) {
+        throw new Error(`${label} produced a non-finite sample at ${index}.`);
+      }
+    }
+    return samples;
+  };
+  const measureDifference = (left, right) => {
+    if (left.length !== right.length) {
+      throw new Error(`Capture length mismatch: ${left.length} versus ${right.length}.`);
+    }
+    let peak = 0;
+    let squared = 0;
+    for (let index = 0; index < left.length; index += 1) {
+      const difference = Math.abs(left[index] - right[index]);
+      peak = Math.max(peak, difference);
+      squared += difference * difference;
+    }
+    return { peak, rms: Math.sqrt(squared / Math.max(1, left.length)) };
+  };
+
+  await audioContext.resume();
+  stopSource(false);
+  effectCategoryFilter.value = "instrument-simulation";
+  updateEffectBrowser();
+  const row = document.querySelector('[data-effect="141"]')?.closest(".effect-row");
+  if (!row || row.dataset.category !== "instrument-simulation" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "142" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Instrument simulation" ||
+      !row.querySelector(".effect-name")?.textContent.includes("Acoustic Simulator") ||
+      effectCount.value !== `1 of ${effectRows.length}`) {
+    throw new Error("Acoustic Simulator must appear as optional effect 142 in the Instrument simulation filter.");
+  }
+  if (row.querySelector("[data-effect]").checked) {
+    throw new Error("Acoustic Simulator must be disabled by default.");
+  }
+  const initialControls = [0, 2, -3, 2, 75, 0, 10];
+  const actualControls = [
+    Number(acousticSimulatorControls.character.value),
+    Number(acousticSimulatorControls.bodyDb.value),
+    Number(acousticSimulatorControls.hollowDb.value),
+    Number(acousticSimulatorControls.attackDb.value),
+    Number(acousticSimulatorControls.mix.value),
+    Number(acousticSimulatorControls.levelDb.value),
+    Number(acousticSimulatorControls.smoothingMs.value),
+  ];
+  if (actualControls.some((value, index) => value !== initialControls[index])) {
+    throw new Error(`Unexpected Acoustic Simulator defaults: ${actualControls.join(", ")}.`);
+  }
+
+  try {
+    for (const box of document.querySelectorAll("[data-effect]")) {
+      box.checked = false;
+      workletNode.port.postMessage({ type: "enable", index: Number(box.dataset.effect), value: false });
+    }
+    setEnabled(false);
+    updateAcousticSimulator();
+    const dry = await capture("Acoustic Simulator dry baseline");
+
+    setEnabled(true);
+    const wet = await capture("Acoustic Simulator enabled");
+    const enabledDifference = measureDifference(wet, dry);
+    if (enabledDifference.rms < 1e-6 || enabledDifference.peak < 1e-5) {
+      throw new Error(`Enabled Acoustic Simulator did not change the local DI output: ${JSON.stringify(enabledDifference)}.`);
+    }
+    const dryFixtureDifference = measureDifference(wet, reference.samples);
+    if (dryFixtureDifference.rms < 1e-6 || dryFixtureDifference.peak < 1e-5) {
+      throw new Error(`Enabled Acoustic Simulator output did not differ from the prerecorded dry guitar reference: ${JSON.stringify(dryFixtureDifference)}.`);
+    }
+
+    acousticSimulatorControls.mix.value = "0";
+    updateAcousticSimulator();
+    const mixDry = await capture("Acoustic Simulator exact-dry mix");
+    const mixDryDifference = measureDifference(mixDry, dry);
+    if (mixDryDifference.peak > 1e-6) {
+      throw new Error(`Mix at 0% must be exact dry; max error was ${mixDryDifference.peak}.`);
+    }
+
+    acousticSimulatorControls.character.value = "2";
+    acousticSimulatorControls.bodyDb.value = "12";
+    acousticSimulatorControls.hollowDb.value = "-12";
+    acousticSimulatorControls.attackDb.value = "12";
+    acousticSimulatorControls.mix.value = "100";
+    updateAcousticSimulator();
+    const parameterUpdate = await capture("Acoustic Simulator changed profile");
+    const parameterDifference = measureDifference(parameterUpdate, wet);
+    if (parameterDifference.rms < 1e-6) {
+      throw new Error("Acoustic Simulator parameter updates did not affect output.");
+    }
+    const resetAgain = await capture("Acoustic Simulator reset repeat");
+    const resetDifference = measureDifference(resetAgain, parameterUpdate);
+    if (resetDifference.peak > 1e-6) {
+      throw new Error(`Acoustic Simulator reset was not deterministic; max repeat error was ${resetDifference.peak}.`);
+    }
+
+    setEnabled(false);
+    const bypass = await capture("Acoustic Simulator disabled bypass");
+    const bypassDifference = measureDifference(bypass, dry);
+    if (bypassDifference.peak > 1e-6) {
+      throw new Error(`Disabled Acoustic Simulator changed the dry path; max error was ${bypassDifference.peak}.`);
+    }
+    const memoryDeadline = performance.now() + 1500;
+    while (!reportedMemory && performance.now() < memoryDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    if (!reportedMemory || !Number.isSafeInteger(reportedMemory.effectMemoryBytes) ||
+        reportedMemory.effectMemoryBytes < 1 || reportedMemory.effectMemoryBytes > 1024 ||
+        !Number.isSafeInteger(reportedMemory.memoryBytes) ||
+        reportedMemory.memoryBytes < reportedMemory.effectMemoryBytes ||
+        reportedMemory.memoryBytes > 134217728) {
+      throw new Error(`Worklet memory report was missing or outside the bounded-memory limits: ${JSON.stringify(reportedMemory)}.`);
+    }
+
+    return {
+      result: "passed",
+      effectId: 141,
+      displayNumber: 142,
+      effectCount: effectRows.length,
+      category: "Instrument simulation",
+      defaultEnabled: false,
+      localGuitarFrames: reference.frames,
+      enabledDifference,
+      dryFixtureDifference,
+      mixZeroMaxError: mixDryDifference.peak,
+      bypassMaxError: bypassDifference.peak,
+      parameterUpdateDifference: parameterDifference,
+      resetRepeatMaxError: resetDifference.peak,
+      effectMemoryBytes: reportedMemory.effectMemoryBytes,
+      totalChainMemoryBytes: reportedMemory.memoryBytes,
+      addedLatencyFrames: 0,
+      sampleRate: audioContext.sampleRate,
+    };
+  } finally {
+    setEnabled(false);
+    for (const [name, value] of Object.entries(previousParameters)) {
+      acousticSimulatorControls[name].value = value;
+    }
+    updateAcousticSimulator();
+    for (const [index, box] of Array.from(document.querySelectorAll("[data-effect]")).entries()) {
+      const enabled = previousEffects[index];
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index: Number(box.dataset.effect), value: enabled });
+    }
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+    workletNode.port.removeEventListener("message", onWorkletMessage);
+  }
+}
+
 
 async function runTesselatorDelayBrowserSmokeTest(reference, captureView, captureBuffer) {
   await processorReady;
@@ -26126,6 +26363,19 @@ async function runBrowserSelfTest() {
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
       throw new Error("The Dynamics filter must include Auto Swell and preserve the current chain state.");
     }
+    effectCategoryFilter.value = "instrument-simulation";
+    effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    const instrumentSimulationIds = effectRows.filter((row) => !row.hidden)
+      .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
+    const expectedInstrumentSimulationIds = effectRows
+      .filter((row) => row.dataset.category === "instrument-simulation")
+      .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
+    if (instrumentSimulationIds.join(",") !== "141" ||
+        instrumentSimulationIds.join(",") !== expectedInstrumentSimulationIds.join(",") ||
+        effectCount.value !== `1 of ${effectRows.length}` ||
+        JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
+      throw new Error("Instrument simulation filtering must show only Acoustic Simulator and preserve chain state.");
+    }
     effectCategoryFilter.value = "drive";
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const driveIds = effectRows.filter((row) => !row.hidden)
@@ -26805,6 +27055,9 @@ async function runBrowserSelfTest() {
      parityEnabled[69] = false;
     // The project-authored Dual-Engine Distortion has no offline CLI reference stage.
     parityEnabled[70] = false;
+    if (new URLSearchParams(location.search).get("selftest") === "acoustic-simulator") {
+      parityEnabled[141] = false;
+    }
     const initialEnabled = parityEnabled.slice();
     if (new URLSearchParams(location.search).get("selftest") ===
         "fractal-diatonic-harmonizer") {
@@ -27266,6 +27519,16 @@ async function runBrowserSelfTest() {
      await prepareProcessor(testOptions);
      if (new URLSearchParams(location.search).get("selftest") === "cabinet-ir-filters") {
        testResult.textContent = "Checking XR1 Cabinet IR HPF/LPF controls with prerecorded guitar DI Play/capture…";
+      if (new URLSearchParams(location.search).get("selftest") === "acoustic-simulator") {
+        testResult.textContent = "Playing the local guitar DI through Acoustic Simulator from the Play button…";
+        const acousticSimulatorSmoke = await runAcousticSimulatorBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(acousticSimulatorSmoke);
+        document.title = "PASS · TabletFX Acoustic Simulator browser test";
+        return;
+      }
        const cabinetIRSmoke = await runCabinetIrBrowserSmokeTest(
          reference, captureView, captureBuffer, cabinetIRBytes,
        );

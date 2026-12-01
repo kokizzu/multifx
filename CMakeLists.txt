@@ -82,6 +82,7 @@ add_library(tabletfx_core
     src/effects/crystal_echoes.cpp
     src/effects/crisscross_delay.cpp
     src/effects/tesselator_delay.cpp
+    src/effects/acoustic_simulator.cpp
     src/effects/auto_swell_delay.cpp
     src/effects/shuffling_looper.cpp
     src/effects/ten_tap_delay.cpp
@@ -261,6 +262,8 @@ add_executable(tabletfx_multiband_compressor_bench apps/multiband_compressor_ben
 target_link_libraries(tabletfx_multiband_compressor_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_tesselator_delay_bench apps/tesselator_delay_bench.cpp)
 target_link_libraries(tabletfx_tesselator_delay_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_acoustic_simulator_bench apps/acoustic_simulator_bench.cpp)
+target_link_libraries(tabletfx_acoustic_simulator_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_cabinet_ir_filter_bench
     apps/cabinet_ir_filter_bench.cpp)
@@ -474,6 +477,9 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_tesselator_delay_tests tests/test_tesselator_delay.cpp)
     target_link_libraries(tabletfx_tesselator_delay_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_tesselator_delay_tests COMMAND tabletfx_tesselator_delay_tests)
+    add_executable(tabletfx_acoustic_simulator_tests tests/test_acoustic_simulator.cpp)
+    target_link_libraries(tabletfx_acoustic_simulator_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_acoustic_simulator_tests COMMAND tabletfx_acoustic_simulator_tests)
 
     add_executable(tabletfx_studio_pan_delay_tests tests/test_studio_pan_delay.cpp)
     target_link_libraries(tabletfx_studio_pan_delay_tests PRIVATE tabletfx_core)

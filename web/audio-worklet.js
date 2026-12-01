@@ -62,6 +62,7 @@ EFFECTS.push("heliosphere-delay");
   EFFECTS.push("crystal-echoes");
   EFFECTS.push("crisscross-delay");
   EFFECTS.push("tesselator-delay");
+EFFECTS.push("acoustic-simulator");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -1633,6 +1634,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
                    index === EFFECTS.indexOf("crisscross-delay") ||
                    index === EFFECTS.indexOf("tesselator-delay")) {
           const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
+                   index === EFFECTS.indexOf("acoustic-simulator") ||
             this.chain, index,
           );
           this.port.postMessage({
@@ -1992,6 +1994,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_crisscross_delay(this.chain, ...message.value);
     } else if (message.type === "tesselator-delay" && this.ready) {
       this.module._tf_chain_set_tesselator_delay(this.chain, ...message.value);
+    } else if (message.type === "acoustic-simulator" && this.ready) {
+      this.module._tf_chain_set_acoustic_simulator(this.chain, ...message.value);
     } else if (message.type === "auto-swell-delay" && this.ready) {
       this.module._tf_chain_set_auto_swell_delay(this.chain, ...message.value);
     } else if (message.type === "chorus" && this.ready) {

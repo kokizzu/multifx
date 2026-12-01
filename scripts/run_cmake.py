@@ -284,6 +284,16 @@ def bench_crystal_echoes(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_acoustic_simulator(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_acoustic_simulator_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_acoustic_simulator_bench"
+    )
+    run([str(executable)])
+
 def bench_multiband_compressor(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -455,6 +465,7 @@ def main() -> None:
              "bench-crystal-echoes",
              "bench-crisscross-delay",
              "bench-tesselator-delay",
+             "bench-acoustic-simulator",
         "bench-multiband-compressor",
             "bench-xr1-cabinet-ir-filters",
                   "bench-headrush-phase-invert",
@@ -604,6 +615,8 @@ def main() -> None:
         bench_crisscross_delay(cmake)
     elif action == "bench-tesselator-delay":
         bench_tesselator_delay(cmake)
+    elif action == "bench-acoustic-simulator":
+        bench_acoustic_simulator(cmake)
     elif action == "bench-multiband-compressor":
         bench_multiband_compressor(cmake)
     elif action == "bench-xr1-cabinet-ir-filters":
