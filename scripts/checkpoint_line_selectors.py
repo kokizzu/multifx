@@ -4221,3 +4221,14 @@ STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-dynamic-bloom"] = {
         '+        bench_dynamic_bloom(cmake)',
     ),
 }
+PARTIAL_CHECKPOINT_LINE_SELECTORS["tesselator-delay"] = {
+    "CMakeLists.txt": (
+        "+    src/effects/tesselator_delay.cpp",
+        "+add_executable(tabletfx_tesselator_delay_bench apps/tesselator_delay_bench.cpp)",
+        "+target_link_libraries(tabletfx_tesselator_delay_bench PRIVATE tabletfx_core)",
+        "+    add_executable(tabletfx_tesselator_delay_tests tests/test_tesselator_delay.cpp)",
+        "+    target_link_libraries(tabletfx_tesselator_delay_tests PRIVATE tabletfx_core)",
+        "+    add_test(NAME tabletfx_tesselator_delay_tests COMMAND tabletfx_tesselator_delay_tests)",
+    ),
+    "make/effects.mk": (
+        {"span": {"start": "+.PHONY: test-tesselator-delay web-test-tesselator-delay web-smoke-tesselator-delay bench-tesselator-delay", "line_count": 12}},

@@ -1463,6 +1463,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=crystal-echoes"
         elif crisscross_delay_only:
             url = base_url + "/web/index.html?selftest=crisscross-delay"
+        elif tesselator_delay_only:
+            url = base_url + "/web/index.html?selftest=tesselator-delay"
         elif multiband_compressor_only:
             url = base_url + "/web/index.html?selftest=multiband-compressor"
         elif muff_fuzz_only:
@@ -2004,6 +2006,7 @@ def main() -> None:
         "test-dynamic-bloom",
         "test-crystal-echoes",
         "test-crisscross-delay",
+        "test-tesselator-delay",
         "test-multiband-compressor",
     ))
     action = parser.parse_args().action
@@ -2051,6 +2054,8 @@ def main() -> None:
         browser_test(crystal_echoes_only=True)
     elif action == "test-crisscross-delay":
         browser_test(crisscross_delay_only=True)
+    elif action == "test-tesselator-delay":
+        browser_test(tesselator_delay_only=True)
     elif action == "test-multiband-compressor":
         browser_test(multiband_compressor_only=True)
     elif action == "test-xr1-cabinet-ir-filters":

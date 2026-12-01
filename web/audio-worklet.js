@@ -61,6 +61,7 @@ EFFECTS.push("heliosphere-delay");
   EFFECTS.push("dynamic-bloom");
   EFFECTS.push("crystal-echoes");
   EFFECTS.push("crisscross-delay");
+  EFFECTS.push("tesselator-delay");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -1629,7 +1630,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           });
         } else if (index === EFFECTS.indexOf("dynamic-bloom") ||
                    index === EFFECTS.indexOf("crystal-echoes") ||
-                   index === EFFECTS.indexOf("crisscross-delay")) {
+                   index === EFFECTS.indexOf("crisscross-delay") ||
+                   index === EFFECTS.indexOf("tesselator-delay")) {
           const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
             this.chain, index,
           );
@@ -1988,6 +1990,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_crystal_echoes(this.chain, ...message.value);
     } else if (message.type === "crisscross-delay" && this.ready) {
       this.module._tf_chain_set_crisscross_delay(this.chain, ...message.value);
+    } else if (message.type === "tesselator-delay" && this.ready) {
+      this.module._tf_chain_set_tesselator_delay(this.chain, ...message.value);
     } else if (message.type === "auto-swell-delay" && this.ready) {
       this.module._tf_chain_set_auto_swell_delay(this.chain, ...message.value);
     } else if (message.type === "chorus" && this.ready) {

@@ -454,6 +454,7 @@ def main() -> None:
              "bench-dynamic-bloom",
              "bench-crystal-echoes",
              "bench-crisscross-delay",
+             "bench-tesselator-delay",
         "bench-multiband-compressor",
             "bench-xr1-cabinet-ir-filters",
                   "bench-headrush-phase-invert",
@@ -601,6 +602,8 @@ def main() -> None:
         bench_crystal_echoes(cmake)
     elif action == "bench-crisscross-delay":
         bench_crisscross_delay(cmake)
+    elif action == "bench-tesselator-delay":
+        bench_tesselator_delay(cmake)
     elif action == "bench-multiband-compressor":
         bench_multiband_compressor(cmake)
     elif action == "bench-xr1-cabinet-ir-filters":

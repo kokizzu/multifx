@@ -290,6 +290,7 @@ const EFFECT_NAMES = [
   "Dynamic Bloom Reverb · project-authored",
   "Crystal Echoes · project-authored Fractal-inspired pitch delay",
   "Crisscross Delay · project-authored Line 6-inspired",
+  "Tesselator Delay · project-authored Line 6 Tesselator-inspired captured-sequence delay",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -380,6 +381,7 @@ const DEFAULT_PARAMETERS = {
   dynamicBloom: [2.4, 0, 1, 0.65, -24, 8, 180, 12, 8000, 0.35, 250, 0, 0, 0, 0.75, 0.25, 0, 1],
   crystalEchoes: [12, 7, 0, 0, 350, 525, 80, 80, 1, 1.5, 0.5, 0.5, 0.28, 0.24, 0.55, 0.55, -0.65, 0.65, 0, 0, 0, 0, 120, 20, 0, 8, 0.3, 1, 0, 0],
   crisscrossDelay: [320, 480, 0.35, 0.35, -0.75, 0.75, 0.2, 0, 0.25, 0, 0, 180, 24, 48000, 20, 20000, 0, 25, 0],
+  tesselatorDelay: [250, 250, 1, 0, 0, 0, 100, 0, 20, 20000, 0, 0, 0, 5],
   chorus: [0.8, 15, 7, 0.3, 0, 120, 1],
   chorusTone: [0, 0, 1],
   chorusGlobalMix: [0, 0],
@@ -1793,6 +1795,55 @@ for (const control of Object.values(crisscrossDelayControls)) {
     updateCrisscrossDelay);
 }
 
+const tesselatorDelayControls = {
+  firstMs: document.querySelector("#tesselator-first-ms"),
+  lastMs: document.querySelector("#tesselator-last-ms"),
+  steps: document.querySelector("#tesselator-steps"),
+  direction: document.querySelector("#tesselator-direction"),
+  boomerang: document.querySelector("#tesselator-boomerang"),
+  ramp: document.querySelector("#tesselator-ramp"),
+  speedPercent: document.querySelector("#tesselator-speed-percent"),
+  pitchSemitones: document.querySelector("#tesselator-pitch-semitones"),
+  hpFilter: document.querySelector("#tesselator-hp-filter"),
+  lpFilter: document.querySelector("#tesselator-lp-filter"),
+  fxLevel: document.querySelector("#tesselator-fx-level"),
+  level: document.querySelector("#tesselator-level"),
+  operation: document.querySelector("#tesselator-operation"),
+  transition: document.querySelector("#tesselator-transition"),
+};
+function updateTesselatorDelay() {
+  const c = tesselatorDelayControls;
+  const values = [
+    Number(c.firstMs.value), Number(c.lastMs.value), Number(c.steps.value),
+    Number(c.direction.value), Number(c.boomerang.checked),
+    Number(c.ramp.value), Number(c.speedPercent.value),
+    Number(c.pitchSemitones.value), Number(c.hpFilter.value),
+    Number(c.lpFilter.value), Number(c.fxLevel.value), Number(c.level.value),
+    Number(c.operation.value), Number(c.transition.value),
+  ];
+  const labels = [
+    [c.firstMs, `${values[0].toFixed(0)} ms`],
+    [c.lastMs, `${values[1].toFixed(0)} ms`],
+    [c.steps, values[2].toFixed(0)],
+    [c.speedPercent, `${values[6].toFixed(0)}%`],
+    [c.pitchSemitones, `${values[7].toFixed(0)} st`],
+    [c.hpFilter, `${values[8].toLocaleString()} Hz`],
+    [c.lpFilter, `${values[9].toLocaleString()} Hz`],
+    [c.fxLevel, `${values[10].toFixed(1)} dB`],
+    [c.level, `${values[11].toFixed(1)} dB`],
+    [c.transition, `${values[13].toFixed(1)} ms`],
+  ];
+  for (const [control, label] of labels) {
+    const output = control.parentElement.querySelector("output");
+    if (output) output.textContent = label;
+  }
+  workletNode?.port.postMessage({ type: "tesselator-delay", value: values });
+}
+for (const control of Object.values(tesselatorDelayControls)) {
+  control.addEventListener(control.type === "range" ? "input" : "change",
+    updateTesselatorDelay);
+}
+
 const crystalEchoesControls = {
   shift1: document.querySelector("#crystal-echoes-shift-1"),
   shift2: document.querySelector("#crystal-echoes-shift-2"),
@@ -2775,6 +2826,182 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
     autoAttackReleaseProjectControl: true,
     manualTimesUnchangedByDefault: !multibandAutoAttackRelease.checked,
   };
+}
+
+async function runTesselatorDelayBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      reference.frames <= 24000 || reference.samples.length !== reference.frames * reference.channels) {
+    throw new Error("Tesselator Delay smoke requires the local prerecorded guitar fixture with at least 24,001 frames.");
+  }
+  await audioContext.resume();
+  stopSource(false);
+  effectCategoryFilter.value = "delay";
+  updateEffectBrowser();
+  const row = document.querySelector('[data-effect="140"]')?.closest(".effect-row");
+  const effectInput = row?.querySelector('[data-effect="140"]');
+  const expectedParameters = "250,250,1,0,0,0,100,0,20,20000,0,0,0,5";
+  if (row?.dataset.category !== "delay" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "141" ||
+      effectInput?.checked ||
+      DEFAULT_PARAMETERS.tesselatorDelay.join(",") !== expectedParameters ||
+      Object.values(tesselatorDelayControls).length !== 14) {
+    throw new Error("Tesselator Delay must be categorized as Delay ID 140/display 141, disabled by default, with all 14 controls exposed.");
+  }
+
+  const priorEffects = enabledEffects();
+  const priorCategory = effectCategoryFilter.value;
+  const priorOperation = tesselatorDelayControls.operation.value;
+  const enableEffect = (enabled) => {
+    effectInput.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index: 140, value: enabled });
+  };
+  const capture = async (activateAtFrame = null) => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    updateTesselatorDelay();
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+
+    let schedulePromise = null;
+    if (activateAtFrame !== null) {
+      const sampleCount = activateAtFrame * reference.channels;
+      schedulePromise = new Promise((resolve, reject) => {
+        const finish = (error, data) => {
+          window.clearTimeout(timeout);
+          workletNode.port.removeEventListener("message", onMessage);
+          if (error) reject(error);
+          else resolve(data);
+        };
+        const timeout = window.setTimeout(() => {
+          finish(new Error("Timed out scheduling Tesselator Delay after bypass pre-roll."));
+        }, 5000);
+        const onMessage = (event) => {
+          const data = event.data;
+          if (data?.index !== 140) return;
+          if (data.type === "test-effect-enable-schedule-error") {
+            finish(new Error(`Worklet rejected Tesselator Delay pre-roll activation: ${JSON.stringify(data)}`));
+          } else if (data.type === "test-effect-enable-applied") {
+            if (!data.accepted || data.scheduledSampleCount !== sampleCount ||
+                data.captureSampleCount < sampleCount ||
+                data.captureSampleCount - sampleCount > 128 || !data.enabled) {
+              finish(new Error(`Tesselator Delay was not enabled after bypass pre-roll at sample ${sampleCount}: ${JSON.stringify(data)}`));
+            } else {
+              finish(null, data);
+            }
+          }
+        };
+        workletNode.port.addEventListener("message", onMessage);
+        workletNode.port.postMessage({
+          type: "test-enable-at-capture-sample", index: 140,
+          value: true, sampleCount,
+        });
+      });
+    }
+
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out during Tesselator Delay playback.")), 5000,
+      )),
+    ]);
+    const scheduleResult = schedulePromise ? await schedulePromise : null;
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    return { samples: new Float32Array(captureBuffer).slice(), scheduleResult };
+  };
+  const measure = (samples, expected, startFrame, endFrame) => {
+    const first = startFrame * reference.channels;
+    const last = Math.min(endFrame * reference.channels, samples.length, expected.length);
+    let squared = 0;
+    let peak = 0;
+    for (let index = first; index < last; index += 1) {
+      if (!Number.isFinite(samples[index])) {
+        throw new Error(`Tesselator Delay produced a non-finite sample at ${index}.`);
+      }
+      const value = samples[index] - expected[index];
+      squared += value * value;
+      peak = Math.max(peak, Math.abs(samples[index]));
+    }
+    return { rms: Math.sqrt(squared / Math.max(last - first, 1)), peak };
+  };
+
+  try {
+    for (const box of document.querySelectorAll("[data-effect]")) {
+      const enabled = Number(box.dataset.effect) === 0;
+      box.checked = enabled;
+      workletNode.port.postMessage({
+        type: "enable", index: Number(box.dataset.effect), value: enabled,
+      });
+    }
+    tesselatorDelayControls.operation.value = "0";
+    updateTesselatorDelay();
+    const dry = (await capture()).samples;
+
+    const preRollFrame = 24000;
+    enableEffect(false);
+    effectInput.checked = true;
+    const wetCapture = await capture(preRollFrame);
+    const wet = wetCapture.samples;
+    const actualPreRollFrames = Math.ceil(
+      wetCapture.scheduleResult.captureSampleCount / reference.channels,
+    );
+    const wetStartFrame = Math.min(actualPreRollFrames + 480, reference.frames - 1);
+    const wetSignal = measure(wet, dry, wetStartFrame, reference.frames);
+    if (wetSignal.rms < 1e-5 || wetSignal.peak < 1e-5) {
+      throw new Error(`Tesselator Delay produced no audible captured sequence after bypass pre-roll (RMS ${wetSignal.rms}, peak ${wetSignal.peak}).`);
+    }
+    const memoryDeadline = performance.now() + 2000;
+    while (effectMemory[140] <= 0 && performance.now() < memoryDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    if (effectMemory[140] <= 0) {
+      throw new Error("Tesselator Delay did not report active effect memory after captured playback.");
+    }
+    const activeEffectMemoryBytes = effectMemory[140];
+
+    tesselatorDelayControls.operation.value = "2";
+    updateTesselatorDelay();
+    const muteCapture = await capture(0);
+    const muted = muteCapture.samples;
+    const muteMeasure = measure(muted, new Float32Array(muted.length), 2400, reference.frames);
+    if (muteMeasure.rms > 1e-6 || muteMeasure.peak > 1e-5) {
+      throw new Error(`Tesselator Delay Mute All was not silent after its transition (RMS ${muteMeasure.rms}, peak ${muteMeasure.peak}); mute activation requested ${muteCapture.scheduleResult.scheduledSampleCount}, applied ${muteCapture.scheduleResult.captureSampleCount} samples; bypass pre-roll requested ${wetCapture.scheduleResult.scheduledSampleCount}, applied ${wetCapture.scheduleResult.captureSampleCount} samples (128-sample scheduling-quantum allowance, not DSP latency); captured sequence RMS difference ${wetSignal.rms}, peak ${wetSignal.peak}; active memory ${activeEffectMemoryBytes} bytes.`);
+    }
+    return {
+      pickerId: 140,
+      displayNumber: 141,
+      category: "Delay",
+      frames: reference.frames,
+      bypassPreRollFrames: actualPreRollFrames,
+      requestedActivationSampleCount: wetCapture.scheduleResult.scheduledSampleCount,
+      appliedActivationSampleCount: wetCapture.scheduleResult.captureSampleCount,
+      schedulingQuantumToleranceSamples: 128,
+      activationBoundaryNote: "Worklet scheduling quantization, not DSP latency.",
+      muteActivationSampleCount: muteCapture.scheduleResult.scheduledSampleCount,
+      muteAppliedSampleCount: muteCapture.scheduleResult.captureSampleCount,
+      projectParameters: [...DEFAULT_PARAMETERS.tesselatorDelay],
+      capturedSequenceDifferenceRms: wetSignal.rms,
+      capturedSequencePeak: wetSignal.peak,
+      muteAllRms: muteMeasure.rms,
+      muteAllPeak: muteMeasure.peak,
+      activeEffectMemoryBytes,
+    };
+  } finally {
+    tesselatorDelayControls.operation.value = priorOperation;
+    updateTesselatorDelay();
+    effectCategoryFilter.value = priorCategory;
+    updateEffectBrowser();
+    for (const box of document.querySelectorAll("[data-effect]")) {
+      const index = Number(box.dataset.effect);
+      const enabled = Boolean(priorEffects[index]);
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index, value: enabled });
+    }
+  }
 }
 
 async function runCrisscrossDelayBrowserSmokeTest(reference, captureView, captureBuffer) {
@@ -24690,7 +24917,12 @@ async function runBrowserSelfTest() {
                                  effectRows[139]?.dataset.category !== "delay" ||
                                  effectRows[139]?.querySelector(".effect-category-tag")?.textContent !== "Delay" ||
                                  DEFAULT_PARAMETERS.crisscrossDelay.join(",") !== "320,480,0.35,0.35,-0.75,0.75,0.2,0,0.25,0,0,180,24,48000,20,20000,0,25,0" ||
-                                 Object.values(crisscrossDelayControls).length !== 19 ||
+                                  Object.values(crisscrossDelayControls).length !== 19 ||
+                                  !EFFECT_NAMES[140]?.startsWith("Tesselator Delay · project-authored Line 6 Tesselator-inspired captured-sequence delay") ||
+                                  effectRows[140]?.dataset.category !== "delay" ||
+                                  effectRows[140]?.querySelector(".effect-category-tag")?.textContent !== "Delay" ||
+                                  DEFAULT_PARAMETERS.tesselatorDelay.join(",") !== "250,250,1,0,0,0,100,0,20,20000,0,0,0,5" ||
+                                  Object.values(tesselatorDelayControls).length !== 14 ||
                                 Object.values(crystalEchoesControls).length !== 30 ||
                            DEFAULT_PARAMETERS.ratchet.join(",") !== "0.125,0.5,1,0" ||
                            initialEffectState[134] ||
@@ -24733,7 +24965,7 @@ async function runBrowserSelfTest() {
                      throw new Error(`The effect picker must list 126 ordered, categorized effects (IDs 0–125), including Fractal Diatonic Harmony, 3D Chorus, Surround Delay, both Tone Master halls, Pitch Ring Mod, Fractal Resonator, Studio Pan Delay, Essex Vibe, and Euclidean Delay; existing effect IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[125]}, row125=${effectRows[125]?.dataset.category}/${effectRows[125]?.querySelector(".effect-category-tag")?.textContent}, enabled=${initialEffectState[125]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
      }
            !row.querySelector(".effect-category-tag")))) {
-                                throw new Error(`The effect picker must list 140 ordered, categorized effects (IDs 0–139), including the existing Fractal and Stadium entries, project-authored effects through Crisscross Delay ID 139; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[139]}, ratchetEnabled=${initialEffectState[134]}, nonlinearEnabled=${initialEffectState[135]}, heliosphereEnabled=${initialEffectState[136]}, dynamicBloomEnabled=${initialEffectState[137]}, crystalEchoesEnabled=${initialEffectState[138]}, crisscrossEnabled=${initialEffectState[139]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
+                                 throw new Error(`The effect picker must list 141 ordered, categorized effects (IDs 0–140), including the existing Fractal and Stadium entries, project-authored effects through Tesselator Delay ID 140; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[140]}, ratchetEnabled=${initialEffectState[134]}, nonlinearEnabled=${initialEffectState[135]}, heliosphereEnabled=${initialEffectState[136]}, dynamicBloomEnabled=${initialEffectState[137]}, crystalEchoesEnabled=${initialEffectState[138]}, crisscrossEnabled=${initialEffectState[139]}, tesselatorEnabled=${initialEffectState[140]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
      }
       const rockBoxDistRanges = [
         [rockBoxDistControls[0], "0", "1"],
@@ -26144,7 +26376,7 @@ async function runBrowserSelfTest() {
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     if (delayIds.join(",") !== "21,38,39,40,41,42,54,55,62,64,66,68,72,75,76,84,91,92,117,118,123,125,134,136" || effectCount.value !== `24 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
-      throw new Error(`Delay category check failed: expected 25 IDs including Ratchet 134, Heliosphere-Inspired Delay 136, and Crisscross Delay 139; actual=${delayIds.join(",")}, count=${effectCount.value}; the chain state must remain unchanged.`);
+      throw new Error(`Delay category check failed: expected 26 IDs including Ratchet 134, Heliosphere-Inspired Delay 136, Crisscross Delay 139, and Tesselator Delay 140; actual=${delayIds.join(",")}, count=${effectCount.value}; the chain state must remain unchanged.`);
     }
     effectCategoryFilter.value = "reverb";
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
@@ -26528,6 +26760,8 @@ async function runBrowserSelfTest() {
      parityEnabled[138] = false;
       // Crisscross Delay has its own local Guitar Techs DI smoke, not a CLI reference stage.
       parityEnabled[139] = false;
+       // Tesselator Delay has its own local-guitar capture smoke, not a CLI reference stage.
+       parityEnabled[140] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -28027,6 +28261,16 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(crisscrossDelaySmoke);
           document.title = "PASS · TabletFX Crisscross Delay browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "tesselator-delay") {
+          testResult.textContent = "Checking Tesselator Delay bypass pre-roll, captured playback, and Mute All with local guitar audio…";
+          const tesselatorDelaySmoke = await runTesselatorDelayBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(tesselatorDelaySmoke);
+          document.title = "PASS · TabletFX Tesselator Delay browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "fender-harmonic-tremolo-mode") {

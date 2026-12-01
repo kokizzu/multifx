@@ -1,5 +1,26 @@
 # Implementation checklist
 
+## Persistent project acceptance requirements
+
+This project targets a low-latency, memory-conscious guitar multi-effects app for Android and Linux, with a browser/WASM path for local prerecorded guitar audio and a Windows build/runtime path. Continue the six-model comparison in `FLAGSHIP_EFFECT_COMPARISON.md`: Melofty AXOM MAX, Fender Tone Master Pro, Line 6 Helix Stadium XL, Fractal FM9 Mark II Turbo, HeadRush Prime, and XRecer XR1.
+
+For every effect addition, verify the exact model and source revision, firmware applicability, algorithm and controls, parameter limits/defaults, routing/instance limits, and practical constraints. Keep unknowns explicit. Label locally designed algorithms/settings as project-authored and do not claim vendor DSP, control, latency, tracking, or sound parity without evidence.
+
+Use sane defaults that preserve existing behavior. Keep processing allocation-free and lock-free, callback time bounded, storage fixed or explicitly bounded, and dry paths immediate unless the effect inherently captures or buffers audio. For each effect, record native/WASM memory, fixed and wet latency, process-time allocations, and isolated callback-budget CPU p50/p95/p99/p99.9/max plus deadline misses. Measure the real categorized browser/WASM Play path with existing local guitar recordings, run focused automated signal/default/bounds/reset/continuity tests, and include the portable core in the Windows cross-build. Do not download dependency packages or audio fixtures without explicit need and approval.
+
+Keep the picker categorized by effect type and preserve stable IDs and existing instrument memberships. Parallelize only independent work; review shared integration, docs, and the staged patch centrally. At each completed feature checkpoint, update its checkbox and evidence in this file and the comparison/research records, test, commit, and push directly to the verified primary branch. Do not create branches or workflows.
+
+Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
+
+## Line 6 Helix Stadium Tesselator Delay (2026-12-01)
+
+- [x] Verify the official Helix/HX 3.15 control description and current Stadium model listing; record source revisions and keep exact installed firmware unknown.
+- [x] Add the project-authored, disabled-by-default Tesselator Delay at categorized Delay picker ID 140 / display 141 with sane defaults and bounded storage.
+- [x] Pass focused native regression coverage for capture/replay, direction, operation modes, Mute All, bypass/re-enable, bounds, mono/stereo, finite output, one-MiB storage cap, and zero process-time allocation.
+- [x] Pass the focused Headless Chrome browser/WASM test using the existing local prerecorded guitar fixture: picker/defaults, audible captured sequence, active memory, and Mute All silence after playback reset. The 128-sample enable boundary is worklet scheduling quantization, not DSP latency.
+- [x] Pass `make windows-cross-build`; record the MinGW build result and the isolated desktop callback-budget benchmark in `LATENCY_AND_QUALITY.md`.
+- [ ] Human listening and physical Stadium comparison; verify installed firmware and target Linux/Android/Windows device timing.
+
 ## Fender Tone Master Pro Stereo Harmonic Tremolo (2026-11-30)
 
 - [x] Check Fender's v1.4.71 introduction and official feature description of stereo frequency-band movement; note that installed firmware is unknown.

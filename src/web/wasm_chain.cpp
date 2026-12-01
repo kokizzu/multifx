@@ -10,6 +10,7 @@
 #include "tabletfx/effects/dynamic_bloom.hpp"
 #include "tabletfx/effects/crystal_echoes.hpp"
 #include "tabletfx/effects/crisscross_delay.hpp"
+#include "tabletfx/effects/tesselator_delay.hpp"
 #include "tabletfx/effects/essex_vibe.hpp"
 #include "tabletfx/effects/mercator_distortion.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
@@ -482,6 +483,8 @@ public:
                 static_cast<float>(sample_rate), channels);
         fast_hard_gate_ = std::make_unique<tabletfx::FastHardGate>(
             static_cast<float>(sample_rate));
+        tesselator_delay_ = std::make_unique<tabletfx::TesselatorDelay>(
+            static_cast<float>(sample_rate));
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
@@ -888,6 +891,11 @@ public:
                 configure_crisscross_delay(crisscross_delay_parameters_.data());
             }
             crisscross_delay_enabled_ = enabled;
+            return true;
+        }
+        if (index == 140U) {
+            if (!tesselator_delay_) return false;
+            tesselator_delay_->set_enabled(enabled);
             return true;
         }
         if (index >= effects_.size()) {
@@ -1395,6 +1403,13 @@ public:
             }
             return;
         }
+        if (index == 140U) {
+            if (tesselator_delay_) {
+                const std::span<float> block(output_.data(), samples);
+                tesselator_delay_->process(block, channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1501,6 +1516,7 @@ public:
         if (dynamic_bloom_) dynamic_bloom_->reset();
         if (crystal_echoes_) crystal_echoes_->reset();
         if (crisscross_delay_) crisscross_delay_->reset();
+        if (tesselator_delay_) tesselator_delay_->reset();
         studio_pan_delay_->reset();
         essex_vibe_->reset();
         if (euclidean_delay_) euclidean_delay_->reset();
@@ -4916,6 +4932,7 @@ public:
         if (dynamic_bloom_) bytes += dynamic_bloom_->memory_bytes();
         if (crystal_echoes_) bytes += crystal_echoes_->memory_bytes();
         if (crisscross_delay_) bytes += crisscross_delay_->memory_bytes();
+        if (tesselator_delay_) bytes += tesselator_delay_->memory_bytes();
         bytes += studio_pan_delay_->memory_bytes();
         bytes += essex_vibe_->memory_bytes();
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
@@ -5209,6 +5226,12 @@ public:
                          ? std::numeric_limits<std::uint32_t>::max()
                          : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 140U && tesselator_delay_) {
+            const std::size_t bytes = tesselator_delay_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                         ? std::numeric_limits<std::uint32_t>::max()
+                         : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5275,6 +5298,7 @@ private:
         case 137U: return dynamic_bloom_enabled_ && dynamic_bloom_ != nullptr;
         case 138U: return crystal_echoes_enabled_ && crystal_echoes_ != nullptr;
         case 139U: return crisscross_delay_enabled_ && crisscross_delay_ != nullptr;
+        case 140U: return tesselator_delay_ != nullptr && tesselator_delay_->enabled();
         default: return false;
         }
     }
@@ -5503,6 +5527,33 @@ public:
         crisscross_delay_->set_parameters(parameters);
     }
 
+    void configure_tesselator_delay(const float* values) noexcept {
+        if (values == nullptr) return;
+        std::copy_n(values, tesselator_delay_parameters_.size(),
+                    tesselator_delay_parameters_.data());
+        if (!tesselator_delay_) return;
+        tabletfx::TesselatorParameters parameters;
+        parameters.first_ms = values[0];
+        parameters.last_ms = values[1];
+        parameters.steps = static_cast<std::uint32_t>(
+            std::clamp(static_cast<int>(values[2]), 1, 50));
+        parameters.direction = static_cast<tabletfx::TesselatorDirection>(
+            std::clamp(static_cast<int>(values[3]), 0, 2));
+        parameters.boomerang = values[4] != 0.0F;
+        parameters.ramp = static_cast<tabletfx::TesselatorRamp>(
+            std::clamp(static_cast<int>(values[5]), 0, 1));
+        parameters.speed_percent = values[6];
+        parameters.pitch_semitones = values[7];
+        parameters.hp_filter_hz = values[8];
+        parameters.lp_filter_hz = values[9];
+        parameters.fx_level_db = values[10];
+        parameters.level_db = values[11];
+        parameters.operation = static_cast<tabletfx::TesselatorOperation>(
+            std::clamp(static_cast<int>(values[12]), 0, 2));
+        parameters.transition_ms = values[13];
+        tesselator_delay_->configure(parameters);
+    }
+
     [[nodiscard]] bool glooper_command(std::uint32_t lane,
                                        std::uint32_t command) noexcept {
         if (!glooper_ || lane >= tabletfx::effects::Glooper::kLaneCount) {
@@ -5622,6 +5673,10 @@ public:
         320.0F, 480.0F, 0.35F, 0.35F, -0.75F, 0.75F, 0.20F, 0.0F,
         0.25F, 0.0F, 0.0F, 180.0F, 24.0F, 48000.0F, 20.0F, 20000.0F,
         0.0F, 25.0F, 0.0F};
+    std::unique_ptr<tabletfx::TesselatorDelay> tesselator_delay_;
+    std::array<float, 14> tesselator_delay_parameters_{
+        250.0F, 250.0F, 1.0F, 0.0F, 0.0F, 0.0F, 100.0F,
+        0.0F, 20.0F, 20000.0F, 0.0F, 0.0F, 0.0F, 5.0F};
     std::unique_ptr<tabletfx::CrystalEchoes> crystal_echoes_;
     bool crystal_echoes_enabled_ = false;
     std::array<float, 30> crystal_echoes_parameters_{
@@ -6379,6 +6434,21 @@ TABLETFX_WASM_EXPORT void tf_chain_set_crisscross_delay(
             phase_degrees, bit_depth, sample_rate_hz, low_cut_hz,
             high_cut_hz, level_db, mix_percent, trails};
         as_chain(opaque)->configure_crisscross_delay(values.data());
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_tesselator_delay(
+    void* opaque, float first_ms, float last_ms, float steps,
+    float direction, float boomerang, float ramp, float speed_percent,
+    float pitch_semitones, float hp_filter_hz, float lp_filter_hz,
+    float fx_level_db, float level_db, float operation,
+    float transition_ms) {
+    if (opaque != nullptr) {
+        const std::array<float, 14> values{
+            first_ms, last_ms, steps, direction, boomerang, ramp,
+            speed_percent, pitch_semitones, hp_filter_hz, lp_filter_hz,
+            fx_level_db, level_db, operation, transition_ms};
+        as_chain(opaque)->configure_tesselator_delay(values.data());
     }
 }
 

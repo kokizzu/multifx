@@ -263,6 +263,7 @@
         <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="137"><span class="effect-number">138</span><span class="effect-name">Dynamic Bloom Reverb · project-authored</span><span class="effect-default">2.4 s · Medium rise · 25% mix · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
         <label class="effect-row" data-category="pitch"><input type="checkbox" data-effect="138"><span class="effect-number">139</span><span class="effect-name">Crystal Echoes · project-authored Fractal-inspired pitch delay</span><span class="effect-default">+12 / +7 st · 350 / 525 ms · Dual feedback · disabled by default</span><span class="effect-category-tag">Pitch</span></label>
         <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="139"><span class="effect-number">140</span><span class="effect-name">Crisscross Delay · project-authored Line 6-inspired</span><span class="effect-default">320 / 480 ms · dual crossfeed · disabled by default</span><span class="effect-category-tag">Delay</span></label>
+        <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="140"><span class="effect-number">141</span><span class="effect-name">Tesselator Delay · project-authored Line 6-inspired captured-sequence delay</span><span class="effect-default">250 ms · 1 step · normal direction · disabled by default</span><span class="effect-category-tag">Delay</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -2061,6 +2062,26 @@
           <label class="mix-control" for="crisscross-level"><span>Level · project range −24…+12 dB</span><output for="crisscross-level">0.0 dB</output><input id="crisscross-level" type="range" min="-24" max="12" step="0.1" value="0"></label>
           <label class="mix-control" for="crisscross-mix"><span>Mix · 0% no delay, 100% no dry</span><output for="crisscross-mix">25%</output><input id="crisscross-mix" type="range" min="0" max="100" step="1" value="25"></label>
           <label class="slicer-sync" for="crisscross-trails"><input id="crisscross-trails" type="checkbox"><span>Trails on bypass · project behavior</span></label>
+        </div>
+      </div>
+      <div class="effect-parameter-group" aria-label="Tesselator Delay controls">
+        <h3>Tesselator Delay · project-authored Line 6-inspired captured-sequence delay</h3>
+        <p class="hint">This project-authored effect captures incoming audio while bypassed, then replays it as a stepped sequence. The name is inspired by Line 6 Tesselator; this is not Line 6 DSP or a sound match. The ranges and defaults below are project choices. Delay times are additionally limited by the core's ring-buffer capacity; filter targets are additionally limited to 0.45× sample rate.</p>
+        <div class="gain-controls">
+          <label class="mix-control" for="tesselator-first-ms"><span>First · project range 20–2,000 ms</span><output for="tesselator-first-ms">250 ms</output><input id="tesselator-first-ms" type="range" min="20" max="2000" step="1" value="250"></label>
+          <label class="mix-control" for="tesselator-last-ms"><span>Last · project range 20–2,000 ms</span><output for="tesselator-last-ms">250 ms</output><input id="tesselator-last-ms" type="range" min="20" max="2000" step="1" value="250"></label>
+          <label class="mix-control" for="tesselator-steps"><span>Steps · project range 1–50</span><output for="tesselator-steps">1</output><input id="tesselator-steps" type="range" min="1" max="50" step="1" value="1"></label>
+          <label class="mix-control" for="tesselator-direction"><span>Direction</span><select id="tesselator-direction"><option value="0" selected>Forward</option><option value="1">Reverse</option><option value="2">Forward/Reverse</option></select></label>
+          <label class="slicer-sync" for="tesselator-boomerang"><input id="tesselator-boomerang" type="checkbox"><span>Boomerang</span></label>
+          <label class="mix-control" for="tesselator-ramp"><span>Speed/Pitch ramp</span><select id="tesselator-ramp"><option value="0" selected>Speed</option><option value="1">Pitch</option></select></label>
+          <label class="mix-control" for="tesselator-speed-percent"><span>Speed · project range 0–200%</span><output for="tesselator-speed-percent">100%</output><input id="tesselator-speed-percent" type="range" min="0" max="200" step="1" value="100"></label>
+          <label class="mix-control" for="tesselator-pitch-semitones"><span>Pitch · project range −12…+12 semitones</span><output for="tesselator-pitch-semitones">0 st</output><input id="tesselator-pitch-semitones" type="range" min="-12" max="12" step="1" value="0"></label>
+          <label class="mix-control" for="tesselator-hp-filter"><span>HP target · project range 20–20,000 Hz; core maximum 0.45× sample rate</span><output for="tesselator-hp-filter">20 Hz</output><input id="tesselator-hp-filter" type="range" min="20" max="20000" step="1" value="20"></label>
+          <label class="mix-control" for="tesselator-lp-filter"><span>LP target · project range 20–20,000 Hz; core maximum 0.45× sample rate</span><output for="tesselator-lp-filter">20,000 Hz</output><input id="tesselator-lp-filter" type="range" min="20" max="20000" step="1" value="20000"></label>
+          <label class="mix-control" for="tesselator-fx-level"><span>FX Level · project range −60…+12 dB</span><output for="tesselator-fx-level">0.0 dB</output><input id="tesselator-fx-level" type="range" min="-60" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="tesselator-level"><span>Level · project range −60…+12 dB</span><output for="tesselator-level">0.0 dB</output><input id="tesselator-level" type="range" min="-60" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="tesselator-operation"><span>Operation</span><select id="tesselator-operation"><option value="0" selected>Normal</option><option value="1">Dry Kill</option><option value="2">Mute All</option></select></label>
+          <label class="mix-control" for="tesselator-transition"><span>Transition · project range 0–20 ms</span><output for="tesselator-transition">5 ms</output><input id="tesselator-transition" type="range" min="0" max="20" step="0.1" value="5"></label>
         </div>
       </div>
       <div class="effect-parameter-group" aria-label="Harmonic Tremolo controls">

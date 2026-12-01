@@ -1,5 +1,13 @@
 # Latency, quality, and DSP-load protocol
 
+## Line 6 Helix Stadium Tesselator Delay — project-authored (2026-12-01)
+
+The project effect uses a preallocated stereo history capped at 1 MiB. At 48 kHz, the native object reports 768,200 B total state, including 768,000 B of sample storage; the active browser/WASM effect reports 768,160 B. `process()` performs no heap allocation. The ordinary dry path has zero fixed sample latency, and the pre-trigger ring lets the wet sequence start from captured input immediately when enabled. The browser smoke requested activation at 48,000 interleaved samples and observed it at 48,128; this 128-sample boundary is worklet scheduling quantization, not DSP latency.
+
+`make bench-tesselator-delay` on an AMD Ryzen 9 5950X Release build used 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), and 20,000 measured callbacks at 50 steps. Callback-budget CPU p50/p95/p99/p99.9/max was 0.1463/0.1504/0.1849/0.3525/1.0377%, with 0 deadline misses. These are isolated desktop processor-call measurements, not full-chain or Android/Linux/Windows device estimates.
+
+`make test-tesselator-delay`, `make web-test-tesselator-delay`, and `make windows-cross-build` passed. The browser test played the existing local prerecorded stereo guitar DI, verified a nonzero captured-sequence difference (RMS 0.0660593; peak 0.1780877), exact Mute All silence (RMS/peak 0), and 768,160 B active effect memory. Browser/native comparison passed. The Windows result covers the MinGW shared core, offline renderer, and benchmarks, not a native Windows UI/audio-device session. Human listening and target-device checks remain open.
+
 ## Fender Tone Master Pro Stereo Harmonic Tremolo — project-authored (2026-11-30)
 
 The project-authored stereo two-band tremolo keeps fixed processor state only: 136 B native state, no delay line/lookahead, and zero added sample delay. Its complementary one-pole split has frequency-dependent phase response; this is not fixed algorithmic latency. Native processing performs no heap allocation. These controls and DSP are project choices, not Fender settings or parity.

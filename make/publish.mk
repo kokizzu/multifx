@@ -936,3 +936,10 @@ inspect-crisscross-delay-staged-index:
 
 inspect-fractal-crystal-echoes-staged-index:
 	$(PYTHON) scripts/inspect_checkpoint_line_operations.py --checkpoint fractal-crystal-echoes
+PUBLISH_CHECKPOINTS += tesselator-delay
+.PHONY: isolated-tesselator-delay-plan isolated-tesselator-delay-publish
+isolated-tesselator-delay-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan tesselator-delay
+
+isolated-tesselator-delay-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish tesselator-delay

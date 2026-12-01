@@ -8005,6 +8005,53 @@ PARTIAL_CHECKPOINT_CONTEXT["crisscross-delay"] = {
     path: 0 for path in CRISSCROSS_DELAY_CHECKPOINT_PATHS
 }
 
+TESSELATOR_DELAY_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "research-state.json",
+    "make/effects.mk",
+    "make/publish.mk",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "include/tabletfx/effects/tesselator_delay.hpp",
+    "src/effects/tesselator_delay.cpp",
+    "tests/test_tesselator_delay.cpp",
+    "apps/tesselator_delay_bench.cpp",
+    "src/web/wasm_chain.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["tesselator-delay"] = (
+    TESSELATOR_DELAY_CHECKPOINT_PATHS,
+    "feat: add project-authored Tesselator-inspired delay",
+)
+PARTIAL_CHECKPOINT_HUNKS["tesselator-delay"] = {
+    "CMakeLists.txt": ("tesselator_delay",),
+    "EFFECTS_MATRIX.md": ("Tesselator Delay",),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("Tesselator Delay",),
+    "IMPLEMENTATION_CHECKLIST.md": ("Tesselator Delay",),
+    "LATENCY_AND_QUALITY.md": ("Tesselator Delay",),
+    "RESEARCH.md": ("Tesselator",),
+    "make/effects.mk": ("tesselator-delay",),
+    "make/publish.mk": ("tesselator-delay",),
+    "scripts/publish_checkpoint.py": ("TESSELATOR_DELAY_CHECKPOINT_PATHS", "tesselator-delay"),
+    "scripts/run_cmake.py": ("tesselator-delay",),
+    "scripts/web.py": ("tesselator-delay",),
+    "src/web/wasm_chain.cpp": ("tesselator_delay",),
+    "web/app.js": ("Tesselator Delay", "tesselatorDelay"),
+    "web/audio-worklet.js": ("tesselator-delay", "tesselatorDelay"),
+    "web/index.html": ("Tesselator Delay",),
+}
+PARTIAL_CHECKPOINT_CONTEXT["tesselator-delay"] = {
+    path: 0 for path in TESSELATOR_DELAY_CHECKPOINT_PATHS
 
 if __name__ == "__main__":
     main()

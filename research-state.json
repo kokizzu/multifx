@@ -1,40 +1,57 @@
 {
   "schema_version": 1,
-  "updated": "2026-11-30",
+  "updated": "2026-12-01",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "09157f8db4ef13865ef23dc09c9dce383a9494d1",
+  "previous_checkpoint_commit": "e18f59128ece82989e4e87b0cc9548e7e33333ef",
   "latest_audit": {
-    "name": "Line 6 Helix Stadium PortaBox 424 control-role mapping",
-    "date": "2026-11-30",
-    "category": "Loop & performance",
-    "picker_index": 131,
-    "display_number": 132,
-    "official_source": {
-      "title": "Line 6 Helix Stadium v1.4 Effects release notes",
-      "revision": "The v1.4 notes identify PortaBox 424 as a Mono/Stereo Distortion based on the JHS Pedals 424 Gain Stage; hardware notes were checked through v1.4.2 dated 2026-10-27. Installed firmware is unknown.",
-      "urls": [
-        "https://www.fender.com/articles/instruments/tone-master-pro-firmware-update",
-        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "https://support.fender.com/hc/en-au/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
-      ],
-      "qualification": "Fender qualitatively describes multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed. The cited material publishes no exact user-control table, loop count/capacity, numeric bounds/defaults, DSP, or latency. The project implementation is not a Fender algorithm or parity claim."
-    },
-    "documented_controls": "Fender documents qualitative Glooper behavior: multiple loops, different speeds, adjustable, pitch-shifted, frozen, and reversed. Exact controls, simultaneous loop count/capacity, ranges/defaults, DSP, and latency remain unpublished in the checked sources.",
-    "project_controls": "Project-authored Two-Lane Glooper-Inspired Looper at Loop & performance ID 131/display 132, disabled by default. Each lane has up to 2 seconds of stereo audio, Playback Rate 0.25–4× (default 1×), Level 0–1 (default 0.5), and Reverse, Freeze, and Overdub Off by default. Lanes record independently and play simultaneously at different rates. Freeze finalizes an active capture and blocks further recording/overdub writes while playback continues. Linear resampling changes pitch; this is not pitch-preserving shifting. These controls, lane count, and capacity are project choices, not Fender specifications.",
-    "status": "Focused native, categorized local prerecorded-guitar browser/WASM Play/capture, and Windows MinGW shared-core/offline-renderer checks passed. Ryzen 9 5950X Release callback cost (% of 2.6667 ms deadline; p50/p95/p99/p99.9/max): empty 0.0143/0.0146/0.0259/0.0319/0.0349; recording 0.0296/0.0304/0.0398/0.0998/0.2652; playback 0.1384/0.2025/0.2205/0.5771/0.6874; overdub 0.1403/0.1410/0.1414/0.3360/0.9724; reverse 0.1406/0.1414/0.2149/0.3341/0.5737; freeze 0.1380/0.1388/0.2021/0.3435/0.8074. All had 0/5,000 callback misses; native state 1,536,096 B; no process allocations or added fixed latency. Human listening, physical-device comparison, installed firmware, and target-device timing remain.",
+    "name": "Line 6 Helix Stadium Tesselator — project-authored captured-sequence delay",
+    "date": "2026-12-01",
+    "category": "Delay",
+    "picker_index": 140,
+    "display_number": 141,
+    "official_sources": [
+      {
+        "title": "Helix/HX 3.15 Release Notes",
+        "revision": "Released 2022-02-08; identifies Tesselator as a Mono/Stereo Line 6 Original available on HX Effects and describes pre-switch capture and controls. This legacy family evidence does not establish current Stadium settings or installed firmware.",
+        "url": "https://kb.line6.com/helix-3-15-release-notes"
+      },
+      {
+        "title": "Helix Stadium model catalogue",
+        "revision": "Current live catalogue checked 2026-12-01; lists Mono/Stereo Tesselator, Line 6 Original, initial appearance v1.0. Installed firmware is unknown.",
+        "url": "https://line6.com/helix-stadium-models/"
+      },
+      {
+        "title": "Helix Stadium Effects manual",
+        "revision": "v1.4.1 / Rev E documentation checked 2026-12-01; no Tesselator-specific control table. This does not identify installed hardware firmware.",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+      },
+      {
+        "title": "Helix Stadium v1.4 release notes",
+        "revision": "Hardware v1.4.2 notes dated 2026-10-27 checked; no Tesselator-specific change listed. Installed firmware remains unknown.",
+        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes"
+      },
+      {
+        "title": "HX Effects 3.80 Owner's Manual",
+        "revision": "3.80 manual checked for the one-per-path effect group. This group is Feedbacker / Poly Sustain / Poly Detune / Poly Pitch / Poly Wham / Poly Capo / 12 String; it is path-level, not per-preset, and does not include Tesselator.",
+        "url": "https://line6.com/data/6/0a00051afdbe673ccc8bdcf2d/application/pdf/HX%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf"
+      }
+    ],
+    "documented_controls": "Helix/HX 3.15 documents First/Last step length in ms or note values; Steps 1–50; Forward, Reverse, or Forward/Reverse direction; Boomerang; Operation Normal (default), Dry Kill, or Mute All; Ramp Speed (default) or Pitch; Speed 0–200%; Pitch −12…+12 semitones; HP Filter and LP Filter targets; FX Level; and Level. It says audio is captured before the block is engaged and that Delay-category Tesselator can run multiple instances. It does not publish general duration/filter/level numeric bounds/defaults or DSP/latency. Current Stadium documentation confirms Mono/Stereo model listing but no model-specific parameter table or exact installed firmware.",
+    "project_controls": "Disabled-by-default project-authored Delay at picker ID 140/display 141. First/Last 250 ms (20–2,000 ms); 1 step (1–50); Forward; Boomerang Off; Speed ramp at 100% (0–200%) or Pitch ramp at 0 st (−12…+12); HP/LP 20/20,000 Hz (20–20,000 Hz, capped at 0.45× sample rate); FX Level/Level 0 dB (−60…+12 dB); Normal; transition 5 ms (0–20 ms). Project signal path uses bounded preallocated stereo history capped at 1 MiB; speed changes affect pitch. Settings, detailed DSP, and sound are project choices, not Line 6 parity.",
+    "status": "Automated-complete project-authored Tesselator-inspired delay. Focused native tests, browser/WASM Play on the existing local prerecorded stereo guitar fixture, MinGW Windows cross-build, and isolated desktop benchmark passed. Human listening, hardware comparison, installed firmware, and target-device performance remain open.",
     "verification": {
-      "native": "make test-glooper passed the focused native test (1/1), covering defaults/bounds, independent simultaneous lanes and rates, reverse/freeze behavior, stereo isolation, reset, maximum duration, finite recovery, clear-during-record safety, zero process allocations, and zero fixed latency. Native state is 1,536,096 B at 48 kHz stereo.",
-      "browser": "make web-test-glooper passed HeadlessChrome 151 using the categorized visible Record/Finish/Play controls and local prerecorded stereo Guitar-TECHS DI. Dry and loop captures each contained 96,000 interleaved samples; playback difference RMS 0.0638389088 and peak 0.191192627. Reported 81,907,896 B is whole-chain browser memory; fixed WASM heap is 100,663,296 B, not standalone Glooper state.",
-      "benchmark": "make bench-glooper on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.6667 ms deadline), 1,000 warm-up and 5,000 measured callbacks per profile. p50/p95/p99/p99.9/max percent of deadline: empty 0.0143/0.0319/0.0345/0.0360/0.2775; recording 0.0296/0.0413/0.0431/0.0446/0.3240; simultaneous different-rate playback 0.1384/0.1403/0.2123/0.4346/0.5310; overdub 0.1399/0.1410/0.2629/0.3878/0.4864; reverse/forward 0.1406/0.1414/0.2134/0.4395/1.6501; freeze 0.1380/0.1388/0.2044/0.4035/0.9413. Each profile had 0/5,000 deadline misses. Native state 1,536,096 B, no process allocations, zero fixed latency. Measurements are host-specific, not target-device estimates.",
-      "windows": "make windows-cross-build passed the MinGW shared-core and offline-renderer build; native Windows UI/runtime remains untested."
+      "native": "make test-tesselator-delay passed focused CTest 1/1, including capture/replay, direction, operation modes, Mute All, bypass/re-enable, parameter bounds, mono/stereo, finite output, storage cap, and zero process allocations.",
+      "browser": "make web-test-tesselator-delay passed. Headless Chrome used 144,000 local prerecorded stereo-guitar frames at 48 kHz. Delay picker ID 140/display 141 and defaults passed; captured-sequence difference RMS 0.0660592831, peak 0.1780876666; Mute All RMS/peak 0/0; active effect memory 768,160 B; browser/native comparison passed. Activation was requested at 48,000 interleaved samples and applied at 48,128 (128-sample worklet scheduling quantum, not DSP latency).",
+      "benchmark": "make bench-tesselator-delay on AMD Ryzen 9 5950X Release, 48 kHz stereo, 128 frames / 2.6667 ms callback budget, 20,000 callbacks, 50 active steps. CPU p50/p95/p99/p99.9/max 0.1463/0.1504/0.1849/0.3525/1.0377%; 0 deadline misses. Native state 768,200 B; fixed dry-path latency 0 frames.",
+      "windows": "make windows-cross-build passed MinGW shared-core/offline-renderer/benchmark compilation. Native Windows UI/audio-device runtime remains untested."
     },
     "remaining": [
-      "Human listening and physical Fender Tone Master Pro comparison",
-      "Installed Tone Master Pro firmware",
-      "Native Windows UI/runtime and Android/Linux/Windows target-device timing",
-      "Fender controls, loop count/capacity, DSP, latency, or sound parity are not established"
+      "Human listening and physical Line 6 Stadium comparison",
+      "Confirm installed hardware firmware and exact control applicability",
+      "Measure CPU and audio behavior on Android/Linux/Windows target devices; desktop timing is not a device guarantee",
+      "Line 6 DSP, proprietary settings, and sound parity are not established"
     ]
   },
   "continuation_cursor": {
@@ -44,6 +61,56 @@
     "qualification": "The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues."
   },
   "completed_checkpoints": [
+    {
+      "name": "Line 6 Helix Stadium Tesselator — project-authored captured-sequence delay",
+      "device": "Line 6 Helix Stadium XL / Helix-HX family reference",
+      "feature": "Tesselator-inspired captured-sequence delay; project-authored, no Line 6 DSP/settings/sound parity",
+      "date": "2026-12-01",
+      "picker_index": 140,
+      "display_number": 141,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Helix/HX 3.15 Release Notes",
+          "revision": "Released 2022-02-08; identifies Tesselator as a Mono/Stereo Line 6 Original available on HX Effects and describes pre-switch capture and controls. This legacy family evidence does not establish current Stadium settings or installed firmware.",
+          "url": "https://kb.line6.com/helix-3-15-release-notes"
+        },
+        {
+          "title": "Helix Stadium model catalogue",
+          "revision": "Current live catalogue checked 2026-12-01; lists Mono/Stereo Tesselator, Line 6 Original, initial appearance v1.0. Installed firmware is unknown.",
+          "url": "https://line6.com/helix-stadium-models/"
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "revision": "v1.4.1 / Rev E documentation checked 2026-12-01; no Tesselator-specific control table. This does not identify installed hardware firmware.",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+        },
+        {
+          "title": "Helix Stadium v1.4 release notes",
+          "revision": "Hardware v1.4.2 notes dated 2026-10-27 checked; no Tesselator-specific change listed. Installed firmware remains unknown.",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        },
+        {
+          "title": "HX Effects 3.80 Owner's Manual",
+          "revision": "3.80 manual checked for the one-per-path effect group. This group is Feedbacker / Poly Sustain / Poly Detune / Poly Pitch / Poly Wham / Poly Capo / 12 String; it is path-level, not per-preset, and does not include Tesselator.",
+          "url": "https://line6.com/data/6/0a00051afdbe673ccc8bdcf2d/application/pdf/HX%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf"
+        }
+      ],
+      "documented_controls": "Helix/HX 3.15 documents First/Last step length in ms or note values; Steps 1–50; Forward, Reverse, or Forward/Reverse direction; Boomerang; Operation Normal (default), Dry Kill, or Mute All; Ramp Speed (default) or Pitch; Speed 0–200%; Pitch −12…+12 semitones; HP Filter and LP Filter targets; FX Level; and Level. It says audio is captured before the block is engaged and that Delay-category Tesselator can run multiple instances. It does not publish general duration/filter/level numeric bounds/defaults or DSP/latency. Current Stadium documentation confirms Mono/Stereo model listing but no model-specific parameter table or exact installed firmware.",
+      "project_controls": "Disabled-by-default project-authored Delay at picker ID 140/display 141. First/Last 250 ms (20–2,000 ms); 1 step (1–50); Forward; Boomerang Off; Speed ramp at 100% (0–200%) or Pitch ramp at 0 st (−12…+12); HP/LP 20/20,000 Hz (20–20,000 Hz, capped at 0.45× sample rate); FX Level/Level 0 dB (−60…+12 dB); Normal; transition 5 ms (0–20 ms). Project signal path uses bounded preallocated stereo history capped at 1 MiB; speed changes affect pitch. Settings, detailed DSP, and sound are project choices, not Line 6 parity.",
+      "verification": {
+        "native": "make test-tesselator-delay passed focused CTest 1/1, including capture/replay, direction, operation modes, Mute All, bypass/re-enable, parameter bounds, mono/stereo, finite output, storage cap, and zero process allocations.",
+        "browser": "make web-test-tesselator-delay passed. Headless Chrome used 144,000 local prerecorded stereo-guitar frames at 48 kHz. Delay picker ID 140/display 141 and defaults passed; captured-sequence difference RMS 0.0660592831, peak 0.1780876666; Mute All RMS/peak 0/0; active effect memory 768,160 B; browser/native comparison passed. Activation was requested at 48,000 interleaved samples and applied at 48,128 (128-sample worklet scheduling quantum, not DSP latency).",
+        "benchmark": "make bench-tesselator-delay on AMD Ryzen 9 5950X Release, 48 kHz stereo, 128 frames / 2.6667 ms callback budget, 20,000 callbacks, 50 active steps. CPU p50/p95/p99/p99.9/max 0.1463/0.1504/0.1849/0.3525/1.0377%; 0 deadline misses. Native state 768,200 B; fixed dry-path latency 0 frames.",
+        "windows": "make windows-cross-build passed MinGW shared-core/offline-renderer/benchmark compilation. Native Windows UI/audio-device runtime remains untested."
+      },
+      "remaining": [
+        "Human listening and physical Line 6 Stadium comparison",
+        "Confirm installed hardware firmware and exact control applicability",
+        "Measure CPU and audio behavior on Android/Linux/Windows target devices; desktop timing is not a device guarantee",
+        "Line 6 DSP, proprietary settings, and sound parity are not established"
+      ]
+    },
     {
       "name": "Fractal FM9-family Tremolo Trigger Threshold coverage and Synth Bass latency audit",
       "status": "Verified 2026-11-29. The November 2026 Blocks Guide p. 107 says Tremolo Trigger Threshold restarts the cycle when playing begins; Off leaves the LFO free-running and Start Phase sets the restart position. Existing project Optical/Neon Tremolo ID 104 already covers this behavior; no duplicate generic Tremolo ID 15 control is needed. The guide publishes no numeric threshold range/default or detector timing/hysteresis. The existing Synth ID 78 is three generated voices with monophonic input tracking, not chord tracking. Manual-only remainder: human listening, real-bass tracking quality, target-device timing, exact FM9 Mark II Turbo applicability, and installed firmware.",
@@ -2353,50 +2420,52 @@
     "status": "Previous completed checkpoint; full source qualifications and verification remain in completed_checkpoints."
   },
   "current_checkpoint": {
-    "name": "Fractal FM9-family Flanger Auto Depth project profiles",
-    "date": "2026-11-28",
-    "category": "Modulation",
-    "picker_index": 17,
-    "status": "Previous completed checkpoint; full source qualifications and verification remain in completed_checkpoints."
-  },
-  "current_checkpoint": {
-    "name": "Fender Tone Master Pro Glooper qualitative behavior and project coverage",
-    "date": "2026-11-30",
-    "category": "Loop & performance",
-    "picker_index": 131,
-    "display_number": 132,
-    "status": "Previous completed checkpoint; full source qualifications and verification remain in completed_checkpoints."
-  },
-  "current_checkpoint": {
-    "name": "Line 6 Helix Stadium PortaBox 424 control-role mapping",
-    "date": "2026-11-30",
-    "category": "Drive & fuzz",
-    "picker_index": 73,
-    "display_number": 74,
-    "official_source": {
-      "title": "Line 6 Helix Stadium v1.4 Effects release notes",
-      "revision": "The v1.4 notes identify PortaBox 424 as a Mono/Stereo Distortion based on the JHS Pedals 424 Gain Stage; hardware notes were checked through v1.4.2 dated 2026-10-27. Installed firmware is unknown.",
-      "urls": [
-        "https://www.fender.com/articles/instruments/tone-master-pro-firmware-update",
-        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "https://support.fender.com/hc/en-au/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
-      ],
-      "qualification": "Fender qualitatively describes multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed. The cited material publishes no exact user-control table, loop count/capacity, numeric bounds/defaults, DSP, or latency. The project implementation is not a Fender algorithm or parity claim."
-    },
-    "documented_controls": "Fender documents qualitative Glooper behavior: multiple loops, different speeds, adjustable, pitch-shifted, frozen, and reversed. Exact controls, simultaneous loop count/capacity, ranges/defaults, DSP, and latency remain unpublished in the checked sources.",
-    "project_controls": "Project-authored Two-Lane Glooper-Inspired Looper at Loop & performance ID 131/display 132, disabled by default. Each lane has up to 2 seconds of stereo audio, Playback Rate 0.25–4× (default 1×), Level 0–1 (default 0.5), and Reverse, Freeze, and Overdub Off by default. Lanes record independently and play simultaneously at different rates. Freeze finalizes an active capture and blocks further recording/overdub writes while playback continues. Linear resampling changes pitch; this is not pitch-preserving shifting. These controls, lane count, and capacity are project choices, not Fender specifications.",
-    "status": "Focused native, categorized local prerecorded-guitar browser/WASM Play/capture, and Windows MinGW shared-core/offline-renderer checks passed. Ryzen 9 5950X Release callback cost (% of 2.6667 ms deadline; p50/p95/p99/p99.9/max): empty 0.0143/0.0146/0.0259/0.0319/0.0349; recording 0.0296/0.0304/0.0398/0.0998/0.2652; playback 0.1384/0.2025/0.2205/0.5771/0.6874; overdub 0.1403/0.1410/0.1414/0.3360/0.9724; reverse 0.1406/0.1414/0.2149/0.3341/0.5737; freeze 0.1380/0.1388/0.2021/0.3435/0.8074. All had 0/5,000 callback misses; native state 1,536,096 B; no process allocations or added fixed latency. Human listening, physical-device comparison, installed firmware, and target-device timing remain.",
+    "name": "Line 6 Helix Stadium Tesselator — project-authored captured-sequence delay",
+    "date": "2026-12-01",
+    "category": "Delay",
+    "picker_index": 140,
+    "display_number": 141,
+    "official_sources": [
+      {
+        "title": "Helix/HX 3.15 Release Notes",
+        "revision": "Released 2022-02-08; identifies Tesselator as a Mono/Stereo Line 6 Original available on HX Effects and describes pre-switch capture and controls. This legacy family evidence does not establish current Stadium settings or installed firmware.",
+        "url": "https://kb.line6.com/helix-3-15-release-notes"
+      },
+      {
+        "title": "Helix Stadium model catalogue",
+        "revision": "Current live catalogue checked 2026-12-01; lists Mono/Stereo Tesselator, Line 6 Original, initial appearance v1.0. Installed firmware is unknown.",
+        "url": "https://line6.com/helix-stadium-models/"
+      },
+      {
+        "title": "Helix Stadium Effects manual",
+        "revision": "v1.4.1 / Rev E documentation checked 2026-12-01; no Tesselator-specific control table. This does not identify installed hardware firmware.",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+      },
+      {
+        "title": "Helix Stadium v1.4 release notes",
+        "revision": "Hardware v1.4.2 notes dated 2026-10-27 checked; no Tesselator-specific change listed. Installed firmware remains unknown.",
+        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes"
+      },
+      {
+        "title": "HX Effects 3.80 Owner's Manual",
+        "revision": "3.80 manual checked for the one-per-path effect group. This group is Feedbacker / Poly Sustain / Poly Detune / Poly Pitch / Poly Wham / Poly Capo / 12 String; it is path-level, not per-preset, and does not include Tesselator.",
+        "url": "https://line6.com/data/6/0a00051afdbe673ccc8bdcf2d/application/pdf/HX%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf"
+      }
+    ],
+    "documented_controls": "Helix/HX 3.15 documents First/Last step length in ms or note values; Steps 1–50; Forward, Reverse, or Forward/Reverse direction; Boomerang; Operation Normal (default), Dry Kill, or Mute All; Ramp Speed (default) or Pitch; Speed 0–200%; Pitch −12…+12 semitones; HP Filter and LP Filter targets; FX Level; and Level. It says audio is captured before the block is engaged and that Delay-category Tesselator can run multiple instances. It does not publish general duration/filter/level numeric bounds/defaults or DSP/latency. Current Stadium documentation confirms Mono/Stereo model listing but no model-specific parameter table or exact installed firmware.",
+    "project_controls": "Disabled-by-default project-authored Delay at picker ID 140/display 141. First/Last 250 ms (20–2,000 ms); 1 step (1–50); Forward; Boomerang Off; Speed ramp at 100% (0–200%) or Pitch ramp at 0 st (−12…+12); HP/LP 20/20,000 Hz (20–20,000 Hz, capped at 0.45× sample rate); FX Level/Level 0 dB (−60…+12 dB); Normal; transition 5 ms (0–20 ms). Project signal path uses bounded preallocated stereo history capped at 1 MiB; speed changes affect pitch. Settings, detailed DSP, and sound are project choices, not Line 6 parity.",
+    "status": "Automated-complete project-authored Tesselator-inspired delay. Focused native tests, browser/WASM Play on the existing local prerecorded stereo guitar fixture, MinGW Windows cross-build, and isolated desktop benchmark passed. Human listening, hardware comparison, installed firmware, and target-device performance remain open.",
     "verification": {
-      "native": "make test-glooper passed the focused native test (1/1), covering defaults/bounds, independent simultaneous lanes and rates, reverse/freeze behavior, stereo isolation, reset, maximum duration, finite recovery, clear-during-record safety, zero process allocations, and zero fixed latency. Native state is 1,536,096 B at 48 kHz stereo.",
-      "browser": "make web-test-glooper passed HeadlessChrome 151 using the categorized visible Record/Finish/Play controls and local prerecorded stereo Guitar-TECHS DI. Dry and loop captures each contained 96,000 interleaved samples; playback difference RMS 0.0638389088 and peak 0.191192627. Reported 81,907,896 B is whole-chain browser memory; fixed WASM heap is 100,663,296 B, not standalone Glooper state.",
-      "benchmark": "make bench-glooper on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.6667 ms deadline), 1,000 warm-up and 5,000 measured callbacks per profile. p50/p95/p99/p99.9/max percent of deadline: empty 0.0143/0.0319/0.0345/0.0360/0.2775; recording 0.0296/0.0413/0.0431/0.0446/0.3240; simultaneous different-rate playback 0.1384/0.1403/0.2123/0.4346/0.5310; overdub 0.1399/0.1410/0.2629/0.3878/0.4864; reverse/forward 0.1406/0.1414/0.2134/0.4395/1.6501; freeze 0.1380/0.1388/0.2044/0.4035/0.9413. Each profile had 0/5,000 deadline misses. Native state 1,536,096 B, no process allocations, zero fixed latency. Measurements are host-specific, not target-device estimates.",
-      "windows": "make windows-cross-build passed the MinGW shared-core and offline-renderer build; native Windows UI/runtime remains untested."
+      "native": "make test-tesselator-delay passed focused CTest 1/1, including capture/replay, direction, operation modes, Mute All, bypass/re-enable, parameter bounds, mono/stereo, finite output, storage cap, and zero process allocations.",
+      "browser": "make web-test-tesselator-delay passed. Headless Chrome used 144,000 local prerecorded stereo-guitar frames at 48 kHz. Delay picker ID 140/display 141 and defaults passed; captured-sequence difference RMS 0.0660592831, peak 0.1780876666; Mute All RMS/peak 0/0; active effect memory 768,160 B; browser/native comparison passed. Activation was requested at 48,000 interleaved samples and applied at 48,128 (128-sample worklet scheduling quantum, not DSP latency).",
+      "benchmark": "make bench-tesselator-delay on AMD Ryzen 9 5950X Release, 48 kHz stereo, 128 frames / 2.6667 ms callback budget, 20,000 callbacks, 50 active steps. CPU p50/p95/p99/p99.9/max 0.1463/0.1504/0.1849/0.3525/1.0377%; 0 deadline misses. Native state 768,200 B; fixed dry-path latency 0 frames.",
+      "windows": "make windows-cross-build passed MinGW shared-core/offline-renderer/benchmark compilation. Native Windows UI/audio-device runtime remains untested."
     },
     "remaining": [
-      "Human listening and physical Fender Tone Master Pro comparison",
-      "Installed Tone Master Pro firmware",
-      "Native Windows UI/runtime and Android/Linux/Windows target-device timing",
-      "Fender controls, loop count/capacity, DSP, latency, or sound parity are not established"
+      "Human listening and physical Line 6 Stadium comparison",
+      "Confirm installed hardware firmware and exact control applicability",
+      "Measure CPU and audio behavior on Android/Linux/Windows target devices; desktop timing is not a device guarantee",
+      "Line 6 DSP, proprietary settings, and sound parity are not established"
     ]
   },
   "next_research": [
@@ -3129,6 +3198,7 @@
         "Exact installed hardware firmware and Stadium-specific control parity remain unverified.",
         "Measure CPU/audio behavior on Android/Linux/Windows target hardware; desktop callback timing is not a device guarantee."
       ]
+    },
     {
       "name": "Fractal FM9 Mark II Turbo — Multiband Compressor",
       "device": "Fractal FM9 Mark II Turbo",

@@ -151,6 +151,18 @@ web-smoke-crisscross-delay:
 bench-crisscross-delay:
 	$(PYTHON) scripts/run_cmake.py bench-crisscross-delay
 
+.PHONY: test-tesselator-delay web-test-tesselator-delay web-smoke-tesselator-delay bench-tesselator-delay
+test-tesselator-delay:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_tesselator_delay_tests --test-filter tabletfx_tesselator_delay_tests --verbose
+
+web-test-tesselator-delay: test-tesselator-delay web-build
+	$(PYTHON) scripts/web.py test-tesselator-delay
+
+web-smoke-tesselator-delay:
+	$(PYTHON) scripts/web.py test-tesselator-delay
+
+bench-tesselator-delay:
+	$(PYTHON) scripts/run_cmake.py bench-tesselator-delay
 .PHONY: test-multiband-compressor web-test-multiband-compressor bench-multiband-compressor test-multiband-publish-selector
 test-multiband-compressor:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_multiband_compressor_tests --test-filter tabletfx_multiband_compressor_tests --verbose
