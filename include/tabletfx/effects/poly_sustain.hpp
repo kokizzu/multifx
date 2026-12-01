@@ -51,7 +51,8 @@ public:
     void reset() noexcept override;
 
 private:
-    static constexpr std::size_t kMaximumFrames = 8192U;
+    // Small fixed scratch chunk; larger host buffers are processed in pieces.
+    static constexpr std::size_t kMaximumFrames = 1024U;
     static constexpr float kMinimumOutputMagnitude = 16.0F;
 
     [[nodiscard]] static float finite_sample(float sample) noexcept;

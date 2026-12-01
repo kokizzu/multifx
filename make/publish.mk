@@ -954,3 +954,12 @@ isolated-porta-box424-effect-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan porta-box424-effect
 isolated-porta-box424-effect-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish porta-box424-effect
+.PHONY: isolated-poly-sustain-plan isolated-poly-sustain-publish test-poly-sustain-isolated-publisher
+isolated-poly-sustain-plan:
+	$(PYTHON) scripts/poly_sustain_isolated.py plan
+
+isolated-poly-sustain-publish:
+	$(PYTHON) scripts/poly_sustain_isolated.py publish
+
+test-poly-sustain-isolated-publisher:
+	$(PYTHON) scripts/test_poly_sustain_isolated.py

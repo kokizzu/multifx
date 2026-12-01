@@ -589,6 +589,8 @@ def main() -> None:
         bench_muff_fuzz(cmake)
     elif action == "bench-glooper":
         bench_glooper(cmake)
+    elif action == "bench-poly-sustain":
+        bench_poly_sustain(cmake)
     elif action == "bench-porta-preamp":
         bench_porta_preamp(cmake)
     elif action == "bench-shuffling-looper":
@@ -858,5 +860,17 @@ def bench_glooper(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_poly_sustain(cmake: str) -> None:
+    configure(cmake)
+    run([cmake, "--build", str(BUILD_DIR), "--target",
+         "tabletfx_poly_sustain_bench", "--parallel",
+         str(min(4, os.cpu_count() or 1))])
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_poly_sustain_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_poly_sustain_bench"
+    )
+    run([str(executable)])
 if __name__ == "__main__":
     main()

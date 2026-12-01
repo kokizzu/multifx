@@ -968,3 +968,5 @@ target_link_libraries(tabletfx_fractal_phaser_global_mix_bench PRIVATE tabletfx_
 add_executable(tabletfx_fractal_global_mix_additional_bench
     apps/fractal_global_mix_additional_bench.cpp)
 target_link_libraries(tabletfx_fractal_global_mix_additional_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_poly_sustain_bench apps/poly_sustain_bench.cpp)
+target_link_libraries(tabletfx_poly_sustain_bench PRIVATE tabletfx_core)

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-01",
+  "updated": "2026-12-02",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
@@ -3308,6 +3308,49 @@
         "Confirm installed Stadium firmware and exact current PortaBox behavior on hardware.",
         "Human listening and physical Stadium/JHS comparison remain open; no vendor sound parity is claimed.",
         "Measure CPU and latency on target Android/Linux/Windows devices; desktop callback-budget percentages are host-only estimates."
+      ]
+    },
+    {
+      "name": "Line 6 Helix Stadium XL — Poly Sustain-inspired hold validation",
+      "device": "Line 6 Helix Stadium XL",
+      "feature": "Project-authored captured chord hold; no Line 6 DSP/settings/sound parity",
+      "date": "2026-12-02",
+      "picker_index": 91,
+      "display_number": 92,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Helix Stadium model catalogue",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Live catalogue checked 2026-12-02; identifies Poly Sustain as Mono, polyphonic, DSP-intensive, and first available in Stadium firmware 1.0. Installed hardware firmware is unknown."
+        },
+        {
+          "title": "Line 6 Helix Stadium blog — drones and harmony beds",
+          "url": "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/",
+          "revision": "Published 2026-08-17; describes chord hold and names Attack/Decay. 222 ms / 2 s values are examples, not ranges/defaults; no trigger algorithm, latency, or input-note-polyphony guarantee."
+        },
+        {
+          "title": "Helix Stadium Effects manual and v1.4 release notes",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Manual checked 2026-12-02; dynamic selector/cover/footer revision labels remain discrepant and no Poly Sustain table is published. Hardware v1.4.2 notes dated 2026-10-27 list no Poly Sustain-specific change; installed firmware is unknown."
+        }
+      ],
+      "documented_controls": "The Stadium blog names Attack and Decay only and provides example values. Current checked docs do not establish model ranges/defaults, trigger behavior, guitar-input note polyphony, or a whole-effect wet onset. Older Helix family controls are not treated as Stadium settings.",
+      "project_controls": "Default-disabled Delay picker ID 91/display 92; 80 ms time-domain capture; project-authored ±12-semitone interval, Attack 0–2,000 ms, Decay 0–10,000 ms, FX/output Level, and Normal/Dry Kill/Mute All operation.",
+      "status": "Automated project-role validation complete: lifecycle checks, browser Play, exact chunk-partition regression, memory reduction, phase-separated desktop benchmark, and Windows cross-build pass. Vendor-specific behavior and parity remain unverified.",
+      "verification": {
+        "native": "make test-poly-sustain passed CTest 1/1. Synthetic tests cover capture, silent hold, release, reset, output bounds, zero callback allocations, bit-exact 4,097-frame versus 257-frame active/release partitioning, and dry-path comparison.",
+        "browser": "make web-smoke-poly-sustain passed HeadlessChrome with the local stereo Guitar Techs DI plus 96,000 silent frames. Held-silence RMS 0.0007095767; scheduled bypass frame 48,000; release RMS 0.0005896325 to 0.00000078096; reset/replay max error 0; active effect memory 548,132 B.",
+        "memory": "Native processor-owned memory is 552,816 B, down 57,344 B from 610,160 B; WASM effect storage is 548,132 B, down 57,344 B from 605,476 B. The scratch cap decreased from 8,192 to 1,024 frames; large spans remain chunked and bit-exact.",
+        "latency": "The active Normal dry path adds 0 fixed frames and matches bypass at FX Level 0; its first dry impulse sample is immediate with wet enabled. The reused wet PolyPitchShifter reports 256 frames / 5.33333 ms; an unshifted impulse probe has first nonzero at 196 and peak at 512 frames, so neither is used as a whole-effect wet-onset value. Capture phase and Attack envelope are separate.",
+        "benchmark": "Latest AMD Ryzen 9 5950X run, individual timings, 48 kHz stereo/128-frame callback, 2.66667 ms budget; p50/p95/p99/p99.9/max percentages, default / maximum-bound profiles: capture-start 7.715/9.450/10.740/11.025/11.025 / 8.667/8.953/9.265/9.300/9.300; silent hold 9.768/10.654/11.912/13.994/18.872 / 11.851/15.004/17.781/19.711/22.729; release transition 10.024/12.446/12.874/13.430/13.430 / 11.422/14.150/16.787/21.991/21.991; full release tail 0.022/10.003/10.540/12.902/21.088 / 11.007/11.470/12.418/14.921/16.034. Capture and release transitions use 200 samples each; p99.9 therefore equals max. Capture history prefill and Attack-settling setup are outside the timed callbacks; release settles for 84 callbacks at 222 ms Attack and 750 at 2 s Attack. Hold uses 2,000 warm-ups and 12,000 measured callbacks; tail measures 4,000 callbacks after full Attack. All profiles had zero deadline misses. Host maxima vary; an earlier valid silent-hold run reached 62.56% max-bound max while p99.9 was 19.73%; cause is unverified.",
+        "windows": "make windows-cross-build passed MinGW shared-core/offline-renderer/benchmark compilation. Native Windows UI/audio-device runtime remains untested."
+      },
+      "remaining": [
+        "Confirm installed Stadium firmware and exact control applicability.",
+        "Human listening and physical Stadium comparison remain open.",
+        "Measure CPU/latency on target devices; desktop timings are not device guarantees.",
+        "Line 6 algorithm, spectral DSP, controls, and sound parity remain unverified."
       ]
     }
   ],

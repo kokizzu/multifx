@@ -186,6 +186,16 @@ web-test-acoustic-simulator: test-acoustic-simulator web-build
 	$(PYTHON) scripts/web.py test-acoustic-simulator
 web-smoke-acoustic-simulator:
 	$(PYTHON) scripts/web.py test-acoustic-simulator
+.PHONY: web-test-poly-sustain web-smoke-poly-sustain bench-poly-sustain
+
+web-test-poly-sustain: test-poly-sustain web-build
+	$(PYTHON) scripts/web.py test-poly-sustain
+
+web-smoke-poly-sustain:
+	$(PYTHON) scripts/web.py test-poly-sustain
+
+bench-poly-sustain:
+	$(PYTHON) scripts/run_cmake.py bench-poly-sustain
 .PHONY: test-multiband-compressor web-test-multiband-compressor bench-multiband-compressor test-multiband-publish-selector
 test-multiband-compressor:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_multiband_compressor_tests --test-filter tabletfx_multiband_compressor_tests --verbose
