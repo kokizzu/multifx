@@ -943,3 +943,9 @@ isolated-tesselator-delay-plan:
 
 isolated-tesselator-delay-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish tesselator-delay
+PUBLISH_CHECKPOINTS += fractal-tzf-auto-depth-reset
+.PHONY: isolated-fractal-tzf-auto-depth-reset-plan isolated-fractal-tzf-auto-depth-reset-publish
+isolated-fractal-tzf-auto-depth-reset-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-tzf-auto-depth-reset
+isolated-fractal-tzf-auto-depth-reset-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-tzf-auto-depth-reset

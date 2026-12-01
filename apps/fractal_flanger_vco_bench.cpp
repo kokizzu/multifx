@@ -49,7 +49,10 @@ double budget_percent(double microseconds) {
 
 bool run_profile(std::string_view name,
                  tabletfx::FlangerVcoResponse response,
-                 float exponent, float lfo_high_cut_hz = 50.0F) {
+                 float exponent, float lfo_high_cut_hz = 50.0F,
+                 tabletfx::FlangerAutoDepth auto_depth =
+                     tabletfx::FlangerAutoDepth::Off,
+                 float lfo_rate_hz = 0.8F, float lfo_depth = 10.0F) {
     tabletfx::ManualThruZeroFlangerParameters parameters;
     parameters.mode = tabletfx::ThruZeroMode::Auto;
     parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
@@ -57,6 +60,7 @@ bool run_profile(std::string_view name,
     parameters.lfo_depth = 10.0F;
     parameters.lfo_phase_degrees = 180.0F;
     parameters.lfo_high_cut_hz = lfo_high_cut_hz;
+    parameters.auto_depth = auto_depth;
     parameters.vco_response = response;
     parameters.vco_exponent = exponent;
     parameters.smoothing_ms = 0.0F;
@@ -106,6 +110,9 @@ bool run_profile(std::string_view name,
               << " vco_response=" << static_cast<unsigned int>(response)
               << " vco_exponent=" << exponent
               << " lfo_high_cut_hz=" << lfo_high_cut_hz
+              << " lfo_rate_hz=" << lfo_rate_hz
+              << " lfo_depth=" << lfo_depth
+              << " auto_depth=" << static_cast<unsigned int>(auto_depth)
               << " memory_bytes=" << flanger.memory_bytes()
               << " configured_max_path_latency_frames="
               << flanger.maximum_path_latency_frames()
@@ -135,7 +142,14 @@ int main() {
         run_profile("exponential_1_5", tabletfx::FlangerVcoResponse::Exponential, 1.5F) &&
         run_profile("exponential_4", tabletfx::FlangerVcoResponse::Exponential, 4.0F) &&
         run_profile("square_law", tabletfx::FlangerVcoResponse::SquareLaw, 1.0F);
-    if (!passed) {
+    const bool auto_depth_profiles =
+        run_profile("auto_depth_off", tabletfx::FlangerVcoResponse::Linear,
+                    1.0F, 50.0F, tabletfx::FlangerAutoDepth::Off,
+                    4.0F, 8.0F) &&
+        run_profile("auto_depth_high", tabletfx::FlangerVcoResponse::Linear,
+                    1.0F, 50.0F, tabletfx::FlangerAutoDepth::High,
+                    4.0F, 8.0F);
+    if (!passed || !auto_depth_profiles) {
         std::cerr << "Flanger VCO response benchmark produced non-finite output.\n";
         return 1;
     }

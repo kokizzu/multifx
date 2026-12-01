@@ -8052,6 +8052,70 @@ PARTIAL_CHECKPOINT_HUNKS["tesselator-delay"] = {
 }
 PARTIAL_CHECKPOINT_CONTEXT["tesselator-delay"] = {
     path: 0 for path in TESSELATOR_DELAY_CHECKPOINT_PATHS
+FRACTAL_TZF_AUTO_DEPTH_RESET_CHECKPOINT_PATHS = (
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "apps/fractal_flanger_vco_bench.cpp",
+    "include/tabletfx/effects/flanger.hpp",
+    "include/tabletfx/effects/manual_thru_zero_flanger.hpp",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "src/effects/flanger.cpp",
+    "src/effects/manual_thru_zero_flanger.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_manual_thru_zero_flanger.cpp",
+    "web/app.js",
+    "web/index.html",
+)
+CHECKPOINTS["fractal-tzf-auto-depth-reset"] = (
+    FRACTAL_TZF_AUTO_DEPTH_RESET_CHECKPOINT_PATHS,
+    "feat: complete Manual TZF Auto Depth and LFO bypass reset",
+)
+PARTIAL_CHECKPOINT_HUNKS["fractal-tzf-auto-depth-reset"] = {
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "Quantize, Tempo sync, low/high cut, Bass Focus, Drive, and other Fractal Flanger types remain gaps",
+        "LFO High Cut and Bypass Reset are implemented project-side; Quantize, Tempo, tone controls, and remaining Fractal Flanger types stay open",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "ID 81 Auto Depth Off/High p50/p95/p99/p99.9/max of 0.182/0.188/0.284/0.415/0.734%",
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        "### Auto Depth — project-authored profiles (2026-11-29)",
+        "0.182% | 0.188% | 0.284% | 0.415% | 0.734%",
+    ),
+    "research-state.json": (
+        '"id81_benchmark":',
+        "ID 81 Auto Depth Off p50/p95/p99/p99.9/max: 0.182/0.188/0.284/0.415/0.734%",
+    ),
+    "apps/fractal_flanger_vco_bench.cpp": ("auto_depth",),
+    "include/tabletfx/effects/flanger.hpp": ("flanger_auto_depth_scale",),
+    "include/tabletfx/effects/manual_thru_zero_flanger.hpp": (
+        "FlangerAutoDepth auto_depth",
+        "process_bypassed",
+        "reset_modulation_phase",
+        "was_bypassed_",
+    ),
+    "src/effects/manual_thru_zero_flanger.cpp": (
+        "parameters_.auto_depth",
+        "advance_lfo_phase",
+        "process_bypassed",
+        "reset_modulation_phase",
+        "was_bypassed_",
+    ),
+    "src/web/wasm_chain.cpp": ("auto_depth", "lfo_bypass_reset"),
+    "tests/test_manual_thru_zero_flanger.cpp": (
+        "test_auto_depth_profiles",
+        "lfo_bypass_free_run_and_reset_on_enable",
+        "before_bypass_allocations",
+    ),
+    "web/app.js": (
+        "autoDepth",
+        "bypassResetControl",
+        "bypassResetRms",
+        "captureBypassReenable",
 
 if __name__ == "__main__":
     main()

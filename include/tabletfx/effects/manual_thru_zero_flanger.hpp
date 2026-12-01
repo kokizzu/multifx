@@ -67,6 +67,9 @@ struct ManualThruZeroFlangerParameters {
     // FM9-family guide does not publish numeric ranges/defaults for them.
     float lfo_rate_hz = 0.25F;
     float lfo_depth = 5.0F;
+    // The vendor documents Off/Low/Med/High but does not publish the profile
+    // curves. Project profiles are computed when parameters are set.
+    FlangerAutoDepth auto_depth = FlangerAutoDepth::Off;
     ThruZeroLfoWaveform lfo_waveform = ThruZeroLfoWaveform::Sine;
     // The November 2026 Fractal Blocks Guide describes LFO High Cut up to
     // 50 Hz; it publishes no minimum or default. This project uses 1–50 Hz
@@ -120,6 +123,9 @@ public:
     [[nodiscard]] std::size_t maximum_path_latency_frames() const noexcept;
 
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
+    void process_bypassed(std::span<float> interleaved,
+                          std::uint16_t channels) noexcept override;
+    void reset_modulation_phase() noexcept override;
     void reset() noexcept override;
 
 private:
@@ -163,6 +169,7 @@ private:
     float current_lfo_phase_degrees_ = 180.0F;
     std::array<float, 2U> lfo_high_cut_state_{};
     float lfo_high_cut_alpha_ = 1.0F;
+    bool was_bypassed_ = false;
     float current_thru_zero_mix_ = 1.0F;
     float current_lfo_mix_ = 0.0F;
     float current_mix_ = 0.5F;

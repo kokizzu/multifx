@@ -1281,6 +1281,18 @@ On AMD Ryzen 9 5950X Release at 48 kHz stereo with 128-frame callbacks (2.667 ms
 
 The p50 difference was 0.230 µs, about 0.009 percentage points of the 2.667 ms callback budget (4.8% of the bypassed p50 processor-call time). This is a single-host microbenchmark, not a portable CPU guarantee. `make web-test` passed its browser/native comparison and Through-Zero Flanger smoke on the local prerecorded Guitar-TECHS DI; the smoke confirmed the 50 Hz default matches the legacy 15-value parameter tuple and that 2 Hz changes the rendered output. Detailed browser RMS values were not emitted in the retained summary.
 
+### Auto Depth — project-authored profiles (2026-11-29)
+
+The November 2026 Fractal Audio Blocks Guide (printed Flanger p. 50) lists Auto Depth Off/Low/Med/High and says it scales Depth with Rate for a consistent sound; it recommends Off for precise or extreme sounds. It publishes no profile curve/equation, numeric range, or default. TabletFX maps the control to project-authored profiles on the existing Through-Zero Flanger at Modulation ID 81, default Off and active only in Auto mode; the mapping is not Fractal data or parity. Auto Depth adds no per-sample work, audio buffer, or fixed path latency. Native processor state is 15,696 B; the configured 8 ms maximum path latency is 384 frames at 48 kHz. Host/graph latency compensation remains unimplemented.
+
+`make bench-fractal-flanger-vco` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.667 ms budget), with 20,000 measured callbacks per profile, reported isolated processor-call time as a percentage of one callback budget:
+
+| Auto Depth profile | p50 | p95 | p99 | p99.9 | max |
+|---|---:|---:|---:|---:|---:|
+| Off | 0.182% | 0.188% | 0.284% | 0.415% | 0.734% |
+| High | 0.182% | 0.187% | 0.284% | 0.424% | 1.562% |
+
+These are isolated desktop measurements, not tablet or full-chain performance. Human listening, device timing, exact FM9 Mark II Turbo applicability, and installed firmware remain unverified; no Fractal profile values, settings, DSP, or sound parity are claimed.
 ## Fender Tone Master Pro Studio Pan Delay Modulation and Spillover — 2026-11-29
 
 The older Model Guide v1.1.100 / Rev. A, printed p. 50, names Mod Rate, Mod Depth, Mod Mode, and Spillover; it describes SINE, TRI, RAND, and TRIG qualitatively, with TRIG restarting a ramp when input reaches a threshold. That guide publishes no numeric modulation ranges/defaults, waveform curves, trigger threshold, or DSP topology. A newer official Guide-H PDF is listed in current Fender downloads, but the available document reader rejected the PDF; its revision and Studio Delay parameter details are unverified. Firmware notes through v1.8.87 dated 2026-11-23 list no Studio Delay changes. TabletFX uses project-authored Mod Rate 0.05–10 Hz (0.8 Hz default), Mod Depth 0–10 ms (0 ms default, peak excursion around the selected delay), and Sine/Triangle/Random/Triggered modes (Sine default). Triggered mode uses a project-authored −36 dBFS crossing and rearms below −42 dBFS. Spillover defaults off; when on, bypass passes dry at unity, adds the stored wet tail at the current Mix, and stops writing incoming audio into the delay ring. These are project controls and do not claim Fender settings, DSP, or sound parity.

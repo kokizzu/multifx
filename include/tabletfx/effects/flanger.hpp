@@ -27,6 +27,10 @@ enum class FlangerAutoDepth : std::uint8_t {
     High,
 };
 
+// Shared project-authored rate-to-depth mapping for all Flanger modes.
+[[nodiscard]] float flanger_auto_depth_scale(
+    FlangerAutoDepth auto_depth, float rate_hz) noexcept;
+
 struct FlangerParameters {
     float rate_hz = 0.25F;
     bool tempo_sync = false;

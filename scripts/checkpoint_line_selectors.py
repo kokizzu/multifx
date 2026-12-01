@@ -4232,3 +4232,55 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["tesselator-delay"] = {
     ),
     "make/effects.mk": (
         {"span": {"start": "+.PHONY: test-tesselator-delay web-test-tesselator-delay web-smoke-tesselator-delay bench-tesselator-delay", "line_count": 12}},
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-auto-depth-reset"] = {
+    "make/publish.mk": (
+        {
+            "span": {
+                "start": "+PUBLISH_CHECKPOINTS += fractal-tzf-auto-depth-reset",
+                "end": "+\t$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-tzf-auto-depth-reset",
+            }
+        },
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {
+            "span": {
+                "start": "+- [x] `make bench-fractal-flanger-vco` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.667 ms budget), with 20,000 measured callbacks per profile, reports ID 81 Auto Depth Off/High p50/p95/p99/p99.9/max of 0.182/0.188/0.284/0.415/0.734% and 0.182/0.187/0.284/0.424/1.562%. Native state is 15,696 B; the configured 8 ms maximum path latency is 384 frames at 48 kHz. These isolated desktop measurements do not establish tablet or full-chain performance; manual listening and device validation remain open.",
+                "line_count": 1,
+            }
+        },
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {
+            "span": {
+                "start": "+### Auto Depth — project-authored profiles (2026-11-29)",
+                "end": "+These are isolated desktop measurements, not tablet or full-chain performance. Human listening, device timing, exact FM9 Mark II Turbo applicability, and installed firmware remain unverified; no Fractal profile values, settings, DSP, or sound parity are claimed.",
+                "end_after_start": True,
+            }
+        },
+    ),
+    "research-state.json": (
+        {
+            "span": {
+                "start": '+    "id81_benchmark": "`make bench-fractal-flanger-vco` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.667 ms deadline), with 20,000 measured callbacks per profile. ID 81 Auto Depth Off p50/p95/p99/p99.9/max: 0.182/0.188/0.284/0.415/0.734%; High: 0.182/0.187/0.284/0.424/1.562%. Native state 15,696 B; configured 8 ms maximum path latency is 384 frames at 48 kHz. Isolated desktop timing does not establish target-device or full-chain performance; human listening and device checks remain open.",',
+                "line_count": 1,
+            }
+        },
+    ),
+    "scripts/publish_checkpoint.py": (
+        {
+            "span": {
+                "start": "+FRACTAL_TZF_AUTO_DEPTH_RESET_CHECKPOINT_PATHS = (",
+                "line_count": 64,
+            }
+        },
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {
+            "span": {
+                "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-auto-depth-reset"] = {',
+                "end": "+}",
+                "end_after_start": True,
+            }
+        },
+    ),
+}

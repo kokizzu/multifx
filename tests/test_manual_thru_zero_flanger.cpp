@@ -22,6 +22,119 @@ void require(bool condition, const std::string& message) {
     if (!condition) throw std::runtime_error(message);
 }
 
+float expected_auto_depth_scale(tabletfx::FlangerAutoDepth profile,
+                                float rate_hz) {
+    float exponent = 0.0F;
+    switch (profile) {
+    case tabletfx::FlangerAutoDepth::Off:
+        return 1.0F;
+    case tabletfx::FlangerAutoDepth::Low:
+        exponent = 0.15F;
+        break;
+    case tabletfx::FlangerAutoDepth::Medium:
+        exponent = 0.30F;
+        break;
+    case tabletfx::FlangerAutoDepth::High:
+        exponent = 0.45F;
+        break;
+    default:
+        return 1.0F;
+    }
+    const float rate = std::clamp(rate_hz, 0.05F, 80.0F);
+    return std::clamp(std::exp2(exponent * std::log2(1.0F / rate)),
+                      0.125F, 2.0F);
+}
+
+void test_auto_depth_profiles() {
+    constexpr std::array rates{0.05F, 0.2F, 1.25F, 8.0F};
+    constexpr std::array profiles{
+        tabletfx::FlangerAutoDepth::Off,
+        tabletfx::FlangerAutoDepth::Low,
+        tabletfx::FlangerAutoDepth::Medium,
+        tabletfx::FlangerAutoDepth::High,
+    };
+    for (float rate_hz : rates) {
+        for (auto profile : profiles) {
+            tabletfx::ManualThruZeroFlangerParameters parameters;
+            parameters.mode = tabletfx::ThruZeroMode::Auto;
+            parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
+            parameters.lfo_rate_hz = rate_hz;
+            parameters.lfo_depth = 8.0F;
+            parameters.auto_depth = profile;
+            parameters.mix = 1.0F;
+            parameters.smoothing_ms = 0.0F;
+
+            auto equivalent = parameters;
+            equivalent.auto_depth = tabletfx::FlangerAutoDepth::Off;
+            equivalent.lfo_depth = std::min(
+                equivalent.lfo_depth * expected_auto_depth_scale(profile, rate_hz),
+                10.0F);
+
+            tabletfx::ManualThruZeroFlanger actual(48000.0F, 2, parameters);
+            tabletfx::ManualThruZeroFlanger reference(48000.0F, 2, equivalent);
+            std::array<float, 2048> source{};
+            for (std::size_t frame = 0; frame < source.size() / 2; ++frame) {
+                const float sample = 0.3F * std::sin(
+                    6.28318530717958647692F * 337.0F *
+                    static_cast<float>(frame) / 48000.0F);
+                source[frame * 2] = sample;
+                source[frame * 2 + 1] = sample * 0.83F;
+            }
+            auto actual_output = source;
+            auto reference_output = source;
+            actual.process(actual_output, 2);
+            reference.process(reference_output, 2);
+            require(actual_output == reference_output,
+                    "Auto Depth profile did not apply its documented project scaling");
+        }
+    }
+
+    tabletfx::ManualThruZeroFlangerParameters parameters;
+    parameters.mode = tabletfx::ThruZeroMode::Auto;
+    parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
+    parameters.lfo_rate_hz = 8.0F;
+    parameters.lfo_depth = 10.0F;
+    parameters.auto_depth = tabletfx::FlangerAutoDepth::High;
+    parameters.mix = 1.0F;
+    parameters.smoothing_ms = 0.0F;
+    auto off_parameters = parameters;
+    off_parameters.auto_depth = tabletfx::FlangerAutoDepth::Off;
+    tabletfx::ManualThruZeroFlanger adjusted(48000.0F, 2, parameters);
+    tabletfx::ManualThruZeroFlanger unadjusted(48000.0F, 2, off_parameters);
+    std::array<float, 4096> source{};
+    for (std::size_t frame = 0; frame < source.size() / 2; ++frame) {
+        const float sample = 0.3F * std::sin(
+            6.28318530717958647692F * 221.0F *
+            static_cast<float>(frame) / 48000.0F);
+        source[frame * 2] = sample;
+        source[frame * 2 + 1] = sample;
+    }
+    auto adjusted_output = source;
+    auto unadjusted_output = source;
+    adjusted.process(adjusted_output, 2);
+    unadjusted.process(unadjusted_output, 2);
+    double profile_difference = 0.0;
+    for (std::size_t sample = 0; sample < source.size(); ++sample) {
+        const double difference = adjusted_output[sample] - unadjusted_output[sample];
+        profile_difference += difference * difference;
+    }
+    require(profile_difference > 1.0e-6,
+            "High Auto Depth should alter the maximum-rate modulation depth");
+
+    tabletfx::ManualThruZeroFlanger whole(48000.0F, 2, parameters);
+    tabletfx::ManualThruZeroFlanger chunks(48000.0F, 2, parameters);
+    auto whole_output = source;
+    auto chunks_output = source;
+    whole.process(whole_output, 2);
+    for (std::size_t offset = 0; offset < chunks_output.size();) {
+        const std::size_t count = std::min<std::size_t>(126, chunks_output.size() - offset);
+        chunks.process(std::span<float>(chunks_output.data() + offset, count), 2);
+        offset += count;
+    }
+    require(whole_output == chunks_output,
+            "Auto Depth output changed with callback partitioning");
+}
+
 void test_documented_controls_and_project_bounds() {
     tabletfx::ManualThruZeroFlanger flanger;
     const auto defaults = flanger.parameters();
@@ -113,6 +226,7 @@ void test_documented_controls_and_project_bounds() {
     require(flanger.parameters().vco_exponent == 0.25F &&
                 flanger.parameters().lfo_high_cut_hz == 1.0F,
             "project-authored VCO or LFO High Cut lower bound changed");
+    test_auto_depth_profiles();
 }
 
 void test_vco_response_curves_and_neutral_exponent() {
@@ -573,9 +687,18 @@ void test_finite_recovery_layout_and_no_process_allocations() {
     for (int iteration = 0; iteration < 100; ++iteration) {
         auto_flanger.process(block, 1);
     }
+    auto_parameters.lfo_bypass_reset = true;
+    auto_flanger.set_parameters(auto_parameters);
+    const auto before_bypass_allocations = allocation_count.load(std::memory_order_relaxed);
+    for (int iteration = 0; iteration < 100; ++iteration) {
+        auto_flanger.process_bypassed(block, 1);
+    }
+    auto_flanger.process(block, 1);
+    const auto after_bypass_allocations = allocation_count.load(std::memory_order_relaxed);
     const std::size_t after_allocations = allocation_count.load(std::memory_order_relaxed);
-    require(before_allocations == after_allocations,
-            "manual through-zero process() allocated memory");
+    require(before_allocations == after_allocations &&
+                before_bypass_allocations == after_bypass_allocations,
+            "manual through-zero process() or process_bypassed() allocated memory");
 }
 
 void test_invalid_construction() {
@@ -613,6 +736,7 @@ int main() {
         test_vco_response_curves_and_neutral_exponent();
         test_off_auto_and_lfo_waveforms();
         test_lfo_high_cut_smoothing_and_reset();
+        test_lfo_bypass_free_run_and_reset_on_enable();
         test_manual_sweep_crosses_delayed_dry_path();
         test_zero_point_cancellation_and_phase_choices();
         test_feedback_is_bounded_and_polarity_controlled();

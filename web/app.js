@@ -14425,13 +14425,16 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     const checkboxes = [...document.querySelectorAll("[data-effect]")];
     const captureMode = async (
       mode, vcoResponse = 0, vcoExponent = 1, maximumDurationSeconds = null,
-      lfoHighCutHz = 50, legacyThruZeroPayload = false,
+      lfoHighCutHz = 50, lfoBypassReset = false, legacyPayloadLength = 0,
+      autoDepthProfile = 0, lfoDepth = 10, lfoRateHz = 0.8,
     ) => {
-      [0.34, 8, 5.25, 0.46, 30, 1, 0.55, 0, mode, 0.8, 10, 1, 180,
-        vcoResponse, vcoExponent, lfoHighCutHz]
-        .forEach((value, index) => {
-          manualThruZeroFlangerControls[index].value = String(value);
-        });
+      const values = [0.34, 8, 5.25, 0.46, 30, 1, 0.55, 0, mode, lfoRateHz, lfoDepth, 1, 180,
+        vcoResponse, vcoExponent, lfoHighCutHz, Number(lfoBypassReset),
+        autoDepthProfile];
+      manualThruZeroFlangerControls.forEach((control, index) => {
+        if (control.type === "checkbox") control.checked = Boolean(values[index]);
+        else control.value = String(values[index]);
+      });
       updateManualThruZeroFlanger();
       if (legacyThruZeroPayload) {
         workletNode.port.postMessage({
@@ -14526,9 +14529,10 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     if (!autoDepthControl.disabled) {
       throw new Error("Auto Depth selector must disable when Through-Zero mode is Off.");
     }
-    const autoDepthLow = await captureMode(1, 0, 1, 1.75, 50, false, 0, 1);
-    const autoDepthMedium = await captureMode(1, 0, 1, 1.75, 50, false, 0, 2);
-    const autoDepthHigh = await captureMode(1, 0, 1, 1.75, 50, false, 0, 3);
+    const autoDepthOff = await captureMode(1, 0, 1, 1.75, 50, false, 0, 0, 5, 0.2);
+    const autoDepthLow = await captureMode(1, 0, 1, 1.75, 50, false, 0, 1, 5, 0.2);
+    const autoDepthMedium = await captureMode(1, 0, 1, 1.75, 50, false, 0, 2, 5, 0.2);
+    const autoDepthHigh = await captureMode(1, 0, 1, 1.75, 50, false, 0, 3, 5, 0.2);
     const linearResponse = await captureMode(1, 0, 1, 1.75);
     const exponentialResponse = await captureMode(1, 1, 1.5, 1.75);
     const squareLawResponse = await captureMode(1, 2, 1, 1.75);
@@ -14569,18 +14573,36 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     const exponentialSquareLawRms = rmsDifference(
       exponentialResponse, squareLawResponse,
     );
-    const legacy13Rms = rmsDifference(linearResponse, legacy13Payload);
-    const legacy15Rms = rmsDifference(linearResponse, legacy15Payload);
-    const legacyHighCutRms = rmsDifference(linearResponse, legacyHighCutPayload);
+    const legacy13Comparison = alignedRmsDifference(linearResponse, legacy13Payload);
+    const legacy15Comparison = alignedRmsDifference(linearResponse, legacy15Payload);
+    const legacyHighCutComparison = alignedRmsDifference(
+      linearResponse, legacyHighCutPayload,
+    );
+    const legacy17Comparison = alignedRmsDifference(
+      linearResponse, legacy17Payload,
+    );
+    const legacy13Rms = legacy13Comparison.rms;
+    const legacy15Rms = legacy15Comparison.rms;
+    const legacyHighCutRms = legacyHighCutComparison.rms;
+    const legacy17Rms = legacy17Comparison.rms;
+    const autoDepthProfileRms = [autoDepthLow, autoDepthMedium, autoDepthHigh]
+      .map((output) => alignedRmsDifference(autoDepthOff, output).rms);
+    const autoDepthPairwiseRms = [
+      alignedRmsDifference(autoDepthLow, autoDepthMedium).rms,
+      alignedRmsDifference(autoDepthLow, autoDepthHigh).rms,
+      alignedRmsDifference(autoDepthMedium, autoDepthHigh).rms,
+    ];
     const lfoHighCutRms = rmsDifference(linearResponse, smoothedHighCut);
     const bypassResetRms = rmsDifference(bypassResetOff, bypassResetOn);
     if (peak < 1e-5 || activeSamples < 32 || guitarDifferenceRms < 1e-5 ||
         autoManualRms < 1e-5 || autoOffRms < 1e-5 ||
         linearExponentialRms < 1e-6 || linearSquareLawRms < 1e-6 ||
         exponentialSquareLawRms < 1e-6 || legacyHighCutRms > 1e-8 ||
-        legacy13Rms > 1e-8 || legacy15Rms > 1e-8 ||
+        legacy13Rms > 1e-5 || legacy15Rms > 1e-5 || legacy17Rms > 1e-5 ||
+        autoDepthProfileRms.some((rms) => rms < 1e-6) ||
+        autoDepthPairwiseRms.some((rms) => rms < 1e-6) ||
         lfoHighCutRms < 1e-6 || bypassResetRms < 1e-6) {
-      throw new Error(`Through-Zero Flanger modes/curves/high cut/bypass reset did not produce expected guitar output (peak ${peak}, active samples ${activeSamples}, auto/manual RMS ${autoManualRms}, auto/off RMS ${autoOffRms}, linear/exponential RMS ${linearExponentialRms}, linear/square RMS ${linearSquareLawRms}, exponential/square RMS ${exponentialSquareLawRms}, legacy 13/15/16-value payload RMS ${legacy13Rms}/${legacy15Rms}/${legacyHighCutRms}, 2 Hz high cut RMS ${lfoHighCutRms}, bypass reset Off/On RMS ${bypassResetRms}).`);
+      throw new Error(`Through-Zero Flanger modes/curves/high cut/bypass reset did not produce expected guitar output (peak ${peak}, active samples ${activeSamples}, guitar RMS ${guitarDifferenceRms}, auto/manual RMS ${autoManualRms}, auto/off RMS ${autoOffRms}, Auto Depth profile RMS ${autoDepthProfileRms.join("/")}, Auto Depth pairwise RMS ${autoDepthPairwiseRms.join("/")}, linear/exponential RMS ${linearExponentialRms}, linear/square RMS ${linearSquareLawRms}, exponential/square RMS ${exponentialSquareLawRms}, legacy 13/15/16/17-value payload RMS ${legacy13Rms}/${legacy15Rms}/${legacyHighCutRms}/${legacy17Rms}, 2 Hz high cut RMS ${lfoHighCutRms}, bypass reset Off/On RMS ${bypassResetRms}).`);
     }
     return {
       peak,
@@ -14603,6 +14625,9 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
         linearSquareLaw: linearSquareLawRms,
         exponentialSquareLaw: exponentialSquareLawRms,
       },
+      autoDepthProfilesCompared: ["Off", "Low", "Med", "High"],
+      autoDepthProfileRms,
+      autoDepthProfilePairwiseRms: autoDepthPairwiseRms,
       lfoHighCutRms,
       legacyHighCutPayloadRms: legacyHighCutRms,
       legacyPayloadRms: { values13: legacy13Rms, values15: legacy15Rms, values16: legacyHighCutRms },

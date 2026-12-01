@@ -3670,6 +3670,12 @@ public:
         parameters.vco_exponent = values[14];
         parameters.lfo_high_cut_hz = values[15];
         parameters.lfo_bypass_reset = values[16] >= 0.5F;
+        const auto auto_depth = static_cast<int>(values[17]);
+        parameters.auto_depth = auto_depth == 1
+            ? tabletfx::FlangerAutoDepth::Low
+            : auto_depth == 2 ? tabletfx::FlangerAutoDepth::Medium
+            : auto_depth == 3 ? tabletfx::FlangerAutoDepth::High
+                              : tabletfx::FlangerAutoDepth::Off;
         static_cast<tabletfx::ManualThruZeroFlanger*>(effects_[81].effect.get())
             ->set_parameters(parameters);
     }

@@ -108,7 +108,13 @@ void ManualThruZeroFlanger::set_parameters(
     target_dry_delay_position_ = parameters_.dry_delay_position;
     target_feedback_percent_ = parameters_.feedback_percent;
     target_lfo_rate_hz_ = parameters_.lfo_rate_hz;
-    target_lfo_depth_ = parameters_.lfo_depth;
+    // Both Flanger rows use the same project-authored rate profile. The scale
+    // is calculated here when parameters change, outside process().
+    target_lfo_depth_ = std::min(
+        parameters_.lfo_depth *
+            flanger_auto_depth_scale(parameters_.auto_depth,
+                                     parameters_.lfo_rate_hz),
+        10.0F);
     target_lfo_phase_degrees_ = parameters_.lfo_phase_degrees;
     target_thru_zero_mix_ = parameters_.mode == ThruZeroMode::Off ? 0.0F : 1.0F;
     target_lfo_mix_ = parameters_.mode == ThruZeroMode::Manual ? 0.0F : 1.0F;
@@ -279,8 +285,7 @@ void ManualThruZeroFlanger::process(std::span<float> interleaved,
         if (write_frame_ == capacity_frames_) {
             write_frame_ = 0;
         }
-        lfo_phase_cycles_ += current_lfo_rate_hz_ / sample_rate_;
-        if (lfo_phase_cycles_ >= 1.0F) lfo_phase_cycles_ -= 1.0F;
+        advance_lfo_phase();
     }
 }
 
@@ -326,9 +331,9 @@ void ManualThruZeroFlanger::reset() noexcept {
     std::fill(wet_storage_.begin(), wet_storage_.end(), 0.0F);
     std::fill(dry_storage_.begin(), dry_storage_.end(), 0.0F);
     write_frame_ = 0;
-    lfo_phase_cycles_ = 0.0F;
+    was_bypassed_ = false;
     retarget(true);
-    reset_lfo_high_cut_state();
+    reset_modulation_phase();
 }
 
 float ManualThruZeroFlanger::bounded(float value, float fallback,
@@ -377,6 +382,11 @@ void ManualThruZeroFlanger::reset_lfo_high_cut_state() noexcept {
         lfo_high_cut_state_[channel] =
             lfo_value(parameters_.lfo_waveform, phase_cycles);
     }
+}
+
+void ManualThruZeroFlanger::advance_lfo_phase() noexcept {
+    lfo_phase_cycles_ += current_lfo_rate_hz_ / sample_rate_;
+    if (lfo_phase_cycles_ >= 1.0F) lfo_phase_cycles_ -= 1.0F;
 }
 
 float ManualThruZeroFlanger::apply_vco_response(
