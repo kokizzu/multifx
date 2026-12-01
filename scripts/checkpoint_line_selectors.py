@@ -2690,6 +2690,89 @@ def select_staged_checkpoint_line_patch(
     if operations is None:
         return select_checkpoint_line_patch(checkpoint, path, diff)
     return select_exact_line_operations(diff, operations)
+PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-effect"] = {
+    "CMakeLists.txt": (
+        "+    src/effects/porta_box424.cpp",
+        {"span": {"start": "+add_executable(tabletfx_porta_box424_bench apps/porta_box424_bench.cpp)", "line_count": 2}},
+        {"span": {"start": "+    add_executable(tabletfx_porta_box424_tests tests/test_porta_box424.cpp)", "line_count": 3}},
+    ),
+    "EFFECTS_MATRIX.md": (
+        "+**Current picker additions and classifications (2026-12-01):** the categorized browser picker contains 143 effects (stable IDs 0–142). PortaBox 424 Inspired is project-authored at ID 142 / display number 143 in **Drive & fuzz**, disabled by default; it adds a distinct two-stage distortion implementation without claiming Line 6/JHS DSP, circuit, or sound parity. The earlier Porta Preamp remains at ID 73 / display 74 as separate control-role coverage and is not replaced. Acoustic Simulator is project-authored at ID 141 / display number 142 in **Instrument simulation**, disabled by default; its project-authored controls provide functional electric-to-acoustic-style coverage without HeadRush Prime/BOSS settings, DSP, or sound parity. Tesselator Delay is project-authored at ID 140 / display number 141 in **Delay**, disabled by default. Crisscross Delay is project-authored at ID 139 / display number 140 in **Delay**, disabled by default and web-only. Crystal Echoes is project-authored at ID 138 / display number 139 in **Pitch**, disabled by default. Dynamic Bloom Reverb is project-authored at ID 137 / display number 138 in **Reverb**, disabled by default. Heliosphere-Inspired Delay is project-authored at ID 136 / display number 137 in **Delay**, disabled by default. Nonlinear Reverb is project-authored at ID 135 / display number 136 in **Reverb**, disabled by default. Ratchet is project-authored at ID 134 / display number 135 in **Delay**, disabled by default. Stereo Harmonic Tremolo is project-authored at ID 133 / display number 134 in **Modulation**, disabled by default. The Fractal-family Ladder Filter / Touch-Ladder is project-authored at ID 132 / display number 133 in **Filters & wah**, disabled by default. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**.",
+        "+| `porta-box424-inspired` | Drive & fuzz | Line 6 Stadium v1.4 lists PortaBox 424 as a Mono/Stereo Distortion based on the JHS Pedals 424 Gain Stage; it names Gain 1, Gain 2, Bass, Treble, and Level, but publishes no numeric ranges/defaults, DSP, or latency. Project-authored second implementation at picker ID 142 / display 143, disabled by default: Gain 1/2 0–36 dB (defaults 8/4 dB), Bass/Treble −12…+12 dB (0 dB), Level −24…+12 dB (0 dB). Two soft-clipping stages and 220 Hz / 3 kHz tone shelves are project choices, not a modeled JHS circuit. Existing Porta Preamp ID 73 remains unchanged as separate control-role coverage. Native state 144 B, browser/WASM effect storage 136 B, zero added fixed latency; native allocation test, local DI browser Play/reset/bypass, Windows MinGW build, and isolated CPU benchmark are documented in `LATENCY_AND_QUALITY.md`. |",
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {"start": "+## Six-model effect audit and implementation checklist (2026-12-01)", "line_count": 40}},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "+- [x] **Line 6 Stadium PortaBox 424:** record manufacturer controls and absent numeric specifications; keep the existing Porta Preamp ID 73 unchanged and register the separate project-authored two-stage variant at Drive & fuzz ID 142. Focused native tests, local prerecorded-DI browser Play/reset/bypass test, Windows MinGW build, memory reporting, and CPU benchmark pass. Hardware listening and target-device timing remain.",
+        {"span": {"start": "+## Line 6 Helix Stadium XL — PortaBox 424 Inspired (2026-12-01)", "line_count": 6}},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium XL — PortaBox 424 Inspired (2026-12-01)", "line_count": 26}},
+    ),
+    "RESEARCH.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium XL — PortaBox 424 Inspired (2026-12-01)", "line_count": 7}},
+    ),
+    "make/effects.mk": (
+        {"span": {"start": "+.PHONY: test-porta-box424 bench-porta-box424", "line_count": 13}},
+    ),
+    "make/publish.mk": (
+        {"span": {"start": "+.PHONY: isolated-porta-box424-effect-plan isolated-porta-box424-effect-publish", "line_count": 5}},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-effect"] = {', "end": "+}", "end_after_start": True}},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+PORTA_BOX424_EFFECT_CHECKPOINT_PATHS = (", "line_count": 23}},
+        {"span": {"start": '+CHECKPOINTS["porta-box424-effect"] = (', "line_count": 4}},
+        {"span": {"start": '+PARTIAL_CHECKPOINT_CONTEXT["porta-box424-effect"] = {', "line_count": 3}},
+    ),
+    "scripts/run_cmake.py": (
+        {"span": {"start": "+def bench_porta_box424(cmake: str) -> None:", "line_count": 11}},
+        '+             "bench-porta-box424",',
+        {"span": {"start": '+    elif action == "bench-porta-box424":', "line_count": 2}},
+    ),
+    "scripts/web.py": (
+        '+        "_tf_chain_set_porta_box424",',
+        '+        str(ROOT / "src" / "effects" / "porta_box424.cpp"),',
+        '+                      porta_box424_only: bool = False,',
+        '+                              or porta_box424_only',
+        {"span": {"start": "+        elif porta_box424_only:", "line_count": 2}},
+        '+        "test-porta-box424",',
+        {"span": {"start": '+    elif action == "test-porta-box424":', "line_count": 2}},
+    ),
+    "src/web/wasm_chain.cpp": (
+        '+#include "tabletfx/effects/porta_box424.hpp"',
+        {"span": {"start": "+        porta_box424_ = std::make_unique<tabletfx::PortaBox424>(", "line_count": 2}},
+        "+    bool porta_box424_enabled_ = false;",
+        {"span": {"hunk_context": "@@ -909,0 +", "start": "+        if (index == 142U) {", "line_count": 5}},
+        {"span": {"hunk_context": "@@ -1428,0 +", "start": "+        if (index == 142U) {", "line_count": 7}},
+        "+        if (porta_box424_) porta_box424_->reset();",
+        "+        if (porta_box424_) bytes += porta_box424_->memory_bytes();",
+        {"span": {"hunk_context": "@@ -5264,0 +", "start": "+        if (index == 142U && porta_box424_) {", "line_count": 6}},
+        "+        case 142U: return porta_box424_ != nullptr && porta_box424_enabled_;",
+        {"span": {"start": "+    void configure_porta_box424(const float* values) noexcept {", "line_count": 10}},
+        "+    std::unique_ptr<tabletfx::PortaBox424> porta_box424_;",
+        {"span": {"start": "+TABLETFX_WASM_EXPORT void tf_chain_set_porta_box424(", "line_count": 9}},
+    ),
+    "web/app.js": (
+        '+  "PortaBox 424 Inspired · project-authored two-stage distortion",',
+        "+  portaBox424: [8, 4, 0, 0, 0],",
+        {"span": {"start": '+  bassDb: document.querySelector("#porta-box424-bass"),', "line_count": 22}},
+        {"span": {"hunk_context": "@@ -297", "start": "+async function runPortaBox424BrowserSmokeTest(reference, captureView, captureBuffer) {", "line_count": 126}},
+        {"span": {"hunk_context": "@@ -27060,0 +", "start": '+    if (new URLSearchParams(location.search).get("selftest") === "porta-box424") {', "line_count": 3}},
+        {"span": {"hunk_context": "@@ -2753", "start": "+      // PortaBox 424 local-DI browser route.", "line_count": 10}},
+    ),
+    "web/audio-worklet.js": (
+        '+  EFFECTS.push("porta-box424");',
+        '+                    index === EFFECTS.indexOf("porta-box424") ||',
+        {"span": {"start": '+    } else if (message.type === "porta-box424" && this.ready) {', "line_count": 2}},
+    ),
+    "web/index.html": (
+        '+        <label class="effect-row" data-category="drive"><input type="checkbox" data-effect="142"><span class="effect-number">143</span><span class="effect-name">PortaBox 424 Inspired · project-authored two-stage distortion</span><span class="effect-default">Gain 1 8 dB · Gain 2 4 dB · flat tone · 0 dB level · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>',
+        {"span": {"start": '+      <div class="effect-parameter-group" aria-label="PortaBox 424 controls">', "line_count": 11}},
+    ),
+}
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-synth-bass-latency"] = {
     "make/effects.mk": (
         "+.PHONY: bench-fractal-three-voice-synth-bass",

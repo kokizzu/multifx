@@ -1162,3 +1162,43 @@ Focused native tests, a categorized local Guitar-TECHS DI browser/WASM Play and 
 The official Helix model catalogue and 3.15 release notes identify Crisscross as a Mono/Stereo Line 6 Original; the current Stadium list reports its first appearance in v1.0. Line 6's software reference names Time A/B, Feedback A/B, Pan A/B, Mix, Level, Crossfeed, Headroom, Mod Rate/Depth/Shape, Phase, Bit Depth, Sample Rate, Low/High Cut, and Trails. It documents selectable millisecond/second or note timing, 0% feedback as one repeat, example Pan endpoints, 0 dB Headroom as original-pedal behavior, Sine/Triangle modulation, 0°/180° phase, 24-bit/48 kHz transparent settings, and Trails bypass behavior. Full numeric ranges/defaults and Stadium-specific control parity are not published in the checked sources; installed firmware is unknown.
 
 TabletFX's project-authored stereo Delay is picker ID 139/display 140, disabled by default and web-only. The local project supplies its parameter ranges/defaults and DSP, including its Low/High Cut and Trails behavior; this is not Line 6 control, algorithm, DSP, or sound parity. Native state is 1,536,376 B; active browser/WASM effect memory is 1,536,328 B; the dry path has zero fixed latency. Focused native, local Guitar Techs DI browser Play/tail, Windows MinGW cross-build, and isolated desktop benchmark checks pass. The effect remains excluded from the 79-stage native CLI parity count. See `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md` for test metrics and remaining listening/device checks.
+## Six-model effect audit and implementation checklist (2026-12-01)
+
+The six records below compare named effect capabilities and exposed controls. They do not represent a fresh audit of every catalogue entry. A checked control-role match is not proof of matching vendor DSP, tracking, latency, or sound; source revisions and device firmware remain separate.
+
+### Line 6 Helix Stadium XL
+
+- [x] **PortaBox 424:** Stadium v1.4 release notes describe a Mono/Stereo Distortion based on the JHS Pedals 424 Gain Stage and name Gain 1, Gain 2, Bass, Treble, and Level. Line 6 publishes no parameter bounds/defaults, circuit details, DSP, or latency. The earlier project Porta Preamp at ID 73 retains its control-role coverage; a separately authored two-stage distortion is at ID 142. Neither claims circuit or sound parity. [Stadium v1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes)
+- [x] **Dimension W:** v1.4 describes Version C/D, ten single/pair modes, Mix (0–100%), and Level. Existing project Dimension Chorus ID 47 exposes these control roles; its paired-mode profiles do not prove two circuits are combined or reproduce Dimension W. [Stadium model list](https://line6.com/helix-stadium-models/)
+- [ ] Confirm exact current manual revision and compare physical Dimension W / PortaBox behavior; installed firmware and device sound remain unknown.
+
+### Fender Tone Master Pro
+
+- [x] The official U.S. update page lists v1.8.87 (2026-11-23). v1.8.45 introduced Step Tremolo, Step Filter, Step Filter Delay, Pitch Sequencer, Prismatic Delay, Cirrostratus Reverb, Cirrostratus Synthverb, Spectral Reverb, and Seventy Sixer Compressor. The v1.8.58 notes document and fix a crash involving the four step effects. Existing role entries include Step Filter ID 36, Step Filter Delay ID 92, Step Tremolo ID 97, and Pitch Sequence ID 74. [Firmware and app updates](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates)
+- [ ] The checked release notes and overview do not provide model-specific control tables, numeric defaults/ranges, or processing topology for the other additions. Keep them as documented gaps until exact official parameter evidence is available; do not duplicate existing role coverage or infer Seventy Sixer circuit parity from the FET Compressor.
+
+### Fractal FM9 Mark II Turbo
+
+- [x] The November 2026 Blocks Guide documents Dual/Quad Chromatic Pitch as two or four independent polyphonic fixed-shift voices: shift ±24 semitones, detune ±50 cents, optional delay up to 2,000 ms, level and pan; Dual adds feedback while Quad does not. This is polyphonic pitch shifting, not proof of a guitar-note tracker or polyphonic synthesizer. The guide is family-level and FM9 downloads list Original/Turbo without separately confirming Mark II Turbo firmware applicability. [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=77) · [FM9 downloads](https://www.fractalaudio.com/fm9-downloads/)
+- [ ] The project has a low-latency Fractal Chromatic Pitch core under development; picker/WASM/browser integration and end-to-end verification remain pending.
+
+### HeadRush Prime
+
+- [x] Prime User Guide v5.0.0 §4.4.1, printed p. 22, names Eleven Reverb controls Decay, Tone, Pre-Delay, Mix, and Tails. The displayed values are examples, not published ranges/defaults. The guide does not specify topology, per-effect DSP, memory, or latency; the current downloads page lists v5.2 and installed firmware is unknown. [Prime v5.0.0 User Guide](https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf) · [Prime downloads](https://www.headrushfx.com/downloads)
+- [ ] A project-authored Eleven Reverb wraps the existing Hall engine with clearly labeled project ranges/defaults. Browser picker and local DI Play integration remain in progress; no HeadRush algorithm or sound parity is claimed.
+
+### Melofty AXOM MAX
+
+- [x] Current official downloads list firmware v1.9.2 (2026-10-27). The readable exact-model v1.7.4 manual names separate Synth and Inst.Sim categories and DeepSynth presets but does not expose searchable algorithm names, per-effect parameter tables, tracking behavior, or per-effect DSP. Its CPU indicator is a device UI measurement, not an individual model specification. [Official downloads](https://www.meloftyaudio.com/support/downloads)
+- [ ] Keep Axom-specific algorithm claims and new model blocks open until an exact current effect list and model-level controls are available. The existing categorized project effects provide general function coverage only.
+
+### XRecer XR1
+
+- [x] The official FAQ identifies effect categories and 111 effect model entries, 48 kHz/24-bit operation, a stated 1.6 ms round-trip figure, up to four chains/eight blocks per chain, and per-chain CPU load. That latency is not per-effect latency. Its five-band Global EQ is an output-stage feature with dry DI bypass, not the existing project's in-chain Global EQ. The linked manual/effect list is not readable in the available source, and firmware 1.1 was still scheduled for future shipment in the checked official product information.
+- [ ] Do not infer named XR1 algorithms or controls from category counts; wait for a readable exact-model effect list or device evidence. [Official FAQ](https://www.xrecer.com/pages/faq) · [XR1 product page](https://www.xrecer.com/products/xr1) · [Download center](https://www.xrecer.com/pages/download)
+
+## Line 6 Helix Stadium XL — PortaBox 424 Inspired (2026-12-01)
+
+- [x] Verified Stadium v1.4 names Gain 1, Gain 2, Bass, Treble, and Level for its Mono/Stereo PortaBox 424 distortion and identifies the JHS 424 Gain Stage basis; no numeric bounds/defaults, circuit, DSP, or latency are published in the checked notes.
+- [x] Added a separate project-authored, disabled-by-default two-stage distortion at Drive & fuzz ID 142/display 143. Existing Porta Preamp ID 73 remains unchanged. Focused native and local-guitar browser Play/reset/bypass checks, Windows MinGW build, and a four-profile callback benchmark pass. No vendor circuit or sound parity is claimed.
+- [ ] Human listening, physical device comparison, installed firmware, and Android/Linux/Windows target-device timing remain.

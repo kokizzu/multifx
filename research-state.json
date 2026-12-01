@@ -3269,6 +3269,46 @@
         "Confirm Prime installed firmware and whether any controls differ from the checked catalog/manual evidence.",
         "Measure audio/CPU on target Android/Linux/Windows devices; desktop benchmark results are not device guarantees."
       ]
+    },
+    {
+      "status": "Automated-complete project-authored two-stage distortion at Drive & fuzz ID 142; Line 6/JHS settings, circuit, DSP, and sound parity are not claimed.",
+      "name": "Line 6 Helix Stadium PortaBox 424 Inspired project-authored distortion",
+      "device": "Line 6 Helix Stadium XL",
+      "feature": "PortaBox 424 Inspired project-authored two-stage distortion",
+      "date": "2026-12-01",
+      "picker_index": 142,
+      "display_number": 143,
+      "category": "Drive & fuzz",
+      "official_sources": [
+        {
+          "title": "Helix Stadium v1.4 release notes",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "revision": "v1.4 release notes checked 2026-12-01; identifies a Mono/Stereo PortaBox 424 distortion based on the JHS Pedals 424 Gain Stage and names Gain 1, Gain 2, Bass, Treble, and Level. No numeric bounds/defaults, circuit description, DSP, or latency are published."
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live manual selector showed v1.4 Rev D while the page footer showed Rev E/v1.4.1 on 2026-12-01; no PortaBox-specific control table. Hardware v1.4.2 notes are dated 2026-10-27; installed firmware remains unknown."
+        },
+        {
+          "title": "Helix Stadium model list",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Current live catalogue checked 2026-12-01; lists PortaBox 424 as Mono/Stereo and identifies the JHS 424 Gain Stage basis. This listing does not provide numeric controls/defaults or DSP."
+        }
+      ],
+      "documented_controls": "Line 6 documents Mono/Stereo, Gain 1, Gain 2, Bass, Treble, and Level for PortaBox 424 and identifies the JHS 424 Gain Stage basis. Exact parameter ranges/defaults, circuit topology, per-effect DSP, and latency are not published in the checked sources.",
+      "project_controls": "Project-authored optional two-stage soft-clipping distortion at picker ID 142/display 143, categorized Drive & fuzz and disabled by default. Gain 1/2 are 0–36 dB with defaults 8/4 dB; Bass/Treble are −12…+12 dB with defaults 0 dB; Level is −24…+12 dB with default 0 dB. The project shelves and clipping are not a modeled JHS circuit. Existing Porta Preamp ID 73 is preserved as separate control-role coverage.",
+      "verification": {
+        "native": "make test-porta-box424 passed the focused CTest case, including control bounds, stereo behavior, reset, finite output, and a global allocation guard confirming no process-time allocations.",
+        "browser": "make web-test-porta-box424 passed Headless Chrome using the local prerecorded stereo guitar DI at 48 kHz for 48,000 frames. Picker ID 142/display 143 was categorized Drive & fuzz and disabled by default; enabled output differed from dry (RMS 0.2257688, peak 0.8122137), bypass maximum error was 9.41e-14, parameter updates changed output, reset repeat error was 0, effect memory was 136 B, whole-chain memory 82,872,112 B, and added latency was 0 frames.",
+        "windows": "make windows-cross-build passed the MinGW shared-core, offline-renderer, and benchmark build. Native Windows audio/UI runtime remains untested.",
+        "benchmark": "Fresh make bench-porta-box424 on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.66667 ms budget), 20,000 callbacks/profile and 50-callback timing batches: native state 144 B; clean p50/p95/p99/p99.9/max 0.08359/0.10952/0.13435/0.54821/0.54821%; default 0.10443/0.11386/0.13456/0.18296/0.18296%; high_gain_tone 0.06459/0.07311/0.10656/0.13387/0.13387%; maximum_bounds 0.05499/0.05906/0.06575/0.07199/0.07199% of callback budget. All profiles had zero batch deadline misses; the batch timing method does not predict per-device CPU use."
+      },
+      "remaining": [
+        "Confirm installed Stadium firmware and exact current PortaBox behavior on hardware.",
+        "Human listening and physical Stadium/JHS comparison remain open; no vendor sound parity is claimed.",
+        "Measure CPU and latency on target Android/Linux/Windows devices; desktop callback-budget percentages are host-only estimates."
+      ]
     }
   ],
   "constraints": [

@@ -949,3 +949,8 @@ isolated-fractal-tzf-auto-depth-reset-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-tzf-auto-depth-reset
 isolated-fractal-tzf-auto-depth-reset-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-tzf-auto-depth-reset
+.PHONY: isolated-porta-box424-effect-plan isolated-porta-box424-effect-publish
+isolated-porta-box424-effect-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan porta-box424-effect
+isolated-porta-box424-effect-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish porta-box424-effect

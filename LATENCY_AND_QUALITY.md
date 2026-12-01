@@ -75,6 +75,32 @@ The isolated Release benchmark used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-fra
 
 The browser suite's whole-chain 10-second stereo C-Verb case uses 81,028,252 B of reported chain storage and 120,848,384 B of WebAssembly linear memory under the 128 MiB ceiling. The ordinary browser/native guitar-chain comparison reported 83,494,040 B across the processor inventory. These figures describe the whole effect engine, not Porta Preamp's 128 B object. They also reveal that current all-effects chain memory remains large; this feature did not increase its buffer allocation. Desktop timing does not predict Android, Linux-device, Windows, or live-guitar performance.
 
+## Line 6 Helix Stadium XL — PortaBox 424 Inspired (2026-12-01)
+
+The project-authored two-stage distortion at Drive & fuzz ID 142/display 143 stores 144 B natively and reports 136 B active browser/WASM effect storage. It has no fixed latency or process-time allocations. The focused native allocation test is separate from the timing benchmark, which only subtracts a matched copy-only baseline. The fresh browser run reports 82,872,112 B for the entire chain; this is not PortaBox's 136 B effect storage.
+
+Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.66667 ms budget), 20,000 callbacks/profile measured as 400 batches of 50. Values are percentages of one callback budget. All 20,000 callbacks in each profile were certified under budget because each raw 50-callback batch completed in less than one callback budget; the benchmark does not time individual callbacks.
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Certified misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Clean | 0.08845% | 0.13782% | 0.14077% | 0.14655% | 0.14655% | 0/20,000 |
+| Default | 0.08846% | 0.11683% | 0.13700% | 0.16736% | 0.16736% | 0/20,000 |
+| High-gain tone | 0.05489% | 0.06089% | 0.08858% | 0.10951% | 0.10951% | 0/20,000 |
+| Maximum bounds | 0.04657% | 0.05816% | 0.06766% | 0.09552% | 0.09552% | 0/20,000 |
+
+These are isolated processor-call estimates on one desktop CPU, not full-chain cost or Android/Linux/Windows target-device predictions. Human listening and physical comparison remain open. The focused browser check uses local prerecorded guitar audio; no vendor DSP, circuit, or sound parity is claimed.
+
+Fresh `make bench-porta-box424` run on 2026-12-01, AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.66667 ms budget), 20,000 callbacks/profile in 400 batches of 50:
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Certified misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Clean | 0.09802% | 0.10557% | 0.11373% | 0.13007% | 0.13007% | 0/20,000 |
+| Default | 0.10057% | 0.10457% | 0.10549% | 0.11522% | 0.11522% | 0/20,000 |
+| High-gain tone | 0.06264% | 0.06617% | 0.06732% | 0.07376% | 0.07376% | 0/20,000 |
+| Maximum bounds | 0.05324% | 0.05702% | 0.08563% | 0.09008% | 0.09008% | 0/20,000 |
+
+For this fresh run, each raw batch completed below one callback budget; the zero certified-miss count is a conservative batch bound, not individual callback timing. These host-only measurements do not predict target-device performance. The focused native test verifies no process allocations; the benchmark itself does not.
+
 ## Fender Tone Master Pro Glooper-inspired two-lane looper (2026-11-30)
 
 Fender's [feature article](https://www.fender.com/articles/instruments/tone-master-pro-firmware-update) describes Glooper as multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed; its [firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates) records v1.4.71. The exact number/capacity of loops, controls, numeric ranges/defaults, algorithm, DSP, and latency are unpublished. The U.S. firmware page lists v1.8.87 dated 2026-11-23; the Australian page lists v1.8.85 dated 2026-11-18. Installed firmware is unknown. TabletFX's two lanes, two-second capacity, controls, and defaults are project-authored. Rate changes use linear resampling and change pitch; they do not implement pitch-preserving shifting.

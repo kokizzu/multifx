@@ -276,6 +276,7 @@ def build_web() -> None:
         "_tf_chain_set_crystal_echoes",
         "_tf_chain_set_crisscross_delay",
         "_tf_chain_set_acoustic_simulator",
+        "_tf_chain_set_porta_box424",
         "_tf_chain_set_auto_swell_delay",
         "_tf_chain_set_chorus",
         "_tf_chain_set_chorus_min_range",
@@ -385,6 +386,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "crystal_echoes.cpp"),
         str(ROOT / "src" / "effects" / "crisscross_delay.cpp"),
         str(ROOT / "src" / "effects" / "acoustic_simulator.cpp"),
+        str(ROOT / "src" / "effects" / "porta_box424.cpp"),
         str(ROOT / "src" / "effects" / "auto_swell_delay.cpp"),
         str(ROOT / "src" / "effects" / "shuffling_looper.cpp"),
         str(ROOT / "src" / "effects" / "ten_tap_delay.cpp"),
@@ -880,6 +882,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     crystal_echoes_only: bool = False,
                     crisscross_delay_only: bool = False,
                       acoustic_simulator_only: bool = False,
+                      porta_box424_only: bool = False,
                     multiband_compressor_only: bool = False) -> None:
     compiler = emscripten_cpp()
                   dynamic_bloom_only: bool = False) -> None:
@@ -935,6 +938,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                           or crisscross_delay_only or multiband_compressor_only
                     or stereo_panner_only or formant_control_lfo_only
                             or acoustic_simulator_only
+                              or porta_box424_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
                     or fender_stereo_flanger_phase_only
@@ -1471,6 +1475,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=tesselator-delay"
         elif acoustic_simulator_only:
             url = base_url + "/web/index.html?selftest=acoustic-simulator"
+        elif porta_box424_only:
+            url = base_url + "/web/index.html?selftest=porta-box424"
         elif multiband_compressor_only:
             url = base_url + "/web/index.html?selftest=multiband-compressor"
         elif muff_fuzz_only:
@@ -2014,6 +2020,7 @@ def main() -> None:
         "test-crisscross-delay",
         "test-tesselator-delay",
         "test-acoustic-simulator",
+        "test-porta-box424",
         "test-multiband-compressor",
     ))
     action = parser.parse_args().action
@@ -2065,6 +2072,8 @@ def main() -> None:
         browser_test(tesselator_delay_only=True)
     elif action == "test-acoustic-simulator":
         browser_test(acoustic_simulator_only=True)
+    elif action == "test-porta-box424":
+        browser_test(porta_box424_only=True)
     elif action == "test-multiband-compressor":
         browser_test(multiband_compressor_only=True)
     elif action == "test-xr1-cabinet-ir-filters":

@@ -12,6 +12,7 @@
 #include "tabletfx/effects/crisscross_delay.hpp"
 #include "tabletfx/effects/tesselator_delay.hpp"
 #include "tabletfx/effects/acoustic_simulator.hpp"
+#include "tabletfx/effects/porta_box424.hpp"
 #include "tabletfx/effects/essex_vibe.hpp"
 #include "tabletfx/effects/mercator_distortion.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
@@ -488,6 +489,8 @@ public:
             static_cast<float>(sample_rate));
         acoustic_simulator_ = std::make_unique<tabletfx::AcousticSimulator>(
             static_cast<float>(sample_rate));
+        porta_box424_ = std::make_unique<tabletfx::PortaBox424>(
+            static_cast<float>(sample_rate));
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
@@ -495,6 +498,7 @@ public:
     }
 
     bool acoustic_simulator_enabled_ = false;
+    bool porta_box424_enabled_ = false;
     [[nodiscard]] float* input_data() noexcept { return input_.data(); }
     [[nodiscard]] float* work_data() noexcept { return work_.data(); }
     [[nodiscard]] float* output_data() noexcept { return output_.data(); }
@@ -905,6 +909,11 @@ public:
         if (index == 141U) {
             if (!acoustic_simulator_) return false;
             acoustic_simulator_enabled_ = enabled;
+            return true;
+        }
+        if (index == 142U) {
+            if (!porta_box424_) return false;
+            porta_box424_enabled_ = enabled;
             return true;
         }
         if (index >= effects_.size()) {
@@ -1426,6 +1435,13 @@ public:
             }
             return;
         }
+        if (index == 142U) {
+            if (porta_box424_ && porta_box424_enabled_) {
+                const std::span<float> block(output_.data(), samples);
+                porta_box424_->process(block, channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1534,6 +1550,7 @@ public:
         if (crisscross_delay_) crisscross_delay_->reset();
         if (tesselator_delay_) tesselator_delay_->reset();
         if (acoustic_simulator_) acoustic_simulator_->reset();
+        if (porta_box424_) porta_box424_->reset();
         studio_pan_delay_->reset();
         essex_vibe_->reset();
         if (euclidean_delay_) euclidean_delay_->reset();
@@ -4957,6 +4974,7 @@ public:
         if (crisscross_delay_) bytes += crisscross_delay_->memory_bytes();
         if (tesselator_delay_) bytes += tesselator_delay_->memory_bytes();
         if (acoustic_simulator_) bytes += acoustic_simulator_->memory_bytes();
+        if (porta_box424_) bytes += porta_box424_->memory_bytes();
         bytes += studio_pan_delay_->memory_bytes();
         bytes += essex_vibe_->memory_bytes();
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
@@ -5262,6 +5280,12 @@ public:
                          ? std::numeric_limits<std::uint32_t>::max()
                          : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 142U && porta_box424_) {
+            const std::size_t bytes = porta_box424_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                         ? std::numeric_limits<std::uint32_t>::max()
+                         : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5330,6 +5354,7 @@ private:
         case 139U: return crisscross_delay_enabled_ && crisscross_delay_ != nullptr;
         case 140U: return tesselator_delay_ != nullptr && tesselator_delay_->enabled();
         case 141U: return acoustic_simulator_ != nullptr && acoustic_simulator_enabled_;
+        case 142U: return porta_box424_ != nullptr && porta_box424_enabled_;
         default: return false;
         }
     }
@@ -5606,6 +5631,16 @@ public:
         tesselator_delay_->configure(parameters);
     }
 
+    void configure_porta_box424(const float* values) noexcept {
+        if (values == nullptr || !porta_box424_) return;
+        tabletfx::PortaBox424Parameters parameters;
+        parameters.gain1_db = values[0];
+        parameters.gain2_db = values[1];
+        parameters.bass_db = values[2];
+        parameters.treble_db = values[3];
+        parameters.level_db = values[4];
+        porta_box424_->set_parameters(parameters);
+    }
     [[nodiscard]] bool glooper_command(std::uint32_t lane,
                                        std::uint32_t command) noexcept {
         if (!glooper_ || lane >= tabletfx::effects::Glooper::kLaneCount) {
@@ -5726,6 +5761,7 @@ public:
         0.25F, 0.0F, 0.0F, 180.0F, 24.0F, 48000.0F, 20.0F, 20000.0F,
         0.0F, 25.0F, 0.0F};
     std::unique_ptr<tabletfx::TesselatorDelay> tesselator_delay_;
+    std::unique_ptr<tabletfx::PortaBox424> porta_box424_;
     std::array<float, 14> tesselator_delay_parameters_{
         250.0F, 250.0F, 1.0F, 0.0F, 0.0F, 0.0F, 100.0F,
         0.0F, 20.0F, 20000.0F, 0.0F, 0.0F, 0.0F, 5.0F};
@@ -6515,6 +6551,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_acoustic_simulator(
             character, body_db, hollow_db, attack_db, mix, level_db,
             smoothing_ms};
         as_chain(opaque)->configure_acoustic_simulator(values.data());
+    }
+}
+TABLETFX_WASM_EXPORT void tf_chain_set_porta_box424(
+    void* opaque, float gain1_db, float gain2_db, float bass_db,
+    float treble_db, float level_db) {
+    if (opaque != nullptr) {
+        const std::array<float, 5> values{
+            gain1_db, gain2_db, bass_db, treble_db, level_db};
+        as_chain(opaque)->configure_porta_box424(values.data());
     }
 }
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_glooper_command(

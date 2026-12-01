@@ -265,6 +265,7 @@
         <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="139"><span class="effect-number">140</span><span class="effect-name">Crisscross Delay · project-authored Line 6-inspired</span><span class="effect-default">320 / 480 ms · dual crossfeed · disabled by default</span><span class="effect-category-tag">Delay</span></label>
         <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="140"><span class="effect-number">141</span><span class="effect-name">Tesselator Delay · project-authored Line 6-inspired captured-sequence delay</span><span class="effect-default">250 ms · 1 step · normal direction · disabled by default</span><span class="effect-category-tag">Delay</span></label>
         <label class="effect-row" data-category="instrument-simulation"><input type="checkbox" data-effect="141"><span class="effect-number">142</span><span class="effect-name">Acoustic Simulator · project-authored HeadRush Prime-inspired role</span><span class="effect-default">Natural · body +2 dB · hollow −3 dB · attack +2 dB · 75% mix · disabled by default</span><span class="effect-category-tag">Instrument simulation</span></label>
+        <label class="effect-row" data-category="drive"><input type="checkbox" data-effect="142"><span class="effect-number">143</span><span class="effect-name">PortaBox 424 Inspired · project-authored two-stage distortion</span><span class="effect-default">Gain 1 8 dB · Gain 2 4 dB · flat tone · 0 dB level · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -2097,6 +2098,17 @@
           <label class="mix-control" for="acoustic-simulator-mix"><span>Mix · 0% is exact dry</span><output for="acoustic-simulator-mix">75%</output><input id="acoustic-simulator-mix" type="range" min="0" max="100" step="1" value="75"></label>
           <label class="mix-control" for="acoustic-simulator-level-db"><span>Wet Level · project range −24…+12 dB</span><output for="acoustic-simulator-level-db">0.0 dB</output><input id="acoustic-simulator-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
           <label class="mix-control" for="acoustic-simulator-smoothing-ms"><span>Parameter smoothing · 0–1,000 ms</span><output for="acoustic-simulator-smoothing-ms">10 ms</output><input id="acoustic-simulator-smoothing-ms" type="range" min="0" max="1000" step="1" value="10"></label>
+        </div>
+      </div>
+      <div class="effect-parameter-group" aria-label="PortaBox 424 controls">
+        <h3>PortaBox 424 Inspired · project-authored two-stage distortion</h3>
+        <p class="hint">Line 6 Helix Stadium 1.4 documents Gain 1, Gain 2, Bass, Treble, and Level for PortaBox 424, but publishes no ranges or defaults. The project ranges and defaults below are implementation choices; this does not claim Line 6 DSP, settings, or sound parity.</p>
+        <div class="gain-controls">
+          <label class="mix-control" for="porta-box424-gain1"><span>Gain 1 · project range 0–36 dB</span><output for="porta-box424-gain1">8.0 dB</output><input id="porta-box424-gain1" type="range" min="0" max="36" step="0.1" value="8"></label>
+          <label class="mix-control" for="porta-box424-gain2"><span>Gain 2 · project range 0–36 dB</span><output for="porta-box424-gain2">4.0 dB</output><input id="porta-box424-gain2" type="range" min="0" max="36" step="0.1" value="4"></label>
+          <label class="mix-control" for="porta-box424-bass"><span>Bass · project range −12…+12 dB</span><output for="porta-box424-bass">0.0 dB</output><input id="porta-box424-bass" type="range" min="-12" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="porta-box424-treble"><span>Treble · project range −12…+12 dB</span><output for="porta-box424-treble">0.0 dB</output><input id="porta-box424-treble" type="range" min="-12" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="porta-box424-level"><span>Level · project range −24…+12 dB</span><output for="porta-box424-level">0.0 dB</output><input id="porta-box424-level" type="range" min="-24" max="12" step="0.1" value="0"></label>
         </div>
       </div>
       <div class="effect-parameter-group" aria-label="Harmonic Tremolo controls">

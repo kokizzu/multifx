@@ -292,6 +292,7 @@ const EFFECT_NAMES = [
   "Crisscross Delay · project-authored Line 6-inspired",
   "Tesselator Delay · project-authored Line 6 Tesselator-inspired captured-sequence delay",
   "Acoustic Simulator · project-authored HeadRush Prime-inspired role",
+  "PortaBox 424 Inspired · project-authored two-stage distortion",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -384,6 +385,7 @@ const DEFAULT_PARAMETERS = {
   crisscrossDelay: [320, 480, 0.35, 0.35, -0.75, 0.75, 0.2, 0, 0.25, 0, 0, 180, 24, 48000, 20, 20000, 0, 25, 0],
   tesselatorDelay: [250, 250, 1, 0, 0, 0, 100, 0, 20, 20000, 0, 0, 0, 5],
   acousticSimulator: [0, 2, -3, 2, 0.75, 0, 10],
+  portaBox424: [8, 4, 0, 0, 0],
   chorus: [0.8, 15, 7, 0.3, 0, 120, 1],
   chorusTone: [0, 0, 1],
   chorusGlobalMix: [0, 0],
@@ -1884,6 +1886,28 @@ for (const control of Object.values(acousticSimulatorControls)) {
 const portaBox424Controls = {
   gain1Db: document.querySelector("#porta-box424-gain1"),
   gain2Db: document.querySelector("#porta-box424-gain2"),
+  bassDb: document.querySelector("#porta-box424-bass"),
+  trebleDb: document.querySelector("#porta-box424-treble"),
+  levelDb: document.querySelector("#porta-box424-level"),
+};
+function updatePortaBox424() {
+  const c = portaBox424Controls;
+  const values = [
+    Number(c.gain1Db.value), Number(c.gain2Db.value),
+    Number(c.bassDb.value), Number(c.trebleDb.value),
+    Number(c.levelDb.value),
+  ];
+  for (const [control, value] of [
+    [c.gain1Db, values[0]], [c.gain2Db, values[1]],
+    [c.bassDb, values[2]], [c.trebleDb, values[3]], [c.levelDb, values[4]],
+  ]) {
+    control.parentElement.querySelector("output").textContent = `${value.toFixed(1)} dB`;
+  }
+  workletNode?.port.postMessage({ type: "porta-box424", value: values });
+}
+for (const control of Object.values(portaBox424Controls)) {
+  control.addEventListener("input", updatePortaBox424);
+}
 const crystalEchoesControls = {
   shift1: document.querySelector("#crystal-echoes-shift-1"),
   shift2: document.querySelector("#crystal-echoes-shift-2"),
@@ -2977,6 +3001,132 @@ async function runAcousticSimulatorBrowserSmokeTest(reference, captureView, capt
     setEnabled(true);
     const wet = await capture("Acoustic Simulator enabled");
     const enabledDifference = measureDifference(wet, dry);
+async function runPortaBox424BrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  const effectRows = Array.from(document.querySelectorAll(".effect-row"));
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || decodedAudio.sampleRate !== 48000 ||
+      reference.channels !== 2 || reference.samples.length !== reference.frames * reference.channels) {
+    throw new Error("PortaBox 424 smoke requires the local stereo prerecorded guitar DI.");
+  }
+  const pickerIds = effectRows.map((effectRow) => Number(effectRow.querySelector("[data-effect]").dataset.effect));
+  if (EFFECT_NAMES.length !== effectRows.length ||
+      pickerIds.some((effectId, index) => effectId !== index)) {
+    throw new Error(`Expected a contiguous effect picker; got ${EFFECT_NAMES.length} names, ${effectRows.length} rows, final ID ${pickerIds.at(-1)}.`);
+  }
+
+  const previousEffects = Array.from(document.querySelectorAll("[data-effect]"),
+    (box) => box.checked);
+  const previousParameters = Object.fromEntries(
+    Object.entries(portaBox424Controls).map(([name, control]) => [name, control.value]),
+  );
+  const previousCategory = effectCategoryFilter.value;
+  let reportedMemory = null;
+  const onWorkletMessage = (event) => {
+    if (event.data?.type === "effect-memory" && event.data.index === 142) {
+      reportedMemory = event.data;
+    }
+  };
+  workletNode.port.addEventListener("message", onWorkletMessage);
+
+  const setEnabled = (enabled) => {
+    const checkbox = document.querySelector('[data-effect="142"]');
+    checkbox.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index: 142, value: enabled });
+  };
+  let captureResetToken = 0;
+  const resetWorkletForCapture = () => new Promise((resolve, reject) => {
+    const token = ++captureResetToken;
+    const timeout = setTimeout(() => {
+      workletNode.port.removeEventListener("message", onResetApplied);
+      reject(new Error("Timed out waiting for the audio worklet reset acknowledgement."));
+    }, 2000);
+    const onResetApplied = (event) => {
+      if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
+      clearTimeout(timeout);
+      workletNode.port.removeEventListener("message", onResetApplied);
+      resolve();
+    };
+    workletNode.port.addEventListener("message", onResetApplied);
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset", token });
+  });
+  const capture = async (label) => {
+    await resetWorkletForCapture();
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error(`Timed out starting ${label} playback from the local guitar DI.`)),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    const samples = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    for (let index = 0; index < samples.length; index += 1) {
+      if (!Number.isFinite(samples[index])) {
+        throw new Error(`${label} produced a non-finite sample at ${index}.`);
+      }
+    }
+    return samples;
+  };
+  const measureDifference = (left, right) => {
+    if (left.length !== right.length) {
+      throw new Error(`Capture length mismatch: ${left.length} versus ${right.length}.`);
+    }
+    let peak = 0;
+    let squared = 0;
+    for (let index = 0; index < left.length; index += 1) {
+      const difference = Math.abs(left[index] - right[index]);
+      peak = Math.max(peak, difference);
+      squared += difference * difference;
+    }
+    return { peak, rms: Math.sqrt(squared / Math.max(1, left.length)) };
+  };
+
+  await audioContext.resume();
+  stopSource(false);
+  effectCategoryFilter.value = "drive";
+  updateEffectBrowser();
+  const row = document.querySelector('[data-effect="142"]')?.closest(".effect-row");
+  const driveCount = effectRows.filter((effectRow) => effectRow.dataset.category === "drive").length;
+  if (!row || row.dataset.category !== "drive" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "143" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Drive & fuzz" ||
+      !row.querySelector(".effect-name")?.textContent.includes("PortaBox 424") ||
+      effectCount.value !== `${driveCount} of ${effectRows.length}`) {
+    throw new Error("PortaBox 424 must appear as optional effect 143 in the Drive & fuzz filter.");
+  }
+  if (row.querySelector("[data-effect]").checked) {
+    throw new Error("PortaBox 424 must be disabled by default.");
+  }
+  const initialControls = [8, 4, 0, 0, 0];
+  const actualControls = [
+    Number(portaBox424Controls.gain1Db.value),
+    Number(portaBox424Controls.gain2Db.value),
+    Number(portaBox424Controls.bassDb.value),
+    Number(portaBox424Controls.trebleDb.value),
+    Number(portaBox424Controls.levelDb.value),
+  ];
+  if (actualControls.some((value, index) => value !== initialControls[index])) {
+    throw new Error(`Unexpected PortaBox 424 defaults: ${actualControls.join(", ")}.`);
+  }
+
+  try {
+    for (const box of document.querySelectorAll("[data-effect]")) {
+      box.checked = false;
+      workletNode.port.postMessage({ type: "enable", index: Number(box.dataset.effect), value: false });
+    }
+    setEnabled(false);
+    updatePortaBox424();
+    const dry = await capture("PortaBox 424 dry baseline");
+
+    setEnabled(true);
+    const wet = await capture("PortaBox 424 enabled");
     if (enabledDifference.rms < 1e-6 || enabledDifference.peak < 1e-5) {
       throw new Error(`Enabled Acoustic Simulator did not change the local DI output: ${JSON.stringify(enabledDifference)}.`);
     }
@@ -27058,6 +27208,9 @@ async function runBrowserSelfTest() {
     if (new URLSearchParams(location.search).get("selftest") === "acoustic-simulator") {
       parityEnabled[141] = false;
     }
+    if (new URLSearchParams(location.search).get("selftest") === "porta-box424") {
+      parityEnabled[142] = false;
+    }
     const initialEnabled = parityEnabled.slice();
     if (new URLSearchParams(location.search).get("selftest") ===
         "fractal-diatonic-harmonizer") {
@@ -27529,6 +27682,16 @@ async function runBrowserSelfTest() {
         document.title = "PASS · TabletFX Acoustic Simulator browser test";
         return;
       }
+      // PortaBox 424 local-DI browser route.
+      if (new URLSearchParams(location.search).get("selftest") === "porta-box424") {
+        testResult.textContent = "Playing the local guitar DI through PortaBox 424 from the Play button…";
+        const portaBox424Smoke = await runPortaBox424BrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(portaBox424Smoke);
+        document.title = "PASS · TabletFX PortaBox 424 browser test";
+        return;
        const cabinetIRSmoke = await runCabinetIrBrowserSmokeTest(
          reference, captureView, captureBuffer, cabinetIRBytes,
        );

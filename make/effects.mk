@@ -168,6 +168,19 @@ test-acoustic-simulator:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_acoustic_simulator_tests --test-filter tabletfx_acoustic_simulator_tests --verbose
 bench-acoustic-simulator:
 	$(PYTHON) scripts/run_cmake.py bench-acoustic-simulator
+.PHONY: test-porta-box424 bench-porta-box424
+test-porta-box424:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_porta_box424_tests --test-filter tabletfx_porta_box424_tests --verbose
+
+bench-porta-box424:
+	$(PYTHON) scripts/run_cmake.py bench-porta-box424
+
+.PHONY: web-test-porta-box424 web-smoke-porta-box424
+web-test-porta-box424: test-porta-box424 web-build
+	$(PYTHON) scripts/web.py test-porta-box424
+
+web-smoke-porta-box424:
+	$(PYTHON) scripts/web.py test-porta-box424
 .PHONY: web-test-acoustic-simulator web-smoke-acoustic-simulator
 web-test-acoustic-simulator: test-acoustic-simulator web-build
 	$(PYTHON) scripts/web.py test-acoustic-simulator

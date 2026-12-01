@@ -8116,6 +8116,36 @@ PARTIAL_CHECKPOINT_HUNKS["fractal-tzf-auto-depth-reset"] = {
         "bypassResetControl",
         "bypassResetRms",
         "captureBypassReenable",
+PORTA_BOX424_EFFECT_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "apps/porta_box424_bench.cpp",
+    "include/tabletfx/effects/porta_box424.hpp",
+    "make/effects.mk",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "src/effects/porta_box424.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_porta_box424.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["porta-box424-effect"] = (
+    PORTA_BOX424_EFFECT_CHECKPOINT_PATHS,
+    "feat: add categorized PortaBox 424-inspired effect",
+)
+PARTIAL_CHECKPOINT_CONTEXT["porta-box424-effect"] = {
+    path: 0 for path in PORTA_BOX424_EFFECT_CHECKPOINT_PATHS
+}
 
 if __name__ == "__main__":
     main()
