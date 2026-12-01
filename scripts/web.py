@@ -274,6 +274,7 @@ def build_web() -> None:
         "_tf_chain_set_heliosphere_delay",
         "_tf_chain_set_dynamic_bloom",
         "_tf_chain_set_crystal_echoes",
+        "_tf_chain_set_crisscross_delay",
         "_tf_chain_set_auto_swell_delay",
         "_tf_chain_set_chorus",
         "_tf_chain_set_chorus_min_range",
@@ -381,6 +382,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "heliosphere_delay.cpp"),
         str(ROOT / "src" / "effects" / "dynamic_bloom.cpp"),
         str(ROOT / "src" / "effects" / "crystal_echoes.cpp"),
+        str(ROOT / "src" / "effects" / "crisscross_delay.cpp"),
         str(ROOT / "src" / "effects" / "auto_swell_delay.cpp"),
         str(ROOT / "src" / "effects" / "shuffling_looper.cpp"),
         str(ROOT / "src" / "effects" / "ten_tap_delay.cpp"),
@@ -873,7 +875,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   nonlinear_reverb_only: bool = False,
                   heliosphere_delay_only: bool = False,
                    dynamic_bloom_only: bool = False,
-                   crystal_echoes_only: bool = False) -> None:
+                    crystal_echoes_only: bool = False,
+                    crisscross_delay_only: bool = False) -> None:
     compiler = emscripten_cpp()
                   dynamic_bloom_only: bool = False) -> None:
                   heliosphere_delay_only: bool = False) -> None:
@@ -924,7 +927,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                        or nonlinear_reverb_only
                     or stereo_panner_only or formant_control_lfo_only
                         or nonlinear_reverb_only or heliosphere_delay_only
-                         or dynamic_bloom_only or crystal_echoes_only
+                          or dynamic_bloom_only or crystal_echoes_only
+                          or crisscross_delay_only
                     or stereo_panner_only or formant_control_lfo_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
@@ -954,6 +958,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if crystal_echoes_only:
             append_pcm_silence(input_path, 96000)
             print("Crystal Echoes tail check: appended 96,000 zero PCM frames (2 s) after the 48,000-frame prerecorded DI.")
+        if crisscross_delay_only:
+            append_pcm_silence(input_path, 96000)
+            print("Crisscross Delay tail check: appended 96,000 zero PCM frames (2 s) after the 48,000-frame prerecorded DI.")
         make_tuner_test_audio(tuner_path)
         make_convolution_test_ir(convolution_ir_path)
         make_cabinet_ir_test_wav(cabinet_ir_path)
@@ -1453,6 +1460,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=dynamic-bloom"
         elif crystal_echoes_only:
             url = base_url + "/web/index.html?selftest=crystal-echoes"
+        elif crisscross_delay_only:
+            url = base_url + "/web/index.html?selftest=crisscross-delay"
         elif muff_fuzz_only:
             url = base_url + "/web/index.html?selftest=muff-fuzz"
         elif glooper_only:
@@ -1771,6 +1780,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or stereo_harmonic_tremolo_only
                 or ratchet_only or nonlinear_reverb_only
                 or glooper_only
+                or cabinet_ir_filters_only
+                or crisscross_delay_only
+                else stereo_tape_echo_expression,
             )
         finally:
             server.shutdown()
@@ -1988,6 +2000,7 @@ def main() -> None:
         "test-heliosphere-delay",
         "test-dynamic-bloom",
         "test-crystal-echoes",
+        "test-crisscross-delay",
     ))
     action = parser.parse_args().action
     if action == "bootstrap-toolchain":
@@ -2032,6 +2045,8 @@ def main() -> None:
         browser_test(dynamic_bloom_only=True)
     elif action == "test-crystal-echoes":
         browser_test(crystal_echoes_only=True)
+    elif action == "test-crisscross-delay":
+        browser_test(crisscross_delay_only=True)
     elif action == "test-xr1-cabinet-ir-filters":
         browser_test(cabinet_ir_filters_only=True)
     elif action == "test-studio-pan-delay":

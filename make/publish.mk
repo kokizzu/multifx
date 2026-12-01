@@ -917,5 +917,22 @@ stage-fractal-crystal-echoes:
 publish-fractal-crystal-echoes:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-crystal-echoes
 
+PUBLISH_CHECKPOINTS += crisscross-delay
+.PHONY: publish-crisscross-delay-plan stage-crisscross-delay unstage-crisscross-delay publish-crisscross-delay inspect-crisscross-delay-staged-index
+publish-crisscross-delay-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint crisscross-delay
+
+stage-crisscross-delay:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint crisscross-delay
+
+unstage-crisscross-delay:
+	$(PYTHON) scripts/publish_checkpoint.py unstage --checkpoint crisscross-delay
+
+publish-crisscross-delay:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint crisscross-delay
+
+inspect-crisscross-delay-staged-index:
+	$(PYTHON) scripts/inspect_checkpoint_line_operations.py --checkpoint crisscross-delay $(INSPECT_PATHS)
+
 inspect-fractal-crystal-echoes-staged-index:
 	$(PYTHON) scripts/inspect_checkpoint_line_operations.py --checkpoint fractal-crystal-echoes

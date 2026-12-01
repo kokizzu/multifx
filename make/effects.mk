@@ -138,6 +138,19 @@ web-smoke-crystal-echoes:
 bench-crystal-echoes:
 	$(PYTHON) scripts/run_cmake.py bench-crystal-echoes
 
+.PHONY: test-crisscross-delay web-test-crisscross-delay web-smoke-crisscross-delay bench-crisscross-delay
+test-crisscross-delay:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_crisscross_delay_tests --test-filter tabletfx_crisscross_delay_tests --verbose
+
+web-test-crisscross-delay: test-crisscross-delay web-build
+	$(PYTHON) scripts/web.py test-crisscross-delay
+
+web-smoke-crisscross-delay:
+	$(PYTHON) scripts/web.py test-crisscross-delay
+
+bench-crisscross-delay:
+	$(PYTHON) scripts/run_cmake.py bench-crisscross-delay
+
 .PHONY: test-dynamic-bloom web-test-dynamic-bloom web-smoke-dynamic-bloom bench-dynamic-bloom
 test-dynamic-bloom:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_dynamic_bloom_tests

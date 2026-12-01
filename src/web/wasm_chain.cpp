@@ -9,6 +9,7 @@
 #include "tabletfx/effects/studio_pan_delay.hpp"
 #include "tabletfx/effects/dynamic_bloom.hpp"
 #include "tabletfx/effects/crystal_echoes.hpp"
+#include "tabletfx/effects/crisscross_delay.hpp"
 #include "tabletfx/effects/essex_vibe.hpp"
 #include "tabletfx/effects/mercator_distortion.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
@@ -483,7 +484,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 45; // Includes Crystal Echoes at optional ID 138.
+        return effects_.size() + 46; // Includes Crisscross Delay at optional ID 139.
     }
 
     [[nodiscard]] float* input_data() noexcept { return input_.data(); }
@@ -872,6 +873,20 @@ public:
                 configure_crystal_echoes(crystal_echoes_parameters_.data());
             }
             crystal_echoes_enabled_ = enabled;
+            return true;
+        }
+        if (index == 139U) {
+            if (enabled && !crisscross_delay_) {
+                try {
+                    crisscross_delay_ = std::make_unique<tabletfx::CrisscrossDelay>(
+                        static_cast<float>(sample_rate_));
+                } catch (...) {
+                    crisscross_delay_enabled_ = false;
+                    return false;
+                }
+                configure_crisscross_delay(crisscross_delay_parameters_.data());
+            }
+            crisscross_delay_enabled_ = enabled;
             return true;
         }
         if (index >= effects_.size()) {
@@ -1368,6 +1383,17 @@ public:
             }
             return;
         }
+        if (index == 139U) {
+            if (crisscross_delay_) {
+                const std::span<float> block(output_.data(), samples);
+                if (crisscross_delay_enabled_) {
+                    crisscross_delay_->process(block, channels_);
+                } else {
+                    crisscross_delay_->process_bypassed(block, channels_);
+                }
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1473,6 +1499,7 @@ public:
         if (heliosphere_delay_) heliosphere_delay_->reset();
         if (dynamic_bloom_) dynamic_bloom_->reset();
         if (crystal_echoes_) crystal_echoes_->reset();
+        if (crisscross_delay_) crisscross_delay_->reset();
         studio_pan_delay_->reset();
         essex_vibe_->reset();
         if (euclidean_delay_) euclidean_delay_->reset();
@@ -4887,6 +4914,7 @@ public:
         if (heliosphere_delay_) bytes += heliosphere_delay_->memory_bytes();
         if (dynamic_bloom_) bytes += dynamic_bloom_->memory_bytes();
         if (crystal_echoes_) bytes += crystal_echoes_->memory_bytes();
+        if (crisscross_delay_) bytes += crisscross_delay_->memory_bytes();
         bytes += studio_pan_delay_->memory_bytes();
         bytes += essex_vibe_->memory_bytes();
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
@@ -5174,6 +5202,12 @@ public:
                          ? std::numeric_limits<std::uint32_t>::max()
                          : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 139U && crisscross_delay_) {
+            const std::size_t bytes = crisscross_delay_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                         ? std::numeric_limits<std::uint32_t>::max()
+                         : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5239,6 +5273,7 @@ private:
         case 136U: return heliosphere_delay_enabled_ && heliosphere_delay_ != nullptr;
         case 137U: return dynamic_bloom_enabled_ && dynamic_bloom_ != nullptr;
         case 138U: return crystal_echoes_enabled_ && crystal_echoes_ != nullptr;
+        case 139U: return crisscross_delay_enabled_ && crisscross_delay_ != nullptr;
         default: return false;
         }
     }
@@ -5437,6 +5472,36 @@ public:
         crystal_echoes_->set_parameters(parameters);
     }
 
+    void configure_crisscross_delay(const float* values) noexcept {
+        if (values == nullptr) return;
+        std::copy_n(values, crisscross_delay_parameters_.size(),
+                    crisscross_delay_parameters_.data());
+        if (!crisscross_delay_) return;
+        tabletfx::CrisscrossDelayParameters parameters;
+        parameters.time_a_ms = values[0];
+        parameters.time_b_ms = values[1];
+        parameters.feedback_a = values[2];
+        parameters.feedback_b = values[3];
+        parameters.pan_a = values[4];
+        parameters.pan_b = values[5];
+        parameters.crossfeed = values[6];
+        parameters.headroom_db = values[7];
+        parameters.mod_rate_hz = values[8];
+        parameters.mod_depth_ms = values[9];
+        parameters.shape = static_cast<tabletfx::CrisscrossWaveform>(
+            std::clamp(static_cast<int>(values[10]), 0, 1));
+        parameters.phase_degrees = values[11];
+        parameters.bit_depth = static_cast<std::uint8_t>(
+            std::clamp(static_cast<int>(values[12]), 4, 24));
+        parameters.sample_rate_hz = values[13];
+        parameters.low_cut_hz = values[14];
+        parameters.high_cut_hz = values[15];
+        parameters.level_db = values[16];
+        parameters.mix_percent = values[17];
+        parameters.trails = values[18] != 0.0F;
+        crisscross_delay_->set_parameters(parameters);
+    }
+
     [[nodiscard]] bool glooper_command(std::uint32_t lane,
                                        std::uint32_t command) noexcept {
         if (!glooper_ || lane >= tabletfx::effects::Glooper::kLaneCount) {
@@ -5550,6 +5615,12 @@ public:
     std::array<float, 18> dynamic_bloom_parameters_{
         2.4F, 0.0F, 1.0F, 0.65F, -24.0F, 8.0F, 180.0F, 12.0F, 8000.0F,
         0.35F, 250.0F, 0.0F, 0.0F, 0.0F, 0.75F, 0.25F, 0.0F, 1.0F};
+    std::unique_ptr<tabletfx::CrisscrossDelay> crisscross_delay_;
+    bool crisscross_delay_enabled_ = false;
+    std::array<float, 19> crisscross_delay_parameters_{
+        320.0F, 480.0F, 0.35F, 0.35F, -0.75F, 0.75F, 0.20F, 0.0F,
+        0.25F, 0.0F, 0.0F, 180.0F, 24.0F, 48000.0F, 20.0F, 20000.0F,
+        0.0F, 25.0F, 0.0F};
     std::unique_ptr<tabletfx::CrystalEchoes> crystal_echoes_;
     bool crystal_echoes_enabled_ = false;
     std::array<float, 30> crystal_echoes_parameters_{
@@ -6290,6 +6361,23 @@ TABLETFX_WASM_EXPORT void tf_chain_set_crystal_echoes(
             tempo_bpm, crossfade_ms, diffusion, diffusion_time_ms, mix,
             output_level, feedback_mode, direction};
         as_chain(opaque)->configure_crystal_echoes(values.data());
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_crisscross_delay(
+    void* opaque, float time_a_ms, float time_b_ms,
+    float feedback_a, float feedback_b, float pan_a, float pan_b,
+    float crossfeed, float headroom_db, float mod_rate_hz,
+    float mod_depth_ms, float shape, float phase_degrees,
+    float bit_depth, float sample_rate_hz, float low_cut_hz,
+    float high_cut_hz, float level_db, float mix_percent, float trails) {
+    if (opaque != nullptr) {
+        const std::array<float, 19> values{
+            time_a_ms, time_b_ms, feedback_a, feedback_b, pan_a, pan_b,
+            crossfeed, headroom_db, mod_rate_hz, mod_depth_ms, shape,
+            phase_degrees, bit_depth, sample_rate_hz, low_cut_hz,
+            high_cut_hz, level_db, mix_percent, trails};
+        as_chain(opaque)->configure_crisscross_delay(values.data());
     }
 }
 

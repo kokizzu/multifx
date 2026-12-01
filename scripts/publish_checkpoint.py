@@ -7946,6 +7946,56 @@ PARTIAL_CHECKPOINT_CONTEXT["fractal-crystal-echoes"] = {
     path: 0 for path in FRACTAL_CRYSTAL_ECHOES_CHECKPOINT_PATHS
 }
 
+CRISSCROSS_DELAY_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "research-state.json",
+    "make/effects.mk",
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "scripts/inspect_checkpoint_line_operations.py",
+    "include/tabletfx/effects/crisscross_delay.hpp",
+    "src/effects/crisscross_delay.cpp",
+    "tests/test_crisscross_delay.cpp",
+    "apps/crisscross_delay_bench.cpp",
+    "src/web/wasm_chain.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["crisscross-delay"] = (
+    CRISSCROSS_DELAY_CHECKPOINT_PATHS,
+    "feat: add project-authored Crisscross-inspired delay",
+)
+PARTIAL_CHECKPOINT_HUNKS["crisscross-delay"] = {
+    "CMakeLists.txt": ("crisscross_delay",),
+    "EFFECTS_MATRIX.md": ("Crisscross Delay", "140 effects"),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("Crisscross Delay",),
+    "IMPLEMENTATION_CHECKLIST.md": ("Crisscross Delay",),
+    "LATENCY_AND_QUALITY.md": ("Crisscross Delay",),
+    "RESEARCH.md": ("Crisscross Delay",),
+    "research-state.json": ("Line 6 Crisscross Delay — project-authored stereo delay",),
+    "make/effects.mk": ("crisscross-delay",),
+    "make/publish.mk": ("publish-crisscross-delay",),
+    "scripts/publish_checkpoint.py": ("CRISSCROSS_DELAY_CHECKPOINT_PATHS", "crisscross-delay"),
+    "scripts/run_cmake.py": ("crisscross-delay",),
+    "scripts/web.py": ("crisscross_delay", "crisscross-delay"),
+    "scripts/inspect_checkpoint_line_operations.py": ("crisscross-delay",),
+    "src/web/wasm_chain.cpp": ("crisscross_delay", "effects_.size() + 46"),
+    "web/app.js": ("Crisscross Delay", "140 ordered", "crisscrossDelay"),
+    "web/audio-worklet.js": ("crisscross-delay", "crisscrossDelay"),
+    "web/index.html": ('data-effect="139"', "Crisscross Delay"),
+}
+PARTIAL_CHECKPOINT_CONTEXT["crisscross-delay"] = {
+    path: 0 for path in CRISSCROSS_DELAY_CHECKPOINT_PATHS
+}
+
 
 if __name__ == "__main__":
     main()

@@ -3085,6 +3085,50 @@
         "Fractal defaults/ranges for splice, diffusion, crossfade, feedback, level, pan, and other undocumented controls remain unknown.",
         "Measure CPU and memory headroom on target devices; desktop callback results are not device guarantees."
       ]
+    },
+    {
+      "name": "Line 6 Crisscross Delay — project-authored stereo delay",
+      "device": "Helix family; Stadium catalogue lists first appearance in v1.0; exact installed firmware unknown",
+      "feature": "Crisscross-inspired dual delay with crossfeed, project-authored modulation, degradation, filters, and trails; no Line 6 DSP/settings/sound parity",
+      "date": "2026-12-01",
+      "picker_index": 139,
+      "display_number": 140,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Helix 3.15 release notes",
+          "revision": "Official Line 6 notes identify Crisscross as a Mono/Stereo Line 6 Original first added to the Helix family in 3.15. This does not establish Stadium-specific control parity or installed firmware.",
+          "url": "https://kb.line6.com/helix-3-15-release-notes"
+        },
+        {
+          "title": "Helix model catalogue",
+          "revision": "Current live Line 6 listing checked 2026-12-01; Crisscross is shown as a Mono/Stereo Line 6 Original with initial appearance 3.15.",
+          "url": "https://line6.com/helix-models/"
+        },
+        {
+          "title": "Helix Stadium model catalogue",
+          "revision": "Current live list checked 2026-12-01; Crisscross is listed with initial appearance Stadium v1.0. The listing does not confirm identical control tables or any particular installed hardware firmware.",
+          "url": "https://line6.com/helix-stadium-models/"
+        },
+        {
+          "title": "Line 6 software/effects reference",
+          "revision": "Current official Helix software listing checked 2026-12-01; names Crisscross controls and behavior, without complete numeric bounds/defaults.",
+          "url": "https://line6.com/software/index.html?hardware=Helix&name=Flash+Memory&os=All&submit_form=set"
+        }
+      ],
+      "documented_controls": "Time A/B with millisecond/second or note values; Feedback A/B; Pan A/B; Mix; Level; Crossfeed; Headroom; Mod Rate/Depth/Shape; Phase; Bit Depth; Sample Rate; Low Cut; High Cut; Trails. Published examples/choices: 0% feedback yields one repeat; Pan L100/R100 gives a wide stereo field; 0 dB Headroom behaves like the original pedal; Sine/Triangle modulation; Phase 0°/180°; 24 bits and 48 kHz are described as transparent settings; Trails Off mutes repeats on bypass while On lets them decay. These examples are not comprehensive ranges/defaults. Stadium v1.0 listing does not establish Stadium-specific control parity.",
+      "project_controls": "Disabled-by-default project-authored stereo Delay at web picker ID 139/display 140. All locally selected ranges/defaults and DSP are project choices; Low/High Cut and Trails behavior are project additions. The implementation has a bounded preallocated two-second history, immediate dry path, and zero fixed latency. It is web-only and does not increase the 79-stage native CLI parity count. No Line 6 DSP/settings/sound parity is claimed.",
+      "verification": {
+        "native": "make test-crisscross-delay passed the focused native CTest (1/1), including routing/feedback, modulation/phase, stereo, block partitioning, reset, finite output, bounded memory, bypass/trails, and no process-time allocations.",
+        "browser": "make web-test-crisscross-delay passed browser/WASM Play in Headless Chrome with the existing local Guitar Techs stereo DI at 48 kHz (48,000 input frames plus 96,000 silent frames). Picker Delay ID139/display140 passed. Captured wet/dry RMS difference 0.0586819419, wet peak 0.3362829685, natural post-input tail RMS 0.0275221074. Sample-boundary bypass was acknowledged at exactly 96,000 interleaved samples (48,000 stereo frames); Trails On tail RMS 0.0279309626 and Trails Off residual 0. Active effect memory 1,536,328 B, not whole-chain WASM memory.",
+        "windows": "make windows-cross-build passed the MinGW shared-core, offline-renderer, and configured benchmark builds; it does not test the native Windows UI/runtime.",
+        "benchmark": "make bench-crisscross-delay on AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames, 2.66667 ms callback budget, 20,000 callbacks/profile. Native state 1,536,376 B, zero fixed dry latency. Callback budget share p50/p95/p99/p99.9/max: default 0.1815/0.1852/0.3101/0.4665/1.6410%; maximum project settings 0.1485/0.1545/0.1643/0.3623/1.8210%. Host-only measurements do not predict target-device performance."
+      },
+      "remaining": [
+        "Human listening and physical comparison with Helix hardware remain open.",
+        "Exact installed hardware firmware and Stadium-specific control parity remain unverified.",
+        "Measure CPU/audio behavior on Android/Linux/Windows target hardware; desktop callback timing is not a device guarantee."
+      ]
     }
   ],
   "constraints": [

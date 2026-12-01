@@ -115,27 +115,59 @@ def main() -> int:
                 marker in line for marker in markers for line in additions_deletions
             ):
                 errors.append(f"{path}: staged hunk {index} has no checkpoint selector marker")
-        if path == "src/web/wasm_chain.cpp":
-            wasm_lines = changed_lines(lines)
-            forbidden = (
-                "MultibandCompressor", "multiband", "band_parameters.mute",
-                "band_parameters.muted", "Db12", "Db24",
-                "TwelveDbPerOctave", "TwentyFourDbPerOctave",
-            )
-            for token in forbidden:
-                if any(token in line for line in wasm_lines):
-                    errors.append(f"src/web/wasm_chain.cpp: unexpected Multiband marker {token!r}")
-            count_seen = any(
-                "effects_.size() + 45" in line and "Crystal Echoes at optional ID 138" in line
-                for line in wasm_lines
-            )
 
-    if "src/web/wasm_chain.cpp" not in staged:
-        errors.append("Crystal WASM integration is not staged")
-    elif not count_seen:
-        errors.append("Crystal slot-count correction (+45) is absent from staged WASM changes")
-    if {path for path, _lines in staged_sections} != staged:
-        errors.append("staged diff paths do not match the staged name-only inventory")
+    if args.checkpoint == "crisscross-delay":
+        wasm_lines = changes.get("src/web/wasm_chain.cpp", [])
+        added_count = [line for line in wasm_lines if "effects_.size() + 46" in line]
+        removed_count = [line for line in wasm_lines if "effects_.size() + 45" in line]
+        if len(added_count) != 1 or "Crisscross Delay at optional ID 139" not in added_count[0]:
+            errors.append("expected exactly one +46 effect slot-count line for optional ID 139")
+        if len(removed_count) != 1 or "Crystal Echoes at optional ID 138" not in removed_count[0]:
+            errors.append("expected the preceding +45 Crystal slot-count line to be replaced")
+        forbidden = (
+            "MultibandCompressor", "multiband", "band_parameters.mute",
+            "band_parameters.muted", "Db12", "Db24",
+            "TwelveDbPerOctave", "TwentyFourDbPerOctave",
+        )
+        for token in forbidden:
+            if any(token in line for line in wasm_lines):
+                errors.append(f"src/web/wasm_chain.cpp: unexpected Multiband marker {token!r}")
+        if "src/web/wasm_chain.cpp" not in staged:
+            errors.append("Crisscross WASM bridge is not staged")
+        if "offline_render.cpp" in staged:
+            errors.append("web-only Crisscross stage must not change native CLI parity")
+        documentation = "\n".join(
+            line for path in ("EFFECTS_MATRIX.md", "RESEARCH.md", "LATENCY_AND_QUALITY.md")
+            for line in changes.get(path, [])
+        )
+        if "web-only" not in documentation or "79-stage native CLI parity" not in documentation:
+            errors.append("documentation must retain web-only status and the 79-stage CLI parity count")
+        required_shared = {
+            "web/app.js": ("Crisscross Delay", "139", "140"),
+            "web/audio-worklet.js": ("crisscross-delay",),
+            "scripts/web.py": ("crisscross_delay", "crisscross-delay"),
+            "make/effects.mk": ("test-crisscross-delay", "web-test-crisscross-delay", "bench-crisscross-delay"),
+            "research-state.json": ("Line 6 Crisscross Delay",),
+        }
+        for path, markers in required_shared.items():
+            joined = "\n".join(changes.get(path, []))
+            for marker in markers:
+                if marker not in joined:
+                    errors.append(f"{path}: required Crisscross marker {marker!r} is absent")
+    elif args.checkpoint == "fractal-crystal-echoes":
+        wasm_lines = changes.get("src/web/wasm_chain.cpp", [])
+        if not any("effects_.size() + 45" in line and "Crystal Echoes at optional ID 138" in line for line in wasm_lines):
+            errors.append("Crystal slot-count correction (+45) is absent from staged WASM changes")
+        if "src/web/wasm_chain.cpp" not in staged:
+            errors.append("Crystal WASM integration is not staged")
+        forbidden = (
+            "MultibandCompressor", "multiband", "band_parameters.mute",
+            "band_parameters.muted", "Db12", "Db24",
+            "TwelveDbPerOctave", "TwentyFourDbPerOctave",
+        )
+        for token in forbidden:
+            if any(token in line for line in wasm_lines):
+                errors.append(f"src/web/wasm_chain.cpp: unexpected Multiband marker {token!r}")
 
     print(f"Checkpoint: {args.checkpoint}")
     print(f"Index-only staged paths: {len(staged)}")

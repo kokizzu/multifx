@@ -289,6 +289,7 @@ const EFFECT_NAMES = [
   "Nonlinear Reverb · project-authored Helix Stadium-inspired",
   "Dynamic Bloom Reverb · project-authored",
   "Crystal Echoes · project-authored Fractal-inspired pitch delay",
+  "Crisscross Delay · project-authored Line 6-inspired",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -378,6 +379,7 @@ const DEFAULT_PARAMETERS = {
   nonlinearReverb: [1.2, 15, 3, 0, 0.35, 0, 0.55, 80, 12000, 0.15, 0.5, 0.7, 1],
   dynamicBloom: [2.4, 0, 1, 0.65, -24, 8, 180, 12, 8000, 0.35, 250, 0, 0, 0, 0.75, 0.25, 0, 1],
   crystalEchoes: [12, 7, 0, 0, 350, 525, 80, 80, 1, 1.5, 0.5, 0.5, 0.28, 0.24, 0.55, 0.55, -0.65, 0.65, 0, 0, 0, 0, 120, 20, 0, 8, 0.3, 1, 0, 0],
+  crisscrossDelay: [320, 480, 0.35, 0.35, -0.75, 0.75, 0.2, 0, 0.25, 0, 0, 180, 24, 48000, 20, 20000, 0, 25, 0],
   chorus: [0.8, 15, 7, 0.3, 0, 120, 1],
   chorusTone: [0, 0, 1],
   chorusGlobalMix: [0, 0],
@@ -1728,6 +1730,69 @@ for (const control of Object.values(dynamicBloomControls)) {
   control.addEventListener("change", updateDynamicBloom);
 }
 
+const crisscrossDelayControls = {
+  timeA: document.querySelector("#crisscross-time-a"),
+  timeB: document.querySelector("#crisscross-time-b"),
+  feedbackA: document.querySelector("#crisscross-feedback-a"),
+  feedbackB: document.querySelector("#crisscross-feedback-b"),
+  panA: document.querySelector("#crisscross-pan-a"),
+  panB: document.querySelector("#crisscross-pan-b"),
+  crossfeed: document.querySelector("#crisscross-crossfeed"),
+  headroom: document.querySelector("#crisscross-headroom"),
+  modRate: document.querySelector("#crisscross-mod-rate"),
+  modDepth: document.querySelector("#crisscross-mod-depth"),
+  shape: document.querySelector("#crisscross-shape"),
+  phase: document.querySelector("#crisscross-phase"),
+  bitDepth: document.querySelector("#crisscross-bit-depth"),
+  sampleRate: document.querySelector("#crisscross-sample-rate"),
+  lowCut: document.querySelector("#crisscross-low-cut"),
+  highCut: document.querySelector("#crisscross-high-cut"),
+  level: document.querySelector("#crisscross-level"),
+  mix: document.querySelector("#crisscross-mix"),
+  trails: document.querySelector("#crisscross-trails"),
+};
+function updateCrisscrossDelay() {
+  const c = crisscrossDelayControls;
+  const values = [
+    Number(c.timeA.value), Number(c.timeB.value),
+    Number(c.feedbackA.value) / 100, Number(c.feedbackB.value) / 100,
+    Number(c.panA.value) / 100, Number(c.panB.value) / 100,
+    Number(c.crossfeed.value) / 100, Number(c.headroom.value),
+    Number(c.modRate.value), Number(c.modDepth.value), Number(c.shape.value),
+    Number(c.phase.value), Number(c.bitDepth.value), Number(c.sampleRate.value),
+    Number(c.lowCut.value), Number(c.highCut.value), Number(c.level.value),
+    Number(c.mix.value), c.trails.checked ? 1 : 0,
+  ];
+  const labels = [
+    [c.timeA, `${values[0].toFixed(0)} ms`],
+    [c.timeB, `${values[1].toFixed(0)} ms`],
+    [c.feedbackA, `${(values[2] * 100).toFixed(0)}%`],
+    [c.feedbackB, `${(values[3] * 100).toFixed(0)}%`],
+    [c.panA, values[4] < 0 ? `L${Math.abs(values[4] * 100).toFixed(0)}` : `R${(values[4] * 100).toFixed(0)}`],
+    [c.panB, values[5] < 0 ? `L${Math.abs(values[5] * 100).toFixed(0)}` : `R${(values[5] * 100).toFixed(0)}`],
+    [c.crossfeed, `${(values[6] * 100).toFixed(0)}%`],
+    [c.headroom, `${values[7].toFixed(1)} dB`],
+    [c.modRate, `${values[8].toFixed(2)} Hz`],
+    [c.modDepth, `${values[9].toFixed(2)} ms`],
+    [c.phase, `${values[11].toFixed(0)}°`],
+    [c.bitDepth, `${values[12].toFixed(0)} bits`],
+    [c.sampleRate, `${values[13].toLocaleString()} Hz`],
+    [c.lowCut, `${values[14].toFixed(0)} Hz`],
+    [c.highCut, `${values[15].toFixed(0)} Hz`],
+    [c.level, `${values[16].toFixed(1)} dB`],
+    [c.mix, `${values[17].toFixed(0)}%`],
+  ];
+  for (const [control, label] of labels) {
+    const output = control.parentElement.querySelector("output");
+    if (output) output.textContent = label;
+  }
+  workletNode?.port.postMessage({ type: "crisscross-delay", value: values });
+}
+for (const control of Object.values(crisscrossDelayControls)) {
+  control.addEventListener(control.type === "range" ? "input" : "change",
+    updateCrisscrossDelay);
+}
+
 const crystalEchoesControls = {
   shift1: document.querySelector("#crystal-echoes-shift-1"),
   shift2: document.querySelector("#crystal-echoes-shift-2"),
@@ -2573,6 +2638,164 @@ async function runCrystalEchoesBrowserSmokeTest(reference, captureView, captureB
     guitarPeak: wetSignal.peak,
     postInputTailDifferenceRms: wetTail.differenceRms,
     activeEffectMemoryBytes: effectMemory[138],
+  };
+}
+
+async function runCrisscrossDelayBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+    throw new Error("Crisscross Delay smoke requires the local stereo Guitar Techs DI fixture.");
+  }
+  await audioContext.resume();
+  stopSource(false);
+  effectCategoryFilter.value = "delay";
+  updateEffectBrowser();
+  const row = document.querySelector('[data-effect="139"]')?.closest(".effect-row");
+  const effectInput = row?.querySelector('[data-effect="139"]');
+  const expectedParameters = "320,480,0.35,0.35,-0.75,0.75,0.2,0,0.25,0,0,180,24,48000,20,20000,0,25,0";
+  if (row?.dataset.category !== "delay" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "140" ||
+      effectInput?.checked ||
+      DEFAULT_PARAMETERS.crisscrossDelay.join(",") !== expectedParameters ||
+      Object.values(crisscrossDelayControls).length !== 19) {
+    throw new Error("Crisscross Delay must be Delay ID 139/display 140, disabled by default, with all 19 controls exposed.");
+  }
+
+  for (const box of document.querySelectorAll("[data-effect]")) {
+    const enabled = Number(box.dataset.effect) === 0;
+    box.checked = enabled;
+    workletNode.port.postMessage({
+      type: "enable", index: Number(box.dataset.effect), value: enabled,
+    });
+  }
+  const tailStartFrame = 48000;
+  const capture = async (bypassAfterInput = false) => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    let bypassApplied = null;
+    if (bypassAfterInput) {
+      const sampleCount = tailStartFrame * reference.channels;
+      bypassApplied = new Promise((resolve, reject) => {
+        const finish = (error, data) => {
+          window.clearTimeout(timeout);
+          workletNode.port.removeEventListener("message", onMessage);
+          if (error) reject(error);
+          else resolve(data);
+        };
+        const timeout = window.setTimeout(() => {
+          finish(new Error("Timed out applying the scheduled Crisscross Delay bypass."));
+        }, 5000);
+        const onMessage = (event) => {
+          const data = event.data;
+          if (data?.index !== 139) return;
+          if (data.type === "test-effect-enable-schedule-error") {
+            finish(new Error("Worklet rejected the scheduled Crisscross Delay bypass."));
+          } else if (data.type === "test-effect-enable-applied") {
+            if (!data.accepted || data.scheduledSampleCount !== sampleCount ||
+                data.captureSampleCount !== sampleCount || data.enabled) {
+              finish(new Error(`Crisscross Delay bypass was not applied at sample ${sampleCount}: ${JSON.stringify(data)}`));
+            } else {
+              finish(null, data);
+            }
+          }
+        };
+        workletNode.port.addEventListener("message", onMessage);
+        workletNode.port.postMessage({
+          type: "test-enable-at-capture-sample",
+          index: 139,
+          value: false,
+          sampleCount,
+        });
+      });
+    }
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out during Crisscross Delay playback.")), 5000,
+      )),
+    ]);
+    if (bypassAfterInput) {
+      effectInput.checked = false;
+      await bypassApplied;
+    }
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice();
+  };
+  const measure = (samples, expected, startFrame, endFrame) => {
+    const first = startFrame * reference.channels;
+    const last = Math.min(endFrame * reference.channels, samples.length, expected.length);
+    let squaredDifference = 0;
+    let peak = 0;
+    for (let index = first; index < last; index += 1) {
+      if (!Number.isFinite(samples[index])) {
+        throw new Error(`Crisscross Delay produced a non-finite sample at ${index}.`);
+      }
+      const difference = samples[index] - expected[index];
+      squaredDifference += difference * difference;
+      peak = Math.max(peak, Math.abs(samples[index]));
+    }
+    return {
+      peak,
+      differenceRms: Math.sqrt(squaredDifference / Math.max(last - first, 1)),
+    };
+  };
+  const dry = await capture();
+  crisscrossDelayControls.mix.value = "100";
+  updateCrisscrossDelay();
+  effectInput.checked = true;
+  workletNode.port.postMessage({ type: "enable", index: 139, value: true });
+  const wet = await capture();
+  const wetSignal = measure(wet, dry, 0, reference.frames);
+  const wetTail = measure(wet, dry, tailStartFrame, reference.frames);
+  if (reference.frames <= tailStartFrame || wetSignal.differenceRms < 1e-5 ||
+      wetSignal.peak < 1e-5 || wetTail.differenceRms < 1e-6) {
+    throw new Error(`Crisscross Delay did not produce a measurable guitar signal/tail (whole ${wetSignal.differenceRms}, tail ${wetTail.differenceRms}).`);
+  }
+
+  crisscrossDelayControls.trails.checked = true;
+  updateCrisscrossDelay();
+  effectInput.checked = true;
+  workletNode.port.postMessage({ type: "enable", index: 139, value: true });
+  const trailsOn = await capture(true);
+  const trailsOnTail = measure(trailsOn, dry, tailStartFrame, reference.frames);
+  crisscrossDelayControls.trails.checked = false;
+  updateCrisscrossDelay();
+  effectInput.checked = true;
+  workletNode.port.postMessage({ type: "enable", index: 139, value: true });
+  const trailsOff = await capture(true);
+  const trailsOffTail = measure(trailsOff, dry, tailStartFrame, reference.frames);
+  if (trailsOnTail.differenceRms < 1e-6 || trailsOffTail.differenceRms > 1e-6) {
+    throw new Error(`Crisscross Delay bypass Trails failed (On ${trailsOnTail.differenceRms}, Off ${trailsOffTail.differenceRms}).`);
+  }
+  const memoryDeadline = performance.now() + 2000;
+  while (effectMemory[139] <= 0 && performance.now() < memoryDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  if (effectMemory[139] <= 0) {
+    throw new Error("Crisscross Delay did not report active effect memory.");
+  }
+  crisscrossDelayControls.mix.value = "25";
+  crisscrossDelayControls.trails.checked = false;
+  updateCrisscrossDelay();
+  return {
+    pickerId: 139,
+    displayNumber: 140,
+    category: "Delay",
+    frames: reference.frames,
+    projectParameters: [...DEFAULT_PARAMETERS.crisscrossDelay],
+    guitarEffectDifferenceRms: wetSignal.differenceRms,
+    guitarPeak: wetSignal.peak,
+    postInputTailDifferenceRms: wetTail.differenceRms,
+    trailsOnTailDifferenceRms: trailsOnTail.differenceRms,
+    trailsOffTailDifferenceRms: trailsOffTail.differenceRms,
+    activeEffectMemoryBytes: effectMemory[139],
   };
 }
 
@@ -24322,6 +24545,11 @@ async function runBrowserSelfTest() {
                                 effectRows[138]?.dataset.category !== "pitch" ||
                                 effectRows[138]?.querySelector(".effect-category-tag")?.textContent !== "Pitch" ||
                                 DEFAULT_PARAMETERS.crystalEchoes.join(",") !== "12,7,0,0,350,525,80,80,1,1.5,0.5,0.5,0.28,0.24,0.55,0.55,-0.65,0.65,0,0,0,0,120,20,0,8,0.3,1,0,0" ||
+                                 !EFFECT_NAMES[139]?.startsWith("Crisscross Delay · project-authored Line 6-inspired") ||
+                                 effectRows[139]?.dataset.category !== "delay" ||
+                                 effectRows[139]?.querySelector(".effect-category-tag")?.textContent !== "Delay" ||
+                                 DEFAULT_PARAMETERS.crisscrossDelay.join(",") !== "320,480,0.35,0.35,-0.75,0.75,0.2,0,0.25,0,0,180,24,48000,20,20000,0,25,0" ||
+                                 Object.values(crisscrossDelayControls).length !== 19 ||
                                 Object.values(crystalEchoesControls).length !== 30 ||
                            DEFAULT_PARAMETERS.ratchet.join(",") !== "0.125,0.5,1,0" ||
                            initialEffectState[134] ||
@@ -24364,7 +24592,7 @@ async function runBrowserSelfTest() {
                      throw new Error(`The effect picker must list 126 ordered, categorized effects (IDs 0–125), including Fractal Diatonic Harmony, 3D Chorus, Surround Delay, both Tone Master halls, Pitch Ring Mod, Fractal Resonator, Studio Pan Delay, Essex Vibe, and Euclidean Delay; existing effect IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[125]}, row125=${effectRows[125]?.dataset.category}/${effectRows[125]?.querySelector(".effect-category-tag")?.textContent}, enabled=${initialEffectState[125]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
      }
            !row.querySelector(".effect-category-tag")))) {
-                               throw new Error(`The effect picker must list 139 ordered, categorized effects (IDs 0–138), including the existing Fractal and Stadium entries, project-authored effects through Crystal Echoes ID 138; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[138]}, ratchetEnabled=${initialEffectState[134]}, nonlinearEnabled=${initialEffectState[135]}, heliosphereEnabled=${initialEffectState[136]}, dynamicBloomEnabled=${initialEffectState[137]}, crystalEchoesEnabled=${initialEffectState[138]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
+                                throw new Error(`The effect picker must list 140 ordered, categorized effects (IDs 0–139), including the existing Fractal and Stadium entries, project-authored effects through Crisscross Delay ID 139; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[139]}, ratchetEnabled=${initialEffectState[134]}, nonlinearEnabled=${initialEffectState[135]}, heliosphereEnabled=${initialEffectState[136]}, dynamicBloomEnabled=${initialEffectState[137]}, crystalEchoesEnabled=${initialEffectState[138]}, crisscrossEnabled=${initialEffectState[139]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
      }
       const rockBoxDistRanges = [
         [rockBoxDistControls[0], "0", "1"],
@@ -25775,7 +26003,7 @@ async function runBrowserSelfTest() {
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     if (delayIds.join(",") !== "21,38,39,40,41,42,54,55,62,64,66,68,72,75,76,84,91,92,117,118,123,125,134,136" || effectCount.value !== `24 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
-      throw new Error(`Delay category check failed: expected 24 IDs including Ratchet 134 and Heliosphere-Inspired Delay 136; actual=${delayIds.join(",")}, count=${effectCount.value}; the chain state must remain unchanged.`);
+      throw new Error(`Delay category check failed: expected 25 IDs including Ratchet 134, Heliosphere-Inspired Delay 136, and Crisscross Delay 139; actual=${delayIds.join(",")}, count=${effectCount.value}; the chain state must remain unchanged.`);
     }
     effectCategoryFilter.value = "reverb";
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
@@ -26157,6 +26385,8 @@ async function runBrowserSelfTest() {
      parityEnabled[137] = false;
      // Crystal Echoes has its own local Guitar Techs DI smoke, not a CLI reference stage.
      parityEnabled[138] = false;
+      // Crisscross Delay has its own local Guitar Techs DI smoke, not a CLI reference stage.
+      parityEnabled[139] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -27633,6 +27863,16 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Crystal Echoes browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "crisscross-delay") {
+          testResult.textContent = "Playing local Guitar Techs DI through project-authored Crisscross Delay…";
+          const crisscrossDelaySmoke = await runCrisscrossDelayBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(crisscrossDelaySmoke);
+          document.title = "PASS · TabletFX Crisscross Delay browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "fender-harmonic-tremolo-mode") {

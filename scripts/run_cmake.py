@@ -443,6 +443,7 @@ def main() -> None:
              "bench-heliosphere-delay",
              "bench-dynamic-bloom",
              "bench-crystal-echoes",
+             "bench-crisscross-delay",
             "bench-xr1-cabinet-ir-filters",
                   "bench-headrush-phase-invert",
                   "bench-fractal-global-mix-flanger",
@@ -587,6 +588,8 @@ def main() -> None:
         bench_dynamic_bloom(cmake)
     elif action == "bench-crystal-echoes":
         bench_crystal_echoes(cmake)
+    elif action == "bench-crisscross-delay":
+        bench_crisscross_delay(cmake)
     elif action == "bench-xr1-cabinet-ir-filters":
         bench_xr1_cabinet_ir_filters(cmake)
     elif action == "bench-headrush-phase-invert":
