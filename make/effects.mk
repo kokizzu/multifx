@@ -151,6 +151,19 @@ web-smoke-crisscross-delay:
 bench-crisscross-delay:
 	$(PYTHON) scripts/run_cmake.py bench-crisscross-delay
 
+.PHONY: test-multiband-compressor web-test-multiband-compressor bench-multiband-compressor test-multiband-publish-selector
+test-multiband-compressor:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_multiband_compressor_tests --test-filter tabletfx_multiband_compressor_tests --verbose
+
+web-test-multiband-compressor: test-multiband-compressor web-build
+	$(PYTHON) scripts/web.py test-multiband-compressor
+
+bench-multiband-compressor:
+	$(PYTHON) scripts/run_cmake.py bench-multiband-compressor
+
+test-multiband-publish-selector:
+	$(PYTHON) scripts/test_multiband_checkpoint_selector.py
+
 .PHONY: test-dynamic-bloom web-test-dynamic-bloom web-smoke-dynamic-bloom bench-dynamic-bloom
 test-dynamic-bloom:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_dynamic_bloom_tests

@@ -328,7 +328,8 @@ public:
                                 static_cast<float>(sample_rate)),
                             false});
         effects_.push_back({std::make_unique<tabletfx::MultibandCompressor>(
-                                static_cast<float>(sample_rate)),
+                                static_cast<float>(sample_rate), channels,
+                                tabletfx::MultibandCompressorParameters{}),
                             false});
         effects_.push_back({std::make_unique<tabletfx::BitCrusher>(
                                 static_cast<float>(sample_rate), channels),

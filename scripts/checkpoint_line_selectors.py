@@ -16,6 +16,251 @@ STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS: dict[
     str, dict[str, tuple[LineSelectorOperation, ...]]
 ] = {}
 
+PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {
+    "CMakeLists.txt": (
+        "+add_executable(tabletfx_multiband_compressor_bench apps/multiband_compressor_bench.cpp)",
+        "+target_link_libraries(tabletfx_multiband_compressor_bench PRIVATE tabletfx_core)",
+    ),
+    "EFFECTS_MATRIX.md": (
+        {"range": {
+            "hunk_header": "@@ -240 +250 @@ The current categorized browser picker has 116 entries, including Stereo Filter",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "a427c6b10a4aad63dfa53420b67cc531768399f0348608eda40679a8e9128682",
+        }},
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"range": {
+            "hunk_header": "@@ -718 +709 @@ The guide's “Types” column counts variations inside a block. The instance co",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "5546e6f6abfd52d045193f8b3242a766f7a03fd61f1e530814d315240f275e36",
+        }},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"range": {
+            "hunk_header": "@@ -661 +666 @@ Latest integrated verification (2026-11-22) covers the 67-entry categorized brow",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "565347de4844dc88d48b533d0fa936f01277cb3ad299aa1ed702cfe9d1277c32",
+        }},
+        {"range": {
+            "hunk_header": "@@ -979 +984 @@ Latest integrated verification (2026-11-22) covers the 67-entry categorized brow",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "d2217e272ae204d5f69da8f7a6c768b867951685bf0219cf7d7f72cc0a848f02",
+        }},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {
+            "start": "+## Current Multiband Compressor verification (2026-12-01)",
+            "line_count": 6,
+        }},
+    ),
+    "RESEARCH.md": (
+        {"span": {
+            "start": "+## Multiband Compressor current source and implementation checkpoint (2026-12-01)",
+            "line_count": 9,
+        }},
+    ),
+    "research-state.json": (
+        {
+            "span": {
+                "start": '+      "name": "Fractal FM9 Mark II Turbo — Multiband Compressor",',
+                "start_offset": -1,
+                "line_count": 33,
+            }
+        },
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"range": {
+            "hunk_header": "@@ -989,2 +1007,7 @@ MULTIBAND_COMPRESSOR_CHECKPOINT_PATHS = (",
+            "start_index": 0,
+            "end_index": 9,
+            "sha256": "32ba2ab48e09c148a3c7693b967d377651a225fb59d8e5a25a0ac77cc77a11b2",
+        }},
+        {"range": {
+            "hunk_header": "@@ -1008,0 +1023,4 @@ MULTIBAND_COMPRESSOR_CHECKPOINT_PATHS = (",
+            "start_index": 0,
+            "end_index": 4,
+            "sha256": "00535ef4865c20b70d67f0a6e63d190eda024b13c7f371cc021786b9681adcea",
+        }},
+    ),
+    "scripts/web.py": (
+        {"range": {
+            "hunk_header": "@@ -879 +898,2 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa",
+            "start_index": 0,
+            "end_index": 3,
+            "sha256": "43acd1562c68d84e137467ccf628474ffa92e329e5fa33fe524be937e78bd8c1",
+        }},
+        {"range": {
+            "hunk_header": "@@ -931 +947 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "70513e9ee0d12917cf305b0d1bb3ec3aad33943ec1fe1d317b931a53b1aeb8ef",
+        }},
+        {"range": {
+            "hunk_header": "@@ -1464,0 +1481,2 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "c20be142ac4ff77bea5dc5132be2b54a846399183443d2d4cfe056aad8dbdab9",
+        }},
+        {"range": {
+            "hunk_header": "@@ -1784 +1802 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "a1162d259669e4b4d3d466071105e367ee2c675f5549a7a4523f0b5016b8c5a6",
+        }},
+        {"range": {
+            "hunk_header": "@@ -2003,0 +2025 @@ def main() -> None:",
+            "start_index": 0,
+            "end_index": 1,
+            "sha256": "414111e3e3ac26323aa11ab9e8032ef7fb5f4be58bc076c6b0c0c0db1e9f3d49",
+        }},
+        {"range": {
+            "hunk_header": "@@ -2049,0 +2072,2 @@ def main() -> None:",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "9fba24567faf41e6e6884c452a2cd724bbad55be3b273df38a9fd9336d20d16d",
+        }},
+    ),
+    "src/web/wasm_chain.cpp": (
+        {"range": {
+            "hunk_header": "@@ -331 +331,2 @@ public:",
+            "start_index": 0,
+            "end_index": 3,
+            "sha256": "4ada0c1fa9fbe720b7a6dc3c8d14078ea19b10bee3b1de8e28ddb46262758a4e",
+        }},
+    ),
+    "web/app.js": (
+        {"range": {
+            "hunk_header": "@@ -541 +572 @@ const DEFAULT_PARAMETERS = {",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "56eda4d93143a0343ec1bdcb25e09b03356a6602aadfb9f1c74905f9fd626e6c",
+        }},
+        {"span": {
+            "hunk_header": "@@ -2643,0 +2889,136 @@ async function runCrystalEchoesBrowserSmokeTest(reference, captureView, captureB",
+            "start": "+async function runMultibandCompressorBrowserSmokeTest(reference, captureView, captureBuffer) {",
+            "line_count": 136,
+        }},
+        {"range": {
+            "hunk_header": "@@ -3813,0 +4193 @@ const multibandSlope = document.querySelector(\"#multiband-crossover-slope\");",
+            "start_index": 0,
+            "end_index": 1,
+            "sha256": "e798b64d259fe8a570d138f3e6b06a523a84679ea7142c9ed72e0b7ba77b9720",
+        }},
+        {"range": {
+            "hunk_header": "@@ -7033,0 +7425 @@ for (const control of [",
+            "start_index": 0,
+            "end_index": 1,
+            "sha256": "4c24c3c97576a219fc69f94ca8a39fc4cae5380a9ba003abc5f1aa3f0b581d85",
+        }},
+        {"range": {
+            "hunk_header": "@@ -10233,0 +10631 @@ function updateMultibandCompressor() {",
+            "start_index": 0,
+            "end_index": 1,
+            "sha256": "113bc600a218d8ad0aadd86349b2d1c756203a185b08c2e5f06832c5189e750d",
+        }},
+        "+    const multibandCompressorFocusedOnly =",
+        "+      new URLSearchParams(location.search).get(\"selftest\") === \"multiband-compressor\";",
+        {"replace": {
+            "before": "-    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 135 || effectRows.length !== 135 ||",
+            "current": "+      if (!focusedEffectOnly && !multibandCompressorFocusedOnly && (EFFECT_NAMES.length !== 139 || effectRows.length !== 139 ||",
+            "selected": "+    if (!focusedEffectOnly && !multibandCompressorFocusedOnly && (EFFECT_NAMES.length !== 135 || effectRows.length !== 135 ||",
+            "hunk_header": "@@ -24341 +25014,3 @@ async function runBrowserSelfTest() {",
+            "allow_intervening_added_lines": True,
+        }},
+        {"range": {
+            "hunk_header": "@@ -26468 +27167 @@ async function runBrowserSelfTest() {",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "ba7cc232eac3d8f8ec7f522acb7f6817dcf29f9489771338e65aa274d1f61f89",
+        }},
+        {"range": {
+            "hunk_header": "@@ -26599,0 +27299 @@ async function runBrowserSelfTest() {",
+            "start_index": 0,
+            "end_index": 1,
+            "sha256": "764cfb1bc0a329326fc85c369b5d20f7c5232a07be531d32cd99c86461deaf6d",
+        }},
+        {"range": {
+            "hunk_header": "@@ -26619,2 +27319,4 @@ async function runBrowserSelfTest() {",
+            "start_index": 0,
+            "end_index": 6,
+            "sha256": "ef53e0e9c7403afcf7123e6dac76564813832fcf2e64b8d8667c2c77f8e35e04",
+        }},
+        {"range": {
+            "hunk_header": "@@ -27867,0 +28609,10 @@ async function runBrowserSelfTest() {",
+            "start_index": 0,
+            "end_index": 10,
+            "sha256": "34bd839e62406084fdfb6b110dd43753a4bbcf29d3f9945bb9ef437c5b8e6bba",
+        }},
+    ),
+    "web/audio-worklet.js": (
+        {"range": {
+            "hunk_header": "@@ -715 +716 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "9dfd3b7a70c9428c30dd4632b0e635a85aa80e75d31e586643eea62f9d1c7a31",
+        }},
+    ),
+    "web/index.html": (
+        "+        <p class=\"hint\">Fractal’s November 2026 Blocks Guide says Auto Attack/Release uses faster times for faster transients, but it does not specify the law or numeric defaults. This project uses its own transient detector; enabling Auto scales configured attack and release down to 20% for strong transients. Off preserves the manual times.</p>",
+        {"range": {
+            "hunk_header": "@@ -559,0 +561 @@",
+            "start_index": 0,
+            "end_index": 1,
+            "sha256": "b0b895fa1defa7fcb8fab4a4a1c5e84842a5780ff1187c8741a9a3358b86242d",
+        }},
+        {"range": {
+            "hunk_header": "@@ -568 +570 @@",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "4ba8594b44085ca0750a33429e61ef46461ca4138cf2a1463ca6bb12184ac9a7",
+        }},
+        {"range": {
+            "hunk_header": "@@ -578 +580 @@",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "02b84d393b54fb15fd78cf2c810f9fae809adb7fe7b85cb2bcf71e15963bcd40",
+        }},
+        {"range": {
+            "hunk_header": "@@ -588 +590 @@",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "ff4035b80a6073e6cde14f3eaefac0cfb4272679c3a5e9bd9a40b98797ecdb86",
+        }},
+    ),
+    "scripts/run_cmake.py": (
+        {"span": {
+            "hunk_header": "@@ -286,0 +323,22 @@ def bench_crystal_echoes(cmake: str) -> None:",
+            "start": "+def bench_multiband_compressor(cmake: str) -> None:",
+            "line_count": 10,
+        }},
+        "+        \"bench-multiband-compressor\",",
+        {"range": {
+            "hunk_header": "@@ -592,0 +670,2 @@ def main() -> None:",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "e40af837963942c077a193be84d116ef3fddc927fefe9578ddfc88b006721157",
+        }},
+    ),
+    "make/effects.mk": (
+        {"range": {
+            "hunk_header": "@@ -153,0 +166,13 @@ bench-crisscross-delay:",
+            "start_index": 0,
+            "end_index": 13,
+            "sha256": "0a36930b6084397be9dfc15084885bd8647583e04894d02fa5c4980ad194659c",
+        }},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {
+            "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {',
+            "end": "+}",
+            "end_after_start": True,
+        }},
+    ),
+}
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-resonator-effect"] = {
     "CMakeLists.txt": (
         "+    src/effects/resonator.cpp",

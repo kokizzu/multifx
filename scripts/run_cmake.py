@@ -284,6 +284,16 @@ def bench_crystal_echoes(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_multiband_compressor(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_multiband_compressor_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_multiband_compressor_bench"
+    )
+    run([str(executable)])
+
 def bench_fractal_ladder_filter(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -444,6 +454,7 @@ def main() -> None:
              "bench-dynamic-bloom",
              "bench-crystal-echoes",
              "bench-crisscross-delay",
+        "bench-multiband-compressor",
             "bench-xr1-cabinet-ir-filters",
                   "bench-headrush-phase-invert",
                   "bench-fractal-global-mix-flanger",
@@ -590,6 +601,8 @@ def main() -> None:
         bench_crystal_echoes(cmake)
     elif action == "bench-crisscross-delay":
         bench_crisscross_delay(cmake)
+    elif action == "bench-multiband-compressor":
+        bench_multiband_compressor(cmake)
     elif action == "bench-xr1-cabinet-ir-filters":
         bench_xr1_cabinet_ir_filters(cmake)
     elif action == "bench-headrush-phase-invert":

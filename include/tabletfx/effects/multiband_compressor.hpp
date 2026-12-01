@@ -10,65 +10,65 @@
 namespace tabletfx {
 
 enum class MultibandCrossoverSlope : std::uint8_t {
-    Db12,
-    Db24,
+    TwelveDbPerOctave,
+    TwentyFourDbPerOctave,
 };
 
 enum class MultibandDetector : std::uint8_t {
-    Peak,
     Rms,
+    Peak,
 };
 
 struct MultibandBandParameters {
-    float threshold_db = -24.0F;
-    float ratio = 2.0F;
-    float knee_db = 6.0F;
+    // Fractal documents these controls but not numeric ranges or defaults.
+    // The following project bounds/defaults are threshold -60..0 dB (-18),
+    // ratio 1..20 (1), attack 0.1..200 ms (10), release 5..2000 ms (100),
+    // level -24..24 dB (0), and knee 0..18 dB (6). RMS and unmuted are
+    // project defaults; detector/sidechain linking details are not specified.
+    float threshold_db = -18.0F;
+    float ratio = 1.0F;
     float attack_ms = 10.0F;
     float release_ms = 100.0F;
     float level_db = 0.0F;
+    float knee_db = 6.0F;
     MultibandDetector detector = MultibandDetector::Rms;
-    bool mute = false;
+    bool muted = false;
 };
 
 struct MultibandCompressorParameters {
+    // The November 2026 Fractal Blocks Guide documents 50–5000 Hz for Low/Mid
+    // and 100–10,000 Hz for Mid/High. It does not document defaults. These
+    // defaults and the 10 Hz minimum separation are project choices.
     float low_mid_crossover_hz = 250.0F;
     float mid_high_crossover_hz = 2500.0F;
-    MultibandCrossoverSlope crossover_slope = MultibandCrossoverSlope::Db24;
+    MultibandCrossoverSlope crossover_slope =
+        MultibandCrossoverSlope::TwentyFourDbPerOctave;
     std::array<MultibandBandParameters, 3> bands{};
+
+    // Project-authored transient adaptation: a short/slow detector pair tracks
+    // envelope changes and shortens both band time constants for fast changes.
+    // The Fractal guide documents only that faster transients use faster times;
+    // it does not publish this law, an algorithm, or a default. Off is a project
+    // default; when enabled, the shortest time is 20% of the manual setting.
+    bool auto_attack_release = false;
 };
 
-/*
- * Project-authored three-band compressor. The serial crossover splits low,
- * mid, and high bands; each band has a stereo-linked Peak or RMS detector and
- * independent threshold, ratio, knee, attack, release, level, and mute.
- *
- * Fractal Audio's Blocks Guide describes a three-band compressor with these
- * general controls, Peak/RMS detection, a 12/24 dB-per-octave crossover, and
- * crossover ranges of 50–5,000 Hz (Low/Mid) and 100–10,000 Hz (Mid/High).
- * Those are the only copied documented ranges. Project-authored defaults are
- * 250/2,500 Hz crossovers, 24 dB/oct, and per-band -24 dB threshold, 2:1 ratio,
- * 6 dB knee, 10 ms attack, 100 ms release, 0 dB level, RMS detector, and
- * unmuted. Project-authored bounds are -60..0 dB threshold, 1..20 ratio,
- * 0..18 dB knee, 0.1..1,000 ms attack, 5..2,000 ms release, and -24..+12 dB
- * level. The crossovers are additionally limited to 0.4 x sample rate, at
- * least 10 Hz apart, and a minimum 1.5:1 frequency ratio. Input is clamped to
- * +/-16 and output to +/-64. This
- * implementation's Linkwitz-Riley topology, coefficient design, and signal
- * behavior are project-authored; it is not a Fractal algorithm or sound
- * emulation. Auto Attack/Release is not included.
- *
- * The processor supports mono/stereo interleaved input, linked per-band gain
- * reduction to preserve the stereo image, fixed in-object state, and no
- * allocation in process(). Parameter updates are intended during graph setup.
- */
+// Project-authored, zero-fixed-latency three-band compressor. Complementary
+// low/high IIR splits produce Low, Mid, and High bands; with neutral settings,
+// their recombination is an all-pass response with no fixed sample delay. Each
+// band has a stereo-linked detector and independent compression controls. The
+// linked detector, crossover design, parameter bounds/defaults, and ±4 output
+// safety ceiling are implementation choices, not claims of Fractal Audio
+// algorithm parity. All state is fixed in the object; process() performs no
+// allocations and uses no lookahead buffer.
 class MultibandCompressor final : public Effect {
 public:
     explicit MultibandCompressor(
-        float sample_rate = 48000.0F,
-        MultibandCompressorParameters parameters = {}) noexcept;
+        float sample_rate = 48000.0F, std::uint16_t channels = 2,
+        MultibandCompressorParameters parameters = {});
 
     [[nodiscard]] std::string_view id() const noexcept override {
-        return "multiband-compressor";
+        return "multiband_compressor";
     }
     [[nodiscard]] std::size_t memory_bytes() const noexcept override {
         return sizeof(*this);
@@ -81,17 +81,38 @@ public:
         return parameters_;
     }
 
+    // Reports the most recently selected effective time. This exposes the
+    // project-authored auto law for UI/tests; manual mode always reports the
+    // unchanged configured value.
+    [[nodiscard]] float effective_attack_ms(std::size_t band) const noexcept;
+    [[nodiscard]] float effective_release_ms(std::size_t band) const noexcept;
+
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
     void reset() noexcept override;
 
 private:
-    struct BiquadCoefficients {
-        float b0 = 1.0F;
-        float b1 = 0.0F;
-        float b2 = 0.0F;
-        float a1 = 0.0F;
-        float a2 = 0.0F;
+    static constexpr std::size_t kBandCount = 3;
+    static constexpr std::size_t kCrossoverCount = 2;
+    static constexpr std::size_t kCrossoverInputCount = 2;
+    static constexpr std::size_t kMaximumChannels = 2;
+    static constexpr std::size_t kAutoCoefficientSegments = 32;
+    static constexpr float kMinimumSampleRate = 8000.0F;
+    static constexpr float kMaximumSampleRate = 192000.0F;
+    static constexpr float kInputLimit = 1000000.0F;
+    static constexpr float kOutputLimit = 4.0F;
+    static constexpr float kMinimumAutoTimeScale = 0.2F;
+    static constexpr float kAutoFastProbeMs = 3.0F;
+    static constexpr float kAutoSlowProbeMs = 100.0F;
+    static constexpr float kAutoHoldMs = 40.0F;
+    static constexpr float kDenormalGuard = 1.0e-20F;
+    static constexpr float kPi = 3.14159265358979323846F;
+
+    struct BandState {
+        float envelope = 0.0F;
+        float auto_fast_probe = 0.0F;
+        float auto_slow_probe = 0.0F;
+        float transient_strength = 0.0F;
     };
 
     struct BiquadState {
@@ -99,76 +120,85 @@ private:
         float z2 = 0.0F;
     };
 
-    struct BandState {
-        float rms_power = 0.0F;
-        float rms_coefficient = 0.0F;
-        float compression_gain = 1.0F;
-        float attack_coefficient = 0.0F;
-        float release_coefficient = 0.0F;
-        float threshold_linear = 0.0F;
-        float knee_low_linear = 0.0F;
-        float knee_high_linear = 0.0F;
-        float compression_slope = 0.0F;
-        float level_gain = 1.0F;
+    struct BiquadCoefficients {
+        float b0 = 0.0F;
+        float b1 = 0.0F;
+        float b2 = 0.0F;
+        float a1 = 0.0F;
+        float a2 = 0.0F;
     };
 
-    static constexpr std::size_t kBandCount = 3;
-    static constexpr std::size_t kChannelCount = 2;
-    static constexpr std::size_t kSectionsPerCrossover = 2;
-    static constexpr float kMinimumSampleRate = 8000.0F;
-    static constexpr float kMaximumSampleRate = 192000.0F;
-    static constexpr float kMaximumInputMagnitude = 16.0F;
-    static constexpr float kMaximumStateMagnitude = 1000000.0F;
-    static constexpr float kDenormalGuard = 1.0e-20F;
-    static constexpr float kRmsWindowMilliseconds = 10.0F;
+    struct OnePoleCoefficients {
+        float b0 = 0.0F;
+        float b1 = 0.0F;
+        float a1 = 0.0F;
+    };
+
+    struct CrossoverChannelState {
+        std::array<float, 2> lowpass_output{};
+        std::array<float, 2> lowpass_previous_input{};
+        std::array<float, 2> highpass_previous_input{};
+        std::array<float, 2> highpass_previous_output{};
+        std::array<BiquadState, 2> low_biquad{};
+        std::array<BiquadState, 2> high_biquad{};
+    };
+
+    using CrossoverState =
+        std::array<std::array<
+                       std::array<CrossoverChannelState, kCrossoverInputCount>,
+                       kMaximumChannels>,
+                   kCrossoverCount>;
+    using TimeCoefficientTable =
+        std::array<std::array<float, kAutoCoefficientSegments + 1U>,
+                   kBandCount>;
 
     [[nodiscard]] static float bounded(float value, float fallback,
                                        float minimum, float maximum) noexcept;
-    [[nodiscard]] static MultibandCrossoverSlope sanitize_slope(
-        MultibandCrossoverSlope slope) noexcept;
-    [[nodiscard]] static MultibandDetector sanitize_detector(
-        MultibandDetector detector) noexcept;
-    [[nodiscard]] static float decibels_to_linear(float db) noexcept;
     [[nodiscard]] static float time_coefficient(float milliseconds,
                                                 float sample_rate) noexcept;
-    [[nodiscard]] static float process_biquad(
-        BiquadState& state, const BiquadCoefficients& coefficients,
-        float input) noexcept;
-    [[nodiscard]] static float apply_compression_knee(
-        float level_db, float threshold_db, float ratio, float knee_db) noexcept;
-    [[nodiscard]] float target_band_gain(std::size_t band,
-                                        float detector_level) const noexcept;
-    void prepare_parameters(MultibandCompressorParameters parameters) noexcept;
-    void prepare_crossovers() noexcept;
-    void prepare_band(std::size_t band) noexcept;
-    void reset_channel(std::uint16_t channel) noexcept;
-    void process_split(
-        float input,
-        std::array<BiquadState, kSectionsPerCrossover>& low_states,
-        std::array<BiquadState, kSectionsPerCrossover>& high_states,
-        const std::array<BiquadCoefficients, kSectionsPerCrossover>& low_coefficients,
-        const std::array<BiquadCoefficients, kSectionsPerCrossover>& high_coefficients,
-        float& low, float& high) noexcept;
+    [[nodiscard]] static float db_to_linear(float decibels) noexcept;
+    [[nodiscard]] static float compression_gain(
+        float detector_level, const MultibandBandParameters& parameters) noexcept;
+    [[nodiscard]] float run_crossover_low(std::size_t crossover, float input,
+                                          std::uint16_t channel,
+                                          std::size_t input_path) noexcept;
+    [[nodiscard]] float run_crossover_high(std::size_t crossover, float input,
+                                           std::uint16_t channel,
+                                           std::size_t input_path) noexcept;
+    [[nodiscard]] float run_crossover_allpass(
+        std::size_t crossover, float input, std::uint16_t channel,
+        std::size_t input_path) noexcept;
+    [[nodiscard]] static float run_biquad(
+        float input, BiquadState& state,
+        const BiquadCoefficients& coefficients) noexcept;
+    [[nodiscard]] float time_coefficient_for(
+        const TimeCoefficientTable& table, std::size_t band,
+        float transient_strength) const noexcept;
+    void prepare_crossover() noexcept;
+    void prepare_time_coefficients() noexcept;
+    void prepare_band_levels() noexcept;
 
     float sample_rate_ = 48000.0F;
+    std::uint16_t channels_ = 2;
     MultibandCompressorParameters parameters_{};
-    std::array<BiquadCoefficients, kSectionsPerCrossover> low_mid_lowpass_{};
-    std::array<BiquadCoefficients, kSectionsPerCrossover> low_mid_highpass_{};
-    std::array<BiquadCoefficients, kSectionsPerCrossover> mid_high_lowpass_{};
-    std::array<BiquadCoefficients, kSectionsPerCrossover> mid_high_highpass_{};
-    std::array<std::array<BiquadState, kSectionsPerCrossover>, kChannelCount>
-        low_mid_lowpass_state_{};
-    std::array<std::array<BiquadState, kSectionsPerCrossover>, kChannelCount>
-        low_mid_highpass_state_{};
-    std::array<std::array<BiquadState, kSectionsPerCrossover>, kChannelCount>
-        mid_high_lowpass_state_{};
-    std::array<std::array<BiquadState, kSectionsPerCrossover>, kChannelCount>
-        mid_high_highpass_state_{};
-    std::array<std::array<BiquadState, kSectionsPerCrossover>, kChannelCount>
-        low_branch_mid_high_lowpass_state_{};
-    std::array<std::array<BiquadState, kSectionsPerCrossover>, kChannelCount>
-        low_branch_mid_high_highpass_state_{};
+    CrossoverState crossover_state_{};
+    std::array<OnePoleCoefficients, kCrossoverCount>
+        one_pole_low_coefficients_{};
+    std::array<OnePoleCoefficients, kCrossoverCount>
+        one_pole_high_coefficients_{};
+    std::array<std::array<BiquadCoefficients, 2>, kCrossoverCount>
+        low_biquad_coefficients_{};
+    std::array<std::array<BiquadCoefficients, 2>, kCrossoverCount>
+        high_biquad_coefficients_{};
     std::array<BandState, kBandCount> band_state_{};
+    TimeCoefficientTable attack_coefficient_{};
+    TimeCoefficientTable release_coefficient_{};
+    std::array<float, kBandCount> band_level_gain_{};
+    std::array<float, kBandCount> effective_attack_ms_{};
+    std::array<float, kBandCount> effective_release_ms_{};
+    float auto_fast_probe_coefficient_ = 0.0F;
+    float auto_slow_probe_coefficient_ = 0.0F;
+    float auto_hold_decay_coefficient_ = 0.0F;
 };
 
 } // namespace tabletfx

@@ -256,6 +256,8 @@ add_executable(tabletfx_crystal_echoes_bench apps/crystal_echoes_bench.cpp)
 target_link_libraries(tabletfx_crystal_echoes_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_crisscross_delay_bench apps/crisscross_delay_bench.cpp)
 target_link_libraries(tabletfx_crisscross_delay_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_multiband_compressor_bench apps/multiband_compressor_bench.cpp)
+target_link_libraries(tabletfx_multiband_compressor_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_cabinet_ir_filter_bench
     apps/cabinet_ir_filter_bench.cpp)

@@ -715,7 +715,7 @@ The guide's “Types” column counts variations inside a block. The instance co
 | Graphic EQ | 18 | 4 | Guitar/Bass Graphic EQ are related, not equivalent |
 | Megatap | 22 | 2 | No dedicated Megatap stage |
 | Multi-Delay | 39 | 2 | Project-authored four-line Quad-Parallel-like, Quad-Series-like, four-stage Diffusor-like, and Quad-Tap/Quad Tap Band-like independent-delay subsets; Quad Tape, the guide's two-second diffuser DSP, advanced processing, and Fractal DSP/settings parity remain absent |
-| Multiband Compressor | not counted | 2 | Project-authored three-band Peak/RMS compressor is related, not equivalent; it offers the documented crossover ranges and slope choices but does not implement Fractal's Auto Attack/Release or claim filter-topology/control parity. |
+| Multiband Compressor | not counted | 2 | Project-authored three-band Peak/RMS compressor covers the documented crossover spans and slope choices and has a project-authored Auto A/R law (off by default; faster transients shorten times). Fractal documents the control direction, not this law, numeric per-band ranges/defaults, or DSP. This does not establish algorithm, control, or sound parity. The November 2026 family guide lists two FM9 instances; v12.0 firmware notes do not separately qualify Mark II Turbo applicability. |
 | Parametric EQ | five-band block; band types include peaking, shelving, and blocking | 4 | Project-authored three-band and five-band peaking EQs provide related coverage. The five-band block has project ranges, not Fractal band-type, solo, mix-page, parameter, or DSP parity. |
 | Phaser | 19 | 2 | Phaser is related, not equivalent |
 | Pitch Shift | 16 | 1 | Polyphonic Pitch Shifter is related, not equivalent |

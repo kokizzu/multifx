@@ -876,7 +876,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   heliosphere_delay_only: bool = False,
                    dynamic_bloom_only: bool = False,
                     crystal_echoes_only: bool = False,
-                    crisscross_delay_only: bool = False) -> None:
+                    crisscross_delay_only: bool = False,
+                    multiband_compressor_only: bool = False) -> None:
     compiler = emscripten_cpp()
                   dynamic_bloom_only: bool = False) -> None:
                   heliosphere_delay_only: bool = False) -> None:
@@ -928,7 +929,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     or stereo_panner_only or formant_control_lfo_only
                         or nonlinear_reverb_only or heliosphere_delay_only
                           or dynamic_bloom_only or crystal_echoes_only
-                          or crisscross_delay_only
+                          or crisscross_delay_only or multiband_compressor_only
                     or stereo_panner_only or formant_control_lfo_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
@@ -1462,6 +1463,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=crystal-echoes"
         elif crisscross_delay_only:
             url = base_url + "/web/index.html?selftest=crisscross-delay"
+        elif multiband_compressor_only:
+            url = base_url + "/web/index.html?selftest=multiband-compressor"
         elif muff_fuzz_only:
             url = base_url + "/web/index.html?selftest=muff-fuzz"
         elif glooper_only:
@@ -1781,7 +1784,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or ratchet_only or nonlinear_reverb_only
                 or glooper_only
                 or cabinet_ir_filters_only
-                or crisscross_delay_only
+                or crisscross_delay_only or multiband_compressor_only
                 else stereo_tape_echo_expression,
             )
         finally:
@@ -2001,6 +2004,7 @@ def main() -> None:
         "test-dynamic-bloom",
         "test-crystal-echoes",
         "test-crisscross-delay",
+        "test-multiband-compressor",
     ))
     action = parser.parse_args().action
     if action == "bootstrap-toolchain":
@@ -2047,6 +2051,8 @@ def main() -> None:
         browser_test(crystal_echoes_only=True)
     elif action == "test-crisscross-delay":
         browser_test(crisscross_delay_only=True)
+    elif action == "test-multiband-compressor":
+        browser_test(multiband_compressor_only=True)
     elif action == "test-xr1-cabinet-ir-filters":
         browser_test(cabinet_ir_filters_only=True)
     elif action == "test-studio-pan-delay":

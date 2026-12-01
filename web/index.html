@@ -553,10 +553,12 @@
       </div>
       <div class="effect-parameter-group" aria-label="Three-band compressor controls">
         <h3>Three-band Compressor · project-authored</h3>
+        <p class="hint">Fractal’s November 2026 Blocks Guide says Auto Attack/Release uses faster times for faster transients, but it does not specify the law or numeric defaults. This project uses its own transient detector; enabling Auto scales configured attack and release down to 20% for strong transients. Off preserves the manual times.</p>
         <div class="gain-controls">
           <label class="mix-control" for="multiband-low-mid-hz"><span>Low / mid crossover</span><output id="multiband-low-mid-hz-value" for="multiband-low-mid-hz">250 Hz</output><input id="multiband-low-mid-hz" type="range" min="50" max="5000" step="1" value="250"></label>
           <label class="mix-control" for="multiband-mid-high-hz"><span>Mid / high crossover</span><output id="multiband-mid-high-hz-value" for="multiband-mid-high-hz">2500 Hz</output><input id="multiband-mid-high-hz" type="range" min="100" max="10000" step="1" value="2500"></label>
           <label class="mix-control" for="multiband-crossover-slope"><span>Crossover slope</span><select id="multiband-crossover-slope"><option value="0">12 dB/oct</option><option value="1" selected>24 dB/oct</option></select></label>
+          <label class="toggle-control" for="multiband-auto-attack-release"><input id="multiband-auto-attack-release" type="checkbox"><span>Auto attack/release · project-authored transient response</span></label>
         </div>
         <div class="gain-controls">
           <fieldset class="multiband-band"><legend>Low band</legend>
@@ -565,7 +567,7 @@
             <label class="mix-control" for="multiband-low-knee"><span>Knee</span><output id="multiband-low-knee-value" for="multiband-low-knee">6 dB</output><input id="multiband-low-knee" type="range" min="0" max="18" step="0.1" value="6"></label>
             <label class="mix-control" for="multiband-low-attack"><span>Attack</span><output id="multiband-low-attack-value" for="multiband-low-attack">10 ms</output><input id="multiband-low-attack" type="range" min="0.1" max="1000" step="0.1" value="10"></label>
             <label class="mix-control" for="multiband-low-release"><span>Release</span><output id="multiband-low-release-value" for="multiband-low-release">100 ms</output><input id="multiband-low-release" type="range" min="5" max="2000" step="1" value="100"></label>
-            <label class="mix-control" for="multiband-low-level"><span>Band level</span><output id="multiband-low-level-value" for="multiband-low-level">0 dB</output><input id="multiband-low-level" type="range" min="-24" max="12" step="0.1" value="0"></label>
+            <label class="mix-control" for="multiband-low-level"><span>Band level · project range −24…+24 dB</span><output id="multiband-low-level-value" for="multiband-low-level">0 dB</output><input id="multiband-low-level" type="range" min="-24" max="24" step="0.1" value="0"></label>
             <label class="mix-control" for="multiband-low-detector"><span>Detector</span><select id="multiband-low-detector"><option value="0">Peak</option><option value="1" selected>RMS</option></select></label>
             <label class="toggle-control" for="multiband-low-mute"><input id="multiband-low-mute" type="checkbox"><span>Mute band</span></label>
           </fieldset>
@@ -575,7 +577,7 @@
             <label class="mix-control" for="multiband-mid-knee"><span>Knee</span><output id="multiband-mid-knee-value" for="multiband-mid-knee">6 dB</output><input id="multiband-mid-knee" type="range" min="0" max="18" step="0.1" value="6"></label>
             <label class="mix-control" for="multiband-mid-attack"><span>Attack</span><output id="multiband-mid-attack-value" for="multiband-mid-attack">10 ms</output><input id="multiband-mid-attack" type="range" min="0.1" max="1000" step="0.1" value="10"></label>
             <label class="mix-control" for="multiband-mid-release"><span>Release</span><output id="multiband-mid-release-value" for="multiband-mid-release">100 ms</output><input id="multiband-mid-release" type="range" min="5" max="2000" step="1" value="100"></label>
-            <label class="mix-control" for="multiband-mid-level"><span>Band level</span><output id="multiband-mid-level-value" for="multiband-mid-level">0 dB</output><input id="multiband-mid-level" type="range" min="-24" max="12" step="0.1" value="0"></label>
+            <label class="mix-control" for="multiband-mid-level"><span>Band level · project range −24…+24 dB</span><output id="multiband-mid-level-value" for="multiband-mid-level">0 dB</output><input id="multiband-mid-level" type="range" min="-24" max="24" step="0.1" value="0"></label>
             <label class="mix-control" for="multiband-mid-detector"><span>Detector</span><select id="multiband-mid-detector"><option value="0">Peak</option><option value="1" selected>RMS</option></select></label>
             <label class="toggle-control" for="multiband-mid-mute"><input id="multiband-mid-mute" type="checkbox"><span>Mute band</span></label>
           </fieldset>
@@ -585,7 +587,7 @@
             <label class="mix-control" for="multiband-high-knee"><span>Knee</span><output id="multiband-high-knee-value" for="multiband-high-knee">6 dB</output><input id="multiband-high-knee" type="range" min="0" max="18" step="0.1" value="6"></label>
             <label class="mix-control" for="multiband-high-attack"><span>Attack</span><output id="multiband-high-attack-value" for="multiband-high-attack">10 ms</output><input id="multiband-high-attack" type="range" min="0.1" max="1000" step="0.1" value="10"></label>
             <label class="mix-control" for="multiband-high-release"><span>Release</span><output id="multiband-high-release-value" for="multiband-high-release">100 ms</output><input id="multiband-high-release" type="range" min="5" max="2000" step="1" value="100"></label>
-            <label class="mix-control" for="multiband-high-level"><span>Band level</span><output id="multiband-high-level-value" for="multiband-high-level">0 dB</output><input id="multiband-high-level" type="range" min="-24" max="12" step="0.1" value="0"></label>
+            <label class="mix-control" for="multiband-high-level"><span>Band level · project range −24…+24 dB</span><output id="multiband-high-level-value" for="multiband-high-level">0 dB</output><input id="multiband-high-level" type="range" min="-24" max="24" step="0.1" value="0"></label>
             <label class="mix-control" for="multiband-high-detector"><span>Detector</span><select id="multiband-high-detector"><option value="0">Peak</option><option value="1" selected>RMS</option></select></label>
             <label class="toggle-control" for="multiband-high-mute"><input id="multiband-high-mute" type="checkbox"><span>Mute band</span></label>
           </fieldset>

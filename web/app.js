@@ -538,7 +538,7 @@ const DEFAULT_PARAMETERS = {
   formantFilter: [0, 4, 1, 0, 0, 0, 1, 4, 0, 0, 0, 0, 0.5, 0, 100],
   harmonicResonator: [110, 1.2, 0.55, 0.5],
   bitCrusher: [16, 1, 1],
-  multibandCompressor: [250, 2500, 1,
+  multibandCompressor: [250, 2500, 1, 0,
     -24, 2, 6, 10, 100, 0, 1, 0,
     -24, 2, 6, 10, 100, 0, 1, 0,
     -24, 2, 6, 10, 100, 0, 1, 0],
@@ -2641,6 +2641,142 @@ async function runCrystalEchoesBrowserSmokeTest(reference, captureView, captureB
   };
 }
 
+async function runMultibandCompressorBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+    throw new Error("Three-band compressor smoke requires the local stereo Guitar Techs DI fixture.");
+  }
+  await audioContext.resume();
+  stopSource(false);
+  effectCategoryFilter.value = "dynamics";
+  updateEffectBrowser();
+  const row = document.querySelector('[data-effect="45"]')?.closest(".effect-row");
+  const effectInput = row?.querySelector('[data-effect="45"]');
+    if (row?.dataset.category !== "dynamics" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "46" ||
+        effectInput?.defaultChecked !== false || multibandBandControls.length !== 3 ||
+      !multibandAutoAttackRelease || DEFAULT_PARAMETERS.multibandCompressor.length !== 28) {
+    throw new Error(`Three-band compressor must remain Dynamics ID45/display46 with the Auto A/R control; actual category=${row?.dataset.category ?? "missing"} tag=${row?.querySelector(".effect-category-tag")?.textContent.trim() ?? "missing"} display=${row?.querySelector(".effect-number")?.textContent.trim() ?? "missing"} checked=${effectInput?.checked} bands=${multibandBandControls.length} auto=${Boolean(multibandAutoAttackRelease)} parameters=${DEFAULT_PARAMETERS.multibandCompressor.length}.`);
+  }
+
+    effectInput.checked = false;
+    workletNode.port.postMessage({ type: "enable", index: 45, value: false });
+    if (effectInput.checked) {
+      throw new Error("Three-band compressor could not be normalized to its default-off test state.");
+    }
+
+  for (const box of document.querySelectorAll("[data-effect]")) {
+    const enabled = Number(box.dataset.effect) === 45;
+    box.checked = enabled;
+    workletNode.port.postMessage({
+      type: "enable", index: Number(box.dataset.effect), value: enabled,
+    });
+  }
+
+  const setBandMutes = (soloBand) => {
+    multibandLowMid.value = "350";
+    multibandMidHigh.value = "2500";
+    multibandSlope.value = "1";
+    multibandAutoAttackRelease.checked = false;
+    for (let bandIndex = 0; bandIndex < multibandBandControls.length; bandIndex += 1) {
+      const band = multibandBandControls[bandIndex];
+      band.threshold.value = "0";
+      band.ratio.value = "1";
+      band.knee.value = "0";
+      band.attack.value = "10";
+      band.release.value = "100";
+      band.level.value = "0";
+      band.detector.value = "0";
+      band.mute.checked = bandIndex !== soloBand;
+    }
+    updateMultibandCompressor();
+    effectInput.checked = true;
+    workletNode.port.postMessage({ type: "enable", index: 45, value: true });
+  };
+
+  const capture = async () => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out during three-band compressor playback.")), 5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice(0, reference.samples.length);
+  };
+
+  const metrics = (samples) => {
+    let squared = 0;
+    let peak = 0;
+    for (const sample of samples) {
+      if (!Number.isFinite(sample)) {
+        throw new Error("Three-band compressor produced a non-finite sample.");
+      }
+      squared += sample * sample;
+      peak = Math.max(peak, Math.abs(sample));
+    }
+    return { rms: Math.sqrt(squared / Math.max(samples.length, 1)), peak };
+  };
+
+  setBandMutes(-1);
+  const allMuted = metrics(await capture());
+  if (allMuted.peak > 1e-7 || allMuted.rms > 1e-8) {
+    throw new Error(`Muting all three compressor bands must silence the output; peak=${allMuted.peak}, RMS=${allMuted.rms}.`);
+  }
+
+  const solo = [];
+  for (let band = 0; band < 3; band += 1) {
+    setBandMutes(band);
+    solo.push(await capture());
+  }
+  const bandMetrics = solo.map(metrics);
+  if (bandMetrics.some(({ rms, peak }) => rms < 1e-7 || peak < 1e-5)) {
+    throw new Error(`Each solo band must carry guitar audio; metrics=${JSON.stringify(bandMetrics)}.`);
+  }
+  for (let first = 0; first < solo.length; first += 1) {
+    for (let second = first + 1; second < solo.length; second += 1) {
+      let squaredDifference = 0;
+      for (let sample = 0; sample < solo[first].length; sample += 1) {
+        const difference = solo[first][sample] - solo[second][sample];
+        squaredDifference += difference * difference;
+      }
+      const differenceRms = Math.sqrt(squaredDifference / solo[first].length);
+      if (differenceRms < 1e-5) {
+        throw new Error(`Solo bands ${first} and ${second} did not produce distinct filtered signals.`);
+      }
+    }
+  }
+
+  const memoryDeadline = performance.now() + 2000;
+  while (effectMemory[45] <= 0 && performance.now() < memoryDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  if (effectMemory[45] <= 0) {
+    throw new Error("Three-band compressor did not report active effect memory.");
+  }
+  setBandMutes(-1);
+  return {
+    pickerId: 45,
+    displayNumber: 46,
+    category: "Dynamics",
+    frames: reference.frames,
+    allMuted,
+    soloBands: bandMetrics,
+    activeEffectMemoryBytes: effectMemory[45],
+    autoAttackReleaseProjectControl: true,
+    manualTimesUnchangedByDefault: !multibandAutoAttackRelease.checked,
+  };
+}
+
 async function runCrisscrossDelayBrowserSmokeTest(reference, captureView, captureBuffer) {
   await processorReady;
   if (!workletNode || !decodedAudio || !audioContext ||
@@ -3811,6 +3947,7 @@ const multibandLowMidValue = document.querySelector("#multiband-low-mid-hz-value
 const multibandMidHigh = document.querySelector("#multiband-mid-high-hz");
 const multibandMidHighValue = document.querySelector("#multiband-mid-high-hz-value");
 const multibandSlope = document.querySelector("#multiband-crossover-slope");
+const multibandAutoAttackRelease = document.querySelector("#multiband-auto-attack-release");
 const multibandBandControls = ["low", "mid", "high"].map((band) => ({
   threshold: document.querySelector(`#multiband-${band}-threshold`),
   thresholdValue: document.querySelector(`#multiband-${band}-threshold-value`),
@@ -7031,6 +7168,7 @@ for (const control of [
   multibandLowMid,
   multibandMidHigh,
   multibandSlope,
+  multibandAutoAttackRelease,
   ...multibandBandControls.flatMap((band) => [
     band.threshold, band.ratio, band.knee, band.attack, band.release,
     band.level, band.detector, band.mute,
@@ -10231,6 +10369,7 @@ function updateMultibandCompressor() {
     Number(multibandLowMid.value),
     Number(multibandMidHigh.value),
     Number(multibandSlope.value),
+    Number(multibandAutoAttackRelease.checked),
   ];
   multibandLowMidValue.value = `${Math.round(values[0])} Hz`;
   multibandMidHighValue.value = `${Math.round(values[1])} Hz`;
@@ -24338,7 +24477,9 @@ async function runBrowserSelfTest() {
     const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
-    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 135 || effectRows.length !== 135 ||
+    const multibandCompressorFocusedOnly =
+      new URLSearchParams(location.search).get("selftest") === "multiband-compressor";
+    if (!focusedEffectOnly && !multibandCompressorFocusedOnly && (EFFECT_NAMES.length !== 135 || effectRows.length !== 135 ||
         effectIds.join(",") !== expectedEffectIds.join(",") || initialEffectState[28] ||
         EFFECT_NAMES[64] !== "Auto-Swell Delay · project-authored" ||
         EFFECT_NAMES[65] !== "Shuffling Looper · project-authored" ||
@@ -26465,7 +26606,7 @@ async function runBrowserSelfTest() {
         notchFilter: [713, 6, 0.72],
          formantFilter: [1.5, 6, 0.72, -2, 1, 0, 2, 4, 65, 25, 1, 1, 1, 0, 100],
         harmonicResonator: [220, 0.8, 0.7, 0.65],
-        multibandCompressor: [500, 4000, 0,
+          multibandCompressor: [500, 4000, 0, 0,
           -30, 4, 0, 1, 30, 6, 0, 0,
           -24, 2, 6, 10, 100, 0, 1, 0,
           -18, 3, 3, 5, 250, -2, 1, 0],
@@ -26597,6 +26738,7 @@ async function runBrowserSelfTest() {
     multibandLowMid.value = String(multibandParameters[0]);
     multibandMidHigh.value = String(multibandParameters[1]);
     multibandSlope.value = String(multibandParameters[2]);
+    multibandAutoAttackRelease.checked = Boolean(multibandParameters[3]);
     for (let bandIndex = 0; bandIndex < 3; bandIndex += 1) {
       const offset = 3 + bandIndex * 8;
       const band = multibandBandControls[bandIndex];
@@ -26616,8 +26758,10 @@ async function runBrowserSelfTest() {
     if (DEFAULT_PARAMETERS.multibandCompressor[0] !== 350 ||
         multibandLowMidValue.value !== "350 Hz" ||
         DEFAULT_PARAMETERS.multibandCompressor[2] !== 0 ||
-        DEFAULT_PARAMETERS.multibandCompressor[9] !== 0) {
-      throw new Error("Three-band compressor controls did not update crossover, slope, and band settings.");
+        DEFAULT_PARAMETERS.multibandCompressor[3] !== 0 ||
+        DEFAULT_PARAMETERS.multibandCompressor[10] !== 0 ||
+        DEFAULT_PARAMETERS.multibandCompressor[11] !== 0) {
+      throw new Error("Three-band compressor controls did not update crossover, slope, auto mode, and band settings.");
     }
     multibandLowMid.value = configuredCrossover;
     multibandLowMid.dispatchEvent(new Event("input", { bubbles: true }));
@@ -27863,6 +28007,16 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Crystal Echoes browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "multiband-compressor") {
+          testResult.textContent = "Playing local Guitar Techs DI through the three-band compressor…";
+          const multibandCompressorSmoke = await runMultibandCompressorBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(multibandCompressorSmoke);
+          document.title = "PASS · TabletFX three-band compressor browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "crisscross-delay") {

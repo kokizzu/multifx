@@ -712,7 +712,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_formant_filter(this.chain, ...formantFilter);
       const harmonicResonator = parameters.harmonicResonator || [110, 1.2, 0.55, 0.5];
       module._tf_chain_set_harmonic_resonator(this.chain, ...harmonicResonator);
-      const multiband = parameters.multibandCompressor || [250, 2500, 1,
+      const multiband = parameters.multibandCompressor || [250, 2500, 1, 0,
         -24, 2, 6, 10, 100, 0, 1, 0,
         -24, 2, 6, 10, 100, 0, 1, 0,
         -24, 2, 6, 10, 100, 0, 1, 0];

@@ -3129,6 +3129,39 @@
         "Exact installed hardware firmware and Stadium-specific control parity remain unverified.",
         "Measure CPU/audio behavior on Android/Linux/Windows target hardware; desktop callback timing is not a device guarantee."
       ]
+    {
+      "name": "Fractal FM9 Mark II Turbo — Multiband Compressor",
+      "device": "Fractal FM9 Mark II Turbo",
+      "feature": "Project-authored three-band Multiband Compressor",
+      "date": "2026-12-01",
+      "picker_index": 45,
+      "display_number": 46,
+      "category": "Dynamics",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026, pp. 28 and 60; guide documents family controls, not separate Mark II Turbo firmware applicability."
+        },
+        {
+          "title": "FM9 downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "v12.0 notes list FM9 Original/Turbo; installed firmware and separate Mark II Turbo applicability remain unknown."
+        }
+      ],
+      "documented_controls": "Three Low/Mid/High bands; Low/Mid crossover 50–5,000 Hz, Mid/High 100–10,000 Hz, 12/24 dB/oct; per-band Threshold, Ratio, Attack, Release, Level, Peak/RMS Detector, Mute, Knee Type, and Auto A/R. The guide says faster transients use faster times but publishes no numeric per-band ranges/defaults or exact Auto law.",
+      "project_controls": "Picker Dynamics ID 45/display 46. Project-authored 2,500 Hz Mid/High default, numeric ranges, crossover constraints, detector/filter design, stereo-linked gain reduction, and Auto transient law (off by default; 20% minimum time scale). No Fractal DSP/settings/sound parity claim.",
+      "verification": {
+        "native": "make test-multiband-compressor passed the focused native CTest.",
+        "browser": "make web-test-multiband-compressor passed local Guitar Techs stereo-DI Play; all-muted RMS/peak 0, distinct Low/Mid/High solo bands, active effect state 1,720 B.",
+        "windows": "make windows-cross-build passed MinGW shared-core, offline-renderer, and configured benchmark builds.",
+        "benchmark": "make bench-multiband-compressor passed on Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks. Native state 1,728 B; zero fixed latency, allocations, and deadline misses. Manual p50/p95/p99/p99.9/max 0.3352/0.3387/0.5993/0.8580/1.7505%; Auto stress 0.6724/0.8412/1.0046/1.2623/3.5360%. Host measurement only."
+      },
+      "remaining": [
+        "Human listening and physical FM9 comparison remain open.",
+        "Exact Mark II Turbo applicability and installed unit firmware are unverified.",
+        "Measure CPU/audio behavior on Android/Linux/Windows target hardware; desktop benchmark is not a device guarantee."
+      ]
     }
   ],
   "constraints": [
