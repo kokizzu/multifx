@@ -189,6 +189,24 @@ web-test-porta-box424: test-porta-box424 web-build
 
 web-smoke-porta-box424:
 	$(PYTHON) scripts/web.py test-porta-box424
+
+.PHONY: inspect-wasm-effect-exports
+inspect-wasm-effect-exports:
+	$(PYTHON) scripts/inspect_wasm_effect_exports.py
+
+.PHONY: inspect-porta-box424-context
+inspect-porta-box424-context:
+	$(PYTHON) scripts/inspect_effect_context.py 'make/effects.mk::test-prime-eleven-reverb' 'make/effects.mk::bench-prime-eleven-reverb' 'make/effects.mk::web-test-prime-eleven-reverb' 'scripts/run_cmake.py::bench-prime-eleven-reverb' 'scripts/run_cmake.py::bench_prime_eleven_reverb' 'scripts/checkpoint_line_selectors.py::src/web/wasm_chain.cpp' 'scripts/checkpoint_line_selectors.py::porta_box424'
+
+.PHONY: inspect-porta-flagship-context
+inspect-porta-flagship-context:
+	$(PYTHON) scripts/inspect_effect_context.py 'FLAGSHIP_EFFECT_COMPARISON.md::PortaBox 424' 'research-state.json::Tesselator' 'research-state.json::active_goal_checkpoints' 'research-state.json::acoustic-simulator'
+	$(PYTHON) scripts/inspect_effect_context.py 'scripts/checkpoint_line_selectors.py::porta-box424-effect' 'scripts/checkpoint_line_selectors.py::STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-effect"]' 'scripts/checkpoint_line_selectors.py::hunk_headers' 'scripts/publish_isolated_checkpoint.py::record_name' 'web/app.js::selftest' 'web/app.js::porta-box424' 'web/app.js::runPortaBox424BrowserSmokeTest'
+
+.PHONY: inspect-porta-app-diff
+inspect-porta-app-diff:
+	$(PYTHON) scripts/inspect_porta_effect_diff.py web/app.js porta-box424
+
 .PHONY: web-test-acoustic-simulator web-smoke-acoustic-simulator
 web-test-acoustic-simulator: test-acoustic-simulator web-build
 	$(PYTHON) scripts/web.py test-acoustic-simulator
@@ -258,3 +276,73 @@ bench-glooper:
 .PHONY: bench-porta-preamp
 bench-porta-preamp:
 	python3 scripts/run_cmake.py bench-porta-preamp
+
+
+inspect-ladder-publisher-context:
+
+inspect-porta-browser-context:
+	python3 scripts/inspect_porta_browser_context.py
+
+.PHONY: test-prime-eleven-reverb bench-prime-eleven-reverb
+test-prime-eleven-reverb:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_prime_eleven_reverb_tests --test-filter tabletfx_prime_eleven_reverb_tests --verbose
+
+bench-prime-eleven-reverb:
+	$(PYTHON) scripts/run_cmake.py bench-prime-eleven-reverb
+
+.PHONY: web-test-prime-eleven-reverb web-smoke-prime-eleven-reverb
+web-test-prime-eleven-reverb: test-prime-eleven-reverb web-build
+	$(PYTHON) scripts/web.py test-prime-eleven-reverb
+
+web-smoke-prime-eleven-reverb:
+	$(PYTHON) scripts/web.py test-prime-eleven-reverb
+
+.PHONY: test-reverse-reverb web-test-reverse-reverb web-smoke-reverse-reverb bench-reverse-reverb
+test-reverse-reverb:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_reverse_reverb_tests --test-filter tabletfx_reverse_reverb_tests --verbose
+
+web-test-reverse-reverb: test-reverse-reverb web-build
+	$(PYTHON) scripts/web.py test-reverse-reverb
+
+web-smoke-reverse-reverb:
+	$(PYTHON) scripts/web.py test-reverse-reverb
+
+bench-reverse-reverb:
+	$(PYTHON) scripts/run_cmake.py bench-reverse-reverb
+
+.PHONY: test-barber-pole-phaser web-test-barber-pole-phaser web-smoke-barber-pole-phaser bench-barber-pole-phaser
+test-barber-pole-phaser:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_barber_pole_phaser_tests --test-filter tabletfx_barber_pole_phaser_tests --verbose
+
+web-test-barber-pole-phaser: test-barber-pole-phaser web-build
+	$(PYTHON) scripts/web.py test-barber-pole-phaser
+
+web-smoke-barber-pole-phaser:
+	$(PYTHON) scripts/web.py test-barber-pole-phaser
+
+bench-barber-pole-phaser:
+	$(PYTHON) scripts/run_cmake.py bench-barber-pole-phaser
+
+.PHONY: test-deluxe-looper web-test-deluxe-looper
+test-deluxe-looper:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_deluxe_looper_tests --test-filter tabletfx_deluxe_looper_tests
+
+web-test-deluxe-looper: test web-build
+	$(PYTHON) scripts/web.py test-deluxe-looper
+
+.PHONY: bench-deluxe-looper
+bench-deluxe-looper:
+	$(PYTHON) scripts/run_cmake.py bench-deluxe-looper
+
+.PHONY: test-fractal-chromatic-pitch web-test-fractal-chromatic-pitch web-smoke-fractal-chromatic-pitch bench-fractal-chromatic-pitch
+test-fractal-chromatic-pitch:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_fractal_chromatic_pitch_tests --test-filter tabletfx_fractal_chromatic_pitch_tests --verbose
+
+web-test-fractal-chromatic-pitch: test-fractal-chromatic-pitch web-build
+	$(PYTHON) scripts/web.py test-fractal-chromatic-pitch
+
+web-smoke-fractal-chromatic-pitch: web-build
+	$(PYTHON) scripts/web.py test-fractal-chromatic-pitch
+
+bench-fractal-chromatic-pitch:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-chromatic-pitch

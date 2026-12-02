@@ -82,6 +82,8 @@ add_library(tabletfx_core
     src/effects/crystal_echoes.cpp
     src/effects/crisscross_delay.cpp
     src/effects/tesselator_delay.cpp
+    src/effects/reverse_reverb.cpp
+    src/effects/barber_pole_phaser.cpp
     src/effects/acoustic_simulator.cpp
     src/effects/porta_box424.cpp
     src/effects/auto_swell_delay.cpp
@@ -108,6 +110,7 @@ add_library(tabletfx_core
     src/effects/vibrato.cpp
     src/effects/room_reverb.cpp
     src/effects/hall_reverb.cpp
+    src/effects/prime_eleven_reverb.cpp
     src/effects/plate_reverb.cpp
     src/effects/spring_reverb.cpp
     src/effects/auto_swell.cpp
@@ -251,6 +254,8 @@ add_executable(tabletfx_ratchet_bench apps/ratchet_bench.cpp)
 target_link_libraries(tabletfx_ratchet_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_nonlinear_reverb_bench apps/nonlinear_reverb_bench.cpp)
 target_link_libraries(tabletfx_nonlinear_reverb_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_prime_eleven_reverb_bench apps/prime_eleven_reverb_bench.cpp)
+target_link_libraries(tabletfx_prime_eleven_reverb_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_heliosphere_delay_bench apps/heliosphere_delay_bench.cpp)
 target_link_libraries(tabletfx_heliosphere_delay_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_dynamic_bloom_bench apps/dynamic_bloom_bench.cpp)
@@ -263,6 +268,10 @@ add_executable(tabletfx_multiband_compressor_bench apps/multiband_compressor_ben
 target_link_libraries(tabletfx_multiband_compressor_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_tesselator_delay_bench apps/tesselator_delay_bench.cpp)
 target_link_libraries(tabletfx_tesselator_delay_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_reverse_reverb_bench apps/reverse_reverb_bench.cpp)
+target_link_libraries(tabletfx_reverse_reverb_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_barber_pole_phaser_bench apps/barber_pole_phaser_bench.cpp)
+target_link_libraries(tabletfx_barber_pole_phaser_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_acoustic_simulator_bench apps/acoustic_simulator_bench.cpp)
 target_link_libraries(tabletfx_acoustic_simulator_bench PRIVATE tabletfx_core)
 
@@ -815,6 +824,11 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     target_link_libraries(tabletfx_hall_reverb_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_hall_reverb_tests COMMAND tabletfx_hall_reverb_tests)
 
+    add_executable(tabletfx_prime_eleven_reverb_tests
+        tests/test_prime_eleven_reverb.cpp)
+    target_link_libraries(tabletfx_prime_eleven_reverb_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_prime_eleven_reverb_tests
+        COMMAND tabletfx_prime_eleven_reverb_tests)
     add_executable(tabletfx_plate_reverb_tests tests/test_plate_reverb.cpp)
     target_link_libraries(tabletfx_plate_reverb_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_plate_reverb_tests COMMAND tabletfx_plate_reverb_tests)

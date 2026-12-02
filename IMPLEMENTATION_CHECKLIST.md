@@ -12,9 +12,25 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
-## Line 6 Helix Stadium Tesselator Delay (2026-12-01)
+## Fractal FM9-family Barber Pole Phaser (2026-12-02)
 
-- [x] Verify the official Helix/HX 3.15 control description and current Stadium model listing; record source revisions and keep exact installed firmware unknown.
+- [x] Check the November 2026 Fractal Blocks Guide: Barber Pole uses a Shepard-like rising/falling sweep with Direction Up/Down and Filter Q; common Phaser roles include Rate/Tempo, Depth, Feedback, and Manual. Numeric ranges/defaults, DSP, latency, and exact Mark II Turbo firmware applicability are not established. The v12.0 download lists FM9 Original/Turbo, not Mark II Turbo separately; installed hardware firmware remains unknown.
+- [x] Add a default-disabled project-authored Barber Pole Phaser at Modulation picker ID 145 / display 146. Project defaults: 0.25 Hz, 120 BPM with sync Off, Depth 65%, Feedback 20%, Manual 50%, Q 0.707, Up direction. Project ranges are 0.05–8 Hz, 20–300 BPM, 0–100% Depth/Manual, 0–70% Feedback, and Q 0.25–6. No Fractal settings, DSP, or sound parity is claimed.
+- [x] Pass native regression tests and the focused browser/WASM Play test with the existing local prerecorded guitar DI; category/default, audible direction/rate changes, deterministic reset, memory, and dry-path latency checks pass.
+- [x] Pass `make windows-cross-build` and isolated Ryzen 9 5950X benchmarks. State is 344 B native / 340 B active browser-WASM; fixed latency and process allocations are zero. Default/stress p99 callback cost is 0.2404% / 0.1755%, with zero deadline misses; all percentiles are in `LATENCY_AND_QUALITY.md`.
+- [ ] Human listening, physical FM9 comparison, target Android/Linux/Windows timing, exact Mark II Turbo applicability, and installed firmware remain open.
+
+## Fender Tone Master Pro Reverse Nebula — project-authored Reverse Reverb (2026-12-02)
+
+- [x] Check the Tone Master Pro Model Guide v1.1.100 / Rev. A control roles and official firmware history. Reverse Nebula Reverb was introduced in v1.3.74 (2024-06-03); the latest checked release is v1.8.87 (2026-11-23). Numeric bounds/defaults, algorithm topology, DSP, latency, and installed firmware are unknown.
+- [x] Add a default-disabled project-authored Reverse Reverb at Reverb picker ID 144 / display 145 with Mix, Size, Diffuse, Pitch, Pitch Decay, Response, Mod Rate/Depth, High/Low Cut, and Spillover controls. Numeric values and reversed-grain/filtered-feedback DSP are project choices, not Fender settings or parity.
+- [x] Pass native regression tests and the focused browser/WASM Play test with the existing local prerecorded stereo guitar DI. The test verifies categorized/default-disabled UI, audible effect and parameter changes, exact zero Mix, deterministic reset/replay, bounded memory reporting, and zero added fixed dry-path latency.
+- [x] Pass `make windows-cross-build` and isolated Ryzen 9 5950X benchmarks. State is 1,758,296 B native / 1,758,232 B active browser-WASM; fixed latency and process allocations are zero. Default/max-response profile p99 callback cost is 1.0999% / 1.8615%, with zero deadline misses; full percentiles are in `LATENCY_AND_QUALITY.md`.
+- [ ] Human listening, physical Tone Master Pro comparison, and target Android/Linux/Windows timing remain open. No Fender DSP/settings/sound parity is claimed.
+
+## Line 6 Helix Stadium Tesselator Delay (2026-12-02)
+
+- [x] Verify the official Helix/HX 3.15 control description and current Stadium model listing. The live manual checked 2026-12-02 has a v1.4 Rev D selector, firmware-v1.4 cover, and Rev E / firmware-v1.4.1 footer; `/en/helix-stadium/v1.4` returns 404. The manual has no Tesselator section. Preserve this unresolved revision discrepancy and keep exact installed firmware unknown; the 3.15 controls are pre-Stadium family evidence only.
 - [x] Add the project-authored, disabled-by-default Tesselator Delay at categorized Delay picker ID 140 / display 141 with sane defaults and bounded storage.
 - [x] Pass focused native regression coverage for capture/replay, direction, operation modes, Mute All, bypass/re-enable, bounds, mono/stereo, finite output, one-MiB storage cap, and zero process-time allocation.
 - [x] Pass the focused Headless Chrome browser/WASM test using the existing local prerecorded guitar fixture: picker/defaults, audible captured sequence, active memory, and Mute All silence after playback reset. The 128-sample enable boundary is worklet scheduling quantization, not DSP latency.

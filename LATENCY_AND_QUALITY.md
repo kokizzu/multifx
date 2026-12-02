@@ -1,6 +1,32 @@
 # Latency, quality, and DSP-load protocol
 
-## Line 6 Helix Stadium Tesselator Delay — project-authored (2026-12-01)
+## Fractal FM9-family Barber Pole Phaser — project-authored (2026-12-02)
+
+The default-disabled Modulation effect at picker ID 145 uses a fixed four-branch all-pass state. Native state is 344 B; active browser/WASM state is 340 B. The dry path adds zero fixed frames, and processing performs no allocations. The focused Headless Chrome test played the existing local prerecorded stereo guitar DI at 48 kHz: enabling the effect changed output (RMS 0.015096 / peak 0.064410), Up vs. Down differed (RMS 0.050584 / peak 0.256050), tempo sync changed the sweep (RMS 0.051619 / peak 0.244529), and reset/replay was bit-exact (maximum error 0). These measurements verify the project implementation only.
+
+`make bench-barber-pole-phaser` on an AMD Ryzen 9 5950X Release build used 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 3,000 warm-up callbacks, and 20,000 measured callbacks per profile. Values are percent of one callback deadline, not full-chain or target-device load.
+
+| Profile | p50 / p95 / p99 / p99.9 / max | Deadline misses | State | Fixed latency | Process allocations |
+|---|---|---:|---:|---:|---:|
+| Project default | 0.1534 / 0.2089 / 0.2404 / 0.5412 / 2.4057% | 0/20,000 | 344 B | 0 frames | 0 |
+| Sweep stress | 0.1253 / 0.1628 / 0.1755 / 0.4095 / 3.0016% | 0/20,000 | 344 B | 0 frames | 0 |
+
+`make test` passed all 150 native CTests and the focused browser/WASM Play test passed. `make windows-cross-build` compiled the MinGW shared core and offline renderer. The larger `make web-test` regression run remains blocked by the existing Through-Zero Flanger legacy 17-value-payload check; its reported differences are recorded in the task result, not attributed to Barber Pole Phaser.
+
+## Fender Tone Master Pro Reverse Nebula — project-authored Reverse Reverb (2026-12-02)
+
+The default-disabled Reverb effect at picker ID 144 uses an overlapping reverse-grain history and a bounded filtered pitch-feedback path. At 48 kHz stereo, native state is 1,758,296 B and active browser/WASM state is 1,758,232 B. The dry path adds zero fixed frames. Focused native allocation tests passed; `process()` and bypass processing allocate no memory. The browser Play smoke used the existing local prerecorded stereo guitar DI plus 96,000 appended silent frames: enabled-vs-dry RMS 0.008827 / peak 0.053534, Mix 0 maximum error 0, changed-parameter RMS 0.015150 / peak 0.089861, reset/replay maximum error 0, and spillover control reporting passed. Browser/native chain comparison passed. This does not establish Fender's Reverse Nebula DSP, wet onset, or sound.
+
+`make bench-reverse-reverb` on an AMD Ryzen 9 5950X Release build used 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 3,000 warm-up callbacks, and 20,000 measured callbacks per profile. CPU values are percent of one callback deadline; the maximum is reported separately because host scheduling outliers vary.
+
+| Profile | p50 / p95 / p99 / p99.9 / max | Deadline misses | State | Fixed latency | Process allocations |
+|---|---|---:|---:|---:|---:|
+| Project default | 0.5498 / 0.8070 / 1.0999 / 5.1662 / 9.4221% | 0/20,000 | 1,758,296 B | 0 frames | 0 |
+| Max response/pitch/modulation/feedback stress | 0.9567 / 1.3939 / 1.8615 / 2.4184 / 28.9954% | 0/20,000 | 1,758,296 B | 0 frames | 0 |
+
+The stress maximum is a host timing outlier; its cause is unverified, and no deadline was missed. `make test` passed all 150 native CTests, the focused browser/WASM Play test passed, and `make windows-cross-build` compiled the MinGW shared core and offline renderer. The broader `make web-test` run is blocked by a Through-Zero Flanger legacy 17-value-payload assertion; no failure occurred in either focused new-effect browser test.
+
+## Line 6 Helix Stadium Tesselator Delay — project-authored (2026-12-02)
 
 The project effect uses a preallocated stereo history capped at 1 MiB. At 48 kHz, the native object reports 768,200 B total state, including 768,000 B of sample storage; the active browser/WASM effect reports 768,160 B. `process()` performs no heap allocation. The ordinary dry path has zero fixed sample latency, and the pre-trigger ring lets the wet sequence start from captured input immediately when enabled. The browser smoke requested activation at 48,000 interleaved samples and observed it at 48,128; this 128-sample boundary is worklet scheduling quantization, not DSP latency.
 
@@ -353,6 +379,14 @@ The Model Guide v1.1.100 / Rev. A, printed p. 34, defines Duty Cycle as the perc
 | Sine control | 1.620 / 1.660 / 1.720 / 8.780 / 23.391 | 0.061 / 0.062 / 0.065 / 0.329 / 0.877 | 128 B | 0 samples / 0 |
 
 Focused HeadlessChrome 151 Play on local prerecorded stereo Guitar-TECHS DI verified Square mode at 50% and 20%, with RMS output difference 0.03231. These are isolated desktop callback timings, not full-chain or target-device guarantees. Human listening and installed-device behavior remain open.
+
+## HeadRush Prime Eleven Reverb — project-authored wrapper (2026-12-02)
+
+The Prime User Guide v5.0.0 section 4.4.1, printed p. 22, names Eleven Reverb controls Decay, Tone, Pre-Delay, Mix, and Tails. Its displayed values are examples, not published bounds/defaults. The v5.2 guide is listed but could not be inspected; installed firmware is unknown. TabletFX's optional picker ID 143 / display 144 Reverb is a project-authored wrapper around the existing Hall engine, disabled by default; its ranges/defaults are project choices. It does not claim Prime's algorithm, DSP, settings, or sound parity.
+
+make test-prime-eleven-reverb, make web-test-prime-eleven-reverb, and make windows-cross-build pass. Browser Play used the local prerecorded Guitar-TECHS stereo DI at 48 kHz for 48,000 frames. Category/default, active output, parameter changes, exact dry mix, bypass, tails, and deterministic reset checks passed. Active WASM effect state was 193,552 B; the full browser chain was 84,573,440 B in the 2026-12-02 rerun. Added fixed latency was 0 frames. The native benchmark reported 193,804 B state.
+
+Two Release benchmark runs used an AMD Ryzen 9 5950X with 48 kHz stereo, 128-frame callbacks, and a 2.667 ms deadline. For default settings, run 1 p50/p95/p99/p99.9/max was 0.181125/0.28725/0.373125/0.655875/13.653% and run 2 was 0.19125/0.26325/0.345/0.726375/3.18649%. For the maximum profile, run 1 was 0.189/0.289125/0.352912/0.577875/1.31441% and run 2 was 0.189375/0.237/0.408375/0.910538/1.36091%. Each profile had 0/20,000 deadline misses in both runs. The first default run's high maximum did not repeat; these host results do not predict tablet/device load. Human listening, Prime hardware comparison, target-device timing, installed firmware, and v5.2 guide control continuity remain manual/open.
 
 ## HeadRush Prime Reverb Tails on bypass (2026-11-26)
 

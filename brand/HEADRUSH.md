@@ -1,0 +1,99 @@
+# HeadRush
+
+## Prime
+
+### Eleven Reverb
+
+The official Prime effect list includes **Eleven Reverb**. The Prime User Guide v5.0.0 names these controls: **Decay**, **Tone**, **Pre-Delay**, **Mix**, and **Tails**. Values visible in the guide are screen examples; they do not establish parameter bounds or defaults. No numeric ranges or defaults were verified for these controls.
+
+The official downloads page lists a Prime User Guide v5.2, but that guide could not be inspected in this research pass. The installed firmware on any particular Prime is unknown, so v5.0.0 control documentation is not assumed to describe later firmware exactly.
+
+TabletFX has a project-authored Hall-engine wrapper at picker ID 143 / display 144 in **Reverb**, disabled by default. Its project defaults are Decay 3.0 s, Tone 0.55, Pre-Delay 20 ms, Mix 0.25, and Tails on; these values and all bounds are implementation choices, not values copied from the Prime screen. Native tests, local prerecorded Guitar-TECHS DI browser/WASM Play, Windows MinGW cross-build, and desktop CPU/memory measurements pass. This is control-role coverage only; it does not claim HeadRush's Eleven Reverb algorithm, DSP, topology, settings, or sound parity. Human listening, physical-device comparison, target-device performance, installed firmware, and v5.2 guide control continuity remain unverified.
+
+Sources:
+
+- [HeadRush Prime product page and model list](https://www.headrushfx.com/products/prime/)
+- [HeadRush Prime User Guide v5.0.0 (PDF)](https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf)
+- [HeadRush downloads (v5.2 guide listed)](https://www.headrushfx.com/downloads)
+
+### Splicer — Rhythmic FX
+
+HeadRush Prime firmware v4.0.0 added **Splicer** to the new Rhythmic FX
+category. The current Prime product page lists it as a HeadRush Original. The
+current downloads page lists Prime firmware 5.2 and its v5.2 user guide, but
+the Splicer-specific behavior and controls are not published there.
+
+The checked v4.0.0 user guide has only generic instructions for editing effect
+blocks and contains no Splicer-specific entry. In the official sources checked,
+Splicer's processing behavior, parameter names, ranges and defaults, DSP cost,
+and block or placement limits remain undocumented. These details are unknown;
+the model listing alone does not establish how the effect sounds or works.
+
+Sources:
+
+- [HeadRush Prime firmware update notes v4.1.1 (includes the v4.0.0 changelog)](https://cdn.inmusicbrands.com/Software/SGEE/FW/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v4.1.1.pdf)
+- [HeadRush Prime User Guide v4.0.0 (PDF)](https://cdn.inmusicbrands.com/HeadRush/FW/4/Finalized%20User%20Guides/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.0.0.pdf)
+- [Current HeadRush Prime product page and FX list](https://www.headrushfx.com/prime)
+- [Current HeadRush downloads](https://www.headrushfx.com/downloads)
+
+### Synth, rhythmic, and reverb model scope
+
+HeadRush's Prime firmware v3.2.0 notes, dated for release on 2024-08-08, add
+Hybrid Synth, Electric Piano, and DB-33 Organ as HeadRush Original blocks in
+the Synth category. The same notes say that each block has an on-device
+contextual information dialog, but they do not publish the dialog contents.
+Prime firmware v4.0.0, released in November 2024, adds Spring Guru to Reverb,
+Kill Seq and Splicer to Rhythmic FX, and Arpeggiator controls to those three
+synth blocks. The checked v4.0.0 guide's Effects section gives only general
+block-editing instructions. The current v5.2.0 update notes, released in
+October 2026, record NAM A2 changes and general fixes/performance improvements;
+they do not record changes to these effects. The installed firmware on a
+particular Prime is unknown.
+
+The official Prime catalogue calls Spring Guru, Kill Seq, Splicer, Hybrid
+Synth, Electric Piano, and DB-33 Organ HeadRush Originals. Across the checked
+official release notes, guide text, and catalogue, their model-specific
+algorithms, control names, ranges, defaults, DSP costs, and block limits remain
+undocumented. The v4.0.0 note confirms Arpeggiator controls exist on the three
+synth blocks but gives no arpeggiator pattern, note-order, rate, gate, trigger,
+or control details. These records establish model names and categories, not
+implementation behavior or project parity.
+
+### Named pitch models
+
+The current Prime catalogue lists these pitch models and inspirations:
+
+- **Up Tune** — HeadRush Original.
+- **Chord Wham** — inspired by DigiTech Whammy (Polyphonic).
+- **Drop Tune** — inspired by DigiTech Drop.
+- **Harm** — inspired by DigiTech Whammy (Harmony).
+- **Octaves** — inspired by BOSS OC-2 Octave.
+- **Octaves Up** and **Smart Harm** — HeadRush Originals.
+- **Wham** — inspired by DigiTech Whammy (Classic).
+
+The catalogue labels the Pitch category as “7” while presenting eight model
+cards. Treat that count as inconsistent. Its inspiration labels do not
+establish the models' control sets, note-tracking/polyphonic behavior, latency,
+or simultaneous availability, and do not justify transferring a reference
+pedal's specifications.
+
+Prime firmware v5.0.0 (December 2025) adds Up Tune to Pitch FX and says Drop
+Tune received improved tracking, sound quality, and additional interval
+settings; it does not name the intervals or give ranges/defaults. Firmware
+v5.0.1 (December 2025) adds a Drop Tune **Mode** control: **Legacy** uses the
+pre-v5.0.0 algorithm, while **Refined** uses the v5.0.0 algorithm described as
+improving tracking speed and overall tonal quality. The notes give no default
+for Mode or interval bounds. Firmware v5.2.0 (October 2026) contains no further
+Drop Tune or Up Tune changes in its changelog. For the other named pitch
+models, the checked official documents provide names and inspirations only.
+
+Sources:
+
+- [Prime and Core firmware v3.2.0 announcement (release planned 2024-08-08)](https://support.headrushfx.com/en/support/solutions/articles/69000858120-headrush-prime-and-core-what-s-new-in-firmware-v3-2-)
+- [Prime firmware v4.0.0 update notes (released November 2024)](https://cdn.inmusicbrands.com/HeadRush/FW/4/Finalized%20Update%20Guide%20and%20Change%20Notes%20PDFs/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v4.0.0.pdf)
+- [Prime User Guide v4.0.0](https://cdn.inmusicbrands.com/HeadRush/FW/4/Finalized%20User%20Guides/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.0.0.pdf)
+- [Prime firmware v5.0.0 update notes (December 2025)](https://cdn.inmusicbrands.com/Software/SGEE/5/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.0.0.pdf)
+- [Prime firmware v5.0.1 update notes (December 2025)](https://cdn.inmusicbrands.com/Software/SGEE/501/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.0.1.pdf)
+- [Prime firmware v5.2.0 update notes (October 2026)](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf)
+- [Current HeadRush Prime product page and model list](https://www.headrushfx.com/prime)
+- [Current HeadRush downloads, including the v5.2 guide](https://www.headrushfx.com/downloads)

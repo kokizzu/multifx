@@ -2948,7 +2948,8 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
     bypassModes: { thruRms: thruBypass.rms, muteRms: muteBypass.rms },
   };
 }
-async function runAcousticSimulatorBrowserSmokeTest(reference, captureView, captureBuffer) {
+
+async function runPrimeElevenReverbBrowserSmokeTest(reference, captureView, captureBuffer) {
   await processorReady;
   const effectRows = Array.from(document.querySelectorAll(".effect-row"));
   if (!workletNode || !decodedAudio || !audioContext ||
@@ -3058,6 +3059,639 @@ async function runAcousticSimulatorBrowserSmokeTest(reference, captureView, capt
     setEnabled(true);
     const wet = await capture("Acoustic Simulator enabled");
     const enabledDifference = measureDifference(wet, dry);
+async function runPortaBox424BrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  const effectRows = Array.from(document.querySelectorAll(".effect-row"));
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || decodedAudio.sampleRate !== 48000 ||
+      reference.channels !== 2 || reference.samples.length !== reference.frames * reference.channels) {
+    throw new Error("PortaBox 424 smoke requires the local stereo prerecorded guitar DI.");
+  }
+  const pickerIds = effectRows.map((effectRow) => Number(effectRow.querySelector("[data-effect]").dataset.effect));
+  if (EFFECT_NAMES.length !== effectRows.length ||
+      pickerIds.some((effectId, index) => effectId !== index)) {
+    throw new Error(`Expected a contiguous effect picker; got ${EFFECT_NAMES.length} names, ${effectRows.length} rows, final ID ${pickerIds.at(-1)}.`);
+  }
+
+  const previousEffects = Array.from(document.querySelectorAll("[data-effect]"),
+    (box) => box.checked);
+  const previousParameters = Object.fromEntries(
+    Object.entries(portaBox424Controls).map(([name, control]) => [name, control.value]),
+  );
+  const previousCategory = effectCategoryFilter.value;
+  let reportedMemory = null;
+  const onWorkletMessage = (event) => {
+    if (event.data?.type === "effect-memory" && event.data.index === 142) {
+      reportedMemory = event.data;
+    }
+  };
+  workletNode.port.addEventListener("message", onWorkletMessage);
+
+    primeElevenReverbControls.decaySeconds.value = "12";
+    primeElevenReverbControls.preDelayMs.value = "0";
+    primeElevenReverbControls.mixPercent.value = "100";
+    primeElevenReverbControls.tails.checked = true;
+    updatePrimeElevenReverb();
+    setEnabled(true);
+    await capture("Prime Eleven Reverb tail generation");
+    setEnabled(false);
+    const tailsOn = await capture("Prime Eleven Reverb tails-on bypass", false);
+    const tailsOnDifference = measureDifference(tailsOn, dry);
+    if (tailsOnDifference.rms < 1e-6) {
+      throw new Error(`Tails enabled did not preserve the wet tail during bypass: ${JSON.stringify(tailsOnDifference)}.`);
+    }
+
+    primeElevenReverbControls.tails.checked = false;
+    updatePrimeElevenReverb();
+    setEnabled(true);
+    await capture("Prime Eleven Reverb no-tail generation");
+    setEnabled(false);
+    const tailsOff = await capture("Prime Eleven Reverb tails-off bypass", false);
+    const tailsOffDifference = measureDifference(tailsOff, dry);
+    if (tailsOffDifference.peak > 1e-6) {
+      throw new Error(`Tails disabled changed the bypassed dry signal; max error was ${tailsOffDifference.peak}.`);
+    }
+
+    primeElevenReverbControls.decaySeconds.value = "12";
+    primeElevenReverbControls.tone.value = "0.1";
+    primeElevenReverbControls.preDelayMs.value = "80";
+    primeElevenReverbControls.mixPercent.value = "75";
+    primeElevenReverbControls.tails.checked = true;
+    updatePrimeElevenReverb();
+    const parameterUpdate = await capture("Prime Eleven Reverb changed controls");
+    const parameterDifference = measureDifference(parameterUpdate, wet);
+    if (parameterDifference.rms < 1e-6) {
+      throw new Error("Prime Eleven Reverb parameter updates did not affect output.");
+    }
+    const resetAgain = await capture("Prime Eleven Reverb reset repeat");
+    const resetDifference = measureDifference(resetAgain, parameterUpdate);
+    if (resetDifference.peak > 1e-6) {
+      throw new Error(`Prime Eleven Reverb reset was not deterministic; max error was ${resetDifference.peak}.`);
+    }
+
+    const memoryDeadline = performance.now() + 1500;
+    while (!reportedMemory && performance.now() < memoryDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    if (!reportedMemory || !Number.isSafeInteger(reportedMemory.effectMemoryBytes) ||
+        reportedMemory.effectMemoryBytes < 1 ||
+        !Number.isSafeInteger(reportedMemory.memoryBytes) ||
+        reportedMemory.memoryBytes < reportedMemory.effectMemoryBytes ||
+        reportedMemory.memoryBytes > 134217728) {
+      throw new Error(`Worklet memory report was missing or outside the bounded-memory limits: ${JSON.stringify(reportedMemory)}.`);
+    }
+
+    return {
+      result: "passed",
+      effectId: 143,
+      displayNumber: 144,
+      effectCount: effectRows.length,
+      category: "Reverb",
+      defaultEnabled: false,
+      localGuitarFrames: reference.frames,
+      enabledDifference,
+      dryFixtureDifference,
+      mixZeroMaxError: mixDryDifference.peak,
+      tailsOnDifference,
+      tailsOffMaxError: tailsOffDifference.peak,
+      parameterUpdateDifference: parameterDifference,
+      resetRepeatMaxError: resetDifference.peak,
+      effectMemoryBytes: reportedMemory.effectMemoryBytes,
+      totalChainMemoryBytes: reportedMemory.memoryBytes,
+      addedLatencyFrames: 0,
+      sampleRate: audioContext.sampleRate,
+    };
+  } finally {
+    setEnabled(false);
+    for (const [name, value] of Object.entries(previousParameters)) {
+      if (name === "tails") primeElevenReverbControls[name].checked = value;
+      else primeElevenReverbControls[name].value = value;
+    }
+    updatePrimeElevenReverb();
+    for (const [index, box] of Array.from(document.querySelectorAll("[data-effect]")).entries()) {
+      const enabled = previousEffects[index];
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index: Number(box.dataset.effect), value: enabled });
+    }
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+    workletNode.port.removeEventListener("message", onWorkletMessage);
+  }
+}
+
+async function captureLocalGuitarForNewEffect(label, reference, captureView, captureBuffer,
+  resetEffects = true) {
+  workletNode.port.postMessage({ type: "capture-reset" });
+  await waitForBrowserSmokeWorkletBarrier(false);
+  Atomics.store(captureView, 0, 0);
+  Atomics.store(captureView, 1, 0);
+  playbackOffset = 0;
+  if (resetEffects) {
+    playButton.click();
+  } else {
+    playTask = startPlayback({ resetChain: false });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+  }
+  await Promise.race([
+    playTask,
+    new Promise((_, reject) => setTimeout(
+      () => reject(new Error(`Timed out starting ${label} playback from the local guitar DI.`)),
+      5000,
+    )),
+  ]);
+  await waitForCapture(captureView, reference.samples.length);
+  stopSource(false);
+  const samples = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+  for (let index = 0; index < samples.length; index += 1) {
+    if (!Number.isFinite(samples[index])) {
+      throw new Error(`${label} produced a non-finite sample at ${index}.`);
+    }
+  }
+  return samples;
+}
+
+function measureNewEffectDifference(left, right) {
+  if (left.length !== right.length) {
+    throw new Error(`Capture length mismatch: ${left.length} versus ${right.length}.`);
+  }
+  let peak = 0;
+  let squared = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    const difference = Math.abs(left[index] - right[index]);
+    peak = Math.max(peak, difference);
+    squared += difference * difference;
+  }
+  return { peak, rms: Math.sqrt(squared / Math.max(1, left.length)) };
+}
+
+async function runReverseReverbBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  const effectRows = [...document.querySelectorAll(".effect-row")];
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || decodedAudio.sampleRate !== 48000 ||
+      reference.channels !== 2 || reference.samples.length !== reference.frames * reference.channels) {
+    throw new Error("Reverse Reverb smoke requires the local stereo prerecorded guitar DI.");
+  }
+  if (EFFECT_NAMES.length !== 146 || effectRows.length !== 146) {
+    throw new Error(`Expected 146 effect entries in the current picker; got ${EFFECT_NAMES.length}/${effectRows.length}.`);
+  }
+
+  const previousEffects = [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
+  const previousParameters = Object.fromEntries(Object.entries(reverseReverbControls).map(([name, control]) => [
+    name, control.type === "checkbox" ? control.checked : control.value,
+  ]));
+  const previousCategory = effectCategoryFilter.value;
+  let reportedMemory = null;
+  const onWorkletMessage = (event) => {
+    if (event.data?.type === "effect-memory" && event.data.index === 144) {
+      reportedMemory = event.data;
+    }
+  };
+  workletNode.port.addEventListener("message", onWorkletMessage);
+  const setEnabled = (enabled) => {
+    const checkbox = document.querySelector('[data-effect="144"]');
+    checkbox.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index: 144, value: enabled });
+  };
+
+  try {
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "reverb";
+    updateEffectBrowser();
+    const row = document.querySelector('[data-effect="144"]')?.closest(".effect-row");
+    const reverbCount = effectRows.filter((candidate) => candidate.dataset.category === "reverb").length;
+    if (!row || row.dataset.category !== "reverb" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "145" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
+        !row.querySelector(".effect-name")?.textContent.includes("Reverse Reverb") ||
+        row.querySelector("[data-effect]").checked ||
+        effectCount.value !== `${reverbCount} of ${effectRows.length}` ||
+        JSON.stringify(DEFAULT_PARAMETERS.reverseReverb) !==
+          "[0.28,0.55,0.62,0,0.38,4,0.35,0.18,11500,80,0]") {
+      throw new Error("Reverse Reverb category, disabled default, picker count, or parameter defaults are invalid.");
+    }
+    for (const box of document.querySelectorAll("[data-effect]")) {
+      box.checked = false;
+      workletNode.port.postMessage({ type: "enable", index: Number(box.dataset.effect), value: false });
+    }
+    updateReverseReverb();
+    const dry = await captureLocalGuitarForNewEffect("Reverse Reverb dry", reference,
+      captureView, captureBuffer);
+    setEnabled(true);
+    const wet = await captureLocalGuitarForNewEffect("Reverse Reverb enabled", reference,
+      captureView, captureBuffer);
+    const enabledDifference = measureNewEffectDifference(wet, dry);
+    if (enabledDifference.rms < 1e-6 || enabledDifference.peak < 1e-5) {
+      throw new Error(`Enabled Reverse Reverb did not change prerecorded guitar output: ${JSON.stringify(enabledDifference)}.`);
+    }
+
+    reverseReverbControls.mix.value = "0";
+    updateReverseReverb();
+    const exactDry = await captureLocalGuitarForNewEffect("Reverse Reverb exact-dry mix",
+      reference, captureView, captureBuffer);
+    const mixDryDifference = measureNewEffectDifference(exactDry, dry);
+    if (mixDryDifference.peak > 1e-6) {
+      throw new Error(`Reverse Reverb mix at zero must be exact dry; max error ${mixDryDifference.peak}.`);
+    }
+
+    reverseReverbControls.mix.value = "75";
+    reverseReverbControls.size.value = "1.25";
+    reverseReverbControls.diffuse.value = "95";
+    reverseReverbControls.pitch.value = "700";
+    reverseReverbControls.pitchDecay.value = "80";
+    reverseReverbControls.response.value = "8";
+    reverseReverbControls.modRate.value = "5";
+    reverseReverbControls.modDepth.value = "80";
+    reverseReverbControls.highCut.value = "6500";
+    reverseReverbControls.lowCut.value = "180";
+    reverseReverbControls.spillover.checked = true;
+    updateReverseReverb();
+    const updated = await captureLocalGuitarForNewEffect("Reverse Reverb changed controls",
+      reference, captureView, captureBuffer);
+    const parameterDifference = measureNewEffectDifference(updated, wet);
+    if (parameterDifference.rms < 1e-6 ||
+        DEFAULT_PARAMETERS.reverseReverb[10] !== 1) {
+      throw new Error("Reverse Reverb parameter changes did not reach the browser processor.");
+    }
+    const repeated = await captureLocalGuitarForNewEffect("Reverse Reverb reset replay",
+      reference, captureView, captureBuffer);
+    const resetDifference = measureNewEffectDifference(repeated, updated);
+    if (resetDifference.peak > 1e-6) {
+      throw new Error(`Reverse Reverb reset replay was not deterministic: ${resetDifference.peak}.`);
+    }
+    const memoryDeadline = performance.now() + 1500;
+    while (!reportedMemory && performance.now() < memoryDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    if (!reportedMemory || !Number.isSafeInteger(reportedMemory.effectMemoryBytes) ||
+        reportedMemory.effectMemoryBytes < 1 || reportedMemory.effectMemoryBytes > 4194304 ||
+        !Number.isSafeInteger(reportedMemory.memoryBytes) ||
+        reportedMemory.memoryBytes < reportedMemory.effectMemoryBytes ||
+        reportedMemory.memoryBytes > 134217728) {
+      throw new Error(`Reverse Reverb bounded memory report is invalid: ${JSON.stringify(reportedMemory)}.`);
+    }
+    return {
+      result: "passed", effectId: 144, displayNumber: 145,
+      effectCount: effectRows.length, category: "Reverb", defaultEnabled: false,
+      localGuitarFrames: reference.frames, enabledDifference, mixZeroMaxError: mixDryDifference.peak,
+      parameterDifference, resetReplayMaxError: resetDifference.peak,
+      spilloverControlValue: DEFAULT_PARAMETERS.reverseReverb[10],
+      effectMemoryBytes: reportedMemory.effectMemoryBytes,
+      totalChainMemoryBytes: reportedMemory.memoryBytes, addedLatencyFrames: 0,
+      sampleRate: audioContext.sampleRate,
+    };
+  } finally {
+    setEnabled(false);
+    for (const [name, value] of Object.entries(previousParameters)) {
+      if (reverseReverbControls[name].type === "checkbox") reverseReverbControls[name].checked = value;
+      else reverseReverbControls[name].value = value;
+    }
+    updateReverseReverb();
+    for (const [index, box] of [...document.querySelectorAll("[data-effect]")].entries()) {
+      box.checked = previousEffects[index];
+      workletNode.port.postMessage({ type: "enable", index, value: previousEffects[index] });
+    }
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+    workletNode.port.removeEventListener("message", onWorkletMessage);
+  }
+}
+
+async function runBarberPolePhaserBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  const effectRows = [...document.querySelectorAll(".effect-row")];
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || decodedAudio.sampleRate !== 48000 ||
+      reference.channels !== 2 || reference.samples.length !== reference.frames * reference.channels) {
+    throw new Error("Barber Pole Phaser smoke requires the local stereo prerecorded guitar DI.");
+  }
+  if (EFFECT_NAMES.length !== 146 || effectRows.length !== 146) {
+    throw new Error(`Expected 146 effect entries in the current picker; got ${EFFECT_NAMES.length}/${effectRows.length}.`);
+  }
+
+  const previousEffects = [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
+  const previousParameters = Object.fromEntries(Object.entries(barberPolePhaserControls).map(([name, control]) => [
+    name, control.type === "checkbox" ? control.checked : control.value,
+  ]));
+  const previousCategory = effectCategoryFilter.value;
+  let reportedMemory = null;
+  const onWorkletMessage = (event) => {
+    if (event.data?.type === "effect-memory" && event.data.index === 145) {
+      reportedMemory = event.data;
+    }
+  };
+  workletNode.port.addEventListener("message", onWorkletMessage);
+  const setEnabled = (enabled) => {
+    const checkbox = document.querySelector('[data-effect="145"]');
+    checkbox.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index: 145, value: enabled });
+  };
+
+  try {
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "modulation";
+    updateEffectBrowser();
+    const row = document.querySelector('[data-effect="145"]')?.closest(".effect-row");
+    const modulationCount = effectRows.filter((candidate) => candidate.dataset.category === "modulation").length;
+    if (!row || row.dataset.category !== "modulation" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "146" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
+        !row.querySelector(".effect-name")?.textContent.includes("Barber Pole Phaser") ||
+        row.querySelector("[data-effect]").checked ||
+        effectCount.value !== `${modulationCount} of ${effectRows.length}` ||
+        JSON.stringify(DEFAULT_PARAMETERS.barberPolePhaser) !== "[0.25,0,120,0.65,0.2,0.5,0.707,1]" ||
+        barberPolePhaserControls.tempoBpm.disabled !== true) {
+      throw new Error("Barber Pole Phaser category, disabled default, picker count, or defaults are invalid.");
+    }
+    for (const box of document.querySelectorAll("[data-effect]")) {
+      box.checked = false;
+      workletNode.port.postMessage({ type: "enable", index: Number(box.dataset.effect), value: false });
+    }
+    updateBarberPolePhaser();
+    const dry = await captureLocalGuitarForNewEffect("Barber Pole Phaser dry", reference,
+      captureView, captureBuffer);
+    setEnabled(true);
+    const wet = await captureLocalGuitarForNewEffect("Barber Pole Phaser enabled", reference,
+      captureView, captureBuffer);
+    const enabledDifference = measureNewEffectDifference(wet, dry);
+    if (enabledDifference.rms < 1e-6 || enabledDifference.peak < 1e-5) {
+      throw new Error(`Enabled Barber Pole Phaser did not change prerecorded guitar output: ${JSON.stringify(enabledDifference)}.`);
+    }
+
+    barberPolePhaserControls.rate.value = "2.5";
+    barberPolePhaserControls.depth.value = "100";
+    barberPolePhaserControls.feedback.value = "70";
+    barberPolePhaserControls.manual.value = "75";
+    barberPolePhaserControls.filterQ.value = "6";
+    barberPolePhaserControls.direction.value = "0";
+    updateBarberPolePhaser();
+    const down = await captureLocalGuitarForNewEffect("Barber Pole down sweep", reference,
+      captureView, captureBuffer);
+    barberPolePhaserControls.direction.value = "1";
+    updateBarberPolePhaser();
+    const up = await captureLocalGuitarForNewEffect("Barber Pole up sweep", reference,
+      captureView, captureBuffer);
+    const directionDifference = measureNewEffectDifference(up, down);
+    if (directionDifference.rms < 1e-6) {
+      throw new Error("Barber Pole sweep direction did not change the browser output.");
+    }
+
+    barberPolePhaserControls.tempoSync.checked = true;
+    barberPolePhaserControls.tempoBpm.value = "90";
+    updateBarberPolePhaser();
+    if (barberPolePhaserControls.tempoBpm.disabled ||
+        DEFAULT_PARAMETERS.barberPolePhaser[1] !== 1 ||
+        DEFAULT_PARAMETERS.barberPolePhaser[2] !== 90) {
+      throw new Error("Barber Pole tempo sync controls did not reach the browser processor.");
+    }
+    const tempo = await captureLocalGuitarForNewEffect("Barber Pole tempo sync", reference,
+      captureView, captureBuffer);
+    const tempoDifference = measureNewEffectDifference(tempo, up);
+    if (tempoDifference.rms < 1e-7) {
+      throw new Error("Barber Pole tempo sync did not affect the browser output.");
+    }
+    const repeated = await captureLocalGuitarForNewEffect("Barber Pole reset replay", reference,
+      captureView, captureBuffer);
+    const resetDifference = measureNewEffectDifference(repeated, tempo);
+    if (resetDifference.peak > 1e-6) {
+      throw new Error(`Barber Pole reset replay was not deterministic: ${resetDifference.peak}.`);
+    }
+    const memoryDeadline = performance.now() + 1500;
+    while (!reportedMemory && performance.now() < memoryDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    if (!reportedMemory || !Number.isSafeInteger(reportedMemory.effectMemoryBytes) ||
+        reportedMemory.effectMemoryBytes < 1 || reportedMemory.effectMemoryBytes > 2048 ||
+        !Number.isSafeInteger(reportedMemory.memoryBytes) ||
+        reportedMemory.memoryBytes < reportedMemory.effectMemoryBytes ||
+        reportedMemory.memoryBytes > 134217728) {
+      throw new Error(`Barber Pole bounded memory report is invalid: ${JSON.stringify(reportedMemory)}.`);
+    }
+    return {
+      result: "passed", effectId: 145, displayNumber: 146,
+      effectCount: effectRows.length, category: "Modulation", defaultEnabled: false,
+      localGuitarFrames: reference.frames, enabledDifference, directionDifference,
+      tempoDifference, resetReplayMaxError: resetDifference.peak,
+      effectMemoryBytes: reportedMemory.effectMemoryBytes,
+      totalChainMemoryBytes: reportedMemory.memoryBytes, addedLatencyFrames: 0,
+      sampleRate: audioContext.sampleRate,
+    };
+  } finally {
+    setEnabled(false);
+    for (const [name, value] of Object.entries(previousParameters)) {
+      if (barberPolePhaserControls[name].type === "checkbox") barberPolePhaserControls[name].checked = value;
+      else barberPolePhaserControls[name].value = value;
+    }
+    updateBarberPolePhaser();
+    for (const [index, box] of [...document.querySelectorAll("[data-effect]")].entries()) {
+      box.checked = previousEffects[index];
+      workletNode.port.postMessage({ type: "enable", index, value: previousEffects[index] });
+    }
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+    workletNode.port.removeEventListener("message", onWorkletMessage);
+  }
+}
+
+async function runAcousticSimulatorBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  const effectRows = Array.from(document.querySelectorAll(".effect-row"));
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || decodedAudio.sampleRate !== 48000 ||
+      reference.channels !== 2 || reference.samples.length !== reference.frames * reference.channels) {
+    throw new Error("Acoustic Simulator smoke requires the local stereo prerecorded guitar DI.");
+  }
+  if (EFFECT_NAMES.length !== 146 || effectRows.length !== 146) {
+    throw new Error(`Expected 146 effect entries in the current picker; got ${EFFECT_NAMES.length}/${effectRows.length}.`);
+  }
+
+  const previousEffects = Array.from(document.querySelectorAll("[data-effect]"),
+    (box) => box.checked);
+  const previousParameters = Object.fromEntries(
+    Object.entries(acousticSimulatorControls).map(([name, control]) => [name, control.value]),
+  );
+  const previousCategory = effectCategoryFilter.value;
+  let reportedMemory = null;
+  const onWorkletMessage = (event) => {
+    if (event.data?.type === "effect-memory" && event.data.index === 141) {
+      reportedMemory = event.data;
+    }
+  };
+  workletNode.port.addEventListener("message", onWorkletMessage);
+
+  const setEnabled = (enabled) => {
+    const checkbox = document.querySelector('[data-effect="141"]');
+    checkbox.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index: 141, value: enabled });
+  };
+  const capture = async (label) => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error(`Timed out starting ${label} playback from the local guitar DI.`)),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    const samples = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    for (let index = 0; index < samples.length; index += 1) {
+      if (!Number.isFinite(samples[index])) {
+        throw new Error(`${label} produced a non-finite sample at ${index}.`);
+      }
+    }
+    return samples;
+  };
+  const measureDifference = (left, right) => {
+    if (left.length !== right.length) {
+      throw new Error(`Capture length mismatch: ${left.length} versus ${right.length}.`);
+    }
+    let peak = 0;
+    let squared = 0;
+    for (let index = 0; index < left.length; index += 1) {
+      const difference = Math.abs(left[index] - right[index]);
+      peak = Math.max(peak, difference);
+      squared += difference * difference;
+    }
+    return { peak, rms: Math.sqrt(squared / Math.max(1, left.length)) };
+  };
+
+  await audioContext.resume();
+  stopSource(false);
+  effectCategoryFilter.value = "instrument-simulation";
+  updateEffectBrowser();
+  const row = document.querySelector('[data-effect="141"]')?.closest(".effect-row");
+  if (!row || row.dataset.category !== "instrument-simulation" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "142" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Instrument simulation" ||
+      !row.querySelector(".effect-name")?.textContent.includes("Acoustic Simulator") ||
+      effectCount.value !== `1 of ${effectRows.length}`) {
+    throw new Error("Acoustic Simulator must appear as optional effect 142 in the Instrument simulation filter.");
+  }
+  if (row.querySelector("[data-effect]").checked) {
+    throw new Error("Acoustic Simulator must be disabled by default.");
+  }
+  const initialControls = [0, 2, -3, 2, 75, 0, 10];
+  const actualControls = [
+    Number(acousticSimulatorControls.character.value),
+    Number(acousticSimulatorControls.bodyDb.value),
+    Number(acousticSimulatorControls.hollowDb.value),
+    Number(acousticSimulatorControls.attackDb.value),
+    Number(acousticSimulatorControls.mix.value),
+    Number(acousticSimulatorControls.levelDb.value),
+    Number(acousticSimulatorControls.smoothingMs.value),
+  ];
+  if (actualControls.some((value, index) => value !== initialControls[index])) {
+    throw new Error(`Unexpected Acoustic Simulator defaults: ${actualControls.join(", ")}.`);
+  }
+
+  try {
+    for (const box of document.querySelectorAll("[data-effect]")) {
+      box.checked = false;
+      workletNode.port.postMessage({ type: "enable", index: Number(box.dataset.effect), value: false });
+    }
+    setEnabled(false);
+    updateAcousticSimulator();
+    const dry = await capture("Acoustic Simulator dry baseline");
+
+    setEnabled(true);
+    const wet = await capture("Acoustic Simulator enabled");
+    const enabledDifference = measureDifference(wet, dry);
+    if (enabledDifference.rms < 1e-6 || enabledDifference.peak < 1e-5) {
+      throw new Error(`Enabled Acoustic Simulator did not change the local DI output: ${JSON.stringify(enabledDifference)}.`);
+    }
+    const dryFixtureDifference = measureDifference(wet, reference.samples);
+    if (dryFixtureDifference.rms < 1e-6 || dryFixtureDifference.peak < 1e-5) {
+      throw new Error(`Enabled Acoustic Simulator output did not differ from the prerecorded dry guitar reference: ${JSON.stringify(dryFixtureDifference)}.`);
+    }
+
+    acousticSimulatorControls.mix.value = "0";
+    updateAcousticSimulator();
+    const mixDry = await capture("Acoustic Simulator exact-dry mix");
+    const mixDryDifference = measureDifference(mixDry, dry);
+    if (mixDryDifference.peak > 1e-6) {
+      throw new Error(`Mix at 0% must be exact dry; max error was ${mixDryDifference.peak}.`);
+    }
+
+    acousticSimulatorControls.character.value = "2";
+    acousticSimulatorControls.bodyDb.value = "12";
+    acousticSimulatorControls.hollowDb.value = "-12";
+    acousticSimulatorControls.attackDb.value = "12";
+    acousticSimulatorControls.mix.value = "100";
+    updateAcousticSimulator();
+    const parameterUpdate = await capture("Acoustic Simulator changed profile");
+    const parameterDifference = measureDifference(parameterUpdate, wet);
+    if (parameterDifference.rms < 1e-6) {
+      throw new Error("Acoustic Simulator parameter updates did not affect output.");
+    }
+    const resetAgain = await capture("Acoustic Simulator reset repeat");
+    const resetDifference = measureDifference(resetAgain, parameterUpdate);
+    if (resetDifference.peak > 1e-6) {
+      throw new Error(`Acoustic Simulator reset was not deterministic; max repeat error was ${resetDifference.peak}.`);
+    }
+
+    setEnabled(false);
+    const bypass = await capture("Acoustic Simulator disabled bypass");
+    const bypassDifference = measureDifference(bypass, dry);
+    if (bypassDifference.peak > 1e-6) {
+      throw new Error(`Disabled Acoustic Simulator changed the dry path; max error was ${bypassDifference.peak}.`);
+    }
+    const memoryDeadline = performance.now() + 1500;
+    while (!reportedMemory && performance.now() < memoryDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    if (!reportedMemory || !Number.isSafeInteger(reportedMemory.effectMemoryBytes) ||
+        reportedMemory.effectMemoryBytes < 1 || reportedMemory.effectMemoryBytes > 1024 ||
+        !Number.isSafeInteger(reportedMemory.memoryBytes) ||
+        reportedMemory.memoryBytes < reportedMemory.effectMemoryBytes ||
+        reportedMemory.memoryBytes > 134217728) {
+      throw new Error(`Worklet memory report was missing or outside the bounded-memory limits: ${JSON.stringify(reportedMemory)}.`);
+    }
+
+    return {
+      result: "passed",
+      effectId: 141,
+      displayNumber: 142,
+      effectCount: effectRows.length,
+      category: "Instrument simulation",
+      defaultEnabled: false,
+      localGuitarFrames: reference.frames,
+      enabledDifference,
+      dryFixtureDifference,
+      mixZeroMaxError: mixDryDifference.peak,
+      bypassMaxError: bypassDifference.peak,
+      parameterUpdateDifference: parameterDifference,
+      resetRepeatMaxError: resetDifference.peak,
+      effectMemoryBytes: reportedMemory.effectMemoryBytes,
+      totalChainMemoryBytes: reportedMemory.memoryBytes,
+      addedLatencyFrames: 0,
+      sampleRate: audioContext.sampleRate,
+    };
+  } finally {
+    setEnabled(false);
+    for (const [name, value] of Object.entries(previousParameters)) {
+      acousticSimulatorControls[name].value = value;
+    }
+    updateAcousticSimulator();
+    for (const [index, box] of Array.from(document.querySelectorAll("[data-effect]")).entries()) {
+      const enabled = previousEffects[index];
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index: Number(box.dataset.effect), value: enabled });
+    }
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+    workletNode.port.removeEventListener("message", onWorkletMessage);
+  }
+}
+
 async function runPortaBox424BrowserSmokeTest(reference, captureView, captureBuffer) {
   await processorReady;
   const effectRows = Array.from(document.querySelectorAll(".effect-row"));
@@ -27282,6 +27916,15 @@ async function runBrowserSelfTest() {
     if (new URLSearchParams(location.search).get("selftest") === "porta-box424") {
       parityEnabled[142] = false;
     }
+    if (new URLSearchParams(location.search).get("selftest") === "prime-eleven-reverb") {
+      parityEnabled[143] = false;
+    }
+    if (new URLSearchParams(location.search).get("selftest") === "reverse-reverb") {
+      parityEnabled[144] = false;
+    }
+    if (new URLSearchParams(location.search).get("selftest") === "barber-pole-phaser") {
+      parityEnabled[145] = false;
+    }
     const initialEnabled = parityEnabled.slice();
     if (new URLSearchParams(location.search).get("selftest") ===
         "fractal-diatonic-harmonizer") {
@@ -27772,6 +28415,35 @@ async function runBrowserSelfTest() {
         testResult.textContent = JSON.stringify(portaBox424Smoke);
         document.title = "PASS · TabletFX PortaBox 424 browser test";
         return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "prime-eleven-reverb") {
+        testResult.textContent = "Playing the local guitar DI through Prime Eleven Reverb from the Play button…";
+        const primeElevenReverbSmoke = await runPrimeElevenReverbBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(primeElevenReverbSmoke);
+        document.title = "PASS · TabletFX Prime Eleven Reverb browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "reverse-reverb") {
+        testResult.textContent = "Playing local guitar DI through Reverse Reverb…";
+        const smoke = await runReverseReverbBrowserSmokeTest(reference, captureView, captureBuffer);
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(smoke);
+        document.title = "PASS · TabletFX Reverse Reverb browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "barber-pole-phaser") {
+        testResult.textContent = "Playing local guitar DI through Barber Pole Phaser…";
+        const smoke = await runBarberPolePhaserBrowserSmokeTest(reference, captureView, captureBuffer);
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(smoke);
+        document.title = "PASS · TabletFX Barber Pole Phaser browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "cabinet-ir-filters") {
+       testResult.textContent = "Checking XR1 Cabinet IR HPF/LPF controls with prerecorded guitar DI Play/capture…";
        const cabinetIRSmoke = await runCabinetIrBrowserSmokeTest(
          reference, captureView, captureBuffer, cabinetIRBytes,
        );

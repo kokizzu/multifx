@@ -471,6 +471,9 @@ def main() -> None:
             "bench-stereo-harmonic-tremolo",
              "bench-ratchet",
              "bench-nonlinear-reverb",
+              "bench-prime-eleven-reverb",
+              "bench-reverse-reverb",
+              "bench-barber-pole-phaser",
              "bench-heliosphere-delay",
              "bench-dynamic-bloom",
              "bench-crystal-echoes",
@@ -619,6 +622,8 @@ def main() -> None:
         bench_ratchet(cmake)
     elif action == "bench-nonlinear-reverb":
         bench_nonlinear_reverb(cmake)
+    elif action == "bench-prime-eleven-reverb":
+        bench_prime_eleven_reverb(cmake)
     elif action == "bench-heliosphere-delay":
         bench_heliosphere_delay(cmake)
     elif action == "bench-dynamic-bloom":
@@ -629,6 +634,10 @@ def main() -> None:
         bench_crisscross_delay(cmake)
     elif action == "bench-tesselator-delay":
         bench_tesselator_delay(cmake)
+    elif action == "bench-reverse-reverb":
+        bench_reverse_reverb(cmake)
+    elif action == "bench-barber-pole-phaser":
+        bench_barber_pole_phaser(cmake)
     elif action == "bench-acoustic-simulator":
         bench_acoustic_simulator(cmake)
     elif action == "bench-porta-box424":

@@ -64,6 +64,9 @@ EFFECTS.push("heliosphere-delay");
   EFFECTS.push("tesselator-delay");
 EFFECTS.push("acoustic-simulator");
   EFFECTS.push("porta-box424");
+  EFFECTS.push("prime-eleven-reverb");
+  EFFECTS.push("reverse-reverb");
+  EFFECTS.push("barber-pole-phaser");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -1639,6 +1642,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
                    index === EFFECTS.indexOf("acoustic-simulator") ||
                     index === EFFECTS.indexOf("porta-box424") ||
+                    index === EFFECTS.indexOf("prime-eleven-reverb") ||
+                    index === EFFECTS.indexOf("reverse-reverb") ||
+                    index === EFFECTS.indexOf("barber-pole-phaser")) {
+          const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
             this.chain, index,
           );
           this.port.postMessage({
@@ -2002,6 +2009,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_acoustic_simulator(this.chain, ...message.value);
     } else if (message.type === "porta-box424" && this.ready) {
       this.module._tf_chain_set_porta_box424(this.chain, ...message.value);
+    } else if (message.type === "prime-eleven-reverb" && this.ready) {
+      this.module._tf_chain_set_prime_eleven_reverb(this.chain, ...message.value);
+    } else if (message.type === "reverse-reverb" && this.ready) {
+      this.module._tf_chain_set_reverse_reverb(this.chain, ...message.value);
+    } else if (message.type === "barber-pole-phaser" && this.ready) {
+      this.module._tf_chain_set_barber_pole_phaser(this.chain, ...message.value);
     } else if (message.type === "auto-swell-delay" && this.ready) {
       this.module._tf_chain_set_auto_swell_delay(this.chain, ...message.value);
     } else if (message.type === "chorus" && this.ready) {

@@ -884,6 +884,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     crisscross_delay_only: bool = False,
                       acoustic_simulator_only: bool = False,
                       porta_box424_only: bool = False,
+                      prime_eleven_reverb_only: bool = False,
+                       reverse_reverb_only: bool = False,
+                       barber_pole_phaser_only: bool = False,
+                       poly_sustain_only: bool = False,
                     multiband_compressor_only: bool = False) -> None:
     compiler = emscripten_cpp()
                   dynamic_bloom_only: bool = False) -> None:
@@ -940,6 +944,12 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     or stereo_panner_only or formant_control_lfo_only
                             or acoustic_simulator_only
                               or porta_box424_only
+                               or prime_eleven_reverb_only
+                               or reverse_reverb_only
+                               or barber_pole_phaser_only
+                               or poly_sustain_only
+                           or multiband_compressor_only
+                    or stereo_panner_only or formant_control_lfo_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
                     or fender_stereo_flanger_phase_only
@@ -971,6 +981,15 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if crisscross_delay_only:
             append_pcm_silence(input_path, 96000)
             print("Crisscross Delay tail check: appended 96,000 zero PCM frames (2 s) after the 48,000-frame prerecorded DI.")
+        if tesselator_delay_only:
+            append_pcm_silence(input_path, 96000)
+            print("Tesselator Delay capture check: appended 96,000 zero PCM frames (2 s) after the 48,000-frame prerecorded DI.")
+        if reverse_reverb_only:
+            append_pcm_silence(input_path, 96000)
+            print("Reverse Reverb capture check: appended 96,000 zero PCM frames (2 s) after the 48,000-frame prerecorded DI.")
+        if poly_sustain_only:
+            append_pcm_silence(input_path, 96000)
+            print("Poly Sustain lifecycle check: appended 96,000 zero PCM frames (2 s) after the 48,000-frame prerecorded DI.")
         make_tuner_test_audio(tuner_path)
         make_convolution_test_ir(convolution_ir_path)
         make_cabinet_ir_test_wav(cabinet_ir_path)
@@ -1478,6 +1497,12 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=acoustic-simulator"
         elif porta_box424_only:
             url = base_url + "/web/index.html?selftest=porta-box424"
+        elif prime_eleven_reverb_only:
+            url = base_url + "/web/index.html?selftest=prime-eleven-reverb"
+        elif reverse_reverb_only:
+            url = base_url + "/web/index.html?selftest=reverse-reverb"
+        elif barber_pole_phaser_only:
+            url = base_url + "/web/index.html?selftest=barber-pole-phaser"
         elif multiband_compressor_only:
             url = base_url + "/web/index.html?selftest=multiband-compressor"
         elif muff_fuzz_only:
@@ -2025,6 +2050,9 @@ def main() -> None:
         "test-tesselator-delay",
         "test-acoustic-simulator",
         "test-porta-box424",
+        "test-prime-eleven-reverb",
+        "test-reverse-reverb",
+        "test-barber-pole-phaser",
         "test-multiband-compressor",
     ))
     action = parser.parse_args().action
@@ -2078,6 +2106,12 @@ def main() -> None:
         browser_test(acoustic_simulator_only=True)
     elif action == "test-porta-box424":
         browser_test(porta_box424_only=True)
+    elif action == "test-prime-eleven-reverb":
+        browser_test(prime_eleven_reverb_only=True)
+    elif action == "test-reverse-reverb":
+        browser_test(reverse_reverb_only=True)
+    elif action == "test-barber-pole-phaser":
+        browser_test(barber_pole_phaser_only=True)
     elif action == "test-multiband-compressor":
         browser_test(multiband_compressor_only=True)
     elif action == "test-xr1-cabinet-ir-filters":

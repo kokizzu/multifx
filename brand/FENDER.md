@@ -1,0 +1,72 @@
+# Fender
+
+## Tone Master Pro
+
+### Creative effects and pitch processing
+
+**Source and firmware scope:** Fender's product downloads continue to link the English Tone Master Pro Model Guide, whose cover identifies it as **firmware v1.1.100**. That guide predates the polysynths and newer effects below. Fender's firmware history currently lists **v1.8.87**, dated 23 November 2026. Fender says the Pro Control app and hardware firmware need matching releases to communicate; the live page lists Mac app v1.8.11.10267 and PC app v1.8.11.10280. No newer public model guide or effect-parameter supplement was found in Fender's linked product downloads or firmware notes.
+
+#### Firmware chronology
+
+| Fender firmware | Date in Fender's history | Relevant documented change |
+| --- | --- | --- |
+| v1.4.71 | 20 November 2024 | Adds Virtual Capo, explicitly categorized as a poly pitch shifter. |
+| v1.7.53 | 3 December 2025 | Adds Aethon Polysynth, Cerberus Polysynth, and Wavemorph Polysynth; adds a Synth category in Add/Replace. Fender's accompanying article calls these three polyphonic guitar synthesizers. |
+| v1.8.45 | 3 June 2026 | Adds Pitch Sequencer, Prismatic Delay, Cirrostratus Reverb, Cirrostratus Synthverb, and Spectral Reverb. |
+| v1.8.58 | 15 July 2026 | Fixes a potential crash involving step effects, explicitly including Pitch Sequencer. This is a stability correction, not a new effect behavior specification. |
+| v1.8.85 | 18 November 2026 | Rebuilds Virtual Capo with a new polyphonic pitch-shifting algorithm; details below. |
+| v1.8.87 | 23 November 2026 | Fixes Virtual Capo being a semitone off for Pitch settings +1 through +OCT in the preceding public beta. The current history gives no new behavior for the synths, Pitch Sequencer, or newer delay/reverbs. |
+
+Fender's release history records a Cerberus synth editor display issue in the v1.7.53 entry: while editing Active/Inactive footswitch parameters, the current frequency value may not always be shown. Later release notes do not say whether this issue was fixed, so its current status is unknown.
+
+#### Documented identities and behavior
+
+- **Aethon Polysynth, Cerberus Polysynth, Wavemorph Polysynth:** Fender identifies three polyphonic guitar synthesizers. The public material does not describe the individual synth architectures or establish a maximum number of tracked input notes. “Polyphonic” is Fender's product description; oscillator, layer, and input-note counts are not published in the sources below.
+- **Pitch Sequencer:** Fender describes sequencing melodies, triggering glitches, gliding between notes, or freezing the sound in time. Its product-picker category is Pitch. These descriptions do not specify the sequence length, pitch range, timing controls, or tracking behavior.
+- **Prismatic Delay:** Fender describes it as a pitched delay. No public control map specifies how the pitches, repeats, timing, or feedback are configured.
+- **Spectral Reverb:** Fender describes it as pitch-shifted and cavernous. No public control map specifies pitch intervals, modulation, decay, or other parameters.
+- **Cirrostratus Reverb:** Fender describes a range from intimate rooms to expansive, “infinite skies.” This is a qualitative description, not a published room-size or decay range.
+- **Cirrostratus Synthverb:** Fender describes a reverb that fuses shimmering synth textures with cavernous space. This establishes a synth-infused reverb effect, not a separately documented general-purpose synth engine or a particular input-note tracking capability.
+
+#### Virtual Capo is pitch shifting, not synthesis
+
+Fender introduced Virtual Capo in v1.4.71 as a **poly pitch shifter**. In v1.8.85, Fender says it rebuilt the algorithm for cleaner attacks, more natural tone, and low latency across the full **±12-semitone** range; Fender also claims flat frequency response across the guitar range, unity gain, and unchanged CPU use. The update removed its Resolution and Tracking controls. Firmware v1.8.87 then corrected a semitone error for +1 through +OCT in the previous public beta. This is documented pitch shifting of the guitar signal, not a synth voice generator.
+
+#### Limits of the public specification
+
+The linked v1.1.100 Model Guide and Fender's public release notes and feature articles do not provide control names, parameter ranges/defaults, per-model parameter tables, an input-note polyphony ceiling, effect-specific routing or instance limits, or DSP usage for the Aethon/Cerberus/Wavemorph synths, Pitch Sequencer, Prismatic Delay, Spectral Reverb, Cirrostratus Reverb, or Cirrostratus Synthverb. Fender uses qualitative “best-in-class latency” language for the three polysynths and “low latency” for the later Virtual Capo rebuild, but publishes no measured latency figure for these effects. The notes that a step-effect crash was fixed and that Virtual Capo retains its previous CPU use do not establish effect DSP budgets.
+
+Treat these as confirmed effect identities and limited qualitative behaviors, **not** as enough information to claim parameter-level Tone Master Pro parity. Any implementation built without further Fender documentation should use explicitly project-defined controls and be described as a functional approximation, not a reproduction of Fender's undisclosed parameterization.
+
+#### Fender sources
+
+- [Tone Master Pro product downloads](https://intl.fender.com/products/tone-master-pro) — official download listing for the English Model Guide.
+- [Tone Master Pro Model Guide, English, firmware v1.1.100](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf) — official guide; its cover states the firmware revision.
+- [Tone Master Pro Firmware and Pro Control App Updates](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates) — official version dates, additions, fixes, known issues, current firmware/app versions, and update history.
+- [Tone Master Pro v1.7 firmware feature article](https://www.fender.com/articles/parts-and-accessories/tone-master-pros-latest-firmware-update-is-one) — Fender's description of three polyphonic guitar synthesizers and qualitative latency claim.
+- [Tone Master Pro v1.8 firmware feature article](https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here) — Fender's qualitative descriptions of Pitch Sequencer, Prismatic Delay, Spectral Reverb, Cirrostratus Reverb, and Cirrostratus Synthverb.
+
+## Reverse Nebula Reverb — source audit (2026-12-02)
+
+The Tone Master Pro Model Guide v1.1.100 / Rev. A names **Reverse Nebula Reverb** and documents these control roles:
+
+| Control | Documented role |
+|---|---|
+| Mix | Wet/dry mix. |
+| Size | Delay size and decay, described qualitatively from tiny-room to galaxy scale. |
+| Diffuse | Density/reflections. |
+| Pitch | Cents shift in the feedback pitch-shifter path. |
+| Pitch Decay | Feedback regeneration. |
+| Response | Number of delays. |
+| Mod Rate / Mod Depth | Modulation rate and depth. |
+| High Cut / Low Cut | Filtering of the feedback/pitch-shifted signal. |
+| Spillover Switch | Enables/disables spillover. |
+
+The official firmware history dates Reverse Nebula's addition to v1.3.74 (2024-06-03). The latest version listed at this check is v1.8.87 (2026-11-23); that entry does not describe a Reverse Nebula change. The user's installed firmware is unknown.
+
+The guide does not publish numeric bounds or defaults for these controls, nor the algorithm topology, DSP budget, effect-specific latency, or instance/routing limits. Treat the control descriptions as a supported role inventory only. Any separate local reverse-reverb implementation must label its ranges, defaults, and signal design as project-authored; this source does not establish Fender DSP, settings, latency, or sound parity.
+
+Sources:
+
+- [Tone Master Pro Model Guide, English, firmware v1.1.100](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf) — official guide; Reverse Nebula Reverb control descriptions.
+- [Tone Master Pro Firmware and Pro Control App Updates](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates) — official firmware history and current listed version.

@@ -3353,6 +3353,125 @@
         "Measure CPU/latency on target devices; desktop timings are not device guarantees.",
         "Line 6 algorithm, spectral DSP, controls, and sound parity remain unverified."
       ]
+    },
+    {
+      "name": "HeadRush Prime Eleven Reverb — project-authored Hall-engine wrapper",
+      "status": "Automated project implementation complete: native, local prerecorded guitar-DI browser/WASM Play, Windows MinGW cross-build, and two CPU/memory benchmark runs pass. Manual Prime/device comparison and firmware/control continuity remain open; no Prime algorithm, DSP, settings, or sound parity is claimed.",
+      "device": "HeadRush Prime",
+      "feature": "Optional project-authored Hall-engine Reverb wrapper for control-role coverage; not Prime Eleven algorithm or DSP parity",
+      "date": "2026-12-02",
+      "picker_index": 143,
+      "display_number": 144,
+      "category": "Reverb",
+      "official_sources": [
+        {
+          "title": "HeadRush Prime User Guide",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+          "revision": "v5.0.0 section 4.4.1, printed p. 22; names Decay, Tone, Pre-Delay, Mix, and Tails. Screen values are examples, not bounds/defaults."
+        },
+        {
+          "title": "HeadRush downloads",
+          "url": "https://www.headrushfx.com/downloads",
+          "revision": "Checked 2026-12-02; lists the v5.2 Prime guide and firmware. The guide could not be inspected in this pass; installed device firmware is unknown."
+        },
+        {
+          "title": "HeadRush Prime firmware update instructions",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "v5.2.0, released October 2026; notes checked for effect changes and do not identify an Eleven Reverb-specific change."
+        }
+      ],
+      "documented_controls": "Prime v5.0.0 shows Decay, Tone, Pre-Delay, Mix, and Tails. It does not publish numeric bounds/defaults or Eleven Reverb topology/DSP in the checked section.",
+      "project_controls": "Project-authored wrapper around the existing Hall engine. Defaults are Decay 3.0 s, Tone 0.55, Pre-Delay 20 ms, Mix 0.25, and Tails on; all ranges/defaults are project choices. The optional block is disabled by default.",
+      "verification": {
+        "native": "make test-prime-eleven-reverb passed the focused native tests.",
+        "browser": "make web-test-prime-eleven-reverb passed in Headless Chrome using local prerecorded Guitar-TECHS stereo DI at 48 kHz/48,000 frames; picker ID 143/display 144 is categorized under Reverb and disabled by default. Active output RMS difference from dry was 0.0140568 (peak 0.0508870); Mix=0 and tails-off bypass maximum error were 0; reset repeat maximum error were 0. Active effect WASM state was 193,552 B; whole chain was 84,573,440 B in the 2026-12-02 rerun; added latency was 0 frames.",
+        "windows": "make windows-cross-build passed for the MinGW core/offline renderer; Windows native tests/audio UI were not run.",
+        "benchmark": "make bench-prime-eleven-reverb ran twice on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.667 ms callback budget. Default p50/p95/p99/p99.9/max: run 1 0.181125/0.28725/0.373125/0.655875/13.653%; run 2 0.19125/0.26325/0.345/0.726375/3.18649%. Maximum profile: run 1 0.189/0.289125/0.352912/0.577875/1.31441%; run 2 0.189375/0.237/0.408375/0.910538/1.36091%. All profiles had 0/20,000 deadline misses in both runs; native state was 193,804 B. These desktop measurements do not predict tablet/device performance."
+      },
+      "remaining": [
+        "Human listening and physical Prime comparison remain open; no hardware sound parity is claimed.",
+        "Confirm installed Prime firmware and whether the v5.2 guide changes the control surface; v5.2 guide details could not be inspected here.",
+        "Measure audio and CPU on target devices; desktop benchmark results are not device guarantees."
+      ]
+    },
+    {
+      "name": "Fender Tone Master Pro Reverse Nebula — project-authored Reverse Reverb",
+      "status": "Automated-complete project-authored control-role implementation; Fender DSP/settings/sound parity and manual/device comparison remain open.",
+      "device": "Fender Tone Master Pro",
+      "feature": "Reverse Nebula-inspired reverse-grain reverb; project-authored, no Fender DSP/settings/sound parity",
+      "date": "2026-12-02",
+      "picker_index": 144,
+      "display_number": 145,
+      "category": "Reverb",
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "revision": "Checked 2026-12-02; documents Mix, Size, Diffuse, Pitch, Pitch Decay, Response, Mod Rate/Depth, High/Low Cut, and Spillover roles; numeric ranges/defaults and DSP topology are not published."
+        },
+        {
+          "title": "Tone Master Pro firmware history",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-02; Reverse Nebula Reverb introduced in v1.3.74 (2024-06-03); latest checked listing v1.8.87 (2026-11-23). Installed hardware firmware is unknown."
+        }
+      ],
+      "documented_controls": "Fender names Mix, Size, Diffuse, Pitch (feedback pitch shift), Pitch Decay (feedback regeneration), Response (delay count), Mod Rate/Depth, High/Low Cut on the feedback/pitch-shifted signal, and Spillover Switch. Numeric bounds/defaults, topology, DSP, effect latency, and instance limits are not published.",
+      "project_controls": "Disabled-by-default Reverse Reverb at Reverb ID 144/display 145. Project defaults/ranges: Mix 28% (0–100%); Size 0.55 s (0.12–1.50 s); Diffuse 62% (0–100%); Pitch 0 cents (±1,200 cents); Pitch Decay 38% (0–95%); Response 4 (2–8 voices); Mod Rate 0.35 Hz (0.05–8 Hz); Mod Depth 18% (0–100%); High Cut 11.5 kHz (500 Hz–Nyquist); Low Cut 80 Hz (20–2,000 Hz); Spillover Off. The reverse grains and filtered pitch-feedback path are project design choices, not Fender's algorithm or sound.",
+      "verification": {
+        "native": "make test passed all 150 native CTests, including tabletfx_reverse_reverb_tests; focused effect regression covers ranges, mono/stereo, reset, bypass/spillover, finite output, memory bounds, and zero process allocations.",
+        "browser": "make web-smoke-reverse-reverb passed with the existing local prerecorded stereo Guitar-TECHS DI at 48 kHz/144,000 frames. Enabled-vs-dry RMS 0.0088267 / peak 0.0535339; Mix=0 max error 0; parameter change RMS 0.0151495 / peak 0.0898605; reset replay max error 0; browser/WASM effect state 1,758,232 B; added fixed latency 0 frames. Browser/native comparison passed.",
+        "windows": "make windows-cross-build passed for MinGW shared-core/offline-renderer/benchmark compilation; native Windows UI/audio runtime is not covered.",
+        "benchmark": "make bench-reverse-reverb on Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 3,000 warm-up and 20,000 measured callbacks/profile. Default p50/p95/p99/p99.9/max 0.5498/0.8070/1.0999/5.1662/9.4221%; stress 0.9567/1.3939/1.8615/2.4184/28.9954%. Both profiles had 0/20,000 misses and 0 process allocations; native state 1,758,296 B. Host max outlier cause is unverified.",
+        "full_suite": "The full make web-test run fails later at the Through-Zero Flanger 17-value legacy payload check; the focused Reverse Reverb browser test passes."
+      },
+      "remaining": [
+        "Human listening and physical Tone Master Pro comparison",
+        "Confirm installed firmware and exact device behavior",
+        "Measure CPU/audio on target Android/Linux/Windows devices; desktop timings are not device guarantees",
+        "Fender DSP/settings/sound parity is not established"
+      ]
+    },
+    {
+      "name": "Fractal FM9-family Barber Pole Phaser — project-authored sweep",
+      "status": "Automated-complete project-authored control-role implementation; Fractal DSP/settings/sound parity and manual/device comparison remain open.",
+      "device": "Fractal FM9 Mark II Turbo product listing; Blocks Guide and firmware evidence are family-scoped",
+      "feature": "Barber Pole Phaser-inspired Shepard-like sweep; project-authored, no Fractal DSP/settings/sound parity",
+      "date": "2026-12-02",
+      "picker_index": 145,
+      "display_number": 146,
+      "category": "Modulation",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026; checked 2026-12-02. Barber Pole sweep, direction, Filter Q, and common Phaser controls; no numeric bounds/defaults, DSP, or latency."
+        },
+        {
+          "title": "FM9 firmware downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-02; v12.0 dated 2026-07-07 lists FM9 Original/Turbo, not Mark II Turbo by name. Installed firmware is unknown."
+        },
+        {
+          "title": "FM9 Mark II Turbo product listing",
+          "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+          "revision": "Current product listing checked 2026-12-02; names FM9 Mark II Turbo."
+        }
+      ],
+      "documented_controls": "The guide describes a Shepard-like rising/falling Barber Pole sweep, Up/Down direction, Filter Q, and common Phaser Rate/Tempo, Depth, Feedback, and Manual controls. Numeric bounds/defaults, DSP, latency, instance limits, and exact Mark II Turbo firmware applicability are not established.",
+      "project_controls": "Disabled-by-default Barber Pole Phaser at Modulation ID 145/display 146. Defaults: Rate 0.25 Hz, tempo sync Off, 120 BPM, quarter-note division, Depth 65%, Feedback 20%, Manual 50%, Q 0.707, Up direction. Project ranges: Rate 0.05–8 Hz; Tempo 20–300 BPM; Depth/Manual 0–100%; Feedback 0–70%; Q 0.25–6. Four weighted all-pass branches and sweep design are project-authored.",
+      "verification": {
+        "native": "make test passed all 150 native CTests, including tabletfx_barber_pole_phaser_tests; focused regression checks controls, directions, reset, finite output, bounded state, and zero process allocations.",
+        "browser": "make web-smoke-barber-pole-phaser passed with the existing local prerecorded stereo Guitar-TECHS DI at 48 kHz/48,000 frames. Enabled-vs-dry RMS 0.0150962 / peak 0.0644102; Up/Down RMS 0.0505837 / peak 0.256050; tempo difference RMS 0.0516193 / peak 0.244529; reset replay max error 0; browser/WASM effect state 340 B; added fixed latency 0 frames. Browser/native comparison passed.",
+        "windows": "make windows-cross-build passed for MinGW shared-core/offline-renderer/benchmark compilation; native Windows UI/audio runtime is not covered.",
+        "benchmark": "make bench-barber-pole-phaser on Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 3,000 warm-up and 20,000 measured callbacks/profile. Default p50/p95/p99/p99.9/max 0.1534/0.2089/0.2404/0.5412/2.4057%; sweep stress 0.1253/0.1628/0.1755/0.4095/3.0016%. Both profiles had 0/20,000 misses and 0 process allocations; native state 344 B.",
+        "full_suite": "The full make web-test run fails later at the Through-Zero Flanger 17-value legacy payload check; the focused Barber Pole Phaser browser test passes."
+      },
+      "remaining": [
+        "Human listening and physical FM9 comparison",
+        "Confirm exact Mark II Turbo firmware applicability and installed firmware",
+        "Measure CPU/audio on target Android/Linux/Windows devices; desktop timings are not device guarantees",
+        "Fractal DSP/settings/sound parity is not established"
+      ]
     }
   ],
   "constraints": [
