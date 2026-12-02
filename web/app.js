@@ -287,12 +287,16 @@ const EFFECT_NAMES = [
   "Stereo Harmonic Tremolo · project-authored",
   "Ratchet · project-authored buffer sampler",
   "Nonlinear Reverb · project-authored Helix Stadium-inspired",
+  "Heliosphere-Inspired Delay · project-authored",
   "Dynamic Bloom Reverb · project-authored",
   "Crystal Echoes · project-authored Fractal-inspired pitch delay",
   "Crisscross Delay · project-authored Line 6-inspired",
   "Tesselator Delay · project-authored Line 6 Tesselator-inspired captured-sequence delay",
   "Acoustic Simulator · project-authored HeadRush Prime-inspired role",
   "PortaBox 424 Inspired · project-authored two-stage distortion",
+  "Eleven Reverb · project-authored HeadRush Prime control-role coverage",
+  "Reverse Reverb · project-authored Fender control-role coverage",
+  "Barber Pole Phaser · project-authored Fractal-inspired sweep",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -2957,8 +2961,9 @@ async function runPrimeElevenReverbBrowserSmokeTest(reference, captureView, capt
       reference.channels !== 2 || reference.samples.length !== reference.frames * reference.channels) {
     throw new Error("Acoustic Simulator smoke requires the local stereo prerecorded guitar DI.");
   }
-  if (EFFECT_NAMES.length !== 144 || effectRows.length !== 144) {
-    throw new Error(`Expected 144 effect entries in the current picker; got ${EFFECT_NAMES.length}/${effectRows.length}.`);
+  const expectedEffectCount = EFFECT_NAMES.length;
+  if (effectRows.length !== expectedEffectCount || effectMemory.length !== expectedEffectCount) {
+    throw new Error(`Effect registry, rendered picker, and WASM counts differ: names=${expectedEffectCount}, rows=${effectRows.length}, wasm=${effectMemory.length}.`);
   }
 
   const previousEffects = Array.from(document.querySelectorAll("[data-effect]"),
@@ -3232,8 +3237,9 @@ async function runReverseReverbBrowserSmokeTest(reference, captureView, captureB
       reference.channels !== 2 || reference.samples.length !== reference.frames * reference.channels) {
     throw new Error("Reverse Reverb smoke requires the local stereo prerecorded guitar DI.");
   }
-  if (EFFECT_NAMES.length !== 146 || effectRows.length !== 146) {
-    throw new Error(`Expected 146 effect entries in the current picker; got ${EFFECT_NAMES.length}/${effectRows.length}.`);
+  const expectedEffectCount = EFFECT_NAMES.length;
+  if (effectRows.length !== expectedEffectCount || effectMemory.length !== expectedEffectCount) {
+    throw new Error(`Effect registry, rendered picker, and WASM counts differ: names=${expectedEffectCount}, rows=${effectRows.length}, wasm=${effectMemory.length}.`);
   }
 
   const previousEffects = [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
@@ -3366,8 +3372,9 @@ async function runBarberPolePhaserBrowserSmokeTest(reference, captureView, captu
       reference.channels !== 2 || reference.samples.length !== reference.frames * reference.channels) {
     throw new Error("Barber Pole Phaser smoke requires the local stereo prerecorded guitar DI.");
   }
-  if (EFFECT_NAMES.length !== 146 || effectRows.length !== 146) {
-    throw new Error(`Expected 146 effect entries in the current picker; got ${EFFECT_NAMES.length}/${effectRows.length}.`);
+  const expectedEffectCount = EFFECT_NAMES.length;
+  if (effectRows.length !== expectedEffectCount || effectMemory.length !== expectedEffectCount) {
+    throw new Error(`Effect registry, rendered picker, and WASM counts differ: names=${expectedEffectCount}, rows=${effectRows.length}, wasm=${effectMemory.length}.`);
   }
 
   const previousEffects = [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
@@ -3503,8 +3510,9 @@ async function runAcousticSimulatorBrowserSmokeTest(reference, captureView, capt
       reference.channels !== 2 || reference.samples.length !== reference.frames * reference.channels) {
     throw new Error("Acoustic Simulator smoke requires the local stereo prerecorded guitar DI.");
   }
-  if (EFFECT_NAMES.length !== 146 || effectRows.length !== 146) {
-    throw new Error(`Expected 146 effect entries in the current picker; got ${EFFECT_NAMES.length}/${effectRows.length}.`);
+  const expectedEffectCount = EFFECT_NAMES.length;
+  if (effectRows.length !== expectedEffectCount || effectMemory.length !== expectedEffectCount) {
+    throw new Error(`Effect registry, rendered picker, and WASM counts differ: names=${expectedEffectCount}, rows=${effectRows.length}, wasm=${effectMemory.length}.`);
   }
 
   const previousEffects = Array.from(document.querySelectorAll("[data-effect]"),

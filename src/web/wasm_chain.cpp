@@ -13,6 +13,9 @@
 #include "tabletfx/effects/tesselator_delay.hpp"
 #include "tabletfx/effects/acoustic_simulator.hpp"
 #include "tabletfx/effects/porta_box424.hpp"
+#include "tabletfx/effects/prime_eleven_reverb.hpp"
+#include "tabletfx/effects/reverse_reverb.hpp"
+#include "tabletfx/effects/barber_pole_phaser.hpp"
 #include "tabletfx/effects/essex_vibe.hpp"
 #include "tabletfx/effects/mercator_distortion.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
@@ -503,7 +506,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 48; // Optional IDs 140–141 include Acoustic Simulator.
+        return effects_.size() + 52; // Optional IDs 140–145 are exposed in this runtime checkpoint.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -6714,6 +6717,38 @@ TABLETFX_WASM_EXPORT void tf_chain_set_porta_box424(
         const std::array<float, 5> values{
             gain1_db, gain2_db, bass_db, treble_db, level_db};
         as_chain(opaque)->configure_porta_box424(values.data());
+    }
+}
+TABLETFX_WASM_EXPORT void tf_chain_set_prime_eleven_reverb(
+    void* opaque, float decay_seconds, float tone, float pre_delay_ms,
+    float mix, float tails) {
+    if (opaque != nullptr) {
+        const std::array<float, 5> values{
+            decay_seconds, tone, pre_delay_ms, mix, tails};
+        as_chain(opaque)->configure_prime_eleven_reverb(values.data());
+    }
+}
+TABLETFX_WASM_EXPORT void tf_chain_set_reverse_reverb(
+    void* opaque, float mix, float size_seconds, float diffuse,
+    float pitch_cents, float pitch_decay, float response,
+    float mod_rate_hz, float mod_depth, float high_cut_hz,
+    float low_cut_hz, float spillover) {
+    if (opaque != nullptr) {
+        const std::array<float, 11> values{
+            mix, size_seconds, diffuse, pitch_cents, pitch_decay, response,
+            mod_rate_hz, mod_depth, high_cut_hz, low_cut_hz, spillover};
+        as_chain(opaque)->configure_reverse_reverb(values.data());
+    }
+}
+TABLETFX_WASM_EXPORT void tf_chain_set_barber_pole_phaser(
+    void* opaque, float rate_hz, float tempo_sync, float tempo_bpm,
+    float depth, float feedback, float manual, float filter_q,
+    float sweep_direction) {
+    if (opaque != nullptr) {
+        const std::array<float, 8> values{
+            rate_hz, tempo_sync, tempo_bpm, depth, feedback, manual,
+            filter_q, sweep_direction};
+        as_chain(opaque)->configure_barber_pole_phaser(values.data());
     }
 }
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_glooper_command(

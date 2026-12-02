@@ -58,6 +58,15 @@ def _plan_path(checkpoint: str, base_commit: str, patch_sha256: str) -> Path:
     )
 
 
+    "effect-runtime-142-145": (
+        "make/publish.mk",
+        "scripts/checkpoint_line_selectors.py",
+        "scripts/publish_checkpoint.py",
+        "scripts/publish_isolated_checkpoint.py",
+        "src/web/wasm_chain.cpp",
+        "web/app.js",
+    ),
+    "effect-runtime-142-145",
 def _prepare(publisher, checkpoint: str, mode: str) -> tuple[str, str, str, tuple[str, ...], str]:
     checkpoint_paths, _, branch, remote_url = publisher.inspect(checkpoint)
     if branch not in ("main", "master"):

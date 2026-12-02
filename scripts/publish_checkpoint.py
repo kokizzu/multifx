@@ -3333,7 +3333,19 @@ MAKE_OPTIONAL_INSPECT_CHECKPOINT_PATHS = (
     "scripts/publish_checkpoint.py",
 )
 
+EFFECT_RUNTIME_142_145_CHECKPOINT_PATHS = (
+    "make/publish.mk",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "src/web/wasm_chain.cpp",
+    "web/app.js",
+)
 CHECKPOINTS = {
+    "effect-runtime-142-145": (
+        EFFECT_RUNTIME_142_145_CHECKPOINT_PATHS,
+        "fix(web): wire effects 142–145 into Wasm",
+    ),
     "headrush-phase-invert": (
         HEADRUSH_PHASE_INVERT_CHECKPOINT_PATHS,
         "feat: add HeadRush Prime per-block Phase Invert control",

@@ -2730,6 +2730,43 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-effect"] = {
     "scripts/run_cmake.py": (
         {"span": {"start": "+def bench_porta_box424(cmake: str) -> None:", "line_count": 11}},
         '+             "bench-porta-box424",',
+PARTIAL_CHECKPOINT_LINE_SELECTORS["effect-runtime-142-145"] = {
+    "src/web/wasm_chain.cpp": (
+        {"span": {"start": '+#include "tabletfx/effects/prime_eleven_reverb.hpp"', "line_count": 3}},
+        {"span": {"start": "-        return effects_.size() + 48; // Optional IDs 140–141 include Acoustic Simulator.", "line_count": 1}},
+        {"span": {"start": "+        return effects_.size() + 52; // Optional IDs 140–145 are exposed in this runtime checkpoint.", "line_count": 1}},
+        {"span": {"start": "+TABLETFX_WASM_EXPORT void tf_chain_set_prime_eleven_reverb(", "line_count": 9}},
+        {"span": {"start": "+TABLETFX_WASM_EXPORT void tf_chain_set_reverse_reverb(", "line_count": 12}},
+        {"span": {"start": "+TABLETFX_WASM_EXPORT void tf_chain_set_barber_pole_phaser(", "line_count": 11}},
+    ),
+    "web/app.js": (
+        {"span": {"start": "+  \"Heliosphere-Inspired Delay · project-authored\",", "line_count": 1}},
+        {"span": {"start": "+  \"Eleven Reverb · project-authored HeadRush Prime control-role coverage\",", "line_count": 3}},
+        '-  if (EFFECT_NAMES.length !== 144 || effectRows.length !== 144) {',
+        '-    throw new Error(`Expected 144 effect entries in the current picker; got ${EFFECT_NAMES.length}/${effectRows.length}.`);',
+        '-  if (EFFECT_NAMES.length !== 146 || effectRows.length !== 146) {',
+        '-  if (EFFECT_NAMES.length !== 146 || effectRows.length !== 146) {',
+        '-  if (EFFECT_NAMES.length !== 146 || effectRows.length !== 146) {',
+        '-    throw new Error(`Expected 146 effect entries in the current picker; got ${EFFECT_NAMES.length}/${effectRows.length}.`);',
+        '-    throw new Error(`Expected 146 effect entries in the current picker; got ${EFFECT_NAMES.length}/${effectRows.length}.`);',
+        '-    throw new Error(`Expected 146 effect entries in the current picker; got ${EFFECT_NAMES.length}/${effectRows.length}.`);',
+        '+  const expectedEffectCount = EFFECT_NAMES.length;',
+        '+  const expectedEffectCount = EFFECT_NAMES.length;',
+        '+  const expectedEffectCount = EFFECT_NAMES.length;',
+        '+  const expectedEffectCount = EFFECT_NAMES.length;',
+        '+  if (effectRows.length !== expectedEffectCount || effectMemory.length !== expectedEffectCount) {',
+        '+  if (effectRows.length !== expectedEffectCount || effectMemory.length !== expectedEffectCount) {',
+        '+  if (effectRows.length !== expectedEffectCount || effectMemory.length !== expectedEffectCount) {',
+        '+  if (effectRows.length !== expectedEffectCount || effectMemory.length !== expectedEffectCount) {',
+        '+    throw new Error(`Effect registry, rendered picker, and WASM counts differ: names=${expectedEffectCount}, rows=${effectRows.length}, wasm=${effectMemory.length}.`);',
+        '+    throw new Error(`Effect registry, rendered picker, and WASM counts differ: names=${expectedEffectCount}, rows=${effectRows.length}, wasm=${effectMemory.length}.`);',
+        '+    throw new Error(`Effect registry, rendered picker, and WASM counts differ: names=${expectedEffectCount}, rows=${effectRows.length}, wasm=${effectMemory.length}.`);',
+        '+    throw new Error(`Effect registry, rendered picker, and WASM counts differ: names=${expectedEffectCount}, rows=${effectRows.length}, wasm=${effectMemory.length}.`);',
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["effect-runtime-142-145"] = {', "line_count": 37}},
+    ),
+    "scripts/publish_checkpoint.py": (
         {"span": {"start": '+    elif action == "bench-porta-box424":', "line_count": 2}},
     ),
     "scripts/web.py": (
