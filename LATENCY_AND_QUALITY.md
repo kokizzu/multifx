@@ -774,7 +774,7 @@ The project-authored four-band feedback-delay Resonator adds no fixed dry-path l
 
 Triple-Double Chorus has no fixed dry-path latency and owns 98,448 B at 48 kHz stereo. Its isolated Linux benchmark measured 0.4631% p50 / 0.4733% p95 / 0.6630% p99 / 1.1963% p99.9 / 1.7423% maximum of the 2.667 ms callback deadline. The 51-effect full chain plus signal controls/meters measured 17.5224% p50 / 19.0832% p95 / 22.5944% p99 / 25.3751% p99.9 / 26.5578% maximum and owns 6,507,712 B. The run used the Release build, Ryzen 9 5950X, GCC 13.3.0, 48 kHz stereo, 128-frame blocks, 2,000 warm-up blocks and 5,000 measured blocks. These are processor-call estimates, not live-device load. The HeadlessChrome 151 Play/native comparison passed with 51 stages, maximum absolute error 0.00000403326703235507 and RMS error 0.0000003046496675773319; browser chain state was 3,898,796 B plus 10,364 B tuner state in the fixed 16 MiB WASM heap. `playOutputCaptured=true`; the browser's 1 ms timer fallback makes per-effect CPU percentages coarse. Offline prerecorded guitar regression also passed for five pickup positions and the stereo Guitar-TECHS DI fixture.
 
-## Current Multiband Compressor verification (2026-12-01)
+## Current Multiband Compressor verification (2026-12-02)
 
 The project-authored three-band compressor has zero fixed audio-path latency, 1,728 B native state, and no allocation in `process()`. The browser/WASM effect reports 1,720 B. The local Guitar Techs stereo DI smoke verifies the Dynamics picker row at ID 45/display 46, all-muted RMS/peak of 0, and distinct Low/Mid/High solo output. Native focused tests, this browser/WASM test, and the MinGW cross-build pass.
 

@@ -19,6 +19,11 @@ enum class MultibandDetector : std::uint8_t {
     Peak,
 };
 
+enum class MultibandBypassMode : std::uint8_t {
+    Thru,
+    Mute,
+};
+
 struct MultibandBandParameters {
     // Fractal documents these controls but not numeric ranges or defaults.
     // The following project bounds/defaults are threshold -60..0 dB (-18),
@@ -51,6 +56,13 @@ struct MultibandCompressorParameters {
     // it does not publish this law, an algorithm, or a default. Off is a project
     // default; when enabled, the shortest time is 20% of the manual setting.
     bool auto_attack_release = false;
+
+    // These block-level roles are documented for Fractal MBC, but its guide
+    // does not publish their ranges, defaults, or bypass choices. These values
+    // and their behavior are project-authored.
+    float output_level_db = 0.0F;
+    float balance_percent = 0.0F;
+    MultibandBypassMode bypass_mode = MultibandBypassMode::Thru;
 };
 
 // Project-authored, zero-fixed-latency three-band compressor. Complementary
@@ -89,6 +101,8 @@ public:
 
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
+    void process_bypassed(std::span<float> interleaved,
+                          std::uint16_t channels) noexcept override;
     void reset() noexcept override;
 
 private:

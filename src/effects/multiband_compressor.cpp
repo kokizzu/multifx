@@ -50,6 +50,15 @@ void MultibandCompressor::set_parameters(
             MultibandCrossoverSlope::TwentyFourDbPerOctave;
     }
 
+    parameters.output_level_db = bounded(
+        parameters.output_level_db, 0.0F, -24.0F, 12.0F);
+    parameters.balance_percent = bounded(
+        parameters.balance_percent, 0.0F, -100.0F, 100.0F);
+    if (parameters.bypass_mode != MultibandBypassMode::Thru &&
+        parameters.bypass_mode != MultibandBypassMode::Mute) {
+        parameters.bypass_mode = MultibandBypassMode::Thru;
+    }
+
     for (MultibandBandParameters& band : parameters.bands) {
         band.threshold_db = bounded(band.threshold_db, -18.0F, -60.0F, 0.0F);
         band.ratio = bounded(band.ratio, 1.0F, 1.0F, 20.0F);
@@ -81,6 +90,12 @@ void MultibandCompressor::process(std::span<float> interleaved,
     if (channels != channels_ || channels == 0) {
         return;
     }
+
+    const float output_level_gain = db_to_linear(parameters_.output_level_db);
+    const float balance = parameters_.balance_percent / 100.0F;
+    const std::array<float, kMaximumChannels> balance_gain{
+        channels_ == 2U ? 1.0F - std::max(0.0F, balance) : 1.0F,
+        1.0F - std::max(0.0F, -balance)};
 
     const std::size_t frames = interleaved.size() / channels_;
     for (std::size_t frame = 0; frame < frames; ++frame) {
@@ -174,7 +189,8 @@ void MultibandCompressor::process(std::span<float> interleaved,
             const float gain = compression * band_level_gain_[band];
             for (std::uint16_t channel = 0; channel < channels_; ++channel) {
                 if (!band_parameters.muted) {
-                    output[channel] += band_audio[band][channel] * gain;
+                    output[channel] += band_audio[band][channel] * gain *
+                                       output_level_gain * balance_gain[channel];
                 }
             }
         }
@@ -187,6 +203,14 @@ void MultibandCompressor::process(std::span<float> interleaved,
                 std::clamp(value, -kOutputLimit, kOutputLimit);
         }
     }
+}
+
+void MultibandCompressor::process_bypassed(
+    std::span<float> interleaved, std::uint16_t channels) noexcept {
+    if (parameters_.bypass_mode == MultibandBypassMode::Mute) {
+        std::fill(interleaved.begin(), interleaved.end(), 0.0F);
+    }
+    (void)channels;
 }
 
 void MultibandCompressor::reset() noexcept {

@@ -785,9 +785,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureMultiband(values) {
-    if (!this.chain || !Array.isArray(values) || values.length !== 27) return;
+    if (!this.chain || !Array.isArray(values) || values.length !== 31) return;
     this.module._tf_chain_set_multiband_crossover(
-      this.chain, values[0], values[1], values[2]);
+      this.chain, values[0], values[1], values[2], values[3],
+      values[28], values[29], values[30]);
     for (let band = 0; band < 3; band += 1) {
       const offset = 3 + band * 8;
       this.module._tf_chain_set_multiband_band(

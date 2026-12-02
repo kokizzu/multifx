@@ -2774,7 +2774,12 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
       row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
       row.querySelector(".effect-number")?.textContent.trim() !== "46" ||
         effectInput?.defaultChecked !== false || multibandBandControls.length !== 3 ||
-      !multibandAutoAttackRelease || DEFAULT_PARAMETERS.multibandCompressor.length !== 28) {
+      !multibandAutoAttackRelease || !multibandOutputLevel || !multibandBalance ||
+      !multibandBypassMode || DEFAULT_PARAMETERS.multibandCompressor.length !== 31 ||
+      multibandOutputLevel.value !== "0" || multibandBalance.value !== "0" ||
+      multibandBypassMode.value !== "0" ||
+      multibandOutputLevel.min !== "-24" || multibandOutputLevel.max !== "12" ||
+      multibandBalance.min !== "-100" || multibandBalance.max !== "100") {
     throw new Error(`Three-band compressor must remain Dynamics ID45/display46 with the Auto A/R control; actual category=${row?.dataset.category ?? "missing"} tag=${row?.querySelector(".effect-category-tag")?.textContent.trim() ?? "missing"} display=${row?.querySelector(".effect-number")?.textContent.trim() ?? "missing"} checked=${effectInput?.checked} bands=${multibandBandControls.length} auto=${Boolean(multibandAutoAttackRelease)} parameters=${DEFAULT_PARAMETERS.multibandCompressor.length}.`);
   }
 
@@ -2881,6 +2886,53 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
     throw new Error("Three-band compressor did not report active effect memory.");
   }
   setBandMutes(-1);
+  for (const band of multibandBandControls) band.mute.checked = false;
+  effectInput.checked = true;
+  workletNode.port.postMessage({ type: "enable", index: 45, value: true });
+  updateMultibandCompressor();
+  multibandOutputLevel.value = "0";
+  multibandBalance.value = "0";
+  multibandBypassMode.value = "0";
+  updateMultibandCompressor();
+  const centerMetrics = metrics(await capture());
+
+  multibandOutputLevel.value = "6";
+  updateMultibandCompressor();
+  const plusSix = metrics(await capture());
+  if (Math.abs(plusSix.rms / centerMetrics.rms - 1.9952623) > 0.04) {
+    throw new Error(`Block output Level did not apply +6 dB: RMS ratio=${plusSix.rms / centerMetrics.rms}.`);
+  }
+
+  multibandOutputLevel.value = "0";
+  multibandBalance.value = "100";
+  updateMultibandCompressor();
+  if (DEFAULT_PARAMETERS.multibandCompressor[29] !== 100 ||
+      multibandBalanceValue.value !== "R100") {
+    throw new Error("Block Balance +100 did not map to the appended WASM slot and UI label.");
+  }
+  const rightBalanceValue = DEFAULT_PARAMETERS.multibandCompressor[29];
+  multibandBalance.value = "-100";
+  updateMultibandCompressor();
+  if (DEFAULT_PARAMETERS.multibandCompressor[29] !== -100 ||
+      multibandBalanceValue.value !== "L100") {
+    throw new Error("Block Balance -100 did not map to the appended WASM slot and UI label.");
+  }
+  const leftBalanceValue = DEFAULT_PARAMETERS.multibandCompressor[29];
+
+  effectInput.checked = false;
+  workletNode.port.postMessage({ type: "enable", index: 45, value: false });
+  multibandBalance.value = "0";
+  multibandBypassMode.value = "0";
+  updateMultibandCompressor();
+  const thruBypass = metrics(await capture());
+  multibandBypassMode.value = "1";
+  updateMultibandCompressor();
+  const muteBypass = metrics(await capture());
+  if (!(thruBypass.rms > 1e-7) || muteBypass.peak > 1e-7 || muteBypass.rms > 1e-8) {
+    throw new Error(`Bypass Mode choices failed: Thru RMS=${thruBypass.rms}, Mute peak/RMS=${muteBypass.peak}/${muteBypass.rms}.`);
+  }
+  multibandBypassMode.value = "0";
+  updateMultibandCompressor();
   return {
     pickerId: 45,
     displayNumber: 46,
@@ -2891,6 +2943,9 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
     activeEffectMemoryBytes: effectMemory[45],
     autoAttackReleaseProjectControl: true,
     manualTimesUnchangedByDefault: !multibandAutoAttackRelease.checked,
+    blockLevelPlusSixRmsRatio: plusSix.rms / centerMetrics.rms,
+    balanceValues: { right: rightBalanceValue, left: leftBalanceValue },
+    bypassModes: { thruRms: thruBypass.rms, muteRms: muteBypass.rms },
   };
 }
 async function runAcousticSimulatorBrowserSmokeTest(reference, captureView, captureBuffer) {
@@ -4564,6 +4619,11 @@ const multibandMidHigh = document.querySelector("#multiband-mid-high-hz");
 const multibandMidHighValue = document.querySelector("#multiband-mid-high-hz-value");
 const multibandSlope = document.querySelector("#multiband-crossover-slope");
 const multibandAutoAttackRelease = document.querySelector("#multiband-auto-attack-release");
+const multibandOutputLevel = document.querySelector("#multiband-output-level");
+const multibandOutputLevelValue = document.querySelector("#multiband-output-level-value");
+const multibandBalance = document.querySelector("#multiband-balance");
+const multibandBalanceValue = document.querySelector("#multiband-balance-value");
+const multibandBypassMode = document.querySelector("#multiband-bypass-mode");
 const multibandBandControls = ["low", "mid", "high"].map((band) => ({
   threshold: document.querySelector(`#multiband-${band}-threshold`),
   thresholdValue: document.querySelector(`#multiband-${band}-threshold-value`),
@@ -7785,6 +7845,9 @@ for (const control of [
   multibandMidHigh,
   multibandSlope,
   multibandAutoAttackRelease,
+  multibandOutputLevel,
+  multibandBalance,
+  multibandBypassMode,
   ...multibandBandControls.flatMap((band) => [
     band.threshold, band.ratio, band.knee, band.attack, band.release,
     band.level, band.detector, band.mute,
@@ -11005,6 +11068,12 @@ function updateMultibandCompressor() {
     values.push(threshold, ratio, knee, attack, release, level,
       Number(band.detector.value), Number(band.mute.checked));
   }
+  values.push(Number(multibandOutputLevel.value),
+    Number(multibandBalance.value), Number(multibandBypassMode.value));
+  multibandOutputLevelValue.value = `${Number(multibandOutputLevel.value).toFixed(1)} dB`;
+  const balance = Number(multibandBalance.value);
+  multibandBalanceValue.value = balance === 0 ? "Center"
+    : `${balance > 0 ? "R" : "L"}${Math.abs(balance)}`;
   DEFAULT_PARAMETERS.multibandCompressor = values;
   if (workletNode) {
     workletNode.port.postMessage({ type: "multiband-compressor", value: values });
@@ -27406,6 +27475,9 @@ async function runBrowserSelfTest() {
     multibandMidHigh.value = String(multibandParameters[1]);
     multibandSlope.value = String(multibandParameters[2]);
     multibandAutoAttackRelease.checked = Boolean(multibandParameters[3]);
+    multibandOutputLevel.value = String(multibandParameters[28] ?? 0);
+    multibandBalance.value = String(multibandParameters[29] ?? 0);
+    multibandBypassMode.value = String(multibandParameters[30] ?? 0);
     for (let bandIndex = 0; bandIndex < 3; bandIndex += 1) {
       const offset = 3 + bandIndex * 8;
       const band = multibandBandControls[bandIndex];
@@ -27419,6 +27491,12 @@ async function runBrowserSelfTest() {
       band.mute.checked = Boolean(multibandParameters[offset + 7]);
     }
     updateMultibandCompressor();
+    if (DEFAULT_PARAMETERS.multibandCompressor.length !== 31 ||
+        DEFAULT_PARAMETERS.multibandCompressor[28] !== Number(multibandOutputLevel.value) ||
+        DEFAULT_PARAMETERS.multibandCompressor[29] !== Number(multibandBalance.value) ||
+        DEFAULT_PARAMETERS.multibandCompressor[30] !== Number(multibandBypassMode.value)) {
+      throw new Error("Three-band compressor block-level controls did not map into the appended WASM parameter slots.");
+    }
     const configuredCrossover = multibandLowMid.value;
     multibandLowMid.value = "350";
     multibandLowMid.dispatchEvent(new Event("input", { bubbles: true }));

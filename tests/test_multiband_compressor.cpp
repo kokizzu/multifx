@@ -260,6 +260,90 @@ void test_crossover_ranges_and_invalid_parameters_are_bounded() {
 }
 
 void test_reset_block_invariance_finite_and_bounded_output() {
+    {
+        auto defaults = neutral_parameters();
+        tabletfx::MultibandCompressor transparent(48000.0F, 2U, defaults);
+        const auto default_values = transparent.parameters();
+        require(default_values.output_level_db == 0.0F &&
+                    default_values.balance_percent == 0.0F &&
+                    default_values.bypass_mode ==
+                        tabletfx::MultibandBypassMode::Thru,
+                "block-level controls must default to transparent output");
+
+        auto bounded_parameters = defaults;
+        bounded_parameters.output_level_db = 99.0F;
+        bounded_parameters.balance_percent = -200.0F;
+        bounded_parameters.bypass_mode =
+            static_cast<tabletfx::MultibandBypassMode>(255U);
+        transparent.set_parameters(bounded_parameters);
+        const auto bounded = transparent.parameters();
+        require(bounded.output_level_db == 12.0F &&
+                    bounded.balance_percent == -100.0F &&
+                    bounded.bypass_mode ==
+                        tabletfx::MultibandBypassMode::Thru,
+                "block-level controls did not clamp to project bounds/default");
+
+        constexpr float expected_level_gain = 1.9952623F;
+        std::array<float, 512U> input{};
+        for (std::size_t frame = 0; frame < input.size() / 2U; ++frame) {
+            const float sample = 0.2F * std::sin(
+                static_cast<float>(frame) * 0.13F);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        auto unity_output = input;
+        auto level_output = input;
+        auto center = defaults;
+        center.output_level_db = 0.0F;
+        tabletfx::MultibandCompressor unity(48000.0F, 2U, center);
+        auto plus_six = center;
+        plus_six.output_level_db = 6.0F;
+        tabletfx::MultibandCompressor level(48000.0F, 2U, plus_six);
+        unity.process(unity_output, 2U);
+        level.process(level_output, 2U);
+        for (std::size_t index = 0; index < input.size(); ++index) {
+            require(std::abs(level_output[index] -
+                             unity_output[index] * expected_level_gain) < 1.0e-5F,
+                    "block output level did not apply its project dB gain");
+        }
+
+        auto right_balance = center;
+        right_balance.balance_percent = 100.0F;
+        tabletfx::MultibandCompressor right(48000.0F, 2U, right_balance);
+        auto panned = input;
+        right.process(panned, 2U);
+        for (std::size_t frame = 0; frame < input.size() / 2U; ++frame) {
+            require(panned[frame * 2U] == 0.0F &&
+                        std::abs(panned[frame * 2U + 1U] -
+                                 unity_output[frame * 2U + 1U]) < 1.0e-6F,
+                    "positive project balance did not pan fully right");
+        }
+
+        auto left_balance = center;
+        left_balance.balance_percent = -100.0F;
+        tabletfx::MultibandCompressor left(48000.0F, 2U, left_balance);
+        auto panned_left = input;
+        left.process(panned_left, 2U);
+        for (std::size_t frame = 0; frame < input.size() / 2U; ++frame) {
+            require(std::abs(panned_left[frame * 2U] -
+                             unity_output[frame * 2U]) < 1.0e-6F &&
+                        panned_left[frame * 2U + 1U] == 0.0F,
+                    "negative project balance did not pan fully left");
+        }
+
+        auto bypass_audio = input;
+        unity.process_bypassed(bypass_audio, 2U);
+        require(bypass_audio == input,
+                "default Thru bypass mode changed the signal");
+        auto mute_parameters = center;
+        mute_parameters.bypass_mode = tabletfx::MultibandBypassMode::Mute;
+        tabletfx::MultibandCompressor muted(48000.0F, 2U, mute_parameters);
+        muted.process_bypassed(bypass_audio, 2U);
+        require(std::all_of(bypass_audio.begin(), bypass_audio.end(),
+                            [](float sample) { return sample == 0.0F; }),
+                "Mute bypass mode did not silence the block");
+    }
+
     auto parameters = neutral_parameters();
     parameters.auto_attack_release = true;
     for (auto& band : parameters.bands) {
