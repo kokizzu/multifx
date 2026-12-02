@@ -4343,7 +4343,8 @@ public:
                                   float control_lfo_waveform,
                                   float control_lfo_rate_hz,
                                   float control_lfo_min_percent,
-                                  float control_lfo_max_percent) noexcept {
+                                  float control_lfo_max_percent,
+                                  float bypass_mode) noexcept {
         tabletfx::FormantFilterParameters parameters;
         parameters.vowel_position = vowel_position;
         parameters.resonance_q = resonance_q;
@@ -4373,6 +4374,9 @@ public:
         parameters.control_lfo_rate_hz = control_lfo_rate_hz;
         parameters.control_lfo_min_percent = control_lfo_min_percent;
         parameters.control_lfo_max_percent = control_lfo_max_percent;
+        parameters.bypass_mode = bypass_mode >= 0.5F
+            ? tabletfx::FormantBypassMode::mute
+            : tabletfx::FormantBypassMode::thru;
         static_cast<tabletfx::FormantFilter*>(effects_[43].effect.get())
             ->set_parameters(parameters);
     }
@@ -6748,13 +6752,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_formant_filter(
     float end_vowel, float control_percent, float balance_percent,
     float control_lfo_mode, float control_lfo_waveform,
     float control_lfo_rate_hz, float control_lfo_min_percent,
-    float control_lfo_max_percent) noexcept {
+    float control_lfo_max_percent, float bypass_mode) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_formant_filter(
             vowel_position, resonance_q, mix, level_db, morph_mode, start_vowel,
             middle_vowel, end_vowel, control_percent, balance_percent,
             control_lfo_mode, control_lfo_waveform, control_lfo_rate_hz,
-            control_lfo_min_percent, control_lfo_max_percent);
+            control_lfo_min_percent, control_lfo_max_percent, bypass_mode);
     }
 }
 

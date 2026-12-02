@@ -98,6 +98,36 @@ Sources:
 - [Fractal Audio Systems Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, pp. 76–79; checked 2026-12-02. The guide's FM9 download-page description scopes it to Axe-Fx III/FM3.
 - [FM9 Downloads and firmware compatibility](https://www.fractalaudio.com/fm9-downloads/) — live page checked 2026-12-02; v12.0 listing is for FM9 Original/Turbo, not Mark II Turbo.
 
+## FM9 Mark II Turbo — Formant Bypass Mode control role (2026-12-02)
+
+The November 2026 Blocks Guide, printed pp. 4 and 51, lists Bypass and Bypass
+Mode for the Formant block. The Guide says available bypass modes vary by block,
+but does not enumerate the Formant block's options. Its common definitions say
+MUTE silences wet and dry output, while THRU disengages the block as a shunt.
+These are Fractal Audio's general mode meanings, not proof that Formant exposes
+both choices on FM9 Mark II Turbo or the user's installed firmware.
+
+TabletFX adds a project-authored Mute/Thru subset to its existing Formant Filter,
+defaulting to Thru. Mute clears output only while the effect is bypassed. This
+does not add a picker row, audio latency, a sample buffer, or a callback-time
+allocation. The browser/WASM processor state is 668 B, 4 B above the previous
+Formant Control LFO build. The Mute fill's isolated CPU cost is not separately
+benchmarked; no Fractal bypass-option, DSP, settings, or sound parity is claimed.
+
+Native tests cover exact dry preservation in Thru, exact silence in Mute,
+unsupported-channel safety, and no callback allocation. The focused browser/WASM
+Play check used the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz
+for 48,000 frames and confirmed audible Thru output and silent Mute output.
+Windows MinGW verification is recorded with the checkpoint. Physical-device
+behavior, exact Mark II Turbo firmware applicability, installed firmware, and
+human listening remain open.
+
+Sources:
+
+- [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed pp. 4 and 51.
+- [FM9 Owner's Manual](https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf) — v3.x, 2022-08-17, for FM9 Original/Turbo; exact Mark II Turbo applicability unknown.
+- [FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/) — checked 2026-12-02; lists v12.0 for FM9 Original/Turbo, not Mark II Turbo separately.
+
 ## FM9 Mark II Turbo — Barber Pole Phaser and Custom Shifter source audit (2026-12-02)
 
 ### Barber Pole Phaser

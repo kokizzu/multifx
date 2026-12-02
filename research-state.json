@@ -1344,7 +1344,7 @@
     },
     {
       "name": "Fractal FM9-family Formant Control LFO",
-      "status": "documented Control-to-LFO role implemented with project-authored defaults; native/browser/WASM/Windows checks and callback benchmark pass; human/device checks remain",
+      "status": "documented Control-to-LFO role implemented with project-authored defaults; native/browser/WASM/Windows checks and callback benchmark pass. On 2026-12-02, added project-authored Mute/Thru bypass choices to the existing Formant Filter: native sample-exact dry/silence and no-allocation tests plus focused local guitar-DI browser/WASM Play pass; active browser state is 668 B (+4 B), no added fixed latency; bypass-Mute CPU was not separately benchmarked and Formant's actual Fractal mode list is unverified. Human/device checks remain.",
       "date": "2026-11-26",
       "picker_index": 43,
       "category": "Filters & wah",

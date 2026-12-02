@@ -347,6 +347,36 @@ void test_process_does_not_allocate() {
     }
 }
 
+void test_bypass_mode_thru_and_mute_are_bounded_and_allocation_free() {
+    tabletfx::FormantFilterParameters parameters;
+    tabletfx::FormantFilter filter(48000.0F, parameters);
+    std::array<float, 8> stereo{0.25F, -0.5F, 1.0F, -1.5F,
+                                0.75F, -0.125F, 0.5F, -0.25F};
+    const auto original = stereo;
+    filter.process_bypassed(stereo, 2);
+    require(stereo == original,
+            "project default THRU bypass must preserve the complete input");
+
+    parameters.bypass_mode = tabletfx::FormantBypassMode::mute;
+    filter.set_parameters(parameters);
+    stereo = original;
+    const std::size_t before = allocation_count.load();
+    filter.process_bypassed(stereo, 2);
+    const std::size_t after = allocation_count.load();
+    if (after != before) {
+        throw std::runtime_error("bypass mode allocated memory in the audio callback");
+    }
+    require(std::all_of(stereo.begin(), stereo.end(), [](float sample) {
+                return sample == 0.0F;
+            }), "MUTE bypass must silence wet and dry input");
+
+    std::array<float, 4> unsupported{0.25F, -0.5F, 0.75F, -1.0F};
+    const auto unsupported_before = unsupported;
+    filter.process_bypassed(unsupported, 3);
+    require(unsupported == unsupported_before,
+            "unsupported channel layout must remain untouched");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -368,6 +398,7 @@ int main() {
         test_mix_level_reset_and_stereo_isolation();
         test_smoothing_block_invariance_invalid_samples_and_layout();
         test_process_does_not_allocate();
+        test_bypass_mode_thru_and_mute_are_bounded_and_allocation_free();
         std::cout << "Formant Filter tests passed\n";
         return 0;
     } catch (const std::exception& error) {

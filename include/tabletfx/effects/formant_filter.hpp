@@ -28,6 +28,11 @@ enum class FormantControlLfoWaveform : std::uint8_t {
     square,
 };
 
+enum class FormantBypassMode : std::uint8_t {
+    thru,
+    mute,
+};
+
 struct FormantFilterParameters {
     // Continuous path through five project-defined vowel profiles: A, E, I, O, U.
     // Integer positions select a profile; intermediate positions crossfade the
@@ -48,6 +53,9 @@ struct FormantFilterParameters {
     float control_lfo_rate_hz = 0.5F;
     float control_lfo_min_percent = 0.0F;
     float control_lfo_max_percent = 100.0F;
+    // Project choices based on the documented MUTE/THRU semantics. The guide
+    // does not enumerate which modes the Formant block exposes on hardware.
+    FormantBypassMode bypass_mode = FormantBypassMode::thru;
 };
 
 /*

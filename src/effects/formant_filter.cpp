@@ -297,6 +297,15 @@ void FormantFilter::process(std::span<float> interleaved,
     }
 }
 
+void FormantFilter::process_bypassed(std::span<float> interleaved,
+                                     std::uint16_t channels) noexcept {
+    if (parameters_.bypass_mode != FormantBypassMode::mute ||
+        channels == 0U || channels > 2U) {
+        return;
+    }
+    std::fill(interleaved.begin(), interleaved.end(), 0.0F);
+}
+
 void FormantFilter::reset() noexcept {
     for (auto& channel : states_) {
         channel.fill(BiquadState{});

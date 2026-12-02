@@ -5217,6 +5217,7 @@ const formantFilterEndVowel = document.querySelector("#formant-filter-end-vowel"
 const formantFilterControl = document.querySelector("#formant-filter-control-percent");
 const formantFilterControlValue = document.querySelector("#formant-filter-control-percent-value");
 const formantFilterControlSource = document.querySelector("#formant-filter-control-source");
+const formantFilterBypassMode = document.querySelector("#formant-filter-bypass-mode");
 const formantFilterControlLfoControls = document.querySelector("#formant-filter-control-lfo-controls");
 const formantFilterControlLfoRate = document.querySelector("#formant-filter-control-lfo-rate-hz");
 const formantFilterControlLfoRateValue = document.querySelector("#formant-filter-control-lfo-rate-hz-value");
@@ -11597,6 +11598,7 @@ function updateNotchFilter() {
 function updateFormantFilter() {
   const morphMode = Number(formantFilterMode.value);
   const controlLfoMode = Number(formantFilterControlSource.value);
+  const bypassMode = Number(formantFilterBypassMode.value);
   const values = [
     Number(formantFilterVowel.value),
     Number(formantFilterQ.value),
@@ -12393,7 +12395,7 @@ for (const input of [notchFilterFrequency, notchFilterQ, notchFilterMix]) {
 }
    for (const input of [formantFilterVowel, formantFilterMode,
   formantFilterStartVowel, formantFilterMiddleVowel, formantFilterEndVowel,
-   formantFilterControl, formantFilterControlSource,
+   formantFilterControl, formantFilterControlSource, formantFilterBypassMode,
    formantFilterControlLfoRate, formantFilterControlLfoWaveform,
    formantFilterControlLfoMin, formantFilterControlLfoMax,
    formantFilterQ, formantFilterMix, formantFilterLevel, formantFilterBalance]) {
@@ -16548,7 +16550,7 @@ async function runFormantControlLfoBrowserSmokeTest(reference, captureView, capt
   const previousEffectState = enabledEffects();
   const previousControls = [formantFilterVowel, formantFilterMode,
     formantFilterStartVowel, formantFilterMiddleVowel, formantFilterEndVowel,
-    formantFilterControl, formantFilterControlSource,
+    formantFilterControl, formantFilterControlSource, formantFilterBypassMode,
     formantFilterControlLfoRate, formantFilterControlLfoWaveform,
     formantFilterControlLfoMin, formantFilterControlLfoMax,
     formantFilterQ, formantFilterMix, formantFilterLevel,
@@ -16620,6 +16622,36 @@ async function runFormantControlLfoBrowserSmokeTest(reference, captureView, capt
     };
 
     const manual = await capture();
+    checkbox.click();
+    if (checkbox.checked) {
+      throw new Error("Formant Filter picker row did not bypass from its click handler.");
+    }
+    formantFilterBypassMode.value = "0";
+    updateFormantFilter();
+    const thru = await capture();
+    let thruPeak = 0;
+    for (const sample of thru) {
+      thruPeak = Math.max(thruPeak, Math.abs(sample));
+    }
+    if (thruPeak < 1e-5) {
+      throw new Error("Formant THRU bypass did not pass the prerecorded input.");
+    }
+    formantFilterBypassMode.value = "1";
+    updateFormantFilter();
+    const muted = await capture();
+    let mutePeak = 0;
+    for (let i = 0; i < muted.length; i += 1) {
+      mutePeak = Math.max(mutePeak, Math.abs(muted[i]));
+    }
+    if (mutePeak > 1e-7) {
+      throw new Error(`Formant MUTE bypass was not silent (peak ${mutePeak}).`);
+    }
+    checkbox.click();
+    if (!checkbox.checked) {
+      throw new Error("Formant Filter picker row did not re-enable after bypass testing.");
+    }
+    formantFilterBypassMode.value = "0";
+    updateFormantFilter();
     formantFilterControlSource.value = "1";
     updateFormantFilter();
     if (!formantFilterControl.closest("label").hidden ||
@@ -16662,7 +16694,8 @@ async function runFormantControlLfoBrowserSmokeTest(reference, captureView, capt
     if (workletNode) {
       [formantFilterVowel, formantFilterMode, formantFilterStartVowel,
         formantFilterMiddleVowel, formantFilterEndVowel, formantFilterControl,
-        formantFilterControlSource, formantFilterControlLfoRate,
+         formantFilterControlSource, formantFilterBypassMode,
+         formantFilterControlLfoRate,
         formantFilterControlLfoWaveform, formantFilterControlLfoMin,
         formantFilterControlLfoMax, formantFilterQ, formantFilterMix,
         formantFilterLevel, formantFilterBalance].forEach((control, index) => {
@@ -28086,6 +28119,7 @@ async function runBrowserSelfTest() {
     formantFilterControlLfoRate.value = String(formantFilterParameters[12]);
     formantFilterControlLfoMin.value = String(formantFilterParameters[13]);
     formantFilterControlLfoMax.value = String(formantFilterParameters[14]);
+    formantFilterBypassMode.value = String(formantFilterParameters[15] ?? 0);
     updateFormantFilter();
     if (DEFAULT_PARAMETERS.formantFilter[0] !== 1.5 ||
         DEFAULT_PARAMETERS.formantFilter[4] !== 1 ||
