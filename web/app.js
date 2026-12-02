@@ -411,7 +411,7 @@ const DEFAULT_PARAMETERS = {
   polyDetune: [2, 0.25, 0.75, 0.75, 0.25, 0],
   pedalDetune: [0, 0.5],
   mutantFilter: [1, 0.5, 350, 2200, 4, 0, 5, 80, 5, 0],
-  fractalChromaticHarmonizer: [
+  fractalChromaticPitch: [
     -12, 0, 0.20, -0.65, 0, 0,
     7, 0, 0.20, -0.20, 0, 0,
     12, 0, 0.20, 0.20, 0, 0,
@@ -673,10 +673,24 @@ let fractalThreeVoiceSynthMixControl = null;
 let fractalThreeVoiceSynthGlobalMixEnabledControl = null;
 let fractalThreeVoiceSynthGlobalMixOffsetControl = null;
 let fractalThreeVoiceSynthBalanceControl = null;
-const fractalChromaticHarmonizerControlsContainer = document.querySelector(
-  "#fractal-chromatic-harmonizer-controls",
+const fractalChromaticPitchControlsContainer = document.querySelector(
+  "#fractal-chromatic-pitch-controls",
 );
-const fractalChromaticHarmonizerControls = [];
+const fractalChromaticPitchControls = [];
+const fractalChromaticPitchSharedControls = [
+  document.querySelector("#fractal-chromatic-mode"),
+  document.querySelector("#fractal-chromatic-input-mode"),
+  document.querySelector("#fractal-chromatic-mix"),
+  document.querySelector("#fractal-chromatic-master-level"),
+  document.querySelector("#fractal-chromatic-lfo-rate"),
+  document.querySelector("#fractal-chromatic-lfo-tempo"),
+  document.querySelector("#fractal-chromatic-lfo-beats"),
+  document.querySelector("#fractal-chromatic-lfo-depth"),
+  document.querySelector("#fractal-chromatic-master-pan"),
+  document.querySelector("#fractal-chromatic-master-feedback"),
+  document.querySelector("#fractal-chromatic-master-pitch"),
+  document.querySelector("#fractal-chromatic-master-delay"),
+];
 const fractalDiatonicHarmonizerControlsContainer = document.querySelector(
   "#fractal-diatonic-voice-controls",
 );
@@ -9267,37 +9281,76 @@ for (const control of mutantFilterControls) {
 }
 updateMutantFilter();
 
-const fractalChromaticHarmonizerDefaults = [
-  [-12, 0, 0.20, -0.65, 0, 0],
-  [7, 0, 0.20, -0.20, 0, 0],
-  [12, 0, 0.20, 0.20, 0, 0],
-  [-5, 0, 0.20, 0.65, 0, 0],
+const fractalChromaticPitchDefaults = [
+  [-12, 0, 0.20, -0.65, 0, 0, 0],
+  [7, 0, 0.20, -0.20, 0, 0, 0],
+  [12, 0, 0.20, 0.20, 0, 0, 0],
+  [-5, 0, 0.20, 0.65, 0, 0, 0],
 ];
-const fractalChromaticHarmonizerParameters = [
+const fractalChromaticPitchParameters = [
   { name: "Shift", min: -24, max: 24, step: 0.5, format: (v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} semitones` },
   { name: "Detune", min: -50, max: 50, step: 1, format: (v) => `${v > 0 ? "+" : ""}${Math.round(v)} cents` },
   { name: "Voice level", min: 0, max: 2, step: 0.01, format: (v) => `${Math.round(v * 100)}%` },
   { name: "Pan", min: -1, max: 1, step: 0.01, format: (v) => v === 0 ? "Center" : `${Math.round(Math.abs(v) * 100)}% ${v < 0 ? "left" : "right"}` },
   { name: "Delay", min: 0, max: 2000, step: 1, format: (v) => `${Math.round(v)} ms` },
   { name: "Feedback", min: 0, max: 0.9, step: 0.01, format: (v) => `${Math.round(v * 100)}%` },
+  {
+    name: "Delay Tempo · shared BPM",
+    options: [
+      ["0", "Manual · use Delay"], ["0.125", "1/32"], ["0.25", "1/16"],
+      ["0.333333", "1/8 triplet"], ["0.375", "Dotted 1/16"],
+      ["0.5", "1/8"], ["0.666667", "1/4 triplet"], ["0.75", "Dotted 1/8"],
+      ["1", "1/4"], ["1.5", "Dotted 1/4"], ["2", "1/2"],
+      ["3", "Dotted 1/2"], ["4", "Whole"], ["8", "Two bars"], ["16", "Four bars"],
+    ],
+    format: (v) => {
+      const option = fractalChromaticPitchParameters[6].options.find(
+        ([value]) => Number(value) === v,
+      );
+      return option?.[1] ?? "Manual · use Delay";
+    },
+  },
 ];
-for (let voice = 0; voice < fractalChromaticHarmonizerDefaults.length; voice += 1) {
+const fractalChromaticPitchSharedFormats = [
+  (value) => value === 0 ? "Dual · 2 voices" : value === 1 ? "Quad · 4 voices" : "Quad Chromatic Delay · 4 voices",
+  (value) => value === 0 ? "Mono sum" : "Stereo split",
+  (value) => `${Math.round(value * 100)}%`,
+  (value) => `${value.toFixed(1)} dB`,
+  (value) => `${value.toFixed(2)} Hz`,
+  (value) => `${Math.round(value)} BPM`,
+  (value) => value === 0 ? "Free" : `${value.toFixed(2)} beats/cycle`,
+  (value) => `${Math.round(value)} cents`,
+  (value) => `${value.toFixed(2)}×`,
+  (value) => `${value.toFixed(2)}×`,
+  (value) => `${value.toFixed(2)}×`,
+  (value) => `${value.toFixed(2)}×`,
+];
+for (let voice = 0; voice < fractalChromaticPitchDefaults.length; voice += 1) {
   const group = document.createElement("div");
   group.className = "gain-controls fractal-chromatic-voice";
   group.setAttribute("aria-label", `Fractal Chromatic voice ${voice + 1}`);
   const heading = document.createElement("h4");
   heading.textContent = `Voice ${voice + 1}`;
   group.append(heading);
-  for (let parameter = 0; parameter < fractalChromaticHarmonizerParameters.length; parameter += 1) {
-    const definition = fractalChromaticHarmonizerParameters[parameter];
-    const control = document.createElement("input");
+  for (let parameter = 0; parameter < fractalChromaticPitchParameters.length; parameter += 1) {
+    const definition = fractalChromaticPitchParameters[parameter];
+    const control = document.createElement(definition.options ? "select" : "input");
     const id = `fractal-chromatic-voice-${voice + 1}-${parameter}`;
     control.id = id;
-    control.type = "range";
-    control.min = String(definition.min);
-    control.max = String(definition.max);
-    control.step = String(definition.step);
-    control.value = String(fractalChromaticHarmonizerDefaults[voice][parameter]);
+    if (definition.options) {
+      for (const [value, label] of definition.options) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        control.append(option);
+      }
+    } else {
+      control.type = "range";
+      control.min = String(definition.min);
+      control.max = String(definition.max);
+      control.step = String(definition.step);
+    }
+    control.value = String(fractalChromaticPitchDefaults[voice][parameter]);
     const label = document.createElement("label");
     label.className = "mix-control";
     label.htmlFor = id;
@@ -9308,30 +9361,52 @@ for (let voice = 0; voice < fractalChromaticHarmonizerDefaults.length; voice += 
     output.value = definition.format(Number(control.value));
     label.append(title, output, control);
     group.append(label);
-    fractalChromaticHarmonizerControls.push(control);
+    fractalChromaticPitchControls.push(control);
   }
-  fractalChromaticHarmonizerControlsContainer.append(group);
+  fractalChromaticPitchControlsContainer.append(group);
 }
 
-function updateFractalChromaticHarmonizer() {
-  const values = fractalChromaticHarmonizerControls.map((control) => Number(control.value));
-  DEFAULT_PARAMETERS.fractalChromaticHarmonizer = values;
-  fractalChromaticHarmonizerControls.forEach((control, index) => {
+function updateFractalChromaticPitch() {
+  const voiceValues = fractalChromaticPitchControls.map((control) => Number(control.value));
+  const sharedValues = fractalChromaticPitchSharedControls.map((control, index) => {
+    if (index === 0) return control.value === "dual" ? 0 : control.value === "quad" ? 1 : 2;
+    if (index === 1) return control.value === "stereo" ? 1 : 0;
+    if (index === 2) return Number(control.value) / 100;
+    return Number(control.value);
+  });
+  const values = [...voiceValues, ...sharedValues];
+  const dualMode = fractalChromaticPitchSharedControls[0].value === "dual";
+  const quadDelayMode = fractalChromaticPitchSharedControls[0].value === "quad-delay";
+  fractalChromaticPitchControls.forEach((control, index) => {
+    const voice = Math.floor(index / 7);
+    const parameter = index % 7;
+    const isFeedback = parameter === 5;
+    control.disabled = isFeedback
+      ? (!dualMode && !quadDelayMode) || (dualMode && voice >= 2)
+      : dualMode && voice >= 2;
+  });
+  fractalChromaticPitchSharedControls[9].disabled = !dualMode && !quadDelayMode;
+  DEFAULT_PARAMETERS.fractalChromaticPitch = values;
+  fractalChromaticPitchControls.forEach((control, index) => {
     const output = control.parentElement.querySelector("output");
-    const definition = fractalChromaticHarmonizerParameters[index % 6];
+    const definition = fractalChromaticPitchParameters[index % 7];
     if (output) output.value = definition.format(values[index]);
+  });
+  fractalChromaticPitchSharedControls.forEach((control, index) => {
+    const output = control.parentElement.querySelector("output");
+    if (output) output.value = fractalChromaticPitchSharedFormats[index](sharedValues[index]);
   });
   if (workletNode) {
     workletNode.port.postMessage({
-      type: "fractal-chromatic-harmonizer",
+      type: "fractal-chromatic-pitch",
       value: values,
     });
   }
 }
 
-for (const control of fractalChromaticHarmonizerControls) {
-  control.addEventListener("input", updateFractalChromaticHarmonizer);
-  control.addEventListener("change", updateFractalChromaticHarmonizer);
+for (const control of [...fractalChromaticPitchControls, ...fractalChromaticPitchSharedControls]) {
+  control.addEventListener("input", updateFractalChromaticPitch);
+  control.addEventListener("change", updateFractalChromaticPitch);
 }
 updateFractalChromaticHarmonizer();
 
@@ -22222,13 +22297,14 @@ async function runFenderPedalDetuneBrowserSmokeTest(reference, captureView, capt
 
 async function runFractalChromaticHarmonizerBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
-  const previousControls = fractalChromaticHarmonizerControls.map((control) => control.value);
+  const previousControls = fractalChromaticPitchControls.map((control) => control.value);
+  const previousSharedControls = fractalChromaticPitchSharedControls.map((control) => control.value);
   const previousCategory = effectCategoryFilter.value;
   const postedMessages = [];
   const portPrototype = MessagePort.prototype;
   const originalPost = portPrototype.postMessage;
   portPrototype.postMessage = function(message, ...transfer) {
-    if (message?.type === "fractal-chromatic-harmonizer" ||
+    if (message?.type === "fractal-chromatic-pitch" ||
         (message?.type === "enable" && message.index === 112)) {
       postedMessages.push(message);
     }
@@ -22246,16 +22322,67 @@ async function runFractalChromaticHarmonizerBrowserSmokeTest(reference, captureV
     if (row?.dataset.category !== "pitch" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Pitch" ||
         !row.querySelector(".effect-name")?.textContent.includes("Fractal Chromatic") ||
-        !checkbox || checkbox.checked || fractalChromaticHarmonizerControls.length !== 24 ||
+         !checkbox || checkbox.checked || fractalChromaticPitchControls.length !== 28 ||
         effectMemory.length !== EFFECT_NAMES.length || effectMemory[effectIndex] !== 0) {
-      throw new Error("Fractal Chromatic picker, disabled default, 24 controls, or lazy memory state is incorrect.");
+      throw new Error("Fractal Chromatic picker, disabled default, 28 controls, or lazy memory state is incorrect.");
     }
-    const expectedBounds = [
+    if (fractalChromaticPitchSharedControls.length !== 12 ||
+        fractalChromaticPitchSharedControls[0].value !== "quad" ||
+        fractalChromaticPitchSharedControls[1].value !== "mono" ||
+        !fractalChromaticPitchControls[5].disabled ||
+         !fractalChromaticPitchControls[19].disabled ||
+         fractalChromaticPitchControls[6].value !== "0" ||
+         fractalChromaticPitchControls[6].options.length !== 15 ||
+        !fractalChromaticPitchSharedControls[9].disabled) {
+      throw new Error("Fractal Chromatic shared mode defaults or control count are incorrect.");
+    }
+    const expectedSharedBounds = [
+      ["0", "100"], ["-60", "12"], ["0.05", "10"], ["20", "300"],
+      ["0", "16"], ["0", "50"], ["-2", "2"], ["0", "2"],
+      ["-2", "2"], ["0", "2"],
+    ];
+    for (let parameter = 0; parameter < expectedSharedBounds.length; parameter += 1) {
+      const control = fractalChromaticPitchSharedControls[parameter + 2];
+      const [minimum, maximum] = expectedSharedBounds[parameter];
+      if (control.min !== minimum || control.max !== maximum) {
+        throw new Error(`Fractal Chromatic shared parameter ${parameter + 1} bounds are incorrect.`);
+      }
+    }
+    ["dual", "stereo", "70", "-3", "2.5", "90", "2", "15", "0.5", "1.5", "-0.5", "1.75"].forEach(
+      (value, index) => { fractalChromaticPitchSharedControls[index].value = value; },
+    );
+    updateFractalChromaticPitch();
+      if (fractalChromaticPitchControls[5].disabled ||
+         !fractalChromaticPitchControls[19].disabled ||
+        fractalChromaticPitchSharedControls[9].disabled) {
+      throw new Error("Dual Chromatic should enable its two voices and feedback controls only.");
+    }
+    const mappedSharedMessage = [...postedMessages].reverse().find(
+      (message) => message.type === "fractal-chromatic-pitch",
+    );
+    const expectedSharedValues = [0, 1, 0.7, -3, 2.5, 90, 2, 15, 0.5, 1.5, -0.5, 1.75];
+     if (!mappedSharedMessage || mappedSharedMessage.value?.length !== 40 ||
+         expectedSharedValues.some((value, index) =>
+           mappedSharedMessage.value[28 + index] !== value)) {
+       throw new Error("Fractal Chromatic shared controls did not map to the 40-value audio payload.");
+    }
+    ["quad", "mono", "35", "0", "0.5", "120", "0", "0", "1", "1", "1", "1"].forEach(
+      (value, index) => { fractalChromaticPitchSharedControls[index].value = value; },
+    );
+    updateFractalChromaticPitch();
+     const expectedBounds = [
       ["-24", "24"], ["-50", "50"], ["0", "2"], ["-1", "1"], ["0", "2000"], ["0", "0.9"],
     ];
     for (let voice = 0; voice < 4; voice += 1) {
-      for (let parameter = 0; parameter < 6; parameter += 1) {
-        const control = fractalChromaticHarmonizerControls[voice * 6 + parameter];
+      for (let parameter = 0; parameter < 7; parameter += 1) {
+        const control = fractalChromaticPitchControls[voice * 7 + parameter];
+        if (parameter === 6) {
+          if (control.tagName !== "SELECT" || control.options.length !== 15 ||
+              control.value !== "0") {
+            throw new Error(`Fractal Chromatic voice ${voice + 1} tempo division menu is incorrect.`);
+          }
+          continue;
+        }
         const [minimum, maximum] = expectedBounds[parameter];
         if (control.min !== minimum || control.max !== maximum) {
           throw new Error(`Fractal Chromatic voice ${voice + 1} parameter ${parameter + 1} bounds are incorrect.`);
@@ -22288,11 +22415,11 @@ async function runFractalChromaticHarmonizerBrowserSmokeTest(reference, captureV
       box.checked = enabled;
       workletNode.port.postMessage({ type: "enable", index, value: enabled });
     });
-    fractalChromaticHarmonizerControls[0].value = "-12";
-    fractalChromaticHarmonizerControls[6].value = "7";
-    fractalChromaticHarmonizerControls[12].value = "12";
-    fractalChromaticHarmonizerControls[18].value = "-5";
-    updateFractalChromaticHarmonizer();
+    fractalChromaticPitchControls[0].value = "-12";
+     fractalChromaticPitchControls[7].value = "7";
+     fractalChromaticPitchControls[14].value = "12";
+     fractalChromaticPitchControls[21].value = "-5";
+    updateFractalChromaticPitch();
     checkbox.click();
     if (!checkbox.checked) throw new Error("Fractal Chromatic picker row did not enable from its click handler.");
 
@@ -22331,8 +22458,8 @@ async function runFractalChromaticHarmonizerBrowserSmokeTest(reference, captureV
       throw new Error(`Fractal Chromatic Play did not create shifted guitar output (peak ${peak}, difference RMS ${guitarDifferenceRms}).`);
     }
 
-    fractalChromaticHarmonizerControls[0].value = "7";
-    updateFractalChromaticHarmonizer();
+    fractalChromaticPitchControls[0].value = "7";
+    updateFractalChromaticPitch();
     const second = await capture();
     let shiftDifferenceSquares = 0;
     for (let index = 0; index < Math.min(first.length, second.length); index += 1) {
@@ -22342,12 +22469,50 @@ async function runFractalChromaticHarmonizerBrowserSmokeTest(reference, captureV
     const shiftDifferenceRms = Math.sqrt(
       shiftDifferenceSquares / Math.max(1, Math.min(first.length, second.length)),
     );
-    if (shiftDifferenceRms < 1e-3 ||
-        !postedMessages.some((message) => message.type === "fractal-chromatic-harmonizer" &&
-          message.value?.length === 24) ||
-        !postedMessages.some((message) => message.type === "enable" &&
-          message.index === effectIndex && message.value === true)) {
-      throw new Error("Fractal Chromatic settings or enable state did not reach the browser audio chain.");
+     const finalConfigMessage = [...postedMessages].reverse().find(
+       (message) => message.type === "fractal-chromatic-pitch",
+     );
+     const effectEnableReachedAudio = postedMessages.some(
+       (message) => message.type === "enable" &&
+         message.index === effectIndex && message.value === true,
+     );
+     if (shiftDifferenceRms < 1e-3 || !finalConfigMessage ||
+         finalConfigMessage.value?.length !== 40 ||
+         finalConfigMessage.value[28] !== 1 ||
+         finalConfigMessage.value[29] !== 0 ||
+         Math.abs(finalConfigMessage.value[30] - 0.35) > 1e-6 ||
+         !effectEnableReachedAudio) {
+      throw new Error(`Fractal Chromatic settings failed: rms=${shiftDifferenceRms}, payload=${JSON.stringify(finalConfigMessage?.value?.slice(28))}, enable=${effectEnableReachedAudio}.`);
+    }
+    fractalChromaticPitchSharedControls[0].value = "quad-delay";
+    fractalChromaticPitchControls[4].value = "60";
+    fractalChromaticPitchControls[5].value = "0.5";
+    updateFractalChromaticPitch();
+    if (fractalChromaticPitchControls[5].disabled ||
+        fractalChromaticPitchControls[19].disabled ||
+        fractalChromaticPitchSharedControls[9].disabled) {
+      throw new Error("Quad Chromatic Delay must enable per-voice and master feedback controls.");
+    }
+    const delayed = await capture();
+    const quadDelayMessage = [...postedMessages].reverse().find(
+      (message) => message.type === "fractal-chromatic-pitch",
+    );
+    if (!(effectMemory[effectIndex] > firstMemoryBytes) ||
+        !quadDelayMessage || quadDelayMessage.value?.length !== 40 ||
+        quadDelayMessage.value[28] !== 2 ||
+        quadDelayMessage.value[4] !== 60 || quadDelayMessage.value[5] !== 0.5) {
+      throw new Error(`Quad Chromatic Delay failed: memory=${firstMemoryBytes}->${effectMemory[effectIndex]}, payload=${JSON.stringify(quadDelayMessage?.value?.slice(0, 10))}.`);
+    }
+    let delayDifferenceSquares = 0;
+    for (let index = 0; index < Math.min(first.length, delayed.length); index += 1) {
+      const difference = first[index] - delayed[index];
+      delayDifferenceSquares += difference * difference;
+    }
+    const delayedDifferenceRms = Math.sqrt(
+      delayDifferenceSquares / Math.max(1, Math.min(first.length, delayed.length)),
+    );
+    if (delayedDifferenceRms < 1e-3) {
+      throw new Error("Quad Chromatic Delay did not change the captured guitar output.");
     }
     return {
       category: "Pitch",
@@ -22363,10 +22528,13 @@ async function runFractalChromaticHarmonizerBrowserSmokeTest(reference, captureV
     stopSource(false);
     portPrototype.postMessage = originalPost;
     if (workletNode) {
-      fractalChromaticHarmonizerControls.forEach((control, index) => {
+      fractalChromaticPitchControls.forEach((control, index) => {
         control.value = previousControls[index];
       });
-      updateFractalChromaticHarmonizer();
+      fractalChromaticPitchSharedControls.forEach((control, index) => {
+        control.value = previousSharedControls[index];
+      });
+      updateFractalChromaticPitch();
       const checkboxes = [...document.querySelectorAll("[data-effect]")];
       checkboxes.forEach((box, index) => {
         box.checked = previousEffectState[index];
@@ -30013,9 +30181,9 @@ async function runBrowserSelfTest() {
         document.title = "PASS · TabletFX Formant Control LFO browser test";
         return;
       }
-      if (new URLSearchParams(location.search).get("selftest") === "fractal-chromatic-harmonizer") {
-        testResult.textContent = "Checking Fractal Chromatic four-voice browser Play with local guitar audio…";
-        const harmonizerSmoke = await runFractalChromaticHarmonizerBrowserSmokeTest(
+      if (new URLSearchParams(location.search).get("selftest") === "fractal-chromatic-pitch") {
+        testResult.textContent = "Checking Fractal Chromatic pitch browser Play with local guitar audio…";
+        const chromaticPitchSmoke = await runFractalChromaticPitchBrowserSmokeTest(
           reference, captureView, captureBuffer,
         );
         const focusedReport = {
@@ -30024,7 +30192,7 @@ async function runBrowserSelfTest() {
           sampleRate: audioContext.sampleRate,
           channels: reference.channels,
           frames: reference.frames,
-          fractalChromaticHarmonizer: harmonizerSmoke,
+          fractalChromaticPitch: chromaticPitchSmoke,
         };
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);

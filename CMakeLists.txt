@@ -70,6 +70,7 @@ add_library(tabletfx_core
     src/effects/phase_invert.cpp
     src/effects/poly_pitch_shifter.cpp
     src/effects/fractal_chromatic_harmonizer.cpp
+    src/effects/fractal_chromatic_pitch.cpp
     src/effects/fractal_diatonic_harmonizer.cpp
     src/effects/fractal_custom_shifter.cpp
     src/effects/chromatic_pitch_delay.cpp
@@ -682,6 +683,11 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_test(NAME tabletfx_fractal_chromatic_harmonizer_tests
         COMMAND tabletfx_fractal_chromatic_harmonizer_tests)
 
+    add_executable(tabletfx_fractal_chromatic_pitch_tests
+        tests/test_fractal_chromatic_pitch.cpp)
+    target_link_libraries(tabletfx_fractal_chromatic_pitch_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_fractal_chromatic_pitch_tests
+        COMMAND tabletfx_fractal_chromatic_pitch_tests)
     add_executable(tabletfx_fractal_diatonic_harmonizer_tests
         tests/test_fractal_diatonic_harmonizer.cpp)
     target_link_libraries(tabletfx_fractal_diatonic_harmonizer_tests PRIVATE tabletfx_core)
@@ -986,6 +992,9 @@ add_executable(tabletfx_fractal_phaser_global_mix_bench
     apps/fractal_phaser_global_mix_bench.cpp)
 target_link_libraries(tabletfx_fractal_phaser_global_mix_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_fractal_chromatic_pitch_bench
+    apps/fractal_chromatic_pitch_bench.cpp)
+target_link_libraries(tabletfx_fractal_chromatic_pitch_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_fractal_global_mix_additional_bench
     apps/fractal_global_mix_additional_bench.cpp)
 target_link_libraries(tabletfx_fractal_global_mix_additional_bench PRIVATE tabletfx_core)

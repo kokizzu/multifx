@@ -618,6 +618,28 @@ The project-authored Equalizer effect at picker ID 113 reuses the fixed five-ban
 
 The processor owns 1,680 B, adds zero fixed algorithmic latency, and allocates nothing in `process()`. On an AMD Ryzen 9 5950X Release build at 48 kHz stereo/128-frame callbacks (2.667 ms deadline; 5,000 warm-up/50,000 measured), neutral/default p50/p95/p99/p99.9/max is 0.001/0.001/0.001/0.001/0.296% of the callback; active five-band is 0.112/0.117/0.186/0.388/0.888%. This is isolated processor-call timing on one desktop CPU, not XR1 DSP or target-device performance. Native tests, full browser/WASM with prerecorded local guitar Play, and Windows MinGW cross-build pass. Human listening and hardware checks remain open. [XR1 User Manual](https://wiki.xrecer.com/docs/global-eq/index.html) · [XR1 FAQ](https://www.xrecer.com/pages/faq)
 
+## Fractal FM9-family Chromatic Pitch (2026-12-03)
+
+The project-authored Dual/Quad/Quad Chromatic Delay processor was measured in a
+Release build on an AMD Ryzen 9 5950X at 48 kHz stereo with 128-frame callbacks
+(2.667 ms deadline). Dual at 0.9 feedback p50/p95/p99/p99.9/max was
+5.26/10.31/13.91/22.57/77.84 µs (0.20/0.39/0.52/0.85/2.92% of the deadline).
+Plain Quad was 8.94/15.82/19.17/25.93/59.83 µs
+(0.34/0.59/0.72/0.97/2.24%). Quad Chromatic Delay at 60 ms per voice and 0.65
+feedback was 12.30/18.46/25.18/36.83/331.62 µs
+(0.46/0.69/0.94/1.38/12.44%). No callback deadline misses were observed in
+these profiles. These are isolated processor-call measurements on one desktop
+CPU, not a target-device or whole-chain guarantee.
+
+The native Quad Chromatic Delay profile owns 822,384 B with four active 60 ms
+lines; the focused browser test reported 787,692 B with one active 60 ms line.
+The browser and native tests use local prerecorded Guitar-TECHS guitar DI and
+verify the categorized Play path; native tests also cover cumulative Dual
+feedback repeats and zero `process()` allocations. Dry remains immediate. The
+wet read ages are 0.021–20.021 ms before per-voice delay, not end-to-end
+latency. Human listening, hardware comparison, and target-device measurements
+remain open.
+
 ## Chromatic Pitch Delay and extended Arpeggiator range (2026-11-24)
 
 The project-authored Chromatic Pitch Delay was measured in a Release build on an AMD Ryzen 9 5950X at 48 kHz stereo/128-frame callbacks (2.667 ms deadline; 2,000 warm-up and 5,000 measured blocks). Its processor-call p50/p95/p99/p99.9/max was 10.4013/14.0888/16.7569/22.0945/26.3696% of one callback, with 1,262,216 B directly owned state. A wet pitch repeat has 256 samples (5.333 ms) of pitch-engine latency; dry remains immediate. `process()` allocates no memory. These are one desktop benchmark run and do not predict Android tablet load or end-to-end route latency.

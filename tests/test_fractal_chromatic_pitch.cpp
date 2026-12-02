@@ -1,0 +1,655 @@
+#include "tabletfx/effects/fractal_chromatic_pitch.hpp"
+
+#include <algorithm>
+#include <atomic>
+#include <cassert>
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <cstdint>
+#include <cstdlib>
+#include <limits>
+#include <new>
+#include <span>
+#include <vector>
+
+namespace {
+
+std::atomic<bool> g_track_allocations{false};
+std::atomic<std::size_t> g_tracked_allocations{0U};
+
+} // namespace
+
+void* operator new(std::size_t size) {
+    if (g_track_allocations.load(std::memory_order_relaxed)) {
+        g_tracked_allocations.fetch_add(1U, std::memory_order_relaxed);
+    }
+    if (void* memory = std::malloc(size == 0U ? 1U : size)) {
+        return memory;
+    }
+    throw std::bad_alloc();
+}
+
+void* operator new[](std::size_t size) {
+    if (g_track_allocations.load(std::memory_order_relaxed)) {
+        g_tracked_allocations.fetch_add(1U, std::memory_order_relaxed);
+    }
+    if (void* memory = std::malloc(size == 0U ? 1U : size)) {
+        return memory;
+    }
+    throw std::bad_alloc();
+}
+
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete[](void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
+void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
+
+namespace {
+
+using tabletfx::FractalChromaticPitch;
+using tabletfx::FractalChromaticPitchMode;
+using tabletfx::FractalChromaticPitchParameters;
+
+constexpr float kSampleRate = 48000.0F;
+constexpr float kPi = 3.14159265358979323846F;
+
+FractalChromaticPitchParameters one_voice(float shift) {
+    FractalChromaticPitchParameters parameters{};
+    parameters.mode = FractalChromaticPitchMode::Dual;
+    parameters.voices[0].enabled = true;
+    parameters.voices[0].shift_semitones = shift;
+    parameters.voices[0].detune_cents = 0.0F;
+    parameters.voices[0].delay_ms = 0.0F;
+    parameters.voices[0].level_db = 0.0F;
+    parameters.voices[0].pan_percent = 0.0F;
+    parameters.voices[1].enabled = false;
+    parameters.mix = 1.0F;
+    parameters.master_level_db = 0.0F;
+    parameters.stereo_input = false;
+    return parameters;
+}
+
+std::vector<float> sine(std::size_t frames, float frequency,
+                        std::uint16_t channels = 1U) {
+    std::vector<float> result(frames * channels, 0.0F);
+    for (std::size_t frame = 0; frame < frames; ++frame) {
+        const float sample = std::sin(2.0F * kPi * frequency *
+                                      static_cast<float>(frame) / kSampleRate);
+        for (std::uint16_t channel = 0; channel < channels; ++channel) {
+            result[frame * channels + channel] = sample;
+        }
+    }
+    return result;
+}
+
+float estimate_frequency(const std::vector<float>& samples,
+                         std::size_t begin, std::size_t end,
+                         std::uint16_t channels = 1U,
+                         std::uint16_t channel = 0U) {
+    std::size_t crossings = 0U;
+    float previous = samples[begin * channels + channel];
+    for (std::size_t frame = begin + 1U; frame < end; ++frame) {
+        const float current = samples[frame * channels + channel];
+        if (previous <= 0.0F && current > 0.0F) {
+            ++crossings;
+        }
+        previous = current;
+    }
+    return static_cast<float>(crossings) * kSampleRate /
+           static_cast<float>(end - begin);
+}
+
+void test_mix_zero_is_transparent() {
+    FractalChromaticPitch effect(kSampleRate, one_voice(12.0F));
+    auto parameters = one_voice(12.0F);
+    parameters.mix = 0.0F;
+    effect.set_parameters(parameters);
+    std::vector<float> audio{0.25F, -0.5F, 0.75F, -0.125F};
+    const auto original = audio;
+    effect.process(audio, 1U);
+    assert(audio == original);
+}
+
+void test_zero_shift_uses_one_sample_minimum_lookback() {
+    FractalChromaticPitch effect(kSampleRate, one_voice(0.0F));
+    std::vector<float> audio(8U, 0.0F);
+    audio[0] = 1.0F;
+    effect.process(audio, 1U);
+    assert(audio[0] == 0.0F);
+    assert(std::abs(audio[1] - 0.70710678F) < 1.0e-5F);
+    for (std::size_t frame = 2U; frame < audio.size(); ++frame) {
+        assert(audio[frame] == 0.0F);
+    }
+}
+
+void test_shifted_impulse_read_age_stays_within_pitch_window() {
+    constexpr std::size_t kPitchWindowFrames = 960U;
+    constexpr std::size_t kMaximumReadAgeFrames =
+        1U + kPitchWindowFrames + 1U; // one-frame interpolation neighbor
+    for (const float shift : {12.0F, -12.0F}) {
+        FractalChromaticPitch effect(kSampleRate, one_voice(shift));
+        std::vector<float> audio(2048U, 0.0F);
+        audio[0] = 1.0F;
+        effect.process(audio, 1U);
+        std::size_t first_nonzero = audio.size();
+        std::size_t last_nonzero = 0U;
+        for (std::size_t frame = 0U; frame < audio.size(); ++frame) {
+            if (std::abs(audio[frame]) > 1.0e-5F) {
+                first_nonzero = std::min(first_nonzero, frame);
+                last_nonzero = frame;
+            }
+        }
+        assert(first_nonzero >= 1U);
+        assert(first_nonzero < audio.size());
+        assert(last_nonzero <= kMaximumReadAgeFrames);
+    }
+}
+
+void test_up_and_down_octave_tracking() {
+    {
+        FractalChromaticPitch effect(kSampleRate, one_voice(12.0F));
+        auto audio = sine(48000U, 220.0F);
+        effect.process(audio, 1U);
+        const float measured = estimate_frequency(audio, 12000U, 47000U);
+        assert(std::abs(measured - 440.0F) < 4.0F);
+    }
+    {
+        FractalChromaticPitch effect(kSampleRate, one_voice(-12.0F));
+        auto audio = sine(48000U, 220.0F);
+        effect.process(audio, 1U);
+        const float measured = estimate_frequency(audio, 12000U, 47000U);
+        assert(std::abs(measured - 110.0F) < 3.0F);
+    }
+}
+
+void test_per_voice_delay_and_quad_slot() {
+    auto parameters = one_voice(0.0F);
+    parameters.voices[0].delay_ms = 7.0F;
+    parameters.mode = FractalChromaticPitchMode::Quad;
+    parameters.voices[2].enabled = true;
+    parameters.voices[2].shift_semitones = 12.0F;
+    parameters.voices[2].level_db = -6.0F;
+    FractalChromaticPitch configured(kSampleRate, parameters);
+    assert(configured.parameters().mode == FractalChromaticPitchMode::Quad);
+    assert(configured.parameters().voices[2].enabled);
+    assert(configured.parameters().voices[0].delay_ms == 7.0F);
+
+    parameters.voices[2].enabled = false;
+    FractalChromaticPitch effect(kSampleRate, parameters);
+
+    std::vector<float> audio(48000U, 0.0F);
+    audio[0] = 1.0F;
+    effect.process(audio, 1U);
+    const std::size_t first_wet_sample = 1U +
+        static_cast<std::size_t>(std::round(kSampleRate * 0.007));
+    for (std::size_t frame = 1U; frame + 1U < first_wet_sample; ++frame) {
+        assert(std::abs(audio[frame]) < 1.0e-6F);
+    }
+    assert(std::abs(audio[first_wet_sample] - 0.70710678F) < 1.0e-5F);
+}
+
+void test_stereo_split_routes_dual_voices() {
+    FractalChromaticPitchParameters parameters{};
+    parameters.mode = FractalChromaticPitchMode::Dual;
+    parameters.stereo_input = true;
+    parameters.mix = 1.0F;
+    for (std::size_t i = 0U; i < 2U; ++i) {
+        parameters.voices[i].enabled = true;
+        parameters.voices[i].shift_semitones = 0.0F;
+        parameters.voices[i].level_db = 0.0F;
+        parameters.voices[i].pan_percent = i == 0U ? -100.0F : 100.0F;
+    }
+    FractalChromaticPitch effect(kSampleRate, parameters);
+    auto audio = sine(48000U, 220.0F, 2U);
+    for (std::size_t frame = 0U; frame < 48000U; ++frame) {
+        audio[frame * 2U + 1U] = std::sin(
+            2.0F * kPi * 330.0F * static_cast<float>(frame) / kSampleRate);
+    }
+    effect.process(audio, 2U);
+    const float left_hz = estimate_frequency(audio, 12000U, 47000U, 2U, 0U);
+    const float right_hz = estimate_frequency(audio, 12000U, 47000U, 2U, 1U);
+    assert(std::abs(left_hz - 220.0F) < 3.0F);
+    assert(std::abs(right_hz - 330.0F) < 3.0F);
+}
+
+void test_stereo_split_routes_quad_voice_three_and_four() {
+    FractalChromaticPitchParameters parameters{};
+    parameters.mode = FractalChromaticPitchMode::Quad;
+    parameters.stereo_input = true;
+    parameters.mix = 1.0F;
+    parameters.voices[2].enabled = true;
+    parameters.voices[2].shift_semitones = 0.0F;
+    parameters.voices[2].level_db = 0.0F;
+    parameters.voices[2].pan_percent = -100.0F;
+    parameters.voices[3].enabled = true;
+    parameters.voices[3].shift_semitones = 0.0F;
+    parameters.voices[3].level_db = 0.0F;
+    parameters.voices[3].pan_percent = 100.0F;
+    FractalChromaticPitch effect(kSampleRate, parameters);
+    auto audio = sine(48000U, 220.0F, 2U);
+    for (std::size_t frame = 0U; frame < 48000U; ++frame) {
+        audio[frame * 2U + 1U] = std::sin(
+            2.0F * kPi * 330.0F * static_cast<float>(frame) / kSampleRate);
+    }
+    effect.process(audio, 2U);
+    assert(std::abs(estimate_frequency(audio, 12000U, 47000U, 2U, 0U) -
+                    220.0F) < 3.0F);
+    assert(std::abs(estimate_frequency(audio, 12000U, 47000U, 2U, 1U) -
+                    330.0F) < 3.0F);
+}
+
+void test_processing_is_independent_of_callback_partitioning() {
+    auto parameters = one_voice(7.0F);
+    parameters.voices[1].enabled = true;
+    parameters.voices[1].shift_semitones = -12.0F;
+    parameters.voices[1].pan_percent = 45.0F;
+    FractalChromaticPitch whole_effect(kSampleRate, parameters);
+    FractalChromaticPitch split_effect(kSampleRate, parameters);
+    auto whole = sine(4096U, 147.0F);
+    auto split = whole;
+    whole_effect.process(whole, 1U);
+    for (std::size_t begin = 0U; begin < split.size(); begin += 64U) {
+        split_effect.process(std::span<float>(split).subspan(begin, 64U), 1U);
+    }
+    assert(whole == split);
+}
+
+void test_parameter_bounds_and_nonfinite_audio() {
+    FractalChromaticPitch effect(kSampleRate, one_voice(0.0F));
+    auto parameters = one_voice(0.0F);
+    parameters.voices[0].shift_semitones = 100.0F;
+    parameters.voices[0].detune_cents = -300.0F;
+    parameters.voices[0].delay_ms = 3000.0F;
+    parameters.voices[0].level_db = 200.0F;
+    parameters.voices[0].pan_percent = -200.0F;
+    parameters.voices[0].feedback = 5.0F;
+    parameters.lfo_rate_hz = 100.0F;
+    parameters.lfo_tempo_bpm = 0.0F;
+    parameters.lfo_tempo_beats = 100.0F;
+    parameters.lfo_depth_cents = 100.0F;
+    parameters.master_pan_scale = 5.0F;
+    parameters.master_feedback_scale = -1.0F;
+    parameters.master_pitch_scale = -5.0F;
+    parameters.master_delay_scale = 4.0F;
+    parameters.mix = std::numeric_limits<float>::quiet_NaN();
+    effect.set_parameters(parameters);
+    const auto sanitized = effect.parameters();
+    assert(sanitized.voices[0].shift_semitones == 24.0F);
+    assert(sanitized.voices[0].detune_cents == -50.0F);
+    assert(sanitized.voices[0].delay_ms == 2000.0F);
+    assert(sanitized.voices[0].level_db == 12.0F);
+    assert(sanitized.voices[0].pan_percent == -100.0F);
+    assert(sanitized.voices[0].feedback == 0.9F);
+    assert(sanitized.mix == 0.35F);
+    assert(sanitized.lfo_rate_hz == 10.0F);
+    assert(sanitized.lfo_tempo_bpm == 20.0F);
+    assert(sanitized.lfo_tempo_beats == 16.0F);
+    assert(sanitized.lfo_depth_cents == 50.0F);
+    assert(sanitized.master_pan_scale == 2.0F);
+    assert(sanitized.master_feedback_scale == 0.0F);
+    assert(sanitized.master_pitch_scale == -2.0F);
+    assert(sanitized.master_delay_scale == 2.0F);
+
+    std::vector<float> audio{std::numeric_limits<float>::quiet_NaN(),
+                             std::numeric_limits<float>::infinity(),
+                             100.0F, -100.0F};
+    effect.process(audio, 1U);
+    for (const float sample : audio) {
+        assert(std::isfinite(sample));
+        assert(std::abs(sample) <= 16.0F);
+    }
+}
+
+void test_master_pitch_delay_pan_and_feedback_scaling() {
+    {
+        auto parameters = one_voice(12.0F);
+        parameters.master_pitch_scale = 0.5F;
+        FractalChromaticPitch effect(kSampleRate, parameters);
+        auto audio = sine(48000U, 220.0F);
+        effect.process(audio, 1U);
+        const float measured = estimate_frequency(audio, 12000U, 47000U);
+        assert(std::abs(measured - 311.127F) < 4.0F);
+    }
+    {
+        auto parameters = one_voice(0.0F);
+        parameters.voices[0].delay_ms = 4.0F;
+        parameters.master_delay_scale = 2.0F;
+        FractalChromaticPitch effect(kSampleRate, parameters);
+        std::vector<float> audio(48000U, 0.0F);
+        audio[0] = 1.0F;
+        effect.process(audio, 1U);
+        const std::size_t first_wet_sample = 1U + 384U;
+        for (std::size_t frame = 1U; frame < first_wet_sample; ++frame) {
+            assert(std::abs(audio[frame]) < 1.0e-6F);
+        }
+        assert(std::abs(audio[first_wet_sample] - 0.70710678F) < 1.0e-5F);
+    }
+    {
+        FractalChromaticPitchParameters parameters{};
+        parameters.mode = FractalChromaticPitchMode::Dual;
+        parameters.mix = 1.0F;
+        parameters.voices[0].enabled = true;
+        parameters.voices[0].shift_semitones = 0.0F;
+        parameters.voices[0].level_db = 0.0F;
+        parameters.voices[0].pan_percent = 100.0F;
+        parameters.master_pan_scale = -1.0F;
+        FractalChromaticPitch effect(kSampleRate, parameters);
+        auto audio = sine(48000U, 220.0F, 2U);
+        for (std::size_t frame = 0U; frame < 48000U; ++frame) {
+            audio[frame * 2U + 1U] = audio[frame * 2U];
+        }
+        effect.process(audio, 2U);
+        double left_square_sum = 0.0;
+        double right_square_sum = 0.0;
+        for (std::size_t frame = 12000U; frame < 47000U; ++frame) {
+            left_square_sum += static_cast<double>(audio[frame * 2U]) *
+                               static_cast<double>(audio[frame * 2U]);
+            right_square_sum += static_cast<double>(audio[frame * 2U + 1U]) *
+                                static_cast<double>(audio[frame * 2U + 1U]);
+        }
+        assert(left_square_sum > 0.1);
+        assert(right_square_sum < left_square_sum * 1.0e-6);
+    }
+    {
+        auto feedback_parameters = one_voice(0.0F);
+        feedback_parameters.voices[1].enabled = true;
+        feedback_parameters.voices[1].shift_semitones = 0.0F;
+        feedback_parameters.voices[0].feedback = 0.8F;
+        feedback_parameters.voices[1].feedback = 0.8F;
+        feedback_parameters.master_feedback_scale = 0.0F;
+        auto no_feedback_parameters = feedback_parameters;
+        no_feedback_parameters.voices[0].feedback = 0.0F;
+        no_feedback_parameters.voices[1].feedback = 0.0F;
+        FractalChromaticPitch scaled_feedback(kSampleRate,
+                                              feedback_parameters);
+        FractalChromaticPitch no_feedback(kSampleRate,
+                                          no_feedback_parameters);
+        std::vector<float> scaled_audio(128U, 0.0F);
+        std::vector<float> dry_audio(128U, 0.0F);
+        scaled_audio[0] = dry_audio[0] = 1.0F;
+        scaled_feedback.process(scaled_audio, 1U);
+        no_feedback.process(dry_audio, 1U);
+        assert(scaled_audio == dry_audio);
+    }
+}
+
+void test_dual_feedback_crossfeeds_and_quad_ignores_it() {
+    auto feedback_parameters = one_voice(0.0F);
+    feedback_parameters.voices[1].enabled = true;
+    feedback_parameters.voices[1].shift_semitones = 0.0F;
+    feedback_parameters.voices[1].level_db = 0.0F;
+    feedback_parameters.voices[0].feedback = 0.8F;
+    feedback_parameters.voices[1].feedback = 0.8F;
+    feedback_parameters.mix = 1.0F;
+
+    auto dry_parameters = feedback_parameters;
+    dry_parameters.voices[0].feedback = 0.0F;
+    dry_parameters.voices[1].feedback = 0.0F;
+    FractalChromaticPitch dual_with_feedback(kSampleRate,
+                                              feedback_parameters);
+    FractalChromaticPitch dual_without_feedback(kSampleRate, dry_parameters);
+    std::vector<float> with_feedback(128U, 0.0F);
+    std::vector<float> without_feedback(128U, 0.0F);
+    with_feedback[0] = 1.0F;
+    without_feedback[0] = 1.0F;
+    dual_with_feedback.process(with_feedback, 1U);
+    dual_without_feedback.process(without_feedback, 1U);
+    float late_feedback = 0.0F;
+    for (std::size_t frame = 4U; frame < with_feedback.size(); ++frame) {
+        late_feedback = std::max(late_feedback, std::abs(with_feedback[frame]));
+    }
+    assert(late_feedback > 0.01F);
+
+    feedback_parameters.mode = FractalChromaticPitchMode::Quad;
+    dry_parameters.mode = FractalChromaticPitchMode::Quad;
+    FractalChromaticPitch quad_with_ignored_feedback(kSampleRate,
+                                                      feedback_parameters);
+    FractalChromaticPitch quad_without_feedback(kSampleRate, dry_parameters);
+    std::vector<float> quad_with(128U, 0.0F);
+    std::vector<float> quad_without(128U, 0.0F);
+    quad_with[0] = 1.0F;
+    quad_without[0] = 1.0F;
+    quad_with_ignored_feedback.process(quad_with, 1U);
+    quad_without_feedback.process(quad_without, 1U);
+    assert(quad_with == quad_without);
+}
+
+void test_dual_feedback_repeats_shifted_pitch_cumulatively_in_mono() {
+    auto feedback_parameters = one_voice(12.0F);
+    feedback_parameters.voices[1].enabled = true;
+    feedback_parameters.voices[1].shift_semitones = 12.0F;
+    feedback_parameters.voices[0].feedback = 0.8F;
+    feedback_parameters.voices[1].feedback = 0.0F;
+    feedback_parameters.voices[0].pan_percent = -100.0F;
+    feedback_parameters.voices[1].pan_percent = 100.0F;
+    feedback_parameters.stereo_input = false;
+    feedback_parameters.mix = 1.0F;
+
+    auto feedback_off_parameters = feedback_parameters;
+    feedback_off_parameters.voices[0].feedback = 0.0F;
+    FractalChromaticPitch with_feedback(kSampleRate, feedback_parameters);
+    FractalChromaticPitch without_feedback(kSampleRate,
+                                           feedback_off_parameters);
+    auto repeated = sine(24000U, 110.0F, 2U);
+    auto single_shift = repeated;
+    with_feedback.process(repeated, 2U);
+    without_feedback.process(single_shift, 2U);
+
+    const auto tone_amplitude = [](const std::vector<float>& audio,
+                                   std::size_t start, std::size_t end,
+                                   float frequency_hz) {
+        double real = 0.0;
+        double imaginary = 0.0;
+        const double angular_step = 2.0 * static_cast<double>(kPi) *
+            static_cast<double>(frequency_hz) /
+            static_cast<double>(kSampleRate);
+        for (std::size_t frame = start; frame < end; ++frame) {
+            const double phase = angular_step * static_cast<double>(frame);
+            const double sample = static_cast<double>(audio[frame * 2U + 1U]);
+            real += sample * std::cos(phase);
+            imaginary -= sample * std::sin(phase);
+        }
+        return 2.0 * std::sqrt(real * real + imaginary * imaginary) /
+               static_cast<double>(end - start);
+    };
+
+    constexpr std::size_t kMeasureStart = 4800U;
+    constexpr std::size_t kMeasureEnd = 14400U;
+    const double single_shift_440 = tone_amplitude(
+        single_shift, kMeasureStart, kMeasureEnd, 440.0F);
+    const double repeated_shift_440 = tone_amplitude(
+        repeated, kMeasureStart, kMeasureEnd, 440.0F);
+    if (!(repeated_shift_440 > 5.0e-6 &&
+          repeated_shift_440 > single_shift_440 * 4.0)) {
+        std::fprintf(stderr, "Dual feedback spectral amplitudes: 220=%g, 440 without=%g, 440 with=%g\n",
+                     tone_amplitude(single_shift, kMeasureStart, kMeasureEnd,
+                                    220.0F),
+                     single_shift_440, repeated_shift_440);
+        std::abort();
+    }
+}
+
+void test_quad_chromatic_delay_feedback_repeats_post_shift_pitch() {
+    auto feedback_parameters = one_voice(12.0F);
+    feedback_parameters.mode = FractalChromaticPitchMode::QuadDelay;
+    feedback_parameters.voices[0].delay_ms = 60.0F;
+    feedback_parameters.voices[0].feedback = 0.5F;
+    auto no_feedback_parameters = feedback_parameters;
+    no_feedback_parameters.voices[0].feedback = 0.0F;
+
+    FractalChromaticPitch with_feedback(kSampleRate, feedback_parameters);
+    FractalChromaticPitch without_feedback(kSampleRate, no_feedback_parameters);
+    constexpr std::size_t kFrames = 48000U;
+    constexpr std::size_t kInputFrames = 12000U;
+    auto input = sine(kInputFrames, 220.0F);
+    input.resize(kFrames, 0.0F);
+    auto repeated = input;
+    auto single_pass = input;
+    with_feedback.process(repeated, 1U);
+    without_feedback.process(single_pass, 1U);
+
+    float repeated_peak = 0.0F;
+    float single_pass_tail_peak = 0.0F;
+    for (std::size_t frame = 20000U; frame < 24000U; ++frame) {
+        repeated_peak = std::max(repeated_peak, std::abs(repeated[frame]));
+        single_pass_tail_peak = std::max(
+            single_pass_tail_peak, std::abs(single_pass[frame]));
+    }
+    assert(repeated_peak > 1.0e-3F);
+    assert(single_pass_tail_peak < 1.0e-6F);
+    const float repeated_hz = estimate_frequency(repeated, 20000U, 24000U);
+    assert(std::abs(repeated_hz - 440.0F) < 25.0F);
+}
+
+void test_quad_chromatic_delay_tempo_matches_manual_time() {
+    auto manual_parameters = one_voice(7.0F);
+    manual_parameters.mode = FractalChromaticPitchMode::QuadDelay;
+    manual_parameters.voices[0].delay_ms = 500.0F;
+    auto tempo_parameters = manual_parameters;
+    tempo_parameters.voices[0].delay_ms = 0.0F;
+    tempo_parameters.voices[0].delay_tempo_beats = 1.0F;
+    tempo_parameters.lfo_tempo_bpm = 120.0F;
+
+    FractalChromaticPitch manual(kSampleRate, manual_parameters);
+    FractalChromaticPitch tempo(kSampleRate, tempo_parameters);
+    auto manual_audio = sine(48000U, 147.0F);
+    auto tempo_audio = manual_audio;
+    manual.process(manual_audio, 1U);
+    tempo.process(tempo_audio, 1U);
+    assert(manual_audio == tempo_audio);
+}
+
+void test_quad_chromatic_delay_is_bounded_and_process_is_allocation_free() {
+    auto parameters = one_voice(12.0F);
+    parameters.mode = FractalChromaticPitchMode::QuadDelay;
+    parameters.voices[0].delay_ms = 250.0F;
+    parameters.voices[0].feedback = 0.65F;
+    parameters.voices[0].delay_tempo_beats = 100.0F;
+    FractalChromaticPitch effect(kSampleRate, parameters);
+    assert(effect.parameters().mode == FractalChromaticPitchMode::QuadDelay);
+    assert(effect.parameters().voices[0].delay_tempo_beats == 16.0F);
+    assert(effect.memory_bytes() >= sizeof(effect) + 48000U * sizeof(float));
+
+    auto audio = sine(128U, 220.0F, 2U);
+    g_tracked_allocations.store(0U, std::memory_order_relaxed);
+    g_track_allocations.store(true, std::memory_order_relaxed);
+    effect.process(audio, 2U);
+    effect.reset();
+    g_track_allocations.store(false, std::memory_order_relaxed);
+    assert(g_tracked_allocations.load(std::memory_order_relaxed) == 0U);
+}
+
+void test_shared_lfo_uses_quadrature_voice_offsets() {
+    FractalChromaticPitchParameters parameters{};
+    parameters.mode = FractalChromaticPitchMode::Quad;
+    parameters.stereo_input = true;
+    parameters.mix = 1.0F;
+    parameters.lfo_rate_hz = 1.0F;
+    parameters.lfo_depth_cents = 50.0F;
+    parameters.voices[0].enabled = true;
+    parameters.voices[0].shift_semitones = 0.0F;
+    parameters.voices[0].level_db = 0.0F;
+    parameters.voices[0].pan_percent = -100.0F;
+    parameters.voices[1].enabled = true;
+    parameters.voices[1].shift_semitones = 0.0F;
+    parameters.voices[1].level_db = 0.0F;
+    parameters.voices[1].pan_percent = 100.0F;
+    parameters.voices[2].enabled = false;
+    parameters.voices[3].enabled = false;
+
+    FractalChromaticPitch effect(kSampleRate, parameters);
+    auto audio = sine(4800U, 220.0F, 2U);
+    for (std::size_t frame = 0U; frame < 4800U; ++frame) {
+        audio[frame * 2U + 1U] = std::sin(
+            2.0F * kPi * 330.0F * static_cast<float>(frame) / kSampleRate);
+    }
+    effect.process(audio, 2U);
+
+    const float voice_zero_hz = estimate_frequency(audio, 1200U, 4500U, 2U, 0U);
+    const float voice_one_hz = estimate_frequency(audio, 1200U, 4500U, 2U, 1U);
+    const float normalized_voice_zero = voice_zero_hz / 220.0F;
+    const float normalized_voice_one = voice_one_hz / 330.0F;
+    // Voice 2 starts at 90 degrees and therefore has a larger positive
+    // detune than voice 1 during this initial part of the shared LFO cycle.
+    assert(normalized_voice_one > normalized_voice_zero + 0.01F);
+}
+
+void test_lfo_tempo_sync_and_reset_are_repeatable() {
+    auto free_parameters = one_voice(0.0F);
+    free_parameters.lfo_rate_hz = 0.5F;
+    free_parameters.lfo_depth_cents = 45.0F;
+    auto synced_parameters = free_parameters;
+    synced_parameters.lfo_tempo_bpm = 120.0F;
+    synced_parameters.lfo_tempo_beats = 1.0F;
+
+    FractalChromaticPitch free_effect(kSampleRate, free_parameters);
+    FractalChromaticPitch synced_effect(kSampleRate, synced_parameters);
+    auto free_audio = sine(9600U, 220.0F);
+    auto synced_audio = free_audio;
+    free_effect.process(free_audio, 1U);
+    synced_effect.process(synced_audio, 1U);
+    float maximum_difference = 0.0F;
+    for (std::size_t sample = 0U; sample < free_audio.size(); ++sample) {
+        maximum_difference = std::max(
+            maximum_difference,
+            std::abs(free_audio[sample] - synced_audio[sample]));
+    }
+    assert(maximum_difference > 0.01F);
+
+    synced_effect.reset();
+    auto replay = sine(9600U, 220.0F);
+    synced_effect.process(replay, 1U);
+    assert(replay == synced_audio);
+}
+
+void test_process_and_reset_do_not_allocate() {
+    FractalChromaticPitchParameters parameters{};
+    parameters.mode = FractalChromaticPitchMode::Quad;
+    parameters.lfo_depth_cents = 25.0F;
+    FractalChromaticPitch effect(kSampleRate, parameters);
+    auto audio = sine(128U, 220.0F, 2U);
+    g_tracked_allocations.store(0U, std::memory_order_relaxed);
+    g_track_allocations.store(true, std::memory_order_relaxed);
+    effect.process(audio, 2U);
+    effect.reset();
+    g_track_allocations.store(false, std::memory_order_relaxed);
+    assert(g_tracked_allocations.load(std::memory_order_relaxed) == 0U);
+}
+
+void test_reset_replays_identically_and_memory_is_bounded() {
+    FractalChromaticPitch effect(kSampleRate, one_voice(7.0F));
+    assert(effect.memory_bytes() >= sizeof(effect));
+    assert(effect.memory_bytes() < 2U * 1024U * 1024U);
+    auto first = sine(4096U, 196.0F);
+    effect.process(first, 1U);
+    effect.reset();
+    auto second = sine(4096U, 196.0F);
+    effect.process(second, 1U);
+    assert(first == second);
+}
+
+} // namespace
+
+int main() {
+    test_mix_zero_is_transparent();
+    test_zero_shift_uses_one_sample_minimum_lookback();
+    test_shifted_impulse_read_age_stays_within_pitch_window();
+    test_up_and_down_octave_tracking();
+    test_per_voice_delay_and_quad_slot();
+    test_stereo_split_routes_dual_voices();
+    test_stereo_split_routes_quad_voice_three_and_four();
+    test_processing_is_independent_of_callback_partitioning();
+    test_parameter_bounds_and_nonfinite_audio();
+    test_master_pitch_delay_pan_and_feedback_scaling();
+    test_dual_feedback_crossfeeds_and_quad_ignores_it();
+    test_dual_feedback_repeats_shifted_pitch_cumulatively_in_mono();
+    test_quad_chromatic_delay_feedback_repeats_post_shift_pitch();
+    test_quad_chromatic_delay_tempo_matches_manual_time();
+    test_quad_chromatic_delay_is_bounded_and_process_is_allocation_free();
+    test_shared_lfo_uses_quadrature_voice_offsets();
+    test_lfo_tempo_sync_and_reset_are_repeatable();
+    test_process_and_reset_do_not_allocate();
+    test_reset_replays_identically_and_memory_is_bounded();
+    return 0;
+}

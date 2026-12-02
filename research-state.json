@@ -3543,6 +3543,43 @@
       ]
     },
     {
+      "name": "Fractal FM9 Mark II Turbo — Chromatic Pitch",
+      "device": "Fractal FM9 Mark II Turbo; exact-model applicability unverified",
+      "feature": "Project-authored Dual/Quad Chromatic-inspired fixed pitch shifting",
+      "date": "2026-12-03",
+      "picker_index": 112,
+      "display_number": 113,
+      "category": "Pitch",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=77",
+          "revision": "November 2026, printed pp. 76–79; checked 2026-12-02. The FM9 Downloads page says the Guide covers Axe-Fx III/FM3 blocks, so this is cross-family evidence and does not confirm FM9 Mark II Turbo controls or firmware applicability."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Live page checked 2026-12-02: firmware v12.0 dated 2026-07-07 lists FM9 Original and FM9 Turbo, not Mark II Turbo by name. The Guide description identifies Axe-Fx III/FM3 scope; installed device firmware is unknown."
+        }
+      ],
+      "documented_controls": "The cross-family Blocks Guide describes Dual Chromatic (2 voices), Quad Chromatic (4 voices), and Quad Chromatic Delay as fixed mono- or polyphonic shifting. Per voice: Shift ±24 semitones, Detune ±50 cents, Delay 0–2,000 ms, Level, Pan, and feedback roles. Shared: Mono/Stereo Input Mode, LFO Rate/Tempo/Depth, Master Level/Pan/Feedback/Pitch/Delay, and Mix. The Guide says Pitch Tracking on Chromatic types optimizes single notes or chords, Formant Correction is available, and Detector Source selects Block In or Input 1/2/3/4. Dual feedback is cross-coupled before the shifters, Quad Chromatic has no feedback, and Quad Chromatic Delay uses per-voice feedback after shifting. Level/Pan defaults and many control bounds are not published. This evidence does not verify FM9 Mark II Turbo applicability.",
+      "project_controls": "One disabled-by-default project-authored Pitch row at picker ID 112/display 113. The processor implements two or four fixed-shift voices with per-voice Shift ±24 semitones, Detune ±50 cents, Delay 0–2,000 ms, Level −60…+12 dB, Pan −100…+100%, and project-limited Dual feedback 0…0.9 (ignored in Quad). Shared project ranges: Mix 0–100%, Master Level −60…+12 dB, LFO Rate 0.05–10 Hz, Tempo 20–300 BPM, division 0–16 beats, Depth 0–50 cents, Master Pan/Pitch scales −2…+2, Master Feedback/Delay scales 0…2. Browser panel starts Quad/Mono Sum, 35% Mix, 0 dB Master Level, 0.5 Hz free LFO, 120 BPM, zero depth, and unity Master scales. Project starting voice shifts are +7/−12/0/0 semitones; the last two are quieter voices in the four-voice UI default. The bounded two-tap crossfade shifter, controls, defaults, ranges, and processing are project choices; no Fractal settings, DSP, topology, or sound parity is claimed. Detector Source, Pitch Tracking, and Formant Correction remain unimplemented; Quad Chromatic Delay's post-shift feedback topology is implemented and tested.",
+      "status": "Automated-complete project-authored effect at existing Pitch ID 112. Native tests, local prerecorded guitar-DI browser/WASM Play, Windows MinGW shared-core/offline-renderer build, and 48 kHz/128-frame callback benchmarks pass. The highest observed profile max is 12.44% of the callback budget, with no observed deadline misses. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open.",
+      "verification": {
+        "native": "make test-fractal-chromatic-pitch passed focused native tests for bounds/nonfinite values, mono/stereo routing, shifted read age, callback partitioning, reset, Dual feedback and Quad feedback behavior, shared LFO, and zero process-time allocations.",
+        "browser": "make web-test-fractal-chromatic-pitch passed Headless Chrome using the existing prerecorded stereo Guitar-TECHS DI. It verified the single Pitch ID 112 row, disabled default, 24 per-voice and 12 shared controls, parameter mapping, Play captures with changed output, and effect-specific memory telemetry.",
+        "windows": "make windows-cross-build passed MinGW shared-core/offline-renderer compilation. Native Windows UI/audio-device runtime remains untested.",
+        "benchmark": "make bench-fractal-chromatic-pitch, AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 2.66667 ms budget. Dual at 0.9 feedback: p50/p95/p99/p99.9/max 5.26/10.31/13.91/22.57/77.84 µs (0.20/0.39/0.52/0.85/2.92%). Plain Quad: 8.94/15.82/19.17/25.93/59.83 µs (0.34/0.59/0.72/0.97/2.24%). Quad Chromatic Delay at 60 ms per voice and 0.65 feedback: 12.30/18.46/25.18/36.83/331.62 µs (0.46/0.69/0.94/1.38/12.44%). No callback deadline misses were observed. Native active state is 822,384 B for four 60 ms lines; the focused browser case reports 787,692 B for one 60 ms line. These are isolated project-processor measurements, not Fractal DSP or target-device guarantees."
+      },
+      "remaining": [
+        "Confirm whether the November 2026 Blocks Guide controls apply to FM9 Mark II Turbo and identify installed firmware.",
+        "Detector Source, Chromatic Pitch Tracking, and Formant Correction remain unimplemented pending exact-model evidence and a separately scoped design.",
+        "Dual feedback numeric bounds/defaults are not published; the 0–0.9 control is project-authored.",
+        "Human listening, physical FM9 comparison, and CPU/latency measurements on target devices remain open.",
+        "No Fractal algorithm, DSP, settings, tracking-quality, or sound parity is claimed."
+      ]
+    },
+    {
       "name": "Fractal FM9 Mark II Turbo — Custom Shifter",
       "date": "2026-12-02",
       "category": "Pitch",

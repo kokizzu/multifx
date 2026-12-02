@@ -46,7 +46,7 @@
 #include "tabletfx/effects/poly_detune.hpp"
 #include "tabletfx/effects/pedal_detune.hpp"
 #include "tabletfx/effects/mutant_filter.hpp"
-#include "tabletfx/effects/fractal_chromatic_harmonizer.hpp"
+#include "tabletfx/effects/fractal_chromatic_pitch.hpp"
 #include "tabletfx/effects/fractal_diatonic_harmonizer.hpp"
 #include "tabletfx/effects/fractal_custom_shifter.hpp"
 #include "tabletfx/effects/shuffling_looper.hpp"
@@ -614,10 +614,10 @@ public:
             return true;
         }
         if (index == 112U) {
-            if (enabled && !ensure_fractal_chromatic_harmonizer()) return false;
-            fractal_chromatic_harmonizer_enabled_ = enabled;
-            if (!enabled && fractal_chromatic_harmonizer_) {
-                fractal_chromatic_harmonizer_->reset();
+            if (enabled && !ensure_fractal_chromatic_pitch()) return false;
+            fractal_chromatic_pitch_enabled_ = enabled;
+            if (!enabled && fractal_chromatic_pitch_) {
+                fractal_chromatic_pitch_->reset();
             }
             return true;
         }
@@ -1240,9 +1240,8 @@ public:
             return;
         }
         if (index == 112U) {
-            if (fractal_chromatic_harmonizer_enabled_ &&
-                fractal_chromatic_harmonizer_) {
-                fractal_chromatic_harmonizer_->process(
+            if (fractal_chromatic_pitch_enabled_ && fractal_chromatic_pitch_) {
+                fractal_chromatic_pitch_->process(
                     std::span<float>(output_.data(), samples), channels_);
             }
             return;
@@ -1654,8 +1653,8 @@ public:
         four_osc_generator_.reset();
         poly_detune_.reset();
         mutant_filter_.reset();
-        if (fractal_chromatic_harmonizer_) {
-            fractal_chromatic_harmonizer_->reset();
+        if (fractal_chromatic_pitch_) {
+            fractal_chromatic_pitch_->reset();
         }
         if (fractal_diatonic_harmonizer_) {
             fractal_diatonic_harmonizer_->reset();
@@ -3426,14 +3425,14 @@ public:
                                  parameters);
     }
 
-    void configure_fractal_chromatic_harmonizer(
+    void configure_fractal_chromatic_pitch(
         const float* values, std::uint32_t value_count) noexcept {
         constexpr std::uint32_t kParameterCount = 24U;
         if (values == nullptr || value_count != kParameterCount) return;
         std::copy_n(values, kParameterCount,
-                    fractal_chromatic_harmonizer_parameters_.begin());
-        fractal_chromatic_harmonizer_parameters_valid_ = true;
-        apply_fractal_chromatic_harmonizer_parameters();
+                    fractal_chromatic_pitch_parameters_.begin());
+        fractal_chromatic_pitch_parameters_valid_ = true;
+        apply_fractal_chromatic_pitch_parameters();
     }
 
     void configure_fractal_diatonic(int voice_count, int key, int scale,
@@ -3547,14 +3546,17 @@ public:
         return fractal_custom_shifter_->configure(
             fractal_custom_shifter_config_);
     }
-            fractal_chromatic_harmonizer_ =
-                std::make_unique<tabletfx::effects::FractalChromaticHarmonizer>(
-                    static_cast<float>(sample_rate_), channels_, 4U,
-                    tabletfx::effects::FractalChromaticHarmonizer::InputMode::MonoSum);
+
+    [[nodiscard]] bool ensure_fractal_chromatic_pitch() noexcept {
+        if (fractal_chromatic_pitch_) return true;
+        try {
+            fractal_chromatic_pitch_ =
+                std::make_unique<tabletfx::FractalChromaticPitch>(
+                    static_cast<float>(sample_rate_));
         } catch (...) {
             return false;
         }
-        apply_fractal_chromatic_harmonizer_parameters();
+        apply_fractal_chromatic_pitch_parameters();
         return true;
     }
 
@@ -3574,20 +3576,54 @@ public:
         return true;
     }
 
-    void apply_fractal_chromatic_harmonizer_parameters() noexcept {
-        if (!fractal_chromatic_harmonizer_ ||
-            !fractal_chromatic_harmonizer_parameters_valid_) return;
+    void apply_fractal_chromatic_pitch_parameters() noexcept {
+        if (!fractal_chromatic_pitch_ ||
+            !fractal_chromatic_pitch_parameters_valid_) return;
+        tabletfx::FractalChromaticPitchParameters parameters;
+        const float mode = fractal_chromatic_pitch_parameters_[28];
+        parameters.mode = mode < 0.5F
+                              ? tabletfx::FractalChromaticPitchMode::Dual
+                          : mode < 1.5F
+                              ? tabletfx::FractalChromaticPitchMode::Quad
+                              : tabletfx::FractalChromaticPitchMode::QuadDelay;
+        parameters.stereo_input = fractal_chromatic_pitch_parameters_[29] >= 0.5F;
+        parameters.mix = fractal_chromatic_pitch_parameters_[30];
+        parameters.master_level_db = fractal_chromatic_pitch_parameters_[31];
+        parameters.lfo_rate_hz = fractal_chromatic_pitch_parameters_[32];
+        parameters.lfo_tempo_bpm = fractal_chromatic_pitch_parameters_[33];
+        parameters.lfo_tempo_beats = fractal_chromatic_pitch_parameters_[34];
+        parameters.lfo_depth_cents = fractal_chromatic_pitch_parameters_[35];
+        parameters.master_pan_scale =
+            fractal_chromatic_pitch_parameters_[36];
+        parameters.master_feedback_scale =
+            fractal_chromatic_pitch_parameters_[37];
+        parameters.master_pitch_scale =
+            fractal_chromatic_pitch_parameters_[38];
+        parameters.master_delay_scale =
+            fractal_chromatic_pitch_parameters_[39];
         for (std::uint8_t voice = 0; voice < 4U; ++voice) {
-            const std::uint32_t offset = static_cast<std::uint32_t>(voice) * 6U;
-            tabletfx::effects::FractalChromaticHarmonizer::VoiceParameters parameters;
-            parameters.shift_semitones = fractal_chromatic_harmonizer_parameters_[offset];
-            parameters.detune_cents = fractal_chromatic_harmonizer_parameters_[offset + 1U];
-            parameters.level = fractal_chromatic_harmonizer_parameters_[offset + 2U];
-            parameters.pan = fractal_chromatic_harmonizer_parameters_[offset + 3U];
-            parameters.delay_ms = fractal_chromatic_harmonizer_parameters_[offset + 4U];
-            parameters.feedback = fractal_chromatic_harmonizer_parameters_[offset + 5U];
-            (void)fractal_chromatic_harmonizer_->set_voice_parameters(voice, parameters);
+            const std::uint32_t offset = static_cast<std::uint32_t>(voice) * 7U;
+            auto& voice_parameters = parameters.voices[voice];
+            voice_parameters.enabled =
+                parameters.mode != tabletfx::FractalChromaticPitchMode::Dual ||
+                voice < 2U;
+            voice_parameters.shift_semitones =
+                fractal_chromatic_pitch_parameters_[offset];
+            voice_parameters.detune_cents =
+                fractal_chromatic_pitch_parameters_[offset + 1U];
+            const float linear_level = std::max(
+                fractal_chromatic_pitch_parameters_[offset + 2U], 0.001F);
+            voice_parameters.level_db = 20.0F * std::log10(linear_level);
+            voice_parameters.pan_percent =
+                100.0F * fractal_chromatic_pitch_parameters_[offset + 3U];
+            voice_parameters.delay_ms =
+                fractal_chromatic_pitch_parameters_[offset + 4U];
+            voice_parameters.feedback =
+                fractal_chromatic_pitch_parameters_[offset + 5U];
+            voice_parameters.delay_tempo_beats =
+                fractal_chromatic_pitch_parameters_[offset + 6U];
         }
+        fractal_chromatic_pitch_->set_parameters(parameters);
     }
 
     void configure_fractal_three_voice_synth(
@@ -5148,8 +5184,8 @@ public:
         bytes += four_osc_generator_.memory_bytes();
         bytes += poly_detune_.memory_bytes();
         bytes += pedal_detune_.memory_bytes();
-        if (fractal_chromatic_harmonizer_) {
-            bytes += fractal_chromatic_harmonizer_->memory_bytes();
+        if (fractal_chromatic_pitch_) {
+            bytes += fractal_chromatic_pitch_->memory_bytes();
         }
         if (fractal_diatonic_harmonizer_) {
             bytes += fractal_diatonic_harmonizer_->memory_bytes();
@@ -5254,8 +5290,8 @@ public:
                        : static_cast<std::uint32_t>(bytes);
         }
         if (index == 112U) {
-            if (!fractal_chromatic_harmonizer_) return 0;
-            const std::size_t bytes = fractal_chromatic_harmonizer_->memory_bytes();
+            if (!fractal_chromatic_pitch_) return 0;
+            const std::size_t bytes = fractal_chromatic_pitch_->memory_bytes();
             return bytes > std::numeric_limits<std::uint32_t>::max()
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
@@ -5497,7 +5533,7 @@ private:
         case 109U: return poly_detune_enabled_;
         case 110U: return pedal_detune_enabled_;
         case 111U: return mutant_filter_enabled_;
-        case 112U: return fractal_chromatic_harmonizer_enabled_;
+        case 112U: return fractal_chromatic_pitch_enabled_;
         case 113U: return xr1_global_eq_enabled_;
         case 114U: return stadium_seven_band_peq_enabled_;
         case 115U: return fractal_diatonic_harmonizer_enabled_;
@@ -6006,8 +6042,7 @@ public:
         1.0F, 1.5F, 0.5F, 0.5F, 0.28F, 0.24F, 0.55F, 0.55F,
         -0.65F, 0.65F, 0.0F, 0.0F, 0.0F, 0.0F, 120.0F, 20.0F,
         0.0F, 8.0F, 0.30F, 1.0F, 0.0F, 0.0F};
-    std::unique_ptr<tabletfx::effects::FractalChromaticHarmonizer>
-        fractal_chromatic_harmonizer_;
+    std::unique_ptr<tabletfx::FractalChromaticPitch> fractal_chromatic_pitch_;
     std::unique_ptr<tabletfx::effects::FractalDiatonicHarmonizer>
         fractal_diatonic_harmonizer_;
     tabletfx::effects::FractalDiatonicHarmonizerConfig
@@ -6019,6 +6054,9 @@ public:
         fractal_custom_shifter_;
     tabletfx::effects::FractalCustomShifterConfig
         fractal_custom_shifter_config_{};
+    std::array<float, 40> fractal_chromatic_pitch_parameters_{};
+    bool fractal_chromatic_pitch_parameters_valid_ = false;
+    bool output_gain_enabled_ = true;
     bool output_limiter_enabled_ = true;
     std::uint32_t prime_global_eq_output_bus_ = 1U;
     bool stereo_filter_enabled_ = false;
@@ -6048,7 +6086,7 @@ public:
     bool studio_pan_delay_enabled_ = false;
     bool essex_vibe_enabled_ = false;
     bool euclidean_delay_enabled_ = false;
-    bool fractal_chromatic_harmonizer_enabled_ = false;
+    bool fractal_chromatic_pitch_enabled_ = false;
     bool fractal_diatonic_harmonizer_enabled_ = false;
     bool xr1_global_eq_enabled_ = false;
     bool stadium_seven_band_peq_enabled_ = false;
@@ -7228,10 +7266,10 @@ TABLETFX_WASM_EXPORT void tf_chain_set_mutant_filter(
     }
 }
 
-TABLETFX_WASM_EXPORT void tf_chain_set_fractal_chromatic_harmonizer(
+TABLETFX_WASM_EXPORT void tf_chain_set_fractal_chromatic_pitch(
     void* opaque, const float* values, std::uint32_t value_count) noexcept {
     if (opaque != nullptr) {
-        as_chain(opaque)->configure_fractal_chromatic_harmonizer(values, value_count);
+        as_chain(opaque)->configure_fractal_chromatic_pitch(values, value_count);
     }
 }
 

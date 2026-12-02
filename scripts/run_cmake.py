@@ -478,6 +478,7 @@ def main() -> None:
              "bench-heliosphere-delay",
              "bench-dynamic-bloom",
              "bench-crystal-echoes",
+              "bench-fractal-chromatic-pitch",
              "bench-crisscross-delay",
              "bench-tesselator-delay",
              "bench-acoustic-simulator",
@@ -631,6 +632,8 @@ def main() -> None:
         bench_dynamic_bloom(cmake)
     elif action == "bench-crystal-echoes":
         bench_crystal_echoes(cmake)
+    elif action == "bench-fractal-chromatic-pitch":
+        bench_fractal_chromatic_pitch(cmake)
     elif action == "bench-crisscross-delay":
         bench_crisscross_delay(cmake)
     elif action == "bench-tesselator-delay":
@@ -849,6 +852,15 @@ def bench_fractal_three_voice_synth_bass(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_fractal_chromatic_pitch(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_fractal_chromatic_pitch_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_fractal_chromatic_pitch_bench"
+    )
+    run([str(executable)])
 def bench_euclidean_delay(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
