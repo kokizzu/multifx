@@ -12,6 +12,14 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
+## Fractal FM9 Mark II Turbo — Custom Shifter (2026-12-02)
+
+- [x] Verify the November 2026 Blocks Guide and FM9 v3.x manual: Custom Shifter is Dual Diatonic with custom scales; document Key, Glide Time, two voices, per-voice Detune/Delay/Level/Pan, common Pitch Mix/Level, and the manual's 32 global twelve-note maps. Preserve the unknown input polyphony and exact Mark II Turbo/installed-firmware applicability.
+- [x] Add disabled-by-default project-authored Custom Shifter at Pitch ID 146 / display 147, using the existing monophonic tracker/shifter and two editable 12-note maps. Keep all UI bounds/defaults project-authored where the manuals publish none; no feedback/LFO controls are added.
+- [x] Focused native test, local Guitar-TECHS DI browser/WASM Play captures (dry/default/changed), lazy two-voice 2 s delay memory assertion, and Windows MinGW core/offline-renderer build pass.
+- [x] Ryzen 9 5950X Release benchmark: 48 kHz stereo/128 frames, 1,024 warm-up/4,096 measured; mean/p95/p99 3.15/4.64/5.67% of the 2.667 ms callback budget, zero callback allocations. Native/WASM memory and the 13.33 ms 220 Hz first-note detector response are recorded in `LATENCY_AND_QUALITY.md`; dry fixed latency is zero.
+- [ ] Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, and target-device timing remain open. Dual Chromatic's distinct pre-shifter cross-coupled feedback is the next Fractal capability-audit lead; its numeric bounds/defaults are unknown.
+
 ## Fractal FM9-family Barber Pole Phaser (2026-12-02)
 
 - [x] Check the November 2026 Fractal Blocks Guide: Barber Pole uses a Shepard-like rising/falling sweep with Direction Up/Down and Filter Q; common Phaser roles include Rate/Tempo, Depth, Feedback, and Manual. Numeric ranges/defaults, DSP, latency, and exact Mark II Turbo firmware applicability are not established. The v12.0 download lists FM9 Original/Turbo, not Mark II Turbo separately; installed hardware firmware remains unknown.

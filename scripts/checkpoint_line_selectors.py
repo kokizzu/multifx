@@ -2767,6 +2767,207 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["effect-runtime-142-145"] = {
         {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["effect-runtime-142-145"] = {', "line_count": 37}},
     ),
     "scripts/publish_checkpoint.py": (
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-custom-shifter"] = {
+    "web/index.html": (
+        {"range": {"hunk_header": "@@ -271,0 +273 @@", "start_index": 0, "end_index": 1, "sha256": "08fc2eb69d2ddc28769454a7e00331a9c86ef60d1887e01331b9d5d8d1c4c61f"}},
+        {"range": {"hunk_header": "@@ -342,0 +363,6 @@", "start_index": 0, "end_index": 6, "sha256": "48dd21776ee90926a123cfb90f351213a2699689e20025211ecbae47e34a30bc"}},
+    ),
+    "tests/test_fractal_custom_shifter.cpp": (
+        {"range": {"hunk_header": "@@ -0,0 +1,245 @@", "start_index": 0, "end_index": 245, "sha256": "5f0e1d50510e139009ba9e195477e02826a524947be864b9a97e682a16b1839d"}},
+    ),
+    "src/effects/fractal_custom_shifter.cpp": (
+        {"range": {"hunk_header": "@@ -0,0 +1,284 @@", "start_index": 0, "end_index": 284, "sha256": "e598585dc5a053b964e2e21cefc712b4cf42716b8f86e2be00b8f6db0ae3b8e0"}},
+    ),
+    "src/web/wasm_chain.cpp": (
+        {"range": {"hunk_header": "@@ -50,0 +51 @@", "start_index": 0, "end_index": 1, "sha256": "1e00c55feddbd3771bef140d68d1f0a31d7ea265cc743c91fcd11b964d882f27"}},
+        {"range": {"hunk_header": "@@ -516,0 +518 @@ public:", "start_index": 0, "end_index": 1, "sha256": "befa37a0684d59c6e60152052b37ac6d98be3159db300df5e74236dd096ff520"}},
+        {"range": {"hunk_header": "@@ -946,0 +960,8 @@ public:", "start_index": 0, "end_index": 8, "sha256": "e395f4f97065a2916e9e32db4a0f5560e27967f103733d1be82ed212ae11f03b"}},
+        {"range": {"hunk_header": "@@ -1501,0 +1528,7 @@ public:", "start_index": 0, "end_index": 7, "sha256": "4a5e7157c5bff62cd23a6506c21af43c336b41c5e6c5d2540726b4fef8251ed6"}},
+        {"range": {"hunk_header": "@@ -1642,0 +1676,3 @@ public:", "start_index": 0, "end_index": 3, "sha256": "192a143b2786a85b759851865094ba4be10b8c743c5ef3eea77cdc8e3270d3f2"}},
+        {"span": {"start": "+    void configure_fractal_custom_shifter(", "line_count": 40}},
+        {"span": {"start": "+            fractal_custom_shifter_ =", "line_count": 3}},
+        {"span": {"start": "+        return fractal_custom_shifter_->configure(", "line_count": 3}},
+        {"range": {"hunk_header": "@@ -5056,0 +5198 @@ public:", "start_index": 0, "end_index": 1, "sha256": "aaaf1a8e538790638c3060ba0ce5160ad07eea74c94397101ec823aba81931e1"}},
+        {"range": {"hunk_header": "@@ -5385,0 +5533,6 @@ public:", "start_index": 0, "end_index": 6, "sha256": "d798b8570c3e4cf77eee3786f32af6d717dd61e41c809003df54919a616bae81"}},
+        {"span": {"start": "+    std::unique_ptr<tabletfx::effects::FractalCustomShifter>", "line_count": 4}},
+        {"range": {"hunk_header": "@@ -7152,0 +7359,7 @@ TABLETFX_WASM_EXPORT void tf_chain_set_fractal_diatonic_voice(", "start_index": 0, "end_index": 7, "sha256": "8104c64b6f375be5eea95620940a46f2b0dd2b009f487bb5a5ec7acba0bf2207"}},
+    ),
+    "scripts/web.py": (
+        {"range": {"hunk_header": "@@ -186,0 +190 @@ def build_web() -> None:", "start_index": 0, "end_index": 1, "sha256": "428373d2694552dbc9401a0a3cd4f2f21be43dd43db5091f5f9d2a21304a406e"}},
+        {"range": {"hunk_header": "@@ -357,0 +369 @@ def build_web() -> None:", "start_index": 0, "end_index": 1, "sha256": "80bfa37a22de3cde2c65bba7dbe9ce855652e864557e8c8ce59bf9e3044d208a"}},
+        {"range": {"hunk_header": "@@ -858,0 +891 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start_index": 0, "end_index": 1, "sha256": "23e71e83fcf490aa903fbb9e5aae970b11cc0ba6dbaaf3b073bd9ae49fffbd48"}},
+        {"range": {"hunk_header": "@@ -919 +953,3 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start_index": 2, "end_index": 3, "sha256": "cec42a441c619efd85f731e2fd14041e31cd4f914ff4dcb880f3b096cd713156"}},
+        {"range": {"hunk_header": "@@ -933 +973,2 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start_index": 1, "end_index": 2, "sha256": "d4291e02cb94dde22a6f0781ebf80f94be047ffa1a1d1a44c0170bae645dc40f"}},
+        {"range": {"hunk_header": "@@ -1591,0 +1638,2 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start_index": 0, "end_index": 2, "sha256": "32be5eb95df62a81f73d9c0298ab353c9f84d391952bec7f6f765fef58d086dd"}},
+        {"range": {"hunk_header": "@@ -1915,0 +1968,3 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start_index": 0, "end_index": 3, "sha256": "5e37584c933901f96f6f2c5f16a648c86e67825e2898b94f94c5d1d0809feeb3"}},
+        {"range": {"hunk_header": "@@ -2023,0 +2087 @@ def main() -> None:", "start_index": 0, "end_index": 1, "sha256": "a04463828fad8ad3bd6769740313ad3ad99d79b374b033f16d36a34b86a5f555"}},
+        {"range": {"hunk_header": "@@ -2188,0 +2263,2 @@ def main() -> None:", "start_index": 0, "end_index": 2, "sha256": "47161be68094c86694916da82e0647af6152a40930cd0342b84b5abe28076cc4"}},
+    ),
+    "scripts/test_fractal_custom_shifter_publish_selector.py": (
+        {"span": {"start": "+#!/usr/bin/env python3", "line_count": 197}},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": "+PARTIAL_CHECKPOINT_LINE_SELECTORS[\"fractal-custom-shifter\"] = {", "line_count": 201}},
+    ),
+    "scripts/benchmark_fractal_custom_shifter.py": (
+        {"range": {"hunk_header": "@@ -0,0 +1,22 @@", "start_index": 0, "end_index": 22, "sha256": "7344ab391e75ceaea8c56eb6102d74ddc3e4f47c5f99deb0cf18a23cac65cd4f"}},
+    ),
+    "make/publish.mk": (
+        {"span": {"start": "+PUBLISH_CHECKPOINTS += fractal-custom-shifter", "line_count": 1}},
+    ),
+    "make/effects.mk": (
+        {"span": {"start": "+.PHONY: test-fractal-custom-shifter", "line_count": 1}},
+        {"span": {"start": "+test-fractal-custom-shifter:", "line_count": 2}},
+    ),
+    "include/tabletfx/effects/fractal_custom_shifter.hpp": (
+        {"range": {"hunk_header": "@@ -0,0 +1,114 @@", "start_index": 0, "end_index": 114, "sha256": "954cf3cfa0ba43e93895bb91bb615d53f340598d8d1f19790617045d8025375f"}},
+    ),
+    "brand/FRACTAL.md": (
+        {"span": {"start": "-### Custom Shifter — documented gap, not implemented", "line_count": 43}},
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        {"span": {"start": "+    \"fractal-custom-shifter\": (", "line_count": 28}},
+        {"span": {"start": "+    \"fractal-custom-shifter\",", "line_count": 1}},
+        {"span": {"start": "+    if checkpoint in ISOLATED_CHECKPOINT_PATHS:", "line_count": 10}},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": '+    "fractal-custom-shifter": (', "line_count": 4}},
+        {"span": {"start": '+FRACTAL_CUSTOM_SHIFTER_NAME = "Fractal FM9 Mark II Turbo — Custom Shifter"', "line_count": 171}},
+        {"span": {"start": "+            if checkpoint == \"fractal-custom-shifter\" and path == \"research-state.json\":", "line_count": 6}},
+        {"span": {"start": "+        if checkpoint == \"fractal-custom-shifter\" and path == \"research-state.json\":", "line_count": 3}},
+    ),
+    "Makefile": (
+        {"range": {"hunk_header": "@@ -99,0 +101,12 @@ web-test-mercator-distortion: test web-build", "start_index": 4, "end_index": 5, "sha256": "01c34704d194ebbc2f5b275baff4754ab1586ba961f0274d708ac58333abf87a"}},
+        {"range": {"hunk_header": "@@ -99,0 +101,12 @@ web-test-mercator-distortion: test web-build", "start_index": 5, "end_index": 6, "sha256": "a31b99ed8a675162b997de9505a7eb28882968088d05a6058140a54bd8ed16f6"}},
+        {"range": {"hunk_header": "@@ -99,0 +101,12 @@ web-test-mercator-distortion: test web-build", "start_index": 6, "end_index": 7, "sha256": "2534eb12b0998884df21b3209b6e463e629de73ed2efe4e66cc43331e38a8dda"}},
+        {"range": {"hunk_header": "@@ -99,0 +101,12 @@ web-test-mercator-distortion: test web-build", "start_index": 7, "end_index": 8, "sha256": "4e3cf60495dca6411d155372c42aa62f07a6f0c5792f016cff361dd7a3965b20"}},
+        {"range": {"hunk_header": "@@ -99,0 +101,12 @@ web-test-mercator-distortion: test web-build", "start_index": 8, "end_index": 9, "sha256": "02124492b84a3fd37c4af6fee3d66c3956feab950ac62d8df41942e75a15db74"}},
+        {"range": {"hunk_header": "@@ -99,0 +101,12 @@ web-test-mercator-distortion: test web-build", "start_index": 9, "end_index": 10, "sha256": "090d521a7bcb50df51135ad81bfb482b1ebca1d90399b852cb166156ee62dc46"}},
+        {"range": {"hunk_header": "@@ -99,0 +101,12 @@ web-test-mercator-distortion: test web-build", "start_index": 10, "end_index": 11, "sha256": "1dcc288e0523a46a843eb15cc671b0b619f459b777cffa0026569d03ee3b57c8"}},
+    ),
+    "CMakeLists.txt": (
+        {"range": {"hunk_header": "@@ -73,0 +75 @@ add_library(tabletfx_core", "start_index": 0, "end_index": 1, "sha256": "f0922977e966ddfbb44c5bd204de30aea7483120e212500164621e9324561b59"}},
+        {"range": {"hunk_header": "@@ -689,0 +719,6 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te", "start_index": 0, "end_index": 6, "sha256": "815104a576c4a9fa10affb2c61de3d6a81208f2cc89194bcc5286039635024b0"}},
+    ),
+    "EFFECTS_MATRIX.md": (
+        {"range": {"hunk_header": "@@ -5 +4 @@", "start_index": 0, "end_index": 2, "sha256": "f8d796062b043927a25db7bc724db2b3f9b77276c6d00b3766a54a046a4d5a6e"}},
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"range": {"hunk_header": "@@ -1232,0 +1258,8 @@ The six records below compare named effect capabilities and exposed controls. Th", "start_index": 0, "end_index": 8, "sha256": "a7233c4d90bf18aa367a7bee8ab489ad83e5f84f65b2aaa9ee7da303a969ca03"}},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"range": {"hunk_header": "@@ -14,0 +15,8 @@ Project-wide completion remains open until documented high-priority gaps are eit", "start_index": 0, "end_index": 8, "sha256": "de523204febdf1c0e88de02e3afd9e7984e6797ec44eb5e4c5791d65e554a7c0"}},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"range": {"hunk_header": "@@ -1467,5 +1508 @@ At 48 kHz stereo, the native effect reports 1,536,376 B of state and the prepare", "start_index": 5, "end_index": 6, "sha256": "7ed6f672e91c62d519cd5fa52fe9e0433add37da08947974e0c453e25169846b"}},
+        {"range": {"hunk_header": "@@ -1473 +1510 @@ Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 34, names Rate, Intens", "start_index": 1, "end_index": 2, "sha256": "6170499742400eb6bb74d653c61560f7066c172f5fdb4bc1865b00ef634f941f"}},
+        {"range": {"hunk_header": "@@ -1475,10 +1512 @@ Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 34, names Rate, Intens", "start_index": 10, "end_index": 11, "sha256": "61894b6ec23328ab78388fa9a73a6ceb5d0c9dfcba61bbf8e838cbb0385f402d"}},
+        {"range": {"hunk_header": "@@ -1487,0 +1516 @@ The highest measured maximum was 1.5964% of the desktop callback deadline. These", "start_index": 0, "end_index": 1, "sha256": "5d854cab6016b9eb3c5e32ca9554e1270d432f297dabfb7108155126b03d938f"}},
+    ),
+    "RESEARCH.md": (
+        {"range": {"hunk_header": "@@ -1007,0 +1019,12 @@ Sources: [Tone Master Pro Model Guide v1.1.100 / Rev. A](https://www.fmicassets.", "start_index": 0, "end_index": 12, "sha256": "82f1e4071c0dc4c2530ca0ec369b25bf59480a49a392be371cefef84c29b0d4d"}},
+    ),
+    "web/app.js": (
+        {"span": {"start": "+const fractalCustomShifterRoot = document.querySelector(", "line_count": 159}},
+        {"span": {"start": "+    if (new URLSearchParams(location.search).get(\"selftest\") ===", "line_count": 4}},
+        {"span": {"start": "+      if (new URLSearchParams(location.search).get(\"selftest\") === \"fractal-custom-shifter\") {", "line_count": 18}},
+    ),
+    "web/audio-worklet.js": (
+        {"range": {
+            "hunk_header": '@@ -69,0 +70 @@ EFFECTS.push("acoustic-simulator");',
+            "start_index": 0, "end_index": 1,
+            "sha256": "7cc72a11f9d38b88c941a57653e8f2a2cb0a8914ca5dc03be1f8f9a727e6c412",
+        }},
+        {"range": {
+            "hunk_header": "@@ -1548 +1595,3 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            "start_index": 0, "end_index": 1,
+            "sha256": "1922597a0bd12124d0c4a1c9232a6ea3cd43c1b6b52e410c3daf21c3cde48a44",
+        }},
+        {"range": {
+            "hunk_header": "@@ -1548 +1595,3 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            "start_index": 2, "end_index": 3,
+            "sha256": "3b7ac7537afb67559e2bc22265968de712c094d810fe63e44d0a4414096b43c5",
+        }},
+        {"range": {
+            "hunk_header": "@@ -1548 +1595,3 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            "start_index": 3, "end_index": 4,
+            "sha256": "4423b7712336ad00c75de72d772add874975b6f86bd9db69e5b1651a3391d7e2",
+        }},
+        {"range": {
+            "hunk_header": "@@ -2065,0 +2121,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            "start_index": 0, "end_index": 16,
+            "sha256": "c0c0e2f5b78727da0db0a39d0d565d2304d750009bcdf69e22cedd4a8abf85be",
+        }},
+    ),
+}
+
+
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-custom-shifter"] = {
+    "EFFECTS_MATRIX.md": (
+        {"range": {"hunk_header": "@@ -5 +5 @@", "start_index": 0, "end_index": 2, "sha256": "f8d796062b043927a25db7bc724db2b3f9b77276c6d00b3766a54a046a4d5a6e"}},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"range": {"hunk_header": "@@ -1472,0 +1473 @@ Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 34, names Rate, Intens", "start_index": 0, "end_index": 1, "sha256": "7ed6f672e91c62d519cd5fa52fe9e0433add37da08947974e0c453e25169846b"}},
+        {"range": {"hunk_header": "@@ -1474,0 +1476 @@ Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 34, names Rate, Intens", "start_index": 0, "end_index": 1, "sha256": "6170499742400eb6bb74d653c61560f7066c172f5fdb4bc1865b00ef634f941f"}},
+        {"range": {"hunk_header": "@@ -1485,0 +1488 @@ Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 34, names Rate, Intens", "start_index": 0, "end_index": 1, "sha256": "61894b6ec23328ab78388fa9a73a6ceb5d0c9dfcba61bbf8e838cbb0385f402d"}},
+        {"range": {"hunk_header": "@@ -1487,0 +1491 @@ The highest measured maximum was 1.5964% of the desktop callback deadline. These", "start_index": 0, "end_index": 1, "sha256": "5d854cab6016b9eb3c5e32ca9554e1270d432f297dabfb7108155126b03d938f"}},
+    ),
+    "Makefile": (
+        {"span": {"start": "+.PHONY: web-test-fractal-custom-shifter", "line_count": 7}},
+    ),
+    "scripts/web.py": (
+        {"range": {"hunk_header": "@@ -186,0 +187 @@ def build_web() -> None:", "start_index": 0, "end_index": 1, "sha256": "428373d2694552dbc9401a0a3cd4f2f21be43dd43db5091f5f9d2a21304a406e"}},
+        {"range": {"hunk_header": "@@ -357,0 +359 @@ def build_web() -> None:", "start_index": 0, "end_index": 1, "sha256": "80bfa37a22de3cde2c65bba7dbe9ce855652e864557e8c8ce59bf9e3044d208a"}},
+        {"range": {"hunk_header": "@@ -858,0 +861 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start_index": 0, "end_index": 1, "sha256": "23e71e83fcf490aa903fbb9e5aae970b11cc0ba6dbaaf3b073bd9ae49fffbd48"}},
+        {"range": {"hunk_header": "@@ -920,0 +924 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start_index": 0, "end_index": 1, "sha256": "cec42a441c619efd85f731e2fd14041e31cd4f914ff4dcb880f3b096cd713156"}},
+        {"range": {"hunk_header": "@@ -934,0 +939 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start_index": 0, "end_index": 1, "sha256": "d4291e02cb94dde22a6f0781ebf80f94be047ffa1a1d1a44c0170bae645dc40f"}},
+        {"range": {"hunk_header": "@@ -1591,0 +1597,2 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start_index": 0, "end_index": 2, "sha256": "32be5eb95df62a81f73d9c0298ab353c9f84d391952bec7f6f765fef58d086dd"}},
+        {"range": {"hunk_header": "@@ -1915,0 +1923,3 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start_index": 0, "end_index": 3, "sha256": "5e37584c933901f96f6f2c5f16a648c86e67825e2898b94f94c5d1d0809feeb3"}},
+        {"range": {"hunk_header": "@@ -2023,0 +2034 @@ def main() -> None:", "start_index": 0, "end_index": 1, "sha256": "a04463828fad8ad3bd6769740313ad3ad99d79b374b033f16d36a34b86a5f555"}},
+        {"range": {"hunk_header": "@@ -2188,0 +2200,2 @@ def main() -> None:", "start_index": 0, "end_index": 2, "sha256": "47161be68094c86694916da82e0647af6152a40930cd0342b84b5abe28076cc4"}},
+    ),
+    "web/audio-worklet.js": (
+        {"range": {"hunk_header": "@@ -69,0 +70 @@ EFFECTS.push(\"acoustic-simulator\");", "start_index": 0, "end_index": 1, "sha256": "7cc72a11f9d38b88c941a57653e8f2a2cb0a8914ca5dc03be1f8f9a727e6c412"}},
+        {"range": {"hunk_header": "@@ -1548 +1548,0 @@ class TabletFxProcessor extends AudioWorkletProcessor {", "start_index": 0, "end_index": 1, "sha256": "1922597a0bd12124d0c4a1c9232a6ea3cd43c1b6b52e410c3daf21c3cde48a44"}},
+        {"range": {"hunk_header": "@@ -1549,0 +1550,2 @@ class TabletFxProcessor extends AudioWorkletProcessor {", "start_index": 0, "end_index": 1, "sha256": "3b7ac7537afb67559e2bc22265968de712c094d810fe63e44d0a4414096b43c5"}},
+        {"range": {"hunk_header": "@@ -1549,0 +1550,2 @@ class TabletFxProcessor extends AudioWorkletProcessor {", "start_index": 1, "end_index": 2, "sha256": "4423b7712336ad00c75de72d772add874975b6f86bd9db69e5b1651a3391d7e2"}},
+        {"range": {"hunk_header": "@@ -2065,0 +2068,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {", "start_index": 0, "end_index": 16, "sha256": "c0c0e2f5b78727da0db0a39d0d565d2304d750009bcdf69e22cedd4a8abf85be"}},
+    ),
+    "web/index.html": (
+        {"range": {"hunk_header": "@@ -271,0 +272 @@", "start_index": 0, "end_index": 1, "sha256": "08fc2eb69d2ddc28769454a7e00331a9c86ef60d1887e01331b9d5d8d1c4c61f"}},
+        {"range": {"hunk_header": "@@ -342,0 +344,6 @@", "start_index": 0, "end_index": 6, "sha256": "48dd21776ee90926a123cfb90f351213a2699689e20025211ecbae47e34a30bc"}},
+    ),
+}
+
+
+def select_checkpoint_line_patch(
+    checkpoint: str, path: str, diff: str,
+) -> str | None:
+    """Apply a checkpoint/path exact-line selector, or return None if absent."""
+    operations = PARTIAL_CHECKPOINT_LINE_SELECTORS.get(checkpoint, {}).get(path)
+    if operations is None:
+        return None
+    try:
+        return select_exact_line_operations(diff, operations)
+    except ValueError:
+        staged_operations = STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS.get(
+            checkpoint, {}
+        ).get(path)
+        if staged_operations is None:
+            raise
+        return select_exact_line_operations(diff, staged_operations)
+
+
+def select_staged_checkpoint_line_patch(
+    checkpoint: str, path: str, diff: str,
+) -> str | None:
+    """Validate a staged exact-line patch, using staged-specific hunks if needed."""
+    operations = STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS.get(checkpoint, {}).get(path)
+    if operations is None:
+        return select_checkpoint_line_patch(checkpoint, path, diff)
+    return select_exact_line_operations(diff, operations)
+PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-effect"] = {
+    "CMakeLists.txt": (
         {"span": {"start": '+    elif action == "bench-porta-box424":', "line_count": 2}},
     ),
     "scripts/web.py": (

@@ -9453,6 +9453,165 @@ for (const control of [...fractalDiatonicGlobalControls, fractalDiatonicCustomSc
 }
 updateFractalDiatonicHarmonizer();
 
+const fractalCustomShifterRoot = document.querySelector(
+  "#fractal-custom-shifter-controls",
+);
+const fractalCustomShifterNotes = ["C", "C♯", "D", "D♯", "E", "F",
+  "F♯", "G", "G♯", "A", "A♯", "B"];
+const fractalCustomShifterGlobal = {};
+const fractalCustomShifterVoices = [];
+
+function addFractalCustomShifterRange(parent, key, labelText, min, max, step,
+  value, format) {
+  const label = document.createElement("label");
+  label.className = "mix-control";
+  const title = document.createElement("span");
+  title.textContent = labelText;
+  const output = document.createElement("output");
+  const input = document.createElement("input");
+  input.type = "range";
+  input.min = String(min);
+  input.max = String(max);
+  input.step = String(step);
+  input.value = String(value);
+  input.dataset.fractalCustomShifterKey = key;
+  input.formatValue = format;
+  output.value = format(Number(value));
+  label.append(title, output, input);
+  parent.append(label);
+  return input;
+}
+
+function addFractalCustomShifterSelect(parent, key, labelText, options, value) {
+  const label = document.createElement("label");
+  label.className = "mix-control";
+  const title = document.createElement("span");
+  title.textContent = labelText;
+  const select = document.createElement("select");
+  select.dataset.fractalCustomShifterKey = key;
+  for (const [optionValue, optionLabel] of options) {
+    const option = document.createElement("option");
+    option.value = String(optionValue);
+    option.textContent = optionLabel;
+    select.append(option);
+  }
+  select.value = String(value);
+  label.append(title, select);
+  parent.append(label);
+  return select;
+}
+
+function makeFractalCustomShifterGroup(titleText) {
+  const section = document.createElement("section");
+  section.className = "fractal-voice-controls";
+  const heading = document.createElement("h4");
+  heading.textContent = titleText;
+  const controls = document.createElement("div");
+  controls.className = "gain-controls";
+  section.append(heading, controls);
+  fractalCustomShifterRoot.append(section);
+  return controls;
+}
+
+const fractalCustomGlobal = makeFractalCustomShifterGroup("Shared controls");
+fractalCustomShifterGlobal.key = addFractalCustomShifterSelect(
+  fractalCustomGlobal, "key", "Key · A is scale reference",
+  fractalCustomShifterNotes.map((note, index) => [index, note]), 9,
+);
+fractalCustomShifterGlobal.glide = addFractalCustomShifterRange(
+  fractalCustomGlobal, "glide", "Glide Time · project range 0–500 ms",
+  0, 500, 1, 0, (v) => `${Math.round(v)} ms`,
+);
+fractalCustomShifterGlobal.mix = addFractalCustomShifterRange(
+  fractalCustomGlobal, "mix", "Pitch-block Mix · project range",
+  0, 100, 1, 35, (v) => `${Math.round(v)}%`,
+);
+fractalCustomShifterGlobal.level = addFractalCustomShifterRange(
+  fractalCustomGlobal, "master-level", "Pitch-block Level · project range",
+  -60, 12, 0.5, 0, (v) => `${v.toFixed(1)} dB`,
+);
+
+for (let voice = 0; voice < 2; voice += 1) {
+  const controls = makeFractalCustomShifterGroup(`Voice ${voice + 1}`);
+  const map = [];
+  for (let note = 0; note < 12; note += 1) {
+    const select = addFractalCustomShifterSelect(
+      controls, `voice-${voice}-note-${note}`,
+      `${fractalCustomShifterNotes[note]} input → shift`,
+      Array.from({ length: 49 }, (_, index) => [index - 24, `${index - 24} st`]),
+      voice === 0 ? 7 : 12,
+    );
+    map.push(select);
+  }
+  const detune = addFractalCustomShifterRange(
+    controls, `voice-${voice}-detune`, "Detune · documented −50…+50 cents",
+    -50, 50, 1, 0, (v) => `${Math.round(v)} cents`,
+  );
+  const delay = addFractalCustomShifterRange(
+    controls, `voice-${voice}-delay`, "Delay · documented 0…2000 ms",
+    0, 2000, 1, 0, (v) => `${Math.round(v)} ms`,
+  );
+  const level = addFractalCustomShifterRange(
+    controls, `voice-${voice}-level`, "Voice Level · project range",
+    -60, 12, 0.5, -9, (v) => `${v.toFixed(1)} dB`,
+  );
+  const pan = addFractalCustomShifterRange(
+    controls, `voice-${voice}-pan`, "Voice Pan · project range",
+    -100, 100, 1, 0, (v) => `${Math.round(v)}%`,
+  );
+  fractalCustomShifterVoices.push({ map, detune, delay, level, pan });
+}
+
+function updateFractalCustomShifter() {
+  const values = [Number(fractalCustomShifterGlobal.key.value),
+    Number(fractalCustomShifterGlobal.glide.value),
+    Number(fractalCustomShifterGlobal.mix.value) / 100,
+    Number(fractalCustomShifterGlobal.level.value)];
+  const voices = fractalCustomShifterVoices.map((voice) => {
+    for (const input of [voice.detune, voice.delay, voice.level, voice.pan]) {
+      const output = input.parentElement.querySelector("output");
+      output.value = input.formatValue(Number(input.value));
+    }
+    return {
+      noteShiftSemitones: voice.map.map((select) => Number(select.value)),
+      detuneCents: Number(voice.detune.value),
+      delayMs: Number(voice.delay.value),
+      levelDb: Number(voice.level.value),
+      panPercent: Number(voice.pan.value),
+    };
+  });
+  const config = {
+    key: values[0], glideMs: values[1], mix: values[2], masterLevelDb: values[3],
+    voices,
+  };
+  DEFAULT_PARAMETERS.fractalCustomShifter = config;
+  for (const input of [fractalCustomShifterGlobal.glide,
+    fractalCustomShifterGlobal.mix, fractalCustomShifterGlobal.level]) {
+    input.parentElement.querySelector("output").value = input.formatValue(Number(input.value));
+  }
+  if (workletNode) {
+    const serialized = [...values];
+    for (const voice of voices) {
+      serialized.push(...voice.noteShiftSemitones, voice.detuneCents,
+        voice.delayMs, voice.levelDb, voice.panPercent);
+    }
+    workletNode.port.postMessage({
+      type: "fractal-custom-shifter", value: serialized,
+    });
+  }
+}
+
+for (const input of [fractalCustomShifterGlobal.key,
+  fractalCustomShifterGlobal.glide, fractalCustomShifterGlobal.mix,
+  fractalCustomShifterGlobal.level,
+  ...fractalCustomShifterVoices.flatMap((voice) => [
+    ...voice.map, voice.detune, voice.delay, voice.level, voice.pan,
+  ])]) {
+  input.addEventListener("input", updateFractalCustomShifter);
+  input.addEventListener("change", updateFractalCustomShifter);
+}
+updateFractalCustomShifter();
+
 cleanBoost.addEventListener("input", () => {
   const value = Number(cleanBoost.value);
   DEFAULT_PARAMETERS.cleanBoostDb = value;
@@ -27971,6 +28130,10 @@ async function runBrowserSelfTest() {
         "fractal-diatonic-harmonizer") {
       initialEnabled[115] = false;
     }
+    if (new URLSearchParams(location.search).get("selftest") ===
+        "fractal-custom-shifter") {
+      initialEnabled[146] = false;
+    }
     const testOptions = {
       enabled: initialEnabled,
       inputMuted: false,
@@ -29831,6 +29994,24 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);
         document.title = "PASS · TabletFX Fractal Diatonic browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "fractal-custom-shifter") {
+        testResult.textContent = "Checking project-authored Custom Shifter browser Play with local guitar audio…";
+        const customShifterSmoke = await runFractalCustomShifterBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          fractalCustomShifter: customShifterSmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Custom Shifter browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "volume-pan") {

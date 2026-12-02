@@ -3346,6 +3346,10 @@ CHECKPOINTS = {
         EFFECT_RUNTIME_142_145_CHECKPOINT_PATHS,
         "fix(web): wire effects 142–145 into Wasm",
     ),
+    "fractal-custom-shifter": (
+        FRACTAL_CUSTOM_SHIFTER_CHECKPOINT_PATHS,
+        "feat: add project-authored Fractal Custom Shifter",
+    ),
     "headrush-phase-invert": (
         HEADRUSH_PHASE_INVERT_CHECKPOINT_PATHS,
         "feat: add HeadRush Prime per-block Phase Invert control",
@@ -5259,6 +5263,177 @@ def stage_checkpoint_paths(checkpoint: str, paths: list[str]) -> None:
         # attempt, but only when each staged partial file still matches markers.
         verify_partial_staging(checkpoint, pre_staged)
         partial = PARTIAL_CHECKPOINT_HUNKS.get(checkpoint, {})
+FRACTAL_CUSTOM_SHIFTER_NAME = "Fractal FM9 Mark II Turbo — Custom Shifter"
+
+
+def merge_fractal_custom_shifter_research_state(
+    base_text: str, local_text: str, base_commit: str,
+) -> str:
+    """Merge only Custom Shifter state while preserving all unrelated cursors."""
+    base = json.loads(base_text)
+    local = json.loads(local_text)
+    if not isinstance(base, dict) or not isinstance(local, dict):
+        raise SystemExit("research-state root must be a JSON object")
+
+    latest = local.get("latest_audit")
+    current = local.get("current_checkpoint")
+    if not isinstance(latest, dict) or latest.get("name") != FRACTAL_CUSTOM_SHIFTER_NAME:
+        raise SystemExit("local latest_audit is not the Fractal Custom Shifter checkpoint")
+    if not isinstance(current, dict) or current.get("name") != FRACTAL_CUSTOM_SHIFTER_NAME:
+        raise SystemExit("local current_checkpoint is not the Fractal Custom Shifter checkpoint")
+
+    def exactly_one(rows, name: str, source: str) -> dict:
+        if not isinstance(rows, list):
+            raise SystemExit(f"{source} must be an array")
+        matches = [row for row in rows if isinstance(row, dict) and row.get("name") == name]
+        if len(matches) != 1:
+            raise SystemExit(f"expected one {source} record named {name!r}; found {len(matches)}")
+        return matches[0]
+
+    completed_entry = exactly_one(
+        local.get("completed_checkpoints"), FRACTAL_CUSTOM_SHIFTER_NAME,
+        "local completed_checkpoints",
+    )
+    active_entry = exactly_one(
+        local.get("active_goal_checkpoints"), FRACTAL_CUSTOM_SHIFTER_NAME,
+        "local active_goal_checkpoints",
+    )
+    previous = local.get("previous_checkpoint")
+    if not isinstance(previous, dict) or previous.get("name") != (
+        "Line 6 Helix Stadium Tesselator — project-authored captured-sequence delay"
+    ):
+        raise SystemExit("local previous_checkpoint is not the Tesselator checkpoint")
+
+    completed = base.get("completed_checkpoints")
+    active = base.get("active_goal_checkpoints")
+    if not isinstance(completed, list) or not isinstance(active, list):
+        raise SystemExit("base checkpoint arrays are missing or invalid")
+    for rows, source in ((completed, "completed_checkpoints"), (active, "active_goal_checkpoints")):
+        if any(isinstance(row, dict) and row.get("name") == FRACTAL_CUSTOM_SHIFTER_NAME for row in rows):
+            raise SystemExit(f"Fractal Custom Shifter already exists in base {source}")
+
+    expected = dict(base)
+    for key in (
+        "updated", "latest_audit", "current_checkpoint", "previous_checkpoint",
+        "continuation_cursor", "capability_audit_cursor",
+    ):
+        if key not in local:
+            raise SystemExit(f"local research state is missing required field {key!r}")
+        expected[key] = local[key]
+    expected["previous_checkpoint_commit"] = base_commit
+    expected["completed_checkpoints"] = completed + [completed_entry]
+    expected["active_goal_checkpoints"] = active + [active_entry]
+
+    def replace_root_value(text: str, key: str, value: object) -> str:
+        while True:
+            matches = list(re.finditer(rf'(?m)^  "{re.escape(key)}":\s*', text))
+            if len(matches) <= 1:
+                break
+            duplicate = matches[0]
+            _, duplicate_end = json.JSONDecoder().raw_decode(text, duplicate.end())
+            if duplicate_end >= len(text) or text[duplicate_end] != ",":
+                raise SystemExit(f"duplicate root field {key!r} has no removable comma")
+            remove_end = duplicate_end + 1
+            if remove_end < len(text) and text[remove_end] == "\r":
+                remove_end += 1
+            if remove_end < len(text) and text[remove_end] == "\n":
+                remove_end += 1
+            text = text[:duplicate.start()] + text[remove_end:]
+
+        match = re.search(rf'(?m)^  "{re.escape(key)}":\s*', text)
+        if match is None:
+            rendered = json.dumps(value, ensure_ascii=False, indent=2).splitlines()
+            value_text = rendered[0] + "".join("\n  " + line for line in rendered[1:])
+            root_end = text.rfind("}")
+            if root_end < 0:
+                raise SystemExit("base research state has no root object terminator")
+            prefix = text[:root_end].rstrip()
+            separator = "" if prefix.strip() == "{" else ","
+            return prefix + separator + f'\n  "{key}": ' + value_text + "\n" + text[root_end:]
+
+        value_start = match.end()
+        _, value_end = json.JSONDecoder().raw_decode(text, value_start)
+        rendered = json.dumps(value, ensure_ascii=False, indent=2).splitlines()
+        value_text = rendered[0] + "".join("\n  " + line for line in rendered[1:])
+        return text[:value_start] + value_text + text[value_end:]
+
+    def append_array_entry(text: str, key: str, entry: dict) -> str:
+        match = re.search(rf'(?m)^  "{re.escape(key)}":\s*', text)
+        if match is None:
+            raise SystemExit(f"base research state has no array {key!r}")
+        array_start = match.end()
+        rows, array_end = json.JSONDecoder().raw_decode(text, array_start)
+        if not isinstance(rows, list):
+            raise SystemExit(f"base research state field {key!r} is not an array")
+        entry_lines = json.dumps(entry, ensure_ascii=False, indent=2).splitlines()
+        entry_text = "\n    ".join(entry_lines)
+        array_content = text[array_start + 1:array_end - 1].rstrip()
+        insertion = ("," if rows else "") + "\n    " + entry_text + "\n  "
+        return (
+            text[:array_start + 1]
+            + array_content
+            + insertion
+            + text[array_end - 1:]
+        )
+
+    def root_value_text(text: str, key: str) -> str:
+        match = re.search(rf'(?m)^  "{re.escape(key)}":\s*', text)
+        if match is None:
+            raise SystemExit(f"research state lost root field {key!r}")
+        _, end = json.JSONDecoder().raw_decode(text, match.end())
+        return text[match.start():end]
+
+    base_next_research = root_value_text(base_text, "next_research")
+    merged_text = base_text
+    for key in (
+        "updated", "previous_checkpoint_commit", "latest_audit", "current_checkpoint",
+        "previous_checkpoint", "continuation_cursor", "capability_audit_cursor",
+    ):
+        value = base_commit if key == "previous_checkpoint_commit" else expected[key]
+        merged_text = replace_root_value(merged_text, key, value)
+    merged_text = append_array_entry(merged_text, "completed_checkpoints", completed_entry)
+    merged_text = append_array_entry(merged_text, "active_goal_checkpoints", active_entry)
+
+    merged = json.loads(merged_text)
+    if merged != expected:
+        raise SystemExit("Fractal Custom Shifter research-state merge changed unrelated data")
+    if root_value_text(merged_text, "next_research") != base_next_research:
+        raise SystemExit("independent next_research queue bytes changed during checkpoint merge")
+    return merged_text
+
+
+def _expected_fractal_custom_shifter_research_state(base_commit: str) -> str:
+    base_text = git("show", f"{base_commit}:research-state.json")
+    local_text = (ROOT / "research-state.json").read_text(encoding="utf-8")
+    return merge_fractal_custom_shifter_research_state(base_text, local_text, base_commit)
+
+
+def verify_staged_fractal_custom_shifter_research_state(base_commit: str | None = None) -> None:
+    base_commit = base_commit or git("rev-parse", "HEAD").strip()
+    expected = _expected_fractal_custom_shifter_research_state(base_commit)
+    staged = git("show", ":research-state.json")
+    if staged != expected:
+        raise SystemExit("staged research-state.json is not the isolated Custom Shifter merge")
+
+
+def stage_fractal_custom_shifter_research_state(base_commit: str | None = None) -> None:
+    base_commit = base_commit or git("rev-parse", "HEAD").strip()
+    merged_text = _expected_fractal_custom_shifter_research_state(base_commit)
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", newline="\n", prefix="multifx-fractal-custom-shifter-state-",
+        suffix=".json", delete=False,
+    ) as staged_file:
+        staged_file.write(merged_text)
+        staged_path = Path(staged_file.name)
+    try:
+        blob = git("hash-object", "-w", str(staged_path)).strip()
+        git("update-index", "--add", "--cacheinfo", f"100644,{blob},research-state.json")
+    finally:
+        staged_path.unlink(missing_ok=True)
+    verify_staged_fractal_custom_shifter_research_state(base_commit)
+    print("Merged only the Custom Shifter checkpoint; independent queues and base records preserved.")
+
+
         line_partial = PARTIAL_CHECKPOINT_LINE_SELECTORS.get(checkpoint, {})
         # Checkpoint-untracked-recovery: git diff omits untracked files, so stage
         # an explicitly listed new checkpoint file before inspecting its diff.
@@ -5267,6 +5442,12 @@ def stage_checkpoint_paths(checkpoint: str, paths: list[str]) -> None:
             line[3:] for line in status.splitlines() if line.startswith("?? ")
         }
         for path in paths:
+            if checkpoint == "fractal-custom-shifter" and path == "research-state.json":
+                if path in pre_staged:
+                    verify_staged_fractal_custom_shifter_research_state()
+                else:
+                    stage_fractal_custom_shifter_research_state()
+                continue
             if checkpoint == "muff-fuzz" and path == "research-state.json":
                 if path not in pre_staged:
                     stage_muff_fuzz_research_state()
@@ -5308,6 +5489,9 @@ def stage_checkpoint_paths(checkpoint: str, paths: list[str]) -> None:
         line[3:] for line in status.splitlines() if line.startswith("?? ")
     }
     for path in paths:
+        if checkpoint == "fractal-custom-shifter" and path == "research-state.json":
+            stage_fractal_custom_shifter_research_state()
+            continue
         if checkpoint == "muff-fuzz" and path == "research-state.json":
             stage_muff_fuzz_research_state()
             continue

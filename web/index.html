@@ -269,6 +269,7 @@
         <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="143"><span class="effect-number">144</span><span class="effect-name">Eleven Reverb · project-authored HeadRush Prime control-role coverage</span><span class="effect-default">3.0 s decay · 55% tone · 20 ms pre-delay · 25% mix · tails on · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
         <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="144"><span class="effect-number">145</span><span class="effect-name">Reverse Reverb · project-authored Fender control-role coverage</span><span class="effect-default">0.55 s size · 62% diffuse · 28% mix · spillover off · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
         <label class="effect-row" data-category="modulation"><input type="checkbox" data-effect="145"><span class="effect-number">146</span><span class="effect-name">Barber Pole Phaser · project-authored Fractal-inspired sweep</span><span class="effect-default">0.25 Hz · 65% depth · up sweep · disabled by default</span><span class="effect-category-tag">Modulation</span></label>
+        <label class="effect-row" data-category="pitch"><input type="checkbox" data-effect="146"><span class="effect-number">147</span><span class="effect-name">Custom Shifter · project-authored monophonic two-map pitch shift</span><span class="effect-default">2 custom 12-note maps · disabled by default</span><span class="effect-category-tag">Pitch</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -339,6 +340,12 @@
         </div>
         <div id="fractal-diatonic-voice-controls" class="fractal-voice-controls"></div>
         <p class="hint">The note tracker adds control-response time before pitch shifting; the audio path itself uses the existing 256-sample shifter latency. Measurements are reported separately. Zero delay and feedback are the default; per-voice delay rings allocate only when selected.</p>
+      </div>
+      <div class="effect-parameter-group" aria-label="Fractal Custom Shifter controls">
+        <h3>Custom Shifter · project-authored</h3>
+        <p class="hint">The FM9 Blocks Guide identifies Custom Shifter as Dual Diatonic with custom scales and documents Key, Glide Time, two voices, Detune (−50…+50 cents), Delay (0…2000 ms), Level, and Pan. The two editable maps below are a project UX; Fractal stores 32 global 12-note scales. Input-note polyphony is unverified. This project reuses a monophonic tracker and reports tracker response separately from the immediate dry path; it does not claim Fractal DSP parity.</p>
+        <div id="fractal-custom-shifter-controls" class="gain-controls"></div>
+        <p class="hint">Map shifts are project-authored ±24 semitones per pitch class. Glide, Mix, Level, per-voice Level/Pan ranges are project choices. No Feedback or LFO controls are documented for this effect.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Studio compressor controls">
         <h3>Studio compressor · project controls</h3>

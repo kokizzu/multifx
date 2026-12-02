@@ -334,6 +334,9 @@ web-test-deluxe-looper: test web-build
 bench-deluxe-looper:
 	$(PYTHON) scripts/run_cmake.py bench-deluxe-looper
 
+.PHONY: test-fractal-custom-shifter
+test-fractal-custom-shifter:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_fractal_custom_shifter_tests --test-filter tabletfx_fractal_custom_shifter_tests --verbose
 .PHONY: test-fractal-chromatic-pitch web-test-fractal-chromatic-pitch web-smoke-fractal-chromatic-pitch bench-fractal-chromatic-pitch
 test-fractal-chromatic-pitch:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_fractal_chromatic_pitch_tests --test-filter tabletfx_fractal_chromatic_pitch_tests --verbose

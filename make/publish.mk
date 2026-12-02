@@ -963,6 +963,7 @@ isolated-poly-sustain-publish:
 
 test-poly-sustain-isolated-publisher:
 	$(PYTHON) scripts/test_poly_sustain_isolated.py
+PUBLISH_CHECKPOINTS += fractal-custom-shifter
 PUBLISH_CHECKPOINTS += effect-runtime-142-145
 .PHONY: isolated-effect-runtime-142-145-plan isolated-effect-runtime-142-145-publish
 isolated-effect-runtime-142-145-plan:

@@ -48,6 +48,7 @@
 #include "tabletfx/effects/mutant_filter.hpp"
 #include "tabletfx/effects/fractal_chromatic_harmonizer.hpp"
 #include "tabletfx/effects/fractal_diatonic_harmonizer.hpp"
+#include "tabletfx/effects/fractal_custom_shifter.hpp"
 #include "tabletfx/effects/shuffling_looper.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/rotary_speaker.hpp"
@@ -514,6 +515,7 @@ public:
     bool prime_eleven_reverb_enabled_ = false;
     bool reverse_reverb_enabled_ = false;
     bool barber_pole_phaser_enabled_ = false;
+    bool fractal_custom_shifter_enabled_ = false;
 
     [[nodiscard]] float* input_data() noexcept { return input_.data(); }
     [[nodiscard]] float* work_data() noexcept { return work_.data(); }
@@ -945,6 +947,14 @@ public:
         if (index == 145U) {
             if (!barber_pole_phaser_) return false;
             barber_pole_phaser_enabled_ = enabled;
+            return true;
+        }
+        if (index == 146U) {
+            if (enabled && !ensure_fractal_custom_shifter()) return false;
+            fractal_custom_shifter_enabled_ = enabled;
+            if (fractal_custom_shifter_) {
+                fractal_custom_shifter_->set_enabled(enabled);
+            }
             return true;
         }
         if (index >= effects_.size()) {
@@ -1502,6 +1512,13 @@ public:
             }
             return;
         }
+        if (index == 146U) {
+            if (fractal_custom_shifter_ && fractal_custom_shifter_enabled_) {
+                fractal_custom_shifter_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1642,6 +1659,9 @@ public:
         }
         if (fractal_diatonic_harmonizer_) {
             fractal_diatonic_harmonizer_->reset();
+        }
+        if (fractal_custom_shifter_) {
+            fractal_custom_shifter_->reset();
         }
         tone_master_pro_3d_chorus_.reset();
         fractal_surround_delay_.reset();
@@ -3480,6 +3500,52 @@ public:
     [[nodiscard]] bool ensure_fractal_chromatic_harmonizer() noexcept {
         if (fractal_chromatic_harmonizer_) return true;
         try {
+    void configure_fractal_custom_shifter(
+        const float* values, std::uint32_t value_count) noexcept {
+        constexpr std::uint32_t kParameterCount = 36U;
+        if (values == nullptr || value_count != kParameterCount) return;
+        const auto bounded = [](float value, float fallback, float minimum,
+                                float maximum) noexcept {
+            return std::clamp(std::isfinite(value) ? value : fallback,
+                              minimum, maximum);
+        };
+        auto config = fractal_custom_shifter_config_;
+        config.key = static_cast<int>(std::lround(
+            bounded(values[0], static_cast<float>(config.key), 0.0F, 11.0F)));
+        config.glide_ms = values[1];
+        config.mix = values[2];
+        config.master_level_db = values[3];
+        for (std::size_t voice = 0U; voice < config.voices.size(); ++voice) {
+            const std::size_t offset = 4U + voice * 16U;
+            for (std::size_t note = 0U; note < 12U; ++note) {
+                const float fallback = static_cast<float>(
+                    config.voices[voice].note_shift_semitones[note]);
+                const float shift = bounded(values[offset + note], fallback,
+                                            -24.0F, 24.0F);
+                config.voices[voice].note_shift_semitones[note] =
+                    static_cast<std::int8_t>(std::lround(shift));
+            }
+            config.voices[voice].detune_cents = values[offset + 12U];
+            config.voices[voice].delay_ms = values[offset + 13U];
+            config.voices[voice].level_db = values[offset + 14U];
+            config.voices[voice].pan_percent = values[offset + 15U];
+        }
+        config = tabletfx::effects::FractalCustomShifter::sanitize(config);
+        if (fractal_custom_shifter_ &&
+            !fractal_custom_shifter_->configure(config)) {
+            return;
+        }
+        fractal_custom_shifter_config_ = config;
+    }
+
+    [[nodiscard]] bool ensure_fractal_custom_shifter() noexcept {
+        if (fractal_custom_shifter_) return true;
+            fractal_custom_shifter_ =
+                std::make_unique<tabletfx::effects::FractalCustomShifter>(
+                    static_cast<float>(sample_rate_), channels_);
+        return fractal_custom_shifter_->configure(
+            fractal_custom_shifter_config_);
+    }
             fractal_chromatic_harmonizer_ =
                 std::make_unique<tabletfx::effects::FractalChromaticHarmonizer>(
                     static_cast<float>(sample_rate_), channels_, 4U,
@@ -5057,6 +5123,7 @@ public:
         if (prime_eleven_reverb_) bytes += prime_eleven_reverb_->memory_bytes();
         if (reverse_reverb_) bytes += reverse_reverb_->memory_bytes();
         if (barber_pole_phaser_) bytes += barber_pole_phaser_->memory_bytes();
+        if (fractal_custom_shifter_) bytes += fractal_custom_shifter_->memory_bytes();
         bytes += studio_pan_delay_->memory_bytes();
         bytes += essex_vibe_->memory_bytes();
         if (euclidean_delay_) bytes += euclidean_delay_->memory_bytes();
@@ -5382,6 +5449,12 @@ public:
         }
         if (index == 145U && barber_pole_phaser_) {
             const std::size_t bytes = barber_pole_phaser_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                         ? std::numeric_limits<std::uint32_t>::max()
+                         : static_cast<std::uint32_t>(bytes);
+        }
+        if (index == 146U && fractal_custom_shifter_) {
+            const std::size_t bytes = fractal_custom_shifter_->memory_bytes();
             return bytes > std::numeric_limits<std::uint32_t>::max()
                          ? std::numeric_limits<std::uint32_t>::max()
                          : static_cast<std::uint32_t>(bytes);
@@ -5941,6 +6014,10 @@ public:
     std::array<float, 24> fractal_chromatic_harmonizer_parameters_{};
     bool fractal_chromatic_harmonizer_parameters_valid_ = false;
     bool output_gain_enabled_ = true;
+    std::unique_ptr<tabletfx::effects::FractalCustomShifter>
+        fractal_custom_shifter_;
+    tabletfx::effects::FractalCustomShifterConfig
+        fractal_custom_shifter_config_{};
     bool output_limiter_enabled_ = true;
     std::uint32_t prime_global_eq_output_bus_ = 1U;
     bool stereo_filter_enabled_ = false;
@@ -7182,6 +7259,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_fractal_diatonic_voice(
         as_chain(opaque)->configure_fractal_diatonic_voice(
             voice, harmony_steps, detune_cents, level, pan, delay_ms,
             feedback);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_fractal_custom_shifter(
+    void* opaque, const float* values, std::uint32_t value_count) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_fractal_custom_shifter(values, value_count);
     }
 }
 

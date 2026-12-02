@@ -67,6 +67,7 @@ EFFECTS.push("acoustic-simulator");
   EFFECTS.push("prime-eleven-reverb");
   EFFECTS.push("reverse-reverb");
   EFFECTS.push("barber-pole-phaser");
+  EFFECTS.push("fractal-custom-shifter");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -1545,8 +1546,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             type: "delay-enabled-state", index, value: this.enabled[index],
           });
         } else if (index === EFFECTS.indexOf("fractal-chromatic-harmonizer") ||
-                   index === EFFECTS.indexOf("fractal-diatonic-harmonizer")) {
           const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
+                   index === EFFECTS.indexOf("fractal-diatonic-harmonizer") ||
+                   index === EFFECTS.indexOf("fractal-custom-shifter")) {
             this.chain, index,
           );
           this.port.postMessage({
@@ -2063,6 +2065,22 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureFractalChromaticHarmonizer(message.value);
     } else if (message.type === "fractal-diatonic-harmonizer" && this.ready) {
       this.configureFractalDiatonicHarmonizer(message.value);
+    } else if (message.type === "fractal-custom-shifter" && this.ready) {
+      const values = message.value;
+      if (!Array.isArray(values) || values.length !== 36 ||
+          values.some((value) => !Number.isFinite(value))) {
+        throw new Error("Custom Shifter expects 36 finite control values.");
+      }
+      const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
+      if (!pointer) throw new Error("Custom Shifter WASM parameter allocation failed.");
+      try {
+        this.module.HEAPF32.set(values, pointer >>> 2);
+        this.module._tf_chain_set_fractal_custom_shifter(
+          this.chain, pointer, values.length,
+        );
+      } finally {
+        this.module._free(pointer);
+      }
     } else if (message.type === "fractal-three-voice-synth" && this.ready) {
       this.configureFractalThreeVoiceSynth(message.value);
     } else if (message.type === "enhancer" && this.ready) {

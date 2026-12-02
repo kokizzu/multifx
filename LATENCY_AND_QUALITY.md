@@ -1470,8 +1470,10 @@ Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 34, names Rate, Intens
 
 `make web-test-fender-tremolo-controls` passes native checks and Headless Chrome Play using the local prerecorded stereo guitar-DI fixture. It verifies the categorized Modulation row, neutral defaults, rate/tap mapping, distinct Shape/Clip/Duty output, reset repeatability, exact bypass, 136 B active browser effect storage, and 0 added fixed frames. Native `make test` and `make windows-cross-build` also pass; the native allocation test confirms no process-time allocation. The native object is 160 B.
 
+## Fractal FM9 Mark II Turbo Custom Shifter — project-authored (2026-12-02)
 `make bench-fractal-tremolo-ducking` on AMD Ryzen 9 5950X Release used 48 kHz stereo, 128-frame callbacks, and a 2.6667 ms deadline. Values are isolated processor-call time as a percentage of that deadline:
 
+The project-authored Pitch ID 146 has zero fixed dry-path latency. At 48 kHz, its test tone at 220 Hz reached a confirmed tracker note after 640 samples (13.33 ms), separate from audio-path latency and below the provisional 20 ms live-response target for that input tone only. Input transients and other pitches may respond differently; no polyphonic input tracking is established. Wet pitch history reads 1–960 samples behind; this read age is not additional fixed dry-path latency. Optional per-voice delay is a separate control.
 | Profile | p50 | p95 | p99 | p99.9 | Max |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Off | 0.0626% | 0.0705% | 0.0709% | 0.2689% | 1.5964% |
@@ -1483,5 +1485,7 @@ Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 34, names Rate, Intens
 | Sine Shape 0% | 0.0855% | 0.0859% | 0.0863% | 0.3079% | 0.7733% |
 | Sine Shape 100% | 0.0855% | 0.0859% | 0.0863% | 0.2925% | 0.8130% |
 
+On AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo with 128-frame callbacks (2.6667 ms budget), `make bench-fractal-custom-shifter` used 1,024 warm-up and 4,096 measured callbacks. Mean/p95/p99 processing time was 84,017/123,694/151,144 ns, or 3.15/4.64/5.67% of the callback budget; processing allocated zero times. This is isolated desktop processor-call timing, not whole-chain or target-device performance.
 The highest measured maximum was 1.5964% of the desktop callback deadline. These are processor-call measurements on one desktop CPU, not Android/Linux/Windows target-device predictions. Human listening, hardware comparison, installed firmware, and target-device timing remain open.
 
+`make test-fractal-custom-shifter`, `make web-test-fractal-custom-shifter`, and `make windows-cross-build` passed. The browser test used the existing local prerecorded Guitar-TECHS stereo guitar DI at 48 kHz and captured dry, default, and changed-map Play output. Manual listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, and target-device timing remain open; no Fractal DSP/settings/tracking/sound parity is claimed.

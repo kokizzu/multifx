@@ -134,11 +134,44 @@ Sources:
 
 The November 2026 Fractal Blocks Guide describes Barber Pole as a Phaser type intended to give a Shepard-like continuously rising or falling sweep. The Barber Pole-specific controls include **Sweep Direction** (up/down) and **Filter Q**. Common Phaser controls include Rate/Tempo, Depth, Feedback, Manual, Order, feedback point, minimum/maximum sweep frequencies, LFO shape/phase/quantization, Mix, Level, and Bypass. The checked guide does not publish numeric bounds or defaults for these Barber Pole controls, nor algorithm topology, DSP use, latency, or instance limits. A generic Phaser entry is related function coverage but does not establish this specific sweep behavior.
 
-### Custom Shifter — documented gap, not implemented
+### Custom Shifter — project-authored Pitch effect
 
-The guide describes Custom Shifter as an intelligent, note-tracked shifter with two voices, each selecting a custom scale. The FM9 Owner's Manual documents up to 32 global scales, each mapping twelve chromatic input notes to shifts of up to ±24 semitones. The guide also describes Key transposition for both voices, per-voice detune to ±50 cents without an LFO, per-voice delay from 0 to 2,000 ms, and no feedback control. These are scale-mapping and voice controls, not proof of polyphonic chord tracking. No tracking accuracy, latency, or maximum simultaneous input-note count is established by the checked documentation.
+The November 2026 Fractal Audio Blocks Guide, printed p. 76, describes Custom
+Shifter as the Dual Diatonic type with custom scales: two independently scaled
+voices. The Guide names Key, Glide Time (p. 80), per-voice Detune and Delay,
+Level, and Pan; it gives Detune as ±50 cents and Delay as 0–2,000 ms. The common
+Pitch-block Mix and Level roles are described on p. 86. This type has no
+documented Feedback or LFO control. Apart from the stated Detune and Delay
+limits, the checked guide does not publish numeric bounds/defaults for these
+controls.
 
-TabletFX's generic pitch and harmonizer stages are not Custom Shifter parity. This exact model feature remains unimplemented in the project pending a safe feasibility review of its existing note tracker and a separately validated project-authored mapping; the source documentation does not justify asserting Fractal DSP, settings, tracking performance, latency, or sound parity.
+The FM9 Owner's Manual v3.x, §13, printed pp. 93–94, documents 32 global custom
+scales. Each has twelve chromatic-note entries spanning ±24 semitones; the
+entries default to zero shift. This is a mapping of incoming pitch classes,
+not evidence of polyphonic note tracking. The sources do not establish tracking
+accuracy, first-note response, or the number of simultaneous input notes.
+
+TabletFX implements a disabled-by-default project-authored effect at Pitch
+picker ID 146 / display 147. It reuses the existing monophonic pitch detector
+and pitch shifter, with two independent editable twelve-note maps. The maps are
+shown C through B and use A as the Key reference; the map editor is a project UX
+choice, not Fractal's 32-slot global storage behavior. Project map range is
+±24 semitones per entry. Project defaults are Key A, zero Glide, 35% Mix, 0 dB
+common Level, voice maps of all 0 and all +12 semitones, 0 cents Detune, zero
+Delay, −9 dB voice Level, and centered Pan. Project bounds are Key C–B, Glide
+0–500 ms, Mix 0–100%, common/voice Level −60…+12 dB, Detune ±50 cents, Delay
+0–2,000 ms, and Pan ±100%. The numeric Glide, Mix, Level, Pan, and map-editor
+choices are project-authored wherever the Guide does not publish limits or
+defaults. It does not claim Fractal DSP, settings, input-note polyphony,
+tracking quality, latency, or sound parity.
+
+Dry audio has zero fixed path latency. At 48 kHz, a 220 Hz test tone reached a
+confirmed detector note after 640 samples (13.33 ms); this is first-note
+tracking response, separate from fixed audio latency and dependent on input
+pitch. Wet pitch history reads 1–960 samples behind at 48 kHz, separately from
+the optional per-voice delay. Processing allocates nothing in the audio
+callback. Two configured 2 s delay rings add 768,016 B; the browser configures
+them in the worklet control-message path, outside rendering.
 
 ### Model and firmware applicability
 

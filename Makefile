@@ -97,6 +97,13 @@ web-browser-test:
 web-test-mercator-distortion: test web-build
 	$(PYTHON) scripts/web.py test-mercator-distortion
 
+.PHONY: web-test-fractal-custom-shifter
+web-test-fractal-custom-shifter: test-fractal-custom-shifter web-build
+	$(PYTHON) scripts/web.py test-fractal-custom-shifter
+
+.PHONY: bench-fractal-custom-shifter
+bench-fractal-custom-shifter: test-fractal-custom-shifter
+	$(PYTHON) scripts/benchmark_fractal_custom_shifter.py
 web-serve: web-build
 	$(PYTHON) scripts/web.py serve
 

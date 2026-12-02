@@ -4,60 +4,57 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "e18f59128ece82989e4e87b0cc9548e7e33333ef",
+  "previous_checkpoint_commit": "8e78c7a41f73847e4c627f34a3c605b401aecd13",
   "latest_audit": {
-    "name": "Line 6 Helix Stadium Tesselator — project-authored captured-sequence delay",
-    "date": "2026-12-01",
-    "category": "Delay",
-    "picker_index": 140,
-    "display_number": 141,
+    "name": "Fractal FM9 Mark II Turbo — Custom Shifter",
+    "date": "2026-12-02",
+    "category": "Pitch",
+    "picker_index": 146,
+    "display_number": 147,
     "official_sources": [
       {
-        "title": "Helix/HX 3.15 Release Notes",
-        "revision": "Released 2022-02-08; identifies Tesselator as a Mono/Stereo Line 6 Original available on HX Effects and describes pre-switch capture and controls. This legacy family evidence does not establish current Stadium settings or installed firmware.",
-        "url": "https://kb.line6.com/helix-3-15-release-notes"
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "revision": "November 2026 cover; Custom Shifter/Dual Diatonic relationship p.76, Glide Time p.80, common Pitch Mix/Level p.86; checked 2026-12-02. The FM9 Downloads page describes guide scope as Axe-Fx III/FM3, so exact FM9 Mark II Turbo applicability is not confirmed."
       },
       {
-        "title": "Helix Stadium model catalogue",
-        "revision": "Current live catalogue checked 2026-12-01; lists Mono/Stereo Tesselator, Line 6 Original, initial appearance v1.0. Installed firmware is unknown.",
-        "url": "https://line6.com/helix-stadium-models/"
+        "title": "FM9 Owner's Manual",
+        "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
+        "revision": "v3.x, 2022-08-17, §13 printed pp.93–94; documents 32 global custom scales and twelve chromatic mappings. Exact Mark II Turbo applicability is unknown."
       },
       {
-        "title": "Helix Stadium Effects manual",
-        "revision": "v1.4.1 / Rev E documentation checked 2026-12-01; no Tesselator-specific control table. This does not identify installed hardware firmware.",
-        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+        "title": "FM9 Downloads and firmware compatibility",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Live page checked 2026-12-02; v12.0 dated 2026-07-07 lists FM9 Original/Turbo, not Mark II Turbo by name; installed hardware firmware is unknown."
       },
       {
-        "title": "Helix Stadium v1.4 release notes",
-        "revision": "Hardware v1.4.2 notes dated 2026-10-27 checked; no Tesselator-specific change listed. Installed firmware remains unknown.",
-        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes"
-      },
-      {
-        "title": "HX Effects 3.80 Owner's Manual",
-        "revision": "3.80 manual checked for the one-per-path effect group. This group is Feedbacker / Poly Sustain / Poly Detune / Poly Pitch / Poly Wham / Poly Capo / 12 String; it is path-level, not per-preset, and does not include Tesselator.",
-        "url": "https://line6.com/data/6/0a00051afdbe673ccc8bdcf2d/application/pdf/HX%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf"
+        "title": "FM9 Mark II Turbo product page",
+        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+        "revision": "Exact current product name checked 2026-12-02; product identity does not establish firmware or algorithm behavior."
       }
     ],
-    "documented_controls": "Helix/HX 3.15 documents First/Last step length in ms or note values; Steps 1–50; Forward, Reverse, or Forward/Reverse direction; Boomerang; Operation Normal (default), Dry Kill, or Mute All; Ramp Speed (default) or Pitch; Speed 0–200%; Pitch −12…+12 semitones; HP Filter and LP Filter targets; FX Level; and Level. It says audio is captured before the block is engaged and that Delay-category Tesselator can run multiple instances. It does not publish general duration/filter/level numeric bounds/defaults or DSP/latency. Current Stadium documentation confirms Mono/Stereo model listing but no model-specific parameter table or exact installed firmware.",
-    "project_controls": "Disabled-by-default project-authored Delay at picker ID 140/display 141. First/Last 250 ms (20–2,000 ms); 1 step (1–50); Forward; Boomerang Off; Speed ramp at 100% (0–200%) or Pitch ramp at 0 st (−12…+12); HP/LP 20/20,000 Hz (20–20,000 Hz, capped at 0.45× sample rate); FX Level/Level 0 dB (−60…+12 dB); Normal; transition 5 ms (0–20 ms). Project signal path uses bounded preallocated stereo history capped at 1 MiB; speed changes affect pitch. Settings, detailed DSP, and sound are project choices, not Line 6 parity.",
-    "status": "Automated-complete project-authored Tesselator-inspired delay. Focused native tests, browser/WASM Play on the existing local prerecorded stereo guitar fixture, MinGW Windows cross-build, and isolated desktop benchmark passed. Human listening, hardware comparison, installed firmware, and target-device performance remain open.",
+    "documented_controls": "Custom Shifter is described as Dual Diatonic with custom scales: two voices. The guide names Key and Glide Time; per-voice Detune ±50 cents, Delay 0–2,000 ms, Level and Pan; and common Pitch-block Mix and Level. No feedback or LFO is documented for this type. The FM9 v3.x owner's manual §13 documents 32 global scales; each has twelve chromatic input-note entries with shifts up to ±24 semitones, defaulting to zero. This does not establish input-note polyphony, tracking accuracy, latency, or simultaneous availability.",
+    "project_controls": "Disabled-by-default project-authored effect at Pitch ID 146 / display 147. It reuses the existing monophonic tracker and pitch shifter and has two independent twelve-note maps displayed C through B with A as the Key reference. Project defaults: Key A, Glide 0 ms, Mix 35%, common Level 0 dB; voice maps all 0 and all +12 semitones; Detune/Delay 0, voice Level −9 dB and centered Pan. Project bounds: map shifts ±24 semitones, Key C–B, Glide 0–500 ms, Mix 0–100%, common/voice Level −60…+12 dB, Detune ±50 cents, Delay 0–2,000 ms, Pan ±100%. The editable in-effect maps and numeric controls are project UX; they do not reproduce Fractal's 32 global scale slots or assert Fractal settings, DSP, polyphony, tracking, or sound parity.",
+    "status": "Automated-complete project-authored effect. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open.",
     "verification": {
-      "native": "make test-tesselator-delay passed focused CTest 1/1, including capture/replay, direction, operation modes, Mute All, bypass/re-enable, parameter bounds, mono/stereo, finite output, storage cap, and zero process allocations.",
-      "browser": "make web-test-tesselator-delay passed. Headless Chrome used 144,000 local prerecorded stereo-guitar frames at 48 kHz. Delay picker ID 140/display 141 and defaults passed; captured-sequence difference RMS 0.0660592831, peak 0.1780876666; Mute All RMS/peak 0/0; active effect memory 768,160 B; browser/native comparison passed. Activation was requested at 48,000 interleaved samples and applied at 48,128 (128-sample worklet scheduling quantum, not DSP latency).",
-      "benchmark": "make bench-tesselator-delay on AMD Ryzen 9 5950X Release, 48 kHz stereo, 128 frames / 2.6667 ms callback budget, 20,000 callbacks, 50 active steps. CPU p50/p95/p99/p99.9/max 0.1463/0.1504/0.1849/0.3525/1.0377%; 0 deadline misses. Native state 768,200 B; fixed dry-path latency 0 frames.",
-      "windows": "make windows-cross-build passed MinGW shared-core/offline-renderer/benchmark compilation. Native Windows UI/audio-device runtime remains untested."
+      "native": "make test-fractal-custom-shifter passed focused native tests for map/key mapping, bounds, immediate dry path, first-note detection, reset, and zero processing allocations.",
+      "browser": "make web-test-fractal-custom-shifter passed HeadlessChrome 151 with local prerecorded stereo Guitar-TECHS guitar DI at 48 kHz, 48,000 frames. It verified Pitch ID 146, disabled default, actual Play captures for dry/default/changed maps, and lazy delay memory. Default WASM effect memory 825,452 B; with both voices at 2,000 ms, 1,593,468 B. The changed-vs-default capture RMS difference was 0.0218476; this verifies a changed output path, not musical tracking quality.",
+      "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build and compiled src/effects/fractal_custom_shifter.cpp. Native Windows UI/audio-device runtime was not tested.",
+      "benchmark": "make bench-fractal-custom-shifter on AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 1,024 warm-up and 4,096 measured callbacks: mean 84,017 ns (3.15%), p95 123,694 ns (4.64%), p99 151,144 ns (5.67%); zero process allocations. Native memory is 825,584 B default and 1,593,600 B with both 2 s delay rings. These are desktop processor-call results, not device guarantees.",
+      "latency_memory": "Fixed dry-path latency is 0 samples. A 220 Hz test tone reached a confirmed note after 640 samples / 13.33 ms at 48 kHz, below the provisional 20 ms target for that test tone only; other pitches/transients may differ. Wet history reads 1–960 samples behind, distinct from fixed latency and optional delay. Native and WASM default state differ by 132 B (825,584 vs 825,452 B) from platform object layout; both report an identical 768,016 B increase for two 2-second voice-delay rings. Callback allocations are zero."
     },
     "remaining": [
-      "Human listening and physical Line 6 Stadium comparison",
-      "Confirm installed hardware firmware and exact control applicability",
-      "Measure CPU and audio behavior on Android/Linux/Windows target devices; desktop timing is not a device guarantee",
-      "Line 6 DSP, proprietary settings, and sound parity are not established"
+      "Input-note polyphony is unverified; the project implementation is monophonic.",
+      "Confirm exact FM9 Mark II Turbo applicability and installed device firmware.",
+      "Human listening, physical-device comparison, and Android/Linux/Windows target-device timing remain open.",
+      "Dual Chromatic pre-shifter cross-coupled feedback is the next Fractal capability-audit item; numeric bounds/defaults and exact model applicability are unknown.",
+      "No Fractal algorithm, DSP, settings, tracking-quality, or sound parity is claimed."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "HeadRush Prime",
-    "next_feature": "Audit the official HeadRush Prime Acoustic Sim controls and parameters against the current effect matrix; implement a project-authored isolated effect only if a concrete documented gap remains. Preserve the separate Melofty, Stadium, Fractal Mark II Turbo, and XR1 qualifications.",
+    "next_device": "HeadRush Prime — remaining named models",
+    "next_feature": "Continue the exact-model gap audit for Spring Guru, Kill Seq/Splicer, and Hybrid Synth/Electric Piano/DB-33 Organ plus their arpeggiator roles. Treat product-page names as availability evidence only; obtain model-level controls and ranges before mapping. Acoustic Sim now has project-authored functional role coverage, but exact Prime/BOSS controls, DSP, and sound parity remain unverified. Keep Acoustic Pre and acoustic-body IRs distinct.",
     "qualification": "The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues."
   },
   "completed_checkpoints": [
@@ -2411,63 +2408,106 @@
         "Android/Linux/Windows device timing and audio-route checks remain open; desktop callback results are not device estimates.",
         "No Line 6 settings, detailed DSP/topology, or sound parity is claimed."
       ]
+    },
+    {
+      "name": "Fractal FM9 Mark II Turbo — Custom Shifter",
+      "date": "2026-12-02",
+      "category": "Pitch",
+      "picker_index": 146,
+      "display_number": 147,
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026 cover; Custom Shifter/Dual Diatonic relationship p.76, Glide Time p.80, common Pitch Mix/Level p.86; checked 2026-12-02. The FM9 Downloads page describes guide scope as Axe-Fx III/FM3, so exact FM9 Mark II Turbo applicability is not confirmed."
+        },
+        {
+          "title": "FM9 Owner's Manual",
+          "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
+          "revision": "v3.x, 2022-08-17, §13 printed pp.93–94; documents 32 global custom scales and twelve chromatic mappings. Exact Mark II Turbo applicability is unknown."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Live page checked 2026-12-02; v12.0 dated 2026-07-07 lists FM9 Original/Turbo, not Mark II Turbo by name; installed hardware firmware is unknown."
+        },
+        {
+          "title": "FM9 Mark II Turbo product page",
+          "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+          "revision": "Exact current product name checked 2026-12-02; product identity does not establish firmware or algorithm behavior."
+        }
+      ],
+      "documented_controls": "Custom Shifter is described as Dual Diatonic with custom scales: two voices. The guide names Key and Glide Time; per-voice Detune ±50 cents, Delay 0–2,000 ms, Level and Pan; and common Pitch-block Mix and Level. No feedback or LFO is documented for this type. The FM9 v3.x owner's manual §13 documents 32 global scales; each has twelve chromatic input-note entries with shifts up to ±24 semitones, defaulting to zero. This does not establish input-note polyphony, tracking accuracy, latency, or simultaneous availability.",
+      "project_controls": "Disabled-by-default project-authored effect at Pitch ID 146 / display 147. It reuses the existing monophonic tracker and pitch shifter and has two independent twelve-note maps displayed C through B with A as the Key reference. Project defaults: Key A, Glide 0 ms, Mix 35%, common Level 0 dB; voice maps all 0 and all +12 semitones; Detune/Delay 0, voice Level −9 dB and centered Pan. Project bounds: map shifts ±24 semitones, Key C–B, Glide 0–500 ms, Mix 0–100%, common/voice Level −60…+12 dB, Detune ±50 cents, Delay 0–2,000 ms, Pan ±100%. The editable in-effect maps and numeric controls are project UX; they do not reproduce Fractal's 32 global scale slots or assert Fractal settings, DSP, polyphony, tracking, or sound parity.",
+      "status": "Automated-complete project-authored effect. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open.",
+      "verification": {
+        "native": "make test-fractal-custom-shifter passed focused native tests for map/key mapping, bounds, immediate dry path, first-note detection, reset, and zero processing allocations.",
+        "browser": "make web-test-fractal-custom-shifter passed HeadlessChrome 151 with local prerecorded stereo Guitar-TECHS guitar DI at 48 kHz, 48,000 frames. It verified Pitch ID 146, disabled default, actual Play captures for dry/default/changed maps, and lazy delay memory. Default WASM effect memory 825,452 B; with both voices at 2,000 ms, 1,593,468 B. The changed-vs-default capture RMS difference was 0.0218476; this verifies a changed output path, not musical tracking quality.",
+        "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build and compiled src/effects/fractal_custom_shifter.cpp. Native Windows UI/audio-device runtime was not tested.",
+        "benchmark": "make bench-fractal-custom-shifter on AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 1,024 warm-up and 4,096 measured callbacks: mean 84,017 ns (3.15%), p95 123,694 ns (4.64%), p99 151,144 ns (5.67%); zero process allocations. Native memory is 825,584 B default and 1,593,600 B with both 2 s delay rings. These are desktop processor-call results, not device guarantees.",
+        "latency_memory": "Fixed dry-path latency is 0 samples. A 220 Hz test tone reached a confirmed note after 640 samples / 13.33 ms at 48 kHz, below the provisional 20 ms target for that test tone only; other pitches/transients may differ. Wet history reads 1–960 samples behind, distinct from fixed latency and optional delay. Native and WASM default state differ by 132 B (825,584 vs 825,452 B) from platform object layout; both report an identical 768,016 B increase for two 2-second voice-delay rings. Callback allocations are zero."
+      },
+      "remaining": [
+        "Input-note polyphony is unverified; the project implementation is monophonic.",
+        "Confirm exact FM9 Mark II Turbo applicability and installed device firmware.",
+        "Human listening, physical-device comparison, and Android/Linux/Windows target-device timing remain open.",
+        "Dual Chromatic pre-shifter cross-coupled feedback is the next Fractal capability-audit item; numeric bounds/defaults and exact model applicability are unknown.",
+        "No Fractal algorithm, DSP, settings, tracking-quality, or sound parity is claimed."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fender Tone Master Pro Big Green / Big Horn Fuzz control roles",
-    "date": "2026-11-30",
-    "category": "Drive & fuzz",
-    "picker_index": 130,
-    "display_number": 131,
-    "status": "Previous completed checkpoint; full source qualifications and verification remain in completed_checkpoints."
-  },
-  "current_checkpoint": {
     "name": "Line 6 Helix Stadium Tesselator — project-authored captured-sequence delay",
-    "date": "2026-12-01",
+    "date": "2026-12-02",
     "category": "Delay",
     "picker_index": 140,
     "display_number": 141,
+    "status": "Previous completed project checkpoint; detailed source qualifications and verification remain in completed_checkpoints."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9 Mark II Turbo — Custom Shifter",
+    "date": "2026-12-02",
+    "category": "Pitch",
+    "picker_index": 146,
+    "display_number": 147,
     "official_sources": [
       {
-        "title": "Helix/HX 3.15 Release Notes",
-        "revision": "Released 2022-02-08; identifies Tesselator as a Mono/Stereo Line 6 Original available on HX Effects and describes pre-switch capture and controls. This legacy family evidence does not establish current Stadium settings or installed firmware.",
-        "url": "https://kb.line6.com/helix-3-15-release-notes"
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "revision": "November 2026 cover; Custom Shifter/Dual Diatonic relationship p.76, Glide Time p.80, common Pitch Mix/Level p.86; checked 2026-12-02. The FM9 Downloads page describes guide scope as Axe-Fx III/FM3, so exact FM9 Mark II Turbo applicability is not confirmed."
       },
       {
-        "title": "Helix Stadium model catalogue",
-        "revision": "Current live catalogue checked 2026-12-01; lists Mono/Stereo Tesselator, Line 6 Original, initial appearance v1.0. Installed firmware is unknown.",
-        "url": "https://line6.com/helix-stadium-models/"
+        "title": "FM9 Owner's Manual",
+        "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
+        "revision": "v3.x, 2022-08-17, §13 printed pp.93–94; documents 32 global custom scales and twelve chromatic mappings. Exact Mark II Turbo applicability is unknown."
       },
       {
-        "title": "Helix Stadium Effects manual",
-        "revision": "v1.4.1 / Rev E documentation checked 2026-12-01; no Tesselator-specific control table. This does not identify installed hardware firmware.",
-        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+        "title": "FM9 Downloads and firmware compatibility",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Live page checked 2026-12-02; v12.0 dated 2026-07-07 lists FM9 Original/Turbo, not Mark II Turbo by name; installed hardware firmware is unknown."
       },
       {
-        "title": "Helix Stadium v1.4 release notes",
-        "revision": "Hardware v1.4.2 notes dated 2026-10-27 checked; no Tesselator-specific change listed. Installed firmware remains unknown.",
-        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes"
-      },
-      {
-        "title": "HX Effects 3.80 Owner's Manual",
-        "revision": "3.80 manual checked for the one-per-path effect group. This group is Feedbacker / Poly Sustain / Poly Detune / Poly Pitch / Poly Wham / Poly Capo / 12 String; it is path-level, not per-preset, and does not include Tesselator.",
-        "url": "https://line6.com/data/6/0a00051afdbe673ccc8bdcf2d/application/pdf/HX%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf"
+        "title": "FM9 Mark II Turbo product page",
+        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+        "revision": "Exact current product name checked 2026-12-02; product identity does not establish firmware or algorithm behavior."
       }
     ],
-    "documented_controls": "Helix/HX 3.15 documents First/Last step length in ms or note values; Steps 1–50; Forward, Reverse, or Forward/Reverse direction; Boomerang; Operation Normal (default), Dry Kill, or Mute All; Ramp Speed (default) or Pitch; Speed 0–200%; Pitch −12…+12 semitones; HP Filter and LP Filter targets; FX Level; and Level. It says audio is captured before the block is engaged and that Delay-category Tesselator can run multiple instances. It does not publish general duration/filter/level numeric bounds/defaults or DSP/latency. Current Stadium documentation confirms Mono/Stereo model listing but no model-specific parameter table or exact installed firmware.",
-    "project_controls": "Disabled-by-default project-authored Delay at picker ID 140/display 141. First/Last 250 ms (20–2,000 ms); 1 step (1–50); Forward; Boomerang Off; Speed ramp at 100% (0–200%) or Pitch ramp at 0 st (−12…+12); HP/LP 20/20,000 Hz (20–20,000 Hz, capped at 0.45× sample rate); FX Level/Level 0 dB (−60…+12 dB); Normal; transition 5 ms (0–20 ms). Project signal path uses bounded preallocated stereo history capped at 1 MiB; speed changes affect pitch. Settings, detailed DSP, and sound are project choices, not Line 6 parity.",
-    "status": "Automated-complete project-authored Tesselator-inspired delay. Focused native tests, browser/WASM Play on the existing local prerecorded stereo guitar fixture, MinGW Windows cross-build, and isolated desktop benchmark passed. Human listening, hardware comparison, installed firmware, and target-device performance remain open.",
+    "documented_controls": "Custom Shifter is described as Dual Diatonic with custom scales: two voices. The guide names Key and Glide Time; per-voice Detune ±50 cents, Delay 0–2,000 ms, Level and Pan; and common Pitch-block Mix and Level. No feedback or LFO is documented for this type. The FM9 v3.x owner's manual §13 documents 32 global scales; each has twelve chromatic input-note entries with shifts up to ±24 semitones, defaulting to zero. This does not establish input-note polyphony, tracking accuracy, latency, or simultaneous availability.",
+    "project_controls": "Disabled-by-default project-authored effect at Pitch ID 146 / display 147. It reuses the existing monophonic tracker and pitch shifter and has two independent twelve-note maps displayed C through B with A as the Key reference. Project defaults: Key A, Glide 0 ms, Mix 35%, common Level 0 dB; voice maps all 0 and all +12 semitones; Detune/Delay 0, voice Level −9 dB and centered Pan. Project bounds: map shifts ±24 semitones, Key C–B, Glide 0–500 ms, Mix 0–100%, common/voice Level −60…+12 dB, Detune ±50 cents, Delay 0–2,000 ms, Pan ±100%. The editable in-effect maps and numeric controls are project UX; they do not reproduce Fractal's 32 global scale slots or assert Fractal settings, DSP, polyphony, tracking, or sound parity.",
+    "status": "Automated-complete project-authored effect. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open.",
     "verification": {
-      "native": "make test-tesselator-delay passed focused CTest 1/1, including capture/replay, direction, operation modes, Mute All, bypass/re-enable, parameter bounds, mono/stereo, finite output, storage cap, and zero process allocations.",
-      "browser": "make web-test-tesselator-delay passed. Headless Chrome used 144,000 local prerecorded stereo-guitar frames at 48 kHz. Delay picker ID 140/display 141 and defaults passed; captured-sequence difference RMS 0.0660592831, peak 0.1780876666; Mute All RMS/peak 0/0; active effect memory 768,160 B; browser/native comparison passed. Activation was requested at 48,000 interleaved samples and applied at 48,128 (128-sample worklet scheduling quantum, not DSP latency).",
-      "benchmark": "make bench-tesselator-delay on AMD Ryzen 9 5950X Release, 48 kHz stereo, 128 frames / 2.6667 ms callback budget, 20,000 callbacks, 50 active steps. CPU p50/p95/p99/p99.9/max 0.1463/0.1504/0.1849/0.3525/1.0377%; 0 deadline misses. Native state 768,200 B; fixed dry-path latency 0 frames.",
-      "windows": "make windows-cross-build passed MinGW shared-core/offline-renderer/benchmark compilation. Native Windows UI/audio-device runtime remains untested."
+      "native": "make test-fractal-custom-shifter passed focused native tests for map/key mapping, bounds, immediate dry path, first-note detection, reset, and zero processing allocations.",
+      "browser": "make web-test-fractal-custom-shifter passed HeadlessChrome 151 with local prerecorded stereo Guitar-TECHS guitar DI at 48 kHz, 48,000 frames. It verified Pitch ID 146, disabled default, actual Play captures for dry/default/changed maps, and lazy delay memory. Default WASM effect memory 825,452 B; with both voices at 2,000 ms, 1,593,468 B. The changed-vs-default capture RMS difference was 0.0218476; this verifies a changed output path, not musical tracking quality.",
+      "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build and compiled src/effects/fractal_custom_shifter.cpp. Native Windows UI/audio-device runtime was not tested.",
+      "benchmark": "make bench-fractal-custom-shifter on AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 1,024 warm-up and 4,096 measured callbacks: mean 84,017 ns (3.15%), p95 123,694 ns (4.64%), p99 151,144 ns (5.67%); zero process allocations. Native memory is 825,584 B default and 1,593,600 B with both 2 s delay rings. These are desktop processor-call results, not device guarantees.",
+      "latency_memory": "Fixed dry-path latency is 0 samples. A 220 Hz test tone reached a confirmed note after 640 samples / 13.33 ms at 48 kHz, below the provisional 20 ms target for that test tone only; other pitches/transients may differ. Wet history reads 1–960 samples behind, distinct from fixed latency and optional delay. Native and WASM default state differ by 132 B (825,584 vs 825,452 B) from platform object layout; both report an identical 768,016 B increase for two 2-second voice-delay rings. Callback allocations are zero."
     },
     "remaining": [
-      "Human listening and physical Line 6 Stadium comparison",
-      "Confirm installed hardware firmware and exact control applicability",
-      "Measure CPU and audio behavior on Android/Linux/Windows target devices; desktop timing is not a device guarantee",
-      "Line 6 DSP, proprietary settings, and sound parity are not established"
+      "Input-note polyphony is unverified; the project implementation is monophonic.",
+      "Confirm exact FM9 Mark II Turbo applicability and installed device firmware.",
+      "Human listening, physical-device comparison, and Android/Linux/Windows target-device timing remain open.",
+      "Dual Chromatic pre-shifter cross-coupled feedback is the next Fractal capability-audit item; numeric bounds/defaults and exact model applicability are unknown.",
+      "No Fractal algorithm, DSP, settings, tracking-quality, or sound parity is claimed."
     ]
   },
   "next_research": [
@@ -3472,6 +3512,52 @@
         "Measure CPU/audio on target Android/Linux/Windows devices; desktop timings are not device guarantees",
         "Fractal DSP/settings/sound parity is not established"
       ]
+    },
+    {
+      "name": "Fractal FM9 Mark II Turbo — Custom Shifter",
+      "date": "2026-12-02",
+      "category": "Pitch",
+      "picker_index": 146,
+      "display_number": 147,
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026 cover; Custom Shifter/Dual Diatonic relationship p.76, Glide Time p.80, common Pitch Mix/Level p.86; checked 2026-12-02. The FM9 Downloads page describes guide scope as Axe-Fx III/FM3, so exact FM9 Mark II Turbo applicability is not confirmed."
+        },
+        {
+          "title": "FM9 Owner's Manual",
+          "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
+          "revision": "v3.x, 2022-08-17, §13 printed pp.93–94; documents 32 global custom scales and twelve chromatic mappings. Exact Mark II Turbo applicability is unknown."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Live page checked 2026-12-02; v12.0 dated 2026-07-07 lists FM9 Original/Turbo, not Mark II Turbo by name; installed hardware firmware is unknown."
+        },
+        {
+          "title": "FM9 Mark II Turbo product page",
+          "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+          "revision": "Exact current product name checked 2026-12-02; product identity does not establish firmware or algorithm behavior."
+        }
+      ],
+      "documented_controls": "Custom Shifter is described as Dual Diatonic with custom scales: two voices. The guide names Key and Glide Time; per-voice Detune ±50 cents, Delay 0–2,000 ms, Level and Pan; and common Pitch-block Mix and Level. No feedback or LFO is documented for this type. The FM9 v3.x owner's manual §13 documents 32 global scales; each has twelve chromatic input-note entries with shifts up to ±24 semitones, defaulting to zero. This does not establish input-note polyphony, tracking accuracy, latency, or simultaneous availability.",
+      "project_controls": "Disabled-by-default project-authored effect at Pitch ID 146 / display 147. It reuses the existing monophonic tracker and pitch shifter and has two independent twelve-note maps displayed C through B with A as the Key reference. Project defaults: Key A, Glide 0 ms, Mix 35%, common Level 0 dB; voice maps all 0 and all +12 semitones; Detune/Delay 0, voice Level −9 dB and centered Pan. Project bounds: map shifts ±24 semitones, Key C–B, Glide 0–500 ms, Mix 0–100%, common/voice Level −60…+12 dB, Detune ±50 cents, Delay 0–2,000 ms, Pan ±100%. The editable in-effect maps and numeric controls are project UX; they do not reproduce Fractal's 32 global scale slots or assert Fractal settings, DSP, polyphony, tracking, or sound parity.",
+      "status": "Automated-complete project-authored effect. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open.",
+      "verification": {
+        "native": "make test-fractal-custom-shifter passed focused native tests for map/key mapping, bounds, immediate dry path, first-note detection, reset, and zero processing allocations.",
+        "browser": "make web-test-fractal-custom-shifter passed HeadlessChrome 151 with local prerecorded stereo Guitar-TECHS guitar DI at 48 kHz, 48,000 frames. It verified Pitch ID 146, disabled default, actual Play captures for dry/default/changed maps, and lazy delay memory. Default WASM effect memory 825,452 B; with both voices at 2,000 ms, 1,593,468 B. The changed-vs-default capture RMS difference was 0.0218476; this verifies a changed output path, not musical tracking quality.",
+        "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build and compiled src/effects/fractal_custom_shifter.cpp. Native Windows UI/audio-device runtime was not tested.",
+        "benchmark": "make bench-fractal-custom-shifter on AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 1,024 warm-up and 4,096 measured callbacks: mean 84,017 ns (3.15%), p95 123,694 ns (4.64%), p99 151,144 ns (5.67%); zero process allocations. Native memory is 825,584 B default and 1,593,600 B with both 2 s delay rings. These are desktop processor-call results, not device guarantees.",
+        "latency_memory": "Fixed dry-path latency is 0 samples. A 220 Hz test tone reached a confirmed note after 640 samples / 13.33 ms at 48 kHz, below the provisional 20 ms target for that test tone only; other pitches/transients may differ. Wet history reads 1–960 samples behind, distinct from fixed latency and optional delay. Native and WASM default state differ by 132 B (825,584 vs 825,452 B) from platform object layout; both report an identical 768,016 B increase for two 2-second voice-delay rings. Callback allocations are zero."
+      },
+      "remaining": [
+        "Input-note polyphony is unverified; the project implementation is monophonic.",
+        "Confirm exact FM9 Mark II Turbo applicability and installed device firmware.",
+        "Human listening, physical-device comparison, and Android/Linux/Windows target-device timing remain open.",
+        "Dual Chromatic pre-shifter cross-coupled feedback is the next Fractal capability-audit item; numeric bounds/defaults and exact model applicability are unknown.",
+        "No Fractal algorithm, DSP, settings, tracking-quality, or sound parity is claimed."
+      ]
     }
   ],
   "constraints": [
@@ -3480,5 +3566,11 @@
     "Implement one model feature at a time; commit and push each validated checkpoint.",
     "Use exact-model official documentation; unknown is not No; do not claim DSP/settings/sound parity.",
     "Do not download test audio; use the existing local prerecorded guitar DI fixture."
-  ]
+  ],
+  "capability_audit_cursor": {
+    "task": "Fractal pitch capability audit",
+    "next_device": "Fractal FM9 Mark II Turbo",
+    "next_feature": "Dual Chromatic's pre-shifter cross-coupled feedback topology",
+    "qualification": "The November 2026 Blocks Guide pp. 76, 78–79 describes cross-coupled feedback before the shifters. Numeric bounds/defaults and exact FM9 Mark II Turbo applicability/installed firmware are unknown. Existing Quad Chromatic Delay post-shift feedback is implemented and tested. Keep the independent general cursor at HeadRush Prime and preserve expression/footswitch-display queues."
+  }
 }
