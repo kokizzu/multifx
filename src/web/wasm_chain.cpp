@@ -2869,10 +2869,12 @@ public:
                            float duty_cycle_percent,
                            float ducking_amount,
                            float start_phase_degrees,
-                           std::uint32_t start_phase_on_engage) noexcept {
+                            std::uint32_t start_phase_on_engage,
+                            float shape_percent) noexcept {
         auto* tremolo = static_cast<tabletfx::Tremolo*>(effects_[15].effect.get());
         tremolo->set_rate_hz(rate_hz);
         tremolo->set_lfo_clip_percent(lfo_clip_percent);
+        tremolo->set_shape_percent(shape_percent);
         tremolo->set_duty_cycle_percent(duty_cycle_percent);
         switch (waveform) {
         case 1:
@@ -6762,7 +6764,7 @@ TABLETFX_WASM_EXPORT void tf_chain_set_tremolo(
     std::uint32_t tempo_sync, float tempo_bpm, float beats_per_cycle,
     float lfo_clip_percent, float duty_cycle_percent,
     float ducking_amount, float start_phase_degrees,
-    std::uint32_t start_phase_on_engage) noexcept {
+    std::uint32_t start_phase_on_engage, float shape_percent) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_tremolo(rate_hz, depth, waveform,
                                             tempo_sync, tempo_bpm,
@@ -6770,7 +6772,8 @@ TABLETFX_WASM_EXPORT void tf_chain_set_tremolo(
                                             duty_cycle_percent,
                                             ducking_amount,
                                             start_phase_degrees,
-                                            start_phase_on_engage);
+                                            start_phase_on_engage,
+                                            shape_percent);
     }
 }
 

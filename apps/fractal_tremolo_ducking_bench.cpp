@@ -38,12 +38,21 @@ std::uint64_t percentile(const std::vector<std::uint64_t>& sorted,
     return sorted[std::min(index, sorted.size() - 1U)];
 }
 
-void run_profile(std::string_view name, float ducking_amount) {
+void run_profile(std::string_view name, float ducking_amount,
+                 tabletfx::TremoloWaveform waveform =
+                     tabletfx::TremoloWaveform::Sine,
+                 float lfo_clip_percent = 0.0F,
+                 float duty_cycle_percent = 50.0F,
+                 float shape_percent = 50.0F) {
     tabletfx::TremoloParameters parameters;
     parameters.rate_hz = 5.0F;
     parameters.depth = 0.8F;
     parameters.ducking_amount = ducking_amount;
     parameters.depth_smoothing_ms = 0.0F;
+    parameters.waveform = waveform;
+    parameters.lfo_clip_percent = lfo_clip_percent;
+    parameters.duty_cycle_percent = duty_cycle_percent;
+    parameters.shape_percent = shape_percent;
     tabletfx::Tremolo tremolo(kSampleRate, parameters);
     Block block{};
 
@@ -95,5 +104,19 @@ int main() {
               << " B; fixed path latency=0 frames\n";
     run_profile("Off", 0.0F);
     run_profile("Full", 1.0F);
+    run_profile("Sine LFO Clip 0%", 0.0F,
+                tabletfx::TremoloWaveform::Sine, 0.0F);
+    run_profile("LFO Clip 100%", 0.0F,
+                 tabletfx::TremoloWaveform::Sine, 100.0F);
+    run_profile("Square Duty Cycle 50%", 0.0F,
+                tabletfx::TremoloWaveform::Square, 0.0F, 50.0F);
+    run_profile("Square Duty Cycle 95%", 0.0F,
+                 tabletfx::TremoloWaveform::Square, 0.0F, 95.0F);
+    run_profile("Sine Shape 50%", 0.0F,
+                 tabletfx::TremoloWaveform::Sine, 0.0F, 50.0F, 50.0F);
+    run_profile("Sine Shape 0%", 0.0F,
+                 tabletfx::TremoloWaveform::Sine, 0.0F, 50.0F, 0.0F);
+    run_profile("Sine Shape 100%", 0.0F,
+                 tabletfx::TremoloWaveform::Sine, 0.0F, 50.0F, 100.0F);
     return 0;
 }

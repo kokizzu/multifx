@@ -1529,6 +1529,8 @@ const tremoloBpmValue = document.querySelector("#tremolo-tempo-value");
 const tremoloDivision = document.querySelector("#tremolo-beats-per-cycle");
 const tremoloLfoClip = document.querySelector("#tremolo-lfo-clip-percent");
 const tremoloLfoClipValue = document.querySelector("#tremolo-lfo-clip-value");
+const tremoloShape = document.querySelector("#tremolo-shape-percent");
+const tremoloShapeValue = document.querySelector("#tremolo-shape-value");
 const tremoloDuty = document.querySelector("#tremolo-duty-percent");
 const tremoloDutyValue = document.querySelector("#tremolo-duty-value");
 const tremoloStartPhase = document.querySelector("#tremolo-start-phase-degrees");
@@ -28532,6 +28534,28 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Flanger browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "fender-tremolo-controls") {
+          testResult.textContent = "Checking project-authored Tremolo LFO Clip, Square Duty Cycle, and Tap Division with local guitar audio…";
+          const tremoloLfoClipSmoke = await runFenderTremoloLfoClipBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const tremoloDutyCycleSmoke = await runFenderTremoloDutyCycleBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            tremoloLfoClip: tremoloLfoClipSmoke,
+            tremoloDutyCycle: tremoloDutyCycleSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Tremolo controls browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "fender-tremolo-lfo-clip") {

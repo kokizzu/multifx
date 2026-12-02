@@ -1427,3 +1427,25 @@ At 48 kHz stereo, the native effect reports 1,536,376 B of state and the prepare
 `make bench-crisscross-delay` on AMD Ryzen 9 5950X Release used 48 kHz stereo, 128-frame callbacks (2.66667 ms budget), and 20,000 measured callbacks per profile. Callback time as a share of the deadline, p50/p95/p99/p99.9/max: default project settings 0.1815/0.1852/0.3101/0.4665/1.6410%; maximum project settings 0.1485/0.1545/0.1643/0.3623/1.8210%. These isolated desktop processor-call measurements do not establish target-device performance.
 
 `make web-test-crisscross-delay` passed the focused Headless Chrome browser/WASM Play check using the existing local Guitar Techs stereo direct-input fixture: 48,000 guitar frames followed by 96,000 silent frames at 48 kHz. The picker reports Delay ID 139/display 140. Wet-vs-dry RMS difference over the captured output was 0.0586819419, wet peak was 0.3362829685, and natural post-input tail RMS was 0.0275221074. A sample-count scheduled bypass at the end of the 48,000 stereo input frames was acknowledged at 96,000 interleaved samples; Trails On tail RMS was 0.0279309626 and Trails Off residual was 0. Active effect memory was 1,536,328 B (not whole-chain WASM memory). The web-only effect is not part of the 79-stage native CLI parity set. Human listening, physical-device comparison, and target-device timing remain open.
+
+## Fender Tone Master Pro Standard Tremolo control coverage (2026-12-02)
+
+Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 34, names Rate, Intensity, Tap Division, Duty Cycle, Shape, and LFO Clip. The guide publishes no numeric bounds/defaults, waveform curves, clip law, or control interactions. TabletFX exposes the corresponding project-authored controls on Modulation Tremolo ID 15: Shape 0–100% (50% neutral; Sine/Triangle only), Duty 5–95% (50% default; Square only), 11 beat divisions (quarter-note default), and LFO Clip 0–100% (0% default). Shape bends a normalized LFO curve; clipping moves a symmetric threshold from full peak to half peak and renormalizes. These choices are not Fender control or sound parity. Step Tremolo is a separate effect at ID 97.
+
+`make web-test-fender-tremolo-controls` passes native checks and Headless Chrome Play using the local prerecorded stereo guitar-DI fixture. It verifies the categorized Modulation row, neutral defaults, rate/tap mapping, distinct Shape/Clip/Duty output, reset repeatability, exact bypass, 136 B active browser effect storage, and 0 added fixed frames. Native `make test` and `make windows-cross-build` also pass; the native allocation test confirms no process-time allocation. The native object is 160 B.
+
+`make bench-fractal-tremolo-ducking` on AMD Ryzen 9 5950X Release used 48 kHz stereo, 128-frame callbacks, and a 2.6667 ms deadline. Values are isolated processor-call time as a percentage of that deadline:
+
+| Profile | p50 | p95 | p99 | p99.9 | Max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Off | 0.0626% | 0.0705% | 0.0709% | 0.2689% | 1.5964% |
+| Sine LFO Clip 0% | 0.0623% | 0.0627% | 0.0754% | 0.2737% | 0.8209% |
+| LFO Clip 100% | 0.0675% | 0.0679% | 0.0780% | 0.3060% | 0.8798% |
+| Square Duty Cycle 50% | 0.0161% | 0.0169% | 0.0173% | 0.0379% | 0.3716% |
+| Square Duty Cycle 95% | 0.0165% | 0.0165% | 0.0169% | 0.0401% | 0.8749% |
+| Sine Shape 50% | 0.0623% | 0.0626% | 0.0627% | 0.2707% | 0.8352% |
+| Sine Shape 0% | 0.0855% | 0.0859% | 0.0863% | 0.3079% | 0.7733% |
+| Sine Shape 100% | 0.0855% | 0.0859% | 0.0863% | 0.2925% | 0.8130% |
+
+The highest measured maximum was 1.5964% of the desktop callback deadline. These are processor-call measurements on one desktop CPU, not Android/Linux/Windows target-device predictions. Human listening, hardware comparison, installed firmware, and target-device timing remain open.
+

@@ -834,7 +834,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   fractal_chorus_tempo_only: bool = False,
                  fractal_global_mix_chorus_only: bool = False,
                  fractal_global_mix_flanger_only: bool = False,
-                 fender_tremolo_lfo_clip_only: bool = False,
+                  fender_tremolo_controls_only: bool = False,
+                  fender_tremolo_lfo_clip_only: bool = False,
                   fractal_tremolo_ducking_only: bool = False,
                   fractal_tremolo_start_phase_only: bool = False,
                  fender_tremolo_duty_cycle_only: bool = False,
@@ -1539,6 +1540,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-global-mix-chorus"
         elif fractal_global_mix_flanger_only:
             url = base_url + "/web/index.html?selftest=fractal-global-mix-flanger"
+        elif fender_tremolo_controls_only:
+            url = base_url + "/web/index.html?selftest=fender-tremolo-controls"
         elif fender_tremolo_lfo_clip_only:
             url = base_url + "/web/index.html?selftest=fender-tremolo-lfo-clip"
         elif fractal_tremolo_ducking_only:
@@ -1972,6 +1975,7 @@ def main() -> None:
         "test-fractal-chorus-tempo",
         "test-fractal-global-mix-chorus",
         "test-fractal-global-mix-flanger",
+        "test-fender-tremolo-controls",
         "test-fender-tremolo-lfo-clip",
         "test-fractal-tremolo-ducking",
         "test-fractal-tremolo-start-phase",
@@ -2100,6 +2104,8 @@ def main() -> None:
         browser_test(fractal_global_mix_chorus_only=True)
     elif action == "test-fractal-global-mix-flanger":
         browser_test(fractal_global_mix_flanger_only=True)
+    elif action == "test-fender-tremolo-controls":
+        browser_test(fender_tremolo_controls_only=True)
     elif action == "test-fender-tremolo-lfo-clip":
         browser_test(fender_tremolo_lfo_clip_only=True)
     elif action == "test-fractal-tremolo-ducking":

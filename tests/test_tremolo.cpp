@@ -124,6 +124,56 @@ void test_lfo_clip_shape_and_default_identity() {
     default_clip.process(default_samples, 1);
     require(default_samples == unmodified_samples,
             "zero LFO clipping changed the existing tremolo waveform");
+
+    tabletfx::Tremolo neutral_shape(8000.0F, parameters);
+    neutral_shape.set_shape_percent(50.0F);
+    std::vector<float> neutral_shape_samples(8000, 1.0F);
+    neutral_shape.process(neutral_shape_samples, 1);
+    require(neutral_shape_samples == unmodified_samples,
+            "50 percent Shape changed the existing sine waveform");
+
+    tabletfx::TremoloParameters low_shape_parameters = parameters;
+    low_shape_parameters.shape_percent = 0.0F;
+    tabletfx::Tremolo low_shape(8000.0F, low_shape_parameters);
+    std::vector<float> low_shape_samples(8000, 1.0F);
+    tabletfx::TremoloParameters high_shape_parameters = parameters;
+    high_shape_parameters.shape_percent = 100.0F;
+    tabletfx::Tremolo high_shape(8000.0F, high_shape_parameters);
+    std::vector<float> high_shape_samples(8000, 1.0F);
+    const auto allocations_before_shape = allocation_count.load();
+    low_shape.process(low_shape_samples, 1);
+    high_shape.process(high_shape_samples, 1);
+    const auto allocations_after_shape = allocation_count.load();
+    require(low_shape_samples != unmodified_samples &&
+                high_shape_samples != unmodified_samples &&
+                low_shape_samples != high_shape_samples,
+            "project Shape curve settings did not independently change the sine waveform");
+    require(allocations_after_shape == allocations_before_shape,
+            "Tremolo Shape processing allocated memory");
+
+    tabletfx::TremoloParameters bounded_shape_parameters = parameters;
+    bounded_shape_parameters.shape_percent = 150.0F;
+    tabletfx::Tremolo bounded_shape(8000.0F, bounded_shape_parameters);
+    require(bounded_shape.parameters().shape_percent == 100.0F,
+            "Tremolo constructor did not clamp Shape to 100 percent");
+    bounded_shape.set_shape_percent(-10.0F);
+    require(bounded_shape.parameters().shape_percent == 0.0F,
+            "Tremolo setter did not clamp Shape to zero percent");
+    bounded_shape.set_shape_percent(std::numeric_limits<float>::quiet_NaN());
+    require(bounded_shape.parameters().shape_percent == 0.0F,
+            "non-finite Shape did not retain the last valid setting");
+
+    tabletfx::TremoloParameters square_shape_parameters = parameters;
+    square_shape_parameters.waveform = tabletfx::TremoloWaveform::Square;
+    tabletfx::Tremolo square_neutral(8000.0F, square_shape_parameters);
+    square_shape_parameters.shape_percent = 0.0F;
+    tabletfx::Tremolo square_bent(8000.0F, square_shape_parameters);
+    std::vector<float> square_neutral_samples(8000, 1.0F);
+    std::vector<float> square_bent_samples(8000, 1.0F);
+    square_neutral.process(square_neutral_samples, 1);
+    square_bent.process(square_bent_samples, 1);
+    require(square_neutral_samples == square_bent_samples,
+            "Shape changed Square tremolo, whose duty is controlled separately");
 }
 
 void test_waveforms_and_depth_endpoints() {

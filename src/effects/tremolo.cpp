@@ -41,6 +41,8 @@ void Tremolo::configure(float sample_rate,
                                         0.0F, 1.0F);
     parameters.lfo_clip_percent = bounded(parameters.lfo_clip_percent, 0.0F,
                                           0.0F, 100.0F);
+    parameters.shape_percent = bounded(parameters.shape_percent, 50.0F,
+                                        0.0F, 100.0F);
     parameters.duty_cycle_percent = bounded(
         parameters.duty_cycle_percent, 50.0F,
         kMinimumDutyCyclePercent, kMaximumDutyCyclePercent);
@@ -53,6 +55,7 @@ void Tremolo::configure(float sample_rate,
     parameters.depth_smoothing_ms = bounded(parameters.depth_smoothing_ms, 10.0F,
                                              0.0F, 1000.0F);
     parameters_ = parameters;
+    shape_bend_ = (parameters_.shape_percent - 50.0F) / 50.0F;
     parameters_.start_phase_degrees = bounded(
         parameters_.start_phase_degrees, 0.0F, 0.0F, 360.0F);
     current_depth_ = parameters_.depth;
@@ -110,6 +113,13 @@ void Tremolo::set_lfo_clip_percent(float clip_percent) noexcept {
     parameters_.lfo_clip_percent = bounded(clip_percent,
                                           parameters_.lfo_clip_percent,
                                           0.0F, 100.0F);
+}
+
+void Tremolo::set_shape_percent(float shape_percent) noexcept {
+    parameters_.shape_percent = bounded(shape_percent,
+                                        parameters_.shape_percent,
+                                        0.0F, 100.0F);
+    shape_bend_ = (parameters_.shape_percent - 50.0F) / 50.0F;
 }
 
 void Tremolo::set_duty_cycle_percent(float duty_cycle_percent) noexcept {
@@ -226,6 +236,13 @@ void Tremolo::process(std::span<float> interleaved,
             waveform_value = phase_ < current_duty_cycle_percent_ / 100.0F
                                  ? 1.0F
                                  : -1.0F;
+        }
+        if (shape_bend_ != 0.0F &&
+            parameters_.waveform != TremoloWaveform::Square) {
+            const float unipolar = 0.5F * (waveform_value + 1.0F);
+            const float shaped = unipolar + shape_bend_ * unipolar *
+                                                (1.0F - unipolar);
+            waveform_value = 2.0F * shaped - 1.0F;
         }
         if (lfo_clip_enabled) {
             waveform_value = std::clamp(waveform_value, -lfo_clip_threshold,

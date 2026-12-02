@@ -79,6 +79,14 @@ web-test-fractal-ladder-filter: test-fractal-ladder-filter web-build
 bench-fractal-ladder-filter:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-ladder-filter
 
+.PHONY: web-test-fender-tremolo-controls
+web-test-fender-tremolo-controls: web-build
+	$(PYTHON) scripts/web.py test-fender-tremolo-controls
+
+.PHONY: inspect-fender-tremolo-control-context
+inspect-fender-tremolo-control-context:
+	$(PYTHON) scripts/inspect_effect_context.py 'tests/test_tremolo.cpp::void test_lfo_clip_shape_and_default_identity' 'tests/test_tremolo.cpp::LFO clip' 'tests/test_tremolo.cpp::clipped_samples'
+
 .PHONY: test-stereo-harmonic-tremolo web-test-stereo-harmonic-tremolo bench-stereo-harmonic-tremolo
 test-stereo-harmonic-tremolo:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_stereo_harmonic_tremolo_tests
