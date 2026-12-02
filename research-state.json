@@ -1679,6 +1679,35 @@
       "remaining": "Human listening, physical Fractal comparison, exact Mark II firmware applicability, installed device firmware, and target-device timing remain open. No Fractal DSP, preset, fixed wet-latency, or sound parity is claimed."
     },
     {
+      "name": "Fractal FM9-family Plex Detune subset",
+      "status": "November 2026 Plex Detune controls verified; project-authored Detune-only mode on existing Delay ID 76 passes native, local-guitar browser/WASM, Windows MinGW, and isolated CPU/memory checks; manual/device checks remain.",
+      "date": "2026-12-03",
+      "picker_index": 76,
+      "category": "Delay",
+      "official_source": {
+        "title": "Fractal Audio Systems Blocks Guide and FM9 downloads",
+        "revision": "Blocks Guide cover November 2026, 114 pages, printed pp. 87–90; FM9 firmware v12.0 dated 2026-07-07 lists Original/Turbo, not Mark II Turbo separately; installed firmware unknown.",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "firmware_url": "https://www.fractalaudio.com/fm9-downloads/",
+        "qualification": "The guide identifies Plex Delay, Plex Detune, and Plex Shift as separate types. Plex Detune has per-line Pitch Detune 1–8 (±50 cents), Master Detune, and Granule Length; shorter/longer grains are described qualitatively. No Granule Length numeric range/default, DSP, latency, or guitar-input note-polyphony limit is published. Exact Mark II Turbo firmware applicability is unverified; project implementation and measurements are not Fractal specifications."
+      },
+      "documented_controls": "The November 2026 guide, printed pp. 87–90, says Plex Delay has no pitch effects; Plex Detune adds eight pitch shifters with Pitch Detune 1–8 within ±50 cents, Master Detune scaling the eight values, and Granule Length (shorter sounds grainier, longer smoother). Plex Shift is a separate type with semitone shift, per-line detune, Master Pitch/Detune, and Forward/Reverse. The guide does not establish input-note tracking polyphony.",
+      "project_controls": "Optional project-authored Detune-only mode within the existing Delay picker ID 76; no new picker row. Semitone shifts are fixed at zero. Eight per-line detune controls use ±50-cent bounds and defaults −2/+2/−4/+4/−6/+6/−8/+8 cents; Master Detune uses 0–200% (100% default); Granule Length uses 1–20 ms (5.333 ms default), with the 256 KiB pitch-history cap narrowing the maximum at high sample rates. Shares preallocated granular history with the separate project Plex Shift subset. No fixed dry-path latency or process-time allocation. These are project choices, not Fractal settings/DSP/sound parity.",
+      "verification": {
+        "native": "make test passes native Detune-only output, Granule Length response, bounds/reset, zero process-time allocations, documentation checks, and fixture safety.",
+        "browser": "make web-test-fractal-plex-detune passes HeadlessChrome 151 with local prerecorded Guitar-TECHS DI through categorized Delay ID 76 Play: 25-cent Detune, two Granule Length values, and separate Shift mode produce distinct captures. The full web-browser-test still fails at a separate Through-Zero Flanger smoke.",
+        "windows": "make windows-cross-build passes Windows MinGW core/offline-renderer compilation; native Windows UI/audio runtime is not tested.",
+        "benchmark": "Native Plex processor state 1,312,400 B. Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms deadline), 3,000 warm-up/20,000 measured callbacks: Detune-only 1/4/8 voices p50/p95/p99/p99.9/max = 0.1969/0.3968/0.6266/1.2372/29.9802%, 0.4009/0.9934/1.4487/2.2040/40.1917%, and 0.6818/1.8139/2.5100/4.4277/81.2872%; eight voices at 15 ms granules = 0.6968/1.7314/2.6596/3.5753/6.6531%. All profiles had 0/20,000 deadline misses. Process-time allocations: 0. Desktop isolated processor-call measurements only; not whole-chain or target-device predictions.",
+        "diff_check": "make diff-check passes on the working tree and the isolated checkpoint passes its selected diff check; no workflow files changed."
+      },
+      "remaining": [
+        "Human listening and direct physical Fractal comparison",
+        "Exact FM9 Mark II Turbo applicability and installed firmware",
+        "Android/Linux/Windows target-device timing and native Windows runtime/UI checks",
+        "Fractal DSP/settings/latency/sound parity and guitar-input note-tracking limits remain undocumented"
+      ]
+    },
+    {
       "name": "Fender Tone Master Pro Modulated Large Hall",
       "status": "Exact-model controls verified; categorized project-authored Reverb ID 120 passes native, browser/WASM local-guitar, Windows, and isolated benchmark checks; only manual/device checks remain.",
       "date": "2026-11-27",

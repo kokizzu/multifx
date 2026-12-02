@@ -859,6 +859,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   fractal_chromatic_harmonizer_only: bool = False,
                   fractal_diatonic_harmonizer_only: bool = False,
                   fractal_custom_shifter_only: bool = False,
+                  fractal_plex_detune_only: bool = False,
                   fractal_resonator_input_gain_only: bool = False,
                  fractal_resonator_effect_only: bool = False,
                  fractal_three_voice_synth_mix_only: bool = False,
@@ -922,6 +923,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if (fractal_global_mix_delay_only or fractal_multitap_global_mix_only or
                 fractal_phaser_global_mix_only or
                 fractal_custom_shifter_only or
+                fractal_plex_detune_only or
                 fractal_global_mix_additional_only) and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused delay Global Mix browser test requires the local prerecorded guitar DI fixture."
@@ -937,6 +939,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     or studio_pan_delay_only
                     or fast_hard_gate_only
                     or fractal_custom_shifter_only
+                     or fractal_plex_detune_only
                      or fractal_plex_verb_only
                      or cabinet_ir_filters_only
                      or muff_fuzz_only or glooper_only or ladder_filter_only
@@ -1596,6 +1599,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-diatonic-harmonizer"
         elif fractal_custom_shifter_only:
             url = base_url + "/web/index.html?selftest=fractal-custom-shifter"
+        elif fractal_plex_detune_only:
+            url = base_url + "/web/index.html?selftest=fractal-plex-detune"
         elif fractal_resonator_input_gain_only:
             url = base_url + "/web/index.html?selftest=fractal-resonator-input-gain"
         elif fractal_resonator_effect_only:
@@ -1923,6 +1928,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif fractal_custom_shifter_only:
             print("Focused project-authored Custom Shifter browser/WASM local-guitar Play and capture passed.")
             print(json.dumps(report, indent=2))
+        elif fractal_plex_detune_only:
+            print("Focused Fractal Plex Detune/Shift browser/WASM local-guitar Play and Granule Length capture passed.")
+            print(json.dumps(report, indent=2))
         elif volume_pedal_only:
             print("Focused Volume Pedal browser/WASM local-guitar mute and toe playback smoke passed.")
             print(json.dumps(report, indent=2))
@@ -2032,6 +2040,7 @@ def main() -> None:
         "test-fractal-chromatic-harmonizer",
         "test-fractal-diatonic-harmonizer",
         "test-fractal-custom-shifter",
+        "test-fractal-plex-detune",
         "test-fractal-resonator-input-gain",
         "test-fractal-resonator",
         "test-fractal-three-voice-synth-mix",
@@ -2199,6 +2208,8 @@ def main() -> None:
         browser_test(fractal_diatonic_harmonizer_only=True)
     elif action == "test-fractal-custom-shifter":
         browser_test(fractal_custom_shifter_only=True)
+    elif action == "test-fractal-plex-detune":
+        browser_test(fractal_plex_detune_only=True)
     elif action == "test-fractal-resonator-input-gain":
         browser_test(fractal_resonator_input_gain_only=True)
     elif action == "test-fractal-resonator":

@@ -39,6 +39,7 @@ void run_profile(std::string_view label, std::uint8_t voices,
     parameters.active_lines = voices;
     parameters.pitch_shift_enabled = voices != 0U;
     parameters.pitch_direction = direction;
+    parameters.pitch_granule_length_ms = granule_length_ms;
     parameters.mix = 0.35F;
     parameters.diffusion = 0.2F;
     constexpr std::array<float, tabletfx::plex_delay_line_count> shifts{
@@ -75,9 +76,11 @@ void run_profile(std::string_view label, std::uint8_t voices,
     }
 
     std::cout << label << " active_voices=" << static_cast<unsigned>(voices)
+              << " mode=" << (detune_only ? "detune-only" : "shift")
               << " direction="
               << (direction == tabletfx::PlexPitchDirection::reverse
                       ? "reverse" : "forward")
+              << " granule_length_ms=" << parameters.pitch_granule_length_ms
               << " memory_bytes=" << delay.memory_bytes()
               << " p50=" << percent_of_deadline(percentile(timings, 0.50))
               << "% p95=" << percent_of_deadline(percentile(timings, 0.95))

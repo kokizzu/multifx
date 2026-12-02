@@ -1489,3 +1489,18 @@ On AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo with 128-frame ca
 The highest measured maximum was 1.5964% of the desktop callback deadline. These are processor-call measurements on one desktop CPU, not Android/Linux/Windows target-device predictions. Human listening, hardware comparison, installed firmware, and target-device timing remain open.
 
 `make test-fractal-custom-shifter`, `make web-test-fractal-custom-shifter`, and `make windows-cross-build` passed. The browser test used the existing local prerecorded Guitar-TECHS stereo guitar DI at 48 kHz and captured dry, default, and changed-map Play output. Manual listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, and target-device timing remain open; no Fractal DSP/settings/tracking/sound parity is claimed.
+
+## Fractal Plex Detune subset — 2026-12-03
+
+The existing Delay ID 76 offers a project-authored Detune-only mode. It shares the Plex Matrix Delay's preallocated history with the project Plex Shift subset; Detune fixes all semitone offsets at zero and applies per-line cents with Master Detune. Project Granule Length is bounded to 1–20 ms (default 5.333 ms); the 256 KiB pitch-history cap narrows the possible maximum at higher sample rates. The mode adds no fixed dry-path latency and performs no process-time allocation. The native object's complete allocated state for this Plex processor instance measured 1,312,400 B; this is the processor instance total, not incremental Detune-only memory. The browser smoke verifies audible-difference captures but does not report isolated WASM processor memory separately.
+
+On AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo with 128-frame callbacks (2.6667 ms budget), `make bench-fractal-plex-detune` used 3,000 warm-up and 20,000 measured callbacks per profile. The Detune-only profiles measured:
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 voice, 2 ms granule | 0.1969% | 0.3968% | 0.6266% | 1.2372% | 29.9802% | 0/20,000 |
+| 4 voices, 2 ms granule | 0.4009% | 0.9934% | 1.4487% | 2.2040% | 40.1917% | 0/20,000 |
+| 8 voices, 2 ms granule | 0.6818% | 1.8139% | 2.5100% | 4.4277% | 81.2872% | 0/20,000 |
+| 8 voices, 15 ms granule | 0.6968% | 1.7314% | 2.6596% | 3.5753% | 6.6531% | 0/20,000 |
+
+The large isolated maxima are scheduler/host outliers; no profile missed its callback deadline. These are processor-call timings on this desktop, not whole-chain load or a prediction for mobile hardware. One, four, and eight voices run respectively at 0.397%, 0.993%, and 1.814% p95 of the callback budget in this test. `make test` and the focused local-guitar `make web-test-fractal-plex-detune` pass; `make windows-cross-build` passes the Windows MinGW core/offline-renderer build. A separate full `make web-browser-test` run still fails in its unrelated existing Through-Zero Flanger smoke; the focused Detune test passes. Human listening, Windows runtime/UI, Android/Linux/Windows device timing, exact FM9 Mark II Turbo applicability, and installed firmware remain unverified. No Fractal DSP/settings/latency/sound parity is claimed.

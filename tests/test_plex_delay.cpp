@@ -519,6 +519,52 @@ void test_plex_shift_master_scales_are_independent() {
             "Master Detune should scale detunes without changing per-voice pitch");
 }
 
+void test_plex_detune_only_uses_cents_without_semitone_shift() {
+    auto unpitched = simple_parameters();
+    const auto dry_pitch_mode = render_plex_shift(unpitched);
+
+    auto detuned = unpitched;
+    detuned.pitch_shift_enabled = true;
+    detuned.pitch_shift_semitones[0] = 0.0F;
+    detuned.pitch_detune_cents[0] = 25.0F;
+    detuned.master_detune = 1.0F;
+    const auto detune_output = render_plex_shift(detuned);
+    double difference = 0.0;
+    for (std::size_t frame = 3600U; frame < 3900U; ++frame) {
+        const double delta = static_cast<double>(
+            detune_output[frame] - dry_pitch_mode[frame]);
+        difference += delta * delta;
+    }
+    require(std::sqrt(difference / 300.0) > 0.001,
+            "a cents-only voice should change output while semitone shift stays zero");
+
+    detuned.master_detune = 0.0F;
+    require(render_plex_shift(detuned) == dry_pitch_mode,
+            "zero Master Detune should restore unison without changing delay output");
+}
+
+void test_plex_detune_granule_length_changes_only_the_projected_voice() {
+    auto short_granules = simple_parameters();
+    short_granules.pitch_shift_enabled = true;
+    short_granules.pitch_shift_semitones[0] = 0.0F;
+    short_granules.pitch_detune_cents[0] = 25.0F;
+    short_granules.master_detune = 1.0F;
+    short_granules.pitch_granule_length_ms = 2.0F;
+    auto long_granules = short_granules;
+    long_granules.pitch_granule_length_ms = 15.0F;
+
+    const auto short_output = render_plex_shift(short_granules);
+    const auto long_output = render_plex_shift(long_granules);
+    double difference = 0.0;
+    for (std::size_t frame = 3600U; frame < 7000U; ++frame) {
+        const double delta = static_cast<double>(short_output[frame] -
+                                                 long_output[frame]);
+        difference += delta * delta;
+    }
+    require(std::sqrt(difference / 3400.0) > 0.001,
+            "Detune Granule Length should alter the cents-only project voice");
+}
+
 void test_plex_shift_reverse_granules_and_bounds() {
     auto p = simple_parameters();
     p.pitch_shift_enabled = true;
@@ -548,6 +594,134 @@ void test_plex_shift_reverse_granules_and_bounds() {
                 bounded.master_detune == 0.0F &&
                 bounded.pitch_direction == tabletfx::PlexPitchDirection::forward,
             "Plex Shift values and master scales should clamp to project bounds");
+}
+
+void test_plex_shift_granule_length_default_bounds_and_audio() {
+    const tabletfx::PlexDelayParameters defaults{};
+    require(defaults.pitch_granule_length_ms ==
+                tabletfx::plex_shift_default_granule_length_ms,
+            "Granule Length should retain the previous 5.333 ms default");
+
+    auto default_parameters = simple_parameters();
+    default_parameters.pitch_shift_enabled = true;
+    default_parameters.pitch_shift_semitones[0] = 7.0F;
+    auto explicit_default = default_parameters;
+    explicit_default.pitch_granule_length_ms =
+        tabletfx::plex_shift_default_granule_length_ms;
+    require(render_plex_shift(default_parameters) ==
+                render_plex_shift(explicit_default),
+            "the project default Granule Length should preserve existing output");
+
+    auto short_parameters = default_parameters;
+    short_parameters.pitch_granule_length_ms = 1.0F;
+    auto long_parameters = default_parameters;
+    long_parameters.pitch_granule_length_ms = 15.0F;
+    const auto short_audio = render_plex_shift(short_parameters);
+    const auto long_audio = render_plex_shift(long_parameters);
+    double difference = 0.0;
+    for (std::size_t frame = 3520U; frame < 7000U; ++frame) {
+        const double delta = static_cast<double>(short_audio[frame] -
+                                                 long_audio[frame]);
+        difference += delta * delta;
+    }
+    require(std::sqrt(difference / 3480.0) > 0.001,
+            "shorter and longer project granules should produce distinct shifted audio");
+
+    auto bounded_parameters = simple_parameters();
+    bounded_parameters.pitch_granule_length_ms = -5.0F;
+    tabletfx::PlexDelay short_bounded(8000.0F, 100.0F, bounded_parameters);
+    require(short_bounded.parameters().pitch_granule_length_ms ==
+                tabletfx::plex_shift_min_granule_length_ms,
+            "Granule Length should clamp to the project minimum");
+
+    bounded_parameters.pitch_granule_length_ms = 500.0F;
+    tabletfx::PlexDelay long_bounded(8000.0F, 100.0F, bounded_parameters);
+    require(long_bounded.parameters().pitch_granule_length_ms ==
+                tabletfx::plex_shift_max_granule_length_ms,
+            "Granule Length should clamp to the project maximum");
+
+    bounded_parameters.pitch_granule_length_ms =
+        std::numeric_limits<float>::quiet_NaN();
+    tabletfx::PlexDelay nonfinite_bounded(8000.0F, 100.0F,
+                                          bounded_parameters);
+    require(nonfinite_bounded.parameters().pitch_granule_length_ms ==
+                tabletfx::plex_shift_default_granule_length_ms,
+            "a nonfinite Granule Length should fall back to the project default");
+
+    bounded_parameters.pitch_granule_length_ms =
+        tabletfx::plex_shift_max_granule_length_ms;
+    tabletfx::PlexDelay high_rate_bounded(384000.0F, 100.0F,
+                                          bounded_parameters);
+    require(high_rate_bounded.parameters().pitch_granule_length_ms > 1.0F &&
+                high_rate_bounded.parameters().pitch_granule_length_ms < 2.665F &&
+                high_rate_bounded.memory_bytes() <=
+                    sizeof(high_rate_bounded) +
+                    tabletfx::plex_delay_storage_limit_bytes +
+                    tabletfx::plex_delay_input_diffusion_storage_limit_bytes +
+                    tabletfx::plex_shift_history_storage_limit_bytes,
+            "the fixed history cap should further bound long granules at high sample rates");
+}
+
+void test_plex_shift_granule_length_updates_on_boundary_without_allocation() {
+    auto parameters = simple_parameters();
+    parameters.pitch_shift_enabled = true;
+    parameters.pitch_shift_semitones[0] = 7.0F;
+    tabletfx::PlexDelay changed(8000.0F, 1000.0F, parameters);
+    tabletfx::PlexDelay control(8000.0F, 1000.0F, parameters);
+
+    const auto sample_at = [](std::size_t frame) {
+        constexpr float sample_rate = 8000.0F;
+        const float time = static_cast<float>(frame) / sample_rate;
+        const float sweep = 150.0F + 900.0F * time;
+        return 0.2F * std::sin(
+                   2.0F * 3.14159265358979323846F * 440.0F * time) +
+               0.04F * std::sin(
+                   2.0F * 3.14159265358979323846F * sweep * time);
+    };
+    std::array<float, 3202U> prefix{};
+    for (std::size_t frame = 0; frame < prefix.size(); ++frame) {
+        prefix[frame] = sample_at(frame);
+    }
+    auto control_prefix = prefix;
+    changed.process(prefix, 1U);
+    control.process(control_prefix, 1U);
+
+    auto updated = changed.parameters();
+    updated.pitch_granule_length_ms = 15.0F;
+    changed.configure(updated);
+
+    std::array<float, 20U> before_boundary{};
+    std::array<float, 20U> control_before_boundary{};
+    for (std::size_t frame = 0; frame < before_boundary.size(); ++frame) {
+        before_boundary[frame] = sample_at(prefix.size() + frame);
+        control_before_boundary[frame] = before_boundary[frame];
+    }
+    changed.process(before_boundary, 1U);
+    control.process(control_before_boundary, 1U);
+    require(before_boundary == control_before_boundary,
+            "a changed granule length should wait for the current grain boundary");
+
+    std::array<float, 64U> after_boundary{};
+    std::array<float, 64U> control_after_boundary{};
+    for (std::size_t frame = 0; frame < after_boundary.size(); ++frame) {
+        after_boundary[frame] = sample_at(prefix.size() + 20U + frame);
+        control_after_boundary[frame] = after_boundary[frame];
+    }
+    allocation_count.store(0U, std::memory_order_relaxed);
+    watch_allocations.store(true, std::memory_order_relaxed);
+    changed.process(after_boundary, 1U);
+    control.process(control_after_boundary, 1U);
+    watch_allocations.store(false, std::memory_order_relaxed);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "granule-length processing must not allocate");
+    double difference = 0.0;
+    for (std::size_t frame = 0; frame < after_boundary.size(); ++frame) {
+        const double delta = static_cast<double>(after_boundary[frame] -
+            control_after_boundary[frame]);
+        difference += delta * delta;
+    }
+    require(std::sqrt(difference / after_boundary.size()) > 0.001,
+            "the new granule length should take effect after the grain boundary");
 }
 
 void test_wet_filter_and_lfo_controls() {
@@ -662,6 +836,8 @@ int main() {
         test_stereo_spread_and_advanced_bounds();
         test_plex_shift_default_identity_and_voice_pitch();
         test_plex_shift_master_scales_are_independent();
+        test_plex_detune_only_uses_cents_without_semitone_shift();
+        test_plex_detune_granule_length_changes_only_the_projected_voice();
         test_plex_shift_reverse_granules_and_bounds();
         std::cout << "Plex Delay tests passed\n";
     } catch (const std::exception& error) {

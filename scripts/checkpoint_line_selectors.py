@@ -3887,6 +3887,109 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"] = {
 }
 
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"] = PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"]
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-detune"] = {
+    "EFFECTS_MATRIX.md": (
+        {"span": {"start": "+**Plex Detune subset addendum (2026-12-03):** The same Delay ID 76 now offers a project-authored Detune mode alongside separately selectable Plex Delay and Plex Shift modes. It fixes semitone shifts at zero and exposes per-line cents, Master Detune, and project Granule Length using project bounds/defaults. Native, local prerecorded-guitar browser/WASM, Windows MinGW, and CPU/memory checks pass. This updates effect coverage only; no picker row is added, and Fractal algorithm parity remains unverified.", "line_count": 2}},
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {"start": "+**Plex Detune subset addendum (2026-12-03):** The November 2026 official Blocks Guide (pp. 87–90) distinguishes Plex Detune from Plex Delay and Plex Shift. Detune names eight per-line ±50-cent controls, Master Detune, and Granule Length; the manual describes shorter/longer grains qualitatively but provides no Granule Length numeric range/default, DSP, latency, or guitar-input tracking limit. TabletFX now adds a project-authored Detune-only mode at existing Delay ID 76, with semitone shifts fixed at zero and project bounds/defaults. Native, local prerecorded-guitar browser/WASM, Windows MinGW, and isolated benchmark checks pass. It measures 1,312,400 B native state and p95 0.3968/0.9934/1.8139% of a 2.6667 ms callback at one/four/eight voices on Ryzen 9 5950X. These are isolated desktop calls, not tablet or whole-chain measurements. No Fractal algorithm/settings/DSP/sound parity is claimed; listening and target-device checks remain open.", "line_count": 2}},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {"start": "+## Fractal FM9-family Plex Detune subset (2026-12-03)", "line_count": 10}},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start": "+## Fractal Plex Detune subset — 2026-12-03", "start_offset": -1, "line_count": 15}},
+    ),
+    "RESEARCH.md": (
+        {"span": {"start": "+## Fractal FM9-family Plex Detune (2026-12-03)", "start_offset": -1, "line_count": 8}},
+    ),
+    "research-state.json": (
+        {"span": {"start": "+      \"name\": \"Fractal FM9-family Plex Detune subset\",", "start_offset": -1, "line_count": 29}},
+    ),
+    "apps/fractal_plex_shift_bench.cpp": (
+        {"span": {"start": "+    parameters.pitch_granule_length_ms = granule_length_ms;", "line_count": 1}},
+        {"span": {"start": "+              << \" mode=\" << (detune_only ? \"detune-only\" : \"shift\")", "line_count": 1}},
+        {"span": {"start": "+              << \" granule_length_ms=\" << parameters.pitch_granule_length_ms", "line_count": 1}},
+    ),
+    "include/tabletfx/effects/plex_delay.hpp": (
+        {"span": {"start": "+    // Project-authored Granule Length for the optional Plex Detune subset.", "line_count": 10}},
+        {"span": {"start": "- * 256 KiB fixed cap. The remaining Filter-block types, delay-line modulation,", "line_count": 10}},
+        {"span": {"start": "-    static constexpr float kPitchGranuleMilliseconds = 5.3333333F;", "line_count": 3}},
+        {"span": {"start": "+    std::size_t pitch_granule_target_frames_ = 0U;", "line_count": 1}},
+    ),
+    "src/effects/plex_delay.cpp": (
+        {"span": {"start": "-        static_cast<double>(kPitchGranuleMilliseconds) / 1000.0);", "line_count": 12}},
+        {"span": {"start": "-        maximum_pitch_history_frames,", "line_count": 9}},
+        {"span": {"start": "+    const std::size_t maximum_pitch_granule_frames = std::max<std::size_t>(", "line_count": 19}},
+        {"span": {"start": "+    pitch_granule_target_frames_ = target_pitch_granule_frames;", "line_count": 6}},
+        {"span": {"start": "-        if (pitch_granule_phase_ >= 1.0F) pitch_granule_phase_ -= 1.0F;", "line_count": 9}},
+        {"span": {"start": "+    pitch_granule_frames_ = pitch_granule_target_frames_;", "line_count": 3}},
+    ),
+    "scripts/run_cmake.py": (
+        {"span": {"start": "+            \"bench-fractal-plex-detune\",", "line_count": 1}},
+        {"span": {"start": "+    elif action == \"bench-fractal-plex-detune\":", "line_count": 2}},
+        {"span": {"start": "+def bench_fractal_plex_detune(cmake: str) -> None:", "line_count": 14}},
+    ),
+    "src/web/wasm_chain.cpp": (
+        {"span": {"start": "+        parameters.pitch_granule_length_ms = granule_length_ms;", "line_count": 1}},
+    ),
+    "web/audio-worklet.js": (
+        {"span": {"start": "+    Number(parameters.pitchGranuleLengthMs ?? 5.333),", "line_count": 1}},
+    ),
+    "Makefile": (
+        {"span": {"start": "+.PHONY: web-test-fractal-plex-detune", "line_count": 4}},
+        {"span": {"start": "+.PHONY: bench-fractal-plex-detune", "start_offset": -1, "line_count": 5}},
+    ),
+    "web/index.html": (
+        {"span": {"start": '-        <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">November 2026 Fractal Audio Blocks Guide</a> documents FM9-family Plex Delay as a 1–8-line feedback matrix with line timing, level/pan, master controls, decay, matrix diffusion, separate input Diffusion Mix/Time, Low/High Cut, Pre-Delay, Stack/Hold, Stereo Spread, a wet Filter Type/Frequency/Q/Gain plus LFO, input envelope Threshold/Attack/Release, a ducker, and Mix-page controls including Input Select (LEFT, RIGHT, or L+R default), Kill Dry, and spillover. It distinguishes Plex Delay (no pitch), Plex Detune (eight voices, ±50 cents), and Plex Shift (eight voices, ±24 semitones, per-voice ±50-cent detune, independent Master Pitch/Master Detune, and forward/reverse granules). TabletFX adds an optional project-authored Plex Shift subset to this Delay block: the existing 1–8 matrix lines can use bounded per-line pitch and detune, separate master scales, and forward/reverse two-grain crossfading. At unison, the existing Plex Delay output is preserved. The guide gives no numeric bounds/defaults for these Plex Shift parameters; all controls, scales, grain length, and DSP here are project choices, not Fractal settings or parity. The project pitch history is preallocated and capped at 256 KiB, with no fixed dry-path latency or process allocation. Six other Filter-block types, delay-line modulation, Plex Detune/Verb and Shimmer Verb, Bypass, Bypass Mode, Global Mix, and spillover remain unimplemented. The FM9 downloads page lists v12.0 for Original/Turbo but does not separately state Mark II Turbo firmware applicability. Installed firmware is unknown.</p>', "line_count": 2}},
+        {"span": {"start": '-          <label class="mix-control" for="plex-delay-type"><span>Plex block type</span><output data-plex-output="pitchShiftEnabled">Plex Delay</output><select id="plex-delay-type" data-plex-global="pitchShiftEnabled"><option value="0" selected>Plex Delay · default</option><option value="1">Plex Shift · project-authored</option></select></label>', "line_count": 4}},
+    ),
+    "tests/test_plex_delay.cpp": (
+        {"span": {"start": "+void test_plex_detune_only_uses_cents_without_semitone_shift() {", "line_count": 46}},
+        {"span": {"start": "+void test_plex_shift_granule_length_default_bounds_and_audio() {", "line_count": 128}},
+        {"span": {"start": "+        test_plex_detune_only_uses_cents_without_semitone_shift();", "line_count": 2}},
+    ),
+    "web/app.js": (
+        {"span": {"start": "+    pitchMode: \"delay\",", "line_count": 2}},
+        {"span": {"start": "-  const pitchShiftEnabled = value(\"pitchShiftEnabled\");", "line_count": 10}},
+        {"span": {"start": "-    masterPitch: value(\"masterPitch\") / 100,", "line_count": 4}},
+        {"span": {"start": "-    pitchShiftEnabled: parameters.pitchShiftEnabled ? \"Plex Shift\" : \"Plex Delay\",", "line_count": 5}},
+        {"span": {"start": "-      (control) => control.dataset.plexGlobal === \"pitchShiftEnabled\");", "line_count": 4}},
+        {"span": {"start": "-      pitchShiftEnabled: 0, masterPitch: 100, masterDetune: 100,", "line_count": 3}},
+        {"span": {"start": "-      '[data-plex-line-param=\"pitchShiftSemitones\"]').value = \"12\";", "start_offset": -1, "line_count": 24}},
+        {"span": {"start": "-        () => reject(new Error(\"Timed out starting Plex Shift playback.\")), 5000,", "start_offset": -9, "line_count": 47}},
+        {"span": {"start": "+      plexDetune: { category: \"Delay\", activeVoices: 1, cents: 25,", "line_count": 2}},
+        {"span": {"start": "+      if (new URLSearchParams(location.search).get(\"selftest\") === \"fractal-plex-detune\") {", "line_count": 18}},
+    ),
+    "scripts/web.py": (
+        {"span": {"start": "+                  fractal_plex_detune_only: bool = False,", "line_count": 1}},
+        {"span": {"start": "+                fractal_plex_detune_only or", "line_count": 1}},
+        {"span": {"start": "+                     or fractal_plex_detune_only", "line_count": 1}},
+        {"span": {"start": '+            url = base_url + "/web/index.html?selftest=fractal-plex-detune"', "start_offset": -1, "line_count": 2}},
+        {"span": {"start": '+            print("Focused Fractal Plex Detune/Shift browser/WASM local-guitar Play and Granule Length capture passed.")', "start_offset": -1, "line_count": 3}},
+        {"span": {"start": "+        \"test-fractal-plex-detune\",", "line_count": 1}},
+        {"span": {"start": "+    elif action == \"test-fractal-plex-detune\":", "line_count": 2}},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+FRACTAL_PLEX_DETUNE_CHECKPOINT_PATHS = (", "end": "+)", "end_after_start": True}},
+        {"span": {"start": '+    "fractal-plex-detune": (', "end": '+    ),', "end_after_start": True}},
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        {"span": {"start": '+    "fractal-plex-detune": (', "end": '+    ),', "end_after_start": True}},
+        '+    "fractal-plex-detune",',
+    ),
+    "make/publish.mk": (
+        "+PUBLISH_CHECKPOINTS += fractal-plex-detune",
+        {"span": {"start": "+.PHONY: isolated-fractal-plex-detune-plan isolated-fractal-plex-detune-publish", "end": "+\t$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-plex-detune", "end_after_start": True}},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-detune"] = {', "end": "+}", "end_after_start": True}},
+        {"span": {"start": '+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-detune"] = (', "end": "+)", "end_after_start": True}},
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-detune"] = (
+    PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-detune"]
+)
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-browser"] = {
     "research-state.json": (
         {"span": {

@@ -217,6 +217,7 @@ function configurePlexDelay(module, chain, parameters = {}) {
     Number(parameters.masterPitch ?? 1),
     Number(parameters.masterDetune ?? 1),
     Number(parameters.pitchDirection ?? 0),
+    Number(parameters.pitchGranuleLengthMs ?? 5.333),
   );
   lines.forEach((line, index) => {
     module._tf_chain_set_plex_delay_line(

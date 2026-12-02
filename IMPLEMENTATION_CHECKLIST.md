@@ -295,6 +295,16 @@ Status marks in the first column mean: [x] implemented and verified, [~] partial
 - [x] `make bench` records zero callback deadline misses at 0/1/4/8 voices and Forward/Reverse 8-voice profiles. The native state and callback budget percentages are documented in `LATENCY_AND_QUALITY.md`; process-time allocations are zero.
 - [ ] Human listening, tablet/device timing, and physical Fractal comparison remain manual. No Fractal DSP, preset, latency, or sound parity is claimed.
 
+## Fractal FM9-family Plex Detune subset (2026-12-03)
+
+- [x] Verify the November 2026 official Blocks Guide, printed pp. 87–90: Plex Detune is separate from Plex Delay and Plex Shift; it names Granule Length, Pitch Detune 1–8 (±50 cents), and Master Detune. Shorter/longer granules are described as grainier/smoother. The guide gives no Granule Length numeric bounds/default, tracking limit, DSP, or latency. FM9 downloads list v12.0 for Original/Turbo, not Mark II Turbo separately; installed firmware and exact-SKU applicability remain unknown.
+- [x] Add an optional project-authored Plex Detune mode inside existing Delay picker ID 76; no new row or inventory count. Semitone shifts are fixed to zero. The mode uses the existing eight granular voices/history, per-line detune bounds ±50 cents (default pattern −2/+2/−4/+4/−6/+6/−8/+8 cents), Master Detune 0–200% (default 100%), and project Granule Length 1–20 ms (default 5.333 ms). The project bounds/defaults and algorithm are not vendor parity.
+- [x] `make test` passes native Detune-only output, Granule Length response, bounds, reset, and zero-process-allocation coverage.
+- [x] `make web-test-fractal-plex-detune` passes the categorized Delay selector and HeadlessChrome 151 local prerecorded guitar-DI Play path. 25-cent Detune and two Granule Length values produce distinct captures; Plex Shift remains a separate mode.
+- [x] `make windows-cross-build` passes the Windows MinGW core/offline-renderer build. This does not verify native Windows UI/audio runtime.
+- [x] `make bench-fractal-plex-detune` measures 1,312,400 B native effect state and zero callback allocations. On Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.6667 ms), one/four/eight Detune voices use p95 0.3968/0.9934/1.8139% of the deadline, with 0/20,000 deadline misses for every profile. See `LATENCY_AND_QUALITY.md`; host results are not tablet predictions.
+- [ ] Human listening, physical FM9 comparison, exact Mark II Turbo applicability/installed firmware, and Android/Linux/Windows target-device timing remain manual or unknown. No Fractal DSP, tracking, preset, latency, or sound parity is claimed.
+
 ## Line 6 Helix Stadium global TAP modulation reset (2026-11-26)
 
 - [x] Verify the live Effects manual selector revision (v1.4 Rev D / v1.3 Rev B / v1.2). Its common Speed/Rate entry says one TAP press resets modulation in LFO-based effects, including tremolos and rotary speakers; exact phase semantics and numeric settings are not specified. Hardware v1.4.2 notes are dated 2026-10-27; installed firmware is unknown.

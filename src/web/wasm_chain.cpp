@@ -2210,6 +2210,7 @@ public:
         parameters.master_detune = master_detune;
         parameters.pitch_direction = static_cast<tabletfx::PlexPitchDirection>(
             std::min(direction, 1U));
+        parameters.pitch_granule_length_ms = granule_length_ms;
         delay->configure(parameters);
     }
 

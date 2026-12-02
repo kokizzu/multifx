@@ -110,6 +110,16 @@ struct PlexDelayParameters {
     float ducker_threshold_db = -30.0F;
     float ducker_release_ms = 200.0F;
     float stereo_spread = 1.0F;
+    // Project-authored Granule Length for the optional Plex Detune subset.
+    // The November 2026 Fractal Blocks Guide, p. 89, documents this control
+    // for Plex Detune (shorter sounds grainier, longer sounds smoother), but
+    // gives no numeric bounds/defaults. The existing Plex Shift subset also
+    // uses this project parameter; the guide does not list it for Plex Shift.
+    // Project bounds are 1–20 ms; 5.333 ms preserves the previous fixed-grain
+    // behavior. At high rates the 256 KiB history cap narrows the maximum.
+    // This is not Fractal parity.
+    float pitch_granule_length_ms =
+        plex_shift_default_granule_length_ms;
 };
 
 /*
@@ -125,9 +135,13 @@ struct PlexDelayParameters {
  * Matrix topology, feedback/decay mapping, filter and diffuser design, bounds,
  * defaults, input selection/summing, and storage caps are project choices. The
  * matrix/pre-delay rings are capped at 1 MiB; input diffusion has a separate
- * 256 KiB fixed cap. The remaining Filter-block types, delay-line modulation,
- * Plex Detune/Verb and Shimmer Verb algorithms, Bypass, Bypass Mode,
- * spillover, and exact Fractal settings/DSP/sound parity are not implemented.
+ * 256 KiB fixed cap. A project-authored Plex Detune subset shares the existing
+ * granular shifter history: it fixes semitone shifts at zero, exposes per-line
+ * detune, Master Detune, and project Granule Length, and reuses Delay ID 76.
+ * It is not Fractal's Plex Detune algorithm or settings. The remaining
+ * Filter-block types, delay-line modulation, Plex Verb and Shimmer Verb
+ * algorithms, Bypass, Bypass Mode, spillover, and exact Fractal
+ * settings/DSP/sound parity are not implemented.
  * The November 2026 guide lists Plex Delay's Global Mix control; this project
  * provides a separately labeled, opt-in additive percentage-point mix offset
  * because the manufacturer does not publish the Plex-specific combination
@@ -196,8 +210,7 @@ private:
 
     static constexpr std::size_t kRingCount = plex_delay_line_count + 1U;
     static constexpr std::size_t kInputDiffusionStages = 3U;
-    static constexpr float kPitchGranuleMilliseconds = 5.3333333F;
-    static constexpr float kPitchHistoryFramesPerGranule = 8.0F;
+    static constexpr std::size_t kPitchHistoryFramesPerGranule = 8U;
     static constexpr float kMinimumSampleRate = 8000.0F;
     static constexpr float kMaximumSampleRate = 384000.0F;
     static constexpr float kMinimumDelayMs = 1.0F;
@@ -242,6 +255,7 @@ private:
     std::size_t pitch_history_capacity_frames_ = 0U;
     std::size_t pitch_history_write_frame_ = 0U;
     std::size_t pitch_granule_frames_ = 0U;
+    std::size_t pitch_granule_target_frames_ = 0U;
     float pitch_granule_phase_ = 0.0F;
     float pitch_granule_phase_increment_ = 0.0F;
     std::vector<float> pitch_history_storage_;

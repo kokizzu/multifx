@@ -77,20 +77,15 @@ PlexDelay::PlexDelay(float sample_rate, float max_delay_ms,
         (plex_delay_line_count * sizeof(float));
     const double target_granule_frames = std::round(
         static_cast<double>(sample_rate_) *
-        static_cast<double>(kPitchGranuleMilliseconds) / 1000.0);
-    const std::size_t target_frames = static_cast<std::size_t>(
-        std::max(1.0, target_granule_frames));
-    const std::size_t frames_per_granule = static_cast<std::size_t>(
-        kPitchHistoryFramesPerGranule);
+        static_cast<double>(plex_shift_max_granule_length_ms) / 1000.0);
+    const std::size_t maximum_granule_frame_count =
+        static_cast<std::size_t>(std::max(1.0, maximum_granule_frames));
+    const std::size_t frames_per_granule =
+        kPitchHistoryFramesPerGranule;
+    const std::size_t requested_pitch_history_frames =
+        maximum_granule_frame_count * frames_per_granule + 2U;
     pitch_history_capacity_frames_ = std::min(
-        maximum_pitch_history_frames,
-        target_frames * frames_per_granule + 2U);
-    pitch_granule_frames_ = std::max<std::size_t>(
-        1U, std::min(target_frames,
-                     (pitch_history_capacity_frames_ - 2U) /
-                         frames_per_granule));
-    pitch_granule_phase_increment_ =
-        1.0F / static_cast<float>(pitch_granule_frames_);
+        maximum_pitch_history_frames, requested_pitch_history_frames);
     const std::size_t pitch_history_samples =
         pitch_history_capacity_frames_ * plex_delay_line_count;
     if (pitch_history_samples >
@@ -335,6 +330,25 @@ void PlexDelay::configure(PlexDelayParameters parameters) noexcept {
         parameters_.ducker_release_ms, 1.0F, 5000.0F);
     parameters.stereo_spread = bounded(parameters.stereo_spread,
         parameters_.stereo_spread, -2.0F, 2.0F);
+    const std::size_t maximum_pitch_granule_frames = std::max<std::size_t>(
+        1U, (pitch_history_capacity_frames_ - 2U) /
+                kPitchHistoryFramesPerGranule);
+    const float maximum_pitch_granule_ms = std::min(
+        plex_shift_max_granule_length_ms,
+        static_cast<float>(maximum_pitch_granule_frames) * 1000.0F /
+            sample_rate_);
+    parameters.pitch_granule_length_ms = bounded(
+        parameters.pitch_granule_length_ms,
+        parameters_.pitch_granule_length_ms,
+        plex_shift_min_granule_length_ms, maximum_pitch_granule_ms);
+    const double requested_pitch_granule_frames = std::round(
+        static_cast<double>(sample_rate_) *
+        static_cast<double>(parameters.pitch_granule_length_ms) / 1000.0);
+    const std::size_t target_pitch_granule_frames =
+        std::clamp<std::size_t>(
+            static_cast<std::size_t>(std::max(
+                1.0, requested_pitch_granule_frames)),
+            1U, maximum_pitch_granule_frames);
     const bool input_diffusion_time_changed =
         parameters.input_diffusion_time_ms !=
             parameters_.input_diffusion_time_ms;
@@ -342,6 +356,12 @@ void PlexDelay::configure(PlexDelayParameters parameters) noexcept {
         parameters.input_diffusion_mix == 0.0F &&
         parameters_.input_diffusion_mix > 0.0F;
     parameters_ = parameters;
+    pitch_granule_target_frames_ = target_pitch_granule_frames;
+    if (pitch_granule_frames_ == 0U) {
+        pitch_granule_frames_ = pitch_granule_target_frames_;
+        pitch_granule_phase_increment_ =
+            1.0F / static_cast<float>(pitch_granule_frames_);
+    }
     effective_mix_ = parameters_.global_mix_enabled
         ? std::clamp(parameters_.mix +
                          parameters_.global_mix_offset_percentage_points / 100.0F,
@@ -860,7 +880,14 @@ void PlexDelay::process(std::span<float> interleaved,
         pitch_history_write_frame_ = (pitch_history_write_frame_ + 1U) %
                                      pitch_history_capacity_frames_;
         pitch_granule_phase_ += pitch_granule_phase_increment_;
-        if (pitch_granule_phase_ >= 1.0F) pitch_granule_phase_ -= 1.0F;
+        if (pitch_granule_phase_ >= 1.0F) {
+            pitch_granule_phase_ -= 1.0F;
+            if (pitch_granule_target_frames_ != pitch_granule_frames_) {
+                pitch_granule_frames_ = pitch_granule_target_frames_;
+                pitch_granule_phase_increment_ =
+                    1.0F / static_cast<float>(pitch_granule_frames_);
+            }
+        }
 
         advance_wet_filter();
         if (channels == 1U) {
@@ -911,6 +938,9 @@ void PlexDelay::reset() noexcept {
     write_frame_ = 0U;
     pitch_history_write_frame_ = 0U;
     pitch_granule_phase_ = 0.0F;
+    pitch_granule_frames_ = pitch_granule_target_frames_;
+    pitch_granule_phase_increment_ =
+        1.0F / static_cast<float>(pitch_granule_frames_);
 }
 
 } // namespace tabletfx

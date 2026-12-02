@@ -481,6 +481,8 @@ const DEFAULT_PARAMETERS = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   ],
   plexDelay: {
+    pitchMode: "delay",
+    pitchGranuleLengthMs: 5.333,
     activeLines: 8, inputSelect: 0, tempoBpm: 120, masterTime: 1, masterLevel: 1,
     masterPan: 1, decaySeconds: 3, diffusion: 0.5,
     inputDiffusionMix: 0, inputDiffusionTimeMs: 10, lowCutHz: 20,
@@ -5987,10 +5989,20 @@ function updatePlexDelayOptions() {
     const item = control(name);
     return item.type === "checkbox" ? item.checked : Number(item.value);
   };
-  const pitchShiftEnabled = value("pitchShiftEnabled");
+  const requestedPitchMode = value("pitchMode");
+  const pitchMode = ["delay", "detune", "shift"].includes(requestedPitchMode)
+    ? requestedPitchMode : "delay";
+  const pitchShiftEnabled = pitchMode !== "delay";
+  const pitchShiftMode = pitchMode === "shift";
+  const pitchGranuleLengthMs = pitchMode === "detune"
+    ? value("pitchGranuleLengthMs")
+    : DEFAULT_PARAMETERS.plexDelay.pitchGranuleLengthMs;
+  control("pitchGranuleLengthMs").disabled = pitchMode !== "detune";
   const parameters = {
     pitchShiftEnabled,
-    masterPitch: value("masterPitch") / 100,
+    pitchMode,
+    pitchGranuleLengthMs,
+    masterPitch: pitchShiftMode ? value("masterPitch") / 100 : 1,
     masterDetune: value("masterDetune") / 100,
     pitchDirection: value("pitchDirection"),
     activeLines: value("activeLines"),
@@ -6067,7 +6079,10 @@ function updatePlexDelayOptions() {
     }),
   };
   const labels = {
-    pitchShiftEnabled: parameters.pitchShiftEnabled ? "Plex Shift" : "Plex Delay",
+    pitchMode: pitchMode === "detune"
+      ? "Plex Detune · project-authored"
+      : pitchMode === "shift" ? "Plex Shift · project-authored" : "Plex Delay",
+    pitchGranuleLengthMs: `${parameters.pitchGranuleLengthMs.toFixed(3)} ms`,
     masterPitch: `${Math.round(parameters.masterPitch * 100)}%`,
     masterDetune: `${Math.round(parameters.masterDetune * 100)}%`,
     pitchDirection: parameters.pitchDirection === 1 ? "Reverse grains" : "Forward grains",
@@ -14712,7 +14727,9 @@ async function runPlexDelayBrowserSmokeTest(reference, captureView, captureBuffe
     const plexPickerRow = [...document.querySelectorAll(".effect-row")].find(
       (row) => row.querySelector("[data-effect]")?.dataset.effect === "76");
     const plexTypeControl = plexDelayGlobalControls.find(
-      (control) => control.dataset.plexGlobal === "pitchShiftEnabled");
+      (control) => control.dataset.plexGlobal === "pitchMode");
+    const plexGranuleControl = plexDelayGlobalControls.find(
+      (control) => control.dataset.plexGlobal === "pitchGranuleLengthMs");
     if (plexPickerRow?.dataset.category !== "delay" ||
         plexPickerRow.querySelector(".effect-category-tag")?.textContent !== "Delay" ||
         plexTypeControl?.value !== "0") {
@@ -14727,7 +14744,8 @@ async function runPlexDelayBrowserSmokeTest(reference, captureView, captureBuffe
       else control.value = String(value);
     };
     for (const [name, value] of Object.entries({
-      pitchShiftEnabled: 0, masterPitch: 100, masterDetune: 100,
+      pitchMode: "delay", pitchGranuleLengthMs: 5.333,
+      masterPitch: 100, masterDetune: 100,
       pitchDirection: 0,
       activeLines: 2, inputSelect: 1, tempoBpm: 120, masterTime: 1, masterLevel: 100,
       masterPan: 100, decaySeconds: 3, diffusion: 55,
@@ -14783,26 +14801,59 @@ async function runPlexDelayBrowserSmokeTest(reference, captureView, captureBuffe
     setGlobal("activeLines", 1);
     setGlobal("pitchShiftEnabled", 1);
     updatePlexDelayOptions();
-    plexDelayLines[0].querySelector(
-      '[data-plex-line-param="pitchShiftSemitones"]').value = "12";
-    plexDelayLines[0].querySelector(
-      '[data-plex-line-param="pitchDetuneCents"]').value = "0";
+    const pitchControl = plexDelayLines[0].querySelector(
+      '[data-plex-line-param="pitchShiftSemitones"]');
+    const detuneControl = plexDelayLines[0].querySelector(
+      '[data-plex-line-param="pitchDetuneCents"]');
+    const granuleControl = plexDelayGlobalControls.find((control) =>
+      control.dataset.plexGlobal === "pitchGranuleLengthMs");
+    if (!pitchControl.disabled || detuneControl.disabled ||
+        !plexDelayGlobalControls.find((control) =>
+          control.dataset.plexGlobal === "masterPitch").disabled ||
+        !plexDelayGlobalControls.find((control) =>
+          control.dataset.plexGlobal === "pitchDirection").disabled ||
+        plexDelayGlobalControls.find((control) =>
+          control.dataset.plexGlobal === "masterDetune").disabled) {
+      throw new Error(`Plex Detune control state is wrong: mode=${plexTypeControl.value}, semitoneDisabled=${pitchControl.disabled}, detuneDisabled=${detuneControl.disabled}, masterPitchDisabled=${plexDelayGlobalControls.find((control) => control.dataset.plexGlobal === "masterPitch").disabled}, directionDisabled=${plexDelayGlobalControls.find((control) => control.dataset.plexGlobal === "pitchDirection").disabled}, masterDetuneDisabled=${plexDelayGlobalControls.find((control) => control.dataset.plexGlobal === "masterDetune").disabled}.`);
+    }
+    if (granuleControl.disabled) {
+      throw new Error("Plex Detune must enable its project Granule Length control.");
+    }
+    detuneControl.value = "25";
+    granuleControl.value = "8.125";
     updatePlexDelayOptions();
-    workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
-    Atomics.store(captureView, 0, 0);
-    Atomics.store(captureView, 1, 0);
-    playbackOffset = 0;
-    playButton.click();
-    await Promise.race([
-      playTask,
-      new Promise((_, reject) => setTimeout(
-        () => reject(new Error("Timed out starting Plex Shift playback.")), 5000,
-      )),
-    ]);
-    await waitForCapture(captureView, reference.samples.length);
-    stopSource(false);
-    const shifted = new Float32Array(captureBuffer);
+    const detuned = await captureMode("Detune");
+    let detuneDifferenceSquares = 0;
+    for (let index = 0; index < detuned.length; index += 1) {
+      const difference = detuned[index] - actual[index];
+      detuneDifferenceSquares += difference * difference;
+    }
+    const detuneDifferenceRms = Math.sqrt(
+      detuneDifferenceSquares / Math.max(1, detuned.length),
+    );
+    if (detuneDifferenceRms < 1e-4) {
+      throw new Error(`Plex Detune did not change the local guitar Play capture (RMS difference ${detuneDifferenceRms}).`);
+    }
+    granuleControl.value = "15.75";
+    updatePlexDelayOptions();
+    const longerGranule = await captureMode("Detune longer granule");
+    let granuleDifferenceSquares = 0;
+    for (let index = 0; index < longerGranule.length; index += 1) {
+      const difference = longerGranule[index] - detuned[index];
+      granuleDifferenceSquares += difference * difference;
+    }
+    const granuleDifferenceRms = Math.sqrt(
+      granuleDifferenceSquares / Math.max(1, longerGranule.length),
+    );
+    if (granuleDifferenceRms < 1e-4) {
+      throw new Error(`Plex Detune Granule Length did not change the local guitar Play capture (RMS difference ${granuleDifferenceRms}).`);
+    }
+    setGlobal("pitchMode", "shift");
+    updatePlexDelayOptions();
+    pitchControl.value = "12";
+    detuneControl.value = "0";
+    updatePlexDelayOptions();
+    const shifted = await captureMode("Shift");
     let shiftDifferenceSquares = 0;
     for (let index = 0; index < shifted.length; index += 1) {
       const difference = shifted[index] - actual[index];
@@ -14819,6 +14870,8 @@ async function runPlexDelayBrowserSmokeTest(reference, captureView, captureBuffe
       inputDiffusionMixPercent: 60, inputDiffusionTimeMs: 20,
       killDry: true,
       advancedControls: true,
+      plexDetune: { category: "Delay", activeVoices: 1, cents: 25,
+        granuleLengthMs: 8.125, granuleDifferenceRms, detuneDifferenceRms },
       plexShift: { category: "Delay", activeVoices: 1, semitones: 12,
         shiftDifferenceRms } };
   } finally {
@@ -30012,6 +30065,24 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);
         document.title = "PASS · TabletFX Custom Shifter browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "fractal-plex-detune") {
+        testResult.textContent = "Checking project-authored Plex Detune and Shift with local guitar audio…";
+        const plexDelaySmoke = await runPlexDelayBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          plexDelay: plexDelaySmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Plex Detune browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "volume-pan") {

@@ -101,9 +101,18 @@ web-test-mercator-distortion: test web-build
 web-test-fractal-custom-shifter: test-fractal-custom-shifter web-build
 	$(PYTHON) scripts/web.py test-fractal-custom-shifter
 
+.PHONY: web-test-fractal-plex-detune
+web-test-fractal-plex-detune: test web-build
+	$(PYTHON) scripts/web.py test-fractal-plex-detune
+
 .PHONY: bench-fractal-custom-shifter
 bench-fractal-custom-shifter: test-fractal-custom-shifter
 	$(PYTHON) scripts/benchmark_fractal_custom_shifter.py
+
+.PHONY: bench-fractal-plex-detune
+bench-fractal-plex-detune:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-plex-detune
+
 web-serve: web-build
 	$(PYTHON) scripts/web.py serve
 

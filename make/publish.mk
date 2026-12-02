@@ -467,6 +467,7 @@ PUBLISH_CHECKPOINTS += fender-3d-chorus
 PUBLISH_CHECKPOINTS += fractal-surround-delay
 PUBLISH_CHECKPOINTS += tone-master-small-hall
 PUBLISH_CHECKPOINTS += fractal-plex-shift
+PUBLISH_CHECKPOINTS += fractal-plex-detune
 PUBLISH_CHECKPOINTS += pitch-ring-mod
 PUBLISH_CHECKPOINTS += headrush-phaser-stereo
 PUBLISH_CHECKPOINTS += headrush-phase-invert
@@ -970,3 +971,9 @@ isolated-effect-runtime-142-145-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan effect-runtime-142-145
 isolated-effect-runtime-142-145-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish effect-runtime-142-145
+.PHONY: isolated-fractal-plex-detune-plan isolated-fractal-plex-detune-publish
+isolated-fractal-plex-detune-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-plex-detune
+
+isolated-fractal-plex-detune-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-plex-detune

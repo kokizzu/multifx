@@ -3341,6 +3341,29 @@ EFFECT_RUNTIME_142_145_CHECKPOINT_PATHS = (
     "src/web/wasm_chain.cpp",
     "web/app.js",
 )
+FRACTAL_PLEX_DETUNE_CHECKPOINT_PATHS = (
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "Makefile",
+    "RESEARCH.md",
+    "apps/fractal_plex_shift_bench.cpp",
+    "src/effects/plex_delay.cpp",
+    "include/tabletfx/effects/plex_delay.hpp",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "src/web/wasm_chain.cpp",
+    "tests/test_plex_delay.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
 CHECKPOINTS = {
     "effect-runtime-142-145": (
         EFFECT_RUNTIME_142_145_CHECKPOINT_PATHS,
@@ -3349,6 +3372,10 @@ CHECKPOINTS = {
     "fractal-custom-shifter": (
         FRACTAL_CUSTOM_SHIFTER_CHECKPOINT_PATHS,
         "feat: add project-authored Fractal Custom Shifter",
+    ),
+    "fractal-plex-detune": (
+        FRACTAL_PLEX_DETUNE_CHECKPOINT_PATHS,
+        "feat: add project-authored Fractal Plex Detune mode",
     ),
     "headrush-phase-invert": (
         HEADRUSH_PHASE_INVERT_CHECKPOINT_PATHS,
