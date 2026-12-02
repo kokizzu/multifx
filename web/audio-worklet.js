@@ -1638,8 +1638,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         } else if (index === EFFECTS.indexOf("dynamic-bloom") ||
                    index === EFFECTS.indexOf("crystal-echoes") ||
                    index === EFFECTS.indexOf("crisscross-delay") ||
-                   index === EFFECTS.indexOf("tesselator-delay")) {
-          const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
+                   index === EFFECTS.indexOf("tesselator-delay") ||
                    index === EFFECTS.indexOf("acoustic-simulator") ||
                     index === EFFECTS.indexOf("porta-box424") ||
                     index === EFFECTS.indexOf("prime-eleven-reverb") ||
