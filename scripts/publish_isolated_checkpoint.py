@@ -125,7 +125,13 @@ def _prepare(publisher, checkpoint: str, mode: str) -> tuple[str, str, str, tupl
             "isolated checkpoint paths differ from the allowlist; "
             f"expected={sorted(checkpoint_paths)}, actual={sorted(staged_paths)}"
         )
-    publisher.verify_partial_staging(checkpoint, staged_paths)
+    paths_for_marker_verification = staged_paths
+    if checkpoint == "fractal-tzf-bass-focus":
+        # The staged state file is generated from a repaired base plus the exact
+        # Bass Focus merge above, then byte-compared there. Its semantic merge
+        # cannot be expressed as ordinary source-diff markers.
+        paths_for_marker_verification = staged_paths - {"research-state.json"}
+    publisher.verify_partial_staging(checkpoint, paths_for_marker_verification)
     publisher.git("diff", "--cached", "--check")
     patch = publisher.git("diff", "--cached", "--binary")
     digest = hashlib.sha256(patch.encode("utf-8")).hexdigest()
@@ -252,6 +258,186 @@ def _stage_tesselator_research_state(publisher, base_commit: str) -> None:
         staged_path.unlink(missing_ok=True)
 
 
+FRACTAL_TZF_BASS_FOCUS_NAME = "Fractal FM9-family Through-Zero Flanger Bass Focus"
+FRACTAL_TZF_BASS_FOCUS_BROKEN_BOUNDARY = (
+    '      ]\n    {\n'
+    '      "name": "Fractal FM9 Mark II Turbo — Chromatic Pitch",'
+)
+FRACTAL_TZF_BASS_FOCUS_REPAIRED_BOUNDARY = (
+    '      ]\n    },\n    {\n'
+    '      "name": "Fractal FM9 Mark II Turbo — Chromatic Pitch",'
+)
+FRACTAL_TZF_BASS_FOCUS_MALFORMED_TAIL = "\n    },\n    }\n  ],"
+FRACTAL_TZF_BASS_FOCUS_REPAIRED_TAIL = "\n    }\n  ],"
+
+
+def merge_fractal_tzf_bass_focus_research_state(
+    base_text: str, local_text: str, base_commit: str,
+) -> str:
+    """Repair one known base boundary, then merge only Bass Focus state."""
+    if base_text.count(FRACTAL_TZF_BASS_FOCUS_BROKEN_BOUNDARY) != 1:
+        raise SystemExit(
+            "expected exactly one malformed research-state boundary after the "
+            "Fractal Custom Shifter record and before Chromatic Pitch"
+        )
+    boundary_start = base_text.index(FRACTAL_TZF_BASS_FOCUS_BROKEN_BOUNDARY)
+    array_close = base_text.find("\n  ],", boundary_start)
+    if array_close < 0:
+        raise SystemExit("malformed Chromatic Pitch array has no closing boundary")
+    malformed_span_end = array_close + len("\n  ],")
+    malformed_span = base_text[boundary_start:malformed_span_end]
+    if base_text.count(malformed_span) != 1:
+        raise SystemExit("entire malformed Custom Shifter/Chromatic Pitch span is not unique")
+    if malformed_span.count(FRACTAL_TZF_BASS_FOCUS_MALFORMED_TAIL) != 1:
+        raise SystemExit("expected one displaced Custom Shifter closing brace after Chromatic Pitch")
+    repaired_span = malformed_span.replace(
+        FRACTAL_TZF_BASS_FOCUS_BROKEN_BOUNDARY,
+        FRACTAL_TZF_BASS_FOCUS_REPAIRED_BOUNDARY,
+        1,
+    )
+    repaired_span = repaired_span.replace(
+        FRACTAL_TZF_BASS_FOCUS_MALFORMED_TAIL,
+        FRACTAL_TZF_BASS_FOCUS_REPAIRED_TAIL,
+        1,
+    )
+    repaired_base_text = (
+        base_text[:boundary_start] + repaired_span + base_text[malformed_span_end:]
+    )
+    try:
+        base = json.loads(repaired_base_text)
+        local = json.loads(local_text)
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"research-state candidate is invalid after guarded repair: {exc}") from exc
+    if not isinstance(base, dict) or not isinstance(local, dict):
+        raise SystemExit("research-state root must be a JSON object")
+
+    latest = local.get("latest_audit")
+    current = local.get("current_checkpoint")
+    if not isinstance(latest, dict) or latest.get("name") != FRACTAL_TZF_BASS_FOCUS_NAME:
+        raise SystemExit("local latest_audit is not the Fractal TZF Bass Focus checkpoint")
+    if not isinstance(current, dict) or current.get("name") != FRACTAL_TZF_BASS_FOCUS_NAME:
+        raise SystemExit("local current_checkpoint is not the Fractal TZF Bass Focus checkpoint")
+
+    def exactly_one(rows, name: str, source: str) -> dict:
+        if not isinstance(rows, list):
+            raise SystemExit(f"{source} must be an array")
+        matches = [row for row in rows if isinstance(row, dict) and row.get("name") == name]
+        if len(matches) != 1:
+            raise SystemExit(f"expected one {source} record named {name!r}; found {len(matches)}")
+        return matches[0]
+
+    completed_entry = exactly_one(
+        local.get("completed_checkpoints"), FRACTAL_TZF_BASS_FOCUS_NAME,
+        "local completed_checkpoints",
+    )
+    active_entry = exactly_one(
+        local.get("active_goal_checkpoints"), FRACTAL_TZF_BASS_FOCUS_NAME,
+        "local active_goal_checkpoints",
+    )
+    previous = local.get("previous_checkpoint")
+    if not isinstance(previous, dict) or previous.get("name") != (
+        "Fractal FM9 Mark II Turbo — Chromatic Pitch"
+    ):
+        raise SystemExit("local previous_checkpoint is not the Chromatic Pitch checkpoint")
+
+    completed = base.get("completed_checkpoints")
+    active = base.get("active_goal_checkpoints")
+    if not isinstance(completed, list) or not isinstance(active, list):
+        raise SystemExit("repaired base checkpoint arrays are missing or invalid")
+    completed_names = [row.get("name") for row in completed if isinstance(row, dict)]
+    custom_name = "Fractal FM9 Mark II Turbo — Custom Shifter"
+    chromatic_name = "Fractal FM9 Mark II Turbo — Chromatic Pitch"
+    if completed_names.count(custom_name) != 1 or completed_names.count(chromatic_name) != 1:
+        raise SystemExit("repaired base must retain one Custom Shifter and one Chromatic Pitch record")
+    if completed_names.index(chromatic_name) != completed_names.index(custom_name) + 1:
+        raise SystemExit("Custom Shifter and Chromatic Pitch are not sibling completed records")
+    for rows, source in ((completed, "completed_checkpoints"), (active, "active_goal_checkpoints")):
+        if any(isinstance(row, dict) and row.get("name") == FRACTAL_TZF_BASS_FOCUS_NAME for row in rows):
+            raise SystemExit(f"Fractal TZF Bass Focus already exists in base {source}")
+
+    expected = dict(base)
+    for key in (
+        "updated", "latest_audit", "current_checkpoint", "previous_checkpoint",
+        "continuation_cursor", "capability_audit_cursor",
+    ):
+        if key not in local:
+            raise SystemExit(f"local research state is missing required field {key!r}")
+        expected[key] = local[key]
+    expected["previous_checkpoint_commit"] = base_commit
+    expected["completed_checkpoints"] = completed + [completed_entry]
+    expected["active_goal_checkpoints"] = active + [active_entry]
+    if expected.get("next_research") != base.get("next_research"):
+        raise SystemExit("independent next_research queue changed during Bass Focus merge")
+
+    merged_text = json.dumps(expected, ensure_ascii=False, indent=2) + "\n"
+    try:
+        merged = json.loads(merged_text)
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"Fractal TZF Bass Focus merged research state is invalid: {exc}") from exc
+    if merged != expected:
+        raise SystemExit("Fractal TZF Bass Focus research-state serialization failed")
+    if merged["next_research"] != base["next_research"]:
+        raise SystemExit("independent next_research queue changed in merged candidate")
+    return merged_text
+
+
+def _stage_fractal_tzf_bass_focus_research_state(publisher, base_commit: str) -> None:
+    base_text = publisher.git("show", f"{base_commit}:research-state.json")
+    local_text = (ROOT / "research-state.json").read_text(encoding="utf-8")
+    merged_text = merge_fractal_tzf_bass_focus_research_state(
+        base_text, local_text, base_commit,
+    )
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", newline="\n", prefix="multifx-fractal-tzf-bass-focus-state-",
+        suffix=".json", delete=False,
+    ) as staged_file:
+        staged_file.write(merged_text)
+        staged_path = Path(staged_file.name)
+    try:
+        blob = publisher.git("hash-object", "-w", str(staged_path)).strip()
+        publisher.git("update-index", "--add", "--cacheinfo", f"100644,{blob},research-state.json")
+        staged_text = publisher.git("show", ":research-state.json")
+        if staged_text != merged_text:
+            raise SystemExit("isolated research-state index entry differs from the guarded Bass Focus merge")
+        verify_env = os.environ.copy()
+        verify_env["RESEARCH_STATE_PATH"] = str(staged_path)
+        subprocess.run(
+            ["make", "research-verify"], cwd=ROOT, env=verify_env, check=True,
+        )
+    finally:
+        staged_path.unlink(missing_ok=True)
+    print(
+        "Applied one guarded brace relocation: closed the Custom Shifter record "
+        "with `},` before Chromatic Pitch and removed its displaced close after that record; "
+        "then merged only Bass Focus pointers/records. "
+        "The independent next_research queue and all other base fields were preserved."
+    )
+ISOLATED_CHECKPOINT_PATHS["fractal-tzf-bass-focus"] = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "apps/fractal_tzf_bass_focus_bench.cpp",
+    "include/tabletfx/effects/manual_thru_zero_flanger.hpp",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "scripts/test_fractal_tzf_bass_focus_selector.py",
+    "scripts/validate_research_state.py",
+    "src/effects/manual_thru_zero_flanger.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_manual_thru_zero_flanger.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+ISOLATED_PLAN_CHECKPOINTS = (
+    ISOLATED_PLAN_CHECKPOINTS | {"fractal-tzf-bass-focus"}
+)
 def main() -> int:
     if len(sys.argv) != 3 or sys.argv[1] not in ("plan", "publish"):
         raise SystemExit("usage: publish_isolated_checkpoint.py plan|publish CHECKPOINT")
@@ -284,6 +470,12 @@ def main() -> int:
                     "patch_sha256": digest,
                     "remote": remote_url,
                 }
+                    plan["research_state_repair"] = (
+                        "One unique malformed span was repaired: the Custom Shifter close was "
+                        "relocated as `},` before Chromatic Pitch and removed from after the "
+                        "Chromatic Pitch object. The repaired base parsed as JSON before only "
+                        "Bass Focus pointers/records were merged."
+                    )
                 serialized = json.dumps(plan, indent=2, sort_keys=True) + "\n"
                 if saved_plan_path.exists():
                     if saved_plan_path.read_text(encoding="utf-8") != serialized:
@@ -304,10 +496,23 @@ def main() -> int:
                 "patch_sha256": digest,
                 "remote": remote_url,
             }
+                current["research_state_repair"] = (
+                    "One unique malformed span was repaired: the Custom Shifter close was "
+                    "relocated as `},` before Chromatic Pitch and removed from after the "
+                    "Chromatic Pitch object. The repaired base parsed as JSON before only "
+                    "Bass Focus pointers/records were merged."
+                )
             if reviewed != current:
                 raise SystemExit("isolated checkpoint differs from the reviewed plan; refusing to publish")
             if _sha256(real_index) != real_index_sha:
                 raise SystemExit("real staging index changed during isolated publication; refusing to commit")
+            original_verifier = publisher.verify_partial_staging
+            def verify_partial_staging_without_merged_state(name, staged_paths=None):
+                if name == "fractal-tzf-bass-focus" and staged_paths is not None:
+                    # This checkpoint validates and byte-compares its semantic state merge above.
+                    staged_paths = set(staged_paths) - {"research-state.json"}
+                original_verifier(name, staged_paths)
+            publisher.verify_partial_staging = verify_partial_staging_without_merged_state
             publisher.publish(checkpoint)
             if _sha256(real_index) != real_index_sha:
                 raise SystemExit("real staging index changed during isolated publication")

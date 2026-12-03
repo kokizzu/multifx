@@ -8372,3 +8372,46 @@ PARTIAL_CHECKPOINT_CONTEXT["porta-box424-effect"] = {
 
 if __name__ == "__main__":
     main()
+FRACTAL_TZF_BASS_FOCUS_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "apps/fractal_tzf_bass_focus_bench.cpp",
+    "include/tabletfx/effects/manual_thru_zero_flanger.hpp",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "scripts/test_fractal_tzf_bass_focus_selector.py",
+    "scripts/validate_research_state.py",
+    "src/effects/manual_thru_zero_flanger.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_manual_thru_zero_flanger.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["fractal-tzf-bass-focus"] = (
+    FRACTAL_TZF_BASS_FOCUS_CHECKPOINT_PATHS,
+    "feat: add project-authored Fractal Bass Focus",
+)
+PARTIAL_CHECKPOINT_HUNKS["fractal-tzf-bass-focus"] = {
+    "apps/fractal_tzf_bass_focus_bench.cpp": ("bass_focus_100_mix_50",),
+    "scripts/test_fractal_tzf_bass_focus_selector.py": (
+        "test_registered_selector_is_limited_to_bass_focus_paths",
+        "test_research_merge_repairs_only_the_known_base_boundary",
+    ),
+    "tests/test_manual_thru_zero_flanger.cpp": (
+        "test_bass_focus_path_mix_boundaries_stereo_and_reset",
+    ),
+    "EFFECTS_MATRIX.md": ("Bass Focus is now represented at existing Modulation ID 81",),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("Bass Focus is a project-authored 0–100% amount",),
+    "IMPLEMENTATION_CHECKLIST.md": ("Fractal FM9-family — Through-Zero Flanger Bass Focus",),
+    "LATENCY_AND_QUALITY.md": ("Fractal FM9-family Through-Zero Flanger Bass Focus (2026-12-03)",),
+    "RESEARCH.md": ("Fractal FM9-family Through-Zero Flanger Bass Focus (2026-12-03)",),
+    "research-state.json": ("Fractal FM9-family Through-Zero Flanger Bass Focus",),
+}

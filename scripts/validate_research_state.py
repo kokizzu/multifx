@@ -4,12 +4,13 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from urllib.parse import urlparse
 
 
 ROOT = Path(__file__).resolve().parents[1]
-STATE_PATH = ROOT / "research-state.json"
+STATE_PATH = Path(os.environ.get("RESEARCH_STATE_PATH", ROOT / "research-state.json"))
 REQUIRED_KEYS = {
     "schema_version",
     "updated",

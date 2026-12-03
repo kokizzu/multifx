@@ -4708,3 +4708,178 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-auto-depth-reset"] = {
         },
     ),
 }
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-bass-focus"] = {
+    "CMakeLists.txt": (
+        {"span": {
+            "start": "+add_executable(tabletfx_fractal_tzf_bass_focus_bench",
+            "line_count": 3,
+        }},
+    ),
+    "include/tabletfx/effects/manual_thru_zero_flanger.hpp": (
+        {"span": {
+            "start": "+    // Project-authored Bass Focus amount: 0 is an exact legacy bypass; 1.0 is",
+            "line_count": 5,
+        }},
+        "+    void reset_bass_focus_state() noexcept;",
+        "+    std::array<float, 2U> bass_focus_wet_low_state_{};",
+        "+    std::array<float, 2U> bass_focus_dry_low_state_{};",
+        "+    float bass_focus_lowpass_alpha_ = 0.0F;",
+    ),
+    "make/publish.mk": (
+        {"span": {
+            "start": "+.PHONY: bench-fractal-tzf-bass-focus",
+            "line_count": 4,
+        }},
+        {"span": {
+            "start": "+.PHONY: isolated-fractal-tzf-bass-focus-publish",
+            "line_count": 3,
+        }},
+    ),
+    "src/effects/manual_thru_zero_flanger.cpp": (
+        {"span": {
+            "start": "+    constexpr float kBassFocusCutoffHz = 120.0F;",
+            "line_count": 5,
+        }},
+        {"span": {
+            "start": "+    parameters.bass_focus_amount = bounded(",
+            "line_count": 2,
+        }},
+        {"span": {
+            "start": "+    if (parameters_.bass_focus_amount <= 0.0F ||",
+            "line_count": 4,
+        }},
+        {"span": {
+            "start": "-            const float output = dry_gain * dry + current_mix_ * wet_sign * wet;",
+            "line_count": 32,
+        }},
+        {"span": {
+            "start": "+void ManualThruZeroFlanger::reset_bass_focus_state() noexcept {",
+            "line_count": 3,
+        }},
+    ),
+    "src/web/wasm_chain.cpp": (
+        "+        parameters.bass_focus_amount = values[18];",
+    ),
+    "web/audio-worklet.js": (
+        "+      : values.length === 15 ? [...values, 50, 0, 0, 0]",
+        "+        : values.length === 16 ? [...values, 0, 0, 0]",
+    ),
+    "web/app.js": (
+        "-    if (!autoDepthControl || manualThruZeroFlangerControls.length !== 18 ||",
+        "+    const bassFocusControl = manualThruZeroFlangerControls[18];",
+        "+    if (!autoDepthControl || manualThruZeroFlangerControls.length !== 19 ||",
+        {"span": {
+            "start": "+    if (!bassFocusControl || bassFocusControl.type !== \"range\" ||",
+            "line_count": 7,
+        }},
+        "+      bassFocusAmount = 0, mix = 0.55, phaseReverse = 1,",
+        "-        autoDepthProfile];",
+        "+        autoDepthProfile, bassFocusAmount];",
+        "-    const captureBypassReenable = async (resetOnReenable) => {",
+        {"span": {
+            "start": "+    const captureBypassReenable = async (",
+            "line_count": 3,
+        }},
+        "-      const values = [0.34, 8, 5.25, 0.46, 30, 1, 0.55, 0, 1, 0.8, 10, 1, 180,",
+        "-        0, 1, 50, Number(resetOnReenable)];",
+        {"span": {
+            "start": "+      const values = [0.34, 8, 5.25, 0.46, 30, 1, mix, 0, 1, 0.8, 10, 1, 180,",
+            "line_count": 2,
+        }},
+        "+      // Keep the comparison inside the one-second fixture; 0.35 s of bypass",
+        "+      // still advances the free-running 0.8 Hz LFO by about 101 degrees.",
+        "-      await captureContinuation(0.41, { startPlayback: true, stopAfterCapture: false });",
+        "+      await captureContinuation(0.1, { startPlayback: true, stopAfterCapture: false });",
+        "-      await captureContinuation(0.71, { startPlayback: false, stopAfterCapture: false });",
+        "+      await captureContinuation(0.35, { startPlayback: false, stopAfterCapture: false });",
+        "-      return captureContinuation(0.75, { startPlayback: false, stopAfterCapture: true });",
+        "+      return captureContinuation(0.35, { startPlayback: false, stopAfterCapture: true });",
+        {"span": {
+            "start": "+    const bassFocusDryReference = await captureMode(",
+            "line_count": 83,
+        }},
+        {"span": {
+            "start": "+      bassFocus: {",
+            "line_count": 21,
+        }},
+        "-    const manualTzfHint = document.querySelector(",
+        "-      '.gain-controls[aria-label=\"Manual Through-Zero Flanger project-authored controls\"] .hint',",
+        "-    ).textContent;",
+        {"span": {
+            "start": "+     const manualTzfHints = document.querySelectorAll(",
+            "line_count": 5,
+        }},
+        "-    if (manualThruZeroFlangerControls.length !== 16 ||",
+        {"span": {
+            "start": "+       if (manualThruZeroFlangerControls.length !== 19 ||",
+            "line_count": 9,
+        }},
+    ),
+    "web/index.html": (
+        {"span": {
+            "start": "+        <label class=\"mix-control\" for=\"manual-tzf-bass-focus\">",
+            "line_count": 5,
+        }},
+    ),
+}
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-bass-focus"].update({
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {
+            "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-bass-focus"] = {',
+            "end": "+}",
+            "end_after_start": True,
+        }},
+        {"span": {
+            "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-bass-focus"].update({',
+            "end": "+})",
+            "end_after_start": True,
+        }},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {
+            "start": "+FRACTAL_TZF_BASS_FOCUS_CHECKPOINT_PATHS = (",
+            "end": "+}",
+            "end_after_start": True,
+        }},
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        {"span": {
+            "start_prefix": "+FRACTAL_TZF_BASS_FOCUS_NAME = ",
+            "line_count": 154,
+        }},
+        {"span": {
+            "start": '+ISOLATED_CHECKPOINT_PATHS["fractal-tzf-bass-focus"] = (',
+            "line_count": 26,
+        }},
+        {"span": {
+            "start": '+                    plan["research_state_repair"] = (',
+            "line_count": 6,
+        }},
+        "-    publisher.verify_partial_staging(checkpoint, staged_paths)",
+        "+    paths_for_marker_verification = staged_paths",
+        '+    if checkpoint == "fractal-tzf-bass-focus":',
+        '+        # The staged state file is generated from a repaired base plus the exact',
+        '+        # Bass Focus merge above, then byte-compared there. Its semantic merge',
+        '+        # cannot be expressed as ordinary source-diff markers.',
+        '+        paths_for_marker_verification = staged_paths - {"research-state.json"}',
+        "+    publisher.verify_partial_staging(checkpoint, paths_for_marker_verification)",
+        '+                current["research_state_repair"] = (',
+        '+                    "One unique malformed span was repaired: the Custom Shifter close was "',
+        '+                    "relocated as `},` before Chromatic Pitch and removed from after the "',
+        '+                    "Chromatic Pitch object. The repaired base parsed as JSON before only "',
+        '+                    "Bass Focus pointers/records were merged."',
+        "+                )",
+        "+            original_verifier = publisher.verify_partial_staging",
+        "+            def verify_partial_staging_without_merged_state(name, staged_paths=None):",
+        '+                if name == "fractal-tzf-bass-focus" and staged_paths is not None:',
+        '+                    # This checkpoint validates and byte-compares its semantic state merge above.',
+        '+                    staged_paths = set(staged_paths) - {"research-state.json"}',
+        "+                original_verifier(name, staged_paths)",
+        "+            publisher.verify_partial_staging = verify_partial_staging_without_merged_state",
+    ),
+    "scripts/validate_research_state.py": (
+        "+import os",
+        '-STATE_PATH = ROOT / "research-state.json"',
+        '+STATE_PATH = Path(os.environ.get("RESEARCH_STATE_PATH", ROOT / "research-state.json"))',
+    ),
+})

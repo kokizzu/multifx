@@ -90,6 +90,11 @@ struct ManualThruZeroFlangerParameters {
     // ranges are not presented as Fractal parameter ranges.
     float mix = 0.5F;
     float smoothing_ms = 10.0F;
+    // Project-authored Bass Focus amount: 0 is an exact legacy bypass; 1.0 is
+    // the maximum wet-bass reduction. Fractal publishes the role, not numeric
+    // bounds, cutoff, curve, or a default. This project uses a fixed nominal
+    // 120 Hz one-pole split and bounded dry-path compensation.
+    float bass_focus_amount = 0.0F;
 };
 
 // Project-authored Off/Auto/Manual through-zero flanger. Auto sweeps the wet
@@ -148,6 +153,7 @@ private:
     [[nodiscard]] static float apply_vco_response(
         FlangerVcoResponse response, float exponent, float lfo_value) noexcept;
     void reset_lfo_high_cut_state() noexcept;
+    void reset_bass_focus_state() noexcept;
     void retarget(bool immediate) noexcept;
     void advance_ramps() noexcept;
 
@@ -168,7 +174,10 @@ private:
     float current_lfo_depth_ = 5.0F;
     float current_lfo_phase_degrees_ = 180.0F;
     std::array<float, 2U> lfo_high_cut_state_{};
+    std::array<float, 2U> bass_focus_wet_low_state_{};
+    std::array<float, 2U> bass_focus_dry_low_state_{};
     float lfo_high_cut_alpha_ = 1.0F;
+    float bass_focus_lowpass_alpha_ = 0.0F;
     bool was_bypassed_ = false;
     float current_thru_zero_mix_ = 1.0F;
     float current_lfo_mix_ = 0.0F;

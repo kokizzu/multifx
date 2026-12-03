@@ -164,6 +164,13 @@ web-test-fractal-vco-response: test-fractal-vco-response web-build
 bench-fractal-flanger-vco:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-flanger-vco
 
+.PHONY: bench-fractal-tzf-bass-focus
+bench-fractal-tzf-bass-focus:
+	/usr/bin/cmake --build build/native --target tabletfx_fractal_tzf_bass_focus_bench
+	build/native/tabletfx_fractal_tzf_bass_focus_bench
+.PHONY: isolated-fractal-tzf-bass-focus-publish
+isolated-fractal-tzf-bass-focus-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-tzf-bass-focus
 .PHONY: publish-plan publish-checkpoint
 PUBLISH_CHECKPOINTS += volume-pan
 PUBLISH_CHECKPOINTS += stereo-filter

@@ -1,54 +1,44 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-02",
+  "updated": "2026-12-03",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "8e78c7a41f73847e4c627f34a3c605b401aecd13",
+  "previous_checkpoint_commit": "c1d78f6b184b00cbe118690e5a13881cc8156e82",
   "latest_audit": {
-    "name": "Fractal FM9 Mark II Turbo — Custom Shifter",
-    "date": "2026-12-02",
-    "category": "Pitch",
-    "picker_index": 146,
-    "display_number": 147,
+    "name": "Fractal FM9-family Through-Zero Flanger Bass Focus",
+    "date": "2026-12-03",
+    "category": "Modulation",
+    "picker_index": 81,
+    "display_number": 82,
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026 cover; Custom Shifter/Dual Diatonic relationship p.76, Glide Time p.80, common Pitch Mix/Level p.86; checked 2026-12-02. The FM9 Downloads page describes guide scope as Axe-Fx III/FM3, so exact FM9 Mark II Turbo applicability is not confirmed."
-      },
-      {
-        "title": "FM9 Owner's Manual",
-        "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
-        "revision": "v3.x, 2022-08-17, §13 printed pp.93–94; documents 32 global custom scales and twelve chromatic mappings. Exact Mark II Turbo applicability is unknown."
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=48",
+        "revision": "November 2026, printed Flanger p. 48; checked 2026-12-03. It says Bass Focus cuts wet bass and compensates the dry path but publishes no range/default, cutoff, filter law, equation, or DSP cost. The guide cover names FM9; the current FM9 Downloads page describes the guide as Axe-Fx III/FM3 scope."
       },
       {
         "title": "FM9 Downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Live page checked 2026-12-02; v12.0 dated 2026-07-07 lists FM9 Original/Turbo, not Mark II Turbo by name; installed hardware firmware is unknown."
-      },
-      {
-        "title": "FM9 Mark II Turbo product page",
-        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
-        "revision": "Exact current product name checked 2026-12-02; product identity does not establish firmware or algorithm behavior."
+        "revision": "Live page checked 2026-12-03: firmware v12.0 dated 2026-07-07 lists FM9 Original and FM9 Turbo; it does not name Mark II Turbo. Installed device firmware is unknown."
       }
     ],
-    "documented_controls": "Custom Shifter is described as Dual Diatonic with custom scales: two voices. The guide names Key and Glide Time; per-voice Detune ±50 cents, Delay 0–2,000 ms, Level and Pan; and common Pitch-block Mix and Level. No feedback or LFO is documented for this type. The FM9 v3.x owner's manual §13 documents 32 global scales; each has twelve chromatic input-note entries with shifts up to ±24 semitones, defaulting to zero. This does not establish input-note polyphony, tracking accuracy, latency, or simultaneous availability.",
-    "project_controls": "Disabled-by-default project-authored effect at Pitch ID 146 / display 147. It reuses the existing monophonic tracker and pitch shifter and has two independent twelve-note maps displayed C through B with A as the Key reference. Project defaults: Key A, Glide 0 ms, Mix 35%, common Level 0 dB; voice maps all 0 and all +12 semitones; Detune/Delay 0, voice Level −9 dB and centered Pan. Project bounds: map shifts ±24 semitones, Key C–B, Glide 0–500 ms, Mix 0–100%, common/voice Level −60…+12 dB, Detune ±50 cents, Delay 0–2,000 ms, Pan ±100%. The editable in-effect maps and numeric controls are project UX; they do not reproduce Fractal's 32 global scale slots or assert Fractal settings, DSP, polyphony, tracking, or sound parity.",
-    "status": "Automated-complete project-authored effect. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open.",
+    "documented_controls": "Bass Focus qualitatively cuts bass in the wet path and compensates the dry path for a flatter sound. The source provides no control range/default, cutoff, filter law, compensation equation, DSP cost, or exact FM9 Mark II Turbo applicability.",
+    "project_controls": "No new picker row: existing project-authored Through-Zero Flanger at Modulation ID 81/display 82 has Bass Focus amount 0–100%, default 0. It uses a fixed one-pole 120 Hz split, subtracts amount * low(wet), and adds wet_sign * dry_gain * min(amount * mix / max(dry_gain, 0.25), 1) * low(dry). Amount 0 preserves the old output bit-exactly; Mix 0 is exact dry; Mix 100 has no audible dry correction. The cutoff, filter law, amount range/default, equation, and cap are project choices, not Fractal parameters or parity.",
+    "status": "Focused project implementation verified by native tests, local prerecorded guitar-DI browser/WASM Play, and Windows MinGW cross-build. The complete browser suite is not green: the latest make web-test run stopped before the TZF route at a separately assigned Three-Stage Distortion Play/reset assertion.",
     "verification": {
-      "native": "make test-fractal-custom-shifter passed focused native tests for map/key mapping, bounds, immediate dry path, first-note detection, reset, and zero processing allocations.",
-      "browser": "make web-test-fractal-custom-shifter passed HeadlessChrome 151 with local prerecorded stereo Guitar-TECHS guitar DI at 48 kHz, 48,000 frames. It verified Pitch ID 146, disabled default, actual Play captures for dry/default/changed maps, and lazy delay memory. Default WASM effect memory 825,452 B; with both voices at 2,000 ms, 1,593,468 B. The changed-vs-default capture RMS difference was 0.0218476; this verifies a changed output path, not musical tracking quality.",
-      "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build and compiled src/effects/fractal_custom_shifter.cpp. Native Windows UI/audio-device runtime was not tested.",
-      "benchmark": "make bench-fractal-custom-shifter on AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 1,024 warm-up and 4,096 measured callbacks: mean 84,017 ns (3.15%), p95 123,694 ns (4.64%), p99 151,144 ns (5.67%); zero process allocations. Native memory is 825,584 B default and 1,593,600 B with both 2 s delay rings. These are desktop processor-call results, not device guarantees.",
-      "latency_memory": "Fixed dry-path latency is 0 samples. A 220 Hz test tone reached a confirmed note after 640 samples / 13.33 ms at 48 kHz, below the provisional 20 ms target for that test tone only; other pitches/transients may differ. Wet history reads 1–960 samples behind, distinct from fixed latency and optional delay. Native and WASM default state differ by 132 B (825,584 vs 825,452 B) from platform object layout; both report an identical 768,016 B increase for two 2-second voice-delay rings. Callback allocations are zero."
+      "native": "make test-fractal-tzf-auto passed the focused native regression, including 80 Hz reduction at Mix 100, 1.2 kHz retention, exact Mix 0, aligned Mix 50 behavior, Mix 100, stereo isolation, all four Phase Reverse modes, reset/bypass, finite samples, and zero process allocations.",
+      "browser": "make web-test-fractal-tzf-auto passed HeadlessChrome 151 with the existing prerecorded Guitar-TECHS stereo DI and 15 Play captures. It verifies UI/default serialization, exact Mix 0 output, active Mix 50 and Mix 100 changes, all four Phase Reverse modes, bounded output, and memory telemetry. At Mix 50 full-guitar RMS ratios for None/Left/Right/Both are 1.132/0.997/0.991/0.805; peak ratios are 1.252/0.954/1.073/0.768, so the feature is not globally level-neutral.",
+      "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build after the polarity-signed correction; native Windows UI/audio-device runtime is not covered.",
+      "benchmark": "make bench-fractal-tzf-bass-focus on AMD Ryzen 9 5950X Linux Release at 48 kHz stereo, 128-frame callbacks (2.667 ms), with 20,000 measured callbacks/profile. p50/p95/p99/p99.9/max use as a percentage of one callback: Mix 50 Off 0.126/0.161/0.248/0.430/2.039%, Mix 50 On 0.148/0.237/0.285/0.573/3.488%, Mix 100 Off 0.129/0.227/0.268/0.585/2.993%, Mix 100 On 0.133/0.226/0.266/0.515/0.998%. Each profile reports 15,736 B state, zero deadline misses, and finite output.",
+      "latency_memory": "No added delay line, process allocation, or fixed path latency. Existing path maximum is 384 frames at 8 ms or 960 frames at 20 ms at 48 kHz. Focused browser telemetry: 15,696 B per-effect memory, 85,352,440 B chain storage, 100,663,296 B WASM linear memory; these use different scopes from native object state.",
+      "full_suite": "make web-test exited 2 at Three-Stage Distortion Play/reset (peak 0.8765967, 48,000 active samples, wet RMS 0.6282219, reset RMS 0.0035202) before reaching the TZF route; this unrelated failure is tracked separately."
     },
     "remaining": [
-      "Input-note polyphony is unverified; the project implementation is monophonic.",
-      "Confirm exact FM9 Mark II Turbo applicability and installed device firmware.",
-      "Human listening, physical-device comparison, and Android/Linux/Windows target-device timing remain open.",
-      "Dual Chromatic pre-shifter cross-coupled feedback is the next Fractal capability-audit item; numeric bounds/defaults and exact model applicability are unknown.",
-      "No Fractal algorithm, DSP, settings, tracking-quality, or sound parity is claimed."
+      "Full make web-test must be rerun after the separate Three-Stage Distortion reset failure is resolved.",
+      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "Human listening, physical Fractal validation, and target-device timing remain open.",
+      "No Fractal settings, DSP, or sound parity is claimed."
     ]
   },
   "continuation_cursor": {
@@ -191,7 +181,7 @@
         "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms deadline), 2,000 warm-up and 20,000 measured callbacks. All six mode/profile combinations had 0/20,000 misses. With Low 250 Hz + High 8 kHz, Sine p50/p95/p99/p99.9/max was 0.1313/0.1324/0.1658/0.3953/1.3860%; Triangle 0.1313/0.1324/0.2111/0.3994/0.9615%; Envelope 0.1313/0.2070/0.2160/0.4395/1.2608%. Native active state 768,336 B; fixed latency zero; process allocation none. These host profiles do not isolate incremental filter CPU and do not establish target-device performance.",
         "windows": "Windows MinGW cross-build passed after this follow-up; native Windows UI/runtime and Android target-device execution remain unverified."
       },
-  "remaining": "Mod Rate/Depth/Mode, Spillover, and exact Envelope behavior remain unimplemented or undocumented. Tap Division tempo sync is verified in the separate 2026-11-29 browser/WASM UI checkpoint. Installed firmware confirmation, physical Fender comparison, human listening, and Android/Windows target-device timing remain manual/unverified."
+      "remaining": "Mod Rate/Depth/Mode, Spillover, and exact Envelope behavior remain unimplemented or undocumented. Tap Division tempo sync is verified in the separate 2026-11-29 browser/WASM UI checkpoint. Installed firmware confirmation, physical Fender comparison, human listening, and Android/Windows target-device timing remain manual/unverified."
     },
     {
       "name": "Fender Tone Master Pro Studio Delay Tap Division tempo-sync UI/WASM controls",
@@ -1434,7 +1424,7 @@
         "windows": "make windows-cross-build passed the Windows MinGW core library and offline renderer build.",
         "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.667 ms; 2,000 warm-up/5,000 measured). Manual p50/p95/p99/p99.9/max 0.1219/0.1223/0.1766/0.4208/1.2222%; Auto sine/full-depth 0.2321/0.2880/0.3578/0.5813/0.9372% of callback deadline. Native state 15,664 B; maximum 20 ms delay at 48 kHz is 960 frames. Isolated desktop timing, not target-device or full-chain performance."
       },
-  "remaining": "Human listening, target-device timing, and physical Fractal behavior remain manual. Installed firmware and exact Mark II Turbo applicability are unknown. LFO Quantize/Auto Depth and other Fractal flanger types remain gaps. Do not claim Fractal settings, DSP, algorithm, or sound parity."
+      "remaining": "Human listening, target-device timing, and physical Fractal behavior remain manual. Installed firmware and exact Mark II Turbo applicability are unknown. LFO Quantize/Auto Depth and other Fractal flanger types remain gaps. Do not claim Fractal settings, DSP, algorithm, or sound parity."
     },
     {
       "name": "Fender Tone Master Pro Flanger Tap Division",
@@ -2148,7 +2138,7 @@
         "native": "`make test` passed documentation validation, fixture checks, and 131/131 CTests. Focused Flanger assertions cover Off/default, rate scaling, Filter-mode scope, output change, bounds, invalid fallback, block behavior, and zero process allocation.",
         "browser": "`make web-test-fractal-global-mix-flanger` passed HeadlessChrome 151 on local prerecorded stereo Guitar-TECHS DI. It verifies Modulation ID 17, Off default, Filter-mode disable, Global Mix behavior, four distinct Auto Depth profiles, and browser/native chain comparison; ID 81 verifies the same profiles only in Auto mode. ID 17 RMS differences from Off: Low 0.005416, Medium 0.009541, High 0.012871; upper/lower clamp captures are both zero. Active browser effect state is 4,812 B in the fixed 100,663,296 B WASM heap.",
         "benchmark": "`make bench-fractal-global-mix-flanger` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 3,000 warm-up and 20,000 measured callbacks, reports 4,848 B native state, zero fixed latency, zero process allocations, and 0/20,000 deadline misses per profile. Off/Low/Medium/High p50/p95/p99/p99.9/max callback cost as percent of the 2.667 ms deadline: 0.059/0.090/0.093/0.307/0.780%, 0.059/0.059/0.092/0.292/1.010%, 0.059/0.059/0.091/0.291/0.882%, and 0.059/0.059/0.092/0.304/0.965%. Isolated desktop measurements do not establish target-device or full-chain performance.",
-    "id81_benchmark": "`make bench-fractal-flanger-vco` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.667 ms deadline), with 20,000 measured callbacks per profile. ID 81 Auto Depth Off p50/p95/p99/p99.9/max: 0.182/0.188/0.284/0.415/0.734%; High: 0.182/0.187/0.284/0.424/1.562%. Native state 15,696 B; configured 8 ms maximum path latency is 384 frames at 48 kHz. Isolated desktop timing does not establish target-device or full-chain performance; human listening and device checks remain open.",
+        "id81_benchmark": "`make bench-fractal-flanger-vco` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.667 ms deadline), with 20,000 measured callbacks per profile. ID 81 Auto Depth Off p50/p95/p99/p99.9/max: 0.182/0.188/0.284/0.415/0.734%; High: 0.182/0.187/0.284/0.424/1.562%. Native state 15,696 B; configured 8 ms maximum path latency is 384 frames at 48 kHz. Isolated desktop timing does not establish target-device or full-chain performance; human listening and device checks remain open.",
         "windows": "`make windows-cross-build` passed 46 MinGW targets for the shared core and offline renderer; native Windows UI/runtime is not validated.",
         "remaining": [
           "Human listening and physical FM9 comparison",
@@ -2340,7 +2330,7 @@
       "verification": {
         "native": "make web-test passed all 135 native CTest cases and 13 audio-fixture safety tests; make bench-porta-preamp passed native defaults/high-gain measurements.",
         "browser": "One complete make web-test run passed the categorized picker assertions and HeadlessChrome 151 browser/native guitar-chain comparison using local prerecorded DI. The 10-second stereo C-Verb case reported 120,848,384 B WASM linear-memory high-water and 81,028,252 B whole-chain storage under the 128 MiB maximum; the main chain reported 83,494,040 B. These are whole-chain figures, not the Porta Preamp's per-effect memory. Later full-suite reruns failed in unrelated Fractal Resonator and Through-Zero Flanger browser captures; a focused Fractal Resonator run passed once then failed a reset-replay comparison in a later rerun. Treat the aggregate browser suite as flaky, not reliably green. Porta Preamp native state is 128 B; its WASM object memory is not yet isolated.",
-      "benchmark": "Ryzen 9 5950X Release, 48 kHz stereo, 128-frame/2.6667 ms callbacks, 3,000 warm-up and 20,000 measured calls. Default p50/p95/p99/p99.9/max: 0.1358/0.1984/0.2505/0.3904/0.7373%; +24 dB both gains: 0.2494/0.3259/0.4605/0.6687/3.8165%. Both had 0/20,000 deadline misses; state 128 B.",
+        "benchmark": "Ryzen 9 5950X Release, 48 kHz stereo, 128-frame/2.6667 ms callbacks, 3,000 warm-up and 20,000 measured calls. Default p50/p95/p99/p99.9/max: 0.1358/0.1984/0.2505/0.3904/0.7373%; +24 dB both gains: 0.2494/0.3259/0.4605/0.6687/3.8165%. Both had 0/20,000 deadline misses; state 128 B.",
         "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build; native Windows UI/runtime remains untested."
       },
       "remaining": [
@@ -2483,6 +2473,7 @@
         "Dual Chromatic pre-shifter cross-coupled feedback is the next Fractal capability-audit item; numeric bounds/defaults and exact model applicability are unknown.",
         "No Fractal algorithm, DSP, settings, tracking-quality, or sound parity is claimed."
       ]
+    },
     {
       "name": "Fractal FM9 Mark II Turbo — Chromatic Pitch",
       "date": "2026-12-03",
@@ -2491,61 +2482,58 @@
       "display_number": 113,
       "status": "Automated-complete project-authored effect at existing Pitch ID 112. Native tests, local prerecorded guitar-DI browser/WASM Play, Windows MinGW shared-core/offline-renderer build, and 48 kHz/128-frame callback benchmarks pass. The highest observed profile max is 8.11% of the callback budget, with no observed deadline misses. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open."
     },
+    {
+      "name": "Fractal FM9-family Through-Zero Flanger Bass Focus",
+      "date": "2026-12-03",
+      "category": "Modulation",
+      "picker_index": 81,
+      "display_number": 82,
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=48",
+          "revision": "November 2026, printed Flanger p. 48; checked 2026-12-03. It says Bass Focus cuts wet bass and compensates the dry path but publishes no range/default, cutoff, filter law, equation, or DSP cost. The guide cover names FM9; the current FM9 Downloads page describes the guide as Axe-Fx III/FM3 scope."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Live page checked 2026-12-03: firmware v12.0 dated 2026-07-07 lists FM9 Original and FM9 Turbo; it does not name Mark II Turbo. Installed device firmware is unknown."
+        }
+      ],
+      "documented_controls": "Bass Focus qualitatively cuts bass in the wet path and compensates the dry path for a flatter sound. The source provides no control range/default, cutoff, filter law, compensation equation, DSP cost, or exact FM9 Mark II Turbo applicability.",
+      "project_controls": "No new picker row: existing project-authored Through-Zero Flanger at Modulation ID 81/display 82 has Bass Focus amount 0–100%, default 0. It uses a fixed one-pole 120 Hz split, subtracts amount * low(wet), and adds wet_sign * dry_gain * min(amount * mix / max(dry_gain, 0.25), 1) * low(dry). Amount 0 preserves the old output bit-exactly; Mix 0 is exact dry; Mix 100 has no audible dry correction. The cutoff, filter law, amount range/default, equation, and cap are project choices, not Fractal parameters or parity.",
+      "status": "Focused project implementation verified by native tests, local prerecorded guitar-DI browser/WASM Play, and Windows MinGW cross-build. The complete browser suite is not green: the latest make web-test run stopped before the TZF route at a separately assigned Three-Stage Distortion Play/reset assertion.",
+      "verification": {
+        "native": "make test-fractal-tzf-auto passed the focused native regression, including 80 Hz reduction at Mix 100, 1.2 kHz retention, exact Mix 0, aligned Mix 50 behavior, Mix 100, stereo isolation, all four Phase Reverse modes, reset/bypass, finite samples, and zero process allocations.",
+        "browser": "make web-test-fractal-tzf-auto passed HeadlessChrome 151 with the existing prerecorded Guitar-TECHS stereo DI and 15 Play captures. It verifies UI/default serialization, exact Mix 0 output, active Mix 50 and Mix 100 changes, all four Phase Reverse modes, bounded output, and memory telemetry. At Mix 50 full-guitar RMS ratios for None/Left/Right/Both are 1.132/0.997/0.991/0.805; peak ratios are 1.252/0.954/1.073/0.768, so the feature is not globally level-neutral.",
+        "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build after the polarity-signed correction; native Windows UI/audio-device runtime is not covered.",
+        "benchmark": "make bench-fractal-tzf-bass-focus on AMD Ryzen 9 5950X Linux Release at 48 kHz stereo, 128-frame callbacks (2.667 ms), with 20,000 measured callbacks/profile. p50/p95/p99/p99.9/max use as a percentage of one callback: Mix 50 Off 0.126/0.161/0.248/0.430/2.039%, Mix 50 On 0.148/0.237/0.285/0.573/3.488%, Mix 100 Off 0.129/0.227/0.268/0.585/2.993%, Mix 100 On 0.133/0.226/0.266/0.515/0.998%. Each profile reports 15,736 B state, zero deadline misses, and finite output.",
+        "latency_memory": "No added delay line, process allocation, or fixed path latency. Existing path maximum is 384 frames at 8 ms or 960 frames at 20 ms at 48 kHz. Focused browser telemetry: 15,696 B per-effect memory, 85,352,440 B chain storage, 100,663,296 B WASM linear memory; these use different scopes from native object state.",
+        "full_suite": "make web-test exited 2 at Three-Stage Distortion Play/reset (peak 0.8765967, 48,000 active samples, wet RMS 0.6282219, reset RMS 0.0035202) before reaching the TZF route; this unrelated failure is tracked separately."
+      },
+      "remaining": [
+        "Full make web-test must be rerun after the separate Three-Stage Distortion reset failure is resolved.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Human listening, physical Fractal validation, and target-device timing remain open.",
+        "No Fractal settings, DSP, or sound parity is claimed."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Line 6 Helix Stadium Tesselator — project-authored captured-sequence delay",
-    "date": "2026-12-02",
-    "category": "Delay",
-    "picker_index": 140,
-    "display_number": 141,
-    "status": "Previous completed project checkpoint; detailed source qualifications and verification remain in completed_checkpoints."
+    "name": "Fractal FM9 Mark II Turbo — Chromatic Pitch",
+    "date": "2026-12-03",
+    "category": "Pitch",
+    "picker_index": 112,
+    "display_number": 113,
+    "status": "Automated-complete project-authored effect at existing Pitch ID 112. Native tests, local prerecorded guitar-DI browser/WASM Play, Windows MinGW shared-core/offline-renderer build, and 48 kHz/128-frame callback benchmarks pass. The highest observed profile max is 8.11% of the callback budget, with no observed deadline misses. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open."
   },
   "current_checkpoint": {
-    "name": "Fractal FM9 Mark II Turbo — Custom Shifter",
-    "date": "2026-12-02",
-    "category": "Pitch",
-    "picker_index": 146,
-    "display_number": 147,
-    "official_sources": [
-      {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026 cover; Custom Shifter/Dual Diatonic relationship p.76, Glide Time p.80, common Pitch Mix/Level p.86; checked 2026-12-02. The FM9 Downloads page describes guide scope as Axe-Fx III/FM3, so exact FM9 Mark II Turbo applicability is not confirmed."
-      },
-      {
-        "title": "FM9 Owner's Manual",
-        "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
-        "revision": "v3.x, 2022-08-17, §13 printed pp.93–94; documents 32 global custom scales and twelve chromatic mappings. Exact Mark II Turbo applicability is unknown."
-      },
-      {
-        "title": "FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Live page checked 2026-12-02; v12.0 dated 2026-07-07 lists FM9 Original/Turbo, not Mark II Turbo by name; installed hardware firmware is unknown."
-      },
-      {
-        "title": "FM9 Mark II Turbo product page",
-        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
-        "revision": "Exact current product name checked 2026-12-02; product identity does not establish firmware or algorithm behavior."
-      }
-    ],
-    "documented_controls": "Custom Shifter is described as Dual Diatonic with custom scales: two voices. The guide names Key and Glide Time; per-voice Detune ±50 cents, Delay 0–2,000 ms, Level and Pan; and common Pitch-block Mix and Level. No feedback or LFO is documented for this type. The FM9 v3.x owner's manual §13 documents 32 global scales; each has twelve chromatic input-note entries with shifts up to ±24 semitones, defaulting to zero. This does not establish input-note polyphony, tracking accuracy, latency, or simultaneous availability.",
-    "project_controls": "Disabled-by-default project-authored effect at Pitch ID 146 / display 147. It reuses the existing monophonic tracker and pitch shifter and has two independent twelve-note maps displayed C through B with A as the Key reference. Project defaults: Key A, Glide 0 ms, Mix 35%, common Level 0 dB; voice maps all 0 and all +12 semitones; Detune/Delay 0, voice Level −9 dB and centered Pan. Project bounds: map shifts ±24 semitones, Key C–B, Glide 0–500 ms, Mix 0–100%, common/voice Level −60…+12 dB, Detune ±50 cents, Delay 0–2,000 ms, Pan ±100%. The editable in-effect maps and numeric controls are project UX; they do not reproduce Fractal's 32 global scale slots or assert Fractal settings, DSP, polyphony, tracking, or sound parity.",
-    "status": "Automated-complete project-authored effect. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open.",
-    "verification": {
-      "native": "make test-fractal-custom-shifter passed focused native tests for map/key mapping, bounds, immediate dry path, first-note detection, reset, and zero processing allocations.",
-      "browser": "make web-test-fractal-custom-shifter passed HeadlessChrome 151 with local prerecorded stereo Guitar-TECHS guitar DI at 48 kHz, 48,000 frames. It verified Pitch ID 146, disabled default, actual Play captures for dry/default/changed maps, and lazy delay memory. Default WASM effect memory 825,452 B; with both voices at 2,000 ms, 1,593,468 B. The changed-vs-default capture RMS difference was 0.0218476; this verifies a changed output path, not musical tracking quality.",
-      "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build and compiled src/effects/fractal_custom_shifter.cpp. Native Windows UI/audio-device runtime was not tested.",
-      "benchmark": "make bench-fractal-custom-shifter on AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 1,024 warm-up and 4,096 measured callbacks: mean 84,017 ns (3.15%), p95 123,694 ns (4.64%), p99 151,144 ns (5.67%); zero process allocations. Native memory is 825,584 B default and 1,593,600 B with both 2 s delay rings. These are desktop processor-call results, not device guarantees.",
-      "latency_memory": "Fixed dry-path latency is 0 samples. A 220 Hz test tone reached a confirmed note after 640 samples / 13.33 ms at 48 kHz, below the provisional 20 ms target for that test tone only; other pitches/transients may differ. Wet history reads 1–960 samples behind, distinct from fixed latency and optional delay. Native and WASM default state differ by 132 B (825,584 vs 825,452 B) from platform object layout; both report an identical 768,016 B increase for two 2-second voice-delay rings. Callback allocations are zero."
-    },
-    "remaining": [
-      "Input-note polyphony is unverified; the project implementation is monophonic.",
-      "Confirm exact FM9 Mark II Turbo applicability and installed device firmware.",
-      "Human listening, physical-device comparison, and Android/Linux/Windows target-device timing remain open.",
-      "Dual Chromatic pre-shifter cross-coupled feedback is the next Fractal capability-audit item; numeric bounds/defaults and exact model applicability are unknown.",
-      "No Fractal algorithm, DSP, settings, tracking-quality, or sound parity is claimed."
-    ]
+    "name": "Fractal FM9-family Through-Zero Flanger Bass Focus",
+    "date": "2026-12-03",
+    "category": "Modulation",
+    "picker_index": 81,
+    "display_number": 82,
+    "status": "Focused project implementation verified by native tests, local prerecorded guitar-DI browser/WASM Play, and Windows MinGW cross-build. The complete browser suite is not green: the latest make web-test run stopped before the TZF route at a separately assigned Three-Stage Distortion Play/reset assertion."
   },
   "next_research": [
     {
@@ -3671,6 +3659,42 @@
         "Manual listening and physical Prime comparison remain open; no HeadRush or EHX sound/circuit/DSP parity is claimed.",
         "Measure Android, Linux, and Windows target-device CPU and latency; the Windows MinGW result is compile-only."
       ]
+    },
+    {
+      "name": "Fractal FM9-family Through-Zero Flanger Bass Focus",
+      "date": "2026-12-03",
+      "category": "Modulation",
+      "picker_index": 81,
+      "display_number": 82,
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=48",
+          "revision": "November 2026, printed Flanger p. 48; checked 2026-12-03. It says Bass Focus cuts wet bass and compensates the dry path but publishes no range/default, cutoff, filter law, equation, or DSP cost. The guide cover names FM9; the current FM9 Downloads page describes the guide as Axe-Fx III/FM3 scope."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Live page checked 2026-12-03: firmware v12.0 dated 2026-07-07 lists FM9 Original and FM9 Turbo; it does not name Mark II Turbo. Installed device firmware is unknown."
+        }
+      ],
+      "documented_controls": "Bass Focus qualitatively cuts bass in the wet path and compensates the dry path for a flatter sound. The source provides no control range/default, cutoff, filter law, compensation equation, DSP cost, or exact FM9 Mark II Turbo applicability.",
+      "project_controls": "No new picker row: existing project-authored Through-Zero Flanger at Modulation ID 81/display 82 has Bass Focus amount 0–100%, default 0. It uses a fixed one-pole 120 Hz split, subtracts amount * low(wet), and adds wet_sign * dry_gain * min(amount * mix / max(dry_gain, 0.25), 1) * low(dry). Amount 0 preserves the old output bit-exactly; Mix 0 is exact dry; Mix 100 has no audible dry correction. The cutoff, filter law, amount range/default, equation, and cap are project choices, not Fractal parameters or parity.",
+      "status": "Focused project implementation verified by native tests, local prerecorded guitar-DI browser/WASM Play, and Windows MinGW cross-build. The complete browser suite is not green: the latest make web-test run stopped before the TZF route at a separately assigned Three-Stage Distortion Play/reset assertion.",
+      "verification": {
+        "native": "make test-fractal-tzf-auto passed the focused native regression, including 80 Hz reduction at Mix 100, 1.2 kHz retention, exact Mix 0, aligned Mix 50 behavior, Mix 100, stereo isolation, all four Phase Reverse modes, reset/bypass, finite samples, and zero process allocations.",
+        "browser": "make web-test-fractal-tzf-auto passed HeadlessChrome 151 with the existing prerecorded Guitar-TECHS stereo DI and 15 Play captures. It verifies UI/default serialization, exact Mix 0 output, active Mix 50 and Mix 100 changes, all four Phase Reverse modes, bounded output, and memory telemetry. At Mix 50 full-guitar RMS ratios for None/Left/Right/Both are 1.132/0.997/0.991/0.805; peak ratios are 1.252/0.954/1.073/0.768, so the feature is not globally level-neutral.",
+        "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build after the polarity-signed correction; native Windows UI/audio-device runtime is not covered.",
+        "benchmark": "make bench-fractal-tzf-bass-focus on AMD Ryzen 9 5950X Linux Release at 48 kHz stereo, 128-frame callbacks (2.667 ms), with 20,000 measured callbacks/profile. p50/p95/p99/p99.9/max use as a percentage of one callback: Mix 50 Off 0.126/0.161/0.248/0.430/2.039%, Mix 50 On 0.148/0.237/0.285/0.573/3.488%, Mix 100 Off 0.129/0.227/0.268/0.585/2.993%, Mix 100 On 0.133/0.226/0.266/0.515/0.998%. Each profile reports 15,736 B state, zero deadline misses, and finite output.",
+        "latency_memory": "No added delay line, process allocation, or fixed path latency. Existing path maximum is 384 frames at 8 ms or 960 frames at 20 ms at 48 kHz. Focused browser telemetry: 15,696 B per-effect memory, 85,352,440 B chain storage, 100,663,296 B WASM linear memory; these use different scopes from native object state.",
+        "full_suite": "make web-test exited 2 at Three-Stage Distortion Play/reset (peak 0.8765967, 48,000 active samples, wet RMS 0.6282219, reset RMS 0.0035202) before reaching the TZF route; this unrelated failure is tracked separately."
+      },
+      "remaining": [
+        "Full make web-test must be rerun after the separate Three-Stage Distortion reset failure is resolved.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Human listening, physical Fractal validation, and target-device timing remain open.",
+        "No Fractal settings, DSP, or sound parity is claimed."
+      ]
     }
   ],
   "constraints": [
@@ -3683,7 +3707,7 @@
   "capability_audit_cursor": {
     "task": "Fractal pitch capability audit",
     "next_device": "Fractal FM9 Mark II Turbo",
-    "next_feature": "Dual Chromatic's pre-shifter cross-coupled feedback topology",
-    "qualification": "The November 2026 Blocks Guide pp. 76, 78–79 describes cross-coupled feedback before the shifters. Numeric bounds/defaults and exact FM9 Mark II Turbo applicability/installed firmware are unknown. Existing Quad Chromatic Delay post-shift feedback is implemented and tested. Keep the independent general cursor at HeadRush Prime and preserve expression/footswitch-display queues."
+    "next_feature": "Check whether Detector Source, Chromatic Pitch Tracking, and Formant Correction can be mapped with exact-model evidence; retain unresolved roles when applicability or control behavior cannot be verified.",
+    "qualification": "Dual/Quad/Quad Chromatic Delay fixed-pitch modes and their distinct feedback paths are implemented and tested as project-authored processing. Numeric feedback bounds/defaults, exact model applicability, and installed firmware remain unknown. Keep the independent general effects cursor at HeadRush Prime and preserve expression-volume and footswitch-display queues."
   }
 }

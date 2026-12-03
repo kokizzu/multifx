@@ -921,6 +921,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         : values.length === 16 ? [...values, 0, 0]
           : values.length === 17 ? [...values, 0] : values;
     const pointer = this.module._malloc(normalized.length * Float32Array.BYTES_PER_ELEMENT);
+      : values.length === 15 ? [...values, 50, 0, 0, 0]
+        : values.length === 16 ? [...values, 0, 0, 0]
     if (!pointer) return;
     this.module.HEAPF32.set(normalized, pointer >>> 2);
     this.module._tf_chain_set_manual_thru_zero_flanger(this.chain, pointer);

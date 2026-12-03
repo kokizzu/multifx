@@ -17,6 +17,11 @@ ManualThruZeroFlanger::ManualThruZeroFlanger(
             "Manual through-zero flanger requires 8–384 kHz and mono or stereo channels");
     }
 
+    constexpr float kBassFocusCutoffHz = 120.0F;
+    bass_focus_lowpass_alpha_ = static_cast<float>(
+        1.0 - std::exp(-2.0 * 3.14159265358979323846 * kBassFocusCutoffHz /
+                       static_cast<double>(sample_rate_)));
+
     const double frames = std::ceil(
         static_cast<double>(sample_rate_) * static_cast<double>(kMaximumTimeMs) /
         1000.0);
@@ -91,7 +96,13 @@ void ManualThruZeroFlanger::set_parameters(
     parameters.vco_exponent = bounded(parameters.vco_exponent, 1.0F, 0.25F, 4.0F);
     parameters.mix = bounded(parameters.mix, 0.5F, 0.0F, 1.0F);
     parameters.smoothing_ms = bounded(parameters.smoothing_ms, 10.0F, 0.0F, 1000.0F);
+    parameters.bass_focus_amount = bounded(
+        parameters.bass_focus_amount, 0.0F, 0.0F, 1.0F);
 
+    if (parameters_.bass_focus_amount <= 0.0F ||
+        parameters.bass_focus_amount <= 0.0F) {
+        reset_bass_focus_state();
+    }
     parameters_ = parameters;
     if (parameters_.lfo_high_cut_hz >= 50.0F) {
         // The project-authored upper endpoint bypasses this smoother, matching
@@ -277,7 +288,37 @@ void ManualThruZeroFlanger::process(std::span<float> interleaved,
                 break;
             }
             const float wet_sign = reverse ? -1.0F : 1.0F;
-            const float output = dry_gain * dry + current_mix_ * wet_sign * wet;
+            float output = dry_gain * dry + current_mix_ * wet_sign * wet;
+            if (parameters_.bass_focus_amount > 0.0F && current_mix_ > 0.0F) {
+                float& wet_low = bass_focus_wet_low_state_[channel];
+                wet_low += bass_focus_lowpass_alpha_ * (wet - wet_low);
+                const float wet_cut =
+                    parameters_.bass_focus_amount * wet_low;
+
+                float dry_compensation = 0.0F;
+                if (dry_gain > 0.0F) {
+                    float& dry_low = bass_focus_dry_low_state_[channel];
+                    dry_low += bass_focus_lowpass_alpha_ * (dry - dry_low);
+                    // Follow wet polarity so this term cancels the signed
+                    // wet-cut delta for Normal/Left/Right/Both. At 50% Mix it
+                    // balances aligned low-band paths; the 0.25 floor and
+                    // 1.0 cap bound correction magnitude to +6 dB.
+                    const float compensation_gain = std::min(
+                        parameters_.bass_focus_amount * current_mix_ /
+                            std::max(dry_gain, 0.25F),
+                        1.0F);
+                    dry_compensation =
+                        wet_sign * dry_gain * compensation_gain * dry_low;
+                } else {
+                    bass_focus_dry_low_state_[channel] = 0.0F;
+                }
+                output = dry_gain * dry + dry_compensation +
+                         current_mix_ * wet_sign * (wet - wet_cut);
+            } else if (parameters_.bass_focus_amount > 0.0F) {
+                // Keep a re-engaged control from starting with stale filter
+                // history after a zero-mix interval.
+                reset_bass_focus_state();
+            }
             interleaved[index] = std::isfinite(output) ? output : 0.0F;
         }
 
@@ -334,6 +375,9 @@ void ManualThruZeroFlanger::reset() noexcept {
     was_bypassed_ = false;
     retarget(true);
     reset_modulation_phase();
+void ManualThruZeroFlanger::reset_bass_focus_state() noexcept {
+    bass_focus_wet_low_state_.fill(0.0F);
+    bass_focus_dry_low_state_.fill(0.0F);
 }
 
 float ManualThruZeroFlanger::bounded(float value, float fallback,

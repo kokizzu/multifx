@@ -3908,6 +3908,7 @@ public:
             : auto_depth == 2 ? tabletfx::FlangerAutoDepth::Medium
             : auto_depth == 3 ? tabletfx::FlangerAutoDepth::High
                               : tabletfx::FlangerAutoDepth::Off;
+        parameters.bass_focus_amount = values[18];
         static_cast<tabletfx::ManualThruZeroFlanger*>(effects_[81].effect.get())
             ->set_parameters(parameters);
     }

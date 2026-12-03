@@ -16461,12 +16461,20 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       throw new Error("LFO Bypass Reset control is missing from the existing Flanger row.");
     }
     const autoDepthControl = manualThruZeroFlangerControls[17];
-    if (!autoDepthControl || manualThruZeroFlangerControls.length !== 18 ||
+    const bassFocusControl = manualThruZeroFlangerControls[18];
+    if (!autoDepthControl || manualThruZeroFlangerControls.length !== 19 ||
         autoDepthControl.value !== "0" ||
         DEFAULT_PARAMETERS.manualThruZeroFlanger.length !== 18 ||
         DEFAULT_PARAMETERS.manualThruZeroFlanger[17] !== 0 ||
         !autoDepthControl.disabled) {
       throw new Error("Manual Through-Zero Flanger Auto Depth must default Off and disable outside Auto mode.");
+    }
+    if (!bassFocusControl || bassFocusControl.type !== "range" ||
+        bassFocusControl.min !== "0" || bassFocusControl.max !== "100" ||
+        bassFocusControl.value !== "0" ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger[18] !== 0 ||
+        bassFocusControl.parentElement.querySelector("output").value !== "0% · Off") {
+      throw new Error("Project-authored Bass Focus must default to exact Off at 0%.");
     }
     const bypassResetOutput = bypassResetControl.parentElement.querySelector("output");
     if (bypassResetControl.checked ||
@@ -16479,10 +16487,11 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       mode, vcoResponse = 0, vcoExponent = 1, maximumDurationSeconds = null,
       lfoHighCutHz = 50, lfoBypassReset = false, legacyPayloadLength = 0,
       autoDepthProfile = 0, lfoDepth = 10, lfoRateHz = 0.8,
+      bassFocusAmount = 0, mix = 0.55, phaseReverse = 1,
     ) => {
       const values = [0.34, 8, 5.25, 0.46, 30, 1, 0.55, 0, mode, lfoRateHz, lfoDepth, 1, 180,
         vcoResponse, vcoExponent, lfoHighCutHz, Number(lfoBypassReset),
-        autoDepthProfile];
+        autoDepthProfile, bassFocusAmount];
       manualThruZeroFlangerControls.forEach((control, index) => {
         if (control.type === "checkbox") control.checked = Boolean(values[index]);
         else control.value = String(values[index]);
@@ -16545,10 +16554,12 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       if (stopAfterCapture) stopSource(false);
       return new Float32Array(captureBuffer).slice(0, requestedSamples);
     };
-    const captureBypassReenable = async (resetOnReenable) => {
+    const captureBypassReenable = async (
+      resetOnReenable, bassFocusAmount = 0, mix = 0.55,
+    ) => {
       stopSource(false);
-      const values = [0.34, 8, 5.25, 0.46, 30, 1, 0.55, 0, 1, 0.8, 10, 1, 180,
-        0, 1, 50, Number(resetOnReenable)];
+      const values = [0.34, 8, 5.25, 0.46, 30, 1, mix, 0, 1, 0.8, 10, 1, 180,
+        0, 1, 50, Number(resetOnReenable), 0, bassFocusAmount];
       manualThruZeroFlangerControls.forEach((control, index) => {
         if (control.type === "checkbox") control.checked = Boolean(values[index]);
         else control.value = String(values[index]);
@@ -16560,14 +16571,16 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
         workletNode.port.postMessage({ type: "enable", index, value: enabled });
       });
       workletNode.port.postMessage({ type: "reset" });
-      await captureContinuation(0.41, { startPlayback: true, stopAfterCapture: false });
+      // Keep the comparison inside the one-second fixture; 0.35 s of bypass
+      // still advances the free-running 0.8 Hz LFO by about 101 degrees.
+      await captureContinuation(0.1, { startPlayback: true, stopAfterCapture: false });
       const flangerEnabled = checkboxes[81];
       flangerEnabled.checked = false;
       workletNode.port.postMessage({ type: "enable", index: 81, value: false });
-      await captureContinuation(0.71, { startPlayback: false, stopAfterCapture: false });
+      await captureContinuation(0.35, { startPlayback: false, stopAfterCapture: false });
       flangerEnabled.checked = true;
       workletNode.port.postMessage({ type: "enable", index: 81, value: true });
-      return captureContinuation(0.75, { startPlayback: false, stopAfterCapture: true });
+      return captureContinuation(0.35, { startPlayback: false, stopAfterCapture: true });
     };
     const autoOutput = await captureMode(1);
     if (autoDepthControl.disabled) {
@@ -16646,6 +16659,89 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     ];
     const lfoHighCutRms = rmsDifference(linearResponse, smoothedHighCut);
     const bypassResetRms = rmsDifference(bypassResetOff, bypassResetOn);
+    const bassFocusDryReference = await captureMode(
+      1, 0, 1, 1.75, 50, false, 0, 0, 10, 0.8, 0, 0,
+    );
+    const bassFocusDryAtZeroMix = await captureMode(
+      1, 0, 1, 1.75, 50, false, 0, 0, 10, 0.8, 100, 0,
+    );
+    const bassFocusZeroMixRms = rmsDifference(
+      bassFocusDryReference, bassFocusDryAtZeroMix,
+    );
+    const bassFocusMixedReference = await captureMode(
+      1, 0, 1, 1.75, 50, false, 0, 0, 10, 0.8, 0, 0.5,
+    );
+    const bassFocusMixedOutput = await captureMode(
+      1, 0, 1, 1.75, 50, false, 0, 0, 10, 0.8, 100, 0.5,
+    );
+    const bassFocusMixDifferenceRms = rmsDifference(
+      bassFocusMixedReference, bassFocusMixedOutput,
+    );
+    const bassFocusLevel = (samples) => {
+      let peak = 0;
+      let squares = 0;
+      for (const sample of samples) {
+        peak = Math.max(peak, Math.abs(sample));
+        squares += sample * sample;
+      }
+      return { peak, rms: Math.sqrt(squares / samples.length) };
+    };
+    const bassFocusPhaseComparisons = [];
+    for (const phaseReverse of [0, 1, 2, 3]) {
+      const reference = await captureMode(
+        1, 0, 1, 1.75, 50, false, 0, 0, 10, 0.8, 0, 0.5, phaseReverse,
+      );
+      const focused = await captureMode(
+        1, 0, 1, 1.75, 50, false, 0, 0, 10, 0.8, 100, 0.5, phaseReverse,
+      );
+      const referenceLevel = bassFocusLevel(reference);
+      const focusedLevel = bassFocusLevel(focused);
+      if (!reference.every(Number.isFinite) || !focused.every(Number.isFinite) ||
+          referenceLevel.peak < 1e-5 || focusedLevel.peak < 1e-5 ||
+          focusedLevel.peak > 1 ||
+          focusedLevel.rms > referenceLevel.rms * 2 + 1e-5) {
+        throw new Error(`Project Bass Focus phase ${phaseReverse} produced invalid or over-boosted Mix 50 Play output: ${JSON.stringify({ referenceLevel, focusedLevel })}.`);
+      }
+      bassFocusPhaseComparisons.push({
+        phaseReverse,
+        referencePeak: referenceLevel.peak,
+        focusedPeak: focusedLevel.peak,
+        peakRatio: focusedLevel.peak / referenceLevel.peak,
+        referenceRms: referenceLevel.rms,
+        focusedRms: focusedLevel.rms,
+        rmsRatio: focusedLevel.rms / referenceLevel.rms,
+      });
+    }
+    const bassFocusWetReference = await captureMode(
+      1, 0, 1, 1.75, 50, false, 0, 0, 10, 0.8, 0, 1,
+    );
+    const bassFocusWetOutput = await captureMode(
+      1, 0, 1, 1.75, 50, false, 0, 0, 10, 0.8, 100, 1,
+    );
+    const bassFocusWetReferenceLevel = bassFocusLevel(bassFocusWetReference);
+    const bassFocusWetOutputLevel = bassFocusLevel(bassFocusWetOutput);
+    const bassFocusWetDifferenceRms = rmsDifference(
+      bassFocusWetReference, bassFocusWetOutput,
+    );
+    if (bassFocusWetDifferenceRms < 1e-6 ||
+        !bassFocusWetOutput.every(Number.isFinite) ||
+        bassFocusWetOutputLevel.peak > 1) {
+      throw new Error(`Project Bass Focus full-wet Play capture did not apply a bounded wet low cut: ${JSON.stringify({ bassFocusWetReferenceLevel, bassFocusWetOutputLevel, bassFocusWetDifferenceRms })}.`);
+    }
+    if (bassFocusZeroMixRms > 1e-8 || bassFocusMixDifferenceRms < 1e-6 ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger[18] !== 1 ||
+        bassFocusControl.parentElement.querySelector("output").value !==
+          "100% · 120 Hz") {
+      throw new Error(`Project Bass Focus did not preserve exact Mix 0 or change the local guitar Mix 50 capture (zero Mix RMS ${bassFocusZeroMixRms}, changed Mix RMS ${bassFocusMixDifferenceRms}, serialized ${DEFAULT_PARAMETERS.manualThruZeroFlanger[18]}, output ${bassFocusControl.parentElement.querySelector("output").value}).`);
+    }
+    const bassFocusBypassOutput = await captureBypassReenable(false, 100, 0.5);
+    const bassFocusBypassPeak = bassFocusBypassOutput.reduce(
+      (maximum, sample) => Math.max(maximum, Math.abs(sample)), 0,
+    );
+    if (bassFocusBypassPeak < 1e-5 ||
+        !bassFocusBypassOutput.every(Number.isFinite)) {
+      throw new Error("Project Bass Focus bypass/re-enable Play capture was silent or non-finite.");
+    }
     if (peak < 1e-5 || activeSamples < 32 || guitarDifferenceRms < 1e-5 ||
         autoManualRms < 1e-5 || autoOffRms < 1e-5 ||
         linearExponentialRms < 1e-6 || linearSquareLawRms < 1e-6 ||
@@ -16686,6 +16782,27 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       lfoHighCutComparedHz: [50, 2],
       bypassResetCompared: ["Off free-run", "On reset to project 0°"],
       bypassResetRms,
+      bassFocus: {
+        projectAuthored: true,
+        amountPercent: 100,
+        cutoffHz: 120,
+        maximumDryBoostDb: 6,
+        mixZeroDifferenceRms: bassFocusZeroMixRms,
+        mixFiftyDifferenceRms: bassFocusMixDifferenceRms,
+        mixFiftyPhaseComparisons: bassFocusPhaseComparisons,
+        mixOneHundredWet: {
+          referencePeak: bassFocusWetReferenceLevel.peak,
+          focusedPeak: bassFocusWetOutputLevel.peak,
+          referenceRms: bassFocusWetReferenceLevel.rms,
+          focusedRms: bassFocusWetOutputLevel.rms,
+          differenceRms: bassFocusWetDifferenceRms,
+        },
+        bypassReenablePeak: bassFocusBypassPeak,
+        effectMemoryBytes: effectMemory[81],
+        chainMemoryBytes,
+        wasmLinearMemoryBytes: wasmMemoryBytes,
+        localPlayCaptures: 15,
+      },
       lfo: { waveform: "Triangle", rateHz: 0.8, depth: 10, phaseDegrees: 180 },
       smoothingMs: 0,
     };
@@ -28560,11 +28677,21 @@ async function runBrowserSelfTest() {
      });
      updateTapeEcho();
     const originalManualTzfParameters = [...DEFAULT_PARAMETERS.manualThruZeroFlanger];
-    const manualTzfHint = document.querySelector(
-      '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
-    ).textContent;
-    if (manualThruZeroFlangerControls.length !== 16 ||
+     const manualTzfHints = document.querySelectorAll(
+       '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
+     );
+     const manualTzfBassFocusHint = manualTzfHints[0]?.textContent ?? "";
+     const manualTzfHint = manualTzfHints[1]?.textContent ?? "";
         manualThruZeroFlangerControls[0].min !== "0.34" ||
+       if (manualThruZeroFlangerControls.length !== 19 ||
+          manualThruZeroFlangerControls[18].type !== "range" ||
+          manualThruZeroFlangerControls[18].min !== "0" ||
+          manualThruZeroFlangerControls[18].max !== "100" ||
+          manualThruZeroFlangerControls[18].value !== "0" ||
+          DEFAULT_PARAMETERS.manualThruZeroFlanger[18] !== 0 ||
+          !manualTzfBassFocusHint.includes("fixed nominal 120 Hz") ||
+          !manualTzfBassFocusHint.includes("capped at +6 dB") ||
+          !manualTzfBassFocusHint.includes("not Fractal DSP/settings/sound parity") ||
         Math.abs(Number(manualThruZeroFlangerControls[0].max) -
           (Number(manualThruZeroFlangerControls[1].value) - 0.01)) > 0.0001 ||
         manualThruZeroFlangerControls[1].max !== "20" ||

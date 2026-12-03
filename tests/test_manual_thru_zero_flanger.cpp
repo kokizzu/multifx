@@ -655,6 +655,181 @@ void test_stereo_isolation_smoothing_and_reset() {
     }
 }
 
+void test_bass_focus_path_mix_boundaries_stereo_and_reset() {
+    constexpr std::size_t kSamples = 8192;
+    constexpr float kPi = 3.14159265358979323846F;
+    const auto render_mono = [=](float mix, float amount, float frequency_hz) {
+        tabletfx::ManualThruZeroFlangerParameters parameters;
+        parameters.minimum_time_ms = 1.0F;
+        parameters.maximum_time_ms = 1.01F;
+        parameters.manual = 0.0F;
+        parameters.dry_delay_position = 0.0F;
+        parameters.phase_reverse = tabletfx::FlangerPhaseReverse::None;
+        parameters.lfo_depth = 0.0F;
+        parameters.smoothing_ms = 0.0F;
+        parameters.mix = mix;
+        parameters.bass_focus_amount = amount;
+        tabletfx::ManualThruZeroFlanger flanger(48000.0F, 1, parameters);
+        std::array<float, kSamples> output{};
+        for (std::size_t i = 0; i < output.size(); ++i) {
+            output[i] = 0.25F * std::sin(
+                2.0F * kPi * frequency_hz * static_cast<float>(i) / 48000.0F);
+        }
+        flanger.process(output, 1);
+        return output;
+    };
+    const auto rms_tail = [](const auto& samples) {
+        double squares = 0.0;
+        for (std::size_t i = 4096; i < samples.size(); ++i) {
+            squares += static_cast<double>(samples[i]) * samples[i];
+        }
+        return static_cast<float>(std::sqrt(squares / (samples.size() - 4096)));
+    };
+    const auto max_difference = [](const auto& left, const auto& right) {
+        float maximum = 0.0F;
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            maximum = std::max(maximum, std::abs(left[i] - right[i]));
+        }
+        return maximum;
+    };
+    const auto rms_tail_stereo = [](const auto& samples) {
+        double squares = 0.0;
+        for (std::size_t i = 4096U * 2U; i < samples.size(); ++i) {
+            squares += static_cast<double>(samples[i]) * samples[i];
+        }
+        return static_cast<float>(std::sqrt(squares / (samples.size() - 8192U)));
+    };
+    const auto peak = [](const auto& samples) {
+        float maximum = 0.0F;
+        for (float sample : samples) {
+            maximum = std::max(maximum, std::abs(sample));
+        }
+        return maximum;
+    };
+    const auto render_stereo = [=](float mix, float amount,
+                                   tabletfx::FlangerPhaseReverse phase_reverse) {
+        tabletfx::ManualThruZeroFlangerParameters parameters;
+        parameters.minimum_time_ms = 1.0F;
+        parameters.maximum_time_ms = 1.01F;
+        parameters.manual = 0.0F;
+        parameters.dry_delay_position = 0.0F;
+        parameters.phase_reverse = phase_reverse;
+        parameters.lfo_depth = 0.0F;
+        parameters.smoothing_ms = 0.0F;
+        parameters.mix = mix;
+        parameters.bass_focus_amount = amount;
+        tabletfx::ManualThruZeroFlanger flanger(48000.0F, 2, parameters);
+        std::array<float, kSamples * 2U> output{};
+        for (std::size_t frame = 0; frame < kSamples; ++frame) {
+            const float phase = 2.0F * kPi * 80.0F *
+                                static_cast<float>(frame) / 48000.0F;
+            output[frame * 2U] = 0.25F * std::sin(phase);
+            output[frame * 2U + 1U] = 0.20F * std::sin(phase + 0.31F);
+        }
+        flanger.process(output, 2);
+        return output;
+    };
+
+    const auto dry_default = render_mono(0.0F, 0.0F, 80.0F);
+    const auto dry_focused = render_mono(0.0F, 1.0F, 80.0F);
+    require(dry_default == dry_focused,
+            "Bass Focus must be inaudible at Mix 0");
+
+    const auto balanced_default = render_mono(0.5F, 0.0F, 80.0F);
+    const auto balanced_focused = render_mono(0.5F, 1.0F, 80.0F);
+    require(max_difference(balanced_default, balanced_focused) < 2.0e-5F,
+            "50% Mix compensation should keep aligned low-frequency paths nominally unity");
+
+    for (const auto phase_reverse : {
+             tabletfx::FlangerPhaseReverse::None,
+             tabletfx::FlangerPhaseReverse::Left,
+             tabletfx::FlangerPhaseReverse::Right,
+             tabletfx::FlangerPhaseReverse::Both,
+         }) {
+        const auto stereo_dry = render_stereo(0.0F, 0.0F, phase_reverse);
+        const auto stereo_dry_focused = render_stereo(0.0F, 1.0F, phase_reverse);
+        require(stereo_dry == stereo_dry_focused,
+                "Bass Focus must stay bit-exact at Mix 0 for every wet polarity");
+        const auto stereo_normal = render_stereo(0.5F, 0.0F, phase_reverse);
+        const auto stereo_focused = render_stereo(0.5F, 1.0F, phase_reverse);
+        require(std::abs(rms_tail_stereo(stereo_normal) -
+                         rms_tail_stereo(stereo_focused)) < 2.0e-5F,
+                "50% Mix Bass Focus must preserve aligned-path RMS across wet polarity modes");
+        require(std::abs(peak(stereo_normal) - peak(stereo_focused)) < 2.0e-5F,
+                "50% Mix Bass Focus must preserve aligned-path peak across wet polarity modes");
+    }
+
+    const auto wet_default_low = render_mono(1.0F, 0.0F, 80.0F);
+    const auto wet_focused_low = render_mono(1.0F, 1.0F, 80.0F);
+    require(rms_tail(wet_focused_low) < rms_tail(wet_default_low) * 0.75F,
+            "100% wet Bass Focus must cut the low band without dry compensation");
+    const auto wet_default_high = render_mono(1.0F, 0.0F, 1200.0F);
+    const auto wet_focused_high = render_mono(1.0F, 1.0F, 1200.0F);
+    require(rms_tail(wet_focused_high) > rms_tail(wet_default_high) * 0.94F,
+            "project-authored 120 Hz Bass Focus should preserve upper guitar frequencies");
+
+    tabletfx::ManualThruZeroFlangerParameters stereo_parameters;
+    stereo_parameters.minimum_time_ms = 1.0F;
+    stereo_parameters.maximum_time_ms = 1.01F;
+    stereo_parameters.manual = 0.0F;
+    stereo_parameters.dry_delay_position = 0.0F;
+    stereo_parameters.phase_reverse = tabletfx::FlangerPhaseReverse::None;
+    stereo_parameters.lfo_depth = 0.0F;
+    stereo_parameters.smoothing_ms = 0.0F;
+    stereo_parameters.mix = 1.0F;
+    stereo_parameters.bass_focus_amount = 1.0F;
+    tabletfx::ManualThruZeroFlanger stereo(48000.0F, 2, stereo_parameters);
+    std::array<float, kSamples * 2U> stereo_output{};
+    for (std::size_t frame = 0; frame < kSamples; ++frame) {
+        stereo_output[frame * 2U] = 0.25F * std::sin(
+            2.0F * kPi * 80.0F * static_cast<float>(frame) / 48000.0F);
+        stereo_output[frame * 2U + 1U] = 0.25F * std::sin(
+            2.0F * kPi * 1200.0F * static_cast<float>(frame) / 48000.0F);
+    }
+    stereo.process(stereo_output, 2);
+    double left_squares = 0.0;
+    double right_squares = 0.0;
+    for (std::size_t frame = 4096; frame < kSamples; ++frame) {
+        left_squares += static_cast<double>(stereo_output[frame * 2U]) *
+                        stereo_output[frame * 2U];
+        right_squares += static_cast<double>(stereo_output[frame * 2U + 1U]) *
+                         stereo_output[frame * 2U + 1U];
+    }
+    require(std::sqrt(left_squares) < std::sqrt(right_squares) * 1.1,
+            "stereo Bass Focus states must remain independent per channel");
+    require(std::all_of(stereo_output.begin(), stereo_output.end(),
+                        [](float sample) { return std::isfinite(sample); }),
+            "stereo Bass Focus emitted a non-finite sample");
+
+    tabletfx::ManualThruZeroFlangerParameters reset_parameters;
+    reset_parameters.bass_focus_amount = 1.0F;
+    reset_parameters.lfo_depth = 0.0F;
+    tabletfx::ManualThruZeroFlanger bypassed(48000.0F, 1, reset_parameters);
+    std::array<float, 128> bypass_audio{};
+    for (std::size_t i = 0; i < bypass_audio.size(); ++i) {
+        bypass_audio[i] = 0.2F * std::sin(
+            2.0F * kPi * 90.0F * static_cast<float>(i) / 48000.0F);
+    }
+    const auto original_bypass_audio = bypass_audio;
+    bypassed.process_bypassed(bypass_audio, 1);
+    require(bypass_audio == original_bypass_audio,
+            "Bass Focus block bypass must remain exact dry with no latency");
+    std::array<float, 512> reset_output{};
+    for (std::size_t i = 0; i < reset_output.size(); ++i) {
+        reset_output[i] = 0.2F * std::sin(
+            2.0F * kPi * 90.0F * static_cast<float>(i) / 48000.0F);
+    }
+    auto reset_reference = reset_output;
+    tabletfx::ManualThruZeroFlanger reset_reference_effect(
+        48000.0F, 1, reset_parameters);
+    bypassed.reset();
+    reset_reference_effect.reset();
+    bypassed.process(reset_output, 1);
+    reset_reference_effect.process(reset_reference, 1);
+    require(reset_output == reset_reference,
+            "reset must clear Bass Focus filter state without fixed latency");
+}
+
 void test_finite_recovery_layout_and_no_process_allocations() {
     tabletfx::ManualThruZeroFlanger mono(48000.0F, 1);
     std::array<float, 5> invalid{
@@ -740,6 +915,7 @@ int main() {
         test_manual_sweep_crosses_delayed_dry_path();
         test_zero_point_cancellation_and_phase_choices();
         test_feedback_is_bounded_and_polarity_controlled();
+        test_bass_focus_path_mix_boundaries_stereo_and_reset();
         test_stereo_isolation_smoothing_and_reset();
         test_finite_recovery_layout_and_no_process_allocations();
         test_invalid_construction();

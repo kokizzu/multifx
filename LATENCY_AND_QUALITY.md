@@ -1452,6 +1452,23 @@ The p50 difference was 0.230 µs, about 0.009 percentage points of the 2.667 ms 
 
 The November 2026 Fractal Audio Blocks Guide (printed Flanger p. 50) lists Auto Depth Off/Low/Med/High and says it scales Depth with Rate for a consistent sound; it recommends Off for precise or extreme sounds. It publishes no profile curve/equation, numeric range, or default. TabletFX maps the control to project-authored profiles on the existing Through-Zero Flanger at Modulation ID 81, default Off and active only in Auto mode; the mapping is not Fractal data or parity. Auto Depth adds no per-sample work, audio buffer, or fixed path latency. Native processor state is 15,696 B; the configured 8 ms maximum path latency is 384 frames at 48 kHz. Host/graph latency compensation remains unimplemented.
 
+## Fractal FM9-family Through-Zero Flanger Bass Focus (2026-12-03)
+
+The Blocks Guide (November 2026, printed Flanger p. 48) only says Bass Focus cuts bass in the wet path and compensates the dry path. It provides no cutoff, filter law, parameter range/default, compensation equation, or DSP cost. TabletFX implements a project-authored 0–100% amount, default Off, using a one-pole 120 Hz split. It cuts `amount * low(wet)` from the wet path and adds `wet_sign * dry_gain * min(amount * mix / max(dry_gain, 0.25), 1) * low(dry)` to the dry path. The wet polarity sign makes the correction follow Normal/Left/Right/Both; the 0.25 denominator floor and 1.0 cap bound the added dry gain to at most the existing dry-path gain (+6 dB relative to that branch). Amount 0 preserves the old output bit-exactly, Mix 0 is exact dry, and Mix 100 has no audible dry correction. The cutoff, one-pole law, range/default, equation, and cap are project choices and do not claim Fractal settings or DSP parity.
+
+`make test-fractal-tzf-auto` passed focused native tests, including 80 Hz low-band reduction at 100% wet, >94% RMS retention at 1.2 kHz, exact Mix 0, aligned Mix 50 paths, Mix 100, stereo independence, all four wet polarity modes, reset/bypass, finite output, and no process allocation. `make web-test-fractal-tzf-auto` passed local prerecorded Guitar-TECHS stereo DI Play in HeadlessChrome 151 with 15 captures. Full-guitar Mix 50 RMS ratios for Phase Reverse None/Left/Right/Both were 1.132/0.997/0.991/0.805; peak ratios were 1.252/0.954/1.073/0.768. These phase-dependent whole-program differences do not support a global level-neutrality claim. Mix 0 difference RMS was exactly 0. The active browser report counted 15,696 B for this effect, 85,352,440 B for the chain, and 100,663,296 B of WASM linear memory; the chain and linear-memory figures are not per-effect state. The native benchmark object reports 15,736 B; platform-specific native/browser values use separate accounting scopes.
+
+`make bench-fractal-tzf-bass-focus` ran on an AMD Ryzen 9 5950X, Linux Release, 48 kHz stereo, 128-frame callbacks (2.667 ms deadline), and 20,000 measured callbacks/profile. All profiles reported 15,736 B state, zero deadline misses, and finite output.
+
+| Profile | p50 / p95 / p99 / p99.9 / max (% of 2.667 ms callback) | Output peak / RMS |
+| --- | --- | --- |
+| Bass Focus Off, Mix 50% | 0.126 / 0.161 / 0.248 / 0.430 / 2.039% | 0.200 / 0.135 |
+| Bass Focus 100%, Mix 50% | 0.148 / 0.237 / 0.285 / 0.573 / 3.488% | 0.200 / 0.135 |
+| Bass Focus Off, Mix 100% | 0.129 / 0.227 / 0.268 / 0.585 / 2.993% | 0.200 / 0.135 |
+| Bass Focus 100%, Mix 100% | 0.133 / 0.226 / 0.266 / 0.515 / 0.998% | 0.174 / 0.118 |
+
+These are isolated processor-call measurements on one desktop host, not complete-chain or device guarantees. Bass Focus adds no delay storage or fixed path latency; the existing configured path maximum remains 384 frames at 8 ms or 960 frames at 20 ms (48 kHz). The current full `make web-test` run stopped at the independently tracked Three-Stage Distortion Play/reset assertion before reaching the Through-Zero Flanger route; focused TZF browser coverage passed. Human listening, physical Fractal validation, Mark II Turbo applicability, installed firmware, and target-device timing remain open.
+
 `make bench-fractal-flanger-vco` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.667 ms budget), with 20,000 measured callbacks per profile, reported isolated processor-call time as a percentage of one callback budget:
 
 | Auto Depth profile | p50 | p95 | p99 | p99.9 | max |
