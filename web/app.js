@@ -297,6 +297,7 @@ const EFFECT_NAMES = [
   "Eleven Reverb · project-authored HeadRush Prime control-role coverage",
   "Reverse Reverb · project-authored Fender control-role coverage",
   "Barber Pole Phaser · project-authored Fractal-inspired sweep",
+  "Custom Shifter · project-authored monophonic two-map pitch shift",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -22718,6 +22719,174 @@ async function runFractalDiatonicHarmonizerBrowserSmokeTest(reference, captureVi
   }
 }
 
+async function runFractalCustomShifterBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 146;
+  const checkbox = document.querySelector(`[data-effect="${effectIndex}"]`);
+  const row = checkbox?.closest(".effect-row");
+  const controls = [fractalCustomShifterGlobal.key, fractalCustomShifterGlobal.glide,
+    fractalCustomShifterGlobal.mix, fractalCustomShifterGlobal.level,
+    ...fractalCustomShifterVoices.flatMap((voice) => [
+      ...voice.map, voice.detune, voice.delay, voice.level, voice.pan,
+    ])];
+  const previousValues = controls.map((control) => control.value);
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const postedMessages = [];
+  const portPrototype = MessagePort.prototype;
+  const originalPost = portPrototype.postMessage;
+  portPrototype.postMessage = function(message, ...transfer) {
+    if (message?.type === "fractal-custom-shifter" ||
+        (message?.type === "enable" && message.index === effectIndex)) {
+      postedMessages.push(message);
+    }
+    return originalPost.call(this, message, ...transfer);
+  };
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels !== reference.channels || !checkbox) {
+      throw new Error("Custom Shifter smoke requires local guitar playback.");
+    }
+    const defaults = DEFAULT_PARAMETERS.fractalCustomShifter;
+    if (row?.dataset.category !== "pitch" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Pitch" ||
+        !row.querySelector(".effect-name")?.textContent.includes("Custom Shifter") ||
+        checkbox.checked || controls.length !== 36 || effectMemory.length !== EFFECT_NAMES.length ||
+        defaults.key !== 9 || defaults.voices[0].noteShiftSemitones.length !== 12 ||
+        defaults.voices[0].noteShiftSemitones.some((shift) => shift !== 7) ||
+        defaults.voices[1].noteShiftSemitones.some((shift) => shift !== 12)) {
+      throw new Error("Custom Shifter picker, controls, disabled default, or C-to-B map defaults are incorrect.");
+    }
+    for (const voice of fractalCustomShifterVoices) {
+      if (voice.map.some((control) => control.options[0]?.value !== "-24" ||
+          control.options[control.options.length - 1]?.value !== "24") ||
+          voice.detune.min !== "-50" || voice.detune.max !== "50" ||
+          voice.delay.min !== "0" || voice.delay.max !== "2000") {
+        throw new Error("Custom Shifter UI bounds do not match documented controls / project-labelled maps.");
+      }
+    }
+
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "pitch";
+    updateEffectBrowser();
+    const checkboxes = [...document.querySelectorAll("[data-effect]")];
+    checkboxes.forEach((box, index) => {
+      const enabled = index === 0;
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index, value: enabled });
+    });
+    const capture = async () => {
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    };
+    const readEffectMemory = () => new Promise((resolve, reject) => {
+      const token = `fractal-custom-shifter-memory-${Date.now()}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading Custom Shifter WASM memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token || event.data.index !== effectIndex) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({
+        type: "test-effect-memory", token, index: effectIndex,
+      });
+    });
+    const dry = await capture();
+    checkbox.click();
+    updateFractalCustomShifter();
+    const defaultsCapture = await capture();
+    const defaultEffectMemoryBytes = effectMemory[effectIndex];
+    if (!(defaultEffectMemoryBytes > 500_000 && defaultEffectMemoryBytes < 1_100_000)) {
+      throw new Error(`Custom Shifter default memory report is unexpected: ${effectMemory[effectIndex]} bytes.`);
+    }
+
+    for (const control of fractalCustomShifterVoices[0].map) control.value = "12";
+    for (const control of fractalCustomShifterVoices[1].map) control.value = "5";
+    fractalCustomShifterGlobal.mix.value = "70";
+    fractalCustomShifterVoices[0].detune.value = "13";
+    fractalCustomShifterVoices[0].delay.value = "0";
+    updateFractalCustomShifter();
+    const changedCapture = await capture();
+    for (const voice of fractalCustomShifterVoices) voice.delay.value = "2000";
+    updateFractalCustomShifter();
+    const maxDelayMemoryBytes = await readEffectMemory();
+    const expectedTwoSecondRingBytes = 2 *
+      (Math.ceil(audioContext.sampleRate * 2) + 2) * Float32Array.BYTES_PER_ELEMENT;
+    if (maxDelayMemoryBytes !== defaultEffectMemoryBytes + expectedTwoSecondRingBytes) {
+      throw new Error(`Custom Shifter two-second WASM delay allocation mismatch: default=${defaultEffectMemoryBytes}, max=${maxDelayMemoryBytes}, expected-add=${expectedTwoSecondRingBytes}.`);
+    }
+    let outputPeak = 0;
+    let guitarDifferenceSquares = 0;
+    let settingsDifferenceSquares = 0;
+    for (let index = 0; index < Math.min(dry.length, changedCapture.length); index += 1) {
+      const frame = Math.floor(index / reference.channels);
+      const channel = index % reference.channels;
+      const source = decodedAudio.getChannelData(
+        Math.min(channel, decodedAudio.numberOfChannels - 1),
+      )[frame];
+      const guitarDifference = changedCapture[index] - source;
+      guitarDifferenceSquares += guitarDifference * guitarDifference;
+      const settingDifference = changedCapture[index] - defaultsCapture[index];
+      settingsDifferenceSquares += settingDifference * settingDifference;
+      outputPeak = Math.max(outputPeak, Math.abs(changedCapture[index]));
+    }
+    const samples = Math.max(1, changedCapture.length);
+    const guitarDifferenceRms = Math.sqrt(guitarDifferenceSquares / samples);
+    const settingsDifferenceRms = Math.sqrt(settingsDifferenceSquares / samples);
+    const configMessage = postedMessages.filter((message) =>
+      message.type === "fractal-custom-shifter").at(-1);
+    if (outputPeak < 1e-5 || guitarDifferenceRms < 1e-3 ||
+        settingsDifferenceRms < 1e-3 || configMessage?.value?.length !== 36 ||
+        !postedMessages.some((message) => message.type === "enable" &&
+          message.value === true && message.index === effectIndex)) {
+      throw new Error(`Custom Shifter local guitar Play/capture failed: peak=${outputPeak}, guitarDiff=${guitarDifferenceRms}, settingDiff=${settingsDifferenceRms}, serialized=${configMessage?.value?.length ?? 0}.`);
+    }
+    return {
+      category: "Pitch",
+      effectIndex,
+      noteMapOrder: "C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B; Key defaults to A reference",
+      playCaptures: 3,
+      defaultEffectMemoryBytes,
+      maxTwoSecondVoiceDelayMemoryBytes: maxDelayMemoryBytes,
+      delayRingBytes: expectedTwoSecondRingBytes,
+      outputPeak,
+      guitarDifferenceRms,
+      mapAndControlDifferenceRms: settingsDifferenceRms,
+    };
+  } finally {
+    stopSource(false);
+    portPrototype.postMessage = originalPost;
+    if (workletNode) {
+      controls.forEach((control, index) => { control.value = previousValues[index]; });
+      updateFractalCustomShifter();
+      [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+        box.checked = previousEffectState[index];
+        workletNode.port.postMessage({
+          type: "enable", index, value: previousEffectState[index],
+        });
+      });
+      effectCategoryFilter.value = previousCategory;
+      updateEffectBrowser();
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+  }
+}
+
 async function runLadderFilterBrowserSmokeTest(reference, captureView, captureBuffer) {
   const effectIndex = 132;
   const row = document.querySelector('.effect-row [data-effect="132"]')?.closest(".effect-row");
@@ -28204,6 +28373,8 @@ async function runBrowserSelfTest() {
     const captureView = new Int32Array(captureControl);
     const parityEnabled = Array.from({ length: EFFECT_NAMES.length }, () => true);
     parityEnabled[108] = false;
+    // Custom Shifter has focused local-DI Play/capture coverage, not CLI parity.
+    parityEnabled[146] = false;
     // Poly Detune is covered by a separate focused browser smoke.
     parityEnabled[109] = false;
     // Pedal Detune has a separate focused browser/WASM Play test.

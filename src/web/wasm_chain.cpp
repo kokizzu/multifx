@@ -5568,6 +5568,8 @@ private:
         case 143U: return prime_eleven_reverb_ != nullptr && prime_eleven_reverb_enabled_;
         case 144U: return reverse_reverb_ != nullptr && reverse_reverb_enabled_;
         case 145U: return barber_pole_phaser_ != nullptr && barber_pole_phaser_enabled_;
+        case 146U: return fractal_custom_shifter_ != nullptr &&
+                          fractal_custom_shifter_enabled_;
         default: return false;
         }
     }
