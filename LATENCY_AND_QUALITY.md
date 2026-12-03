@@ -1,5 +1,22 @@
 # Latency, quality, and DSP-load protocol
 
+## Line 6 Helix Stadium Feedbacker-inspired project stage (2026-12-04)
+
+The separate project-authored Dynamics stage adds no fixed dry-path latency or processing allocations. It owns 200 B in the native build and 168 B in WASM. The monophonic pitch estimate and generated-tone onset are separate from the immediate dry path. On the existing synthetic test signals, a tone begins 14.3958 ms after a 220 Hz input begins (Unison), 14.0625 ms for 220 Hz Mid to Low, 28.8333 ms for low-E High to Low, and 9.1458 ms for 440 Hz Random Onset. These project measurements are not line-input, listening, or target-device latency guarantees.
+
+`make bench-feedbacker` on an AMD Ryzen 9 5950X Release build used 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 1,000 warm-up and 20,000 measured callbacks per profile. Values are callback processing time as a percentage of that deadline; they do not estimate Line 6's hardware DSP percentage or Android/Windows device cost.
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Native state | Fixed dry latency | Misses |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Unison, 220 Hz | 0.0563% | 0.0990% | 0.1196% | 0.3986% | 4.6187% | 200 B | 0 samples | 0/20,000 |
+| Mid to Low, 220 Hz | 0.0596% | 0.0990% | 0.1504% | 0.4088% | 1.9021% | 200 B | 0 samples | 0/20,000 |
+| High to Low, low E | 0.0597% | 0.1054% | 0.1287% | 0.4369% | 1.0549% | 200 B | 0 samples | 0/20,000 |
+| Random Onset, 440 Hz | 0.0570% | 0.0915% | 0.1118% | 0.4346% | 1.4029% | 200 B | 0 samples | 0/20,000 |
+
+The native focused test covers type mapping, bounds/sanitization, retrigger, mono/stereo, reset, finite output, and no allocation in `process()`. `make test-offline-cli` checks an octave-up 220 Hz tone and rejects an invalid mode. `make web-test-feedbacker` passed the categorized 149-row picker, confirms the disabled HTML default, replays existing Guitar-TECHS DI through the browser/WASM chain, and reports changed active output (max difference 0.8228754, RMS difference 0.4645827, peak 0.6500028) with 168 B effect state. The browser/native shared-chain comparison also passed. `make windows-cross-build` compiles the new core and offline renderer with MinGW; it does not verify a native Windows app or device.
+
+Line 6's current Stadium Dynamic DSP guidance places Feedbacker in a polyphonic/high-DSP group limited to one per primary path, but gives no numeric cost. The project's callback-budget percentages above are not comparable to that vendor DSP budget. Full model-source qualifications and control gaps are in `FLAGSHIP_EFFECT_COMPARISON.md` and `RESEARCH.md`; algorithm, chord tracking, reference selection, installed firmware, sound, human listening, and target-device timing remain unverified.
+
 ## HeadRush Prime BBD Delay — standalone project-authored stage (2026-12-03)
 
 The disabled-by-default Delay stage at picker ID 147 has fixed dry-path latency of 0 frames and a project-authored 1–2,000 ms wet delay range. Its two-second stereo ring reports 768,120 B native state and 768,076 B active browser/WASM state at 48 kHz. `process()` performs no allocations; disable/reset clears state in constant time. The Classic/Mod labels and project controls are not evidence of Prime or EHX algorithm/DSP parity.

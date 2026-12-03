@@ -501,6 +501,9 @@ public:
             static_cast<std::uint16_t>(channels));
         prime_bbd_delay_ = std::make_unique<tabletfx::PrimeBbdDelay>(
             static_cast<float>(sample_rate));
+        feedbacker_ = std::make_unique<tabletfx::effects::Feedbacker>(
+            static_cast<float>(sample_rate),
+            static_cast<std::uint16_t>(channels));
         reverse_reverb_ = std::make_unique<tabletfx::effects::ReverseReverb>(
             static_cast<float>(sample_rate),
             static_cast<std::uint16_t>(channels));
@@ -520,6 +523,7 @@ public:
     bool reverse_reverb_enabled_ = false;
     bool barber_pole_phaser_enabled_ = false;
     bool fractal_custom_shifter_enabled_ = false;
+    bool feedbacker_enabled_ = false;
 
     [[nodiscard]] float* input_data() noexcept { return input_.data(); }
     [[nodiscard]] float* work_data() noexcept { return work_.data(); }
@@ -967,6 +971,11 @@ public:
                 prime_bbd_delay_->reset();
             }
             prime_bbd_delay_enabled_ = enabled;
+            return true;
+        }
+        if (index == 148U) {
+            if (!feedbacker_) return false;
+            feedbacker_enabled_ = enabled;
             return true;
         }
         if (index >= effects_.size()) {
@@ -1537,6 +1546,17 @@ public:
             }
             return;
         }
+        if (index == 148U) {
+            if (feedbacker_) {
+                const std::span<float> block(output_.data(), samples);
+                if (feedbacker_enabled_) {
+                    feedbacker_->process(block, channels_);
+                } else {
+                    feedbacker_->process_bypassed(block, channels_);
+                }
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1648,6 +1668,7 @@ public:
         if (porta_box424_) porta_box424_->reset();
         if (prime_eleven_reverb_) prime_eleven_reverb_->reset();
         if (prime_bbd_delay_) prime_bbd_delay_->reset();
+        if (feedbacker_) feedbacker_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -3806,6 +3827,38 @@ public:
             ->configure(parameters);
     }
 
+    void configure_feedbacker(
+        float type, float gain, float attack_ms, float release_ms,
+        float dry_kill, float dry_level, float silence_threshold_db,
+        float onset_threshold_db, float offset_threshold_db,
+        float trails_on_bypass) noexcept {
+        if (!feedbacker_) return;
+        const auto choice = [](const float value, const int maximum) noexcept {
+            if (!std::isfinite(value)) return 0;
+            return static_cast<int>(std::lround(std::clamp(
+                value, 0.0F, static_cast<float>(maximum))));
+        };
+        tabletfx::effects::FeedbackerParameters parameters;
+        parameters.type = static_cast<tabletfx::effects::FeedbackerType>(
+            choice(type, 11));
+        parameters.feedback_gain = gain;
+        parameters.attack_ms = attack_ms;
+        parameters.release_ms = release_ms;
+        parameters.dry_kill = static_cast<tabletfx::effects::FeedbackerDryKill>(
+            choice(dry_kill, 2));
+        parameters.dry_level = dry_level;
+        parameters.silence_threshold_db = silence_threshold_db;
+        parameters.onset_threshold_db = onset_threshold_db;
+        parameters.offset_threshold_db = offset_threshold_db;
+        parameters.trails_on_bypass = std::isfinite(trails_on_bypass) &&
+                                      trails_on_bypass >= 0.5F;
+        feedbacker_->configure(parameters);
+    }
+
+    void retrigger_feedbacker() noexcept {
+        if (feedbacker_) feedbacker_->retrigger();
+    }
+
     void configure_shimmer_reverb(const float* values) noexcept {
         if (values == nullptr) return;
         tabletfx::ShimmerReverbParameters parameters;
@@ -5190,6 +5243,7 @@ public:
         if (porta_box424_) bytes += porta_box424_->memory_bytes();
         if (prime_eleven_reverb_) bytes += prime_eleven_reverb_->memory_bytes();
         if (prime_bbd_delay_) bytes += prime_bbd_delay_->memory_bytes();
+        if (feedbacker_) bytes += feedbacker_->memory_bytes();
         if (reverse_reverb_) bytes += reverse_reverb_->memory_bytes();
         if (barber_pole_phaser_) bytes += barber_pole_phaser_->memory_bytes();
         if (fractal_custom_shifter_) bytes += fractal_custom_shifter_->memory_bytes();
@@ -5534,6 +5588,12 @@ public:
                          ? std::numeric_limits<std::uint32_t>::max()
                          : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 148U && feedbacker_) {
+            const std::size_t bytes = feedbacker_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                         ? std::numeric_limits<std::uint32_t>::max()
+                         : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5609,6 +5669,7 @@ private:
         case 146U: return fractal_custom_shifter_ != nullptr &&
                           fractal_custom_shifter_enabled_;
         case 147U: return prime_bbd_delay_ != nullptr && prime_bbd_delay_enabled_;
+        case 148U: return feedbacker_ != nullptr && feedbacker_enabled_;
         default: return false;
         }
     }
@@ -6079,6 +6140,7 @@ public:
     std::unique_ptr<tabletfx::PortaBox424> porta_box424_;
     std::unique_ptr<tabletfx::PrimeElevenReverb> prime_eleven_reverb_;
     std::unique_ptr<tabletfx::PrimeBbdDelay> prime_bbd_delay_;
+    std::unique_ptr<tabletfx::effects::Feedbacker> feedbacker_;
     std::unique_ptr<tabletfx::effects::ReverseReverb> reverse_reverb_;
     std::unique_ptr<tabletfx::BarberPolePhaser> barber_pole_phaser_;
     std::array<float, 5> prime_eleven_reverb_parameters_{
@@ -7420,6 +7482,23 @@ TABLETFX_WASM_EXPORT void tf_chain_set_feedback_generator(
             type, gain, attack_ms, release_ms, dry_kill, dry_level,
             silence_threshold_db);
     }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_feedbacker(
+    void* opaque, float type, float gain, float attack_ms, float release_ms,
+    float dry_kill, float dry_level, float silence_threshold_db,
+    float onset_threshold_db, float offset_threshold_db,
+    float trails_on_bypass) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_feedbacker(
+            type, gain, attack_ms, release_ms, dry_kill, dry_level,
+            silence_threshold_db, onset_threshold_db, offset_threshold_db,
+            trails_on_bypass);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_retrigger_feedbacker(void* opaque) noexcept {
+    if (opaque != nullptr) as_chain(opaque)->retrigger_feedbacker();
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_set_shimmer_reverb(

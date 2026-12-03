@@ -33,6 +33,7 @@ add_library(tabletfx_core
     src/effects/prime_global_eq.cpp
     src/effects/pitch_feedback_delay.cpp
     src/effects/feedback_generator.cpp
+    src/effects/feedbacker.cpp
     src/effects/shimmer_reverb.cpp
     src/effects/convolution_reverb.cpp
     src/effects/cabinet_ir.cpp
@@ -203,6 +204,8 @@ add_executable(tabletfx_feedback_generator_bench
     apps/feedback_generator_bench.cpp)
 target_link_libraries(tabletfx_feedback_generator_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_feedbacker_bench apps/feedbacker_bench.cpp)
+target_link_libraries(tabletfx_feedbacker_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_prime_drum_machine_bench
     apps/prime_drum_machine_bench.cpp)
 target_link_libraries(tabletfx_prime_drum_machine_bench PRIVATE tabletfx_core)
@@ -583,6 +586,9 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     target_link_libraries(tabletfx_feedback_generator_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_feedback_generator_tests COMMAND tabletfx_feedback_generator_tests)
 
+    add_executable(tabletfx_feedbacker_tests tests/test_feedbacker.cpp)
+    target_link_libraries(tabletfx_feedbacker_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_feedbacker_tests COMMAND tabletfx_feedbacker_tests)
     add_executable(tabletfx_shimmer_reverb_tests tests/test_shimmer_reverb.cpp)
     target_link_libraries(tabletfx_shimmer_reverb_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_shimmer_reverb_tests COMMAND tabletfx_shimmer_reverb_tests)

@@ -3695,6 +3695,59 @@
         "Human listening, physical Fractal validation, and target-device timing remain open.",
         "No Fractal settings, DSP, or sound parity is claimed."
       ]
+    },
+    {
+      "name": "Line 6 Helix Stadium Feedbacker — separate project-authored oscillator",
+      "device": "Line 6 Helix Stadium XL",
+      "feature": "Dynamics Feedbacker control-role coverage, distinct from the earlier Feedback Generator",
+      "date": "2026-12-04",
+      "picker_index": 148,
+      "display_number": 149,
+      "category": "Dynamics",
+      "official_sources": [
+        {
+          "title": "Helix Stadium model catalogue",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Live catalogue checked 2026-12-03; lists Feedbacker as mono Line 6 Original, first appearing in firmware 1.0. Installed hardware firmware is unknown."
+        },
+        {
+          "title": "Helix Stadium Owner's Manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live",
+          "revision": "Live landing page checked 2026-12-03; identifies Rev. E / firmware v1.4.1. The manual has no Feedbacker-specific parameter table."
+        },
+        {
+          "title": "Helix Stadium Dynamic DSP",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/dynamic-dsp",
+          "revision": "Live page checked 2026-12-03; groups Feedbacker with Poly/high-DSP effects, at most two per preset and one per primary path. No numeric DSP cost is published."
+        },
+        {
+          "title": "Line 6 Helix software effect reference",
+          "url": "https://line6.com/software/index.html?hardware=Helix&os=All&submit_form=set",
+          "revision": "Live Helix-family description checked 2026-12-03; lists 12 modes and control names, without numeric bounds/defaults or proof of exact Stadium XL parity."
+        },
+        {
+          "title": "Helix Stadium hardware v1.4 release notes",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "revision": "Notes list hardware v1.4.2 dated 2026-10-27; installed device firmware is unknown."
+        }
+      ],
+      "documented_controls": "The Helix-family source lists −Octave, Unison, +Octave, Oct +5th, +2 Octaves, 2 Oct+3rd, 2 Oct+5th, 2 Oct+7th, Mid to Low, High to Low, Rndm Onset, and Rndm Trigger; Fdbk Gain, Attack, Release, Dry Kill Off/On/Always, Dry Level, Reference Lowest/Loudest, Silence/Onset/Offset thresholds, Retrigger, and Trails. It says the block loads bypassed, works best early in the chain, and can overwhelm the dry guitar at high gain. The Onset Thr text inconsistently refers to Rndm Offset. Stadium-specific numeric ranges/defaults and installed firmware are unknown.",
+      "project_controls": "Separate disabled-by-default project-authored Dynamics stage at ID 148/display 149. Modes use one monophonic positive-going crossing tracker (55–1,600 Hz) and one sine oscillator; there is no chord analysis or Lowest/Loudest selection. Project defaults: Unison, level 0.18, Attack 35 ms, Release 750 ms, Dry Kill Off, Dry Level 0.85, Silence −54 dBFS, Onset −32 dBFS, Offset 12 dB, Trails Off. Numeric ranges, tracker, oscillator, descent, thresholds, retrigger and bypass behavior are project choices, not Line 6 settings or algorithm parity.",
+      "status": "Automated project implementation complete. Manufacturer control, DSP, tracking and sound parity are not claimed.",
+      "verification": {
+        "native": "make test-feedbacker passed focused native CTest 1/1, including mode mapping, bounds, mono/stereo, reset, finite output, and no process allocations.",
+        "offline_cli": "make test-feedbacker runs scripts/test_offline_cli.py; Feedbacker octave-up pitch, finite bounded output, and invalid-mode rejection passed.",
+        "browser": "make web-test-feedbacker passed HeadlessChrome 151 with the existing local Guitar-TECHS stereo DI, the categorized 149-row picker, disabled HTML default, actual Play capture, and browser/native shared-chain comparison. Active output changed (max delta 0.8228754, RMS delta 0.4645827, peak 0.6500028); active WASM effect memory was 168 B.",
+        "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer/benchmark build; native Windows UI and audio-device runtime are not covered.",
+        "benchmark": "make bench-feedbacker on Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 1,000 warm-up and 20,000 measured callbacks/profile. Four profile p50 values were 0.0563–0.0597%; p95 0.0915–0.1054%; p99 0.1118–0.1504%; p99.9 0.3986–0.4369%; maxima 1.0549–4.6187% of the 2.6667 ms callback budget; each profile had 0/20,000 deadline misses. Native state 200 B.",
+        "latency_memory": "Fixed dry-path latency is zero samples; native/WASM state is 200/168 B; process-time allocations are zero. Measured generated-tone onset was 9.1458 ms at 440 Hz Random Onset, 14.0625 ms at 220 Hz Mid to Low, 14.3958 ms at 220 Hz Unison, and 28.8333 ms for low-E High to Low. This is project desktop measurement, not device latency."
+      },
+      "remaining": [
+        "Human listening and physical Stadium comparison remain open.",
+        "Confirm installed Stadium firmware; available public material does not establish exact model-specific control ranges/defaults.",
+        "Android/Linux/Windows target-device timing remains unmeasured.",
+        "No Line 6 algorithm, chord tracking/reference selection, settings, DSP percentage, latency, or sound parity is claimed."
+      ]
     }
   ],
   "constraints": [

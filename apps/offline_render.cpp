@@ -153,6 +153,8 @@ struct Options {
     tabletfx::PitchFeedbackDelayParameters pitch_feedback_delay{};
     bool feedback_generator_enabled = false;
     tabletfx::effects::FeedbackGeneratorParameters feedback_generator{};
+    bool feedbacker_enabled = false;
+    tabletfx::effects::FeedbackerParameters feedbacker{};
     bool shimmer_reverb_enabled = false;
     tabletfx::ShimmerReverbParameters shimmer_reverb{};
     bool celestial_reverb_enabled = false;
@@ -873,6 +875,10 @@ Options parse_options(int argc, char** argv, int first) {
             options.feedback_generator_enabled = true;
             continue;
         }
+        if (key == "--feedbacker") {
+            options.feedbacker_enabled = true;
+            continue;
+        }
         if (key == "--shimmer-reverb") {
             options.shimmer_reverb_enabled = true;
             continue;
@@ -1581,6 +1587,60 @@ Options parse_options(int argc, char** argv, int first) {
                 } else throw std::invalid_argument("Unknown option: " + std::string(key));
             }
             options.feedback_generator_enabled = true;
+            continue;
+        }
+        if (key.starts_with("--feedbacker-")) {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument("Missing value for " + std::string(key));
+            }
+            const std::string_view setting = key.substr(
+                std::string_view("--feedbacker-").size());
+            auto& parameters = options.feedbacker;
+            if (setting == "type") {
+                const std::string_view value(argv[++i]);
+                using Type = tabletfx::effects::FeedbackerType;
+                if (value == "octave-down") parameters.type = Type::OctaveDown;
+                else if (value == "unison") parameters.type = Type::Unison;
+                else if (value == "octave-up") parameters.type = Type::OctaveUp;
+                else if (value == "octave-and-fifth") parameters.type = Type::OctaveAndFifth;
+                else if (value == "two-octaves") parameters.type = Type::TwoOctaves;
+                else if (value == "two-octaves-and-third") parameters.type = Type::TwoOctavesAndThird;
+                else if (value == "two-octaves-and-fifth") parameters.type = Type::TwoOctavesAndFifth;
+                else if (value == "two-octaves-and-seventh") parameters.type = Type::TwoOctavesAndSeventh;
+                else if (value == "mid-to-low") parameters.type = Type::MidToLow;
+                else if (value == "high-to-low") parameters.type = Type::HighToLow;
+                else if (value == "random-onset") parameters.type = Type::RandomOnset;
+                else if (value == "random-trigger") parameters.type = Type::RandomTrigger;
+                else throw std::invalid_argument(
+                    "Feedbacker type must be one of the twelve documented mode names");
+            } else if (setting == "dry-kill") {
+                const std::string_view value(argv[++i]);
+                using DryKill = tabletfx::effects::FeedbackerDryKill;
+                if (value == "off") parameters.dry_kill = DryKill::Off;
+                else if (value == "on") parameters.dry_kill = DryKill::On;
+                else if (value == "always") parameters.dry_kill = DryKill::Always;
+                else throw std::invalid_argument(
+                    "Feedbacker dry kill must be off, on, or always");
+            } else if (setting == "trails") {
+                const std::string_view value(argv[++i]);
+                if (value == "off") parameters.trails_on_bypass = false;
+                else if (value == "on") parameters.trails_on_bypass = true;
+                else throw std::invalid_argument("Feedbacker trails must be off or on");
+            } else {
+                const float value = parse_float(key, argv[++i]);
+                if (setting == "gain") parameters.feedback_gain = value;
+                else if (setting == "attack-ms") parameters.attack_ms = value;
+                else if (setting == "release-ms") parameters.release_ms = value;
+                else if (setting == "dry-level") parameters.dry_level = value;
+                else if (setting == "silence-threshold-db") {
+                    parameters.silence_threshold_db = value;
+                } else if (setting == "onset-threshold-db") {
+                    parameters.onset_threshold_db = value;
+                } else if (setting == "offset-threshold-db") {
+                    parameters.offset_threshold_db = value;
+                } else throw std::invalid_argument("Unknown option: " + std::string(key));
+            }
+            options.feedbacker_enabled = true;
             continue;
         }
         if (key.starts_with("--shimmer-reverb-")) {
@@ -4440,6 +4500,10 @@ std::vector<std::unique_ptr<tabletfx::Effect>> make_effects(const Options& optio
         effects.push_back(std::make_unique<tabletfx::effects::FeedbackGenerator>(
             static_cast<float>(sample_rate), channels,
             options.feedback_generator));
+    }
+    if (options.feedbacker_enabled) {
+        effects.push_back(std::make_unique<tabletfx::effects::Feedbacker>(
+            static_cast<float>(sample_rate), channels, options.feedbacker));
     }
     if (options.shimmer_reverb_enabled) {
         effects.push_back(std::make_unique<tabletfx::ShimmerReverb>(

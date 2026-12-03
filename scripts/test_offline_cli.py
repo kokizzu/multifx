@@ -1830,6 +1830,55 @@ def check_feedback_generator(executable: Path) -> None:
             raise AssertionError("Feedback Generator accepted an unsupported pitch mode")
 
 
+def check_feedbacker(executable: Path) -> None:
+    sample_rate = 48000
+    frame_count = 32768
+    source_samples = [
+        round(10000 * math.sin(2.0 * math.pi * 220.0 * frame / sample_rate))
+        for frame in range(frame_count)
+    ]
+    with tempfile.TemporaryDirectory(prefix="tabletfx-feedbacker-cli-test-") as directory:
+        root = Path(directory)
+        source = root / "single-note.wav"
+        output = root / "feedbacker.wav"
+        write_pcm16(source, sample_rate, source_samples)
+        result = subprocess.run(
+            [str(executable), "render", str(source), str(output),
+             "--feedbacker", "--feedbacker-type", "octave-up",
+             "--feedbacker-gain", "0.65", "--feedbacker-attack-ms", "0",
+             "--feedbacker-release-ms", "300", "--feedbacker-dry-kill", "on",
+             "--feedbacker-dry-level", "0", "--feedbacker-silence-threshold-db", "-72",
+             "--feedbacker-onset-threshold-db", "-50",
+             "--feedbacker-offset-threshold-db", "36", "--feedbacker-trails", "off"],
+            capture_output=True, text=True, check=True,
+        )
+        if "processors=1" not in result.stdout:
+            raise AssertionError(f"Feedbacker options did not instantiate one processor: {result.stdout}")
+        rendered = struct.unpack(f"<{frame_count}f", output.read_bytes()[44:])
+        if not all(math.isfinite(sample) for sample in rendered):
+            raise AssertionError("Feedbacker produced non-finite output")
+        if max(abs(sample) for sample in rendered) < 1.0e-3:
+            raise AssertionError("Feedbacker did not generate a tracked tone")
+        if max(abs(sample) for sample in rendered) > 1.0:
+            raise AssertionError("Feedbacker exceeded its output ceiling")
+        crossings = sum(
+            rendered[index - 1] < 0.0 <= rendered[index]
+            for index in range(6000, 28000)
+        )
+        detected_hz = crossings * sample_rate / (28000 - 6000)
+        if abs(detected_hz - 440.0) > 15.0:
+            raise AssertionError(f"Feedbacker octave-up pitch was {detected_hz:.2f} Hz, expected 440 Hz")
+
+        invalid = subprocess.run(
+            [str(executable), "render", str(source), str(root / "invalid.wav"),
+             "--feedbacker-type", "random"],
+            capture_output=True, text=True, check=False,
+        )
+        if invalid.returncode == 0:
+            raise AssertionError("Feedbacker accepted an unsupported pitch mode")
+        print("Feedbacker CLI passed: octave-up pitch, bounded finite output, and invalid-mode rejection")
+
+
 def check_grain_delay(executable: Path) -> None:
     sample_rate = 8000
     frame_count = 4096

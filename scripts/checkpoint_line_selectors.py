@@ -4883,3 +4883,26 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-bass-focus"].update({
         '+STATE_PATH = Path(os.environ.get("RESEARCH_STATE_PATH", ROOT / "research-state.json"))',
     ),
 })
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["feedbacker-effect"] = {
+    "CMakeLists.txt": (
+        "+    src/effects/feedbacker.cpp",
+        {"span": {"start": "+add_executable(tabletfx_feedbacker_bench apps/feedbacker_bench.cpp)", "line_count": 2}},
+        {"span": {"start": "+    add_executable(tabletfx_feedbacker_tests tests/test_feedbacker.cpp)", "line_count": 3}},
+    ),
+    "include/tabletfx/effects.hpp": (
+        '+#include "tabletfx/effects/feedbacker.hpp"',
+    ),
+    "make/effects.mk": (
+        {"span": {"start": "+.PHONY: test-feedbacker web-test-feedbacker bench-feedbacker", "line_count": 7}},
+    ),
+    "make/publish.mk": (
+        {"span": {"start": "+.PHONY: isolated-feedbacker-effect-plan isolated-feedbacker-effect-publish", "line_count": 5}},
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        {"span": {"start": '+    "feedbacker-effect": (', "line_count": 27}},
+        '+    "feedbacker-effect",',
+        {"span": {"start": "+    elif checkpoint == \"feedbacker-effect\":", "line_count": 4}},
+        {"span": {"start": "+def _stage_feedbacker_research_state(publisher, base_commit: str) -> None:", "line_count": 52}},
+    ),
+}

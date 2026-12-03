@@ -148,6 +148,17 @@ def bench_feedback_generator(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_feedbacker(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_feedbacker_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_feedbacker_bench"
+    )
+    run([str(executable)])
+
+
 def bench_mercator_distortion(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -463,7 +474,7 @@ def main() -> None:
                  "bench-fractal-diatonic-harmonizer",
                  "bench-fractal-three-voice-synth-mix",
                  "bench-fractal-three-voice-synth-bass",
-                  "bench-feedback-generator", "bench-shuffling-looper",
+                  "bench-feedback-generator", "bench-feedbacker", "bench-shuffling-looper",
                    "bench-fractal-chorus-tempo", "bench-fender-tremolo-duty-cycle",
                   "bench-pitch-ring-mod", "bench-headrush-phaser-stereo",
                   "bench-stadium-dynamics-sidechain",
@@ -589,6 +600,8 @@ def main() -> None:
         bench_fractal_diatonic_harmonizer(cmake)
     elif action == "bench-feedback-generator":
         bench_feedback_generator(cmake)
+    elif action == "bench-feedbacker":
+        bench_feedbacker(cmake)
     elif action == "bench-mercator-distortion":
         bench_mercator_distortion(cmake)
     elif action == "bench-muff-fuzz":

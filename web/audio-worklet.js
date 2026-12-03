@@ -140,6 +140,27 @@ function configureMultiDelay(module, chain, parameters = {}) {
   }
 }
 
+function configurePrimeBbdDelay(module, chain, parameters = [0, 350, 0.35, 0.25]) {
+  const values = Array.isArray(parameters) && parameters.length === 4
+    ? parameters
+    : [0, 350, 0.35, 0.25];
+  module._tf_chain_set_prime_bbd_delay(
+    chain, Number(values[0]), Number(values[1]),
+    Number(values[2]), Number(values[3]),
+  );
+}
+
+function configureFeedbacker(
+  module, chain,
+  parameters = [1, 0.18, 35, 750, 0, 0.85, -54, -32, 12, 0],
+) {
+  const defaults = [1, 0.18, 35, 750, 0, 0.85, -54, -32, 12, 0];
+  const values = Array.isArray(parameters) && parameters.length === defaults.length
+    ? parameters
+    : defaults;
+  module._tf_chain_set_feedbacker(chain, ...values.map(Number));
+}
+
 function configurePrimeGlobalEq(module, chain, parameters = {}) {
   const defaultBands = [
     { frequencyHz: 90, gainDb: 0, quality: 1 },
@@ -683,6 +704,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         [0, 350, 0.25, 0.65, 0.25, 0, 120, 4, 0]);
       this.configureFeedbackGenerator(parameters.feedbackGenerator ||
         [1, 0.35, 15, 600, 0, 1, -48]);
+      configureFeedbacker(module, this.chain, parameters.feedbacker ||
+        [1, 0.18, 35, 750, 0, 0.85, -54, -32, 12, 0]);
       const convolutionReverb = parameters.convolutionReverb || [0.25, 0, 0, 0, 0];
       module._tf_chain_set_convolution_reverb(this.chain, ...convolutionReverb);
       const flanger = parameters.flanger || [0.25, 2, 1, 0.35, 0, 0.35, 180, 0, 120, 4, 0, 0.35];
@@ -863,6 +886,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       return;
     }
     this.module._tf_chain_set_feedback_generator(this.chain, ...values);
+  }
+
+  configureFeedbacker(values) {
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 10) {
+      return;
+    }
+    configureFeedbacker(this.module, this.chain, values);
+  }
+
+  retriggerFeedbacker() {
+    if (!this.module || !this.chain) return;
+    this.module._tf_chain_retrigger_feedbacker(this.chain);
   }
 
   configureShimmerReverb(values) {
@@ -2128,6 +2163,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureChromaticPitchDelay(message.value);
     } else if (message.type === "feedback-generator" && this.ready) {
       this.configureFeedbackGenerator(message.value);
+    } else if (message.type === "feedbacker" && this.ready) {
+      this.configureFeedbacker(message.value);
+    } else if (message.type === "feedbacker-retrigger" && this.ready) {
+      this.retriggerFeedbacker();
     } else if (message.type === "shimmer-reverb" && this.ready) {
       this.configureShimmerReverb(message.value);
     } else if (message.type === "celestial-reverb" && this.ready) {

@@ -897,10 +897,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                        barber_pole_phaser_only: bool = False,
                        poly_sustain_only: bool = False,
                      multiband_compressor_only: bool = False,
-                     phrase_looper_only: bool = False) -> None:
+                  phrase_looper_only: bool = False,
+                  feedbacker_only: bool = False) -> None:
     compiler = emscripten_cpp()
-                  dynamic_bloom_only: bool = False) -> None:
-                  heliosphere_delay_only: bool = False) -> None:
     if compiler is None or not (WEB_BUILD_DIR / "tabletfx_wasm.js").is_file():
         raise SystemExit("Build the browser module first with `make web-build`")
     chrome = shutil.which("google-chrome")
@@ -2034,7 +2033,7 @@ def main() -> None:
         "test-fender-flanger-tap-division",
         "test-fender-phaser-90-tap-division",
         "test-prime-global-eq",
-        "test-prime-bbd-delay",
+        "test-prime-bbd-delay", "test-feedbacker",
         "test-fractal-chorus-tempo",
         "test-fractal-global-mix-chorus",
         "test-fractal-global-mix-flanger",
@@ -2259,6 +2258,8 @@ def main() -> None:
         browser_test(prime_global_eq_only=True)
     elif action == "test-prime-bbd-delay":
         browser_test(prime_bbd_delay_only=True)
+    elif action == "test-feedbacker":
+        browser_test(feedbacker_only=True)
     else:
         build_web()
 

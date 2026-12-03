@@ -66,6 +66,33 @@ def _plan_path(checkpoint: str, base_commit: str, patch_sha256: str) -> Path:
         "src/web/wasm_chain.cpp",
         "web/app.js",
     ),
+    "feedbacker-effect": (
+        "CMakeLists.txt",
+        "EFFECTS_MATRIX.md",
+        "FLAGSHIP_EFFECT_COMPARISON.md",
+        "IMPLEMENTATION_CHECKLIST.md",
+        "LATENCY_AND_QUALITY.md",
+        "RESEARCH.md",
+        "apps/feedbacker_bench.cpp",
+        "apps/offline_render.cpp",
+        "include/tabletfx/effects.hpp",
+        "include/tabletfx/effects/feedbacker.hpp",
+        "make/effects.mk",
+        "make/publish.mk",
+        "research-state.json",
+        "scripts/checkpoint_line_selectors.py",
+        "scripts/publish_checkpoint.py",
+        "scripts/publish_isolated_checkpoint.py",
+        "scripts/run_cmake.py",
+        "scripts/test_offline_cli.py",
+        "scripts/web.py",
+        "src/effects/feedbacker.cpp",
+        "src/web/wasm_chain.cpp",
+        "tests/test_feedbacker.cpp",
+        "web/app.js",
+        "web/audio-worklet.js",
+        "web/index.html",
+    ),
     "fractal-plex-detune": (
         "EFFECTS_MATRIX.md",
         "FLAGSHIP_EFFECT_COMPARISON.md",
@@ -91,6 +118,7 @@ def _plan_path(checkpoint: str, base_commit: str, patch_sha256: str) -> Path:
     ),
     "effect-runtime-142-145",
     "fractal-plex-detune",
+    "feedbacker-effect",
 def _prepare(publisher, checkpoint: str, mode: str) -> tuple[str, str, str, tuple[str, ...], str]:
     checkpoint_paths, _, branch, remote_url = publisher.inspect(checkpoint)
     if branch not in ("main", "master"):
@@ -117,6 +145,10 @@ def _prepare(publisher, checkpoint: str, mode: str) -> tuple[str, str, str, tupl
         ordinary_paths = tuple(path for path in checkpoint_paths if path != "research-state.json")
         publisher.stage_checkpoint_paths(checkpoint, ordinary_paths)
         _stage_tesselator_research_state(publisher, base_commit)
+    elif checkpoint == "feedbacker-effect":
+        ordinary_paths = tuple(path for path in checkpoint_paths if path != "research-state.json")
+        publisher.stage_checkpoint_paths(checkpoint, ordinary_paths)
+        _stage_feedbacker_research_state(publisher, base_commit)
     else:
         publisher.stage_checkpoint_paths(checkpoint, checkpoint_paths)
     staged_paths = set(publisher.git("diff", "--cached", "--name-only").splitlines())
@@ -254,6 +286,58 @@ def _stage_tesselator_research_state(publisher, base_commit: str) -> None:
             or not any(row.get("name") == checkpoint_name for row in staged.get("completed_checkpoints", []))
         ):
             raise SystemExit("isolated Tesselator research-state merge verification failed")
+    finally:
+        staged_path.unlink(missing_ok=True)
+
+
+def _stage_feedbacker_research_state(publisher, base_commit: str) -> None:
+    checkpoint_name = "Line 6 Helix Stadium Feedbacker — separate project-authored oscillator"
+    local = json.loads((ROOT / "research-state.json").read_text(encoding="utf-8"))
+    local_rows = local.get("active_goal_checkpoints", [])
+    matches = [row for row in local_rows if row.get("name") == checkpoint_name]
+    if len(matches) != 1:
+        raise SystemExit(f"expected one local Feedbacker checkpoint record, found {len(matches)}")
+
+    base_text = publisher.git("show", f"{base_commit}:research-state.json")
+    base = json.loads(base_text)
+    array_match = re.search(r'(?m)^  "active_goal_checkpoints":\s*', base_text)
+    if array_match is None:
+        raise SystemExit("base research state has no active_goal_checkpoints array")
+    array_start = array_match.end()
+    base_rows, array_end = json.JSONDecoder().raw_decode(base_text, array_start)
+    if not isinstance(base_rows, list):
+        raise SystemExit("base active_goal_checkpoints value is not an array")
+    if any(row.get("name") == checkpoint_name for row in base_rows):
+        raise SystemExit("Feedbacker is already recorded in committed active_goal_checkpoints")
+
+    entry = matches[0]
+    entry_text = "\n    ".join(json.dumps(entry, ensure_ascii=False, indent=2).splitlines())
+    array_content = base_text[array_start + 1:array_end - 1].rstrip()
+    insertion = ("," if base_rows else "") + "\n    " + entry_text + "\n  "
+    merged_text = (
+        base_text[:array_start + 1]
+        + array_content
+        + insertion
+        + base_text[array_end - 1:]
+    )
+    merged = json.loads(merged_text)
+    expected = dict(base)
+    expected["active_goal_checkpoints"] = base_rows + [entry]
+    if merged != expected:
+        raise SystemExit("Feedbacker research-state merge changed fields outside its checkpoint record")
+
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", newline="\n", prefix="multifx-feedbacker-state-",
+        suffix=".json", delete=False,
+    ) as staged_file:
+        staged_file.write(merged_text)
+        staged_path = Path(staged_file.name)
+    try:
+        blob = publisher.git("hash-object", "-w", str(staged_path)).strip()
+        publisher.git("update-index", "--add", "--cacheinfo", f"100644,{blob},research-state.json")
+        staged = json.loads(publisher.git("show", ":research-state.json"))
+        if staged != expected:
+            raise SystemExit("isolated Feedbacker research-state merge verification failed")
     finally:
         staged_path.unlink(missing_ok=True)
 

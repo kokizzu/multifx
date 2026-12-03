@@ -30,6 +30,7 @@
 #include "tabletfx/effects/resonant_delay.hpp"
 #include "tabletfx/effects/pitch_feedback_delay.hpp"
 #include "tabletfx/effects/feedback_generator.hpp"
+#include "tabletfx/effects/feedbacker.hpp"
 #include "tabletfx/effects/glooper.hpp"
 #include "tabletfx/effects/ladder_filter.hpp"
 #include "tabletfx/effects/fast_hard_gate.hpp"

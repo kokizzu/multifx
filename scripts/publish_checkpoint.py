@@ -8415,3 +8415,73 @@ PARTIAL_CHECKPOINT_HUNKS["fractal-tzf-bass-focus"] = {
     "RESEARCH.md": ("Fractal FM9-family Through-Zero Flanger Bass Focus (2026-12-03)",),
     "research-state.json": ("Fractal FM9-family Through-Zero Flanger Bass Focus",),
 }
+
+FEEDBACKER_EFFECT_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "apps/feedbacker_bench.cpp",
+    "apps/offline_render.cpp",
+    "include/tabletfx/effects.hpp",
+    "include/tabletfx/effects/feedbacker.hpp",
+    "make/effects.mk",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/test_offline_cli.py",
+    "scripts/web.py",
+    "src/effects/feedbacker.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_feedbacker.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["feedbacker-effect"] = (
+    FEEDBACKER_EFFECT_CHECKPOINT_PATHS,
+    "feat: add project-authored Feedbacker",
+)
+PARTIAL_CHECKPOINT_HUNKS["feedbacker-effect"] = {
+    "apps/feedbacker_bench.cpp": ('#include "tabletfx/effects/feedbacker.hpp"',),
+    "EFFECTS_MATRIX.md": (
+        "Current picker total (2026-12-04)",
+        "| `feedbacker` | Separate project-authored",
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "Separate Line 6 Helix Stadium Feedbacker stage",
+        "| Feedback generation | Helix Stadium lists a mono Feedbacker;",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "Line 6 Helix Stadium Feedbacker-inspired standalone stage (2026-12-04)",
+    ),
+    "include/tabletfx/effects/feedbacker.hpp": ('#include "tabletfx/effect.hpp"',),
+    "LATENCY_AND_QUALITY.md": (
+        "Line 6 Helix Stadium Feedbacker-inspired project stage (2026-12-04)",
+    ),
+    "RESEARCH.md": (
+        "Line 6 Stadium Feedbacker source update and separate project stage (2026-12-03)",
+    ),
+    "apps/offline_render.cpp": ("feedbacker_enabled", "Feedbacker type must be one of the twelve documented mode names"),
+    "make/publish.mk": ("isolated-feedbacker-effect-plan",),
+    "scripts/checkpoint_line_selectors.py": ("PARTIAL_CHECKPOINT_LINE_SELECTORS[\"feedbacker-effect\"]",),
+    "scripts/publish_checkpoint.py": ("FEEDBACKER_EFFECT_CHECKPOINT_PATHS",),
+    "scripts/run_cmake.py": ("def bench_feedbacker(cmake: str)", "bench-feedbacker"),
+    "scripts/test_offline_cli.py": ("def check_feedbacker(executable: Path)",),
+    "scripts/web.py": ("feedbacker_only: bool = False", "test-feedbacker"),
+    "src/effects/feedbacker.cpp": ('#include "tabletfx/effects/feedbacker.hpp"',),
+    "src/web/wasm_chain.cpp": ("feedbacker_", "tf_chain_set_feedbacker"),
+    "tests/test_feedbacker.cpp": ('#include "tabletfx/effects/feedbacker.hpp"',),
+    "web/app.js": (
+        "runFeedbackerBrowserSmokeTest",
+        "feedbackerControls",
+        'selftest") === "feedbacker"',
+    ),
+    "web/audio-worklet.js": ("configureFeedbacker", "tf_chain_set_feedbacker"),
+    "web/index.html": ("data-effect=\"148\"", "Feedbacker controls"),
+}

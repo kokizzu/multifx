@@ -855,6 +855,19 @@ const feedbackGeneratorControls = [
   document.querySelector("#feedback-generator-dry-level"),
   document.querySelector("#feedback-generator-silence-threshold-db"),
 ];
+const feedbackerControls = [
+  document.querySelector("#feedbacker-type"),
+  document.querySelector("#feedbacker-gain"),
+  document.querySelector("#feedbacker-attack-ms"),
+  document.querySelector("#feedbacker-release-ms"),
+  document.querySelector("#feedbacker-dry-kill"),
+  document.querySelector("#feedbacker-dry-level"),
+  document.querySelector("#feedbacker-silence-threshold-db"),
+  document.querySelector("#feedbacker-onset-threshold-db"),
+  document.querySelector("#feedbacker-offset-threshold-db"),
+  document.querySelector("#feedbacker-trails"),
+];
+const feedbackerRetrigger = document.querySelector("#feedbacker-retrigger");
 const shimmerReverbControls = [
   document.querySelector("#shimmer-reverb-decay"),
   document.querySelector("#shimmer-reverb-damping"),
@@ -11062,6 +11075,48 @@ for (const control of feedbackGeneratorControls) {
 }
 updateFeedbackGenerator();
 
+function updateFeedbacker() {
+  const values = feedbackerControls.map((control) => Number(control.value));
+  DEFAULT_PARAMETERS.feedbacker = values;
+  const typeNames = [
+    "Octave down", "Unison", "Octave up", "Octave + fifth", "Two octaves",
+    "Two octaves + third", "Two octaves + fifth", "Two octaves + seventh",
+    "Mid to low", "High to low", "Random onset", "Random trigger",
+  ];
+  feedbackerControls[0].parentElement.querySelector("output").value =
+    typeNames[values[0]] || "Unison";
+  feedbackerControls[1].parentElement.querySelector("output").value =
+    `${Math.round(values[1] * 100)}%`;
+  feedbackerControls[2].parentElement.querySelector("output").value =
+    `${Math.round(values[2])} ms`;
+  feedbackerControls[3].parentElement.querySelector("output").value =
+    `${Math.round(values[3])} ms`;
+  feedbackerControls[4].parentElement.querySelector("output").value =
+    ["Off", "On", "Always"][values[4]] || "Off";
+  feedbackerControls[5].parentElement.querySelector("output").value =
+    `${Math.round(values[5] * 100)}%`;
+  feedbackerControls[6].parentElement.querySelector("output").value =
+    `${Math.round(values[6])} dBFS`;
+  feedbackerControls[7].parentElement.querySelector("output").value =
+    `${Math.round(values[7])} dBFS`;
+  feedbackerControls[8].parentElement.querySelector("output").value =
+    `${Math.round(values[8])} dB`;
+  feedbackerControls[9].parentElement.querySelector("output").value =
+    values[9] >= 0.5 ? "On" : "Off";
+  if (workletNode) {
+    workletNode.port.postMessage({ type: "feedbacker", value: values });
+  }
+}
+
+for (const control of feedbackerControls) {
+  control.addEventListener("input", updateFeedbacker);
+  control.addEventListener("change", updateFeedbacker);
+}
+feedbackerRetrigger.addEventListener("click", () => {
+  workletNode?.port.postMessage({ type: "feedbacker-retrigger" });
+});
+updateFeedbacker();
+
 function updateShimmerReverb() {
   const values = [
     Number(shimmerReverbControls[0].value),
@@ -14850,6 +14905,176 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
     effectCategoryFilter.value = previousCategory;
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
   }
+}
+
+async function runFeedbackerBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const previousEffectState = enabledEffects();
+  const previousControls = feedbackerControls.map((control) => control.value);
+  const previousCategory = effectCategoryFilter.value;
+  const effectRows = [...effectsList.querySelectorAll(".effect-row")];
+  const ids = effectRows.map((effectRow) =>
+    Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+  const row = document.querySelector('[data-effect="148"]')?.closest(".effect-row");
+  const effectInput = row?.querySelector('[data-effect="148"]');
+  if (!workletNode || !decodedAudio || !audioContext) {
+    throw new Error("Feedbacker smoke test requires the ready chain and local prerecorded guitar DI.");
+  }
+  if (EFFECT_NAMES.length !== 149 || effectRows.length !== 149 ||
+      effectMemory.length !== 149 || ids.some((id, index) => id !== index) ||
+      !EFFECT_NAMES[148]?.startsWith("Feedbacker") ||
+      row?.dataset.category !== "dynamics" || effectInput?.defaultChecked ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "149" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
+      DEFAULT_PARAMETERS.feedbacker.join(",") !== "1,0.18,35,750,0,0.85,-54,-32,12,0" ||
+      feedbackerControls[0].options.length !== 12 ||
+      feedbackerControls[4].options.length !== 3 ||
+      feedbackerControls[9].options.length !== 2) {
+    throw new Error(`Feedbacker picker/category/default/control mismatch: ${JSON.stringify({
+      names: EFFECT_NAMES.length,
+      rows: effectRows.length,
+      memory: effectMemory.length,
+      sequentialIds: ids.every((id, index) => id === index),
+      name: EFFECT_NAMES[148],
+      category: row?.dataset.category,
+      enabled: effectInput?.checked,
+      defaultEnabled: effectInput?.defaultChecked,
+      number: row?.querySelector(".effect-number")?.textContent.trim(),
+      tag: row?.querySelector(".effect-category-tag")?.textContent.trim(),
+      defaults: DEFAULT_PARAMETERS.feedbacker.join(","),
+      controls: feedbackerControls.map((control) => control?.tagName === "SELECT" ? control.options.length : null),
+    })}`);
+  }
+
+  try {
+    effectCategoryFilter.value = "dynamics";
+    effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    if (row.hidden || !row.querySelector(".effect-category-tag")?.textContent.includes("Dynamics")) {
+      throw new Error("Feedbacker must appear in the categorized Dynamics filter.");
+    }
+
+    const originalWorklet = workletNode;
+    const posted = [];
+    try {
+      workletNode = { port: { postMessage: (message) => posted.push(message) } };
+      const changed = ["11", "0.65", "20", "900", "2", "0.7", "-60", "-35", "18", "1"];
+      feedbackerControls.forEach((control, index) => { control.value = changed[index]; });
+      updateFeedbacker();
+      const update = posted.at(-1);
+      if (update?.type !== "feedbacker" || update.value.join(",") !==
+          "11,0.65,20,900,2,0.7,-60,-35,18,1" ||
+          feedbackerControls[0].parentElement.querySelector("output")?.value !== "Random trigger" ||
+          feedbackerControls[4].parentElement.querySelector("output")?.value !== "Always" ||
+          feedbackerControls[9].parentElement.querySelector("output")?.value !== "On") {
+        throw new Error("Feedbacker controls must send and display every project parameter in order.");
+      }
+      feedbackerRetrigger.click();
+      if (posted.at(-1)?.type !== "feedbacker-retrigger") {
+        throw new Error("Feedbacker Retrigger button did not send its momentary command.");
+      }
+    } finally {
+      workletNode = originalWorklet;
+      feedbackerControls.forEach((control, index) => { control.value = previousControls[index]; });
+      updateFeedbacker();
+    }
+
+    await audioContext.resume();
+    stopSource(false);
+    effectRows.forEach((effectRow, index) => {
+      const input = effectRow.querySelector(`[data-effect="${index}"]`);
+      if (!input) return;
+      input.checked = index === 148 ? input.checked : false;
+      if (index !== 148) workletNode.port.postMessage({ type: "enable", index, value: false });
+    });
+    workletNode.port.postMessage({ type: "reset" });
+    const capturePlay = async (enabled) => {
+      feedbackerControls.forEach((control, index) => {
+        control.value = ["1", "0.65", "0", "300", "1", "0", "-72", "-50", "36", "0"][index];
+      });
+      updateFeedbacker();
+      effectInput.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index: 148, value: enabled });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Feedbacker Play-flow capture.")), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    };
+
+    const dry = await capturePlay(false);
+    const effected = await capturePlay(true);
+    let maximumDelta = 0;
+    let deltaSquares = 0;
+    let peak = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      const delta = effected[index] - dry[index];
+      maximumDelta = Math.max(maximumDelta, Math.abs(delta));
+      deltaSquares += delta * delta;
+      peak = Math.max(peak, Math.abs(effected[index]));
+    }
+    const rmsDelta = Math.sqrt(deltaSquares / Math.max(1, dry.length));
+    if (maximumDelta < 1.0e-5 || rmsDelta < 1.0e-7 || peak > 1.0) {
+      throw new Error(`Feedbacker Play output check failed: ${JSON.stringify({ maximumDelta, rmsDelta, peak })}`);
+    }
+
+    const token = `feedbacker-${Date.now()}-${Math.random()}`;
+    const memory = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for Feedbacker memory reporting."));
+      }, 3000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token || event.data.index !== 148) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(event.data.bytes);
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({ type: "test-effect-memory", index: 148, token });
+    });
+    if (!Number.isSafeInteger(memory) || memory <= 0 || memory > 1024) {
+      throw new Error(`Feedbacker should report a bounded processor-state size; got ${memory}.`);
+    }
+    return {
+      effectIndex: 148,
+      displayNumber: 149,
+      category: "Dynamics",
+      parameters: DEFAULT_PARAMETERS.feedbacker,
+      localGuitarPlayChangedOutput: true,
+      maximumDelta,
+      rmsDelta,
+      peak,
+      effectMemoryBytes: memory,
+      projectAuthored: true,
+    };
+  } finally {
+    stopSource(false);
+    if (workletNode) {
+      workletNode.port.postMessage({ type: "active", value: false });
+      feedbackerControls.forEach((control, index) => { control.value = previousControls[index]; });
+      updateFeedbacker();
+      [...document.querySelectorAll("[data-effect]")].forEach((checkbox, index) => {
+        checkbox.checked = previousEffectState[index];
+        workletNode.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+    effectCategoryFilter.value = previousCategory;
+    effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+}
+
 function runDelayTrailsWasmSelfTest() {
   if (!workletNode) {
     return Promise.reject(new Error("Delay Trails WASM test requires the ready browser worklet."));
@@ -29837,6 +30062,21 @@ async function runBrowserSelfTest() {
           primeBbdDelay: smoke,
         });
         document.title = "PASS · TabletFX Prime BBD Delay browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "feedbacker") {
+        testResult.textContent = "Playing prerecorded guitar through project-authored Feedbacker…";
+        const smoke = await runFeedbackerBrowserSmokeTest(reference, captureView, captureBuffer);
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          feedbacker: smoke,
+        });
+        document.title = "PASS · TabletFX Feedbacker browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "barber-pole-phaser") {

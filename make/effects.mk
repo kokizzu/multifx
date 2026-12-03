@@ -370,3 +370,10 @@ web-smoke-fractal-chromatic-pitch: web-build
 
 bench-fractal-chromatic-pitch:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-chromatic-pitch
+.PHONY: test-feedbacker web-test-feedbacker bench-feedbacker
+test-feedbacker:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_feedbacker_tests --verbose
+	$(PYTHON) scripts/test_offline_cli.py --executable build/native/tabletfx_offline
+
+web-test-feedbacker: test-feedbacker web-build
+	$(PYTHON) scripts/web.py test-feedbacker
