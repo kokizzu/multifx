@@ -628,6 +628,200 @@ void test_time_lfo_phase_tempo_sync_fast_sync_and_random_reset() {
             "reset must restore the deterministic random-LFO sequence");
 }
 
+void test_ring_mod_defaults_and_disabled_path_preserve_legacy_output() {
+    auto parameters = impulse_parameters();
+    parameters.time_ms = {1.0F, 2.0F, 3.0F, 4.0F};
+    parameters.level = {0.0F, 1.0F, 0.0F, 0.0F};
+    parameters.pan.fill(0.5F);
+    auto explicit_off = parameters;
+    explicit_off.ring_mod_frequency_hz = {120.0F, 330.0F, 880.0F, 1760.0F};
+    explicit_off.ring_mod_mix.fill(0.0F);
+    require(parameters.ring_mod_mix ==
+                std::array<float, tabletfx::multi_delay_line_count>{},
+            "per-tap ring modulation must default to disabled");
+    require(parameters.master_ring_mod_frequency_scale == 1.0F &&
+                parameters.master_ring_mod_mix == 0.0F,
+            "Master Ring Mod must default to neutral frequency and disabled Mix");
+
+    tabletfx::MultiDelay defaults(8000.0F, 100.0F, parameters);
+    tabletfx::MultiDelay disabled(8000.0F, 100.0F, explicit_off);
+    std::array<float, 96> default_audio{};
+    std::array<float, 96> explicit_audio{};
+    default_audio[0] = 1.0F;
+    explicit_audio[0] = 1.0F;
+    defaults.process(default_audio, 1U);
+    disabled.process(explicit_audio, 1U);
+    require(default_audio == explicit_audio,
+            "zero ring-mod mixes must preserve the prior output exactly");
+}
+
+void test_per_tap_ring_modulation_and_topology_scope() {
+    auto off = impulse_parameters();
+    off.time_ms = {1.0F, 2.0F, 3.0F, 4.0F};
+    off.level = {0.0F, 1.0F, 0.0F, 0.0F};
+    off.pan.fill(0.5F);
+    off.feedback.fill(0.0F);
+    off.cross_feedback.fill(0.0F);
+    off.ring_mod_mix.fill(0.0F);
+
+    auto modulated = off;
+    modulated.ring_mod_frequency_hz[1] = 440.0F;
+    modulated.ring_mod_mix[1] = 1.0F;
+    modulated.master_ring_mod_mix = 1.0F;
+
+    tabletfx::MultiDelay dry_tap(8000.0F, 100.0F, off);
+    tabletfx::MultiDelay ring_mod_tap(8000.0F, 100.0F, modulated);
+    std::array<float, 64> dry_audio{};
+    std::array<float, 64> ring_mod_audio{};
+    dry_audio[0] = 1.0F;
+    ring_mod_audio[0] = 1.0F;
+    dry_tap.process(dry_audio, 1U);
+    ring_mod_tap.process(ring_mod_audio, 1U);
+    require(dry_audio[16] > 0.8F &&
+                ring_mod_audio[16] < -0.5F,
+            "Quad Parallel must apply the selected tap's oscillator and Mix");
+    require(std::all_of(ring_mod_audio.begin(), ring_mod_audio.begin() + 16,
+                        [](float sample) { return sample == 0.0F; }),
+            "a later selected tap must not alter earlier tap output");
+
+    auto series_off = off;
+    series_off.topology = tabletfx::MultiDelayTopology::quad_series;
+    series_off.time_ms.fill(1.0F);
+    series_off.level.fill(0.0F);
+    series_off.level[0] = 1.0F;
+    auto series_on = series_off;
+    series_on.ring_mod_mix[0] = 1.0F;
+    series_on.master_ring_mod_mix = 1.0F;
+    tabletfx::MultiDelay dry_series(8000.0F, 100.0F, series_off);
+    tabletfx::MultiDelay ring_mod_series(8000.0F, 100.0F, series_on);
+    std::array<float, 32> dry_series_audio{};
+    std::array<float, 32> ring_mod_series_audio{};
+    dry_series_audio[0] = 1.0F;
+    ring_mod_series_audio[0] = 1.0F;
+    dry_series.process(dry_series_audio, 1U);
+    ring_mod_series.process(ring_mod_series_audio, 1U);
+    require(dry_series_audio[8] > 0.8F &&
+                std::abs(ring_mod_series_audio[8] - dry_series_audio[8]) > 0.5F,
+            "Quad Series must apply its selected per-tap ring modulator");
+
+    auto unsupported_on = off;
+    unsupported_on.topology = tabletfx::MultiDelayTopology::quad_tap;
+    unsupported_on.ring_mod_mix[1] = 1.0F;
+    unsupported_on.master_ring_mod_mix = 1.0F;
+    auto unsupported_off = unsupported_on;
+    unsupported_off.ring_mod_mix.fill(0.0F);
+    tabletfx::MultiDelay unsupported_reference(8000.0F, 100.0F,
+                                                unsupported_off);
+    tabletfx::MultiDelay unsupported_feature(8000.0F, 100.0F,
+                                              unsupported_on);
+    std::array<float, 64> reference_audio{};
+    std::array<float, 64> feature_audio{};
+    reference_audio[0] = 1.0F;
+    feature_audio[0] = 1.0F;
+    unsupported_reference.process(reference_audio, 1U);
+    unsupported_feature.process(feature_audio, 1U);
+    require(reference_audio == feature_audio,
+            "tap ring modulation must remain inactive outside Quad Parallel/Series");
+}
+
+void test_master_ring_mod_frequency_and_mix_scale_per_tap_controls() {
+    const auto render = [](float master_frequency_scale, float master_mix) {
+        auto parameters = impulse_parameters();
+        parameters.level = {0.0F, 1.0F, 0.0F, 0.0F};
+        parameters.pan.fill(0.5F);
+        parameters.feedback.fill(0.0F);
+        parameters.ring_mod_frequency_hz[1] = 440.0F;
+        parameters.ring_mod_mix[1] = 1.0F;
+        parameters.master_ring_mod_frequency_scale = master_frequency_scale;
+        parameters.master_ring_mod_mix = master_mix;
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+        std::array<float, 64> audio{};
+        audio[0] = 1.0F;
+        delay.process(audio, 1U);
+        return audio[16];
+    };
+
+    const float master_mix_off = render(1.0F, 0.0F);
+    const float half_master_mix = render(1.0F, 0.5F);
+    const float full_master_mix = render(1.0F, 1.0F);
+    require(master_mix_off > 0.8F && half_master_mix > full_master_mix &&
+                full_master_mix < -0.5F,
+            "Master Ring Mod Mix must scale each per-tap mix and default to off");
+
+    const float base_frequency = render(1.0F, 1.0F);
+    const float scaled_frequency = render(2.0F, 1.0F);
+    require(scaled_frequency < base_frequency - 0.2F,
+            "Master Ring Mod Frequency must scale per-tap oscillator rates");
+}
+
+void test_ring_mod_project_bounds_and_reset_continuity() {
+    auto parameters = impulse_parameters();
+    parameters.ring_mod_frequency_hz = {
+        -10.0F, 50000.0F, std::numeric_limits<float>::quiet_NaN(), 880.0F};
+    parameters.ring_mod_mix = {
+        -1.0F, 2.0F, std::numeric_limits<float>::quiet_NaN(), 0.25F};
+    tabletfx::MultiDelay bounded(8000.0F, 100.0F, parameters);
+    const auto actual = bounded.parameters();
+    require(actual.ring_mod_frequency_hz[0] == 20.0F &&
+                actual.ring_mod_frequency_hz[1] == 3600.0F &&
+                actual.ring_mod_frequency_hz[2] == 440.0F &&
+                actual.ring_mod_mix[0] == 0.0F &&
+                actual.ring_mod_mix[1] == 1.0F &&
+                actual.ring_mod_mix[2] == 0.0F &&
+                actual.ring_mod_mix[3] == 0.25F,
+            "project-authored frequency/mix bounds must handle extreme and nonfinite values");
+
+    auto master_parameters = impulse_parameters();
+    master_parameters.master_ring_mod_frequency_scale = 100.0F;
+    master_parameters.master_ring_mod_mix = 2.0F;
+    tabletfx::MultiDelay bounded_master(8000.0F, 100.0F, master_parameters);
+    auto bounded_master_parameters = bounded_master.parameters();
+    require(bounded_master_parameters.master_ring_mod_frequency_scale == 4.0F &&
+                bounded_master_parameters.master_ring_mod_mix == 1.0F,
+            "project-authored master frequency and mix controls must clamp to their bounds");
+    master_parameters = bounded_master_parameters;
+    master_parameters.master_ring_mod_frequency_scale =
+        std::numeric_limits<float>::quiet_NaN();
+    master_parameters.master_ring_mod_mix =
+        std::numeric_limits<float>::quiet_NaN();
+    bounded_master.configure(master_parameters);
+    bounded_master_parameters = bounded_master.parameters();
+    require(bounded_master_parameters.master_ring_mod_frequency_scale == 4.0F &&
+                bounded_master_parameters.master_ring_mod_mix == 1.0F,
+            "nonfinite master controls must retain their previous finite values");
+
+    parameters = impulse_parameters();
+    parameters.ring_mod_mix[0] = 0.75F;
+    parameters.master_ring_mod_mix = 1.0F;
+    parameters.feedback[0] = 0.3F;
+    tabletfx::MultiDelay whole(8000.0F, 100.0F, parameters);
+    tabletfx::MultiDelay partitioned(8000.0F, 100.0F, parameters);
+    std::array<float, 256> whole_audio{};
+    std::array<float, 256> partitioned_audio{};
+    for (std::size_t frame = 0; frame < whole_audio.size(); ++frame) {
+        const float phase = 0.071F * static_cast<float>(frame);
+        whole_audio[frame] = 0.4F * std::sin(phase);
+        partitioned_audio[frame] = whole_audio[frame];
+    }
+    whole.process(whole_audio, 1U);
+    partitioned.process(std::span<float>(partitioned_audio.data(), 73U), 1U);
+    partitioned.process(std::span<float>(partitioned_audio.data() + 73U,
+                                         partitioned_audio.size() - 73U), 1U);
+    require(whole_audio == partitioned_audio,
+            "per-tap ring-mod phase must remain continuous across process partitions");
+
+    whole.reset();
+    partitioned.reset();
+    std::array<float, 96> after_reset_whole{};
+    std::array<float, 96> after_reset_partitioned{};
+    after_reset_whole[0] = 0.75F;
+    after_reset_partitioned[0] = 0.75F;
+    whole.process(after_reset_whole, 1U);
+    partitioned.process(after_reset_partitioned, 1U);
+    require(after_reset_whole == after_reset_partitioned,
+            "reset must return ring-mod oscillator phases to a repeatable state");
+}
+
 void test_memory_cap_reset_and_process_no_allocations() {
     tabletfx::MultiDelay capped(384000.0F, 2000.0F);
     require(capped.maximum_delay_ms() < 200.0F &&
@@ -691,6 +885,10 @@ int main() {
         test_quad_diffusor_allpass_chain_and_project_master_controls();
         test_time_lfo_zero_depth_bounds_and_all_waveforms();
         test_time_lfo_phase_tempo_sync_fast_sync_and_random_reset();
+        test_ring_mod_defaults_and_disabled_path_preserve_legacy_output();
+        test_per_tap_ring_modulation_and_topology_scope();
+        test_master_ring_mod_frequency_and_mix_scale_per_tap_controls();
+        test_ring_mod_project_bounds_and_reset_continuity();
         test_memory_cap_reset_and_process_no_allocations();
         std::cout << "Multi-Delay tests passed\n";
     } catch (const std::exception& exception) {

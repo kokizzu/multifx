@@ -967,6 +967,11 @@ isolated-feedbacker-effect-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan feedbacker-effect
 isolated-feedbacker-effect-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish feedbacker-effect
+.PHONY: isolated-fractal-multitap-ring-mod-plan isolated-fractal-multitap-ring-mod-publish
+isolated-fractal-multitap-ring-mod-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-multitap-ring-mod
+isolated-fractal-multitap-ring-mod-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-multitap-ring-mod
 .PHONY: isolated-poly-sustain-plan isolated-poly-sustain-publish test-poly-sustain-isolated-publisher
 isolated-poly-sustain-plan:
 	$(PYTHON) scripts/poly_sustain_isolated.py plan

@@ -1619,3 +1619,13 @@ On AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, the Phrase Looper was benchmark
 The stopped profile measures the current dry pass-through path; the project has no separate Phrase Looper bypass control. One-time `double_loop()` command timing was measured separately, with three warm-up and 101 measured operations: p50/p95/p99/max was 0.0279/0.0463/0.0503/0.0546 ms, with 0/101 longer than the 2.666667 ms callback budget. Native tests cover fixed memory and absence of callback allocations. These isolated desktop timings are not target-device or whole-chain guarantees; the large overdub maximum is a host timing outlier, still below the callback deadline.
 
 The focused HeadlessChrome 151 browser/WASM smoke used local prerecorded Guitar-TECHS DI. Two passing time-gated captures produced 9,216 recorded → 18,432 doubled → 9,216 kept → 3,686 recut frames with Play RMS 0.08894536, and 11,264 → 22,528 → 11,264 → 4,505 frames with Play RMS 0.0819448273. The capture frame count and output RMS vary between runs because the smoke drives record/stop controls on a browser clock; the reported WASM effect memory remained 3,072,112 B in both runs. These are functional smoke captures, not repeatable timing or audio-quality measurements.
+
+## Fractal Multi-Delay per-tap Ring Mod — processor-call benchmark (2026-12-04)
+
+Latest make bench-fractal-multitap-global-mix run on an AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks. All four per-tap modulators used 713/887/1,109/1,427 Hz, per-line Mix 100%, Master Frequency 1.25×, Master Mix 100%. Ring Mod uses a sine/cosine recurrence and normalizes every 1,024 samples; it adds no sample buffer, fixed latency, or process-time allocation. The benchmark reports MultiDelay::memory_bytes(), which includes the full effect object and existing delay storage (525,048 B), not an isolated Ring Mod allocation.
+
+| Profile | p50 / p95 / p99 / p99.9 / max of the 2.6667 ms callback budget | Deadline misses |
+|---|---:|---:|
+| Default stereo Multi-Delay | 0.1219 / 0.1973 / 0.2543 / 0.5734 / 6.7603% | 0/20,000 |
+| Quad Parallel, all four Ring Mods active | 0.3836 / 0.4725 / 0.5989 / 0.9027 / 2.4042% | 0/20,000 |
+| Quad Series, all four Ring Mods active | 0.1635 / 0.4328 / 0.5224 / 0.9068 / 1.8413% | 0/20,000 |

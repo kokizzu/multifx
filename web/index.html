@@ -2892,7 +2892,7 @@
       </div>
       <div class="effect-parameter-group" aria-label="Multi-Delay controls">
         <h3>Multi-Delay · project-authored</h3>
-        <p class="hint"><a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide, November 2026, pp. 62–68</a> describes Quad-Tap, Quad Parallel, Quad-Series, Quad Diffusor, Quad Tape, and Quad Tap Band core types. TabletFX offers project-authored Quad-Tap-like independent lines with per-tap feedback/level/pan and shared Master Time/Feedback scaling, Quad-Tap-Band-like output filtering outside the feedback loop, Quad Parallel-like cyclic cross-feedback, Quad Series cumulative taps with selectable send/return, a four-stage Quad Diffusor-like all-pass chain, and four interpolated Quad-Tape-like delay heads with a shared motor-speed control. The guide says motor speed changes delay times and bends echo pitch while moving; 1.000 is normal, but the guide gives no numeric Quad Tape range. The UI's 0.8–1.2x span and linear interpolation/slew are project choices. Per-line BPF, comb, ring-mod, chorus and tape coloration, time modulation, stereo spread, Diffusor filters/LFO/envelope, ducker, and full EQ/modulation pages remain unimplemented. Controls, ranges, DSP, presets, and sound are not Fractal parity. Documented base delay times are 1–2,000 ms; the project ring storage may lower the available maximum. The FM9 download page lists firmware v12.0 for FM9 Original and FM9 Turbo, released July 7, 2026; it does not separately name an “FM9 Mk II Turbo.”</p>
+        <p class="hint"><a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide, November 2026, pp. 62–68</a> describes Quad-Tap, Quad Parallel, Quad-Series, Quad Diffusor, Quad Tape, and Quad Tap Band core types. TabletFX offers project-authored Quad-Tap-like independent lines with per-tap feedback/level/pan and shared Master Time/Feedback scaling, Quad-Tap-Band-like output filtering outside the feedback loop, Quad Parallel-like cyclic cross-feedback, Quad Series cumulative taps with selectable send/return, a four-stage Quad Diffusor-like all-pass chain, and four interpolated Quad-Tape-like delay heads with a shared motor-speed control. The guide says motor speed changes delay times and bends echo pitch while moving; 1.000 is normal, but the guide gives no numeric Quad Tape range. The UI's 0.8–1.2x span and linear interpolation/slew are project choices. Per-line BPF, comb, chorus and tape coloration, time modulation, stereo spread, Diffusor filters/LFO/envelope, ducker, and full EQ/modulation pages remain unimplemented. Controls, ranges, DSP, presets, and sound are not Fractal parity. Documented base delay times are 1–2,000 ms; the project ring storage may lower the available maximum. The FM9 download page lists firmware v12.0 for FM9 Original and FM9 Turbo, released July 7, 2026; it does not separately name an “FM9 Mk II Turbo.”</p>
         <div class="gain-controls multi-delay-global-controls">
           <label class="mix-control" for="multi-delay-topology"><span>Topology</span><output for="multi-delay-topology">Quad Parallel</output><select id="multi-delay-topology"><option value="0" selected>Quad Parallel · cyclic cross-feedback</option><option value="1">Quad Series · cumulative taps</option><option value="2">Quad Diffusor · four all-pass stages</option><option value="3">Quad-Tap · independent delay lines</option><option value="4">Quad Tap Band · filters outside feedback</option><option value="5">Quad Tape · motor-speed echoes</option></select></label>
           <label class="mix-control" for="multi-delay-tempo"><span>Tempo</span><output for="multi-delay-tempo">120 BPM</output><input id="multi-delay-tempo" type="range" min="20" max="300" step="1" value="120"></label>
@@ -2903,6 +2903,11 @@
           <label class="mix-control" for="multi-delay-global-mix-enabled"><span>Project Global Mix · opt-in</span><input id="multi-delay-global-mix-enabled" type="checkbox"></label>
           <label class="mix-control" for="multi-delay-global-mix-offset"><span>Project-only Mix offset</span><output id="multi-delay-global-mix-offset-value" for="multi-delay-global-mix-offset">0 pp</output><input id="multi-delay-global-mix-offset" type="range" min="-50" max="50" step="1" value="0"></label>
           <label class="mix-control" for="multi-delay-level"><span>Level</span><output for="multi-delay-level">0 dB</output><input id="multi-delay-level" type="range" min="-24" max="12" step="0.5" value="0"></label>
+        </div>
+        <div id="multi-delay-ring-mod-controls" class="gain-controls is-hidden">
+          <label class="mix-control" for="multi-delay-ring-mod-master-frequency"><span>Master Ring Mod Frequency Scale · project range</span><output for="multi-delay-ring-mod-master-frequency">1.00×</output><input id="multi-delay-ring-mod-master-frequency" type="range" min="0.25" max="4" step="0.01" value="1"></label>
+          <label class="mix-control" for="multi-delay-ring-mod-master-mix"><span>Master Ring Mod Mix · project range</span><output for="multi-delay-ring-mod-master-mix">0%</output><input id="multi-delay-ring-mod-master-mix" type="range" min="0" max="100" step="1" value="0"></label>
+          <p class="hint">Available in Quad Parallel and Quad Series, with one project sine modulator after each delay line. The guide says Master Ring Mod Mix defaults to 0%, so raise it to hear the per-line modulators. Per-line frequency and mix bounds, oscillator behavior, and DSP are project-authored choices, not Fractal settings or sound parity.</p>
         </div>
         <div id="multi-delay-series-controls" class="gain-controls multi-delay-series-controls is-hidden">
           <label class="mix-control" for="multi-delay-series-feedback"><span>Series Feedback</span><output for="multi-delay-series-feedback">0%</output><input id="multi-delay-series-feedback" type="range" min="-90" max="90" step="1" value="0"></label>
@@ -2952,6 +2957,8 @@
             <label class="mix-control"><span>Cross Feedback</span><output></output><input data-control="crossFeedback" type="range" min="-45" max="45" step="1" value="0"></label>
             <label class="mix-control"><span>Level</span><output></output><input data-control="level" type="range" min="-200" max="200" step="1" value="100"></label>
             <label class="mix-control"><span>Pan</span><output></output><input data-control="pan" type="range" min="0" max="100" step="1" value="10"></label>
+            <label class="mix-control"><span>Ring Mod Frequency · project range</span><output></output><input data-control="ringModFrequencyHz" type="range" min="20" max="20000" step="1" value="440"></label>
+            <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>
           </div>
         </details>
         <details class="multi-delay-tap" data-multi-delay-line="1">
@@ -2964,6 +2971,8 @@
             <label class="mix-control"><span>Cross Feedback</span><output></output><input data-control="crossFeedback" type="range" min="-45" max="45" step="1" value="0"></label>
             <label class="mix-control"><span>Level</span><output></output><input data-control="level" type="range" min="-200" max="200" step="1" value="100"></label>
             <label class="mix-control"><span>Pan</span><output></output><input data-control="pan" type="range" min="0" max="100" step="1" value="35"></label>
+            <label class="mix-control"><span>Ring Mod Frequency · project range</span><output></output><input data-control="ringModFrequencyHz" type="range" min="20" max="20000" step="1" value="440"></label>
+            <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>
           </div>
         </details>
         <details class="multi-delay-tap" data-multi-delay-line="2">
@@ -2976,6 +2985,8 @@
             <label class="mix-control"><span>Cross Feedback</span><output></output><input data-control="crossFeedback" type="range" min="-45" max="45" step="1" value="0"></label>
             <label class="mix-control"><span>Level</span><output></output><input data-control="level" type="range" min="-200" max="200" step="1" value="100"></label>
             <label class="mix-control"><span>Pan</span><output></output><input data-control="pan" type="range" min="0" max="100" step="1" value="65"></label>
+            <label class="mix-control"><span>Ring Mod Frequency · project range</span><output></output><input data-control="ringModFrequencyHz" type="range" min="20" max="20000" step="1" value="440"></label>
+            <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>
           </div>
         </details>
         <details class="multi-delay-tap" data-multi-delay-line="3">
@@ -2988,6 +2999,8 @@
             <label class="mix-control"><span>Cross Feedback</span><output></output><input data-control="crossFeedback" type="range" min="-45" max="45" step="1" value="0"></label>
             <label class="mix-control"><span>Level</span><output></output><input data-control="level" type="range" min="-200" max="200" step="1" value="100"></label>
             <label class="mix-control"><span>Pan</span><output></output><input data-control="pan" type="range" min="0" max="100" step="1" value="90"></label>
+            <label class="mix-control"><span>Ring Mod Frequency · project range</span><output></output><input data-control="ringModFrequencyHz" type="range" min="20" max="20000" step="1" value="440"></label>
+            <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>
           </div>
         </details>
       </div>

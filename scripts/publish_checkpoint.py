@@ -8485,3 +8485,59 @@ PARTIAL_CHECKPOINT_HUNKS["feedbacker-effect"] = {
     "web/audio-worklet.js": ("configureFeedbacker", "tf_chain_set_feedbacker"),
     "web/index.html": ("data-effect=\"148\"", "Feedbacker controls"),
 }
+FRACTAL_MULTITAP_RING_MOD_CHECKPOINT_PATHS = (
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "apps/fractal_multitap_global_mix_bench.cpp",
+    "include/tabletfx/effects/multi_delay.hpp",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "src/effects/multi_delay.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_multi_delay.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["fractal-multitap-ring-mod"] = (
+    FRACTAL_MULTITAP_RING_MOD_CHECKPOINT_PATHS,
+    "feat: add project-authored Multi-Delay ring modulation",
+)
+PARTIAL_CHECKPOINT_HUNKS["fractal-multitap-ring-mod"] = {
+    "apps/fractal_multitap_global_mix_bench.cpp": ("quad-series-ring-mod-all-lines",),
+    "include/tabletfx/effects/multi_delay.hpp": (
+        "Project-authored ring modulation on Quad Parallel/Quad Series taps only.",
+        "advance_ring_modulators()",
+    ),
+    "src/effects/multi_delay.cpp": (
+        "MultiDelay::apply_ring_modulation",
+        "MultiDelay::advance_ring_modulators",
+        "ring_mod_active_ = ring_mod_active_ && has_ring_mod_mix",
+    ),
+    "src/web/wasm_chain.cpp": (
+        "configure_multi_delay_ring_mod",
+        "tf_chain_set_multi_delay_ring_mod",
+    ),
+    "tests/test_multi_delay.cpp": (
+        "test_ring_mod_defaults_and_disabled_path_preserve_legacy_output",
+        "test_ring_mod_project_bounds_and_reset_continuity",
+    ),
+    "web/app.js": (
+        "multiDelayRingModPanel",
+        "multiDelayRingModMasterFrequency",
+        "ringModMasterFrequency",
+    ),
+    "web/audio-worklet.js": (
+        "const ringMod = parameters.ringMod || {};",
+        "_tf_chain_set_multi_delay_ring_mod",
+    ),
+    "research-state.json": ("Fractal FM9-family Multi-Delay per-tap Ring Mod",),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-multitap-ring-mod"] = {
+    path: 0 for path in PARTIAL_CHECKPOINT_HUNKS["fractal-multitap-ring-mod"]

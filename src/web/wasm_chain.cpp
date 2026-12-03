@@ -2506,6 +2506,21 @@ public:
         delay->configure(parameters);
     }
 
+    void configure_multi_delay_ring_mod(
+        float frequency_1_hz, float frequency_2_hz,
+        float frequency_3_hz, float frequency_4_hz,
+        float mix_1, float mix_2, float mix_3, float mix_4,
+        float master_frequency_scale, float master_mix) noexcept {
+        auto* delay = static_cast<tabletfx::MultiDelay*>(effects_[72].effect.get());
+        auto parameters = delay->parameters();
+        parameters.ring_mod_frequency_hz = {
+            frequency_1_hz, frequency_2_hz, frequency_3_hz, frequency_4_hz};
+        parameters.ring_mod_mix = {mix_1, mix_2, mix_3, mix_4};
+        parameters.master_ring_mod_frequency_scale = master_frequency_scale;
+        parameters.master_ring_mod_mix = master_mix;
+        delay->configure(parameters);
+    }
+
     void configure_porta_preamp(float gain_1_db, float gain_2_db,
                                 float bass_db, float treble_db,
                                 float level_db) noexcept {
@@ -8206,6 +8221,20 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_time_lfo(
         as_chain(opaque)->configure_multi_delay_time_lfo(
             lfo_index, waveform, phase_degrees, rate_hz, tempo_sync,
             division, depth_ms);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_ring_mod(
+    void* opaque,
+    float frequency_1_hz, float frequency_2_hz,
+    float frequency_3_hz, float frequency_4_hz,
+    float mix_1, float mix_2, float mix_3, float mix_4,
+    float master_frequency_scale, float master_mix) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_multi_delay_ring_mod(
+            frequency_1_hz, frequency_2_hz, frequency_3_hz, frequency_4_hz,
+            mix_1, mix_2, mix_3, mix_4,
+            master_frequency_scale, master_mix);
     }
 }
 

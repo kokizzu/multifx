@@ -4906,3 +4906,59 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["feedbacker-effect"] = {
         {"span": {"start": "+def _stage_feedbacker_research_state(publisher, base_commit: str) -> None:", "line_count": 52}},
     ),
 }
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-ring-mod"] = {
+    "EFFECTS_MATRIX.md": (
+        {"span": {"start_prefix": "-| `multi-delay` | Four project-authored delay lines", "line_count": 2}},
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {"start_prefix": "-| [~] | Delay | FM9 Multi-Delay", "line_count": 2}},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {"start_prefix": "-| [ ] | `DLY-24`", "line_count": 2}},
+        {"span": {"start": "+## Fractal FM9-family Multi-Delay per-tap Ring Mod (2026-12-04)", "start_offset": -1, "line_count": 9}},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start": "+## Fractal Multi-Delay per-tap Ring Mod — processor-call benchmark (2026-12-04)", "start_offset": -1, "line_count": 10}},
+    ),
+    "RESEARCH.md": (
+        {"span": {"start": "+## Fractal FM9-family Multi-Delay per-tap Ring Mod audit (2026-12-04)", "start_offset": -1, "line_count": 6}},
+    ),
+    "make/publish.mk": (
+        {"span": {"start": "+.PHONY: isolated-fractal-multitap-ring-mod-plan isolated-fractal-multitap-ring-mod-publish", "line_count": 5}},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {
+            "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-ring-mod"] = {',
+            "end": "+}",
+            "end_after_start": True,
+        }},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+FRACTAL_MULTITAP_RING_MOD_CHECKPOINT_PATHS = (", "line_count": 20}},
+        {"span": {"start": '+CHECKPOINTS["fractal-multitap-ring-mod"] = (', "line_count": 4}},
+        {"span": {"start": '+PARTIAL_CHECKPOINT_HUNKS["fractal-multitap-ring-mod"] = {', "line_count": 30}},
+        {"span": {"start": '+PARTIAL_CHECKPOINT_CONTEXT["fractal-multitap-ring-mod"] = {', "line_count": 2}},
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        {"span": {"start": '+    elif checkpoint == "fractal-multitap-ring-mod":', "line_count": 4}},
+        {"span": {"start": '+ISOLATED_CHECKPOINT_PATHS["fractal-multitap-ring-mod"] = (', "line_count": 20}},
+        {"span": {
+            "start": '+    ISOLATED_PLAN_CHECKPOINTS | {"fractal-multitap-ring-mod"}',
+            "start_offset": -1,
+            "line_count": 3,
+        }},
+        {"span": {"start": "+def _stage_fractal_multitap_ring_mod_research_state(publisher, base_commit: str) -> None:", "line_count": 59}},
+    ),
+    "web/index.html": (
+        {"span": {"start_prefix": '-        <p class="hint"><a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf"', "line_count": 2}},
+        {"span": {"start": '+        <div id="multi-delay-ring-mod-controls" class="gain-controls is-hidden">', "line_count": 5}},
+        '+            <label class="mix-control"><span>Ring Mod Frequency · project range</span><output></output><input data-control="ringModFrequencyHz" type="range" min="20" max="20000" step="1" value="440"></label>',
+        '+            <label class="mix-control"><span>Ring Mod Frequency · project range</span><output></output><input data-control="ringModFrequencyHz" type="range" min="20" max="20000" step="1" value="440"></label>',
+        '+            <label class="mix-control"><span>Ring Mod Frequency · project range</span><output></output><input data-control="ringModFrequencyHz" type="range" min="20" max="20000" step="1" value="440"></label>',
+        '+            <label class="mix-control"><span>Ring Mod Frequency · project range</span><output></output><input data-control="ringModFrequencyHz" type="range" min="20" max="20000" step="1" value="440"></label>',
+        '+            <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>',
+        '+            <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>',
+        '+            <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>',
+        '+            <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>',
+    ),
+}

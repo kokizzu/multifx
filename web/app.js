@@ -4773,6 +4773,9 @@ const multiDelayDiffusorMasterTime = document.querySelector("#multi-delay-diffus
 const multiDelayDiffusorMasterFeedback = document.querySelector("#multi-delay-diffusor-master-feedback");
 const multiDelayMotorPanel = document.querySelector("#multi-delay-motor-controls");
 const multiDelayMotorSpeed = document.querySelector("#multi-delay-motor-speed");
+const multiDelayRingModPanel = document.querySelector("#multi-delay-ring-mod-controls");
+const multiDelayRingModMasterFrequency = document.querySelector("#multi-delay-ring-mod-master-frequency");
+const multiDelayRingModMasterMix = document.querySelector("#multi-delay-ring-mod-master-mix");
 const multiDelayTopologyMasterHint = document.querySelector("#multi-delay-topology-master-hint");
 const multiDelayTimeLimit = document.querySelector("#multi-delay-time-limit");
 const multiDelayControls = [
@@ -4783,7 +4786,8 @@ const multiDelayControls = [
   multiDelayGlobalMixOffset, multiDelayLevel,
   multiDelaySeriesFeedback, multiDelaySeriesSend, multiDelaySeriesReturn,
   multiDelayDiffusorMasterTime, multiDelayDiffusorMasterFeedback,
-  multiDelayMotorSpeed,
+  multiDelayMotorSpeed, multiDelayRingModMasterFrequency,
+  multiDelayRingModMasterMix,
 ];
 const primeBbdDelayMode = document.querySelector("#prime-bbd-delay-mode");
 const primeBbdDelayTimeMs = document.querySelector("#prime-bbd-delay-time-ms");
@@ -7386,6 +7390,14 @@ function updateMultiDelayOptions() {
     division: Number(lfo.division.value),
     depthMs: Number(lfo.depthMs.value),
   }));
+  const ringMod = {
+    frequenciesHz: multiDelayLineControls.map((line) =>
+      Number(line.ringModFrequencyHz.value)),
+    mixes: multiDelayLineControls.map((line) =>
+      Number(line.ringModMix.value) / 100),
+    masterFrequencyScale: Number(multiDelayRingModMasterFrequency.value),
+    masterMix: Number(multiDelayRingModMasterMix.value) / 100,
+  };
   const value = {
     lines,
     timeLfo,
@@ -7418,6 +7430,11 @@ function updateMultiDelayOptions() {
   const quadTap = value.topology === 3;
   const quadTapBand = value.topology === 4;
   const quadTape = value.topology === 5;
+  const ringModSupported = value.topology === 0 || value.topology === 1;
+  const maximumRingModFrequency = Math.max(20, Math.min(20000, sampleRate * 0.45));
+  multiDelayRingModPanel.classList.toggle("is-hidden", !ringModSupported);
+  multiDelayRingModMasterFrequency.disabled = !ringModSupported;
+  multiDelayRingModMasterMix.disabled = !ringModSupported;
   multiDelayMotorPanel.classList.toggle("is-hidden", !quadTape);
   multiDelayMotorSpeed.disabled = !quadTape;
   multiDelayLineControls.forEach((line, index) => {
@@ -7471,6 +7488,10 @@ function updateMultiDelayOptions() {
   show(multiDelayDiffusorMasterFeedback,
     `${Math.round(value.masterFeedback * 100)}%`);
   show(multiDelayMotorSpeed, `${value.motorSpeed.toFixed(3)}×`);
+  show(multiDelayRingModMasterFrequency,
+    `${value.ringMod.masterFrequencyScale.toFixed(2)}×`);
+  show(multiDelayRingModMasterMix,
+    `${Math.round(value.ringMod.masterMix * 100)}%`);
   show(multiDelayTempo, `${value.tempoBpm} BPM`);
   show(multiDelayLowCut, value.lowCutHz === 0 ? "Off" : `${value.lowCutHz} Hz`);
   show(multiDelayHighCut, `${value.highCutHz} Hz`);
@@ -31564,6 +31585,9 @@ async function runBrowserSelfTest() {
              diffusorMasterTime: multiDelayDiffusorMasterTime,
              diffusorMasterFeedback: multiDelayDiffusorMasterFeedback,
              motorSpeed: multiDelayMotorSpeed,
+             ringModPanel: multiDelayRingModPanel,
+             ringModMasterFrequency: multiDelayRingModMasterFrequency,
+             ringModMasterMix: multiDelayRingModMasterMix,
            },
          });
          const focusedReport = {

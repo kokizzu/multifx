@@ -138,6 +138,20 @@ function configureMultiDelay(module, chain, parameters = {}) {
       Number(lfo.division ?? 4), Number(lfo.depthMs ?? 0),
     );
   }
+  const ringMod = parameters.ringMod || {};
+  const frequenciesHz = Array.isArray(ringMod.frequenciesHz)
+    ? ringMod.frequenciesHz : [440, 440, 440, 440];
+  const mixes = Array.isArray(ringMod.mixes)
+    ? ringMod.mixes : [0, 0, 0, 0];
+  module._tf_chain_set_multi_delay_ring_mod(
+    chain,
+    ...Array.from({ length: 4 }, (_, index) =>
+      Number(frequenciesHz[index] ?? 440)),
+    ...Array.from({ length: 4 }, (_, index) =>
+      Number(mixes[index] ?? 0)),
+    Number(ringMod.masterFrequencyScale ?? 1),
+    Number(ringMod.masterMix ?? 0),
+  );
 }
 
 function configurePrimeBbdDelay(module, chain, parameters = [0, 350, 0.35, 0.25]) {

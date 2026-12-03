@@ -94,6 +94,19 @@ struct MultiDelayParameters {
     // The base Mix remains stored independently, and the option is neutral off.
     bool global_mix_enabled = false;
     float global_mix_offset = 0.0F;
+    // Project-authored ring modulation on Quad Parallel/Quad Series taps only.
+    // Fractal's November 2026 guide names per-tap Frequency and Mix controls,
+    // but does not publish bounds/defaults. A 440 Hz frequency is a neutral
+    // stored value while all four mixes default to zero (disabled).
+    std::array<float, multi_delay_line_count> ring_mod_frequency_hz{
+        440.0F, 440.0F, 440.0F, 440.0F};
+    std::array<float, multi_delay_line_count> ring_mod_mix{};
+    // Fractal's Master Ring Mod Frequency/Mix scale the four per-tap controls.
+    // These project-authored values use a 1.0x neutral frequency scale and a
+    // 0.0 Mix default, matching the guide's note that Master Mix defaults to
+    // zero and must be raised to hear the per-tap modulators.
+    float master_ring_mod_frequency_scale = 1.0F;
+    float master_ring_mod_mix = 0.0F;
 };
 
 /*
@@ -219,6 +232,9 @@ private:
                                                 std::size_t line) const noexcept;
     [[nodiscard]] float time_lfo_offset_frames(std::size_t line) const noexcept;
     void advance_time_lfos() noexcept;
+    void advance_ring_modulators() noexcept;
+    [[nodiscard]] float apply_ring_modulation(float input,
+                                              std::size_t line) const noexcept;
 
     float sample_rate_ = 48000.0F;
     float requested_max_delay_ms_ = kMaximumDelayMs;

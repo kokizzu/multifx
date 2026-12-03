@@ -149,6 +149,10 @@ def _prepare(publisher, checkpoint: str, mode: str) -> tuple[str, str, str, tupl
         ordinary_paths = tuple(path for path in checkpoint_paths if path != "research-state.json")
         publisher.stage_checkpoint_paths(checkpoint, ordinary_paths)
         _stage_feedbacker_research_state(publisher, base_commit)
+    elif checkpoint == "fractal-multitap-ring-mod":
+        ordinary_paths = tuple(path for path in checkpoint_paths if path != "research-state.json")
+        publisher.stage_checkpoint_paths(checkpoint, ordinary_paths)
+        _stage_fractal_multitap_ring_mod_research_state(publisher, base_commit)
     else:
         publisher.stage_checkpoint_paths(checkpoint, checkpoint_paths)
     staged_paths = set(publisher.git("diff", "--cached", "--name-only").splitlines())
@@ -522,6 +526,88 @@ ISOLATED_CHECKPOINT_PATHS["fractal-tzf-bass-focus"] = (
 ISOLATED_PLAN_CHECKPOINTS = (
     ISOLATED_PLAN_CHECKPOINTS | {"fractal-tzf-bass-focus"}
 )
+ISOLATED_CHECKPOINT_PATHS["fractal-multitap-ring-mod"] = (
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "apps/fractal_multitap_global_mix_bench.cpp",
+    "include/tabletfx/effects/multi_delay.hpp",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "src/effects/multi_delay.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_multi_delay.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+ISOLATED_PLAN_CHECKPOINTS = (
+    ISOLATED_PLAN_CHECKPOINTS | {"fractal-multitap-ring-mod"}
+)
+def _stage_fractal_multitap_ring_mod_research_state(publisher, base_commit: str) -> None:
+    checkpoint_name = "Fractal FM9-family Multi-Delay per-tap Ring Mod"
+    local = json.loads((ROOT / "research-state.json").read_text(encoding="utf-8"))
+    records = {}
+    for array_name in ("completed_checkpoints", "active_goal_checkpoints"):
+        rows = local.get(array_name)
+        if not isinstance(rows, list):
+            raise SystemExit(f"local research state lacks {array_name}")
+        matches = [row for row in rows if row.get("name") == checkpoint_name]
+        if len(matches) != 1:
+            raise SystemExit(
+                f"expected one local {array_name} Ring Mod record, found {len(matches)}"
+            )
+        records[array_name] = matches[0]
+
+    base_text = publisher.git("show", f"{base_commit}:research-state.json")
+    base = json.loads(base_text)
+    merged_text = base_text
+    expected = dict(base)
+    for array_name, entry in records.items():
+        match = re.search(rf'(?m)^  "{re.escape(array_name)}":\s*', merged_text)
+        if match is None:
+            raise SystemExit(f"base research state has no {array_name} array")
+        array_start = match.end()
+        rows, array_end = json.JSONDecoder().raw_decode(merged_text, array_start)
+        if not isinstance(rows, list):
+            raise SystemExit(f"base {array_name} value is not an array")
+        if any(row.get("name") == checkpoint_name for row in rows):
+            raise SystemExit(f"Ring Mod already exists in committed {array_name}")
+        entry_text = "\n    ".join(
+            json.dumps(entry, ensure_ascii=False, indent=2).splitlines()
+        )
+        content = merged_text[array_start + 1:array_end - 1].rstrip()
+        insertion = ("," if rows else "") + "\n    " + entry_text + "\n  "
+        merged_text = (
+            merged_text[:array_start + 1] + content + insertion
+            + merged_text[array_end - 1:]
+        )
+        expected[array_name] = rows + [entry]
+
+    merged = json.loads(merged_text)
+    if merged != expected:
+        raise SystemExit("Ring Mod research-state merge changed unrelated fields")
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", newline="\n", prefix="multifx-ring-mod-state-",
+        suffix=".json", delete=False,
+    ) as staged_file:
+        staged_file.write(merged_text)
+        staged_path = Path(staged_file.name)
+    try:
+        blob = publisher.git("hash-object", "-w", str(staged_path)).strip()
+        publisher.git(
+            "update-index", "--add", "--cacheinfo", f"100644,{blob},research-state.json",
+        )
+        if json.loads(publisher.git("show", ":research-state.json")) != expected:
+            raise SystemExit("isolated Ring Mod research-state verification failed")
+    finally:
+        staged_path.unlink(missing_ok=True)
+    print("Merged only the Ring Mod records into both research-state checkpoint arrays.")
 def main() -> int:
     if len(sys.argv) != 3 or sys.argv[1] not in ("plan", "publish"):
         raise SystemExit("usage: publish_isolated_checkpoint.py plan|publish CHECKPOINT")

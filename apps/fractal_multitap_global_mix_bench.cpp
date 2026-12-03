@@ -96,6 +96,15 @@ int main() {
     offset.global_mix_enabled = true;
     run_profile("global-mix-enabled-plus-20pp", offset, 2U);
 
+    tabletfx::MultiDelayParameters ring_mod{};
+    ring_mod.ring_mod_frequency_hz = {713.0F, 887.0F, 1109.0F, 1427.0F};
+    ring_mod.ring_mod_mix.fill(1.0F);
+    ring_mod.master_ring_mod_frequency_scale = 1.25F;
+    ring_mod.master_ring_mod_mix = 1.0F;
+    run_profile("quad-parallel-ring-mod-all-lines", ring_mod, 2U);
+    ring_mod.topology = tabletfx::MultiDelayTopology::quad_series;
+    run_profile("quad-series-ring-mod-all-lines", ring_mod, 2U);
+
     run_profile("default-mono", {}, 1U);
     return 0;
 }

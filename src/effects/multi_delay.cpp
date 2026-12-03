@@ -241,6 +241,42 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
 
     const float maximum_filter_hz = std::max(
         20.0F, std::min(20000.0F, sample_rate_ * 0.45F));
+    const float maximum_ring_mod_frequency_hz = std::max(
+        kMinimumRingModFrequencyHz,
+        std::min(20000.0F, sample_rate_ * 0.45F));
+    parameters.master_ring_mod_frequency_scale = bounded(
+        parameters.master_ring_mod_frequency_scale,
+        parameters_.master_ring_mod_frequency_scale,
+        kMinimumMasterRingModFrequencyScale,
+        kMaximumMasterRingModFrequencyScale);
+    parameters.master_ring_mod_mix = bounded(
+        parameters.master_ring_mod_mix, parameters_.master_ring_mod_mix,
+        0.0F, 1.0F);
+    ring_mod_active_ = parameters.topology == MultiDelayTopology::quad_parallel ||
+                       parameters.topology == MultiDelayTopology::quad_series;
+    bool has_ring_mod_mix = false;
+    for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
+        parameters.ring_mod_frequency_hz[line] = bounded(
+            parameters.ring_mod_frequency_hz[line],
+            parameters_.ring_mod_frequency_hz[line],
+            kMinimumRingModFrequencyHz, maximum_ring_mod_frequency_hz);
+        parameters.ring_mod_mix[line] = bounded(
+            parameters.ring_mod_mix[line], parameters_.ring_mod_mix[line],
+            0.0F, 1.0F);
+        ring_mod_effective_mix_[line] =
+            parameters.ring_mod_mix[line] * parameters.master_ring_mod_mix;
+        has_ring_mod_mix = has_ring_mod_mix ||
+                           ring_mod_effective_mix_[line] > 0.0F;
+        const float effective_frequency = std::clamp(
+            parameters.ring_mod_frequency_hz[line] *
+                parameters.master_ring_mod_frequency_scale,
+            kMinimumRingModFrequencyHz, maximum_ring_mod_frequency_hz);
+        const float angle = kTwoPi * effective_frequency / sample_rate_;
+        ring_mod_sine_increment_[line] = std::sin(angle);
+        ring_mod_cosine_increment_[line] = std::cos(angle);
+    }
+    ring_mod_active_ = ring_mod_active_ && has_ring_mod_mix;
+
     parameters.low_cut_hz = bounded(parameters.low_cut_hz,
         parameters_.low_cut_hz, 0.0F, maximum_filter_hz);
     parameters.high_cut_hz = bounded(parameters.high_cut_hz,
@@ -496,6 +532,45 @@ void MultiDelay::advance_time_lfos() noexcept {
                 }
             }
             time_lfo_normalization_counter_[lfo] = 0U;
+        }
+    }
+}
+
+float MultiDelay::apply_ring_modulation(float input,
+                                        std::size_t line) const noexcept {
+    if (line >= multi_delay_line_count) return input;
+    const float mix = ring_mod_effective_mix_[line];
+    if (mix <= 0.0F) return input;
+    const float modulated = input * ring_mod_sine_[line];
+    return input * (1.0F - mix) + modulated * mix;
+}
+
+void MultiDelay::advance_ring_modulators() noexcept {
+    ++ring_mod_normalization_counter_;
+    const bool normalize = ring_mod_normalization_counter_ >= 1024U;
+    if (normalize) ring_mod_normalization_counter_ = 0U;
+    for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
+        if (parameters_.ring_mod_mix[line] <= 0.0F) continue;
+        const float sine = ring_mod_sine_[line];
+        const float cosine = ring_mod_cosine_[line];
+        ring_mod_sine_[line] =
+            sine * ring_mod_cosine_increment_[line] +
+            cosine * ring_mod_sine_increment_[line];
+        ring_mod_cosine_[line] =
+            cosine * ring_mod_cosine_increment_[line] -
+            sine * ring_mod_sine_increment_[line];
+        if (normalize) {
+            const float magnitude = std::sqrt(
+                ring_mod_sine_[line] * ring_mod_sine_[line] +
+                ring_mod_cosine_[line] * ring_mod_cosine_[line]);
+            if (std::isfinite(magnitude) && magnitude > 1.0e-12F) {
+                const float inverse_magnitude = 1.0F / magnitude;
+                ring_mod_sine_[line] *= inverse_magnitude;
+                ring_mod_cosine_[line] *= inverse_magnitude;
+            } else {
+                ring_mod_sine_[line] = 0.0F;
+                ring_mod_cosine_[line] = 1.0F;
+            }
         }
     }
 }
