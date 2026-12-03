@@ -815,6 +815,25 @@ The older default Unison measurement used 11.5597% p50 / 15.0252% p95 / 19.0037%
 
 The synthetic full stress chain measured 45.1569% p50 / 56.0070% p95 / 62.2363% p99 / 73.6962% p99.9 / 101.9552% maximum and owned 9,086,704 B; the maximum crossed one callback deadline. The 58-stage HeadlessChrome 151 browser/native Play capture passed with maximum absolute error 0.00002568498 and RMS error 0.00000416202. Local-file decode and processed Play capture passed; browser processor memory was 10,233,752 B plus 10,364 B tuner state in the fixed 16 MiB WASM heap. The all-stages output RMS remained extremely low, so the parity check does not establish useful musical level or sound quality. make audio-regression passed all five EGFxSet pickup-position renders and Guitar-TECHS stereo/mono DI at processors=58; bridge, stereo DI, and mono DI output RMS were about 1.26e-5, 1.00e-5, and 2.13e-5. This validates bounded processing, not useful musical level. Listening, real-guitar tracking, hardware-route performance, and round-trip latency remain open.
 
+### Feedback Generator isolated callback benchmark (2026-12-03)
+
+The complete 2026-11-25 interval-mode table above is retained as a historical run. The latest isolated rerun on AMD Ryzen 9 5950X Release used 48 kHz stereo/128-frame callbacks (2.667 ms deadline), with 1,000 warm-up and 3,000 measured callbacks per profile. Native stereo state is 1,028,992 B. The tracker response bound remains 21.333 ms at 48 kHz; this first-note control response is separate from callback execution time. Isolated processor-call load, as a percentage of the callback deadline, was:
+
+| Interval mode | p50 | p95 | p99 | p99.9 | Maximum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| −12 semitones, 220 Hz | 11.269% | 17.475% | 23.700% | 30.030% | 32.856% |
+| Unison, 220 Hz | 11.483% | 19.991% | 25.784% | 35.576% | 51.584% |
+| +12 semitones, 220 Hz | 11.184% | 16.718% | 23.910% | 27.603% | 32.156% |
+| +19 semitones, 220 Hz | 11.293% | 17.875% | 23.290% | 31.494% | 71.272% |
+| +24 semitones, 220 Hz | 11.295% | 17.832% | 23.013% | 31.340% | 62.032% |
+| +28 semitones, 220 Hz | 11.268% | 17.369% | 24.005% | 33.379% | 47.171% |
+| +31 semitones, 220 Hz | 11.299% | 17.997% | 25.094% | 31.124% | 44.067% |
+| +35 semitones, 220 Hz | 11.291% | 17.610% | 24.762% | 35.608% | 60.128% |
+| −12 semitones, low E (82.407 Hz) | 11.505% | 18.437% | 24.680% | 40.072% | 53.736% |
+| +35 semitones, low E (82.407 Hz) | 11.474% | 19.977% | 25.043% | 41.564% | 58.202% |
+
+All 10 profiles had 0/3,000 callback deadline misses. These measurements cover one isolated processor call on this desktop host; they do not predict full-chain, browser, mobile/device, hardware-route, or live performance and do not establish vendor DSP or performance parity.
+
 ### Three-voice tracked synth benchmark (2026-11-25)
 
 The project-authored synth shares one monophonic detector across three generated voices; this is not chord tracking. The detector path differs by Guitar/Bass selection. At 48 kHz, Guitar mode decimates to about 24 kHz and analyzes 512 samples (~21.3 ms); Bass mode analyzes 1,024 samples near 8 kHz (~128 ms) with 32 ms hops. Bass mode's observed response is about 0.1–0.22 s depending on buffering. These are analysis/control-response intervals, not fixed audio-path latency or measured end-to-end response. A fixed 80 ms release is applied to the envelopes.
