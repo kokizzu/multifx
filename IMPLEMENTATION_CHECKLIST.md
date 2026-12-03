@@ -250,7 +250,7 @@ Status marks in the first column mean: [x] implemented and verified, [~] partial
 
 - [x] Verify the 1.4 release-note controls: Version C/D, ten single/pair modes, Mix, and Level. No vendor numeric ranges/defaults are published; current manual landing page is v1.4 Rev E, and no distinct v1.4 Rev D artifact was verified.
 - [x] Confirm existing Modulation Dimension Chorus at ID 47 exposes both versions, all ten mode choices, Mix, and Level and has tests for mode/version/channel/allocation behavior. This is functional control coverage only; its project-authored paired-mode profiles do not prove simultaneous circuits or Line 6/BOSS sound parity.
-- [ ] Add a clear “Dimension W control analogue” picker label while retaining the existing stable processor/ID; verify category and browser controls. No second DSP block is needed.
+- [x] Added the “Dimension W control analogue · project-authored” label to the existing Modulation picker entry at stable ID 47; the focused `make web-test-essex-vibe` passed on 2026-12-04, including its browser self-test for the exact label, category, and ID, and its browser/native guitar-DI comparisons. The separate full `make web-test` stopped at the Stereo Crossover browser/native comparison (maximum difference 0.0348242; RMS 0.00733673); its 153 native CTest cases passed. No DSP block, processor state, or measured CPU/memory cost changed; physical comparison and listening remain open.
 
 ## Melofty Axom Max V1.9.2 catalog and version applicability (2026-11-27)
 

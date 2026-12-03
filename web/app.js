@@ -198,7 +198,7 @@ const EFFECT_NAMES = [
   "Harmonic Resonator",
   "Three-band compressor",
   "Bit Crusher",
-  "Dimension Chorus",
+  "Dimension W control analogue · project-authored",
   "Triple-Double Chorus",
   "Four-band resonator",
   "Diatonic Harmonizer",
@@ -27506,6 +27506,14 @@ async function runBrowserSelfTest() {
     const effectRows = [...effectsList.querySelectorAll(".effect-row")];
     const initialEffectState = enabledEffects();
     const effectIds = effectRows.map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
+    const dimensionWPickerName = "Dimension W control analogue · project-authored";
+    const dimensionWPickerRow = effectRows.find((row) =>
+      Number(row.querySelector("[data-effect]")?.dataset.effect) === 47);
+    if (EFFECT_NAMES[47] !== dimensionWPickerName ||
+        dimensionWPickerRow?.dataset.category !== "modulation" ||
+        dimensionWPickerRow?.querySelector(".effect-name")?.textContent !== dimensionWPickerName) {
+      throw new Error("Dimension W control analogue must keep the stable ID 47 in Modulation.");
+    }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
     const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
     const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "prime-bbd-delay"].includes(

@@ -2957,7 +2957,7 @@
       "device": "Line 6 Helix Stadium XL",
       "feature": "Dimension W control-level comparison with existing Dimension Chorus",
       "date": "2026-11-27",
-      "status": "Line 6 1.4 release notes document Version C/D, all ten single/pair modes, Mix, and Level. TabletFX already implements the complete named control set in its Modulation Dimension Chorus at picker ID 47; no duplicate DSP or missing control is identified.",
+      "status": "Line 6 1.4 release notes document Version C/D, all ten single/pair modes, Mix, and Level. TabletFX's project-authored Modulation processor at stable picker ID 47 now displays the label ‘Dimension W control analogue · project-authored’. Focused make web-test-essex-vibe passed on 2026-12-04, including the browser self-test assertion and browser/native guitar-DI comparisons. Separate full make web-test stopped at Stereo Crossover browser/native comparison (maximum difference 0.0348242; RMS 0.00733673), while all 153 native CTest cases passed. No duplicate DSP or processor behavior changed.",
       "official_sources": [
         {
           "title": "Helix Stadium 1.4 release notes",
@@ -2975,8 +2975,8 @@
         }
       ],
       "documented_controls": "Version C/D; Mode 1, 2, 3, 4, 1+2, 1+3, 1+4, 2+3, 2+4, 3+4; Mix 0% = no effect, 100% = no dry signal; Level. Higher single numbers increase effect; paired modes provide deeper modulation. Numeric Version/Mode/Level bounds/defaults are not published.",
-      "project_coverage": "Existing Dimension Chorus at Modulation ID 47 exposes both versions and all ten modes plus Mix and Level. Its Mix range 0–100% and Level −24..+12 dB are project-authored. One modulated delay voice is used; paired-mode profiles are not verified simultaneous circuits. No vendor algorithm or sound parity is claimed.",
-      "remaining": "Consider an explicit picker attribution label while preserving the current stable ID; verify UI if changed. No new DSP module is required; existing tests cover controls and bounded allocation-free processing."
+      "project_coverage": "The visible picker label is ‘Dimension W control analogue · project-authored’ at Modulation ID 47; both versions, all ten modes, Mix, and Level remain available. Mix 0–100% and Level −24..+12 dB are project-authored. One modulated delay voice is used; paired-mode profiles are not verified simultaneous circuits. The browser self-test checks the label, Modulation category, and stable ID. No vendor algorithm or sound parity is claimed.",
+      "remaining": "Physical comparison/listening and target-device timing remain manual. Exact vendor numeric ranges/defaults, paired circuit behavior, and Line 6/BOSS algorithm or sound parity remain unknown; no new DSP module or CPU/memory cost was added."
     },
     {
       "device": "Melofty Axom Max",
