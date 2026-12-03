@@ -653,6 +653,20 @@ wet read ages are 0.021–20.021 ms before per-voice delay, not end-to-end
 latency. Human listening, hardware comparison, and target-device measurements
 remain open.
 
+Repeat benchmark (2026-12-03, AMD Ryzen 9 5950X, Release; 48 kHz stereo,
+128-frame callbacks, 2,666.67 µs deadline). Values are p50/p95/p99/p99.9/max
+processor time as a percentage of the callback deadline; memory is processor
+state bytes.
+
+| Profile | Memory | p50 | p95 | p99 | p99.9 | Max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dual Chromatic Pitch | 776,272 B | 0.20% | 0.41% | 0.61% | 1.42% | 7.56% |
+| Quad Chromatic Pitch | 776,272 B | 0.33% | 0.57% | 0.82% | 1.60% | 4.73% |
+| Quad Chromatic Delay | 822,384 B | 0.45% | 0.72% | 1.02% | 1.77% | 2.84% |
+
+This benchmark does not emit an explicit deadline-miss counter. Every measured
+maximum was below 2,666.67 µs, so no over-deadline callback was observed. These
+are isolated desktop-host measurements and do not predict tablet DSP use.
 ## Chromatic Pitch Delay and extended Arpeggiator range (2026-11-24)
 
 The project-authored Chromatic Pitch Delay was measured in a Release build on an AMD Ryzen 9 5950X at 48 kHz stereo/128-frame callbacks (2.667 ms deadline; 2,000 warm-up and 5,000 measured blocks). Its processor-call p50/p95/p99/p99.9/max was 10.4013/14.0888/16.7569/22.0945/26.3696% of one callback, with 1,262,216 B directly owned state. A wet pitch repeat has 256 samples (5.333 ms) of pitch-engine latency; dry remains immediate. `process()` allocates no memory. These are one desktop benchmark run and do not predict Android tablet load or end-to-end route latency.

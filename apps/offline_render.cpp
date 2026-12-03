@@ -136,6 +136,8 @@ struct Options {
     bool diatonic_harmonizer_enabled = false;
     tabletfx::effects::DiatonicHarmonizerConfig diatonic_harmonizer{};
     bool fractal_diatonic_harmonizer_enabled = false;
+    bool fractal_chromatic_pitch_enabled = false;
+    tabletfx::FractalChromaticPitchParameters fractal_chromatic_pitch{};
     bool pitch_arpeggiator_enabled = false;
     bool pitch_arpeggiator_run_explicit = false;
     tabletfx::effects::PitchArpeggiatorParameters pitch_arpeggiator{};
@@ -816,6 +818,31 @@ Options parse_options(int argc, char** argv, int first) {
         }
         if (key == "--fractal-diatonic-harmonizer") {
             options.fractal_diatonic_harmonizer_enabled = true;
+            continue;
+        }
+        if (key == "--fractal-chromatic-pitch") {
+            options.fractal_chromatic_pitch_enabled = true;
+            continue;
+        }
+        if (key == "--fractal-chromatic-pitch-mode") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument("Missing value for " + std::string(key));
+            }
+            const std::string_view value(argv[++i]);
+            if (value == "dual") {
+                options.fractal_chromatic_pitch.mode =
+                    tabletfx::FractalChromaticPitchMode::Dual;
+            } else if (value == "quad") {
+                options.fractal_chromatic_pitch.mode =
+                    tabletfx::FractalChromaticPitchMode::Quad;
+            } else if (value == "quad-delay") {
+                options.fractal_chromatic_pitch.mode =
+                    tabletfx::FractalChromaticPitchMode::QuadDelay;
+            } else {
+                throw std::invalid_argument(
+                    "Fractal Chromatic Pitch mode must be dual, quad, or quad-delay");
+            }
+            options.fractal_chromatic_pitch_enabled = true;
             continue;
         }
         if (key == "--pitch-arpeggiator") {
@@ -4484,6 +4511,10 @@ std::vector<std::unique_ptr<tabletfx::Effect>> make_effects(const Options& optio
             std::make_unique<tabletfx::effects::FractalDiatonicHarmonizer>(
                 static_cast<float>(sample_rate), channels));
     }
+    if (options.fractal_chromatic_pitch_enabled) {
+        effects.push_back(std::make_unique<tabletfx::FractalChromaticPitch>(
+            static_cast<float>(sample_rate), options.fractal_chromatic_pitch));
+    }
     if (std::abs(options.output_gain_db) > 0.0001F) {
         effects.push_back(std::make_unique<tabletfx::Gain>(
             options.output_gain_db, static_cast<float>(sample_rate)));
@@ -6210,6 +6241,8 @@ void print_usage() {
                     " [--diatonic-harmonizer-tap-division free|half|quarter|dotted-quarter|quarter-triplet|eighth|dotted-eighth|eighth-triplet|sixteenth]"
                     " [--diatonic-harmonizer-tempo-bpm BPM]"
                     " [--fractal-diatonic-harmonizer (project-authored monophonic tracker; dual-voice defaults)]"
+                   " [--fractal-chromatic-pitch (project-authored pitch shifter)]"
+                   " [--fractal-chromatic-pitch-mode dual|quad|quad-delay]"
                   " [--pitch-arpeggiator] [--pitch-arpeggiator-run on|off]"
                   " [--pitch-arpeggiator-mix 0..1] [--pitch-arpeggiator-output-level 0..2]"
                   " [--pitch-arpeggiator-trigger-threshold-dbfs -90..0]"

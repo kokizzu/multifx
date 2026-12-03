@@ -59,10 +59,13 @@ starting shifts are +7/−12/0/0 semitones; the last two are quieter voices in
 the four-voice UI default.
 
 The project does **not** implement the Guide's Detector Source or Pitch
-Tracking choices, Formant Correction, or the distinct Quad Chromatic Delay
-feedback-after-shift topology. Per-voice delay controls do not establish that
-missing Quad Chromatic Delay behavior. Tracking quality and formant behavior
-remain unverified.
+Tracking choices, or Formant Correction. The existing
+`FractalChromaticHarmonizer` implements Quad Chromatic Delay's feedback-after-
+shift topology, with a separate post-shift feedback path per voice. The new
+`FractalChromaticPitch` implementation adds Dual mode's cross-coupled
+pre-shifter feedback path. Native tests exercise both project-authored feedback
+behaviors. They do not establish Fractal DSP, settings, tracking quality, or
+sound parity. Formant behavior and tracking quality remain unverified.
 
 ### Verification and performance
 

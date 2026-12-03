@@ -647,12 +647,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configurePedalDetune(parameters.pedalDetune || [0, 0.5]);
       this.configureMutantFilter(parameters.mutantFilter ||
         [1, 0.5, 350, 2200, 4, 0, 5, 80, 5, 0]);
-      this.configureFractalChromaticHarmonizer(
-        parameters.fractalChromaticHarmonizer || [
-          -12, 0, 0.20, -0.65, 0, 0,
-          7, 0, 0.20, -0.20, 0, 0,
-          12, 0, 0.20, 0.20, 0, 0,
-          -5, 0, 0.20, 0.65, 0, 0,
+       this.configureFractalChromaticPitch(
+         parameters.fractalChromaticPitch || [
+           -12, 0, 0.20, -0.65, 0, 0, 0,
+           7, 0, 0.20, -0.20, 0, 0, 0,
+           12, 0, 0.20, 0.20, 0, 0, 0,
+           -5, 0, 0.20, 0.65, 0, 0, 0,
+           1, 0, 0.35, 0, 0.5, 120, 0, 0,
+            1, 1, 1, 1,
         ],
       );
       this.configureFractalDiatonicHarmonizer(parameters.fractalDiatonicHarmonizer || {

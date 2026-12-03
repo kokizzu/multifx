@@ -2483,6 +2483,14 @@
         "Dual Chromatic pre-shifter cross-coupled feedback is the next Fractal capability-audit item; numeric bounds/defaults and exact model applicability are unknown.",
         "No Fractal algorithm, DSP, settings, tracking-quality, or sound parity is claimed."
       ]
+    {
+      "name": "Fractal FM9 Mark II Turbo — Chromatic Pitch",
+      "date": "2026-12-03",
+      "category": "Pitch",
+      "picker_index": 112,
+      "display_number": 113,
+      "status": "Automated-complete project-authored effect at existing Pitch ID 112. Native tests, local prerecorded guitar-DI browser/WASM Play, Windows MinGW shared-core/offline-renderer build, and 48 kHz/128-frame callback benchmarks pass. The highest observed profile max is 8.11% of the callback budget, with no observed deadline misses. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open."
+    },
     }
   ],
   "previous_checkpoint": {

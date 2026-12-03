@@ -9478,7 +9478,7 @@ for (const control of [...fractalChromaticPitchControls, ...fractalChromaticPitc
   control.addEventListener("input", updateFractalChromaticPitch);
   control.addEventListener("change", updateFractalChromaticPitch);
 }
-updateFractalChromaticHarmonizer();
+updateFractalChromaticPitch();
 
 const fractalDiatonicVoiceDefaults = [
   { harmonySteps: 2, detuneCents: 0, level: 40, pan: -30, delayMs: 0, feedback: 0 },
@@ -22958,7 +22958,7 @@ async function runFenderPedalDetuneBrowserSmokeTest(reference, captureView, capt
   }
 }
 
-async function runFractalChromaticHarmonizerBrowserSmokeTest(reference, captureView, captureBuffer) {
+async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousControls = fractalChromaticPitchControls.map((control) => control.value);
   const previousSharedControls = fractalChromaticPitchSharedControls.map((control) => control.value);

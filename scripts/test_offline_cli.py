@@ -1544,6 +1544,90 @@ def check_fractal_diatonic_harmonizer(executable: Path) -> None:
             )
 
 
+def check_fractal_chromatic_pitch(executable: Path) -> None:
+    sample_rate = 48000
+    frame_count = 24000
+    source_samples = []
+    for frame in range(frame_count):
+        time_seconds = frame / sample_rate
+        attack = min(1.0, frame / 180.0)
+        decay = math.exp(-time_seconds / 0.55)
+        phase = 2.0 * math.pi * 220.0 * time_seconds
+        pick_transient = 0.15 * math.sin(
+            2.0 * math.pi * 3300.0 * time_seconds
+        ) * math.exp(-frame / 120.0)
+        guitar_like = (
+            0.50 * math.sin(phase)
+            + 0.25 * math.sin(2.0 * phase)
+            + 0.12 * math.sin(3.0 * phase)
+            + 0.06 * math.sin(4.0 * phase)
+            + pick_transient
+        )
+        source_samples.append(round(22000 * attack * decay * guitar_like))
+
+    with tempfile.TemporaryDirectory(
+        prefix="tabletfx-fractal-chromatic-pitch-cli-test-"
+    ) as directory:
+        root = Path(directory)
+        source = root / "deterministic-guitar-pluck.wav"
+        dry_output = root / "dry.wav"
+        write_pcm16(source, sample_rate, source_samples)
+        dry_result = subprocess.run(
+            [str(executable), "render", str(source), str(dry_output)],
+            capture_output=True, text=True, check=True,
+        )
+        if "processors=0" not in dry_result.stdout:
+            raise AssertionError("Dry reference unexpectedly instantiated an effect")
+        dry = struct.unpack(
+            f"<{frame_count}f", dry_output.read_bytes()[44:44 + frame_count * 4]
+        )
+
+        configurations = (
+            ("default", ["--fractal-chromatic-pitch"]),
+            ("dual", ["--fractal-chromatic-pitch-mode", "dual"]),
+            ("quad", ["--fractal-chromatic-pitch-mode", "quad"]),
+            ("quad-delay", ["--fractal-chromatic-pitch-mode", "quad-delay"]),
+        )
+        for name, flags in configurations:
+            output = root / f"{name}.wav"
+            result = subprocess.run(
+                [str(executable), "render", str(source), str(output), *flags],
+                capture_output=True, text=True, check=True,
+            )
+            if "processors=1" not in result.stdout:
+                raise AssertionError(
+                    f"Fractal Chromatic Pitch {name} option did not instantiate one processor"
+                )
+            rendered = struct.unpack(
+                f"<{frame_count}f", output.read_bytes()[44:44 + frame_count * 4]
+            )
+            if not all(math.isfinite(value) for value in rendered):
+                raise AssertionError(
+                    f"Fractal Chromatic Pitch {name} mode produced non-finite audio"
+                )
+            if max(map(abs, rendered)) < 0.01:
+                raise AssertionError(
+                    f"Fractal Chromatic Pitch {name} mode produced silent audio"
+                )
+            difference_rms = math.sqrt(
+                sum((wet - dry_sample) ** 2
+                    for wet, dry_sample in zip(rendered, dry, strict=True))
+                / frame_count
+            )
+            if difference_rms < 1.0e-3:
+                raise AssertionError(
+                    f"Fractal Chromatic Pitch {name} mode did not change the rendered guitar signal"
+                )
+
+        invalid = subprocess.run(
+            [str(executable), "render", str(source), str(root / "invalid.wav"),
+             "--fractal-chromatic-pitch-mode", "not-a-mode"],
+            capture_output=True, text=True, check=False,
+        )
+        if invalid.returncode == 0:
+            raise AssertionError("Fractal Chromatic Pitch accepted an unknown mode")
+
+
 def check_pitch_arpeggiator(executable: Path) -> None:
     sample_rate = 48000
     frame_count = 32768
@@ -3674,6 +3758,7 @@ def main() -> None:
     check_four_band_resonator(args.executable.resolve())
     check_diatonic_harmonizer(args.executable.resolve())
     check_fractal_diatonic_harmonizer(args.executable.resolve())
+    check_fractal_chromatic_pitch(args.executable.resolve())
     check_pitch_arpeggiator(args.executable.resolve())
     check_mono_guitar_synth(args.executable.resolve())
     check_note_generator(args.executable.resolve())
