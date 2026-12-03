@@ -85,20 +85,25 @@ void FractalChromaticPitch::set_parameters(
 
 bool FractalChromaticPitch::can_rebuild_voice_states_realtime(
     const FractalChromaticPitchParameters& parameters) const noexcept {
-    if (parameters.mode != FractalChromaticPitchMode::QuadDelay) return true;
+    const std::size_t active_voices = parameters.mode ==
+                                              FractalChromaticPitchMode::Dual
+                                          ? 2U
+                                          : 4U;
     for (std::size_t voice = 0; voice < parameters.voices.size(); ++voice) {
         const auto& requested = parameters.voices[voice];
-        if (!requested.enabled) continue;
+        if (voice >= active_voices || !requested.enabled) continue;
         const float delay_ms = requested.delay_tempo_beats > 0.0F
             ? 60000.0F * requested.delay_tempo_beats /
                   parameters.lfo_tempo_bpm
             : requested.delay_ms;
-        const float bounded_ms = std::clamp(delay_ms, kMinDelayMs, kMaxDelayMs);
+        const float bounded_ms = std::clamp(
+            delay_ms * parameters.master_delay_scale,
+            kMinDelayMs, kMaxDelayMs);
         if (bounded_ms <= 0.0F) continue;
         const std::size_t required_frames = static_cast<std::size_t>(
             std::ceil(sample_rate_ * bounded_ms / 1000.0F)) + 2U;
-        if (voice >= quad_delay_history_.size() ||
-            quad_delay_history_[voice].size() < required_frames) {
+        if (voice >= post_delay_history_.size() ||
+            post_delay_history_[voice].size() < required_frames) {
             return false;
         }
     }
@@ -124,14 +129,7 @@ void FractalChromaticPitch::rebuild_voice_state_realtime(
     const float delay_frames = sample_rate_ * std::clamp(
         delay_ms * parameters_.master_delay_scale,
         kMinDelayMs, kMaxDelayMs) / 1000.0F;
-    state.delay_frames = parameters_.mode ==
-                                 FractalChromaticPitchMode::QuadDelay
-                             ? 0.0F
-                             : delay_frames;
-    state.post_delay_frames = parameters_.mode ==
-                                      FractalChromaticPitchMode::QuadDelay
-                                  ? delay_frames
-                                  : 0.0F;
+    state.post_delay_frames = delay_frames;
     state.level = db_to_linear(parameters.level_db);
     const float pan_percent = std::clamp(
         parameters.pan_percent * parameters_.master_pan_scale,
@@ -225,7 +223,7 @@ FractalChromaticPitchParameters FractalChromaticPitch::sanitize(
 
 std::size_t FractalChromaticPitch::memory_bytes() const noexcept {
     std::size_t bytes = sizeof(*this) + history_.capacity() * sizeof(float);
-    for (const auto& line : quad_delay_history_) {
+    for (const auto& line : post_delay_history_) {
         bytes += line.capacity() * sizeof(float);
     }
     return bytes;
@@ -251,14 +249,7 @@ void FractalChromaticPitch::rebuild_voice_states() noexcept {
             tempo_delay_ms * parameters_.master_delay_scale,
             kMinDelayMs, kMaxDelayMs);
         const float delay_frames = sample_rate_ * delay_ms / 1000.0F;
-        state.delay_frames = parameters_.mode ==
-                                     FractalChromaticPitchMode::QuadDelay
-                                 ? 0.0F
-                                 : delay_frames;
-        state.post_delay_frames = parameters_.mode ==
-                                          FractalChromaticPitchMode::QuadDelay
-                                      ? delay_frames
-                                      : 0.0F;
+        state.post_delay_frames = delay_frames;
         state.level = db_to_linear(parameters.level_db);
         const float pan_percent = std::clamp(
             parameters.pan_percent * parameters_.master_pan_scale,
@@ -269,11 +260,16 @@ void FractalChromaticPitch::rebuild_voice_states() noexcept {
         state.phase = 0.0F;
         state.enabled = parameters.enabled;
         state.post_delay_write_frame = 0U;
-        if (parameters_.mode == FractalChromaticPitchMode::QuadDelay &&
-            state.enabled && state.post_delay_frames > 0.0F) {
+        state.post_delay_valid_frames = 0U;
+        const std::size_t active_voices = parameters_.mode ==
+                                                  FractalChromaticPitchMode::Dual
+                                              ? 2U
+                                              : 4U;
+        if (index < active_voices && state.enabled &&
+            state.post_delay_frames > 0.0F) {
             const std::size_t required_frames = static_cast<std::size_t>(
                 std::ceil(std::max(1.0F, state.post_delay_frames))) + 2U;
-            rebuild_quad_delay_line(index, required_frames);
+            rebuild_post_delay_line(index, required_frames);
         }
     }
     master_level_ = db_to_linear(parameters_.master_level_db);
@@ -281,10 +277,10 @@ void FractalChromaticPitch::rebuild_voice_states() noexcept {
     update_lfo_rate();
 }
 
-void FractalChromaticPitch::rebuild_quad_delay_line(
+void FractalChromaticPitch::rebuild_post_delay_line(
     std::size_t voice, std::size_t required_frames) noexcept {
-    if (voice >= quad_delay_history_.size()) return;
-    auto& line = quad_delay_history_[voice];
+    if (voice >= post_delay_history_.size()) return;
+    auto& line = post_delay_history_[voice];
     try {
         if (line.size() < required_frames) {
             line.resize(required_frames, 0.0F);
@@ -297,10 +293,10 @@ void FractalChromaticPitch::rebuild_quad_delay_line(
     }
 }
 
-float FractalChromaticPitch::process_quad_delay(
+float FractalChromaticPitch::process_voice_delay(
     std::size_t voice, float input) noexcept {
     auto& state = voice_state_[voice];
-    auto& line = quad_delay_history_[voice];
+    auto& line = post_delay_history_[voice];
     if (line.size() < 3U) {
         return input;
     }
@@ -313,6 +309,8 @@ float FractalChromaticPitch::process_quad_delay(
         if (++state.post_delay_write_frame == line.size()) {
             state.post_delay_write_frame = 0U;
         }
+        state.post_delay_valid_frames = std::min(
+            state.post_delay_valid_frames + 1U, line.size());
         return input;
     }
 
@@ -324,21 +322,30 @@ float FractalChromaticPitch::process_quad_delay(
     if (read_position < 0.0F) {
         read_position += static_cast<float>(line.size());
     }
-    const auto first_index = static_cast<std::size_t>(read_position);
-    const auto second_index = first_index + 1U == line.size()
-        ? 0U
-        : first_index + 1U;
-    const float fraction = read_position - static_cast<float>(first_index);
-    const float delayed = line[first_index] +
-        fraction * (line[second_index] - line[first_index]);
-    const float feedback = std::clamp(
-        parameters_.voices[voice].feedback *
-            parameters_.master_feedback_scale,
-        0.0F, 0.9F);
+    float delayed = 0.0F;
+    if (state.post_delay_valid_frames >=
+        static_cast<std::size_t>(std::ceil(delay))) {
+        const auto first_index = static_cast<std::size_t>(read_position);
+        const auto second_index = first_index + 1U == line.size()
+            ? 0U
+            : first_index + 1U;
+        const float fraction = read_position - static_cast<float>(first_index);
+        delayed = line[first_index] +
+            fraction * (line[second_index] - line[first_index]);
+    }
+    const float feedback = parameters_.mode ==
+                                   FractalChromaticPitchMode::QuadDelay
+                               ? std::clamp(
+                                     parameters_.voices[voice].feedback *
+                                         parameters_.master_feedback_scale,
+                                     0.0F, 0.9F)
+                               : 0.0F;
     line[state.post_delay_write_frame] = safe_signal(input + delayed * feedback);
     if (++state.post_delay_write_frame == line.size()) {
         state.post_delay_write_frame = 0U;
     }
+    state.post_delay_valid_frames = std::min(
+        state.post_delay_valid_frames + 1U, line.size());
     return safe_signal(delayed);
 }
 
@@ -394,8 +401,7 @@ float FractalChromaticPitch::process_voice(
         ratio = std::exp2(cents / 1200.0F);
     }
     if (std::abs(ratio - 1.0F) < 0.00001F) {
-        return read_interpolated(kBaseLookbackFrames + state.delay_frames,
-                                 source_channel);
+        return read_interpolated(kBaseLookbackFrames, source_channel);
     }
 
     float phase_a = state.phase;
@@ -415,7 +421,7 @@ float FractalChromaticPitch::process_voice(
                                       : (1.0F - phase_a) * 2.0F;
     const float weight_a = ramp * ramp * (3.0F - 2.0F * ramp);
     const float weight_b = 1.0F - weight_a;
-    const float fixed_delay = kBaseLookbackFrames + state.delay_frames;
+    const float fixed_delay = kBaseLookbackFrames;
     const float first = read_interpolated(fixed_delay + delay_a, source_channel);
     const float second = read_interpolated(fixed_delay + delay_b, source_channel);
     const float output = first * weight_a + second * weight_b;
@@ -500,12 +506,11 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
             }
             float raw_shifted = safe_signal(process_voice(
                 voice, source_channel, lfo_offsets[voice]));
-            if (parameters_.mode == FractalChromaticPitchMode::QuadDelay) {
-                raw_shifted = process_quad_delay(voice, raw_shifted);
-            }
+            raw_shifted = process_voice_delay(voice, raw_shifted);
             if (voice < dual_voice_outputs.size()) {
-                // Feedback taps are taken before voice/master output gain, then
-                // cross-fed into the other shifter on the next frame.
+                // Dual feedback taps follow each voice's delay but remain
+                // before voice/master output gain. The return is cross-fed to
+                // the other shifter on the next frame.
                 dual_voice_outputs[voice] = raw_shifted;
             }
             const float shifted = safe_signal(raw_shifted *
@@ -561,9 +566,10 @@ void FractalChromaticPitch::reset() noexcept {
     for (auto& state : voice_state_) {
         state.phase = 0.0F;
         state.post_delay_write_frame = 0U;
+        state.post_delay_valid_frames = 0U;
     }
     feedback_last_.fill(0.0F);
-    for (auto& line : quad_delay_history_) {
+    for (auto& line : post_delay_history_) {
         std::fill(line.begin(), line.end(), 0.0F);
     }
     lfo_sine_ = 0.0F;

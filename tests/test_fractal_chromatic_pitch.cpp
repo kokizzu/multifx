@@ -189,6 +189,79 @@ void test_per_voice_delay_and_quad_slot() {
     assert(std::abs(audio[first_wet_sample] - 0.70710678F) < 1.0e-5F);
 }
 
+void test_dual_and_quad_voice_delay_is_after_pitch_shifting() {
+    constexpr std::size_t kDelayFrames = 336U;
+    constexpr float kDelayMs = 7.0F;
+    for (const auto mode : {FractalChromaticPitchMode::Dual,
+                            FractalChromaticPitchMode::Quad}) {
+        auto dry_parameters = one_voice(7.0F);
+        dry_parameters.mode = mode;
+        auto delayed_parameters = dry_parameters;
+        delayed_parameters.voices[0].delay_ms = kDelayMs;
+
+        FractalChromaticPitch dry(kSampleRate, dry_parameters);
+        FractalChromaticPitch delayed(kSampleRate, delayed_parameters);
+        if (delayed.memory_bytes() <= dry.memory_bytes()) {
+            std::fprintf(stderr,
+                         "Per-voice delay storage was not included in memory accounting\n");
+            std::abort();
+        }
+        auto dry_audio = sine(12000U, 220.0F);
+        auto delayed_audio = dry_audio;
+        dry.process(dry_audio, 1U);
+        g_tracked_allocations.store(0U, std::memory_order_relaxed);
+        g_track_allocations.store(true, std::memory_order_relaxed);
+        delayed.process(delayed_audio, 1U);
+        g_track_allocations.store(false, std::memory_order_relaxed);
+        if (g_tracked_allocations.load(std::memory_order_relaxed) != 0U) {
+            std::fprintf(stderr,
+                         "Per-voice delay processing allocated memory\n");
+            std::abort();
+        }
+
+        float maximum_error = 0.0F;
+        for (std::size_t frame = kDelayFrames; frame < dry_audio.size(); ++frame) {
+            maximum_error = std::max(
+                maximum_error,
+                std::abs(delayed_audio[frame] -
+                         dry_audio[frame - kDelayFrames]));
+        }
+        if (maximum_error >= 1.0e-5F) {
+            std::fprintf(stderr,
+                         "Voice delay is not a post-shifter offset: mode=%u, max error=%g\n",
+                         static_cast<unsigned>(mode), maximum_error);
+            std::abort();
+        }
+
+        auto too_long = delayed.parameters();
+        too_long.voices[0].delay_ms = 8.0F;
+        g_tracked_allocations.store(0U, std::memory_order_relaxed);
+        g_track_allocations.store(true, std::memory_order_relaxed);
+        const bool accepted_too_long = delayed.set_parameters_realtime(too_long);
+        g_track_allocations.store(false, std::memory_order_relaxed);
+        if (accepted_too_long ||
+            g_tracked_allocations.load(std::memory_order_relaxed) != 0U) {
+            std::fprintf(stderr,
+                         "Realtime delay update accepted an unreserved buffer\n");
+            std::abort();
+        }
+
+        auto within_capacity = delayed.parameters();
+        within_capacity.voices[0].delay_ms = 6.0F;
+        g_tracked_allocations.store(0U, std::memory_order_relaxed);
+        g_track_allocations.store(true, std::memory_order_relaxed);
+        const bool accepted_reserved =
+            delayed.set_parameters_realtime(within_capacity);
+        g_track_allocations.store(false, std::memory_order_relaxed);
+        if (!accepted_reserved ||
+            g_tracked_allocations.load(std::memory_order_relaxed) != 0U) {
+            std::fprintf(stderr,
+                         "Realtime delay update failed within reserved capacity\n");
+            std::abort();
+        }
+    }
+}
+
 void test_stereo_split_routes_dual_voices() {
     FractalChromaticPitchParameters parameters{};
     parameters.mode = FractalChromaticPitchMode::Dual;
@@ -637,6 +710,7 @@ int main() {
     test_shifted_impulse_read_age_stays_within_pitch_window();
     test_up_and_down_octave_tracking();
     test_per_voice_delay_and_quad_slot();
+    test_dual_and_quad_voice_delay_is_after_pitch_shifting();
     test_stereo_split_routes_dual_voices();
     test_stereo_split_routes_quad_voice_three_and_four();
     test_processing_is_independent_of_callback_partitioning();

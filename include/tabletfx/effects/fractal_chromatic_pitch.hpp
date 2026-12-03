@@ -75,12 +75,11 @@ struct FractalChromaticPitchParameters {
 //
 // This processor is not a Fractal algorithm or sound match. It uses a bounded
 // 20 ms dual-tap crossfade shifter. The direct dry path is immediate; pitch
-// voices read from a 1-sample minimum age through a 20 ms pitch window, plus
-// each voice's optional delay. A single fixed two-channel history buffer is
-// shared by all four voices. Quad Chromatic Delay allocates a separate mono
-// delay line only for each enabled voice with a nonzero post-shifter delay;
-// parameter updates may therefore allocate, while process() never does. The
-// dual/quad names do not imply vendor parity.
+// voices read from a 1-sample minimum age through a 20 ms pitch window. Each
+// enabled voice with a nonzero delay also uses a separate mono post-shifter
+// delay line; Dual routes its delayed voice output into the other pitch
+// shifter's feedback input. Parameter updates may allocate, while process()
+// never does. The dual/quad names do not imply vendor parity.
 class FractalChromaticPitch final : public Effect {
 public:
     // The project-authored shifter reads at least one sample behind the frame
@@ -125,9 +124,9 @@ private:
         float ratio = 1.0F;
         float phase = 0.0F;
         float window_frames = 960.0F;
-        float delay_frames = 0.0F;
         float post_delay_frames = 0.0F;
         std::size_t post_delay_write_frame = 0U;
+        std::size_t post_delay_valid_frames = 0U;
         float level = 0.0F;
         float pan_left = 0.70710678F;
         float pan_right = 0.70710678F;
@@ -141,10 +140,10 @@ private:
     [[nodiscard]] bool can_rebuild_voice_states_realtime(
         const FractalChromaticPitchParameters& parameters) const noexcept;
     void rebuild_voice_state_realtime(std::size_t voice) noexcept;
-    void rebuild_quad_delay_line(std::size_t voice,
+    void rebuild_post_delay_line(std::size_t voice,
                                  std::size_t required_frames) noexcept;
-    [[nodiscard]] float process_quad_delay(std::size_t voice,
-                                           float input) noexcept;
+    [[nodiscard]] float process_voice_delay(std::size_t voice,
+                                            float input) noexcept;
     [[nodiscard]] float read_interpolated(float delay_frames,
                                           std::size_t channel) const noexcept;
     [[nodiscard]] float process_voice(std::size_t voice,
@@ -156,7 +155,7 @@ private:
     FractalChromaticPitchParameters parameters_{};
     std::array<VoiceState, 4> voice_state_{};
     std::vector<float> history_;
-    std::array<std::vector<float>, 4> quad_delay_history_{};
+    std::array<std::vector<float>, 4> post_delay_history_{};
     std::size_t capacity_frames_ = 0;
     std::size_t write_frame_ = 0;
     float master_level_ = 1.0F;

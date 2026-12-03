@@ -684,6 +684,45 @@ state bytes.
 This benchmark does not emit an explicit deadline-miss counter. Every measured
 maximum was below 2,666.67 µs, so no over-deadline callback was observed. These
 are isolated desktop-host measurements and do not predict tablet DSP use.
+## Fractal Chromatic Pitch delay-routing correction (2026-12-04)
+
+The November 2026 Blocks Guide's Pitch table labels Dual Chromatic feedback
+“Shift Inside” and lists a per-voice 0–2,000 ms delay; its pp. 76–79 diagram
+places the delay after pitch shifting and returns the delayed voice before the
+shifters, cross-feeding the two voices. The prior project path applied Dual and
+plain-Quad delay before shifting. TabletFX now applies each voice delay after
+its shifter, cross-feeds the delayed Dual output into the other shifter, leaves
+plain Quad without feedback, and retains Quad Chromatic Delay's independent
+post-shift feedback lines. These are project-authored paths, not Fractal DSP or
+sound parity.
+
+The focused native regression uses a 7 ms (336-frame) delay and verifies that
+Dual and Quad output equals the corresponding no-delay shifted output offset
+by 336 frames. It also checks memory accounting, reserved real-time delay
+changes, rejection of a longer unreserved delay, and zero allocations while
+processing. The local prerecorded Guitar-TECHS DI HeadlessChrome/WASM test
+passed three Play captures at Pitch ID 112; the shifted-parameter difference
+RMS was 0.0339807 and the Quad-delay difference RMS was 0.00390579. These
+output differences verify parameter routing, not musical tracking quality.
+
+Repeat benchmark (2026-12-04, AMD Ryzen 9 5950X, Release; 48 kHz stereo,
+128-frame callbacks, 2,666.67 µs deadline). Values are p50/p95/p99/p99.9/max
+processor time as a percentage of one callback deadline:
+
+| Profile | Memory | p50 | p95 | p99 | p99.9 | Max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dual Chromatic Pitch, cross-feedback 0.9 | 776,272 B | 0.20% | 0.43% | 0.52% | 1.01% | 2.53% |
+| Quad Chromatic Pitch | 776,272 B | 0.36% | 0.57% | 0.71% | 1.04% | 11.51% |
+| Quad Chromatic Delay, four 60 ms lines, feedback 0.65 | 822,384 B | 0.51% | 0.85% | 1.00% | 1.55% | 14.80% |
+
+All measured maxima stayed below the 2,666.67 µs callback deadline; the
+benchmark does not emit a separate miss counter. Focused browser telemetry
+reported 787,692 B for the active single-line case. These are isolated desktop
+processor-call and memory measurements, not tablet performance or whole-chain
+guarantees. Wet shifter read ages remain 0.021–20.021 ms before the configured
+post-shifter delay; dry remains immediate. Human listening, hardware comparison,
+exact FM9 Mark II Turbo applicability, installed firmware, and target-device
+timing remain open.
 ## Chromatic Pitch Delay and extended Arpeggiator range (2026-11-24)
 
 The project-authored Chromatic Pitch Delay was measured in a Release build on an AMD Ryzen 9 5950X at 48 kHz stereo/128-frame callbacks (2.667 ms deadline; 2,000 warm-up and 5,000 measured blocks). Its processor-call p50/p95/p99/p99.9/max was 10.4013/14.0888/16.7569/22.0945/26.3696% of one callback, with 1,262,216 B directly owned state. A wet pitch repeat has 256 samples (5.333 ms) of pitch-engine latency; dry remains immediate. `process()` allocates no memory. These are one desktop benchmark run and do not predict Android tablet load or end-to-end route latency.
