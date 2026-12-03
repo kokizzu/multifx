@@ -25893,7 +25893,7 @@ async function runResonatorBrowserSmokeTest(
         !row.querySelector(".effect-name")?.textContent.includes("not a pitch-tracked synth") ||
         !checkbox || checkbox.checked || resonatorControls.length !== 39 ||
         resonatorControls.map((control) => Number(control.value)).join(",") !== expectedDefaults.join(",") ||
-        EFFECT_NAMES.length !== 129 || effectMemory.length !== EFFECT_NAMES.length ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Fractal Resonator") || effectMemory.length !== EFFECT_NAMES.length ||
         DEFAULT_PARAMETERS.resonator.join(",") !== expectedDefaults.join(",") ||
         effectMemory[effectIndex] <= 0 || effectMemory[effectIndex] >= 1_000_000) {
       throw new Error(`Fractal Resonator picker/default/memory check failed: category=${row?.dataset.category}, parameters=${DEFAULT_PARAMETERS.resonator.length}/${DEFAULT_PARAMETERS.resonator.join(",")}, memory=${effectMemory.length}/${effectMemory[effectIndex]}.`);
@@ -26131,7 +26131,7 @@ async function runEuclideanDelayBrowserSmokeTest(
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
         !row.querySelector(".effect-name")?.textContent.startsWith("Euclidean Delay") ||
         !checkbox || checkbox.checked || euclideanDelayControls.length !== 10 ||
-        EFFECT_NAMES.length !== 129 || effectMemory.length !== EFFECT_NAMES.length ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Euclidean Delay") || effectMemory.length !== EFFECT_NAMES.length ||
         DEFAULT_PARAMETERS.euclideanDelay.join(",") !== defaults ||
         uiDefaults !== "125,8,3,0,0.25,25,0,20,20000,false" ||
         euclideanDelayControls[9].checked ||
