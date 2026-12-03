@@ -1747,6 +1747,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         accepted,
         state: this.module._tf_chain_looper_state(this.chain),
         frames: this.module._tf_chain_looper_frames(this.chain),
+        effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
+        sampleRate: globalThis.sampleRate || 48000,
+      });
+    } else if (message.type === "looper-cut" && this.ready) {
+      const accepted = this.module._tf_chain_looper_cut(
+        this.chain, Number(message.keepPercent) | 0,
+      ) !== 0;
+      this.port.postMessage({
+        type: "looper-status",
+        accepted,
+        state: this.module._tf_chain_looper_state(this.chain),
+        frames: this.module._tf_chain_looper_frames(this.chain),
+        effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
         sampleRate: globalThis.sampleRate || 48000,
       });
     } else if (message.type === "looper-options" && this.ready) {

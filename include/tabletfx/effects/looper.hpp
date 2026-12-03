@@ -196,6 +196,30 @@ public:
         return true;
     }
 
+    // Keep a nonempty prefix of the current loop. The cut retains the audio in
+    // place and records only the previous length for constant-time undo/redo.
+    [[nodiscard]] bool cut_after_frames(std::size_t frames_to_keep) noexcept {
+        if (loop_frames_ == 0U || frames_to_keep == 0U ||
+            frames_to_keep >= loop_frames_ ||
+            state_ == LooperState::Recording ||
+            state_ == LooperState::Overdubbing || pending_record_start_ ||
+            pending_record_stop_) {
+            return false;
+        }
+
+        // This edit only changes the logical loop length. Keep the samples in
+        // place and use the history length for constant-time undo and redo.
+        history_frames_ = loop_frames_;
+        history_is_shared_ = true;
+        undo_available_ = true;
+        redo_available_ = false;
+        loop_frames_ = frames_to_keep;
+        record_position_ = 0U;
+        playback_position_ = 0.0;
+        state_ = LooperState::Stopped;
+        return true;
+    }
+
     // Doubles a stopped loop by appending a second copy. The fixed history
     // buffer holds the result, leaving the original loop available to undo.
     [[nodiscard]] bool double_loop() noexcept {

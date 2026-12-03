@@ -348,6 +348,13 @@ web-test-deluxe-looper: test web-build
 bench-deluxe-looper:
 	$(PYTHON) scripts/run_cmake.py bench-deluxe-looper
 
+.PHONY: test-phrase-looper web-test-phrase-looper bench-phrase-looper
+test-phrase-looper:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_looper_tests --test-filter tabletfx_looper_tests --verbose
+web-test-phrase-looper: test-phrase-looper web-build
+	$(PYTHON) scripts/web.py test-phrase-looper
+bench-phrase-looper:
+	$(PYTHON) scripts/run_cmake.py bench-phrase-looper
 .PHONY: test-fractal-custom-shifter
 test-fractal-custom-shifter:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_fractal_custom_shifter_tests --test-filter tabletfx_fractal_custom_shifter_tests --verbose

@@ -2523,14 +2523,22 @@
           <button class="button" type="button" data-looper-command="4">Undo</button>
           <button class="button" type="button" data-looper-command="5">Redo</button>
           <button class="button" type="button" data-looper-command="6">Clear</button>
+          <button class="button" type="button" data-looper-command="7">Double</button>
         </div>
         <div class="gain-controls">
+          <label class="mix-control" for="looper-cut-keep-percent"><span>Short Cut · keep prefix · project-authored</span><output id="looper-cut-keep-percent-value" for="looper-cut-keep-percent">100%</output><input id="looper-cut-keep-percent" type="range" min="1" max="100" step="1" value="100"></label>
+          <button class="button" id="looper-short-cut" type="button">Short Cut</button>
           <label><input id="looper-reverse" type="checkbox"> Reverse playback</label>
           <label><input id="looper-half-speed" type="checkbox"> Half-speed playback</label>
           <label class="mix-control" for="looper-overdub-level"><span>Overdub input</span><output id="looper-overdub-level-value" for="looper-overdub-level">100%</output><input id="looper-overdub-level" type="range" min="0" max="100" value="100"></label>
           <label><input id="looper-auto-record" type="checkbox"> Auto Record when stopped</label>
           <label class="mix-control" for="looper-auto-record-threshold-db"><span>Auto Record threshold</span><output for="looper-auto-record-threshold-db">−36 dBFS</output><input id="looper-auto-record-threshold-db" type="range" min="-90" max="0" step="1" value="-36"></label>
+          <label><input id="looper-quantize-recording" type="checkbox"> Quantize record start/stop · project-authored</label>
+          <label class="mix-control" for="looper-quantize-subdivision"><span>Beat subdivision · project-authored</span><select id="looper-quantize-subdivision"><option value="0" selected>Quarter note · default</option><option value="1">Eighth note</option><option value="2">Sixteenth note</option><option value="3">Eighth note triplet</option><option value="4">Sixteenth note triplet</option></select></label>
+          <label class="mix-control" for="looper-quantize-tempo-bpm"><span>Beat tempo · project-authored</span><output for="looper-quantize-tempo-bpm">120 BPM</output><input id="looper-quantize-tempo-bpm" type="range" min="40" max="300" step="1" value="120"></label>
         </div>
+        <p class="hint">Double copies the stopped loop into the existing fixed history buffer for one-step undo; the copy is bounded by this looper’s 192,000-frame capacity. Short Cut keeps the leading selected percentage and resets playback to the start. This cut point and range are project-authored; 100% is the safe default and leaves the loop unchanged. The XR1 documentation does not describe a cut-point gesture, so this control does not claim XR1 UI parity.</p>
+        <p class="hint">When enabled, manual record and stop commands wait for the next selected project beat boundary. The XR1 FAQ only confirms beat-aligned record start/end; its grid, default, tempo-change behavior, looper type, and firmware applicability are unpublished. Quantization adds scheduling wait, not fixed audio-path latency.</p>
         <output id="looper-status" class="status" role="status">Stopped · no loop</output>
       </div>
       <div class="effect-parameter-group" aria-label="Deluxe Looper controls">

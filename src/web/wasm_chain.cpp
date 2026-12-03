@@ -1886,6 +1886,16 @@ public:
         }
     }
 
+    [[nodiscard]] bool looper_cut(std::uint32_t keep_percent) noexcept {
+        if (keep_percent == 0U || keep_percent >= 100U) {
+            return false;
+        }
+        auto* looper = static_cast<tabletfx::Looper*>(effects_[60].effect.get());
+        const std::size_t frames_to_keep =
+            looper->loop_frames() * static_cast<std::size_t>(keep_percent) / 100U;
+        return looper->cut_after_frames(frames_to_keep);
+    }
+
     void configure_looper(bool reverse, bool half_speed, float overdub_level,
                           bool auto_record_enabled,
                           float auto_record_threshold_db) noexcept {
@@ -7764,6 +7774,11 @@ TABLETFX_WASM_EXPORT void tf_chain_set_five_band_eq(
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_command(
     void* opaque, std::uint32_t command) noexcept {
     return opaque != nullptr && as_chain(opaque)->looper_command(command) ? 1U : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_cut(
+    void* opaque, std::uint32_t keep_percent) noexcept {
+    return opaque != nullptr && as_chain(opaque)->looper_cut(keep_percent) ? 1U : 0U;
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_set_looper_options(

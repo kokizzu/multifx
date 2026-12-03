@@ -1558,3 +1558,16 @@ On AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo with 128-frame ca
 | 8 voices, 15 ms granule | 0.6968% | 1.7314% | 2.6596% | 3.5753% | 6.6531% | 0/20,000 |
 
 The large isolated maxima are scheduler/host outliers; no profile missed its callback deadline. These are processor-call timings on this desktop, not whole-chain load or a prediction for mobile hardware. One, four, and eight voices run respectively at 0.397%, 0.993%, and 1.814% p95 of the callback budget in this test. `make test` and the focused local-guitar `make web-test-fractal-plex-detune` pass; `make windows-cross-build` passes the Windows MinGW core/offline-renderer build. A separate full `make web-browser-test` run still fails in its unrelated existing Through-Zero Flanger smoke; the focused Detune test passes. Human listening, Windows runtime/UI, Android/Linux/Windows device timing, exact FM9 Mark II Turbo applicability, and installed firmware remain unverified. No Fractal DSP/settings/latency/sound parity is claimed.
+## Phrase Looper Double / Short Cut — 2026-12-03
+
+On AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, the Phrase Looper was benchmarked with a maximum 192,000-frame (4 s) stereo loop and fixed effect memory of 3,072,152 B (3,072,000 B sample storage). Each profile used 256 warm-up and 30,000 measured 128-frame callbacks at 48 kHz; the callback budget is 2.666667 ms. Timed regions contain only `process()`: loop recording, Play/overdub setup and snapshots, and deterministic input-block regeneration are outside the timing. Values are percentages of that callback budget, not whole-chain or hardware CPU load.
+
+| Profile | `process()` budget share p50 / p95 / p99 / p99.9 / max | Deadline misses |
+|---|---:|---:|
+| Stopped/idle with maximum loop loaded (no auto-record; pass-through early return) | 0.000750 / 0.001125 / 0.001125 / 0.001125 / 0.279000% | 0/30,000 |
+| Playback, maximum loop | 0.022875 / 0.044625 / 0.051000 / 0.257625 / 0.992287% | 0/30,000 |
+| Overdub, maximum loop | 0.027375 / 0.055500 / 0.062250 / 0.335250 / 8.849475% | 0/30,000 |
+
+The stopped profile measures the current dry pass-through path; the project has no separate Phrase Looper bypass control. One-time `double_loop()` command timing was measured separately, with three warm-up and 101 measured operations: p50/p95/p99/max was 0.0279/0.0463/0.0503/0.0546 ms, with 0/101 longer than the 2.666667 ms callback budget. Native tests cover fixed memory and absence of callback allocations. These isolated desktop timings are not target-device or whole-chain guarantees; the large overdub maximum is a host timing outlier, still below the callback deadline.
+
+The focused HeadlessChrome 151 browser/WASM smoke used local prerecorded Guitar-TECHS DI. Two passing time-gated captures produced 9,216 recorded → 18,432 doubled → 9,216 kept → 3,686 recut frames with Play RMS 0.08894536, and 11,264 → 22,528 → 11,264 → 4,505 frames with Play RMS 0.0819448273. The capture frame count and output RMS vary between runs because the smoke drives record/stop controls on a browser clock; the reported WASM effect memory remained 3,072,112 B in both runs. These are functional smoke captures, not repeatable timing or audio-quality measurements.

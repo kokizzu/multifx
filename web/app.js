@@ -662,6 +662,13 @@ const looperAutoRecord = document.querySelector("#looper-auto-record");
 const looperAutoRecordThreshold = document.querySelector(
   "#looper-auto-record-threshold-db",
 );
+const looperQuantizeRecording = document.querySelector("#looper-quantize-recording");
+const looperQuantizeSubdivision = document.querySelector("#looper-quantize-subdivision");
+const looperQuantizeTempoBpm = document.querySelector("#looper-quantize-tempo-bpm");
+const looperCutKeepPercent = document.querySelector("#looper-cut-keep-percent");
+const looperCutKeepPercentValue = document.querySelector("#looper-cut-keep-percent-value");
+const looperShortCutButton = document.querySelector("#looper-short-cut");
+let lastLooperStatusMessage = null;
 const deluxeLooperReverse = document.querySelector("#deluxe-looper-reverse");
 const deluxeLooperHalfSpeed = document.querySelector("#deluxe-looper-half-speed");
 const deluxeLooperPlayback = document.querySelector("#deluxe-looper-playback");
@@ -5659,8 +5666,12 @@ function updatePhaseInvertControl() {
 
 function updateLooperOptions() {
   looperOverdubLevelValue.value = `${looperOverdubLevel.value}%`;
+  looperCutKeepPercentValue.value = `${Number(looperCutKeepPercent.value)}%`;
   looperAutoRecordThreshold.parentElement.querySelector("output").value =
     `${Number(looperAutoRecordThreshold.value)} dBFS`;
+  const quantizationTempoBpm = Number(looperQuantizeTempoBpm.value);
+  looperQuantizeTempoBpm.parentElement.querySelector("output").value =
+    `${quantizationTempoBpm} BPM`;
   if (workletNode) {
     workletNode.port.postMessage({
       type: "looper-options",
@@ -5669,6 +5680,10 @@ function updateLooperOptions() {
       overdubLevel: Number(looperOverdubLevel.value) / 100,
       autoRecord: looperAutoRecord.checked,
       autoRecordThresholdDb: Number(looperAutoRecordThreshold.value),
+      quantizationEnabled: looperQuantizeRecording.checked,
+      quantizationBpm: quantizationTempoBpm,
+      quantizationSubdivision: Number(looperQuantizeSubdivision.value),
+      sampleRateHz: audioContext?.sampleRate ?? 48000,
     });
   }
 }
@@ -5679,6 +5694,17 @@ function sendLooperCommand(command) {
     return;
   }
   workletNode.port.postMessage({ type: "looper-command", command });
+}
+
+function sendLooperCut() {
+  if (!workletNode) {
+    looperStatus.value = "Load audio and start processed playback first";
+    return;
+  }
+  workletNode.port.postMessage({
+    type: "looper-cut",
+    keepPercent: Number(looperCutKeepPercent.value) | 0,
+  });
 }
 
 function updateDeluxeLooperOptions() {
@@ -7898,6 +7924,7 @@ async function setupProcessor(testOptions = null) {
     } else if (message?.type === "tuner-reading") {
       renderTunerReading(message);
     } else if (message?.type === "looper-status") {
+      lastLooperStatusMessage = message;
       const labels = ["Stopped", "Recording", "Playing", "Overdubbing"];
       const state = labels[message.state] || "Unknown";
       const frames = Number(message.frames) || 0;
@@ -8302,6 +8329,9 @@ for (const button of document.querySelectorAll("[data-looper-command]")) {
   });
 }
 
+looperCutKeepPercent.addEventListener("input", updateLooperOptions);
+looperShortCutButton.addEventListener("click", sendLooperCut);
+
 for (const button of document.querySelectorAll("[data-deluxe-looper-command]")) {
   button.addEventListener("click", () => {
     sendDeluxeLooperCommand(Number(button.dataset.deluxeLooperCommand));
@@ -8342,6 +8372,10 @@ looperHalfSpeed.addEventListener("change", updateLooperOptions);
 looperOverdubLevel.addEventListener("input", updateLooperOptions);
 looperAutoRecord.addEventListener("change", updateLooperOptions);
 looperAutoRecordThreshold.addEventListener("input", updateLooperOptions);
+looperQuantizeRecording.addEventListener("change", updateLooperOptions);
+looperQuantizeSubdivision.addEventListener("change", updateLooperOptions);
+looperQuantizeTempoBpm.addEventListener("input", updateLooperOptions);
+looperQuantizeTempoBpm.addEventListener("change", updateLooperOptions);
 for (const control of [
   deluxeLooperReverse, deluxeLooperHalfSpeed, deluxeLooperPlayback,
   deluxeLooperOverdubDecay, deluxeLooperLowCut, deluxeLooperHighCut,
@@ -13142,6 +13176,408 @@ async function runPhraseLooperAutoRecordBrowserSmokeTest() {
     looperOverdubLevel.value = previousOptions.overdubLevel;
     looperAutoRecord.checked = previousOptions.autoRecord;
     looperAutoRecordThreshold.value = previousOptions.thresholdDb;
+    updateLooperOptions();
+    if (workletNode) {
+      const checkboxes = [...document.querySelectorAll("[data-effect]")];
+      checkboxes.forEach((checkbox, index) => {
+        checkbox.checked = previousEffectState[index];
+        workletNode.port.postMessage({
+          type: "enable",
+          index,
+          value: previousEffectState[index],
+        });
+      });
+    }
+  }
+}
+
+async function runPhraseLooperQuantizationBrowserSmokeTest() {
+  const previousEffectState = enabledEffects();
+  const previousOptions = {
+    reverse: looperReverse.checked,
+    halfSpeed: looperHalfSpeed.checked,
+    overdubLevel: looperOverdubLevel.value,
+    autoRecord: looperAutoRecord.checked,
+    thresholdDb: looperAutoRecordThreshold.value,
+    quantize: looperQuantizeRecording.checked,
+    subdivision: looperQuantizeSubdivision.value,
+    tempoBpm: looperQuantizeTempoBpm.value,
+  };
+  const testEnabled = previousEffectState.map((_, index) =>
+    index === 0 || index === 60);
+  let loopCleared = false;
+  let realWorkletNode = null;
+
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext) {
+      throw new Error("Phrase Looper quantization smoke test requires the browser audio chain and local guitar fixture.");
+    }
+    realWorkletNode = workletNode;
+    const subdivisionValues = [...looperQuantizeSubdivision.options]
+      .map((option) => option.value).join(",");
+    if (looperQuantizeRecording.checked ||
+        looperQuantizeSubdivision.value !== "0" ||
+        looperQuantizeTempoBpm.value !== "120" ||
+        subdivisionValues !== "0,1,2,3,4" ||
+        looperQuantizeTempoBpm.min !== "40" ||
+        looperQuantizeTempoBpm.max !== "300" ||
+        looperQuantizeTempoBpm.step !== "1") {
+      throw new Error("Phrase Looper quantization must default Off/quarter-note/120 BPM with the documented project-authored choices.");
+    }
+
+    const capturedOptions = [];
+    workletNode = { port: { postMessage: (message) => capturedOptions.push(message) } };
+    updateLooperOptions();
+    const defaultOptions = capturedOptions.at(-1);
+    if (defaultOptions?.type !== "looper-options" ||
+        defaultOptions.quantizationEnabled !== false ||
+        defaultOptions.quantizationBpm !== 120 ||
+        defaultOptions.quantizationSubdivision !== 0 ||
+        defaultOptions.sampleRateHz !== audioContext.sampleRate) {
+      throw new Error("Phrase Looper default quantization controls must reach the WASM setup message.");
+    }
+    looperQuantizeRecording.checked = true;
+    looperQuantizeSubdivision.value = "4";
+    looperQuantizeTempoBpm.value = "300";
+    updateLooperOptions();
+    const enabledOptions = capturedOptions.at(-1);
+    if (enabledOptions?.quantizationEnabled !== true ||
+        enabledOptions.quantizationBpm !== 300 ||
+        enabledOptions.quantizationSubdivision !== 4) {
+      throw new Error("Phrase Looper quantization controls must send the selected beat grid and tempo to WASM.");
+    }
+    workletNode = realWorkletNode;
+
+    await audioContext.resume();
+    stopSource(false);
+    looperReverse.checked = false;
+    looperHalfSpeed.checked = false;
+    looperOverdubLevel.value = "100";
+    looperAutoRecord.checked = false;
+    looperQuantizeRecording.checked = true;
+    looperQuantizeSubdivision.value = "4";
+    looperQuantizeTempoBpm.value = "300";
+    updateLooperOptions();
+
+    const checkboxes = [...document.querySelectorAll("[data-effect]")];
+    checkboxes.forEach((checkbox, index) => {
+      checkbox.checked = testEnabled[index];
+      workletNode.port.postMessage({
+        type: "enable",
+        index,
+        value: testEnabled[index],
+      });
+    });
+
+    const samples = decodedAudio.getChannelData(0);
+    const firstActiveFrame = samples.findIndex((sample) => Math.abs(sample) > 1e-4);
+    if (firstActiveFrame < 0) {
+      throw new Error("Phrase Looper quantization guitar fixture contains no active sample.");
+    }
+
+    const source = audioContext.createBufferSource();
+    source.buffer = decodedAudio;
+    source.loop = true;
+    source.connect(workletNode);
+    activeSource = source;
+    playbackOffset = 0;
+    playbackStartedAt = audioContext.currentTime;
+    workletNode.port.postMessage({ type: "active", value: true });
+    source.start(0, firstActiveFrame / decodedAudio.sampleRate);
+
+    looperStatus.value = "Preparing quantized loop";
+    sendLooperCommand(6);
+    await waitForLooperStatus("Stopped · no loop");
+    looperStatus.value = "Waiting for quantized record start";
+    sendLooperCommand(0);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    looperStatus.value = "Waiting for quantized record stop";
+    sendLooperCommand(3);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    looperStatus.value = "Checking quantized loop playback";
+    sendLooperCommand(1);
+    await waitForLooperStatus("Playing ·");
+    if (looperStatus.value.includes("no loop") ||
+        looperStatus.value.includes("command unavailable")) {
+      throw new Error(`Phrase Looper did not record the local guitar fixture in quantized mode: ${looperStatus.value}`);
+    }
+    const playedStatus = looperStatus.value;
+
+    sendLooperCommand(6);
+    await waitForLooperStatus("Stopped · no loop");
+    loopCleared = true;
+    return {
+      quantize: true,
+      subdivision: "sixteenth-note triplet",
+      tempoBpm: 300,
+      playedStatus,
+      clearedStatus: looperStatus.value,
+    };
+  } finally {
+    stopSource(false);
+    if (realWorkletNode) workletNode = realWorkletNode;
+    if (workletNode && !loopCleared) sendLooperCommand(6);
+    looperReverse.checked = previousOptions.reverse;
+    looperHalfSpeed.checked = previousOptions.halfSpeed;
+    looperOverdubLevel.value = previousOptions.overdubLevel;
+    looperAutoRecord.checked = previousOptions.autoRecord;
+    looperAutoRecordThreshold.value = previousOptions.thresholdDb;
+    looperQuantizeRecording.checked = previousOptions.quantize;
+    looperQuantizeSubdivision.value = previousOptions.subdivision;
+    looperQuantizeTempoBpm.value = previousOptions.tempoBpm;
+    updateLooperOptions();
+    if (workletNode) {
+      const checkboxes = [...document.querySelectorAll("[data-effect]")];
+      checkboxes.forEach((checkbox, index) => {
+        checkbox.checked = previousEffectState[index];
+        workletNode.port.postMessage({
+          type: "enable",
+          index,
+          value: previousEffectState[index],
+        });
+      });
+    }
+  }
+}
+
+async function runPhraseLooperEditBrowserSmokeTest() {
+  const previousEffectState = enabledEffects();
+  const previousControls = {
+    reverse: looperReverse.checked,
+    halfSpeed: looperHalfSpeed.checked,
+    overdubLevel: looperOverdubLevel.value,
+    autoRecord: looperAutoRecord.checked,
+    thresholdDb: looperAutoRecordThreshold.value,
+    quantize: looperQuantizeRecording.checked,
+    subdivision: looperQuantizeSubdivision.value,
+    tempoBpm: looperQuantizeTempoBpm.value,
+    keepPercent: looperCutKeepPercent.value,
+  };
+  const testEnabled = previousEffectState.map((_, index) =>
+    index === 0 || index === 60);
+  let loopCleared = false;
+  let silenceSource = null;
+  let analyser = null;
+  let silentGain = null;
+  let outputRms = 0;
+
+  const clickCommand = async (command, description) => {
+    const previousMessage = lastLooperStatusMessage;
+    looperStatus.value = `Waiting for Phrase Looper ${description}`;
+    const button = document.querySelector(`[data-looper-command="${command}"]`);
+    if (!button) throw new Error(`Phrase Looper ${description} button is missing.`);
+    button.click();
+    const started = performance.now();
+    while (lastLooperStatusMessage === previousMessage) {
+      if (performance.now() - started > 3000) {
+        throw new Error(`Timed out waiting for Phrase Looper ${description}: ${looperStatus.value}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    return lastLooperStatusMessage;
+  };
+  const clickCut = async (description) => {
+    const previousMessage = lastLooperStatusMessage;
+    looperStatus.value = `Waiting for Phrase Looper ${description}`;
+    looperShortCutButton.click();
+    const started = performance.now();
+    while (lastLooperStatusMessage === previousMessage) {
+      if (performance.now() - started > 3000) {
+        throw new Error(`Timed out waiting for Phrase Looper ${description}: ${looperStatus.value}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    return lastLooperStatusMessage;
+  };
+
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext) {
+      throw new Error("Phrase Looper edit smoke test requires the browser chain and prerecorded Guitar-TECHS DI fixture.");
+    }
+    if (looperCutKeepPercent.min !== "1" ||
+        looperCutKeepPercent.max !== "100" ||
+        looperCutKeepPercent.step !== "1" ||
+        looperCutKeepPercent.defaultValue !== "100") {
+      throw new Error("Phrase Looper Short Cut must have a 1–100% range and a safe 100% default.");
+    }
+    await audioContext.resume();
+    stopSource(false);
+    looperReverse.checked = false;
+    looperHalfSpeed.checked = false;
+    looperOverdubLevel.value = "100";
+    looperAutoRecord.checked = false;
+    looperAutoRecordThreshold.value = "-36";
+    looperQuantizeRecording.checked = false;
+    looperQuantizeSubdivision.value = "0";
+    looperQuantizeTempoBpm.value = "120";
+    looperCutKeepPercent.value = "100";
+    updateLooperOptions();
+
+    const checkboxes = [...document.querySelectorAll("[data-effect]")];
+    checkboxes.forEach((checkbox, index) => {
+      checkbox.checked = testEnabled[index];
+      workletNode.port.postMessage({ type: "enable", index, value: testEnabled[index] });
+    });
+    workletNode.port.postMessage({ type: "reset" });
+
+    const samples = decodedAudio.getChannelData(0);
+    const firstActiveFrame = samples.findIndex((sample) => Math.abs(sample) > 1e-4);
+    if (firstActiveFrame < 0) {
+      throw new Error("Phrase Looper local Guitar-TECHS DI fixture has no active sample.");
+    }
+    const source = audioContext.createBufferSource();
+    source.buffer = decodedAudio;
+    source.loop = true;
+    source.connect(workletNode);
+    activeSource = source;
+    playbackOffset = 0;
+    playbackStartedAt = audioContext.currentTime;
+    workletNode.port.postMessage({ type: "active", value: true });
+    source.start(0, firstActiveFrame / decodedAudio.sampleRate);
+
+    const recording = await clickCommand(0, "recording");
+    if (!recording.accepted || recording.state !== 1) {
+      throw new Error(`Phrase Looper Record did not enter recording: ${looperStatus.value}`);
+    }
+    const busyDouble = await clickCommand(7, "Double rejection during recording");
+    if (busyDouble.accepted) {
+      throw new Error("Phrase Looper Double must reject while a recording is active.");
+    }
+    looperCutKeepPercent.value = "50";
+    updateLooperOptions();
+    const busyCut = await clickCut("Short Cut rejection during recording");
+    if (busyCut.accepted) {
+      throw new Error("Phrase Looper Short Cut must reject while a recording is active.");
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    const finishedRecording = await clickCommand(3, "finish recording");
+    if (!finishedRecording.accepted || finishedRecording.frames <= 0) {
+      throw new Error(`Phrase Looper did not capture the local Guitar-TECHS DI: ${looperStatus.value}`);
+    }
+    const recordedFrames = finishedRecording.frames;
+    const stopped = await clickCommand(3, "stop recorded loop");
+    if (stopped.state !== 0 || stopped.frames !== recordedFrames) {
+      throw new Error("Phrase Looper did not stop with the recorded loop retained.");
+    }
+
+    looperCutKeepPercent.value = "100";
+    updateLooperOptions();
+    const safeDefaultCut = await clickCut("safe 100% default cut rejection");
+    if (safeDefaultCut.accepted || safeDefaultCut.frames !== recordedFrames) {
+      throw new Error("The 100% Short Cut default must leave the loop unchanged.");
+    }
+
+    const doubled = await clickCommand(7, "Double");
+    if (!doubled.accepted || doubled.frames !== recordedFrames * 2) {
+      throw new Error(`Phrase Looper Double did not append one exact loop copy: ${looperStatus.value}`);
+    }
+    const effectMemoryBytes = Number(doubled.effectMemoryBytes);
+    if (!Number.isFinite(effectMemoryBytes) || effectMemoryBytes <= 0) {
+      throw new Error("Phrase Looper Double did not report fixed memory usage.");
+    }
+    const undoDouble = await clickCommand(4, "undo Double");
+    const redoDouble = await clickCommand(5, "redo Double");
+    if (!undoDouble.accepted || undoDouble.frames !== recordedFrames ||
+        !redoDouble.accepted || redoDouble.frames !== recordedFrames * 2) {
+      throw new Error("Phrase Looper Double undo/redo did not preserve the loop length.");
+    }
+
+    looperCutKeepPercent.value = "50";
+    updateLooperOptions();
+    const cut = await clickCut("50% Short Cut");
+    const cutFrames = Math.floor(recordedFrames);
+    if (!cut.accepted || cut.frames !== cutFrames) {
+      throw new Error(`Phrase Looper Short Cut did not keep half of the doubled loop: ${looperStatus.value}`);
+    }
+    const undoCut = await clickCommand(4, "undo Short Cut");
+    const redoCut = await clickCommand(5, "redo Short Cut");
+    if (!undoCut.accepted || undoCut.frames !== recordedFrames * 2 ||
+        !redoCut.accepted || redoCut.frames !== cutFrames) {
+      throw new Error("Phrase Looper Short Cut undo/redo did not preserve the selected prefix.");
+    }
+    looperCutKeepPercent.value = "40";
+    updateLooperOptions();
+    const recut = await clickCut("40% recut");
+    const recutFrames = Math.floor(cutFrames * 0.4);
+    if (!recut.accepted || recut.frames !== recutFrames) {
+      throw new Error("Phrase Looper recut did not keep the requested leading percentage.");
+    }
+    const undoRecut = await clickCommand(4, "undo recut");
+    const redoRecut = await clickCommand(5, "redo recut");
+    if (!undoRecut.accepted || undoRecut.frames !== cutFrames ||
+        !redoRecut.accepted || redoRecut.frames !== recutFrames) {
+      throw new Error("Phrase Looper recut undo/redo did not preserve the selected prefix.");
+    }
+
+    stopSource(false);
+    const silence = audioContext.createBuffer(2, 128, audioContext.sampleRate);
+    silenceSource = audioContext.createBufferSource();
+    silenceSource.buffer = silence;
+    silenceSource.loop = true;
+    silenceSource.connect(workletNode);
+    activeSource = silenceSource;
+    playbackOffset = 0;
+    playbackStartedAt = audioContext.currentTime;
+    workletNode.port.postMessage({ type: "active", value: true });
+    silenceSource.start();
+    analyser = audioContext.createAnalyser();
+    analyser.fftSize = 2048;
+    silentGain = audioContext.createGain();
+    silentGain.gain.value = 0;
+    workletNode.connect(analyser);
+    analyser.connect(silentGain);
+    silentGain.connect(audioContext.destination);
+    const playStatus = await clickCommand(1, "Play stored loop");
+    if (!playStatus.accepted || playStatus.state !== 2) {
+      throw new Error("Phrase Looper Play did not enter loop playback.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const outputSamples = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(outputSamples);
+    outputRms = Math.sqrt(outputSamples.reduce((sum, sample) => sum + sample * sample, 0) /
+      outputSamples.length);
+    if (!Number.isFinite(outputRms) || outputRms <= 1e-5) {
+      throw new Error(`Phrase Looper Play produced no measurable loop output (RMS ${outputRms}).`);
+    }
+    await clickCommand(3, "stop playback");
+    const cleared = await clickCommand(6, "clear stored loop");
+    if (!cleared.accepted || cleared.frames !== 0) {
+      throw new Error("Phrase Looper test cleanup failed to clear its captured loop.");
+    }
+    loopCleared = true;
+    return {
+      result: "passed",
+      localFixture: "prerecorded Guitar-TECHS DI",
+      recordedFrames,
+      doubleFrames: doubled.frames,
+      cutFrames,
+      recutFrames,
+      safeDefaultKeepPercent: 100,
+      effectMemoryBytes,
+      playOutputRms: outputRms,
+    };
+  } finally {
+    stopSource(false);
+    if (workletNode && !loopCleared) sendLooperCommand(6);
+    if (analyser) {
+      try { workletNode?.disconnect(analyser); } catch { /* test cleanup */ }
+    }
+    if (silentGain) {
+      try { analyser?.disconnect(silentGain); } catch { /* test cleanup */ }
+      try { silentGain.disconnect(audioContext.destination); } catch { /* test cleanup */ }
+    }
+    looperReverse.checked = previousControls.reverse;
+    looperHalfSpeed.checked = previousControls.halfSpeed;
+    looperOverdubLevel.value = previousControls.overdubLevel;
+    looperAutoRecord.checked = previousControls.autoRecord;
+    looperAutoRecordThreshold.value = previousControls.thresholdDb;
+    looperQuantizeRecording.checked = previousControls.quantize;
+    looperQuantizeSubdivision.value = previousControls.subdivision;
+    looperQuantizeTempoBpm.value = previousControls.tempoBpm;
+    looperCutKeepPercent.value = previousControls.keepPercent;
     updateLooperOptions();
     if (workletNode) {
       const checkboxes = [...document.querySelectorAll("[data-effect]")];
@@ -29308,6 +29744,23 @@ async function runBrowserSelfTest() {
        if (new URLSearchParams(location.search).get("selftest") === "fast-hard-gate") {
          testResult.textContent = "Checking Fast Hard Gate category and Play output with local guitar DI…";
         if (new URLSearchParams(location.search).get("selftest") === "fractal-plex-verb") {
+      if (new URLSearchParams(location.search).get("selftest") === "phrase-looper") {
+        testResult.textContent = "Recording, doubling, shortening, and playing the prerecorded Guitar-TECHS DI through Phrase Looper…";
+        const phraseLooperSmoke = await runPhraseLooperEditBrowserSmokeTest();
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: decodedAudio.numberOfChannels,
+          frames: decodedAudio.length,
+          picker: { index: 60, category: "Loop & performance", defaultDisabled: true },
+          phraseLooper: phraseLooperSmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Phrase Looper browser test";
+        return;
+      }
           testResult.textContent = "Checking Feedback Reverb category and local-guitar playback…";
           const feedbackReverbSmoke = await runFractalPlexVerbBrowserSmokeTest(
             reference, captureView, captureBuffer,
@@ -31088,6 +31541,9 @@ async function runBrowserSelfTest() {
     testResult.textContent = "Checking Phrase Looper threshold-triggered recording…";
     const phraseLooperAutoRecordSmoke =
       await runPhraseLooperAutoRecordBrowserSmokeTest();
+    testResult.textContent = "Checking Phrase Looper beat-quantized recording on local guitar audio…";
+    const phraseLooperQuantizationSmoke =
+      await runPhraseLooperQuantizationBrowserSmokeTest();
     testResult.textContent = "Checking Deluxe Looper record, playback, and clear on local guitar audio…";
     const deluxeLooperSmoke = await runDeluxeLooperBrowserSmokeTest();
     testResult.textContent = "Checking Step Filter Delay playback on local guitar audio…";
@@ -31355,6 +31811,7 @@ async function runBrowserSelfTest() {
       fractalThreeVoiceSynth: fractalThreeVoiceSynthSmoke,
       shufflingLooper: shufflingLooperSmoke,
       phraseLooperAutoRecord: phraseLooperAutoRecordSmoke,
+      phraseLooperQuantization: phraseLooperQuantizationSmoke,
       deluxeLooper: deluxeLooperSmoke,
       stepFilterDelay: stepFilterDelaySmoke,
       duckingDelay: duckingDelaySmoke,

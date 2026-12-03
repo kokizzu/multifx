@@ -896,7 +896,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                        reverse_reverb_only: bool = False,
                        barber_pole_phaser_only: bool = False,
                        poly_sustain_only: bool = False,
-                    multiband_compressor_only: bool = False) -> None:
+                     multiband_compressor_only: bool = False,
+                     phrase_looper_only: bool = False) -> None:
     compiler = emscripten_cpp()
                   dynamic_bloom_only: bool = False) -> None:
                   heliosphere_delay_only: bool = False) -> None:
@@ -940,6 +941,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Focused Prime BBD Delay browser test requires the local prerecorded guitar DI fixture."
             )
+        if phrase_looper_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Phrase Looper browser test requires the local prerecorded Guitar-TECHS DI fixture."
+            )
         if prerecorded_guitar_source is None:
             if (fractal_resonator_input_gain_only or fractal_resonator_effect_only
                     or fractal_three_voice_synth_mix_only
@@ -966,6 +971,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                                or poly_sustain_only
                            or multiband_compressor_only
                     or stereo_panner_only or formant_control_lfo_only
+                            or multiband_compressor_only or phrase_looper_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
                     or fender_stereo_flanger_phase_only
@@ -1525,6 +1531,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=muff-fuzz"
         elif glooper_only:
             url = base_url + "/web/index.html?selftest=glooper"
+        elif phrase_looper_only:
+            url = base_url + "/web/index.html?selftest=phrase-looper"
         elif cabinet_ir_filters_only:
             url = base_url + "/web/index.html?selftest=cabinet-ir-filters"
         elif fast_hard_gate_only:
@@ -1847,6 +1855,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or ratchet_only or nonlinear_reverb_only
                 or glooper_only
                 or cabinet_ir_filters_only
+                or glooper_only or phrase_looper_only
                 or crisscross_delay_only or multiband_compressor_only
                 else stereo_tape_echo_expression,
             )
@@ -1886,6 +1895,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif glooper_only:
             print("Focused project-authored two-lane Glooper browser/WASM prerecorded-guitar Play and capture smoke passed.")
             print(json.dumps(report, indent=2))
+        elif phrase_looper_only:
         elif volume_pan_only:
             print("Focused Volume/Pan browser/WASM Play smoke passed.")
             print(json.dumps(report, indent=2))
@@ -2069,6 +2079,7 @@ def main() -> None:
         "test-xr1-cabinet-ir-filters",
         "test-muff-fuzz",
         "test-glooper",
+        "test-phrase-looper",
         "test-fractal-ladder-filter",
         "test-stereo-harmonic-tremolo",
         "test-ratchet",
@@ -2112,6 +2123,8 @@ def main() -> None:
         browser_test(muff_fuzz_only=True)
     elif action == "test-glooper":
         browser_test(glooper_only=True)
+    elif action == "test-phrase-looper":
+        browser_test(phrase_looper_only=True)
     elif action == "test-fractal-plex-verb":
         browser_test(fractal_plex_verb_only=True)
     elif action == "test-fractal-ladder-filter":

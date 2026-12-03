@@ -331,6 +331,175 @@ void test_double_loop_accepts_exact_capacity_boundary() {
                 looper.loop_frames() == tabletfx::Looper::maximum_frames(),
             "boundary double should restore exact capacity on redo");
 }
+    require(undone, "boundary double should be undoable");
+    require(frames_after_undo == half_capacity,
+            "boundary double undo should retain the original loop length");
+    require(redone, "boundary double should be redoable");
+    require(looper.loop_frames() == tabletfx::Looper::maximum_frames(),
+            "boundary double redo should restore exact capacity");
+    require(allocations == 0U,
+            "maximum-size Double, undo, and redo must not allocate");
+    require(looper.memory_bytes() == memory_before,
+            "maximum-size Double history must reuse the fixed stereo buffers");
+
+    std::array<float, 8U> first_frames{};
+    require(looper.play(), "maximum-size doubled loop should play");
+    looper.process(first_frames, 2U);
+    for (std::size_t frame = 0U; frame < 4U; ++frame) {
+        for (std::size_t channel = 0U; channel < 2U; ++channel) {
+            require(std::abs(first_frames[frame * 2U + channel] -
+                             loop_pattern(frame, channel)) < 1.0e-7F,
+                    "maximum-size Double must retain finite stereo samples");
+        }
+    }
+}
+
+void test_cut_after_frames_boundaries_undo_redo_and_recut() {
+    using tabletfx::Looper;
+    using tabletfx::LooperState;
+
+    Looper looper(1U);
+    require(!looper.cut_after_frames(1U),
+            "an empty loop must reject a cut");
+    record_pattern(looper, 4U, 1U);
+    const std::size_t memory_before = looper.memory_bytes();
+    const bool undo_before = looper.can_undo();
+    const bool redo_before = looper.can_redo();
+
+    require(!looper.cut_after_frames(0U), "a zero-length cut must be rejected");
+    require(!looper.cut_after_frames(4U),
+            "a cut that retains the full loop must be rejected");
+    require(!looper.cut_after_frames(5U),
+            "a cut beyond the loop length must be rejected");
+    require(looper.loop_frames() == 4U && looper.can_undo() == undo_before &&
+                looper.can_redo() == redo_before,
+            "rejected cuts must not change loop or history state");
+
+    require(looper.cut_after_frames(3U), "a valid prefix cut should succeed");
+    require(looper.loop_frames() == 3U && looper.state() == LooperState::Stopped,
+            "cut should retain the requested prefix and stop transport");
+    require(looper.undo(), "cut should be undoable");
+    require(looper.loop_frames() == 4U && looper.can_redo(),
+            "undo should restore the complete pre-cut loop");
+    require(looper.redo(), "cut should be redoable");
+    require(looper.loop_frames() == 3U && looper.can_undo(),
+            "redo should restore the shortened loop");
+    require(looper.cut_after_frames(2U),
+            "a new cut after redo should replace the redo history");
+    require(looper.loop_frames() == 2U && looper.can_undo() &&
+                !looper.can_redo(),
+            "recut should keep only its immediate predecessor undoable");
+
+    std::array<float, 2U> output{};
+    require(looper.play(), "recut loop should play");
+    looper.process(output, 1U);
+    require(std::abs(output[0] - loop_pattern(0U, 0U)) < 1.0e-7F &&
+                std::abs(output[1] - loop_pattern(1U, 0U)) < 1.0e-7F,
+            "recut playback must preserve the selected prefix samples");
+    require(looper.memory_bytes() == memory_before,
+            "cut and its history must reuse fixed loop storage");
+}
+
+void test_cut_after_frames_playback_and_recording_states() {
+    using tabletfx::Looper;
+    using tabletfx::LooperState;
+
+    Looper looper(1U);
+    require(looper.record(), "recording should begin for state checks");
+    constexpr std::array<float, 4U> source{0.1F, 0.2F, 0.3F, 0.4F};
+    auto recording = source;
+    looper.process(recording, 1U);
+    require(!looper.cut_after_frames(2U),
+            "cut must be rejected during recording");
+    require(looper.state() == LooperState::Recording &&
+                looper.loop_frames() == source.size(),
+            "rejected recording-state cut must preserve transport and samples");
+    looper.stop();
+
+    require(looper.play(), "recorded loop should enter playback");
+    require(looper.state() == LooperState::Playing,
+            "play command should set playback state");
+    require(looper.cut_after_frames(2U),
+            "cut should be accepted during playback");
+    require(looper.loop_frames() == 2U && looper.state() == LooperState::Stopped,
+            "playback cut should reset the cursor and stop safely");
+
+    require(looper.overdub(), "shortened loop should enter overdub");
+    require(!looper.cut_after_frames(1U),
+            "cut must be rejected during overdubbing");
+    require(looper.state() == LooperState::Overdubbing &&
+                looper.loop_frames() == 2U,
+            "rejected overdub-state cut must preserve the loop and transport");
+}
+
+void test_cut_history_transitions_to_later_edits() {
+    using tabletfx::Looper;
+
+    Looper looper(1U);
+    constexpr std::array<float, 4U> original{0.1F, 0.2F, 0.3F, 0.4F};
+    record(looper, original, 1U);
+    require(looper.cut_after_frames(3U), "initial prefix cut should succeed");
+    require(looper.double_loop(),
+            "double should work on a previously cut loop");
+    require(looper.loop_frames() == 6U,
+            "double should append the cut prefix to itself");
+    require(looper.undo() && looper.loop_frames() == 3U,
+            "undo after double should restore the cut prefix");
+    require(looper.redo() && looper.loop_frames() == 6U,
+            "redo after double should restore the doubled prefix");
+
+    constexpr std::array<float, 2U> replacement{0.55F, -0.2F};
+    record(looper, replacement, 1U);
+    require(looper.loop_frames() == replacement.size(),
+            "replacement recording after cut/double should have its new length");
+    require(looper.undo() && looper.loop_frames() == 6U,
+            "replacement undo should restore the doubled loop");
+    std::array<float, 6U> doubled_output{};
+    require(looper.play(), "undo should restore playable doubled audio");
+    looper.process(doubled_output, 1U);
+    const std::array<float, 6U> expected{
+        0.1F, 0.2F, 0.3F, 0.1F, 0.2F, 0.3F};
+    require(doubled_output == expected,
+            "subsequent edit undo must preserve cut/doubled audio in place");
+    require(looper.redo() && looper.loop_frames() == replacement.size(),
+            "replacement redo should remain valid after the cut history path");
+}
+
+void test_cut_after_frames_is_allocation_free_and_audio_stays_finite() {
+    using tabletfx::Looper;
+
+    Looper looper(1U);
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float infinity = std::numeric_limits<float>::infinity();
+    const std::array<float, 4U> source{0.25F, nan, infinity, -infinity};
+    record(looper, source, 1U);
+    const std::size_t memory_before = looper.memory_bytes();
+
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    const bool cut = looper.cut_after_frames(3U);
+    const bool undo = looper.undo();
+    const bool redo = looper.redo();
+    const bool recut = looper.cut_after_frames(2U);
+    count_allocations.store(false, std::memory_order_release);
+    const std::size_t allocations =
+        allocation_count.load(std::memory_order_relaxed);
+
+    require(cut && undo && redo && recut,
+            "cut, undo, redo, and recut should all succeed");
+    require(allocations == 0U,
+            "cut history operations must not allocate sample storage");
+    require(looper.memory_bytes() == memory_before,
+            "cut history operations must not change fixed memory usage");
+
+    std::array<float, 2U> output{};
+    require(looper.play(), "finite-audio loop should play after recut");
+    looper.process(output, 1U);
+    for (float sample : output) {
+        require(std::isfinite(sample) &&
+                    std::abs(sample) <= Looper::kSafetyCeiling,
+                "cut playback must remain finite and within the sample bound");
+    }
 
 void test_capacity_reset_and_invalid_samples() {
     tabletfx::Looper looper(1U);
@@ -452,6 +621,27 @@ void configure_short_quantization(tabletfx::Looper& looper) {
     looper.set_quantization_subdivision(
         LoopBeatSubdivision::sixteenth_note_triplet);
     looper.set_quantization_enabled(true);
+}
+
+void test_double_and_cut_reject_pending_quantized_start() {
+    tabletfx::Looper looper(1U);
+    constexpr std::array<float, 4U> original{0.1F, -0.2F, 0.3F, -0.4F};
+    record(looper, original, 1U);
+    configure_short_quantization(looper);
+
+    std::array<float, 1U> first_frame{};
+    looper.process(first_frame, 1U);
+    require(looper.record(), "quantized replacement should queue its start");
+    require(looper.state() == tabletfx::LooperState::Stopped &&
+                looper.loop_frames() == original.size(),
+            "pending quantized start should leave the old loop stopped and intact");
+    require(!looper.double_loop(),
+            "Double must reject while a quantized record start is pending");
+    require(!looper.cut_after_frames(2U),
+            "Short Cut must reject while a quantized record start is pending");
+    require(looper.state() == tabletfx::LooperState::Stopped &&
+                looper.loop_frames() == original.size(),
+            "rejected edits must preserve the loop while the start remains queued");
 }
 
 void test_quantization_is_opt_in_and_disabled_controls_remain_immediate() {
@@ -612,6 +802,10 @@ int main() {
         test_double_loop_duplicates_as_two_consecutive_copies();
         test_double_loop_rejects_empty_busy_and_over_capacity_without_mutation();
         test_double_loop_accepts_exact_capacity_boundary();
+        test_cut_after_frames_boundaries_undo_redo_and_recut();
+        test_cut_after_frames_playback_and_recording_states();
+        test_cut_history_transitions_to_later_edits();
+        test_cut_after_frames_is_allocation_free_and_audio_stays_finite();
         test_capacity_reset_and_invalid_samples();
         test_non_finite_samples_are_sanitized();
         test_auto_record_triggers_at_threshold_and_captures_crossing_frame();

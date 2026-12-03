@@ -340,6 +340,8 @@ target_link_libraries(tabletfx_fractal_tremolo_ducking_bench PRIVATE tabletfx_co
 add_executable(tabletfx_glooper_bench apps/glooper_bench.cpp)
 target_link_libraries(tabletfx_glooper_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_phrase_looper_bench apps/phrase_looper_bench.cpp)
+target_link_libraries(tabletfx_phrase_looper_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_porta_preamp_bench apps/porta_preamp_bench.cpp)
 target_link_libraries(tabletfx_porta_preamp_bench PRIVATE tabletfx_core)
 
