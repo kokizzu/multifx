@@ -116,10 +116,24 @@ def _plan_path(checkpoint: str, base_commit: str, patch_sha256: str) -> Path:
         "web/audio-worklet.js",
         "web/index.html",
     ),
+    "browser-test-stability": (
+        "IMPLEMENTATION_CHECKLIST.md",
+        "make/publish.mk",
+        "scripts/checkpoint_line_selectors.py",
+        "scripts/publish_isolated_checkpoint.py",
+        "scripts/web.py",
+        "web/app.js",
+    ),
     "effect-runtime-142-145",
     "fractal-plex-detune",
     "feedbacker-effect",
+        "browser-test-stability",
 def _prepare(publisher, checkpoint: str, mode: str) -> tuple[str, str, str, tuple[str, ...], str]:
+    if checkpoint == "browser-test-stability":
+        publisher.CHECKPOINTS[checkpoint] = (
+            ISOLATED_CHECKPOINT_PATHS[checkpoint],
+            "test: stabilize repeated browser audio captures",
+        )
     checkpoint_paths, _, branch, remote_url = publisher.inspect(checkpoint)
     if branch not in ("main", "master"):
         raise SystemExit(f"refusing non-primary branch: {branch}")

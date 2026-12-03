@@ -25120,19 +25120,60 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
       return capture(true);
     };
     const measureCaptureDifference = (left, right) => {
-      let maxAbsoluteDifference = 0;
-      let differenceSquares = 0;
-      let referenceSquares = 0;
-      for (let index = 0; index < left.length; index += 1) {
-        const difference = left[index] - right[index];
-        maxAbsoluteDifference = Math.max(maxAbsoluteDifference, Math.abs(difference));
-        differenceSquares += difference * difference;
-        referenceSquares += right[index] * right[index];
+      const channels = reference.channels;
+      const frameCount = Math.floor(Math.min(left.length, right.length) / channels);
+      // AudioBufferSourceNode.start(0) can begin on adjacent render quanta
+      // across repeated Play captures. Align by at most one quantum so the
+      // assertion measures the effect configuration, not source-start jitter.
+      const maxShift = Math.min(128, Math.floor(frameCount / 8));
+      const measure = (shift, frameStep = 1) => {
+        const leftStart = Math.max(0, shift);
+        const rightStart = Math.max(0, -shift);
+        const comparedFrames = frameCount - Math.abs(shift);
+        let maxAbsoluteDifference = 0;
+        let differenceSquares = 0;
+        let referenceSquares = 0;
+        for (let frame = 0; frame < comparedFrames; frame += frameStep) {
+          for (let channel = 0; channel < channels; channel += 1) {
+            const leftSample = left[(leftStart + frame) * channels + channel];
+            const rightSample = right[(rightStart + frame) * channels + channel];
+            const difference = leftSample - rightSample;
+            maxAbsoluteDifference = Math.max(
+              maxAbsoluteDifference, Math.abs(difference),
+            );
+            differenceSquares += difference * difference;
+            referenceSquares += rightSample * rightSample;
+          }
+        }
+        return {
+          shiftFrames: shift,
+          maxAbsoluteDifference,
+          relativeRmsError: Math.sqrt(
+            differenceSquares / Math.max(1e-20, referenceSquares),
+          ),
+          meanSquare: differenceSquares / Math.max(
+            1, Math.ceil(comparedFrames / frameStep) * channels,
+          ),
+        };
+      };
+      let bestShift = 0;
+      let bestMeanSquare = measure(0, 8).meanSquare;
+      for (let shift = -maxShift; shift <= maxShift; shift += 8) {
+        const meanSquare = measure(shift, 8).meanSquare;
+        if (meanSquare < bestMeanSquare) {
+          bestMeanSquare = meanSquare;
+          bestShift = shift;
+        }
       }
-      const relativeRmsError = Math.sqrt(
-        differenceSquares / Math.max(1e-20, referenceSquares),
-      );
-      return { maxAbsoluteDifference, relativeRmsError };
+      const refineStart = Math.max(-maxShift, bestShift - 8);
+      const refineEnd = Math.min(maxShift, bestShift + 8);
+      let best = measure(bestShift);
+      for (let shift = refineStart; shift <= refineEnd; shift += 1) {
+        const result = measure(shift);
+        if (result.meanSquare < best.meanSquare) best = result;
+      }
+      delete best.meanSquare;
+      return best;
     };
     const compareCaptures = (left, right, label = "capture") => {
       const difference = measureCaptureDifference(left, right);
@@ -26340,17 +26381,51 @@ async function runStudioPanDelayBrowserSmokeTest(
       return new Float32Array(captureBuffer).slice(0, samplesToCapture);
     };
     const difference = (left, right) => {
-      let squareSum = 0;
-      let peak = 0;
-      for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
-        const delta = left[index] - right[index];
-        squareSum += delta * delta;
-        peak = Math.max(peak, Math.abs(delta));
-      }
-      return {
-        rms: Math.sqrt(squareSum / Math.max(1, Math.min(left.length, right.length))),
-        peak,
+      const channels = reference.channels;
+      const frameCount = Math.floor(Math.min(left.length, right.length) / channels);
+      // Repeated Play captures may start one Web Audio render quantum apart.
+      const maxShift = Math.min(128, Math.floor(frameCount / 8));
+      const measure = (shift, frameStep = 1) => {
+        const leftStart = Math.max(0, shift);
+        const rightStart = Math.max(0, -shift);
+        const comparedFrames = frameCount - Math.abs(shift);
+        let squareSum = 0;
+        let peak = 0;
+        for (let frame = 0; frame < comparedFrames; frame += frameStep) {
+          for (let channel = 0; channel < channels; channel += 1) {
+            const delta = left[(leftStart + frame) * channels + channel] -
+              right[(rightStart + frame) * channels + channel];
+            squareSum += delta * delta;
+            peak = Math.max(peak, Math.abs(delta));
+          }
+        }
+        return {
+          shiftFrames: shift,
+          rms: Math.sqrt(squareSum / Math.max(1, comparedFrames * channels)),
+          peak,
+          meanSquare: squareSum / Math.max(
+            1, Math.ceil(comparedFrames / frameStep) * channels,
+          ),
+        };
       };
+      let bestShift = 0;
+      let bestMeanSquare = measure(0, 8).meanSquare;
+      for (let shift = -maxShift; shift <= maxShift; shift += 8) {
+        const meanSquare = measure(shift, 8).meanSquare;
+        if (meanSquare < bestMeanSquare) {
+          bestMeanSquare = meanSquare;
+          bestShift = shift;
+        }
+      }
+      const refineStart = Math.max(-maxShift, bestShift - 8);
+      const refineEnd = Math.min(maxShift, bestShift + 8);
+      let best = measure(bestShift);
+      for (let shift = refineStart; shift <= refineEnd; shift += 1) {
+        const result = measure(shift);
+        if (result.meanSquare < best.meanSquare) best = result;
+      }
+      delete best.meanSquare;
+      return best;
     };
     const defaultParameters = [...DEFAULT_PARAMETERS.studioPanDelay];
     const defaultManual = await capture(defaultParameters);

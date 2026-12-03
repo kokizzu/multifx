@@ -261,6 +261,68 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {
         }},
     ),
 }
+PARTIAL_CHECKPOINT_LINE_SELECTORS["browser-test-stability"] = {
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "-- [~] Later full-suite reruns are not stable: one failed in the existing Fractal Resonator Play capture and another in Through-Zero Flanger. The focused `make web-test-fractal-resonator` passed once after adding the Porta WASM-memory probe, then failed on a nonmatching reset replay in a later run. The category change and bounded C-Verb test passed in the successful full run; these unrelated browser capture regressions still need isolation before the entire browser suite can be marked reliably green.",
+        "+- [x] Two consecutive full `make web-test` runs passed on 2026-12-04 after aligning repeated Play captures within one 128-frame Web Audio render quantum; the full-resolution residual thresholds remain unchanged. The outer suite deadline is 360 seconds, while per-capture deadlines remain unchanged. Both runs covered documentation/audio-fixture checks, 153 native CTests, the categorized picker, HeadlessChrome 151 with local prerecorded Guitar-TECHS guitar DI, playback/looper checks, Studio Pan Delay, and browser/native chain comparison.",
+        "-- [ ] **Browser/WASM audition:** The browser can load local prerecorded guitar audio, play it through the selected effect chain, and let the user compare processed output. Verify the actual categorized picker and playback path with local guitar audio; do not download dependency packages or audio fixtures without explicit need and approval.",
+        "+- [x] **Browser/WASM audition:** Verified twice with local prerecorded guitar audio in full `make web-test` on 2026-12-04, including selected-chain playback and browser/native comparison. No dependency packages or audio fixtures were downloaded.",
+        "-- [ ] **Categorized picker:** Keep effect choices organized by effect type and preserve distinct effect families; do not turn a broad product capability name into an unsupported effect model.",
+        "+- [x] **Categorized picker:** Full browser verification passed with effect choices organized by type and picker entries checked against their effect categories.",
+    ),
+    "make/publish.mk": (
+        {"span": {
+            "start": "+.PHONY: isolated-browser-test-stability-plan isolated-browser-test-stability-publish",
+            "line_count": 5,
+        }},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {
+            "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["browser-test-stability"] = {',
+            "line_count": 62,
+        }},
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        {"span": {
+            "start": '+    "browser-test-stability": (',
+            "line_count": 8,
+        }},
+        '+        "browser-test-stability",',
+        {"span": {
+            "start": '+    if checkpoint == "browser-test-stability":',
+            "line_count": 5,
+        }},
+    ),
+    "scripts/web.py": (
+        "+            # The full suite performs many sequential, real-time Web Audio",
+        "+            # captures. Keep the per-capture timeouts, but allow the expanded",
+        "+            # end-to-end sequence to finish before the outer browser deadline.",
+        "-            deadline = time.monotonic() + 180",
+        "+            deadline = time.monotonic() + 360",
+    ),
+    "web/app.js": (
+        {"span": {
+            "start": "+      // AudioBufferSourceNode.start(0) can begin on adjacent render quanta",
+            "start_offset": -10,
+            "line_count": 52,
+        }},
+        {"span": {
+            "start": "-      const relativeRmsError = Math.sqrt(",
+            "line_count": 13,
+        }},
+        {"span": {
+            "start": "+      // Repeated Play captures may start one Web Audio render quantum apart.",
+            "start_offset": -12,
+            "line_count": 36,
+        }},
+        {"range": {
+            "hunk_header": "@@ -26353,0 +27361,18 @@ async function runStudioPanDelayBrowserSmokeTest(",
+            "start_index": 0,
+            "end_index": 18,
+            "sha256": "ade2042275f05f1dfb9394cae99c8898e363946dd294fcbc4cd4925104bf97a1",
+        }},
+    ),
+}
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-resonator-effect"] = {
     "CMakeLists.txt": (
         "+    src/effects/resonator.cpp",

@@ -754,7 +754,10 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                 "(()=>{const n=document.querySelector('#browser-test-result');"
                 "return JSON.stringify({status:n?.dataset.status,text:n?.textContent,title:document.title})})()"
             )
-            deadline = time.monotonic() + 180
+            # The full suite performs many sequential, real-time Web Audio
+            # captures. Keep the per-capture timeouts, but allow the expanded
+            # end-to-end sequence to finish before the outer browser deadline.
+            deadline = time.monotonic() + 360
             result: dict = {}
             while time.monotonic() < deadline:
                 response = cdp_call(sock, stream, command_id, "Runtime.evaluate", {

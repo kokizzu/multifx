@@ -371,6 +371,11 @@ web-test-fractal-three-voice-synth-mix: test-fractal-three-voice-synth-mix web-b
 bench-fractal-three-voice-synth-mix:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-three-voice-synth-mix
 
+.PHONY: isolated-browser-test-stability-plan isolated-browser-test-stability-publish
+isolated-browser-test-stability-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan browser-test-stability
+
+isolated-browser-test-stability-publish:
 .PHONY: test-step-tremolo web-test-step-tremolo inspect-web-build-path inspect-web-smoke-path
 .PHONY: test-optical-tremolo test-fractal-bias-trem web-test-fractal-bias-trem
 .PHONY: test-vibe test-vibratone test-note-generator web-test-fender-vibratone web-test-fender-universe-vibe web-test-line6-four-osc-generator test-poly-detune web-test-line6-poly-detune web-test-fractal-poly-pitch-range web-test-fender-pedal-shifter web-test-fractal-diatonic-custom-scale test-fender-pedal-shifter
