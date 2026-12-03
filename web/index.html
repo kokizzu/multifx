@@ -270,6 +270,7 @@
         <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="144"><span class="effect-number">145</span><span class="effect-name">Reverse Reverb · project-authored Fender control-role coverage</span><span class="effect-default">0.55 s size · 62% diffuse · 28% mix · spillover off · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
         <label class="effect-row" data-category="modulation"><input type="checkbox" data-effect="145"><span class="effect-number">146</span><span class="effect-name">Barber Pole Phaser · project-authored Fractal-inspired sweep</span><span class="effect-default">0.25 Hz · 65% depth · up sweep · disabled by default</span><span class="effect-category-tag">Modulation</span></label>
         <label class="effect-row" data-category="pitch"><input type="checkbox" data-effect="146"><span class="effect-number">147</span><span class="effect-name">Custom Shifter · project-authored monophonic two-map pitch shift</span><span class="effect-default">2 custom 12-note maps · disabled by default</span><span class="effect-category-tag">Pitch</span></label>
+        <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="147"><span class="effect-number">148</span><span class="effect-name">Prime BBD Delay · project-authored</span><span class="effect-default">Classic mode · 350 ms · disabled by default</span><span class="effect-category-tag">Delay</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -2975,6 +2976,16 @@
             <label class="mix-control"><span>Pan</span><output></output><input data-control="pan" type="range" min="0" max="100" step="1" value="90"></label>
           </div>
         </details>
+      </div>
+      <div class="effect-parameter-group" aria-label="Prime BBD Delay project-authored controls">
+        <h3>Prime BBD Delay · project-authored</h3>
+        <p class="hint">A project-authored bucket-brigade-style delay control set. These controls and ranges do not claim HeadRush Prime firmware, algorithm, or sound parity.</p>
+        <div class="gain-controls">
+          <label class="mix-control" for="prime-bbd-delay-mode"><span>Mode · project-authored choice</span><output for="prime-bbd-delay-mode">Classic</output><select id="prime-bbd-delay-mode"><option value="0" selected>Classic</option><option value="1">Mod</option></select></label>
+          <label class="mix-control" for="prime-bbd-delay-time-ms"><span>Delay time · project-authored range 1–2000 ms</span><output for="prime-bbd-delay-time-ms">350 ms</output><input id="prime-bbd-delay-time-ms" type="range" min="1" max="2000" step="1" value="350"></label>
+          <label class="mix-control" for="prime-bbd-delay-feedback"><span>Feedback · project-authored range 0–1</span><output for="prime-bbd-delay-feedback">35%</output><input id="prime-bbd-delay-feedback" type="range" min="0" max="1" step="0.01" value="0.35"></label>
+          <label class="mix-control" for="prime-bbd-delay-mix"><span>Wet mix · project-authored range 0–1</span><output for="prime-bbd-delay-mix">25%</output><input id="prime-bbd-delay-mix" type="range" min="0" max="1" step="0.01" value="0.25"></label>
+        </div>
       </div>
       <div class="effect-parameter-group" aria-label="PortaBox 424-inspired drive controls">
         <h3>PortaBox 424-inspired drive · project-authored</h3>

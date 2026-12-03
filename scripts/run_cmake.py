@@ -473,6 +473,7 @@ def main() -> None:
              "bench-ratchet",
              "bench-nonlinear-reverb",
               "bench-prime-eleven-reverb",
+              "bench-prime-bbd-delay",
               "bench-reverse-reverb",
               "bench-barber-pole-phaser",
              "bench-heliosphere-delay",
@@ -626,6 +627,15 @@ def main() -> None:
         bench_nonlinear_reverb(cmake)
     elif action == "bench-prime-eleven-reverb":
         bench_prime_eleven_reverb(cmake)
+    elif action == "bench-prime-bbd-delay":
+        build(cmake)
+        print(f"CPU: {cpu_name()}")
+        executable = BUILD_DIR / (
+            "tabletfx_prime_bbd_delay_bench.exe"
+            if os.name == "nt"
+            else "tabletfx_prime_bbd_delay_bench"
+        )
+        run([str(executable)])
     elif action == "bench-heliosphere-delay":
         bench_heliosphere_delay(cmake)
     elif action == "bench-dynamic-bloom":

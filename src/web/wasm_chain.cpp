@@ -14,6 +14,7 @@
 #include "tabletfx/effects/acoustic_simulator.hpp"
 #include "tabletfx/effects/porta_box424.hpp"
 #include "tabletfx/effects/prime_eleven_reverb.hpp"
+#include "tabletfx/effects/prime_bbd_delay.hpp"
 #include "tabletfx/effects/reverse_reverb.hpp"
 #include "tabletfx/effects/barber_pole_phaser.hpp"
 #include "tabletfx/effects/essex_vibe.hpp"
@@ -498,6 +499,8 @@ public:
         prime_eleven_reverb_ = std::make_unique<tabletfx::PrimeElevenReverb>(
             static_cast<float>(sample_rate),
             static_cast<std::uint16_t>(channels));
+        prime_bbd_delay_ = std::make_unique<tabletfx::PrimeBbdDelay>(
+            static_cast<float>(sample_rate));
         reverse_reverb_ = std::make_unique<tabletfx::effects::ReverseReverb>(
             static_cast<float>(sample_rate),
             static_cast<std::uint16_t>(channels));
@@ -513,6 +516,7 @@ public:
     bool acoustic_simulator_enabled_ = false;
     bool porta_box424_enabled_ = false;
     bool prime_eleven_reverb_enabled_ = false;
+    bool prime_bbd_delay_enabled_ = false;
     bool reverse_reverb_enabled_ = false;
     bool barber_pole_phaser_enabled_ = false;
     bool fractal_custom_shifter_enabled_ = false;
@@ -955,6 +959,14 @@ public:
             if (fractal_custom_shifter_) {
                 fractal_custom_shifter_->set_enabled(enabled);
             }
+            return true;
+        }
+        if (index == 147U) {
+            if (!prime_bbd_delay_) return false;
+            if (!enabled && prime_bbd_delay_enabled_) {
+                prime_bbd_delay_->reset();
+            }
+            prime_bbd_delay_enabled_ = enabled;
             return true;
         }
         if (index >= effects_.size()) {
@@ -1518,6 +1530,13 @@ public:
             }
             return;
         }
+        if (index == 147U) {
+            if (prime_bbd_delay_ && prime_bbd_delay_enabled_) {
+                prime_bbd_delay_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1628,6 +1647,7 @@ public:
         if (acoustic_simulator_) acoustic_simulator_->reset();
         if (porta_box424_) porta_box424_->reset();
         if (prime_eleven_reverb_) prime_eleven_reverb_->reset();
+        if (prime_bbd_delay_) prime_bbd_delay_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -5158,6 +5178,7 @@ public:
         if (acoustic_simulator_) bytes += acoustic_simulator_->memory_bytes();
         if (porta_box424_) bytes += porta_box424_->memory_bytes();
         if (prime_eleven_reverb_) bytes += prime_eleven_reverb_->memory_bytes();
+        if (prime_bbd_delay_) bytes += prime_bbd_delay_->memory_bytes();
         if (reverse_reverb_) bytes += reverse_reverb_->memory_bytes();
         if (barber_pole_phaser_) bytes += barber_pole_phaser_->memory_bytes();
         if (fractal_custom_shifter_) bytes += fractal_custom_shifter_->memory_bytes();
@@ -5496,6 +5517,12 @@ public:
                          ? std::numeric_limits<std::uint32_t>::max()
                          : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 147U && prime_bbd_delay_) {
+            const std::size_t bytes = prime_bbd_delay_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                         ? std::numeric_limits<std::uint32_t>::max()
+                         : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5570,6 +5597,7 @@ private:
         case 145U: return barber_pole_phaser_ != nullptr && barber_pole_phaser_enabled_;
         case 146U: return fractal_custom_shifter_ != nullptr &&
                           fractal_custom_shifter_enabled_;
+        case 147U: return prime_bbd_delay_ != nullptr && prime_bbd_delay_enabled_;
         default: return false;
         }
     }
@@ -5870,6 +5898,18 @@ public:
         prime_eleven_reverb_->configure(parameters);
     }
 
+    void configure_prime_bbd_delay(const float* values) noexcept {
+        if (values == nullptr || !prime_bbd_delay_) return;
+        tabletfx::PrimeBbdDelayParameters parameters;
+        parameters.mode = values[0] >= 0.5F
+            ? tabletfx::PrimeBbdDelayMode::mod
+            : tabletfx::PrimeBbdDelayMode::classic;
+        parameters.delay_ms = values[1];
+        parameters.feedback = values[2];
+        parameters.mix = values[3];
+        prime_bbd_delay_->configure(parameters);
+    }
+
     void configure_reverse_reverb(const float* values) noexcept {
         if (values == nullptr || !reverse_reverb_) return;
         tabletfx::effects::ReverseReverbParameters parameters;
@@ -6027,6 +6067,7 @@ public:
     std::unique_ptr<tabletfx::TesselatorDelay> tesselator_delay_;
     std::unique_ptr<tabletfx::PortaBox424> porta_box424_;
     std::unique_ptr<tabletfx::PrimeElevenReverb> prime_eleven_reverb_;
+    std::unique_ptr<tabletfx::PrimeBbdDelay> prime_bbd_delay_;
     std::unique_ptr<tabletfx::effects::ReverseReverb> reverse_reverb_;
     std::unique_ptr<tabletfx::BarberPolePhaser> barber_pole_phaser_;
     std::array<float, 5> prime_eleven_reverb_parameters_{
@@ -6846,6 +6887,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_prime_eleven_reverb(
         as_chain(opaque)->configure_prime_eleven_reverb(values.data());
     }
 }
+TABLETFX_WASM_EXPORT void tf_chain_set_prime_bbd_delay(
+    void* opaque, float mode, float delay_ms, float feedback, float mix) {
+    if (opaque != nullptr) {
+        const std::array<float, 4> values{mode, delay_ms, feedback, mix};
+        as_chain(opaque)->configure_prime_bbd_delay(values.data());
+    }
+}
+
 TABLETFX_WASM_EXPORT void tf_chain_set_reverse_reverb(
     void* opaque, float mix, float size_seconds, float diffuse,
     float pitch_cents, float pitch_decay, float response,

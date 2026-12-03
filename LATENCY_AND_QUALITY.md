@@ -1,5 +1,18 @@
 # Latency, quality, and DSP-load protocol
 
+## HeadRush Prime BBD Delay — standalone project-authored stage (2026-12-03)
+
+The disabled-by-default Delay stage at picker ID 147 has fixed dry-path latency of 0 frames and a project-authored 1–2,000 ms wet delay range. Its two-second stereo ring reports 768,120 B native state and 768,076 B active browser/WASM state at 48 kHz. `process()` performs no allocations; disable/reset clears state in constant time. The Classic/Mod labels and project controls are not evidence of Prime or EHX algorithm/DSP parity.
+
+`make bench-prime-bbd-delay` on an AMD Ryzen 9 5950X 16-Core Processor, Linux Release build used 48 kHz stereo, 128-frame callbacks (2,666.67 µs budget), and 30,000 measured callbacks. Percentages are of the callback deadline; values are p50/p95/p99/p99.9/max. There were zero deadline misses.
+
+| Run | p50 / p95 / p99 / p99.9 / max (µs) | p50 / p95 / p99 / p99.9 / max (% of deadline) | Deadline misses | Native state | Fixed latency | Process allocations |
+|---|---|---:|---:|---:|---:|
+| Latest rerun (2026-12-03) | 0.740 / 1.451 / 1.730 / 11.291 / 45.792 | 0.02775 / 0.0544125 / 0.064875 / 0.423413 / 1.7172 | 0/30,000 | 768,120 B | 0 frames | 0 |
+| Earlier same-day run (historical) | 0.650 / 0.950 / 1.270 / 2.950 / 53.912 | 0.024375 / 0.035625 / 0.047625 / 0.110625 / 2.0217 | 0/30,000 | 768,120 B | 0 frames | 0 |
+
+`make test-prime-bbd-delay`, `make web-test-prime-bbd-delay`, and `make windows-cross-build` passed. The focused browser test exercised the categorized local Guitar-TECHS DI Play path: Mix 0 matched isolated dry output exactly; enabling the effect changed output (maximum delta 0.1281829774; RMS delta 0.0446982201), and browser-reported active effect memory was 768,076 B. The latest benchmark maximum was 45.792 µs (1.7172% of deadline); the earlier same-day maximum was 53.912 µs (2.0217%). Both runs had zero deadline misses. The WASM build reported two pre-existing signedness warnings in `convolution_reverb.cpp`. The Windows result is a MinGW shared-core/offline-renderer compile, not a native Windows UI/audio-device test. These desktop measurements do not predict Android, Linux, or Windows device performance. Manual listening and physical Prime comparison remain open.
+
 ## Fractal FM9-family Barber Pole Phaser — project-authored (2026-12-02)
 
 The default-disabled Modulation effect at picker ID 145 uses a fixed four-branch all-pass state. Native state is 344 B; active browser/WASM state is 340 B. The dry path adds zero fixed frames, and processing performs no allocations. The focused Headless Chrome test played the existing local prerecorded stereo guitar DI at 48 kHz: enabling the effect changed output (RMS 0.015096 / peak 0.064410), Up vs. Down differed (RMS 0.050584 / peak 0.256050), tempo sync changed the sweep (RMS 0.051619 / peak 0.244529), and reset/replay was bit-exact (maximum error 0). These measurements verify the project implementation only.

@@ -68,6 +68,7 @@ EFFECTS.push("acoustic-simulator");
   EFFECTS.push("reverse-reverb");
   EFFECTS.push("barber-pole-phaser");
   EFFECTS.push("fractal-custom-shifter");
+  EFFECTS.push("prime-bbd-delay");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -1849,6 +1850,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureUniVerseVibe(message.value);
     } else if (message.type === "multi-delay" && this.ready) {
       configureMultiDelay(this.module, this.chain, message.value);
+    } else if (message.type === "prime-bbd-delay" && this.ready) {
+      configurePrimeBbdDelay(this.module, this.chain, message.value);
     } else if (message.type === "porta-preamp" && this.ready) {
       this.module._tf_chain_set_porta_preamp(this.chain, ...message.value);
     } else if (message.type === "pitch-sequence" && this.ready) {

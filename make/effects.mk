@@ -297,6 +297,20 @@ web-test-prime-eleven-reverb: test-prime-eleven-reverb web-build
 web-smoke-prime-eleven-reverb:
 	$(PYTHON) scripts/web.py test-prime-eleven-reverb
 
+.PHONY: test-prime-bbd-delay bench-prime-bbd-delay web-test-prime-bbd-delay web-smoke-prime-bbd-delay
+test-prime-bbd-delay:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_prime_bbd_delay_tests --test-filter tabletfx_prime_bbd_delay_tests --verbose
+
+
+bench-prime-bbd-delay:
+	$(PYTHON) scripts/run_cmake.py bench-prime-bbd-delay
+
+web-test-prime-bbd-delay: test-prime-bbd-delay web-build
+	$(PYTHON) scripts/web.py test-prime-bbd-delay
+
+web-smoke-prime-bbd-delay:
+	$(PYTHON) scripts/web.py test-prime-bbd-delay
+
 .PHONY: test-reverse-reverb web-test-reverse-reverb web-smoke-reverse-reverb bench-reverse-reverb
 test-reverse-reverb:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_reverse_reverb_tests --test-filter tabletfx_reverse_reverb_tests --verbose

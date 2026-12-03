@@ -3624,6 +3624,45 @@
         "Dual Chromatic pre-shifter cross-coupled feedback is the next Fractal capability-audit item; numeric bounds/defaults and exact model applicability are unknown.",
         "No Fractal algorithm, DSP, settings, tracking-quality, or sound parity is claimed."
       ]
+    },
+    {
+      "name": "HeadRush Prime BBD Delay — standalone project-authored stage",
+      "date": "2026-12-03",
+      "category": "Delay",
+      "picker_index": 147,
+      "display_number": 148,
+      "official_sources": [
+        {
+          "title": "HeadRush Prime product page",
+          "url": "https://www.headrushfx.com/products/prime/",
+          "revision": "Live product listing checked 2026-12-03; lists BBD Delay and describes it as inspired by the EHX Deluxe Memory Man. No controls, bounds, defaults, circuit, or DSP details are published."
+        },
+        {
+          "title": "HeadRush Prime firmware update instructions",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "v5.2.0, released October 2026; cumulative notes include v5.1.0 BBD Delay Classic/Mod notes and no later BBD change. Installed firmware is unknown."
+        },
+        {
+          "title": "HeadRush Prime downloads",
+          "url": "https://www.headrushfx.com/downloads",
+          "revision": "Live downloads page checked 2026-12-03; lists v5.2.0 firmware and User Guide. The v5.2 guide could not be text-inspected in this pass."
+        }
+      ],
+      "documented_controls": "Prime firmware v5.1 introduced BBD Delay Mode. CLASSIC retains v5.0-and-earlier behavior; MOD is described qualitatively as improving engaged/bypassed level consistency, repeat-to-repeat level, and Feedback linearity/usable range. The notes publish no numeric ranges/defaults, feedback mapping, exact algorithm, latency, or DSP use. Prime's product page says the delay is inspired by the EHX Deluxe Memory Man, which is not evidence of circuit or sound parity.",
+      "project_controls": "New disabled-by-default project-authored effect at Delay picker ID 147/display 148. Controls are project choices: Mode Classic/Mod, Delay 350 ms (1–2,000 ms), Feedback 0.35 (0–1), and Mix 0.25 (0–1). This standalone stage is separate from existing generic Delay ID 21's Classic/Mod mode and claims no Prime/EHX settings, DSP, circuit, or sound parity.",
+      "status": "Automated project implementation complete; source-backed controls and settings remain qualitative, and manufacturer parity is not claimed.",
+      "verification": {
+        "native": "make test-prime-bbd-delay passed the focused native CTest coverage, including mode/control bounds, mono/stereo processing, immediate dry path, reset, partition continuity, finite recovery, and no processing allocations.",
+        "browser": "make web-test-prime-bbd-delay passed native tests, the WASM build, browser/native comparison, and the categorized local Guitar-TECHS DI Play route. The effect is disabled by default at Delay ID 147/display 148. Mix 0 was bit-identical to the isolated dry capture; active Play output changed by maximum 0.1281829774 and RMS 0.0446982201. Active effect memory was 768,076 B.",
+        "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build with the new BBD stage. This does not verify native Windows UI or audio-device runtime.",
+        "benchmark": "Latest make bench-prime-bbd-delay rerun (2026-12-03) on AMD Ryzen 9 5950X 16-Core Processor, Linux Release, 48 kHz stereo, 128-frame callbacks (2,666.67 us deadline), 30,000 measured callbacks: p50/p95/p99/p99.9/max were 0.740/1.451/1.730/11.291/45.792 us, or 0.02775/0.0544125/0.064875/0.423413/1.7172% of deadline; native state 768,120 B and zero deadline misses. Earlier same-day run retained as historical: 0.650/0.950/1.270/2.950/53.912 us (0.024375/0.035625/0.047625/0.110625/2.0217%), also zero misses.",
+        "latency_memory": "Fixed dry-path latency is zero frames. Project delay range is 1–2,000 ms; this is wet delay, not dry-path latency. Native state is 768,120 B and active WASM effect state is 768,076 B at 48 kHz stereo. Processing makes no allocations; disable/reset is constant-time."
+      },
+      "remaining": [
+        "Prime control bounds/defaults, BBD algorithm details, Feedback mapping, and installed firmware remain unknown.",
+        "Manual listening and physical Prime comparison remain open; no HeadRush or EHX sound/circuit/DSP parity is claimed.",
+        "Measure Android, Linux, and Windows target-device CPU and latency; the Windows MinGW result is compile-only."
+      ]
     }
   ],
   "constraints": [

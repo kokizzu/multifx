@@ -12,6 +12,14 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
+## HeadRush Prime BBD Delay — standalone project-authored stage (2026-12-03)
+
+- [x] Checked the current Prime product listing and cumulative v5.2.0 firmware notes. Prime lists BBD Delay as inspired by the EHX Deluxe Memory Man; v5.1 introduced Classic/Mod with qualitative descriptions only. No numeric bounds/defaults, feedback mapping, exact algorithm, or installed firmware are established.
+- [x] Added a separate default-disabled project-authored Delay stage at picker ID 147/display 148. Project controls are Classic/Mod, 1–2,000 ms Delay (350 ms default), 0–1 Feedback (0.35 default), and 0–1 Mix (0.25 default). It is separate from generic Delay ID 21's Classic/Mod mode and does not claim Prime/EHX settings, DSP, circuit, or sound parity.
+- [x] `make test-prime-bbd-delay` and `make web-test-prime-bbd-delay` pass. The focused browser test uses the categorized local Guitar-TECHS DI Play path, verifies the disabled default, bit-exact dry output at Mix 0, changed active output (max delta 0.1281829774; RMS 0.0446982201), and 768,076 B active effect memory. The WASM build reports two pre-existing signedness warnings in `convolution_reverb.cpp`.
+- [x] `make windows-cross-build` passes the MinGW shared-core/offline-renderer build. Fresh `make bench-prime-bbd-delay` run reports p50/p95/p99/p99.9/max CPU use of 0.024375/0.035625/0.047625/0.110625/2.0217% of the 2.667 ms callback budget, zero misses, and 768,120 B native state. Processing allocates no memory; fixed dry latency is zero.
+- [ ] Manual listening, physical Prime comparison, installed firmware confirmation, and Android/Linux/Windows target-device timing remain open.
+
 ## Fractal FM9 Mark II Turbo — Custom Shifter (2026-12-02)
 
 - [x] Verify the November 2026 Blocks Guide and FM9 v3.x manual: Custom Shifter is Dual Diatonic with custom scales; document Key, Glide Time, two voices, per-voice Detune/Delay/Level/Pan, common Pitch Mix/Level, and the manual's 32 global twelve-note maps. Preserve the unknown input polyphony and exact Mark II Turbo/installed-firmware applicability.

@@ -113,6 +113,7 @@ add_library(tabletfx_core
     src/effects/room_reverb.cpp
     src/effects/hall_reverb.cpp
     src/effects/prime_eleven_reverb.cpp
+    src/effects/prime_bbd_delay.cpp
     src/effects/plate_reverb.cpp
     src/effects/spring_reverb.cpp
     src/effects/auto_swell.cpp
@@ -258,6 +259,8 @@ add_executable(tabletfx_nonlinear_reverb_bench apps/nonlinear_reverb_bench.cpp)
 target_link_libraries(tabletfx_nonlinear_reverb_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_prime_eleven_reverb_bench apps/prime_eleven_reverb_bench.cpp)
 target_link_libraries(tabletfx_prime_eleven_reverb_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_prime_bbd_delay_bench apps/prime_bbd_delay_bench.cpp)
+target_link_libraries(tabletfx_prime_bbd_delay_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_heliosphere_delay_bench apps/heliosphere_delay_bench.cpp)
 target_link_libraries(tabletfx_heliosphere_delay_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_dynamic_bloom_bench apps/dynamic_bloom_bench.cpp)
@@ -842,6 +845,11 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     target_link_libraries(tabletfx_prime_eleven_reverb_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_prime_eleven_reverb_tests
         COMMAND tabletfx_prime_eleven_reverb_tests)
+
+    add_executable(tabletfx_prime_bbd_delay_tests tests/test_prime_bbd_delay.cpp)
+    target_link_libraries(tabletfx_prime_bbd_delay_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_prime_bbd_delay_tests COMMAND tabletfx_prime_bbd_delay_tests)
+
     add_executable(tabletfx_plate_reverb_tests tests/test_plate_reverb.cpp)
     target_link_libraries(tabletfx_plate_reverb_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_plate_reverb_tests COMMAND tabletfx_plate_reverb_tests)

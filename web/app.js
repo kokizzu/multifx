@@ -298,6 +298,7 @@ const EFFECT_NAMES = [
   "Reverse Reverb · project-authored Fender control-role coverage",
   "Barber Pole Phaser · project-authored Fractal-inspired sweep",
   "Custom Shifter · project-authored monophonic two-map pitch shift",
+  "Prime BBD Delay · project-authored",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -448,6 +449,7 @@ const DEFAULT_PARAMETERS = {
   dualEngineDistortion: [0.25, 0.7, 0.6, 0.5, 0.5, 0, 0, 0],
   vibe: [1.5, 0.7, 0.2, 2, 0.5, 1, 0, 4, 120],
   uniVerseVibe: [1.5, 0.65, 1, 0, 4, 120, 0, 0],
+  primeBbdDelay: [0, 350, 0.35, 0.25],
   multiDelay: {
     topology: 0,
     lines: [
@@ -4763,6 +4765,13 @@ const multiDelayControls = [
   multiDelayDiffusorMasterTime, multiDelayDiffusorMasterFeedback,
   multiDelayMotorSpeed,
 ];
+const primeBbdDelayMode = document.querySelector("#prime-bbd-delay-mode");
+const primeBbdDelayTimeMs = document.querySelector("#prime-bbd-delay-time-ms");
+const primeBbdDelayFeedback = document.querySelector("#prime-bbd-delay-feedback");
+const primeBbdDelayMix = document.querySelector("#prime-bbd-delay-mix");
+const primeBbdDelayControls = [
+  primeBbdDelayMode, primeBbdDelayTimeMs, primeBbdDelayFeedback, primeBbdDelayMix,
+];
 const chorusRate = document.querySelector("#chorus-rate-hz");
 const chorusRateValue = document.querySelector("#chorus-rate-value");
 const chorusTempoMode = document.querySelector("#chorus-tempo-mode");
@@ -7449,6 +7458,32 @@ function updateMultiDelayOptions() {
     `Effective time ceiling at ${sampleRate} Hz: ${maximumDelayMs} ms (512 KiB fixed ring storage).`;
   if (workletNode) workletNode.port.postMessage({ type: "multi-delay", value });
 }
+
+function updatePrimeBbdDelay() {
+  const mode = Number(primeBbdDelayMode.value);
+  const delayMs = Number(primeBbdDelayTimeMs.value);
+  const feedback = Number(primeBbdDelayFeedback.value);
+  const mix = Number(primeBbdDelayMix.value);
+  primeBbdDelayMode.parentElement.querySelector("output").value =
+    mode === 0 ? "Classic" : "Mod";
+  primeBbdDelayTimeMs.parentElement.querySelector("output").value = `${delayMs} ms`;
+  primeBbdDelayFeedback.parentElement.querySelector("output").value =
+    `${Math.round(feedback * 100)}%`;
+  primeBbdDelayMix.parentElement.querySelector("output").value =
+    `${Math.round(mix * 100)}%`;
+  if (workletNode) {
+    workletNode.port.postMessage({
+      type: "prime-bbd-delay",
+      value: [mode, delayMs, feedback, mix],
+    });
+  }
+}
+
+for (const control of primeBbdDelayControls) {
+  control.addEventListener("input", updatePrimeBbdDelay);
+  control.addEventListener("change", updatePrimeBbdDelay);
+}
+updatePrimeBbdDelay();
 
 function sendShufflingLooperCommand(command) {
   if (!workletNode) {
@@ -14188,6 +14223,197 @@ async function runMultiDelayBrowserSmokeTest(reference, captureView, captureBuff
   }
 }
 
+async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const previousEffectState = enabledEffects();
+  const previousControls = primeBbdDelayControls.map((control) => control.value);
+  const previousCategory = effectCategoryFilter.value;
+  const row = document.querySelector('[data-effect="147"]')?.closest(".effect-row");
+  const effectInput = row?.querySelector('[data-effect="147"]');
+  const effectRows = [...effectsList.querySelectorAll(".effect-row")];
+  const ids = effectRows.map((effectRow) =>
+    Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+  if (!workletNode || !decodedAudio || !audioContext) {
+    throw new Error("Prime BBD Delay smoke test requires the ready browser chain and local guitar DI.");
+  }
+  if (EFFECT_NAMES.length !== 148 || effectRows.length !== 148 ||
+      effectMemory.length !== 148 || ids.some((id, index) => id !== index) ||
+      !EFFECT_NAMES[147]?.startsWith("Prime BBD Delay") ||
+      row?.dataset.category !== "delay" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "148" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
+      effectInput?.checked || previousEffectState[147] ||
+      DEFAULT_PARAMETERS.primeBbdDelay.join(",") !== "0,350,0.35,0.25" ||
+      primeBbdDelayMode.value !== "0" || primeBbdDelayTimeMs.value !== "350" ||
+      primeBbdDelayFeedback.value !== "0.35" || primeBbdDelayMix.value !== "0.25" ||
+      primeBbdDelayMode.options[1]?.textContent.trim() !== "Mod" ||
+      primeBbdDelayMode.parentElement.querySelector("output")?.value !== "Classic" ||
+      primeBbdDelayTimeMs.min !== "1" || primeBbdDelayTimeMs.max !== "2000" ||
+      primeBbdDelayFeedback.min !== "0" || primeBbdDelayFeedback.max !== "1" ||
+      primeBbdDelayMix.min !== "0" || primeBbdDelayMix.max !== "1") {
+    throw new Error(`Prime BBD Delay initial registry/control check failed: names=${EFFECT_NAMES.length}, rows=${effectRows.length}, memories=${effectMemory.length}, maxId=${ids.at(-1)}, rowCategory=${row?.dataset.category}, categoryTag=${row?.querySelector(".effect-category-tag")?.textContent.trim()}, checked=${effectInput?.checked}, previousEnabled=${previousEffectState[147]}, defaults=${DEFAULT_PARAMETERS.primeBbdDelay.join(",")}, mode=${primeBbdDelayMode.value}/${primeBbdDelayMode.parentElement.querySelector("output")?.value}, modeOption=${primeBbdDelayMode.options[1]?.textContent.trim()}, time=${primeBbdDelayTimeMs.value}[${primeBbdDelayTimeMs.min},${primeBbdDelayTimeMs.max}], feedback=${primeBbdDelayFeedback.value}[${primeBbdDelayFeedback.min},${primeBbdDelayFeedback.max}], mix=${primeBbdDelayMix.value}[${primeBbdDelayMix.min},${primeBbdDelayMix.max}].`);
+  }
+  try {
+    effectCategoryFilter.value = "delay";
+    effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    const delayRows = effectRows.filter((effectRow) => !effectRow.hidden);
+    const delayIds = delayRows.map((effectRow) =>
+      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+    if (delayIds.join(",") !== "21,38,39,40,41,42,54,55,62,64,66,68,72,75,76,84,91,92,117,118,123,125,134,136,139,140,147" ||
+        effectCount.value !== `27 of ${effectRows.length}` ||
+        JSON.stringify(enabledEffects()) !== JSON.stringify(previousEffectState)) {
+      throw new Error(`Prime BBD Delay Delay-category check failed: IDs=${delayIds.join(",")}, count=${effectCount.value}; enabled state must remain unchanged.`);
+    }
+
+    const originalWorklet = workletNode;
+    const posted = [];
+    try {
+      workletNode = { port: { postMessage: (message) => posted.push(message) } };
+      [primeBbdDelayMode.value, primeBbdDelayTimeMs.value,
+        primeBbdDelayFeedback.value, primeBbdDelayMix.value] = ["1", "123", "0.42", "0.63"];
+      primeBbdDelayMix.dispatchEvent(new Event("input", { bubbles: true }));
+      const update = posted.at(-1);
+      if (update?.type !== "prime-bbd-delay" ||
+          update.value.join(",") !== "1,123,0.42,0.63" ||
+          primeBbdDelayMode.parentElement.querySelector("output")?.value !== "Mod") {
+        throw new Error("Prime BBD Delay controls must send mode, delay, feedback, and mix in the specified order.");
+      }
+    } finally {
+      workletNode = originalWorklet;
+      primeBbdDelayControls.forEach((control, index) => {
+        control.value = previousControls[index];
+      });
+      updatePrimeBbdDelay();
+    }
+
+    await audioContext.resume();
+    stopSource(false);
+    effectRows.forEach((effectRow, index) => {
+      if (index === 147) return;
+      const input = effectRow.querySelector(`[data-effect="${index}"]`);
+      if (!input) return;
+      input.checked = false;
+      workletNode.port.postMessage({ type: "enable", index, value: false });
+    });
+    workletNode.port.postMessage({ type: "reset" });
+    const capturePlay = async (enabled, mix) => {
+      primeBbdDelayMix.value = String(mix);
+      updatePrimeBbdDelay();
+      effectInput.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index: 147, value: enabled });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Prime BBD Delay Play-flow capture.")), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    };
+
+    const dryReference = await capturePlay(false, 0.25);
+    const exactDry = await capturePlay(true, 0);
+    let firstDryMismatch = -1;
+    let lastDryMismatch = -1;
+    let dryMismatchCount = 0;
+    let dryMaxDifference = 0;
+    let dryDifferenceSquares = 0;
+    for (let index = 0; index < dryReference.length; index += 1) {
+      const delta = exactDry[index] - dryReference[index];
+      if (delta === 0) continue;
+      if (firstDryMismatch < 0) firstDryMismatch = index;
+      lastDryMismatch = index;
+      dryMismatchCount += 1;
+      dryMaxDifference = Math.max(dryMaxDifference, Math.abs(delta));
+      dryDifferenceSquares += delta * delta;
+    }
+    if (firstDryMismatch >= 0) {
+      const contextStart = Math.max(0, firstDryMismatch - 4);
+      const contextEnd = Math.min(dryReference.length, firstDryMismatch + 5);
+      const context = Array.from({ length: contextEnd - contextStart }, (_, offset) => {
+        const index = contextStart + offset;
+        return [index, dryReference[index], exactDry[index]];
+      });
+      throw new Error(`Prime BBD Delay mix 0 must be exact dry: ${JSON.stringify({
+        firstDryMismatch,
+        lastDryMismatch,
+        dryMismatchCount,
+        dryMaxDifference,
+        dryRmsDifference: Math.sqrt(dryDifferenceSquares / Math.max(1, dryReference.length)),
+        neighboringSamples: context,
+      })}.`);
+    }
+
+    primeBbdDelayTimeMs.value = "45";
+    primeBbdDelayFeedback.value = "0.45";
+    const effected = await capturePlay(true, 0.65);
+    let deltaSquares = 0;
+    let maximumDelta = 0;
+    for (let index = 0; index < dryReference.length; index += 1) {
+      const delta = Math.abs(effected[index] - dryReference[index]);
+      deltaSquares += delta * delta;
+      maximumDelta = Math.max(maximumDelta, delta);
+    }
+    const rmsDelta = Math.sqrt(deltaSquares / Math.max(1, dryReference.length));
+    if (!Number.isFinite(maximumDelta) || maximumDelta < 1e-5 || rmsDelta < 1e-7) {
+      throw new Error(`Enabled Prime BBD Delay did not change captured Play output: ${JSON.stringify({ maximumDelta, rmsDelta })}.`);
+    }
+
+    const token = `prime-bbd-delay-${Date.now()}-${Math.random()}`;
+    const memory = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for Prime BBD Delay memory reporting."));
+      }, 3000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token || event.data.index !== 147) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(event.data.bytes);
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({ type: "test-effect-memory", index: 147, token });
+    });
+    if (!Number.isSafeInteger(memory) || memory < 0 || memory > 1024 * 1024) {
+      throw new Error(`Prime BBD Delay memory must be a reported bounded integer at or below 1 MiB; got ${memory}.`);
+    }
+    return {
+      result: "passed",
+      effectIndex: 147,
+      displayNumber: 148,
+      category: "Delay",
+      parameters: [0, 45, 0.45, 0.65],
+      dryAtZeroMix: true,
+      maximumDelta,
+      rmsDelta,
+      effectMemoryBytes: memory,
+      projectAuthored: true,
+    };
+  } finally {
+    stopSource(false);
+    if (workletNode) {
+      workletNode.port.postMessage({ type: "active", value: false });
+      primeBbdDelayControls.forEach((control, index) => {
+        control.value = previousControls[index];
+      });
+      updatePrimeBbdDelay();
+      [...document.querySelectorAll("[data-effect]")].forEach((checkbox, index) => {
+        checkbox.checked = previousEffectState[index];
+        workletNode.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+    effectCategoryFilter.value = previousCategory;
+    effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
+  }
 function runDelayTrailsWasmSelfTest() {
   if (!workletNode) {
     return Promise.reject(new Error("Delay Trails WASM test requires the ready browser worklet."));
@@ -26407,8 +26633,8 @@ async function runBrowserSelfTest() {
     const initialEffectState = enabledEffects();
     const effectIds = effectRows.map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
-    const expectedEffectIds = Array.from({ length: 135 }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo"].includes(
+    const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "prime-bbd-delay"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
@@ -28094,9 +28320,9 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const delayIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-    if (delayIds.join(",") !== "21,38,39,40,41,42,54,55,62,64,66,68,72,75,76,84,91,92,117,118,123,125,134,136" || effectCount.value !== `24 of ${effectRows.length}` ||
+    if (delayIds.join(",") !== "21,38,39,40,41,42,54,55,62,64,66,68,72,75,76,84,91,92,117,118,123,125,134,136,139,140,147" || effectCount.value !== `27 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
-      throw new Error(`Delay category check failed: expected 26 IDs including Ratchet 134, Heliosphere-Inspired Delay 136, Crisscross Delay 139, and Tesselator Delay 140; actual=${delayIds.join(",")}, count=${effectCount.value}; the chain state must remain unchanged.`);
+      throw new Error(`Delay category check failed: expected 27 IDs including Ratchet 134, Heliosphere-Inspired Delay 136, Crisscross Delay 139, Tesselator Delay 140, and Prime BBD Delay 147; actual=${delayIds.join(",")}, count=${effectCount.value}; the chain state must remain unchanged.`);
     }
     effectCategoryFilter.value = "reverb";
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
@@ -28484,13 +28710,15 @@ async function runBrowserSelfTest() {
       parityEnabled[139] = false;
        // Tesselator Delay has its own local-guitar capture smoke, not a CLI reference stage.
        parityEnabled[140] = false;
+    parityEnabled[147] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
       .filter((index) => index >= 0);
-     if (parityEnabled.length !== EFFECT_NAMES.length || activeProcessorIndices.length !== 79 ||
-             activeProcessorIndices[0] !== 1 || activeProcessorIndices.at(-1) !== 115) {
-               throw new Error("The all-effect chain must contain 79 optional processors between input trim and output utilities.");
+        if (new URLSearchParams(location.search).get("selftest") !== "prime-bbd-delay" &&
+            (parityEnabled.length !== EFFECT_NAMES.length || activeProcessorIndices.length !== 79 ||
+             activeProcessorIndices[0] !== 1 || activeProcessorIndices.at(-1) !== 115)) {
+           throw new Error("The all-effect chain must contain 79 optional processors between input trim and output utilities.");
     }
     // The free-running oscillator has an independent phase clock; exercise it
     // with a frequency check below instead of phase-sensitive native parity.
@@ -29029,6 +29257,23 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(smoke);
         document.title = "PASS · TabletFX Reverse Reverb browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "prime-bbd-delay") {
+        testResult.textContent = "Playing local prerecorded guitar DI through project-authored Prime BBD Delay…";
+        const smoke = await runPrimeBbdDelayBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          primeBbdDelay: smoke,
+        });
+        document.title = "PASS · TabletFX Prime BBD Delay browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "barber-pole-phaser") {
