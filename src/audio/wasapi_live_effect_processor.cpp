@@ -1,0 +1,160 @@
+#include "tabletfx/audio/wasapi_live_effect_processor.hpp"
+
+#include "tabletfx/channel_conversion.hpp"
+
+#include <algorithm>
+#include <span>
+
+namespace tabletfx::audio {
+namespace {
+
+constexpr std::uint32_t kMinimumSampleRate = 8000U;
+constexpr std::uint32_t kMaximumSampleRate = 192000U;
+constexpr std::uint16_t kMaximumBackendChannels = 8U;
+constexpr float kLimiterCeilingDb = -1.0F;
+constexpr float kLimiterReleaseMs = 80.0F;
+
+[[nodiscard]] bool supported_processor_channels(
+    std::uint16_t channels) noexcept {
+    return channels == 1U || channels == 2U;
+}
+
+} // namespace
+
+bool parse_wasapi_live_effect_id(std::string_view text,
+                                WasapiLiveEffectId& effect) noexcept {
+    if (text == "clean-boost") {
+        effect = WasapiLiveEffectId::clean_boost;
+        return true;
+    }
+    if (text == "peak-limiter") {
+        effect = WasapiLiveEffectId::peak_limiter;
+        return true;
+    }
+    return false;
+}
+
+std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
+    switch (effect) {
+    case WasapiLiveEffectId::clean_boost:
+        return "clean-boost";
+    case WasapiLiveEffectId::peak_limiter:
+        return "peak-limiter";
+    }
+    return {};
+}
+
+WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
+    WasapiLiveEffectId effect) noexcept
+    : clean_boost_(0.0F, 48000.0F, 10.0F),
+      peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs) {
+    if (wasapi_live_effect_id(effect).empty()) {
+        return;
+    }
+
+    if (effect == WasapiLiveEffectId::clean_boost &&
+        !chain_.add(clean_boost_, true)) {
+        return;
+    }
+    supported_ = chain_.add(peak_limiter_, true);
+}
+
+bool WasapiLiveEffectProcessor::configure_runtime(
+    const WasapiRuntimeInfo& runtime) noexcept {
+    if (!supported_ || ready_.load(std::memory_order_acquire) ||
+        runtime.sample_rate_hz < kMinimumSampleRate ||
+        runtime.sample_rate_hz > kMaximumSampleRate ||
+        runtime.max_block_frames == 0U ||
+        runtime.max_block_frames > kMaxCallbackFrames ||
+        !supported_processor_channels(runtime.input_channels) ||
+        !supported_processor_channels(runtime.output_channels)) {
+        return false;
+    }
+
+    const float sample_rate = static_cast<float>(runtime.sample_rate_hz);
+    clean_boost_.configure_smoothing(sample_rate, 10.0F);
+    clean_boost_.set_gain_db_immediate(0.0F);
+    peak_limiter_.configure(sample_rate, kLimiterCeilingDb,
+                            kLimiterReleaseMs);
+    chain_.reset();
+    max_callback_frames_ = runtime.max_block_frames;
+    input_channels_ = runtime.input_channels;
+    output_channels_ = runtime.output_channels;
+    callback_failed_.store(false, std::memory_order_relaxed);
+    ready_.store(true, std::memory_order_release);
+    return true;
+}
+
+void WasapiLiveEffectProcessor::process_callback(
+    void* context, const float* input_interleaved,
+    std::uint16_t input_channels, float* output_interleaved,
+    std::uint16_t output_channels, std::uint32_t frames) noexcept {
+    if (context == nullptr) {
+        if (output_interleaved != nullptr && frames <= kMaxCallbackFrames &&
+            output_channels >= 1U && output_channels <= kMaximumBackendChannels) {
+            std::fill_n(output_interleaved,
+                        static_cast<std::size_t>(frames) * output_channels,
+                        0.0F);
+        }
+        return;
+    }
+    static_cast<WasapiLiveEffectProcessor*>(context)->process(
+        input_interleaved, input_channels, output_interleaved,
+        output_channels, frames);
+}
+
+void WasapiLiveEffectProcessor::process(
+    const float* input_interleaved, std::uint16_t input_channels,
+    float* output_interleaved, std::uint16_t output_channels,
+    std::uint32_t frames) noexcept {
+    if (output_interleaved != nullptr && frames <= kMaxCallbackFrames &&
+        output_channels >= 1U && output_channels <= kMaximumBackendChannels) {
+        std::fill_n(output_interleaved,
+                    static_cast<std::size_t>(frames) * output_channels,
+                    0.0F);
+    }
+
+    if (!ready_.load(std::memory_order_acquire)) {
+        return;
+    }
+    if (input_interleaved == nullptr || output_interleaved == nullptr ||
+        frames == 0U || frames > max_callback_frames_ ||
+        input_channels != input_channels_ ||
+        output_channels != output_channels_ ||
+        !supported_processor_channels(input_channels) ||
+        !supported_processor_channels(output_channels)) {
+        callback_failed_.store(true, std::memory_order_release);
+        return;
+    }
+
+    const auto processing_channels =
+        std::max(input_channels, output_channels);
+    const std::size_t input_samples =
+        static_cast<std::size_t>(frames) * input_channels;
+    const std::size_t processing_samples =
+        static_cast<std::size_t>(frames) * processing_channels;
+    const std::size_t output_samples =
+        static_cast<std::size_t>(frames) * output_channels;
+    const auto input = std::span<const float>(input_interleaved,
+                                               input_samples);
+    const auto processing = std::span<float>(processing_scratch_.data(),
+                                              processing_samples);
+    const auto converted_input = convert_channels(
+        input, input_channels, processing, processing_channels);
+    if (!converted_input.succeeded() ||
+        !chain_.process(processing, processing_channels)) {
+        callback_failed_.store(true, std::memory_order_release);
+        return;
+    }
+
+    const auto converted_output = convert_channels(
+        std::span<const float>(processing_scratch_.data(), processing_samples),
+        processing_channels,
+        std::span<float>(output_interleaved, output_samples), output_channels);
+    if (!converted_output.succeeded()) {
+        std::fill_n(output_interleaved, output_samples, 0.0F);
+        callback_failed_.store(true, std::memory_order_release);
+    }
+}
+
+} // namespace tabletfx::audio

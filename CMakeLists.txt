@@ -176,6 +176,16 @@ target_link_libraries(tabletfx_headrush_bbd_mode_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_offline apps/offline_render.cpp)
 target_link_libraries(tabletfx_offline PRIVATE tabletfx_core)
 
+add_library(tabletfx_wasapi_live_processor STATIC
+    src/audio/wasapi_live_effect_processor.cpp)
+target_include_directories(tabletfx_wasapi_live_processor PUBLIC include)
+target_link_libraries(tabletfx_wasapi_live_processor PUBLIC tabletfx_core)
+
+add_executable(tabletfx_wasapi_live_processor_tests
+    tests/test_wasapi_live_effect_processor.cpp)
+target_link_libraries(tabletfx_wasapi_live_processor_tests
+    PRIVATE tabletfx_wasapi_live_processor)
+
 add_executable(tabletfx_xr1_global_eq_bench apps/xr1_global_eq_bench.cpp)
 target_link_libraries(tabletfx_xr1_global_eq_bench PRIVATE tabletfx_core)
 
@@ -993,6 +1003,9 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
     target_include_directories(tabletfx_wasapi_period_selection_tests PRIVATE include)
     add_test(NAME tabletfx_wasapi_period_selection_tests
         COMMAND tabletfx_wasapi_period_selection_tests)
+
+    add_test(NAME tabletfx_wasapi_live_effect_processor_tests
+        COMMAND tabletfx_wasapi_live_processor_tests)
 
     add_executable(tabletfx_wah_tests tests/test_wah.cpp)
     target_link_libraries(tabletfx_wah_tests PRIVATE tabletfx_core)

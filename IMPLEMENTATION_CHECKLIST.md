@@ -72,6 +72,13 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] Pass Windows MinGW shared-core/offline-renderer build.
 - [ ] Human listening and Tone Master Pro comparison; test target Linux/Android/Windows hardware and confirm device-specific CPU use.
 
+## Windows live WASAPI host (2026-12-04)
+
+- [x] Add a bounded callback processor and console host over the existing shared-mode WASAPI backend. The safe default is a -1 dBFS peak limiter with 80 ms release; optional clean boost is fixed at 0 dB and uses the same limiter. The callback accepts mono/stereo, 8–192 kHz, up to 128 frames, stays silent until runtime configuration succeeds, and uses preallocated scratch storage.
+- [x] Pass `make test-windows-host`: the focused CTest passes, including channel conversion, limiter ceiling, unsupported-route silence/status, and 500 callback calls with zero allocations.
+- [x] Pass `make windows-cross-build`; MinGW links the live host and its test executable.
+- [ ] Run the executable on Windows against real capture/render endpoints. Check endpoint formats, disconnect behavior, callback latency/xruns, and listen to the processed input. The cross-build does not count as a device run.
+
 ## Line 6 Helix Stadium XL Ratchet (2026-11-30)
 
 - [x] Check the current Stadium model list (Ratchet is Mono/Stereo, Line 6 Original, first appearing in 1.0), live Effects manual selector v1.4 Rev D (landing footer Rev E / firmware v1.4.1), hardware v1.4.2 notes (2026-10-27), and legacy Helix 3.15 notes. Installed hardware firmware is unknown; legacy note examples do not establish current Stadium DSP/settings.

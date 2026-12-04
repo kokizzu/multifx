@@ -22,6 +22,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAN_ROOT = Path(tempfile.gettempdir())
+WINDOWS_LIVE_HOST_PREPUBLISHED_SUPPORT = frozenset({
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+})
 
 
 def _load_publisher():
@@ -147,6 +151,30 @@ def _prepare(publisher, checkpoint: str, mode: str) -> tuple[str, str, str, tupl
     normalized_remote = remote_url.lower().removesuffix(".git").rstrip("/")
     if "github.com/kokizzu/multifx" not in normalized_remote:
         raise SystemExit(f"refusing unexpected repository identity: {remote_url}")
+    if checkpoint == "windows-wasapi-live-host":
+        checkpoint_config = publisher.CHECKPOINTS[checkpoint]
+        checkpoint_paths = tuple(
+            path for path in checkpoint_paths
+            if path not in WINDOWS_LIVE_HOST_PREPUBLISHED_SUPPORT
+        )
+        publisher.CHECKPOINTS[checkpoint] = (checkpoint_paths, checkpoint_config[1])
+        ISOLATED_CHECKPOINT_PATHS[checkpoint] = tuple(
+            path for path in ISOLATED_CHECKPOINT_PATHS[checkpoint]
+            if path not in WINDOWS_LIVE_HOST_PREPUBLISHED_SUPPORT
+        )
+        publisher.PARTIAL_CHECKPOINT_HUNKS[checkpoint][
+            "scripts/publish_isolated_checkpoint.py"
+        ] = ("WINDOWS_LIVE_HOST_PREPUBLISHED_SUPPORT",)
+    if checkpoint in ISOLATED_CHECKPOINT_PATHS:
+        indexed_paths = set(publisher.git("ls-files").splitlines())
+        for path in checkpoint_paths:
+            if path not in indexed_paths:
+                source = ROOT / path
+                if not source.is_file():
+                    raise SystemExit(f"isolated checkpoint file is missing: {path}")
+                # _prepare runs under the publisher's disposable index. Intent-to-add
+                # exposes new files to exact line selectors without touching the user's index.
+                publisher.git("add", "--intent-to-add", "--", path)
     # This isolated index starts from HEAD and stages the worktree-selected patch.
     # Its cached hunk coordinates therefore match the worktree selector; the
     # staged selector is reserved for verifying the user's pre-existing index.

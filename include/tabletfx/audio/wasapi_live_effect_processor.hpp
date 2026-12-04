@@ -1,0 +1,75 @@
+#pragma once
+
+#include "tabletfx/audio/wasapi_backend.hpp"
+
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <string_view>
+
+#include "tabletfx/effects/clean_boost.hpp"
+#include "tabletfx/effects/peak_limiter.hpp"
+#include "tabletfx/audio/realtime_effect_chain.hpp"
+
+namespace tabletfx::audio {
+
+enum class WasapiLiveEffectId : std::uint8_t {
+    clean_boost,
+    peak_limiter,
+};
+
+[[nodiscard]] bool parse_wasapi_live_effect_id(
+    std::string_view text, WasapiLiveEffectId& effect) noexcept;
+[[nodiscard]] std::string_view wasapi_live_effect_id(
+    WasapiLiveEffectId effect) noexcept;
+
+// Prepared before the WASAPI callback is enabled. The selected stage is followed
+// by a -1 dBFS peak limiter (or is itself the limiter) to bound rendered peaks.
+// Its fixed storage and callback contain no allocation, mutex, or waiting path.
+class WasapiLiveEffectProcessor final {
+public:
+    static constexpr std::uint32_t kMaxCallbackFrames = 128U;
+
+    explicit WasapiLiveEffectProcessor(
+        WasapiLiveEffectId effect = WasapiLiveEffectId::peak_limiter) noexcept;
+
+    [[nodiscard]] bool supported() const noexcept { return supported_; }
+    [[nodiscard]] bool configure_runtime(
+        const WasapiRuntimeInfo& runtime) noexcept;
+    [[nodiscard]] bool ready() const noexcept {
+        return ready_.load(std::memory_order_acquire);
+    }
+    [[nodiscard]] bool callback_failed() const noexcept {
+        return callback_failed_.load(std::memory_order_acquire);
+    }
+
+    static void process_callback(void* context,
+                                 const float* input_interleaved,
+                                 std::uint16_t input_channels,
+                                 float* output_interleaved,
+                                 std::uint16_t output_channels,
+                                 std::uint32_t frames) noexcept;
+
+private:
+    void process(const float* input_interleaved,
+                 std::uint16_t input_channels,
+                 float* output_interleaved,
+                 std::uint16_t output_channels,
+                 std::uint32_t frames) noexcept;
+
+    CleanBoost clean_boost_;
+    PeakLimiter peak_limiter_;
+    RealtimeEffectChain chain_;
+    std::array<float, kMaxCallbackFrames * 2U> processing_scratch_{};
+    std::atomic<bool> ready_{false};
+    std::atomic<bool> callback_failed_{false};
+    std::uint32_t max_callback_frames_ = 0U;
+    std::uint16_t input_channels_ = 0U;
+    std::uint16_t output_channels_ = 0U;
+    bool supported_ = false;
+};
+
+static_assert(std::atomic<bool>::is_always_lock_free,
+              "WASAPI callback status atomics must be lock-free");
+
+} // namespace tabletfx::audio

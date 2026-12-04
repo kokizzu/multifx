@@ -38,10 +38,14 @@ audio effects. The full product scope is tracked in
   compute-heavy effect kernels; keep C++ as the host and platform-audio layer.
   Do not rewrite effects wholesale. Final per-effect adoption still depends on
   production-adapter and device measurements.
-- [ ] Verify production callbacks are allocation-free and report per-effect
-  state bytes and callback-budget usage.
-- [ ] Implement and verify the Windows audio path, including the real device
-  flow and buffer handling.
+- [x] Measure production callbacks for Stereo Harmonic Tremolo and Sweep Delay
+  ID42. Record allocation checks, effect memory, callback percentiles, and
+  native/browser parity in `LATENCY_AND_QUALITY.md`; these cover those effects,
+  not every effect or the full live chain.
+- [x] Add and cross-build a bounded Windows WASAPI live host; `make
+  test-windows-host` passes the callback and buffer-conversion checks.
+- [ ] Run the Windows host against a real capture/render device and record
+  endpoint behavior, latency, xruns, and listening results.
 
 ## Goose v2026.5 C ABI feasibility prototype (2026-12-04)
 

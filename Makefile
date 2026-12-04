@@ -4,6 +4,7 @@ PYTHON ?= python3
 	test-pitch-ring-mod \
 	audio-fixtures-plan audio-fixtures-fetch audio-fixtures-verify audio-fixtures-inspect \
 	test-audio-fixtures windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
+	test-windows-host \
 	web-build web-browser-test web-test web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
 	bench-mercator-distortion bench-muff-fuzz
 
@@ -78,6 +79,10 @@ test-audio-fixtures:
 
 windows-cross-build:
 	$(PYTHON) scripts/run_cmake.py windows-build
+
+test-windows-host:
+	$(PYTHON) scripts/run_cmake.py test --test-filter ^tabletfx_wasapi_live_effect_processor_tests$
+
 
 web-toolchain-bootstrap:
 	$(PYTHON) scripts/web.py bootstrap-toolchain
