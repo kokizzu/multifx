@@ -68,7 +68,7 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] Keep vendor evidence at the feature level; document all numeric settings and DSP as project-authored.
 - [x] Add disabled-by-default Stereo Harmonic Tremolo at categorized Modulation picker ID 133 / display 134 without changing existing IDs.
 - [x] Pass focused native regression tests and callback benchmark; record 136 B state and desktop callback-budget percentiles.
-- [x] Pass focused browser/WASM local prerecorded Guitar-TECHS DI Play, control, reset, and active-memory capture; pass the generic browser/native chain comparison (SHT excluded because the CLI has no matching stage).
+- [x] Pass focused browser/WASM local prerecorded Guitar-TECHS DI Play, control, reset, and active-memory capture; pass the generic browser/native chain comparison (SHT excluded because the CLI has no matching stage). Reset now waits for the AudioWorklet's input-triggered capture reset before scheduling the source. Three consecutive post-fix runs produced exact replay (`resetReplayMaxError: 0`); each captured 48,000 stereo frames and reported 112 B active effect memory.
 - [x] Pass Windows MinGW shared-core/offline-renderer build.
 - [ ] Human listening and Tone Master Pro comparison; test target Linux/Android/Windows hardware and confirm device-specific CPU use.
 

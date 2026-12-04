@@ -152,4 +152,10 @@ measurement.
   selection.
 - [x] **Sweep Delay ID42 production Goose kernel:** latest 20,000-callback 48 kHz stereo/128-frame run measured p50/p95/p99/p99.9/max at 0.319/0.394/0.476/0.674/1.087% of the 2.667 ms callback budget at defaults and 0.369/0.497/0.562/0.783/0.803% at maximum bounds. Zero allocations over 128 callbacks; production memory 768,312 B default and 2,304,312 B maximum. Native/static profiles, lifecycle tolerance, local-DI browser playback, and Windows cross-build are recorded in `LATENCY_AND_QUALITY.md`.
 - [ ] Run the audio path on Android and Windows devices and complete human listening; no physical-device performance claim yet.
+
+## Cathode-inspired static effect descriptor pilot
+
+- [x] Use Cathode's [architecture](https://github.com/Rikarin/Cathode/blob/master/docs/02-architecture.md) and [testing strategy](https://github.com/Rikarin/Cathode/blob/master/docs/03-testing-strategy.md) as inspiration for stable parameter identities, metadata-driven validation, and per-effect conformance checks. Keep the pilot compile-time and project-native; do not add a dynamic catalog or copy Cathode's architecture wholesale.
+- [x] Add a reusable compile-time descriptor type and a Stereo Harmonic Tremolo pilot. It records the stable effect ID, picker category, static parameter metadata and smoothing behavior, channel support, fixed latency, effect-owned state bytes, and callback allocation/locking claims. The audio processing code and UI controls remain unchanged. Automated native tests compare descriptor defaults and bounds with live parameters, check the sample-rate-dependent crossover cap (`min(6000 Hz, 0.45 × sample rate)`), and verify the categorized picker row.
+- [x] Make the browser Play/reset replay test deterministic. The worklet now resets at the first non-silent input sample and acknowledges that reset before source scheduling. Three consecutive `make web-test-stereo-harmonic-tremolo` runs captured 48,000 stereo frames with exact replay (`resetReplayMaxError: 0`).
 *** End of File

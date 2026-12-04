@@ -744,5 +744,74 @@ ISOLATED_CHECKPOINT_PATHS["sweep-delay-goose"] = (
 ISOLATED_PLAN_CHECKPOINTS = (
     ISOLATED_PLAN_CHECKPOINTS | {"sweep-delay-goose"}
 )
+
+ISOLATED_CHECKPOINT_PATHS["feedbacker-web"] = (
+    "make/effects.mk",
+    "scripts/web.py",
+    "src/web/wasm_chain.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+)
+ISOLATED_PLAN_CHECKPOINTS = ISOLATED_PLAN_CHECKPOINTS | {"feedbacker-web"}
+
+ISOLATED_CHECKPOINT_PATHS["project-shimmer-verb"] = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "include/tabletfx/effects.hpp",
+    "include/tabletfx/effects/shimmer_verb.hpp",
+    "make/effects.mk",
+    "make/shimmer_verb.mk",
+    "scripts/shimmer_verb_harness.py",
+    "scripts/web.py",
+    "src/effects/shimmer_verb.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_shimmer_verb.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+ISOLATED_PLAN_CHECKPOINTS = ISOLATED_PLAN_CHECKPOINTS | {"project-shimmer-verb"}
+ISOLATED_CHECKPOINT_PATHS["restore-muff-fuzz-wasm-adapter"] = (
+    "src/web/wasm_chain.cpp",
+)
+ISOLATED_PLAN_CHECKPOINTS = (
+    ISOLATED_PLAN_CHECKPOINTS | {"restore-muff-fuzz-wasm-adapter"}
+)
+
+ISOLATED_CHECKPOINT_PATHS["cathode-effect-descriptor"] = (
+    "CMakeLists.txt",
+    "DSP_PERFORMANCE_REQUIREMENTS.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "include/tabletfx/effect_descriptor.hpp",
+    "include/tabletfx/effects/stereo_harmonic_tremolo.hpp",
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "tests/test_stereo_harmonic_tremolo.cpp",
+    "web/app.js",
+)
+ISOLATED_CHECKPOINT_PATHS["windows-wasapi-live-host"] = (
+    "CMakeLists.txt",
+    "DSP_PERFORMANCE_REQUIREMENTS.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "Makefile",
+    "apps/windows_live_host.cpp",
+    "include/tabletfx/audio/wasapi_live_effect_processor.hpp",
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "src/audio/wasapi_live_effect_processor.cpp",
+    "tests/test_wasapi_live_effect_processor.cpp",
+)
+ISOLATED_PLAN_CHECKPOINTS = ISOLATED_PLAN_CHECKPOINTS | {
+    "cathode-effect-descriptor",
+    "windows-wasapi-live-host",
+}
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

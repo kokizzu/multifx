@@ -8643,5 +8643,173 @@ PARTIAL_CHECKPOINT_HUNKS["sweep-delay-goose"] = {
 PARTIAL_CHECKPOINT_CONTEXT["sweep-delay-goose"] = {
     path: 0 for path in PARTIAL_CHECKPOINT_HUNKS["sweep-delay-goose"]
 }
+
+SHT_EFFECT_DESCRIPTOR_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "DSP_PERFORMANCE_REQUIREMENTS.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "include/tabletfx/effect_descriptor.hpp",
+    "include/tabletfx/effects/stereo_harmonic_tremolo.hpp",
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "tests/test_stereo_harmonic_tremolo.cpp",
+    "web/app.js",
+)
+CHECKPOINTS["cathode-effect-descriptor"] = (
+    SHT_EFFECT_DESCRIPTOR_CHECKPOINT_PATHS,
+    "feat: add static descriptor for Stereo Harmonic Tremolo",
+)
+PARTIAL_CHECKPOINT_HUNKS["cathode-effect-descriptor"] = {
+    "CMakeLists.txt": ("TABLETFX_SOURCE_DIR",),
+    "DSP_PERFORMANCE_REQUIREMENTS.md": (
+        "Use Cathode's",
+        "Make the browser Play/reset replay test deterministic.",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": ("Three consecutive post-fix runs",),
+    "LATENCY_AND_QUALITY.md": (
+        "Default parameters | 0.05%",
+        "The browser reset/replay assertion initially",
+    ),
+    "include/tabletfx/effects/stereo_harmonic_tremolo.hpp": (
+        "stereo_harmonic_tremolo_descriptor",
+        "EffectDescriptor",
+    ),
+    "include/tabletfx/effect_descriptor.hpp": (
+        "struct EffectParameterDescriptor",
+    ),
+    "make/publish.mk": ("isolated-cathode-effect-descriptor-plan",),
+    "scripts/publish_checkpoint.py": (
+        "SHT_EFFECT_DESCRIPTOR_CHECKPOINT_PATHS",
+        'CHECKPOINTS["cathode-effect-descriptor"]',
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        'ISOLATED_CHECKPOINT_PATHS["cathode-effect-descriptor"]',
+    ),
+    "tests/test_stereo_harmonic_tremolo.cpp": (
+        "test_descriptor_matches_runtime_and_picker",
+    ),
+    "web/app.js": ("waitForCaptureReset", "resetChainAtInput"),
+}
+PARTIAL_CHECKPOINT_CONTEXT["cathode-effect-descriptor"] = {
+    path: 0 for path in PARTIAL_CHECKPOINT_HUNKS["cathode-effect-descriptor"]
+}
+PARTIAL_CHECKPOINT_LINE_SELECTORS["cathode-effect-descriptor"] = {
+    "web/app.js": (
+        {"span": {"hunk_context": "@@ -2199", "start": "-  stopSource(false);", "line_count": 1}},
+        {"span": {"hunk_context": "@@ -2199", "start": "+  await stopBrowserSmokePlaybackAndWait();", "line_count": 1}},
+        {"span": {
+            "hunk_context": "@@ -2234,0 +2460,22 @@",
+            "start": "+  let captureResetSequence = 0;",
+            "line_count": 22,
+        }},
+        {"span": {
+            "hunk_context": "@@ -2237",
+            "start": "+    updateTesselatorDelay();",
+            "line_count": 2,
+        }},
+        {"span": {"hunk_context": "@@ -2237", "start": '-    workletNode.port.postMessage({ type: "capture-reset" });', "line_count": 1}},
+        {"span": {
+            "hunk_context": "@@ -2241",
+            "start": "+    playTask = startPlayback({",
+            "line_count": 5,
+        }},
+        {"span": {"hunk_context": "@@ -2241", "start": "-    playButton.click();", "line_count": 1}},
+        {"span": {
+            "hunk_context": "@@ -2249",
+            "start": "+    const capturedSamples = Atomics.load(captureView, 0);",
+            "line_count": 8,
+        }},
+        {"span": {"hunk_context": "@@ -2249", "start": "-    stopSource(false);", "line_count": 2}},
+        {"span": {
+            "hunk_context": "@@ -2252",
+            "start": "+  const firstCapture = await capture();",
+            "line_count": 2,
+        }},
+        {"span": {"hunk_context": "@@ -2252", "start": "-  const first = await capture();", "line_count": 1}},
+        {"span": {
+            "hunk_context": "@@ -2278",
+            "start": "+  const replayCapture = await capture();",
+            "line_count": 2,
+        }},
+        {"span": {"hunk_context": "@@ -2278", "start": "-  const replay = await capture();", "line_count": 1}},
+        {"span": {
+            "hunk_context": "@@ -2284",
+            "start": "+    const frames = Math.floor(",
+            "line_count": 35,
+        }},
+        {"span": {"hunk_context": "@@ -2284", "start": "-    throw new Error(`Stereo Harmonic Tremolo reset replay differed by ${repeatError}.`);", "line_count": 1}},
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["cathode-effect-descriptor"] = {
+    "web/app.js": (
+        "-  stopSource(false);",
+        "+  await stopBrowserSmokePlaybackAndWait();",
+        {"span": {"start": "+  let captureResetSequence = 0;", "line_count": 22}},
+        '-    workletNode.port.postMessage({ type: "capture-reset" });',
+        "+    updateTesselatorDelay();",
+        "+    await waitForBrowserSmokeWorkletBarrier(false);",
+        "-    playButton.click();",
+        {"span": {"start": "+    playTask = startPlayback({", "line_count": 5}},
+        "-    stopSource(false);",
+        "-    return new Float32Array(captureBuffer).slice();",
+        {"span": {"start": "+    const capturedSamples = Atomics.load(captureView, 0);", "line_count": 8}},
+        "-  const first = await capture();",
+        "+  const firstCapture = await capture();",
+        "+  const first = firstCapture.samples;",
+        "-  const replay = await capture();",
+        "+  const replayCapture = await capture();",
+        "+  const replay = replayCapture.samples;",
+        "-    throw new Error(`Stereo Harmonic Tremolo reset replay differed by ${repeatError}.`);",
+        {"span": {"start": "+    const frames = Math.floor(", "line_count": 35}},
+    ),
+}
+
+WINDOWS_LIVE_HOST_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "DSP_PERFORMANCE_REQUIREMENTS.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "Makefile",
+    "apps/windows_live_host.cpp",
+    "include/tabletfx/audio/wasapi_live_effect_processor.hpp",
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "src/audio/wasapi_live_effect_processor.cpp",
+    "tests/test_wasapi_live_effect_processor.cpp",
+)
+CHECKPOINTS["windows-wasapi-live-host"] = (
+    WINDOWS_LIVE_HOST_CHECKPOINT_PATHS,
+    "feat(windows): add bounded live WASAPI effects host",
+)
+PARTIAL_CHECKPOINT_HUNKS["windows-wasapi-live-host"] = {
+    "CMakeLists.txt": ("wasapi_live_effect_processor",),
+    "DSP_PERFORMANCE_REQUIREMENTS.md": (
+        "Add and cross-build a bounded Windows WASAPI live host",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": ("## Windows live WASAPI host (2026-12-04)",),
+    "Makefile": ("test-windows-host",),
+    "apps/windows_live_host.cpp": ("int main(int argc, char** argv)",),
+    "include/tabletfx/audio/wasapi_live_effect_processor.hpp": (
+        "class WasapiLiveEffectProcessor",
+    ),
+    "make/publish.mk": ("windows-wasapi-live-host-plan",),
+    "scripts/publish_checkpoint.py": (
+        "WINDOWS_LIVE_HOST_CHECKPOINT_PATHS",
+        'CHECKPOINTS["windows-wasapi-live-host"]',
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        'ISOLATED_CHECKPOINT_PATHS["windows-wasapi-live-host"]',
+    ),
+    "src/audio/wasapi_live_effect_processor.cpp": (
+        "WasapiLiveEffectProcessor::process_callback",
+    ),
+    "tests/test_wasapi_live_effect_processor.cpp": ("int main()",),
+}
+PARTIAL_CHECKPOINT_CONTEXT["windows-wasapi-live-host"] = {
+    path: 0 for path in PARTIAL_CHECKPOINT_HUNKS["windows-wasapi-live-host"]
+}
+
 if __name__ == "__main__":
     main()

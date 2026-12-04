@@ -1013,3 +1013,18 @@ isolated-wasapi-period-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan wasapi-period
 isolated-wasapi-period-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish wasapi-period
+
+.PHONY: isolated-cathode-effect-descriptor-plan isolated-cathode-effect-descriptor-publish
+.PHONY: inspect-cathode-effect-descriptor-web-diff
+inspect-cathode-effect-descriptor-web-diff:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint cathode-effect-descriptor --path web/app.js --match stopBrowserSmokePlaybackAndWait --match waitForCaptureReset --match resetChainAtInput --match capturedSamples --match updateTesselatorDelay --match firstCapture --match replayCapture
+isolated-cathode-effect-descriptor-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan cathode-effect-descriptor
+isolated-cathode-effect-descriptor-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish cathode-effect-descriptor
+
+.PHONY: windows-wasapi-live-host-plan windows-wasapi-live-host-publish
+windows-wasapi-live-host-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan windows-wasapi-live-host
+windows-wasapi-live-host-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish windows-wasapi-live-host

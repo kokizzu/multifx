@@ -479,6 +479,8 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_stereo_harmonic_tremolo_tests
         tests/test_stereo_harmonic_tremolo.cpp)
     target_link_libraries(tabletfx_stereo_harmonic_tremolo_tests PRIVATE tabletfx_core)
+    target_compile_definitions(tabletfx_stereo_harmonic_tremolo_tests PRIVATE
+        TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     add_test(NAME tabletfx_stereo_harmonic_tremolo_tests
         COMMAND tabletfx_stereo_harmonic_tremolo_tests)
 

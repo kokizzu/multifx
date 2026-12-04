@@ -100,4 +100,48 @@ private:
     std::uint32_t normalization_counter_ = 0U;
 };
 
+inline constexpr std::array<EffectParameterDescriptor, 6>
+    kStereoHarmonicTremoloParameterDescriptors{{
+        {"rate_hz", "Rate", "Hz", EffectParameterKind::continuous,
+         3.0F, 0.05F, 15.0F, 0.01F, EffectParameterSmoothing::immediate},
+        {"depth", "Depth", "ratio", EffectParameterKind::continuous,
+         0.55F, 0.0F, 1.0F, 0.01F,
+         EffectParameterSmoothing::effect_controlled},
+        {"crossover_hz", "Crossover", "Hz",
+         EffectParameterKind::continuous, 800.0F, 80.0F, 6000.0F, 1.0F,
+         EffectParameterSmoothing::effect_controlled,
+         EffectParameterMaximumRule::minimum_of_fixed_and_sample_rate_fraction,
+         0.45F,
+         "Effective maximum is min(6000 Hz, 0.45 x sample rate)."},
+        {"stereo_width", "Stereo width", "ratio",
+         EffectParameterKind::continuous, 0.7F, 0.0F, 1.0F, 0.01F,
+         EffectParameterSmoothing::effect_controlled},
+        {"mix", "Mix", "ratio", EffectParameterKind::continuous,
+         0.65F, 0.0F, 1.0F, 0.01F,
+         EffectParameterSmoothing::effect_controlled},
+        {"smoothing_ms", "Parameter smoothing", "ms",
+         EffectParameterKind::continuous, 10.0F, 0.0F, 100.0F, 1.0F,
+         EffectParameterSmoothing::immediate},
+    }};
+
+inline constexpr EffectDescriptor kStereoHarmonicTremoloDescriptor{
+    "stereo-harmonic-tremolo",
+    "Stereo Harmonic Tremolo",
+    "modulation",
+    "Modulation",
+    kStereoHarmonicTremoloParameterDescriptors,
+    EffectChannelSupport::mono_and_stereo,
+    0U,
+    sizeof(StereoHarmonicTremolo),
+    10.0F,
+    false,
+    false,
+    "Stereo width affects stereo input; mono input remains mono.",
+};
+
+[[nodiscard]] inline constexpr const EffectDescriptor&
+stereo_harmonic_tremolo_descriptor() noexcept {
+    return kStereoHarmonicTremoloDescriptor;
+}
+
 } // namespace tabletfx

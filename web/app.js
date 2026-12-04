@@ -2196,7 +2196,7 @@ async function runStereoHarmonicTremoloBrowserSmokeTest(
     throw new Error("Stereo Harmonic Tremolo smoke requires the local stereo guitar DI fixture.");
   }
   await audioContext.resume();
-  stopSource(false);
+  await stopBrowserSmokePlaybackAndWait();
   effectCategoryFilter.value = "modulation";
   updateEffectBrowser();
   const row = document.querySelector('[data-effect="133"]')?.closest(".effect-row");
@@ -2232,13 +2232,40 @@ async function runStereoHarmonicTremoloBrowserSmokeTest(
     throw new Error("Stereo Harmonic Tremolo controls did not reach the project processor settings.");
   }
 
+  let captureResetSequence = 0;
+  const waitForCaptureReset = () => new Promise((resolve, reject) => {
+    const port = workletNode.port;
+    const token = ++captureResetSequence;
+    const timeout = setTimeout(() => {
+      port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out waiting for the Stereo Harmonic Tremolo capture reset."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
+      clearTimeout(timeout);
+      port.removeEventListener("message", onMessage);
+      resolve();
+    };
+    port.addEventListener("message", onMessage);
+    port.postMessage({
+      type: "capture-reset",
+      token,
+      startOnInput: true,
+      resetChainAtInput: true,
+    });
+  });
   const capture = async () => {
     workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
+    updateTesselatorDelay();
+    await waitForBrowserSmokeWorkletBarrier(false);
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
     playbackOffset = 0;
-    playButton.click();
+    playTask = startPlayback({
+      resetChain: false,
+      beforeSourceScheduled: waitForCaptureReset,
+    });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
     await Promise.race([
       playTask,
       new Promise((_, reject) => setTimeout(
@@ -2246,10 +2273,17 @@ async function runStereoHarmonicTremoloBrowserSmokeTest(
       )),
     ]);
     await waitForCapture(captureView, reference.samples.length);
-    stopSource(false);
-    return new Float32Array(captureBuffer).slice();
+    const capturedSamples = Atomics.load(captureView, 0);
+    const captureComplete = Atomics.load(captureView, 1);
+    await stopBrowserSmokePlaybackAndWait();
+    return {
+      samples: new Float32Array(captureBuffer).slice(0, reference.samples.length),
+      capturedSamples,
+      captureComplete,
+    };
   };
-  const first = await capture();
+  const firstCapture = await capture();
+  const first = firstCapture.samples;
   let peak = 0;
   let squaredDifference = 0;
   let channelDifference = 0;
@@ -2275,13 +2309,48 @@ async function runStereoHarmonicTremoloBrowserSmokeTest(
   if (effectMemory[133] <= 0) {
     throw new Error("Stereo Harmonic Tremolo did not report active effect memory.");
   }
-  const replay = await capture();
+  const replayCapture = await capture();
+  const replay = replayCapture.samples;
   let repeatError = 0;
   for (let i = 0; i < first.length; i += 1) {
     repeatError = Math.max(repeatError, Math.abs(first[i] - replay[i]));
   }
   if (repeatError > 1e-6) {
-    throw new Error(`Stereo Harmonic Tremolo reset replay differed by ${repeatError}.`);
+    const frames = Math.floor(
+      Math.min(first.length, replay.length) / reference.channels,
+    );
+    const maxShift = Math.min(128, Math.floor(frames / 8));
+    let bestShiftFrames = 0;
+    let bestMeanSquare = Number.POSITIVE_INFINITY;
+    for (let shift = -maxShift; shift <= maxShift; shift += 1) {
+      const firstStart = Math.max(0, shift);
+      const replayStart = Math.max(0, -shift);
+      const comparedFrames = frames - Math.abs(shift);
+      let squareSum = 0;
+      let comparedSamples = 0;
+      for (let frame = 0; frame < comparedFrames; frame += 1) {
+        for (let channel = 0; channel < reference.channels; channel += 1) {
+          const delta = first[(firstStart + frame) * reference.channels + channel] -
+            replay[(replayStart + frame) * reference.channels + channel];
+          squareSum += delta * delta;
+          comparedSamples += 1;
+        }
+      }
+      const meanSquare = squareSum / Math.max(1, comparedSamples);
+      if (meanSquare < bestMeanSquare) {
+        bestMeanSquare = meanSquare;
+        bestShiftFrames = shift;
+      }
+    }
+    throw new Error(
+      `Stereo Harmonic Tremolo reset replay differed: max=${repeatError}, ` +
+      `samples=${first.length}/${replay.length}, ` +
+      `captured=${firstCapture.capturedSamples}/${replayCapture.capturedSamples}, ` +
+      `complete=${firstCapture.captureComplete}/${replayCapture.captureComplete}, ` +
+      `expected=${reference.samples.length}, buffer=${captureBuffer.length}, ` +
+      `bestShiftFrames=${bestShiftFrames}, ` +
+      `alignedRms=${Math.sqrt(bestMeanSquare)}.`,
+    );
   }
   return {
     pickerId: 133,

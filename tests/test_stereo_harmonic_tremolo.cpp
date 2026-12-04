@@ -21,6 +21,125 @@ void require(bool condition, const std::string& message) {
     }
 }
 
+const tabletfx::EffectParameterDescriptor& parameter_descriptor(
+    const tabletfx::EffectDescriptor& descriptor, std::string_view key) {
+    for (const auto& parameter : descriptor.parameters) {
+        if (parameter.key == key) {
+            return parameter;
+        }
+    }
+    throw std::runtime_error("missing effect parameter descriptor: " +
+                             std::string(key));
+}
+
+void test_descriptor_matches_runtime_and_picker() {
+    const auto& descriptor = tabletfx::stereo_harmonic_tremolo_descriptor();
+    const tabletfx::StereoHarmonicTremolo effect;
+    const auto defaults = effect.parameters();
+    require(descriptor.stable_id == effect.id() &&
+                descriptor.display_name == "Stereo Harmonic Tremolo" &&
+                descriptor.category_key == "modulation" &&
+                descriptor.category_label == "Modulation",
+            "effect descriptor identity or picker category changed");
+    require(descriptor.parameters.size() == 6U,
+            "effect descriptor parameter count changed");
+    require(descriptor.channel_support ==
+                tabletfx::EffectChannelSupport::mono_and_stereo &&
+                descriptor.fixed_latency_frames == 0U &&
+                descriptor.state_bytes == effect.memory_bytes() &&
+                descriptor.default_parameter_smoothing_ms ==
+                    defaults.smoothing_ms &&
+                !descriptor.process_allocates &&
+                !descriptor.process_uses_locks,
+            "effect descriptor runtime claims changed");
+
+    const auto& rate = parameter_descriptor(descriptor, "rate_hz");
+    const auto& depth = parameter_descriptor(descriptor, "depth");
+    const auto& crossover = parameter_descriptor(descriptor, "crossover_hz");
+    const auto& width = parameter_descriptor(descriptor, "stereo_width");
+    const auto& mix = parameter_descriptor(descriptor, "mix");
+    const auto& smoothing = parameter_descriptor(descriptor, "smoothing_ms");
+    require(rate.label == "Rate" && rate.unit == "Hz" &&
+                rate.kind == tabletfx::EffectParameterKind::continuous &&
+                rate.default_value == defaults.rate_hz &&
+                rate.minimum == 0.05F && rate.maximum == 15.0F &&
+                rate.step == 0.01F &&
+                rate.smoothing == tabletfx::EffectParameterSmoothing::immediate,
+            "rate descriptor does not match the live control");
+    require(depth.label == "Depth" && depth.unit == "ratio" &&
+                depth.kind == tabletfx::EffectParameterKind::continuous &&
+                depth.default_value == defaults.depth &&
+                depth.minimum == 0.0F && depth.maximum == 1.0F &&
+                depth.step == 0.01F &&
+                depth.smoothing ==
+                    tabletfx::EffectParameterSmoothing::effect_controlled,
+            "depth descriptor does not match the live control");
+    require(crossover.label == "Crossover" && crossover.unit == "Hz" &&
+                crossover.kind == tabletfx::EffectParameterKind::continuous &&
+                crossover.default_value == defaults.crossover_hz &&
+                crossover.minimum == 80.0F && crossover.maximum == 6000.0F &&
+                crossover.step == 1.0F &&
+                crossover.maximum_rule ==
+                    tabletfx::EffectParameterMaximumRule::
+                        minimum_of_fixed_and_sample_rate_fraction &&
+                crossover.sample_rate_maximum_fraction == 0.45F &&
+                !crossover.range_caveat.empty() &&
+                crossover.smoothing ==
+                    tabletfx::EffectParameterSmoothing::effect_controlled,
+            "crossover descriptor must preserve its dynamic sample-rate cap");
+    require(width.label == "Stereo width" && width.unit == "ratio" &&
+                width.default_value == defaults.stereo_width &&
+                width.minimum == 0.0F && width.maximum == 1.0F &&
+                width.step == 0.01F &&
+                width.smoothing ==
+                    tabletfx::EffectParameterSmoothing::effect_controlled,
+            "stereo width descriptor does not match the live control");
+    require(mix.label == "Mix" && mix.unit == "ratio" &&
+                mix.default_value == defaults.mix && mix.minimum == 0.0F &&
+                mix.maximum == 1.0F && mix.step == 0.01F &&
+                mix.smoothing ==
+                    tabletfx::EffectParameterSmoothing::effect_controlled,
+            "mix descriptor does not match the live control");
+    require(smoothing.label == "Parameter smoothing" &&
+                smoothing.unit == "ms" &&
+                smoothing.default_value == defaults.smoothing_ms &&
+                smoothing.minimum == 0.0F && smoothing.maximum == 100.0F &&
+                smoothing.step == 1.0F &&
+                descriptor.default_parameter_smoothing_ms ==
+                    smoothing.default_value,
+            "smoothing descriptor does not match the live control");
+
+    std::ifstream picker_file(
+        std::string(TABLETFX_SOURCE_DIR) + "/web/index.html");
+    require(static_cast<bool>(picker_file),
+            "could not open the picker metadata for descriptor validation");
+    constexpr std::string_view picker_index = "data-effect=\"133\"";
+    std::string picker_row;
+    std::string line;
+    while (std::getline(picker_file, line)) {
+        if (line.find(picker_index) != std::string::npos) {
+            picker_row = line;
+            break;
+        }
+    }
+    require(!picker_row.empty() &&
+                picker_row.find("data-category=\"" +
+                                std::string(descriptor.category_key) +
+                                "\"") != std::string::npos &&
+                picker_row.find(descriptor.display_name) != std::string::npos &&
+                picker_row.find("effect-category-tag\">" +
+                                std::string(descriptor.category_label) +
+                                "</span>") != std::string::npos,
+            "effect descriptor does not match its categorized picker row");
+
+    tabletfx::StereoHarmonicTremolo low_sample_rate(8000.0F);
+    tabletfx::StereoHarmonicTremoloParameters high_crossover;
+    high_crossover.crossover_hz = crossover.maximum;
+    low_sample_rate.configure(8000.0F, high_crossover);
+    require(low_sample_rate.parameters().crossover_hz == 3600.0F,
+            "crossover effective maximum must be limited to 0.45 x sample rate");
+}
+
 float rms(std::span<const float> signal, std::size_t begin,
           std::size_t end) {
     begin = std::min(begin, signal.size());
@@ -212,6 +331,7 @@ void test_unsupported_layout_is_left_untouched() {
 
 int main() {
     try {
+        test_descriptor_matches_runtime_and_picker();
         test_defaults_bounds_and_memory();
         test_zero_depth_and_zero_mix_are_transparent();
         test_low_and_high_bands_tremolo_in_opposite_phases();
