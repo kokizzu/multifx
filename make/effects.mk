@@ -379,3 +379,4 @@ web-test-feedbacker: test-feedbacker web-build
 	$(PYTHON) scripts/web.py test-feedbacker
 bench-feedbacker:
 	$(PYTHON) scripts/run_cmake.py bench-feedbacker
+include $(dir $(lastword $(MAKEFILE_LIST)))shimmer_verb.mk

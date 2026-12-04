@@ -70,6 +70,7 @@ EFFECTS.push("acoustic-simulator");
   EFFECTS.push("fractal-custom-shifter");
   EFFECTS.push("prime-bbd-delay");
   EFFECTS.push("feedbacker");
+EFFECTS.push("project-shimmer-verb");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -2037,6 +2038,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_fast_hard_gate(this.chain, ...message.value);
     } else if (message.type === "plex-verb" && this.ready) {
       this.module._tf_chain_set_plex_verb(this.chain, ...message.value);
+      } else if (message.type === "shimmer-verb" && this.ready) {
+        this.module._tf_chain_set_shimmer_verb(this.chain, ...message.value);
     } else if (message.type === "muff-fuzz" && this.ready) {
       this.module._tf_chain_set_muff_fuzz(this.chain, ...message.value);
     } else if (message.type === "glooper-parameters" && this.ready) {

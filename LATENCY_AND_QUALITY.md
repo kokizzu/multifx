@@ -1,5 +1,12 @@
 # Latency, quality, and DSP-load protocol
 
+## Project-authored Shimmer Verb — Reverb ID 149 (2026-12-04)
+
+At 48 kHz stereo the native object and bounded delay/pitch state use 164,056 B; browser telemetry reports 164,028 B for the active effect state. The direct dry path has zero algorithmic latency; the wet shimmer onset is 528 frames (11 ms) with Size 1.0. Processing performs no heap allocation. Mix defaults to 0%, so a newly inserted effect is transparent.
+
+On a Ryzen 9 5950X Release build, 128-frame callbacks provide a 2.6667 ms budget. The latest 20,000-callback `default-mix-active` profile measured p50/p95/p99/p99.9/max of 0.358496/0.637530/0.834781/1.422418/2.952413% of budget. Maximum Size/Decay/Shimmer with Reverse measured 0.356246/0.637923/0.789741/1.225527/2.544043%. These are isolated synthetic processor-call measurements, not a full-chain or live-device guarantee.
+
+`make test-project-shimmer-verb` verifies descriptor and parameter bounds, transparent Mix-zero identity, zero dry latency, wet onset, parameter influence, deterministic reset/partitioning, bounded memory, bypass/tail, and no process allocation. `make bench-project-shimmer-verb` reports the 164,056 B native memory and callback-budget percentiles above. `make test` passes 13 fixture checks and 156/156 CTests. Both `make web-browser-test` and `make web-test-project-shimmer-verb` pass: the focused test builds WASM and exercises local prerecorded 48 kHz stereo guitar DI in Headless Chrome at Reverb ID 149; input-only, disabled, Mix-zero, wet, and replay captures are finite, and the wet capture is nonzero. Browser captures are not asserted sample-aligned across separate Play windows. `make windows-cross-build` compiles the shared core and offline renderer with MinGW; the target doesn't exercise native Windows audio devices or UI. No Android device, human listening, or commercial-hardware comparison was tested.
 ## Line 6 Helix Stadium Feedbacker-inspired project stage (2026-12-04)
 
 The separate project-authored Dynamics stage adds no fixed dry-path latency or processing allocations. It owns 200 B in the native build and 168 B in WASM. The monophonic pitch estimate and generated-tone onset are separate from the immediate dry path. On the existing synthetic test signals, a tone begins 14.3958 ms after a 220 Hz input begins (Unison), 14.0625 ms for 220 Hz Mid to Low, 28.8333 ms for low-E High to Low, and 9.1458 ms for 440 Hz Random Onset. These project measurements are not line-input, listening, or target-device latency guarantees.

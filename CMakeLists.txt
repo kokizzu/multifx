@@ -38,6 +38,7 @@ add_library(tabletfx_core
     src/effects/feedback_generator.cpp
     src/effects/feedbacker.cpp
     src/effects/shimmer_reverb.cpp
+    src/effects/shimmer_verb.cpp
     src/effects/convolution_reverb.cpp
     src/effects/cabinet_ir.cpp
     src/effects/octave_divider.cpp
@@ -597,6 +598,9 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     target_link_libraries(tabletfx_shimmer_reverb_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_shimmer_reverb_tests COMMAND tabletfx_shimmer_reverb_tests)
 
+    add_executable(tabletfx_shimmer_verb_tests tests/test_shimmer_verb.cpp)
+    target_link_libraries(tabletfx_shimmer_verb_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_shimmer_verb_tests COMMAND tabletfx_shimmer_verb_tests)
     add_executable(tabletfx_convolution_reverb_tests tests/test_convolution_reverb.cpp)
     target_link_libraries(tabletfx_convolution_reverb_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_convolution_reverb_tests COMMAND tabletfx_convolution_reverb_tests)

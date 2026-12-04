@@ -272,6 +272,7 @@
         <label class="effect-row" data-category="pitch"><input type="checkbox" data-effect="146"><span class="effect-number">147</span><span class="effect-name">Custom Shifter · project-authored monophonic two-map pitch shift</span><span class="effect-default">2 custom 12-note maps · disabled by default</span><span class="effect-category-tag">Pitch</span></label>
         <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="147"><span class="effect-number">148</span><span class="effect-name">Prime BBD Delay · project-authored</span><span class="effect-default">Classic mode · 350 ms · disabled by default</span><span class="effect-category-tag">Delay</span></label>
         <label class="effect-row" data-category="dynamics"><input type="checkbox" data-effect="148"><span class="effect-number">149</span><span class="effect-name">Feedbacker · project-authored</span><span class="effect-default">Single-note tracked tone generator · disabled by default</span><span class="effect-category-tag">Dynamics</span></label>
+        <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="149"><span class="effect-number">150</span><span class="effect-name">Shimmer Verb · project-authored, no Fractal DSP/sound parity</span><span class="effect-default">1× size · 3.0 s decay · intensity 3 · Forward · 0% mix · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -1356,6 +1357,17 @@
         </label>
       </div>
       <p class="help-text" data-plex-verb-note>Project-authored four-line feedback network. Fractal Plex Verb documents Reverb Size and Decay Time roles, but its numeric bounds, defaults, and topology are unpublished.</p>
+      <div class="effect-parameter-group" aria-label="Project Shimmer Verb controls">
+        <h3>Shimmer Verb · project-authored control roles</h3>
+        <p class="help-text" data-shimmer-verb-note>Fractal documents the Shimmer Intensity 0–10 range and the Size, Decay, Direction, and Mix control roles. This implementation uses project-selected defaults and ranges where the guide is silent, with a four-line feedback network and grain-based octave-up processing. It does not claim Fractal algorithm, DSP, or sound parity.</p>
+        <div class="gain-controls">
+          <label class="mix-control" for="shimmer-verb-size"><span>Reverb Size · project range 0.5–2.0×</span><output id="shimmer-verb-size-value" for="shimmer-verb-size">1.00×</output><input id="shimmer-verb-size" type="range" min="0.5" max="2" step="0.01" value="1"></label>
+          <label class="mix-control" for="shimmer-verb-decay-seconds"><span>Decay Time · project range 0.2–12 s</span><output id="shimmer-verb-decay-value" for="shimmer-verb-decay-seconds">3.00 s</output><input id="shimmer-verb-decay-seconds" type="range" min="0.2" max="12" step="0.01" value="3"></label>
+          <label class="mix-control" for="shimmer-verb-intensity"><span>Shimmer Intensity · documented range 0–10</span><output id="shimmer-verb-intensity-value" for="shimmer-verb-intensity">3.0</output><input id="shimmer-verb-intensity" type="range" min="0" max="10" step="0.1" value="3"></label>
+          <label class="mix-control" for="shimmer-verb-direction"><span>Direction · project grain-read behavior</span><output id="shimmer-verb-direction-value" for="shimmer-verb-direction">Forward</output><select id="shimmer-verb-direction"><option value="0">Forward</option><option value="1">Reverse</option></select></label>
+          <label class="mix-control" for="shimmer-verb-mix-percent"><span>Mix · project range 0–100%</span><output id="shimmer-verb-mix-value" for="shimmer-verb-mix-percent">0%</output><input id="shimmer-verb-mix-percent" type="range" min="0" max="100" step="1" value="0"></label>
+        </div>
+      </div>
       <div class="gain-controls">
         <label class="mix-control" for="limiter-ceiling-db">
           <span>Peak ceiling</span><output id="limiter-ceiling-value" for="limiter-ceiling-db">−1 dBFS</output>

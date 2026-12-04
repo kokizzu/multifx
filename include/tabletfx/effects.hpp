@@ -35,6 +35,7 @@
 #include "tabletfx/effects/ladder_filter.hpp"
 #include "tabletfx/effects/fast_hard_gate.hpp"
 #include "tabletfx/effects/shimmer_reverb.hpp"
+#include "tabletfx/effects/shimmer_verb.hpp"
 #include "tabletfx/effects/grain_delay.hpp"
 #include "tabletfx/effects/harmonic_resonator.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"

@@ -979,6 +979,15 @@ public:
             feedbacker_enabled_ = enabled;
             return true;
         }
+        if (index == 149U) {
+            if (enabled && !shimmer_verb_) {
+                shimmer_verb_ = std::make_unique<tabletfx::ShimmerVerb>(
+                    static_cast<float>(sample_rate_), shimmer_verb_parameters_);
+            }
+            shimmer_verb_enabled_ = enabled;
+            if (!enabled && shimmer_verb_) shimmer_verb_->reset();
+            return true;
+        }
         if (index >= effects_.size()) {
             return false;
         }
@@ -1558,6 +1567,13 @@ public:
             }
             return;
         }
+        if (index == 149U) {
+            if (shimmer_verb_enabled_ && shimmer_verb_) {
+                shimmer_verb_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1670,6 +1686,7 @@ public:
         if (prime_eleven_reverb_) prime_eleven_reverb_->reset();
         if (prime_bbd_delay_) prime_bbd_delay_->reset();
         if (feedbacker_) feedbacker_->reset();
+        if (shimmer_verb_) shimmer_verb_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -2972,6 +2989,38 @@ public:
         plex_verb_parameters_.mix =
             std::clamp(mix_percent * 0.01F, 0.0F, 1.0F);
         if (plex_verb_) plex_verb_->configure(plex_verb_parameters_);
+    }
+
+    void configure_project_shimmer_verb(
+        float size, float decay_seconds, float intensity, float direction,
+        float mix_percent) noexcept {
+        if (!std::isfinite(size)) size = shimmer_verb_parameters_.size;
+        if (!std::isfinite(decay_seconds)) {
+            decay_seconds = shimmer_verb_parameters_.decay_time_seconds;
+        }
+        if (!std::isfinite(intensity)) {
+            intensity = shimmer_verb_parameters_.shimmer_intensity;
+        }
+        if (!std::isfinite(direction)) {
+            direction = shimmer_verb_parameters_.direction ==
+                                tabletfx::ShimmerVerbDirection::Reverse
+                            ? 1.0F
+                            : 0.0F;
+        }
+        if (!std::isfinite(mix_percent)) {
+            mix_percent = shimmer_verb_parameters_.mix * 100.0F;
+        }
+        shimmer_verb_parameters_.size = std::clamp(size, 0.5F, 2.0F);
+        shimmer_verb_parameters_.decay_time_seconds =
+            std::clamp(decay_seconds, 0.2F, 12.0F);
+        shimmer_verb_parameters_.shimmer_intensity =
+            std::clamp(intensity, 0.0F, 10.0F);
+        shimmer_verb_parameters_.direction = direction >= 0.5F
+            ? tabletfx::ShimmerVerbDirection::Reverse
+            : tabletfx::ShimmerVerbDirection::Forward;
+        shimmer_verb_parameters_.mix =
+            std::clamp(mix_percent * 0.01F, 0.0F, 1.0F);
+        if (shimmer_verb_) shimmer_verb_->configure(shimmer_verb_parameters_);
     }
 
     void configure_muff_fuzz(float sustain, float level_db, float tone,
@@ -5272,6 +5321,7 @@ public:
         if (prime_eleven_reverb_) bytes += prime_eleven_reverb_->memory_bytes();
         if (prime_bbd_delay_) bytes += prime_bbd_delay_->memory_bytes();
         if (feedbacker_) bytes += feedbacker_->memory_bytes();
+        if (shimmer_verb_) bytes += shimmer_verb_->memory_bytes();
         if (reverse_reverb_) bytes += reverse_reverb_->memory_bytes();
         if (barber_pole_phaser_) bytes += barber_pole_phaser_->memory_bytes();
         if (fractal_custom_shifter_) bytes += fractal_custom_shifter_->memory_bytes();
@@ -5622,6 +5672,12 @@ public:
                          ? std::numeric_limits<std::uint32_t>::max()
                          : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 149U && shimmer_verb_) {
+            const std::size_t bytes = shimmer_verb_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                          ? std::numeric_limits<std::uint32_t>::max()
+                          : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5698,6 +5754,7 @@ private:
                           fractal_custom_shifter_enabled_;
         case 147U: return prime_bbd_delay_ != nullptr && prime_bbd_delay_enabled_;
         case 148U: return feedbacker_ != nullptr && feedbacker_enabled_;
+        case 149U: return shimmer_verb_ != nullptr && shimmer_verb_enabled_;
         default: return false;
         }
     }
@@ -6169,6 +6226,9 @@ public:
     std::unique_ptr<tabletfx::PrimeElevenReverb> prime_eleven_reverb_;
     std::unique_ptr<tabletfx::PrimeBbdDelay> prime_bbd_delay_;
     std::unique_ptr<tabletfx::effects::Feedbacker> feedbacker_;
+    std::unique_ptr<tabletfx::ShimmerVerb> shimmer_verb_;
+    tabletfx::ShimmerVerbParameters shimmer_verb_parameters_{};
+    bool shimmer_verb_enabled_ = false;
     std::unique_ptr<tabletfx::effects::ReverseReverb> reverse_reverb_;
     std::unique_ptr<tabletfx::BarberPolePhaser> barber_pole_phaser_;
     std::array<float, 5> prime_eleven_reverb_parameters_{
@@ -6804,6 +6864,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_plex_verb(
     }
 }
 
+TABLETFX_WASM_EXPORT void tf_chain_set_shimmer_verb(
+    void* opaque, float size, float decay_seconds, float intensity,
+    float direction, float mix_percent) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_project_shimmer_verb(
+            size, decay_seconds, intensity, direction, mix_percent);
+    }
+}
 TABLETFX_WASM_EXPORT void tf_chain_set_muff_fuzz(
     void* opaque, float sustain, float level_db, float tone,
     float clean_blend, float mids) noexcept {

@@ -160,6 +160,7 @@ def build_web() -> None:
         "_tf_chain_process_output_limiter", "_tf_chain_set_volume_pedal",
         "_tf_chain_set_noise_gate",
         "_tf_chain_set_fast_hard_gate",
+        "_tf_chain_set_shimmer_verb",
         "_tf_chain_set_glooper", "_tf_chain_glooper_command",
         "_tf_chain_set_ladder_filter",
         "_tf_chain_set_limiter", "_tf_chain_set_notch_filter",
@@ -434,6 +435,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "prime_global_eq.cpp"),
         str(ROOT / "src" / "effects" / "fast_hard_gate.cpp"),
         str(ROOT / "src" / "effects" / "plex_verb.cpp"),
+        str(ROOT / "src" / "effects" / "shimmer_verb.cpp"),
         str(ROOT / "src" / "effects" / "glooper.cpp"),
         str(ROOT / "src" / "effects" / "ladder_filter.cpp"),
         str(ROOT / "src" / "effects" / "prime_global_eq.cpp"),
@@ -887,6 +889,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  studio_pan_delay_only: bool = False,
                   fast_hard_gate_only: bool = False,
                   fractal_plex_verb_only: bool = False,
+                  project_shimmer_verb_only: bool = False,
                   cabinet_ir_filters_only: bool = False,
                   muff_fuzz_only: bool = False,
                   glooper_only: bool = False,
@@ -965,6 +968,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     or fractal_custom_shifter_only
                      or fractal_plex_detune_only
                      or fractal_plex_verb_only
+                      or project_shimmer_verb_only
                      or cabinet_ir_filters_only
                      or muff_fuzz_only or glooper_only or ladder_filter_only
                        or stereo_harmonic_tremolo_only or ratchet_only
@@ -1526,6 +1530,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         LocalWebHandler.request_paths = []
         if fractal_plex_verb_only:
             url = base_url + "/web/index.html?selftest=fractal-plex-verb"
+        elif project_shimmer_verb_only:
+            url = base_url + "/web/index.html?selftest=project-shimmer-verb"
         elif ladder_filter_only:
             url = base_url + "/web/index.html?selftest=ladder-filter"
         elif stereo_harmonic_tremolo_only:
@@ -1913,6 +1919,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif fractal_plex_verb_only:
             print("Focused project Feedback Reverb browser/WASM local-guitar Play and reset smoke passed.")
             print(json.dumps(report, indent=2))
+        elif project_shimmer_verb_only:
+            print("Focused project Shimmer Verb browser/WASM local-guitar Play, capture, and reset smoke passed (no Fractal DSP/sound parity claim).")
+            print(json.dumps(report, indent=2))
         elif ladder_filter_only:
             print("Focused project-authored Ladder Filter browser/WASM local-guitar Play, parameter, reset, and memory smoke passed.")
             print(json.dumps(report, indent=2))
@@ -2112,6 +2121,7 @@ def main() -> None:
         "test-prime-drum-machine",
         "test-fast-hard-gate",
         "test-fractal-plex-verb",
+        "test-project-shimmer-verb",
         "test-xr1-cabinet-ir-filters",
         "test-muff-fuzz",
         "test-glooper",
@@ -2163,6 +2173,8 @@ def main() -> None:
         browser_test(phrase_looper_only=True)
     elif action == "test-fractal-plex-verb":
         browser_test(fractal_plex_verb_only=True)
+    elif action == "test-project-shimmer-verb":
+        browser_test(project_shimmer_verb_only=True)
     elif action == "test-fractal-ladder-filter":
         browser_test(ladder_filter_only=True)
     elif action == "test-stereo-harmonic-tremolo":

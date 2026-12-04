@@ -1348,3 +1348,11 @@ Total source requirements: 327; approved additions: 12.
 - [ ] Manual Windows device capture/render, loopback latency, and xrun measurements remain.
 - [x] **Sweep Delay production kernel:** switched picker ID 42 to the generated Goose implementation after native 23-profile parity, lifecycle/reconfiguration comparison, no-allocation checks, local guitar-DI browser/WASM capture, and Windows MinGW cross-build passed. CPU budget percentiles, memory, and exact qualifications are in `LATENCY_AND_QUALITY.md`.
 - [ ] **Sweep Delay device review:** run on Android hardware and Windows audio hardware, then do manual listening for noise, tails, modulation feel, and bypass behavior.
+## Project-authored Shimmer Verb — 2026-12-04
+
+- [x] Add Reverb ID 149 with shared parameter descriptor, transparent Mix 0% default, bounded processing state, immediate dry path, and documented project-authored controls. No Fractal or commercial algorithm parity is claimed.
+- [x] Verify native DSP contract, reset/partition determinism, bypass/tail, wet onset, and zero process-time allocations with `make test-project-shimmer-verb`.
+- [x] Verify the 150-row browser category picker and local prerecorded stereo guitar-DI Play/capture path with `make web-test-project-shimmer-verb`.
+- [x] Verify the repository suite (13 fixture checks and 156/156 CTests) and Windows MinGW shared-core/offline-renderer cross-build with `make test` and `make windows-cross-build`.
+- [x] Record 164,056 B native object/state, zero dry latency, 528-frame wet onset at 48 kHz, and measured callback-budget CPU percentiles in `LATENCY_AND_QUALITY.md`.
+- [ ] Manual listening and physical Android/Linux/Windows playback, device latency/xrun measurements, and comparison against any target commercial hardware remain.
