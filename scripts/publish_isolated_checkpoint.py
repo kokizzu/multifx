@@ -118,6 +118,13 @@ def _plan_path(checkpoint: str, base_commit: str, patch_sha256: str) -> Path:
     ),
     "browser-test-stability": (
         "IMPLEMENTATION_CHECKLIST.md",
+        "research-state.json",
+    ),
+    # Keep the Windows audio checkpoint isolated from unrelated staged work.
+    "wasapi-period": (
+        "CMakeLists.txt",
+        "IMPLEMENTATION_CHECKLIST.md",
+        "include/tabletfx/audio/wasapi_backend.hpp",
         "make/publish.mk",
         "scripts/checkpoint_line_selectors.py",
         "scripts/publish_isolated_checkpoint.py",

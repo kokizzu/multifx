@@ -968,6 +968,12 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     target_link_libraries(tabletfx_sweep_delay_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_sweep_delay_tests COMMAND tabletfx_sweep_delay_tests)
 
+    add_executable(tabletfx_wasapi_period_selection_tests
+        tests/test_wasapi_period_selection.cpp)
+    target_include_directories(tabletfx_wasapi_period_selection_tests PRIVATE include)
+    add_test(NAME tabletfx_wasapi_period_selection_tests
+        COMMAND tabletfx_wasapi_period_selection_tests)
+
     add_executable(tabletfx_wah_tests tests/test_wah.cpp)
     target_link_libraries(tabletfx_wah_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_wah_tests COMMAND tabletfx_wah_tests)

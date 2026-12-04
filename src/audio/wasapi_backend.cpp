@@ -500,18 +500,96 @@ struct WasapiBackend::Impl final {
         }
 
         constexpr DWORD event_flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK;
-        result = capture_audio->Initialize(AUDCLNT_SHAREMODE_SHARED, event_flags,
-                                          0, 0, capture_mix.get(), nullptr);
-        if (FAILED(result)) {
-            failure = hresult_message("Initialize(shared capture)", result);
-            return false;
-        }
-        result = render_audio->Initialize(AUDCLNT_SHAREMODE_SHARED, event_flags,
-                                          0, 0, render_mix.get(), nullptr);
-        if (FAILED(result)) {
-            failure = hresult_message("Initialize(shared render)", result);
-            return false;
-        }
+        const auto initialize_shared_event_stream = [event_flags](
+            IMMDevice* device, ComPtr<IAudioClient>& client,
+            const WAVEFORMATEX* format, const char* reactivate_operation,
+            const char* legacy_initialize_operation,
+            std::string& initialization_failure) {
+            // Windows 10 IAudioClient3 allows the shared engine period to be
+            // requested explicitly. Keep the negotiated endpoint mix format,
+            // and fall back to the existing event-driven shared-mode path if
+            // the interface, client properties, period query, or low-latency
+            // initialization is unavailable. Microsoft documents setting the
+            // stream category before querying periods and requires a supported
+            // fundamental-period multiple in the advertised min/max range:
+            // https://learn.microsoft.com/windows/win32/api/audioclient/nf-audioclient-iaudioclient2-setclientproperties
+            // https://learn.microsoft.com/windows/win32/api/audioclient/nf-audioclient-iaudioclient3-getsharedmodeengineperiod
+            // https://learn.microsoft.com/windows/win32/api/audioclient/nf-audioclient-iaudioclient3-initializesharedaudiostream
+            // A failed stream initialization can leave this IAudioClient
+            // instance unusable; Microsoft recommends reacquiring it from the
+            // endpoint before retrying legacy Initialize:
+            // https://learn.microsoft.com/windows/win32/api/audioclient/nf-audioclient-iaudioclient-initialize
+            auto period_init_status =
+                detail::SharedModePeriodInitStatus::not_attempted;
+            ComPtr<IAudioClient3> client3;
+            HRESULT low_latency_result = client->QueryInterface(
+                IID_IAudioClient3, reinterpret_cast<void**>(client3.put()));
+            if (SUCCEEDED(low_latency_result)) {
+                AudioClientProperties client_properties{};
+                client_properties.cbSize = sizeof(client_properties);
+                client_properties.bIsOffload = FALSE;
+                client_properties.eCategory = AudioCategory_Media;
+                low_latency_result = client3->SetClientProperties(
+                    &client_properties);
+                if (SUCCEEDED(low_latency_result)) {
+                    UINT32 default_period_frames = 0;
+                    UINT32 fundamental_period_frames = 0;
+                    UINT32 minimum_period_frames = 0;
+                    UINT32 maximum_period_frames = 0;
+                    low_latency_result = client3->GetSharedModeEnginePeriod(
+                        format, &default_period_frames, &fundamental_period_frames,
+                        &minimum_period_frames, &maximum_period_frames);
+                    if (SUCCEEDED(low_latency_result)) {
+                        constexpr std::uint32_t kPreferredPeriodFrames = 128;
+                        const auto period_frames =
+                            detail::choose_shared_mode_period_frames(
+                                kPreferredPeriodFrames, fundamental_period_frames,
+                                minimum_period_frames, maximum_period_frames);
+                        if (period_frames != 0) {
+                            period_init_status = detail::SharedModePeriodInitStatus::
+                                attempted_but_failed;
+                            low_latency_result = client3->InitializeSharedAudioStream(
+                                event_flags, period_frames, format, nullptr);
+                            if (SUCCEEDED(low_latency_result)) return true;
+                        }
+                    }
+                }
+            }
+            client3.reset();
+
+            if (detail::legacy_fallback_requires_new_audio_client(
+                    period_init_status)) {
+                client.reset();
+                const HRESULT activation_result = device->Activate(
+                    IID_IAudioClient, CLSCTX_ALL, nullptr,
+                    reinterpret_cast<void**>(client.put()));
+                if (FAILED(activation_result)) {
+                    initialization_failure = hresult_message(
+                        reactivate_operation, activation_result);
+                    return false;
+                }
+            }
+
+            // For event-driven shared-mode IAudioClient::Initialize, Windows
+            // chooses its default engine period when both durations are zero.
+            const HRESULT fallback_result = client->Initialize(
+                AUDCLNT_SHAREMODE_SHARED, event_flags, 0, 0, format, nullptr);
+            if (FAILED(fallback_result)) {
+                initialization_failure = hresult_message(
+                    legacy_initialize_operation, fallback_result);
+                return false;
+            }
+            return true;
+        };
+
+        if (!initialize_shared_event_stream(
+                capture_device.get(), capture_audio, capture_mix.get(),
+                "Activate(capture fallback IAudioClient)",
+                "Initialize(shared capture fallback)", failure)) return false;
+        if (!initialize_shared_event_stream(
+                render_device.get(), render_audio, render_mix.get(),
+                "Activate(render fallback IAudioClient)",
+                "Initialize(shared render fallback)", failure)) return false;
         result = capture_audio->SetEventHandle(capture_event.get());
         if (FAILED(result)) {
             failure = hresult_message("SetEventHandle(capture)", result);

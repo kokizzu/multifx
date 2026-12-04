@@ -8541,3 +8541,59 @@ PARTIAL_CHECKPOINT_HUNKS["fractal-multitap-ring-mod"] = {
 }
 PARTIAL_CHECKPOINT_CONTEXT["fractal-multitap-ring-mod"] = {
     path: 0 for path in PARTIAL_CHECKPOINT_HUNKS["fractal-multitap-ring-mod"]
+}
+
+WASAPI_PERIOD_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "include/tabletfx/audio/wasapi_backend.hpp",
+    "make/publish.mk",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "src/audio/wasapi_backend.cpp",
+    "tests/test_wasapi_period_selection.cpp",
+)
+CHECKPOINTS["wasapi-period"] = (
+    WASAPI_PERIOD_CHECKPOINT_PATHS,
+    "feat: request low-latency WASAPI shared periods",
+)
+PARTIAL_CHECKPOINT_HUNKS["wasapi-period"] = {
+    "CMakeLists.txt": ("tabletfx_wasapi_period_selection_tests",),
+    "include/tabletfx/audio/wasapi_backend.hpp": (
+        "choose_shared_mode_period_frames",
+    ),
+    "scripts/publish_checkpoint.py": (
+        "WASAPI_PERIOD_CHECKPOINT_PATHS",
+        'if __name__ == "__main__":',
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        "# Keep the Windows audio checkpoint isolated from unrelated staged work.",
+    ),
+    "src/audio/wasapi_backend.cpp": ("initialize_shared_event_stream",),
+    "tests/test_wasapi_period_selection.cpp": (
+        "WASAPI period selection and fallback tests passed",
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["wasapi-period"] = {
+    path: 0 for path in PARTIAL_CHECKPOINT_HUNKS["wasapi-period"]
+}
+select_checkpoint_line_patch.__globals__["PARTIAL_CHECKPOINT_LINE_SELECTORS"][
+    "wasapi-period"
+] = {
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {
+            "start": "+## Windows shared-mode period selection (2026-12-04)",
+            "line_count": 5,
+        }},
+    ),
+    "make/publish.mk": (
+        "+.PHONY: isolated-wasapi-period-plan isolated-wasapi-period-publish",
+        "+isolated-wasapi-period-plan:",
+        "+\t$(PYTHON) scripts/publish_isolated_checkpoint.py plan wasapi-period",
+        "+isolated-wasapi-period-publish:",
+        "+\t$(PYTHON) scripts/publish_isolated_checkpoint.py publish wasapi-period",
+    ),
+}
+
+if __name__ == "__main__":
+    main()

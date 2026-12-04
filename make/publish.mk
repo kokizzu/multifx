@@ -999,3 +999,8 @@ isolated-fractal-plex-detune-plan:
 
 isolated-fractal-plex-detune-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-plex-detune
+.PHONY: isolated-wasapi-period-plan isolated-wasapi-period-publish
+isolated-wasapi-period-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan wasapi-period
+isolated-wasapi-period-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish wasapi-period
