@@ -484,6 +484,52 @@ void test_process_does_not_allocate() {
             "process() allocated memory");
 }
 
+void test_project_authored_mute_thru_bypass_modes() {
+    std::vector<float> source(4096U * 2U);
+    for (std::size_t frame = 0; frame < source.size() / 2U; ++frame) {
+        source[frame * 2U] = 0.4F * std::sin(
+            2.0F * 3.14159265358979323846F * 220.0F *
+            static_cast<float>(frame) / 48000.0F);
+        source[frame * 2U + 1U] = -0.3F * std::sin(
+            2.0F * 3.14159265358979323846F * 330.0F *
+            static_cast<float>(frame) / 48000.0F);
+    }
+
+    tabletfx::FourBandResonatorParameters thru_parameters;
+    tabletfx::FourBandResonator thru(48000.0F, thru_parameters);
+    auto thru_audio = source;
+    thru.process_bypassed(thru_audio, 2U);
+    require(thru_audio == source &&
+                thru.parameters().bypass_mode ==
+                    tabletfx::FourBandResonatorBypassMode::Thru,
+            "default THRU bypass changed the input samples");
+
+    auto mute_parameters = thru_parameters;
+    mute_parameters.bypass_mode =
+        tabletfx::FourBandResonatorBypassMode::Mute;
+    tabletfx::FourBandResonator muted(48000.0F, mute_parameters);
+    auto muted_audio = source;
+    muted.process_bypassed(muted_audio, 2U);
+    require(std::all_of(muted_audio.begin(), muted_audio.end(),
+                        [](float sample) { return sample == 0.0F; }),
+            "MUTE bypass did not silence wet and dry output");
+
+    auto reenabled_audio = source;
+    muted.process(reenabled_audio, 2U);
+    tabletfx::FourBandResonator fresh(48000.0F, mute_parameters);
+    auto fresh_audio = source;
+    fresh.process(fresh_audio, 2U);
+    require(reenabled_audio == fresh_audio,
+            "re-enabling after bypass did not restore the normal response");
+
+    mute_parameters.bypass_mode =
+        static_cast<tabletfx::FourBandResonatorBypassMode>(255);
+    tabletfx::FourBandResonator invalid(48000.0F, mute_parameters);
+    require(invalid.parameters().bypass_mode ==
+                tabletfx::FourBandResonatorBypassMode::Thru,
+            "invalid bypass mode did not fall back to safe THRU");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -509,6 +555,7 @@ int main() {
         test_delay_response_mix_and_stereo_isolation();
         test_reset_block_invariance_and_finite_recovery();
         test_process_does_not_allocate();
+        test_project_authored_mute_thru_bypass_modes();
         std::cout << "four-band-resonator tests passed\n";
         return 0;
     } catch (const std::exception& error) {

@@ -42,6 +42,10 @@ void FourBandResonator::set_parameters(
         parameters.mode != FourBandResonatorMode::Chord) {
         parameters.mode = FourBandResonatorMode::Manual;
     }
+    if (parameters.bypass_mode != FourBandResonatorBypassMode::Thru &&
+        parameters.bypass_mode != FourBandResonatorBypassMode::Mute) {
+        parameters.bypass_mode = FourBandResonatorBypassMode::Thru;
+    }
     if (static_cast<std::uint8_t>(parameters.chord) >
         static_cast<std::uint8_t>(FourBandResonatorChord::Augmented)) {
         parameters.chord = FourBandResonatorChord::Major;
@@ -211,6 +215,15 @@ void FourBandResonator::process(std::span<float> interleaved,
 
         write_frame_ = (write_frame_ + 1U) % capacity_frames_;
     }
+}
+
+void FourBandResonator::process_bypassed(
+    std::span<float> interleaved, std::uint16_t channels) noexcept {
+    if (parameters_.bypass_mode != FourBandResonatorBypassMode::Mute ||
+        channels == 0U || channels > kMaximumChannels) {
+        return;
+    }
+    std::fill(interleaved.begin(), interleaved.end(), 0.0F);
 }
 
 void FourBandResonator::reset() noexcept {

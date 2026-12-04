@@ -3310,6 +3310,11 @@ public:
         parameters.master_q = values[32];
         parameters.mix = values[33];
         parameters.input_gain_db = values[34];
+        if (value_count == kParameterCount) {
+            parameters.bypass_mode =
+                static_cast<tabletfx::FourBandResonatorBypassMode>(
+                    selector(values[35], 1U));
+        }
         static_cast<tabletfx::FourBandResonator*>(effects_[49].effect.get())
             ->set_parameters(parameters);
     }

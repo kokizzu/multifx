@@ -1101,27 +1101,27 @@
     },
     {
       "name": "Fractal FM9-family Resonator Input Gain control",
-      "status": "verified; automated checks pass; hardware listening remains",
+      "status": "verified; bypass integration and automated checks pass; hardware listening remains",
       "picker_index": 49,
       "category": "Resonator",
       "official_source": {
         "title": "Fractal Audio Systems Blocks Guide and FM9 firmware downloads",
-        "revision": "Blocks Guide June 2023 revision, printed p. 81 (no distinct revision number); firmware v12.0 dated 2026-07-07, downloads page checked 2026-11-25; installed firmware unknown.",
+        "revision": "Current Blocks Guide November 2026, printed pp. 91–92 for the Resonator and p. 4 for common Bypass Mode definitions; the June 2023 revision's printed p. 81 Input Gain evidence is retained. Firmware v12.0 dated 2026-07-07, downloads page checked 2026-11-25; installed firmware unknown.",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
         "firmware_url": "https://www.fractalaudio.com/fm9-downloads/",
-        "qualification": "The family guide says Resonator Input Gain changes signal fed to the effect processor while leaving dry signal unchanged. It publishes no numeric range or default. FM9 firmware v12.0 is listed for Original/Turbo but not Mark II Turbo separately; exact SKU applicability and installed firmware are unknown."
+        "qualification": "The current family guide lists Resonator Bypass Mode and Input Gain but no Input Gain numeric range/default; its common bypass definitions say modes vary by block and do not enumerate the Resonator's exact mode choices. FM9 firmware v12.0 is listed for Original/Turbo but not Mark II Turbo separately; exact SKU applicability and installed firmware are unknown."
       },
-      "documented_controls": "Resonator Input Gain controls the effect-processor input and does not affect dry signal. The guide does not publish numeric bounds/defaults.",
-      "project_controls": "Project-authored control on the existing Four-band Resonator row, picker ID 49; default 0 dB, project-selected range −24…+12 dB. A cached linear multiplier scales wet feed before band routing/delay excitation; dry path and existing feedback return are unchanged. It remains an in-chain control, not a preset-global/output assignment. No extra stage, fixed algorithmic latency, buffer, or process-time allocation; total state 31,144 B at 48 kHz stereo. No Fractal DSP/settings/sound parity.",
+      "documented_controls": "Resonator Mix-page list includes Mix, Level, Balance, Bypass, Bypass Mode, Input Gain and Global Mix. The June 2023 guide describes Input Gain as affecting wet processor input while leaving dry unchanged; no numeric range/default is published. November 2026 common Bypass Mode definitions describe THRU/MUTE and other variants, and say available modes vary by block; exact Resonator mode choices are not listed.",
+      "project_controls": "Project-authored Input Gain and bypass control on the existing Four-band Resonator row, picker ID 49; Input Gain defaults to 0 dB with project-selected −24…+12 dB range, and Bypass Mode defaults to THRU with MUTE as the second project option. The cached linear multiplier scales wet feed before band routing/delay excitation; dry path and existing feedback return are unchanged. When disabled, THRU passes samples unchanged and MUTE clears this stage's block. The 36-value UI/WASM vector puts Input Gain at index 34 and Bypass Mode at index 35; 35-value callers retain THRU. Bypass adds no stage, buffer, processor state, fixed latency, process allocation, or active-path work; MUTE clear CPU is not separately benchmarked. Existing total state remains 31,144 B at 48 kHz stereo. No Fractal DSP/settings/sound parity.",
       "verification": {
-        "focused_native": "make test-fractal-resonator-input-gain passed the focused Four-band Resonator CTest and offline-renderer CLI checks, including the 6 dB renderer flag.",
+        "focused_native": "2026-12-04 make test-fractal-resonator-input-gain passed tabletfx_four_band_resonator_tests, including default THRU passthrough, exact MUTE silence, re-enable equivalence, and invalid-mode fallback; the offline CLI checks also passed.",
         "full_native": "make test passed documentation validation, 11/11 fixture checks, and 115/115 CTest cases.",
-        "browser": "make web-test-fractal-resonator-input-gain passed with the local prerecorded 48 kHz stereo guitar DI; Resonator category and picker row 49 verified, UI/WASM index 34 mapped, and 0/+6 dB Play output differed by RMS 0.0103064 / peak 0.0429585 across 95,706 active samples.",
-        "windows": "make windows-cross-build passed for the Windows MinGW core and offline renderer.",
-        "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.667 ms callback budget, 2,000 warm-up/5,000 measured: owned state 31,144 B, 0 added fixed-latency samples. Unity p50/p95/p99/p99.9/max 0.3484/0.5359/0.7466/1.9940/3.0263%; +12 dB 0.4283/0.5625/0.7350/1.8207/2.6288%. Isolated desktop processor-call measurement, not target-device performance."
+        "browser": "2026-12-04 make web-test-fractal-resonator-input-gain passed with the local prerecorded 48 kHz stereo guitar DI; Resonator category and picker ID 49 verified, vector length 36, Input Gain index 34 and Bypass Mode index 35 mapped. A legacy 35-value vector retained THRU with RMS 0.0584603324; full-vector THRU-bypass RMS 0.0588512184; MUTE-bypass peak 0; and 0/+6 dB Input Gain RMS difference 0.0103063989 / peak difference 0.0429584831 over 95,706 active samples.",
+        "windows": "2026-12-04 make windows-cross-build passed for the MinGW core/offline renderer build; it reported the configured build was up to date.",
+        "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.667 ms callback budget, 2,000 warm-up/5,000 measured: owned state 31,144 B, 0 added fixed-latency samples. Unity p50/p95/p99/p99.9/max 0.3484/0.5359/0.7466/1.9940/3.0263%; +12 dB 0.4283/0.5625/0.7350/1.8207/2.6288%. Bypass adds no state or active-path work; MUTE buffer-clear CPU is not separately measured. Isolated desktop processor-call measurement, not target-device performance."
       },
       "picker_rows": "Existing inventory membership and picker count unchanged.",
-      "remaining": "Exact firmware applicability to FM9 Mark II Turbo, installed firmware, physical-hardware behavior, target-device CPU/latency, and human listening remain unverified."
+      "remaining": "The guide does not enumerate which generic Bypass Mode values apply to the Resonator; exact firmware applicability to FM9 Mark II Turbo, installed firmware, physical-hardware behavior, target-device CPU/latency, MUTE buffer-clear percentage, and human listening remain unverified."
     },
     {
       "name": "Fractal FM9-family Volume/Pan utility audit and existing project implementation",

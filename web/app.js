@@ -521,7 +521,7 @@ const DEFAULT_PARAMETERS = {
   tripleDoubleChorus: [0, 0, 0.8, 7, 5, 8, 0.1, 0.2, 1],
   fourBandResonator: [0, 0, 1, 110, 164.81, 220, 329.63, 110,
     0.75, 0.75, 0.75, 0.75, 2, 2, 2, 2, 0.5, 0.5, 0.5, 0.5,
-    -0.75, -0.25, 0.25, 0.75, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0.5, 0],
+    -0.75, -0.25, 0.25, 0.75, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0.5, 0, 0],
   diatonicHarmonizer: [0.35, 2, 0, 0, 8000, 0, 0.2, 0, 120],
   diatonicHarmonizerCustomScale: [7, 0, 2, 4, 5, 7, 9, 11, 0],
   pitchArpeggiator: [1, 1, 1, 0, 0, 4, 0, 7, 120, 250, 0, 0, 0, 0,
@@ -1171,6 +1171,9 @@ function buildFourBandResonatorControls() {
   });
   appendResonatorControl(modeGroup, "Input routing", 28, {
     id: "input-mode", format: "choice", choices: [[0, "Mono sum to all bands"], [1, "Stereo pairs"]],
+  });
+  appendResonatorControl(modeGroup, "Bypass Mode · project-authored", 35, {
+    id: "bypass-mode", format: "choice", choices: [[0, "THRU"], [1, "MUTE"]],
   });
   appendResonatorControl(modeGroup, "Master Level · project-authored range", 29, {
     id: "master-level", format: "factor", min: 0, max: 2, step: 0.01,
@@ -10794,7 +10797,7 @@ for (const control of [tripleDoubleChorusPresetSwitch,
 
 function updateFourBandResonator() {
   const controls = [...fourBandResonatorControls.querySelectorAll("[data-resonator-index]")];
-  const values = Array(35).fill(0);
+  const values = Array(36).fill(0);
   for (const control of controls) {
     const index = Number(control.dataset.resonatorIndex);
     const value = Number(control.value);
@@ -23293,8 +23296,10 @@ async function runFractalResonatorInputGainBrowserSmokeTest(reference, captureVi
     if (row?.dataset.category !== "resonator" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Resonator" ||
         !row.querySelector(".effect-name")?.textContent.includes("Four-band resonator") ||
-        !checkbox || !mixControl || !gainControl || gainControl.min !== "-24" ||
-        gainControl.max !== "12" || DEFAULT_PARAMETERS.fourBandResonator.length !== 35 ||
+        !checkbox || !mixControl || !gainControl || !bypassModeControl ||
+        bypassModeControl.selectedOptions[0]?.textContent !== "THRU" ||
+        gainControl.min !== "-24" || gainControl.max !== "12" ||
+        DEFAULT_PARAMETERS.fourBandResonator.length !== 36 ||
         !(effectMemory[effectIndex] > 0)) {
       throw new Error("Four-band resonator picker row or Input Gain control is missing/misclassified.");
     }
@@ -23310,11 +23315,7 @@ async function runFractalResonatorInputGainBrowserSmokeTest(reference, captureVi
     };
     setControl(mixControl, 1);
 
-    const captureAt = async (gainDb) => {
-      setControl(gainControl, gainDb);
-      if (DEFAULT_PARAMETERS.fourBandResonator[34] !== gainDb) {
-        throw new Error(`Input Gain UI did not send ${gainDb} dB at WASM vector index 34.`);
-      }
+    const captureOutput = async (label) => {
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
       Atomics.store(captureView, 0, 0);
@@ -23331,6 +23332,42 @@ async function runFractalResonatorInputGainBrowserSmokeTest(reference, captureVi
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
       return new Float32Array(captureBuffer).slice();
+    };
+
+    checkbox.checked = false;
+    workletNode.port.postMessage({ type: "enable", index: effectIndex, value: false });
+    setControl(bypassModeControl, 1);
+    workletNode.port.postMessage({
+      type: "four-band-resonator",
+      value: DEFAULT_PARAMETERS.fourBandResonator.slice(0, 35),
+    });
+    const legacyVectorThru = await captureOutput("legacy 35-value THRU bypass");
+    const legacyVectorThruRms = Math.sqrt(
+      legacyVectorThru.reduce((sum, sample) => sum + sample * sample, 0) /
+        Math.max(1, legacyVectorThru.length),
+    );
+    setControl(bypassModeControl, 0);
+    const thruBypass = await captureOutput("THRU bypass");
+    setControl(bypassModeControl, 1);
+    const muteBypass = await captureOutput("MUTE bypass");
+    const thruRms = Math.sqrt(thruBypass.reduce((sum, sample) => sum + sample * sample, 0) /
+      Math.max(1, thruBypass.length));
+    const mutePeak = muteBypass.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
+    if (legacyVectorThruRms < 1.0e-4 || thruRms < 1.0e-4 || mutePeak > 1.0e-8 ||
+        DEFAULT_PARAMETERS.fourBandResonator[35] !== 1) {
+      throw new Error(`Resonator bypass mode failed: legacy THRU RMS=${legacyVectorThruRms}, ` +
+        `THRU RMS=${thruRms}, MUTE peak=${mutePeak}.`);
+    }
+    setControl(bypassModeControl, 0);
+    checkbox.checked = true;
+    workletNode.port.postMessage({ type: "enable", index: effectIndex, value: true });
+
+    const captureAt = async (gainDb) => {
+      setControl(gainControl, gainDb);
+      if (DEFAULT_PARAMETERS.fourBandResonator[34] !== gainDb) {
+        throw new Error(`Input Gain UI did not send ${gainDb} dB at WASM vector index 34.`);
+      }
+      return captureOutput(`${gainDb} dB`);
     };
 
     const unity = await captureAt(0);
@@ -23362,6 +23399,11 @@ async function runFractalResonatorInputGainBrowserSmokeTest(reference, captureVi
       unityGainDb: 0,
       activeGainDb: 6,
       vectorLength: DEFAULT_PARAMETERS.fourBandResonator.length,
+      bypassModeIndex: 35,
+      legacyVectorLength: 35,
+      legacyVectorThruRms,
+      thruBypassRms: thruRms,
+      muteBypassPeak: mutePeak,
       rmsDifference,
       relativeDifference,
       peakDifference,
@@ -28424,7 +28466,8 @@ async function runBrowserSelfTest() {
     }
     fourBandControls[0].dispatchEvent(new Event("input", { bubbles: true }));
     if (DEFAULT_PARAMETERS.fourBandResonator.join(",") !== testFourBandResonator.join(",") ||
-        fourBandResonatorControls.querySelector("#four-band-resonator-band-2-filter-location").selectedOptions[0].textContent !== "Post resonator") {
+        fourBandResonatorControls.querySelector("#four-band-resonator-band-2-filter-location").selectedOptions[0].textContent !== "Post resonator" ||
+        fourBandResonatorControls.querySelector("#four-band-resonator-bypass-mode").selectedOptions[0].textContent !== "MUTE") {
       throw new Error("Four-band resonator controls must update every parameter and display the selected filter location.");
     }
     for (const control of fourBandControls) {

@@ -15,6 +15,11 @@ enum class FourBandResonatorMode : std::uint8_t {
     Chord,
 };
 
+enum class FourBandResonatorBypassMode : std::uint8_t {
+    Thru,
+    Mute,
+};
+
 enum class FourBandResonatorChord : std::uint8_t {
     Major,
     Major6,
@@ -66,6 +71,10 @@ struct FourBandResonatorParameters {
     // Project-authored effect-input trim. This scales the resonator feed only;
     // the dry path and the existing feedback return are unchanged.
     float input_gain_db = 0.0F;
+    // Project-authored bypass choices based on the documented generic THRU
+    // and MUTE semantics; exact Fractal Resonator mode availability is unknown.
+    FourBandResonatorBypassMode bypass_mode =
+        FourBandResonatorBypassMode::Thru;
 };
 
 /*
@@ -108,6 +117,8 @@ public:
 
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
+    void process_bypassed(std::span<float> interleaved,
+                          std::uint16_t channels) noexcept override;
     void reset() noexcept override;
 
 private:
