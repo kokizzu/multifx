@@ -3,14 +3,17 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <iomanip>
 #include <iostream>
 #include <limits>
 #include <new>
 #include <span>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 
@@ -153,6 +156,39 @@ void test_reverse_and_half_speed_interpolation() {
         require(std::abs(slowed[i] - expected_half[i]) < 1.0e-6F,
                 "half-speed playback must interpolate between source frames");
     }
+}
+
+void test_half_speed_recording_captures_every_other_input_frame() {
+    tabletfx::Looper half(1U);
+    half.set_half_speed(true);
+    constexpr std::array<float, 5> source{0.1F, 0.2F, 0.3F, 0.4F, 0.5F};
+    record(half, source, 1U);
+
+    require(half.half_speed(), "Half Time should remain enabled after recording");
+    require(half.loop_frames() == 3U,
+            "half-speed capture should store every other input frame, including an odd tail");
+    require(half.play(), "half-speed captured loop should start");
+    std::array<float, 6> output{};
+    half.process(output, 1U);
+    constexpr std::array<float, 6> expected{0.1F, 0.2F, 0.3F, 0.4F, 0.5F, 0.3F};
+    for (std::size_t i = 0U; i < output.size(); ++i) {
+        require(std::abs(output[i] - expected[i]) < 1.0e-6F,
+                "half-rate captured samples should use the existing interpolated half-speed playback");
+    }
+
+    tabletfx::Looper transition(1U);
+    transition.set_half_speed(true);
+    require(transition.record(), "mode-transition fixture should start recording");
+    std::array<float, 3> first{0.1F, 0.2F, 0.3F};
+    transition.process(first, 1U);
+    require(transition.loop_frames() == 2U,
+            "half-speed capture should have a persistent every-other-frame phase");
+    transition.set_half_speed(false);
+    std::array<float, 2> second{0.4F, 0.5F};
+    transition.process(second, 1U);
+    transition.stop();
+    require(transition.loop_frames() == 4U,
+            "switching to full speed should capture each subsequent frame");
 }
 
 void test_overdub_undo_redo_record_replacement_and_clear() {
@@ -316,21 +352,27 @@ void test_double_loop_rejects_empty_busy_and_over_capacity_without_mutation() {
 }
 
 void test_double_loop_accepts_exact_capacity_boundary() {
-    tabletfx::Looper looper(1U);
+    tabletfx::Looper looper(2U);
     const std::size_t half_capacity =
         tabletfx::Looper::maximum_frames() / 2U;
-    record_pattern(looper, half_capacity, 1U);
+    record_pattern(looper, half_capacity, 2U);
+    const std::size_t memory_before = looper.memory_bytes();
 
-    require(looper.double_loop(),
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    const bool doubled = looper.double_loop();
+    const bool undone = looper.undo();
+    const std::size_t frames_after_undo = looper.loop_frames();
+    const bool redone = looper.redo();
+    const std::size_t frames_after_redo = looper.loop_frames();
+    count_allocations.store(false, std::memory_order_release);
+    const std::size_t allocations =
+        allocation_count.load(std::memory_order_relaxed);
+
+    require(doubled,
             "loop at half capacity should double to exact capacity");
-    require(looper.loop_frames() == tabletfx::Looper::maximum_frames(),
+    require(frames_after_redo == tabletfx::Looper::maximum_frames(),
             "boundary double must fill but not exceed fixed capacity");
-    require(looper.undo() && looper.loop_frames() == half_capacity,
-            "boundary double should retain the original loop for undo");
-    require(looper.redo() &&
-                looper.loop_frames() == tabletfx::Looper::maximum_frames(),
-            "boundary double should restore exact capacity on redo");
-}
     require(undone, "boundary double should be undoable");
     require(frames_after_undo == half_capacity,
             "boundary double undo should retain the original loop length");
@@ -500,6 +542,7 @@ void test_cut_after_frames_is_allocation_free_and_audio_stays_finite() {
                     std::abs(sample) <= Looper::kSafetyCeiling,
                 "cut playback must remain finite and within the sample bound");
     }
+}
 
 void test_capacity_reset_and_invalid_samples() {
     tabletfx::Looper looper(1U);
@@ -769,6 +812,84 @@ void test_quantized_process_does_not_allocate() {
             "quantized process and boundary scheduling must not allocate");
 }
 
+void report_recording_budget_profile(bool half_time) {
+    constexpr std::size_t channels = 2U;
+    constexpr std::size_t frames_per_callback = 128U;
+    constexpr std::size_t warmup_callbacks = 128U;
+    constexpr std::size_t measured_callbacks = 1'024U;
+    constexpr double sample_rate_hz = 48'000.0;
+    constexpr double callback_budget_ms =
+        1'000.0 * static_cast<double>(frames_per_callback) / sample_rate_hz;
+
+    tabletfx::Looper looper(static_cast<std::uint16_t>(channels));
+    looper.set_half_speed(half_time);
+    require(looper.record(), "recording benchmark should enter recording state");
+
+    std::array<float, frames_per_callback * channels> block{};
+    std::vector<double> callback_ms;
+    callback_ms.reserve(measured_callbacks);
+    for (std::size_t callback = 0U;
+         callback < warmup_callbacks + measured_callbacks; ++callback) {
+        for (std::size_t frame = 0U; frame < frames_per_callback; ++frame) {
+            const float sample =
+                static_cast<float>((callback + frame * 7U) % 29U + 1U) / 100.0F;
+            block[frame * channels] = sample;
+            block[frame * channels + 1U] = -sample;
+        }
+        const auto start = std::chrono::steady_clock::now();
+        looper.process(block, static_cast<std::uint16_t>(channels));
+        const auto end = std::chrono::steady_clock::now();
+        if (callback >= warmup_callbacks) {
+            callback_ms.push_back(
+                std::chrono::duration<double, std::milli>(end - start).count());
+        }
+    }
+
+    const std::size_t expected_frames =
+        warmup_callbacks + measured_callbacks > 0U
+            ? ((warmup_callbacks + measured_callbacks) * frames_per_callback /
+               (half_time ? 2U : 1U))
+            : 0U;
+    require(looper.state() == tabletfx::LooperState::Recording &&
+                looper.loop_frames() == expected_frames,
+            "recording benchmark must finish below capacity with expected frames");
+    std::sort(callback_ms.begin(), callback_ms.end());
+    const auto percentile = [&callback_ms](double fraction) {
+        const auto index = static_cast<std::size_t>(
+            std::ceil(fraction * static_cast<double>(callback_ms.size())) - 1.0);
+        return callback_ms[std::min(index, callback_ms.size() - 1U)];
+    };
+    const double p50 = percentile(0.50);
+    const double p95 = percentile(0.95);
+    const double p99 = percentile(0.99);
+    const double p999 = percentile(0.999);
+    const double maximum = callback_ms.back();
+    const std::size_t deadline_misses = static_cast<std::size_t>(
+        std::count_if(callback_ms.begin(), callback_ms.end(),
+                      [callback_budget_ms](double duration) {
+                          return duration > callback_budget_ms;
+                      }));
+    const auto budget_percent = [callback_budget_ms](double duration) {
+        return 100.0 * duration / callback_budget_ms;
+    };
+
+    std::cout << "Phrase Looper capture diagnostic profile="
+              << (half_time ? "half_time" : "full_speed")
+              << " callbacks=" << measured_callbacks
+              << " frames_per_callback=" << frames_per_callback
+              << " loop_frames=" << looper.loop_frames()
+              << " fixed_memory_bytes=" << looper.memory_bytes()
+              << " callback_budget_ms=" << std::fixed << std::setprecision(6)
+              << callback_budget_ms
+              << " budget_percent_p50/p95/p99/p99_9/max="
+              << budget_percent(p50) << '/' << budget_percent(p95) << '/'
+              << budget_percent(p99) << '/' << budget_percent(p999) << '/'
+              << budget_percent(maximum)
+              << " deadline_misses=" << deadline_misses << '/'
+              << measured_callbacks << '\n';
+    looper.stop();
+}
+
 }  // namespace
 
 void* operator new(std::size_t size) {
@@ -798,6 +919,7 @@ int main() {
         test_mono_stereo_record_play_and_layout_guard();
         test_stereo_isolation_and_dry_passthrough();
         test_reverse_and_half_speed_interpolation();
+        test_half_speed_recording_captures_every_other_input_frame();
         test_overdub_undo_redo_record_replacement_and_clear();
         test_double_loop_duplicates_as_two_consecutive_copies();
         test_double_loop_rejects_empty_busy_and_over_capacity_without_mutation();
@@ -812,9 +934,12 @@ int main() {
         test_auto_record_starts_replacement_with_undoable_previous_loop();
         test_process_does_not_allocate();
         test_quantization_is_opt_in_and_disabled_controls_remain_immediate();
+        test_double_and_cut_reject_pending_quantized_start();
         test_quantized_record_and_stop_snap_to_selected_grid();
         test_quantized_auto_record_and_disable_cancels_pending_actions();
         test_quantized_process_does_not_allocate();
+        report_recording_budget_profile(false);
+        report_recording_budget_profile(true);
         std::cout << "All looper tests passed.\n";
         return 0;
     } catch (const std::exception& error) {

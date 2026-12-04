@@ -1,0 +1,62 @@
+# XRecer
+
+## XR1
+
+### Looper and Doubler Level
+
+The XR1 User Manual V1.1.0 Looper page documents a **Doubler Level** range of
+−50 to 0 dB and attenuation of earlier loop layers as overdubs are added.
+V1.1.0 is the manual revision; it does not establish the firmware installed on
+any particular unit. The official Looper page was checked on 2026-12-05 and
+is currently accessible.
+
+The accessible XR1 FAQ says the Looper supports overdubbing and has a Quantize
+setting that aligns recording start and end to the selected beat. It allows up
+to four minutes per loop and saving up to eight Loop Files. A preset can contain
+one looper block: either Looper or Simple Looper. The FAQ does not specify
+Quantize subdivisions or defaults, nor does it establish that Doubler Level is
+available on Simple Looper. Keep those details unknown.
+
+TabletFX exposes a **Deluxe Looper · project-authored** effect at picker ID 98
+under **Loop & performance**. Its `Overdub decay per loop` control uses the
+documented −50 to 0 dB range with a project default of 0 dB. The prior-layer
+attenuation algorithm is project-authored; no XR1 DSP, topology, settings, or
+sound parity is claimed. Native looper tests and the benchmark have passed.
+On a Ryzen 9 5950X Release build at 48 kHz stereo with 128-frame
+(2.6667 ms) callbacks and 60 s capacity, total measured memory was 46,080,160 B
+(46,080,000 B sample storage plus 160 B fixed state). Across 5,000 callbacks
+per profile, 0 dB decay measured 0.0191/0.0206/0.0319/0.1898/0.2752% p50/p95/
+p99/p99.9/max of the callback deadline, with zero misses; −50 dB measured
+0.0191/0.0210/0.0326/0.0409/0.2862%, also with zero misses. These are desktop
+`process()` timings, not a tablet guarantee or XR1 DSP/fixed-latency equivalence.
+Focused `make web-test-deluxe-looper` verification also passed in Headless
+Chrome with WASM and prerecorded guitar DI: it checked the 0 dB default and
+−50 dB/pass endpoint, then recorded, overdubbed, played, undid/redid, stopped,
+and cleared the loop. This verifies the project UI/processor path only; XR1
+hardware comparison, firmware-specific behavior, and algorithm parity remain
+open.
+
+### Half Time
+
+The official XR1 User Manual V1.1.0 Looper page says Half Time plays back and
+records at half speed. The MIDI reference assigns CC#49 to toggle Half Time.
+The manual does not identify the affected looper variant, capture/resampling
+method, numeric controls, default, DSP cost, or latency. Manual revision is
+not installed-firmware evidence.
+
+TabletFX Phrase Looper implements an optional, default-off project mode: it
+captures every other input frame (retaining a final odd endpoint when needed)
+and uses the existing half-speed interpolated playback. Five input frames
+produce three stored frames. This is an explicit project interpretation, not
+a claim about XR1's internal algorithm. Native, focused browser/WASM, and
+Windows cross-build checks pass with the local prerecorded guitar DI. Fixed
+effect memory is 3,072,160 B, up 8 B from the prior build; it adds no sample
+buffer, callback allocation, or fixed latency. The isolated desktop timing
+and its limitations are recorded in [LATENCY_AND_QUALITY.md](../LATENCY_AND_QUALITY.md).
+
+Sources:
+
+- [XR1 User Manual V1.1.0 — Looper page](https://wiki.xrecer.com/docs/looper/index.html) — checked 2026-12-05; manual revision, not installed-firmware evidence.
+- [XR1 FAQ](https://www.xrecer.com/pages/faq) — checked 2026-12-02; looper, Quantize, duration, saved Loop Files, and per-preset looper-block facts.
+- [XR1 MIDI reference](https://wiki.xrecer.com/docs/midi/index.html) — checked 2026-12-05; CC#49 toggles Half Time.
+- [XR1 product page](https://www.xrecer.com/products/xr1) — links to the official manual portal.

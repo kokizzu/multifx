@@ -224,6 +224,7 @@ public:
     // buffer holds the result, leaving the original loop available to undo.
     [[nodiscard]] bool double_loop() noexcept {
         if (state_ != LooperState::Stopped || pending_record_start_ ||
+            pending_record_stop_ ||
             loop_frames_ == 0U ||
             loop_frames_ > kMaximumFrames / 2U) {
             return false;
@@ -236,6 +237,7 @@ public:
                     history_buffer_ + original_samples);
         std::swap(active_buffer_, history_buffer_);
         history_frames_ = original_frames;
+        history_is_shared_ = false;
         loop_frames_ = original_frames * 2U;
         record_position_ = 0U;
         playback_position_ = 0.0;
@@ -298,7 +300,9 @@ public:
         history_buffer_ = second_buffer_.get();
         loop_frames_ = 0U;
         history_frames_ = 0U;
+        history_is_shared_ = false;
         record_position_ = 0U;
+        half_speed_record_phase_ = false;
         playback_position_ = 0.0;
         pending_record_start_ = false;
         pending_record_stop_ = false;
@@ -440,6 +444,7 @@ private:
         pending_record_stop_ = false;
         state_ = LooperState::Stopped;
         record_position_ = 0U;
+        half_speed_record_phase_ = false;
     }
 
     // Processes a half-open frame range. The range is split at pending grid
@@ -485,6 +490,19 @@ private:
                     pending_record_stop_ = false;
                     render_playback_frame(interleaved, sample_offset);
                     continue;
+                }
+                // The XR1 Looper guide says Half Time records and plays back
+                // at half speed but does not describe its resampling. This
+                // project interpretation captures every other input frame;
+                // playback already advances by half a frame per output frame.
+                if (half_speed_) {
+                    if (half_speed_record_phase_) {
+                        half_speed_record_phase_ = false;
+                        continue;
+                    }
+                    half_speed_record_phase_ = true;
+                } else {
+                    half_speed_record_phase_ = false;
                 }
                 const std::size_t destination = loop_frames_ * channels_;
                 for (std::size_t channel = 0U; channel < channels_; ++channel) {
@@ -537,6 +555,7 @@ private:
         const std::size_t samples = loop_frames_ * channels_;
         std::copy_n(active_buffer_, samples, history_buffer_);
         history_frames_ = loop_frames_;
+        history_is_shared_ = false;
         undo_available_ = true;
         redo_available_ = false;
     }
@@ -546,18 +565,21 @@ private:
         pending_record_stop_ = false;
         std::swap(active_buffer_, history_buffer_);
         history_frames_ = loop_frames_;
+        history_is_shared_ = false;
         undo_available_ = true;
         redo_available_ = false;
         loop_frames_ = 0U;
         record_position_ = 0U;
         playback_position_ = 0.0;
+        half_speed_record_phase_ = false;
         reverse_ = false;
-        half_speed_ = false;
         state_ = LooperState::Recording;
     }
 
     void swap_current_and_history() noexcept {
-        std::swap(active_buffer_, history_buffer_);
+        if (!history_is_shared_) {
+            std::swap(active_buffer_, history_buffer_);
+        }
         std::swap(loop_frames_, history_frames_);
     }
 
@@ -608,7 +630,9 @@ private:
     float* history_buffer_;
     std::size_t loop_frames_ = 0U;
     std::size_t history_frames_ = 0U;
+    bool history_is_shared_ = false;
     std::size_t record_position_ = 0U;
+    bool half_speed_record_phase_ = false;
     double playback_position_ = 0.0;
     float overdub_level_ = 1.0F;
     float auto_record_threshold_db_ = kDefaultAutoRecordThresholdDb;
