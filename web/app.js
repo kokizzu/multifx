@@ -416,6 +416,7 @@ const EFFECT_NAMES = [
   "Barber Pole Phaser · project-authored Fractal-inspired sweep",
   "Custom Shifter · project-authored monophonic two-map pitch shift",
   "Prime BBD Delay · project-authored",
+  "Feedbacker · project-authored mono-tracked generator",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -630,6 +631,7 @@ const DEFAULT_PARAMETERS = {
   grainDelay: [350, 0.25, 0.25, 80, 2, 0, 0],
   pitchFeedbackDelay: [350, 0.35, 0.25, 7],
   feedbackGenerator: [1, 0.35, 15, 600, 0, 1, -48],
+  feedbacker: [1, 0.18, 35, 750, 0, 0.85, -54, -32, 12, 0],
   shimmerReverb: [3, 6500, 0.85, 0.25, 80, 12, 1, 0.25, 0],
   celestialReverb: [0.25, 3, 12, 7, 2, 9000, 0.5, 0],
   cloudReverb: [0.25, 0.5, 7, 0.8, 9000, 80, 0.3, 0.15, 0],
@@ -27669,8 +27671,8 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
     const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "prime-bbd-delay"].includes(
       new URLSearchParams(location.search).get("selftest"),
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "prime-bbd-delay", "feedbacker"].includes(
     );
     const multibandCompressorFocusedOnly =
       new URLSearchParams(location.search).get("selftest") === "multiband-compressor";

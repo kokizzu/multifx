@@ -15,6 +15,7 @@
 #include "tabletfx/effects/porta_box424.hpp"
 #include "tabletfx/effects/prime_eleven_reverb.hpp"
 #include "tabletfx/effects/prime_bbd_delay.hpp"
+#include "tabletfx/effects/feedbacker.hpp"
 #include "tabletfx/effects/reverse_reverb.hpp"
 #include "tabletfx/effects/barber_pole_phaser.hpp"
 #include "tabletfx/effects/essex_vibe.hpp"

@@ -69,6 +69,7 @@ EFFECTS.push("acoustic-simulator");
   EFFECTS.push("barber-pole-phaser");
   EFFECTS.push("fractal-custom-shifter");
   EFFECTS.push("prime-bbd-delay");
+  EFFECTS.push("feedbacker");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;

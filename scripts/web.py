@@ -228,6 +228,8 @@ def build_web() -> None:
         "_tf_chain_set_pitch_feedback_delay",
         "_tf_chain_set_chromatic_pitch_delay",
         "_tf_chain_set_feedback_generator",
+        "_tf_chain_set_feedbacker",
+        "_tf_chain_retrigger_feedbacker",
         "_tf_chain_set_shimmer_reverb",
         "_tf_chain_set_celestial_reverb",
         "_tf_chain_set_cloud_reverb",
@@ -362,6 +364,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "grain_delay.cpp"),
         str(ROOT / "src" / "effects" / "pitch_feedback_delay.cpp"),
         str(ROOT / "src" / "effects" / "feedback_generator.cpp"),
+        str(ROOT / "src" / "effects" / "feedbacker.cpp"),
         str(ROOT / "src" / "effects" / "shimmer_reverb.cpp"),
         str(ROOT / "src" / "effects" / "convolution_reverb.cpp"),
         str(ROOT / "src" / "effects" / "cabinet_ir.cpp"),
@@ -945,6 +948,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Focused Prime BBD Delay browser test requires the local prerecorded guitar DI fixture."
             )
+        if feedbacker_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Feedbacker browser test requires the local prerecorded guitar DI fixture."
+            )
         if phrase_looper_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused Phrase Looper browser test requires the local prerecorded Guitar-TECHS DI fixture."
@@ -975,6 +982,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                                or poly_sustain_only
                            or multiband_compressor_only
                     or stereo_panner_only or formant_control_lfo_only
+                     or feedbacker_only
                             or multiband_compressor_only or phrase_looper_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
@@ -1336,6 +1344,14 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
              "--feedback-generator-dry-kill", "off",
              "--feedback-generator-dry-level", "1",
              "--feedback-generator-silence-threshold-db", "-48",
+             "--feedbacker", "--feedbacker-type", "unison",
+             "--feedbacker-gain", "0.18", "--feedbacker-attack-ms", "35",
+             "--feedbacker-release-ms", "750", "--feedbacker-dry-kill", "off",
+             "--feedbacker-dry-level", "0.85",
+             "--feedbacker-silence-threshold-db", "-54",
+             "--feedbacker-onset-threshold-db", "-32",
+             "--feedbacker-offset-threshold-db", "12",
+             "--feedbacker-trails", "off",
               "--shimmer-reverb", "--shimmer-reverb-decay-seconds", "3.4",
               "--shimmer-reverb-damping-hz", "7200",
               "--shimmer-reverb-diffusion", "0.72",
@@ -1599,6 +1615,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif prime_global_eq_only:
             url = base_url + "/web/index.html?selftest=prime-global-eq"
             url = base_url + "/web/index.html?selftest=prime-bbd-delay"
+        elif feedbacker_only:
+            url = base_url + "/web/index.html?selftest=feedbacker"
         elif fractal_global_mix_chorus_only:
             url = base_url + "/web/index.html?selftest=fractal-global-mix-chorus"
         elif fractal_global_mix_flanger_only:
