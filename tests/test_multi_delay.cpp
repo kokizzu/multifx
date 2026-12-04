@@ -822,6 +822,156 @@ void test_ring_mod_project_bounds_and_reset_continuity() {
             "reset must return ring-mod oscillator phases to a repeatable state");
 }
 
+void test_per_voice_chorus_lfos_are_independent_and_bounded() {
+    auto parameters = impulse_parameters();
+    parameters.topology = tabletfx::MultiDelayTopology::quad_parallel;
+    parameters.time_ms = {10.0F, 50.0F, 100.0F, 150.0F};
+    parameters.level.fill(1.0F);
+    parameters.pan.fill(0.5F);
+    parameters.feedback.fill(0.0F);
+    parameters.cross_feedback.fill(0.0F);
+
+    for (const auto& lfo : parameters.chorus_lfo) {
+        require(lfo.depth_ms == 0.0F,
+                "per-voice Chorus LFO depth must default to zero");
+    }
+
+    const auto render = [](const tabletfx::MultiDelayParameters& configured) {
+        tabletfx::MultiDelay delay(8000.0F, 200.0F, configured);
+        std::array<float, 2048> audio{};
+        audio[0] = 1.0F;
+        delay.process(audio, 1U);
+        return audio;
+    };
+
+    const auto dry = render(parameters);
+    auto rate_only = parameters;
+    for (std::size_t voice = 0;
+         voice < tabletfx::multi_delay_line_count; ++voice) {
+        rate_only.chorus_lfo[voice].rate_hz =
+            1.0F + 0.5F * static_cast<float>(voice);
+    }
+    require(render(rate_only) == dry,
+            "zero-depth chorus LFOs must preserve the legacy samples exactly");
+    auto master_depth_off = parameters;
+    master_depth_off.master_chorus_depth_scale = 0.0F;
+    master_depth_off.chorus_lfo[0].depth_ms = 4.0F;
+    require(render(master_depth_off) == dry,
+            "Master Chorus Depth at zero must disable every voice LFO");
+    for (std::size_t voice = 0;
+         voice < tabletfx::multi_delay_line_count; ++voice) {
+        auto active = parameters;
+        active.chorus_lfo[voice].rate_hz = 0.7F +
+            0.2F * static_cast<float>(voice);
+        active.chorus_lfo[voice].depth_ms = 4.0F;
+        const auto wet = render(active);
+        require(wet != dry,
+                "each configured Multi-Delay chorus voice must modulate its delay read");
+
+        const std::size_t next_voice =
+            (voice + 1U) % tabletfx::multi_delay_line_count;
+        const std::size_t unaffected_frame = static_cast<std::size_t>(
+            parameters.time_ms[next_voice] * 8.0F);
+        require(wet[unaffected_frame] == dry[unaffected_frame],
+                "one chorus LFO must not modulate another delay voice");
+    }
+
+    auto bounded = parameters;
+    bounded.chorus_lfo[0].rate_hz = -1.0F;
+    bounded.chorus_lfo[1].rate_hz = 100.0F;
+    bounded.chorus_lfo[2].depth_ms = -1.0F;
+    bounded.chorus_lfo[3].depth_ms = 100.0F;
+    bounded.master_chorus_rate_scale = 100.0F;
+    bounded.master_chorus_depth_scale = -1.0F;
+    tabletfx::MultiDelay limited(8000.0F, 200.0F, bounded);
+    const auto actual = limited.parameters();
+    require(actual.chorus_lfo[0].rate_hz == 0.05F &&
+                actual.chorus_lfo[1].rate_hz == 10.0F &&
+                actual.chorus_lfo[2].depth_ms == 0.0F &&
+                actual.chorus_lfo[3].depth_ms == 5.0F &&
+                actual.master_chorus_rate_scale == 4.0F &&
+                actual.master_chorus_depth_scale == 0.0F,
+            "project-authored chorus rate/depth bounds must be enforced");
+
+    auto master_scaled = parameters;
+    master_scaled.chorus_lfo[0].rate_hz = 0.8F;
+    master_scaled.chorus_lfo[0].depth_ms = 2.0F;
+    const auto master_unity = render(master_scaled);
+    master_scaled.master_chorus_rate_scale = 2.0F;
+    const auto master_rate_scaled = render(master_scaled);
+    master_scaled.master_chorus_rate_scale = 1.0F;
+    master_scaled.master_chorus_depth_scale = 2.0F;
+    const auto master_depth_scaled = render(master_scaled);
+    require(master_rate_scaled != master_unity &&
+                master_depth_scaled != master_unity,
+            "Master Chorus Rate and Depth must scale the four voice LFO settings");
+
+    auto tape_off = parameters;
+    tape_off.topology = tabletfx::MultiDelayTopology::quad_tape;
+    auto tape_on = tape_off;
+    tape_on.chorus_lfo[0].depth_ms = 4.0F;
+    require(render(tape_off) == render(tape_on),
+            "Multi-Delay chorus controls must remain inactive on Quad Tape");
+
+    auto continuity = parameters;
+    for (std::size_t voice = 0;
+         voice < tabletfx::multi_delay_line_count; ++voice) {
+        continuity.chorus_lfo[voice].rate_hz =
+            0.6F + 0.15F * static_cast<float>(voice);
+        continuity.chorus_lfo[voice].depth_ms = 2.0F;
+    }
+    tabletfx::MultiDelay whole(8000.0F, 200.0F, continuity);
+    tabletfx::MultiDelay partitioned(8000.0F, 200.0F, continuity);
+    std::array<float, 1024> source{};
+    for (std::size_t frame = 0; frame < source.size(); ++frame) {
+        source[frame] = 0.3F * std::sin(0.031F * static_cast<float>(frame));
+    }
+    const auto render_partitioned = [&](auto& delay,
+                                        std::array<float, 1024>& audio) {
+        for (std::size_t offset = 0; offset < audio.size(); offset += 64U) {
+            delay.process(std::span<float>(audio.data() + offset, 64U), 1U);
+        }
+    };
+    auto whole_audio = source;
+    auto partitioned_audio = source;
+    whole.process(whole_audio, 1U);
+    render_partitioned(partitioned, partitioned_audio);
+    require(whole_audio == partitioned_audio,
+            "independent chorus LFOs must be sample-continuous across callback partitions");
+
+    tabletfx::MultiDelay uninterrupted(8000.0F, 200.0F, continuity);
+    tabletfx::MultiDelay reconfigured(8000.0F, 200.0F, continuity);
+    std::array<float, 256> prefix{};
+    for (std::size_t frame = 0; frame < prefix.size(); ++frame) {
+        prefix[frame] = 0.2F * std::sin(0.047F * static_cast<float>(frame));
+    }
+    auto uninterrupted_prefix = prefix;
+    auto reconfigured_prefix = prefix;
+    uninterrupted.process(uninterrupted_prefix, 1U);
+    reconfigured.process(reconfigured_prefix, 1U);
+    reconfigured.configure(continuity);
+    std::array<float, 128> after_update{};
+    for (std::size_t frame = 0; frame < after_update.size(); ++frame) {
+        after_update[frame] = 0.2F * std::sin(
+            0.047F * static_cast<float>(frame + prefix.size()));
+    }
+    auto uninterrupted_after_update = after_update;
+    auto reconfigured_after_update = after_update;
+    uninterrupted.process(uninterrupted_after_update, 1U);
+    reconfigured.process(reconfigured_after_update, 1U);
+    require(uninterrupted_after_update == reconfigured_after_update,
+            "ordinary parameter reconfiguration must preserve chorus LFO phase");
+
+    whole.reset();
+    partitioned.reset();
+    whole_audio = source;
+    partitioned_audio = source;
+    whole.process(whole_audio, 1U);
+    render_partitioned(partitioned, partitioned_audio);
+    require(whole_audio == partitioned_audio,
+            "reset must restore deterministic per-voice chorus LFO phases");
+}
+
 void test_memory_cap_reset_and_process_no_allocations() {
     tabletfx::MultiDelay capped(384000.0F, 2000.0F);
     require(capped.maximum_delay_ms() < 200.0F &&
@@ -889,6 +1039,7 @@ int main() {
         test_per_tap_ring_modulation_and_topology_scope();
         test_master_ring_mod_frequency_and_mix_scale_per_tap_controls();
         test_ring_mod_project_bounds_and_reset_continuity();
+        test_per_voice_chorus_lfos_are_independent_and_bounded();
         test_memory_cap_reset_and_process_no_allocations();
         std::cout << "Multi-Delay tests passed\n";
     } catch (const std::exception& exception) {

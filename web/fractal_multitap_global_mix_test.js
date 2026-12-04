@@ -63,8 +63,48 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         controls.globalMixOffset.value !== "0" ||
         controls.globalMixOffset.min !== "-50" ||
         controls.globalMixOffset.max !== "50" ||
-        defaults.globalMixEnabled !== false || defaults.globalMixOffset !== 0) {
-      throw new Error("Multitap Delay category, picker ID, or default-off Global Mix controls are invalid.");
+        defaults.globalMixEnabled !== false || defaults.globalMixOffset !== 0 ||
+        defaults.ringMod?.masterMix !== 0 ||
+        defaults.ringMod?.masterFrequencyScale !== 1 ||
+        defaults.ringMod?.frequenciesHz?.some((value) => value !== 440) ||
+        defaults.ringMod?.mixes?.some((value) => value !== 0) ||
+        defaults.chorus?.masterRateScale !== 1 ||
+        defaults.chorus?.masterDepthScale !== 1 ||
+        controls.ringModMasterMix.value !== "0" ||
+        controls.chorusMasterRate.value !== "1" ||
+        controls.chorusMasterDepth.value !== "1" ||
+        controls.lineControls.some((line) =>
+          line.chorusRateHz.value !== "0.5" ||
+          line.chorusDepthMs.value !== "0" ||
+          line.chorusRateHz.disabled || line.chorusDepthMs.disabled) ||
+        controls.ringModPanel.classList.contains("is-hidden")) {
+      throw new Error("Multi-Delay category, picker ID, or default-off Global Mix/Ring Mod/Chorus controls are invalid.");
+    }
+    controls.topology.value = "2";
+    updateOptions();
+    if (!controls.ringModPanel.classList.contains("is-hidden") ||
+        !controls.lineControls[0].ringModMix.disabled) {
+      throw new Error("Multi-Delay Ring Mod must be unavailable outside Quad Parallel/Quad Series.");
+    }
+    controls.topology.value = "1";
+    updateOptions();
+    if (controls.ringModPanel.classList.contains("is-hidden") ||
+        controls.lineControls.some((line) => line.ringModMix.disabled)) {
+      throw new Error("Multi-Delay Ring Mod controls must be available in Quad Series.");
+    }
+    controls.topology.value = "5";
+    updateOptions();
+    if (controls.lineControls.some((line) =>
+      !line.chorusRateHz.disabled || !line.chorusDepthMs.disabled) ||
+        !controls.chorusMasterRate.disabled || !controls.chorusMasterDepth.disabled) {
+      throw new Error("Multi-Delay Chorus LFO controls must be disabled on Quad Tape.");
+    }
+    controls.topology.value = "1";
+    updateOptions();
+    if (controls.lineControls.some((line) =>
+      line.chorusRateHz.disabled || line.chorusDepthMs.disabled) ||
+        controls.chorusMasterRate.disabled || controls.chorusMasterDepth.disabled) {
+      throw new Error("Multi-Delay Chorus LFO controls must be available outside Quad Tape.");
     }
     await audioContext.resume();
     stopSource(false);
@@ -106,6 +146,10 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       controls.diffusorMasterTime.value = "100";
       controls.diffusorMasterFeedback.value = "50";
       controls.motorSpeed.value = "1";
+      controls.ringModMasterFrequency.value = "1";
+      controls.ringModMasterMix.value = "0";
+      controls.chorusMasterRate.value = "1";
+      controls.chorusMasterDepth.value = "1";
     };
     const captureAt = async (enabled, offsetPoints) => {
       setControls();

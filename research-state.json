@@ -2587,6 +2587,44 @@
         "Human listening, physical Fractal validation, native Windows UI/audio-device testing, and Android/Linux/Windows target-device timing remain open.",
         "Fractal settings, DSP, and sound parity are not claimed."
       ]
+    },
+    {
+      "name": "Fractal FM9-family Multi-Delay per-voice Chorus",
+      "device": "Fractal FM9 Mark II Turbo",
+      "feature": "Project-authored independent Chorus LFO controls on the existing Delay-category Multi-Delay",
+      "date": "2026-12-05",
+      "picker_index": 72,
+      "display_number": 73,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026; official PDF checked 2026-12-05. Printed p. 64 documents Master Chorus Rate/Depth scaling; pp. 65–66 list independent Chorus LFO Rate/Depth controls for the four delay voices and exclude Quad Tape. Short 2–20 ms delay times are suggested for chorus. The guide gives no numeric control ranges/defaults, waveform, algorithm, DSP cost, or latency."
+        },
+        {
+          "title": "FM9 downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Official page checked 2026-12-05; firmware v12.0 lists FM9 Original and FM9 Turbo, not Mark II Turbo by name. Installed firmware and exact Mark II applicability remain unknown."
+        }
+      ],
+      "documented_controls": "The November 2026 Blocks Guide lists four individual Chorus LFO Rate/Depth pairs, one per Multi-Delay voice, and Master Chorus Rate/Depth scalers. The chorus subsection is unavailable on Quad Tape. The guide does not publish parameter bounds/defaults, waveform, modulation law, DSP cost, or latency.",
+      "project_controls": "No new picker row: project-authored controls remain on Delay ID 72. Each voice has sine LFO rate 0.05–10 Hz (0.5 Hz default) and delay-depth span 0–5 ms (0 default); Master Rate scale is 0.25–4× (1× default) and Master Depth scale is 0–2× (1× default). Four fixed 90-degree phase offsets and positive base-to-base-plus-depth delay modulation are project choices. Zero depth preserves the prior output, and Chorus is inactive on Quad Tape. These ranges, defaults, phase, waveform, law, and behavior do not claim Fractal settings, algorithm, DSP, or sound parity.",
+      "status": "Native, browser/WASM, Windows MinGW cross-build, full make test, and matched benchmark pass after the phase-preservation fix. Human listening, physical comparison, exact firmware applicability, and target-device timing remain open. No Fractal DSP/settings/sound parity is claimed.",
+      "verification": {
+        "native": "make test-fractal-multitap-global-mix passes focused defaults/zero-depth identity, voice independence, master scaling/bounds, topology behavior, callback partition continuity, configuration-phase preservation, deterministic reset, and allocation-free processing with Chorus active.",
+        "browser": "make web-test-fractal-multitap-global-mix passes after the capture harness was changed to start at the first nonzero input sample and reset the chain at that sample. Disabled identity RMS is 0 at offset 0; Global Mix +20pp RMS 0.0148322238 at offset -3; Ring Mod RMS 0.009843994 at offset 0; active Chorus RMS 0.010616425 at offset 0. Stereo Tape Echo and C-Verb checks pass.",
+        "windows": "make windows-cross-build passed after the Chorus phase-preservation fix. This is a MinGW cross-build, not a native Windows device test.",
+        "full_test": "make test passes: documentation validator 333 source requirements / 347 rows, 13 fixture safety tests, and 157/157 CTest tests.",
+        "benchmark": "Matched zero-depth and four-voice-active profiles pass on Ryzen 9 5950X Release at 48 kHz stereo with 128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured callbacks; both report 0/20,000 deadline misses and 525,192 B Multi-Delay state. Baseline p50/p95/p99/p99.9/max is 0.1418/0.2033/0.2940/0.5827/15.0533%; active Chorus is 0.5854/0.7009/0.9008/1.2158/6.7629%; p95 delta +0.4976 percentage points.",
+        "latency_memory": "The four fixed-size LFO recurrences reuse the existing delay ring; there is no added delay buffer, fixed path latency, or process-time allocation. The measured whole Multi-Delay state is 525,192 B (144 B above the previously recorded pre-Chorus state). See LATENCY_AND_QUALITY.md."
+      },
+      "remaining": [
+        "Human listening and physical FM9 comparison remain open.",
+        "Confirm exact FM9 Mark II Turbo applicability and installed device firmware; the current v12.0 page names Original/Turbo only.",
+        "Measure sustained CPU/latency on target Android, Linux, and Windows devices; Windows cross-build is not a native device test.",
+        "The source does not publish numeric Chorus ranges/defaults, waveform, modulation law, latency, or DSP cost. No Fractal settings, DSP, algorithm, or sound parity is claimed."
+      ]
     }
   ],
   "previous_checkpoint": {
@@ -3916,6 +3954,44 @@
         "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
         "Human listening, physical Fractal validation, native Windows UI/audio-device testing, and Android/Linux/Windows target-device timing remain open.",
         "Fractal settings, DSP, and sound parity are not claimed."
+      ]
+    },
+    {
+      "name": "Fractal FM9-family Multi-Delay per-voice Chorus",
+      "device": "Fractal FM9 Mark II Turbo",
+      "feature": "Project-authored independent Chorus LFO controls on the existing Delay-category Multi-Delay",
+      "date": "2026-12-05",
+      "picker_index": 72,
+      "display_number": 73,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026; official PDF checked 2026-12-05. Printed p. 64 documents Master Chorus Rate/Depth scaling; pp. 65–66 list independent Chorus LFO Rate/Depth controls for the four delay voices and exclude Quad Tape. Short 2–20 ms delay times are suggested for chorus. The guide gives no numeric control ranges/defaults, waveform, algorithm, DSP cost, or latency."
+        },
+        {
+          "title": "FM9 downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Official page checked 2026-12-05; firmware v12.0 lists FM9 Original and FM9 Turbo, not Mark II Turbo by name. Installed firmware and exact Mark II applicability remain unknown."
+        }
+      ],
+      "documented_controls": "The November 2026 Blocks Guide lists four individual Chorus LFO Rate/Depth pairs, one per Multi-Delay voice, and Master Chorus Rate/Depth scalers. The chorus subsection is unavailable on Quad Tape. The guide does not publish parameter bounds/defaults, waveform, modulation law, DSP cost, or latency.",
+      "project_controls": "No new picker row: project-authored controls remain on Delay ID 72. Each voice has sine LFO rate 0.05–10 Hz (0.5 Hz default) and delay-depth span 0–5 ms (0 default); Master Rate scale is 0.25–4× (1× default) and Master Depth scale is 0–2× (1× default). Four fixed 90-degree phase offsets and positive base-to-base-plus-depth delay modulation are project choices. Zero depth preserves the prior output, and Chorus is inactive on Quad Tape. These ranges, defaults, phase, waveform, law, and behavior do not claim Fractal settings, algorithm, DSP, or sound parity.",
+      "status": "Native, browser/WASM, Windows MinGW cross-build, full make test, and matched benchmark pass after the phase-preservation fix. Human listening, physical comparison, exact firmware applicability, and target-device timing remain open. No Fractal DSP/settings/sound parity is claimed.",
+      "verification": {
+        "native": "make test-fractal-multitap-global-mix passes focused defaults/zero-depth identity, voice independence, master scaling/bounds, topology behavior, callback partition continuity, configuration-phase preservation, deterministic reset, and allocation-free processing with Chorus active.",
+        "browser": "make web-test-fractal-multitap-global-mix passes after the capture harness was changed to start at the first nonzero input sample and reset the chain at that sample. Disabled identity RMS is 0 at offset 0; Global Mix +20pp RMS 0.0148322238 at offset -3; Ring Mod RMS 0.009843994 at offset 0; active Chorus RMS 0.010616425 at offset 0. Stereo Tape Echo and C-Verb checks pass.",
+        "windows": "make windows-cross-build passed after the Chorus phase-preservation fix. This is a MinGW cross-build, not a native Windows device test.",
+        "full_test": "make test passes: documentation validator 333 source requirements / 347 rows, 13 fixture safety tests, and 157/157 CTest tests.",
+        "benchmark": "Matched zero-depth and four-voice-active profiles pass on Ryzen 9 5950X Release at 48 kHz stereo with 128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured callbacks; both report 0/20,000 deadline misses and 525,192 B Multi-Delay state. Baseline p50/p95/p99/p99.9/max is 0.1418/0.2033/0.2940/0.5827/15.0533%; active Chorus is 0.5854/0.7009/0.9008/1.2158/6.7629%; p95 delta +0.4976 percentage points.",
+        "latency_memory": "The four fixed-size LFO recurrences reuse the existing delay ring; there is no added delay buffer, fixed path latency, or process-time allocation. The measured whole Multi-Delay state is 525,192 B (144 B above the previously recorded pre-Chorus state). See LATENCY_AND_QUALITY.md."
+      },
+      "remaining": [
+        "Human listening and physical FM9 comparison remain open.",
+        "Confirm exact FM9 Mark II Turbo applicability and installed device firmware; the current v12.0 page names Original/Turbo only.",
+        "Measure sustained CPU/latency on target Android, Linux, and Windows devices; Windows cross-build is not a native device test.",
+        "The source does not publish numeric Chorus ranges/defaults, waveform, modulation law, latency, or DSP cost. No Fractal settings, DSP, algorithm, or sound parity is claimed."
       ]
     }
   ],

@@ -56,6 +56,13 @@ struct MultiDelayTimeLfoParameters {
     float depth_ms = 0.0F;
 };
 
+struct MultiDelayChorusLfoParameters {
+    // Project-authored free-rate range 0.05–10 Hz; Fractal publishes no range.
+    float rate_hz = 0.5F;
+    // Project-authored one-sided modulation span 0–5 ms; zero is transparent.
+    float depth_ms = 0.0F;
+};
+
 struct MultiDelayParameters {
     MultiDelayTopology topology = MultiDelayTopology::quad_parallel;
     std::array<float, multi_delay_line_count> time_ms{
@@ -107,6 +114,13 @@ struct MultiDelayParameters {
     // zero and must be raised to hear the per-tap modulators.
     float master_ring_mod_frequency_scale = 1.0F;
     float master_ring_mod_mix = 0.0F;
+    // Four project-authored chorus LFOs, one per delay voice. These are
+    // unavailable on Quad Tape and disabled by default for legacy presets.
+    std::array<MultiDelayChorusLfoParameters, multi_delay_line_count>
+        chorus_lfo{};
+    // Project-authored neutral scales for Fractal's documented master controls.
+    float master_chorus_rate_scale = 1.0F;
+    float master_chorus_depth_scale = 1.0F;
 };
 
 /*

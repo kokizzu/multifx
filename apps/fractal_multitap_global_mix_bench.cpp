@@ -105,6 +105,19 @@ int main() {
     ring_mod.topology = tabletfx::MultiDelayTopology::quad_series;
     run_profile("quad-series-ring-mod-all-lines", ring_mod, 2U);
 
+    tabletfx::MultiDelayParameters chorus{};
+    chorus.time_ms.fill(10.0F);
+    chorus.chorus_lfo = {{{0.7F, 4.0F}, {0.9F, 4.0F},
+                          {1.1F, 4.0F}, {1.3F, 4.0F}}};
+    chorus.master_chorus_rate_scale = 1.5F;
+    chorus.master_chorus_depth_scale = 1.25F;
+    auto chorus_zero_depth = chorus;
+    for (auto& lfo : chorus_zero_depth.chorus_lfo) {
+        lfo.depth_ms = 0.0F;
+    }
+    run_profile("quad-parallel-chorus-zero-depth-baseline", chorus_zero_depth, 2U);
+    run_profile("quad-parallel-chorus-all-four-voices", chorus, 2U);
+
     run_profile("default-mono", {}, 1U);
     return 0;
 }

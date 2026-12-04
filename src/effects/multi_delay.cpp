@@ -377,6 +377,86 @@ float MultiDelay::read_interpolated(float delay,
     return nearer + fraction * (farther - nearer);
 }
 
+float MultiDelay::read_voice_delay(std::size_t line) const noexcept {
+    if (line >= multi_delay_line_count) return 0.0F;
+    float offset_frames = time_lfo_active_
+        ? time_lfo_offset_frames(line)
+        : 0.0F;
+    const bool chorus_enabled = chorus_lfo_active_ &&
+        parameters_.chorus_lfo[line].depth_ms > 0.0F;
+    if (chorus_enabled) {
+        offset_frames += chorus_lfo_offset_frames(line);
+    }
+    if (time_lfo_active_ || chorus_enabled) {
+        return read_interpolated(
+            static_cast<float>(delay_frames_[line]) + offset_frames, line);
+    }
+    return storage_[read_frame(delay_frames_[line], line)];
+}
+
+void MultiDelay::prepare_chorus_lfos() noexcept {
+    constexpr float two_pi = 4.0F * static_cast<float>(kPiOverTwo);
+    chorus_lfo_active_ = false;
+    for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
+        const auto& parameters = parameters_.chorus_lfo[line];
+        const float rate_hz = std::clamp(
+            parameters.rate_hz * parameters_.master_chorus_rate_scale,
+            kMinimumChorusLfoRateHz,
+            kMaximumChorusLfoRateHz);
+        const float phase = two_pi * static_cast<float>(line) /
+                            static_cast<float>(multi_delay_line_count);
+        const float step_radians = two_pi * rate_hz / sample_rate_;
+        const float depth_ms = std::clamp(
+            parameters.depth_ms * parameters_.master_chorus_depth_scale,
+            0.0F, kMaximumChorusLfoDepthMs);
+        chorus_lfo_depth_frames_[line] = depth_ms * sample_rate_ / 1000.0F;
+        if (!chorus_lfo_initialized_) {
+            chorus_lfo_sine_[line] = std::sin(phase);
+            chorus_lfo_cosine_[line] = std::cos(phase);
+            chorus_lfo_normalization_counter_[line] = 0U;
+        }
+        chorus_lfo_sine_increment_[line] = std::sin(step_radians);
+        chorus_lfo_cosine_increment_[line] = std::cos(step_radians);
+        chorus_lfo_active_ = chorus_lfo_active_ ||
+            (parameters_.topology != MultiDelayTopology::quad_tape &&
+             depth_ms > 0.0F);
+    }
+    chorus_lfo_initialized_ = true;
+}
+
+float MultiDelay::chorus_lfo_offset_frames(std::size_t line) const noexcept {
+    if (line >= multi_delay_line_count) return 0.0F;
+    const float unipolar_phase = 0.5F + 0.5F * chorus_lfo_sine_[line];
+    return unipolar_phase * chorus_lfo_depth_frames_[line];
+}
+
+void MultiDelay::advance_chorus_lfos() noexcept {
+    for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
+        if (chorus_lfo_depth_frames_[line] <= 0.0F) continue;
+        const float sine = chorus_lfo_sine_[line];
+        const float cosine = chorus_lfo_cosine_[line];
+        chorus_lfo_sine_[line] =
+            sine * chorus_lfo_cosine_increment_[line] +
+            cosine * chorus_lfo_sine_increment_[line];
+        chorus_lfo_cosine_[line] =
+            cosine * chorus_lfo_cosine_increment_[line] -
+            sine * chorus_lfo_sine_increment_[line];
+
+        auto& counter = chorus_lfo_normalization_counter_[line];
+        ++counter;
+        if (counter >= 1024U) {
+            const float magnitude = std::sqrt(
+                chorus_lfo_sine_[line] * chorus_lfo_sine_[line] +
+                chorus_lfo_cosine_[line] * chorus_lfo_cosine_[line]);
+            if (magnitude > 0.0F) {
+                chorus_lfo_sine_[line] /= magnitude;
+                chorus_lfo_cosine_[line] /= magnitude;
+            }
+            counter = 0U;
+        }
+    }
+}
+
 void MultiDelay::prepare_time_lfos() noexcept {
     constexpr float two_pi = 4.0F * static_cast<float>(kPiOverTwo);
     time_lfo_active_ = false;

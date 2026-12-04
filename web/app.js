@@ -4985,6 +4985,8 @@ const multiDelayMotorSpeed = document.querySelector("#multi-delay-motor-speed");
 const multiDelayRingModPanel = document.querySelector("#multi-delay-ring-mod-controls");
 const multiDelayRingModMasterFrequency = document.querySelector("#multi-delay-ring-mod-master-frequency");
 const multiDelayRingModMasterMix = document.querySelector("#multi-delay-ring-mod-master-mix");
+const multiDelayChorusMasterRate = document.querySelector("#multi-delay-chorus-master-rate");
+const multiDelayChorusMasterDepth = document.querySelector("#multi-delay-chorus-master-depth");
 const multiDelayTopologyMasterHint = document.querySelector("#multi-delay-topology-master-hint");
 const multiDelayTimeLimit = document.querySelector("#multi-delay-time-limit");
 const multiDelayControls = [
@@ -4996,7 +4998,8 @@ const multiDelayControls = [
   multiDelaySeriesFeedback, multiDelaySeriesSend, multiDelaySeriesReturn,
   multiDelayDiffusorMasterTime, multiDelayDiffusorMasterFeedback,
   multiDelayMotorSpeed, multiDelayRingModMasterFrequency,
-  multiDelayRingModMasterMix,
+  multiDelayRingModMasterMix, multiDelayChorusMasterRate,
+  multiDelayChorusMasterDepth,
 ];
 const primeBbdDelayMode = document.querySelector("#prime-bbd-delay-mode");
 const primeBbdDelayTimeMs = document.querySelector("#prime-bbd-delay-time-ms");
@@ -7590,6 +7593,8 @@ function updateMultiDelayOptions() {
     crossFeedback: Number(line.crossFeedback.value) / 100,
     level: Number(line.level.value) / 100,
     pan: Number(line.pan.value) / 100,
+    chorusRateHz: Number(line.chorusRateHz.value),
+    chorusDepthMs: Number(line.chorusDepthMs.value),
   }));
   const timeLfo = multiDelayLfoControls.map((lfo) => ({
     waveform: Number(lfo.waveform.value),
@@ -7606,6 +7611,10 @@ function updateMultiDelayOptions() {
       Number(line.ringModMix.value) / 100),
     masterFrequencyScale: Number(multiDelayRingModMasterFrequency.value),
     masterMix: Number(multiDelayRingModMasterMix.value) / 100,
+  };
+  const chorus = {
+    masterRateScale: Number(multiDelayChorusMasterRate.value),
+    masterDepthScale: Number(multiDelayChorusMasterDepth.value),
   };
   const value = {
     lines,
@@ -7644,6 +7653,8 @@ function updateMultiDelayOptions() {
   multiDelayRingModPanel.classList.toggle("is-hidden", !ringModSupported);
   multiDelayRingModMasterFrequency.disabled = !ringModSupported;
   multiDelayRingModMasterMix.disabled = !ringModSupported;
+  multiDelayChorusMasterRate.disabled = quadTape;
+  multiDelayChorusMasterDepth.disabled = quadTape;
   multiDelayMotorPanel.classList.toggle("is-hidden", !quadTape);
   multiDelayMotorSpeed.disabled = !quadTape;
   multiDelayLineControls.forEach((line, index) => {
@@ -7651,6 +7662,8 @@ function updateMultiDelayOptions() {
     const parallel = value.topology === 0;
     const series = value.topology === 1;
     line.timeMs.disabled = settings.timeMode === 1;
+    line.chorusRateHz.disabled = quadTape;
+    line.chorusDepthMs.disabled = quadTape;
     line.feedback.disabled = series || diffusor;
     line.crossFeedback.disabled = !parallel;
     line.level.disabled = diffusor;
@@ -7668,6 +7681,8 @@ function updateMultiDelayOptions() {
     show(line.crossFeedback, `${Math.round(settings.crossFeedback * 100)}%`);
     show(line.level, `${Math.round(settings.level * 100)}%`);
     show(line.pan, `${Math.round(settings.pan * 100)}%`);
+    show(line.chorusRateHz, `${settings.chorusRateHz.toFixed(2)} Hz`);
+    show(line.chorusDepthMs, `${settings.chorusDepthMs.toFixed(1)} ms`);
   });
   multiDelaySeriesPanel.classList.toggle("is-hidden", value.topology !== 1);
   multiDelayDiffusorPanel.classList.toggle("is-hidden", !diffusor && !quadTap && !quadTapBand && !quadTape);
@@ -7701,6 +7716,10 @@ function updateMultiDelayOptions() {
     `${value.ringMod.masterFrequencyScale.toFixed(2)}×`);
   show(multiDelayRingModMasterMix,
     `${Math.round(value.ringMod.masterMix * 100)}%`);
+  show(multiDelayChorusMasterRate,
+    `${value.chorus.masterRateScale.toFixed(2)}×`);
+  show(multiDelayChorusMasterDepth,
+    `${value.chorus.masterDepthScale.toFixed(2)}×`);
   show(multiDelayTempo, `${value.tempoBpm} BPM`);
   show(multiDelayLowCut, value.lowCutHz === 0 ? "Off" : `${value.lowCutHz} Hz`);
   show(multiDelayHighCut, `${value.highCutHz} Hz`);
@@ -32169,6 +32188,8 @@ async function runBrowserSelfTest() {
              ringModPanel: multiDelayRingModPanel,
              ringModMasterFrequency: multiDelayRingModMasterFrequency,
              ringModMasterMix: multiDelayRingModMasterMix,
+              chorusMasterRate: multiDelayChorusMasterRate,
+              chorusMasterDepth: multiDelayChorusMasterDepth,
            },
          });
          const focusedReport = {

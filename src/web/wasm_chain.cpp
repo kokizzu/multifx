@@ -2524,6 +2524,27 @@ public:
         delay->configure(parameters);
     }
 
+    void configure_multi_delay_chorus_lfo(
+        std::uint32_t line, float rate_hz, float depth_ms) noexcept {
+        if (line >= tabletfx::multi_delay_line_count) return;
+        auto* delay = static_cast<tabletfx::MultiDelay*>(
+            effects_[72].effect.get());
+        auto parameters = delay->parameters();
+        parameters.chorus_lfo[line].rate_hz = rate_hz;
+        parameters.chorus_lfo[line].depth_ms = depth_ms;
+        delay->configure(parameters);
+    }
+
+    void configure_multi_delay_chorus_master(
+        float rate_scale, float depth_scale) noexcept {
+        auto* delay = static_cast<tabletfx::MultiDelay*>(
+            effects_[72].effect.get());
+        auto parameters = delay->parameters();
+        parameters.master_chorus_rate_scale = rate_scale;
+        parameters.master_chorus_depth_scale = depth_scale;
+        delay->configure(parameters);
+    }
+
     void configure_multi_delay_ring_mod(
         float frequency_1_hz, float frequency_2_hz,
         float frequency_3_hz, float frequency_4_hz,
@@ -8315,6 +8336,22 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_time_lfo(
         as_chain(opaque)->configure_multi_delay_time_lfo(
             lfo_index, waveform, phase_degrees, rate_hz, tempo_sync,
             division, depth_ms);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_chorus_lfo(
+    void* opaque, std::uint32_t line, float rate_hz, float depth_ms) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_multi_delay_chorus_lfo(
+            line, rate_hz, depth_ms);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_chorus_master(
+    void* opaque, float rate_scale, float depth_scale) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_multi_delay_chorus_master(
+            rate_scale, depth_scale);
     }
 }
 

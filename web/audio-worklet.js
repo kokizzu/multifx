@@ -110,7 +110,16 @@ function configureMultiDelay(module, chain, parameters = {}) {
       Number(line.division), Number(line.feedback), Number(line.crossFeedback),
       Number(line.level), Number(line.pan),
     );
+    module._tf_chain_set_multi_delay_chorus_lfo(
+      chain, index, Number(line.chorusRateHz ?? 0.5),
+      Number(line.chorusDepthMs ?? 0),
+    );
   }
+  const chorus = parameters.chorus || {};
+  module._tf_chain_set_multi_delay_chorus_master(
+    chain, Number(chorus.masterRateScale ?? 1),
+    Number(chorus.masterDepthScale ?? 1),
+  );
   module._tf_chain_set_multi_delay_global(
     chain, Number(parameters.tempoBpm ?? 120), Number(parameters.lowCutHz ?? 20),
     Number(parameters.highCutHz ?? 20000), Number(parameters.inputGainDb ?? 0),
