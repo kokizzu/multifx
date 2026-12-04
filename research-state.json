@@ -4,40 +4,39 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "14cec5d3a362f28b472cf6312fda9e4c42b13c29",
+  "previous_checkpoint_commit": "5dc71721b9543985134a13f932f279b6cb30234d",
   "latest_audit": {
-    "name": "Fractal FM9-family Through-Zero Flanger Bass Focus",
-    "date": "2026-12-03",
+    "name": "Fractal FM9-family Through-Zero Flanger LFO Quantize",
+    "date": "2026-12-04",
     "category": "Modulation",
     "picker_index": 81,
     "display_number": 82,
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=48",
-        "revision": "November 2026, printed Flanger p. 48; checked 2026-12-03. It says Bass Focus cuts wet bass and compensates the dry path but publishes no range/default, cutoff, filter law, equation, or DSP cost. The guide cover names FM9; the current FM9 Downloads page describes the guide as Axe-Fx III/FM3 scope."
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50",
+        "revision": "November 2026, printed Flanger p. 50; checked 2026-12-04. LFO Quantize turns a smooth LFO into flat stages similar to sample-and-hold. The guide gives no step count, numeric range, default, or phase-bin method."
       },
       {
         "title": "FM9 Downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Live page checked 2026-12-03: firmware v12.0 dated 2026-07-07 lists FM9 Original and FM9 Turbo; it does not name Mark II Turbo. Installed device firmware is unknown."
+        "revision": "Live page checked 2026-12-03: linked Blocks Guide is described as Axe-Fx III/FM3 scope; v12.0 dated 2026-07-07 lists FM9 Original and FM9 Turbo, not FM9 Mark II Turbo separately. Installed device firmware is unknown."
       }
     ],
-    "documented_controls": "Bass Focus qualitatively cuts bass in the wet path and compensates the dry path for a flatter sound. The source provides no control range/default, cutoff, filter law, compensation equation, DSP cost, or exact FM9 Mark II Turbo applicability.",
-    "project_controls": "No new picker row: existing project-authored Through-Zero Flanger at Modulation ID 81/display 82 has Bass Focus amount 0–100%, default 0. It uses a fixed one-pole 120 Hz split, subtracts amount * low(wet), and adds wet_sign * dry_gain * min(amount * mix / max(dry_gain, 0.25), 1) * low(dry). Amount 0 preserves the old output bit-exactly; Mix 0 is exact dry; Mix 100 has no audible dry correction. The cutoff, filter law, amount range/default, equation, and cap are project choices, not Fractal parameters or parity.",
-    "status": "Focused Through-Zero Flanger Bass Focus implementation remains verified by native tests, local prerecorded guitar-DI browser/WASM Play, Windows MinGW cross-build, and desktop callback benchmarks. Two consecutive complete make web-test runs passed on 2026-12-04 after test-only capture alignment within one 128-frame Web Audio render quantum; full-resolution residual thresholds and per-capture timeouts are unchanged. This closes the browser-suite blocker. Exact FM9 Mark II Turbo applicability, installed firmware, hardware behavior, target-device timing, and listening remain open.",
+    "documented_controls": "LFO Quantize changes a smooth LFO into flat stages similar to sample-and-hold. The guide does not specify numeric bounds/defaults, number of steps, or phase-bin mapping; exact FM9 Mark II Turbo applicability is unverified.",
+    "project_controls": "No new effect row: existing project-authored Through-Zero Flanger at Modulation ID 81/display 82 exposes Quantize Off (default) and 2–16 project phase bins, only in Auto mode. One is omitted because native processing normalizes it to Off; values above 16 clamp to 16. The value passes from the browser UI through the WASM setter. Older 19-value messages default Quantize Off. The DSP already owns fixed per-channel bin state, so this UI/bridge change adds no effect state, delay storage, or fixed latency; no Fractal settings, DSP, or sound parity is claimed.",
+    "status": "Focused native/offline tests, HeadlessChrome/WASM local prerecorded guitar-DI Play, Windows MinGW shared-core/offline-renderer build, and desktop callback benchmark pass. Exact FM9 Mark II Turbo applicability, installed firmware, physical behavior, target-device timing, and human listening remain open.",
     "verification": {
-      "native": "make test-fractal-tzf-auto passed the focused native regression, including 80 Hz reduction at Mix 100, 1.2 kHz retention, exact Mix 0, aligned Mix 50 behavior, Mix 100, stereo isolation, all four Phase Reverse modes, reset/bypass, finite samples, and zero process allocations.",
-      "browser": "make web-test-fractal-tzf-auto passed HeadlessChrome 151 with the existing prerecorded Guitar-TECHS stereo DI and 15 Play captures. It verifies UI/default serialization, exact Mix 0 output, active Mix 50 and Mix 100 changes, all four Phase Reverse modes, bounded output, and memory telemetry. At Mix 50 full-guitar RMS ratios for None/Left/Right/Both are 1.132/0.997/0.991/0.805; peak ratios are 1.252/0.954/1.073/0.768, so the feature is not globally level-neutral.",
-      "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build after the polarity-signed correction; native Windows UI/audio-device runtime is not covered.",
-      "benchmark": "make bench-fractal-tzf-bass-focus on AMD Ryzen 9 5950X Linux Release at 48 kHz stereo, 128-frame callbacks (2.667 ms), with 20,000 measured callbacks/profile. p50/p95/p99/p99.9/max use as a percentage of one callback: Mix 50 Off 0.126/0.161/0.248/0.430/2.039%, Mix 50 On 0.148/0.237/0.285/0.573/3.488%, Mix 100 Off 0.129/0.227/0.268/0.585/2.993%, Mix 100 On 0.133/0.226/0.266/0.515/0.998%. Each profile reports 15,736 B state, zero deadline misses, and finite output.",
-      "latency_memory": "No added delay line, process allocation, or fixed path latency. Existing path maximum is 384 frames at 8 ms or 960 frames at 20 ms at 48 kHz. Focused browser telemetry: 15,696 B per-effect memory, 85,352,440 B chain storage, 100,663,296 B WASM linear memory; these use different scopes from native object state.",
-      "full_suite": "Two consecutive complete make web-test runs passed on 2026-12-04, including all 153 native CTests, categorized local prerecorded Guitar-TECHS DI browser/WASM checks, the Through-Zero Flanger route, looper checks, Studio Pan Delay, and browser/native comparison. Capture comparisons align repeated AudioBufferSourceNode starts by at most 128 frames and retain full-resolution residual thresholds; the outer suite deadline is 360 seconds and per-capture timeouts are unchanged. The 2026-12-03 stop before this route remains recorded in the dated completed-checkpoint history."
+      "native": "make test-fractal-tzf-auto passes tabletfx_manual_thru_zero_flanger_tests (1/1) and offline CLI tests; native coverage includes quantizer bounds, Off equivalence, Auto/Manual behavior, both waveforms/channels, reset/free-run, callback partitioning, finite samples, and zero process allocations.",
+      "browser": "make web-test-fractal-tzf-auto passes documentation validation (333 requirements / 347 tracked rows), 13 fixture-safety tests, 153 native CTests, HeadlessChrome 151 browser/WASM Play on local prerecorded stereo Guitar-TECHS DI, and browser/native comparison. The 2/8/16-step captures differ from Off by RMS 0.036587/0.016588/0.009248; pairwise differences are 0.037473/0.036730/0.015324; an older 19-value parameter message reproduces Off exactly. Per-effect memory is 15,696 B, chain storage 85,352,616 B, and fixed WASM heap 100,663,296 B.",
+      "windows": "make windows-cross-build passes the MinGW shared-core/offline-renderer compile; native Windows UI and audio device runtime remain untested.",
+      "benchmark": "make bench-fractal-flanger-vco on AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128-frame callback (2.666667 ms), 3,000 warm-up/20,000 measured callbacks. Whole-processor p50/p95/p99/p99.9/max as callback-budget percentages: Quantize Off 0.185/0.230/0.382/0.826/4.882%; 8 steps 0.222/0.232/0.358/0.691/2.088%; 16 steps 0.220/0.226/0.362/0.723/2.320%. Native memory 15,736 B for each; fixed path latency added by Quantize is zero. Maximum measured callback is 130.183 us, below budget; these desktop measurements do not guarantee device/full-chain performance.",
+      "latency_memory": "The setting reuses existing native bin state and adds no effect memory, process allocation, delay line, or fixed latency. Existing Auto path can be delayed by up to 384 frames at 8 ms configured max time (48 kHz). Browser per-effect memory 15,696 B, chain 85,352,616 B, fixed WASM heap 100,663,296 B."
     },
     "remaining": [
       "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-      "Human listening, physical Fractal validation, and target-device timing remain open.",
-      "No Fractal settings, DSP, or sound parity is claimed."
+      "Human listening, physical Fractal validation, native Windows UI/audio-device testing, and Android/Linux/Windows target-device timing remain open.",
+      "Fractal settings, DSP, and sound parity are not claimed."
     ]
   },
   "continuation_cursor": {
@@ -2553,23 +2552,85 @@
         "Measure sustained CPU/latency on target Android, Linux, and Windows devices; the Windows result is compile-only.",
         "The source does not publish per-tap numeric ranges/defaults, the algorithm equation, latency, or DSP cost. No Fractal settings, DSP, algorithm, or sound parity is claimed."
       ]
+    },
+    {
+      "name": "Fractal FM9-family Through-Zero Flanger LFO Quantize",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability unverified",
+      "feature": "Project-authored LFO Quantize control on existing Through-Zero Flanger ID 81; no new effect row",
+      "date": "2026-12-04",
+      "picker_index": 81,
+      "display_number": 82,
+      "category": "Modulation",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50",
+          "revision": "November 2026, printed Flanger p. 50; checked 2026-12-04. LFO Quantize turns a smooth LFO into flat stages similar to sample-and-hold. The guide gives no step count, numeric range, default, or phase-bin method."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Live page checked 2026-12-03: linked Blocks Guide is described as Axe-Fx III/FM3 scope; v12.0 dated 2026-07-07 lists FM9 Original and FM9 Turbo, not FM9 Mark II Turbo separately. Installed device firmware is unknown."
+        }
+      ],
+      "documented_controls": "LFO Quantize changes a smooth LFO into flat stages similar to sample-and-hold. The guide does not specify numeric bounds/defaults, number of steps, or phase-bin mapping; exact FM9 Mark II Turbo applicability is unverified.",
+      "project_controls": "No new effect row: existing project-authored Through-Zero Flanger at Modulation ID 81/display 82 exposes Quantize Off (default) and 2–16 project phase bins, only in Auto mode. One is omitted because native processing normalizes it to Off; values above 16 clamp to 16. The value passes from the browser UI through the WASM setter. Older 19-value messages default Quantize Off. The DSP already owns fixed per-channel bin state, so this UI/bridge change adds no effect state, delay storage, or fixed latency; no Fractal settings, DSP, or sound parity is claimed.",
+      "verification": {
+        "native": "make test-fractal-tzf-auto passes tabletfx_manual_thru_zero_flanger_tests (1/1) and offline CLI tests; native coverage includes quantizer bounds, Off equivalence, Auto/Manual behavior, both waveforms/channels, reset/free-run, callback partitioning, finite samples, and zero process allocations.",
+        "browser": "make web-test-fractal-tzf-auto passes documentation validation (333 requirements / 347 tracked rows), 13 fixture-safety tests, 153 native CTests, HeadlessChrome 151 browser/WASM Play on local prerecorded stereo Guitar-TECHS DI, and browser/native comparison. The 2/8/16-step captures differ from Off by RMS 0.036587/0.016588/0.009248; pairwise differences are 0.037473/0.036730/0.015324; an older 19-value parameter message reproduces Off exactly. Per-effect memory is 15,696 B, chain storage 85,352,616 B, and fixed WASM heap 100,663,296 B.",
+        "windows": "make windows-cross-build passes the MinGW shared-core/offline-renderer compile; native Windows UI and audio device runtime remain untested.",
+        "benchmark": "make bench-fractal-flanger-vco on AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128-frame callback (2.666667 ms), 3,000 warm-up/20,000 measured callbacks. Whole-processor p50/p95/p99/p99.9/max as callback-budget percentages: Quantize Off 0.185/0.230/0.382/0.826/4.882%; 8 steps 0.222/0.232/0.358/0.691/2.088%; 16 steps 0.220/0.226/0.362/0.723/2.320%. Native memory 15,736 B for each; fixed path latency added by Quantize is zero. Maximum measured callback is 130.183 us, below budget; these desktop measurements do not guarantee device/full-chain performance.",
+        "latency_memory": "The setting reuses existing native bin state and adds no effect memory, process allocation, delay line, or fixed latency. Existing Auto path can be delayed by up to 384 frames at 8 ms configured max time (48 kHz). Browser per-effect memory 15,696 B, chain 85,352,616 B, fixed WASM heap 100,663,296 B."
+      },
+      "remaining": [
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Human listening, physical Fractal validation, native Windows UI/audio-device testing, and Android/Linux/Windows target-device timing remain open.",
+        "Fractal settings, DSP, and sound parity are not claimed."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9 Mark II Turbo — Chromatic Pitch",
-    "date": "2026-12-03",
-    "category": "Pitch",
-    "picker_index": 112,
-    "display_number": 113,
-    "status": "Automated project-authored effect at existing Pitch ID 112. The corrected post-shifter Delay route passed its focused native regression and local prerecorded guitar-DI browser/WASM Play test. Windows MinGW shared-core/offline-renderer build and 2026-12-04 callback benchmark pass. The highest measured maximum is 14.80% of the callback budget, below one callback deadline. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Through-Zero Flanger Bass Focus",
     "date": "2026-12-03",
     "category": "Modulation",
     "picker_index": 81,
     "display_number": 82,
-    "status": "Focused project implementation is verified by native tests, local prerecorded guitar-DI browser/WASM Play, Windows MinGW cross-build, and desktop callback benchmarks. Two consecutive complete make web-test runs passed on 2026-12-04 after bounded test-capture alignment; the browser-suite blocker is closed. Full-resolution residual thresholds and per-capture timeouts are unchanged. Exact FM9 Mark II Turbo applicability, installed firmware, hardware behavior, target-device timing, and listening remain open."
+    "official_sources": [
+      {
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=48",
+        "revision": "November 2026, printed Flanger p. 48; checked 2026-12-03. It says Bass Focus cuts wet bass and compensates the dry path but publishes no range/default, cutoff, filter law, equation, or DSP cost. The guide cover names FM9; the current FM9 Downloads page describes the guide as Axe-Fx III/FM3 scope."
+      },
+      {
+        "title": "FM9 Downloads and firmware compatibility",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Live page checked 2026-12-03: firmware v12.0 dated 2026-07-07 lists FM9 Original and FM9 Turbo; it does not name Mark II Turbo. Installed device firmware is unknown."
+      }
+    ],
+    "documented_controls": "Bass Focus qualitatively cuts bass in the wet path and compensates the dry path for a flatter sound. The source provides no control range/default, cutoff, filter law, compensation equation, DSP cost, or exact FM9 Mark II Turbo applicability.",
+    "project_controls": "No new picker row: existing project-authored Through-Zero Flanger at Modulation ID 81/display 82 has Bass Focus amount 0–100%, default 0. It uses a fixed one-pole 120 Hz split, subtracts amount * low(wet), and adds wet_sign * dry_gain * min(amount * mix / max(dry_gain, 0.25), 1) * low(dry). Amount 0 preserves the old output bit-exactly; Mix 0 is exact dry; Mix 100 has no audible dry correction. The cutoff, filter law, amount range/default, equation, and cap are project choices, not Fractal parameters or parity.",
+    "status": "Focused Through-Zero Flanger Bass Focus implementation remains verified by native tests, local prerecorded guitar-DI browser/WASM Play, Windows MinGW cross-build, and desktop callback benchmarks. Two consecutive complete make web-test runs passed on 2026-12-04 after test-only capture alignment within one 128-frame Web Audio render quantum; full-resolution residual thresholds and per-capture timeouts are unchanged. This closes the browser-suite blocker. Exact FM9 Mark II Turbo applicability, installed firmware, hardware behavior, target-device timing, and listening remain open.",
+    "verification": {
+      "native": "make test-fractal-tzf-auto passed the focused native regression, including 80 Hz reduction at Mix 100, 1.2 kHz retention, exact Mix 0, aligned Mix 50 behavior, Mix 100, stereo isolation, all four Phase Reverse modes, reset/bypass, finite samples, and zero process allocations.",
+      "browser": "make web-test-fractal-tzf-auto passed HeadlessChrome 151 with the existing prerecorded Guitar-TECHS stereo DI and 15 Play captures. It verifies UI/default serialization, exact Mix 0 output, active Mix 50 and Mix 100 changes, all four Phase Reverse modes, bounded output, and memory telemetry. At Mix 50 full-guitar RMS ratios for None/Left/Right/Both are 1.132/0.997/0.991/0.805; peak ratios are 1.252/0.954/1.073/0.768, so the feature is not globally level-neutral.",
+      "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build after the polarity-signed correction; native Windows UI/audio-device runtime is not covered.",
+      "benchmark": "make bench-fractal-tzf-bass-focus on AMD Ryzen 9 5950X Linux Release at 48 kHz stereo, 128-frame callbacks (2.667 ms), with 20,000 measured callbacks/profile. p50/p95/p99/p99.9/max use as a percentage of one callback: Mix 50 Off 0.126/0.161/0.248/0.430/2.039%, Mix 50 On 0.148/0.237/0.285/0.573/3.488%, Mix 100 Off 0.129/0.227/0.268/0.585/2.993%, Mix 100 On 0.133/0.226/0.266/0.515/0.998%. Each profile reports 15,736 B state, zero deadline misses, and finite output.",
+      "latency_memory": "No added delay line, process allocation, or fixed path latency. Existing path maximum is 384 frames at 8 ms or 960 frames at 20 ms at 48 kHz. Focused browser telemetry: 15,696 B per-effect memory, 85,352,440 B chain storage, 100,663,296 B WASM linear memory; these use different scopes from native object state.",
+      "full_suite": "Two consecutive complete make web-test runs passed on 2026-12-04, including all 153 native CTests, categorized local prerecorded Guitar-TECHS DI browser/WASM checks, the Through-Zero Flanger route, looper checks, Studio Pan Delay, and browser/native comparison. Capture comparisons align repeated AudioBufferSourceNode starts by at most 128 frames and retain full-resolution residual thresholds; the outer suite deadline is 360 seconds and per-capture timeouts are unchanged. The 2026-12-03 stop before this route remains recorded in the dated completed-checkpoint history."
+    },
+    "remaining": [
+      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "Human listening, physical Fractal validation, and target-device timing remain open.",
+      "No Fractal settings, DSP, or sound parity is claimed."
+    ]
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Through-Zero Flanger LFO Quantize",
+    "date": "2026-12-04",
+    "category": "Modulation",
+    "picker_index": 81,
+    "display_number": 82,
+    "status": "The existing native LFO quantizer is now exposed on the categorized Flanger ID 81 through the browser/WASM bridge, default Off with project phase-bin choices 2–16 in Auto mode. Focused native/offline tests, HeadlessChrome local Guitar-TECHS DI Play, MinGW shared-core/offline-renderer build, and CPU/memory reporting pass. The browser confirms distinct Off/2/8/16 output and backward compatibility for the old 19-value message. Exact FM9 Mark II Turbo applicability, installed firmware, hardware behavior, target-device timing, and listening remain open."
   },
   "next_research": [
     {
@@ -3820,6 +3881,41 @@
         "Confirm exact FM9 Mark II Turbo applicability and installed device firmware; the current v12.0 page names Original/Turbo only.",
         "Measure sustained CPU/latency on target Android, Linux, and Windows devices; the Windows result is compile-only.",
         "The source does not publish per-tap numeric ranges/defaults, the algorithm equation, latency, or DSP cost. No Fractal settings, DSP, algorithm, or sound parity is claimed."
+      ]
+    },
+    {
+      "name": "Fractal FM9-family Through-Zero Flanger LFO Quantize",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability unverified",
+      "feature": "Project-authored LFO Quantize control on existing Through-Zero Flanger ID 81; no new effect row",
+      "date": "2026-12-04",
+      "picker_index": 81,
+      "display_number": 82,
+      "category": "Modulation",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50",
+          "revision": "November 2026, printed Flanger p. 50; checked 2026-12-04. LFO Quantize turns a smooth LFO into flat stages similar to sample-and-hold. The guide gives no step count, numeric range, default, or phase-bin method."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Live page checked 2026-12-03: linked Blocks Guide is described as Axe-Fx III/FM3 scope; v12.0 dated 2026-07-07 lists FM9 Original and FM9 Turbo, not FM9 Mark II Turbo separately. Installed device firmware is unknown."
+        }
+      ],
+      "documented_controls": "LFO Quantize changes a smooth LFO into flat stages similar to sample-and-hold. The guide does not specify numeric bounds/defaults, number of steps, or phase-bin mapping; exact FM9 Mark II Turbo applicability is unverified.",
+      "project_controls": "No new effect row: existing project-authored Through-Zero Flanger at Modulation ID 81/display 82 exposes Quantize Off (default) and 2–16 project phase bins, only in Auto mode. One is omitted because native processing normalizes it to Off; values above 16 clamp to 16. The value passes from the browser UI through the WASM setter. Older 19-value messages default Quantize Off. The DSP already owns fixed per-channel bin state, so this UI/bridge change adds no effect state, delay storage, or fixed latency; no Fractal settings, DSP, or sound parity is claimed.",
+      "verification": {
+        "native": "make test-fractal-tzf-auto passes tabletfx_manual_thru_zero_flanger_tests (1/1) and offline CLI tests; native coverage includes quantizer bounds, Off equivalence, Auto/Manual behavior, both waveforms/channels, reset/free-run, callback partitioning, finite samples, and zero process allocations.",
+        "browser": "make web-test-fractal-tzf-auto passes documentation validation (333 requirements / 347 tracked rows), 13 fixture-safety tests, 153 native CTests, HeadlessChrome 151 browser/WASM Play on local prerecorded stereo Guitar-TECHS DI, and browser/native comparison. The 2/8/16-step captures differ from Off by RMS 0.036587/0.016588/0.009248; pairwise differences are 0.037473/0.036730/0.015324; an older 19-value parameter message reproduces Off exactly. Per-effect memory is 15,696 B, chain storage 85,352,616 B, and fixed WASM heap 100,663,296 B.",
+        "windows": "make windows-cross-build passes the MinGW shared-core/offline-renderer compile; native Windows UI and audio device runtime remain untested.",
+        "benchmark": "make bench-fractal-flanger-vco on AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128-frame callback (2.666667 ms), 3,000 warm-up/20,000 measured callbacks. Whole-processor p50/p95/p99/p99.9/max as callback-budget percentages: Quantize Off 0.185/0.230/0.382/0.826/4.882%; 8 steps 0.222/0.232/0.358/0.691/2.088%; 16 steps 0.220/0.226/0.362/0.723/2.320%. Native memory 15,736 B for each; fixed path latency added by Quantize is zero. Maximum measured callback is 130.183 us, below budget; these desktop measurements do not guarantee device/full-chain performance.",
+        "latency_memory": "The setting reuses existing native bin state and adds no effect memory, process allocation, delay line, or fixed latency. Existing Auto path can be delayed by up to 384 frames at 8 ms configured max time (48 kHz). Browser per-effect memory 15,696 B, chain 85,352,616 B, fixed WASM heap 100,663,296 B."
+      },
+      "remaining": [
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Human listening, physical Fractal validation, native Windows UI/audio-device testing, and Android/Linux/Windows target-device timing remain open.",
+        "Fractal settings, DSP, and sound parity are not claimed."
       ]
     }
   ],

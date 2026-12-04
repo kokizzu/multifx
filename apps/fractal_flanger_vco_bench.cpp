@@ -52,13 +52,15 @@ bool run_profile(std::string_view name,
                  float exponent, float lfo_high_cut_hz = 50.0F,
                  tabletfx::FlangerAutoDepth auto_depth =
                      tabletfx::FlangerAutoDepth::Off,
-                 float lfo_rate_hz = 0.8F, float lfo_depth = 10.0F) {
+                  float lfo_rate_hz = 0.8F, float lfo_depth = 10.0F,
+                   std::uint8_t lfo_quantize_steps = 0U,
     tabletfx::ManualThruZeroFlangerParameters parameters;
     parameters.mode = tabletfx::ThruZeroMode::Auto;
     parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
     parameters.lfo_rate_hz = 0.8F;
     parameters.lfo_depth = 10.0F;
     parameters.lfo_phase_degrees = 180.0F;
+    parameters.lfo_quantize_steps = lfo_quantize_steps;
     parameters.lfo_high_cut_hz = lfo_high_cut_hz;
     parameters.auto_depth = auto_depth;
     parameters.vco_response = response;
@@ -113,6 +115,8 @@ bool run_profile(std::string_view name,
               << " lfo_rate_hz=" << lfo_rate_hz
               << " lfo_depth=" << lfo_depth
               << " auto_depth=" << static_cast<unsigned int>(auto_depth)
+              << " lfo_quantize_steps="
+              << static_cast<unsigned int>(lfo_quantize_steps)
               << " memory_bytes=" << flanger.memory_bytes()
               << " configured_max_path_latency_frames="
               << flanger.maximum_path_latency_frames()
@@ -149,8 +153,22 @@ int main() {
         run_profile("auto_depth_high", tabletfx::FlangerVcoResponse::Linear,
                     1.0F, 50.0F, tabletfx::FlangerAutoDepth::High,
                     4.0F, 8.0F);
-    if (!passed || !auto_depth_profiles) {
+    const bool quantize_off =
+        run_profile("quantize_off", tabletfx::FlangerVcoResponse::Linear,
+                    1.0F, 50.0F, tabletfx::FlangerAutoDepth::Off,
+                    0.8F, 10.0F, 0U);
+    const bool quantize_8_steps =
+        run_profile("quantize_8_steps", tabletfx::FlangerVcoResponse::Linear,
+                    1.0F, 50.0F, tabletfx::FlangerAutoDepth::Off,
+                    0.8F, 10.0F, 8U);
+    const bool quantize_16_steps =
+        run_profile("quantize_16_steps", tabletfx::FlangerVcoResponse::Linear,
+                    1.0F, 50.0F, tabletfx::FlangerAutoDepth::Off,
+                    0.8F, 10.0F, 16U);
+    const bool quantize_profiles =
+        quantize_off && quantize_8_steps && quantize_16_steps;
         std::cerr << "Flanger VCO response benchmark produced non-finite output.\n";
+    if (!passed || !auto_depth_profiles || !quantize_profiles) {
         return 1;
     }
     return 0;

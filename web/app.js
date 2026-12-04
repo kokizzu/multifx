@@ -986,6 +986,10 @@ const manualThruZeroFlangerControls = [
   document.querySelector("#manual-tzf-vco-response"),
   document.querySelector("#manual-tzf-vco-exponent"),
   document.querySelector("#manual-tzf-lfo-high-cut"),
+  document.querySelector("#manual-tzf-lfo-bypass-reset"),
+  document.querySelector("#manual-tzf-auto-depth"),
+  document.querySelector("#manual-tzf-bass-focus"),
+  document.querySelector("#manual-tzf-lfo-quantize"),
 ];
 const convolutionReverbControls = [
   document.querySelector("#convolution-reverb-mix"),
@@ -16708,13 +16712,22 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     }
     const autoDepthControl = manualThruZeroFlangerControls[17];
     const bassFocusControl = manualThruZeroFlangerControls[18];
-    if (!autoDepthControl || manualThruZeroFlangerControls.length !== 19 ||
+    const lfoQuantizeControl = manualThruZeroFlangerControls[19];
+    if (!autoDepthControl || manualThruZeroFlangerControls.length !== 20 ||
         autoDepthControl.value !== "0" ||
-        DEFAULT_PARAMETERS.manualThruZeroFlanger.length !== 18 ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger.length !== 20 ||
         DEFAULT_PARAMETERS.manualThruZeroFlanger[17] !== 0 ||
         !autoDepthControl.disabled) {
       throw new Error("Manual Through-Zero Flanger Auto Depth must default Off and disable outside Auto mode.");
     }
+    if (!lfoQuantizeControl || lfoQuantizeControl.value !== "0" ||
+        lfoQuantizeControl.options.length !== 16 ||
+        [...lfoQuantizeControl.options].some((option, index) =>
+          option.value !== (index === 0 ? "0" : String(index + 1))) ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger[19] !== 0 ||
+        !lfoQuantizeControl.disabled ||
+        lfoQuantizeControl.parentElement.querySelector("output").value !== "Off") {
+      throw new Error("Project LFO Quantize must default Off, offer only 2–16 steps, and disable outside Auto mode.");
     if (!bassFocusControl || bassFocusControl.type !== "range" ||
         bassFocusControl.min !== "0" || bassFocusControl.max !== "100" ||
         bassFocusControl.value !== "0" ||
@@ -16734,11 +16747,13 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       lfoHighCutHz = 50, lfoBypassReset = false, legacyPayloadLength = 0,
       autoDepthProfile = 0, lfoDepth = 10, lfoRateHz = 0.8,
       bassFocusAmount = 0, mix = 0.55, phaseReverse = 1,
+      lfoQuantizeSteps = 0,
     ) => {
-      const values = [0.34, 8, 5.25, 0.46, 30, 1, 0.55, 0, mode, lfoRateHz, lfoDepth, 1, 180,
+      const values = [0.34, 8, 5.25, 0.46, 30, phaseReverse, mix, 0, mode, lfoRateHz, lfoDepth, 1, 180,
         vcoResponse, vcoExponent, lfoHighCutHz, Number(lfoBypassReset),
         autoDepthProfile, bassFocusAmount];
       manualThruZeroFlangerControls.forEach((control, index) => {
+        autoDepthProfile, bassFocusAmount, lfoQuantizeSteps];
         if (control.type === "checkbox") control.checked = Boolean(values[index]);
         else control.value = String(values[index]);
       });
@@ -16829,16 +16844,16 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       return captureContinuation(0.35, { startPlayback: false, stopAfterCapture: true });
     };
     const autoOutput = await captureMode(1);
-    if (autoDepthControl.disabled) {
-      throw new Error("Auto Depth selector must enable in Auto mode.");
+    if (autoDepthControl.disabled || lfoQuantizeControl.disabled) {
+      throw new Error("Auto Depth and LFO Quantize selectors must enable in Auto mode.");
     }
     const manualOutput = await captureMode(2);
-    if (!autoDepthControl.disabled) {
-      throw new Error("Auto Depth selector must disable in Manual mode.");
+    if (!autoDepthControl.disabled || !lfoQuantizeControl.disabled) {
+      throw new Error("Auto Depth and LFO Quantize selectors must disable in Manual mode.");
     }
     const offOutput = await captureMode(0);
-    if (!autoDepthControl.disabled) {
-      throw new Error("Auto Depth selector must disable when Through-Zero mode is Off.");
+    if (!autoDepthControl.disabled || !lfoQuantizeControl.disabled) {
+      throw new Error("Auto Depth and LFO Quantize selectors must disable when Through-Zero mode is Off.");
     }
     const autoDepthOff = await captureMode(1, 0, 1, 1.75, 50, false, 0, 0, 5, 0.2);
     const autoDepthLow = await captureMode(1, 0, 1, 1.75, 50, false, 0, 1, 5, 0.2);
@@ -16902,6 +16917,13 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       alignedRmsDifference(autoDepthLow, autoDepthMedium).rms,
       alignedRmsDifference(autoDepthLow, autoDepthHigh).rms,
       alignedRmsDifference(autoDepthMedium, autoDepthHigh).rms,
+    ];
+    const lfoQuantizeRms = [quantizeTwoSteps, quantizeEightSteps,
+      quantizeSixteenSteps].map((output) => rmsDifference(linearResponse, output));
+    const lfoQuantizePairwiseRms = [
+      rmsDifference(quantizeTwoSteps, quantizeEightSteps),
+      rmsDifference(quantizeTwoSteps, quantizeSixteenSteps),
+      rmsDifference(quantizeEightSteps, quantizeSixteenSteps),
     ];
     const lfoHighCutRms = rmsDifference(linearResponse, smoothedHighCut);
     const bypassResetRms = rmsDifference(bypassResetOff, bypassResetOn);
@@ -16993,8 +17015,11 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
         linearExponentialRms < 1e-6 || linearSquareLawRms < 1e-6 ||
         exponentialSquareLawRms < 1e-6 || legacyHighCutRms > 1e-8 ||
         legacy13Rms > 1e-5 || legacy15Rms > 1e-5 || legacy17Rms > 1e-5 ||
+        legacy19Rms > 1e-5 ||
         autoDepthProfileRms.some((rms) => rms < 1e-6) ||
         autoDepthPairwiseRms.some((rms) => rms < 1e-6) ||
+        lfoQuantizeRms.some((rms) => rms < 1e-6) ||
+        lfoQuantizePairwiseRms.some((rms) => rms < 1e-6) ||
         lfoHighCutRms < 1e-6 || bypassResetRms < 1e-6) {
       throw new Error(`Through-Zero Flanger modes/curves/high cut/bypass reset did not produce expected guitar output (peak ${peak}, active samples ${activeSamples}, guitar RMS ${guitarDifferenceRms}, auto/manual RMS ${autoManualRms}, auto/off RMS ${autoOffRms}, Auto Depth profile RMS ${autoDepthProfileRms.join("/")}, Auto Depth pairwise RMS ${autoDepthPairwiseRms.join("/")}, linear/exponential RMS ${linearExponentialRms}, linear/square RMS ${linearSquareLawRms}, exponential/square RMS ${exponentialSquareLawRms}, legacy 13/15/16/17-value payload RMS ${legacy13Rms}/${legacy15Rms}/${legacyHighCutRms}/${legacy17Rms}, 2 Hz high cut RMS ${lfoHighCutRms}, bypass reset Off/On RMS ${bypassResetRms}).`);
     }
@@ -17022,6 +17047,17 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       autoDepthProfilesCompared: ["Off", "Low", "Med", "High"],
       autoDepthProfileRms,
       autoDepthProfilePairwiseRms: autoDepthPairwiseRms,
+      lfoQuantize: {
+        projectAuthored: true,
+        default: "Off",
+        stepCountsCompared: [2, 8, 16],
+        rmsDifferenceVsOff: lfoQuantizeRms,
+        pairwiseRmsDifference: lfoQuantizePairwiseRms,
+        legacy19ValuePayloadRms: legacy19Rms,
+        effectMemoryBytes: effectMemory[81],
+        fixedLatencyFramesAdded: 0,
+        localPlayCaptures: 3,
+      },
       lfoHighCutRms,
       legacyHighCutPayloadRms: legacyHighCutRms,
       legacyPayloadRms: { values13: legacy13Rms, values15: legacy15Rms, values16: legacyHighCutRms },

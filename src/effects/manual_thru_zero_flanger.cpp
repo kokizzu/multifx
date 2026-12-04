@@ -89,6 +89,11 @@ void ManualThruZeroFlanger::set_parameters(
     }
     parameters.lfo_rate_hz = bounded(parameters.lfo_rate_hz, 0.25F, 0.05F, 8.0F);
     parameters.lfo_depth = bounded(parameters.lfo_depth, 5.0F, 0.0F, 10.0F);
+    if (parameters.lfo_quantize_steps == 1U) {
+        parameters.lfo_quantize_steps = 0U;
+    } else if (parameters.lfo_quantize_steps > 16U) {
+        parameters.lfo_quantize_steps = 16U;
+    }
     parameters.lfo_high_cut_hz = bounded(
         parameters.lfo_high_cut_hz, 50.0F, 1.0F, 50.0F);
     parameters.lfo_phase_degrees = bounded(
@@ -99,11 +104,17 @@ void ManualThruZeroFlanger::set_parameters(
     parameters.bass_focus_amount = bounded(
         parameters.bass_focus_amount, 0.0F, 0.0F, 1.0F);
 
+    const bool quantize_state_changed =
+        parameters_.lfo_quantize_steps != parameters.lfo_quantize_steps ||
+        parameters_.lfo_waveform != parameters.lfo_waveform;
     if (parameters_.bass_focus_amount <= 0.0F ||
         parameters.bass_focus_amount <= 0.0F) {
         reset_bass_focus_state();
     }
     parameters_ = parameters;
+    if (quantize_state_changed) {
+        reset_lfo_quantize_state();
+    }
     if (parameters_.lfo_high_cut_hz >= 50.0F) {
         // The project-authored upper endpoint bypasses this smoother, matching
         // the guide's description of 50 Hz as essentially unfiltered.
@@ -149,6 +160,11 @@ float ManualThruZeroFlanger::current_wet_time_ms() const noexcept {
     const float depth = std::clamp(current_lfo_depth_ / 10.0F, 0.0F, 1.0F);
     float lfo_sample = lfo_value(parameters_.lfo_waveform, lfo_phase_cycles_);
     if (lfo_high_cut_alpha_ < 1.0F) {
+    float lfo_sample = parameters_.lfo_quantize_steps == 0U
+                           ? lfo_value(parameters_.lfo_waveform, lfo_phase_cycles_)
+                           : quantized_lfo_value(parameters_.lfo_waveform,
+                                                 lfo_phase_cycles_,
+                                                 parameters_.lfo_quantize_steps);
         lfo_sample = lfo_high_cut_state_[0] + lfo_high_cut_alpha_ *
                      (lfo_sample - lfo_high_cut_state_[0]);
     }
@@ -236,6 +252,11 @@ void ManualThruZeroFlanger::process(std::span<float> interleaved,
                 const float raw_lfo =
                     lfo_value(parameters_.lfo_waveform, phase_cycles);
                 float filtered_lfo = raw_lfo;
+                const float raw_lfo = parameters_.lfo_quantize_steps == 0U
+                                          ? lfo_value(parameters_.lfo_waveform,
+                                                      phase_cycles)
+                                          : cached_quantized_lfo_value(channel,
+                                                                       phase_cycles);
                 if (lfo_high_cut_alpha_ < 1.0F) {
                     float& state = lfo_high_cut_state_[channel];
                     state += lfo_high_cut_alpha_ * (raw_lfo - state);
@@ -431,6 +452,51 @@ void ManualThruZeroFlanger::reset_lfo_high_cut_state() noexcept {
 void ManualThruZeroFlanger::advance_lfo_phase() noexcept {
     lfo_phase_cycles_ += current_lfo_rate_hz_ / sample_rate_;
     if (lfo_phase_cycles_ >= 1.0F) lfo_phase_cycles_ -= 1.0F;
+}
+
+float ManualThruZeroFlanger::quantized_lfo_value(
+    ThruZeroLfoWaveform waveform, float phase_cycles,
+    std::uint8_t steps) noexcept {
+    if (steps < 2U) {
+        return lfo_value(waveform, phase_cycles);
+    }
+
+    if (phase_cycles >= 1.0F) {
+        phase_cycles -= 1.0F;
+    } else if (phase_cycles < 0.0F) {
+        phase_cycles += 1.0F;
+    }
+    const int bin = static_cast<int>(phase_cycles * static_cast<float>(steps));
+    const int bounded_bin = std::clamp(bin, 0, static_cast<int>(steps) - 1);
+    const float center_phase =
+        (static_cast<float>(bounded_bin) + 0.5F) / static_cast<float>(steps);
+    return lfo_value(waveform, center_phase);
+}
+
+float ManualThruZeroFlanger::cached_quantized_lfo_value(
+    std::uint16_t channel, float phase_cycles) noexcept {
+    const std::uint8_t steps = parameters_.lfo_quantize_steps;
+    if (channel >= lfo_quantize_bins_.size() || steps < 2U) {
+        return lfo_value(parameters_.lfo_waveform, phase_cycles);
+    }
+
+    if (phase_cycles >= 1.0F) {
+        phase_cycles -= 1.0F;
+    } else if (phase_cycles < 0.0F) {
+        phase_cycles += 1.0F;
+    }
+    int bin = static_cast<int>(phase_cycles * static_cast<float>(steps));
+    if (bin < 0 || bin >= static_cast<int>(steps)) {
+        bin = 0;
+    }
+    if (lfo_quantize_bins_[channel] != bin) {
+        lfo_quantize_bins_[channel] = bin;
+        const float center_phase =
+            (static_cast<float>(bin) + 0.5F) / static_cast<float>(steps);
+        lfo_quantize_values_[channel] =
+            lfo_value(parameters_.lfo_waveform, center_phase);
+    }
+    return lfo_quantize_values_[channel];
 }
 
 float ManualThruZeroFlanger::apply_vco_response(

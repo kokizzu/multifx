@@ -146,6 +146,7 @@ void test_documented_controls_and_project_bounds() {
                 defaults.phase_reverse == tabletfx::FlangerPhaseReverse::Both &&
                 defaults.mode == tabletfx::ThruZeroMode::Manual &&
                 defaults.lfo_rate_hz == 0.25F && defaults.lfo_depth == 5.0F &&
+                defaults.lfo_quantize_steps == 0U &&
                 defaults.lfo_waveform == tabletfx::ThruZeroLfoWaveform::Sine &&
                 defaults.lfo_high_cut_hz == 50.0F &&
                 defaults.lfo_phase_degrees == 180.0F &&
@@ -200,6 +201,7 @@ void test_documented_controls_and_project_bounds() {
     parameters.mode = tabletfx::ThruZeroMode::Auto;
     parameters.lfo_rate_hz = std::numeric_limits<float>::quiet_NaN();
     parameters.lfo_depth = std::numeric_limits<float>::infinity();
+    parameters.lfo_quantize_steps = 1U;
     parameters.lfo_high_cut_hz = std::numeric_limits<float>::quiet_NaN();
     parameters.lfo_phase_degrees = -std::numeric_limits<float>::infinity();
     parameters.vco_response = tabletfx::FlangerVcoResponse::Exponential;
@@ -213,6 +215,7 @@ void test_documented_controls_and_project_bounds() {
                 finite.feedback_percent == 0.0F &&
                 finite.mode == tabletfx::ThruZeroMode::Auto &&
                 finite.lfo_rate_hz == 0.25F && finite.lfo_depth == 5.0F &&
+                finite.lfo_quantize_steps == 0U &&
                 finite.lfo_high_cut_hz == 50.0F &&
                 finite.lfo_phase_degrees == 180.0F && finite.mix == 0.5F &&
                 finite.vco_response == tabletfx::FlangerVcoResponse::Exponential &&
@@ -226,6 +229,10 @@ void test_documented_controls_and_project_bounds() {
     require(flanger.parameters().vco_exponent == 0.25F &&
                 flanger.parameters().lfo_high_cut_hz == 1.0F,
             "project-authored VCO or LFO High Cut lower bound changed");
+    parameters.lfo_quantize_steps = 255U;
+    flanger.set_parameters(parameters);
+    require(flanger.parameters().lfo_quantize_steps == 16U,
+            "LFO Quantize Steps must cap at the project-authored maximum of 16");
     test_auto_depth_profiles();
 }
 
@@ -513,6 +520,165 @@ void test_lfo_bypass_free_run_and_reset_on_enable() {
     enabled_reference.process(reference_output, 1);
     require(enabled_output == reference_output,
             "LFO Bypass Reset should restart at the project-selected 0-degree phase on enable");
+}
+
+void test_lfo_quantize_steps() {
+    tabletfx::ManualThruZeroFlangerParameters parameters;
+    parameters.minimum_time_ms = 1.0F;
+    parameters.maximum_time_ms = 5.0F;
+    parameters.manual = 5.0F;
+    parameters.phase_reverse = tabletfx::FlangerPhaseReverse::None;
+    parameters.mode = tabletfx::ThruZeroMode::Auto;
+    parameters.lfo_rate_hz = 1.0F;
+    parameters.lfo_depth = 10.0F;
+    parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Sine;
+    parameters.lfo_high_cut_hz = 50.0F;
+    parameters.mix = 1.0F;
+    parameters.smoothing_ms = 0.0F;
+
+    std::array<float, 4096> source{};
+    for (std::size_t frame = 0; frame < source.size(); ++frame) {
+        source[frame] = 0.35F * std::sin(
+            6.28318530717958647692F * 317.0F *
+            static_cast<float>(frame) / 8000.0F);
+    }
+
+    tabletfx::ManualThruZeroFlanger smooth(8000.0F, 1, parameters);
+    auto smooth_output = source;
+    smooth.process(smooth_output, 1);
+    constexpr std::array<std::uint8_t, 4U> quantize_steps{2U, 4U, 8U, 16U};
+    for (std::uint8_t steps : quantize_steps) {
+        auto stepped_parameters = parameters;
+        stepped_parameters.lfo_quantize_steps = steps;
+        tabletfx::ManualThruZeroFlanger stepped(8000.0F, 1, stepped_parameters);
+        auto stepped_output = source;
+        stepped.process(stepped_output, 1);
+        double difference = 0.0;
+        for (std::size_t sample = 0; sample < source.size(); ++sample) {
+            const double delta = stepped_output[sample] - smooth_output[sample];
+            difference += delta * delta;
+        }
+        require(difference > 0.01,
+                "nonzero LFO Quantize Steps should create a stepped sweep");
+    }
+
+    auto explicit_off_parameters = parameters;
+    explicit_off_parameters.lfo_quantize_steps = 0U;
+    tabletfx::ManualThruZeroFlanger explicit_off(8000.0F, 1,
+                                                  explicit_off_parameters);
+    auto explicit_off_output = source;
+    explicit_off.process(explicit_off_output, 1);
+    require(explicit_off_output == smooth_output,
+            "Quantize Steps Off must preserve the smooth LFO output exactly");
+
+    auto manual_smooth_parameters = parameters;
+    manual_smooth_parameters.mode = tabletfx::ThruZeroMode::Manual;
+    auto manual_stepped_parameters = manual_smooth_parameters;
+    manual_stepped_parameters.lfo_quantize_steps = 16U;
+    tabletfx::ManualThruZeroFlanger manual_smooth(8000.0F, 1,
+                                                   manual_smooth_parameters);
+    tabletfx::ManualThruZeroFlanger manual_stepped(8000.0F, 1,
+                                                   manual_stepped_parameters);
+    auto manual_smooth_output = source;
+    auto manual_stepped_output = source;
+    manual_smooth.process(manual_smooth_output, 1);
+    manual_stepped.process(manual_stepped_output, 1);
+    require(manual_smooth_output == manual_stepped_output,
+            "LFO quantization must not alter the Manual position mode");
+
+    std::array<float, 8192> stereo_source{};
+    for (std::size_t frame = 0; frame < stereo_source.size() / 2U; ++frame) {
+        const float sample = 0.35F * std::sin(
+            6.28318530717958647692F * 317.0F *
+            static_cast<float>(frame) / 8000.0F);
+        stereo_source[frame * 2U] = sample;
+        stereo_source[frame * 2U + 1U] = sample;
+    }
+    auto stereo_parameters = parameters;
+    stereo_parameters.lfo_quantize_steps = 8U;
+    stereo_parameters.lfo_phase_degrees = 180.0F;
+    tabletfx::ManualThruZeroFlanger sine_stereo(8000.0F, 2,
+                                                 stereo_parameters);
+    auto sine_output = stereo_source;
+    sine_stereo.process(sine_output, 2);
+    double channel_difference = 0.0;
+    for (std::size_t frame = 0; frame < stereo_source.size(); frame += 2U) {
+        const double delta = sine_output[frame] - sine_output[frame + 1U];
+        channel_difference += delta * delta;
+    }
+    require(channel_difference > 0.01,
+            "stereo phase offsets should maintain independent quantized LFO bins");
+
+    stereo_parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
+    tabletfx::ManualThruZeroFlanger triangle_stereo(8000.0F, 2,
+                                                     stereo_parameters);
+    auto triangle_output = stereo_source;
+    triangle_stereo.process(triangle_output, 2);
+    double waveform_difference = 0.0;
+    for (std::size_t sample = 0; sample < stereo_source.size(); ++sample) {
+        const double delta = triangle_output[sample] - sine_output[sample];
+        waveform_difference += delta * delta;
+    }
+    require(waveform_difference > 0.01,
+            "quantized Sine and Triangle waveforms should produce distinct sweeps");
+
+    auto chunked_parameters = parameters;
+    chunked_parameters.lfo_quantize_steps = 4U;
+    tabletfx::ManualThruZeroFlanger whole(8000.0F, 2, chunked_parameters);
+    tabletfx::ManualThruZeroFlanger chunks(8000.0F, 2, chunked_parameters);
+    auto whole_output = stereo_source;
+    auto chunks_output = stereo_source;
+    whole.process(whole_output, 2);
+    for (std::size_t offset = 0; offset < chunks_output.size();) {
+        const std::size_t count =
+            std::min<std::size_t>(126U, chunks_output.size() - offset);
+        chunks.process(std::span<float>(chunks_output.data() + offset, count), 2);
+        offset += count;
+    }
+    require(whole_output == chunks_output,
+            "quantized LFO output changed with callback partitioning");
+
+    tabletfx::ManualThruZeroFlanger resettable(8000.0F, 2, chunked_parameters);
+    std::array<float, 1024> advance{};
+    resettable.process(advance, 2);
+    resettable.reset();
+    tabletfx::ManualThruZeroFlanger reset_reference(8000.0F, 2,
+                                                    chunked_parameters);
+    auto reset_output = stereo_source;
+    auto reference_output = stereo_source;
+    resettable.process(reset_output, 2);
+    reset_reference.process(reference_output, 2);
+    require(reset_output == reference_output,
+            "reset must clear quantized LFO phase and per-channel bins");
+
+    auto free_running_parameters = chunked_parameters;
+    free_running_parameters.lfo_rate_hz = 4.0F;
+    free_running_parameters.lfo_bypass_reset = false;
+    tabletfx::ManualThruZeroFlanger free_running(8000.0F, 1,
+                                                 free_running_parameters);
+    const float initial_position = free_running.current_wet_time_ms();
+    std::array<float, 1500> bypassed{};
+    const auto unchanged_bypass = bypassed;
+    free_running.process_bypassed(bypassed, 1);
+    require(bypassed == unchanged_bypass,
+            "bypassed quantized flanger must pass audio through unchanged");
+    require(std::abs(free_running.current_wet_time_ms() - initial_position) > 0.1F,
+            "quantized LFO phase should continue through bypass when reset is off: " +
+                std::to_string(initial_position) + " -> " +
+                std::to_string(free_running.current_wet_time_ms()));
+
+    std::array<float, 1024> non_finite_source{};
+    non_finite_source[0] = std::numeric_limits<float>::quiet_NaN();
+    non_finite_source[1] = std::numeric_limits<float>::infinity();
+    auto finite_parameters = parameters;
+    finite_parameters.lfo_quantize_steps = 16U;
+    tabletfx::ManualThruZeroFlanger finite_flanger(8000.0F, 1,
+                                                   finite_parameters);
+    finite_flanger.process(non_finite_source, 1);
+    for (float sample : non_finite_source) {
+        require(std::isfinite(sample),
+                "quantized LFO processing must retain finite output recovery");
+    }
 }
 
 void test_manual_sweep_crosses_delayed_dry_path() {
@@ -863,6 +1029,7 @@ void test_finite_recovery_layout_and_no_process_allocations() {
         auto_flanger.process(block, 1);
     }
     auto_parameters.lfo_bypass_reset = true;
+    auto_parameters.lfo_quantize_steps = 16U;
     auto_flanger.set_parameters(auto_parameters);
     const auto before_bypass_allocations = allocation_count.load(std::memory_order_relaxed);
     for (int iteration = 0; iteration < 100; ++iteration) {
@@ -912,6 +1079,7 @@ int main() {
         test_off_auto_and_lfo_waveforms();
         test_lfo_high_cut_smoothing_and_reset();
         test_lfo_bypass_free_run_and_reset_on_enable();
+        test_lfo_quantize_steps();
         test_manual_sweep_crosses_delayed_dry_path();
         test_zero_point_cancellation_and_phase_choices();
         test_feedback_is_bounded_and_polarity_controlled();

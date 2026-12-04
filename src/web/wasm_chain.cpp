@@ -3977,6 +3977,9 @@ public:
             : auto_depth == 3 ? tabletfx::FlangerAutoDepth::High
                               : tabletfx::FlangerAutoDepth::Off;
         parameters.bass_focus_amount = values[18];
+        const float quantize_steps = std::isfinite(values[19]) ? values[19] : 0.0F;
+        parameters.lfo_quantize_steps = static_cast<std::uint8_t>(std::clamp(
+            std::round(quantize_steps), 0.0F, 16.0F));
         static_cast<tabletfx::ManualThruZeroFlanger*>(effects_[81].effect.get())
             ->set_parameters(parameters);
     }

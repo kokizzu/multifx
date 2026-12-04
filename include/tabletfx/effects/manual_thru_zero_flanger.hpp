@@ -67,6 +67,10 @@ struct ManualThruZeroFlangerParameters {
     // FM9-family guide does not publish numeric ranges/defaults for them.
     float lfo_rate_hz = 0.25F;
     float lfo_depth = 5.0F;
+    // Project-authored staircase quantization: 0 keeps the smooth LFO; 2–16
+    // holds each phase-bin value. Fractal documents the control concept, not
+    // a step-count range or mapping.
+    std::uint8_t lfo_quantize_steps = 0;
     // The vendor documents Off/Low/Med/High but does not publish the profile
     // curves. Project profiles are computed when parameters are set.
     FlangerAutoDepth auto_depth = FlangerAutoDepth::Off;
@@ -150,8 +154,15 @@ private:
                                    float delay_frames) const noexcept;
     [[nodiscard]] static float lfo_value(ThruZeroLfoWaveform waveform,
                                          float phase_cycles) noexcept;
+    [[nodiscard]] static float quantized_lfo_value(
+        ThruZeroLfoWaveform waveform, float phase_cycles,
+        std::uint8_t steps) noexcept;
+    [[nodiscard]] float cached_quantized_lfo_value(
+        std::uint16_t channel, float phase_cycles) noexcept;
     [[nodiscard]] static float apply_vco_response(
         FlangerVcoResponse response, float exponent, float lfo_value) noexcept;
+    void advance_lfo_phase() noexcept;
+    void reset_lfo_quantize_state() noexcept;
     void reset_lfo_high_cut_state() noexcept;
     void reset_bass_focus_state() noexcept;
     void retarget(bool immediate) noexcept;
