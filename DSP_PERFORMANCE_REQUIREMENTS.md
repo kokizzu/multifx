@@ -41,6 +41,28 @@ audio effects. The full product scope is tracked in
 - [ ] Implement and verify the Windows audio path, including the real device
   flow and buffer handling.
 
+## Goose v2026.5 C ABI feasibility prototype (2026-12-04)
+
+- [x] Generate standalone Goose C and exercise the exported API on a dedicated
+  Linux worker thread. Initialization, reset, 1,000 fixed-size processing
+  callbacks, state inspection, and shutdown all stay on that owner thread.
+- [x] Count `malloc`, `calloc`, and `realloc` calls during those callbacks:
+  zero. This checks those C allocation entry points for this fixed filter
+  prototype; it is not proof that every possible allocation API is absent.
+  The effect-owned filter state is 8 B; host buffers are excluded.
+- [x] Compile and run the same generated C with Emscripten 7.0.0 and Node.js
+  24.18.0. The 64-callback test passes in a 32 MiB fixed WebAssembly heap; the
+  resulting `.wasm` is 25,400 B. This is a Node smoke test, not browser audio
+  playback or a production chain integration.
+- [x] Cross-compile the generated C and C++ host to a 264,199 B Windows `.exe`
+  with MinGW-w64. The executable was not run on Windows and does not provide a
+  WASAPI device implementation.
+- [ ] Test Goose-generated C on Android arm64 with the NDK and on the physical
+  device before adopting Goose as a shipping DSP boundary.
+- [ ] Compare Goose and C++ through a real effect adapter and browser/native
+  chain, then decide the production DSP language. The microbenchmark and this
+  ABI smoke test alone do not settle that decision.
+
 ## Reference benchmark scope
 
 `make bootstrap-goose-for-benchmark` retrieves the pinned [official Goose v2026.5 release](https://github.com/aardappel/goose/releases/tag/v2026.5)
