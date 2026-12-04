@@ -1546,15 +1546,15 @@ The project-authored selector now passes Off or 2–16 phase bins from the categ
 
 `make web-test-fractal-tzf-auto` passed HeadlessChrome 151 Play using the local prerecorded stereo Guitar-TECHS DI. The 2/8/16-step captures differed from Off by RMS 0.036587/0.016588/0.009248; pairwise 2-vs-8/2-vs-16/8-vs-16 differences were 0.037473/0.036730/0.015324. A legacy 19-value message reproduced Off exactly (RMS 0). Browser per-effect state is 15,696 B; whole-chain memory is 85,352,616 B and the fixed WASM heap is 100,663,296 B. The project Off/2/8/16 control adds zero state and zero fixed path latency; the existing Auto mode may delay both paths by up to 384 frames at the default 8 ms maximum time (48 kHz).
 
-`make bench-fractal-flanger-vco` measured the whole native Through-Zero Flanger processor on an AMD Ryzen 9 5950X Linux Release build at 48 kHz stereo with 128-frame callbacks (2.666667 ms budget), 3,000 warm-up and 20,000 measured calls per profile. These figures are whole processor time, not an isolated incremental quantizer cost:
+Revalidated `make bench-fractal-flanger-vco` on an AMD Ryzen 9 5950X Linux Release build at 48 kHz stereo with 128-frame callbacks (2.666667 ms budget), 3,000 warm-up and 20,000 measured calls per profile. These figures are whole processor time, not an isolated incremental quantizer cost; all profiles completed without a callback deadline miss:
 
 | LFO Quantize | p50 | p95 | p99 | p99.9 | max | Native state |
 |---|---:|---:|---:|---:|---:|---:|
-| Off | 0.185% | 0.230% | 0.382% | 0.826% | 4.882% | 15,736 B |
-| 8 steps | 0.222% | 0.232% | 0.358% | 0.691% | 2.088% | 15,736 B |
-| 16 steps | 0.220% | 0.226% | 0.362% | 0.723% | 2.320% | 15,736 B |
+| Off | 0.184% | 0.240% | 0.341% | 0.470% | 2.255% | 15,736 B |
+| 8 steps | 0.183% | 0.280% | 0.355% | 0.535% | 1.177% | 15,736 B |
+| 16 steps | 0.183% | 0.300% | 0.353% | 0.583% | 1.368% | 15,736 B |
 
-The highest observed callback was 130.183 µs (4.882% of budget), below one callback deadline. These isolated desktop measurements are not device or full-chain guarantees. The native state includes existing LFO-bin state; selecting a bin count changes no allocated memory. Physical Fractal comparison, firmware/model applicability, tablet timing, and human listening remain open.
+The highest observed callback was 60.142 µs (2.255% of budget), below one callback deadline. These isolated desktop measurements are not device or full-chain guarantees. Native state includes the existing LFO-bin state; selecting a bin count changes no allocated memory. Physical Fractal comparison, firmware/model applicability, tablet timing, and human listening remain open.
 ## Fender Tone Master Pro Studio Pan Delay Modulation and Spillover — 2026-11-29
 
 The older Model Guide v1.1.100 / Rev. A, printed p. 50, names Mod Rate, Mod Depth, Mod Mode, and Spillover; it describes SINE, TRI, RAND, and TRIG qualitatively, with TRIG restarting a ramp when input reaches a threshold. That guide publishes no numeric modulation ranges/defaults, waveform curves, trigger threshold, or DSP topology. A newer official Guide-H PDF is listed in current Fender downloads, but the available document reader rejected the PDF; its revision and Studio Delay parameter details are unverified. Firmware notes through v1.8.87 dated 2026-11-23 list no Studio Delay changes. TabletFX uses project-authored Mod Rate 0.05–10 Hz (0.8 Hz default), Mod Depth 0–10 ms (0 ms default, peak excursion around the selected delay), and Sine/Triangle/Random/Triggered modes (Sine default). Triggered mode uses a project-authored −36 dBFS crossing and rearms below −42 dBFS. Spillover defaults off; when on, bypass passes dry at unity, adds the stored wet tail at the current Mix, and stops writing incoming audio into the delay ring. These are project controls and do not claim Fender settings, DSP, or sound parity.
