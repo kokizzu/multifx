@@ -2975,6 +2975,15 @@ public:
     }
 
     void configure_muff_fuzz(float sustain, float level_db, float tone,
+                             float clean_blend, float mids) noexcept {
+        muff_fuzz_parameters_.sustain = sustain;
+        muff_fuzz_parameters_.level_db = level_db;
+        muff_fuzz_parameters_.tone = tone;
+        muff_fuzz_parameters_.clean_blend = clean_blend;
+        muff_fuzz_parameters_.mids = mids;
+        if (muff_fuzz_) muff_fuzz_->configure(muff_fuzz_parameters_);
+    }
+
     void configure_volume_pedal(float position, float minimum_db,
                                 float maximum_db, std::uint32_t taper) noexcept {
         auto* pedal = static_cast<tabletfx::VolumePedal*>(effects_[1].effect.get());
@@ -6796,6 +6805,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_plex_verb(
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_set_muff_fuzz(
+    void* opaque, float sustain, float level_db, float tone,
+    float clean_blend, float mids) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_muff_fuzz(
+            sustain, level_db, tone, clean_blend, mids);
+    }
+}
+
 TABLETFX_WASM_EXPORT void tf_chain_set_glooper(
     void* opaque,
     float lane0_rate, float lane0_level, float lane0_reverse,
