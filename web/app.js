@@ -496,7 +496,7 @@ const DEFAULT_PARAMETERS = {
   highGainDistortion: [0.75, 100, 9000, 5200, -9, 1],
   roundFuzz: [0.55, -6, 0.85],
   muffFuzz: [0.65, 0, 0.5, 0, 0.5],
-  glooper: [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0],
+  glooper: [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0, 2, 2],
   ladderFilter: [0, 1, 0, 0, 1000, 220, 2400, 0.2, 0, 0, 1, 0.5, 0, 50, 0.5, 5, 80, 0.2, 5, 10],
   limiter: [-1, 80],
   wah: [0.5, 350, 2200, 4, 0],
@@ -1690,12 +1690,14 @@ const ladderFilterControls = [
 const glooperLaneControls = [0, 1].map((lane) => ({
   rate: document.querySelector(`#glooper-lane-${lane}-rate`),
   level: document.querySelector(`#glooper-lane-${lane}-level`),
+  time: document.querySelector(`#glooper-lane-${lane}-time`),
   reverse: document.querySelector(`#glooper-lane-${lane}-reverse`),
   frozen: document.querySelector(`#glooper-lane-${lane}-frozen`),
   overdub: document.querySelector(`#glooper-lane-${lane}-overdub`),
   status: document.querySelector(`#glooper-lane-${lane}-status`),
   rateValue: document.querySelector(`#glooper-lane-${lane}-rate-value`),
   levelValue: document.querySelector(`#glooper-lane-${lane}-level-value`),
+  timeValue: document.querySelector(`#glooper-lane-${lane}-time-value`),
 }));
 const tunerReference = document.querySelector("#tuner-reference-hz");
 const tunerReferenceValue = document.querySelector("#tuner-reference-value");
@@ -10477,11 +10479,12 @@ for (const control of ladderFilterControls) {
 }
 updateLadderFilter();
 
-function updateGlooperParameters() {
+function updateGlooperParameters(requestId = undefined) {
   const values = glooperLaneControls.flatMap((lane) => [
     Number(lane.rate.value), Number(lane.level.value), Number(lane.reverse.checked),
     Number(lane.frozen.checked), Number(lane.overdub.checked),
   ]);
+  values.push(...glooperLaneControls.map((lane) => Number(lane.time.value)));
   DEFAULT_PARAMETERS.glooper = values;
   glooperLaneControls.forEach((lane) => {
     lane.rateValue.value = `${Number(lane.rate.value).toFixed(2)}×`;
@@ -10492,7 +10495,9 @@ function updateGlooperParameters() {
     lane.status.dataset.state = lane.frozen.checked ? "frozen" : "ready";
   });
   if (workletNode) {
-    workletNode.port.postMessage({ type: "glooper-parameters", value: values });
+    workletNode.port.postMessage({
+      type: "glooper-parameters", value: values, requestId,
+    });
   }
 }
 
@@ -22256,9 +22261,11 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
         reference.channels !== 2 || decodedAudio.numberOfChannels !== 2 ||
         !checkbox || row.dataset.category !== "loop" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Loop & performance" ||
-        document.querySelectorAll(".effect-row").length !== 132 || EFFECT_NAMES[131] !== "Two-Lane Glooper-Inspired Looper · project-authored" ||
-        DEFAULT_PARAMETERS.glooper.join(",") !== "1,0.5,0,0,0,1,0.5,0,0,0") {
-      throw new Error("Glooper browser test requires the categorized 132-effect picker and local prerecorded stereo guitar DI.");
+        document.querySelectorAll(".effect-row").length !== EFFECT_NAMES.length || EFFECT_NAMES[131] !== "Two-Lane Glooper-Inspired Looper · project-authored" ||
+        DEFAULT_PARAMETERS.glooper.join(",") !== "1,0.5,0,0,0,1,0.5,0,0,0,2,2" ||
+        glooperLaneControls.some((lane) =>
+          lane.time.min !== "0.25" || lane.time.max !== "2" || lane.time.value !== "2")) {
+        throw new Error("Glooper browser test requires the current categorized picker and local prerecorded stereo guitar DI.");
     }
 
     effectCategoryFilter.value = "loop";
@@ -22272,12 +22279,41 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
     });
     glooperLaneControls[0].rate.value = "1";
     glooperLaneControls[0].level.value = "1";
+    glooperLaneControls[0].time.value = "0.25";
     glooperLaneControls[0].reverse.checked = false;
     glooperLaneControls[0].frozen.checked = false;
     glooperLaneControls[0].overdub.checked = false;
     glooperLaneControls[1].level.value = "0";
     updateGlooperParameters();
     workletNode.port.postMessage({ type: "reset" });
+    glooperLaneControls[1].time.value = "1.25";
+    const glooperParametersRequestId = `glooper-time-${Date.now()}`;
+    const appliedParameters = new Promise((resolve, reject) => {
+      const onMessage = (event) => {
+        if (event.data?.type !== "glooper-parameters-applied" ||
+            event.data.requestId !== glooperParametersRequestId) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(event.data.values);
+      };
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the WASM Glooper parameter receipt."));
+      }, 5000);
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.start();
+    });
+    updateGlooperParameters(glooperParametersRequestId);
+    const wasmedGlooperParameters = await appliedParameters;
+    if (DEFAULT_PARAMETERS.glooper.length !== 12 ||
+        DEFAULT_PARAMETERS.glooper[10] !== 0.25 ||
+        DEFAULT_PARAMETERS.glooper[11] !== 1.25 ||
+        !Array.isArray(wasmedGlooperParameters) ||
+        wasmedGlooperParameters.length !== 12 ||
+        wasmedGlooperParameters[10] !== 0.25 ||
+        wasmedGlooperParameters[11] !== 1.25) {
+      throw new Error("Distinct Glooper Time settings must reach the WASM setter after the existing ten lane controls.");
+    }
     workletNode.port.postMessage({ type: "capture-reset" });
 
     const clearButton = document.querySelector('[data-glooper-command="clear"][data-glooper-lane="0"]');
@@ -22327,6 +22363,11 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
       projectAuthored: true,
       twoLanes: glooperLaneControls.length === 2,
       rateBounds: [0.25, 4],
+      timeBounds: glooperLaneControls.map((lane) => [
+        Number(lane.time.min), Number(lane.time.max),
+      ]),
+      timeSeconds: DEFAULT_PARAMETERS.glooper.slice(10),
+      wasmAppliedTimeSeconds: wasmedGlooperParameters.slice(10),
       dryCaptureSamples: dryCapture.length,
       loopCaptureSamples: loopCapture.length,
       playbackDifferenceRms: differenceRms,

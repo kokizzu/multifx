@@ -5794,6 +5794,7 @@ public:
         for (std::size_t lane = 0U;
              lane < tabletfx::effects::Glooper::kLaneCount; ++lane) {
             const std::size_t offset = lane * 5U;
+            glooper_->set_time_seconds(lane, values[10U + lane]);
             glooper_->set_playback_rate(lane, values[offset]);
             glooper_->set_level(lane, values[offset + 1U]);
             glooper_->set_reverse(lane, values[offset + 2U] != 0.0F);
@@ -6209,7 +6210,7 @@ public:
     tabletfx::MuffFuzzParameters muff_fuzz_parameters_{};
     std::unique_ptr<tabletfx::effects::Glooper> glooper_;
     bool glooper_enabled_ = false;
-    std::array<float, 10> glooper_parameters_{
+    std::array<float, 12> glooper_parameters_{
         1.0F, 0.5F, 0.0F, 0.0F, 0.0F,
         1.0F, 0.5F, 0.0F, 0.0F, 0.0F};
     std::unique_ptr<tabletfx::LadderFilter> ladder_filter_;
@@ -6912,12 +6913,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_glooper(
     float lane0_rate, float lane0_level, float lane0_reverse,
     float lane0_frozen, float lane0_overdub,
     float lane1_rate, float lane1_level, float lane1_reverse,
-    float lane1_frozen, float lane1_overdub) noexcept {
+    float lane1_frozen, float lane1_overdub,
+    float lane0_time_seconds, float lane1_time_seconds) noexcept {
     if (opaque != nullptr) {
         const std::array<float, 10> values{
             lane0_rate, lane0_level, lane0_reverse, lane0_frozen,
             lane0_overdub, lane1_rate, lane1_level, lane1_reverse,
-            lane1_frozen, lane1_overdub};
+            lane1_frozen, lane1_overdub,
+            lane0_time_seconds, lane1_time_seconds};
         as_chain(opaque)->configure_glooper(values.data());
     }
 }

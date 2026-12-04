@@ -1374,3 +1374,10 @@ Total source requirements: 327; approved additions: 12.
 - [x] Verify the repository suite (13 fixture checks and 156/156 CTests) and Windows MinGW shared-core/offline-renderer cross-build with `make test` and `make windows-cross-build`.
 - [x] Record 164,056 B native object/state, zero dry latency, 528-frame wet onset at 48 kHz, and measured callback-budget CPU percentiles in `LATENCY_AND_QUALITY.md`.
 - [ ] Manual listening and physical Android/Linux/Windows playback, device latency/xrun measurements, and comparison against any target commercial hardware remain.
+## Fender Tone Master Pro Glooper per-lane Time — 2026-12-05
+
+- [x] Add a per-lane capture/loop-duration limit of 0.25–2.00 s, defaulting to 2.00 s. The existing 2.00 s backing buffers remain fixed; shorter limits finalize and loop earlier without callback-time allocation or added latency.
+- [x] Verify native defaults, bounds, early finalization, loop length, reset/partition continuity, and allocation-free processing with `make test-glooper`.
+- [x] Verify both distinct lane values cross the WASM/worklet boundary and that local prerecorded stereo guitar-DI playback changes with the selected limits using `make web-test-glooper`.
+- [x] Record the callback-budget CPU distribution and state-memory delta in `LATENCY_AND_QUALITY.md`; verify the Windows MinGW cross-build with `make windows-cross-build`.
+- [ ] Manual listening, physical Android/Linux/Windows playback, hardware latency/xrun measurements, and official current Guide-H confirmation remain. The public Guide-H body was inaccessible; Time is attributed to the secondary Rev-E mirror, while the installed firmware is unknown.

@@ -55,6 +55,8 @@ bool Glooper::record(const std::size_t lane) noexcept {
         return false;
     }
     current.loop_frames = 0U;
+    current.recording_limit_frames =
+        time_limit_frames(current.parameters.time_seconds);
     current.playhead = 0.0;
     current.state = GlooperLaneState::Recording;
     return true;
@@ -110,6 +112,21 @@ void Glooper::set_playback_rate(const std::size_t lane,
     if (!valid_lane(lane) || !std::isfinite(rate)) return;
     lanes_[lane].parameters.playback_rate =
         std::clamp(rate, kMinimumPlaybackRate, kMaximumPlaybackRate);
+}
+
+void Glooper::set_time_seconds(const std::size_t lane,
+                              const float seconds) noexcept {
+    if (!valid_lane(lane) || !std::isfinite(seconds)) return;
+    auto& current = lanes_[lane];
+    current.parameters.time_seconds = std::clamp(
+        seconds, kMinimumTimeSeconds, kMaximumTimeSeconds);
+    if (current.state != GlooperLaneState::Recording) return;
+
+    current.recording_limit_frames =
+        time_limit_frames(current.parameters.time_seconds);
+    if (current.loop_frames >= current.recording_limit_frames) {
+        finish_recording(lane);
+    }
 }
 
 void Glooper::set_level(const std::size_t lane, const float level) noexcept {
@@ -242,6 +259,16 @@ std::uint16_t Glooper::validate_channels(const std::uint16_t channels) {
 
 bool Glooper::valid_lane(const std::size_t lane) const noexcept {
     return lane < kLaneCount;
+}
+
+std::size_t Glooper::time_limit_frames(const float seconds) const noexcept {
+    const float bounded_seconds = std::isfinite(seconds)
+        ? std::clamp(seconds, kMinimumTimeSeconds, kMaximumTimeSeconds)
+        : kMaximumTimeSeconds;
+    const auto frames = static_cast<std::size_t>(std::llround(
+        static_cast<double>(sample_rate_) *
+        static_cast<double>(bounded_seconds)));
+    return std::clamp(frames, std::size_t{1U}, capacity_frames_);
 }
 
 float* Glooper::lane_samples(const std::size_t lane) noexcept {

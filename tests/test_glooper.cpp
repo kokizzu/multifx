@@ -57,10 +57,14 @@ void test_defaults_bounds_and_fixed_memory() {
     require(looper.state(0U) == GlooperLaneState::Empty &&
                 looper.state(1U) == GlooperLaneState::Empty,
             "both lanes should start empty and silent");
+    require(looper.parameters(0U).time_seconds == 2.0F &&
+                looper.parameters(1U).time_seconds == 2.0F,
     require(looper.parameters(0U).playback_rate == 1.0F &&
                 looper.parameters(1U).playback_rate == 1.0F,
             "both project-authored playback rates should default to unity");
 
+    looper.set_time_seconds(0U, 0.1F);
+    looper.set_time_seconds(1U, 5.0F);
     looper.set_playback_rate(0U, -3.0F);
     looper.set_playback_rate(1U, 5.0F);
     looper.set_level(0U, -1.0F);
@@ -71,11 +75,66 @@ void test_defaults_bounds_and_fixed_memory() {
     require(looper.parameters(0U).level == 0.0F &&
                 looper.parameters(1U).level == 1.0F,
             "lane level should clamp to project limits");
+    // Glooper Time limits clamp invalid and out-of-range requests.
+    require(looper.parameters(0U).time_seconds == Glooper::kMinimumTimeSeconds &&
+                looper.parameters(1U).time_seconds == Glooper::kMaximumTimeSeconds,
+            "per-lane capture time should clamp to project limits");
+    looper.set_time_seconds(0U, std::numeric_limits<float>::quiet_NaN());
     looper.set_playback_rate(0U, std::numeric_limits<float>::quiet_NaN());
     looper.set_level(1U, std::numeric_limits<float>::infinity());
     require(looper.parameters(0U).playback_rate == Glooper::kMinimumPlaybackRate &&
                 looper.parameters(1U).level == 1.0F,
             "nonfinite control updates should preserve the prior value");
+}
+
+void test_time_control_shortens_capture_without_resizing_storage() {
+    Glooper looper(8000.0F, 1U);
+    looper.set_time_seconds(0U, 0.25F);
+    require(looper.capacity_frames() == 16000U &&
+                looper.storage_bytes() == 128000U,
+            "Time must retain the fixed two-second backing buffer");
+    require(looper.record(0U), "short-time lane should begin capture");
+
+    std::array<float, 128> block{};
+    block.fill(0.125F);
+    std::size_t remaining = 2000U;
+    while (remaining > 0U) {
+        const std::size_t count = std::min(remaining, block.size());
+        looper.process(std::span<float>(block.data(), count), 1U);
+        remaining -= count;
+    }
+    require(looper.state(0U) == GlooperLaneState::Playing &&
+                looper.loop_frames(0U) == 2000U,
+            "0.25 seconds should finalize at 2,000 frames at 8 kHz");
+    require(looper.capacity_frames() == 16000U &&
+                looper.storage_bytes() == 128000U,
+            "short recording time must not shrink the allocated capacity");
+
+    looper.set_level(0U, 1.0F);
+    std::array<float, 2> playback{};
+    looper.process(playback, 1U);
+    require(std::abs(playback[0] - 0.125F) < 1.0e-6F &&
+                std::abs(playback[1] - 0.125F) < 1.0e-6F,
+            "the shortened capture should loop immediately after finalization");
+}
+
+void test_time_change_shortens_an_active_capture() {
+    Glooper looper(8000.0F, 1U);
+    require(looper.record(0U), "lane should begin with the default two-second cap");
+    std::array<float, 128> block{};
+    block.fill(0.25F);
+    std::size_t remaining = 2400U;
+    while (remaining > 0U) {
+        const std::size_t count = std::min(remaining, block.size());
+        looper.process(std::span<float>(block.data(), count), 1U);
+        remaining -= count;
+    }
+    require(looper.state(0U) == GlooperLaneState::Recording,
+            "default time should still permit a two-second capture");
+    looper.set_time_seconds(0U, 0.25F);
+    require(looper.state(0U) == GlooperLaneState::Playing &&
+                looper.loop_frames(0U) == 2400U,
+            "shortening Time below captured audio should finalize without copying");
 }
 
 void test_simultaneous_independent_lanes_with_different_rates() {

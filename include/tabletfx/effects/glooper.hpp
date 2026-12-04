@@ -19,8 +19,10 @@ enum class GlooperLaneState : std::uint8_t {
 };
 
 struct GlooperLaneParameters {
-    // Project-authored controls. Fender does not publish Glooper control
-    // names, numeric ranges, defaults, or buffer limits.
+    // Project-authored controls. A v1.4 / Rev E guide mirror lists Time, but
+    // Fender's current Guide H PDF could not be inspected to confirm this.
+    // Fender publishes no numeric range, default, or buffer limit here.
+    float time_seconds = 2.0F;  // [0.25, 2.0], max capture duration per take.
     float playback_rate = 1.0F;  // [0.25, 4]; resampling also changes pitch.
     float level = 0.5F;          // [0, 1].
     bool reverse = false;
@@ -112,8 +114,14 @@ public:
     // Clear one lane; other lanes continue unaffected.
     [[nodiscard]] bool clear(std::size_t lane) noexcept;
 
-    // Non-finite rates/levels retain their previous value; finite values clamp
-    // to the project-authored bounds.
+    // Time controls the maximum capture length for the next take. During an
+    // active take, changing it updates the cap immediately; shortening below
+    // the already-recorded frame count finalizes that take. Existing loops are
+    // not truncated by later Time edits. All bounds/defaults are project
+    // choices; selected Time does not resize the fixed two-second buffers.
+    void set_time_seconds(std::size_t lane, float seconds) noexcept;
+    // Non-finite values retain their previous setting; finite values clamp to
+    // the project-authored bounds.
     void set_playback_rate(std::size_t lane, float rate) noexcept;
     void set_level(std::size_t lane, float level) noexcept;
     void set_reverse(std::size_t lane, bool reverse) noexcept;
@@ -138,6 +146,7 @@ private:
 
     [[nodiscard]] static std::uint16_t validate_channels(std::uint16_t channels);
     [[nodiscard]] bool valid_lane(std::size_t lane) const noexcept;
+    [[nodiscard]] std::size_t time_limit_frames(float seconds) const noexcept;
     [[nodiscard]] float* lane_samples(std::size_t lane) noexcept;
     [[nodiscard]] const float* lane_samples(std::size_t lane) const noexcept;
     void finish_recording(std::size_t lane) noexcept;

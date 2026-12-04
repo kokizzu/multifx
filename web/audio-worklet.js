@@ -518,7 +518,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_plex_verb(this.chain, ...plexVerb);
       const muffFuzz = parameters.muffFuzz || [0.65, 0, 0.5, 0, 0.5];
       module._tf_chain_set_muff_fuzz(this.chain, ...muffFuzz);
-      const glooper = parameters.glooper || [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0];
+      const glooper = parameters.glooper || [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0, 2, 2];
       module._tf_chain_set_glooper(this.chain, ...glooper);
       const ladderFilter = parameters.ladderFilter || [0, 1, 0, 0, 1000, 220, 2400, 0.2, 0, 0, 1, 0.5, 0, 50, 0.5, 5, 80, 0.2, 5, 10];
       module._tf_chain_set_ladder_filter(this.chain, ...ladderFilter);
@@ -2053,7 +2053,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "muff-fuzz" && this.ready) {
       this.module._tf_chain_set_muff_fuzz(this.chain, ...message.value);
     } else if (message.type === "glooper-parameters" && this.ready) {
-      this.module._tf_chain_set_glooper(this.chain, ...message.value);
+      const values = message.value;
+      this.module._tf_chain_set_glooper(this.chain, ...values);
+      if (message.requestId !== undefined) {
+        this.port.postMessage({
+          type: "glooper-parameters-applied",
+          requestId: message.requestId,
+          values,
+        });
+      }
     } else if (message.type === "ladder-filter" && this.ready) {
       this.module._tf_chain_set_ladder_filter(this.chain, ...message.value);
     } else if (message.type === "glooper-command" && this.ready) {
