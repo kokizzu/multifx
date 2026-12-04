@@ -993,6 +993,15 @@ isolated-effect-runtime-142-145-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan effect-runtime-142-145
 isolated-effect-runtime-142-145-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish effect-runtime-142-145
+.PHONY: test-sweep-delay-goose-selectors isolated-sweep-delay-goose-plan isolated-sweep-delay-goose-verify isolated-sweep-delay-goose-publish
+PUBLISH_CHECKPOINTS += sweep-delay-goose
+test-sweep-delay-goose-selectors:
+	$(PYTHON) scripts/test_checkpoint_line_selectors.py SweepDelayGooseSelectorTests
+isolated-sweep-delay-goose-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan sweep-delay-goose
+isolated-sweep-delay-goose-verify: test-sweep-delay-goose-selectors isolated-sweep-delay-goose-plan
+isolated-sweep-delay-goose-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish sweep-delay-goose
 .PHONY: isolated-fractal-plex-detune-plan isolated-fractal-plex-detune-publish
 isolated-fractal-plex-detune-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-plex-detune

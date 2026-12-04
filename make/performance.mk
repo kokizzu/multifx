@@ -23,6 +23,11 @@ publish-dsp-performance-checkpoint-plan:
 publish-dsp-performance-checkpoint:
 	$(PYTHON) scripts/publish_dsp_performance_checkpoint.py publish
 
+.PHONY: test-sweep-delay-goose bench-sweep-delay-goose
+test-sweep-delay-goose:
+	$(PYTHON) scripts/benchmark_fractal_sweep_delay_goose.py --mode test
+bench-sweep-delay-goose:
+	$(PYTHON) scripts/benchmark_fractal_sweep_delay_goose.py --mode bench
 .PHONY: goose-bridge-publish-plan goose-bridge-publish
 goose_bridge_checkpoint_paths := \
 	--path DSP_PERFORMANCE_REQUIREMENTS.md \

@@ -8595,5 +8595,53 @@ select_checkpoint_line_patch.__globals__["PARTIAL_CHECKPOINT_LINE_SELECTORS"][
     ),
 }
 
+SWEEP_DELAY_GOOSE_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "DSP_PERFORMANCE_REQUIREMENTS.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "Makefile",
+    "cmake/toolchains/mingw-w64.cmake",
+    "make/performance.mk",
+    "benchmarks/fractal_sweep_delay_goose_host.cpp",
+    "dsp/fractal_sweep_delay.goose",
+    "include/tabletfx/effects.hpp",
+    "make/publish.mk",
+    "scripts/benchmark_fractal_sweep_delay_goose.py",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/generate_sweep_delay_goose.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "scripts/test_checkpoint_line_selectors.py",
+    "scripts/web.py",
+    "src/effects/generated/fractal_sweep_delay_goose.c",
+    "src/effects/generated/fractal_sweep_delay_goose.h",
+    "src/effects/sweep_delay.cpp",
+    "tests/support/sweep_delay_cpp_reference.cpp",
+    "tests/support/sweep_delay_cpp_reference.hpp",
+    "tests/test_sweep_delay_goose_parity.cpp",
+    "web/app.js",
+)
+CHECKPOINTS["sweep-delay-goose"] = (
+    SWEEP_DELAY_GOOSE_CHECKPOINT_PATHS,
+    "feat: route Sweep Delay through the generated Goose kernel",
+)
+PARTIAL_CHECKPOINT_HUNKS["sweep-delay-goose"] = {
+    "benchmarks/fractal_sweep_delay_goose_host.cpp": ('#include "fractal_sweep_delay_goose.h"',),
+    "dsp/fractal_sweep_delay.goose": ('export "tfx_sweep_delay_init"',),
+    "scripts/benchmark_fractal_sweep_delay_goose.py": ("def main()",),
+    "scripts/generate_sweep_delay_goose.py": ("fractal_sweep_delay.goose",),
+    "src/effects/generated/fractal_sweep_delay_goose.c": ("tfx_sweep_delay_init",),
+    "src/effects/generated/fractal_sweep_delay_goose.h": ("tfx_sweep_delay_init",),
+    "src/effects/sweep_delay.cpp": (
+        "SweepDelay::SweepDelay", "SweepDelay::configure", "SweepDelay::process", "SweepDelay::reset",
+    ),
+    "tests/support/sweep_delay_cpp_reference.cpp": ("SweepDelayCppReference::process",),
+    "tests/support/sweep_delay_cpp_reference.hpp": ("class SweepDelayCppReference",),
+    "tests/test_sweep_delay_goose_parity.cpp": ("int main()",),
+}
+PARTIAL_CHECKPOINT_CONTEXT["sweep-delay-goose"] = {
+    path: 0 for path in PARTIAL_CHECKPOINT_HUNKS["sweep-delay-goose"]
+}
 if __name__ == "__main__":
     main()

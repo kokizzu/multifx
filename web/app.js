@@ -1,4 +1,121 @@
 import { decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
+async function runSweepDelayBrowserSmokeTestIsolated(reference, captureView, captureBuffer) {
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const controls = [sweepDelayFilterType, sweepDelayTime, sweepDelayFeedback,
+    sweepDelayMix, sweepDelayStart, sweepDelayStop, sweepDelayResonance,
+    sweepDelayRate, sweepDelayWaveform, sweepDelayRateMode, sweepDelayTempoBpm,
+    sweepDelayDivision, sweepDelayPhase];
+  const previousControls = controls.map((control) => control.value);
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+      throw new Error("Sweep Delay browser test requires local stereo guitar DI audio.");
+    }
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "delay";
+    updateEffectBrowser();
+    const row = document.querySelector('[data-effect="42"]')?.closest(".effect-row");
+    const expectedDefaults = [350, 0.25, 0.25, 250, 6000, 1.2, 0.5, 0, 90, 1, 0, 120, 4];
+    if (row?.dataset.category !== "delay" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
+        JSON.stringify(DEFAULT_PARAMETERS.sweepDelay) !== JSON.stringify(expectedDefaults) ||
+        sweepDelayFilterType.value !== "1" || !(effectMemory[42] > 0)) {
+      throw new Error("Sweep Delay defaults, memory, or Delay picker category are invalid.");
+    }
+
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      const enabled = index === 42;
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index, value: enabled });
+    });
+    const waitForWorkletBarrier = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = "sweep-delay-browser-smoke";
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the Sweep Delay worklet barrier."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({ type: "test-barrier", token });
+    });
+    await waitForWorkletBarrier();
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    await waitForWorkletBarrier();
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting Sweep Delay playback.")), 5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    const actual = new Float32Array(captureBuffer);
+    if (actual.length !== reference.samples.length) {
+      throw new Error("Sweep Delay capture has the wrong sample count.");
+    }
+    let maximumError = 0;
+    let errorSquares = 0;
+    let referenceSquares = 0;
+    let actualSquares = 0;
+    let referencePeak = 0;
+    for (let i = 0; i < actual.length; i += 1) {
+      if (!Number.isFinite(actual[i])) throw new Error(`Sweep Delay output is nonfinite at sample ${i}.`);
+      const expected = reference.samples[i];
+      const difference = Math.abs(actual[i] - expected);
+      maximumError = Math.max(maximumError, difference);
+      errorSquares += difference * difference;
+      referenceSquares += expected * expected;
+      actualSquares += actual[i] * actual[i];
+      referencePeak = Math.max(referencePeak, Math.abs(expected));
+    }
+    const rmsError = Math.sqrt(errorSquares / Math.max(1, actual.length));
+    const referenceRms = Math.sqrt(referenceSquares / Math.max(1, actual.length));
+    const actualRms = Math.sqrt(actualSquares / Math.max(1, actual.length));
+    const maxAbsTolerance = Math.max(0.0002, referencePeak * 0.06);
+    const rmsTolerance = Math.max(0.00002, referenceRms * 0.075);
+    if (maximumError > maxAbsTolerance || rmsError > rmsTolerance ||
+        actualRms < Math.max(1e-12, referenceRms * 0.01)) {
+      throw new Error(`Sweep Delay browser/native mismatch: max=${maximumError}, RMS=${rmsError}, reference RMS=${referenceRms}, browser RMS=${actualRms}.`);
+    }
+    return {
+      category: "Delay",
+      effectId: 42,
+      filter: "Bandpass",
+      defaults: expectedDefaults,
+      frames: reference.frames,
+      maxAbsError: maximumError,
+      rmsError,
+      referenceRms,
+      browserRms: actualRms,
+      tolerances: { maxAbs: maxAbsTolerance, rms: rmsTolerance },
+    };
+  } finally {
+    stopSource(false);
+    controls.forEach((control, index) => { control.value = previousControls[index]; });
+    updateSweepDelay();
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      const enabled = Boolean(previousEffectState[index]);
+      box.checked = enabled;
+      if (workletNode) workletNode.port.postMessage({ type: "enable", index, value: enabled });
+    });
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+  }
+}
 
 async function runFractalGlobalMixDelayBrowserSmokeTestIsolated(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
@@ -31752,6 +31869,24 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);
         document.title = "PASS · TabletFX Surround Delay Global Mix browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "sweep-delay") {
+        testResult.textContent = "Playing local guitar DI through categorized Sweep Delay ID42…";
+        const sweepDelaySmoke = await runSweepDelayBrowserSmokeTestIsolated(
+          reference, captureView, captureBuffer,
+        );
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          sweepDelay: sweepDelaySmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Sweep Delay browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "fractal-global-mix-delay") {

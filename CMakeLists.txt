@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
-project(TabletFX VERSION 0.1.0 LANGUAGES CXX)
+project(TabletFX VERSION 0.1.0 LANGUAGES C CXX)
 
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -139,6 +142,7 @@ add_library(tabletfx_core
     src/effects/filtered_delay.cpp
     src/effects/resonant_delay.cpp
     src/effects/sweep_delay.cpp
+ src/effects/generated/fractal_sweep_delay_goose.c
     src/effects/stereo_crossover.cpp
     src/wav.cpp
     src/effects/volume_pedal.cpp
@@ -964,10 +968,20 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     target_link_libraries(tabletfx_resonant_delay_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_resonant_delay_tests COMMAND tabletfx_resonant_delay_tests)
 
-    add_executable(tabletfx_sweep_delay_tests tests/test_sweep_delay.cpp)
+add_executable(tabletfx_sweep_delay_tests
+ tests/test_sweep_delay.cpp
+ tests/support/sweep_delay_cpp_reference.cpp)
+target_include_directories(tabletfx_sweep_delay_tests PRIVATE tests/support)
     target_link_libraries(tabletfx_sweep_delay_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_sweep_delay_tests COMMAND tabletfx_sweep_delay_tests)
 
+add_executable(tabletfx_sweep_delay_goose_parity_tests
+ tests/test_sweep_delay_goose_parity.cpp
+ tests/support/sweep_delay_cpp_reference.cpp)
+target_include_directories(tabletfx_sweep_delay_goose_parity_tests PRIVATE tests/support)
+target_link_libraries(tabletfx_sweep_delay_goose_parity_tests PRIVATE tabletfx_core)
+add_test(NAME tabletfx_sweep_delay_goose_parity_tests
+ COMMAND tabletfx_sweep_delay_goose_parity_tests)
     add_executable(tabletfx_wasapi_period_selection_tests
         tests/test_wasapi_period_selection.cpp)
     target_include_directories(tabletfx_wasapi_period_selection_tests PRIVATE include)

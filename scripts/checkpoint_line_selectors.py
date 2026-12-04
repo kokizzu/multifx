@@ -5024,3 +5024,108 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-ring-mod"] = {
         '+            <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>',
     ),
 }
+PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"] = {
+    "CMakeLists.txt": (
+        "-project(TabletFX VERSION 0.1.0 LANGUAGES CXX)",
+        "+project(TabletFX VERSION 0.1.0 LANGUAGES C CXX)",
+        "+set(CMAKE_C_STANDARD 11)",
+        "+set(CMAKE_C_STANDARD_REQUIRED ON)",
+        "+set(CMAKE_C_EXTENSIONS OFF)",
+        "+ src/effects/generated/fractal_sweep_delay_goose.c",
+        "-    add_executable(tabletfx_sweep_delay_tests tests/test_sweep_delay.cpp)",
+        "+add_executable(tabletfx_sweep_delay_tests",
+        "+ tests/test_sweep_delay.cpp",
+        "+ tests/support/sweep_delay_cpp_reference.cpp)",
+        "+target_include_directories(tabletfx_sweep_delay_tests PRIVATE tests/support)",
+        "+add_executable(tabletfx_sweep_delay_goose_parity_tests",
+        "+ tests/test_sweep_delay_goose_parity.cpp",
+        "+ tests/support/sweep_delay_cpp_reference.cpp)",
+        "+target_include_directories(tabletfx_sweep_delay_goose_parity_tests PRIVATE tests/support)",
+        "+target_link_libraries(tabletfx_sweep_delay_goose_parity_tests PRIVATE tabletfx_core)",
+        "+add_test(NAME tabletfx_sweep_delay_goose_parity_tests",
+        "+ COMMAND tabletfx_sweep_delay_goose_parity_tests)",
+    ),
+    "DSP_PERFORMANCE_REQUIREMENTS.md": (
+        "+- [x] **Sweep Delay ID42 production Goose kernel:** latest 20,000-callback 48 kHz stereo/128-frame run measured p50/p95/p99/p99.9/max at 0.319/0.394/0.476/0.674/1.087% of the 2.667 ms callback budget at defaults and 0.369/0.497/0.562/0.783/0.803% at maximum bounds. Zero allocations over 128 callbacks; production memory 768,312 B default and 2,304,312 B maximum. Native/static profiles, lifecycle tolerance, local-DI browser playback, and Windows cross-build are recorded in `LATENCY_AND_QUALITY.md`.",
+        "+- [ ] Run the audio path on Android and Windows devices and complete human listening; no physical-device performance claim yet.",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "+- [x] **Sweep Delay production kernel:** switched picker ID 42 to the generated Goose implementation after native 23-profile parity, lifecycle/reconfiguration comparison, no-allocation checks, local guitar-DI browser/WASM capture, and Windows MinGW cross-build passed. CPU budget percentiles, memory, and exact qualifications are in `LATENCY_AND_QUALITY.md`.",
+        "+- [ ] **Sweep Delay device review:** run on Android hardware and Windows audio hardware, then do manual listening for noise, tails, modulation feel, and bypass behavior.",
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start": "+## Sweep Delay Goose kernel checkpoint (2026-12-04)", "line_count": 14}},
+    ),
+    "Makefile": (
+        {"span": {"start": "+test-sweep-delay-browser: test web-build", "line_count": 3}},
+    ),
+    "cmake/toolchains/mingw-w64.cmake": (
+        "+set(CMAKE_C_COMPILER x86_64-w64-mingw32-gcc)",
+    ),
+    "make/performance.mk": (
+        "+.PHONY: test-sweep-delay-goose bench-sweep-delay-goose",
+        {"span": {"start_prefix": "+test-sweep-delay-goose:", "line_count": 2}},
+        {"span": {"start_prefix": "+bench-sweep-delay-goose:", "line_count": 2}},
+    ),
+    "include/tabletfx/effects.hpp": (
+        {"span": {"start": "-    struct BiquadState {", "line_count": 18}},
+        {"span": {"start": "-    Delay delay_;", "line_count": 4}},
+        {"span": {"start": "-    std::array<BiquadState, 2> filter_state_{};", "line_count": 16}},
+    ),
+    "make/publish.mk": (
+        "+PUBLISH_CHECKPOINTS += sweep-delay-goose",
+        "+.PHONY: test-sweep-delay-goose-selectors isolated-sweep-delay-goose-plan isolated-sweep-delay-goose-verify isolated-sweep-delay-goose-publish",
+        "+test-sweep-delay-goose-selectors:",
+        "+\t$(PYTHON) scripts/test_checkpoint_line_selectors.py SweepDelayGooseSelectorTests",
+        "+isolated-sweep-delay-goose-plan:",
+        "+\t$(PYTHON) scripts/publish_isolated_checkpoint.py plan sweep-delay-goose",
+        "+isolated-sweep-delay-goose-verify: test-sweep-delay-goose-selectors isolated-sweep-delay-goose-plan",
+        "+isolated-sweep-delay-goose-publish:",
+        "+\t$(PYTHON) scripts/publish_isolated_checkpoint.py publish sweep-delay-goose",
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {
+            "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"] = {',
+            "end": "+}",
+            "end_after_start": True,
+        }},
+        {"span": {"start": '+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"] = (', "line_count": 3}},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+SWEEP_DELAY_GOOSE_CHECKPOINT_PATHS = (", "end": "+)", "end_after_start": True}},
+        {"span": {"start": '+CHECKPOINTS["sweep-delay-goose"] = (', "end": "+)", "end_after_start": True}},
+        {"span": {
+            "start": '+PARTIAL_CHECKPOINT_HUNKS["sweep-delay-goose"] = {',
+            "end": "+}",
+            "end_after_start": True,
+        }},
+        {"span": {"start": '+PARTIAL_CHECKPOINT_CONTEXT["sweep-delay-goose"] = {', "line_count": 3}},
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        {"span": {"start": '+ISOLATED_CHECKPOINT_PATHS["sweep-delay-goose"] = (', "end": "+)", "end_after_start": True}},
+        {"span": {"start": '+ISOLATED_PLAN_CHECKPOINTS = (', "line_count": 3}},
+    ),
+    "scripts/test_checkpoint_line_selectors.py": (
+        {"span": {
+            "start": "+class SweepDelayGooseSelectorTests(unittest.TestCase):",
+            "end": '+        self.assertEqual(len(selectors["DSP_PERFORMANCE_REQUIREMENTS.md"]), 2)',
+            "end_after_start": True,
+        }},
+    ),
+    "scripts/web.py": (
+        '+    str(ROOT / "src" / "effects" / "generated" / "fractal_sweep_delay_goose.c"),',
+        '+                  sweep_delay_only: bool = False,',
+        {"span": {"start": "+            renderer_command = [", "start_offset": -1, "line_count": 9}},
+        {"span": {"start": '+            url = base_url + "/web/index.html?selftest=sweep-delay"', "start_offset": -1, "line_count": 2}},
+        {"span": {"start": "+        elif sweep_delay_only:", "line_count": 2}},
+        '+        "test-sweep-delay",',
+        {"span": {"start": '+    elif action == "test-sweep-delay":', "line_count": 2}},
+    ),
+    "web/app.js": (
+        {"span": {"start_prefix": "+async function runSweepDelayBrowserSmokeTestIsolated(", "line_count": 117}},
+        {"span": {"start": '+      if (new URLSearchParams(location.search).get("selftest") === "sweep-delay") {', "line_count": 18}},
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"] = (
+    PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"]
+)

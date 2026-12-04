@@ -1656,6 +1656,91 @@ class MuffFuzzResearchStateMergeTests(unittest.TestCase):
                 else:
                     verify_partial_staging("muff-fuzz", {"research-state.json"})
 
+class SweepDelayGooseSelectorTests(unittest.TestCase):
+    def test_allowlist_is_complete_and_excludes_parallel_work(self):
+        from publish_checkpoint import SWEEP_DELAY_GOOSE_CHECKPOINT_PATHS
+        from publish_isolated_checkpoint import ISOLATED_CHECKPOINT_PATHS
+        from checkpoint_line_selectors import PARTIAL_CHECKPOINT_LINE_SELECTORS
+
+        paths = set(SWEEP_DELAY_GOOSE_CHECKPOINT_PATHS)
+        selectors = PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"]
+        self.assertEqual(paths, set(ISOLATED_CHECKPOINT_PATHS["sweep-delay-goose"]))
+        self.assertIn("dsp/fractal_sweep_delay.goose", paths)
+        self.assertIn("web/app.js", paths)
+        self.assertIn("make/performance.mk", paths)
+        self.assertIn("cmake/toolchains/mingw-w64.cmake", paths)
+        self.assertNotIn("include/tabletfx/effects/fractal_sweep_delay_cpp.hpp", paths)
+        self.assertNotIn("src/effects/fractal_sweep_delay_cpp.cpp", paths)
+        self.assertNotIn("tests/test_fractal_sweep_delay_cpp.cpp", paths)
+        self.assertNotIn("apps/fractal_sweep_delay_cpp_bench.cpp", paths)
+        performance = selectors["make/performance.mk"]
+        self.assertEqual(len(performance), 3)
+        self.assertIn("+.PHONY: test-sweep-delay-goose bench-sweep-delay-goose", performance)
+        self.assertIn(
+            {"span": {"start_prefix": "+test-sweep-delay-goose:", "line_count": 2}},
+            performance,
+        )
+        self.assertIn(
+            {"span": {"start_prefix": "+bench-sweep-delay-goose:", "line_count": 2}},
+            performance,
+        )
+        self.assertIn("+set(CMAKE_C_COMPILER x86_64-w64-mingw32-gcc)",
+                      selectors["cmake/toolchains/mingw-w64.cmake"])
+        self.assertNotIn("+include make/performance.mk", selectors["Makefile"])
+        for line in (
+            "-project(TabletFX VERSION 0.1.0 LANGUAGES CXX)",
+            "+project(TabletFX VERSION 0.1.0 LANGUAGES C CXX)",
+            "+set(CMAKE_C_STANDARD 11)",
+            "+set(CMAKE_C_STANDARD_REQUIRED ON)",
+            "+set(CMAKE_C_EXTENSIONS OFF)",
+        ):
+            self.assertIn(line, selectors["CMakeLists.txt"])
+        self.assertNotIn("src/web/wasm_chain.cpp", paths)
+        self.assertNotIn("web/audio-worklet.js", paths)
+        self.assertNotIn("web/index.html", paths)
+        self.assertFalse(any("inspect_sweep_delay" in path for path in paths))
+
+    def test_web_exact_line_selector_drops_adjacent_effect_changes(self):
+        from checkpoint_line_selectors import (
+            PARTIAL_CHECKPOINT_LINE_SELECTORS,
+            select_exact_line_operations,
+        )
+
+        operations = PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"]["scripts/web.py"]
+        sweep_parameter = '+                  sweep_delay_only: bool = False,'
+        diff = "\n".join((
+            "diff --git a/scripts/web.py b/scripts/web.py",
+            "--- a/scripts/web.py",
+            "+++ b/scripts/web.py",
+            "@@ -1,0 +2,3 @@",
+            sweep_parameter,
+            "+                  fractal_custom_shifter_only: bool = False,",
+            "+                  fractal_plex_detune_only: bool = False,",
+        )) + "\n"
+        self.assertIn(sweep_parameter, operations)
+        selected = select_exact_line_operations(diff, (sweep_parameter,))
+        self.assertIn(sweep_parameter, selected)
+        self.assertNotIn("fractal_custom_shifter_only", selected)
+        self.assertNotIn("fractal_plex_detune_only", selected)
+
+    def test_document_selectors_are_limited_to_the_three_goose_notes(self):
+        from checkpoint_line_selectors import PARTIAL_CHECKPOINT_LINE_SELECTORS
+
+        selectors = PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"]
+        self.assertEqual(set(selectors) & {
+            "LATENCY_AND_QUALITY.md",
+            "IMPLEMENTATION_CHECKLIST.md",
+            "DSP_PERFORMANCE_REQUIREMENTS.md",
+        }, {
+            "LATENCY_AND_QUALITY.md",
+            "IMPLEMENTATION_CHECKLIST.md",
+            "DSP_PERFORMANCE_REQUIREMENTS.md",
+        })
+        self.assertEqual(
+            selectors["LATENCY_AND_QUALITY.md"][0]["span"]["line_count"], 14,
+        )
+        self.assertEqual(len(selectors["IMPLEMENTATION_CHECKLIST.md"]), 2)
+        self.assertEqual(len(selectors["DSP_PERFORMANCE_REQUIREMENTS.md"]), 2)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

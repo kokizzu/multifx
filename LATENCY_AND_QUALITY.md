@@ -1683,3 +1683,17 @@ Latest make bench-fractal-multitap-global-mix run on an AMD Ryzen 9 5950X, GCC 1
 | Default stereo Multi-Delay | 0.1219 / 0.1973 / 0.2543 / 0.5734 / 6.7603% | 0/20,000 |
 | Quad Parallel, all four Ring Mods active | 0.3836 / 0.4725 / 0.5989 / 0.9027 / 2.4042% | 0/20,000 |
 | Quad Series, all four Ring Mods active | 0.1635 / 0.4328 / 0.5224 / 0.9068 / 1.8413% | 0/20,000 |
+## Sweep Delay Goose kernel checkpoint (2026-12-04)
+
+The production Sweep Delay wrapper now calls the generated Goose kernel. At 48 kHz, stereo, 128 frames per callback (2.66667 ms budget), isolated measurements are:
+
+| Profile | Goose p50 / p95 / p99 / p99.9 / max (% of callback budget) | C++ reference p50 / p95 / p99 / p99.9 / max (% of callback budget) |
+| --- | --- | --- |
+| Defaults, 2 s delay ceiling | 0.319 / 0.394 / 0.476 / 0.674 / 1.087 | 0.395 / 0.524 / 0.605 / 0.845 / 1.001 |
+| Maximum bounds, 6 s ring, 2 s tap, Q=12, 10 Hz square | 0.369 / 0.497 / 0.562 / 0.783 / 0.803 | 0.386 / 0.549 / 0.773 / 1.331 / 1.517 |
+
+These are callback-budget percentages for the isolated processor on the benchmark host, not a device DSP-meter reading or full-chain guarantee. The 20,000-callback production run measured mean/p95/p99/p99.9/max at 0.328/0.394/0.476/0.674/1.087% for defaults and 0.353/0.497/0.562/0.783/0.803% at maximum bounds. The production wrapper matched the C++ reference exactly across all 23 static profiles, including the 60,000-frame default and 98,400-frame maximum-bound renders. A separate 90,441-sample lifecycle/reconfiguration comparison had 203 near-zero differences (maximum absolute error 2.98e-8, RMS error 7.53e-10, maximum 85 ULP); static profile renders remained exact.
+
+The production object plus stereo ring used 768,312 B at defaults and 2,304,312 B at the maximum bound. The C++ reference plus the same rings used 769,008 B and 2,305,008 B. Allocation instrumentation observed zero allocations over 128 callbacks for both default and maximum-bound profiles.
+
+Native tests and 48 kHz browser/WASM playback of 48,000 stereo frames from the local prerecorded guitar DI passed. Headless Chrome capture matched the isolated native ID42 render with maximum absolute error 2.98e-8 and RMS error 1.06e-9. Windows MinGW cross-build passed; Windows runtime, Android NDK/device execution, and human listening remain unverified. The current default control vector is 350 ms, 25% feedback, 25% mix, 250–6,000 Hz sweep, Q 1.2, 0.5 Hz sine, 90-degree phase, Bandpass, with the remaining controls at their existing defaults.

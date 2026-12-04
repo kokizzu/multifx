@@ -109,3 +109,5 @@ the production choice. The benchmark does not measure Windows/WASAPI callbacks,
 WebAssembly size/speed, full application RSS, or cross-language wrapper cost.
 Those integration measurements remain required before selecting the final
 production boundary.
+- [x] **Sweep Delay ID42 production Goose kernel:** latest 20,000-callback 48 kHz stereo/128-frame run measured p50/p95/p99/p99.9/max at 0.319/0.394/0.476/0.674/1.087% of the 2.667 ms callback budget at defaults and 0.369/0.497/0.562/0.783/0.803% at maximum bounds. Zero allocations over 128 callbacks; production memory 768,312 B default and 2,304,312 B maximum. Native/static profiles, lifecycle tolerance, local-DI browser playback, and Windows cross-build are recorded in `LATENCY_AND_QUALITY.md`.
+- [ ] Run the audio path on Android and Windows devices and complete human listening; no physical-device performance claim yet.

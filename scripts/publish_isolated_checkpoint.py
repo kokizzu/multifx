@@ -714,5 +714,35 @@ def main() -> int:
             os.environ.pop("GIT_INDEX_FILE", None)
 
 
+ISOLATED_CHECKPOINT_PATHS["sweep-delay-goose"] = (
+    "CMakeLists.txt",
+    "DSP_PERFORMANCE_REQUIREMENTS.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "Makefile",
+        "cmake/toolchains/mingw-w64.cmake",
+        "make/performance.mk",
+    "benchmarks/fractal_sweep_delay_goose_host.cpp",
+    "dsp/fractal_sweep_delay.goose",
+    "include/tabletfx/effects.hpp",
+    "make/publish.mk",
+    "scripts/benchmark_fractal_sweep_delay_goose.py",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/generate_sweep_delay_goose.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "scripts/test_checkpoint_line_selectors.py",
+    "scripts/web.py",
+    "src/effects/generated/fractal_sweep_delay_goose.c",
+    "src/effects/generated/fractal_sweep_delay_goose.h",
+    "src/effects/sweep_delay.cpp",
+    "tests/support/sweep_delay_cpp_reference.cpp",
+    "tests/support/sweep_delay_cpp_reference.hpp",
+    "tests/test_sweep_delay_goose_parity.cpp",
+    "web/app.js",
+)
+ISOLATED_PLAN_CHECKPOINTS = (
+    ISOLATED_PLAN_CHECKPOINTS | {"sweep-delay-goose"}
+)
 if __name__ == "__main__":
     raise SystemExit(main())

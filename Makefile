@@ -91,6 +91,9 @@ web-build:
 web-test: test web-build
 	$(PYTHON) scripts/web.py test
 
+test-sweep-delay-browser: test web-build
+	$(PYTHON) scripts/web.py test-sweep-delay
+
 web-browser-test:
 	$(PYTHON) scripts/web.py test
 

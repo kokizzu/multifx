@@ -305,51 +305,11 @@ void SweepDelay::advance_ramps() noexcept {
     --ramp_remaining_;
 }
 
-float SweepDelay::lfo_value(float phase) const noexcept {
-    switch (parameters_.waveform) {
-    case SweepDelayWaveform::sine:
-        return 0.5F + 0.5F * std::sin(kTwoPi * phase);
-    case SweepDelayWaveform::triangle:
-        return phase < 0.5F ? phase * 2.0F : 2.0F - phase * 2.0F;
-    case SweepDelayWaveform::square:
-        return phase < 0.5F ? 0.0F : 1.0F;
-    }
-    return 0.0F;
-}
-
-float SweepDelay::filter_wet_sample(float input, std::uint16_t channel,
-                                    float cutoff_hz,
-                                    float resonance_q,
-                                    SweepDelayFilterType filter_type) noexcept {
-    const float cutoff = std::clamp(
-        cutoff_hz, 20.0F, std::min(18000.0F, sample_rate_ * 0.45F));
-    const float omega = kTwoPi * cutoff / sample_rate_;
-    const float sine = std::sin(omega);
-    const float cosine = std::cos(omega);
-    const float alpha = sine / (2.0F * resonance_q);
-    const float inverse_a0 = 1.0F / (1.0F + alpha);
-    float b0 = 0.0F;
-    float b1 = 0.0F;
-    float b2 = 0.0F;
-    switch (filter_type) {
-    case SweepDelayFilterType::lowpass: {
-        const float one_minus_cosine = 1.0F - cosine;
-        b0 = 0.5F * one_minus_cosine * inverse_a0;
-        b1 = one_minus_cosine * inverse_a0;
-        b2 = b0;
-        break;
-    }
-    case SweepDelayFilterType::bandpass:
-        b0 = alpha * inverse_a0;
-        b2 = -b0;
-        break;
-    case SweepDelayFilterType::highpass: {
-        const float one_plus_cosine = 1.0F + cosine;
-        b0 = 0.5F * one_plus_cosine * inverse_a0;
-        b1 = -one_plus_cosine * inverse_a0;
-        b2 = b0;
-        break;
-    }
+void SweepDelay::reset() noexcept {
+    if (!initialized_) return;
+    if (tfx_sweep_delay_reset(goose_slice(delay_ring_),
+                              goose_slice(goose_state_)) != 0) {
+        initialized_ = false;
     }
     const float a1 = -2.0F * cosine * inverse_a0;
     const float a2 = (1.0F - alpha) * inverse_a0;

@@ -380,6 +380,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "filtered_delay.cpp"),
         str(ROOT / "src" / "effects" / "resonant_delay.cpp"),
         str(ROOT / "src" / "effects" / "sweep_delay.cpp"),
+    str(ROOT / "src" / "effects" / "generated" / "fractal_sweep_delay_goose.c"),
         str(ROOT / "src" / "effects" / "tremolo.cpp"),
         str(ROOT / "src" / "effects" / "harmonic_tremolo.cpp"),
         str(ROOT / "src" / "effects" / "stereo_harmonic_tremolo.cpp"),
@@ -871,6 +872,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  fractal_resonator_effect_only: bool = False,
                  fractal_three_voice_synth_mix_only: bool = False,
                  fractal_global_mix_delay_only: bool = False,
+                  sweep_delay_only: bool = False,
                  fractal_surround_delay_only: bool = False,
                  fractal_megatap_global_mix_only: bool = False,
                  fractal_multitap_global_mix_only: bool = False,
@@ -1423,6 +1425,15 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
               "--vibratone",
              "--fractal-diatonic-harmonizer",
         ]
+        if sweep_delay_only:
+            renderer_command = [
+                str(native_renderer), "render", str(input_path), str(reference_path),
+                "--sweep-delay", "--sweep-delay-time-ms", "350",
+                "--sweep-delay-feedback", "0.25", "--sweep-delay-mix", "0.25",
+                "--sweep-delay-start-hz", "250", "--sweep-delay-stop-hz", "6000",
+                "--sweep-delay-resonance-q", "1.2", "--sweep-delay-rate-hz", "0.5",
+                "--sweep-delay-waveform", "sine", "--sweep-delay-phase-degrees", "90",
+            ]
         run(renderer_command, cwd=ROOT)
         if stadium_delay_trails_only:
             run([
@@ -1644,6 +1655,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=1"
         if fractal_surround_delay_only:
             url = base_url + "/web/index.html?selftest=fractal-surround-delay"
+        if sweep_delay_only:
+            url = base_url + "/web/index.html?selftest=sweep-delay"
         if fractal_global_mix_delay_only:
             url = base_url + "/web/index.html?selftest=fractal-global-mix-delay"
         if fractal_megatap_global_mix_only:
@@ -1970,6 +1983,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif fractal_three_voice_synth_mix_only:
             print("Focused Fractal Three-Voice Synth Mix browser/WASM prerecorded-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
+        elif sweep_delay_only:
+            print("Focused Sweep Delay ID42 browser/WASM local-guitar Play and native comparison passed.")
         elif fractal_surround_delay_only:
             print("Focused Fractal Surround Delay Global Mix browser/WASM local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
@@ -2069,6 +2084,7 @@ def main() -> None:
         "test-fractal-multitap-global-mix",
         "test-fractal-phaser-global-mix",
         "inspect-build-path", "inspect-smoke-path",
+        "test-sweep-delay",
         "test-fractal-global-mix-delay",
         "test-fractal-surround-delay",
         "test-fractal-megatap-global-mix",
@@ -2251,6 +2267,8 @@ def main() -> None:
         inspect_web_build_path()
     elif action == "inspect-smoke-path":
         inspect_web_smoke_path()
+    elif action == "test-sweep-delay":
+        browser_test(sweep_delay_only=True)
     elif action == "test-fractal-global-mix-delay":
         browser_test(fractal_global_mix_delay_only=True)
     elif action == "test-fractal-surround-delay":

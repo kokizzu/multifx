@@ -466,44 +466,14 @@ public:
     void reset() noexcept override;
 
 private:
-    struct BiquadState {
-        float input_1 = 0.0F;
-        float input_2 = 0.0F;
-        float output_1 = 0.0F;
-        float output_2 = 0.0F;
-    };
-
-    void retarget_ramps() noexcept;
-    void advance_ramps() noexcept;
-    [[nodiscard]] float lfo_value(float phase) const noexcept;
-    [[nodiscard]] float filter_wet_sample(float input, std::uint16_t channel,
-                                          float cutoff_hz,
-                                          float resonance_q,
-                                          SweepDelayFilterType filter_type) noexcept;
-    [[nodiscard]] static float rate_hz_for(
-        const SweepDelayParameters& parameters) noexcept;
-
+    static constexpr std::size_t kGooseStateFloats = 51;
     float sample_rate_;
     std::uint16_t channels_;
     float max_delay_ms_;
-    Delay delay_;
+    std::vector<float> delay_ring_;
+    std::array<float, kGooseStateFloats> goose_state_{};
+    bool initialized_ = false;
     SweepDelayParameters parameters_{};
-    std::array<BiquadState, 2> filter_state_{};
-    float phase_ = 0.0F;
-    float current_mix_ = 0.25F;
-    float mix_step_ = 0.0F;
-    float current_start_hz_ = 250.0F;
-    float start_step_ = 0.0F;
-    float current_stop_hz_ = 6000.0F;
-    float stop_step_ = 0.0F;
-    float current_resonance_q_ = 1.2F;
-    float resonance_step_ = 0.0F;
-    float current_rate_hz_ = 0.5F;
-    float rate_step_ = 0.0F;
-    float current_phase_degrees_ = 90.0F;
-    float phase_step_ = 0.0F;
-    std::size_t ramp_total_ = 0;
-    std::size_t ramp_remaining_ = 0;
 };
 
 enum class RoomSize : std::uint8_t {
