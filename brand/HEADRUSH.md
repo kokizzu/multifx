@@ -6,7 +6,7 @@
 
 The official Prime effect list includes **Eleven Reverb**. The Prime User Guide v5.0.0 names these controls: **Decay**, **Tone**, **Pre-Delay**, **Mix**, and **Tails**. Values visible in the guide are screen examples; they do not establish parameter bounds or defaults. No numeric ranges or defaults were verified for these controls.
 
-The official downloads page lists a Prime User Guide v5.2, but that guide could not be inspected in this research pass. The installed firmware on any particular Prime is unknown, so v5.0.0 control documentation is not assumed to describe later firmware exactly.
+The official downloads page lists a Prime User Guide v5.2. The exact v5.2.0 PDF was downloaded and text-extracted on 2026-12-04 (87 pages; 11,709,295 bytes; SHA-256 `9f64092228bc99eac206e9dea25ba4c8c9d6c20b9dd5f1af26636c43cdc57a4e`). Printed pp. 22–30 give generic block-editing guidance, not an Eleven Reverb control table. The extracted guide therefore does not establish v5.2 control continuity; installed Prime firmware remains unknown.
 
 TabletFX has a project-authored Hall-engine wrapper at picker ID 143 / display 144 in **Reverb**, disabled by default. Its project defaults are Decay 3.0 s, Tone 0.55, Pre-Delay 20 ms, Mix 0.25, and Tails on; these values and all bounds are implementation choices, not values copied from the Prime screen. Native tests, local prerecorded Guitar-TECHS DI browser/WASM Play, Windows MinGW cross-build, and desktop CPU/memory measurements pass. This is control-role coverage only; it does not claim HeadRush's Eleven Reverb algorithm, DSP, topology, settings, or sound parity. Human listening, physical-device comparison, target-device performance, installed firmware, and v5.2 guide control continuity remain unverified.
 
@@ -14,20 +14,23 @@ Sources:
 
 - [HeadRush Prime product page and model list](https://www.headrushfx.com/products/prime/)
 - [HeadRush Prime User Guide v5.0.0 (PDF)](https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf)
+- [HeadRush Prime User Guide v5.2.0 (PDF)](https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf)
 - [HeadRush downloads (v5.2 guide listed)](https://www.headrushfx.com/downloads)
 
 ### Splicer — Rhythmic FX
 
 HeadRush Prime firmware v4.0.0 added **Splicer** to the new Rhythmic FX
 category. The current Prime product page lists it as a HeadRush Original. The
-current downloads page lists Prime firmware 5.2 and its v5.2 user guide, but
-the Splicer-specific behavior and controls are not published there.
+current downloads page lists Prime firmware 5.2 and its v5.2 user guide. The
+exact v5.2.0 guide was text-extracted on 2026-12-04; a full-text search found no
+occurrence of “Splicer” or the other new model names below.
 
-The checked v4.0.0 user guide has only generic instructions for editing effect
-blocks and contains no Splicer-specific entry. In the official sources checked,
-Splicer's processing behavior, parameter names, ranges and defaults, DSP cost,
-and block or placement limits remain undocumented. These details are unknown;
-the model listing alone does not establish how the effect sounds or works.
+The extracted v5.2.0 guide's printed pp. 22–30 cover only general block editing
+and common parameter categories; the guide contains no Splicer-specific entry or
+effect table. Its processing behavior, controls, ranges/defaults, DSP cost, and
+block or placement limits remain undocumented in the checked official sources.
+These details are unknown; the model listing alone does not establish how the
+effect sounds or works.
 
 Sources:
 
@@ -44,8 +47,9 @@ the Synth category. The same notes say that each block has an on-device
 contextual information dialog, but they do not publish the dialog contents.
 Prime firmware v4.0.0, released in November 2024, adds Spring Guru to Reverb,
 Kill Seq and Splicer to Rhythmic FX, and Arpeggiator controls to those three
-synth blocks. The checked v4.0.0 guide's Effects section gives only general
-block-editing instructions. The current v5.2.0 update notes, released in
+synth blocks. The exact v5.2.0 User Guide was text-extracted on 2026-12-04; its
+pp. 22–30 give generic block-editing instructions, and full-text search found no
+occurrence of these model names. The current v5.2.0 update notes, released in
 October 2026, record NAM A2 changes and general fixes/performance improvements;
 they do not record changes to these effects. The installed firmware on a
 particular Prime is unknown.
