@@ -798,7 +798,10 @@ const looperQuantizeSubdivision = document.querySelector("#looper-quantize-subdi
 const looperQuantizeTempoBpm = document.querySelector("#looper-quantize-tempo-bpm");
 const looperCutKeepPercent = document.querySelector("#looper-cut-keep-percent");
 const looperCutKeepPercentValue = document.querySelector("#looper-cut-keep-percent-value");
-const looperShortCutButton = document.querySelector("#looper-short-cut");
+const looperKeepPrefixButton = document.querySelector("#looper-keep-prefix");
+const looperReplaceFromPlayheadButton = document.querySelector(
+  "#looper-replace-from-playhead",
+);
 let lastLooperStatusMessage = null;
 const deluxeLooperReverse = document.querySelector("#deluxe-looper-reverse");
 const deluxeLooperHalfSpeed = document.querySelector("#deluxe-looper-half-speed");
@@ -8404,6 +8407,9 @@ async function setupProcessor(testOptions = null) {
       const sampleRate = Number(message.sampleRate) || 48000;
       const length = frames > 0 ? `${(frames / sampleRate).toFixed(2)} s` : "no loop";
       looperStatus.value = `${state} · ${length}${message.accepted ? "" : " · command unavailable"}`;
+      looperReplaceFromPlayheadButton.textContent = message.state === 4
+        ? "Finish replacement"
+        : "Replace from playhead";
      } else if (message?.type === "deluxe-looper-status") {
        renderDeluxeLooperStatus(message);
      } else if (message?.type === "shuffling-looper-status") {
@@ -13991,7 +13997,11 @@ async function runPhraseLooperEditBrowserSmokeTest() {
         looperCutKeepPercent.max !== "100" ||
         looperCutKeepPercent.step !== "1" ||
         looperCutKeepPercent.defaultValue !== "100") {
-      throw new Error("Phrase Looper Short Cut must have a 1–100% range and a safe 100% default.");
+      throw new Error("Phrase Looper Keep Prefix must have a 1–100% range and a safe 100% default.");
+    }
+    if (looperReplaceFromPlayheadButton?.dataset.looperCommand !== "9" ||
+        looperReplaceFromPlayheadButton.textContent.trim() !== "Replace from playhead") {
+      throw new Error("Phrase Looper must expose a separate playhead replacement control.");
     }
     await audioContext.resume();
     stopSource(false);
@@ -14217,6 +14227,69 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error(`Phrase Looper Play Once continued producing output after wrap (RMS ${playOncePostOutputRms}).`);
     }
 
+    stopSource(false);
+    const replacementSource = audioContext.createBufferSource();
+    replacementSource.buffer = decodedAudio;
+    replacementSource.loop = true;
+    replacementSource.connect(workletNode);
+    activeSource = replacementSource;
+    playbackOffset = 0;
+    playbackStartedAt = audioContext.currentTime;
+    workletNode.port.postMessage({ type: "active", value: true });
+    replacementSource.start(0, firstActiveFrame / decodedAudio.sampleRate);
+    const replacementPlay = await clickCommand(1, "playhead replacement playback");
+    if (!replacementPlay.accepted || replacementPlay.state !== 2) {
+      throw new Error("Phrase Looper could not start playback before replacement capture.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const replacementStart = await clickCommand(9, "start Short Cut replacement");
+    if (!replacementStart.accepted || replacementStart.state !== 4 ||
+        looperReplaceFromPlayheadButton.textContent.trim() !== "Finish replacement") {
+      throw new Error(`Phrase Looper Short Cut did not enter replacement recording: ${looperStatus.value}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 45));
+    const replacementFinish = await clickCommand(9, "finish Short Cut replacement");
+    if (!replacementFinish.accepted || replacementFinish.state !== 0 ||
+        replacementFinish.frames <= 0 || replacementFinish.frames >= recutFrames ||
+        looperReplaceFromPlayheadButton.textContent.trim() !== "Replace from playhead") {
+      throw new Error(`Phrase Looper Short Cut did not preserve the playhead prefix and capture replacement audio: ${looperStatus.value}`);
+    }
+    const undoReplacement = await clickCommand(4, "undo Short Cut replacement");
+    const redoReplacement = await clickCommand(5, "redo Short Cut replacement");
+    if (!undoReplacement.accepted || undoReplacement.frames !== recutFrames ||
+        !redoReplacement.accepted || redoReplacement.frames !== replacementFinish.frames) {
+      throw new Error("Phrase Looper Short Cut replacement undo/redo did not restore both loop versions.");
+    }
+    const replacementMemoryBytes = Number(replacementFinish.effectMemoryBytes);
+    if (!Number.isFinite(replacementMemoryBytes) ||
+        replacementMemoryBytes !== effectMemoryBytes) {
+      throw new Error("Phrase Looper Short Cut must reuse its existing sample buffers.");
+    }
+
+    stopSource(false);
+    const replacementSilence = audioContext.createBufferSource();
+    replacementSilence.buffer = silence;
+    replacementSilence.loop = true;
+    replacementSilence.connect(workletNode);
+    activeSource = replacementSilence;
+    playbackOffset = 0;
+    playbackStartedAt = audioContext.currentTime;
+    workletNode.port.postMessage({ type: "active", value: true });
+    replacementSilence.start();
+    const replacementOutput = await clickCommand(1, "play replacement clip");
+    if (!replacementOutput.accepted || replacementOutput.state !== 2) {
+      throw new Error("Phrase Looper replacement clip did not play after redo.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const replacementOutputRms = readOutputRms();
+    if (!Number.isFinite(replacementOutputRms) || replacementOutputRms <= 1e-5) {
+      throw new Error(`Phrase Looper replacement playback produced no output (RMS ${replacementOutputRms}).`);
+    }
+    await clickCommand(3, "stop replacement playback");
+
+    const finalLoopFrames = replacementFinish.frames;
+    const finalLoopPassMs =
+      1000 * finalLoopFrames / audioContext.sampleRate;
     const playStatus = await clickCommand(1, "Play stored loop");
     if (!playStatus.accepted || playStatus.state !== 2) {
       throw new Error("Phrase Looper Play did not enter loop playback.");

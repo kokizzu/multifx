@@ -236,6 +236,53 @@ int main() {
             throw std::runtime_error("could not start maximum-loop overdub");
         }
         print_process_profile("overdub_max_loop", process_looper);
+
+        constexpr std::size_t kComparisonFrames =
+            Looper::maximum_frames() / 2U;
+        constexpr std::size_t kReplacementStartFrame =
+            kComparisonFrames / 2U;
+        Looper contiguous_looper(kChannels);
+        record_loop(contiguous_looper, kComparisonFrames);
+        if (!contiguous_looper.play()) {
+            throw std::runtime_error("could not start contiguous comparison loop");
+        }
+
+        Looper replacement_looper(kChannels);
+        record_loop(replacement_looper, kComparisonFrames);
+        if (!replacement_looper.play()) {
+            throw std::runtime_error("could not start Short Cut comparison loop");
+        }
+        std::array<float, kFramesPerCallback * kChannels> replacement_block{};
+        for (std::size_t offset = 0U; offset < kReplacementStartFrame;
+             offset += kFramesPerCallback) {
+            replacement_looper.process(replacement_block, kChannels);
+        }
+        if (!replacement_looper.short_cut()) {
+            throw std::runtime_error("Short Cut comparison did not start");
+        }
+        for (std::size_t offset = 0U; offset < kReplacementStartFrame;
+             offset += kFramesPerCallback) {
+            fill_benchmark_block(replacement_block,
+                                 offset / kFramesPerCallback + 1000U);
+            replacement_looper.process(replacement_block, kChannels);
+        }
+        if (!replacement_looper.short_cut() ||
+            replacement_looper.loop_frames() != kComparisonFrames ||
+            !replacement_looper.play()) {
+            throw std::runtime_error("Short Cut comparison loop was not finalized");
+        }
+
+        std::cout << "Phrase Looper contiguous versus Short Cut-split playback "
+                     "comparison; same 2-second loop length and callback shape\n"
+                  << "sample_rate_hz=" << static_cast<unsigned>(kSampleRateHz)
+                  << " channels=" << kChannels
+                  << " loop_frames=" << kComparisonFrames
+                  << " replacement_start_frame=" << kReplacementStartFrame
+                  << " effect_memory_bytes=" << replacement_looper.memory_bytes()
+                  << " callback_deadline_ms=" << std::fixed
+                  << std::setprecision(6) << kCallbackDeadlineMs << '\n';
+        print_process_profile("contiguous_playback_2s", contiguous_looper);
+        print_process_profile("short_cut_split_playback_2s", replacement_looper);
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "Phrase Looper benchmark failed: " << error.what() << '\n';

@@ -20,6 +20,7 @@ enum class LooperState : std::uint8_t {
     Recording,
     Playing,
     Overdubbing,
+    ShortCutRecording,
 };
 
 /*
@@ -167,7 +168,8 @@ public:
 
     // Starts a replacement recording. The prior loop remains undoable.
     [[nodiscard]] bool record() noexcept {
-        if (state_ == LooperState::Recording || pending_record_start_) {
+        if (state_ == LooperState::Recording ||
+            state_ == LooperState::ShortCutRecording || pending_record_start_) {
             return false;
         }
         (void)request_recording_at(quantization_frame_);
@@ -185,10 +187,38 @@ public:
         return start_playback(true);
     }
 
+    // Two taps replace the loop from the current forward, full-speed playhead.
+    // The captured suffix uses the fixed history buffer and is not copied into
+    // the audio callback. Reverse and Half Time are rejected because the XR1
+    // manual does not describe Short Cut behavior in those modes.
+    [[nodiscard]] bool short_cut() noexcept {
+        if (state_ == LooperState::ShortCutRecording) {
+            return finish_short_cut_recording();
+        }
+        if (state_ != LooperState::Playing || loop_frames_ == 0U || reverse_ ||
+            half_speed_ || one_shot_ || pending_record_start_ ||
+            pending_record_stop_) {
+            return false;
+        }
+        materialize_split_clip();
+        short_cut_previous_frames_ = loop_frames_;
+        short_cut_start_frame_ = std::min(
+            static_cast<std::size_t>(playback_position_), loop_frames_ - 1U);
+        short_cut_capture_frames_ = 0U;
+        short_cut_resume_position_ = playback_position_;
+        undo_available_ = false;
+        redo_available_ = false;
+        short_cut_history_edit_ = false;
+        state_ = LooperState::ShortCutRecording;
+        one_shot_ = false;
+        return true;
+    }
+
     // Starts a forward, full-speed overdub of the existing loop.
     [[nodiscard]] bool overdub() noexcept {
         if (loop_frames_ == 0U || state_ == LooperState::Recording ||
-            state_ == LooperState::Overdubbing || pending_record_start_) {
+            state_ == LooperState::Overdubbing ||
+            state_ == LooperState::ShortCutRecording || pending_record_start_) {
             return false;
         }
         snapshot_for_edit();
@@ -205,10 +235,13 @@ public:
         if (loop_frames_ == 0U || frames_to_keep == 0U ||
             frames_to_keep >= loop_frames_ ||
             state_ == LooperState::Recording ||
-            state_ == LooperState::Overdubbing || pending_record_start_ ||
+            state_ == LooperState::Overdubbing ||
+            state_ == LooperState::ShortCutRecording || pending_record_start_ ||
             pending_record_stop_) {
             return false;
         }
+
+        materialize_split_clip();
 
         // This edit only changes the logical loop length. Keep the samples in
         // place and use the history length for constant-time undo and redo.
@@ -216,6 +249,7 @@ public:
         history_is_shared_ = true;
         undo_available_ = true;
         redo_available_ = false;
+        short_cut_history_edit_ = false;
         loop_frames_ = frames_to_keep;
         record_position_ = 0U;
         playback_position_ = 0.0;
@@ -234,6 +268,8 @@ public:
             return false;
         }
 
+        materialize_split_clip();
+
         const std::size_t original_frames = loop_frames_;
         const std::size_t original_samples = original_frames * channels_;
         std::copy_n(active_buffer_, original_samples, history_buffer_);
@@ -247,6 +283,7 @@ public:
         playback_position_ = 0.0;
         undo_available_ = true;
         redo_available_ = false;
+        short_cut_history_edit_ = false;
         return true;
     }
 
@@ -267,6 +304,16 @@ public:
     }
 
     [[nodiscard]] bool undo() noexcept {
+        if (state_ == LooperState::ShortCutRecording) return false;
+        if (short_cut_history_edit_) {
+            if (!split_clip_ || !undo_available_) return false;
+            loop_frames_ = history_frames_;
+            split_clip_ = false;
+            undo_available_ = false;
+            redo_available_ = true;
+            stop_immediately();
+            return true;
+        }
         if (!undo_available_) return false;
         swap_current_and_history();
         undo_available_ = false;
@@ -276,6 +323,16 @@ public:
     }
 
     [[nodiscard]] bool redo() noexcept {
+        if (state_ == LooperState::ShortCutRecording) return false;
+        if (short_cut_history_edit_) {
+            if (split_clip_ || !redo_available_) return false;
+            loop_frames_ = short_cut_new_frames_;
+            split_clip_ = true;
+            undo_available_ = true;
+            redo_available_ = false;
+            stop_immediately();
+            return true;
+        }
         if (!redo_available_) return false;
         swap_current_and_history();
         undo_available_ = true;
@@ -305,6 +362,14 @@ public:
         loop_frames_ = 0U;
         history_frames_ = 0U;
         history_is_shared_ = false;
+        split_clip_ = false;
+        short_cut_history_edit_ = false;
+        split_start_frame_ = 0U;
+        split_replacement_frames_ = 0U;
+        short_cut_previous_frames_ = 0U;
+        short_cut_new_frames_ = 0U;
+        short_cut_start_frame_ = 0U;
+        short_cut_capture_frames_ = 0U;
         record_position_ = 0U;
         half_speed_record_phase_ = false;
         playback_position_ = 0.0;
@@ -451,10 +516,12 @@ private:
         record_position_ = 0U;
         half_speed_record_phase_ = false;
         one_shot_ = false;
+        short_cut_capture_frames_ = 0U;
     }
 
     [[nodiscard]] bool start_playback(bool one_shot) noexcept {
-        if (loop_frames_ == 0U || state_ == LooperState::Recording) return false;
+        if (loop_frames_ == 0U || state_ == LooperState::Recording ||
+            state_ == LooperState::ShortCutRecording) return false;
         playback_position_ = reverse_
                                  ? static_cast<double>(loop_frames_ - 1U)
                                  : 0.0;
@@ -541,6 +608,26 @@ private:
                 continue;
             }
 
+            if (state_ == LooperState::ShortCutRecording) {
+                const std::size_t available =
+                    kMaximumFrames - short_cut_start_frame_;
+                if (short_cut_capture_frames_ >= available) {
+                    (void)finish_short_cut_recording();
+                    continue;
+                }
+                const std::size_t destination =
+                    (short_cut_start_frame_ + short_cut_capture_frames_) * channels_;
+                for (std::size_t channel = 0U; channel < channels_; ++channel) {
+                    history_buffer_[destination + channel] =
+                        bounded_sample(interleaved[sample_offset + channel]);
+                }
+                ++short_cut_capture_frames_;
+                if (short_cut_capture_frames_ == available) {
+                    (void)finish_short_cut_recording();
+                }
+                continue;
+            }
+
             if (state_ == LooperState::Overdubbing) {
                 const std::size_t destination = record_position_ * channels_;
                 for (std::size_t channel = 0U; channel < channels_; ++channel) {
@@ -574,15 +661,18 @@ private:
     }
 
     void snapshot_for_edit() noexcept {
+        materialize_split_clip();
         const std::size_t samples = loop_frames_ * channels_;
         std::copy_n(active_buffer_, samples, history_buffer_);
         history_frames_ = loop_frames_;
         history_is_shared_ = false;
         undo_available_ = true;
         redo_available_ = false;
+        short_cut_history_edit_ = false;
     }
 
     void begin_replacement_recording() noexcept {
+        materialize_split_clip();
         pending_record_start_ = false;
         pending_record_stop_ = false;
         std::swap(active_buffer_, history_buffer_);
@@ -590,6 +680,7 @@ private:
         history_is_shared_ = false;
         undo_available_ = true;
         redo_available_ = false;
+        short_cut_history_edit_ = false;
         loop_frames_ = 0U;
         record_position_ = 0U;
         playback_position_ = 0.0;
@@ -597,6 +688,47 @@ private:
         reverse_ = false;
         one_shot_ = false;
         state_ = LooperState::Recording;
+    }
+
+    [[nodiscard]] bool finish_short_cut_recording() noexcept {
+        if (state_ != LooperState::ShortCutRecording) return false;
+        if (short_cut_capture_frames_ == 0U) {
+            state_ = LooperState::Playing;
+            playback_position_ = short_cut_resume_position_;
+            return true;
+        }
+
+        history_frames_ = short_cut_previous_frames_;
+        history_is_shared_ = false;
+        split_start_frame_ = short_cut_start_frame_;
+        split_replacement_frames_ = short_cut_capture_frames_;
+        short_cut_new_frames_ = short_cut_start_frame_ +
+                                short_cut_capture_frames_;
+        loop_frames_ = short_cut_new_frames_;
+        split_clip_ = true;
+        short_cut_history_edit_ = true;
+        undo_available_ = true;
+        redo_available_ = false;
+        record_position_ = 0U;
+        playback_position_ = 0.0;
+        one_shot_ = false;
+        state_ = LooperState::Stopped;
+        short_cut_capture_frames_ = 0U;
+        return true;
+    }
+
+    void materialize_split_clip() noexcept {
+        if (!split_clip_) return;
+        const std::size_t end_frame = std::min(
+            split_start_frame_ + split_replacement_frames_, loop_frames_);
+        for (std::size_t frame = split_start_frame_; frame < end_frame; ++frame) {
+            const std::size_t offset = frame * channels_;
+            std::copy_n(history_buffer_ + offset, channels_, active_buffer_ + offset);
+        }
+        split_clip_ = false;
+        short_cut_history_edit_ = false;
+        split_start_frame_ = 0U;
+        split_replacement_frames_ = 0U;
     }
 
     void swap_current_and_history() noexcept {
@@ -684,6 +816,15 @@ private:
     bool one_shot_ = false;
     bool undo_available_ = false;
     bool redo_available_ = false;
+    bool split_clip_ = false;
+    bool short_cut_history_edit_ = false;
+    std::size_t split_start_frame_ = 0U;
+    std::size_t split_replacement_frames_ = 0U;
+    std::size_t short_cut_previous_frames_ = 0U;
+    std::size_t short_cut_new_frames_ = 0U;
+    std::size_t short_cut_start_frame_ = 0U;
+    std::size_t short_cut_capture_frames_ = 0U;
+    double short_cut_resume_position_ = 0.0;
 };
 
 }  // namespace tabletfx

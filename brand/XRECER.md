@@ -70,9 +70,10 @@ browser/WASM, and Windows shared-core cross-build checks pass. Memory and
 isolated callback-budget measurements are in
 [LATENCY_AND_QUALITY.md](../LATENCY_AND_QUALITY.md). Listening and hardware
 comparison remain open.
+
 Sources:
 
-- [XR1 User Manual V1.1.0 — Looper page](https://wiki.xrecer.com/docs/looper/index.html) — checked 2026-12-05; manual revision, not installed-firmware evidence.
+- [XR1 User Manual V1.1.0 — Looper page](https://wiki.xrecer.com/docs/looper/index.html) — checked 2026-12-05; accessible manual page, not installed-firmware evidence.
 - [XR1 FAQ](https://www.xrecer.com/pages/faq) — checked 2026-12-02; looper, Quantize, duration, saved Loop Files, and per-preset looper-block facts.
 - [XR1 MIDI reference](https://wiki.xrecer.com/docs/midi/index.html) — checked 2026-12-05; CC#49 toggles Half Time.
 - [XR1 User Manual V1.1.0 — effect list](https://wiki.xrecer.com/docs/effect-list/index.html) — checked 2026-12-05; Wow Flutter is named under Modulation, with no model-specific parameter table.

@@ -694,6 +694,97 @@ void test_cut_after_frames_is_allocation_free_and_audio_stays_finite() {
     }
 }
 
+void test_short_cut_replaces_from_playhead_and_is_undoable() {
+    using tabletfx::Looper;
+    using tabletfx::LooperState;
+
+    Looper looper(1U);
+    record_pattern(looper, 8U, 1U);
+    require(looper.play(), "Short Cut fixture should start playback");
+
+    std::array<float, 2U> advance{};
+    looper.process(advance, 1U);
+    require(looper.short_cut(),
+            "Short Cut should start from active forward playback");
+    require(looper.state() == LooperState::ShortCutRecording,
+            "Short Cut should expose a distinct replacement-recording state");
+
+    constexpr std::array<float, 3U> replacement{0.81F, -0.62F, 0.43F};
+    auto capture = replacement;
+    looper.process(capture, 1U);
+    require(capture == replacement,
+            "Short Cut capture should leave the input monitoring path unchanged");
+    require(looper.state() == LooperState::ShortCutRecording &&
+                looper.loop_frames() == 8U,
+            "the original loop should remain available until the second tap");
+
+    require(looper.short_cut(), "the second Short Cut tap should finish capture");
+    require(looper.state() == LooperState::Stopped &&
+                looper.loop_frames() == 5U,
+            "the replacement should keep the prefix and append captured frames");
+    require(looper.undo() && looper.loop_frames() == 8U,
+            "Short Cut should restore the full original loop on undo");
+    require(looper.redo() && looper.loop_frames() == 5U,
+            "Short Cut redo should restore the replacement clip");
+
+    require(looper.play(), "the replacement clip should play");
+    std::array<float, 5U> output{};
+    looper.process(output, 1U);
+    const std::array<float, 5U> expected{
+        loop_pattern(0U, 0U), loop_pattern(1U, 0U),
+        replacement[0], replacement[1], replacement[2]};
+    require(output == expected,
+            "playback should combine the untouched prefix and replacement audio");
+}
+
+void test_short_cut_rejects_unsupported_transport_and_does_not_allocate() {
+    using tabletfx::Looper;
+    using tabletfx::LooperState;
+
+    Looper empty(1U);
+    require(!empty.short_cut(), "Short Cut must reject an empty/stopped loop");
+
+    Looper reverse(1U);
+    record_pattern(reverse, 8U, 1U);
+    reverse.set_reverse(true);
+    require(reverse.play(), "reverse fixture should start playback");
+    require(!reverse.short_cut() &&
+                reverse.state() == LooperState::Playing,
+            "Short Cut must reject reverse playback without changing transport");
+
+    Looper half_speed(1U);
+    record_pattern(half_speed, 8U, 1U);
+    half_speed.set_half_speed(true);
+    require(half_speed.play(), "half-speed fixture should start playback");
+    require(!half_speed.short_cut() &&
+                half_speed.state() == LooperState::Playing,
+            "Short Cut must reject half-speed playback without changing transport");
+
+    Looper measured(1U);
+    record_pattern(measured, 32U, 1U);
+    const std::size_t memory_before = measured.memory_bytes();
+    require(measured.play(), "allocation fixture should start playback");
+    std::array<float, 4U> advance{};
+    measured.process(advance, 1U);
+    std::array<float, 2U> replacement{0.5F, -0.25F};
+
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    const bool started = measured.short_cut();
+    measured.process(replacement, 1U);
+    const bool finished = measured.short_cut();
+    const bool undone = measured.undo();
+    const bool redone = measured.redo();
+    count_allocations.store(false, std::memory_order_release);
+
+    require(started && finished && undone && redone,
+            "Short Cut capture and its history transitions should succeed");
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "Short Cut start, capture, finish, undo, and redo must not allocate");
+    require(measured.memory_bytes() == memory_before,
+            "Short Cut must reuse the looper's existing fixed buffers");
+}
+
 void test_capacity_reset_and_invalid_samples() {
     tabletfx::Looper looper(1U);
     require(looper.record(), "record should start");
@@ -1081,6 +1172,8 @@ int main() {
         test_cut_after_frames_playback_and_recording_states();
         test_cut_history_transitions_to_later_edits();
         test_cut_after_frames_is_allocation_free_and_audio_stays_finite();
+        test_short_cut_replaces_from_playhead_and_is_undoable();
+        test_short_cut_rejects_unsupported_transport_and_does_not_allocate();
         test_capacity_reset_and_invalid_samples();
         test_non_finite_samples_are_sanitized();
         test_auto_record_triggers_at_threshold_and_captures_crossing_frame();

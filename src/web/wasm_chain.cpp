@@ -1942,6 +1942,7 @@ public:
         case 6U: return looper->clear();
         case 7U: return looper->double_loop();
         case 8U: return looper->play_once();
+        case 9U: return looper->short_cut();
         default: return false;
         }
     }
