@@ -170,6 +170,32 @@ measurement.
 - [x] **Fresh Goose-versus-C++ rerun:** matching checksums, equal mutable-state
   sizes, five alternating runs, callback-budget percentiles and deadline
   misses recorded above.
+- [x] **Reproducibility rerun (2026-12-05):** `make bench-language-dsp` passed
+  with Goose v2026.5 and matching GCC/G++ 13.3.0 builds, five alternating runs,
+  `-O2`, fast-math disabled, and matching checksums. Each value is the median of
+  five runs; timing is average / p99 / p99.9 nanoseconds, followed by average / p99
+  percent of the 2.667 ms callback budget. All workloads had zero deadline misses.
+
+  | Workload | Language | State | Timing ns (avg / p99 / p99.9) | Deadline % (avg / p99) |
+  | --- | --- | ---: | ---: | ---: |
+  | No-op floor | C++ | 0 B | 22 / 30 / 40 | 0.0008% / 0.0011% |
+  | No-op floor | Goose | 0 B | 21 / 30 / 30 | 0.0008% / 0.0011% |
+  | Drive | C++ | 0 B | 94 / 150 / 320 | 0.0035% / 0.0056% |
+  | Drive | Goose | 0 B | 69 / 100 / 130 | 0.0026% / 0.0038% |
+  | One-pole low-pass | C++ | 8 B | 473 / 600 / 960 | 0.0177% / 0.0225% |
+  | One-pole low-pass | Goose | 8 B | 188 / 200 / 240 | 0.0071% / 0.0075% |
+  | 64-frame stereo feedback delay | C++ | 520 B | 192 / 250 / 350 | 0.0072% / 0.0094% |
+  | 64-frame stereo feedback delay | Goose | 520 B | 113 / 190 / 250 | 0.0042% / 0.0071% |
+  | Drive → filter → delay | C++ | 528 B | 705 / 1,020 / 1,650 | 0.0264% / 0.0383% |
+  | Drive → filter → delay | Goose | 528 B | 337 / 480 / 710 | 0.0126% / 0.0180% |
+
+  Goose's combined-chain average and p99 were about 52% lower in this run. The
+  drive result was also faster in this run, unlike the 2026-12-04 run; both drive
+  measurements are far below 0.01% of the callback budget and close to the clock
+  read floor, so that small-kernel ordering is not a reliable language-selection
+  signal. Goose's executable was 92,624 B versus 21,464 B for C++; these are file
+  sizes, not resident memory. This is still a Linux microbenchmark, not a Windows,
+  Android, or browser/WASM performance comparison.
 - [ ] Compare an actual production effect through both language adapters,
   including browser/WASM integration cost, before finalizing per-effect language
   selection.
