@@ -1688,6 +1688,18 @@ On AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo with 128-frame ca
 | 8 voices, 15 ms granule | 0.6968% | 1.7314% | 2.6596% | 3.5753% | 6.6531% | 0/20,000 |
 
 The large isolated maxima are scheduler/host outliers; no profile missed its callback deadline. These are processor-call timings on this desktop, not whole-chain load or a prediction for mobile hardware. One, four, and eight voices run respectively at 0.397%, 0.993%, and 1.814% p95 of the callback budget in this test. `make test` and the focused local-guitar `make web-test-fractal-plex-detune` pass; `make windows-cross-build` passes the Windows MinGW core/offline-renderer build. A separate full `make web-browser-test` run still fails in its unrelated existing Through-Zero Flanger smoke; the focused Detune test passes. Human listening, Windows runtime/UI, Android/Linux/Windows device timing, exact FM9 Mark II Turbo applicability, and installed firmware remain unverified. No Fractal DSP/settings/latency/sound parity is claimed.
+## Fractal Plex MUTE FX IN series bypass — 2026-12-05
+
+`make test-plex-delay-bypass-metrics` ran the focused Plex Delay test in the Linux CMake Release build. The benchmark warmed the same 48 kHz stereo Plex processor for 16 active callbacks, then timed 10,000 `process_bypassed()` calls per block size with the project MUTE FX IN default. The CTest harness does not print the CPU model; percentages are isolated processor-call wall time divided by each callback deadline, not whole-chain CPU or a device prediction.
+
+The processor reports 1,312,400 B of allocated state before and after both profiles (0 B persistent memory delta). MUTE FX IN uses a fixed 1,024 B stack scratch array for its zero-input tail blocks; this is the array size, not total compiler stack usage. The dry path has no added fixed latency. The focused native allocation guard observed zero allocations while processing.
+
+| Stereo frames | Deadline | p50 | p95 | p99 | p99.9 | Max | State | Persistent delta | Fixed scratch | Deadline misses |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 64 | 1.333 ms | 0.336% | 0.4215% | 0.543% | 1.47758% | 5.06415% | 1,312,400 B | 0 B | 1,024 B | 0/10,000 |
+| 128 | 2.667 ms | 0.332288% | 0.446625% | 0.586875% | 1.34704% | 3.50411% | 1,312,400 B | 0 B | 1,024 B | 0/10,000 |
+
+The benchmark reports callback-cost fractions as percentages of the deadline, not as an absolute DSP hardware utilization measure. `make test-plex-delay-bypass-metrics` also passed the full 157-test native CTest suite, 13 fixture-safety tests, and docs validation; its verbose focused CTest output prints these measurements. The local prerecorded Guitar-TECHS DI browser Play smoke captured Mix-scaled dry output with relative RMS error 0 and an existing delay tail that decayed from 0.0185010 early RMS to 0.0130918 late RMS over the capture. `make windows-cross-build` compiled the MinGW shared core and offline renderer. Browser/native runtime on Windows, device CPU, and human listening remain unverified.
 ## Phrase Looper Double / Short Cut — 2026-12-03
 
 On AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, the Phrase Looper was benchmarked with a maximum 192,000-frame (4 s) stereo loop and fixed effect memory of 3,072,152 B (3,072,000 B sample storage). Each profile used 256 warm-up and 30,000 measured 128-frame callbacks at 48 kHz; the callback budget is 2.666667 ms. Timed regions contain only `process()`: loop recording, Play/overdub setup and snapshots, and deterministic input-block regeneration are outside the timing. Values are percentages of that callback budget, not whole-chain or hardware CPU load.

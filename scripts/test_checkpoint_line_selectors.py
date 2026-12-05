@@ -8,6 +8,38 @@ from checkpoint_line_selectors import (
 )
 
 
+class FractalPlexBypassSelectorTests(unittest.TestCase):
+    def test_checkpoint_scope_and_matrix_selector_are_narrow(self):
+        from checkpoint_line_selectors import (
+            PARTIAL_CHECKPOINT_LINE_SELECTORS,
+            select_checkpoint_line_patch,
+        )
+
+        expected_paths = {
+            "EFFECTS_MATRIX.md", "IMPLEMENTATION_CHECKLIST.md",
+            "LATENCY_AND_QUALITY.md", "include/tabletfx/effects/plex_delay.hpp",
+            "make/effects.mk", "make/publish.mk",
+            "scripts/checkpoint_line_selectors.py", "scripts/publish_checkpoint.py",
+            "scripts/publish_isolated_checkpoint.py", "scripts/run_cmake.py",
+            "scripts/test_checkpoint_line_selectors.py", "tests/test_plex_delay.cpp",
+            "web/app.js",
+        }
+        selectors = PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-bypass"]
+        self.assertEqual(set(selectors), expected_paths)
+        self.assertNotIn("src/effects/plex_delay.cpp", selectors)
+
+        diff = "\n".join((
+            "diff --git a/EFFECTS_MATRIX.md b/EFFECTS_MATRIX.md",
+            "--- a/EFFECTS_MATRIX.md", "+++ b/EFFECTS_MATRIX.md",
+            "@@ -190 +190,3 @@",
+            "+**Plex Delay series bypass checkpoint (2026-12-05):** verified paragraph",
+            "+unrelated future note",
+        ))
+        selected = select_checkpoint_line_patch(
+            "fractal-plex-bypass", "EFFECTS_MATRIX.md", diff,
+        )
+        self.assertIn("Plex Delay series bypass checkpoint", selected)
+        self.assertNotIn("unrelated future note", selected)
 class ExactLineSelectorTests(unittest.TestCase):
     def test_replacement_can_select_unique_lines_across_other_hunk_changes(self):
         diff = """diff --git a/example.js b/example.js

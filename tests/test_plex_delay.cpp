@@ -3,12 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
 #include <new>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -37,6 +39,128 @@ tabletfx::PlexDelayParameters simple_parameters() {
     return p;
 }
 
+void test_mute_fx_in_bypass_passes_dry_and_spills_tail_without_allocations() {
+    auto parameters = simple_parameters();
+    parameters.active_lines = 1U;
+    parameters.time_ms[0] = 1.0F;
+    parameters.mix = 0.5F;
+    parameters.bypass_mode = tabletfx::PlexDelayBypassMode::mute_fx_in;
+    tabletfx::PlexDelay delay(8000.0F, 100.0F, parameters);
+    std::array<float, 1U> impulse{1.0F};
+    delay.process(impulse, 1U);
+
+    std::array<float, 24U> bypassed{};
+    bypassed.fill(0.25F);
+    delay.process_bypassed(bypassed, 1U);
+    require(std::abs(bypassed[0] - 0.125F) < 1.0e-6F,
+            "MUTE FX IN dry output should retain the configured Mix law");
+    require(std::any_of(bypassed.begin() + 1, bypassed.end(),
+                        [](float sample) { return sample > 0.125F; }),
+            "MUTE FX IN bypass should emit an existing delay tail");
+
+    std::array<float, 256U> allocation_probe{};
+    allocation_probe.fill(0.1F);
+    allocation_count.store(0U, std::memory_order_relaxed);
+    watch_allocations.store(true, std::memory_order_relaxed);
+    delay.process_bypassed(allocation_probe, 1U);
+    watch_allocations.store(false, std::memory_order_relaxed);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "MUTE FX IN bypass should not allocate while processing audio");
+
+    tabletfx::PlexDelayParameters defaults;
+    tabletfx::PlexDelay default_delay(8000.0F, 100.0F, defaults);
+    std::array<float, 2U> default_dry{0.5F, -0.25F};
+    default_delay.process_bypassed(default_dry, 2U);
+    require(std::abs(default_dry[0] - 0.375F) < 1.0e-6F &&
+                std::abs(default_dry[1] + 0.1875F) < 1.0e-6F,
+            "the default MUTE FX IN mode should apply the default Mix to dry audio");
+
+    auto non_default = defaults;
+    non_default.mix = 0.4F;
+    non_default.level_db = -6.0F;
+    non_default.balance = 0.5F;
+    tabletfx::PlexDelay adjusted_delay(8000.0F, 100.0F, non_default);
+    std::array<float, 2U> adjusted_dry{0.5F, -0.5F};
+    adjusted_delay.process_bypassed(adjusted_dry, 2U);
+    const float level = std::pow(10.0F, -6.0F / 20.0F);
+    require(std::abs(adjusted_dry[0] - 0.5F * 0.6F * level * 0.5F) <
+                    1.0e-6F &&
+                std::abs(adjusted_dry[1] + 0.5F * 0.6F * level) <
+                    1.0e-6F,
+            "MUTE FX IN dry output should honor project Mix, Level, and Balance");
+
+    parameters.bypass_mode = tabletfx::PlexDelayBypassMode::thru;
+    tabletfx::PlexDelay thru(8000.0F, 100.0F, parameters);
+    std::array<float, 4U> thru_audio{0.1F, -0.2F, 0.3F, -0.4F};
+    const auto original = thru_audio;
+    thru.process_bypassed(thru_audio, 1U);
+    require(thru_audio == original,
+            "project THRU bypass should preserve input exactly");
+}
+void report_mute_fx_in_bypass_callback_cost() {
+    constexpr std::size_t measurement_count = 10000U;
+    constexpr std::size_t maximum_callback_frames = 128U;
+    constexpr std::size_t transient_tail_scratch_bytes =
+        maximum_callback_frames * 2U * sizeof(float);
+    const auto measure_callback_size = [&](std::size_t callback_frames) {
+        const std::size_t callback_samples = callback_frames * 2U;
+        const double callback_budget_nanoseconds =
+            1000000000.0 * static_cast<double>(callback_frames) / 48000.0;
+        tabletfx::PlexDelayParameters parameters;
+        parameters.bypass_mode = tabletfx::PlexDelayBypassMode::mute_fx_in;
+        tabletfx::PlexDelay delay(48000.0F, 2000.0F, parameters);
+        const std::size_t memory_before = delay.memory_bytes();
+        std::array<float, maximum_callback_frames * 2U> audio{};
+        const std::span<float> callback_audio(audio.data(), callback_samples);
+        for (std::size_t block = 0U; block < 16U; ++block) {
+            for (std::size_t sample = 0U; sample < callback_samples; ++sample) {
+                audio[sample] = 0.2F * std::sin(
+                    6.2831853071795864769F * 220.0F *
+                    static_cast<float>(block * callback_frames + sample / 2U) /
+                    48000.0F);
+            }
+            delay.process(callback_audio, 2U);
+        }
+        std::vector<double> elapsed_nanoseconds;
+        elapsed_nanoseconds.reserve(measurement_count);
+        std::size_t deadline_misses = 0U;
+        for (std::size_t callback = 0U; callback < measurement_count; ++callback) {
+            std::fill_n(audio.begin(), callback_samples, 0.05F);
+            const auto start = std::chrono::steady_clock::now();
+            delay.process_bypassed(callback_audio, 2U);
+            const auto elapsed = std::chrono::steady_clock::now() - start;
+            const double elapsed_ns =
+                std::chrono::duration<double, std::nano>(elapsed).count();
+            elapsed_nanoseconds.push_back(elapsed_ns);
+            if (elapsed_ns > callback_budget_nanoseconds) ++deadline_misses;
+        }
+        std::sort(elapsed_nanoseconds.begin(), elapsed_nanoseconds.end());
+        const auto percentile = [&](double fraction) {
+            const std::size_t index = static_cast<std::size_t>(
+                fraction * static_cast<double>(elapsed_nanoseconds.size() - 1U));
+            return elapsed_nanoseconds[index];
+        };
+        const auto callback_percent = [&](double nanoseconds) {
+            return 100.0 * nanoseconds / callback_budget_nanoseconds;
+        };
+        const std::size_t memory_after = delay.memory_bytes();
+        std::cout << "MUTE FX IN Plex bypass CPU (48 kHz stereo, "
+                  << callback_frames << " frames, " << measurement_count
+                  << " callbacks): state_bytes=" << memory_before
+                  << " memory_delta_bytes="
+                  << static_cast<long long>(memory_after) -
+                         static_cast<long long>(memory_before)
+                  << " transient_tail_stack_scratch_bytes="
+                  << transient_tail_scratch_bytes
+                  << " p50_percent=" << callback_percent(percentile(0.50))
+                  << " p95_percent=" << callback_percent(percentile(0.95))
+                  << " p99_percent=" << callback_percent(percentile(0.99))
+                  << " p99_9_percent=" << callback_percent(percentile(0.999))
+                  << " max_percent=" << callback_percent(elapsed_nanoseconds.back())
+                  << " deadline_misses=" << deadline_misses << "/"
+                  << measurement_count << "\n";
+    };
+    measure_callback_size(64U);
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -820,6 +944,8 @@ void test_stereo_spread_and_advanced_bounds() {
 
 int main() {
     try {
+        test_mute_fx_in_bypass_passes_dry_and_spills_tail_without_allocations();
+        report_mute_fx_in_bypass_callback_cost();
         test_line_timing_count_pan_and_dry_path();
         test_kill_dry_removes_direct_signal_and_keeps_wet_output();
         test_project_global_mix_offset_defaults_clamps_and_preserves_base_mix();

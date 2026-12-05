@@ -54,8 +54,13 @@ enum class PlexPitchDirection : std::uint8_t {
     reverse,
 };
 
+enum class PlexDelayBypassMode : std::uint8_t {
+    thru,
+    mute_fx_in,
+};
 struct PlexDelayParameters {
     std::uint8_t active_lines = 8U;
+    PlexDelayBypassMode bypass_mode = PlexDelayBypassMode::mute_fx_in;
     std::array<float, plex_delay_line_count> time_ms{
         45.0F, 70.0F, 110.0F, 150.0F, 220.0F, 300.0F, 450.0F, 600.0F};
     std::array<DelayTimeMode, plex_delay_line_count> time_mode{};
@@ -191,6 +196,50 @@ public:
     void configure(PlexDelayParameters parameters) noexcept;
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
+    // Project-authored series MUTE FX IN behavior: preserve the dry path at
+    // its configured gain while zero-input processing advances the existing
+    // delay state so audible tails can decay; no new buffer or heap storage
+    // is allocated.
+    void process_bypassed(std::span<float> interleaved,
+                          std::uint16_t channels) noexcept override {
+        if (parameters_.bypass_mode != PlexDelayBypassMode::mute_fx_in ||
+            channels == 0U || channels > 2U) {
+            return;
+        }
+        constexpr std::size_t chunk_frames = 128U;
+        std::array<float, chunk_frames * 2U> wet_tail{};
+        const std::size_t frames = interleaved.size() /
+                                   static_cast<std::size_t>(channels);
+        const float dry_mix = parameters_.kill_dry
+            ? 0.0F : 1.0F - effective_mix_;
+        const float balance_left = parameters_.balance > 0.0F
+            ? 1.0F - parameters_.balance : 1.0F;
+        const float balance_right = parameters_.balance < 0.0F
+            ? 1.0F + parameters_.balance : 1.0F;
+        for (std::size_t frame = 0U; frame < frames;
+             frame += chunk_frames) {
+            const std::size_t remaining = frames - frame;
+            const std::size_t current_frames =
+                remaining < chunk_frames ? remaining : chunk_frames;
+            const std::size_t sample_count = current_frames * channels;
+            for (std::size_t sample = 0U; sample < sample_count; ++sample) {
+                wet_tail[sample] = 0.0F;
+            }
+            const std::span<float> tail_chunk(wet_tail.data(), sample_count);
+            process(tail_chunk, channels);
+            const std::size_t input_offset = frame * channels;
+            for (std::size_t sample = 0U; sample < sample_count; ++sample) {
+                const std::size_t channel = sample % channels;
+                const float dry_gain = output_level_linear_ * dry_mix *
+                    (channels == 2U
+                        ? (channel == 0U ? balance_left : balance_right)
+                        : 1.0F);
+                interleaved[input_offset + sample] =
+                    safe_signal(interleaved[input_offset + sample] * dry_gain +
+                                wet_tail[sample]);
+            }
+        }
+    }
     void reset() noexcept override;
 
 private:

@@ -466,6 +466,7 @@ def main() -> None:
             "bench-prime-drum-machine",
             "test-delay-unit",
             "test-target",
+            "test-plex-delay-bypass-metrics",
             "bench-headrush-bbd-mode",
             "configure",
             "build",
@@ -525,6 +526,9 @@ def main() -> None:
     elif action == "test-target":
         test_target(cmake, ctest or "ctest", args.build_target,
                     args.test_filter, args.verbose)
+    elif action == "test-plex-delay-bypass-metrics":
+        test_target(cmake, find_ctest(cmake), "tabletfx_plex_delay_tests",
+                    "^tabletfx_plex_delay_tests$", True)
     elif action == "bench":
         build(cmake)
         print(f"CPU: {cpu_name()}")

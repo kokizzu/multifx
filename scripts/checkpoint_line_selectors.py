@@ -16,6 +16,65 @@ STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS: dict[
     str, dict[str, tuple[LineSelectorOperation, ...]]
 ] = {}
 
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-bypass"] = {
+    "EFFECTS_MATRIX.md": (
+        {"span": {"start_prefix": "+**Plex Delay series bypass checkpoint (2026-12-05):**", "line_count": 1}},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {"start_prefix": "+- [x] Checked the November 2026 [Blocks Guide]", "line_count": 5}},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start_prefix": "+## Fractal Plex MUTE FX IN series bypass", "line_count": 12}},
+    ),
+    "include/tabletfx/effects/plex_delay.hpp": (
+        "+enum class PlexDelayBypassMode : std::uint8_t {",
+        "+    thru,",
+        "+    mute_fx_in,",
+        "+};",
+        "+    PlexDelayBypassMode bypass_mode = PlexDelayBypassMode::mute_fx_in;",
+        {"span": {"start_prefix": "+    // Project-authored series MUTE FX IN behavior:", "line_count": 44}},
+    ),
+    "make/effects.mk": (
+        {"span": {"start_prefix": "+.PHONY: test-plex-delay-bypass-metrics", "line_count": 3}},
+    ),
+    "make/publish.mk": (
+        "+PUBLISH_CHECKPOINTS += fractal-plex-bypass",
+        {"span": {"start_prefix": "+.PHONY: isolated-fractal-plex-bypass-plan isolated-fractal-plex-bypass-publish", "line_count": 6}},
+        {"span": {"start_prefix": "+.PHONY: test-fractal-plex-bypass-selector", "line_count": 3}},
+        {"span": {"start_prefix": "+.PHONY: test-fractal-plex-bypass-isolated", "line_count": 3}},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start_prefix": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-bypass"] = {', "end": "+}", "end_after_start": True}},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start_prefix": "+FRACTAL_PLEX_BYPASS_CHECKPOINT_PATHS = (", "line_count": 15}},
+        {"span": {"start_prefix": '+    "fractal-plex-bypass": (', "line_count": 4}},
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        {"span": {"start_prefix": '+    "fractal-plex-bypass": (', "line_count": 15}},
+        '+    "fractal-plex-bypass",',
+    ),
+    "scripts/run_cmake.py": (
+        '+            "test-plex-delay-bypass-metrics",',
+        {"span": {"start_prefix": "+    elif action == \"test-plex-delay-bypass-metrics\":", "line_count": 3}},
+    ),
+    "scripts/test_checkpoint_line_selectors.py": (
+        {"span": {"start_prefix": "+class FractalPlexBypassSelectorTests(unittest.TestCase):", "end": '+        self.assertNotIn("unrelated future note", selected)', "end_after_start": True}},
+    ),
+    "tests/test_plex_delay.cpp": (
+        "+#include <chrono>",
+        "+#include <span>",
+        {"span": {"start_prefix": "+void test_mute_fx_in_bypass_passes_dry_and_spills_tail_without_allocations()", "line_count": 58}},
+        {"span": {"start_prefix": "+void report_mute_fx_in_bypass_callback_cost()", "line_count": 64}},
+        "+        test_mute_fx_in_bypass_passes_dry_and_spills_tail_without_allocations();",
+        "+        report_mute_fx_in_bypass_callback_cost();",
+    ),
+    "web/app.js": (
+        {"span": {"start_prefix": "+async function runFractalPlexBypassBrowserSmokeTest(", "line_count": 224}},
+        '+        const plexBypassSmoke = await runFractalPlexBypassBrowserSmokeTest(',
+        "+          plexBypass: plexBypassSmoke,",
+    ),
+}
 PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {
     "CMakeLists.txt": (
         "+add_executable(tabletfx_multiband_compressor_bench apps/multiband_compressor_bench.cpp)",

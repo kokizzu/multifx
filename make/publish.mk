@@ -480,6 +480,7 @@ PUBLISH_CHECKPOINTS += fractal-surround-delay
 PUBLISH_CHECKPOINTS += tone-master-small-hall
 PUBLISH_CHECKPOINTS += fractal-plex-shift
 PUBLISH_CHECKPOINTS += fractal-plex-detune
+PUBLISH_CHECKPOINTS += fractal-plex-bypass
 PUBLISH_CHECKPOINTS += pitch-ring-mod
 PUBLISH_CHECKPOINTS += headrush-phaser-stereo
 PUBLISH_CHECKPOINTS += headrush-phase-invert
@@ -1008,6 +1009,18 @@ isolated-fractal-plex-detune-plan:
 
 isolated-fractal-plex-detune-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-plex-detune
+.PHONY: isolated-fractal-plex-bypass-plan isolated-fractal-plex-bypass-publish
+isolated-fractal-plex-bypass-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-plex-bypass
+
+isolated-fractal-plex-bypass-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-plex-bypass
+.PHONY: test-fractal-plex-bypass-selector
+test-fractal-plex-bypass-selector:
+	$(PYTHON) scripts/test_checkpoint_line_selectors.py FractalPlexBypassSelectorTests
+.PHONY: test-fractal-plex-bypass-isolated
+test-fractal-plex-bypass-isolated:
+	$(PYTHON) scripts/test_publish_isolated_checkpoint.py IsolatedCheckpointTests.test_fractal_plex_bypass_plan_uses_narrow_paths_and_preserves_real_index
 .PHONY: isolated-wasapi-period-plan isolated-wasapi-period-publish
 isolated-wasapi-period-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan wasapi-period

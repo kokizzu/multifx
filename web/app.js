@@ -16276,6 +16276,230 @@ async function runPlexDelayBrowserSmokeTest(reference, captureView, captureBuffe
   }
 }
 
+async function runFractalPlexBypassBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 76;
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousControls = [...plexDelayGlobalControls, ...plexDelayLineControls].map(
+    (control) => control.type === "checkbox" ? control.checked : control.value,
+  );
+  let silenceSource = null;
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels < 1 || !reference?.samples?.length) {
+      throw new Error("Plex bypass smoke test requires local prerecorded guitar DI audio.");
+    }
+    const row = [...document.querySelectorAll(".effect-row")].find(
+      (item) => item.querySelector("[data-effect]")?.dataset.effect === String(effectIndex),
+    );
+    const bypassCheckbox = document.querySelector(`[data-effect="${effectIndex}"]`);
+    if (!row || row.dataset.category !== "delay" || !bypassCheckbox) {
+      throw new Error("Plex Delay ID 76 must remain available under the Delay category.");
+    }
+    effectCategoryFilter.value = "delay";
+    updateEffectBrowser();
+    await audioContext.resume();
+    stopSource(false);
+
+    const setGlobal = (name, value) => {
+      const control = plexDelayGlobalControls.find(
+        (item) => item.dataset.plexGlobal === name,
+      );
+      if (!control) throw new Error(`Plex Delay control ${name} is unavailable.`);
+      if (control.type === "checkbox") control.checked = Boolean(value);
+      else control.value = String(value);
+    };
+    const setEffects = async (plexEnabled) => {
+      for (const box of document.querySelectorAll("[data-effect]")) {
+        const index = Number(box.dataset.effect);
+        const enabled = index === 0 || (index === effectIndex && plexEnabled);
+        box.checked = enabled;
+        workletNode.port.postMessage({ type: "enable", index, value: enabled });
+      }
+      await waitForBrowserSmokeWorkletBarrier();
+    };
+    const setLine = (index, name, value) => {
+      const control = plexDelayLines[index]?.querySelector(
+        `[data-plex-line-param="${name}"]`,
+      );
+      if (!control) throw new Error(`Plex Delay line ${index} control ${name} is unavailable.`);
+      control.value = String(value);
+    };
+    const configure = (mixPercent) => {
+      for (const [name, value] of Object.entries({
+        pitchMode: "delay", activeLines: 1, inputSelect: 0,
+        tempoBpm: 120, masterTime: 1, masterLevel: 100, masterPan: 100,
+        decaySeconds: 0.5, diffusion: 0, inputDiffusionMix: 0,
+        inputDiffusionTimeMs: 20, lowCutHz: 20, highCutHz: 20000,
+        preDelayMs: 0, stackMode: 0, inputGainDb: 0,
+        mix: mixPercent, killDry: false, levelDb: 0, balance: 0,
+        stereoSpread: 100, wetFilterType: 0, wetFilterFrequencyHz: 1400,
+        wetFilterQ: 1, wetFilterGainDb: 0, filterLfoEnabled: false,
+        envelopeEnabled: false, duckerAttenuationDb: 0,
+      })) setGlobal(name, value);
+      setLine(0, "timeMode", 0);
+      setLine(0, "timeMs", 80);
+      setLine(0, "division", 4);
+      setLine(0, "level", 100);
+      setLine(0, "pan", 0);
+      updatePlexDelayOptions();
+    };
+    const capturePlay = async () => {
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForBrowserSmokeWorkletBarrier();
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Plex bypass guitar playback.")), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    };
+
+    configure(0);
+    await setEffects(false);
+    const bypassDryFull = await capturePlay();
+    configure(50);
+    await setEffects(false);
+    const bypassDry = await capturePlay();
+    let dryErrorSquares = 0;
+    let expectedSquares = 0;
+    for (let index = 0; index < Math.min(bypassDryFull.length, bypassDry.length); index += 1) {
+      const expected = bypassDryFull[index] * 0.5;
+      const difference = bypassDry[index] - expected;
+      dryErrorSquares += difference * difference;
+      expectedSquares += expected * expected;
+    }
+    const dryRelativeRmsError = Math.sqrt(
+      dryErrorSquares / Math.max(1e-20, expectedSquares),
+    );
+    if (!Number.isFinite(dryRelativeRmsError) || dryRelativeRmsError > 0.02 ||
+        Math.sqrt(expectedSquares / Math.max(1, bypassDry.length)) < 1e-5) {
+      throw new Error(`Plex MUTE FX IN dry-path Mix scaling failed: relative RMS error=${dryRelativeRmsError}.`);
+    }
+
+    configure(50);
+    await setEffects(true);
+    workletNode.port.postMessage({ type: "reset" });
+    await waitForBrowserSmokeWorkletBarrier();
+    const input = decodedAudio.getChannelData(0);
+    const warmupFrames = Math.min(input.length, Math.floor(audioContext.sampleRate * 0.35));
+    if (warmupFrames < 2) throw new Error("Local guitar DI fixture is too short to prime Plex Delay.");
+    let windowSquares = 0;
+    for (let frame = 0; frame < warmupFrames; frame += 1) windowSquares += input[frame] * input[frame];
+    let bestWindowSquares = windowSquares;
+    let bestStartFrame = 0;
+    for (let startFrame = 1; startFrame + warmupFrames <= input.length; startFrame += 1) {
+      windowSquares += input[startFrame + warmupFrames - 1] ** 2 - input[startFrame - 1] ** 2;
+      if (windowSquares > bestWindowSquares) {
+        bestWindowSquares = windowSquares;
+        bestStartFrame = startFrame;
+      }
+    }
+    if (bestWindowSquares / warmupFrames < 1e-8) {
+      throw new Error("Local guitar DI fixture has no strong window to prime Plex Delay.");
+    }
+    playbackOffset = bestStartFrame / decodedAudio.sampleRate;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting Plex Delay tail priming.")), 5000,
+      )),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    const source = activeSource;
+    if (!source) throw new Error("Plex Delay local DI source was not available for tail priming.");
+    source.onended = null;
+    try { source.stop(); } catch { /* The bounded DI segment can end concurrently. */ }
+    try { source.disconnect(); } catch { /* Already disconnected. */ }
+    activeSource = null;
+    silenceSource = audioContext.createBufferSource();
+    silenceSource.buffer = audioContext.createBuffer(
+      reference.channels, Math.ceil(audioContext.sampleRate * 2), audioContext.sampleRate,
+    );
+    silenceSource.loop = true;
+    silenceSource.connect(workletNode);
+    silenceSource.start();
+
+    bypassCheckbox.checked = false;
+    workletNode.port.postMessage({ type: "enable", index: effectIndex, value: false });
+    await waitForBrowserSmokeWorkletBarrier();
+    workletNode.port.postMessage({ type: "capture-reset" });
+    await waitForBrowserSmokeWorkletBarrier();
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    const tailFrames = Math.min(
+      Math.floor(audioContext.sampleRate * 1.2),
+      Math.floor(captureBuffer.byteLength / Float32Array.BYTES_PER_ELEMENT / reference.channels),
+    );
+    const tailSamples = tailFrames * reference.channels;
+    const captureStartedAt = performance.now();
+    while (Atomics.load(captureView, 0) < tailSamples) {
+      if (performance.now() - captureStartedAt > 5000) {
+        throw new Error(`Timed out capturing Plex MUTE FX IN tail (${Atomics.load(captureView, 0)} of ${tailSamples} samples).`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    const tail = new Float32Array(captureBuffer).slice(0, tailSamples);
+    let peak = 0;
+    let earlySquares = 0;
+    let lateSquares = 0;
+    const halfSamples = Math.floor(tail.length / 2);
+    for (let index = 0; index < tail.length; index += 1) {
+      if (!Number.isFinite(tail[index])) throw new Error("Plex bypass tail contains a non-finite sample.");
+      peak = Math.max(peak, Math.abs(tail[index]));
+      if (index < halfSamples) earlySquares += tail[index] * tail[index];
+      else lateSquares += tail[index] * tail[index];
+    }
+    const earlyRms = Math.sqrt(earlySquares / Math.max(1, halfSamples));
+    const lateRms = Math.sqrt(lateSquares / Math.max(1, tail.length - halfSamples));
+    if (peak < 1e-5 || earlyRms < 1e-6 || lateRms >= earlyRms * 0.75) {
+      throw new Error(`Plex MUTE FX IN tail was absent or did not decay: peak=${peak}, early=${earlyRms}, late=${lateRms}.`);
+    }
+    return {
+      pickerId: effectIndex,
+      category: row.querySelector(".effect-category-tag")?.textContent,
+      mode: "project default MUTE FX IN",
+      dryRelativeRmsError,
+      bypassTailPeak: peak,
+      bypassTailEarlyRms: earlyRms,
+      bypassTailLateRms: lateRms,
+      transientTailStackBytes: 128 * 2 * Float32Array.BYTES_PER_ELEMENT,
+    };
+  } finally {
+    stopSource(false);
+    if (silenceSource) {
+      try { silenceSource.stop(); } catch { /* Already stopped. */ }
+      try { silenceSource.disconnect(); } catch { /* Already disconnected. */ }
+    }
+    for (const [index, control] of [...plexDelayGlobalControls, ...plexDelayLineControls].entries()) {
+      if (control.type === "checkbox") control.checked = previousControls[index];
+      else control.value = previousControls[index];
+    }
+    updatePlexDelayOptions();
+    for (const box of document.querySelectorAll("[data-effect]")) {
+      const index = Number(box.dataset.effect);
+      box.checked = Boolean(previousEffectState[index]);
+      workletNode?.port.postMessage({
+        type: "enable", index, value: Boolean(previousEffectState[index]),
+      });
+    }
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
 async function runCelestialReverbBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousControls = celestialReverbControls.map((control) =>
@@ -32283,6 +32507,7 @@ async function runBrowserSelfTest() {
         const plexDelaySmoke = await runPlexDelayBrowserSmokeTest(
           reference, captureView, captureBuffer,
         );
+        const plexBypassSmoke = await runFractalPlexBypassBrowserSmokeTest(
         const focusedReport = {
           result: "passed",
           browser: navigator.userAgent,
@@ -32290,6 +32515,7 @@ async function runBrowserSelfTest() {
           channels: reference.channels,
           frames: reference.frames,
           plexDelay: plexDelaySmoke,
+          plexBypass: plexBypassSmoke,
         };
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);

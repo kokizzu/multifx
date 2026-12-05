@@ -379,4 +379,7 @@ web-test-feedbacker: test-feedbacker web-build
 	$(PYTHON) scripts/web.py test-feedbacker
 bench-feedbacker:
 	$(PYTHON) scripts/run_cmake.py bench-feedbacker
+.PHONY: test-plex-delay-bypass-metrics
+test-plex-delay-bypass-metrics:
+	$(PYTHON) scripts/run_cmake.py test-plex-delay-bypass-metrics
 include $(dir $(lastword $(MAKEFILE_LIST)))shimmer_verb.mk

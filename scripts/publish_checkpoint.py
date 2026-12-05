@@ -3364,6 +3364,21 @@ FRACTAL_PLEX_DETUNE_CHECKPOINT_PATHS = (
     "web/audio-worklet.js",
     "web/index.html",
 )
+FRACTAL_PLEX_BYPASS_CHECKPOINT_PATHS = (
+    "EFFECTS_MATRIX.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "include/tabletfx/effects/plex_delay.hpp",
+    "make/effects.mk",
+    "make/publish.mk",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/test_checkpoint_line_selectors.py",
+    "tests/test_plex_delay.cpp",
+    "web/app.js",
+)
 CHECKPOINTS = {
     "effect-runtime-142-145": (
         EFFECT_RUNTIME_142_145_CHECKPOINT_PATHS,
@@ -3376,6 +3391,10 @@ CHECKPOINTS = {
     "fractal-plex-detune": (
         FRACTAL_PLEX_DETUNE_CHECKPOINT_PATHS,
         "feat: add project-authored Fractal Plex Detune mode",
+    ),
+    "fractal-plex-bypass": (
+        FRACTAL_PLEX_BYPASS_CHECKPOINT_PATHS,
+        "feat: add project-authored Plex series bypass tails",
     ),
     "headrush-phase-invert": (
         HEADRUSH_PHASE_INVERT_CHECKPOINT_PATHS,
