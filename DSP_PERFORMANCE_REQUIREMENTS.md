@@ -236,6 +236,32 @@ measurement.
 - [x] Make the browser Play/reset replay test deterministic. The worklet now resets at the first non-silent input sample and acknowledges that reset before source scheduling. Three consecutive `make web-test-stereo-harmonic-tremolo` runs captured 48,000 stereo frames with exact replay (`resetReplayMaxError: 0`).
 - [x] Extend the compile-time descriptor pilot to the project-authored Fast Hard Gate. Its six controls now expose stable keys, defaults, bounds, units, and smoothing metadata; static assertions bind the descriptor to its stable ID, parameter defaults, fixed state size, zero latency, and no-allocation/no-lock contract. `make test-fast-hard-gate` passed and `make windows-cross-build` compiled the shared core; DSP processing behavior is unchanged.
 
+## Audio-Driven Synth language comparison (2026-12-06)
+
+Five alternating Release runs compared the same per-sample envelope/filter
+algorithm in C++20 and Goose v2026.5 on Linux. Both used `-O2`; C++ disabled
+fast-math and FP contraction. Each run had 3,000 warm-up and 20,000 measured
+48 kHz stereo callbacks of 128 frames (2.667 ms deadline). Table values are
+the median across runs and show p50 / p95 / p99 / p99.9 / maximum callback
+time as a percentage of that deadline.
+
+| Profile | Language | Effect state | Callback budget % (p50 / p95 / p99 / p99.9 / max) | Deadline misses | Benchmark executable |
+| --- | --- | ---: | --- | ---: | ---: |
+| Defaults | C++ | 1,128 B | 0.0881 / 0.1103 / 0.1406 / 0.3382 / 1.2323 | 0 / 20,000 | 23,512 B |
+| Defaults | Goose | 1,120 B | 0.1013 / 0.1020 / 0.1493 / 0.3285 / 0.9469 | 0 / 20,000 | 88,728 B |
+| High resonance and drive | C++ | 1,128 B | 0.0885 / 0.0911 / 0.1403 / 0.3375 / 1.2732 | 0 / 20,000 | 23,512 B |
+| High resonance and drive | Goose | 1,120 B | 0.1013 / 0.1016 / 0.1024 / 0.3098 / 0.8824 | 0 / 20,000 | 88,728 B |
+
+C++ had the lower p50 in both profiles. Goose had a lower p99 in the high
+resonance/drive profile, while C++ was slightly lower at default; tail ordering
+also changed by profile. Output checksums stayed within the benchmark's
+2e-5-relative tolerance. These five runs show no stable overall CPU winner.
+The C++ benchmark executable was smaller; executable file size is not process
+RSS or final application size. Keep the current C++ implementation as the
+baseline and measure on target hardware before considering an effect-specific
+Goose port. This Linux microbenchmark does not measure Android, Windows device,
+or browser/WASM end-to-end cost.
+
 ### Per-effect completion gate
 
 For each new or ported effect, its completion checklist must link to evidence in
