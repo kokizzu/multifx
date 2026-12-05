@@ -12,6 +12,14 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
+## Line 6 Helix Stadium 12 String role — project-authored doubler (2026-12-06)
+
+- [x] Verified the Stadium model list names 12 String as a Mono Line 6 Original first appearing in firmware 1.0. The live Effects manual provides no model-specific control table, numeric limits/defaults, tracking behavior, DSP percentage, or latency. Dynamic DSP groups this with poly/high-DSP effects (up to two such blocks per preset, at most one per primary path); this vendor placement limit is not TabletFX CPU usage.
+- [x] Added the default-disabled Pitch ID 152 / display 153 stage with a 0% wet default, 12 ms delay, 0.50 ms modulation depth, and 0.40 Hz rate. Controls are project-authored: wet 0–50%, delay 6–20 ms, depth 0–2 ms, rate 0.05–2 Hz. It adds one unison-like delayed voice; it does not model the twelve strings/courses, add octave strings, or claim Line 6 settings, DSP, tracking, latency, or sound parity.
+- [x] `make test-twelve-string-doubler` and focused HeadlessChrome/WASM local Guitar-TECHS stereo-DI Play/capture pass. Native coverage includes immediate bit-exact dry output, delayed wet onset, chord fundamentals, stereo independence, bounds, finite samples, reset, partition continuity, and zero processing allocations. The browser checks category, default-disabled state, control limits, active memory, and audible output change.
+- [x] `make windows-cross-build` passes the MinGW shared-core/benchmark/offline-renderer build. Native state is 8,608 B; active WASM effect state is 8,572 B at 48 kHz stereo. Fixed dry latency is 0 samples and `process()` allocates nothing. On Ryzen 9 5950X Release at 48 kHz stereo / 128 frames, default p50/p95/p99/p99.9/max CPU was 0.0364/0.0409/0.0484/0.1463/0.8036% of the 2.667 ms callback budget; maximum-wet/modulation was 0.0443/0.0446/0.0735/0.2595/0.6484%, with 0/20,000 misses in both profiles.
+- [ ] Manual listening, physical Stadium comparison, and Android/Linux/Windows target-device audio/timing remain open; the installed hardware firmware is also unknown.
+
 ## XRecer XR1 Mice Distortion — project-authored Drive & fuzz effect (2026-12-06)
 
 - [x] Verified the exact-model XR1 User Manual V1.1.0 (November 2026): its Effects List places Mice Distortion in Advance Overdrive and names Pro Co RAT as the reference. The manual does not publish this model's control table, ranges/defaults, circuit/DSP, or latency.

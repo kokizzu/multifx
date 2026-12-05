@@ -619,7 +619,7 @@ Reference coverage: Helix poly effects; Zoom's separate poly/mono/harmony entrie
 - [ ] **PIT-10 · P2** Two-voice intelligent harmony and user-defined scales.
 - [ ] **PIT-11 · P1** Expression-controlled pitch bend/whammy; label its verified mono/poly behavior.
 - [ ] **PIT-12 · P2** Polyphonic continuous bend if it passes chord/latency tests.
-- [ ] **PIT-13 · P1** Twelve-string-style doubling, with limitations documented.
+- [x] **PIT-13 · P1** Twelve-string-style doubling with documented limitations. The current project-authored short modulated-delay doubler is Pitch ID 152, not note-aware twelve-course emulation; automated coverage and CPU/memory results are in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
 - [ ] **PIT-14 · P2** Pitch sequencer/arpeggiated intervals.
 - [ ] **PIT-15 · P2** Formant adjustment where supported, with independent tests.
 - [ ] **PIT-16 · P1** Per-voice dry/wet, smoothing, quality/latency profile, and stable backend identity.

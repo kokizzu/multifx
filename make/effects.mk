@@ -390,3 +390,11 @@ web-test-mice-distortion: test-mice-distortion web-build
 	$(PYTHON) scripts/web.py test-mice-distortion
 bench-mice-distortion:
 	$(PYTHON) scripts/run_cmake.py bench-mice-distortion
+.PHONY: test-twelve-string-doubler web-test-twelve-string-doubler web-smoke-twelve-string-doubler bench-twelve-string-doubler
+test-twelve-string-doubler:
+web-test-twelve-string-doubler: test-twelve-string-doubler web-build
+	$(PYTHON) scripts/web.py test-twelve-string-doubler
+web-smoke-twelve-string-doubler:
+	$(PYTHON) scripts/web.py test-twelve-string-doubler
+bench-twelve-string-doubler:
+	$(PYTHON) scripts/run_cmake.py bench-twelve-string-doubler

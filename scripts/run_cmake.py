@@ -192,6 +192,9 @@ def bench_mice_distortion(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_twelve_string_doubler(cmake: str) -> None:
+        "tabletfx_twelve_string_doubler_bench.exe"
+        else "tabletfx_twelve_string_doubler_bench"
 def bench_shuffling_looper(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -520,6 +523,7 @@ def main() -> None:
              "bench-glooper", "bench-porta-preamp",
                   "windows-build"),
             "bench-mice-distortion",
+            "bench-twelve-string-doubler",
     )
     parser.add_argument("--test-filter", default="")
     parser.add_argument("--verbose", action="store_true")
@@ -624,6 +628,8 @@ def main() -> None:
         bench_muff_fuzz(cmake)
     elif action == "bench-mice-distortion":
         bench_mice_distortion(cmake)
+    elif action == "bench-twelve-string-doubler":
+        bench_twelve_string_doubler(cmake)
     elif action == "bench-glooper":
         bench_glooper(cmake)
     elif action == "bench-phrase-looper":

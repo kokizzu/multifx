@@ -428,6 +428,7 @@ const EFFECT_NAMES = [
   "Shimmer Verb · project-authored, no Fractal DSP/sound parity",
   "Wow Flutter · project-authored from XR1 category name only",
   "Mice Distortion · project-authored soft clipping, not XR1/RAT parity",
+  "Twelve-String Doubler · project-authored short modulated-delay partner voice",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -479,6 +480,7 @@ const DEFAULT_PARAMETERS = {
   rockBoxDistortion: [0.5, 0.5, 0, 10],
   rockBoxBoost: [0, 0, 10],
   miceDistortion: [0.35, 0.25, 0, 1, 10],
+  twelveStringDoubler: [0, 12, 0.5, 0.4],
   stereoCrossover: {
     frequencyHz: 500,
     frequencyMultiplier: "x1",
@@ -1097,6 +1099,12 @@ const miceDistortionControls = [
   document.querySelector("#mice-distortion-volume-db"),
   document.querySelector("#mice-distortion-mix-percent"),
   document.querySelector("#mice-distortion-smoothing-ms"),
+];
+const twelveStringDoublerControls = [
+  document.querySelector("#twelve-string-doubler-wet-percent"),
+  document.querySelector("#twelve-string-doubler-delay-ms"),
+  document.querySelector("#twelve-string-doubler-detune-depth-ms"),
+  document.querySelector("#twelve-string-doubler-rate-hz"),
 ];
 const stereoCrossoverControls = {
   frequencyHz: document.querySelector("#stereo-crossover-frequency-hz"),
@@ -9430,7 +9438,7 @@ async function runPrimeGlobalEqBrowserSmokeTest({
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext || reference.channels !== 2 ||
-        decodedAudio.numberOfChannels !== 2 || effectRows.length !== 152) {
+        decodedAudio.numberOfChannels !== 2 || effectRows.length !== 153) {
       throw new Error("Prime Global EQ browser test requires the stereo prerecorded guitar DI and current picker.");
     }
     const inChainEq = effectRows[113]?.querySelector(".effect-name")?.textContent || "";
@@ -10556,6 +10564,31 @@ for (const control of miceDistortionControls) {
   control.addEventListener("change", updateMiceDistortion);
 }
 updateMiceDistortion();
+
+function updateTwelveStringDoubler() {
+  const values = [
+    Number(twelveStringDoublerControls[0].value) / 100,
+    Number(twelveStringDoublerControls[1].value),
+    Number(twelveStringDoublerControls[2].value),
+    Number(twelveStringDoublerControls[3].value),
+  ];
+  DEFAULT_PARAMETERS.twelveStringDoubler = values;
+  twelveStringDoublerControls[0].parentElement.querySelector("output").value =
+    `${Math.round(values[0] * 100)}%`;
+  twelveStringDoublerControls[1].parentElement.querySelector("output").value =
+    `${values[1].toFixed(1)} ms`;
+  twelveStringDoublerControls[2].parentElement.querySelector("output").value =
+    `${values[2].toFixed(2)} ms`;
+  twelveStringDoublerControls[3].parentElement.querySelector("output").value =
+    `${values[3].toFixed(2)} Hz`;
+  workletNode?.port.postMessage({ type: "twelve-string-doubler", value: values });
+}
+
+for (const control of twelveStringDoublerControls) {
+  control.addEventListener("input", updateTwelveStringDoubler);
+  control.addEventListener("change", updateTwelveStringDoubler);
+}
+updateTwelveStringDoubler();
 
 function updateStereoCrossover() {
   const values = {
@@ -15471,8 +15504,8 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
   if (!workletNode || !decodedAudio || !audioContext) {
     throw new Error("Prime BBD Delay smoke test requires the ready browser chain and local guitar DI.");
   }
-  if (EFFECT_NAMES.length !== 152 || effectRows.length !== 152 ||
-      effectMemory.length !== 152 || ids.some((id, index) => id !== index) ||
+  if (EFFECT_NAMES.length !== 153 || effectRows.length !== 153 ||
+      effectMemory.length !== 153 || ids.some((id, index) => id !== index) ||
       !EFFECT_NAMES[147]?.startsWith("Prime BBD Delay") ||
       row?.dataset.category !== "delay" ||
       row.querySelector(".effect-number")?.textContent.trim() !== "148" ||
@@ -15664,8 +15697,8 @@ async function runFeedbackerBrowserSmokeTest(reference, captureView, captureBuff
   if (!workletNode || !decodedAudio || !audioContext) {
     throw new Error("Feedbacker smoke test requires the ready chain and local prerecorded guitar DI.");
   }
-  if (EFFECT_NAMES.length !== 152 || effectRows.length !== 152 ||
-      effectMemory.length !== 152 || ids.some((id, index) => id !== index) ||
+  if (EFFECT_NAMES.length !== 153 || effectRows.length !== 153 ||
+      effectMemory.length !== 153 || ids.some((id, index) => id !== index) ||
       !EFFECT_NAMES[148]?.startsWith("Feedbacker") ||
       row?.dataset.category !== "dynamics" || effectInput?.defaultChecked ||
       row.querySelector(".effect-number")?.textContent.trim() !== "149" ||
@@ -18426,6 +18459,170 @@ async function runMiceDistortionBrowserSmokeTest(reference, captureView, capture
     updateMiceDistortion();
     document.querySelectorAll("[data-effect]").forEach((box, index) => {
       box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runTwelveStringDoublerBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 152;
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = twelveStringDoublerControls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.twelveStringDoubler];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.sampleRate !== 48000) {
+      throw new Error("Twelve-String Doubler smoke requires local stereo guitar DI at 48 kHz.");
+    }
+    const rows = [...effectsList.querySelectorAll(".effect-row")];
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const note = document.querySelector("[data-twelve-string-doubler-note]")?.textContent ?? "";
+    const ids = rows.map((effectRow) =>
+      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+    if (EFFECT_NAMES.length !== 153 || rows.length !== 153 ||
+        effectMemory.length !== 153 || ids.some((id, index) => id !== index) ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Twelve-String Doubler · project-authored") ||
+        row?.dataset.category !== "pitch" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "153" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Pitch" ||
+        twelveStringDoublerControls.length !== 4 || previousEffectState[effectIndex] ||
+        effectMemory[effectIndex] !== 0 ||
+        previousParameters.join(",") !== "0,12,0.5,0.4" ||
+        !note.includes("not a note-aware 12-string emulator") ||
+        !note.includes("No Line 6 DSP or sound parity")) {
+      throw new Error(`Twelve-String Doubler picker/category/note/default check failed: ${JSON.stringify({
+        names: EFFECT_NAMES.length, rows: rows.length, memory: effectMemory.length,
+        maxId: ids.at(-1), name: EFFECT_NAMES[effectIndex], category: row?.dataset.category,
+        number: row?.querySelector(".effect-number")?.textContent.trim(),
+        tag: row?.querySelector(".effect-category-tag")?.textContent.trim(),
+        defaults: previousParameters, enabled: previousEffectState[effectIndex],
+        activeMemory: effectMemory[effectIndex], controls: twelveStringDoublerControls.length,
+        note,
+      })}`);
+    }
+    for (const [control, minimum, maximum, step] of [
+      [twelveStringDoublerControls[0], "0", "50", "1"],
+      [twelveStringDoublerControls[1], "6", "20", "0.1"],
+      [twelveStringDoublerControls[2], "0", "2", "0.01"],
+      [twelveStringDoublerControls[3], "0.05", "2", "0.01"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum || control.step !== step) {
+        throw new Error(`Twelve-String Doubler control bounds mismatch for ${control.id}.`);
+      }
+    }
+
+    effectCategoryFilter.value = "pitch";
+    effectSearch.value = "twelve-string doubler";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Pitch picker cannot find Twelve-String Doubler.");
+    await audioContext.resume();
+    stopSource(false);
+    let barrierSequence = 0;
+    const capture = async (enabled) => {
+      updateTwelveStringDoubler();
+      document.querySelectorAll("[data-effect]").forEach((checkbox, index) => {
+        checkbox.checked = index === 0 || (enabled && index === effectIndex);
+        workletNode.port.postMessage({ type: "enable", index, value: checkbox.checked });
+      });
+      await waitForWorkletBarrier(
+        workletNode.port, `twelve-string-config-${++barrierSequence}`,
+      );
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForWorkletBarrier(
+        workletNode.port, `twelve-string-reset-${barrierSequence}`,
+      );
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting local guitar Play for Twelve-String Doubler.")),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice();
+      if (output.length !== reference.samples.length ||
+          output.some((sample) => !Number.isFinite(sample))) {
+        throw new Error("Twelve-String Doubler Play capture has invalid length or non-finite audio.");
+      }
+      return output;
+    };
+    const measureRms = (samples) => {
+      let squares = 0;
+      for (const sample of samples) squares += sample * sample;
+      return Math.sqrt(squares / Math.max(1, samples.length));
+    };
+    const dry = await capture(false);
+    twelveStringDoublerControls[0].value = "35";
+    twelveStringDoublerControls[1].value = "12";
+    twelveStringDoublerControls[2].value = "1.5";
+    twelveStringDoublerControls[3].value = "0.7";
+    updateTwelveStringDoubler();
+    const wet = await capture(true);
+    let differenceSquares = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      const difference = wet[index] - dry[index];
+      differenceSquares += difference * difference;
+    }
+    const differenceRms = Math.sqrt(differenceSquares / Math.max(1, dry.length));
+    const activeMemoryBytes = await new Promise((resolve, reject) => {
+      const token = `twelve-string-memory-${Date.now()}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading Twelve-String Doubler active memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
+    });
+    if (measureRms(dry) <= 1e-6 || measureRms(wet) <= 1e-6 ||
+        differenceRms <= 1e-5 || activeMemoryBytes < 8192 ||
+        activeMemoryBytes > 12288 ||
+        DEFAULT_PARAMETERS.twelveStringDoubler.join(",") !== "0.35,12,1.5,0.7") {
+      throw new Error(`Twelve-String Doubler Play, parameter update, or memory check failed (difference RMS=${differenceRms}, active memory=${activeMemoryBytes} B).`);
+    }
+    return {
+      effectIndex,
+      category: "Pitch",
+      defaults: [0, 12, 0.5, 0.4],
+      activeParameters: DEFAULT_PARAMETERS.twelveStringDoubler,
+      dryLatencyFrames: 0,
+      activeEffectStateBytes: activeMemoryBytes,
+      dryRms: measureRms(dry),
+      wetRms: measureRms(wet),
+      differenceRms,
+      isNoteAwareTwelveStringEmulation: false,
+      line6DspOrSoundParity: false,
+    };
+  } finally {
+    stopSource(false);
+    twelveStringDoublerControls.forEach((control, index) => {
+      control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.twelveStringDoubler = previousParameters;
+    updateTwelveStringDoubler();
+    document.querySelectorAll("[data-effect]").forEach((checkbox, index) => {
+      checkbox.checked = previousEffectState[index];
       workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
     });
     effectCategoryFilter.value = previousCategory;
@@ -30883,7 +31080,7 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const pitchIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-    if (pitchIds.join(",") !== "22,50,51,74,99,101,110,112,115" || effectCount.value !== `9 of ${effectRows.length}` ||
+    if (pitchIds.join(",") !== "22,50,51,74,99,101,110,112,115,152" || effectCount.value !== `10 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
       throw new Error("The Pitch category must list the polyphonic shifter, harmonizer, pitch sequencers, and Chromatic Pitch Delay.");
     }
@@ -31369,6 +31566,9 @@ async function runBrowserSelfTest() {
       parityEnabled[150] = false;
       // Project-authored Mice Distortion has a focused Play/WASM test, not an offline CLI parity stage.
       parityEnabled[151] = false;
+    // The project-authored Twelve-String Doubler has a focused local Play test,
+    // not an offline renderer parity stage.
+    parityEnabled[152] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -31997,6 +32197,23 @@ async function runBrowserSelfTest() {
         document.title = "PASS · Mice Distortion browser test";
         return;
       }
+      if (new URLSearchParams(location.search).get("selftest") === "twelve-string-doubler") {
+        testResult.textContent = "Playing local guitar DI through project-authored Twelve-String Doubler…";
+        const smoke = await runTwelveStringDoublerBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          twelveStringDoubler: smoke,
+        });
+        document.title = "PASS · Twelve-String Doubler browser test";
+        return;
+      }
       if (new URLSearchParams(location.search).get("selftest") === "barber-pole-phaser") {
         testResult.textContent = "Playing local guitar DI through Barber Pole Phaser…";
         const smoke = await runBarberPolePhaserBrowserSmokeTest(reference, captureView, captureBuffer);
@@ -32437,7 +32654,7 @@ async function runBrowserSelfTest() {
         };
         try {
           const row = effectRows[126];
-            if (effectRows.length !== 152 || row?.dataset.category !== "reverb" ||
+            if (effectRows.length !== 153 || row?.dataset.category !== "reverb" ||
               row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
               initialEffectState[126] ||
               DEFAULT_PARAMETERS.synthTextureReverb.join(",") !== "0.25,0.45,4.5,7200,0,240,0" ||

@@ -103,6 +103,7 @@
 #include "tabletfx/effects/octave_fuzz.hpp"
 #include "tabletfx/effects/rock_box_dist.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
+#include "tabletfx/effects/twelve_string_doubler.hpp"
 #include "tabletfx/effects/rock_box_boost.hpp"
 #include "tabletfx/effects/stereo_panner.hpp"
 #include "tabletfx/effects/stereo_crossover.hpp"
@@ -516,7 +517,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 57; // Optional IDs through 150 are exposed here.
+        return effects_.size() + 59; // Optional IDs through 152 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -1013,6 +1014,22 @@ public:
             }
             mice_distortion_enabled_ = enabled;
             if (!enabled && mice_distortion_) mice_distortion_->reset();
+            return true;
+        }
+        if (index == 152U) {
+            if (enabled && !twelve_string_doubler_) {
+                try {
+                    twelve_string_doubler_ = std::make_unique<
+                        tabletfx::TwelveStringDoubler>(
+                            static_cast<float>(sample_rate_), channels_,
+                            twelve_string_doubler_parameters_);
+                } catch (...) {
+                    twelve_string_doubler_enabled_ = false;
+                    return false;
+                }
+            }
+            twelve_string_doubler_enabled_ = enabled;
+            if (!enabled && twelve_string_doubler_) twelve_string_doubler_->reset();
             return true;
         }
         if (index >= effects_.size()) {
@@ -1615,6 +1632,13 @@ public:
             }
             return;
         }
+        if (index == 152U) {
+            if (twelve_string_doubler_enabled_ && twelve_string_doubler_) {
+                twelve_string_doubler_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1730,6 +1754,7 @@ public:
         if (shimmer_verb_) shimmer_verb_->reset();
         if (xr1_wow_flutter_) xr1_wow_flutter_->reset();
         if (mice_distortion_) mice_distortion_->reset();
+        if (twelve_string_doubler_) twelve_string_doubler_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -4255,6 +4280,29 @@ public:
         }
     }
 
+    void configure_twelve_string_doubler(float wet_level, float delay_ms,
+                                         float detune_depth_ms,
+                                         float rate_hz) noexcept {
+        const auto bounded = [](float value, float fallback, float minimum,
+                                float maximum) noexcept {
+            return std::isfinite(value) ? std::clamp(value, minimum, maximum)
+                                        : fallback;
+        };
+        twelve_string_doubler_parameters_.wet_level = bounded(
+            wet_level, twelve_string_doubler_parameters_.wet_level, 0.0F, 0.5F);
+        twelve_string_doubler_parameters_.delay_ms = bounded(
+            delay_ms, twelve_string_doubler_parameters_.delay_ms, 6.0F, 20.0F);
+        twelve_string_doubler_parameters_.detune_depth_ms = bounded(
+            detune_depth_ms, twelve_string_doubler_parameters_.detune_depth_ms,
+            0.0F, 2.0F);
+        twelve_string_doubler_parameters_.rate_hz = bounded(
+            rate_hz, twelve_string_doubler_parameters_.rate_hz, 0.05F, 2.0F);
+        if (twelve_string_doubler_) {
+            twelve_string_doubler_->set_parameters(
+                twelve_string_doubler_parameters_);
+        }
+    }
+
     void configure_stereo_panner(
         float rate_hz, float width_percent, std::uint32_t waveform,
         std::uint32_t tempo_sync, float tempo_bpm, std::uint32_t division,
@@ -5444,6 +5492,9 @@ public:
         if (shimmer_verb_) bytes += shimmer_verb_->memory_bytes();
         if (xr1_wow_flutter_) bytes += xr1_wow_flutter_->memory_bytes();
         if (mice_distortion_) bytes += mice_distortion_->memory_bytes();
+        if (twelve_string_doubler_) {
+            bytes += twelve_string_doubler_->memory_bytes();
+        }
         if (reverse_reverb_) bytes += reverse_reverb_->memory_bytes();
         if (barber_pole_phaser_) bytes += barber_pole_phaser_->memory_bytes();
         if (fractal_custom_shifter_) bytes += fractal_custom_shifter_->memory_bytes();
@@ -5812,6 +5863,12 @@ public:
                           ? std::numeric_limits<std::uint32_t>::max()
                           : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 152U && twelve_string_doubler_) {
+            const std::size_t bytes = twelve_string_doubler_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                          ? std::numeric_limits<std::uint32_t>::max()
+                          : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5891,6 +5948,8 @@ private:
         case 149U: return shimmer_verb_ != nullptr && shimmer_verb_enabled_;
         case 150U: return xr1_wow_flutter_ != nullptr && xr1_wow_flutter_enabled_;
         case 151U: return mice_distortion_ != nullptr && mice_distortion_enabled_;
+        case 152U: return twelve_string_doubler_ != nullptr &&
+                          twelve_string_doubler_enabled_;
         default: return false;
         }
     }
@@ -6372,6 +6431,9 @@ public:
     std::unique_ptr<tabletfx::MiceDistortion> mice_distortion_;
     tabletfx::MiceDistortionParameters mice_distortion_parameters_{};
     bool mice_distortion_enabled_ = false;
+    std::unique_ptr<tabletfx::TwelveStringDoubler> twelve_string_doubler_;
+    tabletfx::TwelveStringDoublerParameters twelve_string_doubler_parameters_{};
+    bool twelve_string_doubler_enabled_ = false;
     std::unique_ptr<tabletfx::effects::ReverseReverb> reverse_reverb_;
     std::unique_ptr<tabletfx::BarberPolePhaser> barber_pole_phaser_;
     std::array<float, 5> prime_eleven_reverb_parameters_{
@@ -7861,6 +7923,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_mice_distortion(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_mice_distortion(
             distortion, filter, volume_db, mix, smoothing_ms);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_twelve_string_doubler(
+    void* opaque, float wet_level, float delay_ms,
+    float detune_depth_ms, float rate_hz) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_twelve_string_doubler(
+            wet_level, delay_ms, detune_depth_ms, rate_hz);
     }
 }
 

@@ -275,6 +275,7 @@
         <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="149"><span class="effect-number">150</span><span class="effect-name">Shimmer Verb · project-authored, no Fractal DSP/sound parity</span><span class="effect-default">1× size · 3.0 s decay · intensity 3 · Forward · 0% mix · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
         <label class="effect-row" data-category="modulation" data-effect-descriptor="xr1-wow-flutter"><input type="checkbox" data-effect="150"><span class="effect-number">151</span><span class="effect-name">Wow Flutter · project-authored from XR1 category name only</span><span class="effect-default">0.31 Hz wow · 0.25 ms depth · 6.2 Hz flutter · 0.10 ms depth · 25% mix · disabled by default</span><span class="effect-category-tag">Modulation</span></label>
         <label class="effect-row" data-category="drive" data-effect-descriptor="mice-distortion"><input type="checkbox" data-effect="151"><span class="effect-number">152</span><span class="effect-name">Mice Distortion · project-authored soft clipper</span><span class="effect-default">35% drive · 25% filter · 0 dB · 100% mix · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
+        <label class="effect-row" data-category="pitch"><input type="checkbox" data-effect="152"><span class="effect-number">153</span><span class="effect-name">Twelve-String Doubler · project-authored short modulated-delay partner voice</span><span class="effect-default">0% wet · 12 ms · 0.50 ms depth · 0.40 Hz · disabled by default</span><span class="effect-category-tag">Pitch</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -539,6 +540,16 @@
           <label class="mix-control" for="mice-distortion-smoothing-ms"><span>Parameter smoothing · project range 0–100 ms</span><output for="mice-distortion-smoothing-ms">10 ms</output><input id="mice-distortion-smoothing-ms" data-effect-descriptor="mice-distortion" data-effect-parameter="smoothing_ms" type="range" min="0" max="100" step="1" value="10"></label>
         </div>
         <p class="hint" data-mice-distortion-note>XRecer’s XR1 User Manual V1.1.0 lists Mice Distortion in Advance Overdrive and identifies Pro Co RAT as its reference. It publishes no model-specific controls, ranges, defaults, or DSP. The soft clipper, filter, dry/wet blend, controls, ranges, defaults, and smoothing here are project-authored; no XR1 or RAT DSP or sound parity is claimed. <a href="https://wiki.xrecer.com/docs/effect-list/index.html" target="_blank" rel="noreferrer">XRecer XR1 Effects List</a>.</p>
+      </div>
+      <div class="effect-parameter-group" aria-label="Twelve-String Doubler project-authored controls">
+        <h3>Twelve-String Doubler · project-authored</h3>
+        <div class="gain-controls">
+          <label class="mix-control" for="twelve-string-doubler-wet-percent"><span>Partner voice · project range 0–50%</span><output for="twelve-string-doubler-wet-percent">0%</output><input id="twelve-string-doubler-wet-percent" type="range" min="0" max="50" step="1" value="0"></label>
+          <label class="mix-control" for="twelve-string-doubler-delay-ms"><span>Delay · project range 6–20 ms</span><output for="twelve-string-doubler-delay-ms">12.0 ms</output><input id="twelve-string-doubler-delay-ms" type="range" min="6" max="20" step="0.1" value="12"></label>
+          <label class="mix-control" for="twelve-string-doubler-detune-depth-ms"><span>Modulation depth · project range 0–2 ms</span><output for="twelve-string-doubler-detune-depth-ms">0.50 ms</output><input id="twelve-string-doubler-detune-depth-ms" type="range" min="0" max="2" step="0.01" value="0.5"></label>
+          <label class="mix-control" for="twelve-string-doubler-rate-hz"><span>Modulation rate · project range 0.05–2 Hz</span><output for="twelve-string-doubler-rate-hz">0.40 Hz</output><input id="twelve-string-doubler-rate-hz" type="range" min="0.05" max="2" step="0.01" value="0.4"></label>
+        </div>
+        <p class="hint" data-twelve-string-doubler-note>Line 6 lists a 12 String effect for Helix Stadium but does not publish its model-specific controls, numeric ranges, defaults, DSP cost, or latency in the checked live documentation. This project-authored effect adds a short, modulated unison-like delay voice; it is not a note-aware 12-string emulator and does not create octave strings. No Line 6 DSP or sound parity is claimed. <a href="https://line6.com/helix-stadium-models/" target="_blank" rel="noreferrer">Helix Stadium model list</a>.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Notch Filter controls">
         <h3>Notch Filter · project-authored</h3>

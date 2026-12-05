@@ -4,7 +4,7 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "5dc71721b9543985134a13f932f279b6cb30234d",
+  "previous_checkpoint_commit": "a3fb22e8965214946feb214df6dd5a09cfec0d13",
   "latest_audit": {
     "name": "Fractal FM9-family Through-Zero Flanger LFO Quantize",
     "date": "2026-12-04",
@@ -46,6 +46,44 @@
     "qualification": "The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors."
   },
   "completed_checkpoints": [
+    {
+      "name": "Line 6 Helix Stadium 12 String role — project-authored doubler",
+      "device": "Line 6 Helix Stadium; current manufacturer pages checked 2026-12-06; installed firmware unknown",
+      "feature": "Default-disabled Pitch stage at ID 152 / display 153. A short modulated-delay unison-like partner voice; not note-aware 12-string/course emulation and no Line 6 parity.",
+      "date": "2026-12-06",
+      "picker_index": 152,
+      "display_number": 153,
+      "category": "Pitch",
+      "official_sources": [
+        {
+          "title": "Helix Stadium model list",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Live manufacturer list checked 2026-12-06. Lists 12 String as Mono, Line 6 Original, first appearing in firmware 1.0; does not document note-tracking behavior or installed firmware."
+        },
+        {
+          "title": "Helix Stadium Dynamic DSP",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/dynamic-dsp",
+          "revision": "Live page checked 2026-12-06. Groups 12 String with poly/high-DSP effects, with up to two such blocks per preset and at most one on each primary path. This is vendor block-placement guidance, not TabletFX CPU use."
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live page checked 2026-12-06; no model-specific 12 String control table, numeric bounds/defaults, DSP percentage, or latency was found. Installed hardware firmware remains unknown."
+        }
+      ],
+      "documented_controls": "The model list names 12 String and classifies it as Mono; the live Effects manual does not document its model-specific controls, ranges/defaults, tracking behavior, DSP cost, or latency. Dynamic DSP gives the broader poly/high-DSP group placement limits but no numeric per-effect CPU percentage.",
+      "project_controls": "Partner Voice 0% (project range 0–50%), Delay 12 ms (6–20 ms), Modulation Depth 0.50 ms (0–2 ms), Rate 0.40 Hz (0.05–2 Hz); parameters ramp over 10 ms. The project stage adds one unison-like modulated delay voice; it is not a note-aware twelve-course emulator and creates no octave strings for the lower four courses. The dry path is immediate and bit-exact with zero wet level. No Line 6 controls, DSP, latency, tracking, or sound parity is claimed.",
+      "verification": {
+        "native": "make test-twelve-string-doubler passed tests for default dry identity, wet onset, chord fundamentals, stereo isolation, bounds/non-finite values, reset/replay, callback partitioning, and zero process allocations.",
+        "browser": "Focused HeadlessChrome 151/WASM local prerecorded Guitar-TECHS stereo-DI Play/capture passed at Pitch ID 152. Picker/category/default/control checks passed; dry/wet captures were finite and differed by RMS 0.015494; active effect memory was 8,572 B.",
+        "windows": "make windows-cross-build passed with the new effect compiled into the MinGW shared core, benchmark, and offline renderer; native Windows audio-device runtime was not tested.",
+        "benchmark": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128-frame callbacks (2.66667 ms), 3,000 warm-up and 20,000 measured callbacks/profile. Native state 8,608 B; 0 fixed dry latency; no process allocations. Default p50/p95/p99/p99.9/max 0.036375/0.040875/0.048375/0.146250/0.803625%; maximum wet/modulation 0.044250/0.044625/0.073500/0.259500/0.648375%; 0/20,000 deadline misses in each. Desktop processor-call measurements do not guarantee target-device performance."
+      },
+      "remaining": [
+        "Human listening, physical Stadium comparison, installed firmware, and Android/Linux/Windows target-device runtime/timing remain open.",
+        "No Line 6 DSP, settings, tracking behavior, latency, or sound parity is claimed."
+      ]
+    },
     {
       "name": "XRecer XR1 Mice Distortion — project-authored effect",
       "device": "XRecer XR1; exact-model User Manual V1.1.0 (November 2026), not installed-firmware evidence",

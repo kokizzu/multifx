@@ -1,5 +1,22 @@
 # Latency, quality, and DSP-load protocol
 
+## Line 6 Helix Stadium 12 String role — project-authored doubler (2026-12-06)
+
+The current [Helix Stadium model list](https://line6.com/helix-stadium-models/) lists 12 String as a Mono Line 6 Original first appearing in firmware 1.0. The live [Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) does not provide its model-specific controls, parameter bounds/defaults, tracking behavior, DSP cost, or latency. The [Dynamic DSP page](https://manuals.line6.com/en/helix-stadium/live/dynamic-dsp) groups the effect with poly/high-DSP blocks, allowing up to two per preset and at most one on each primary path. This is the vendor's placement rule, not a TabletFX processor-load percentage. Installed Stadium firmware is unknown.
+
+TabletFX's disabled-by-default Pitch ID 152 implementation is a project-authored short modulated-delay doubler. Defaults are Partner Voice 0%, Delay 12 ms, Modulation Depth 0.50 ms, and Rate 0.40 Hz; project bounds are 0–50%, 6–20 ms, 0–2 ms, and 0.05–2 Hz. It adds one unison-like partner voice, does not emulate individual strings/courses, and does not create octave strings for the lower four courses. No Line 6 control, DSP, tracking, latency, or sound parity is claimed. The dry path is bit-exact when the wet voice is zero and adds 0 fixed samples; wet audio begins at the selected delay with modulation depth bounded to ±2 ms. Parameters ramp over 10 ms. At 48 kHz stereo, native state is 8,608 B and active browser/WASM state is 8,572 B; `process()` performs no allocation.
+
+`make test-twelve-string-doubler` passed focused native tests for default dry identity, delayed wet onset, chord fundamentals, channel isolation, parameter bounds, non-finite sample handling, reset/replay, callback-partition continuity, and zero process allocations. `make web-test-twelve-string-doubler` passed the focused HeadlessChrome 151/WASM Play test with the existing local prerecorded Guitar-TECHS stereo DI: category, defaults, UI controls, and active memory were checked, and the wet capture differed from dry with RMS 0.015494. `make windows-cross-build` compiled the new effect into the MinGW shared core, benchmark, and offline renderer; native Windows audio-device runtime was not run.
+
+The Linux Release benchmark ran on AMD Ryzen 9 5950X at 48 kHz stereo, 128-frame callbacks (2.66667 ms deadline), with 3,000 warm-up and 20,000 measured callbacks per profile. Values below are percentages of the callback budget; each profile had zero deadline misses.
+
+| Profile | Native state | Fixed dry latency | p50 / p95 / p99 / p99.9 / max | Misses |
+|---|---:|---:|---:|---:|
+| Default, wet voice off | 8,608 B | 0 frames | 0.036375 / 0.040875 / 0.048375 / 0.146250 / 0.803625% | 0 / 20,000 |
+| Maximum wet/modulation | 8,608 B | 0 frames | 0.044250 / 0.044625 / 0.073500 / 0.259500 / 0.648375% | 0 / 20,000 |
+
+These are desktop processor-call measurements, not full-chain or Android/Linux/Windows target-device performance. Manual listening, physical Stadium comparison, installed firmware, and target-device timing remain open.
+
 ## XRecer XR1 Wow Flutter — project-authored (2026-12-05)
 
 The exact-model [XR1 User Manual V1.1.0 effect list](https://wiki.xrecer.com/docs/effect-list/index.html), checked 2026-12-05, names Wow Flutter under Modulation. It publishes no algorithm controls, ranges, defaults, DSP topology, or per-effect latency. The manual revision is not evidence of installed firmware. TabletFX's disabled-by-default ID 150 implementation is entirely project-authored: default Wow 0.31 Hz / 0.25 ms, Flutter 6.2 Hz / 0.10 ms, Mix 25%; project ranges are 0.1–2 Hz / 0–1 ms, 2–12 Hz / 0–0.5 ms, and 0–100%. Its dry path adds 0 frames; its bounded wet tap is centered at 2 ms and can vary by up to ±1.5 ms. The processor preallocates its bounded ring and `process()` performs no allocations. This does not claim XRecer controls, DSP, topology, latency, or sound parity.
