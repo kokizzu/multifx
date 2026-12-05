@@ -1,4 +1,12 @@
 import { decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
+const effectDescriptorManifestPromise = fetch("/web/effect-descriptors.json", { cache: "no-cache" })
+  .then((response) => {
+    if (!response.ok) throw new Error(`Effect descriptor manifest request failed: ${response.status}`);
+    return response.json();
+  });
+const effectDescriptorsById = new Map();
+const effectDescriptorParameterControls = new Map();
+
 async function runSweepDelayBrowserSmokeTestIsolated(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
@@ -5864,6 +5872,190 @@ function processorChannelCount(inputChannels, enabled, parameters = DEFAULT_PARA
   return modernEnhancer ? 2 : inputChannels;
 }
 
+const effectDescriptorManifest = await effectDescriptorManifestPromise;
+applyEffectDescriptorManifest(effectDescriptorManifest);
+updateFastHardGate();
+updateXr1WowFlutter();
+updateStereoHarmonicTremolo();
+verifyEffectDescriptorEditorMetadata();
+
+function effectDescriptorParameterKey(effectId, parameterKey) {
+  return `${effectId}:${parameterKey}`;
+}
+
+function effectDescriptorDisplayScale(control) {
+  const scale = Number(control.dataset.effectParameterScale || "1");
+  if (!Number.isFinite(scale) || scale <= 0) {
+    throw new Error(`Invalid display scale for ${control.id || "effect parameter"}.`);
+  }
+  return scale;
+}
+
+function effectDescriptorParameterMaximum(descriptor, parameter, sampleRate) {
+  if (parameter.maximumRule === "fixed") return parameter.maximum;
+  if (parameter.maximumRule === "minimum-of-fixed-and-sample-rate-fraction") {
+    return Math.min(parameter.maximum, sampleRate * parameter.sampleRateMaximumFraction);
+  }
+  if (parameter.maximumRule === "minimum-of-fixed-and-parameter") {
+    const dependency = effectDescriptorParameterControls.get(
+      effectDescriptorParameterKey(descriptor.id, parameter.maximumParameterKey),
+    );
+    if (!dependency) {
+      throw new Error(`Missing range dependency ${parameter.maximumParameterKey} for ${descriptor.id}.${parameter.key}.`);
+    }
+    return Math.min(
+      parameter.maximum,
+      Number(dependency.value) / effectDescriptorDisplayScale(dependency),
+    );
+  }
+  throw new Error(`Unknown maximum rule for ${descriptor.id}.${parameter.key}.`);
+}
+
+function applyEffectDescriptorManifest(manifest) {
+  if (manifest?.schemaVersion !== 2 || !Array.isArray(manifest.effects)) {
+    throw new Error("Unsupported effect descriptor manifest schema.");
+  }
+  effectDescriptorsById.clear();
+  effectDescriptorParameterControls.clear();
+  for (const descriptor of manifest.effects) {
+    if (!descriptor.id || effectDescriptorsById.has(descriptor.id)) {
+      throw new Error(`Missing or duplicate effect descriptor ID: ${descriptor.id || "(empty)"}.`);
+    }
+    effectDescriptorsById.set(descriptor.id, descriptor);
+  }
+
+  for (const descriptor of manifest.effects) {
+    if (!Array.from(effectCategoryFilter.options).some((option) => option.value === descriptor.categoryKey)) {
+      throw new Error(`Unknown browser category ${descriptor.categoryKey} for ${descriptor.id}.`);
+    }
+    const rows = [...document.querySelectorAll(".effect-row[data-effect-descriptor]")]
+      .filter((row) => row.dataset.effectDescriptor === descriptor.id);
+    if (rows.length !== 1) {
+      throw new Error(`Expected one picker row for ${descriptor.id}; found ${rows.length}.`);
+    }
+    rows[0].dataset.category = descriptor.categoryKey;
+    const categoryTag = rows[0].querySelector(".effect-category-tag");
+    if (!categoryTag) throw new Error(`Missing category label for ${descriptor.id}.`);
+    categoryTag.textContent = descriptor.categoryLabel;
+
+    for (const parameter of descriptor.parameters) {
+      const controls = [...document.querySelectorAll(
+        "input[data-effect-descriptor][data-effect-parameter]",
+      )].filter((control) => control.dataset.effectDescriptor === descriptor.id &&
+        control.dataset.effectParameter === parameter.key);
+      if (controls.length > 1) {
+        throw new Error(`Duplicate editor control for ${descriptor.id}.${parameter.key}.`);
+      }
+      if (!parameter.editorVisible) {
+        if (controls.length === 1) controls[0].closest("label")?.setAttribute("hidden", "");
+        continue;
+      }
+      if (controls.length !== 1) {
+        throw new Error(`Expected one editor control for ${descriptor.id}.${parameter.key}.`);
+      }
+      const control = controls[0];
+      const scale = effectDescriptorDisplayScale(control);
+      control.min = String(parameter.minimum * scale);
+      control.step = String(parameter.step * scale);
+      control.value = String(parameter.default * scale);
+      effectDescriptorParameterControls.set(
+        effectDescriptorParameterKey(descriptor.id, parameter.key), control,
+      );
+    }
+  }
+  refreshEffectDescriptorParameterBounds(48000);
+}
+
+function refreshEffectDescriptorParameterBounds(sampleRate = audioContext?.sampleRate ?? 48000) {
+  for (const descriptor of effectDescriptorsById.values()) {
+    for (const parameter of descriptor.parameters) {
+      if (!parameter.editorVisible) continue;
+      const control = effectDescriptorParameterControls.get(
+        effectDescriptorParameterKey(descriptor.id, parameter.key),
+      );
+      if (!control) throw new Error(`Missing mapped control for ${descriptor.id}.${parameter.key}.`);
+      const scale = effectDescriptorDisplayScale(control);
+      control.max = String(effectDescriptorParameterMaximum(descriptor, parameter, sampleRate) * scale);
+      if (Number(control.value) < Number(control.min)) control.value = control.min;
+      if (Number(control.value) > Number(control.max)) control.value = control.max;
+    }
+  }
+}
+
+function verifyEffectDescriptorEditorMetadata() {
+  let visibleCount = 0;
+  for (const descriptor of effectDescriptorsById.values()) {
+    const row = [...document.querySelectorAll(".effect-row[data-effect-descriptor]")]
+      .find((candidate) => candidate.dataset.effectDescriptor === descriptor.id);
+    if (!row || row.dataset.category !== descriptor.categoryKey ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== descriptor.categoryLabel) {
+      throw new Error(`Picker category metadata mismatch for ${descriptor.id}.`);
+    }
+    const mappedControls = [...document.querySelectorAll(
+      "input[data-effect-descriptor][data-effect-parameter]",
+    )].filter((control) => control.dataset.effectDescriptor === descriptor.id);
+    const mappedKeys = mappedControls.map((control) => control.dataset.effectParameter);
+    const visibleKeys = descriptor.parameters.filter((parameter) => parameter.editorVisible)
+      .map((parameter) => parameter.key);
+    if (JSON.stringify(mappedKeys) !== JSON.stringify(visibleKeys)) {
+      throw new Error(`Editor order or coverage mismatch for ${descriptor.id}.`);
+    }
+    for (const parameter of descriptor.parameters) {
+      if (!parameter.editorVisible) {
+        const hiddenControl = [...document.querySelectorAll(
+          "input[data-effect-descriptor][data-effect-parameter]",
+        )].find((control) => control.dataset.effectDescriptor === descriptor.id &&
+          control.dataset.effectParameter === parameter.key);
+        if (hiddenControl && !hiddenControl.closest("label")?.hidden) {
+          throw new Error(`Hidden parameter ${descriptor.id}.${parameter.key} is visible in the editor.`);
+        }
+        continue;
+      }
+      visibleCount += 1;
+      const control = effectDescriptorParameterControls.get(
+        effectDescriptorParameterKey(descriptor.id, parameter.key),
+      );
+      const scale = effectDescriptorDisplayScale(control);
+      const expectedMaximum = effectDescriptorParameterMaximum(
+        descriptor, parameter, audioContext?.sampleRate ?? 48000,
+      ) * scale;
+      const close = (actual, expected) => Math.abs(Number(actual) - expected) < 1e-5;
+      if (!close(control.min, parameter.minimum * scale) ||
+          !close(control.max, expectedMaximum) ||
+          !close(control.step, parameter.step * scale) ||
+          !close(control.value, parameter.default * scale)) {
+        throw new Error(`Default/range metadata mismatch for ${descriptor.id}.${parameter.key}.`);
+      }
+    }
+  }
+  if (visibleCount !== 17) throw new Error(`Expected 17 visible descriptor controls; found ${visibleCount}.`);
+
+  const tremolo = effectDescriptorsById.get("stereo-harmonic-tremolo");
+  const crossover = tremolo.parameters.find((parameter) => parameter.key === "crossover_hz");
+  if (Math.abs(effectDescriptorParameterMaximum(tremolo, crossover, 8000) - 3600) > 1e-3 ||
+      Math.abs(effectDescriptorParameterMaximum(tremolo, crossover, 48000) - 6000) > 1e-3) {
+    throw new Error("Sample-rate-dependent crossover bounds are incorrect.");
+  }
+  const gate = effectDescriptorsById.get("fast-hard-gate");
+  const gateThreshold = effectDescriptorParameterControls.get(
+    effectDescriptorParameterKey(gate.id, "threshold_db"),
+  );
+  const gateFloor = effectDescriptorParameterControls.get(
+    effectDescriptorParameterKey(gate.id, "floor_db"),
+  );
+  const originalThreshold = gateThreshold.value;
+  const originalFloor = gateFloor.value;
+  gateThreshold.value = "-110";
+  refreshEffectDescriptorParameterBounds(48000);
+  if (Math.abs(Number(gateFloor.max) + 110) > 1e-4 ||
+      Math.abs(Number(gateFloor.value) + 110) > 1e-4) {
+    throw new Error("Threshold-dependent gate floor maximum is incorrect.");
+  }
+  gateThreshold.value = originalThreshold;
+  gateFloor.value = originalFloor;
+  refreshEffectDescriptorParameterBounds(48000);
+}
+
 function updateEffectBrowser() {
   const category = effectCategoryFilter.value;
   const query = effectSearch.value.trim().toLocaleLowerCase();
@@ -7900,6 +8092,9 @@ async function getAudioContext() {
     if (audioContext?.state === "closed") setAudioStatus("Audio route closed", "error");
   };
   document.querySelector("#sample-rate").textContent = `${audioContext.sampleRate} Hz`;
+  refreshEffectDescriptorParameterBounds(audioContext.sampleRate);
+  updateFastHardGate();
+  updateStereoHarmonicTremolo();
   document.querySelector("#browser-version").textContent = navigator.userAgent;
   updateMultiDelayOptions();
   return audioContext;
@@ -9490,9 +9685,7 @@ for (const control of [noiseGateThreshold, noiseGateAttenuation, noiseGateHyster
 }
 
 function updateFastHardGate() {
-  if (Number(fastHardGateFloor.value) > Number(fastHardGateThreshold.value)) {
-    fastHardGateFloor.value = fastHardGateThreshold.value;
-  }
+  refreshEffectDescriptorParameterBounds(audioContext?.sampleRate ?? 48000);
   const values = [
     Number(fastHardGateThreshold.value),
     Number(fastHardGateFloor.value),

@@ -177,6 +177,15 @@ target_link_libraries(tabletfx_headrush_bbd_mode_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_offline apps/offline_render.cpp)
 target_link_libraries(tabletfx_offline PRIVATE tabletfx_core)
 
+add_executable(tabletfx_effect_descriptor_manifest apps/effect_descriptor_manifest.cpp)
+target_include_directories(tabletfx_effect_descriptor_manifest PRIVATE include)
+set_target_properties(tabletfx_effect_descriptor_manifest PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tools")
+foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+    set_target_properties(tabletfx_effect_descriptor_manifest PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/tools")
+endforeach()
+
 add_library(tabletfx_wasapi_live_processor STATIC
     src/audio/wasapi_live_effect_processor.cpp)
 target_include_directories(tabletfx_wasapi_live_processor PUBLIC include)

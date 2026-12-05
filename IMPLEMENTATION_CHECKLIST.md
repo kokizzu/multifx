@@ -12,6 +12,14 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
+## Cathode-inspired effect descriptor UI (2026-12-05)
+
+- [x] Used Cathode's effect-catalogue organization as architecture inspiration only: the project-authored native C++ descriptors are the source of truth, and `web/effect-descriptors.json` is generated from them. No Cathode source code was copied. See https://github.com/Rikarin/cathode.
+- [x] Connected Fast Hard Gate, Stereo Harmonic Tremolo, and XR1 Wow Flutter browser rows and controls to descriptor metadata for stable IDs, categories, defaults, ranges, steps, parameter visibility, and sample-rate/dependent limits. Preserved XR1's percent-based browser API while its descriptor stores normalized mix, and hid its internal smoothing control.
+- [x] `make test` passed all 158 CTests plus documentation and audio-fixture safety checks; `make effect-descriptor-manifest-verify`, `make web-build`, `make web-test-fast-hard-gate-cached`, and `make windows-cross-build` passed. The browser Play smoke test verified the 68 B gate state and zero added audio buffers. This metadata/UI-only slice adds no DSP work, callback memory, or latency, so its added DSP use is 0%.
+- [x] Manifest schema v2 distinguishes `nativeStateBytes` (native C++ `sizeof`) from target-specific browser/WASM telemetry; Fast Hard Gate is 88 B natively and 68 B in the browser. Six validator tests enforce unique IDs/keys, finite and ordered parameter metadata, sane defaults/steps, and valid dependent/sample-rate bounds.
+- [ ] Descriptor-backed controls remain to be expanded to the remaining implemented effects; the overall multi-model feature checklist remains open.
+
 ## XRecer XR1 Wow Flutter — project-authored Modulation stage (2026-12-05)
 
 - [x] Checked the exact-model XR1 User Manual V1.1.0 effect list: Wow Flutter is named in Modulation. The checked page exposes no Wow Flutter controls, ranges, defaults, topology, DSP cost, or latency, and does not establish installed firmware.

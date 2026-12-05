@@ -22,6 +22,7 @@ enum class EffectParameterSmoothing : std::uint8_t {
 enum class EffectParameterMaximumRule : std::uint8_t {
     fixed,
     minimum_of_fixed_and_sample_rate_fraction,
+    minimum_of_fixed_and_parameter,
 };
 
 enum class EffectChannelSupport : std::uint8_t {
@@ -46,6 +47,8 @@ struct EffectParameterDescriptor {
     EffectParameterMaximumRule maximum_rule = EffectParameterMaximumRule::fixed;
     float sample_rate_maximum_fraction = 0.0F;
     std::string_view range_caveat{};
+    std::string_view maximum_parameter_key{};
+    bool editor_visible = true;
 };
 
 struct EffectDescriptor {
