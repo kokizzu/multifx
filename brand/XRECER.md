@@ -54,9 +54,26 @@ effect memory is 3,072,160 B, up 8 B from the prior build; it adds no sample
 buffer, callback allocation, or fixed latency. The isolated desktop timing
 and its limitations are recorded in [LATENCY_AND_QUALITY.md](../LATENCY_AND_QUALITY.md).
 
+### Wow Flutter
+
+The [XR1 User Manual V1.1.0 effect list](https://wiki.xrecer.com/docs/effect-list/index.html),
+checked 2026-12-05, lists Wow Flutter in the Modulation category. It does not
+publish model-specific control names, bounds, defaults, topology, DSP, or
+latency, and the manual revision does not establish installed firmware.
+
+TabletFX has a separate, default-disabled, project-authored Wow Flutter stage at
+Modulation picker ID 150 / display 151. Its controls and two-rate, bounded delay
+modulation are project choices. The implementation keeps an immediate dry path
+with a modulated wet tap centered at 2 ms; it makes no XRecer controls, DSP,
+topology, latency, or sound-parity claim. Native, local Guitar-TECHS DI
+browser/WASM, and Windows shared-core cross-build checks pass. Memory and
+isolated callback-budget measurements are in
+[LATENCY_AND_QUALITY.md](../LATENCY_AND_QUALITY.md). Listening and hardware
+comparison remain open.
 Sources:
 
 - [XR1 User Manual V1.1.0 — Looper page](https://wiki.xrecer.com/docs/looper/index.html) — checked 2026-12-05; manual revision, not installed-firmware evidence.
 - [XR1 FAQ](https://www.xrecer.com/pages/faq) — checked 2026-12-02; looper, Quantize, duration, saved Loop Files, and per-preset looper-block facts.
 - [XR1 MIDI reference](https://wiki.xrecer.com/docs/midi/index.html) — checked 2026-12-05; CC#49 toggles Half Time.
+- [XR1 User Manual V1.1.0 — effect list](https://wiki.xrecer.com/docs/effect-list/index.html) — checked 2026-12-05; Wow Flutter is named under Modulation, with no model-specific parameter table.
 - [XR1 product page](https://www.xrecer.com/products/xr1) — links to the official manual portal.

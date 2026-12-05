@@ -418,6 +418,7 @@ const EFFECT_NAMES = [
   "Prime BBD Delay · project-authored",
   "Feedbacker · project-authored mono-tracked generator",
   "Shimmer Verb · project-authored, no Fractal DSP/sound parity",
+  "Wow Flutter · project-authored from XR1 category name only",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -490,6 +491,7 @@ const DEFAULT_PARAMETERS = {
   fastHardGate: [-55, -96, 4, 0.2, 35, 30],
   plexVerb: [0.5, 3, 25],
   shimmerVerb: [1, 3, 3, 0, 0],
+  xr1WowFlutter: [0.31, 0.25, 6.2, 0.10, 25],
   cleanBoostDb: 0,
   overdrive: [0.15, -3, 0.35],
   midOverdrive: [0.18, 6, -4, 0.4],
@@ -1578,6 +1580,18 @@ const shimmerVerbMix = document.querySelector("#shimmer-verb-mix-percent");
 const shimmerVerbMixValue = document.querySelector("#shimmer-verb-mix-value");
 const shimmerVerbControls = [shimmerVerbSize, shimmerVerbDecay,
   shimmerVerbIntensity, shimmerVerbDirection, shimmerVerbMix];
+const xr1WowRate = document.querySelector("#xr1-wow-rate-hz");
+const xr1WowRateValue = document.querySelector("#xr1-wow-rate-value");
+const xr1WowDepth = document.querySelector("#xr1-wow-depth-ms");
+const xr1WowDepthValue = document.querySelector("#xr1-wow-depth-value");
+const xr1FlutterRate = document.querySelector("#xr1-flutter-rate-hz");
+const xr1FlutterRateValue = document.querySelector("#xr1-flutter-rate-value");
+const xr1FlutterDepth = document.querySelector("#xr1-flutter-depth-ms");
+const xr1FlutterDepthValue = document.querySelector("#xr1-flutter-depth-value");
+const xr1WowMix = document.querySelector("#xr1-wow-mix-percent");
+const xr1WowMixValue = document.querySelector("#xr1-wow-mix-value");
+const xr1WowFlutterControls = [xr1WowRate, xr1WowDepth, xr1FlutterRate,
+  xr1FlutterDepth, xr1WowMix];
 const limiterCeiling = document.querySelector("#limiter-ceiling-db");
 const limiterCeilingValue = document.querySelector("#limiter-ceiling-value");
 const limiterRelease = document.querySelector("#limiter-release-ms");
@@ -9536,6 +9550,18 @@ function updateShimmerVerb() {
 for (const control of shimmerVerbControls) {
   control.addEventListener("input", updateShimmerVerb);
   control.addEventListener("change", updateShimmerVerb);
+}
+function updateXr1WowFlutter() {
+  const values = xr1WowFlutterControls.map((control) => Number(control.value));
+  DEFAULT_PARAMETERS.xr1WowFlutter = values;
+  xr1WowRateValue.value = `${Number(xr1WowRate.value).toFixed(2)} Hz`;
+  xr1WowDepthValue.value = `${Number(xr1WowDepth.value).toFixed(2)} ms`;
+  xr1FlutterRateValue.value = `${Number(xr1FlutterRate.value).toFixed(1)} Hz`;
+  xr1FlutterDepthValue.value = `${Number(xr1FlutterDepth.value).toFixed(2)} ms`;
+  xr1WowMixValue.value = `${xr1WowMix.value}%`;
+  if (workletNode) {
+    workletNode.port.postMessage({ type: "xr1-wow-flutter", value: values });
+  }
 }
 function updateLimiter() {
   const values = [Number(limiterCeiling.value), Number(limiterRelease.value)];
@@ -23255,6 +23281,167 @@ async function runProjectShimmerVerbBrowserSmokeTest(reference, captureView, cap
   }
 }
 
+async function runXr1WowFlutterBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 150;
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = xr1WowFlutterControls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.xr1WowFlutter];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.sampleRate !== 48000) {
+      throw new Error("XR1 Wow Flutter smoke requires the local stereo guitar DI fixture at 48 kHz.");
+    }
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const note = document.querySelector("[data-xr1-wow-flutter-note]")?.textContent ?? "";
+    if (!row || row.dataset.category !== "modulation" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Wow Flutter · project-authored") ||
+        xr1WowFlutterControls.length !== 5 || previousEffectState[effectIndex] ||
+        JSON.stringify(previousParameters) !== "[0.31,0.25,6.2,0.1,25]" ||
+        JSON.stringify(xr1WowFlutterControls.map((control) => Number(control.value))) !== "[0.31,0.25,6.2,0.1,25]" ||
+        effectMemory[effectIndex] !== 0 ||
+        !note.includes("do not claim XR1 DSP or sound parity")) {
+      throw new Error("XR1 Wow Flutter picker, defaults, disabled state, or source qualification is invalid.");
+    }
+    for (const [control, minimum, maximum, step] of [
+      [xr1WowRate, "0.1", "2", "0.01"],
+      [xr1WowDepth, "0", "1", "0.01"],
+      [xr1FlutterRate, "2", "12", "0.1"],
+      [xr1FlutterDepth, "0", "0.5", "0.01"],
+      [xr1WowMix, "0", "100", "1"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum || control.step !== step) {
+        throw new Error(`XR1 Wow Flutter control bounds mismatch for ${control.id}.`);
+      }
+    }
+
+    effectCategoryFilter.value = "modulation";
+    effectSearch.value = "wow flutter";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Modulation picker cannot find Wow Flutter.");
+    await audioContext.resume();
+    stopSource(false);
+
+    let barrierSequence = 0;
+    const capture = async (enabled) => {
+      updateXr1WowFlutter();
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = index === 0 || (enabled && index === effectIndex);
+        workletNode.port.postMessage({ type: "enable", index, value: box.checked });
+      });
+      await waitForWorkletBarrier(
+        workletNode.port, `xr1-wow-flutter-config-${++barrierSequence}`,
+      );
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForWorkletBarrier(
+        workletNode.port, `xr1-wow-flutter-reset-${barrierSequence}`,
+      );
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting XR1 Wow Flutter local-audio playback.")),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice();
+      if (output.length !== reference.samples.length ||
+          output.some((sample) => !Number.isFinite(sample))) {
+        throw new Error("XR1 Wow Flutter capture has invalid length or non-finite output.");
+      }
+      return output;
+    };
+    const measure = (samples) => {
+      let squares = 0;
+      let peak = 0;
+      for (const sample of samples) {
+        squares += sample * sample;
+        peak = Math.max(peak, Math.abs(sample));
+      }
+      return { rms: Math.sqrt(squares / Math.max(1, samples.length)), peak };
+    };
+
+    const dry = await capture(false);
+    xr1WowRate.value = "1.4";
+    xr1WowDepth.value = "0.8";
+    xr1FlutterRate.value = "10.7";
+    xr1FlutterDepth.value = "0.4";
+    xr1WowMix.value = "100";
+    updateXr1WowFlutter();
+    const wet = await capture(true);
+    const dryMetrics = measure(dry);
+    const wetMetrics = measure(wet);
+    let differenceSquares = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      const difference = wet[index] - dry[index];
+      differenceSquares += difference * difference;
+    }
+    const differenceRms = Math.sqrt(differenceSquares / Math.max(1, dry.length));
+    const activeEffectStateBytes = await new Promise((resolve, reject) => {
+      const token = `xr1-wow-flutter-memory-${Date.now()}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading XR1 Wow Flutter active memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
+    });
+    if (dryMetrics.rms <= 1e-6 || wetMetrics.rms <= 1e-6 || differenceRms <= 1e-6 ||
+        !(activeEffectStateBytes > 0 && activeEffectStateBytes <= 10000)) {
+      throw new Error(`XR1 Wow Flutter Play/capture or active memory failed (dry=${JSON.stringify(dryMetrics)}, wet=${JSON.stringify(wetMetrics)}, differenceRms=${differenceRms}, memory=${activeEffectStateBytes}).`);
+    }
+    return {
+      category: "Modulation",
+      effectId: effectIndex,
+      controls: DEFAULT_PARAMETERS.xr1WowFlutter,
+      projectControlRanges: {
+        wowRateHz: [0.1, 2], wowDepthMs: [0, 1],
+        flutterRateHz: [2, 12], flutterDepthMs: [0, 0.5], mixPercent: [0, 100],
+      },
+      wetCenterDelayMs: 2,
+      dryLatencyFrames: 0,
+      activeEffectStateBytes,
+      captureMetrics: { dryMetrics, wetMetrics, differenceRms },
+      XrecerDspOrSoundParity: false,
+    };
+  } finally {
+    stopSource(false);
+    xr1WowFlutterControls.forEach((control, index) => {
+      control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.xr1WowFlutter = previousParameters;
+    updateXr1WowFlutter();
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({
+        type: "enable", index, value: previousEffectState[index],
+      });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
 async function runStadiumDynamicsSidechainBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
@@ -28618,7 +28805,7 @@ async function runBrowserSelfTest() {
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
     const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
       new URLSearchParams(location.search).get("selftest"),
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "prime-bbd-delay", "feedbacker", "project-shimmer-verb"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter"].includes(
     );
     const multibandCompressorFocusedOnly =
       new URLSearchParams(location.search).get("selftest") === "multiband-compressor";
@@ -30706,6 +30893,8 @@ async function runBrowserSelfTest() {
        parityEnabled[140] = false;
     parityEnabled[147] = false;
      parityEnabled[149] = false;
+      // XR1 Wow Flutter has a focused Play/WASM test, not an offline CLI parity stage.
+      parityEnabled[150] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -31302,6 +31491,21 @@ async function runBrowserSelfTest() {
         });
         document.title = "PASS · Project Shimmer Verb browser test";
         return;
+      if (new URLSearchParams(location.search).get("selftest") === "xr1-wow-flutter") {
+        testResult.textContent = "Playing local guitar DI through XR1 Wow Flutter…";
+        const smoke = await runXr1WowFlutterBrowserSmokeTest(reference, captureView, captureBuffer);
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          passed: true,
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          xr1WowFlutter: smoke,
+        });
+        document.title = "PASS · XR1 Wow Flutter browser test";
+        return;
+      }
       if (new URLSearchParams(location.search).get("selftest") === "barber-pole-phaser") {
         testResult.textContent = "Playing local guitar DI through Barber Pole Phaser…";
         const smoke = await runBarberPolePhaserBrowserSmokeTest(reference, captureView, captureBuffer);

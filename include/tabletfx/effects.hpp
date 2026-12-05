@@ -25,6 +25,7 @@
 #include "tabletfx/effects/stereo_panner.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/tape_echo.hpp"
+#include "tabletfx/effects/xr1_wow_flutter.hpp"
 #include "tabletfx/effects/fractal_three_voice_synth.hpp"
 #include "tabletfx/effects/enhancer.hpp"
 #include "tabletfx/effects/resonant_delay.hpp"

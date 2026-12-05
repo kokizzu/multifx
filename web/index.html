@@ -273,6 +273,7 @@
         <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="147"><span class="effect-number">148</span><span class="effect-name">Prime BBD Delay · project-authored</span><span class="effect-default">Classic mode · 350 ms · disabled by default</span><span class="effect-category-tag">Delay</span></label>
         <label class="effect-row" data-category="dynamics"><input type="checkbox" data-effect="148"><span class="effect-number">149</span><span class="effect-name">Feedbacker · project-authored</span><span class="effect-default">Single-note tracked tone generator · disabled by default</span><span class="effect-category-tag">Dynamics</span></label>
         <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="149"><span class="effect-number">150</span><span class="effect-name">Shimmer Verb · project-authored, no Fractal DSP/sound parity</span><span class="effect-default">1× size · 3.0 s decay · intensity 3 · Forward · 0% mix · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
+        <label class="effect-row" data-category="modulation"><input type="checkbox" data-effect="150"><span class="effect-number">151</span><span class="effect-name">Wow Flutter · project-authored from XR1 category name only</span><span class="effect-default">0.31 Hz wow · 0.25 ms depth · 6.2 Hz flutter · 0.10 ms depth · 25% mix · disabled by default</span><span class="effect-category-tag">Modulation</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -1366,6 +1367,17 @@
           <label class="mix-control" for="shimmer-verb-intensity"><span>Shimmer Intensity · documented range 0–10</span><output id="shimmer-verb-intensity-value" for="shimmer-verb-intensity">3.0</output><input id="shimmer-verb-intensity" type="range" min="0" max="10" step="0.1" value="3"></label>
           <label class="mix-control" for="shimmer-verb-direction"><span>Direction · project grain-read behavior</span><output id="shimmer-verb-direction-value" for="shimmer-verb-direction">Forward</output><select id="shimmer-verb-direction"><option value="0">Forward</option><option value="1">Reverse</option></select></label>
           <label class="mix-control" for="shimmer-verb-mix-percent"><span>Mix · project range 0–100%</span><output id="shimmer-verb-mix-value" for="shimmer-verb-mix-percent">0%</output><input id="shimmer-verb-mix-percent" type="range" min="0" max="100" step="1" value="0"></label>
+        </div>
+      </div>
+      <div class="effect-parameter-group" aria-label="Project XR1 Wow Flutter controls">
+        <h3>Wow Flutter · project-authored controls</h3>
+        <p class="help-text" data-xr1-wow-flutter-note>XRecer's XR1 effect list names Wow Flutter in Modulation but publishes no controls, bounds, defaults, topology, or latency. Every control and this delay-modulation design are project choices; they do not claim XR1 DSP or sound parity. The dry path stays immediate and the modulated wet tap is centered at 2 ms.</p>
+        <div class="gain-controls">
+          <label class="mix-control" for="xr1-wow-rate-hz"><span>Wow rate · project range 0.1–2 Hz</span><output id="xr1-wow-rate-value" for="xr1-wow-rate-hz">0.31 Hz</output><input id="xr1-wow-rate-hz" type="range" min="0.1" max="2" step="0.01" value="0.31"></label>
+          <label class="mix-control" for="xr1-wow-depth-ms"><span>Wow depth · project range 0–1 ms</span><output id="xr1-wow-depth-value" for="xr1-wow-depth-ms">0.25 ms</output><input id="xr1-wow-depth-ms" type="range" min="0" max="1" step="0.01" value="0.25"></label>
+          <label class="mix-control" for="xr1-flutter-rate-hz"><span>Flutter rate · project range 2–12 Hz</span><output id="xr1-flutter-rate-value" for="xr1-flutter-rate-hz">6.2 Hz</output><input id="xr1-flutter-rate-hz" type="range" min="2" max="12" step="0.1" value="6.2"></label>
+          <label class="mix-control" for="xr1-flutter-depth-ms"><span>Flutter depth · project range 0–0.5 ms</span><output id="xr1-flutter-depth-value" for="xr1-flutter-depth-ms">0.10 ms</output><input id="xr1-flutter-depth-ms" type="range" min="0" max="0.5" step="0.01" value="0.10"></label>
+          <label class="mix-control" for="xr1-wow-mix-percent"><span>Mix · project range 0–100%</span><output id="xr1-wow-mix-value" for="xr1-wow-mix-percent">25%</output><input id="xr1-wow-mix-percent" type="range" min="0" max="100" step="1" value="25"></label>
         </div>
       </div>
       <div class="gain-controls">

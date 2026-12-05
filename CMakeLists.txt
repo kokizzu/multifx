@@ -128,6 +128,7 @@ add_library(tabletfx_core
     src/effects/am_ring_mod.cpp
     src/effects/pitch_ring_mod.cpp
     src/effects/tape_echo.cpp
+    src/effects/xr1_wow_flutter.cpp
     src/effects/rhythmic_slicer.cpp
     src/effects/step_filter.cpp
     src/effects/step_tremolo.cpp
@@ -377,6 +378,9 @@ if(BUILD_TESTING)
     target_link_libraries(tabletfx_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_tests COMMAND tabletfx_tests)
 
+    add_executable(tabletfx_xr1_wow_flutter_tests tests/test_xr1_wow_flutter.cpp)
+    target_link_libraries(tabletfx_xr1_wow_flutter_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_xr1_wow_flutter_tests COMMAND tabletfx_xr1_wow_flutter_tests)
     add_executable(tabletfx_phase_invert_tests tests/test_phase_invert.cpp)
     target_link_libraries(tabletfx_phase_invert_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_phase_invert_tests COMMAND tabletfx_phase_invert_tests)

@@ -71,6 +71,7 @@ EFFECTS.push("acoustic-simulator");
   EFFECTS.push("prime-bbd-delay");
   EFFECTS.push("feedbacker");
 EFFECTS.push("project-shimmer-verb");
+EFFECTS.push("xr1-wow-flutter");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -516,6 +517,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_fast_hard_gate(this.chain, ...fastHardGate);
       const plexVerb = parameters.plexVerb || [0.5, 3, 25];
       module._tf_chain_set_plex_verb(this.chain, ...plexVerb);
+        const xr1WowFlutter = parameters.xr1WowFlutter || [0.31, 0.25, 6.2, 0.10, 25];
+        module._tf_chain_set_xr1_wow_flutter(this.chain, ...xr1WowFlutter);
       const muffFuzz = parameters.muffFuzz || [0.65, 0, 0.5, 0, 0.5];
       module._tf_chain_set_muff_fuzz(this.chain, ...muffFuzz);
       const glooper = parameters.glooper || [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0, 2, 2];
@@ -2050,6 +2053,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_plex_verb(this.chain, ...message.value);
       } else if (message.type === "shimmer-verb" && this.ready) {
         this.module._tf_chain_set_shimmer_verb(this.chain, ...message.value);
+      } else if (message.type === "xr1-wow-flutter" && this.ready) {
+        this.module._tf_chain_set_xr1_wow_flutter(this.chain, ...message.value);
     } else if (message.type === "muff-fuzz" && this.ready) {
       this.module._tf_chain_set_muff_fuzz(this.chain, ...message.value);
     } else if (message.type === "glooper-parameters" && this.ready) {

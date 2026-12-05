@@ -99,6 +99,7 @@
 #include "tabletfx/effects/octobot.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
 #include "tabletfx/effects/tape_echo.hpp"
+#include "tabletfx/effects/xr1_wow_flutter.hpp"
 #include "tabletfx/effects/octave_fuzz.hpp"
 #include "tabletfx/effects/rock_box_dist.hpp"
 #include "tabletfx/effects/rock_box_boost.hpp"
@@ -514,7 +515,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 52; // Optional IDs 140–145 are exposed in this runtime checkpoint.
+        return effects_.size() + 57; // Optional IDs through 150 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -986,6 +987,16 @@ public:
             }
             shimmer_verb_enabled_ = enabled;
             if (!enabled && shimmer_verb_) shimmer_verb_->reset();
+            return true;
+        }
+        if (index == 150U) {
+            if (enabled && !xr1_wow_flutter_) {
+                xr1_wow_flutter_ = std::make_unique<tabletfx::Xr1WowFlutter>(
+                    static_cast<float>(sample_rate_), channels_,
+                    xr1_wow_flutter_parameters_);
+            }
+            xr1_wow_flutter_enabled_ = enabled;
+            if (!enabled && xr1_wow_flutter_) xr1_wow_flutter_->reset();
             return true;
         }
         if (index >= effects_.size()) {
@@ -1574,6 +1585,13 @@ public:
             }
             return;
         }
+        if (index == 150U) {
+            if (xr1_wow_flutter_enabled_ && xr1_wow_flutter_) {
+                xr1_wow_flutter_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1687,6 +1705,7 @@ public:
         if (prime_bbd_delay_) prime_bbd_delay_->reset();
         if (feedbacker_) feedbacker_->reset();
         if (shimmer_verb_) shimmer_verb_->reset();
+        if (xr1_wow_flutter_) xr1_wow_flutter_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -3044,6 +3063,39 @@ public:
         shimmer_verb_parameters_.mix =
             std::clamp(mix_percent * 0.01F, 0.0F, 1.0F);
         if (shimmer_verb_) shimmer_verb_->configure(shimmer_verb_parameters_);
+    }
+
+    void configure_project_xr1_wow_flutter(
+        float wow_rate_hz, float wow_depth_ms, float flutter_rate_hz,
+        float flutter_depth_ms, float mix_percent) noexcept {
+        if (!std::isfinite(wow_rate_hz)) {
+            wow_rate_hz = xr1_wow_flutter_parameters_.wow_rate_hz;
+        }
+        if (!std::isfinite(wow_depth_ms)) {
+            wow_depth_ms = xr1_wow_flutter_parameters_.wow_depth_ms;
+        }
+        if (!std::isfinite(flutter_rate_hz)) {
+            flutter_rate_hz = xr1_wow_flutter_parameters_.flutter_rate_hz;
+        }
+        if (!std::isfinite(flutter_depth_ms)) {
+            flutter_depth_ms = xr1_wow_flutter_parameters_.flutter_depth_ms;
+        }
+        if (!std::isfinite(mix_percent)) {
+            mix_percent = xr1_wow_flutter_parameters_.mix * 100.0F;
+        }
+        xr1_wow_flutter_parameters_.wow_rate_hz =
+            std::clamp(wow_rate_hz, 0.1F, 2.0F);
+        xr1_wow_flutter_parameters_.wow_depth_ms =
+            std::clamp(wow_depth_ms, 0.0F, 1.0F);
+        xr1_wow_flutter_parameters_.flutter_rate_hz =
+            std::clamp(flutter_rate_hz, 2.0F, 12.0F);
+        xr1_wow_flutter_parameters_.flutter_depth_ms =
+            std::clamp(flutter_depth_ms, 0.0F, 0.5F);
+        xr1_wow_flutter_parameters_.mix =
+            std::clamp(mix_percent * 0.01F, 0.0F, 1.0F);
+        if (xr1_wow_flutter_) {
+            xr1_wow_flutter_->set_parameters(xr1_wow_flutter_parameters_);
+        }
     }
 
     void configure_muff_fuzz(float sustain, float level_db, float tone,
@@ -5350,6 +5402,7 @@ public:
         if (prime_bbd_delay_) bytes += prime_bbd_delay_->memory_bytes();
         if (feedbacker_) bytes += feedbacker_->memory_bytes();
         if (shimmer_verb_) bytes += shimmer_verb_->memory_bytes();
+        if (xr1_wow_flutter_) bytes += xr1_wow_flutter_->memory_bytes();
         if (reverse_reverb_) bytes += reverse_reverb_->memory_bytes();
         if (barber_pole_phaser_) bytes += barber_pole_phaser_->memory_bytes();
         if (fractal_custom_shifter_) bytes += fractal_custom_shifter_->memory_bytes();
@@ -5706,6 +5759,12 @@ public:
                           ? std::numeric_limits<std::uint32_t>::max()
                           : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 150U && xr1_wow_flutter_) {
+            const std::size_t bytes = xr1_wow_flutter_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                          ? std::numeric_limits<std::uint32_t>::max()
+                          : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5783,6 +5842,7 @@ private:
         case 147U: return prime_bbd_delay_ != nullptr && prime_bbd_delay_enabled_;
         case 148U: return feedbacker_ != nullptr && feedbacker_enabled_;
         case 149U: return shimmer_verb_ != nullptr && shimmer_verb_enabled_;
+        case 150U: return xr1_wow_flutter_ != nullptr && xr1_wow_flutter_enabled_;
         default: return false;
         }
     }
@@ -6258,6 +6318,9 @@ public:
     std::unique_ptr<tabletfx::ShimmerVerb> shimmer_verb_;
     tabletfx::ShimmerVerbParameters shimmer_verb_parameters_{};
     bool shimmer_verb_enabled_ = false;
+    std::unique_ptr<tabletfx::Xr1WowFlutter> xr1_wow_flutter_;
+    tabletfx::Xr1WowFlutterParameters xr1_wow_flutter_parameters_{};
+    bool xr1_wow_flutter_enabled_ = false;
     std::unique_ptr<tabletfx::effects::ReverseReverb> reverse_reverb_;
     std::unique_ptr<tabletfx::BarberPolePhaser> barber_pole_phaser_;
     std::array<float, 5> prime_eleven_reverb_parameters_{
@@ -6901,6 +6964,17 @@ TABLETFX_WASM_EXPORT void tf_chain_set_shimmer_verb(
             size, decay_seconds, intensity, direction, mix_percent);
     }
 }
+TABLETFX_WASM_EXPORT void tf_chain_set_xr1_wow_flutter(
+    void* opaque, float wow_rate_hz, float wow_depth_ms,
+    float flutter_rate_hz, float flutter_depth_ms,
+    float mix_percent) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_project_xr1_wow_flutter(
+            wow_rate_hz, wow_depth_ms, flutter_rate_hz,
+            flutter_depth_ms, mix_percent);
+    }
+}
+
 TABLETFX_WASM_EXPORT void tf_chain_set_muff_fuzz(
     void* opaque, float sustain, float level_db, float tone,
     float clean_blend, float mids) noexcept {

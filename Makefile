@@ -135,3 +135,5 @@ include make/publish.mk
 # Local-only diagnostics are optional and absent from published checkouts.
 -include make/inspect.mk
 include make/performance.mk
+include make/xr1_wow_flutter.mk
+include make/xr1_wow_flutter_browser.mk
