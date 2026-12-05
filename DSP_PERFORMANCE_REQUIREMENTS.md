@@ -199,6 +199,33 @@ measurement.
 - [ ] Compare an actual production effect through both language adapters,
   including browser/WASM integration cost, before finalizing per-effect language
   selection.
+- [x] **Additional reproducibility rerun (2026-12-05):** `make bench-language-dsp`
+  passed with Goose v2026.5 and matching GCC/G++ 13.3.0 builds, five alternating
+  runs, `-O2`, fast-math disabled, and matching checksums. Timing is the median
+  across runs; each row reports average / p50 / p95 / p99 / p99.9 / maximum ns,
+  callback-budget average / p99 percent, and deadline misses. All workloads had
+  zero misses.
+
+  | Workload | Language | State | Timing ns (avg / p50 / p95 / p99 / p99.9 / max) | Deadline % (avg / p99) | Misses |
+  | --- | --- | ---: | --- | --- | ---: |
+  | No-op floor | C++ | 0 B | 30 / 30 / 30 / 40 / 40 / 8,530 | 0.0011% / 0.0015% | 0 |
+  | No-op floor | Goose | 0 B | 29 / 30 / 30 / 30 / 40 / 380 | 0.0011% / 0.0011% | 0 |
+  | Drive | C++ | 0 B | 95 / 90 / 110 / 120 / 160 / 10,320 | 0.0036% / 0.0045% | 0 |
+  | Drive | Goose | 0 B | 102 / 90 / 140 / 170 / 260 / 11,321 | 0.0038% / 0.0064% | 0 |
+  | One-pole low-pass | C++ | 8 B | 647 / 630 / 660 / 680 / 1,070 / 21,271 | 0.0243% / 0.0255% | 0 |
+  | One-pole low-pass | Goose | 8 B | 262 / 250 / 260 / 280 / 440 / 17,120 | 0.0098% / 0.0105% | 0 |
+  | 64-frame stereo feedback delay | C++ | 520 B | 276 / 270 / 330 / 350 / 600 / 19,260 | 0.0104% / 0.0131% | 0 |
+  | 64-frame stereo feedback delay | Goose | 520 B | 222 / 240 / 280 / 310 / 390 / 12,840 | 0.0083% / 0.0116% | 0 |
+  | Drive → filter → delay | C++ | 528 B | 925 / 900 / 1,020 / 1,090 / 1,420 / 20,951 | 0.0347% / 0.0409% | 0 |
+  | Drive → filter → delay | Goose | 528 B | 577 / 580 / 660 / 710 / 1,100 / 12,840 | 0.0216% / 0.0266% | 0 |
+
+  Goose's combined-chain mean was 38% lower and p99 was 35% lower in this run;
+  it was also faster on the filter and delay. The tiny drive result varied in
+  ordering and is close to the clock-read floor, so it is not a reliable choice
+  signal. The Goose executable was 92,624 B versus 21,464 B for C++; these are
+  file sizes, not resident memory. This Linux microbenchmark does not establish
+  Android, Windows, or browser/WASM performance or predict every production
+  effect.
 - [x] **Sweep Delay ID42 production Goose kernel:** latest 20,000-callback 48 kHz stereo/128-frame run measured p50/p95/p99/p99.9/max at 0.319/0.394/0.476/0.674/1.087% of the 2.667 ms callback budget at defaults and 0.369/0.497/0.562/0.783/0.803% at maximum bounds. Zero allocations over 128 callbacks; production memory 768,312 B default and 2,304,312 B maximum. Native/static profiles, lifecycle tolerance, local-DI browser playback, and Windows cross-build are recorded in `LATENCY_AND_QUALITY.md`.
 - [ ] Run the audio path on Android and Windows devices and complete human listening; no physical-device performance claim yet.
 
