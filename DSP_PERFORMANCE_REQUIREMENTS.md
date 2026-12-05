@@ -65,9 +65,28 @@ audio effects. The full product scope is tracked in
   WASAPI device implementation.
 - [ ] Test Goose-generated C on Android arm64 with the NDK and on the physical
   device before adopting Goose as a shipping DSP boundary.
-- [ ] Compare Goose and C++ through a real effect adapter and browser/native
-  chain, then decide the production DSP language. The microbenchmark and this
-  ABI smoke test alone do not settle that decision.
+- [x] Compare Goose and C++ through the production Sweep Delay ID42 adapter.
+  Static profiles are exact; native lifecycle/reconfiguration differs by at
+  most 2.98e-8, and prerecorded local-DI browser/WASM output matches the native
+  render within 2.98e-8 maximum absolute error. Goose is used for this kernel;
+  see the callback and memory results in `LATENCY_AND_QUALITY.md`.
+- [x] **Fresh production adapter comparison (2026-12-05):** at 48 kHz stereo,
+  128-frame callbacks (2.667 ms budget), both implementations had zero measured
+  allocations. Default profile: C++ mean/p99/max 11.951/18.500/62.252 µs
+  (0.448/0.694/2.334% of budget; 769,008 B), Goose wrapper
+  9.501/14.230/30.780 µs (0.356/0.534/1.154%; 768,312 B). Maximum-bound
+  profile: C++ 11.534/19.801/36.741 µs (0.433/0.743/1.378%; 2,305,008 B),
+  Goose 8.930/16.350/43.511 µs (0.335/0.613/1.632%; 2,304,312 B). Goose had
+  lower mean and p99 in both profiles; C++ had the lower single maximum in the
+  maximum-bound profile. Both stayed below one callback deadline. Native
+  lifecycle/reconfiguration parity across 90,441 samples was max absolute
+  2.98e-8, RMS 7.53e-10, max 85 ULP. HeadlessChrome 151 local prerecorded-DI
+  browser/WASM playback used the Goose kernel and matched the native C++ render
+  with max absolute error 2.98e-8 and RMS error 1.06e-9. This favors Goose for
+  this effect only; it does not settle Android performance or language choice
+  for other effects.
+- [ ] Measure further production kernels and Android device cost before making
+  a blanket language choice for other effects.
 
 ## Reference benchmark scope
 
@@ -162,4 +181,19 @@ measurement.
 - [x] Use Cathode's [architecture](https://github.com/Rikarin/Cathode/blob/master/docs/02-architecture.md) and [testing strategy](https://github.com/Rikarin/Cathode/blob/master/docs/03-testing-strategy.md) as inspiration for stable parameter identities, metadata-driven validation, and per-effect conformance checks. Keep the pilot compile-time and project-native; do not add a dynamic catalog or copy Cathode's architecture wholesale.
 - [x] Add a reusable compile-time descriptor type and a Stereo Harmonic Tremolo pilot. It records the stable effect ID, picker category, static parameter metadata and smoothing behavior, channel support, fixed latency, effect-owned state bytes, and callback allocation/locking claims. The audio processing code and UI controls remain unchanged. Automated native tests compare descriptor defaults and bounds with live parameters, check the sample-rate-dependent crossover cap (`min(6000 Hz, 0.45 × sample rate)`), and verify the categorized picker row.
 - [x] Make the browser Play/reset replay test deterministic. The worklet now resets at the first non-silent input sample and acknowledges that reset before source scheduling. Three consecutive `make web-test-stereo-harmonic-tremolo` runs captured 48,000 stereo frames with exact replay (`resetReplayMaxError: 0`).
+
+### Per-effect completion gate
+
+For each new or ported effect, its completion checklist must link to evidence in
+`EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, and the relevant model/research
+record. Validate the stable effect ID/category, safe defaults and parameter
+bounds against the live controls; state the processing/allocation contract,
+effect-owned memory, fixed latency and any capture/tracking response delay; and
+record isolated callback-budget p50/p95/p99/p99.9/maximum plus deadline misses.
+Run focused native signal/reset/bounds/allocation checks, the categorized
+browser/WASM local-audio Play path and native comparison where supported, and the
+Windows shared-core cross-build. Mark the implementation checkbox complete
+only after these results are recorded; list unavailable device and listening
+checks separately. This applies Cathode's descriptor and conformance discipline
+to this project's existing architecture rather than copying its stack.
 *** End of File
