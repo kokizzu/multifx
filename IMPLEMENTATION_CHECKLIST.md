@@ -1404,3 +1404,8 @@ Total source requirements: 327; approved additions: 12.
 - [x] Verify both distinct lane values cross the WASM/worklet boundary and that local prerecorded stereo guitar-DI playback changes with the selected limits using `make web-test-glooper`.
 - [x] Record the callback-budget CPU distribution and state-memory delta in `LATENCY_AND_QUALITY.md`; verify the Windows MinGW cross-build with `make windows-cross-build`.
 - [ ] Manual listening, physical Android/Linux/Windows playback, hardware latency/xrun measurements, and official current Guide-H confirmation remain. The public Guide-H body was inaccessible; Time is attributed to the secondary Rev-E mirror, while the installed firmware is unknown.
+
+## Rock Box Dist descriptor UI follow-up (2026-12-06)
+
+- [x] Drive, Tone, Level, and project smoothing now share native metadata with the browser manifest. `make test` passed 158/158 CTests; manifest verification, `make web-build`, full local-Guitar-TECHS-DI `make web-browser-test`, and the 87-target Windows MinGW build passed. Added state, buffers, latency, and incremental DSP are all zero; absolute processor CPU use and Line 6/Z.Vex parity are unmeasured/unclaimed.
+*** End of File

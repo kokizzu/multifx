@@ -1794,3 +1794,19 @@ The native suite passed all 158 CTests, manifest verification covered four
 descriptors, the browser/WASM playback suite passed with the local prerecorded
 Guitar-TECHS DI, and the MinGW Windows build completed all 87 targets. No
 manufacturer DSP/settings/sound parity is claimed.
+
+## Rock Box Dist descriptor UI follow-up (2026-12-06)
+
+Drive, Tone, Level, and parameter-smoothing metadata now comes from the native
+descriptor and generated browser manifest. The Rock Box Dist DSP and
+`process()` implementation did not change: added instance memory is 0 B,
+added audio buffers and fixed latency are 0, and descriptor-only incremental
+callback DSP is 0.00% by construction. This is not an absolute CPU measurement
+of the existing Rock Box Dist processor.
+
+`make test` passed all 158 CTests; generated-manifest verification covered five
+descriptors; `make web-build` produced a 1,235,283-byte module; the full
+`make web-browser-test` passed its local Guitar-TECHS DI playback and
+browser/native comparisons; and `make windows-cross-build` compiled all 87
+MinGW targets. Listening and physical device checks remain manual. No Line 6 or
+Z.Vex algorithm, settings, or sound parity is claimed.

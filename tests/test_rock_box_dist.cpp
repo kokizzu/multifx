@@ -95,6 +95,55 @@ void test_defaults_bounds_and_identity() {
             "invalid parameter fallback or lower Level bound failed");
 }
 
+void test_descriptor_matches_project_controls_and_runtime_cost() {
+    const tabletfx::RockBoxDistortion effect;
+    const auto& descriptor = tabletfx::rock_box_distortion_descriptor();
+    const auto& parameters = effect.parameters();
+    require(descriptor.stable_id == effect.id() &&
+                descriptor.display_name == "Rock Box Dist" &&
+                descriptor.category_key == "drive" &&
+                descriptor.category_label == "Drive & fuzz",
+            "Rock Box Dist descriptor identity or category changed");
+    require(descriptor.parameters.size() == 4U &&
+                descriptor.channel_support ==
+                    tabletfx::EffectChannelSupport::mono_and_stereo &&
+                descriptor.fixed_latency_frames == 0U &&
+                descriptor.state_bytes == effect.memory_bytes() &&
+                descriptor.default_parameter_smoothing_ms == 10.0F &&
+                !descriptor.process_allocates && !descriptor.process_uses_locks,
+            "Rock Box Dist descriptor runtime metadata changed");
+    const auto& drive = descriptor.parameters[0];
+    const auto& tone = descriptor.parameters[1];
+    const auto& level = descriptor.parameters[2];
+    const auto& smoothing = descriptor.parameters[3];
+    require(drive.key == "drive" && drive.default_value == parameters.drive &&
+                drive.minimum == 0.0F && drive.maximum == 1.0F &&
+                drive.step == 0.01F &&
+                drive.smoothing ==
+                    tabletfx::EffectParameterSmoothing::effect_controlled,
+            "Drive descriptor disagrees with its project-authored control");
+    require(tone.key == "tone" && tone.default_value == parameters.tone &&
+                tone.minimum == 0.0F && tone.maximum == 1.0F &&
+                tone.step == 0.01F &&
+                tone.smoothing ==
+                    tabletfx::EffectParameterSmoothing::effect_controlled,
+            "Tone descriptor disagrees with its project-authored control");
+    require(level.key == "level_db" &&
+                level.default_value == parameters.level_db &&
+                level.minimum == -24.0F && level.maximum == 12.0F &&
+                level.step == 0.1F &&
+                level.smoothing ==
+                    tabletfx::EffectParameterSmoothing::effect_controlled,
+            "Level descriptor disagrees with its project-authored control");
+    require(smoothing.key == "smoothing_ms" &&
+                smoothing.default_value == parameters.smoothing_ms &&
+                smoothing.minimum == 0.0F && smoothing.maximum == 1000.0F &&
+                smoothing.step == 1.0F &&
+                smoothing.smoothing ==
+                    tabletfx::EffectParameterSmoothing::immediate,
+            "Smoothing descriptor disagrees with its project-authored control");
+}
+
 void test_drive_tone_and_level_change_signal() {
     auto source = sine_signal(24000U, 220.0F);
     tabletfx::RockBoxDistortionParameters base;
@@ -249,6 +298,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_identity();
+        test_descriptor_matches_project_controls_and_runtime_cost();
         test_drive_tone_and_level_change_signal();
         test_stereo_independence_partial_frames_and_invalid_channels();
         test_ramps_reset_invalid_samples_and_no_allocations();

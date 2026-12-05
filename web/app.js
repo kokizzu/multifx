@@ -6031,7 +6031,7 @@ function verifyEffectDescriptorEditorMetadata() {
       }
     }
   }
-  if (visibleCount !== 20) throw new Error(`Expected 20 visible descriptor controls; found ${visibleCount}.`);
+  if (visibleCount !== 24) throw new Error(`Expected 24 visible descriptor controls; found ${visibleCount}.`);
 
   const tremolo = effectDescriptorsById.get("stereo-harmonic-tremolo");
   const crossover = tremolo.parameters.find((parameter) => parameter.key === "crossover_hz");

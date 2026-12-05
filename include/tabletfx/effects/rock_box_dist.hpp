@@ -36,12 +36,14 @@ struct RockBoxDistortionParameters {
  */
 class RockBoxDistortion final : public Effect {
 public:
+    static constexpr std::string_view kStableId = "rock-box-distortion";
+
     explicit RockBoxDistortion(
         float sample_rate = 48000.0F,
         RockBoxDistortionParameters parameters = {}) noexcept;
 
     [[nodiscard]] std::string_view id() const noexcept override {
-        return "rock-box-distortion";
+        return kStableId;
     }
     [[nodiscard]] std::size_t memory_bytes() const noexcept override {
         return sizeof(*this);
@@ -91,5 +93,63 @@ private:
     std::size_t ramp_remaining_ = 0U;
     std::array<ChannelState, 2> channel_state_{};
 };
+
+inline constexpr std::array<EffectParameterDescriptor, 4>
+    kRockBoxDistortionParameterDescriptors{{
+        {"drive", "Drive", "%", EffectParameterKind::continuous,
+         0.5F, 0.0F, 1.0F, 0.01F,
+         EffectParameterSmoothing::effect_controlled,
+         EffectParameterMaximumRule::fixed, 0.0F,
+         "Project-authored normalized range; Stadium publishes the control role only."},
+        {"tone", "Tone", "%", EffectParameterKind::continuous,
+         0.5F, 0.0F, 1.0F, 0.01F,
+         EffectParameterSmoothing::effect_controlled,
+         EffectParameterMaximumRule::fixed, 0.0F,
+         "Project-authored normalized range; lower values are darker."},
+        {"level_db", "Level", "dB", EffectParameterKind::continuous,
+         0.0F, -24.0F, 12.0F, 0.1F,
+         EffectParameterSmoothing::effect_controlled,
+         EffectParameterMaximumRule::fixed, 0.0F,
+         "Project-authored range; Stadium publishes the control role only."},
+        {"smoothing_ms", "Parameter smoothing", "ms",
+         EffectParameterKind::continuous, 10.0F, 0.0F, 1000.0F, 1.0F,
+         EffectParameterSmoothing::immediate,
+         EffectParameterMaximumRule::fixed, 0.0F,
+         "Project-authored control; not a Stadium parameter."},
+    }};
+
+inline constexpr EffectDescriptor kRockBoxDistortionDescriptor{
+    RockBoxDistortion::kStableId,
+    "Rock Box Dist",
+    "drive",
+    "Drive & fuzz",
+    kRockBoxDistortionParameterDescriptors,
+    EffectChannelSupport::mono_and_stereo,
+    0U,
+    sizeof(RockBoxDistortion),
+    10.0F,
+    false,
+    false,
+    "Mono and stereo input are supported with independent per-channel tone state.",
+};
+
+[[nodiscard]] inline constexpr const EffectDescriptor&
+rock_box_distortion_descriptor() noexcept {
+    return kRockBoxDistortionDescriptor;
+}
+
+static_assert(kRockBoxDistortionDescriptor.parameters.size() == 4U);
+static_assert(kRockBoxDistortionDescriptor.state_bytes == sizeof(RockBoxDistortion));
+static_assert(kRockBoxDistortionDescriptor.fixed_latency_frames == 0U);
+static_assert(!kRockBoxDistortionDescriptor.process_allocates);
+static_assert(!kRockBoxDistortionDescriptor.process_uses_locks);
+static_assert(kRockBoxDistortionParameterDescriptors[0].default_value ==
+              RockBoxDistortionParameters{}.drive);
+static_assert(kRockBoxDistortionParameterDescriptors[1].default_value ==
+              RockBoxDistortionParameters{}.tone);
+static_assert(kRockBoxDistortionParameterDescriptors[2].default_value ==
+              RockBoxDistortionParameters{}.level_db);
+static_assert(kRockBoxDistortionParameterDescriptors[3].default_value ==
+              RockBoxDistortionParameters{}.smoothing_ms);
 
 } // namespace tabletfx

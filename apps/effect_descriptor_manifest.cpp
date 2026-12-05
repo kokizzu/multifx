@@ -1,5 +1,6 @@
 #include "tabletfx/effects/fast_hard_gate.hpp"
 #include "tabletfx/effects/rock_box_boost.hpp"
+#include "tabletfx/effects/rock_box_dist.hpp"
 #include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
 #include "tabletfx/effects/xr1_wow_flutter.hpp"
 
@@ -148,6 +149,7 @@ int main() {
     constexpr std::array descriptors{
         &tabletfx::kFastHardGateDescriptor,
         &tabletfx::kRockBoxBoostDescriptor,
+        &tabletfx::kRockBoxDistortionDescriptor,
         &tabletfx::kStereoHarmonicTremoloDescriptor,
         &tabletfx::kXr1WowFlutterDescriptor,
     };
