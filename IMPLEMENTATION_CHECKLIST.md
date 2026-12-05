@@ -12,6 +12,14 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
+## XRecer XR1 Mice Distortion — project-authored Drive & fuzz effect (2026-12-06)
+
+- [x] Verified the exact-model XR1 User Manual V1.1.0 (November 2026): its Effects List places Mice Distortion in Advance Overdrive and names Pro Co RAT as the reference. The manual does not publish this model's control table, ranges/defaults, circuit/DSP, or latency.
+- [x] Added a default-disabled project-authored Mice Distortion at Drive & fuzz ID 151 / display 152 with Distortion, Filter, Volume, project-only Mix, and project-only parameter-smoothing controls. The cubic soft clip, logarithmic high-cut map, values, bounds, and behavior are local choices; no XR1/RAT implementation or sound parity is claimed.
+- [x] Focused native DSP/allocation tests, generated descriptor-manifest verification, HeadlessChrome/WASM Play and memory smoke with existing local prerecorded Guitar-TECHS DI, all 159 CTests, and the Windows MinGW shared-core/offline-renderer build passed.
+- [x] Ryzen 9 5950X Linux Release benchmark at 48 kHz stereo/128 frames: 104 B native effect state, 92 B active browser/WASM effect state, 0 fixed dry-path latency, no `process()` allocation, and zero misses in 20,000 callbacks for both tested profiles. Full p50/p95/p99/p99.9/max percentages are recorded in `LATENCY_AND_QUALITY.md`.
+- [ ] Human listening, physical XR1/RAT comparison, installed XR1 firmware, and Android/Linux/Windows device timing/runtime checks remain manual or unknown.
+
 ## Cathode-inspired effect descriptor UI (2026-12-05)
 
 - [x] Used Cathode's effect-catalogue organization as architecture inspiration only: the project-authored native C++ descriptors are the source of truth, and `web/effect-descriptors.json` is generated from them. No Cathode source code was copied. See https://github.com/Rikarin/cathode.

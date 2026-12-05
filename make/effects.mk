@@ -383,3 +383,10 @@ bench-feedbacker:
 test-plex-delay-bypass-metrics:
 	$(PYTHON) scripts/run_cmake.py test-plex-delay-bypass-metrics
 include $(dir $(lastword $(MAKEFILE_LIST)))shimmer_verb.mk
+.PHONY: test-mice-distortion web-test-mice-distortion bench-mice-distortion
+test-mice-distortion:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_mice_distortion_tests --test-filter '^tabletfx_mice_distortion_tests$$' --verbose
+web-test-mice-distortion: test-mice-distortion web-build
+	$(PYTHON) scripts/web.py test-mice-distortion
+bench-mice-distortion:
+	$(PYTHON) scripts/run_cmake.py bench-mice-distortion

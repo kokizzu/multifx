@@ -427,6 +427,7 @@ const EFFECT_NAMES = [
   "Feedbacker · project-authored mono-tracked generator",
   "Shimmer Verb · project-authored, no Fractal DSP/sound parity",
   "Wow Flutter · project-authored from XR1 category name only",
+  "Mice Distortion · project-authored soft clipping, not XR1/RAT parity",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -477,6 +478,7 @@ const DEFAULT_PARAMETERS = {
   octaveFuzz: [0.55, 0.75, 1],
   rockBoxDistortion: [0.5, 0.5, 0, 10],
   rockBoxBoost: [0, 0, 10],
+  miceDistortion: [0.35, 0.25, 0, 1, 10],
   stereoCrossover: {
     frequencyHz: 500,
     frequencyMultiplier: "x1",
@@ -1088,6 +1090,13 @@ const rockBoxBoostControls = [
   document.querySelector("#rock-box-boost-boost-db"),
   document.querySelector("#rock-box-boost-level-db"),
   document.querySelector("#rock-box-boost-smoothing-ms"),
+];
+const miceDistortionControls = [
+  document.querySelector("#mice-distortion-drive"),
+  document.querySelector("#mice-distortion-filter"),
+  document.querySelector("#mice-distortion-volume-db"),
+  document.querySelector("#mice-distortion-mix-percent"),
+  document.querySelector("#mice-distortion-smoothing-ms"),
 ];
 const stereoCrossoverControls = {
   frequencyHz: document.querySelector("#stereo-crossover-frequency-hz"),
@@ -9421,7 +9430,7 @@ async function runPrimeGlobalEqBrowserSmokeTest({
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext || reference.channels !== 2 ||
-        decodedAudio.numberOfChannels !== 2 || effectRows.length !== 129) {
+        decodedAudio.numberOfChannels !== 2 || effectRows.length !== 152) {
       throw new Error("Prime Global EQ browser test requires the stereo prerecorded guitar DI and current picker.");
     }
     const inChainEq = effectRows[113]?.querySelector(".effect-name")?.textContent || "";
@@ -10522,6 +10531,31 @@ for (const control of rockBoxBoostControls) {
   control.addEventListener("change", updateRockBoxBoost);
 }
 updateRockBoxBoost();
+
+function updateMiceDistortion() {
+  const values = miceDistortionControls.map((control) =>
+    Number(control.value) / (control.dataset.effectParameterScale === "100" ? 100 : 1));
+  DEFAULT_PARAMETERS.miceDistortion = values;
+  miceDistortionControls[0].parentElement.querySelector("output").value =
+    `${Math.round(values[0] * 100)}%`;
+  miceDistortionControls[1].parentElement.querySelector("output").value =
+    `${Math.round(values[1] * 100)}%`;
+  miceDistortionControls[2].parentElement.querySelector("output").value =
+    `${values[2].toFixed(1)} dB`;
+  miceDistortionControls[3].parentElement.querySelector("output").value =
+    `${Math.round(values[3] * 100)}%`;
+  miceDistortionControls[4].parentElement.querySelector("output").value =
+    `${values[4].toFixed(0)} ms`;
+  if (workletNode) {
+    workletNode.port.postMessage({ type: "mice-distortion", value: values });
+  }
+}
+
+for (const control of miceDistortionControls) {
+  control.addEventListener("input", updateMiceDistortion);
+  control.addEventListener("change", updateMiceDistortion);
+}
+updateMiceDistortion();
 
 function updateStereoCrossover() {
   const values = {
@@ -15437,8 +15471,8 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
   if (!workletNode || !decodedAudio || !audioContext) {
     throw new Error("Prime BBD Delay smoke test requires the ready browser chain and local guitar DI.");
   }
-  if (EFFECT_NAMES.length !== 148 || effectRows.length !== 148 ||
-      effectMemory.length !== 148 || ids.some((id, index) => id !== index) ||
+  if (EFFECT_NAMES.length !== 152 || effectRows.length !== 152 ||
+      effectMemory.length !== 152 || ids.some((id, index) => id !== index) ||
       !EFFECT_NAMES[147]?.startsWith("Prime BBD Delay") ||
       row?.dataset.category !== "delay" ||
       row.querySelector(".effect-number")?.textContent.trim() !== "148" ||
@@ -15630,8 +15664,8 @@ async function runFeedbackerBrowserSmokeTest(reference, captureView, captureBuff
   if (!workletNode || !decodedAudio || !audioContext) {
     throw new Error("Feedbacker smoke test requires the ready chain and local prerecorded guitar DI.");
   }
-  if (EFFECT_NAMES.length !== 149 || effectRows.length !== 149 ||
-      effectMemory.length !== 149 || ids.some((id, index) => id !== index) ||
+  if (EFFECT_NAMES.length !== 152 || effectRows.length !== 152 ||
+      effectMemory.length !== 152 || ids.some((id, index) => id !== index) ||
       !EFFECT_NAMES[148]?.startsWith("Feedbacker") ||
       row?.dataset.category !== "dynamics" || effectInput?.defaultChecked ||
       row.querySelector(".effect-number")?.textContent.trim() !== "149" ||
@@ -18244,6 +18278,161 @@ async function runRockBoxDistBrowserSmokeTest(reference, captureView, captureBuf
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
     }
+  }
+}
+
+async function runMiceDistortionBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 151;
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = miceDistortionControls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.miceDistortion];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.sampleRate !== 48000) {
+      throw new Error("Mice Distortion browser smoke requires local stereo guitar DI at 48 kHz.");
+    }
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const note = document.querySelector("[data-mice-distortion-note]")?.textContent ?? "";
+    if (!row || row.dataset.category !== "drive" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Drive & fuzz" ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Mice Distortion · project-authored") ||
+        miceDistortionControls.length !== 5 || previousEffectState[effectIndex] ||
+        previousParameters.join(",") !== "0.35,0.25,0,1,10" || effectMemory[effectIndex] !== 0 ||
+        !note.includes("no XR1 or RAT DSP or sound parity") ||
+        !note.includes("publishes no model-specific controls")) {
+      throw new Error("Mice Distortion picker, source qualification, disabled state, or defaults are invalid.");
+    }
+    for (const [control, minimum, maximum, step] of [
+      [miceDistortionControls[0], "0", "1", "0.01"],
+      [miceDistortionControls[1], "0", "1", "0.01"],
+      [miceDistortionControls[2], "-24", "12", "0.1"],
+      [miceDistortionControls[3], "0", "100", "1"],
+      [miceDistortionControls[4], "0", "100", "1"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum || control.step !== step) {
+        throw new Error(`Mice Distortion control bounds mismatch for ${control.id}.`);
+      }
+    }
+
+    effectCategoryFilter.value = "drive";
+    effectSearch.value = "mice distortion";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Drive & fuzz picker cannot find Mice Distortion.");
+    await audioContext.resume();
+    stopSource(false);
+
+    let barrierSequence = 0;
+    const capture = async (enabled) => {
+      updateMiceDistortion();
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = index === 0 || (enabled && index === effectIndex);
+        workletNode.port.postMessage({ type: "enable", index, value: box.checked });
+      });
+      await waitForWorkletBarrier(
+        workletNode.port, `mice-distortion-config-${++barrierSequence}`,
+      );
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForWorkletBarrier(
+        workletNode.port, `mice-distortion-reset-${barrierSequence}`,
+      );
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting local Mice Distortion playback.")),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice();
+      if (output.length !== reference.samples.length ||
+          output.some((sample) => !Number.isFinite(sample))) {
+        throw new Error("Mice Distortion local Play capture has invalid length or non-finite audio.");
+      }
+      return output;
+    };
+    const measure = (samples) => {
+      let squares = 0;
+      let peak = 0;
+      for (const sample of samples) {
+        squares += sample * sample;
+        peak = Math.max(peak, Math.abs(sample));
+      }
+      return { rms: Math.sqrt(squares / Math.max(1, samples.length)), peak };
+    };
+
+    const dry = await capture(false);
+    miceDistortionControls[0].value = "0.8";
+    miceDistortionControls[1].value = "0.48";
+    miceDistortionControls[2].value = "-3";
+    miceDistortionControls[3].value = "100";
+    miceDistortionControls[4].value = "0";
+    updateMiceDistortion();
+    const wet = await capture(true);
+    const dryMetrics = measure(dry);
+    const wetMetrics = measure(wet);
+    let differenceSquares = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      const difference = wet[index] - dry[index];
+      differenceSquares += difference * difference;
+    }
+    const differenceRms = Math.sqrt(differenceSquares / Math.max(1, dry.length));
+    const activeEffectStateBytes = await new Promise((resolve, reject) => {
+      const token = `mice-distortion-memory-${Date.now()}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading active Mice Distortion memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
+    });
+    if (dryMetrics.rms <= 1e-6 || wetMetrics.rms <= 1e-6 || differenceRms <= 1e-6 ||
+        !(activeEffectStateBytes > 0 && activeEffectStateBytes <= 1024) ||
+        DEFAULT_PARAMETERS.miceDistortion.join(",") !== "0.8,0.48,-3,1,0") {
+      throw new Error(`Mice Distortion Play/capture, control update, or active memory failed (dry=${JSON.stringify(dryMetrics)}, wet=${JSON.stringify(wetMetrics)}, differenceRms=${differenceRms}, memory=${activeEffectStateBytes}, controls=${DEFAULT_PARAMETERS.miceDistortion}).`);
+    }
+    return {
+      effectIndex,
+      category: "Drive & fuzz",
+      defaults: [0.35, 0.25, 0, 1, 10],
+      enabledParameters: DEFAULT_PARAMETERS.miceDistortion,
+      dryLatencyFrames: 0,
+      activeEffectStateBytes,
+      captureMetrics: { dryMetrics, wetMetrics, differenceRms },
+      XrecerOrRatDspOrSoundParity: false,
+    };
+  } finally {
+    stopSource(false);
+    miceDistortionControls.forEach((control, index) => {
+      control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.miceDistortion = previousParameters;
+    updateMiceDistortion();
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
   }
 }
 
@@ -29330,6 +29519,10 @@ async function runBrowserSelfTest() {
             initialEffectState[60] || initialEffectState[61] ||
               initialEffectState[62] || initialEffectState[63] || initialEffectState[64] ||
               initialEffectState[65] ||
+           !EFFECT_NAMES[151]?.startsWith("Mice Distortion · project-authored") ||
+           effectRows[151]?.dataset.category !== "drive" ||
+           effectRows[151]?.querySelector(".effect-category-tag")?.textContent !== "Drive & fuzz" ||
+           initialEffectState[151] ||
          effectRows.some((row) => !knownCategories.has(row.dataset.category) ||
                      throw new Error(`The effect picker must list 126 ordered, categorized effects (IDs 0–125), including Fractal Diatonic Harmony, 3D Chorus, Surround Delay, both Tone Master halls, Pitch Ring Mod, Fractal Resonator, Studio Pan Delay, Essex Vibe, and Euclidean Delay; existing effect IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[125]}, row125=${effectRows[125]?.dataset.category}/${effectRows[125]?.querySelector(".effect-category-tag")?.textContent}, enabled=${initialEffectState[125]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
      }
@@ -29356,6 +29549,19 @@ async function runBrowserSelfTest() {
           rockBoxBoostRanges.some(([control, minimum, maximum]) =>
             control.min !== minimum || control.max !== maximum)) {
         throw new Error("Rock Box Boost must expose project-authored defaults and bounded Boost, Level, and smoothing controls.");
+      }
+      const miceDistortionRanges = [
+        [miceDistortionControls[0], "0", "1"],
+        [miceDistortionControls[1], "0", "1"],
+        [miceDistortionControls[2], "-24", "12"],
+        [miceDistortionControls[3], "0", "100"],
+        [miceDistortionControls[4], "0", "100"],
+      ];
+      if (DEFAULT_PARAMETERS.miceDistortion.join(",") !== "0.35,0.25,0,1,10" ||
+          miceDistortionControls.length !== 5 ||
+          miceDistortionRanges.some(([control, minimum, maximum]) =>
+            control.min !== minimum || control.max !== maximum)) {
+        throw new Error("Mice Distortion must expose its project-authored defaults and bounded controls.");
       }
       const ashevilleRanges = [
         [ashevillePattrnDrive, "0", "18"],
@@ -31161,6 +31367,8 @@ async function runBrowserSelfTest() {
      parityEnabled[149] = false;
       // XR1 Wow Flutter has a focused Play/WASM test, not an offline CLI parity stage.
       parityEnabled[150] = false;
+      // Project-authored Mice Distortion has a focused Play/WASM test, not an offline CLI parity stage.
+      parityEnabled[151] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -31772,6 +31980,23 @@ async function runBrowserSelfTest() {
         document.title = "PASS · XR1 Wow Flutter browser test";
         return;
       }
+      if (new URLSearchParams(location.search).get("selftest") === "mice-distortion") {
+        testResult.textContent = "Playing local guitar DI through project-authored Mice Distortion…";
+        const smoke = await runMiceDistortionBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          miceDistortion: smoke,
+        });
+        document.title = "PASS · Mice Distortion browser test";
+        return;
+      }
       if (new URLSearchParams(location.search).get("selftest") === "barber-pole-phaser") {
         testResult.textContent = "Playing local guitar DI through Barber Pole Phaser…";
         const smoke = await runBarberPolePhaserBrowserSmokeTest(reference, captureView, captureBuffer);
@@ -32212,7 +32437,7 @@ async function runBrowserSelfTest() {
         };
         try {
           const row = effectRows[126];
-           if (effectRows.length !== 131 || row?.dataset.category !== "reverb" ||
+            if (effectRows.length !== 152 || row?.dataset.category !== "reverb" ||
               row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
               initialEffectState[126] ||
               DEFAULT_PARAMETERS.synthTextureReverb.join(",") !== "0.25,0.45,4.5,7200,0,240,0" ||
@@ -33599,6 +33824,10 @@ async function runBrowserSelfTest() {
     const rockBoxBoostSmoke = await runRockBoxBoostBrowserSmokeTest(
       reference, captureView, captureBuffer,
     );
+    testResult.textContent = "Checking Mice Distortion playback on local guitar audio…";
+    const miceDistortionSmoke = await runMiceDistortionBrowserSmokeTest(
+      reference, captureView, captureBuffer,
+    );
     testResult.textContent = "Checking Stereo Panner playback on local stereo guitar audio…";
     const stereoPannerSmoke = await runStereoPannerBrowserSmokeTest(
       reference, captureView, captureBuffer,
@@ -33892,6 +34121,7 @@ async function runBrowserSelfTest() {
          tapeEcho: tapeEchoSmoke,
          octaveFuzz: octaveFuzzSmoke,
       rockBoxBoost: rockBoxBoostSmoke,
+      miceDistortion: miceDistortionSmoke,
       stereoPanner: stereoPannerSmoke,
       headRushBbdMode: headRushBbdModeSmoke,
       stereoCrossover: stereoCrossoverSmoke,

@@ -1810,3 +1810,44 @@ descriptors; `make web-build` produced a 1,235,283-byte module; the full
 browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
+## XRecer XR1 Mice Distortion — project-authored effect (2026-12-06)
+
+The XR1 User Manual V1.1.0 (November 2026) Effects List puts Mice Distortion
+under Advance Overdrive and names Pro Co RAT as its reference. The manual does
+not provide model-specific controls, bounds, defaults, circuit/DSP, or latency.
+TabletFX's Drive & fuzz ID 151 / display 152 is a separate project-authored
+implementation: Distortion 35% (0–100%), Filter 25% (0–100%; increasing the
+control lowers the high-cut frequency), Volume 0 dB (−24…+12 dB), project-only
+Mix 100% (0–100%), and project-only parameter smoothing 10 ms (0–100 ms). The
+cubic soft clip and logarithmic 600–18,000 Hz cutoff mapping are project
+choices; the cutoff is capped at 0.45× the active sample rate. There is no
+XR1/RAT circuit, DSP, setting, or sound-parity claim. The manufacturer source
+is the [XR1 User Manual V1.1.0 Effects List](https://wiki.xrecer.com/docs/effect-list/index.html).
+
+Native state is 104 B. The browser reports 92 B of active effect state in its
+fixed 96 MiB WASM heap. The native and WASM dry paths add 0 fixed frames of
+latency; the native `process()` path performs no allocations or locks. The WASM
+processor object is allocated lazily on the control path when enabled, rather
+than in the audio callback. `make test-mice-distortion`,
+`make effect-descriptor-manifest-verify`, `make web-test-mice-distortion`,
+`make test`, and `make windows-cross-build` passed. The focused browser test used
+the existing local Guitar-TECHS stereo DI at 48 kHz; its changed-parameter
+capture had RMS 0.5062, peak 0.7079, and difference RMS 0.4649 from the dry
+capture. This verifies that the project effect runs in the browser; it is not a
+subjective tone or hardware-parity evaluation.
+
+`make bench-mice-distortion` on an AMD Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz
+stereo with 128-frame callbacks (2.66667 ms deadline), measured 20,000 callbacks
+per profile. CPU cost is isolated processor time divided by the callback
+deadline:
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Defaults | 0.02925% | 0.04613% | 0.05025% | 0.22163% | 2.27179% | 0/20,000 |
+| Maximum Distortion / darkest Filter | 0.02738% | 0.04238% | 0.04725% | 0.05813% | 0.29250% | 0/20,000 |
+
+The maximum observed default callback used 2.27179% of the budget; all samples
+met the deadline. These are Linux desktop processor-call measurements, not
+whole-chain CPU, Android/Windows device timing, or a hardware DSP-meter reading.
+Human listening, physical XR1/RAT comparison, installed XR1 firmware, and
+target-device runtime/timing remain manual or unknown.

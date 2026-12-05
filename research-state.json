@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-05",
+  "updated": "2026-12-06",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
@@ -46,6 +46,34 @@
     "qualification": "The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors."
   },
   "completed_checkpoints": [
+    {
+      "name": "XRecer XR1 Mice Distortion — project-authored effect",
+      "device": "XRecer XR1; exact-model User Manual V1.1.0 (November 2026), not installed-firmware evidence",
+      "feature": "Default-disabled Drive & fuzz stage at picker ID 151 / display 152. Project-authored controls and DSP; no XR1 or Pro Co RAT parity.",
+      "date": "2026-12-06",
+      "picker_index": 151,
+      "display_number": 152,
+      "category": "Drive & fuzz",
+      "official_sources": [
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Effects List",
+          "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
+          "revision": "V1.1.0, November 2026; lists Mice Distortion under Advance Overdrive and identifies Pro Co RAT as its reference. No model-specific controls, numeric ranges/defaults, circuit/DSP, or latency."
+        }
+      ],
+      "documented_controls": "The XR1 Effects List gives the Mice Distortion name, Advance Overdrive category, and Pro Co RAT reference only; no Mice-specific control table or DSP description is published.",
+      "project_controls": "Distortion 35% (0–100%), Filter 25% (0–100%; higher is darker), Volume 0 dB (−24…+12 dB), project-only Mix 100% (0–100%), and project-only smoothing 10 ms (0–100 ms). The cubic soft clip and logarithmic high-cut mapping are project-authored.",
+      "verification": {
+        "native": "make test-mice-distortion passes the focused DSP/default/bounds/allocation suite; make test passes 159/159 CTests.",
+        "browser": "make web-test-mice-distortion passes HeadlessChrome/WASM Play with the existing local Guitar-TECHS stereo DI. Effect state is 92 B; the dry path is immediate and enabled project settings produce a distinct capture.",
+        "windows": "make windows-cross-build passes the MinGW shared-core and offline-renderer compile; Windows audio-device runtime is not tested.",
+        "benchmark": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128-frame callbacks (2.66667 ms), 20,000 callbacks/profile. Native state 104 B; 0 fixed latency; no process allocations or locks; both profiles have 0/20,000 deadline misses. Full p50/p95/p99/p99.9/max percentages are in LATENCY_AND_QUALITY.md."
+      },
+      "remaining": [
+        "Human listening and physical XR1/RAT comparison remain open.",
+        "Installed XR1 firmware and Android/Linux/Windows target-device runtime/timing remain unknown."
+      ]
+    },
     {
       "name": "Fractal FM9-family Plex Delay MUTE FX IN bypass",
       "device": "Fractal FM9 family; exact FM9 Mark II Turbo firmware applicability is unverified",
@@ -2835,9 +2863,9 @@
         "https://wiki.xrecer.com/docs/expression-pedal/index.html",
         "https://www.xrecer.com/blogs/article/xrecer-unveils-xr1-a-new-era-of-multi-effects"
       ],
-      "status": "The V1.1.0 official manual and Effects List are now accessible. They name algorithms/categories and generic control meanings but do not provide model-specific parameter tables, numeric ranges/defaults, DSP, or latency. Examples include Ducking Delay, ShimmerVerb, Whammy, and Japanese Dual Chorus; names alone are not implementation specifications. No new XR1-specific effect is justified. FAQ still reports four chains × up to eight blocks, per-chain CPU display, 48 kHz/24-bit and 1.6 ms round trip; the looper supports overdub/Quantize and eight files.",
-      "known_controls": "The Effects List gives names/categories only. Shared Signal Chain guidance names Delay Feedback, Mix/Blend, HP/LP, Sync, and Value when synced; Reverb Decay, Pre-Delay, Mix/Blend, HP/LP, and Tail; Modulation Rate, Depth, Sync, and Value; it publishes no numeric ranges/defaults or model-specific mappings, and no pitch-specific control set. Expression Pedal docs describe TRS EXP 1/2 assignments per individual effect parameter with 0/100% position endpoints by default; these are pedal positions, not effect parameter ranges or global all-preset assignments. FAQ distinguishes Cabinet IR Loader from Reverb IR Loader, both single/dual, using 24-bit/48 kHz WAV IR files exactly 2,048 samples long; channel count and what 'dual' combines are unspecified. It also documents four chains × eight blocks; one looper per preset with four-minute loop length and eight saved files; five-band global EQ; and external FX Loop send/return/mix. Official launch announcement says OS 1.1 vocal processing and about 50 additional models are planned for the December 2026 shipping start; installed firmware remains unknown.",
-      "qualification": "The manual is revision V1.1.0, not proof of installed OS or firmware 1.1. FAQ references OS 1.0.0 for NAM Train; launch announcement describes firmware 1.1 as planned for first shipments in early December. Official Download Center currently lists a Windows ASIO driver but no firmware package. FAQ describes two FX loops (Send/Return 1 and 2), while the product I/O graphic says '3 Mono/Stereo FX Loops'; preserve the unresolved 2-versus-3 count. The project convolver is room/reverb IR processing, not cabinet loading; its 1,024-frame partition adds about 21.33 ms at 48 kHz and XR1-comparable IR latency is untested. Cabinet IR loading remains a future gap."
+      "status": "The V1.1.0 official manual and Effects List are accessible. They name algorithm/category roles and generic control meanings but do not provide most model-specific parameter tables, numeric ranges/defaults, DSP, or latency. The Effects List identifies Mice Distortion as Advance Overdrive based on Pro Co RAT, but provides no Mice-specific controls or DSP. TabletFX now has a project-authored Mice Distortion stage at Drive & fuzz ID 151; this is functional role coverage, not XR1/RAT parity. Other examples include Ducking Delay, ShimmerVerb, Whammy, and Japanese Dual Chorus; names alone are not implementation specifications. FAQ still reports four chains × up to eight blocks, per-chain CPU display, 48 kHz/24-bit and 1.6 ms round trip; the looper supports overdub/Quantize and eight files.",
+      "known_controls": "The Effects List gives names/categories and some model reference names only. It lists Mice Distortion under Advance Overdrive and identifies Pro Co RAT as its reference, with no model-specific parameter table. Shared Signal Chain guidance names Delay Feedback, Mix/Blend, HP/LP, Sync, and Value when synced; Reverb Decay, Pre-Delay, Mix/Blend, HP/LP, and Tail; Modulation Rate, Depth, Sync, and Value; it publishes no numeric ranges/defaults or model-specific mappings, and no pitch-specific control set. Expression Pedal docs describe TRS EXP 1/2 assignments per individual effect parameter with 0/100% position endpoints by default; these are pedal positions, not effect parameter ranges or global all-preset assignments. FAQ distinguishes Cabinet IR Loader from Reverb IR Loader, both single/dual, using 24-bit/48 kHz WAV IR files exactly 2,048 samples long; channel count and what 'dual' combines are unspecified. It also documents four chains × eight blocks; one looper per preset with four-minute loop length and eight saved files; five-band global EQ; and external FX Loop send/return/mix. Official launch announcement says OS 1.1 vocal processing and about 50 additional models are planned for the December 2026 shipping start; installed firmware remains unknown.",
+      "qualification": "The manual is revision V1.1.0, not proof of installed OS or firmware 1.1. The model name and Pro Co RAT reference for Mice Distortion are documented, but controls, limits, defaults, circuit, DSP, and latency are not; TabletFX's Mice stage is project-authored with no parity claim. FAQ references OS 1.0.0 for NAM Train; launch announcement describes firmware 1.1 as planned for first shipments in early December. Official Download Center currently lists a Windows ASIO driver but no firmware package. FAQ describes two FX loops (Send/Return 1 and 2), while the product I/O graphic says '3 Mono/Stereo FX Loops'; preserve the unresolved 2-versus-3 count. The project convolver is room/reverb IR processing, not cabinet loading; its 1,024-frame partition adds about 21.33 ms at 48 kHz and XR1-comparable IR latency is untested. Cabinet IR loading remains a future gap."
     },
     {
       "device": "Line 6 Helix Stadium XL",

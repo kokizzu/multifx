@@ -102,6 +102,7 @@
 #include "tabletfx/effects/xr1_wow_flutter.hpp"
 #include "tabletfx/effects/octave_fuzz.hpp"
 #include "tabletfx/effects/rock_box_dist.hpp"
+#include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/rock_box_boost.hpp"
 #include "tabletfx/effects/stereo_panner.hpp"
 #include "tabletfx/effects/stereo_crossover.hpp"
@@ -999,6 +1000,21 @@ public:
             if (!enabled && xr1_wow_flutter_) xr1_wow_flutter_->reset();
             return true;
         }
+        if (index == 151U) {
+            if (enabled && !mice_distortion_) {
+                try {
+                    mice_distortion_ = std::make_unique<tabletfx::MiceDistortion>(
+                        static_cast<float>(sample_rate_),
+                        mice_distortion_parameters_);
+                } catch (...) {
+                    mice_distortion_enabled_ = false;
+                    return false;
+                }
+            }
+            mice_distortion_enabled_ = enabled;
+            if (!enabled && mice_distortion_) mice_distortion_->reset();
+            return true;
+        }
         if (index >= effects_.size()) {
             return false;
         }
@@ -1592,6 +1608,13 @@ public:
             }
             return;
         }
+        if (index == 151U) {
+            if (mice_distortion_enabled_ && mice_distortion_) {
+                mice_distortion_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1706,6 +1729,7 @@ public:
         if (feedbacker_) feedbacker_->reset();
         if (shimmer_verb_) shimmer_verb_->reset();
         if (xr1_wow_flutter_) xr1_wow_flutter_->reset();
+        if (mice_distortion_) mice_distortion_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -4216,6 +4240,21 @@ public:
             ->set_parameters(parameters);
     }
 
+    void configure_mice_distortion(float distortion, float filter,
+                                   float volume_db, float mix,
+                                   float smoothing_ms) noexcept {
+        mice_distortion_parameters_.distortion = distortion;
+        mice_distortion_parameters_.filter = filter;
+        mice_distortion_parameters_.volume_db = volume_db;
+        mice_distortion_parameters_.mix = mix;
+        mice_distortion_parameters_.smoothing_ms = smoothing_ms;
+        mice_distortion_parameters_ =
+            tabletfx::MiceDistortion::sanitize(mice_distortion_parameters_);
+        if (mice_distortion_) {
+            mice_distortion_->set_parameters(mice_distortion_parameters_);
+        }
+    }
+
     void configure_stereo_panner(
         float rate_hz, float width_percent, std::uint32_t waveform,
         std::uint32_t tempo_sync, float tempo_bpm, std::uint32_t division,
@@ -5404,6 +5443,7 @@ public:
         if (feedbacker_) bytes += feedbacker_->memory_bytes();
         if (shimmer_verb_) bytes += shimmer_verb_->memory_bytes();
         if (xr1_wow_flutter_) bytes += xr1_wow_flutter_->memory_bytes();
+        if (mice_distortion_) bytes += mice_distortion_->memory_bytes();
         if (reverse_reverb_) bytes += reverse_reverb_->memory_bytes();
         if (barber_pole_phaser_) bytes += barber_pole_phaser_->memory_bytes();
         if (fractal_custom_shifter_) bytes += fractal_custom_shifter_->memory_bytes();
@@ -5766,6 +5806,12 @@ public:
                           ? std::numeric_limits<std::uint32_t>::max()
                           : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 151U && mice_distortion_) {
+            const std::size_t bytes = mice_distortion_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                          ? std::numeric_limits<std::uint32_t>::max()
+                          : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5844,6 +5890,7 @@ private:
         case 148U: return feedbacker_ != nullptr && feedbacker_enabled_;
         case 149U: return shimmer_verb_ != nullptr && shimmer_verb_enabled_;
         case 150U: return xr1_wow_flutter_ != nullptr && xr1_wow_flutter_enabled_;
+        case 151U: return mice_distortion_ != nullptr && mice_distortion_enabled_;
         default: return false;
         }
     }
@@ -6322,6 +6369,9 @@ public:
     std::unique_ptr<tabletfx::Xr1WowFlutter> xr1_wow_flutter_;
     tabletfx::Xr1WowFlutterParameters xr1_wow_flutter_parameters_{};
     bool xr1_wow_flutter_enabled_ = false;
+    std::unique_ptr<tabletfx::MiceDistortion> mice_distortion_;
+    tabletfx::MiceDistortionParameters mice_distortion_parameters_{};
+    bool mice_distortion_enabled_ = false;
     std::unique_ptr<tabletfx::effects::ReverseReverb> reverse_reverb_;
     std::unique_ptr<tabletfx::BarberPolePhaser> barber_pole_phaser_;
     std::array<float, 5> prime_eleven_reverb_parameters_{
@@ -7802,6 +7852,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_rock_box_boost(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_rock_box_boost(
             boost_db, level_db, smoothing_ms);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_mice_distortion(
+    void* opaque, float distortion, float filter, float volume_db,
+    float mix, float smoothing_ms) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_mice_distortion(
+            distortion, filter, volume_db, mix, smoothing_ms);
     }
 }
 

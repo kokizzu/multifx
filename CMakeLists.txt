@@ -55,6 +55,7 @@ add_library(tabletfx_core
     src/effects/octobot.cpp
     src/effects/octave_fuzz.cpp
     src/effects/rock_box_dist.cpp
+    src/effects/mice_distortion.cpp
     src/effects/rock_box_boost.cpp
     src/effects/stereo_panner.cpp
     src/effects/phaser.cpp
@@ -364,6 +365,8 @@ target_link_libraries(tabletfx_fender_harmonic_tremolo_mode_bench PRIVATE tablet
 
 add_executable(tabletfx_muff_fuzz_bench apps/muff_fuzz_bench.cpp)
 target_link_libraries(tabletfx_muff_fuzz_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_mice_distortion_bench apps/mice_distortion_bench.cpp)
+target_link_libraries(tabletfx_mice_distortion_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_fractal_tremolo_ducking_bench
     apps/fractal_tremolo_ducking_bench.cpp)
 target_link_libraries(tabletfx_fractal_tremolo_ducking_bench PRIVATE tabletfx_core)
@@ -390,6 +393,9 @@ if(BUILD_TESTING)
     add_executable(tabletfx_xr1_wow_flutter_tests tests/test_xr1_wow_flutter.cpp)
     target_link_libraries(tabletfx_xr1_wow_flutter_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_xr1_wow_flutter_tests COMMAND tabletfx_xr1_wow_flutter_tests)
+    add_executable(tabletfx_mice_distortion_tests tests/test_mice_distortion.cpp)
+    target_link_libraries(tabletfx_mice_distortion_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_mice_distortion_tests COMMAND tabletfx_mice_distortion_tests)
     add_executable(tabletfx_phase_invert_tests tests/test_phase_invert.cpp)
     target_link_libraries(tabletfx_phase_invert_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_phase_invert_tests COMMAND tabletfx_phase_invert_tests)

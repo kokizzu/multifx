@@ -72,6 +72,7 @@ EFFECTS.push("acoustic-simulator");
   EFFECTS.push("feedbacker");
 EFFECTS.push("project-shimmer-verb");
 EFFECTS.push("xr1-wow-flutter");
+EFFECTS.push("mice-distortion");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -651,6 +652,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureRockBoxDist(parameters.rockBoxDistortion ||
         [0.5, 0.5, 0, 10]);
       this.configureRockBoxBoost(parameters.rockBoxBoost || [0, 0, 10]);
+      this.configureMiceDistortion(parameters.miceDistortion ||
+        [0.35, 0.25, 0, 1, 10]);
       this.configurePolySustain(parameters.polySustain || [0, 222, 2000, 1, 0, 0]);
       const chorus = parameters.chorus || [0.8, 15, 7, 0.3, 0, 120, 1];
       const chorusTone = parameters.chorusTone || [0, 0, 1];
@@ -1095,6 +1098,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     }
     this.module._tf_chain_set_rock_box_boost(
       this.chain, Number(values[0]), Number(values[1]), Number(values[2]),
+    );
+  }
+
+  configureMiceDistortion(values) {
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 5) {
+      return;
+    }
+    this.module._tf_chain_set_mice_distortion(
+      this.chain, Number(values[0]), Number(values[1]), Number(values[2]),
+      Number(values[3]), Number(values[4]),
     );
   }
 
@@ -2231,6 +2244,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureRockBoxDist(message.value);
     } else if (message.type === "rock-box-boost" && this.ready) {
       this.configureRockBoxBoost(message.value);
+    } else if (message.type === "mice-distortion" && this.ready) {
+      this.configureMiceDistortion(message.value);
     } else if (message.type === "stereo-crossover" && this.ready) {
       this.configureStereoCrossover(message.value);
     } else if (message.type === "convolution-reverb" && this.ready) {

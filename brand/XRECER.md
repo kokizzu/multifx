@@ -2,6 +2,16 @@
 
 ## XR1
 
+### Mice Distortion
+The official XR1 User Manual V1.1.0 (November 2026) Effects List places **Mice
+Distortion** under **Advance Overdrive** and identifies its reference as the
+**Pro Co RAT**. The list does not provide Mice-specific controls, ranges,
+defaults, circuit details, DSP, or latency. V1.1.0 is the manual revision, not
+evidence of the firmware installed on a particular XR1. [Effects List](https://wiki.xrecer.com/docs/effect-list/index.html) · [Manual revision](https://wiki.xrecer.com/docs/intro/index.html)
+TabletFX's Mice Distortion at Drive & fuzz ID 151 is a project-authored
+functional implementation with locally chosen controls and processing. The
+manufacturer source supports the model name/category/reference only; it does
+not establish XR1 or RAT circuit, DSP, settings, or sound parity.
 ### Looper and Doubler Level
 
 The XR1 User Manual V1.1.0 Looper page documents a **Doubler Level** range of
