@@ -1047,3 +1047,9 @@ isolated-standard-delay-tempo-divisions-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan standard-delay-tempo-divisions
 isolated-standard-delay-tempo-divisions-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish standard-delay-tempo-divisions
+PUBLISH_CHECKPOINTS += fractal-notes-chords-tracking-audit
+.PHONY: isolated-fractal-notes-chords-tracking-audit-plan isolated-fractal-notes-chords-tracking-audit-publish
+isolated-fractal-notes-chords-tracking-audit-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-notes-chords-tracking-audit
+isolated-fractal-notes-chords-tracking-audit-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-notes-chords-tracking-audit

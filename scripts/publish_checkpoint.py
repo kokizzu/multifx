@@ -8844,5 +8844,18 @@ CHECKPOINTS["standard-delay-tempo-divisions"] = (
     STANDARD_DELAY_TEMPO_DIVISIONS_CHECKPOINT_PATHS,
     "fix(web): expose 1/32 and 1/64 standard Delay divisions",
 )
+FRACTAL_NOTES_CHORDS_TRACKING_AUDIT_PATHS = (
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "brand/FRACTAL.md",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+)
+CHECKPOINTS["fractal-notes-chords-tracking-audit"] = (
+    FRACTAL_NOTES_CHORDS_TRACKING_AUDIT_PATHS,
+    "docs: clarify Fractal Notes/Chords tracking mapping",
+)
 if __name__ == "__main__":
     main()

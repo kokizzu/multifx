@@ -5251,3 +5251,68 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["standard-delay-tempo-divisions"] = {
         }},
     ),
 }
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-notes-chords-tracking-audit"] = {
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {
+            "start_prefix": "+- [x] **Pitch Tracking mode audit:**",
+            "line_count": 1,
+        }},
+    ),
+    "brand/FRACTAL.md": (
+        {"span": {
+            "start": "+**Notes/Chords tracking audit:** The Guide describes this as a tracking mode for",
+            "line_count": 9,
+        }},
+    ),
+    "make/publish.mk": (
+        {"span": {
+            "start": "+PUBLISH_CHECKPOINTS += fractal-notes-chords-tracking-audit",
+            "end": "+\t$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-notes-chords-tracking-audit",
+            "end_after_start": True,
+        }},
+    ),
+    "research-state.json": (
+        {"span": {
+            "start_prefix": '-      "project_controls": "One disabled-by-default project-authored Pitch row at picker ID 112',
+            "line_count": 2,
+        }},
+        {"span": {
+            "start_prefix": '-        "Detector Source, Chromatic Pitch Tracking, and Formant Correction remain unimplemented',
+            "line_count": 2,
+        }},
+        {"span": {
+            "start_prefix": '-    "next_feature": "Check whether Detector Source, Chromatic Pitch Tracking, and Formant Correction',
+            "line_count": 2,
+        }},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {
+            "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-notes-chords-tracking-audit"] = {',
+            "end": "+}",
+            "end_after_start": True,
+        }},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {
+            "start": '+FRACTAL_NOTES_CHORDS_TRACKING_AUDIT_PATHS = (',
+            "end": "+)",
+            "end_after_start": True,
+        }},
+        {"span": {
+            "start": '+CHECKPOINTS["fractal-notes-chords-tracking-audit"] = (',
+            "end": "+)",
+            "end_after_start": True,
+        }},
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        {"span": {
+            "start": '+ISOLATED_CHECKPOINT_PATHS["fractal-notes-chords-tracking-audit"] = (',
+            "end": "+)",
+            "end_after_start": True,
+        }},
+        {"span": {
+            "start": '+ISOLATED_PLAN_CHECKPOINTS = ISOLATED_PLAN_CHECKPOINTS | {"fractal-notes-chords-tracking-audit"}',
+            "line_count": 1,
+        }},
+    ),
+}

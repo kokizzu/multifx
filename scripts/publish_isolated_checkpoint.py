@@ -868,5 +868,15 @@ ISOLATED_CHECKPOINT_PATHS["standard-delay-tempo-divisions"] = (
 )
 ISOLATED_PLAN_CHECKPOINTS = ISOLATED_PLAN_CHECKPOINTS | {"standard-delay-tempo-divisions"}
 
+ISOLATED_CHECKPOINT_PATHS["fractal-notes-chords-tracking-audit"] = (
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "brand/FRACTAL.md",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+)
+ISOLATED_PLAN_CHECKPOINTS = ISOLATED_PLAN_CHECKPOINTS | {"fractal-notes-chords-tracking-audit"}
 if __name__ == "__main__":
     raise SystemExit(main())

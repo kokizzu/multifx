@@ -31,6 +31,15 @@ The Guide lists these controls and distinctions:
 | Pitch Tracking | Chromatic types can optimize shifting for single notes or chords. |
 | Formant Correction | Available for Chromatic types; intended to retain natural resonances during larger shifts. |
 
+**Notes/Chords tracking audit:** The Guide describes this as a tracking mode for
+the Chromatic pitch shifter; it does not specify the detector algorithm or
+numeric mode latency. TabletFX Pitch ID 112 applies fixed shifts without
+input-note detection. The project’s monophonic trackers at Synth ID 78 and
+Diatonic Harmonizer ID 115 do not expose a chord-optimized mode. No current
+project effect directly maps to the Fractal Notes/Chords setting. A future
+implementation needs a separate project-authored design. Exact FM9 Mark II
+Turbo applicability and installed firmware remain unknown; no Fractal DSP,
+tracking-quality, or sound parity is claimed.
 These are Guide descriptions for its documented product scope. They do not
 verify the corresponding settings, tracking quality, latency, DSP use, or
 simultaneous availability on an FM9 Mark II Turbo.
