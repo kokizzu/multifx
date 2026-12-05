@@ -27136,6 +27136,198 @@ async function runPitchRingModBrowserSmokeTest(
   }
 }
 
+async function runStandardDelayTempoDivisionBrowserSmokeTest(
+  reference, captureView, captureBuffer,
+) {
+  const effectIndex = 21;
+  const previousEffectState = enabledEffects();
+  const previousControls = {
+    preset: delayPreset.value,
+    routing: delayRouting.value,
+    mode: delayMode.value,
+    timeMs: delayMs.value,
+    bpm: delayBpm.value,
+    division: delayDivision.value,
+    feedback: delayFeedback.value,
+    mix: delayMix.value,
+    character: delayCharacter.value,
+    globalMixEnabled: delayGlobalMixEnabled.checked,
+    globalMixOffset: delayGlobalMixOffset.value,
+    trails: delayTrailsOnBypass.checked,
+  };
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        reference.channels !== 2 || decodedAudio.numberOfChannels !== 2) {
+      throw new Error("Standard Delay division smoke requires the local stereo guitar DI fixture.");
+    }
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const options = [...delayDivision.options];
+    const expectedDivisions = [
+      "Whole", "Dotted half", "Half", "Dotted quarter", "Quarter",
+      "Quarter triplet", "Dotted eighth", "Eighth", "Eighth triplet",
+      "Dotted sixteenth", "Sixteenth", "Sixteenth triplet",
+      "Thirty-second", "Sixty-fourth",
+    ];
+    if (row?.dataset.category !== "delay" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
+        !row.querySelector("[data-effect]") || options.length !== expectedDivisions.length ||
+        options.map((option) => option.textContent.trim()).join(",") !== expectedDivisions.join(",") ||
+        options.map((option) => option.value).join(",") !== expectedDivisions.map((_, index) => String(index)).join(",")) {
+      throw new Error("Standard Delay picker category or native tempo-division choices mismatch.");
+    }
+
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "delay";
+    effectSearch.value = "digital delay";
+    updateEffectBrowser();
+    delayRouting.value = "normal";
+    updateDelayRouting();
+    delayPreset.value = "custom";
+    delayMode.value = "tempo";
+    delayBpm.value = "120";
+    delayFeedback.value = "0";
+    delayMix.value = "1";
+    delayCharacter.value = "digital";
+    delayGlobalMixEnabled.checked = false;
+    delayGlobalMixOffset.value = "0";
+    delayTrailsOnBypass.checked = false;
+    updateDelayCharacter();
+
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      const enabled = index === 0 || Number(box.dataset.effect) === effectIndex;
+      box.checked = enabled;
+      workletNode.port.postMessage({
+        type: "enable", index: Number(box.dataset.effect), value: enabled,
+      });
+    });
+    const samplesToCapture = Math.min(
+      reference.samples.length,
+      Math.floor(audioContext.sampleRate * 0.6) * reference.channels,
+    );
+    const captureDivision = async (division) => {
+      delayDivision.value = String(division);
+      updateDelay(true);
+      if (DEFAULT_PARAMETERS.delayTempo.join(",") !== `1,120,${division}`) {
+        throw new Error(`Delay UI failed to retain tempo division ${division}.`);
+      }
+      await waitForBrowserSmokeWorkletBarrier(false);
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({
+        type: "capture-reset", startOnInput: true, resetChainAtInput: true,
+      });
+      await waitForBrowserSmokeWorkletBarrier(false);
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error(`Timed out starting 1/${division === 12 ? 32 : 64} Delay playback.`)),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, samplesToCapture);
+      await stopBrowserSmokePlaybackAndWait();
+      return new Float32Array(captureBuffer).slice(0, samplesToCapture);
+    };
+    const thirtySecond = await captureDivision(12);
+    const memoryAfterThirtySecond = effectMemory[effectIndex];
+    const sixtyFourth = await captureDivision(13);
+    const memoryAfterSixtyFourth = effectMemory[effectIndex];
+
+    const channels = reference.channels;
+    const frameCount = Math.floor(Math.min(thirtySecond.length, sixtyFourth.length) / channels);
+    const compareAtShift = (shift, stride) => {
+      const leftStart = Math.max(0, shift);
+      const rightStart = Math.max(0, -shift);
+      const comparedFrames = frameCount - Math.abs(shift);
+      let squares = 0;
+      let peak = 0;
+      for (let frame = 0; frame < comparedFrames; frame += stride) {
+        for (let channel = 0; channel < channels; channel += 1) {
+          const delta = thirtySecond[(leftStart + frame) * channels + channel] -
+            sixtyFourth[(rightStart + frame) * channels + channel];
+          squares += delta * delta;
+          peak = Math.max(peak, Math.abs(delta));
+        }
+      }
+      const count = Math.ceil(comparedFrames / stride) * channels;
+      return { shiftFrames: shift, rms: Math.sqrt(squares / Math.max(1, count)), peak };
+    };
+    let best = compareAtShift(0, 8);
+    const maximumShift = Math.min(128, Math.floor(frameCount / 8));
+    for (let shift = -maximumShift; shift <= maximumShift; shift += 8) {
+      const result = compareAtShift(shift, 8);
+      if (result.rms < best.rms) best = result;
+    }
+    const coarseShift = best.shiftFrames;
+    best = compareAtShift(coarseShift, 1);
+    for (let shift = Math.max(-maximumShift, coarseShift - 8);
+         shift <= Math.min(maximumShift, coarseShift + 8); shift += 1) {
+      const result = compareAtShift(shift, 1);
+      if (result.rms < best.rms) best = result;
+    }
+    const peak = Math.max(
+      ...thirtySecond.map((sample) => Math.abs(sample)),
+      ...sixtyFourth.map((sample) => Math.abs(sample)),
+    );
+    if (peak < 0.001 || best.rms < 0.00001 || best.peak < 0.0001 ||
+        memoryAfterThirtySecond !== memoryAfterSixtyFourth) {
+      throw new Error(`Standard Delay short divisions did not reach distinct, stable browser output: peak=${peak}, difference=${best.rms}/${best.peak}, memory=${memoryAfterThirtySecond}/${memoryAfterSixtyFourth}.`);
+    }
+    return {
+      category: "Delay",
+      effectIndex,
+      tempoBpm: 120,
+      divisions: [
+        { value: 12, label: "Thirty-second", expectedDelayMs: 62.5 },
+        { value: 13, label: "Sixty-fourth", expectedDelayMs: 31.25 },
+      ],
+      comparison: best,
+      activeEffectMemoryBytes: memoryAfterThirtySecond,
+      memoryDeltaOnDivisionChangeBytes: memoryAfterSixtyFourth - memoryAfterThirtySecond,
+      playOutputPeak: peak,
+    };
+  } finally {
+    stopSource(false);
+    delayRouting.value = previousControls.routing;
+    updateDelayRouting();
+    delayPreset.value = previousControls.preset;
+    delayMode.value = previousControls.mode;
+    delayMs.value = previousControls.timeMs;
+    delayBpm.value = previousControls.bpm;
+    delayDivision.value = previousControls.division;
+    delayFeedback.value = previousControls.feedback;
+    delayMix.value = previousControls.mix;
+    delayCharacter.value = previousControls.character;
+    delayGlobalMixEnabled.checked = previousControls.globalMixEnabled;
+    delayGlobalMixOffset.value = previousControls.globalMixOffset;
+    delayTrailsOnBypass.checked = previousControls.trails;
+    updateDelayCharacter();
+    updateDelay(true);
+    if (workletNode) {
+      [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+        const enabled = previousEffectState[index];
+        box.checked = enabled;
+        workletNode.port.postMessage({
+          type: "enable", index: Number(box.dataset.effect), value: enabled,
+        });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    if (workletNode) await waitForBrowserSmokeWorkletBarrier(false);
+  }
+}
+
 async function runStudioPanDelayBrowserSmokeTest(
   reference, captureView, captureBuffer,
 ) {
@@ -31247,6 +31439,10 @@ async function runBrowserSelfTest() {
         const studioPanDelaySmoke = await runStudioPanDelayBrowserSmokeTest(
           reference, captureView, captureBuffer,
         );
+         testResult.textContent = "Checking standard Delay 1/32 and 1/64 tempo divisions with local guitar playback…";
+         const standardDelayTempoDivisions = await runStandardDelayTempoDivisionBrowserSmokeTest(
+           reference, captureView, captureBuffer,
+         );
         const focusedReport = {
           result: "passed",
           browser: navigator.userAgent,
@@ -31254,6 +31450,7 @@ async function runBrowserSelfTest() {
           channels: reference.channels,
           frames: reference.frames,
           studioPanDelay: studioPanDelaySmoke,
+           standardDelayTempoDivisions,
         };
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);

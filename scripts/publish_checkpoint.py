@@ -8830,5 +8830,19 @@ PARTIAL_CHECKPOINT_CONTEXT["windows-wasapi-live-host"] = {
     path: 0 for path in PARTIAL_CHECKPOINT_HUNKS["windows-wasapi-live-host"]
 }
 
+STANDARD_DELAY_TEMPO_DIVISIONS_CHECKPOINT_PATHS = (
+    "IMPLEMENTATION_CHECKLIST.md",
+    "make/publish.mk",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "src/web/wasm_chain.cpp",
+    "web/app.js",
+    "web/index.html",
+)
+CHECKPOINTS["standard-delay-tempo-divisions"] = (
+    STANDARD_DELAY_TEMPO_DIVISIONS_CHECKPOINT_PATHS,
+    "fix(web): expose 1/32 and 1/64 standard Delay divisions",
+)
 if __name__ == "__main__":
     main()

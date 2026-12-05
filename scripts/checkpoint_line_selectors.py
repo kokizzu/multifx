@@ -5188,3 +5188,66 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"] = {
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"] = (
     PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"]
 )
+PARTIAL_CHECKPOINT_LINE_SELECTORS["standard-delay-tempo-divisions"] = {
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {"start_prefix": "-| [ ] | `DLY-01`", "line_count": 2}},
+    ),
+    "make/publish.mk": (
+        {"span": {
+            "start": "+PUBLISH_CHECKPOINTS += standard-delay-tempo-divisions",
+            "end": "+\t$(PYTHON) scripts/publish_isolated_checkpoint.py publish standard-delay-tempo-divisions",
+            "end_after_start": True,
+        }},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {
+            "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["standard-delay-tempo-divisions"] = {',
+            "end": "+}",
+            "end_after_start": True,
+        }},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {
+            "start": "+STANDARD_DELAY_TEMPO_DIVISIONS_CHECKPOINT_PATHS = (",
+            "end": "+)",
+            "end_after_start": True,
+        }},
+        {"span": {
+            "start": '+CHECKPOINTS["standard-delay-tempo-divisions"] = (',
+            "end": "+)",
+            "end_after_start": True,
+        }},
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        {"span": {
+            "start": '+ISOLATED_CHECKPOINT_PATHS["standard-delay-tempo-divisions"] = (',
+            "end": "+)",
+            "end_after_start": True,
+        }},
+        {"span": {
+            "start": '+ISOLATED_PLAN_CHECKPOINTS = ISOLATED_PLAN_CHECKPOINTS | {"standard-delay-tempo-divisions"}',
+            "line_count": 1,
+        }},
+    ),
+    "src/web/wasm_chain.cpp": (
+        "-        const auto safe_division = division <= 11U",
+        "+        const auto safe_division = division <= 13U",
+    ),
+    "web/app.js": (
+        {"span": {
+            "start": "+async function runStandardDelayTempoDivisionBrowserSmokeTest(",
+            "line_count": 192,
+        }},
+        {"span": {
+            "start": '+         testResult.textContent = "Checking standard Delay 1/32 and 1/64 tempo divisions with local guitar playback…";',
+            "line_count": 4,
+        }},
+        "+           standardDelayTempoDivisions,",
+    ),
+    "web/index.html": (
+        {"span": {
+            "start": '+            <option value="12">Thirty-second</option>',
+            "line_count": 2,
+        }},
+    ),
+}

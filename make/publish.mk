@@ -1041,3 +1041,9 @@ windows-wasapi-live-host-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan windows-wasapi-live-host
 windows-wasapi-live-host-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish windows-wasapi-live-host
+PUBLISH_CHECKPOINTS += standard-delay-tempo-divisions
+.PHONY: isolated-standard-delay-tempo-divisions-plan isolated-standard-delay-tempo-divisions-publish
+isolated-standard-delay-tempo-divisions-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan standard-delay-tempo-divisions
+isolated-standard-delay-tempo-divisions-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish standard-delay-tempo-divisions

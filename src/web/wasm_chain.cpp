@@ -2842,7 +2842,7 @@ public:
 
     void configure_delay_tempo(float bpm, std::uint32_t division,
                                float feedback, float mix) noexcept {
-        const auto safe_division = division <= 11U
+        const auto safe_division = division <= 13U
             ? static_cast<tabletfx::DelayDivision>(division)
             : static_cast<tabletfx::DelayDivision>(255U);
         static_cast<tabletfx::Delay*>(effects_[21].effect.get())

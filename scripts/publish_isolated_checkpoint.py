@@ -856,6 +856,17 @@ ISOLATED_PLAN_CHECKPOINTS = ISOLATED_PLAN_CHECKPOINTS | {
     "windows-wasapi-live-host",
 }
 
+ISOLATED_CHECKPOINT_PATHS["standard-delay-tempo-divisions"] = (
+    "IMPLEMENTATION_CHECKLIST.md",
+    "make/publish.mk",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
+    "src/web/wasm_chain.cpp",
+    "web/app.js",
+    "web/index.html",
+)
+ISOLATED_PLAN_CHECKPOINTS = ISOLATED_PLAN_CHECKPOINTS | {"standard-delay-tempo-divisions"}
 
 if __name__ == "__main__":
     raise SystemExit(main())
