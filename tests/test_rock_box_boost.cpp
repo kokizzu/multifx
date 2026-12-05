@@ -12,6 +12,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -21,6 +22,15 @@ std::atomic<std::size_t> allocation_count{0U};
 
 void require(bool condition, const std::string& message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+const tabletfx::EffectParameterDescriptor& parameter_descriptor(
+    const tabletfx::EffectDescriptor& descriptor, std::string_view key) {
+    for (const auto& parameter : descriptor.parameters) {
+        if (parameter.key == key) return parameter;
+    }
+    throw std::runtime_error("missing Rock Box Boost parameter descriptor: " +
+                             std::string(key));
 }
 
 std::vector<float> signal(std::size_t frames, float value = 0.01F) {
@@ -77,6 +87,48 @@ void test_defaults_bounds_and_identity() {
     require(fallback.boost_db == 0.0F && fallback.level_db == 0.0F &&
                 fallback.smoothing_ms == 10.0F,
             "non-finite parameter fallbacks failed");
+}
+
+void test_descriptor_matches_processor_defaults_and_cost() {
+    const tabletfx::RockBoxBoost effect;
+    const auto& descriptor = tabletfx::rock_box_boost_descriptor();
+    require(descriptor.stable_id == effect.id() &&
+                descriptor.display_name == "Rock Box Boost" &&
+                descriptor.category_key == "drive" &&
+                descriptor.category_label == "Drive & fuzz",
+            "Rock Box Boost descriptor identity or category changed");
+    require(descriptor.parameters.size() == 3U &&
+                descriptor.channel_support ==
+                    tabletfx::EffectChannelSupport::mono_and_stereo &&
+                descriptor.fixed_latency_frames == 0U &&
+                descriptor.state_bytes == effect.memory_bytes() &&
+                descriptor.default_parameter_smoothing_ms == 10.0F &&
+                !descriptor.process_allocates && !descriptor.process_uses_locks,
+            "Rock Box Boost descriptor runtime metadata changed");
+
+    const auto& parameters = effect.parameters();
+    const auto& boost = parameter_descriptor(descriptor, "boost_db");
+    const auto& level = parameter_descriptor(descriptor, "level_db");
+    const auto& smoothing = parameter_descriptor(descriptor, "smoothing_ms");
+    require(boost.label == "Boost" && boost.unit == "dB" &&
+                boost.default_value == parameters.boost_db &&
+                boost.minimum == 0.0F && boost.maximum == 24.0F &&
+                boost.smoothing ==
+                    tabletfx::EffectParameterSmoothing::effect_controlled,
+            "Boost descriptor disagrees with its project-authored control");
+    require(level.label == "Level" && level.unit == "dB" &&
+                level.default_value == parameters.level_db &&
+                level.minimum == -24.0F && level.maximum == 12.0F &&
+                level.smoothing ==
+                    tabletfx::EffectParameterSmoothing::effect_controlled,
+            "Level descriptor disagrees with its project-authored control");
+    require(smoothing.label == "Parameter smoothing" &&
+                smoothing.unit == "ms" &&
+                smoothing.default_value == parameters.smoothing_ms &&
+                smoothing.minimum == 0.0F && smoothing.maximum == 1000.0F &&
+                smoothing.smoothing ==
+                    tabletfx::EffectParameterSmoothing::immediate,
+            "Smoothing descriptor disagrees with its project-authored control");
 }
 
 void test_boost_and_block_level_are_independent_controls() {
@@ -172,6 +224,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_identity();
+        test_descriptor_matches_processor_defaults_and_cost();
         test_boost_and_block_level_are_independent_controls();
         test_stereo_partial_frames_ramp_reset_and_no_allocations();
         std::cout << "Rock Box Boost tests passed\n";

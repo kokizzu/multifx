@@ -72,10 +72,19 @@ RockBoxBoostParameters RockBoxBoost::sanitize(
         if (!std::isfinite(value)) value = fallback;
         return std::clamp(value, minimum, maximum);
     };
-    parameters.boost_db = bounded(parameters.boost_db, 0.0F, 0.0F, 24.0F);
-    parameters.level_db = bounded(parameters.level_db, 0.0F, -24.0F, 12.0F);
-    parameters.smoothing_ms =
-        bounded(parameters.smoothing_ms, 10.0F, 0.0F, 1000.0F);
+    const auto& descriptors = kRockBoxBoostParameterDescriptors;
+    parameters.boost_db = bounded(parameters.boost_db,
+                                  descriptors[0].default_value,
+                                  descriptors[0].minimum,
+                                  descriptors[0].maximum);
+    parameters.level_db = bounded(parameters.level_db,
+                                  descriptors[1].default_value,
+                                  descriptors[1].minimum,
+                                  descriptors[1].maximum);
+    parameters.smoothing_ms = bounded(parameters.smoothing_ms,
+                                      descriptors[2].default_value,
+                                      descriptors[2].minimum,
+                                      descriptors[2].maximum);
     return parameters;
 }
 

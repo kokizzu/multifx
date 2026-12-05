@@ -40,8 +40,12 @@ build:
 test:
 	$(PYTHON) scripts/validate_docs.py
 	$(PYTHON) scripts/test_audio_fixtures.py
+	$(PYTHON) scripts/test_effect_descriptor_manifest.py
 	$(PYTHON) scripts/run_cmake.py test
 
+.PHONY: test-effect-descriptor-manifest
+test-effect-descriptor-manifest:
+	$(PYTHON) scripts/test_effect_descriptor_manifest.py
 
 bench:
 	$(PYTHON) scripts/run_cmake.py bench
@@ -90,7 +94,14 @@ web-toolchain-bootstrap:
 web-toolchain-verify:
 	$(PYTHON) scripts/web.py verify-toolchain
 
-web-build:
+.PHONY: effect-descriptor-manifest-update effect-descriptor-manifest-verify
+
+effect-descriptor-manifest-update:
+	$(PYTHON) scripts/effect_descriptor_manifest.py update
+
+effect-descriptor-manifest-verify:
+	$(PYTHON) scripts/effect_descriptor_manifest.py verify
+web-build: effect-descriptor-manifest-verify
 	$(PYTHON) scripts/web.py build
 
 web-test: test web-build

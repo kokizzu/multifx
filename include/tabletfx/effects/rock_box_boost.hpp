@@ -1,7 +1,9 @@
 #pragma once
 
+#include "tabletfx/effect_descriptor.hpp"
 #include "tabletfx/effect.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -30,11 +32,13 @@ struct RockBoxBoostParameters {
  */
 class RockBoxBoost final : public Effect {
 public:
+    static constexpr std::string_view kStableId = "rock-box-boost";
+
     explicit RockBoxBoost(float sample_rate = 48000.0F,
                           RockBoxBoostParameters parameters = {}) noexcept;
 
     [[nodiscard]] std::string_view id() const noexcept override {
-        return "rock-box-boost";
+        return kStableId;
     }
     [[nodiscard]] std::size_t memory_bytes() const noexcept override {
         return sizeof(*this);
@@ -71,5 +75,56 @@ private:
     float level_gain_step_ = 0.0F;
     std::size_t ramp_remaining_ = 0U;
 };
+
+inline constexpr std::array<EffectParameterDescriptor, 3>
+    kRockBoxBoostParameterDescriptors{{
+        {"boost_db", "Boost", "dB", EffectParameterKind::continuous,
+         0.0F, 0.0F, 24.0F, 0.1F,
+         EffectParameterSmoothing::effect_controlled,
+         EffectParameterMaximumRule::fixed, 0.0F,
+         "Project-authored range; Line 6 documents the control role, not bounds."},
+        {"level_db", "Level", "dB", EffectParameterKind::continuous,
+         0.0F, -24.0F, 12.0F, 0.1F,
+         EffectParameterSmoothing::effect_controlled,
+         EffectParameterMaximumRule::fixed, 0.0F,
+         "Project-authored range; Line 6 documents the control role, not bounds."},
+        {"smoothing_ms", "Parameter smoothing", "ms",
+         EffectParameterKind::continuous, 10.0F, 0.0F, 1000.0F, 1.0F,
+         EffectParameterSmoothing::immediate,
+         EffectParameterMaximumRule::fixed, 0.0F,
+         "Project-authored control; not a Stadium parameter."},
+    }};
+
+inline constexpr EffectDescriptor kRockBoxBoostDescriptor{
+    RockBoxBoost::kStableId,
+    "Rock Box Boost",
+    "drive",
+    "Drive & fuzz",
+    kRockBoxBoostParameterDescriptors,
+    EffectChannelSupport::mono_and_stereo,
+    0U,
+    sizeof(RockBoxBoost),
+    10.0F,
+    false,
+    false,
+    "Mono and stereo input are supported; both channels share one gain ramp.",
+};
+
+[[nodiscard]] inline constexpr const EffectDescriptor&
+rock_box_boost_descriptor() noexcept {
+    return kRockBoxBoostDescriptor;
+}
+
+static_assert(kRockBoxBoostDescriptor.parameters.size() == 3U);
+static_assert(kRockBoxBoostDescriptor.state_bytes == sizeof(RockBoxBoost));
+static_assert(kRockBoxBoostDescriptor.fixed_latency_frames == 0U);
+static_assert(!kRockBoxBoostDescriptor.process_allocates);
+static_assert(!kRockBoxBoostDescriptor.process_uses_locks);
+static_assert(kRockBoxBoostParameterDescriptors[0].default_value ==
+              RockBoxBoostParameters{}.boost_db);
+static_assert(kRockBoxBoostParameterDescriptors[1].default_value ==
+              RockBoxBoostParameters{}.level_db);
+static_assert(kRockBoxBoostParameterDescriptors[2].default_value ==
+              RockBoxBoostParameters{}.smoothing_ms);
 
 } // namespace tabletfx

@@ -1779,3 +1779,18 @@ After moving XR1 control-path default/range sanitation to its static parameter d
 | 48 kHz stereo | 128 / 2.667 ms | 1,736 B (184 B object plus ring) | 0.04988% / 0.07275% / 0.10838% / 0.36566% / 1.15800% | 0 / 20,000 |
 
 This is a Linux isolated processor-call benchmark. It is not total application CPU use, a Windows/Android device result, or a hardware comparison. The setter and descriptor lookup run outside `process()`; the audio callback remains allocation-free.
+
+## Rock Box Boost descriptor UI follow-up (2026-12-06)
+
+This change connects the existing Boost, Level, and parameter-smoothing controls
+to the native descriptor and generated browser manifest. It does not change the
+audio algorithm or `process()` path. Added per-instance state is 0 B; added
+fixed latency and audio buffers are 0; incremental DSP use is 0.00% of the
+callback budget by construction. This is not an absolute CPU measurement of the
+existing Rock Box Boost processor. The browser's reported whole-chain state is
+not per-effect memory and is unchanged by the descriptor metadata.
+
+The native suite passed all 158 CTests, manifest verification covered four
+descriptors, the browser/WASM playback suite passed with the local prerecorded
+Guitar-TECHS DI, and the MinGW Windows build completed all 87 targets. No
+manufacturer DSP/settings/sound parity is claimed.
