@@ -62,8 +62,8 @@ private:
     static constexpr float kPi = 3.14159265358979323846F;
     static constexpr float kTwoPi = 2.0F * kPi;
 
-    [[nodiscard]] static float bounded(float value, float fallback,
-                                       float minimum, float maximum) noexcept;
+    [[nodiscard]] static float bounded(
+        float value, const EffectParameterDescriptor& descriptor) noexcept;
     void prepare_rates() noexcept;
     void retarget(bool immediate) noexcept;
     void advance_controls() noexcept;

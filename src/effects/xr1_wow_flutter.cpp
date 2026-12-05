@@ -6,6 +6,31 @@
 #include <stdexcept>
 
 namespace tabletfx {
+namespace {
+
+constexpr std::size_t parameter_index(std::string_view key) noexcept {
+    for (std::size_t index = 0U;
+         index < kXr1WowFlutterParameterDescriptors.size(); ++index) {
+        if (kXr1WowFlutterParameterDescriptors[index].key == key) return index;
+    }
+    return kXr1WowFlutterParameterDescriptors.size();
+}
+
+constexpr std::size_t kWowRateIndex = parameter_index("wow_rate_hz");
+constexpr std::size_t kWowDepthIndex = parameter_index("wow_depth_ms");
+constexpr std::size_t kFlutterRateIndex = parameter_index("flutter_rate_hz");
+constexpr std::size_t kFlutterDepthIndex = parameter_index("flutter_depth_ms");
+constexpr std::size_t kMixIndex = parameter_index("mix");
+constexpr std::size_t kSmoothingIndex = parameter_index("smoothing_ms");
+
+static_assert(kWowRateIndex < kXr1WowFlutterParameterDescriptors.size());
+static_assert(kWowDepthIndex < kXr1WowFlutterParameterDescriptors.size());
+static_assert(kFlutterRateIndex < kXr1WowFlutterParameterDescriptors.size());
+static_assert(kFlutterDepthIndex < kXr1WowFlutterParameterDescriptors.size());
+static_assert(kMixIndex < kXr1WowFlutterParameterDescriptors.size());
+static_assert(kSmoothingIndex < kXr1WowFlutterParameterDescriptors.size());
+
+}  // namespace
 
 Xr1WowFlutter::Xr1WowFlutter(float sample_rate, std::uint16_t channels,
                              Xr1WowFlutterParameters parameters)
@@ -29,23 +54,26 @@ Xr1WowFlutter::Xr1WowFlutter(float sample_rate, std::uint16_t channels,
     retarget(true);
 }
 
-float Xr1WowFlutter::bounded(float value, float fallback,
-                             float minimum, float maximum) noexcept {
-    return std::isfinite(value) ? std::clamp(value, minimum, maximum) : fallback;
+float Xr1WowFlutter::bounded(
+    float value, const EffectParameterDescriptor& descriptor) noexcept {
+    return std::isfinite(value)
+        ? std::clamp(value, descriptor.minimum, descriptor.maximum)
+        : descriptor.default_value;
 }
 
 void Xr1WowFlutter::set_parameters(Xr1WowFlutterParameters parameters) noexcept {
-    parameters.wow_rate_hz = bounded(parameters.wow_rate_hz, 0.31F,
-                                     0.1F, 2.0F);
-    parameters.wow_depth_ms = bounded(parameters.wow_depth_ms, 0.25F,
-                                      0.0F, 1.0F);
-    parameters.flutter_rate_hz = bounded(parameters.flutter_rate_hz, 6.2F,
-                                         2.0F, 12.0F);
-    parameters.flutter_depth_ms = bounded(parameters.flutter_depth_ms, 0.10F,
-                                          0.0F, 0.5F);
-    parameters.mix = bounded(parameters.mix, 0.25F, 0.0F, 1.0F);
-    parameters.smoothing_ms = bounded(parameters.smoothing_ms, 10.0F,
-                                       0.0F, 1000.0F);
+    const auto& descriptors = kXr1WowFlutterParameterDescriptors;
+    parameters.wow_rate_hz = bounded(parameters.wow_rate_hz,
+                                     descriptors[kWowRateIndex]);
+    parameters.wow_depth_ms = bounded(parameters.wow_depth_ms,
+                                      descriptors[kWowDepthIndex]);
+    parameters.flutter_rate_hz = bounded(parameters.flutter_rate_hz,
+                                         descriptors[kFlutterRateIndex]);
+    parameters.flutter_depth_ms = bounded(parameters.flutter_depth_ms,
+                                          descriptors[kFlutterDepthIndex]);
+    parameters.mix = bounded(parameters.mix, descriptors[kMixIndex]);
+    parameters.smoothing_ms = bounded(parameters.smoothing_ms,
+                                      descriptors[kSmoothingIndex]);
     parameters_ = parameters;
 
     prepare_rates();

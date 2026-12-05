@@ -11,6 +11,7 @@
 #include <new>
 #include <numbers>
 #include <span>
+#include <string_view>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -87,6 +88,53 @@ void test_defaults_bounds_and_memory() {
                 finite.flutter_depth_ms == 0.10F && finite.mix == 0.25F &&
                 finite.smoothing_ms == 10.0F,
             "non-finite project controls did not use safe defaults");
+
+    struct ParameterBinding {
+        std::string_view key;
+        float tabletfx::Xr1WowFlutterParameters::*field;
+    };
+    constexpr std::array<ParameterBinding, 6> bindings{{
+        {"wow_rate_hz", &tabletfx::Xr1WowFlutterParameters::wow_rate_hz},
+        {"wow_depth_ms", &tabletfx::Xr1WowFlutterParameters::wow_depth_ms},
+        {"flutter_rate_hz", &tabletfx::Xr1WowFlutterParameters::flutter_rate_hz},
+        {"flutter_depth_ms", &tabletfx::Xr1WowFlutterParameters::flutter_depth_ms},
+        {"mix", &tabletfx::Xr1WowFlutterParameters::mix},
+        {"smoothing_ms", &tabletfx::Xr1WowFlutterParameters::smoothing_ms},
+    }};
+    for (const auto& binding : bindings) {
+        const auto found = std::find_if(
+            descriptor.parameters.begin(), descriptor.parameters.end(),
+            [&](const auto& parameter) { return parameter.key == binding.key; });
+        require(found != descriptor.parameters.end(),
+                "parameter field has no descriptor entry");
+        require(std::count_if(
+                    descriptor.parameters.begin(), descriptor.parameters.end(),
+                    [&](const auto& parameter) {
+                        return parameter.key == binding.key;
+                    }) == 1,
+                "parameter field has duplicate descriptor entries");
+        require(defaults.*(binding.field) == found->default_value,
+                "parameter default disagrees with its descriptor");
+        require(found->default_value >= found->minimum &&
+                    found->default_value <= found->maximum && found->step > 0.0F,
+                "descriptor contains an invalid default, range, or editor step");
+
+        tabletfx::Xr1WowFlutterParameters candidate{};
+        candidate.*(binding.field) = found->minimum - 1.0F;
+        effect.set_parameters(candidate);
+        require(effect.parameters().*(binding.field) == found->minimum,
+                "control lower bound disagrees with its descriptor");
+
+        candidate.*(binding.field) = found->maximum + 1.0F;
+        effect.set_parameters(candidate);
+        require(effect.parameters().*(binding.field) == found->maximum,
+                "control upper bound disagrees with its descriptor");
+
+        candidate.*(binding.field) = std::numeric_limits<float>::quiet_NaN();
+        effect.set_parameters(candidate);
+        require(effect.parameters().*(binding.field) == found->default_value,
+                "non-finite control fallback disagrees with its descriptor");
+    }
 }
 
 void test_immediate_dry_and_fixed_wet_center() {

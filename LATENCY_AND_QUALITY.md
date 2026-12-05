@@ -1764,3 +1764,14 @@ On an AMD Ryzen 9 5950X with GCC 13.3.0 / CMake Release, 48 kHz stereo and 128-f
 | All four Chorus voices active | 0.5854% | 0.7009% | 0.9008% | 1.2158% | 6.7629% | 0/20,000 |
 
 The active profile adds 0.4436 / 0.4976 / 0.6068 / 0.6331 percentage points at p50/p95/p99/p99.9 over that matched baseline. The 15.0533% baseline maximum is an isolated scheduling outlier; it remains below the deadline and did not recur at that level in the active profile. These are isolated host processor-call measurements, not total-chain use, device latency, or Fractal hardware DSP. Native allocation tests, phase-preserving live configuration checks, browser/WASM playback of local prerecorded stereo guitar DI, and the MinGW Windows cross-build pass. Listening, target-device timing, and physical FM9 comparison remain manual.
+
+## XR1 Wow Flutter descriptor-control rerun (2026-12-05)
+
+After moving XR1 control-path default/range sanitation to its static parameter descriptor, `make bench-xr1-wow-flutter` passed. The audio processing loop was unchanged; this rerun confirms the effect's current callback budget and memory cost, not a claim that descriptor access adds measurable DSP work. Percentages are callback processing time divided by that block's deadline. Each profile ran 20,000 isolated processor callbacks with no deadline misses.
+
+| Sample rate / channels | Frames / deadline | Effect state | p50 / p95 / p99 / p99.9 / max of deadline | Misses |
+| --- | ---: | ---: | --- | ---: |
+| 48 kHz stereo | 64 / 1.333 ms | 1,736 B (184 B object plus ring) | 0.05025% / 0.09525% / 0.12975% / 0.50550% / 2.61675% | 0 / 20,000 |
+| 48 kHz stereo | 128 / 2.667 ms | 1,736 B (184 B object plus ring) | 0.04988% / 0.07275% / 0.10838% / 0.36566% / 1.15800% | 0 / 20,000 |
+
+This is a Linux isolated processor-call benchmark. It is not total application CPU use, a Windows/Android device result, or a hardware comparison. The setter and descriptor lookup run outside `process()`; the audio callback remains allocation-free.
