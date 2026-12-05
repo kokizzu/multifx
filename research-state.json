@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-04",
+  "updated": "2026-12-05",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
@@ -46,6 +46,40 @@
     "qualification": "The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors."
   },
   "completed_checkpoints": [
+    {
+      "name": "Fractal FM9-family Plex Delay MUTE FX IN bypass",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo firmware applicability is unverified",
+      "feature": "Project-authored series block bypass that feeds zero into Plex Delay, preserves the configured dry path, and lets the stored delay tail decay; no Fractal DSP, settings, or sound parity claimed.",
+      "date": "2026-12-05",
+      "picker_index": 76,
+      "display_number": 77,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=91",
+          "revision": "November 2026, printed p. 90; lists Plex Delay Bypass, Bypass Mode, and spillover, but does not publish exact Plex mode choices or defaults. FM9-family scope; exact Mark II Turbo applicability is unresolved."
+        },
+        {
+          "title": "FM9 Owner's Manual",
+          "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
+          "revision": "v3.x; describes MUTE FX IN for series time-based delay/reverb behavior. This is source context, not proof of current device behavior or Plex setting parity."
+        }
+      ],
+      "documented_controls": "The guide lists Plex Delay Bypass, Bypass Mode, and spillover without exact Plex mode choices/defaults. The FM9 Owner's Manual describes MUTE FX IN for series delay/reverb paths so dry level stays constant while tails continue; MUTE IN is for parallel routing.",
+      "project_controls": "Default project-authored Plex Delay MUTE FX IN bypass feeds zero into the existing delay state, processes the stored tail, and returns dry audio through the existing Mix, Level, and Balance law. The fixed transient tail scratch array is 1,024 B; persistent object state grows 0 B, no audio allocation occurs, and the immediate dry path gains no fixed latency.",
+      "verification": {
+        "native": "make test-plex-delay-bypass-metrics passed the focused Plex suite and full 157/157 CTest run, 13/13 fixture-safety checks, and documentation validation. Tests cover dry Mix/Level/Balance, retained/decaying tail, THRU, and zero process allocations.",
+        "browser": "HeadlessChrome local prerecorded Guitar-TECHS DI Play/capture passed at Delay ID 76; dry relative RMS error was 0, bypass-tail peak 0.0617911, and late RMS 0.0130918 versus early RMS 0.0185010 (29.2% decline).",
+        "windows": "make windows-cross-build passed for the MinGW shared core/offline renderer; native Windows UI and device runtime remain untested.",
+        "benchmark": "Linux Release, Ryzen 9 5950X, 48 kHz stereo, 10,000 callbacks per size after 16 active warm-up callbacks. 64 frames / 1.333 ms: 1,312,400 B state, 0 B persistent memory delta, 1,024 B transient scratch, p50/p95/p99/p99.9/max 0.336/0.4215/0.543/1.47758/5.06415% of callback budget, 0/10,000 deadline misses. 128 frames / 2.667 ms: same state/delta/scratch, 0.332288/0.446625/0.586875/1.34704/3.50411%, 0/10,000 misses. Desktop processor-call measurements are not device guarantees."
+      },
+      "remaining": [
+        "Exact Fractal Plex Bypass Mode choices/defaults and exact FM9 Mark II Turbo applicability remain unverified.",
+        "Preset/scene-transition tail behavior, physical-device behavior, target-device timing, and human listening remain untested.",
+        "No Fractal setting, DSP, preset, tail, or sound parity is claimed."
+      ]
+    },
     {
       "name": "Line 6 Helix Stadium Tesselator — project-authored captured-sequence delay",
       "device": "Line 6 Helix Stadium XL / Helix-HX family reference",
