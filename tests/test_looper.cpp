@@ -158,6 +158,156 @@ void test_reverse_and_half_speed_interpolation() {
     }
 }
 
+void test_play_once_forward_reverse_and_dry_passthrough() {
+    constexpr std::array<float, 4> source{0.1F, 0.2F, 0.3F, 0.4F};
+    constexpr std::array<float, 7> input{
+        0.01F, -0.02F, 0.03F, -0.04F, 0.05F, -0.06F, 0.07F};
+
+    tabletfx::Looper forward(1U);
+    record(forward, source, 1U);
+    require(forward.play_once(), "nonempty loop should start one-shot playback");
+    require(forward.state() == tabletfx::LooperState::Playing &&
+                forward.one_shot(),
+            "Play Once should enter playback with one-shot mode enabled");
+    std::array<float, input.size()> forward_output = input;
+    forward.process(forward_output, 1U);
+    for (std::size_t frame = 0U; frame < source.size(); ++frame) {
+        require(std::abs(forward_output[frame] - (input[frame] + source[frame])) <
+                    1.0e-7F,
+                "forward Play Once should add each loop sample exactly once");
+    }
+    for (std::size_t frame = source.size(); frame < input.size(); ++frame) {
+        require(forward_output[frame] == input[frame],
+                "input after the forward one-shot boundary must pass through dry");
+    }
+    require(forward.state() == tabletfx::LooperState::Stopped &&
+                !forward.one_shot(),
+            "forward Play Once should stop and clear its one-shot mode at wrap");
+
+    std::array<float, 6> cyclic_input{0.01F, 0.02F, 0.03F,
+                                     0.04F, 0.05F, 0.06F};
+    const auto cyclic_dry = cyclic_input;
+    require(forward.play(), "ordinary Play should restart the retained loop");
+    require(!forward.one_shot(), "ordinary Play must clear one-shot mode");
+    forward.process(cyclic_input, 1U);
+    for (std::size_t frame = 0U; frame < cyclic_input.size(); ++frame) {
+        require(std::abs(cyclic_input[frame] -
+                         (cyclic_dry[frame] + source[frame % source.size()])) <
+                    1.0e-7F,
+                "ordinary Play must continue wrapping cyclically");
+    }
+    require(forward.state() == tabletfx::LooperState::Playing,
+            "ordinary cyclic Play should remain playing after a wrap");
+
+    tabletfx::Looper reverse(1U);
+    record(reverse, source, 1U);
+    reverse.set_reverse(true);
+    require(reverse.play_once(), "reverse loop should start one-shot playback");
+    std::array<float, input.size()> reverse_output = input;
+    reverse.process(reverse_output, 1U);
+    for (std::size_t frame = 0U; frame < source.size(); ++frame) {
+        require(std::abs(reverse_output[frame] -
+                         (input[frame] + source[source.size() - 1U - frame])) <
+                    1.0e-7F,
+                "reverse Play Once should start at the end and reach the start");
+    }
+    for (std::size_t frame = source.size(); frame < input.size(); ++frame) {
+        require(reverse_output[frame] == input[frame],
+                "input after the reverse one-shot boundary must pass through dry");
+    }
+    require(reverse.state() == tabletfx::LooperState::Stopped &&
+                !reverse.one_shot(),
+            "reverse Play Once should stop and clear its one-shot mode at wrap");
+}
+
+void test_play_once_half_speed_and_callback_splits() {
+    constexpr std::array<float, 4> source{0.1F, 0.2F, 0.3F, 0.4F};
+
+    tabletfx::Looper forward_half(1U);
+    record(forward_half, source, 1U);
+    forward_half.set_half_speed(true);
+    require(forward_half.play_once(),
+            "half-speed loop should start one-shot playback");
+    std::array<float, 10> forward_output{};
+    forward_half.process(forward_output, 1U);
+    constexpr std::array<float, 8> expected_forward_half{
+        0.1F, 0.15F, 0.2F, 0.25F, 0.3F, 0.35F, 0.4F, 0.25F};
+    for (std::size_t frame = 0U; frame < expected_forward_half.size(); ++frame) {
+        require(std::abs(forward_output[frame] - expected_forward_half[frame]) <
+                    1.0e-6F,
+                "forward half-speed Play Once should retain interpolation");
+    }
+    require(forward_output[8] == 0.0F && forward_output[9] == 0.0F &&
+                forward_half.state() == tabletfx::LooperState::Stopped,
+            "forward half-speed Play Once should pass input dry after wrap");
+
+    tabletfx::Looper reverse_half(1U);
+    record(reverse_half, source, 1U);
+    reverse_half.set_reverse(true);
+    reverse_half.set_half_speed(true);
+    require(reverse_half.play_once(),
+            "reverse half-speed loop should start one-shot playback");
+    std::array<float, 10> reverse_output{};
+    reverse_half.process(reverse_output, 1U);
+    constexpr std::array<float, 7> expected_reverse_half{
+        0.4F, 0.35F, 0.3F, 0.25F, 0.2F, 0.15F, 0.1F};
+    for (std::size_t frame = 0U; frame < expected_reverse_half.size(); ++frame) {
+        require(std::abs(reverse_output[frame] - expected_reverse_half[frame]) <
+                    1.0e-6F,
+                "reverse half-speed Play Once should use current interpolation and wrap");
+    }
+    require(reverse_output[7] == 0.0F && reverse_output[8] == 0.0F &&
+                reverse_output[9] == 0.0F &&
+                reverse_half.state() == tabletfx::LooperState::Stopped,
+            "reverse half-speed Play Once should pass input dry after wrap");
+
+    const auto check_split_equivalence = [&](bool reverse, bool half_speed) {
+        tabletfx::Looper whole(1U);
+        tabletfx::Looper split(1U);
+        record(whole, source, 1U);
+        record(split, source, 1U);
+        whole.set_reverse(reverse);
+        split.set_reverse(reverse);
+        whole.set_half_speed(half_speed);
+        split.set_half_speed(half_speed);
+        require(whole.play_once() && split.play_once(),
+                "split and whole-buffer fixtures should start one-shot playback");
+
+        std::array<float, 12> whole_output{};
+        std::array<float, 12> split_output{};
+        whole.process(whole_output, 1U);
+        split.process(std::span<float>(split_output.data(), 3U), 1U);
+        split.process(std::span<float>(split_output.data() + 3U, 3U), 1U);
+        split.process(std::span<float>(split_output.data() + 6U, 3U), 1U);
+        split.process(std::span<float>(split_output.data() + 9U, 3U), 1U);
+        require(split_output == whole_output,
+                "one-shot audio and wrap point must not depend on callback splits");
+        require(split.state() == whole.state() &&
+                    split.one_shot() == whole.one_shot(),
+                "one-shot transport state must not depend on callback splits");
+    };
+    check_split_equivalence(false, false);
+    check_split_equivalence(true, true);
+}
+
+void test_play_once_process_does_not_allocate() {
+    tabletfx::Looper looper(1U);
+    constexpr std::array<float, 4> source{0.1F, 0.2F, 0.3F, 0.4F};
+    record(looper, source, 1U);
+    require(looper.play_once(), "allocation fixture should start one-shot playback");
+
+    std::array<float, 16> block{};
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    looper.process(block, 1U);
+    count_allocations.store(false, std::memory_order_release);
+
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "one-shot process and wrap must not allocate");
+    require(looper.state() == tabletfx::LooperState::Stopped,
+            "allocation fixture should finish one-shot playback");
+}
+
 void test_half_speed_recording_captures_every_other_input_frame() {
     tabletfx::Looper half(1U);
     half.set_half_speed(true);
@@ -919,6 +1069,9 @@ int main() {
         test_mono_stereo_record_play_and_layout_guard();
         test_stereo_isolation_and_dry_passthrough();
         test_reverse_and_half_speed_interpolation();
+        test_play_once_forward_reverse_and_dry_passthrough();
+        test_play_once_half_speed_and_callback_splits();
+        test_play_once_process_does_not_allocate();
         test_half_speed_recording_captures_every_other_input_frame();
         test_overdub_undo_redo_record_replacement_and_clear();
         test_double_loop_duplicates_as_two_consecutive_copies();

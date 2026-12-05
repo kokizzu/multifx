@@ -13706,6 +13706,49 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     }
     return lastLooperStatusMessage;
   };
+  const requestLooperStatus = async (description) => {
+    const previousMessage = lastLooperStatusMessage;
+    workletNode.port.postMessage({ type: "looper-status-request" });
+    const started = performance.now();
+    while (lastLooperStatusMessage === previousMessage) {
+      if (performance.now() - started > 3000) {
+        throw new Error(`Timed out reading Phrase Looper status for ${description}: ${looperStatus.value}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    return lastLooperStatusMessage;
+  };
+  const waitForLooperState = async (expectedState, description,
+                                   onStatus = undefined) => {
+    const started = performance.now();
+    while (performance.now() - started <= 3000) {
+      const status = await requestLooperStatus(description);
+      onStatus?.(status);
+      if (status.state === expectedState) {
+        return status;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`Timed out waiting for Phrase Looper ${description}: ${looperStatus.value}`);
+  };
+  const waitForLooperFrames = async (minimumFrames, description) => {
+    const started = performance.now();
+    while (performance.now() - started <= 5000) {
+      const status = await requestLooperStatus(description);
+      if (status.state !== 1) {
+        throw new Error(`Phrase Looper left Recording before ${description}: ${looperStatus.value}`);
+      }
+      if (status.frames >= minimumFrames) return status;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`Timed out waiting for Phrase Looper samples for ${description}: ${looperStatus.value}`);
+  };
+  const readOutputRms = () => {
+    const samples = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(samples);
+    return Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) /
+      samples.length);
+  };
   const clickCut = async (description) => {
     const previousMessage = lastLooperStatusMessage;
     looperStatus.value = `Waiting for Phrase Looper ${description}`;
@@ -13781,8 +13824,16 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error("Phrase Looper Short Cut must reject while a recording is active.");
     }
 
-    await new Promise((resolve) => setTimeout(resolve, 160));
-    const finishedRecording = await clickCommand(3, "finish recording");
+    const normalCaptureTargetFrames = 65536;
+    await waitForLooperFrames(normalCaptureTargetFrames,
+      "normal-speed sample count");
+    const finishRecording = await clickCommand(3, "finish sample-count recording");
+    if (!finishRecording.accepted) {
+      throw new Error(`Phrase Looper rejected quantized record stop: ${looperStatus.value}`);
+    }
+    const finishedRecording = finishRecording.state === 0
+      ? finishRecording
+      : await waitForLooperState(0, "sample-count record stop");
     if (!finishedRecording.accepted || finishedRecording.frames <= 0) {
       throw new Error(`Phrase Looper did not capture the local Guitar-TECHS DI: ${looperStatus.value}`);
     }
@@ -13791,6 +13842,83 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     if (stopped.state !== 0 || stopped.frames !== recordedFrames) {
       throw new Error("Phrase Looper did not stop with the recorded loop retained.");
     }
+
+    looperHalfSpeed.checked = true;
+    updateLooperOptions();
+    const halfTimeRecording = await clickCommand(0, "sample-count Half Time recording");
+    if (!halfTimeRecording.accepted) {
+      throw new Error(`Phrase Looper Half Time did not preserve the selected record mode: ${looperStatus.value}`);
+    }
+    if (halfTimeRecording.state !== 1) {
+      await waitForLooperState(1, "sample-count Half Time record start");
+    }
+    const halfTimeTargetFrames = Math.ceil(normalCaptureTargetFrames / 2);
+    await waitForLooperFrames(halfTimeTargetFrames,
+      "Half Time sample count");
+    const finishHalfTimeRecording = await clickCommand(3,
+      "finish sample-count Half Time recording");
+    if (!finishHalfTimeRecording.accepted) {
+      throw new Error(`Phrase Looper rejected quantized Half Time stop: ${looperStatus.value}`);
+    }
+    const halfTimeFinished = finishHalfTimeRecording.state === 0
+      ? finishHalfTimeRecording
+      : await waitForLooperState(0, "sample-count Half Time record stop");
+    if (!halfTimeFinished.accepted || halfTimeFinished.frames <= 0) {
+      throw new Error(`Phrase Looper Half Time did not capture prerecorded Guitar-TECHS DI: ${looperStatus.value}`);
+    }
+    halfTimeFrames = halfTimeFinished.frames;
+    const halfTimeStopped = await clickCommand(3, "stop Half Time loop");
+    if (halfTimeStopped.state !== 0 || halfTimeStopped.frames !== halfTimeFrames) {
+      throw new Error("Phrase Looper Half Time did not retain the recorded loop after stop.");
+    }
+    looperQuantizeRecording.checked = false;
+    looperQuantizeTempoBpm.value = "120";
+    updateLooperOptions();
+    const halfTimeFrameRatio = halfTimeFrames / recordedFrames;
+    if (Math.abs(halfTimeFrameRatio - 0.5) > 0.02) {
+      throw new Error(`Half Time should capture about half as many frames; ratio was ${halfTimeFrameRatio}.`);
+    }
+
+    stopSource(false);
+    const silence = audioContext.createBuffer(2, 128, audioContext.sampleRate);
+    silenceSource = audioContext.createBufferSource();
+    silenceSource.buffer = silence;
+    silenceSource.loop = true;
+    silenceSource.connect(workletNode);
+    activeSource = silenceSource;
+    playbackOffset = 0;
+    playbackStartedAt = audioContext.currentTime;
+    workletNode.port.postMessage({ type: "active", value: true });
+    silenceSource.start();
+    analyser = audioContext.createAnalyser();
+    analyser.fftSize = 2048;
+    silentGain = audioContext.createGain();
+    silentGain.gain.value = 0;
+    workletNode.connect(analyser);
+    analyser.connect(silentGain);
+    silentGain.connect(audioContext.destination);
+
+    const halfTimePlay = await clickCommand(1, "Play Half Time loop");
+    if (!halfTimePlay.accepted || halfTimePlay.state !== 2) {
+      throw new Error("Phrase Looper Half Time Play did not enter loop playback.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const halfTimeOutput = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(halfTimeOutput);
+    halfTimeOutputRms = Math.sqrt(
+      halfTimeOutput.reduce((sum, sample) => sum + sample * sample, 0) /
+        halfTimeOutput.length,
+    );
+    if (!Number.isFinite(halfTimeOutputRms) || halfTimeOutputRms <= 1e-5) {
+      throw new Error(`Phrase Looper Half Time Play produced no measurable output (RMS ${halfTimeOutputRms}).`);
+    }
+    await clickCommand(3, "stop Half Time playback");
+    const undoHalfTime = await clickCommand(4, "undo Half Time replacement");
+    if (!undoHalfTime.accepted || undoHalfTime.frames !== recordedFrames) {
+      throw new Error("Phrase Looper Half Time replacement did not preserve normal-speed take undo.");
+    }
+    looperHalfSpeed.checked = false;
+    updateLooperOptions();
 
     looperCutKeepPercent.value = "100";
     updateLooperOptions();
@@ -13841,33 +13969,46 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error("Phrase Looper recut undo/redo did not preserve the selected prefix.");
     }
 
-    stopSource(false);
-    const silence = audioContext.createBuffer(2, 128, audioContext.sampleRate);
-    silenceSource = audioContext.createBufferSource();
-    silenceSource.buffer = silence;
-    silenceSource.loop = true;
-    silenceSource.connect(workletNode);
-    activeSource = silenceSource;
-    playbackOffset = 0;
-    playbackStartedAt = audioContext.currentTime;
-    workletNode.port.postMessage({ type: "active", value: true });
-    silenceSource.start();
-    analyser = audioContext.createAnalyser();
-    analyser.fftSize = 2048;
-    silentGain = audioContext.createGain();
-    silentGain.gain.value = 0;
-    workletNode.connect(analyser);
-    analyser.connect(silentGain);
-    silentGain.connect(audioContext.destination);
+    const playOnceStatus = await clickCommand(8, "Play Once");
+    if (!playOnceStatus.accepted || playOnceStatus.state !== 2 ||
+        playOnceStatus.frames !== recutFrames) {
+      throw new Error("Phrase Looper Play Once did not start the retained loop.");
+    }
+    const loopPassMs = 1000 * recutFrames / audioContext.sampleRate;
+    let playOnceOutputRms = 0;
+    const playOnceStopped = await waitForLooperState(
+      0,
+      "Play Once to stop at wrap",
+      (status) => {
+        if (status.state === 2) {
+          playOnceOutputRms = Math.max(playOnceOutputRms, readOutputRms());
+        }
+      },
+    );
+    if (!Number.isFinite(playOnceOutputRms) || playOnceOutputRms <= 1e-5) {
+      throw new Error(`Phrase Looper Play Once produced no measurable loop output (RMS ${playOnceOutputRms}).`);
+    }
+    if (playOnceStopped.frames !== recutFrames) {
+      throw new Error("Phrase Looper Play Once changed the retained loop at its wrap point.");
+    }
+    await new Promise((resolve) => setTimeout(resolve,
+      Math.max(80, 1000 * analyser.fftSize / audioContext.sampleRate + 20)));
+    const playOncePostOutputRms = readOutputRms();
+    if (!Number.isFinite(playOncePostOutputRms) || playOncePostOutputRms > 1e-5) {
+      throw new Error(`Phrase Looper Play Once continued producing output after wrap (RMS ${playOncePostOutputRms}).`);
+    }
+
     const playStatus = await clickCommand(1, "Play stored loop");
     if (!playStatus.accepted || playStatus.state !== 2) {
       throw new Error("Phrase Looper Play did not enter loop playback.");
     }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const outputSamples = new Float32Array(analyser.fftSize);
-    analyser.getFloatTimeDomainData(outputSamples);
-    outputRms = Math.sqrt(outputSamples.reduce((sum, sample) => sum + sample * sample, 0) /
-      outputSamples.length);
+    await new Promise((resolve) => setTimeout(resolve,
+      Math.max(100, loopPassMs * 2 + 20)));
+    const cyclicPlayStatus = await waitForLooperState(2, "ordinary Play to remain cyclic");
+    if (cyclicPlayStatus.frames !== recutFrames) {
+      throw new Error("Ordinary Phrase Looper Play did not retain the loop after a full pass.");
+    }
+    outputRms = readOutputRms();
     if (!Number.isFinite(outputRms) || outputRms <= 1e-5) {
       throw new Error(`Phrase Looper Play produced no measurable loop output (RMS ${outputRms}).`);
     }
@@ -13885,6 +14026,10 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       cutFrames,
       recutFrames,
       safeDefaultKeepPercent: 100,
+      playOnceOutputRms,
+      playOnceStoppedState: playOnceStopped.state,
+      playOncePostOutputRms,
+      cyclicPlayStateAfterTwoPasses: cyclicPlayStatus.state,
       effectMemoryBytes,
       playOutputRms: outputRms,
     };
@@ -30774,7 +30919,7 @@ async function runBrowserSelfTest() {
          testResult.textContent = "Checking Fast Hard Gate category and Play output with local guitar DI…";
         if (new URLSearchParams(location.search).get("selftest") === "fractal-plex-verb") {
       if (new URLSearchParams(location.search).get("selftest") === "phrase-looper") {
-        testResult.textContent = "Recording, doubling, shortening, and playing the prerecorded Guitar-TECHS DI through Phrase Looper…";
+         testResult.textContent = "Recording prerecorded Guitar-TECHS DI and checking Phrase Looper Play Once versus cyclic Play…";
         const phraseLooperSmoke = await runPhraseLooperEditBrowserSmokeTest();
         const focusedReport = {
           result: "passed",

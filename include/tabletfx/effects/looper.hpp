@@ -124,6 +124,7 @@ public:
     [[nodiscard]] bool can_redo() const noexcept { return redo_available_; }
     [[nodiscard]] bool reverse() const noexcept { return reverse_; }
     [[nodiscard]] bool half_speed() const noexcept { return half_speed_; }
+    [[nodiscard]] bool one_shot() const noexcept { return one_shot_; }
     [[nodiscard]] float overdub_level() const noexcept { return overdub_level_; }
     [[nodiscard]] bool auto_record_enabled() const noexcept {
         return auto_record_enabled_;
@@ -175,12 +176,13 @@ public:
 
     // Starts playback at the beginning (or end when reverse is selected).
     [[nodiscard]] bool play() noexcept {
-        if (loop_frames_ == 0U || state_ == LooperState::Recording) return false;
-        playback_position_ = reverse_
-                                 ? static_cast<double>(loop_frames_ - 1U)
-                                 : 0.0;
-        state_ = LooperState::Playing;
-        return true;
+        return start_playback(false);
+    }
+
+    // Plays one pass through the loop, then returns to dry pass-through.
+    // Reverse and Half Time use the same position stepping as ordinary Play.
+    [[nodiscard]] bool play_once() noexcept {
+        return start_playback(true);
     }
 
     // Starts a forward, full-speed overdub of the existing loop.
@@ -192,6 +194,7 @@ public:
         snapshot_for_edit();
         record_position_ = 0U;
         playback_position_ = 0.0;
+        one_shot_ = false;
         state_ = LooperState::Overdubbing;
         return true;
     }
@@ -216,6 +219,7 @@ public:
         loop_frames_ = frames_to_keep;
         record_position_ = 0U;
         playback_position_ = 0.0;
+        one_shot_ = false;
         state_ = LooperState::Stopped;
         return true;
     }
@@ -310,6 +314,7 @@ public:
         auto_record_above_threshold_ = false;
         reverse_ = false;
         half_speed_ = false;
+        one_shot_ = false;
         undo_available_ = false;
         redo_available_ = false;
     }
@@ -445,6 +450,23 @@ private:
         state_ = LooperState::Stopped;
         record_position_ = 0U;
         half_speed_record_phase_ = false;
+        one_shot_ = false;
+    }
+
+    [[nodiscard]] bool start_playback(bool one_shot) noexcept {
+        if (loop_frames_ == 0U || state_ == LooperState::Recording) return false;
+        playback_position_ = reverse_
+                                 ? static_cast<double>(loop_frames_ - 1U)
+                                 : 0.0;
+        one_shot_ = one_shot;
+        state_ = LooperState::Playing;
+        return true;
+    }
+
+    void finish_one_shot() noexcept {
+        playback_position_ = 0.0;
+        state_ = LooperState::Stopped;
+        one_shot_ = false;
     }
 
     // Processes a half-open frame range. The range is split at pending grid
@@ -573,6 +595,7 @@ private:
         playback_position_ = 0.0;
         half_speed_record_phase_ = false;
         reverse_ = false;
+        one_shot_ = false;
         state_ = LooperState::Recording;
     }
 
@@ -598,6 +621,7 @@ private:
                                std::size_t sample_offset) noexcept {
         if (loop_frames_ == 0U) {
             state_ = LooperState::Stopped;
+            one_shot_ = false;
             return;
         }
         const std::size_t frame = static_cast<std::size_t>(playback_position_);
@@ -613,11 +637,19 @@ private:
         if (reverse_) {
             playback_position_ -= step;
             if (playback_position_ < 0.0) {
+                if (one_shot_) {
+                    finish_one_shot();
+                    return;
+                }
                 playback_position_ += static_cast<double>(loop_frames_);
             }
         } else {
             playback_position_ += step;
             if (playback_position_ >= static_cast<double>(loop_frames_)) {
+                if (one_shot_) {
+                    finish_one_shot();
+                    return;
+                }
                 playback_position_ -= static_cast<double>(loop_frames_);
             }
         }
@@ -649,6 +681,7 @@ private:
     bool auto_record_above_threshold_ = false;
     bool reverse_ = false;
     bool half_speed_ = false;
+    bool one_shot_ = false;
     bool undo_available_ = false;
     bool redo_available_ = false;
 };

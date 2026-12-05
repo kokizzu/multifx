@@ -1921,6 +1921,8 @@ public:
         case 4U: return looper->undo();
         case 5U: return looper->redo();
         case 6U: return looper->clear();
+        case 7U: return looper->double_loop();
+        case 8U: return looper->play_once();
         default: return false;
         }
     }
