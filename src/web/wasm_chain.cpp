@@ -628,6 +628,7 @@ public:
         }
         if (index == 112U) {
             if (enabled && !ensure_fractal_chromatic_pitch()) return false;
+            if (enabled) apply_fractal_chromatic_pitch_parameters();
             fractal_chromatic_pitch_enabled_ = enabled;
             if (!enabled && fractal_chromatic_pitch_) {
                 fractal_chromatic_pitch_->reset();
@@ -3706,6 +3707,7 @@ public:
         std::copy_n(values, kParameterCount,
                     fractal_chromatic_pitch_parameters_.begin());
         fractal_chromatic_pitch_parameters_valid_ = true;
+        if (!ensure_fractal_chromatic_pitch()) return;
         apply_fractal_chromatic_pitch_parameters();
     }
 

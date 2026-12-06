@@ -792,6 +792,45 @@ guarantees. Wet shifter read ages remain 0.021–20.021 ms before the configured
 post-shifter delay; dry remains immediate. Human listening, hardware comparison,
 exact FM9 Mark II Turbo applicability, installed firmware, and target-device
 timing remain open.
+## Fractal Chromatic Pitch STFT correction (2026-12-06)
+
+The Release assertion suite exposed that the prototype two-tap shifter failed
+the octave-accuracy check. The current implementation uses the existing
+project `PolyPitchShifter` instead: its reported wet algorithmic latency is
+256 frames / 5.333 ms at 48 kHz, with a 2,048-sample STFT analysis window
+(42.667 ms). The analysis window describes transient spreading, not a fixed
+audio-path delay; dry remains immediate. The older 2026-12-03 and 2026-12-04
+tables above describe the superseded prototype and are not current cost or
+latency measurements.
+
+WebAudio setup creates the four shifters and four maximum 2-second delay rings
+while the processor is still initializing, before it reports ready. Mode and
+delay edits then reuse this storage without allocation or freeing. This trades
+a fixed 2,789,096 B native footprint (2,771,484 B in browser WASM) for stable
+parameter changes in every mode. The Release assertion suite verifies
+±12-semitone sine tracking, STFT impulse timing, post-shifter delay offsets,
+feedback routing, the 2-second limit, and allocation-free mode/delay changes.
+The focused HeadlessChrome/WASM test passed on prerecorded Guitar-TECHS stereo
+DI with three Play captures and browser/native chain comparison. Windows MinGW
+shared-core and live-host compilation passed; Windows audio-device runtime was
+not exercised.
+
+Latest repeat benchmark (2026-12-06, AMD Ryzen 9 5950X, Release; 48 kHz stereo,
+128-frame callbacks, 2,666.67 µs deadline, 20,000 callbacks per profile). Values
+are processor time as a percentage of one callback deadline:
+
+| Profile | Memory | p50 | p95 | p99 | p99.9 | Max (repeat run) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dual Chromatic Pitch, cross-feedback 0.9 | 2,789,096 B | 12.83% | 17.58% | 20.83% | 25.28% | 43.60% |
+| Quad Chromatic Pitch | 2,789,096 B | 25.89% | 35.09% | 41.97% | 51.05% | 99.70% |
+| Quad Chromatic Delay, four 60 ms lines, feedback 0.65 | 2,789,096 B | 25.94% | 34.66% | 41.70% | 48.06% | 68.95% |
+
+In the first of two runs, isolated Quad and Quad-Delay maxima reached 119.68%
+and 194.89%; in the repeat run every sampled maximum was within the deadline.
+Percentiles were similar across runs, while maxima varied with host scheduling.
+The benchmark emits no separate miss counter. These isolated desktop-host
+measurements do not predict Android/tablet load, device scheduling, or
+whole-chain cost.
 ## Chromatic Pitch Delay and extended Arpeggiator range (2026-11-24)
 
 The project-authored Chromatic Pitch Delay was measured in a Release build on an AMD Ryzen 9 5950X at 48 kHz stereo/128-frame callbacks (2.667 ms deadline; 2,000 warm-up and 5,000 measured blocks). Its processor-call p50/p95/p99/p99.9/max was 10.4013/14.0888/16.7569/22.0945/26.3696% of one callback, with 1,262,216 B directly owned state. A wet pitch repeat has 256 samples (5.333 ms) of pitch-engine latency; dry remains immediate. `process()` allocates no memory. These are one desktop benchmark run and do not predict Android tablet load or end-to-end route latency.

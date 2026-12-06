@@ -751,6 +751,10 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_fractal_chromatic_pitch_tests
         tests/test_fractal_chromatic_pitch.cpp)
     target_link_libraries(tabletfx_fractal_chromatic_pitch_tests PRIVATE tabletfx_core)
+    # Keep assert-based regression checks active in Release test builds.
+    target_compile_options(tabletfx_fractal_chromatic_pitch_tests PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-UNDEBUG>
+        $<$<CXX_COMPILER_ID:MSVC>:/UNDEBUG>)
     add_test(NAME tabletfx_fractal_chromatic_pitch_tests
         COMMAND tabletfx_fractal_chromatic_pitch_tests)
     add_executable(tabletfx_fractal_diatonic_harmonizer_tests

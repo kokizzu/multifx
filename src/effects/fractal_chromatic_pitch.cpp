@@ -2,8 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <new>
+#include <utility>
 
 namespace tabletfx {
 namespace {
@@ -20,9 +20,6 @@ constexpr float kMinLevelDb = -60.0F;
 constexpr float kMaxLevelDb = 12.0F;
 constexpr float kMinMix = 0.0F;
 constexpr float kMaxMix = 1.0F;
-// One sample is the minimum safe delay because the current input frame has
-// already been written before a voice reads from the circular history.
-constexpr float kBaseLookbackFrames = 1.0F;
 constexpr float kPi = 3.14159265358979323846F;
 
 float finite_or(float value, float fallback) noexcept {
@@ -58,27 +55,67 @@ void FractalChromaticPitch::configure(
     sample_rate_ = clamp_finite(sample_rate, 48000.0F, kMinSampleRate,
                                 kMaxSampleRate);
     parameters_ = sanitize(parameters);
-
-    const double requested_frames = std::ceil(
-        static_cast<double>(sample_rate_) *
-        static_cast<double>((kMaxDelayMs + kPitchWindowMs) / 1000.0F)) +
-        static_cast<double>(kBaseLookbackFrames) + 4.0;
-    const auto maximum_frames = static_cast<std::size_t>(
-        std::min(requested_frames,
-                 static_cast<double>(std::numeric_limits<std::size_t>::max() / 2U)));
-    try {
-        history_.assign(maximum_frames * 2U, 0.0F);
-        capacity_frames_ = maximum_frames;
-    } catch (...) {
-        history_.clear();
-        capacity_frames_ = 0U;
+    const auto all_voices = pitch_shifters_.size();
+    const auto maximum_delay_frames = static_cast<std::size_t>(
+        std::ceil(sample_rate_ * kMaxDelayMs / 1000.0F)) + 2U;
+    if (!ensure_pitch_shifters(all_voices) ||
+        !ensure_post_delay_storage(maximum_delay_frames)) {
+        return;
     }
-    write_frame_ = 0U;
+    update_lfo_rate();
     rebuild_voice_states();
+}
+
+bool FractalChromaticPitch::ensure_pitch_shifters(
+    std::size_t voices) noexcept {
+    if (voices > pitch_shifters_.size()) return false;
+    std::array<std::unique_ptr<PolyPitchShifter>, 4> pending{};
+    try {
+        for (std::size_t voice = 0U; voice < voices; ++voice) {
+            if (pitch_shifters_[voice]) continue;
+            pending[voice] =
+                std::make_unique<PolyPitchShifter>(sample_rate_, 1U, 60.0F);
+            pending[voice]->set_mix(1.0F);
+        }
+    } catch (...) {
+        return false;
+    }
+    for (std::size_t voice = 0U; voice < voices; ++voice) {
+        if (pending[voice]) pitch_shifters_[voice] = std::move(pending[voice]);
+    }
+    return true;
+}
+
+bool FractalChromaticPitch::ensure_post_delay_storage(
+    std::size_t frames) noexcept {
+    std::array<std::vector<float>, 4> pending{};
+    try {
+        for (std::size_t voice = 0U; voice < post_delay_history_.size(); ++voice) {
+            if (post_delay_history_[voice].size() >= frames) continue;
+            pending[voice].resize(frames, 0.0F);
+        }
+    } catch (...) {
+        return false;
+    }
+    for (std::size_t voice = 0U; voice < post_delay_history_.size(); ++voice) {
+        if (!pending[voice].empty()) {
+            post_delay_history_[voice].swap(pending[voice]);
+        }
+    }
+    return true;
 }
 
 void FractalChromaticPitch::set_parameters(
     FractalChromaticPitchParameters parameters) noexcept {
+    parameters = sanitize(parameters);
+    const bool reset_pitch = parameters.mode != parameters_.mode;
+    for (std::size_t voice = 0; voice < voice_state_.size(); ++voice) {
+        if ((reset_pitch || parameters.voices[voice].enabled !=
+                               parameters_.voices[voice].enabled) &&
+            pitch_shifters_[voice]) {
+            pitch_shifters_[voice]->reset();
+        }
+    }
     parameters_ = sanitize(parameters);
     rebuild_voice_states();
 }
@@ -89,6 +126,9 @@ bool FractalChromaticPitch::can_rebuild_voice_states_realtime(
                                               FractalChromaticPitchMode::Dual
                                           ? 2U
                                           : 4U;
+    for (std::size_t voice = 0U; voice < active_voices; ++voice) {
+        if (!pitch_shifters_[voice]) return false;
+    }
     for (std::size_t voice = 0; voice < parameters.voices.size(); ++voice) {
         const auto& requested = parameters.voices[voice];
         if (voice >= active_voices || !requested.enabled) continue;
@@ -115,13 +155,7 @@ void FractalChromaticPitch::rebuild_voice_state_realtime(
     if (index >= voice_state_.size()) return;
     const auto& parameters = parameters_.voices[index];
     auto& state = voice_state_[index];
-    const float shift = std::clamp(
-        parameters.shift_semitones * parameters_.master_pitch_scale,
-        kMinShift, kMaxShift);
-    state.ratio = std::exp2(
-        (shift * 100.0F + parameters.detune_cents) / 1200.0F);
-    state.window_frames = std::max(
-        1.0F, sample_rate_ * (kPitchWindowMs / 1000.0F));
+    update_voice_pitch(index, 0.0F);
     const float delay_ms = parameters.delay_tempo_beats > 0.0F
         ? 60000.0F * parameters.delay_tempo_beats /
               parameters_.lfo_tempo_bpm
@@ -144,6 +178,14 @@ bool FractalChromaticPitch::set_parameters_realtime(
     FractalChromaticPitchParameters parameters) noexcept {
     parameters = sanitize(parameters);
     if (!can_rebuild_voice_states_realtime(parameters)) return false;
+    const bool reset_pitch = parameters.mode != parameters_.mode;
+    for (std::size_t voice = 0; voice < voice_state_.size(); ++voice) {
+        if ((reset_pitch || parameters.voices[voice].enabled !=
+                               parameters_.voices[voice].enabled) &&
+            pitch_shifters_[voice]) {
+            pitch_shifters_[voice]->reset();
+        }
+    }
     parameters_ = parameters;
     for (std::size_t voice = 0; voice < voice_state_.size(); ++voice) {
         rebuild_voice_state_realtime(voice);
@@ -155,23 +197,23 @@ bool FractalChromaticPitch::set_parameters_realtime(
 
 bool FractalChromaticPitch::set_voice_pitch_realtime(
     std::size_t voice, float shift_semitones) noexcept {
-    if (voice >= voice_state_.size() || !std::isfinite(shift_semitones)) {
+    if (voice >= voice_state_.size() || !pitch_shifters_[voice] ||
+        !std::isfinite(shift_semitones)) {
         return false;
     }
     auto& parameters = parameters_.voices[voice];
     parameters.shift_semitones = std::clamp(
         shift_semitones, kMinShift, kMaxShift);
-    const float shift = std::clamp(
-        parameters.shift_semitones * parameters_.master_pitch_scale,
-        kMinShift, kMaxShift);
-    voice_state_[voice].ratio = std::exp2(
-        (shift * 100.0F + parameters.detune_cents) / 1200.0F);
+    update_voice_pitch(voice, 0.0F);
     return true;
 }
 
 bool FractalChromaticPitch::set_voice_enabled_realtime(
     std::size_t voice, bool enabled) noexcept {
-    if (voice >= voice_state_.size()) return false;
+    if (voice >= voice_state_.size() || !pitch_shifters_[voice]) return false;
+    if (parameters_.voices[voice].enabled != enabled && pitch_shifters_[voice]) {
+        pitch_shifters_[voice]->reset();
+    }
     parameters_.voices[voice].enabled = enabled;
     voice_state_[voice].enabled = enabled;
     return true;
@@ -222,7 +264,10 @@ FractalChromaticPitchParameters FractalChromaticPitch::sanitize(
 }
 
 std::size_t FractalChromaticPitch::memory_bytes() const noexcept {
-    std::size_t bytes = sizeof(*this) + history_.capacity() * sizeof(float);
+    std::size_t bytes = sizeof(*this);
+    for (const auto& shifter : pitch_shifters_) {
+        if (shifter) bytes += shifter->memory_bytes();
+    }
     for (const auto& line : post_delay_history_) {
         bytes += line.capacity() * sizeof(float);
     }
@@ -230,17 +275,9 @@ std::size_t FractalChromaticPitch::memory_bytes() const noexcept {
 }
 
 void FractalChromaticPitch::rebuild_voice_states() noexcept {
-    const float window = sample_rate_ * (kPitchWindowMs / 1000.0F);
     for (std::size_t index = 0; index < voice_state_.size(); ++index) {
         const auto& parameters = parameters_.voices[index];
         auto& state = voice_state_[index];
-        const float shift = std::clamp(
-            parameters.shift_semitones * parameters_.master_pitch_scale,
-            kMinShift, kMaxShift);
-        const float cents = shift * 100.0F +
-                            parameters.detune_cents;
-        state.ratio = std::exp2(cents / 1200.0F);
-        state.window_frames = std::max(1.0F, window);
         const float tempo_delay_ms = parameters.delay_tempo_beats > 0.0F
             ? 60000.0F * parameters.delay_tempo_beats /
                   parameters_.lfo_tempo_bpm
@@ -257,39 +294,16 @@ void FractalChromaticPitch::rebuild_voice_states() noexcept {
         const float pan = (pan_percent + 100.0F) * 0.005F;
         state.pan_left = std::cos(pan * kPi * 0.5F);
         state.pan_right = std::sin(pan * kPi * 0.5F);
-        state.phase = 0.0F;
         state.enabled = parameters.enabled;
+        if (pitch_shifters_[index]) pitch_shifters_[index]->reset();
         state.post_delay_write_frame = 0U;
         state.post_delay_valid_frames = 0U;
-        const std::size_t active_voices = parameters_.mode ==
-                                                  FractalChromaticPitchMode::Dual
-                                              ? 2U
-                                              : 4U;
-        if (index < active_voices && state.enabled &&
-            state.post_delay_frames > 0.0F) {
-            const std::size_t required_frames = static_cast<std::size_t>(
-                std::ceil(std::max(1.0F, state.post_delay_frames))) + 2U;
-            rebuild_post_delay_line(index, required_frames);
-        }
     }
     master_level_ = db_to_linear(parameters_.master_level_db);
     feedback_last_.fill(0.0F);
     update_lfo_rate();
-}
-
-void FractalChromaticPitch::rebuild_post_delay_line(
-    std::size_t voice, std::size_t required_frames) noexcept {
-    if (voice >= post_delay_history_.size()) return;
-    auto& line = post_delay_history_[voice];
-    try {
-        if (line.size() < required_frames) {
-            line.resize(required_frames, 0.0F);
-        }
-        std::fill(line.begin(), line.end(), 0.0F);
-    } catch (...) {
-        line.clear();
-        voice_state_[voice].enabled = false;
-        voice_state_[voice].post_delay_frames = 0.0F;
+    for (std::size_t index = 0; index < voice_state_.size(); ++index) {
+        update_voice_pitch(index, 0.0F);
     }
 }
 
@@ -301,16 +315,7 @@ float FractalChromaticPitch::process_voice_delay(
         return input;
     }
 
-    // Keep a reserved line warm while the visible delay is zero. This allows
-    // realtime parameter changes to enable a delay without allocation, a bulk
-    // clear, or replaying stale samples.
     if (state.post_delay_frames <= 0.0F) {
-        line[state.post_delay_write_frame] = safe_signal(input);
-        if (++state.post_delay_write_frame == line.size()) {
-            state.post_delay_write_frame = 0U;
-        }
-        state.post_delay_valid_frames = std::min(
-            state.post_delay_valid_frames + 1U, line.size());
         return input;
     }
 
@@ -362,91 +367,36 @@ void FractalChromaticPitch::update_lfo_rate() noexcept {
     lfo_sine_ = 0.0F;
     lfo_cosine_ = 1.0F;
     lfo_normalize_counter_ = 0U;
+    pitch_update_counter_ = 0U;
 }
 
-float FractalChromaticPitch::read_interpolated(
-    float delay_frames, std::size_t channel) const noexcept {
-    if (capacity_frames_ < 2U || history_.empty()) {
-        return 0.0F;
-    }
-    const float bounded = std::clamp(delay_frames, 1.0F,
-                                     static_cast<float>(capacity_frames_ - 1U));
-    const auto whole = static_cast<std::size_t>(bounded);
-    const float fraction = bounded - static_cast<float>(whole);
-    const auto frame_for = [this](std::size_t delay) noexcept {
-        return write_frame_ >= delay ? write_frame_ - delay
-                                     : write_frame_ + capacity_frames_ - delay;
-    };
-    const auto base = channel * capacity_frames_;
-    const float nearer = history_[base + frame_for(whole)];
-    const float farther = history_[base + frame_for(whole + 1U)];
-    return nearer + fraction * (farther - nearer);
-}
-
-float FractalChromaticPitch::process_voice(
-    std::size_t voice_index, std::size_t source_channel,
-    float lfo_cents) noexcept {
-    const auto& parameters = parameters_.voices[voice_index];
-    auto& state = voice_state_[voice_index];
-    if (!state.enabled) {
-        return 0.0F;
-    }
-    float ratio = state.ratio;
-    if (parameters_.lfo_depth_cents > 0.0F) {
-        const float shift = std::clamp(
-            parameters.shift_semitones * parameters_.master_pitch_scale,
-            kMinShift, kMaxShift);
-        const float cents = shift * 100.0F +
-                            parameters.detune_cents + lfo_cents;
-        ratio = std::exp2(cents / 1200.0F);
-    }
-    if (std::abs(ratio - 1.0F) < 0.00001F) {
-        return read_interpolated(kBaseLookbackFrames, source_channel);
-    }
-
-    float phase_a = state.phase;
-    if (phase_a >= 1.0F) {
-        phase_a -= std::floor(phase_a);
-    }
-    float phase_b = phase_a + 0.5F;
-    if (phase_b >= 1.0F) {
-        phase_b -= 1.0F;
-    }
-    const float direction = ratio > 1.0F ? -1.0F : 1.0F;
-    const float delay_a = direction < 0.0F ? (1.0F - phase_a) * state.window_frames
-                                           : phase_a * state.window_frames;
-    const float delay_b = direction < 0.0F ? (1.0F - phase_b) * state.window_frames
-                                           : phase_b * state.window_frames;
-    const float ramp = phase_a < 0.5F ? phase_a * 2.0F
-                                      : (1.0F - phase_a) * 2.0F;
-    const float weight_a = ramp * ramp * (3.0F - 2.0F * ramp);
-    const float weight_b = 1.0F - weight_a;
-    const float fixed_delay = kBaseLookbackFrames;
-    const float first = read_interpolated(fixed_delay + delay_a, source_channel);
-    const float second = read_interpolated(fixed_delay + delay_b, source_channel);
-    const float output = first * weight_a + second * weight_b;
-
-    state.phase += std::abs(ratio - 1.0F) / state.window_frames;
-    if (state.phase >= 1.0F) {
-        state.phase -= std::floor(state.phase);
-    }
-    return output;
+void FractalChromaticPitch::update_voice_pitch(
+    std::size_t voice, float lfo_cents) noexcept {
+    if (voice >= voice_state_.size() || !pitch_shifters_[voice]) return;
+    const auto& parameters = parameters_.voices[voice];
+    const float shift = std::clamp(
+        parameters.shift_semitones * parameters_.master_pitch_scale,
+        kMinShift, kMaxShift);
+    const float semitones = shift +
+        (parameters.detune_cents + lfo_cents) * 0.01F;
+    pitch_shifters_[voice]->set_pitch_semitones(semitones);
 }
 
 void FractalChromaticPitch::process(std::span<float> interleaved,
                                     std::uint16_t channels) noexcept {
-    if (channels == 0U || channels > 2U || interleaved.size() < channels ||
-        capacity_frames_ < 2U || history_.empty()) {
+    if (channels == 0U || channels > 2U || interleaved.size() < channels) {
         return;
     }
-    const float mix = parameters_.mix;
-    const float dry_gain = 1.0F - mix;
-    const bool stereo_input = parameters_.stereo_input && channels == 2U;
     const std::size_t active_voices = parameters_.mode ==
                                               FractalChromaticPitchMode::Dual
                                           ? 2U
                                           : 4U;
-
+    for (std::size_t voice = 0U; voice < active_voices; ++voice) {
+        if (!pitch_shifters_[voice]) return;
+    }
+    const float mix = parameters_.mix;
+    const float dry_gain = 1.0F - mix;
+    const bool stereo_input = parameters_.stereo_input && channels == 2U;
     for (std::size_t offset = 0; offset + channels <= interleaved.size();
          offset += channels) {
         const float dry_left = safe_signal(interleaved[offset]);
@@ -469,17 +419,9 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
                 parameters_.voices[1].feedback *
                     parameters_.master_feedback_scale,
                 0.0F, 0.9F);
-            feedback_input_left = feedback_last_[1] *
-                                  feedback_two;
-            feedback_input_right = feedback_last_[0] *
-                                   feedback_one;
+            feedback_input_left = feedback_last_[1] * feedback_two;
+            feedback_input_right = feedback_last_[0] * feedback_one;
         }
-        const float write_left = safe_signal(source_left + feedback_input_left);
-        const float write_right = safe_signal(source_right + feedback_input_right);
-        const std::size_t left_index = write_frame_;
-        const std::size_t right_index = capacity_frames_ + write_frame_;
-        history_[left_index] = write_left;
-        history_[right_index] = write_right;
 
         float wet_left = 0.0F;
         float wet_right = 0.0F;
@@ -491,6 +433,13 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
             -lfo_sine_ * parameters_.lfo_depth_cents,
             -lfo_cosine_ * parameters_.lfo_depth_cents,
         };
+        if (pitch_update_counter_ == 0U) {
+            for (std::size_t voice = 0; voice < active_voices; ++voice) {
+                if (voice_state_[voice].enabled) {
+                    update_voice_pitch(voice, lfo_offsets[voice]);
+                }
+            }
+        }
         for (std::size_t voice = 0; voice < active_voices; ++voice) {
             const auto& voice_parameters = parameters_.voices[voice];
             if (!voice_parameters.enabled) {
@@ -504,8 +453,16 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
             } else if (stereo_input) {
                 source_channel = voice % 2U;
             }
-            float raw_shifted = safe_signal(process_voice(
-                voice, source_channel, lfo_offsets[voice]));
+            float voice_input = source_channel == 0U
+                                    ? source_left
+                                    : source_right;
+            if (parameters_.mode == FractalChromaticPitchMode::Dual) {
+                voice_input += voice == 0U ? feedback_input_left
+                                           : feedback_input_right;
+            }
+            std::array<float, 1> pitch_sample{safe_signal(voice_input)};
+            pitch_shifters_[voice]->process(pitch_sample, 1U);
+            float raw_shifted = safe_signal(pitch_sample[0]);
             raw_shifted = process_voice_delay(voice, raw_shifted);
             if (voice < dual_voice_outputs.size()) {
                 // Dual feedback taps follow each voice's delay but remain
@@ -532,7 +489,6 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
             feedback_last_.fill(0.0F);
         }
 
-        write_frame_ = (write_frame_ + 1U) % capacity_frames_;
         const float next_sine = lfo_sine_ * lfo_step_cosine_ +
                                 lfo_cosine_ * lfo_step_sine_;
         const float next_cosine = lfo_cosine_ * lfo_step_cosine_ -
@@ -548,6 +504,9 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
             }
             lfo_normalize_counter_ = 0U;
         }
+        if (++pitch_update_counter_ == kPitchUpdateFrames) {
+            pitch_update_counter_ = 0U;
+        }
         if (channels == 1U) {
             interleaved[offset] = safe_signal(dry_left * dry_gain +
                                                wet_mono * mix);
@@ -561,20 +520,18 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
 }
 
 void FractalChromaticPitch::reset() noexcept {
-    std::fill(history_.begin(), history_.end(), 0.0F);
-    write_frame_ = 0U;
+    for (auto& shifter : pitch_shifters_) {
+        if (shifter) shifter->reset();
+    }
     for (auto& state : voice_state_) {
-        state.phase = 0.0F;
         state.post_delay_write_frame = 0U;
         state.post_delay_valid_frames = 0U;
     }
     feedback_last_.fill(0.0F);
-    for (auto& line : post_delay_history_) {
-        std::fill(line.begin(), line.end(), 0.0F);
-    }
     lfo_sine_ = 0.0F;
     lfo_cosine_ = 1.0F;
     lfo_normalize_counter_ = 0U;
+    pitch_update_counter_ = 0U;
 }
 
 } // namespace tabletfx

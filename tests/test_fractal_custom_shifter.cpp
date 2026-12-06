@@ -107,7 +107,8 @@ void test_dry_path_latency_allocation_and_pitch_response() {
     assert(effect.config().voices[1].delay_ms == 2000.0F);
     const std::size_t allocated_state_bytes = effect.memory_bytes();
     constexpr std::size_t kExpectedTwoSecondRings = 2U * 96002U * sizeof(float);
-    assert(allocated_state_bytes >= default_state_bytes + kExpectedTwoSecondRings);
+    assert(default_state_bytes >= sizeof(effect) + kExpectedTwoSecondRings);
+    assert(allocated_state_bytes == default_state_bytes);
 
     std::array<float, 512> dry_block{};
     for (std::size_t index = 0; index < dry_block.size(); ++index) {

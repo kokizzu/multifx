@@ -121,7 +121,7 @@ bool FractalCustomShifter::configure(
     for (std::size_t voice = 0; voice < next.voices.size(); ++voice) {
         auto& destination = parameters.voices[voice];
         const auto& source = next.voices[voice];
-        // Allocate a requested delay while applying this control-thread update.
+        // Apply requested delays to storage prepared during effect setup.
         // Disable the voices again below until a note is confirmed. The browser
         // adapter calls configure from the worklet message handler, never from
         // the render callback, so a first use of Delay cannot allocate in audio.

@@ -1,10 +1,12 @@
 #pragma once
 
 #include "tabletfx/effect.hpp"
+#include "tabletfx/effects/poly_pitch_shifter.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -73,19 +75,18 @@ struct FractalChromaticPitchParameters {
 // and delay-tempo divisions below are project-authored. FM9-family guidance
 // does not independently confirm installed firmware on the Mark II Turbo.
 //
-// This processor is not a Fractal algorithm or sound match. It uses a bounded
-// 20 ms dual-tap crossfade shifter. The direct dry path is immediate; pitch
-// voices read from a 1-sample minimum age through a 20 ms pitch window. Each
-// enabled voice with a nonzero delay also uses a separate mono post-shifter
-// delay line; Dual routes its delayed voice output into the other pitch
-// shifter's feedback input. Parameter updates may allocate, while process()
-// never does. The dual/quad names do not imply vendor parity.
+// This processor is not a Fractal algorithm or sound match. Each enabled voice
+// uses the project's STFT polyphonic pitch shifter (5.333 ms reported wet
+// latency at 48 kHz); dry remains immediate. Each enabled voice with a
+// nonzero delay also uses a separate mono post-shifter delay line; Dual routes
+// its delayed voice output into the other pitch shifter's feedback input.
+// All four shifters and four maximum-length delay rings are prepared during
+// setup. Parameter and mode changes reuse that storage; process() does not
+// allocate. The dual/quad names do not imply vendor parity.
 class FractalChromaticPitch final : public Effect {
 public:
-    // The project-authored shifter reads at least one sample behind the frame
-    // just written. Its 20 ms pitch window bounds shifted wet read ages to
-    // roughly 0.021–20.021 ms at 48 kHz, before the per-voice delay. Exact
-    // latency varies with the two-head crossfade phase; dry remains immediate.
+    // At 48 kHz the project STFT shifter reports 5.333 ms wet algorithmic
+    // latency. The dry path remains immediate; per-voice delay follows pitch.
     explicit FractalChromaticPitch(
         float sample_rate = 48000.0F,
         FractalChromaticPitchParameters parameters = {}) noexcept;
@@ -98,9 +99,8 @@ public:
     void configure(float sample_rate,
                    FractalChromaticPitchParameters parameters) noexcept;
     void set_parameters(FractalChromaticPitchParameters parameters) noexcept;
-    // Control-thread update for a pre-reserved configuration. It preserves the
-    // pitch and delay ring positions, performs no allocation, and fails if any
-    // requested post-delay exceeds the allocated line capacity.
+    // Allocation-free update for a pre-reserved configuration. It preserves
+    // pitch and delay ring positions and fails only if setup storage is absent.
     [[nodiscard]] bool set_parameters_realtime(
         FractalChromaticPitchParameters parameters) noexcept;
     // Small allocation-free updates for tracker-driven pitch changes.
@@ -121,9 +121,6 @@ public:
 
 private:
     struct VoiceState {
-        float ratio = 1.0F;
-        float phase = 0.0F;
-        float window_frames = 960.0F;
         float post_delay_frames = 0.0F;
         std::size_t post_delay_write_frame = 0U;
         std::size_t post_delay_valid_frames = 0U;
@@ -133,31 +130,26 @@ private:
         bool enabled = false;
     };
 
-    static constexpr float kPitchWindowMs = 20.0F;
     static constexpr float kMaximumLfoRateHz = 10.0F;
+    static constexpr std::size_t kPitchUpdateFrames = 128U;
 
     void rebuild_voice_states() noexcept;
+    [[nodiscard]] bool ensure_pitch_shifters(std::size_t voices) noexcept;
+    [[nodiscard]] bool ensure_post_delay_storage(
+        std::size_t frames) noexcept;
     [[nodiscard]] bool can_rebuild_voice_states_realtime(
         const FractalChromaticPitchParameters& parameters) const noexcept;
     void rebuild_voice_state_realtime(std::size_t voice) noexcept;
-    void rebuild_post_delay_line(std::size_t voice,
-                                 std::size_t required_frames) noexcept;
+    void update_voice_pitch(std::size_t voice, float lfo_cents) noexcept;
     [[nodiscard]] float process_voice_delay(std::size_t voice,
                                             float input) noexcept;
-    [[nodiscard]] float read_interpolated(float delay_frames,
-                                          std::size_t channel) const noexcept;
-    [[nodiscard]] float process_voice(std::size_t voice,
-                                      std::size_t input_channel,
-                                      float lfo_cents) noexcept;
     void update_lfo_rate() noexcept;
 
     float sample_rate_ = 48000.0F;
     FractalChromaticPitchParameters parameters_{};
     std::array<VoiceState, 4> voice_state_{};
-    std::vector<float> history_;
+    std::array<std::unique_ptr<PolyPitchShifter>, 4> pitch_shifters_{};
     std::array<std::vector<float>, 4> post_delay_history_{};
-    std::size_t capacity_frames_ = 0;
-    std::size_t write_frame_ = 0;
     float master_level_ = 1.0F;
     std::array<float, 2> feedback_last_{};
     float lfo_sine_ = 0.0F;
@@ -165,6 +157,7 @@ private:
     float lfo_step_sine_ = 0.0F;
     float lfo_step_cosine_ = 1.0F;
     std::uint32_t lfo_normalize_counter_ = 0U;
+    std::size_t pitch_update_counter_ = 0U;
 };
 
 } // namespace tabletfx

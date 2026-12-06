@@ -25391,12 +25391,14 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
     const effectIndex = 112;
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const checkbox = row?.querySelector("[data-effect]");
+    const chromaticMemoryPrepared = effectMemory[effectIndex] > 2_500_000 &&
+      effectMemory[effectIndex] < 3_000_000;
     if (row?.dataset.category !== "pitch" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Pitch" ||
         !row.querySelector(".effect-name")?.textContent.includes("Fractal Chromatic") ||
          !checkbox || checkbox.checked || fractalChromaticPitchControls.length !== 28 ||
-        effectMemory.length !== EFFECT_NAMES.length || effectMemory[effectIndex] !== 0) {
-      throw new Error("Fractal Chromatic picker, disabled default, 28 controls, or lazy memory state is incorrect.");
+        effectMemory.length !== EFFECT_NAMES.length || !chromaticMemoryPrepared) {
+      throw new Error("Fractal Chromatic picker, disabled default, 28 controls, or prepared memory state is incorrect.");
     }
     if (fractalChromaticPitchSharedControls.length !== 12 ||
         fractalChromaticPitchSharedControls[0].value !== "quad" ||
@@ -25507,7 +25509,8 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
       return new Float32Array(captureBuffer).slice(0, reference.samples.length);
     };
     const first = await capture();
-    if (!(effectMemory[effectIndex] > 500_000 && effectMemory[effectIndex] < 1_000_000)) {
+    const firstMemoryBytes = effectMemory[effectIndex];
+    if (!(effectMemory[effectIndex] > 2_500_000 && effectMemory[effectIndex] < 3_000_000)) {
       throw new Error(`Fractal Chromatic allocation was not reported after enable: ${effectMemory[effectIndex]} bytes.`);
     }
     let peak = 0;

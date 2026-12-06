@@ -4,49 +4,49 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "6814bb80fa13286b88c3652f719735cd816ac1a1",
+  "previous_checkpoint_commit": "1f352347f3e4d29e13848395cad1d8b4d9174ea4",
   "latest_audit": {
-    "name": "XRecer XR1 Phrase Looper quantized-boundary coverage",
-    "device": "XRecer XR1",
-    "feature": "Verify the existing project Phrase Looper's optional quantized recording boundaries and reconcile XR1 capability documentation",
+    "name": "Fractal FM9 Mark II Turbo — Chromatic Pitch",
+    "device": "Fractal FM9 Mark II Turbo; exact-model applicability unverified",
+    "feature": "Project-authored Dual/Quad Chromatic-inspired fixed pitch shifting",
     "date": "2026-12-06",
-    "category": "Loop & performance",
-    "picker_index": 60,
-    "display_number": null,
+    "picker_index": 112,
+    "display_number": 113,
+    "category": "Pitch",
     "official_sources": [
       {
-        "title": "XRecer XR1 User Manual — Looper",
-        "url": "https://wiki.xrecer.com/docs/looper/index.html",
-        "revision": "User Manual V1.1.0, dated November 2026; checked 2026-12-06. The page says Threshold crossing starts recording and Quantize aligns loop start/end to a selected beat. It does not publish threshold or quantizer values/defaults or identify the affected looper variant. Manual revision is not installed-firmware evidence."
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=77",
+        "revision": "November 2026, printed pp. 76–79; checked 2026-12-04. The p.76 table marks Dual Chromatic Delay 0–2,000 ms and feedback as Shift Inside; the p.79 diagram/text place pitch and delay inside a feedback loop, with Dual returns cross-fed before the shifters. The FM9 Downloads page says the Guide covers Axe-Fx III/FM3 blocks, so exact FM9 Mark II Turbo controls or firmware applicability remain unconfirmed."
       },
       {
-        "title": "XRecer XR1 FAQ",
-        "url": "https://www.xrecer.com/pages/faq",
-        "revision": "Live manufacturer FAQ checked 2026-12-06. It says Quantize aligns recording start/end to a selected beat, lists 40–300 BPM tempo, and states up to four minutes/eight Loop Files. It does not identify the affected Looper variant or publish quantizer subdivisions/defaults or tempo-change behavior."
+        "title": "FM9 Downloads and firmware compatibility",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Live page checked 2026-12-02: firmware v12.0 dated 2026-07-07 lists FM9 Original and FM9 Turbo, not Mark II Turbo by name. The Guide description identifies Axe-Fx III/FM3 scope; installed device firmware is unknown."
       }
     ],
-    "documented_controls": "The XR1 V1.1.0 Looper page describes Threshold crossing as the recording trigger and Quantize as aligning recording start/end to a selected beat. The FAQ states 40–300 BPM and up to four minutes/eight Loop Files. Neither source establishes threshold bounds/defaults, quantizer subdivisions/defaults, tempo-change policy, affected looper variant, shipped/installed firmware, or real tracking behavior.",
-    "project_controls": "No new picker row or DSP was needed. Existing project Phrase Looper ID 60 has opt-in quantization (Off by default), project quarter/eighth/sixteenth and eighth-/sixteenth-triplet grids at 40–300 BPM (120 BPM default), and schedules manual record, threshold-triggered Auto Record, and stop boundaries on the next grid. Auto Record excludes audio before the scheduled start. These are project choices and do not claim XR1 settings, implementation, or parity. The separate Shuffling Looper Beat quantizer remains independent.",
-    "status": "Existing project-authored coverage verified; the stale comparison gap is corrected. Native quantization tests, browser/WASM integration, full browser/native chain regression, and Windows MinGW cross-build pass. This checkpoint adds no effect or DSP and claims no XR1 parity.",
+    "documented_controls": "The cross-family Blocks Guide describes Dual Chromatic (2 voices), Quad Chromatic (4 voices), and Quad Chromatic Delay as fixed mono- or polyphonic shifting. Per voice: Shift ±24 semitones, Detune ±50 cents, Delay 0–2,000 ms, Level, Pan, and feedback roles. Shared: Mono/Stereo Input Mode, LFO Rate/Tempo/Depth, Master Level/Pan/Feedback/Pitch/Delay, and Mix. The Guide says Pitch Tracking on Chromatic types optimizes single notes or chords, Formant Correction is available, and Detector Source selects Block In or Input 1/2/3/4. Its p.76 table and p.79 diagram place Dual pitch and delay inside the feedback loop, with cross-fed returns before the shifters; Quad Chromatic has no feedback; Quad Chromatic Delay returns feedback after shifting. Level/Pan defaults and many control bounds are not published. This evidence does not verify FM9 Mark II Turbo applicability.",
+    "project_controls": "Project-authored Pitch picker ID 112 implements two fixed-shift voices in Dual and four in Quad/Quad Chromatic Delay, with per-voice Shift ±24 semitones, Detune ±50 cents, Delay 0–2,000 ms, Level −60…+12 dB, Pan −100…+100%, and project-limited Dual feedback 0–0.9. The existing project STFT polyphonic pitch shifter reports 5.333 ms wet latency at 48 kHz and uses a 2,048-sample analysis window; dry remains immediate. Setup prepares all four shifters and four maximum 2-second delay rings before WebAudio reports ready; mode and delay edits reuse the storage. Per-voice delay follows shifting; Dual cross-feeds the delayed output before the other shifter; plain Quad has no feedback; Quad Chromatic Delay has local post-shifter feedback. Parameters, ranges, defaults, and processing are project choices and do not claim Fractal DSP/settings/sound parity.",
+    "status": "The Dual/Quad/Quad Chromatic Delay project-authored checkpoint is automated-complete. The full make test passed documentation checks, fixture/manifest tests, and all 161 CTests, including the custom-scale pitch wrapper's setup-reserved memory assertion. Release-active native pitch/routing assertions, local prerecorded guitar-DI browser/WASM Play, Windows MinGW shared-core/live-host build, and callback benchmarks pass. Native state is 2,789,096 B in all modes. The latest repeated desktop callback maximum is 99.70% of the 2.667 ms budget; an earlier run recorded scheduler-sensitive maxima above budget. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open; other documented Pitch Tracking/Detector/Formant controls remain separate audit gaps.",
     "verification": {
-      "native": "make test-phrase-looper passed. Focused cases cover quantization Off by default/immediate behavior, manual record start and stop grid alignment, threshold-triggered Auto Record on-grid start with pre-grid audio excluded, cancellation, one-boundary scheduling, and zero process-time allocations.",
-      "browser": "make web-test-phrase-looper passed in HeadlessChrome 151 using the existing local Guitar-TECHS DI fixture for the Phrase Looper route and transport/edit controls; it does not directly assert quantization enabled. The current full make web-test run also passed 161/161 CTests and the HeadlessChrome browser/native chain regression on local Guitar-TECHS DI; this is integration evidence, not an isolated quantizer timing test.",
-      "windows": "make windows-cross-build passed for the MinGW shared-core/offline-renderer compile. Native Windows UI and audio-device runtime were not tested.",
-      "benchmark": "make bench-phrase-looper on AMD Ryzen 9 5950X Release, 48 kHz stereo, maximum 192,000-frame loop and 128-frame callbacks (2.666667 ms deadline) measured total playback p50/p95/p99/p99.9/max at 0.025500/0.025875/0.044625/0.071625/20.084813% of deadline and overdub at 0.028500/0.047250/0.054000/0.202500/1.125000%, with 0/30,000 deadline misses per steady profile. These are total looper profiles, not the incremental quantizer-on/off cost.",
-      "latency_memory": "Existing stereo state is 3,072,216 B native and 3,072,152 B active WASM, including fixed-size quantizer state; there is no additional audio buffer, fixed algorithmic latency, or process-time allocation. This checkpoint adds no effect or DSP. Incremental CPU cost of enabling the existing quantizer was not isolated, so no separate percentage is claimed."
+      "native": "make test-fractal-chromatic-pitch passed in Release with -UNDEBUG on the test target. Assertions verify ±12-semitone 220 Hz input tracking near 440/110 Hz, the STFT impulse window, post-shifter Dual/Quad delay offsets, Dual cross-feed, plain-Quad feedback absence, Quad-Delay local repeats, full-range preallocated delay and mode changes, fixed state, finite output, reset, callback partitioning, and zero process/reset allocations. The full make test passed documentation, fixture/manifest, and 161/161 CTests.",
+      "browser": "make web-test-fractal-chromatic-pitch passed with HeadlessChrome 151, the existing local Guitar-TECHS stereo DI, and 48 kHz WebAudio. The categorized Pitch ID 112 test completed three Play captures; effect memory was 2,771,484 B in all modes after startup preparation. Guitar difference RMS was 0.0561570, shifted-parameter difference RMS 0.0413853, and Quad-delay difference RMS 0.0411981. The browser/native chain comparison passed.",
+      "windows": "make windows-cross-build passed the MinGW shared-core/live-host/offline-renderer compile after the STFT correction. Native Windows UI and audio-device runtime remain untested.",
+      "benchmark": "make bench-fractal-chromatic-pitch, AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128-frame callbacks, 2,666.67 us deadline, 20,000 callbacks per profile. Latest-repeat p50/p95/p99/p99.9/max percent of deadline: Dual with 0.9 cross-feedback 12.83/17.58/20.83/25.28/43.60%; plain Quad 25.89/35.09/41.97/51.05/99.70%; Quad Chromatic Delay with four 60 ms lines and 0.65 feedback 25.94/34.66/41.70/48.06/68.95%. The first run had isolated Quad maxima of 119.68% and 194.89%; there is no separate miss counter. Native state is 2,789,096 B in every mode. STFT wet latency reports 256 frames/5.333 ms; the analysis window is 2,048 samples/42.667 ms. This is an isolated desktop processor measurement, not a target-device guarantee."
     },
     "remaining": [
-      "XR1 quantizer subdivisions/defaults, tempo-change policy, threshold bounds/defaults, and affected Looper variant remain unpublished.",
-      "Installed XR1 firmware, hardware transport behavior, human listening, and Android/Linux/Windows target-device timing remain open.",
-      "XR1 longer loop storage and saved Loop Files are not implemented; no XR1 behavior, UI, DSP, or sound parity is claimed.",
-      "The broader PRC-07 checklist remains partial because bounded multi-layer recording is absent."
+      "Confirm whether the November 2026 Blocks Guide controls apply to FM9 Mark II Turbo and identify installed firmware.",
+      "The Guide's Notes/Chords Pitch Tracking mode is source-checked; no direct existing project mode maps to it. Any future implementation needs a separate project-authored design, and exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "Dual feedback numeric bounds/defaults are not published; the 0–0.9 control is project-authored.",
+      "Human listening, physical FM9 comparison, and CPU/latency measurements on target devices remain open.",
+      "No Fractal algorithm, DSP, settings, tracking-quality, or sound parity is claimed."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Fractal FM9 Mark II Turbo — Dual Chromatic pre-shifter feedback",
-    "next_feature": "Audit the documented Dual Chromatic cross-coupled pre-shifter feedback topology and controls; retain unknown numeric bounds/defaults and exact FM9 Mark II Turbo applicability, then implement a minimal project-authored role only if the source supports behavior distinct from existing pitch/delay stages.",
-    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown."
+    "next_device": "Fractal FM9 Mark II Turbo — Detector Source/Formant Correction",
+    "next_feature": "Audit whether the documented Chromatic Pitch Tracking, Detector Source, and Formant Correction/Shift controls have exact-model evidence and a safe project mapping; retain unknowns when applicability or behavior cannot be verified.",
+    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
     {
@@ -2620,7 +2620,7 @@
       "category": "Pitch",
       "picker_index": 112,
       "display_number": 113,
-      "status": "Automated project-authored effect at existing Pitch ID 112. The corrected post-shifter Delay route passed its focused native regression and local prerecorded guitar-DI browser/WASM Play test. Windows MinGW shared-core/offline-renderer build and 2026-12-04 callback benchmark pass. The highest measured maximum is 14.80% of the callback budget, below one callback deadline. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open."
+      "status": "The Dual/Quad/Quad Chromatic Delay project-authored checkpoint is automated-complete. The full make test passed documentation checks, fixture/manifest tests, and all 161 CTests, including the custom-scale pitch wrapper's setup-reserved memory assertion. Release-active native pitch/routing assertions, local prerecorded guitar-DI browser/WASM Play, Windows MinGW shared-core/live-host build, and callback benchmarks pass. Native state is 2,789,096 B in all modes. The latest repeated desktop callback maximum is 99.70% of the 2.667 ms budget; an earlier run recorded scheduler-sensitive maxima above budget. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open; other documented Pitch Tracking/Detector/Formant controls remain separate audit gaps."
     },
     {
       "name": "Fractal FM9-family Through-Zero Flanger Bass Focus",
@@ -2846,51 +2846,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "HeadRush Prime BBD Mod level refinement",
-    "date": "2026-12-06",
-    "category": "Delay",
-    "picker_index": 147,
-    "display_number": 148,
-    "official_sources": [
-      {
-        "title": "HeadRush Prime product page",
-        "url": "https://www.headrushfx.com/products/prime/",
-        "revision": "Live product listing checked 2026-12-03; lists BBD Delay and describes it as inspired by the EHX Deluxe Memory Man. No controls, bounds, defaults, circuit, or DSP details are published."
-      },
-      {
-        "title": "HeadRush Prime firmware update instructions",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-        "revision": "v5.2.0, released October 2026; cumulative notes include v5.1.0 BBD Delay Classic/Mod notes and no later BBD change. Installed firmware is unknown."
-      },
-      {
-        "title": "HeadRush Prime downloads",
-        "url": "https://www.headrushfx.com/downloads",
-        "revision": "Live downloads page checked 2026-12-03; lists v5.2.0 firmware and User Guide. The v5.2 guide could not be text-inspected in this pass."
-      }
-    ],
-    "documented_controls": "Prime firmware v5.1 introduced BBD Delay Mode. CLASSIC retains v5.0-and-earlier behavior; MOD is described qualitatively as improving engaged/bypassed level consistency, repeat-to-repeat level, and Feedback linearity/usable range. The notes publish no numeric ranges/defaults, feedback mapping, exact algorithm, latency, or DSP use. Prime's product page says the delay is inspired by the EHX Deluxe Memory Man, which is not evidence of circuit or sound parity.",
-    "project_controls": "The existing separate project-authored Delay ID 147 uses Mode Classic/Mod, Delay 350 ms (1–2,000 ms), Feedback 0.35 (0–1), and Mix 0.25 (0–1). Mod now maps wet amplitude to Mix and the dry gain to sqrt(1-Mix^2); at Mix 0.25 this gives 0.9682458 direct gain (−0.28 dB) before the first repeat. This is a project level-consistency choice, not HeadRush's undocumented engaged/bypass curve or feedback mapping.",
-    "status": "Automated project-authored Mod blend refinement passed native, local-DI browser/WASM, MinGW Windows cross-build, and callback benchmark checks. No HeadRush or EHX settings, DSP, circuit, or sound parity is claimed.",
-    "verification": {
-      "native": "make test-prime-bbd-delay passed. Tests cover the Classic/Mod blend distinction, the 25% Mod direct gain, zero feedback with no second repeat, a 64-repeat maximum feedback train bounded by the project 0.95 ratio, ring-memory stability, and the existing finite-sample, stereo, reset, continuity, and no-allocation cases.",
-      "browser": "make web-test-prime-bbd-delay passed in HeadlessChrome 151 at 48 kHz with the existing local Guitar-TECHS stereo DI. Mix 0 matches bypass within 1e-7. At 350 ms, zero feedback, and Mix 0.25, the pre-repeat gain is 0.9682458 with 1.68e-9 RMS and 1.13e-8 maximum error; active output differs from bypass by maximum 0.0348089 and RMS 0.00766003. Active effect memory is 768,076 B. Browser barriers bracket each capture. The WASM build reports two pre-existing signedness warnings in convolution_reverb.cpp.",
-      "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer compile, including prime_bbd_delay.cpp. Native Windows UI and audio-device runtime were not tested.",
-      "benchmark": "make bench-prime-bbd-delay on AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128-frame callbacks (2,666.67 us deadline), and 30,000 measured callbacks: p50/p95/p99/p99.9/max were 0.690/0.720/0.941/6.130/22.510 us, or 0.025875/0.027000/0.035288/0.229875/0.844125% of the deadline; 0 misses. Native state is 768,120 B. The blend coefficients are prepared outside process(); this change adds no per-sample work.",
-      "latency_memory": "Native state remains 768,120 B; active browser/WASM effect state is 768,076 B at 48 kHz stereo. Fixed dry latency remains zero frames. Processing allocates no memory. The Mod coefficient update adds no ring storage or fixed delay."
-    },
-    "remaining": [
-      "Prime's exact bypass-level curve, Feedback mapping, algorithm details, and installed firmware remain unknown.",
-      "Human listening, physical Prime comparison, and Android/Linux/Windows target-device timing remain open.",
-      "No HeadRush or EHX DSP, settings, circuit, or sound parity is claimed."
-    ]
-  },
-  "current_checkpoint": {
     "name": "XRecer XR1 Phrase Looper quantized-boundary coverage",
     "date": "2026-12-06",
     "category": "Loop & performance",
     "picker_index": 60,
     "display_number": null,
     "status": "Existing project-authored coverage verified; the stale comparison gap is corrected. Native quantization tests, browser/WASM integration, full browser/native chain regression, and Windows MinGW cross-build pass. This checkpoint adds no effect or DSP and claims no XR1 parity."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9 Mark II Turbo — Chromatic Pitch",
+    "date": "2026-12-06",
+    "category": "Pitch",
+    "picker_index": 112,
+    "display_number": 113,
+    "status": "The Dual/Quad/Quad Chromatic Delay project-authored checkpoint is automated-complete. The full make test passed documentation checks, fixture/manifest tests, and all 161 CTests, including the custom-scale pitch wrapper's setup-reserved memory assertion. Release-active native pitch/routing assertions, local prerecorded guitar-DI browser/WASM Play, Windows MinGW shared-core/live-host build, and callback benchmarks pass. Native state is 2,789,096 B in all modes. The latest repeated desktop callback maximum is 99.70% of the 2.667 ms budget; an earlier run recorded scheduler-sensitive maxima above budget. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open; other documented Pitch Tracking/Detector/Formant controls remain separate audit gaps."
   },
   "next_research": [
     {
@@ -3899,7 +3868,7 @@
       "name": "Fractal FM9 Mark II Turbo — Chromatic Pitch",
       "device": "Fractal FM9 Mark II Turbo; exact-model applicability unverified",
       "feature": "Project-authored Dual/Quad Chromatic-inspired fixed pitch shifting",
-      "date": "2026-12-03",
+      "date": "2026-12-06",
       "picker_index": 112,
       "display_number": 113,
       "category": "Pitch",
@@ -3916,13 +3885,13 @@
         }
       ],
       "documented_controls": "The cross-family Blocks Guide describes Dual Chromatic (2 voices), Quad Chromatic (4 voices), and Quad Chromatic Delay as fixed mono- or polyphonic shifting. Per voice: Shift ±24 semitones, Detune ±50 cents, Delay 0–2,000 ms, Level, Pan, and feedback roles. Shared: Mono/Stereo Input Mode, LFO Rate/Tempo/Depth, Master Level/Pan/Feedback/Pitch/Delay, and Mix. The Guide says Pitch Tracking on Chromatic types optimizes single notes or chords, Formant Correction is available, and Detector Source selects Block In or Input 1/2/3/4. Its p.76 table and p.79 diagram place Dual pitch and delay inside the feedback loop, with cross-fed returns before the shifters; Quad Chromatic has no feedback; Quad Chromatic Delay returns feedback after shifting. Level/Pan defaults and many control bounds are not published. This evidence does not verify FM9 Mark II Turbo applicability.",
-      "project_controls": "One disabled-by-default project-authored Pitch row at picker ID 112/display 113. The processor implements two or four fixed-shift voices with per-voice Shift ±24 semitones, Detune ±50 cents, Delay 0–2,000 ms, Level −60…+12 dB, Pan −100…+100%, and project-limited Dual feedback 0…0.9 (ignored in plain Quad). Dual and plain-Quad Delay now follow pitch shifting; the delayed Dual return is cross-fed before the other shifter. Quad Chromatic Delay retains local per-voice feedback after shifting. Shared project ranges: Mix 0–100%, Master Level −60…+12 dB, LFO Rate 0.05–10 Hz, Tempo 20–300 BPM, division 0–16 beats, Depth 0–50 cents, Master Pan/Pitch scales −2…+2, Master Feedback/Delay scales 0…2. Browser panel starts Quad/Mono Sum, 35% Mix, 0 dB Master Level, 0.5 Hz free LFO, 120 BPM, zero depth, and unity Master scales. Project starting voice shifts are +7/−12/0/0 semitones; the last two are quieter voices in the four-voice UI default. The bounded two-tap crossfade shifter, controls, defaults, ranges, and processing are project choices; no Fractal settings, DSP, topology, or sound parity is claimed. Detector Source, Pitch Tracking, and Formant Correction remain unimplemented. The Notes/Chords mode audit found no direct project mapping: Pitch ID 112 does not track input notes, and monophonic note-tracked IDs 78 and 115 expose no chord mode.",
-      "status": "Automated project-authored effect at existing Pitch ID 112. The corrected post-shifter Delay route passed its focused native regression and local prerecorded guitar-DI browser/WASM Play test. Windows MinGW shared-core/offline-renderer build and 2026-12-04 callback benchmark pass. The highest measured maximum is 14.80% of the callback budget, below one callback deadline. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open.",
+      "project_controls": "Project-authored Pitch picker ID 112 implements two fixed-shift voices in Dual and four in Quad/Quad Chromatic Delay, with per-voice Shift ±24 semitones, Detune ±50 cents, Delay 0–2,000 ms, Level −60…+12 dB, Pan −100…+100%, and project-limited Dual feedback 0–0.9. The existing project STFT polyphonic pitch shifter reports 5.333 ms wet latency at 48 kHz and uses a 2,048-sample analysis window; dry remains immediate. Setup prepares all four shifters and four maximum 2-second delay rings before WebAudio reports ready; mode and delay edits reuse the storage. Per-voice delay follows shifting; Dual cross-feeds the delayed output before the other shifter; plain Quad has no feedback; Quad Chromatic Delay has local post-shifter feedback. Parameters, ranges, defaults, and processing are project choices and do not claim Fractal DSP/settings/sound parity.",
+      "status": "The Dual/Quad/Quad Chromatic Delay project-authored checkpoint is automated-complete. The full make test passed documentation checks, fixture/manifest tests, and all 161 CTests, including the custom-scale pitch wrapper's setup-reserved memory assertion. Release-active native pitch/routing assertions, local prerecorded guitar-DI browser/WASM Play, Windows MinGW shared-core/live-host build, and callback benchmarks pass. Native state is 2,789,096 B in all modes. The latest repeated desktop callback maximum is 99.70% of the 2.667 ms budget; an earlier run recorded scheduler-sensitive maxima above budget. Exact FM9 Mark II Turbo applicability, hardware behavior, human listening, and target-device performance remain open; other documented Pitch Tracking/Detector/Formant controls remain separate audit gaps.",
       "verification": {
-        "native": "make test-fractal-chromatic-pitch passed. The new 7 ms native regression uses runtime checks (active in Release) to verify Dual/Quad output as a 336-frame offset of the no-delay pitch output, delay memory accounting, reserved realtime updates, rejection of an unreserved longer delay, and zero process allocations. The existing assert-based tests are compiled with NDEBUG in this Release target and are not active.",
-        "browser": "make web-test-fractal-chromatic-pitch passed Headless Chrome 151 using the existing prerecorded stereo Guitar-TECHS DI. It verified the categorized Pitch ID 112 row and three Play captures; the shifted-parameter difference RMS was 0.0339807154 and the Quad-delay difference RMS was 0.0039057912. Effect memory telemetry reported 787,692 B for the active single-line case.",
-        "windows": "make windows-cross-build passed MinGW shared-core/offline-renderer compilation. Native Windows UI/audio-device runtime remains untested.",
-        "benchmark": "make bench-fractal-chromatic-pitch, AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 2.66667 ms budget. On 2026-12-04, p50/p95/p99/p99.9/max percent of callback: Dual with 0.9 cross-feedback 0.20/0.43/0.52/1.01/2.53%; plain Quad 0.36/0.57/0.71/1.04/11.51%; Quad Chromatic Delay with four 60 ms lines and 0.65 feedback 0.51/0.85/1.00/1.55/14.80%. Maxima were below the callback deadline; benchmark emits no separate miss counter. Native state is 776,272 B for Dual/Quad and 822,384 B with four 60 ms lines; focused browser memory is 787,692 B for one active line. These are isolated project processor measurements, not Fractal DSP or target-device guarantees."
+        "native": "make test-fractal-chromatic-pitch passed in Release with -UNDEBUG on the test target. Assertions verify ±12-semitone 220 Hz input tracking near 440/110 Hz, the STFT impulse window, post-shifter Dual/Quad delay offsets, Dual cross-feed, plain-Quad feedback absence, Quad-Delay local repeats, full-range preallocated delay and mode changes, fixed state, finite output, reset, callback partitioning, and zero process/reset allocations. The full make test passed documentation, fixture/manifest, and 161/161 CTests.",
+        "browser": "make web-test-fractal-chromatic-pitch passed with HeadlessChrome 151, the existing local Guitar-TECHS stereo DI, and 48 kHz WebAudio. The categorized Pitch ID 112 test completed three Play captures; effect memory was 2,771,484 B in all modes after startup preparation. Guitar difference RMS was 0.0561570, shifted-parameter difference RMS 0.0413853, and Quad-delay difference RMS 0.0411981. The browser/native chain comparison passed.",
+        "windows": "make windows-cross-build passed the MinGW shared-core/live-host/offline-renderer compile after the STFT correction. Native Windows UI and audio-device runtime remain untested.",
+        "benchmark": "make bench-fractal-chromatic-pitch, AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128-frame callbacks, 2,666.67 us deadline, 20,000 callbacks per profile. Latest-repeat p50/p95/p99/p99.9/max percent of deadline: Dual with 0.9 cross-feedback 12.83/17.58/20.83/25.28/43.60%; plain Quad 25.89/35.09/41.97/51.05/99.70%; Quad Chromatic Delay with four 60 ms lines and 0.65 feedback 25.94/34.66/41.70/48.06/68.95%. The first run had isolated Quad maxima of 119.68% and 194.89%; there is no separate miss counter. Native state is 2,789,096 B in every mode. STFT wet latency reports 256 frames/5.333 ms; the analysis window is 2,048 samples/42.667 ms. This is an isolated desktop processor measurement, not a target-device guarantee."
       },
       "remaining": [
         "Confirm whether the November 2026 Blocks Guide controls apply to FM9 Mark II Turbo and identify installed firmware.",

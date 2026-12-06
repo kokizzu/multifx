@@ -1,4 +1,5 @@
 #include "tabletfx/effects/fractal_chromatic_pitch.hpp"
+#include "tabletfx/effects/poly_pitch_shifter.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -16,7 +17,6 @@ using Clock = std::chrono::steady_clock;
 constexpr float kSampleRate = 48000.0F;
 constexpr std::size_t kFramesPerCallback = 128U;
 constexpr std::size_t kCallbacks = 20000U;
-constexpr float kPitchWindowMs = 20.0F;
 constexpr float kPi = 3.14159265358979323846F;
 
 double percentile(std::vector<double>& sorted, double fraction) {
@@ -55,6 +55,7 @@ void run_case(tabletfx::FractalChromaticPitchMode mode) {
     }
 
     tabletfx::FractalChromaticPitch effect(kSampleRate, parameters);
+    const tabletfx::PolyPitchShifter pitch_reference(kSampleRate, 1U, 60.0F);
     std::vector<float> audio(kFramesPerCallback * 2U);
     for (std::size_t frame = 0U; frame < kFramesPerCallback; ++frame) {
         const float left = std::sin(2.0F * kPi * 110.0F *
@@ -77,8 +78,9 @@ void run_case(tabletfx::FractalChromaticPitchMode mode) {
     std::sort(elapsed_microseconds.begin(), elapsed_microseconds.end());
     const double budget_microseconds =
         static_cast<double>(kFramesPerCallback) * 1.0e6 / kSampleRate;
-    const double minimum_read_ms = 1000.0 / kSampleRate;
-    const double maximum_read_ms = kPitchWindowMs + minimum_read_ms;
+    const double analysis_window_ms =
+        static_cast<double>(pitch_reference.analysis_block_samples()) *
+        1000.0 / kSampleRate;
     const auto budget_percent = [budget_microseconds](double micros) {
         return micros * 100.0 / budget_microseconds;
     };
@@ -98,9 +100,10 @@ void run_case(tabletfx::FractalChromaticPitchMode mode) {
                        ? "  feedback: unavailable in plain Quad mode\n"
                        : "  post-shifter delay: 60 ms, feedback: 0.65 per voice\n")
               << "  state bytes: " << effect.memory_bytes() << "\n"
-              << "  wet read ages before per-voice delay: " << std::fixed
-              << std::setprecision(3) << minimum_read_ms << "–"
-              << maximum_read_ms << " ms\n"
+              << "  reported wet algorithmic latency: " << std::fixed
+              << std::setprecision(3)
+              << pitch_reference.algorithmic_latency_ms() << " ms\n"
+              << "  STFT analysis window: " << analysis_window_ms << " ms\n"
               << "  callback budget: " << std::fixed << std::setprecision(2)
               << budget_microseconds << " us\n"
               << "  p50: " << percentile(elapsed_microseconds, 0.50)
