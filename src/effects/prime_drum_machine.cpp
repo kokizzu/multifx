@@ -92,11 +92,22 @@ void DrumMachine::configure(DrumMachineParameters parameters) noexcept {
     }
 }
 
+bool DrumMachine::set_sample_rate(const float sample_rate) noexcept {
+    if (!std::isfinite(sample_rate) || sample_rate < kMinimumSampleRate ||
+        sample_rate > kMaximumSampleRate) {
+        return false;
+    }
+    sample_rate_ = sample_rate;
+    configure(parameters_);
+    return true;
+}
+
 void DrumMachine::reset() noexcept {
     step_phase_ = 0.0;
     current_step_ = 0U;
     current_bar_ = 0U;
     started_ = false;
+    count_in_active_ = false;
     accent_pending_ = false;
     fill_pending_ = false;
     swing_hat_delay_frames_ = 0U;
@@ -124,6 +135,28 @@ void DrumMachine::reset() noexcept {
     reverb_write_ = 0U;
 }
 
+void DrumMachine::set_running(bool running) noexcept {
+    if (!running && count_in_active_) {
+        // Cancelling a pre-roll restarts the next immediate/count-in start
+        // from the top of a bar. Ordinary pause/resume retains its position.
+        count_in_active_ = false;
+        started_ = false;
+        current_step_ = 0U;
+        current_bar_ = 0U;
+        step_phase_ = 0.0;
+    }
+    running_ = running;
+}
+
+void DrumMachine::start_with_count_in() noexcept {
+    running_ = true;
+    started_ = false;
+    count_in_active_ = true;
+    current_step_ = 0U;
+    current_bar_ = 0U;
+    step_phase_ = 0.0;
+}
+
 void DrumMachine::process(std::span<float> interleaved,
                           std::uint16_t channels) noexcept {
     if (channels != channels_ || channels == 0U || channels > 2U) {
@@ -132,7 +165,11 @@ void DrumMachine::process(std::span<float> interleaved,
     const std::size_t frames = interleaved.size() / channels_;
     for (std::size_t frame = 0U; frame < frames; ++frame) {
         if (running_ && !started_) {
-            trigger_step();
+            if (count_in_active_) {
+                trigger_count_in_beat();
+            } else {
+                trigger_step();
+            }
             started_ = true;
         }
         if (swing_hat_delay_frames_ > 0U) {
@@ -192,7 +229,16 @@ void DrumMachine::process(std::span<float> interleaved,
                         current_bar_ = 0U;
                     }
                 }
-                trigger_step();
+                if (count_in_active_) {
+                    if (current_step_ == 0U) {
+                        count_in_active_ = false;
+                        trigger_step();
+                    } else if (current_step_ % 4U == 0U) {
+                        trigger_count_in_beat();
+                    }
+                } else {
+                    trigger_step();
+                }
             }
         }
     }
@@ -376,6 +422,14 @@ void DrumMachine::trigger_step() noexcept {
         // bar receives a light turnaround tom, unless a fill supplies it.
         trigger_voice(tom_, 0.42F * parameters_.intensity);
     }
+}
+
+void DrumMachine::trigger_count_in_beat() noexcept {
+    const float accent = parameters_.intensity;
+    if (current_step_ == 0U) {
+        trigger_voice(kick_, accent);
+    }
+    trigger_voice(hat_, accent * 0.6F);
 }
 
 void DrumMachine::trigger_voice(Voice& voice, float amplitude) noexcept {

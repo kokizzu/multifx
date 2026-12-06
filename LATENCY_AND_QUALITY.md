@@ -285,6 +285,39 @@ At 48 kHz stereo, the native object owns 49,504 B and the active browser/WASM ef
 
 On an AMD Ryzen 9 5950X Release build, 48 kHz stereo with 128-frame callbacks (2.6667 ms), after 2,000 warm-up and 10,000 measured callbacks, the generated-style profile used 0.179/0.183/0.258/0.491/1.814% of the deadline at p50/p95/p99/p99.9/max. There were 0/10,000 misses and no processing allocations. This isolated desktop processor-call result excludes host scheduling and the rest of the chain; Android, Linux live-route, and Windows runtime timing remain unmeasured. The MinGW Windows cross-build passes but does not verify a native Windows UI or audio device.
 
+### One-bar Count-In launch (2026-12-06)
+
+Count-In reuses the existing kick/hat synthesizers and pattern scheduler. It adds
+no samples, delay line, heap allocation in `process()`, or fixed audio-path
+latency. The added transport flag increases `sizeof(DrumMachine)` by 8 B: native
+state is 49,512 B; the browser reports 49,488 B active and 0 B while disabled
+inside its fixed 100,663,296 B WASM heap.
+
+The browser test captures 4.2 seconds of local prerecorded stereo Guitar-TECHS
+DI at 48 kHz. RMS difference from the dry capture was 0.034970 during the first
+1.9 seconds (count-in) and 0.034454 from 2.1–4.1 seconds (pattern after
+count-in). The test checks both windows, the button/status, finite samples, and
+capture length; it is automated playback/capture, not human listening.
+
+AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks, 2.667 ms
+deadline; 2,000 warm-up and 10,000 measured callbacks for the continuous
+profile, with separate 750-callback one-bar captures:
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Native state | Allocations | Deadline misses |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Continuous pattern | 0.177% | 0.181% | 0.273% | 0.459% | 0.822% | 49,512 B | 0 | 0/10,000 |
+| Immediate first bar | 0.140% | 0.186% | 0.210% | 0.848% | 0.848% | 49,512 B | 0 | 0/750 |
+| Count-In first bar | 0.116% | 0.145% | 0.173% | 1.322% | 1.322% | 49,512 B | 0 | 0/750 |
+
+The one-bar profiles contain different sparse/dense voice activity, so their
+percentiles are measurements rather than evidence that one launch mode is
+faster. `make test-windows-host` verifies the 44.1 kHz WASAPI processor path,
+including mono capture to stereo processing; `make windows-cross-build`
+compiles `tabletfx_windows_live_host.exe` with the new
+`prime-drum-machine` and `prime-drum-machine-count-in` modes. The Windows
+device/audio runtime is not available here. These isolated Linux timings do
+not predict Windows, Android, or tablet performance.
+
 ## Line 6 Helix Stadium Dynamics Sidechain project mode (2026-11-27)
 
 The live [Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) selector lists v1.4 Rev D / v1.3 Rev B / v1.2. It describes Sidechain for all Dynamics models except Feedbacker, defaulting Off/block input, with examples of Instrument, Mic, Return, USB, and S/PDIF source levels. The complete source list and selector ranges are not published. [Hardware v1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes) list v1.4.2 dated 2026-10-27 but do not mention Sidechain; installed hardware firmware is unknown. TabletFX exposes only the project-authored Studio Compressor's Block Input default or Pre-effect Dry Chain detector source. No external buses, sidechain filter, extra audio buffer, fixed latency, or processing allocation is added. Native effect state is 64 B; browser effect state is 60 B. The browser test reports 81,694,296 B for the entire chain, not incremental sidechain storage.

@@ -537,7 +537,9 @@ def make_test_audio(destination: Path, sample_rate: int = 48000,
     return frames
 
 
-def make_prerecorded_guitar_test_audio(destination: Path) -> str | None:
+def make_prerecorded_guitar_test_audio(
+    destination: Path, duration_seconds: float = 1.0,
+) -> str | None:
     """Prefer the locally linked stereo guitar DI fixture; keep CI fallback portable."""
     source_path = (
         ROOT / "testdata" / "reference_audio" / "guitar-techs-p3-music"
@@ -547,7 +549,7 @@ def make_prerecorded_guitar_test_audio(destination: Path) -> str | None:
         return None
 
     sample_rate = 48000
-    frame_count = sample_rate
+    frame_count = max(1, round(sample_rate * duration_seconds))
     with wave.open(str(source_path), "rb") as source:
         if (source.getnchannels() != 2 or source.getsampwidth() != 3 or
                 source.getframerate() != sample_rate):
@@ -922,8 +924,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                      multiband_compressor_only: bool = False,
                   phrase_looper_only: bool = False,
                   feedbacker_only: bool = False,
-    compiler = emscripten_cpp()
                   audio_driven_synth_only: bool = False) -> None:
+    compiler = emscripten_cpp()
     if compiler is None or not (WEB_BUILD_DIR / "tabletfx_wasm.js").is_file():
         raise SystemExit("Build the browser module first with `make web-build`")
     chrome = shutil.which("google-chrome")
@@ -947,7 +949,13 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         convolution_ir_path = temp_dir / "convolution-ir.wav"
         cabinet_ir_path = temp_dir / "cabinet-ir-pcm24.wav"
         long_convolution_ir_path = temp_dir / "convolution-ir-10s.wav"
-        prerecorded_guitar_source = make_prerecorded_guitar_test_audio(input_path)
+        prerecorded_guitar_source = make_prerecorded_guitar_test_audio(
+            input_path, duration_seconds=4.2 if prime_drum_machine_only else 1.0,
+        )
+        if prime_drum_machine_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Drum Machine Count-In browser test requires at least 4.2 seconds of the local prerecorded guitar DI fixture."
+            )
         if (fractal_global_mix_delay_only or fractal_multitap_global_mix_only or
                 fractal_phaser_global_mix_only or
                 fractal_custom_shifter_only or
@@ -1919,19 +1927,16 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or fender_pedal_shifter_only or fender_pedal_detune_only
                 or fractal_diatonic_custom_scale_only
                 or fractal_resonator_input_gain_only
-                or fractal_surround_delay_only
-                else stereo_tape_echo_expression,
                 or fractal_surround_delay_only or fractal_plex_verb_only
-                or xr1_wow_flutter_only
-                or ladder_filter_only
+                or project_shimmer_verb_only or xr1_wow_flutter_only
                 or mice_distortion_only
                 or twelve_string_doubler_only
                 or audio_driven_synth_only
+                or ladder_filter_only
                 or stereo_harmonic_tremolo_only
                 or ratchet_only or nonlinear_reverb_only
-                or glooper_only
-                or cabinet_ir_filters_only
                 or glooper_only or phrase_looper_only
+                or cabinet_ir_filters_only
                 or crisscross_delay_only or multiband_compressor_only
                 else stereo_tape_echo_expression,
             )
@@ -1987,6 +1992,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print("Focused project-authored two-lane Glooper browser/WASM prerecorded-guitar Play and capture smoke passed.")
             print(json.dumps(report, indent=2))
         elif phrase_looper_only:
+            print("Focused project-authored Phrase Looper Half Time/Double/Cut browser/WASM local Guitar-TECHS DI Play smoke passed.")
+            print(json.dumps(report, indent=2))
         elif volume_pan_only:
             print("Focused Volume/Pan browser/WASM Play smoke passed.")
             print(json.dumps(report, indent=2))

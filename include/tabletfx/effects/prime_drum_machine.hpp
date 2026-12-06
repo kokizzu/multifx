@@ -55,7 +55,8 @@ struct DrumMachineParameters {
 // A small, deterministic synthesized rhythm generator for Loop & performance.
 // It adds kick/snare/hat/tom/crash voices to the input without allocation.
 // It is not a sampler and does not reproduce Prime's BFD assets, kits, styles,
-// or pattern behavior.
+// or pattern behavior. Its optional four-beat count-in uses the project's
+// kick/hat synthesis; the manufacturer does not document the count-in sound.
 class DrumMachine final : public tabletfx::Effect {
 public:
     explicit DrumMachine(float sample_rate = 48000.0F,
@@ -78,13 +79,19 @@ public:
         return current_bar_;
     }
     [[nodiscard]] bool running() const noexcept { return running_; }
+    [[nodiscard]] bool count_in_active() const noexcept {
+        return count_in_active_;
+    }
     [[nodiscard]] bool muted() const noexcept { return muted_; }
     [[nodiscard]] std::size_t reverb_delay_frames(std::size_t line) const noexcept {
         return line < reverb_delays_.size() ? reverb_delays_[line] : 0U;
     }
 
     void configure(DrumMachineParameters parameters) noexcept;
-    void set_running(bool running) noexcept { running_ = running; }
+    [[nodiscard]] bool set_sample_rate(float sample_rate) noexcept;
+    void set_running(bool running) noexcept;
+    // Starts a project-authored four-beat count-in before the pattern.
+    void start_with_count_in() noexcept;
     void set_muted(bool muted) noexcept { muted_ = muted; }
     void set_variation(bool variation) noexcept { variation_ = variation; }
     void trigger_accent() noexcept { accent_pending_ = true; }
@@ -127,6 +134,7 @@ private:
     [[nodiscard]] float process_tom() noexcept;
     [[nodiscard]] float process_crash() noexcept;
     void trigger_step() noexcept;
+    void trigger_count_in_beat() noexcept;
     void trigger_voice(Voice& voice, float amplitude) noexcept;
     void trigger_swing_hat(float amplitude) noexcept;
     void reverb_sample(float input, float& left, float& right) noexcept;
@@ -166,6 +174,7 @@ private:
     bool muted_ = false;
     bool variation_ = false;
     bool started_ = false;
+    bool count_in_active_ = false;
     bool accent_pending_ = false;
     bool fill_pending_ = false;
 };

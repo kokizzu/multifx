@@ -22,11 +22,14 @@ void request_stop(int) noexcept {
 
 void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
-              << " [--effect clean-boost|peak-limiter|audio-driven-synth]\n"
+              << " [--effect clean-boost|peak-limiter|audio-driven-synth|"
+                 "prime-drum-machine|prime-drum-machine-count-in]\n"
               << "Opens the default WASAPI capture/render endpoints in shared mode.\n"
               << "Default: peak-limiter (-1 dBFS ceiling, 80 ms release).\n"
               << "clean-boost is fixed at 0 dB and followed by the same safety limiter.\n"
               << "audio-driven-synth uses the default envelope filter/waveshaper, followed by the limiter.\n"
+              << "prime-drum-machine adds the project-authored 120 BPM rhythm; "
+                 "prime-drum-machine-count-in plays one bar before the pattern.\n"
               << "Press Ctrl+C to stop.\n";
 }
 

@@ -57,6 +57,15 @@ int main() {
                     selected == WasapiLiveEffectId::audio_driven_synth &&
                     wasapi_live_effect_id(selected) == "audio-driven-synth",
                 "stable Audio-Driven Synth ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("prime-drum-machine", selected) &&
+                    selected == WasapiLiveEffectId::prime_drum_machine &&
+                    wasapi_live_effect_id(selected) == "prime-drum-machine",
+                "stable Prime-inspired Drum Machine ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id(
+                    "prime-drum-machine-count-in", selected) &&
+                    selected == WasapiLiveEffectId::prime_drum_machine_count_in &&
+                    wasapi_live_effect_id(selected) == "prime-drum-machine-count-in",
+                "stable Drum Machine Count-In ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
 
@@ -129,6 +138,31 @@ int main() {
                         allocations_before == allocations_after &&
                         !processor.callback_failed(),
                     "synth produces processed audio without callback allocation")) return 1;
+    }
+
+    {
+        WasapiLiveEffectProcessor processor(
+            WasapiLiveEffectId::prime_drum_machine_count_in);
+        const WasapiRuntimeInfo mono_to_stereo{44100U, 128U, 1U, 2U};
+        if (!expect(processor.supported() && processor.configure_runtime(mono_to_stereo),
+                    "configure 44.1 kHz Drum Machine Count-In runtime")) return 1;
+
+        std::array<float, 128U> input{};
+        std::array<float, 256U> output{};
+        const auto allocations_before = allocation_count.load(std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 690U; ++callback) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 1U, output.data(), 2U, 128U);
+        }
+        const auto allocations_after = allocation_count.load(std::memory_order_relaxed);
+        double pattern_energy = 0.0;
+        for (std::size_t index = 16U; index < output.size(); ++index) {
+            pattern_energy += static_cast<double>(output[index]) * output[index];
+        }
+        if (!expect(pattern_energy > 1.0e-5 &&
+                        allocations_before == allocations_after &&
+                        !processor.callback_failed(),
+                    "WASAPI Count-In enters the pattern at 44.1 kHz without callback allocation")) return 1;
     }
 
     {

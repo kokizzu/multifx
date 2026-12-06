@@ -5781,6 +5781,7 @@ const primeDrumMachineControls = [
   document.querySelector("#prime-drum-machine-style"),
 ];
 const primeDrumMachineStart = document.querySelector("#prime-drum-machine-start");
+const primeDrumMachineCountInStart = document.querySelector("#prime-drum-machine-count-in-start");
 const primeDrumMachineStop = document.querySelector("#prime-drum-machine-stop");
 const primeDrumMachineVariation = document.querySelector("#prime-drum-machine-variation");
 const primeDrumMachineAccent = document.querySelector("#prime-drum-machine-accent");
@@ -13167,6 +13168,8 @@ function sendPrimeDrumMachineCommand(control, value = 1) {
     primeDrumMachineStatus.value = value
       ? "Pattern armed; press Play to hear the processed output."
       : "Stopped; the short drum tail will decay.";
+  } else if (control === 5) {
+    primeDrumMachineStatus.value = "One-bar Count-In armed; press Play to hear the project click and pattern.";
   }
 }
 
@@ -13513,6 +13516,8 @@ for (const control of primeDrumMachineControls) {
 }
 primeDrumMachineStart.addEventListener("click", () =>
   sendPrimeDrumMachineCommand(0, 1));
+primeDrumMachineCountInStart.addEventListener("click", () =>
+  sendPrimeDrumMachineCommand(5, 1));
 primeDrumMachineStop.addEventListener("click", () =>
   sendPrimeDrumMachineCommand(0, 0));
 primeDrumMachineVariation.addEventListener("change", () =>
@@ -32801,6 +32806,7 @@ async function runBrowserSelfTest() {
         if (!audioContext || !decodedAudio || decodedAudio.numberOfChannels !== 2 ||
             !reference || reference.channels !== 2 || !row || row.dataset.category !== "loop" ||
             row.querySelector(".effect-category-tag")?.textContent.trim() !== "Loop & performance" ||
+            primeDrumMachineCountInStart?.textContent.trim() !== "Count-In + Start (1 bar)" ||
             !EFFECT_NAMES[127]?.startsWith("Drum Machine · project-authored patterns") ||
             DEFAULT_PARAMETERS.primeDrumMachine.join(",") !==
               "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0" ||
@@ -32852,20 +32858,23 @@ async function runBrowserSelfTest() {
           workletNode.port.addEventListener("message", onMessage);
           workletNode.port.postMessage({ type: "test-effect-memory", token, index: 127 });
         });
-        const samplesToCapture = Math.min(
-          reference.samples.length,
-          Math.max(1, Math.floor(audioContext.sampleRate * 2.2) * reference.channels),
-        );
-        const capture = async (state) => {
+        const capture = async (state, durationSeconds = 1.0, startControl = null) => {
           setEffectState(state);
           const token = `prime-drum-machine-${++captureSequence}`;
           await waitForBarrier(token);
           workletNode.port.postMessage({ type: "reset" });
-          workletNode.port.postMessage({ type: "capture-reset" });
+          workletNode.port.postMessage({
+            type: "capture-reset", startOnInput: true, resetChainAtInput: true,
+          });
           await waitForBarrier(`${token}-reset`);
           Atomics.store(captureView, 0, 0);
           Atomics.store(captureView, 1, 0);
           playbackOffset = 0;
+          if (startControl === null) {
+            sendPrimeDrumMachineCommand(0, 0);
+          } else {
+            sendPrimeDrumMachineCommand(startControl, 1);
+          }
           playButton.click();
           await Promise.race([
             playTask,
@@ -32874,9 +32883,13 @@ async function runBrowserSelfTest() {
               5000,
             )),
           ]);
-          await waitForCapture(captureView, samplesToCapture);
+          const captureSamples = Math.min(
+            reference.samples.length,
+            Math.max(1, Math.floor(audioContext.sampleRate * durationSeconds) * reference.channels),
+          );
+          await waitForCapture(captureView, captureSamples);
           stopSource(false);
-          return new Float32Array(captureBuffer).slice(0, samplesToCapture);
+          return new Float32Array(captureBuffer).slice(0, captureSamples);
         };
         const rmsDifference = (left, right) => {
           let total = 0;
@@ -32885,6 +32898,25 @@ async function runBrowserSelfTest() {
             total += delta * delta;
           }
           return Math.sqrt(total / Math.max(1, left.length));
+        };
+        const rangeRmsDifference = (left, right, startFrame, endFrame) => {
+          let total = 0;
+          let count = 0;
+          const start = Math.max(
+            0,
+            Math.floor(startFrame * audioContext.sampleRate) * reference.channels,
+          );
+          const end = Math.min(
+            left.length,
+            right.length,
+            Math.floor(endFrame * audioContext.sampleRate) * reference.channels,
+          );
+          for (let i = start; i < end; i += 1) {
+            const delta = left[i] - right[i];
+            total += delta * delta;
+            count += 1;
+          }
+          return Math.sqrt(total / Math.max(1, count));
         };
         try {
           updatePrimeDrumMachine();
@@ -32896,14 +32928,24 @@ async function runBrowserSelfTest() {
           stoppedState[0] = true;
           stoppedState[127] = true;
           const stopped = await capture(stoppedState);
-          sendPrimeDrumMachineCommand(0, 1);
-          await waitForBarrier(`prime-drum-machine-start-${++captureSequence}`);
+          const active = await capture(stoppedState, 1.0, 0);
           const activeMemory = await readMemory();
-          const active = await capture(stoppedState);
           const stoppedIdentity = rmsDifference(dry, stopped);
           const activeDifference = rmsDifference(dry, active);
           if (stoppedIdentity > 1e-7 || activeDifference < 1e-5 || activeMemory < 40000) {
             throw new Error(`Drum Machine behavior failed: stopped identity ${stoppedIdentity}, active RMS difference ${activeDifference}, memory ${activeMemory} B.`);
+          }
+          const dryLong = await capture(baselineState, 4.2);
+          const countInCapture = await capture(stoppedState, 4.2, 5);
+          const countInFirstBar = rangeRmsDifference(dryLong, countInCapture, 0, 1.9);
+          const patternAfterCountIn = rangeRmsDifference(dryLong, countInCapture, 2.1, 4.1);
+          const firstNonFiniteDrySample = dryLong.findIndex((sample) => !Number.isFinite(sample));
+          const firstNonFiniteCountInSample = countInCapture.findIndex((sample) => !Number.isFinite(sample));
+          if (!Number.isFinite(countInFirstBar) || !Number.isFinite(patternAfterCountIn) ||
+              firstNonFiniteDrySample >= 0 || firstNonFiniteCountInSample >= 0 ||
+              countInFirstBar < 1e-5 || patternAfterCountIn < 1e-5 ||
+              !primeDrumMachineStatus.value.includes("One-bar Count-In armed")) {
+            throw new Error(`One-bar Count-In capture failed: first-bar delta ${countInFirstBar}, post-count-in pattern delta ${patternAfterCountIn}, frames ${countInCapture.length / reference.channels}, first non-finite dry/count-in samples ${firstNonFiniteDrySample}/${firstNonFiniteCountInSample}, status ${primeDrumMachineStatus.value}.`);
           }
           const report = {
             result: "passed",
@@ -32913,6 +32955,9 @@ async function runBrowserSelfTest() {
             projectDefaults: DEFAULT_PARAMETERS.primeDrumMachine,
             stoppedIdentityRms: stoppedIdentity,
             activePatternRmsDifference: activeDifference,
+            countInButton: primeDrumMachineCountInStart.textContent.trim(),
+            countInFirstBarRmsDifference: countInFirstBar,
+            patternAfterCountInRmsDifference: patternAfterCountIn,
             disabledMemoryBytes: effectMemory[127],
             activeMemoryBytes: activeMemory,
             fixedLatencyFrames: 0,

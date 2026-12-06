@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <new>
 #include <span>
+#include <utility>
 
 namespace {
 
@@ -24,10 +25,12 @@ constexpr std::uint16_t kChannels = 2U;
 constexpr std::size_t kFramesPerCallback = 128U;
 constexpr std::size_t kWarmupCallbacks = 2000U;
 constexpr std::size_t kMeasuredCallbacks = 10000U;
+constexpr std::size_t kCountInBarCallbacks = 750U;
 constexpr double kDeadlineNanoseconds =
     static_cast<double>(kFramesPerCallback) / kSampleRate * 1.0e9;
 
-double percentile(const std::array<double, kMeasuredCallbacks>& sorted,
+template <std::size_t N>
+double percentile(const std::array<double, N>& sorted,
                   const double fraction) {
     const std::size_t index = std::min(
         sorted.size() - 1U,
@@ -42,6 +45,53 @@ void render_callback(DrumMachine& effect,
 
 double deadline_percent(const double duration_ns) {
     return duration_ns / kDeadlineNanoseconds * 100.0;
+}
+
+struct FirstBarProfile {
+    std::array<double, kCountInBarCallbacks> durations_ns{};
+    std::size_t memory_bytes = 0U;
+    std::size_t process_allocations = 0U;
+    std::size_t deadline_misses = 0U;
+};
+
+FirstBarProfile measure_first_bar(
+    const DrumMachineParameters& parameters,
+    const std::array<float, kFramesPerCallback * kChannels>& input,
+    const bool count_in) {
+    DrumMachine effect(kSampleRate, kChannels, parameters);
+    effect.set_running(true);
+    std::array<float, kFramesPerCallback * kChannels> block{};
+    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+        block = input;
+        render_callback(effect, block);
+    }
+
+    effect.reset();
+    if (count_in) {
+        effect.start_with_count_in();
+    } else {
+        effect.set_running(true);
+    }
+
+    FirstBarProfile profile;
+    profile.memory_bytes = effect.memory_bytes();
+    allocation_count.store(0U, std::memory_order_relaxed);
+    for (std::size_t callback = 0U;
+         callback < kCountInBarCallbacks; ++callback) {
+        block = input;
+        const auto begin = std::chrono::steady_clock::now();
+        render_callback(effect, block);
+        const auto end = std::chrono::steady_clock::now();
+        profile.durations_ns[callback] =
+            std::chrono::duration<double, std::nano>(end - begin).count();
+        if (profile.durations_ns[callback] >= kDeadlineNanoseconds) {
+            ++profile.deadline_misses;
+        }
+    }
+    profile.process_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(profile.durations_ns.begin(), profile.durations_ns.end());
+    return profile;
 }
 
 }  // namespace
@@ -104,6 +154,10 @@ int main() {
     const std::size_t process_allocations =
         allocation_count.load(std::memory_order_relaxed);
     std::sort(durations_ns.begin(), durations_ns.end());
+    const FirstBarProfile immediate_first_bar =
+        measure_first_bar(parameters, input, false);
+    const FirstBarProfile count_in_first_bar =
+        measure_first_bar(parameters, input, true);
 
     std::printf("HeadRush Prime project-authored drum machine benchmark\n");
     std::printf("sample_rate=%.0f channels=%u block_frames=%zu callbacks=%zu "
@@ -122,5 +176,24 @@ int main() {
                 deadline_percent(percentile(durations_ns, 0.99)),
                 deadline_percent(percentile(durations_ns, 0.999)),
                 deadline_percent(durations_ns.back()));
+    for (const auto& [name, profile] : {
+             std::pair{"immediate_first_bar", &immediate_first_bar},
+             std::pair{"count_in_first_bar", &count_in_first_bar}}) {
+        std::printf("%s_callbacks=%zu owned_memory_bytes=%zu "
+                    "process_allocations=%zu callback_deadline_us=%.2f "
+                    "deadline_misses=%zu/%zu\n",
+                    name, kCountInBarCallbacks, profile->memory_bytes,
+                    profile->process_allocations,
+                    kDeadlineNanoseconds / 1000.0,
+                    profile->deadline_misses, kCountInBarCallbacks);
+        std::printf("%s_callback_time_percent_of_deadline p50=%.3f "
+                    "p95=%.3f p99=%.3f p99.9=%.3f max=%.3f\n",
+                    name,
+                    deadline_percent(percentile(profile->durations_ns, 0.50)),
+                    deadline_percent(percentile(profile->durations_ns, 0.95)),
+                    deadline_percent(percentile(profile->durations_ns, 0.99)),
+                    deadline_percent(percentile(profile->durations_ns, 0.999)),
+                    deadline_percent(profile->durations_ns.back()));
+    }
     return process_allocations == 0U ? 0 : 1;
 }

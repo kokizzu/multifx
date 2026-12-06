@@ -14,10 +14,16 @@ and firmware, but the listed guide was not accessible for confirming that these
 controls remained unchanged; the v5.2 notes do not mention a Drum Machine
 change. Installed firmware is unknown.
 
-TabletFX's project-authored Drum Machine at Loop & performance ID 127 starts
-its pattern immediately and has no Count-In or Auto-Tempo control. This is a
-known functional gap, not a claim that Prime's patterns, count-in sound, or
-tempo behavior are reproduced.
+TabletFX's project-authored Drum Machine at Loop & performance ID 127 now has
+both **Start pattern** and **Count-In + Start (1 bar)** actions. Count-In uses
+the project's synthesized kick/hat click voices, then begins its own pattern;
+it adds no sample buffer or fixed audio latency. The immediate-start action
+remains available. This does not reproduce Prime's click sound, patterns,
+Auto-Tempo, pattern selection, fills, or other Drum Machine behavior. Both the
+button and behavior are project choices. The validated native, browser/WASM,
+and Windows live-host paths are documented in the implementation checklist and
+latency report. Human listening and physical-device/target-system checks remain
+open.
 
 Sources:
 

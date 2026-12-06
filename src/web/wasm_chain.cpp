@@ -5243,6 +5243,7 @@ public:
         case 2U: prime_drum_machine_->set_variation(value != 0U); break;
         case 3U: if (value != 0U) prime_drum_machine_->trigger_accent(); break;
         case 4U: if (value != 0U) prime_drum_machine_->trigger_fill(); break;
+        case 5U: prime_drum_machine_->start_with_count_in(); break;
         default: break;
         }
     }

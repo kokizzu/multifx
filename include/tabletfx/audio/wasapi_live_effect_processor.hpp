@@ -5,10 +5,12 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <string_view>
 
 #include "tabletfx/effects/clean_boost.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
+#include "tabletfx/effects/prime_drum_machine.hpp"
 #include "tabletfx/effects/peak_limiter.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
@@ -18,6 +20,8 @@ enum class WasapiLiveEffectId : std::uint8_t {
     clean_boost,
     peak_limiter,
     audio_driven_synth,
+    prime_drum_machine,
+    prime_drum_machine_count_in,
 };
 
 [[nodiscard]] bool parse_wasapi_live_effect_id(
@@ -61,6 +65,7 @@ private:
 
     CleanBoost clean_boost_;
     AudioDrivenSynth audio_driven_synth_;
+    std::unique_ptr<effects::DrumMachine> drum_machine_;
     PeakLimiter peak_limiter_;
     RealtimeEffectChain chain_;
     WasapiLiveEffectId selected_effect_ = WasapiLiveEffectId::peak_limiter;

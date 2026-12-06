@@ -285,6 +285,52 @@ void test_timing_pause_variation_and_fill_events() {
     assert(no_fill_audio != fill_audio);
 }
 
+void test_one_bar_count_in_precedes_the_pattern() {
+    DrumMachineParameters parameters;
+    parameters.mix = 1.0F;
+    parameters.reverb = 0.0F;
+    DrumMachine effect(kSampleRate, 1U, parameters);
+
+    effect.start_with_count_in();
+    assert(effect.count_in_active());
+    std::array<float, 96008U> count_in{};
+    allocation_count.store(0U, std::memory_order_relaxed);
+    effect.process(std::span<float>(count_in.data(), 95992U), 1U);
+    assert(effect.count_in_active());
+    effect.process(std::span<float>(count_in.data() + 95992U, 16U), 1U);
+    assert(allocation_count.load(std::memory_order_relaxed) == 0U);
+    assert(energy(count_in) > 0.01);
+    assert(!effect.count_in_active());
+    assert(effect.current_step() == 0U);
+
+    std::array<float, 6008U> pattern_start{};
+    effect.process(pattern_start, 1U);
+    assert(energy(pattern_start) > 0.01);
+    assert(effect.current_step() == 1U);
+
+    effect.reset();
+    assert(!effect.count_in_active());
+    effect.start_with_count_in();
+    assert(effect.count_in_active());
+}
+
+void test_sample_rate_can_be_reconfigured_without_allocation() {
+    DrumMachine effect(48000.0F, 2U);
+    assert(effect.set_sample_rate(44100.0F));
+    effect.start_with_count_in();
+    std::array<float, 2U * 128U> block{};
+    allocation_count.store(0U, std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 689U; ++callback) {
+        effect.process(block, 2U);
+    }
+    assert(effect.count_in_active());
+    effect.process(block, 2U);
+    assert(!effect.count_in_active());
+    assert(allocation_count.load(std::memory_order_relaxed) == 0U);
+    assert(!effect.set_sample_rate(96001.0F));
+    assert(!effect.set_sample_rate(std::numeric_limits<float>::quiet_NaN()));
+}
+
 void test_phrase_length_changes_turnaround_content() {
     DrumMachineParameters one_bar_parameters;
     one_bar_parameters.mix = 1.0F;
@@ -445,6 +491,8 @@ int main() {
     test_silence_mute_and_input_safety();
     test_volume_and_mix_are_independent_layer_controls();
     test_timing_pause_variation_and_fill_events();
+    test_one_bar_count_in_precedes_the_pattern();
+    test_sample_rate_can_be_reconfigured_without_allocation();
     test_phrase_length_changes_turnaround_content();
     test_generated_output_is_bounded_at_extreme_project_settings();
     test_partition_invariance_and_reset_reproducibility();
