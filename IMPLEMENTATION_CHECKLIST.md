@@ -17,7 +17,7 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] Verify the Model Guide v1.1.100 / Rev. A control roles (Speed, Tap Division, Intensity, Level) and current firmware history through v1.8.87 (2026-11-23); preserve unknown numeric bounds, installed firmware, DSP cost, and latency.
 - [x] Implement and test the portable native sine-amplitude module with project defaults: 4 Hz, 55% Intensity, tempo sync off, quarter-note division at 120 BPM, and 0 dB Level. Native state is 216 B, fixed latency is 0 frames, and processing performs no allocations.
 - [x] Record isolated 48 kHz stereo/128-frame callback-budget measurements in `LATENCY_AND_QUALITY.md`: default p50/p95/p99/p99.9/max 0.069/0.079/0.087/0.320/1.902%; tempo-synced eighth-note 0.070/0.080/0.088/0.396/1.641%; 0/20,000 misses per profile.
-- [ ] Integrate the effect into the categorized browser/WASM picker and local guitar Play path; verify Windows compilation after publication.
+- [x] Integrate the effect into the categorized browser/WASM picker and verify local prerecorded-guitar Play, control updates, finite changed output, and lazy memory reporting. `make windows-cross-build` passes for the portable shared core.
 - [ ] Manual listening, physical Tone Master Pro comparison, and Android/Linux/Windows target-device runtime/timing remain open; no Fender DSP or sound parity is claimed.
 
 ## Line 6 Helix Stadium 12 String role — project-authored doubler (2026-12-06)

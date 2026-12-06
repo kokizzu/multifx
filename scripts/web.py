@@ -282,6 +282,7 @@ def build_web() -> None:
         "_tf_chain_set_nonlinear_reverb",
         "_tf_chain_set_heliosphere_delay",
         "_tf_chain_set_dynamic_bloom",
+        "_tf_chain_set_tone_master_tube_bias_tremolo",
         "_tf_chain_set_crystal_echoes",
         "_tf_chain_set_crisscross_delay",
         "_tf_chain_set_acoustic_simulator",
@@ -451,6 +452,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "prime_bbd_delay.cpp"),
         str(ROOT / "src" / "effects" / "volume_pedal.cpp"),
         str(ROOT / "src" / "effects" / "wah.cpp"),
+        str(ROOT / "src" / "effects" / "tone_master_tube_bias_tremolo.cpp"),
         str(ROOT / "src" / "level_meter.cpp"),
         str(ROOT / "src" / "web" / "wasm_chain.cpp"),
         "-o", str(WEB_BUILD_DIR / "tabletfx_wasm.js"),
@@ -924,7 +926,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                      multiband_compressor_only: bool = False,
                   phrase_looper_only: bool = False,
                   feedbacker_only: bool = False,
-                  audio_driven_synth_only: bool = False) -> None:
+                  audio_driven_synth_only: bool = False,
+                  tone_master_tube_bias_tremolo_only: bool = False) -> None:
     compiler = emscripten_cpp()
     if compiler is None or not (WEB_BUILD_DIR / "tabletfx_wasm.js").is_file():
         raise SystemExit("Build the browser module first with `make web-build`")
@@ -1052,6 +1055,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if crisscross_delay_only:
             append_pcm_silence(input_path, 96000)
             print("Crisscross Delay tail check: appended 96,000 zero PCM frames (2 s) after the 48,000-frame prerecorded DI.")
+        if tone_master_tube_bias_tremolo_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Tone Bias Tremolo browser test requires the local prerecorded guitar DI fixture."
+            )
         if tesselator_delay_only:
             append_pcm_silence(input_path, 96000)
             print("Tesselator Delay capture check: appended 96,000 zero PCM frames (2 s) after the 48,000-frame prerecorded DI.")
@@ -1074,6 +1081,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "--volume-max-db", "0", "--volume-curve", "audio",
             "--limiter-ceiling-db", "-1", "--limiter-release-ms", "80",
             "--wah-position", "0.62", "--wah-min-hz", "350",
+                      or tone_master_tube_bias_tremolo_only
             "--wah-max-hz", "2200", "--wah-q", "4", "--wah-level-db", "0",
             "--touch-wah-sensitivity", "0.8", "--touch-wah-direction", "up",
             "--touch-wah-min-hz", "350", "--touch-wah-max-hz", "2200",
@@ -1643,6 +1651,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=four-osc-generator"
         elif poly_detune_only:
             url = base_url + "/web/index.html?selftest=poly-detune"
+        elif tone_master_tube_bias_tremolo_only:
+            url = base_url + "/web/index.html?selftest=tone-master-tube-bias-tremolo"
         elif fractal_poly_pitch_only:
             url = base_url + "/web/index.html?selftest=fractal-poly-pitch-range"
         elif fractal_pitch_global_mix_only:
@@ -2016,6 +2026,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif vibratone_only:
             print("Focused Vibratone browser/WASM local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
+                or tone_master_tube_bias_tremolo_only
         elif uni_verse_vibe_only:
             print("Focused Uni-Verse Vibe browser/WASM local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
@@ -2060,6 +2071,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(json.dumps(report, indent=2))
         elif fractal_resonator_input_gain_only:
             print("Focused Fractal-family Resonator Input Gain browser/WASM prerecorded-guitar Play smoke passed.")
+        elif tone_master_tube_bias_tremolo_only:
+            print("Focused project-authored Tube Bias Tremolo browser/WASM local-guitar Play, control, and memory smoke passed (no Fender DSP/sound parity claim).")
+            print(json.dumps(report, indent=2))
             print(json.dumps(report, indent=2))
         elif fractal_resonator_effect_only:
             print("Focused Fractal Resonator Global Mix browser/WASM prerecorded-guitar Play smoke passed.")
@@ -2282,6 +2296,7 @@ def main() -> None:
         browser_test(stadium_dynamics_sidechain_only=True)
     elif action == "test-formant-control-lfo":
         browser_test(formant_control_lfo_only=True)
+        "test-tone-master-tube-bias-tremolo",
     elif action == "test-headrush-drop-tune":
         browser_test(headrush_drop_tune_only=True)
     elif action == "test-headrush-phase-invert":
@@ -2347,6 +2362,8 @@ def main() -> None:
     elif action == "test-fractal-diatonic-harmonizer":
         browser_test(fractal_diatonic_harmonizer_only=True)
     elif action == "test-fractal-custom-shifter":
+    elif action == "test-tone-master-tube-bias-tremolo":
+        browser_test(tone_master_tube_bias_tremolo_only=True)
         browser_test(fractal_custom_shifter_only=True)
     elif action == "test-fractal-plex-detune":
         browser_test(fractal_plex_detune_only=True)

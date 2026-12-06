@@ -105,6 +105,7 @@
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/twelve_string_doubler.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
+#include "tabletfx/effects/tone_master_tube_bias_tremolo.hpp"
 #include "tabletfx/effects/rock_box_boost.hpp"
 #include "tabletfx/effects/stereo_panner.hpp"
 #include "tabletfx/effects/stereo_crossover.hpp"
@@ -1051,6 +1052,24 @@ public:
             switch (index) {
             case 28U:
                 spillover = static_cast<tabletfx::RoomReverb*>(
+        if (index == 154U) {
+            if (enabled && !tone_master_tube_bias_tremolo_) {
+                try {
+                    tone_master_tube_bias_tremolo_ = std::make_unique<
+                        tabletfx::ToneMasterTubeBiasTremolo>(
+                            static_cast<float>(sample_rate_),
+                            tone_master_tube_bias_tremolo_parameters_);
+                } catch (...) {
+                    tone_master_tube_bias_tremolo_enabled_ = false;
+                    return false;
+                }
+            }
+            tone_master_tube_bias_tremolo_enabled_ = enabled;
+            if (!enabled && tone_master_tube_bias_tremolo_) {
+                tone_master_tube_bias_tremolo_->reset();
+            }
+            return true;
+        }
                     effects_[index].effect.get())->parameters().spillover;
                 break;
             case 29U:
@@ -1671,6 +1690,14 @@ public:
     void set_mix(float mix) noexcept {
         signal_controls_.set_mix(mix);
     }
+        if (index == 154U) {
+            if (tone_master_tube_bias_tremolo_enabled_ &&
+                tone_master_tube_bias_tremolo_) {
+                tone_master_tube_bias_tremolo_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
 
     void set_global_bypass(bool bypassed) noexcept {
         signal_controls_.set_global_bypassed(bypassed);
@@ -1788,6 +1815,9 @@ public:
         deluxe_looper_->reset();
         chromatic_pitch_delay_->reset();
         cabinet_ir_.reset();
+        if (tone_master_tube_bias_tremolo_) {
+            tone_master_tube_bias_tremolo_->reset();
+        }
         octave_divider_.reset();
         double_take_.reset();
         xr1_global_eq_.reset();
@@ -4368,6 +4398,27 @@ public:
         static_cast<tabletfx::StereoPanner*>(effects_[90U].effect.get())
             ->set_parameters(parameters);
     }
+    void configure_tone_master_tube_bias_tremolo(
+        float speed_hz, float intensity, float level_db, float tempo_sync,
+        float tempo_bpm, float division) noexcept {
+        const auto division_index =
+            std::isfinite(division) && division >= 0.0F && division <= 13.0F
+                ? static_cast<std::uint8_t>(division)
+                : static_cast<std::uint8_t>(tabletfx::DelayDivision::quarter);
+        tone_master_tube_bias_tremolo_parameters_.speed_hz = speed_hz;
+        tone_master_tube_bias_tremolo_parameters_.intensity = intensity;
+        tone_master_tube_bias_tremolo_parameters_.level_db = level_db;
+        tone_master_tube_bias_tremolo_parameters_.tempo_sync =
+            std::isfinite(tempo_sync) && tempo_sync >= 0.5F;
+        tone_master_tube_bias_tremolo_parameters_.tempo_bpm = tempo_bpm;
+        tone_master_tube_bias_tremolo_parameters_.tap_division =
+            static_cast<tabletfx::DelayDivision>(division_index);
+        if (tone_master_tube_bias_tremolo_) {
+            tone_master_tube_bias_tremolo_->set_parameters(
+                tone_master_tube_bias_tremolo_parameters_);
+        }
+    }
+
 
     void configure_stereo_crossover(const float* values) noexcept {
         if (values == nullptr) return;
@@ -5569,6 +5620,9 @@ public:
         if (fractal_chromatic_pitch_) {
             bytes += fractal_chromatic_pitch_->memory_bytes();
         }
+        if (tone_master_tube_bias_tremolo_) {
+            bytes += tone_master_tube_bias_tremolo_->memory_bytes();
+        }
         if (fractal_diatonic_harmonizer_) {
             bytes += fractal_diatonic_harmonizer_->memory_bytes();
         }
@@ -5954,6 +6008,13 @@ private:
         case 106U: return vibratone_enabled_;
         case 107U: return uni_verse_vibe_enabled_;
         case 108U: return four_osc_generator_enabled_;
+        if (index == 154U && tone_master_tube_bias_tremolo_) {
+            const std::size_t bytes =
+                tone_master_tube_bias_tremolo_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                          ? std::numeric_limits<std::uint32_t>::max()
+                          : static_cast<std::uint32_t>(bytes);
+        }
         case 109U: return poly_detune_enabled_;
         case 110U: return pedal_detune_enabled_;
         case 111U: return mutant_filter_enabled_;
@@ -6037,6 +6098,8 @@ public:
         tabletfx::LadderFilterParameters parameters;
         parameters.mode = choice(values[0], 1) == 0
                               ? tabletfx::LadderFilterMode::LowPass
+        case 154U: return tone_master_tube_bias_tremolo_ != nullptr &&
+                          tone_master_tube_bias_tremolo_enabled_;
                               : tabletfx::LadderFilterMode::BandPass;
         parameters.order = choice(values[1], 1) == 0
                                ? tabletfx::LadderFilterOrder::TwoPole
@@ -6526,6 +6589,11 @@ public:
     std::uint32_t prime_global_eq_output_bus_ = 1U;
     bool stereo_filter_enabled_ = false;
     bool step_tremolo_enabled_ = false;
+    std::unique_ptr<tabletfx::ToneMasterTubeBiasTremolo>
+        tone_master_tube_bias_tremolo_;
+    tabletfx::ToneMasterTubeBiasTremoloParameters
+        tone_master_tube_bias_tremolo_parameters_{};
+    bool tone_master_tube_bias_tremolo_enabled_ = false;
     bool deluxe_looper_enabled_ = false;
     bool chromatic_pitch_delay_enabled_ = false;
     bool tone_master_modulated_large_hall_enabled_ = false;
@@ -8042,6 +8110,15 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_load_convolution_reverb_ir(
         ? 1U
         : 0U;
 }
+TABLETFX_WASM_EXPORT void tf_chain_set_tone_master_tube_bias_tremolo(
+    void* opaque, float speed_hz, float intensity, float level_db,
+    float tempo_sync, float tempo_bpm, float division) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_tone_master_tube_bias_tremolo(
+            speed_hz, intensity, level_db, tempo_sync, tempo_bpm, division);
+    }
+}
+
 
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_load_cabinet_ir(
     void* opaque, const float* samples, std::uint32_t frames,

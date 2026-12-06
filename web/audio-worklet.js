@@ -75,6 +75,7 @@ EFFECTS.push("xr1-wow-flutter");
 EFFECTS.push("mice-distortion");
 EFFECTS.push("twelve-string-doubler");
 EFFECTS.push("audio-driven-synth");
+EFFECTS.push("tone-master-tube-bias-tremolo");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -1148,6 +1149,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       : values;
     if (extendedValues.length !== 16) return;
     this.module._tf_chain_set_tape_echo(this.chain, ...extendedValues);
+  configureToneMasterTubeBiasTremolo(values) {
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 6) {
+      return;
+    }
+    this.module._tf_chain_set_tone_master_tube_bias_tremolo(
+      this.chain, ...values.map(Number),
+    );
+  }
+
   }
 
   configureStereoCrossover(parameters) {
@@ -2344,6 +2354,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.chain, tap, taps[offset], taps[offset + 1], taps[offset + 2]);
       }
       this.module._tf_chain_set_delay_multitap(this.chain, 1, feedback, mix);
+    } else if (message.type === "tone-master-tube-bias-tremolo" && this.ready) {
+      this.configureToneMasterTubeBiasTremolo(message.value);
     } else if (message.type === "delay-tape-heads" && this.ready) {
       const { enabled, spacingMs, selectedHeads } = message.value;
       this.module._tf_chain_set_delay_tape_heads(

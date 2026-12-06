@@ -4,11 +4,11 @@
 
 ### Creative effects and pitch processing
 
-#### Tube Bias Tremolo — documented controls and native module checkpoint (2026-12-07)
+#### Tube Bias Tremolo — documented controls and project coverage (2026-12-07)
 
 The accessible English Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 33, identifies Tube Bias Tremolo and lists Speed, Tap Division, Intensity, and Level. Speed controls tremolo rate; Tap Division chooses a subdivision of the current tempo; Intensity adjusts depth. The guide does not publish numeric bounds/defaults, waveform, modulation law, DSP cost, latency, or instance limits. The live firmware history currently lists v1.8.87, dated 2026-11-23; its notes do not mention Tube Bias Tremolo. Installed device firmware is unknown.
 
-TabletFX now has a portable native sine-amplitude tremolo module with project defaults of Speed 4 Hz, Intensity 55%, tempo sync off, quarter-note division at 120 BPM, and Level 0 dB. Tempo Sync/BPM and all ranges, defaults, smoothing, and DSP are local design choices. The tested native object uses 216 B, adds no fixed latency, and allocates nothing during processing. Browser/WASM picker integration remains open. This is control-role coverage, not Fender DSP, settings, or sound parity.
+TabletFX adds a portable project-authored sine-amplitude tremolo at Modulation picker ID 154 / display 155, disabled by default. Project defaults are Speed 4 Hz, Intensity 55%, tempo sync off, quarter-note division at 120 BPM, and Level 0 dB. Tempo Sync/BPM and all ranges, defaults, smoothing, and DSP are local design choices. The native object uses 216 B; active browser/WASM effect state is 180 B and disabled state is 0 B. It adds no fixed latency and allocates nothing during processing. Focused native, local-guitar browser Play/control/memory, Windows MinGW cross-build, and callback benchmark checks pass. This is control-role coverage, not Fender DSP, settings, or sound parity. Manual listening and device timing remain open.
 
 Sources: [Tone Master Pro Model Guide, v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=35) · [Fender firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates).
 

@@ -2,7 +2,9 @@
 
 ## Fender Tone Master Pro Tube Bias Tremolo — native module checkpoint (2026-12-07)
 
-The portable native module is a project-authored sine-amplitude tremolo using the shared Tremolo kernel and a project-authored Level gain. Defaults are 4 Hz, 55% Intensity, tempo sync off, quarter-note division at 120 BPM, and Level 0 dB. Tempo Sync/BPM and all numeric bounds/defaults are project-added because Fender does not publish them. Native object state is 216 B. Fixed latency is 0 frames; `process()` allocates no memory. Browser/WASM picker integration and local-guitar Play verification remain open; no Fender DSP or sample parity is claimed.
+The portable native module and categorized browser/WASM stage are project-authored sine-amplitude tremolo using the shared Tremolo kernel and a project-authored Level gain. The effect is Modulation ID 154 / display 155 and is disabled by default. Defaults are 4 Hz, 55% Intensity, tempo sync off, quarter-note division at 120 BPM, and Level 0 dB. Tempo Sync/BPM and all numeric bounds/defaults are project-added because Fender does not publish them. Native object state is 216 B; active browser/WASM effect state is 180 B and disabled state is 0 B. Fixed latency is 0 frames; `process()` allocates no memory. No Fender DSP or sample parity is claimed.
+
+The focused Headless Chrome 151 browser/WASM Play test used the existing 48 kHz stereo Guitar-TECHS DI for 48,000 frames. Dry/wet RMS were 0.04440/0.04793, with 0.01690 RMS difference. It verified category, defaults, control updates, finite output, a changed guitar capture, and lazy effect memory.
 
 One Linux Release benchmark on AMD Ryzen 9 5950X used 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 3,000 warm-up and 20,000 measured callbacks per profile. CPU values are percentages of one callback deadline; both profiles had 0/20,000 deadline misses.
 
@@ -11,7 +13,7 @@ One Linux Release benchmark on AMD Ryzen 9 5950X used 48 kHz stereo, 128-frame c
 | Default, free rate | 216 B | 0 frames | 0.069 / 0.079 / 0.087 / 0.320 / 1.902% | 0 / 20,000 |
 | Tempo-synced eighth note | 216 B | 0 frames | 0.070 / 0.080 / 0.088 / 0.396 / 1.641% | 0 / 20,000 |
 
-These are isolated processor-call timings on this desktop CPU, not full-chain or Android/Linux/Windows device guarantees. The focused native test and `make bench-tone-master-tube-bias-tremolo` pass. Browser/WASM integration, Windows compilation, manual listening, physical-device comparison, and target-device timing remain open.
+These are isolated processor-call timings on this desktop CPU, not full-chain or Android/Linux/Windows device guarantees. The focused native and browser/WASM tests, `make windows-cross-build`, and `make bench-tone-master-tube-bias-tremolo` pass. Manual listening, physical-device comparison, and target-device timing remain open.
 
 ## Audio-Driven Synth Filter — project-authored (2026-12-06)
 

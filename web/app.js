@@ -460,6 +460,7 @@ const DEFAULT_PARAMETERS = {
   xr1GlobalEq: [
     0, 0, 0, 80, 0.707, 0,
     0, 0, 0, 250, 0.707, 0,
+  "Tube Bias Tremolo · project-authored sine tremolo from Fender control roles",
     0, 0, 0, 750, 0.707, 0,
     0, 0, 0, 2200, 0.707, 0,
     0, 0, 0, 6600, 0.707, 0,
@@ -1163,6 +1164,20 @@ const convolutionReverbControls = [
 ];
 const convolutionReverbTails = document.querySelector("#convolution-reverb-tails");
 
+const toneMasterTubeBiasTremoloControls = {
+  speedHz: document.querySelector("#tone-master-tube-bias-tremolo-speed-hz"),
+  tapDivision: document.querySelector("#tone-master-tube-bias-tremolo-tap-division"),
+  tempoSync: document.querySelector("#tone-master-tube-bias-tremolo-tempo-sync"),
+  tempoBpm: document.querySelector("#tone-master-tube-bias-tremolo-tempo-bpm"),
+  intensityPercent: document.querySelector("#tone-master-tube-bias-tremolo-intensity-percent"),
+  levelDb: document.querySelector("#tone-master-tube-bias-tremolo-level-db"),
+};
+const toneMasterTubeBiasTremoloDivisionNames = [
+  "Whole", "Dotted half", "Half", "Dotted quarter", "Quarter",
+  "Quarter triplet", "Dotted eighth", "Eighth", "Eighth triplet",
+  "Dotted sixteenth", "Sixteenth", "Sixteenth triplet", "Thirty-second",
+  "Sixty-fourth",
+];
 function appendResonatorControl(parent, labelText, index, options) {
   const label = document.createElement("label");
   label.className = "mix-control";
@@ -11137,6 +11152,51 @@ function updateFractalSurroundDelay() {
   const completeValues = [...values, globalMixEnabled, globalMixOffset];
   DEFAULT_PARAMETERS.fractalSurroundDelay = completeValues;
   if (workletNode) {
+function updateToneMasterTubeBiasTremolo() {
+  const controls = toneMasterTubeBiasTremoloControls;
+  const division = Number(controls.tapDivision.value);
+  const values = [
+    Number(controls.speedHz.value),
+    Number(controls.intensityPercent.value) / 100,
+    Number(controls.levelDb.value),
+    Number(controls.tempoSync.checked),
+    Number(controls.tempoBpm.value),
+    division,
+  ];
+  DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo = values;
+  controls.speedHz.parentElement.querySelector("output").value = `${Number(values[0].toFixed(2))} Hz`;
+  controls.tapDivision.parentElement.querySelector("output").value =
+    toneMasterTubeBiasTremoloDivisionNames[division] || "Quarter";
+  controls.tempoSync.parentElement.querySelector("output").value =
+    controls.tempoSync.checked ? "On" : "Off";
+  controls.tempoBpm.parentElement.querySelector("output").value = `${values[4]} BPM`;
+  controls.intensityPercent.parentElement.querySelector("output").value =
+    `${Math.round(values[1] * 100)}%`;
+  controls.levelDb.parentElement.querySelector("output").value =
+    `${Number(values[2].toFixed(1))} dB`;
+  workletNode?.port.postMessage({
+    type: "tone-master-tube-bias-tremolo",
+    value: values,
+  });
+}
+
+for (const control of [
+  toneMasterTubeBiasTremoloControls.speedHz,
+  toneMasterTubeBiasTremoloControls.tempoBpm,
+  toneMasterTubeBiasTremoloControls.intensityPercent,
+  toneMasterTubeBiasTremoloControls.levelDb,
+]) {
+  control.addEventListener("input", updateToneMasterTubeBiasTremolo);
+  control.addEventListener("change", updateToneMasterTubeBiasTremolo);
+}
+for (const control of [
+  toneMasterTubeBiasTremoloControls.tapDivision,
+  toneMasterTubeBiasTremoloControls.tempoSync,
+]) {
+  control.addEventListener("change", updateToneMasterTubeBiasTremolo);
+}
+updateToneMasterTubeBiasTremolo();
+
     workletNode.port.postMessage({ type: "fractal-surround-delay", value: completeValues });
   }
 }
@@ -19842,6 +19902,234 @@ async function runDuckingDelayBrowserSmokeTest(reference, captureView, captureBu
       controls.forEach((control, index) => {
         if (control.type === "checkbox") control.checked = previousControls[index];
         else control.value = previousControls[index];
+async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 154;
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const controls = Object.values(toneMasterTubeBiasTremoloControls);
+  const previousControls = controls.map((control) =>
+    control.type === "checkbox" ? control.checked : control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.sampleRate !== 48000) {
+      throw new Error("Tube Bias Tremolo smoke requires local stereo guitar DI at 48 kHz.");
+    }
+    let inputStartFrame = 0;
+    const inputChannels = Array.from({ length: decodedAudio.numberOfChannels }, (_, channel) =>
+      decodedAudio.getChannelData(channel));
+    while (inputStartFrame < decodedAudio.length &&
+        inputChannels.every((channel) => Math.abs(channel[inputStartFrame]) <= 1e-6)) {
+      inputStartFrame += 1;
+    }
+    if (inputStartFrame >= decodedAudio.length) {
+      throw new Error("Tube Bias Tremolo smoke guitar input is silent.");
+    }
+    const inputStartSample = inputStartFrame * reference.channels;
+    const captureSamples = reference.samples.length - inputStartSample;
+    const rows = [...effectsList.querySelectorAll(".effect-row")];
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const checkbox = row?.querySelector("[data-effect]");
+    const ids = rows.map((effectRow) =>
+      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+    if (EFFECT_NAMES.length !== 155 || rows.length !== 155 ||
+        effectMemory.length !== 155 || ids.some((id, index) => id !== index) ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Tube Bias Tremolo") ||
+        row?.dataset.category !== "modulation" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "155" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
+        row?.dataset.effectDescriptor !== "tone-master-tube-bias-tremolo" ||
+        checkbox?.checked || checkbox?.defaultChecked || previousEffectState[effectIndex] ||
+        toneMasterTubeBiasTremoloDivisionNames.length !== 14 || controls.length !== 6 ||
+        effectMemory[effectIndex] !== 0 ||
+        previousParameters.join(",") !== "4,0.55,0,0,120,4") {
+      throw new Error(`Tube Bias Tremolo picker/category/default check failed: ${JSON.stringify({
+        names: EFFECT_NAMES.length, rows: rows.length, memory: effectMemory.length,
+        maxId: ids.at(-1), name: EFFECT_NAMES[effectIndex], category: row?.dataset.category,
+        number: row?.querySelector(".effect-number")?.textContent.trim(),
+        tag: row?.querySelector(".effect-category-tag")?.textContent.trim(),
+        defaults: previousParameters, enabled: previousEffectState[effectIndex],
+        activeMemory: effectMemory[effectIndex], controls: controls.length,
+      })}`);
+    }
+
+    const [speed, division, sync, tempo, intensity, level] = controls;
+    for (const [control, minimum, maximum] of [
+      [speed, "0.05", "20"], [tempo, "30", "300"],
+      [intensity, "0", "100"], [level, "-24", "12"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum) {
+        throw new Error(`Tube Bias Tremolo control bounds mismatch for ${control.id}.`);
+      }
+    }
+    if (division.options.length !== 14 || division.value !== "4" || sync.checked ||
+        [speed.value, intensity.value, level.value, sync.checked ? "1" : "0",
+          tempo.value, division.value].join(",") !== "4,55,0,0,120,4") {
+      throw new Error("Tube Bias Tremolo UI controls do not match the sane project defaults.");
+    }
+
+    effectCategoryFilter.value = "modulation";
+    effectSearch.value = "tube bias tremolo";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Modulation picker cannot find Tube Bias Tremolo.");
+    await audioContext.resume();
+    stopSource(false);
+    let barrierSequence = 0;
+    const capture = async (enabled) => {
+      updateToneMasterTubeBiasTremolo();
+      document.querySelectorAll("[data-effect]").forEach((input, index) => {
+        input.checked = index === 0 || (enabled && index === effectIndex);
+        workletNode.port.postMessage({ type: "enable", index, value: input.checked });
+      });
+      await waitForWorkletBarrier(
+        workletNode.port, `tone-master-tube-bias-tremolo-config-${++barrierSequence}`,
+      );
+      workletNode.port.postMessage({ type: "reset" });
+      const captureResetToken = ++barrierSequence;
+      const captureResetApplied = new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          workletNode.port.removeEventListener("message", onCaptureReset);
+          reject(new Error("Timed out preparing the input-aligned Tube Bias Tremolo capture."));
+        }, 5000);
+        const onCaptureReset = (event) => {
+          if (event.data?.type !== "capture-reset-applied" ||
+              event.data.token !== captureResetToken) return;
+          clearTimeout(timeout);
+          workletNode.port.removeEventListener("message", onCaptureReset);
+          resolve();
+        };
+        workletNode.port.addEventListener("message", onCaptureReset);
+        workletNode.port.postMessage({
+          type: "capture-reset",
+          token: captureResetToken,
+          startOnInput: true,
+          resetChainAtInput: true,
+        });
+      });
+      await captureResetApplied;
+      await waitForWorkletBarrier(
+        workletNode.port, `tone-master-tube-bias-tremolo-reset-${barrierSequence}`,
+      );
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting local guitar Play for Tube Bias Tremolo.")),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, captureSamples);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice(0, captureSamples);
+      if (output.length !== captureSamples ||
+          output.some((sample) => !Number.isFinite(sample))) {
+        throw new Error("Tube Bias Tremolo Play capture has invalid length or non-finite audio.");
+      }
+      return output;
+    };
+    const measureRms = (samples) => {
+      let squares = 0;
+      for (const sample of samples) squares += sample * sample;
+      return Math.sqrt(squares / Math.max(1, samples.length));
+    };
+    const dry = await capture(false);
+
+    speed.value = "7";
+    speed.dispatchEvent(new Event("input", { bubbles: true }));
+    division.value = "7";
+    division.dispatchEvent(new Event("change", { bubbles: true }));
+    sync.checked = true;
+    sync.dispatchEvent(new Event("change", { bubbles: true }));
+    tempo.value = "96";
+    tempo.dispatchEvent(new Event("input", { bubbles: true }));
+    intensity.value = "73";
+    intensity.dispatchEvent(new Event("input", { bubbles: true }));
+    level.value = "3.5";
+    level.dispatchEvent(new Event("input", { bubbles: true }));
+    const expectedParameters = [7, 0.73, 3.5, 1, 96, 7];
+    if (DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo.join(",") !==
+        expectedParameters.join(",") ||
+        speed.parentElement.querySelector("output").value !== "7 Hz" ||
+        division.parentElement.querySelector("output").value !== "Eighth" ||
+        sync.parentElement.querySelector("output").value !== "On" ||
+        tempo.parentElement.querySelector("output").value !== "96 BPM" ||
+        intensity.parentElement.querySelector("output").value !== "73%" ||
+        level.parentElement.querySelector("output").value !== "3.5 dB") {
+      throw new Error("Tube Bias Tremolo controls did not update their normalized parameters and labels.");
+    }
+    const wet = await capture(true);
+    let differenceSquares = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      const difference = wet[index] - dry[index];
+      differenceSquares += difference * difference;
+    }
+    const differenceRms = Math.sqrt(differenceSquares / Math.max(1, dry.length));
+    const activeMemoryBytes = await new Promise((resolve, reject) => {
+      const token = `tone-master-tube-bias-tremolo-memory-${Date.now()}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading Tube Bias Tremolo active memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
+    });
+    const dryRms = measureRms(dry);
+    const wetRms = measureRms(wet);
+    if (dryRms <= 1e-6 || wetRms <= 1e-6 || differenceRms <= 1e-5 ||
+        activeMemoryBytes <= 0 || activeMemoryBytes > 4096 ||
+        DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo.join(",") !==
+          expectedParameters.join(",")) {
+      throw new Error(`Tube Bias Tremolo Play, control, or memory check failed (dry RMS=${dryRms}, wet RMS=${wetRms}, dry/wet difference RMS=${differenceRms}, active memory=${activeMemoryBytes} B).`);
+    }
+    return {
+      effectIndex,
+      category: "Modulation",
+      defaults: [4, 0.55, 0, 0, 120, 4],
+      activeParameters: [...DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo],
+      activeEffectStateBytes: activeMemoryBytes,
+      initiallyDisabledEffectStateBytes: effectMemory[effectIndex],
+      declaredFixedLatencyFrames: 0,
+      perEffectLatencyMeterAvailable: false,
+      capturedFrames: wet.length / reference.channels,
+      inputStartFrame,
+      dryRms,
+      wetRms,
+      differenceRms,
+      browserCpuPercentAvailable: false,
+    };
+  } finally {
+    stopSource(false);
+    controls.forEach((control, index) => {
+      if (control.type === "checkbox") control.checked = previousControls[index];
+      else control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo = previousParameters;
+    updateToneMasterTubeBiasTremolo();
+    document.querySelectorAll("[data-effect]").forEach((input, index) => {
+      input.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
       });
       updateDuckingDelay();
       const checkboxes = [...document.querySelectorAll("[data-effect]")];
@@ -29906,8 +30194,8 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
     const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "audio-driven-synth", "tone-master-tube-bias-tremolo"].includes(
       new URLSearchParams(location.search).get("selftest"),
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "audio-driven-synth"].includes(
     );
     const multibandCompressorFocusedOnly =
       new URLSearchParams(location.search).get("selftest") === "multiband-compressor";
@@ -33598,6 +33886,8 @@ async function runBrowserSelfTest() {
           );
           const tremoloDutyCycleSmoke = await runFenderTremoloDutyCycleBrowserSmokeTest(
             reference, captureView, captureBuffer,
+    // Tube Bias Tremolo has a focused local Play test, not a CLI parity stage.
+    parityEnabled[154] = false;
           );
           const focusedReport = {
             result: "passed",
@@ -34280,6 +34570,23 @@ async function runBrowserSelfTest() {
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "fractal-global-mix-delay") {
+      if (new URLSearchParams(location.search).get("selftest") === "tone-master-tube-bias-tremolo") {
+        testResult.textContent = "Playing local guitar DI through Tube Bias Tremolo…";
+        const smoke = await runToneMasterTubeBiasTremoloBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          toneMasterTubeBiasTremolo: smoke,
+        });
+        document.title = "PASS · Tube Bias Tremolo browser test";
+        return;
+      }
         testResult.textContent = "Checking project Global Mix opt-in on categorized Delay with local guitar audio…";
         const globalMixSmoke = await runFractalGlobalMixDelayBrowserSmokeTestIsolated(
           reference, captureView, captureBuffer,
