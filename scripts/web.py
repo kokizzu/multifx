@@ -1912,7 +1912,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "maxError:plexMaxError,rmsError:Math.sqrt(plexErrorSquares/(plexFrames*2))},"
             "portaPreamp:{category:'Drive & fuzz',effectIndex:73,memoryBytes:portaPreampWasmBytes},"
             "cverb:{category:'Reverb',effectIndex:58,irFrames:cverbFrames,irSeconds:cverbFrames/48000,"
-            "latencyFrames:1024,outputLeft:cverbLeft,outputRight:cverbRight,wasmBytes:cverbWasmBytes}});"
+            "latencyFrames:0,outputLeft:cverbLeft,outputRight:cverbRight,"
+            "wasmBytes:cverbWasmBytes,chainMemoryBytes:cverbChainBytes}});"
             "}finally{if(chain)module._tf_chain_destroy(chain)}})()"
         )
         try:

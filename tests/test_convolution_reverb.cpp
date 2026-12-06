@@ -316,8 +316,8 @@ void cverb_duration_limit_accepts_ten_seconds_at_48khz_without_partition_latency
     check(effect.impulse_frames() == ten_seconds_frames,
           "the complete 10-second IR length should be retained");
 
-    // The project partition latency remains independent of the selected IR's
-    // duration. Prime's C-Verb guide does not specify processing latency.
+    // IR duration does not change the partition schedule. Prime's C-Verb guide
+    // does not specify processing latency.
     std::vector<float> input(4 * kTailPartitionFrames * 2, 0.0F);
     input[0] = 1.0F;
     input[1] = 0.5F;
