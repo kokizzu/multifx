@@ -22,19 +22,29 @@ struct ConvolutionReverbParameters {
     bool tails = false;
 };
 
-// User-IR convolution reverb using uniform 128-frame overlap-add partitions.
-// Loading and FFT preparation happen outside process(); audio processing uses
-// IR-sized storage and adds one partition (1024 frames) of latency. The 10 s
-// 48 kHz limit is intended to cover the HeadRush Prime C-Verb IR ceiling;
-// longer native sample rates retain the same frame ceiling, so duration falls.
+// User-IR convolution reverb using a direct 128-frame head followed by
+// 128-frame and 4096-frame overlap-add partitions. Loading and FFT preparation
+// happen outside process(); the aligned direct/partitioned stages add no
+// algorithmic latency. The 10 s 48 kHz limit is intended to cover the HeadRush
+// Prime C-Verb IR ceiling; longer native sample rates retain the same frame
+// ceiling, so duration falls.
 // Mono IRs are applied independently to each output channel. Stereo IRs use
 // the corresponding left/right IR on each channel; cross-channel matrix
 // convolution is not implemented.
 class ConvolutionReverb final : public Effect {
 public:
     static constexpr std::size_t kMaximumImpulseFrames = 480000;
-    static constexpr std::size_t kPartitionFrames = 1024;
+    static constexpr std::size_t kPartitionFrames = 4096;
+    static constexpr std::size_t kHeadFrames = 128;
+    static constexpr std::size_t kMiddlePartitionFrames = 128;
+    static constexpr std::size_t kTailSliceCount =
+        kPartitionFrames / kMiddlePartitionFrames;
+    static constexpr std::size_t kMiddleFftFrames = 2 * kMiddlePartitionFrames;
+    static constexpr std::size_t kMiddleMaximumPartitions =
+        (kPartitionFrames - kHeadFrames) / kMiddlePartitionFrames;
+    static constexpr std::size_t kMiddleSpectrumBins = kMiddleFftFrames / 2 + 1;
     static constexpr std::size_t kFftFrames = 2 * kPartitionFrames;
+    static constexpr std::size_t kAlgorithmicLatencyFrames = 0;
     static constexpr std::size_t kMaximumPartitions =
         (kMaximumImpulseFrames + kPartitionFrames - 1) / kPartitionFrames;
     static constexpr std::size_t kSpectrumBins = kFftFrames / 2 + 1;
@@ -87,6 +97,12 @@ private:
                                        std::uint16_t output_channel) const noexcept;
     void transform(std::array<Complex, kFftFrames>& values,
                    bool inverse) const noexcept;
+    void transform_middle(std::array<Complex, kMiddleFftFrames>& values,
+                          bool inverse) const noexcept;
+    [[nodiscard]] float process_head(float input,
+                                     std::uint16_t channel) noexcept;
+    void process_middle_partition() noexcept;
+    void accumulate_tail_slice(std::size_t slice) noexcept;
     void process_partition() noexcept;
     void advance_controls() noexcept;
     [[nodiscard]] float filter_wet_sample(float sample,
@@ -95,20 +111,37 @@ private:
     float sample_rate_ = 48000.0F;
     std::uint16_t channels_ = 2;
     ConvolutionReverbParameters parameters_{};
+    std::vector<float> head_impulse_;
+    std::vector<Complex> middle_impulse_spectra_;
+    std::vector<Complex> middle_input_spectra_;
     std::vector<Complex> impulse_spectra_;
     std::vector<Complex> input_spectra_;
+    std::array<Complex, kMiddleFftFrames> middle_transform_buffer_{};
+    std::array<Complex, kMiddleFftFrames> middle_sum_buffer_{};
+    std::array<Complex, kMiddleFftFrames / 2> middle_twiddles_{};
+    std::array<std::uint16_t, kMiddleFftFrames> middle_bit_reversed_{};
     std::array<Complex, kFftFrames> transform_buffer_{};
     std::array<Complex, kFftFrames> sum_buffer_{};
+    std::array<Complex, 2 * kFftFrames> tail_sum_spectra_{};
     std::array<Complex, kFftFrames / 2> twiddles_{};
     std::array<std::uint16_t, kFftFrames> bit_reversed_{};
+    std::array<float, 4 * kHeadFrames> head_history_{};
+    std::array<float, 2 * kMiddlePartitionFrames> middle_input_block_{};
+    std::array<float, 2 * kMiddlePartitionFrames> middle_output_block_{};
+    std::array<float, 2 * kMiddlePartitionFrames> middle_overlap_{};
     std::array<float, 2 * kPartitionFrames> input_block_{};
     std::array<float, 2 * kPartitionFrames> output_block_{};
     std::array<float, 2 * kPartitionFrames> overlap_{};
-    std::array<float, 2 * kPartitionFrames> dry_delay_{};
     std::size_t impulse_frames_ = 0;
     std::size_t partition_count_ = 0;
+    std::size_t head_frames_ = 0;
+    std::size_t middle_partition_count_ = 0;
+    std::size_t tail_partition_count_ = 0;
     std::uint16_t impulse_channels_ = 0;
+    std::size_t history_write_middle_partition_ = 0;
     std::size_t history_write_partition_ = 0;
+    std::size_t head_history_write_frame_ = 0;
+    std::size_t middle_frame_cursor_ = 0;
     std::size_t frame_cursor_ = 0;
     float mix_ = 0.25F;
     float mix_step_ = 0.0F;
@@ -124,7 +157,7 @@ private:
     std::array<float, 2> low_pass_previous_output_{};
     std::size_t ramp_total_ = 1;
     std::size_t ramp_remaining_ = 0;
-    std::size_t tail_partitions_remaining_ = 0;
+    std::size_t tail_frames_remaining_ = 0;
     bool bypassed_ = false;
 };
 

@@ -18,6 +18,8 @@ int failures = 0;
 std::atomic<bool> count_allocations{false};
 std::atomic<std::size_t> allocation_count{0};
 constexpr std::size_t kLatencyFrames =
+    tabletfx::ConvolutionReverb::kAlgorithmicLatencyFrames;
+constexpr std::size_t kTailPartitionFrames =
     tabletfx::ConvolutionReverb::kPartitionFrames;
 
 void check(bool condition, const char* message) {
@@ -37,7 +39,7 @@ tabletfx::ConvolutionReverb make_wet_mono() {
     return tabletfx::ConvolutionReverb(48000.0F, 1, parameters);
 }
 
-void impulse_response_has_fixed_partition_latency() {
+void impulse_response_has_zero_algorithmic_latency() {
     auto effect = make_wet_mono();
     const std::array<float, 4> ir{1.0F, 0.5F, -0.25F, 0.125F};
     check(effect.load_impulse_response(ir, 1, 48000),
@@ -47,35 +49,79 @@ void impulse_response_has_fixed_partition_latency() {
     check(effect.partition_count() == 1,
           "short impulse should use one partition");
 
-    std::array<float, kLatencyFrames + 4> audio{};
+    std::array<float, 8> audio{};
     audio[0] = 1.0F;
     effect.process(audio, 1);
-    for (std::size_t frame = 0; frame < kLatencyFrames; ++frame) {
-        check(std::abs(audio[frame]) < 2.0e-5F,
-              "wet-only impulse should be silent before the declared latency");
-    }
     for (std::size_t frame = 0; frame < ir.size(); ++frame) {
-        check(near(audio[kLatencyFrames + frame], ir[frame]),
-              "loaded IR samples should appear after one partition");
+        check(near(audio[frame], ir[frame]),
+              "loaded IR samples should appear without partition latency");
     }
+    check(std::abs(audio[ir.size()]) < 2.0e-5F,
+          "short impulse response should end at its stored length");
 }
 
-void impulse_response_crosses_partition_boundary() {
+void impulse_response_crosses_head_medium_and_tail_boundaries() {
     auto effect = make_wet_mono();
-    std::array<float, kLatencyFrames + 3> ir{};
+    std::array<float, kTailPartitionFrames + 3> ir{};
     ir[0] = 1.0F;
-    ir[kLatencyFrames - 1] = 0.25F;
-    ir[kLatencyFrames] = -0.5F;
-    ir[kLatencyFrames + 2] = 0.125F;
+    ir[tabletfx::ConvolutionReverb::kHeadFrames - 1] = 0.25F;
+    ir[tabletfx::ConvolutionReverb::kHeadFrames] = -0.5F;
+    ir[tabletfx::ConvolutionReverb::kPartitionFrames - 1] = 0.375F;
+    ir[tabletfx::ConvolutionReverb::kPartitionFrames] = 0.125F;
+    ir[tabletfx::ConvolutionReverb::kPartitionFrames + 2] = -0.0625F;
     check(effect.load_impulse_response(ir, 1, 48000),
           "two-partition impulse response should load");
 
-    std::array<float, 2 * kLatencyFrames + 3> audio{};
+    std::array<float, 2 * kTailPartitionFrames + 3> audio{};
     audio[0] = 1.0F;
     effect.process(audio, 1);
     for (std::size_t frame = 0; frame < ir.size(); ++frame) {
-        check(near(audio[kLatencyFrames + frame], ir[frame]),
-              "overlap-add should preserve the IR across partition boundaries");
+        check(near(audio[frame], ir[frame], 5.0e-4F),
+              "partitioned convolution should preserve the IR at stage boundaries");
+    }
+}
+
+void nonuniform_partition_stages_match_time_domain_reference() {
+    constexpr std::size_t source_frames = 1800;
+    constexpr std::size_t impulse_frames =
+        2 * tabletfx::ConvolutionReverb::kPartitionFrames + 37;
+    std::vector<float> impulse(impulse_frames);
+    std::vector<float> source(source_frames);
+    for (std::size_t frame = 0; frame < impulse.size(); ++frame) {
+        impulse[frame] = std::exp(-static_cast<float>(frame) / 900.0F) *
+                         std::sin(static_cast<float>(frame) * 0.077F);
+    }
+    for (std::size_t frame = 0; frame < source.size(); ++frame) {
+        source[frame] = 0.2F * std::sin(static_cast<float>(frame) * 0.031F) +
+                        0.07F * std::cos(static_cast<float>(frame) * 0.013F);
+    }
+    auto effect = make_wet_mono();
+    check(effect.load_impulse_response(impulse, 1, 48000),
+          "IR should load for nonuniform-stage reference comparison");
+
+    std::vector<float> actual(source.size() + impulse.size() - 1, 0.0F);
+    std::copy(source.begin(), source.end(), actual.begin());
+    std::size_t cursor = 0;
+    constexpr std::array<std::size_t, 8> chunks{17, 128, 3, 211, 64, 509, 31, 1024};
+    std::size_t chunk_index = 0;
+    while (cursor < actual.size()) {
+        const std::size_t count = std::min(chunks[chunk_index++ % chunks.size()],
+                                           actual.size() - cursor);
+        effect.process(std::span<float>(actual.data() + cursor, count), 1);
+        cursor += count;
+    }
+
+    for (std::size_t frame = 0; frame < actual.size(); ++frame) {
+        float expected = 0.0F;
+        const std::size_t last_tap = std::min(frame, impulse.size() - 1);
+        for (std::size_t tap = 0; tap <= last_tap; ++tap) {
+            const std::size_t input_frame = frame - tap;
+            if (input_frame < source.size()) {
+                expected += source[input_frame] * impulse[tap];
+            }
+        }
+        check(near(actual[frame], expected, 8.0e-4F),
+              "nonuniform FFT stages should match direct linear convolution");
     }
 }
 
@@ -87,13 +133,13 @@ void stereo_ir_uses_independent_channels_and_mono_ir_duplicates() {
     check(effect.load_impulse_response(stereo_ir, 2, 48000),
           "stereo IR should load");
     const std::size_t stereo_ir_memory = effect.memory_bytes();
-    std::array<float, 2 * (kLatencyFrames + 1)> stereo_input{};
+    std::array<float, 2> stereo_input{};
     stereo_input[0] = 0.4F;
     stereo_input[1] = 0.8F;
     effect.process(stereo_input, 2);
-    check(near(stereo_input[2 * kLatencyFrames], 0.4F),
+    check(near(stereo_input[0], 0.4F),
           "left IR should process only the left channel");
-    check(near(stereo_input[2 * kLatencyFrames + 1], 0.4F),
+    check(near(stereo_input[1], 0.4F),
           "right IR should process only the right channel");
 
     const std::array<float, 2> mono_ir{0.25F, 0.5F};
@@ -102,14 +148,13 @@ void stereo_ir_uses_independent_channels_and_mono_ir_duplicates() {
     check(effect.memory_bytes() < stereo_ir_memory,
           "a mono IR should share one spectrum across stereo output channels");
     effect.reset();
-    std::array<float, 2 * (kLatencyFrames + 1)> mono_ir_input{};
+    std::array<float, 2> mono_ir_input{};
     mono_ir_input[0] = 0.4F;
     mono_ir_input[1] = -0.8F;
     effect.process(mono_ir_input, 2);
-    const std::size_t delayed = 2 * kLatencyFrames;
-    check(near(mono_ir_input[delayed], 0.1F),
+    check(near(mono_ir_input[0], 0.1F),
           "mono IR should be duplicated to the left output");
-    check(near(mono_ir_input[delayed + 1], -0.2F),
+    check(near(mono_ir_input[1], -0.2F),
           "mono IR should be duplicated to the right output");
 }
 
@@ -120,10 +165,10 @@ void dry_mix_is_aligned_with_convolved_wet_path() {
     const std::array<float, 1> ir{1.0F};
     check(effect.load_impulse_response(ir, 1, 48000),
           "single-sample IR should load");
-    std::array<float, kLatencyFrames + 1> audio{};
+    std::array<float, 1> audio{};
     audio[0] = 1.0F;
     effect.process(audio, 1);
-    check(near(audio[kLatencyFrames], 1.0F),
+    check(near(audio[0], 1.0F),
           "dry and wet impulse should sum without a relative timing offset");
 }
 
@@ -176,7 +221,9 @@ void wet_filter_controls_shape_the_convolved_signal() {
 }
 
 void bypass_can_preserve_or_clear_the_convolution_tail() {
-    const std::array<float, 4> ir{1.0F, 0.5F, 0.25F, 0.125F};
+    std::array<float, tabletfx::ConvolutionReverb::kPartitionFrames + 1> ir{};
+    ir[0] = 1.0F;
+    ir[tabletfx::ConvolutionReverb::kPartitionFrames] = 0.5F;
 
     tabletfx::ConvolutionReverbParameters tails_parameters;
     tails_parameters.mix = 1.0F;
@@ -184,22 +231,23 @@ void bypass_can_preserve_or_clear_the_convolution_tail() {
     tabletfx::ConvolutionReverb with_tails(48000.0F, 1, tails_parameters);
     check(with_tails.load_impulse_response(ir, 1, 48000),
           "IR should load for tails-on test");
-    std::array<float, kLatencyFrames> onset{};
+    std::array<float, kTailPartitionFrames> onset{};
     onset[0] = 1.0F;
     with_tails.process(onset, 1);
-    std::array<float, kLatencyFrames> bypassed{};
+    std::array<float, kTailPartitionFrames> bypassed{};
     with_tails.process_bypassed(bypassed, 1);
-    check(near(bypassed[0], ir[0]) && near(bypassed[1], ir[1]),
-          "tails-on bypass should pass dry input and continue the convolved tail");
+    check(near(bypassed[0], ir[tabletfx::ConvolutionReverb::kPartitionFrames]),
+          "tails-on bypass should continue the late partitioned tail");
 
     tails_parameters.tails = false;
     tabletfx::ConvolutionReverb without_tails(48000.0F, 1, tails_parameters);
-    check(without_tails.load_impulse_response(ir, 1, 48000),
+    const std::array<float, 4> short_ir{1.0F, 0.5F, 0.25F, 0.125F};
+    check(without_tails.load_impulse_response(short_ir, 1, 48000),
           "IR should load for tails-off test");
-    std::array<float, kLatencyFrames> second_onset{};
+    std::array<float, kTailPartitionFrames> second_onset{};
     second_onset[0] = 1.0F;
     without_tails.process(second_onset, 1);
-    std::array<float, kLatencyFrames> cleared{};
+    std::array<float, kTailPartitionFrames> cleared{};
     without_tails.process_bypassed(cleared, 1);
     check(std::all_of(cleared.begin(), cleared.end(), [](float value) {
               return std::abs(value) < 2.0e-5F;
@@ -212,11 +260,11 @@ void reset_clears_pending_tail_and_keeps_loaded_ir() {
     const std::array<float, 4> ir{1.0F, 0.5F, -0.25F, 0.125F};
     check(effect.load_impulse_response(ir, 1, 48000),
           "IR should load for tail-reset test");
-    std::array<float, kLatencyFrames> onset{};
+    std::array<float, kTailPartitionFrames> onset{};
     onset[0] = 1.0F;
     effect.process(onset, 1);
     effect.reset();
-    std::array<float, kLatencyFrames> silence{};
+    std::array<float, kTailPartitionFrames> silence{};
     effect.process(silence, 1);
     check(std::all_of(silence.begin(), silence.end(), [](float value) {
               return std::abs(value) < 2.0e-5F;
@@ -247,10 +295,8 @@ void resampling_bounds_and_failed_load_preserve_loaded_ir() {
           "unsupported IR channel count should be rejected");
 }
 
-void cverb_duration_limit_accepts_ten_seconds_at_48khz_and_keeps_fixed_latency() {
+void cverb_duration_limit_accepts_ten_seconds_at_48khz_without_partition_latency() {
     constexpr std::size_t ten_seconds_frames = 10U * 48000U;
-    constexpr std::size_t project_latency_frames =
-        tabletfx::ConvolutionReverb::kPartitionFrames;
     check(tabletfx::ConvolutionReverb::maximum_impulse_frames() >=
               ten_seconds_frames,
           "C-Verb-compatible IR limit should permit 10 seconds at 48 kHz");
@@ -272,18 +318,12 @@ void cverb_duration_limit_accepts_ten_seconds_at_48khz_and_keeps_fixed_latency()
 
     // The project partition latency remains independent of the selected IR's
     // duration. Prime's C-Verb guide does not specify processing latency.
-    std::vector<float> input(4 * project_latency_frames, 0.0F);
+    std::vector<float> input(4 * kTailPartitionFrames * 2, 0.0F);
     input[0] = 1.0F;
     input[1] = 0.5F;
     effect.process(input, 2);
-    for (std::size_t frame = 0; frame < project_latency_frames; ++frame) {
-        check(std::abs(input[frame * 2]) < 2.0e-5F &&
-                  std::abs(input[frame * 2 + 1]) < 2.0e-5F,
-              "10-second IR should remain silent before the fixed partition latency");
-    }
-    check(near(input[project_latency_frames * 2], 1.0F) &&
-              near(input[project_latency_frames * 2 + 1], 0.5F),
-          "10-second IR should preserve the project fixed-partition wet latency");
+    check(near(input[0], 1.0F) && near(input[1], 0.5F),
+          "10-second IR should preserve the zero-latency direct onset");
 }
 
 void irregular_process_chunks_match_single_call() {
@@ -368,15 +408,16 @@ void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
 int main() {
-    impulse_response_has_fixed_partition_latency();
-    impulse_response_crosses_partition_boundary();
+    impulse_response_has_zero_algorithmic_latency();
+    impulse_response_crosses_head_medium_and_tail_boundaries();
+    nonuniform_partition_stages_match_time_domain_reference();
     stereo_ir_uses_independent_channels_and_mono_ir_duplicates();
     dry_mix_is_aligned_with_convolved_wet_path();
     wet_filter_controls_shape_the_convolved_signal();
     bypass_can_preserve_or_clear_the_convolution_tail();
     reset_clears_pending_tail_and_keeps_loaded_ir();
     resampling_bounds_and_failed_load_preserve_loaded_ir();
-    cverb_duration_limit_accepts_ten_seconds_at_48khz_and_keeps_fixed_latency();
+    cverb_duration_limit_accepts_ten_seconds_at_48khz_without_partition_latency();
     irregular_process_chunks_match_single_call();
     process_does_not_allocate_after_construction_and_ir_load();
     if (failures != 0) {
