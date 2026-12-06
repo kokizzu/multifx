@@ -308,6 +308,131 @@ void test_play_once_process_does_not_allocate() {
             "allocation fixture should finish one-shot playback");
 }
 
+void test_single_play_finishes_each_supported_transport_state() {
+    using tabletfx::Looper;
+    using tabletfx::LooperState;
+
+    constexpr std::array<float, 4U> source{0.1F, 0.2F, 0.3F, 0.4F};
+
+    Looper stopped(1U);
+    record(stopped, source, 1U);
+    const std::size_t stopped_memory = stopped.memory_bytes();
+    require(stopped.single_play(),
+            "Single Play from stopped should start one-shot playback");
+    require(stopped.state() == LooperState::Playing && stopped.one_shot(),
+            "Single Play from stopped should enter one-shot playback");
+
+    Looper playing(1U);
+    record(playing, source, 1U);
+    require(playing.play(), "current-pass fixture should start cyclic playback");
+    std::array<float, 1U> first_play_frame{};
+    playing.process(first_play_frame, 1U);
+    require(playing.single_play(),
+            "Single Play during playback should arm the current pass to stop");
+    std::array<float, 4U> remaining_pass{0.01F, 0.02F, 0.03F, 0.04F};
+    playing.process(remaining_pass, 1U);
+    require(std::abs(remaining_pass[0] - 0.21F) < 1.0e-7F &&
+                std::abs(remaining_pass[1] - 0.32F) < 1.0e-7F &&
+                std::abs(remaining_pass[2] - 0.43F) < 1.0e-7F &&
+                remaining_pass[3] == 0.04F,
+            "Single Play during playback must finish the current pass, not restart it");
+    require(playing.state() == LooperState::Stopped && !playing.one_shot(),
+            "current-pass Single Play must stop at the wrap");
+
+    Looper play_once_restart(1U);
+    record(play_once_restart, source, 1U);
+    require(play_once_restart.play(),
+            "Play Once distinction fixture should start cyclic playback");
+    std::array<float, 2U> prior_pass{};
+    play_once_restart.process(prior_pass, 1U);
+    require(play_once_restart.play_once(),
+            "Play Once during playback should restart its own one-shot pass");
+    std::array<float, 5U> restarted_pass{0.01F, 0.02F, 0.03F, 0.04F, 0.05F};
+    play_once_restart.process(restarted_pass, 1U);
+    require(std::abs(restarted_pass[0] - 0.11F) < 1.0e-7F &&
+                std::abs(restarted_pass[1] - 0.22F) < 1.0e-7F &&
+                std::abs(restarted_pass[2] - 0.33F) < 1.0e-7F &&
+                std::abs(restarted_pass[3] - 0.44F) < 1.0e-7F &&
+                restarted_pass[4] == 0.05F &&
+                play_once_restart.state() == LooperState::Stopped,
+            "Play Once must restart from the beginning; Single Play finishes the current pass");
+
+    Looper recording(1U);
+    require(recording.record(), "recording fixture should start first-pass capture");
+    std::array<float, 2U> first_pass{0.15F, 0.25F};
+    recording.process(first_pass, 1U);
+    const std::size_t recording_memory = recording.memory_bytes();
+    require(recording.single_play(),
+            "Single Play during first-pass recording should finalize the take");
+    require(recording.state() == LooperState::Playing && recording.one_shot() &&
+                recording.loop_frames() == first_pass.size(),
+            "recording Single Play should save the captured loop and play once");
+    std::array<float, 3U> recorded_playback{0.3F, 0.4F, 0.5F};
+    recording.process(recorded_playback, 1U);
+    require(std::abs(recorded_playback[0] - 0.45F) < 1.0e-7F &&
+                std::abs(recorded_playback[1] - 0.65F) < 1.0e-7F &&
+                recorded_playback[2] == 0.5F,
+            "recording Single Play must play the saved pass then return to dry");
+    require(recording.state() == LooperState::Stopped &&
+                recording.loop_frames() == first_pass.size(),
+            "recording Single Play must retain the saved loop after stopping");
+
+    Looper overdubbing(1U);
+    record(overdubbing, std::span<const float>(source.data(), 2U), 1U);
+    require(overdubbing.overdub(), "overdub fixture should start an edit pass");
+    std::array<float, 1U> first_overdub{0.05F};
+    overdubbing.process(first_overdub, 1U);
+    require(overdubbing.single_play(),
+            "Single Play during overdub should finish the current edit pass");
+    std::array<float, 2U> final_overdub_frames{0.09F, 0.07F};
+    overdubbing.process(final_overdub_frames, 1U);
+    require(std::abs(final_overdub_frames[0] - 0.29F) < 1.0e-7F &&
+                final_overdub_frames[1] == 0.07F,
+            "overdub Single Play must save through the wrap then return to dry");
+    require(overdubbing.state() == LooperState::Stopped &&
+                !overdubbing.one_shot() && overdubbing.can_undo(),
+            "overdub Single Play must stop at the pass boundary and retain undo");
+    require(overdubbing.play(), "completed overdub should remain playable");
+    std::array<float, 2U> edited_loop{};
+    overdubbing.process(edited_loop, 1U);
+    require(std::abs(edited_loop[0] - 0.15F) < 1.0e-7F &&
+                std::abs(edited_loop[1] - 0.29F) < 1.0e-7F,
+            "overdub Single Play should retain both edited loop frames");
+    require(overdubbing.undo(), "completed Single Play overdub should be undoable");
+    std::array<float, 2U> restored_loop{};
+    require(overdubbing.play(), "undo should restore the original loop");
+    overdubbing.process(restored_loop, 1U);
+    require(std::abs(restored_loop[0] - source[0]) < 1.0e-7F &&
+                std::abs(restored_loop[1] - source[1]) < 1.0e-7F,
+            "undo should restore the loop from before the Single Play overdub");
+
+    require(stopped.memory_bytes() == stopped_memory &&
+                recording.memory_bytes() == recording_memory &&
+                overdubbing.memory_bytes() == stopped_memory,
+            "Single Play transport transitions must reuse fixed loop buffers");
+}
+
+void test_single_play_process_does_not_allocate() {
+    tabletfx::Looper looper(1U);
+    constexpr std::array<float, 4U> source{0.1F, 0.2F, 0.3F, 0.4F};
+    record(looper, source, 1U);
+    require(looper.play(), "allocation fixture should start cyclic playback");
+    std::array<float, 1U> pre_roll{};
+    looper.process(pre_roll, 1U);
+    require(looper.single_play(), "allocation fixture should arm Single Play");
+
+    std::array<float, 8U> block{};
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    looper.process(block, 1U);
+    count_allocations.store(false, std::memory_order_release);
+
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "Single Play process and wrap must not allocate");
+    require(looper.state() == tabletfx::LooperState::Stopped,
+            "Single Play allocation fixture should finish the current pass");
+}
+
 void test_half_speed_recording_captures_every_other_input_frame() {
     tabletfx::Looper half(1U);
     half.set_half_speed(true);
@@ -907,6 +1032,40 @@ void configure_short_quantization(tabletfx::Looper& looper) {
     looper.set_quantization_enabled(true);
 }
 
+void test_single_play_quantized_recording_starts_at_stop_boundary() {
+    using tabletfx::Looper;
+    using tabletfx::LooperState;
+
+    Looper looper(1U);
+    configure_short_quantization(looper);
+    require(looper.record(), "quantized first pass should start at frame zero");
+    constexpr std::array<float, 4U> start{0.1F, 0.2F, 0.3F, 0.4F};
+    std::array<float, start.size()> captured = start;
+    looper.process(captured, 1U);
+    require(looper.single_play(),
+            "quantized Single Play should queue a recording stop boundary");
+    require(looper.state() == LooperState::Recording,
+            "quantized recording should continue until its selected grid boundary");
+
+    std::array<float, 263U> until_boundary{};
+    looper.process(until_boundary, 1U);
+    require(looper.state() == LooperState::Recording &&
+                looper.loop_frames() == 267U,
+            "the take should include recording through the selected frame 267 boundary");
+
+    std::array<float, 16U> after_boundary{};
+    looper.process(after_boundary, 1U);
+    require(looper.state() == LooperState::Playing && looper.one_shot(),
+            "Single Play should transition from recording to one-shot at the boundary");
+    require(std::abs(after_boundary[0] - start[0]) < 1.0e-7F,
+            "one-shot playback should begin on the same boundary frame");
+
+    std::array<float, 300U> finish_pass{};
+    looper.process(finish_pass, 1U);
+    require(looper.state() == LooperState::Stopped && !looper.one_shot(),
+            "the quantized recording take should stop after its one playback pass");
+}
+
 void test_double_and_cut_reject_pending_quantized_start() {
     tabletfx::Looper looper(1U);
     constexpr std::array<float, 4U> original{0.1F, -0.2F, 0.3F, -0.4F};
@@ -1131,6 +1290,80 @@ void report_recording_budget_profile(bool half_time) {
     looper.stop();
 }
 
+void report_single_play_budget_profile() {
+    constexpr std::size_t channels = 2U;
+    constexpr std::size_t frames_per_callback = 128U;
+    constexpr std::size_t warmup_callbacks = 128U;
+    constexpr std::size_t measured_callbacks = 1'024U;
+    constexpr double sample_rate_hz = 48'000.0;
+    constexpr double callback_budget_ms =
+        1'000.0 * static_cast<double>(frames_per_callback) / sample_rate_hz;
+
+    tabletfx::Looper looper(static_cast<std::uint16_t>(channels));
+    record_pattern(looper, tabletfx::Looper::maximum_frames(),
+                   static_cast<std::uint16_t>(channels));
+    require(looper.single_play(),
+            "Single Play performance profile should arm a one-shot pass");
+
+    std::array<float, frames_per_callback * channels> block{};
+    std::vector<double> callback_ms;
+    callback_ms.reserve(measured_callbacks);
+    for (std::size_t callback = 0U;
+         callback < warmup_callbacks + measured_callbacks; ++callback) {
+        for (std::size_t frame = 0U; frame < frames_per_callback; ++frame) {
+            const float sample = static_cast<float>(
+                                     (callback + frame * 7U) % 29U + 1U) /
+                                 100.0F;
+            block[frame * channels] = sample;
+            block[frame * channels + 1U] = -sample;
+        }
+        const auto start = std::chrono::steady_clock::now();
+        looper.process(block, static_cast<std::uint16_t>(channels));
+        const auto end = std::chrono::steady_clock::now();
+        if (callback >= warmup_callbacks) {
+            callback_ms.push_back(
+                std::chrono::duration<double, std::milli>(end - start).count());
+        }
+        require(looper.state() == tabletfx::LooperState::Playing &&
+                    looper.one_shot(),
+                "Single Play benchmark must measure active one-shot playback");
+    }
+
+    std::sort(callback_ms.begin(), callback_ms.end());
+    const auto percentile = [&callback_ms](double fraction) {
+        const auto index = static_cast<std::size_t>(
+            std::ceil(fraction * static_cast<double>(callback_ms.size())) - 1.0);
+        return callback_ms[std::min(index, callback_ms.size() - 1U)];
+    };
+    const double p50 = percentile(0.50);
+    const double p95 = percentile(0.95);
+    const double p99 = percentile(0.99);
+    const double p999 = percentile(0.999);
+    const double maximum = callback_ms.back();
+    const std::size_t deadline_misses = static_cast<std::size_t>(
+        std::count_if(callback_ms.begin(), callback_ms.end(),
+                      [callback_budget_ms](double duration) {
+                          return duration > callback_budget_ms;
+                      }));
+    const auto budget_percent = [callback_budget_ms](double duration) {
+        return 100.0 * duration / callback_budget_ms;
+    };
+
+    std::cout << "Phrase Looper Single Play active-playback diagnostic"
+              << " callbacks=" << measured_callbacks
+              << " frames_per_callback=" << frames_per_callback
+              << " loop_frames=" << looper.loop_frames()
+              << " fixed_memory_bytes=" << looper.memory_bytes()
+              << " callback_budget_ms=" << std::fixed << std::setprecision(6)
+              << callback_budget_ms
+              << " budget_percent_p50/p95/p99/p99_9/max="
+              << budget_percent(p50) << '/' << budget_percent(p95) << '/'
+              << budget_percent(p99) << '/' << budget_percent(p999) << '/'
+              << budget_percent(maximum)
+              << " deadline_misses=" << deadline_misses << '/'
+              << measured_callbacks << '\n';
+}
+
 }  // namespace
 
 void* operator new(std::size_t size) {
@@ -1163,6 +1396,8 @@ int main() {
         test_play_once_forward_reverse_and_dry_passthrough();
         test_play_once_half_speed_and_callback_splits();
         test_play_once_process_does_not_allocate();
+        test_single_play_finishes_each_supported_transport_state();
+        test_single_play_process_does_not_allocate();
         test_half_speed_recording_captures_every_other_input_frame();
         test_overdub_undo_redo_record_replacement_and_clear();
         test_double_loop_duplicates_as_two_consecutive_copies();
@@ -1180,10 +1415,12 @@ int main() {
         test_auto_record_starts_replacement_with_undoable_previous_loop();
         test_process_does_not_allocate();
         test_quantization_is_opt_in_and_disabled_controls_remain_immediate();
+        test_single_play_quantized_recording_starts_at_stop_boundary();
         test_double_and_cut_reject_pending_quantized_start();
         test_quantized_record_and_stop_snap_to_selected_grid();
         test_quantized_auto_record_and_disable_cancels_pending_actions();
         test_quantized_process_does_not_allocate();
+        report_single_play_budget_profile();
         report_recording_budget_profile(false);
         report_recording_budget_profile(true);
         std::cout << "All looper tests passed.\n";

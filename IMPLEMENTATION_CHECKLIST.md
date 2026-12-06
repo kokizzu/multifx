@@ -1424,4 +1424,8 @@ Total source requirements: 327; approved additions: 12.
 ## Rock Box Dist descriptor UI follow-up (2026-12-06)
 
 - [x] Drive, Tone, Level, and project smoothing now share native metadata with the browser manifest. `make test` passed 158/158 CTests; manifest verification, `make web-build`, full local-Guitar-TECHS-DI `make web-browser-test`, and the 87-target Windows MinGW build passed. Added state, buffers, latency, and incremental DSP are all zero; absolute processor CPU use and Line 6/Z.Vex parity are unmeasured/unclaimed.
+## XR1-inspired Phrase Looper Single Play transport — 2026-12-06
+- [x] Implement the distinct project-authored `Single Play` command: from stopped, play one pass; during cyclic playback, finish the current pass; during first-pass recording, finalize then play once; during overdub, save the overdub and stop at the pass boundary. Preserve `Play Once` as a restart-from-beginning one-shot command.
+- [x] Verify Single Play native state transitions, quantized recording boundary, zero callback allocations, unchanged fixed storage, browser/WASM playback from the existing local Guitar-TECHS DI recording, and Windows MinGW core/offline-renderer build. Record exact CPU and memory measurements in `LATENCY_AND_QUALITY.md`.
+- [ ] Manual listening to Single Play and transport comparison on XR1 hardware; XR1 manual applicability to Simple Looper, installed firmware, and hardware DSP/UI parity remain unknown.
 *** End of File

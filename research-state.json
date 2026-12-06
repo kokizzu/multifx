@@ -41,11 +41,42 @@
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "XRecer XR1 — remaining named models",
-    "next_feature": "Identify XR1 named effects with exact-model manufacturer controls and limits; select the next implementable role only when its routing, ranges, defaults, memory, and real-time behavior can be justified.",
-    "qualification": "The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors."
+    "next_device": "HeadRush Prime — BBD Delay Mod refinement",
+    "next_feature": "Refine the existing project-authored BBD Delay Mod's bypass-level transition and feedback behavior; keep the manufacturer's exact curve and numeric mapping unknown, and measure the incremental CPU and memory cost.",
+    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors."
   },
   "completed_checkpoints": [
+    {
+      "name": "XRecer XR1-inspired Phrase Looper Single Play transport",
+      "device": "XRecer XR1; official Looper User Manual V1.1.0 checked 2026-12-05, not installed-firmware evidence",
+      "feature": "Separate project-authored Single Play transport command in the existing Phrase Looper. No XR1 UI, DSP, firmware, or sound parity is claimed.",
+      "date": "2026-12-06",
+      "category": "Loop & performance",
+      "official_sources": [
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Looper",
+          "url": "https://wiki.xrecer.com/docs/looper/index.html",
+          "revision": "V1.1.0 Looper page checked 2026-12-05. From stopped, play once; while playing, finish the current pass then stop; during first-pass recording, finish/save then play once; during overdub, finish/save and stop at the pass end. Applicability to Simple Looper and installed firmware remain unknown."
+        },
+        {
+          "title": "XRecer XR1 FAQ",
+          "url": "https://www.xrecer.com/pages/faq",
+          "revision": "Checked 2026-12-03. Quantize aligns recording start/end to a selected beat; no block variant, subdivisions, defaults, or tempo-change behavior are specified."
+        }
+      ],
+      "documented_controls": "Single Play is a transport gesture with four state-dependent behaviors. V1.1.0 is a manual revision, not proof of installed firmware or Simple Looper support.",
+      "project_controls": "Single Play: Stopped starts one pass; cyclic playback completes the current pass and stops; first-pass recording finalizes then plays once; overdub finalizes and stops at the pass boundary. During quantized first-pass recording, stop and playback begin at the selected grid. Existing Play Once remains a separate one-shot that starts/restarts from the loop beginning (or end in reverse). No buffers, samples, callback allocations, or fixed latency are added.",
+      "verification": {
+        "native": "make test-phrase-looper passed state-transition, quantized-stop, Play Once restart distinction, fixed-memory, and zero-process-allocation checks. Native stereo memory remains 3,072,216 B (3,072,000 B sample storage plus 216 B object state).",
+        "browser": "make web-test-phrase-looper passed on HeadlessChrome 151 with prerecorded Guitar-TECHS DI. Single Play completed the current 26,214-frame pass in 227.835 ms; active output RMS 0.044411 and post-wrap RMS 0. Browser effect memory was 3,072,152 B.",
+        "windows": "make windows-cross-build compiles the MinGW shared core and offline renderer; native Windows audio/UI runtime remains untested.",
+        "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks, 2.666667 ms budget, 192,000-frame loop: active one-shot p50/p95/p99/p99.9/max 0.025125/0.025500/0.026625/0.040500/0.043125% across 1,024 measured callbacks, with 0/1,024 deadline misses. Isolated processor-call timing, not total-chain or target-device DSP use."
+      },
+      "remaining": [
+        "Manual listening, XR1 physical comparison, installed firmware, Simple Looper applicability, and Android/Linux/Windows target-device timing remain unverified.",
+        "The implementation is project-authored and does not claim XR1 UI, DSP, firmware, or sound parity."
+      ]
+    },
     {
       "name": "Line 6 Helix Stadium 12 String role — project-authored doubler",
       "device": "Line 6 Helix Stadium; current manufacturer pages checked 2026-12-06; installed firmware unknown",

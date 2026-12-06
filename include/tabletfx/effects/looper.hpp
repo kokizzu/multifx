@@ -154,6 +154,7 @@ public:
         quantizer_.set_enabled(enabled);
         pending_record_start_ = false;
         pending_record_stop_ = false;
+        pending_record_stop_play_once_ = false;
     }
     void set_quantization_sample_rate(double sample_rate_hz) noexcept {
         quantizer_.set_sample_rate(sample_rate_hz);
@@ -185,6 +186,53 @@ public:
     // Reverse and Half Time use the same position stepping as ordinary Play.
     [[nodiscard]] bool play_once() noexcept {
         return start_playback(true);
+    }
+
+    // Completes the current transport pass. From stopped this starts one
+    // one-shot pass; during first-pass recording it finalizes the take and
+    // plays it once; during overdub it saves the edit at the next loop wrap.
+    // This is a project-authored interpretation of the XR1 manual's Single
+    // Play behavior, not XR1 UI or DSP parity.
+    [[nodiscard]] bool single_play() noexcept {
+        if (loop_frames_ == 0U || pending_record_start_ ||
+            state_ == LooperState::ShortCutRecording) {
+            return false;
+        }
+
+        switch (state_) {
+        case LooperState::Stopped:
+            if (pending_record_stop_) return false;
+            return start_playback(true);
+        case LooperState::Playing:
+            if (pending_record_stop_) return false;
+            one_shot_ = true;
+            return true;
+        case LooperState::Recording:
+            if (pending_record_stop_) {
+                pending_record_stop_play_once_ = true;
+                return true;
+            }
+            if (quantizer_.enabled()) {
+                const std::uint64_t frames_until_boundary =
+                    quantizer_.frames_until_next_boundary(quantization_frame_);
+                if (frames_until_boundary > 0U) {
+                    pending_record_stop_ = true;
+                    pending_record_stop_play_once_ = true;
+                    pending_record_stop_frame_ = saturating_add(
+                        quantization_frame_, frames_until_boundary);
+                    return true;
+                }
+            }
+            finish_recording_for_playback(true);
+            return true;
+        case LooperState::Overdubbing:
+            if (pending_record_stop_) return false;
+            stop_overdub_at_boundary_ = true;
+            return true;
+        case LooperState::ShortCutRecording:
+            return false;
+        }
+        return false;
     }
 
     // Two taps replace the loop from the current forward, full-speed playhead.
@@ -225,6 +273,7 @@ public:
         record_position_ = 0U;
         playback_position_ = 0.0;
         one_shot_ = false;
+        stop_overdub_at_boundary_ = false;
         state_ = LooperState::Overdubbing;
         return true;
     }
@@ -375,11 +424,13 @@ public:
         playback_position_ = 0.0;
         pending_record_start_ = false;
         pending_record_stop_ = false;
+        pending_record_stop_play_once_ = false;
         state_ = LooperState::Stopped;
         auto_record_above_threshold_ = false;
         reverse_ = false;
         half_speed_ = false;
         one_shot_ = false;
+        stop_overdub_at_boundary_ = false;
         undo_available_ = false;
         redo_available_ = false;
     }
@@ -503,7 +554,11 @@ private:
         }
         if (pending_record_stop_ &&
             absolute_frame >= pending_record_stop_frame_) {
-            stop_immediately();
+            if (pending_record_stop_play_once_) {
+                finish_recording_for_playback(true);
+            } else {
+                stop_immediately();
+            }
             return true;
         }
         return false;
@@ -512,6 +567,8 @@ private:
     void stop_immediately() noexcept {
         pending_record_start_ = false;
         pending_record_stop_ = false;
+        pending_record_stop_play_once_ = false;
+        stop_overdub_at_boundary_ = false;
         state_ = LooperState::Stopped;
         record_position_ = 0U;
         half_speed_record_phase_ = false;
@@ -526,8 +583,19 @@ private:
                                  ? static_cast<double>(loop_frames_ - 1U)
                                  : 0.0;
         one_shot_ = one_shot;
+        stop_overdub_at_boundary_ = false;
         state_ = LooperState::Playing;
         return true;
+    }
+
+    void finish_recording_for_playback(bool one_shot) noexcept {
+        pending_record_stop_ = false;
+        pending_record_stop_play_once_ = false;
+        state_ = LooperState::Stopped;
+        record_position_ = 0U;
+        half_speed_record_phase_ = false;
+        one_shot_ = false;
+        if (loop_frames_ > 0U) (void)start_playback(one_shot);
     }
 
     void finish_one_shot() noexcept {
@@ -572,11 +640,8 @@ private:
             }
             if (state_ == LooperState::Recording) {
                 if (loop_frames_ >= kMaximumFrames) {
-                    state_ = LooperState::Playing;
-                    playback_position_ = reverse_
-                                             ? static_cast<double>(loop_frames_ - 1U)
-                                             : 0.0;
-                    pending_record_stop_ = false;
+                    finish_recording_for_playback(
+                        pending_record_stop_play_once_);
                     render_playback_frame(interleaved, sample_offset);
                     continue;
                 }
@@ -600,10 +665,8 @@ private:
                 }
                 ++loop_frames_;
                 if (loop_frames_ == kMaximumFrames) {
-                    state_ = LooperState::Playing;
-                    playback_position_ = reverse_
-                                             ? static_cast<double>(loop_frames_ - 1U)
-                                             : 0.0;
+                    finish_recording_for_playback(
+                        pending_record_stop_play_once_);
                 }
                 continue;
             }
@@ -639,7 +702,13 @@ private:
                     interleaved[index] = input + old_loop;
                 }
                 ++record_position_;
-                if (record_position_ == loop_frames_) record_position_ = 0U;
+                if (record_position_ == loop_frames_) {
+                    record_position_ = 0U;
+                    if (stop_overdub_at_boundary_) {
+                        stop_overdub_at_boundary_ = false;
+                        state_ = LooperState::Stopped;
+                    }
+                }
                 continue;
             }
 
@@ -675,6 +744,8 @@ private:
         materialize_split_clip();
         pending_record_start_ = false;
         pending_record_stop_ = false;
+        pending_record_stop_play_once_ = false;
+        stop_overdub_at_boundary_ = false;
         std::swap(active_buffer_, history_buffer_);
         history_frames_ = loop_frames_;
         history_is_shared_ = false;
@@ -809,6 +880,8 @@ private:
     LooperState state_ = LooperState::Stopped;
     bool pending_record_start_ = false;
     bool pending_record_stop_ = false;
+    bool pending_record_stop_play_once_ = false;
+    bool stop_overdub_at_boundary_ = false;
     bool auto_record_enabled_ = false;
     bool auto_record_above_threshold_ = false;
     bool reverse_ = false;

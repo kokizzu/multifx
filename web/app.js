@@ -14015,6 +14015,11 @@ async function runPhraseLooperEditBrowserSmokeTest() {
   let analyser = null;
   let silentGain = null;
   let outputRms = 0;
+  let halfTimeOutputRms = 0;
+  let halfTimeFrames = 0;
+  let singlePlayOutputRms = 0;
+  let singlePlayCompletionMs = 0;
+  let singlePlayPostOutputRms = 0;
 
   const clickCommand = async (command, description) => {
     const previousMessage = lastLooperStatusMessage;
@@ -14366,6 +14371,44 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error("Phrase Looper Short Cut must reuse its existing sample buffers.");
     }
 
+    if (document.querySelector('[data-looper-command="10"]')?.textContent.trim() !== "Single Play") {
+      throw new Error("Phrase Looper Single Play button is missing from the transport UI.");
+    }
+    const cyclicSinglePlay = await clickCommand(1, "cyclic playback before Single Play");
+    if (!cyclicSinglePlay.accepted || cyclicSinglePlay.state !== 2) {
+      throw new Error("Phrase Looper could not start cyclic playback before Single Play.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, loopPassMs * 0.6));
+    const singlePlayArmedAt = performance.now();
+    const singlePlayStatus = await clickCommand(10, "Single Play current pass");
+    if (!singlePlayStatus.accepted || singlePlayStatus.state !== 2 ||
+        singlePlayStatus.frames !== recutFrames) {
+      throw new Error("Phrase Looper Single Play did not arm the active pass.");
+    }
+    const singlePlayStopped = await waitForLooperState(
+      0,
+      "Single Play current pass boundary",
+      (status) => {
+        if (status.state === 2) {
+          singlePlayOutputRms = Math.max(singlePlayOutputRms, readOutputRms());
+        }
+      },
+    );
+    singlePlayCompletionMs = performance.now() - singlePlayArmedAt;
+    if (!Number.isFinite(singlePlayOutputRms) || singlePlayOutputRms <= 1e-5 ||
+        singlePlayStopped.frames !== recutFrames) {
+      throw new Error("Phrase Looper Single Play did not produce and retain one active pass.");
+    }
+    if (singlePlayCompletionMs > loopPassMs * 0.75) {
+      throw new Error(`Single Play restarted from the beginning instead of finishing the current pass (${singlePlayCompletionMs.toFixed(1)} ms of ${loopPassMs.toFixed(1)} ms).`);
+    }
+    await new Promise((resolve) => setTimeout(resolve,
+      Math.max(80, 1000 * analyser.fftSize / audioContext.sampleRate + 20)));
+    singlePlayPostOutputRms = readOutputRms();
+    if (!Number.isFinite(singlePlayPostOutputRms) || singlePlayPostOutputRms > 1e-5) {
+      throw new Error(`Phrase Looper Single Play continued producing output after wrap (RMS ${singlePlayPostOutputRms}).`);
+    }
+
     stopSource(false);
     const replacementSilence = audioContext.createBufferSource();
     replacementSilence.buffer = silence;
@@ -14421,6 +14464,9 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       playOnceOutputRms,
       playOnceStoppedState: playOnceStopped.state,
       playOncePostOutputRms,
+      singlePlayOutputRms,
+      singlePlayCompletionMs,
+      singlePlayPostOutputRms,
       cyclicPlayStateAfterTwoPasses: cyclicPlayStatus.state,
       effectMemoryBytes,
       playOutputRms: outputRms,
@@ -32465,14 +32511,8 @@ async function runBrowserSelfTest() {
        document.title = "PASS · XR1 Cabinet IR HPF/LPF browser test";
        return;
      }
-     await ensureConvolutionIRLoaded();
-      if (new URLSearchParams(location.search).get("selftest") === "studio-pan-delay") {
-        testResult.textContent = "Checking Studio Pan Delay modulation and spillover with local guitar playback…";
-       if (new URLSearchParams(location.search).get("selftest") === "fast-hard-gate") {
-         testResult.textContent = "Checking Fast Hard Gate category and Play output with local guitar DI…";
-        if (new URLSearchParams(location.search).get("selftest") === "fractal-plex-verb") {
       if (new URLSearchParams(location.search).get("selftest") === "phrase-looper") {
-         testResult.textContent = "Recording prerecorded Guitar-TECHS DI and checking Phrase Looper Play Once versus cyclic Play…";
+      testResult.textContent = "Recording prerecorded Guitar-TECHS DI and checking Phrase Looper Play Once, Single Play, and cyclic Play…";
         const phraseLooperSmoke = await runPhraseLooperEditBrowserSmokeTest();
         const focusedReport = {
           result: "passed",

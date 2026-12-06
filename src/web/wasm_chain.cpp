@@ -2010,6 +2010,7 @@ public:
         case 7U: return looper->double_loop();
         case 8U: return looper->play_once();
         case 9U: return looper->short_cut();
+        case 10U: return looper->single_play();
         default: return false;
         }
     }
