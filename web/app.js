@@ -24320,8 +24320,8 @@ async function runXr1WowFlutterBrowserSmokeTest(reference, captureView, captureB
     stopSource(false);
 
     let barrierSequence = 0;
-    const capture = async (enabled) => {
-      updateXr1WowFlutter();
+    const capture = async (enabled, updateControls = true) => {
+      if (updateControls) updateXr1WowFlutter();
       document.querySelectorAll("[data-effect]").forEach((box, index) => {
         box.checked = index === 0 || (enabled && index === effectIndex);
         workletNode.port.postMessage({ type: "enable", index, value: box.checked });
@@ -24365,13 +24365,20 @@ async function runXr1WowFlutterBrowserSmokeTest(reference, captureView, captureB
     };
 
     const dry = await capture(false);
-    xr1WowRate.value = "1.4";
-    xr1WowDepth.value = "0.8";
-    xr1FlutterRate.value = "10.7";
-    xr1FlutterDepth.value = "0.4";
-    xr1WowMix.value = "100";
-    updateXr1WowFlutter();
-    const wet = await capture(true);
+    const inputValues = [...DEFAULT_PARAMETERS.xr1WowFlutter];
+    const inputTargets = [1.4, 0.8, 10.7, 0.4, 100];
+    for (let index = 0; index < xr1WowFlutterControls.length; index += 1) {
+      const control = xr1WowFlutterControls[index];
+      inputValues[index] = inputTargets[index];
+      control.value = String(inputTargets[index]);
+      control.dispatchEvent(new Event("input", { bubbles: true }));
+      if (DEFAULT_PARAMETERS.xr1WowFlutter.some(
+        (value, parameterIndex) => value !== inputValues[parameterIndex],
+      )) {
+        throw new Error(`XR1 Wow Flutter input event did not update ${control.id}.`);
+      }
+    }
+    const wet = await capture(true, false);
     const dryMetrics = measure(dry);
     const wetMetrics = measure(wet);
     let differenceSquares = 0;
@@ -24380,6 +24387,29 @@ async function runXr1WowFlutterBrowserSmokeTest(reference, captureView, captureB
       differenceSquares += difference * difference;
     }
     const differenceRms = Math.sqrt(differenceSquares / Math.max(1, dry.length));
+
+    const changeValues = [...inputValues];
+    const changeTargets = [0.9, 0.45, 8.4, 0.2, 60];
+    for (let index = 0; index < xr1WowFlutterControls.length; index += 1) {
+      const control = xr1WowFlutterControls[index];
+      changeValues[index] = changeTargets[index];
+      control.value = String(changeTargets[index]);
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+      if (DEFAULT_PARAMETERS.xr1WowFlutter.some(
+        (value, parameterIndex) => value !== changeValues[parameterIndex],
+      )) {
+        throw new Error(`XR1 Wow Flutter change event did not update ${control.id}.`);
+      }
+    }
+    const changed = await capture(true, false);
+    let changeDifferenceSquares = 0;
+    for (let index = 0; index < wet.length; index += 1) {
+      const difference = changed[index] - wet[index];
+      changeDifferenceSquares += difference * difference;
+    }
+    const changeDifferenceRms = Math.sqrt(
+      changeDifferenceSquares / Math.max(1, wet.length),
+    );
     const activeEffectStateBytes = await new Promise((resolve, reject) => {
       const token = `xr1-wow-flutter-memory-${Date.now()}`;
       const timeout = setTimeout(() => {
@@ -24397,8 +24427,9 @@ async function runXr1WowFlutterBrowserSmokeTest(reference, captureView, captureB
       workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
     });
     if (dryMetrics.rms <= 1e-6 || wetMetrics.rms <= 1e-6 || differenceRms <= 1e-6 ||
+        changeDifferenceRms <= 1e-6 ||
         !(activeEffectStateBytes > 0 && activeEffectStateBytes <= 10000)) {
-      throw new Error(`XR1 Wow Flutter Play/capture or active memory failed (dry=${JSON.stringify(dryMetrics)}, wet=${JSON.stringify(wetMetrics)}, differenceRms=${differenceRms}, memory=${activeEffectStateBytes}).`);
+      throw new Error(`XR1 Wow Flutter Play/capture or active memory failed (dry=${JSON.stringify(dryMetrics)}, wet=${JSON.stringify(wetMetrics)}, differenceRms=${differenceRms}, changeDifferenceRms=${changeDifferenceRms}, memory=${activeEffectStateBytes}).`);
     }
     return {
       category: "Modulation",
@@ -24411,7 +24442,7 @@ async function runXr1WowFlutterBrowserSmokeTest(reference, captureView, captureB
       wetCenterDelayMs: 2,
       dryLatencyFrames: 0,
       activeEffectStateBytes,
-      captureMetrics: { dryMetrics, wetMetrics, differenceRms },
+      captureMetrics: { dryMetrics, wetMetrics, differenceRms, changeDifferenceRms },
       XrecerDspOrSoundParity: false,
     };
   } finally {
