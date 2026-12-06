@@ -39,7 +39,35 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     port.addEventListener("message", onMessage);
     port.postMessage({ type: "test-barrier", token });
   });
-  const rmsDifference = (left, right) => {
+  const rmsDifference = (left, right, channels) => {
+    const frameCount = Math.floor(Math.min(left.length, right.length) / channels);
+    const maximumOffset = Math.min(128, Math.floor(frameCount / 4));
+    let bestOffset = 0;
+    let bestSparseError = Number.POSITIVE_INFINITY;
+    for (let offset = -maximumOffset; offset <= maximumOffset; offset += 1) {
+      const firstLeftFrame = Math.max(offset, 0);
+      const firstRightFrame = Math.max(-offset, 0);
+      const comparedFrames = frameCount - Math.abs(offset);
+      let squared = 0;
+      let count = 0;
+      for (let frame = 0; frame < comparedFrames; frame += 32) {
+        for (let channel = 0; channel < channels; channel += 1) {
+          const leftSample = left[(firstLeftFrame + frame) * channels + channel];
+          const rightSample = right[(firstRightFrame + frame) * channels + channel];
+          const difference = leftSample - rightSample;
+          squared += difference * difference;
+          count += 1;
+        }
+      }
+      const sparseError = squared / Math.max(1, count);
+      if (sparseError < bestSparseError) {
+        bestSparseError = sparseError;
+        bestOffset = offset;
+      }
+    }
+    const firstLeftFrame = Math.max(bestOffset, 0);
+    const firstRightFrame = Math.max(-bestOffset, 0);
+    const comparedFrames = frameCount - Math.abs(bestOffset);
     let squared = 0;
     for (let i = 0; i < left.length; i += 1) {
       const difference = left[i] - right[i];
@@ -124,6 +152,10 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         line.crossFeedback.value = "0";
         line.level.value = "100";
         line.pan.value = String(pans[index]);
+        line.ringModFrequencyHz.value = "440";
+        line.ringModMix.value = "0";
+        line.chorusRateHz.value = "0.5";
+        line.chorusDepthMs.value = "0";
       });
       controls.lfoControls.forEach((lfo) => {
         lfo.waveform.value = "0";
@@ -155,10 +187,25 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       setControls();
       controls.globalMixEnabled.checked = enabled;
       controls.globalMixOffset.value = String(offsetPoints);
+      if (chorusEnabled) {
+        controls.lineControls[0].timeMs.value = "10";
+        controls.lineControls[0].chorusRateHz.value = "2";
+        controls.lineControls[0].chorusDepthMs.value = "4";
+      }
+      if (ringModEnabled) {
+        controls.lineControls[0].ringModFrequencyHz.value = "713";
+        controls.lineControls[0].ringModMix.value = "100";
+        controls.ringModMasterFrequency.value = "1.25";
+        controls.ringModMasterMix.value = "100";
+      }
       updateOptions();
       await waitForBarrier();
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      workletNode.port.postMessage({
+        type: "capture-reset",
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
       await waitForBarrier();
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
@@ -193,8 +240,14 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       effectIndex: 72,
       defaultEnabled: false,
       defaultOffsetPoints: 0,
-      disabledOffsetRms: disabledRms,
-      enabledPlus20ppRms: enabledRms,
+      disabledOffsetRms: disabledRms.rms,
+      disabledCaptureOffsetFrames: disabledRms.offsetFrames,
+      enabledPlus20ppRms: enabledRms.rms,
+      enabledCaptureOffsetFrames: enabledRms.offsetFrames,
+      ringModOutputDifferenceRms: ringModRms.rms,
+      ringModCaptureOffsetFrames: ringModRms.offsetFrames,
+      chorusOutputDifferenceRms: chorusRms.rms,
+      chorusCaptureOffsetFrames: chorusRms.offsetFrames,
       channels: reference.channels,
       frames: reference.frames,
     };

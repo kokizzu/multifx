@@ -101,10 +101,10 @@ const TUNER_TIME = EFFECTS.length + 15;
 
 function configureMultiDelay(module, chain, parameters = {}) {
   const defaults = [
-    { timeMs: 250, timeMode: 0, division: 4, feedback: 0, crossFeedback: 0, level: 1, pan: 0.1 },
-    { timeMs: 375, timeMode: 0, division: 3, feedback: 0, crossFeedback: 0, level: 1, pan: 0.35 },
-    { timeMs: 500, timeMode: 0, division: 2, feedback: 0, crossFeedback: 0, level: 1, pan: 0.65 },
-    { timeMs: 750, timeMode: 0, division: 0, feedback: 0, crossFeedback: 0, level: 1, pan: 0.9 },
+    { timeMs: 250, timeMode: 0, division: 4, feedback: 0, crossFeedback: 0, level: 1, pan: 0.1, chorusRateHz: 0.5, chorusDepthMs: 0 },
+    { timeMs: 375, timeMode: 0, division: 3, feedback: 0, crossFeedback: 0, level: 1, pan: 0.35, chorusRateHz: 0.5, chorusDepthMs: 0 },
+    { timeMs: 500, timeMode: 0, division: 2, feedback: 0, crossFeedback: 0, level: 1, pan: 0.65, chorusRateHz: 0.5, chorusDepthMs: 0 },
+    { timeMs: 750, timeMode: 0, division: 0, feedback: 0, crossFeedback: 0, level: 1, pan: 0.9, chorusRateHz: 0.5, chorusDepthMs: 0 },
   ];
   const lines = Array.isArray(parameters.lines) ? parameters.lines : defaults;
   for (let index = 0; index < 4; index += 1) {
@@ -313,6 +313,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.captureControl = config.captureControl ? new Int32Array(config.captureControl) : null;
     this.captureOffset = 0;
     this.captureComplete = false;
+    this.captureStartOnInput = false;
+    this.captureStarted = true;
+    this.resetChainAtCaptureStart = false;
     this.tunerGeneration = 0;
     this.tunerReading = { valid: false, midiNote: -1, frequencyHz: 0, cents: 0, confidence: 0 };
     this.enabled = config.enabled || Array.from(
@@ -1646,6 +1649,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "capture-reset") {
       this.captureOffset = 0;
       this.captureComplete = false;
+      this.captureStartOnInput = Boolean(message.startOnInput);
+      this.captureStarted = !this.captureStartOnInput;
+      this.resetChainAtCaptureStart =
+        this.captureStartOnInput && Boolean(message.resetChainAtInput);
       if (this.captureControl) {
         Atomics.store(this.captureControl, 0, 0);
         Atomics.store(this.captureControl, 1, 0);
@@ -2651,6 +2658,28 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     const heap = this.module.HEAPF32;
     const startBlockMs = nowMs();
     const samples = frames * this.channels;
+    let captureStartFrame = 0;
+    if (this.captureStartOnInput && !this.captureStarted && this.capture &&
+        this.captureControl) {
+      let inputStarted = false;
+      for (let frame = 0; frame < frames && !inputStarted; frame += 1) {
+        for (let channel = 0; channel < this.channels; channel += 1) {
+          const source = inputChannels?.[channel] || inputChannels?.[0];
+          if (source && Math.abs(source[frame]) > 1e-6) {
+            captureStartFrame = frame;
+            inputStarted = true;
+            break;
+          }
+        }
+      }
+      if (inputStarted) {
+        if (this.resetChainAtCaptureStart) {
+          this.module._tf_chain_reset(this.chain);
+          this.resetChainAtCaptureStart = false;
+        }
+        this.captureStarted = true;
+      }
+    }
 
     for (let frame = 0; frame < frames; frame += 1) {
       for (let channel = 0; channel < this.channels; channel += 1) {
@@ -2746,8 +2775,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     }
 
     if (this.active && this.capture && this.captureControl &&
-        !this.captureComplete) {
-      for (let i = 0; i < samples && this.captureOffset < this.capture.length; i += 1) {
+        this.captureStarted && !this.captureComplete) {
+      for (let i = captureStartFrame * this.channels;
+           i < samples && this.captureOffset < this.capture.length; i += 1) {
         this.capture[this.captureOffset] = heap[this.outputIndex + i];
         this.captureOffset += 1;
       }

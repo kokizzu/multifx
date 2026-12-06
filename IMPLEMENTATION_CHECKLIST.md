@@ -1416,6 +1416,17 @@ Total source requirements: 327; approved additions: 12.
 - [x] Verify the repository suite (13 fixture checks and 156/156 CTests) and Windows MinGW shared-core/offline-renderer cross-build with `make test` and `make windows-cross-build`.
 - [x] Record 164,056 B native object/state, zero dry latency, 528-frame wet onset at 48 kHz, and measured callback-budget CPU percentiles in `LATENCY_AND_QUALITY.md`.
 - [ ] Manual listening and physical Android/Linux/Windows playback, device latency/xrun measurements, and comparison against any target commercial hardware remain.
+
+## Fractal FM9-family Multi-Delay per-voice Chorus (2026-12-05)
+
+- [x] Verify the November 2026 Fractal Audio Blocks Guide, printed pp. 64–66: Master Chorus Rate and Depth scale four individual chorus units; voices 1–4 have separate LFO Rate/Depth controls; the chorus subsection is unavailable on Quad Tape. The guide publishes no numeric ranges/defaults, waveform, or DSP cost.
+- [x] Add project-authored controls to the existing Delay picker ID 72, with no new row: per-voice rate 0.05–10 Hz (0.5 Hz default), depth 0–5 ms (0 default), Master Rate 0.25–4× (1× default), and Master Depth 0–2× (1× default). The four sine LFOs use fixed 90° phase offsets and positive delay spans; these are project choices, not Fractal settings or sound parity. Chorus adds no delay buffer or fixed latency.
+- [x] `make test-fractal-multitap-global-mix` passes defaults/legacy identity, independent voices, master scaling and bounds, supported-topology behavior, Quad Tape identity, reset/partition continuity, phase preservation across ordinary `configure()` updates, and allocation-free processing with active chorus.
+- [x] `make web-test-fractal-multitap-global-mix` passes local prerecorded stereo Guitar-TECHS DI Play through browser/WASM. All four rates/depths and master controls are checked; controls disable on Quad Tape; the 2026-12-06 active-chorus capture differs from baseline (RMS 0.0079623, aligned at 0 frames). `make windows-cross-build` passes.
+- [x] `make test` passes documentation validation (332 source requirements / 347 tracked rows), 13 audio-fixture safety tests, 6 effect-descriptor tests, and 161/161 native CTests.
+- [x] Latest Ryzen 9 5950X Release benchmark rerun on 2026-12-06, 48 kHz stereo, 128-frame / 2.6667 ms callbacks, 3,000 warm-up and 20,000 measured callbacks: same-settings zero-depth baseline p50/p95/p99/p99.9/max = 0.1391/0.2209/0.2591/0.4999/0.9882%; all four voices active at 0.7/0.9/1.1/1.3 Hz, 4 ms depth each, Master Rate 1.5× and Master Depth 1.25× = 0.5802/0.6780/0.8948/1.1940/2.2426%. Both had 0/20,000 deadline misses; active p95 adds 0.4571 percentage points over the matched baseline. The full Multi-Delay state is 525,192 B, 144 B above the previously recorded pre-chorus state; see `LATENCY_AND_QUALITY.md`. These are isolated host processor-call costs, not Fractal DSP or device guarantees; run-to-run timing varies.
+- [ ] Manual listening, physical FM9 comparison, exact Mark II Turbo/installed firmware applicability, and sustained Android/Linux/Windows device timing remain.
+
 ## Fender Tone Master Pro Glooper per-lane Time — 2026-12-05
 
 - [x] Add a per-lane capture/loop-duration limit of 0.25–2.00 s, defaulting to 2.00 s. The existing 2.00 s backing buffers remain fixed; shorter limits finalize and loop earlier without callback-time allocation or added latency.
