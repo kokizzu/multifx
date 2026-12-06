@@ -27,9 +27,18 @@ The Guide lists these controls and distinctions:
 | Input Mode | Mono sums inputs before processing. Stereo routes L to voices 1/3 and R to voices 2/4 for Quad types; Dual routes L/R to voices 1/2. |
 | LFO | Shared Rate, Tempo, and Depth modulate detune. The Guide describes 90-degree phase offsets among voices. |
 | Master and Mix | Master Level, Pan, Feedback, Pitch, Delay, and Mix. |
-| Detector Source | Block In or an input source supplies pitch information for the shifter. |
-| Pitch Tracking | Chromatic types can optimize shifting for single notes or chords. |
-| Formant Correction | Available for Chromatic types; intended to retain natural resonances during larger shifts. |
+| Detector Source | Block In or physical Input 1/2/3/4 supplies pitch information. Block In can follow delay/effect tails and Pitch-block feedback; a physical input is independent of preceding preset effects. Detune and Crystal types do not use the detector. |
+| Pitch Tracking | Chromatic types can optimize shifting for single NOTES or CHORDS; the guide gives no algorithm, quality, or latency measurements. |
+| Formant Correction | ON/OFF for Chromatic, Diatonic, Arpeggiator, and Custom Shifter; intended to retain natural guitar/cab resonances during larger shifts. |
+| Formant Shift | ±12 semitones for the resonances without changing pitch; works together with Formant Correction. |
+
+**Pitch-control applicability audit (2026-12-06):** the current Blocks Guide PDF
+names FM9 in its introduction and says some features vary by product, while the
+live FM9 Downloads page describes the guide as covering Axe-Fx III/FM3 only.
+Firmware v12.0 is listed for FM9 Original/Turbo, not Mark II Turbo by name. The
+exact Mark II Turbo controls and installed firmware therefore remain unverified.
+The guide does not provide tracking or formant algorithms, defaults (except
+Formant Shift's ±12-semitone span), DSP cost, or latency for these controls.
 
 **Notes/Chords tracking audit:** The Guide describes this as a tracking mode for
 the Chromatic pitch shifter; it does not specify the detector algorithm or
@@ -69,8 +78,13 @@ LFO, 120 BPM, zero LFO depth, and unity Master scales. The project voice
 starting shifts are +7/−12/0/0 semitones; the last two are quieter voices in
 the four-voice UI default.
 
-The project does **not** implement the Guide's Detector Source or Pitch
-Tracking choices, or Formant Correction. The existing
+Pitch ID 112 does **not** implement the Guide's Detector Source, Pitch Tracking,
+or Formant Correction controls. The browser/native chain has no independently
+selectable physical detector-input bus, and ID 112 performs fixed shifting
+without input-note detection, so the documented choices are not exposed as
+cosmetic controls. The separate Custom Shifter at ID 146 has project-authored
+formant-envelope controls; they are not Fractal controls or algorithm parity
+and do not apply to ID 112. The existing
 `FractalChromaticHarmonizer` implements Quad Chromatic Delay's feedback-after-
 shift topology, with a separate post-shift feedback path per voice. The new
 `FractalChromaticPitch` implementation adds Dual mode's cross-coupled
