@@ -15618,6 +15618,7 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
   const previousEffectState = enabledEffects();
   const previousControls = primeBbdDelayControls.map((control) => control.value);
   const previousCategory = effectCategoryFilter.value;
+  let lastCaptureMeters = null;
   const row = document.querySelector('[data-effect="147"]')?.closest(".effect-row");
   const effectInput = row?.querySelector('[data-effect="147"]');
   const effectRows = [...effectsList.querySelectorAll(".effect-row")];
@@ -15693,7 +15694,14 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
       effectInput.checked = enabled;
       workletNode.port.postMessage({ type: "enable", index: 147, value: enabled });
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      // Playback activates the worklet before scheduling the source. Start
+      // recording only when the guitar reaches the input, so an initial
+      // silent render quantum cannot fill the dry-reference capture.
+      workletNode.port.postMessage({
+        type: "capture-reset",
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
       await waitForBrowserSmokeWorkletBarrier(false);
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
@@ -15707,11 +15715,24 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
       ]);
       await waitForCapture(captureView, reference.samples.length);
       await stopBrowserSmokePlaybackAndWait();
-      return new Float32Array(captureBuffer).slice(0, reference.samples.length);
+      lastCaptureMeters = readLatestMeters();
+      const captured = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+      const capturedPeak = captured.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
+      if (capturedPeak <= 1e-6) {
+        throw new Error(`Prime BBD Delay Play-flow capture contained silence: ${JSON.stringify({
+          enabled,
+          mix,
+          capturedPeak,
+          lastCaptureMeters,
+        })}.`);
+      }
+      return captured;
     };
 
     const dryReference = await capturePlay(false, 0.25);
+    const dryReferenceMeters = lastCaptureMeters;
     const exactDry = await capturePlay(true, 0);
+    const exactDryMeters = lastCaptureMeters;
     let firstDryMismatch = -1;
     let lastDryMismatch = -1;
     let dryMismatchCount = 0;
@@ -15739,6 +15760,8 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
         dryMismatchCount,
         dryMaxDifference,
         dryRmsDifference: Math.sqrt(dryDifferenceSquares / Math.max(1, dryReference.length)),
+        dryReferenceMeters,
+        exactDryMeters,
         neighboringSamples: context,
       })}.`);
     }
