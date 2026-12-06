@@ -985,6 +985,9 @@ void test_memory_cap_reset_and_process_no_allocations() {
     parameters.time_lfo[0].waveform =
         tabletfx::MultiDelayLfoWaveform::random;
     parameters.time_lfo[0].depth_ms = 4.0F;
+    parameters.chorus_lfo[0].depth_ms = 2.0F;
+    parameters.ring_mod_mix[0] = 0.35F;
+    parameters.master_ring_mod_mix = 1.0F;
     parameters.global_mix_enabled = true;
     parameters.global_mix_offset = 0.1F;
     tabletfx::MultiDelay delay(48000.0F, 100.0F, parameters);
