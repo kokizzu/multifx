@@ -226,6 +226,25 @@ measurement.
   file sizes, not resident memory. This Linux microbenchmark does not establish
   Android, Windows, or browser/WASM performance or predict every production
   effect.
+- [x] **Latest reproducibility rerun (2026-12-06):** `make bench-language-dsp`
+  passed with Goose v2026.5 and matching GCC/G++ 13.3.0, five alternating
+  `-O2` runs, fast-math disabled, and matching checksums. Values below are
+  medians across runs; CPU use is average / p99 percent of the 2.667 ms callback
+  deadline. Every workload had zero deadline misses.
+
+  | Workload | State | C++ average / p99 | Goose average / p99 |
+  | --- | ---: | ---: | ---: |
+  | No-op floor | 0 B | 0.0008% / 0.0011% | 0.0009% / 0.0011% |
+  | Drive | 0 B | 0.0030% / 0.0045% | 0.0031% / 0.0079% |
+  | One-pole low-pass | 8 B | 0.0185% / 0.0195% | 0.0074% / 0.0079% |
+  | 64-frame stereo feedback delay | 520 B | 0.0082% / 0.0109% | 0.0053% / 0.0098% |
+  | Drive → filter → delay | 528 B | 0.0277% / 0.0353% | 0.0144% / 0.0221% |
+
+  Goose's combined-chain average was 48% lower and p99 was 37% lower in this
+  run; filter and delay were also faster. Drive timing remains close to the
+  measurement floor. The Goose executable was 92,624 B versus 21,464 B for C++;
+  those are file sizes, not resident memory. This is still a Linux microbenchmark
+  and does not establish a universal language winner or target-device/WASM cost.
 - [x] **Sweep Delay ID42 production Goose kernel:** latest 20,000-callback 48 kHz stereo/128-frame run measured p50/p95/p99/p99.9/max at 0.319/0.394/0.476/0.674/1.087% of the 2.667 ms callback budget at defaults and 0.369/0.497/0.562/0.783/0.803% at maximum bounds. Zero allocations over 128 callbacks; production memory 768,312 B default and 2,304,312 B maximum. Native/static profiles, lifecycle tolerance, local-DI browser playback, and Windows cross-build are recorded in `LATENCY_AND_QUALITY.md`.
 - [ ] Run the audio path on Android and Windows devices and complete human listening; no physical-device performance claim yet.
 
