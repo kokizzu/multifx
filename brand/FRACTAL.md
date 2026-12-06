@@ -6,14 +6,14 @@
 
 The November 2026 Fractal Audio Blocks Guide, pp. 76–79, describes Dual
 Chromatic, Quad Chromatic, and Quad Chromatic Delay as fixed mono- or
-polyphonic pitch shifting. The Guide's own description on the [FM9 Downloads
-page](https://www.fractalaudio.com/fm9-downloads/) says it covers blocks on the
-Axe-Fx III and FM3. Treat its Chromatic controls as cross-family evidence;
-they do not confirm the control surface or algorithm availability on FM9, and
-specifically do not establish FM9 Mark II Turbo applicability. The current
-FM9 Downloads page lists firmware v12.0 (2026-07-07) as compatible with FM9
-Original and FM9 Turbo, but does not list Mark II Turbo by name. Installed
-hardware firmware is unknown.
+polyphonic pitch shifting. The PDF cover and introduction explicitly name
+FM9, so these are direct FM9-family controls, not only Axe-Fx III/FM3
+cross-family evidence. The short description on the [FM9 Downloads
+page](https://www.fractalaudio.com/fm9-downloads/) still describes the guide as
+covering Axe-Fx III and FM3, but the current PDF itself includes FM9. The guide
+does not separately identify the Mark II Turbo revision or its firmware. The
+Downloads page lists firmware v12.0 (2026-07-07) for FM9 Original and FM9
+Turbo, without naming Mark II Turbo; installed hardware firmware is unknown.
 
 The Guide lists these controls and distinctions:
 
@@ -40,9 +40,11 @@ project effect directly maps to the Fractal Notes/Chords setting. A future
 implementation needs a separate project-authored design. Exact FM9 Mark II
 Turbo applicability and installed firmware remain unknown; no Fractal DSP,
 tracking-quality, or sound parity is claimed.
-These are Guide descriptions for its documented product scope. They do not
-verify the corresponding settings, tracking quality, latency, DSP use, or
-simultaneous availability on an FM9 Mark II Turbo.
+
+The Blocks Guide documents these controls for the FM9 family, but does not
+publish their algorithms, tracking quality, latency, DSP use, or simultaneous
+availability. It does not separately state whether the FM9 Mark II Turbo or
+its installed firmware changes any of these controls.
 
 ### TabletFX project implementation
 
@@ -107,7 +109,7 @@ sound parity. Formant behavior and tracking quality remain unverified.
 
 Sources:
 
-- [Fractal Audio Systems Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, pp. 76–79; checked 2026-12-02. The guide's FM9 download-page description scopes it to Axe-Fx III/FM3.
+- [Fractal Audio Systems Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, pp. 76–79; checked 2026-12-06. The PDF cover and introduction include FM9; the Downloads page's short description still says Axe-Fx III/FM3.
 - [FM9 Downloads and firmware compatibility](https://www.fractalaudio.com/fm9-downloads/) — live page checked 2026-12-02; v12.0 listing is for FM9 Original/Turbo, not Mark II Turbo.
 
 ## FM9 Mark II Turbo — Formant Bypass Mode control role (2026-12-02)
@@ -191,7 +193,39 @@ The current product listing names the **FM9 Mark II Turbo**. The November 2026 B
 
 Sources:
 
-- [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026; Barber Pole Phaser pp. 73–75 and Custom Shifter pp. 76–77, 84–85.
+- [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026; Barber Pole Phaser pp. 73–75, Custom Shifter/Dual Diatonic identity p. 76, Glide Time p. 80, and Pitch-block Mix/Level p. 86.
 - [FM9 Owner's Manual](https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf) — §13, printed pp. 93–94; 32 custom scales and twelve-note mappings.
 - [FM9 Downloads and firmware compatibility](https://www.fractalaudio.com/fm9-downloads/) — firmware v12.0 compatibility and date.
+- [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit) — exact currently listed model name.
+
+## FM9 Mark II Turbo — Crystal Echoes source audit (2026-12-02)
+
+The November 2026 Fractal Audio Blocks Guide, printed p. 84, describes **Crystal Echoes** as two parallel crystal-shifter voices with separate delay and feedback paths. The input is divided into granules that can be crossfaded, shifted, detuned, and played forward or in reverse; delay feedback wraps around each crystal-shifter path. Documented controls include per-voice Shift, Detune, Delay, Splice Time and Splice Tempo; Feedback Type (**Dual**, **Both**, or **Ping-Pong**); Direction; Diffusion and Diffusion Time; and Crossfade Time. The guide describes control roles but publishes no Crystal-specific numeric ranges/defaults, DSP budget, latency, tracking/polyphony limit, or routing/instance limit. Do not copy numeric limits from adjacent Fractal pitch types. Granule generation and stereo channels do not establish polyphonic input-note tracking.
+
+The guide's applicability to the exact FM9 Mark II Turbo remains unconfirmed. The FM9 Downloads page describes the Blocks Guide as covering Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, without naming Mark II Turbo. The exact product page names FM9 Mark II Turbo; installed firmware is unknown.
+
+TabletFX's **Crystal Echoes · project-authored** effect is categorized at Pitch picker ID 138 / display 139 and disabled by default. Its two project voices default to +12/+7 semitones, 0 cents detune, 350/525 ms delay, 80 ms splice time, 0.28/0.24 feedback, 0.55 level, and −0.65/+0.65 pan. Local global defaults are 20 ms crossfade, zero diffusion, 8 ms diffusion time, 30% mix, unity output, forward direction, and 120 BPM; all project ranges/defaults are separate from vendor settings. It is role coverage, not Fractal algorithm, settings, DSP, latency, tracking, or sound parity.
+
+Focused native tests and local prerecorded Guitar-TECHS DI browser/WASM Play passed. The browser run processed 144,000 frames at 48 kHz stereo, including a 2 s post-input tail; Pitch category and active effect memory of 2,139,744 B were reported. Native state is 2,139,832 B. On an AMD Ryzen 9 5950X Release build, 48 kHz stereo/128-frame callbacks (2.6667 ms budget), the default profile measured p50/p95/p99/p99.9/max callback-budget shares of 0.3019/0.3761/0.4879/0.7950/20.9293%; the maximum profile measured 0.4320/0.5393/0.6563/0.8423/3.2817%. Both maxima were below one callback budget; these are desktop timings, not target-device predictions. Tests establish no process allocation and no added fixed dry-path latency. Wet grains look back through bounded source history (up to 120 ms at 48 kHz); this is not dry-path latency and is separate from the user-set delay. Windows MinGW cross-build passed. Human listening, device comparison, target-device timing, exact Mark II Turbo applicability, and installed firmware remain open.
+
+Sources:
+
+- [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, Crystal Echoes, printed p. 84; checked 2026-12-02.
+- [FM9 Downloads and firmware compatibility](https://www.fractalaudio.com/fm9-downloads/) — live page checked 2026-12-02; guide scope and v12.0 listing.
+- [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit) — exact currently listed model name.
+
+## FM9 Mark II Turbo — Plex Detune source audit (2026-12-03)
+
+The November 2026 [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf), printed pp. 87–90, treats Plex Delay, Plex Detune, and Plex Shift as separate types. Plex Delay has no pitch effects. Plex Detune adds eight pitch-shifter voices with per-voice **Pitch Detune 1–8** (±50 cents), a **Master Detune** scale, and **Granule Length**; shorter granules sound grainier and longer granules smoother. Plex Shift separately adds per-voice pitch shift (±24 semitones), its own detune, Master Pitch/Detune, and Forward/Reverse direction. The guide publishes no numeric Granule Length bounds/default, DSP budget, latency, or input-note tracking/polyphony limit. Eight generated voices do not establish eight-note guitar tracking.
+
+The guide is a family-level Blocks Guide for Axe-Fx III/FM9/FM3 and does not name the FM9 Mark II Turbo revision separately. The [FM9 downloads page](https://www.fractalaudio.com/fm9-downloads/), checked 2026-12-03, lists firmware v12.0 for FM9 Original and FM9 Turbo but not Mark II Turbo separately; installed hardware firmware is unknown. Treat exact Mark II Turbo applicability as unverified.
+
+TabletFX now offers **Plex Detune · project-authored** as a mode within its existing Delay picker ID 76; no picker row or active inventory count is added. The mode fixes all semitone shifts at zero, provides eight per-line detune controls (project bounds ±50 cents, default values −2/+2/−4/+4/−6/+6/−8/+8 cents), Master Detune (project 0–200%, default 100%), and project Granule Length (1–20 ms, default 5.333 ms; the 256 KiB pitch-history cap may narrow the maximum at higher sample rates). These project values and granular DSP are not Fractal settings or algorithm parity. The mode uses the existing bounded granular history, adds no fixed dry-path latency, and allocates no memory or buffers in the audio processing callback.
+
+`make test` passes native Detune-only behavior, granule-length differentiation, bounds, and zero-process-allocation coverage. `make web-test-fractal-plex-detune` passes HeadlessChrome 151 playback through the browser/WASM Play path using local prerecorded guitar DI: 25-cent detune changes output, Granule Length changes output, and Shift remains separately selectable. `make windows-cross-build` passes the Windows MinGW core/offline-renderer build. On an AMD Ryzen 9 5950X Release build at 48 kHz stereo/128-frame callbacks (2.6667 ms deadline), the isolated Detune processor uses 1,312,400 B and measured p95 callback-budget use of 0.3968/0.9934/1.8139% at one/four/eight voices, with zero deadline misses in 20,000 callbacks per profile. These are desktop processor-call measurements, not whole-chain, Windows runtime, or tablet performance. Human listening, target-device timing, installed firmware, exact Mark II Turbo applicability, and direct hardware comparison remain open. No Fractal DSP, latency, tracking, preset, or sound parity is claimed.
+
+Sources:
+
+- [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — cover dated November 2026; Plex Delay/Detune/Shift, printed pp. 87–90; checked 2026-12-03.
+- [FM9 Downloads and firmware compatibility](https://www.fractalaudio.com/fm9-downloads/) — firmware v12.0 compatibility listing checked 2026-12-03.
 - [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit) — exact currently listed model name.

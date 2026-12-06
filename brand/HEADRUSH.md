@@ -8,7 +8,7 @@ The official Prime effect list includes **Eleven Reverb**. The Prime User Guide 
 
 The official downloads page lists a Prime User Guide v5.2. The exact v5.2.0 PDF was downloaded and text-extracted on 2026-12-04 (87 pages; 11,709,295 bytes; SHA-256 `9f64092228bc99eac206e9dea25ba4c8c9d6c20b9dd5f1af26636c43cdc57a4e`). Printed pp. 22–30 give generic block-editing guidance, not an Eleven Reverb control table. The extracted guide therefore does not establish v5.2 control continuity; installed Prime firmware remains unknown.
 
-TabletFX has a project-authored Hall-engine wrapper at picker ID 143 / display 144 in **Reverb**, disabled by default. Its project defaults are Decay 3.0 s, Tone 0.55, Pre-Delay 20 ms, Mix 0.25, and Tails on; these values and all bounds are implementation choices, not values copied from the Prime screen. Native tests, local prerecorded Guitar-TECHS DI browser/WASM Play, Windows MinGW cross-build, and desktop CPU/memory measurements pass. This is control-role coverage only; it does not claim HeadRush's Eleven Reverb algorithm, DSP, topology, settings, or sound parity. Human listening, physical-device comparison, target-device performance, installed firmware, and v5.2 guide control continuity remain unverified.
+TabletFX has a project-authored Hall-engine wrapper at picker ID 143 / display 144 in **Reverb**, disabled by default. Its project defaults are Decay 3.0 s, Tone 0.55, Pre-Delay 20 ms, Mix 0.25, and Tails on; these values and all bounds are implementation choices, not values copied from the Prime screen. Native tests, local prerecorded Guitar-TECHS DI browser/WASM Play, Windows MinGW cross-build, and desktop CPU/memory measurements pass. This is control-role coverage only; it does not claim HeadRush's Eleven Reverb algorithm, DSP, topology, settings, or sound parity. Human listening, physical-device comparison, target-device performance, installed firmware, and v5.2 control continuity remain unverified.
 
 Sources:
 
@@ -99,5 +99,53 @@ Sources:
 - [Prime firmware v5.0.0 update notes (December 2025)](https://cdn.inmusicbrands.com/Software/SGEE/5/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.0.0.pdf)
 - [Prime firmware v5.0.1 update notes (December 2025)](https://cdn.inmusicbrands.com/Software/SGEE/501/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.0.1.pdf)
 - [Prime firmware v5.2.0 update notes (October 2026)](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf)
+
+## Reverb: C-Verb
+
+HeadRush added C-Verb, its convolution reverb IR loader, in Prime firmware
+4.1.0, with more than 50 factory reverb IR files. The current Prime model
+catalogue still lists C Verb in its Reverb category. The v5.2.0 firmware notes
+(October 2026) list NAM A2 enhancements and fixes, but no C-Verb-specific
+change. The v5.2.0 guide was text-extracted; printed pp. 22–30 provide generic
+block-editing guidance, not a C-Verb-specific table. The detailed control
+evidence below is from the v5.0.0 guide.
+
+The v5.0.0 guide §4.4.2 (printed p. 25) documents `Preset`, `Reverb File`,
+`High Pass`, `Low Pass`, `Wet`, and `Tails`. It accepts WAV, AIF, and OPUS
+reverb IR files. Only one C-Verb can be loaded per rig; a multichannel IR uses
+its first two channels; supported IRs are at most 10 seconds; and CPU use varies
+with IR length. The screenshot's Chamber values are examples, not documented
+defaults. The guide publishes no numeric control ranges, filter topology, or
+convolution implementation details.
+
+### Existing project coverage and remaining differences
+
+TabletFX already has a project-authored convolution reverb at Reverb ID 58. It
+overlaps C-Verb's documented High Pass and Low Pass roles and exposes project-
+defined wet filters, Wet Level, Mix, and per-block Tails. TabletFX's Tails On
+keeps its stored wet tail audible during block bypass; the v5.0.0 Prime guide
+names `Tails` but does not describe its behavior. The guide also does not define
+whether its `Wet` control corresponds to a separate wet level, dry/wet Mix, or
+both, so these are role overlaps rather than control equivalence.
+
+The Prime v5.0.0 guide's one-C-Verb-per-rig limit applies to Prime; it does not
+establish a matching TabletFX chain limit. TabletFX accepts mono or stereo WAV
+IRs only, not AIF/OPUS or arbitrary multichannel files, and uses independent
+left/right kernels rather than cross-channel matrix convolution. Its 480,000-
+frame ceiling is 10 seconds at 48 kHz, but its 1,024-frame partitions add
+21.33 ms of fixed algorithmic latency at that rate. The maximum-length stereo
+processor measured 79.43% p95 and 108.17% p99.9 of a 2.667 ms callback on a
+Ryzen 9 5950X, so glitch-free real-time playback is unverified. Prime's guide
+only says CPU use varies with IR length; it gives no comparable latency or CPU
+measurement. TabletFX has no Prime factory IR assets or cross-rig spillover,
+and makes no HeadRush DSP, algorithm, or sound-parity claim.
+
+Sources:
+
+- [Prime model catalogue](https://www.headrushfx.com/products/prime/)
+- [Prime firmware v4.1.0 update notes](https://cdn.inmusicbrands.com/Software/SGEE/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v4.1.0.pdf)
+- [Prime firmware v5.2.0 update notes](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf)
+- [Prime User Guide v5.0.0](https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf)
+- [Prime User Guide v5.2.0](https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf)
 - [Current HeadRush Prime product page and model list](https://www.headrushfx.com/prime)
 - [Current HeadRush downloads, including the v5.2 guide](https://www.headrushfx.com/downloads)

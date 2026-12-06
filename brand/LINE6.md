@@ -1,0 +1,152 @@
+# Line 6
+
+## HX Effects
+
+### Polyphonic and high-DSP block limit
+
+The HX Effects Owner's Manual Rev D applies to firmware 3.80. It groups
+Feedbacker, Poly Sustain, Poly Detune, Poly Pitch, Poly Wham, Poly Capo, and
+12 String under a **one-per-path** limit. This is a path limit, not a one-per-
+preset limit. The manual separately documents a single looper block. These
+hardware limits describe HX Effects and must not be transferred to Helix
+Stadium XL.
+
+Source: [HX Effects 3.80 Owner's Manual, Rev D](https://line6.com/data/6/0a00051afdbe673ccc8bdcf2d/application/pdf/HX%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf),
+pp. 39–40.
+
+## Helix Stadium XL
+
+### Tesselator — Delay
+
+The current Stadium model catalogue lists Tesselator as a Mono/Stereo Line 6
+Original first appearing in firmware 1.0. The catalogue does not establish
+which firmware is installed on any particular unit.
+
+The current online Stadium manual has inconsistent revision labels: its
+selector names `v1.4 Rev D`, the cover says firmware v1.4, and the footer says
+`Rev. E - Firmware v1.4.1`. The checked effect-block page provides category-
+level descriptions but no Tesselator-specific controls or parameter table.
+Line 6's hardware release notes identify v1.4.2 as released 2026-10-27 and do
+not list a Tesselator-specific change. Keep these labels as a discrepancy; do
+not infer that they identify the same firmware revision.
+
+The older Helix 3.15 release notes describe a Tesselator family implementation
+on Helix/HX products. It captures audio played before activation, starts
+bypassed, and belongs to Delay; the notes say multiple instances can be used
+subject to available path/DSP resources. This family-level material predates
+Stadium and is not proof of Stadium XL's exact current controls or behavior.
+
+| Control | Documented behavior in Helix 3.15 notes | Published numeric information |
+| --- | --- | --- |
+| First / Last | Start and end values for the evolving sequence; milliseconds or note values | No numeric limits/defaults given |
+| Steps | Number of steps in the sequence | 1–50 |
+| Direction | Forward, Reverse, or alternating forward/reverse | No default stated |
+| Boomerang | Off repeats the final step; On alternates through the sequence in both directions | No numeric range or default stated |
+| Operation | Normal mixes dry and effect, Mute All silences the full path, Dry Kill removes dry audio | Normal is the documented default |
+| Ramp / Speed / Pitch | Speed ramps playback rate; Pitch ramps semitone shift | Speed 0–200%; Pitch −12…+12 semitones; Speed is the Ramp default |
+| HP Filter / LP Filter | Morphs high-pass and low-pass targets toward the final step | No numeric limits/defaults given |
+| FX Level / Level | Effect output and block output levels | No numeric limits/defaults given |
+
+The legacy notes describe playback-speed changes as changing pitch; that
+behavior is not a pitch-preserving shifter. They do not establish Stadium
+latency, DSP cost, buffering, tails, or sound parity.
+
+TabletFX has a separate **Tesselator Delay · project-authored** row at picker
+ID 140 / display 141 under Delay, disabled by default. Its controls, ranges,
+defaults, capture buffer, and processing are project choices; no Line 6 DSP,
+setting, latency, or sound parity is claimed. The comparison and checklist
+record the current evidence and remaining device/listening checks.
+
+Sources:
+
+- [Helix 3.15 Release Notes](https://kb.line6.com/helix-3-15-release-notes) — legacy family-level Tesselator behavior and controls.
+- [Helix Stadium Model Catalogue](https://line6.com/helix-stadium-models/) — Mono/Stereo, model origin, and first appearance.
+- [Current Helix Stadium Effects Manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) — current category-level documentation; no Tesselator-specific table.
+- [Helix Stadium 1.4 Release Notes](https://kb.line6.com/helix-stadium-1-4-release-notes) — hardware v1.4.2 date and listed changes.
+## Helix Stadium — common Trails behavior
+
+The current Helix Stadium Effects manual selector identifies this documentation as v1.4 Rev D. Its Common Effect Parameters table defines **Trails** at the block level: **Off** instantly mutes delay repeats or reverb decays when the block is bypassed; **On** lets them fade naturally after bypass or when a different snapshot is selected. The entry gives no default and does not enumerate which individual effect models expose the parameter, so it should not be treated as proof that every delay or reverb—including Simple Delay—has a Trails control. [Helix Stadium Effects manual, v1.4 Rev D](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)
+
+Line 6’s current Stadium model list includes **Simple Delay**, with initial appearance **1.0**. That establishes its model availability, not its Trails applicability. [Helix Stadium model list](https://line6.com/helix-stadium-models/)
+
+The hardware release notes list Helix Stadium **1.4.2**, released **2026-10-27**, with preset recall and Showcase fixes; they document no Trails-related change. This is a statement about those release notes, not a claim that no undocumented change occurred. [Helix Stadium 1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes)
+
+TabletFX already has project-authored bypass spillover on selected delay and reverb blocks, with several switches defaulting off. Its coverage is selective; this does not demonstrate a universal shared Trails setting or model parity with Stadium.
+
+## Helix Stadium XL — effect coverage checkpoint (2026-12-02)
+
+### Scope and current documentation
+
+Line 6's current model catalogue lists effects for Stadium hardware and the full
+Stadium Native plug-in; it notes that the Looper models work only on hardware.
+Stadium XL and Stadium share effect blocks. This is a focused check of
+documented model roles and existing TabletFX coverage, not a fresh audit of
+every catalogue model. The online Effects manual is category-level for most
+models and does not provide a complete per-model parameter inventory.
+
+The live manual selector reads `v1.4 Rev D`; its cover identifies firmware
+v1.4, while its footer identifies `Rev. E - Firmware v1.4.1`. Line 6's hardware
+release page lists firmware v1.4.2, released 2026-10-27, with preset recall and
+Showcase bug fixes; the separate Native v1.4.1 note is a plug-in fix. These
+labels do not establish the firmware installed on any device.
+
+### Stadium v1.4 additions with published control roles
+
+The v1.4 release notes provide model-specific control descriptions for the
+following six effects. The listed roles are represented in TabletFX by
+project-authored processors; this is not Line 6 parameter, algorithm, DSP, or
+sound parity. Line 6 does not publish numeric ranges or defaults for these
+controls in the checked release notes, except Dimension W Mix (0–100%).
+
+| Stadium model and category | Documented control roles | TabletFX coverage and remaining qualification |
+| --- | --- | --- |
+| Mercator Dist — Distortion | Drive, Drive 2, Bass, Mid, Treble, Bright 1/2, Level | Three-Stage Distortion in Drive & fuzz exposes these roles. Its clipping, EQ, values, and DSP are project choices. |
+| Rock Box Dist — Distortion | Drive, Tone, Level | Separate project-authored Rock Box Dist entry exposes these roles; no circuit or sound match is claimed. |
+| Rock Box Boost — Distortion | Boost, Level | Separate project-authored Rock Box Boost entry exposes these roles; no circuit or sound match is claimed. |
+| PortaBox 424 — Distortion | Gain 1, Gain 2, Bass, Treble, Level | Porta Preamp in Amp / preamp exposes these roles. This is a category mismatch with Stadium's Distortion listing; the separate two-stage distortion entry is also project-authored and is not the JHS/Tascam circuit. |
+| Essex Vibe — Modulation | Rate, Depth, Trem, Stages (1 or 2), stereo-only Spread, Level | Project-authored Essex Vibe in Modulation covers the roles; its all-pass/tremolo network and numeric controls are local choices. |
+| Dimension W — Modulation | Version C/D, individual or paired Mode, Mix, Level | Existing Dimension Chorus exposes these roles in Modulation. Its paired-mode profiles do not prove simultaneous circuits or Dimension W DSP/sound parity; a model-analogue picker label remains a UI-only gap. |
+
+The catalogue also identifies 3 Note Generator and 4 OSC Generator as sources
+that make sound without an instrument input and are off by default on Stadium.
+TabletFX has a separate project-authored four-oscillator Synth source; Line 6
+does not publish that model's parameter table, oscillator behavior, ranges,
+DSP cost, or latency. Do not treat it as a guitar tracker or MIDI input.
+
+Other named roles already have project coverage recorded in the implementation
+checklist/comparison, including Ratchet, Poly Sustain, Euclidean Delay,
+Heliosphere, Crisscross Delay, Dynamic Bloom and Nonlinear Reverb, Hard Gate,
+Poly Detune, Pitch Ring Mod, and the Shuffling Looper. These are functional
+role matches only. The Stadium catalogue's high-DSP Poly group includes
+Feedbacker, Poly Sustain, Poly Detune, Poly Pitch, Poly Wham, Poly Capo, and
+12 String; Line 6 limits this group to two blocks per preset and one per path.
+This Stadium limit is separate from the HX Effects 3.80 limit recorded above.
+
+### Verified gap: Feedbacker controls and response
+
+The current Stadium catalogue lists Feedbacker as a Mono Dynamics model, but
+the checked Stadium manual has no Feedbacker-specific table. The official
+Helix software model reference describes family-level controls: Fdbk Gain and
+types including octave/harmony, descending, and random modes; Attack, Release,
+Dry Kill, Dry Level, Reference, Silence/Onset/Offset thresholds, Retrigger, and
+Trails. This Helix software reference does not establish current Stadium
+controls, ranges, defaults, or firmware applicability.
+
+TabletFX's Dynamics Feedback Generator is a partial, project-authored role
+match: it offers eight fixed single-oscillator intervals and a monophonic
+tracker, but not the documented family random/descending modes, reference and
+threshold controls, Dry Kill Always, Retrigger, or Trails. Its 1,024-sample
+analysis frame is 21.33 ms at 48 kHz; this frame duration is not a measured
+end-to-end latency, and it exceeds the project's provisional 20 ms first-note
+response target. Improve or explicitly retain that tradeoff before treating
+Feedbacker as a low-latency priority. No chord-tracking quality or Stadium
+parity is established.
+
+### Sources
+
+- [Helix Stadium Model Catalogue](https://line6.com/helix-stadium-models/) — current model names, categories, first-appearance versions, mono/stereo labels, and generator/looper notes.
+- [Helix Stadium Blocks manual](https://manuals.line6.com/en/helix-stadium/live/the-blocks) — confirms that Amp, Cab, and Effect blocks are identical between Stadium XL and Stadium.
+- [Helix Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) — current category descriptions, common controls, Trails behavior, and visible revision labels.
+- [Helix Stadium 1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes) — six added effects and their model-specific control descriptions; later hardware/Native fixes.
+- [Helix Stadium Dynamic DSP](https://manuals.line6.com/en/helix-stadium/live/dynamic-dsp) — Stadium Poly/high-DSP model limit and resource guidance.
+- [Line 6 software model reference](https://line6.com/software/index.html) — Helix-family Feedbacker control descriptions; not proof of Stadium-specific controls.

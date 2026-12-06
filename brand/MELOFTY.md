@@ -1,0 +1,17 @@
+# Melofty
+
+## AXOM MAX — effect catalogue documentation gap
+
+The exact-model *MELOFTY Axom Max User Manual* identifies revision V1.7.4, dated 2026-08-31. Melofty's official downloads page lists Axom Max firmware, Axom Controller, and MELOFTY App V1.9.2 dated 2026-10-27, but publishes no effect-specific change log establishing which model-list or control changes supersede the manual. Installed device firmware is unknown.
+
+The manual explains picker structure without providing a complete category taxonomy or effect inventory. Page 12 says the picker presents categories and model names; it documents A/B chains with nine slots each, repeatable module loading, dynamically enforced availability (unavailable entries are greyed out), and a CPU-use display. It gives no numeric DSP thresholds or per-effect CPU figures. Page 17 separately names Inst.Sim, Synth, Amp, Cab, and Amp & Cab lists but does not enumerate their models or the other picker categories.
+
+Pages 18–19 say Delay and Mod effects may tempo-sync and distinguish preset-local from global tempo. Pages 22–23 describe assigning parameters to EXP1/EXP2/EXP3 and setting assignment minimum/maximum values, but publish no per-model parameter bounds/defaults. Pages 27–28 describe DeepSynth Quick Presets as system presets for instrument-simulation and synthesizer tones, without named algorithms or control tables. These sources do not establish note-tracking polyphony, tracking latency, or effect-specific DSP.
+
+Page 55 reports 19 modules and 880+ total effect models. A Warwick dealer listing separately advertises over 130 effect models. The two figures have different, undefined counting scopes; do not reconcile them by inference. Neither source provides an authoritative effect-name/control table. Keep Axom algorithm names, full picker taxonomy, per-model parameter ranges/defaults, routing limits beyond the documented chain structure, per-effect CPU, and latency unknown. The project's existing related generic effects are not confirmed Axom matches.
+
+Sources:
+
+- [Axom Max User Manual V1.7.4](https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf) — printed pp. 12, 17–19, 22–23, 27–28, and 55; dated 2026-08-31.
+- [Melofty official downloads](https://www.meloftyaudio.com/support/downloads) — current V1.9.2 firmware/controller/app date; no effect-specific release notes.
+- [Warwick Axom Max dealer listing](https://shop.warwick.de/en/effect-pedals-multi-effects-processorsmelofty-axom-max-hybrid-audio-processor) — dealer's separate “over 130 effect models” claim, not authoritative effect taxonomy.

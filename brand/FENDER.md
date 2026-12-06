@@ -4,7 +4,7 @@
 
 ### Creative effects and pitch processing
 
-**Source and firmware scope:** Fender's product downloads continue to link the English Tone Master Pro Model Guide, whose cover identifies it as **firmware v1.1.100**. That guide predates the polysynths and newer effects below. Fender's firmware history currently lists **v1.8.87**, dated 23 November 2026. Fender says the Pro Control app and hardware firmware need matching releases to communicate; the live page lists Mac app v1.8.11.10267 and PC app v1.8.11.10280. No newer public model guide or effect-parameter supplement was found in Fender's linked product downloads or firmware notes.
+**Source and firmware scope:** The accessible English Tone Master Pro Model Guide identifies its firmware as **v1.1.100**. Fender's product downloads also list a newer English Model Guide; the Fender asset URL identifies it as **Model Guide H**, but the PDF is inaccessible to the current document parser, so its revision and effect tables remain unverified. Do not treat the older v1.1.100 guide as coverage of the newer effects below. Fender's firmware history currently lists **v1.8.87**, dated 23 November 2026. Fender says the Pro Control app and hardware firmware need matching releases to communicate; the live page lists Mac app v1.8.11.10267 and PC app v1.8.11.10280. No accessible newer effect-parameter tables were found in Fender's public materials.
 
 #### Firmware chronology
 
@@ -70,3 +70,14 @@ Sources:
 
 - [Tone Master Pro Model Guide, English, firmware v1.1.100](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf) — official guide; Reverse Nebula Reverb control descriptions.
 - [Tone Master Pro Firmware and Pro Control App Updates](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates) — official firmware history and current listed version.
+
+## Glooper — source audit (2026-12-02)
+
+Fender's firmware history dates the addition of **Glooper (Glitch Looper)** to v1.4.71 (2024-11-20). The current U.S. firmware history lists v1.8.87 (2026-11-23); the installed device firmware is unknown. Fender describes Glooper qualitatively as making multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed. The checked manufacturer sources do not publish the number or capacity of loops, model-specific control names, numeric ranges/defaults, algorithm, DSP use, latency, or instance limits.
+
+TabletFX's project-authored **Two-Lane Glooper-inspired Looper** is categorized at Loop & performance ID 131 / display 132. It has two independent lanes with 2 s capacity per lane; each lane exposes Rate (0.25–4×), Level (0–1), Reverse, Freeze, and Overdub. Rate changes use linear resampling and therefore change pitch. The dry signal passes through immediately, fixed latency is zero, native effect state is 1,536,096 B, and processing makes no callback allocations. These project controls and limits provide related behavior-role coverage, not Fender settings, DSP, algorithm, latency, or sound parity; Fender's exact loop count and capacity remain unknown.
+
+Sources:
+
+- [Tone Master Pro Firmware and Pro Control App Updates](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates) — v1.4.71 introduction, release dates, and current listed firmware.
+- [Tone Master Pro firmware update overview](https://www.fender.com/articles/instruments/tone-master-pro-firmware-update) — Fender's qualitative Glooper description.

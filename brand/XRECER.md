@@ -3,15 +3,18 @@
 ## XR1
 
 ### Mice Distortion
+
 The official XR1 User Manual V1.1.0 (November 2026) Effects List places **Mice
 Distortion** under **Advance Overdrive** and identifies its reference as the
 **Pro Co RAT**. The list does not provide Mice-specific controls, ranges,
 defaults, circuit details, DSP, or latency. V1.1.0 is the manual revision, not
 evidence of the firmware installed on a particular XR1. [Effects List](https://wiki.xrecer.com/docs/effect-list/index.html) · [Manual revision](https://wiki.xrecer.com/docs/intro/index.html)
+
 TabletFX's Mice Distortion at Drive & fuzz ID 151 is a project-authored
 functional implementation with locally chosen controls and processing. The
 manufacturer source supports the model name/category/reference only; it does
 not establish XR1 or RAT circuit, DSP, settings, or sound parity.
+
 ### Looper and Doubler Level
 
 The XR1 User Manual V1.1.0 Looper page documents a **Doubler Level** range of
@@ -26,6 +29,29 @@ to four minutes per loop and saving up to eight Loop Files. A preset can contain
 one looper block: either Looper or Simple Looper. The FAQ does not specify
 Quantize subdivisions or defaults, nor does it establish that Doubler Level is
 available on Simple Looper. Keep those details unknown.
+
+The accessible V1.1.0 Looper page, checked 2026-12-05, also documents Single Play:
+from stopped it plays once; while playing it finishes the current pass and stops;
+during first-pass recording it finishes and saves, then plays once; during an
+overdub it finishes and saves that overdub, then stops at the end of the current
+pass. After Double, Cut deletes audio after the chosen point. Short Cut starts
+replacement recording from the current playback position, and a second tap ends
+it. The page's applicability to Simple Looper is unknown. The FAQ does not state
+which looper block Quantize applies to, its subdivisions/default, or the policy
+when tempo changes; installed firmware remains unknown. XR1's replacement-recording
+Short Cut is different from the project Phrase Looper's prefix-trim Keep control.
+This source review does not claim a matching project Single Play UI.
+
+TabletFX also has a separate, project-authored **Replace from playhead**
+two-tap command: during forward, full-speed cyclic playback the first tap
+pauses the old loop and records a new suffix from the current position; the
+second tap ends capture, stops transport, and leaves the edited phrase to play
+from the beginning. It shares the existing two fixed sample buffers, adds 56 B
+of object state, and adds no sample buffer, callback allocation, or fixed
+latency. Reverse, half-speed, one-shot, and pending-quantized states are
+rejected. This implements a similar gesture only; it does not claim XR1 sound,
+internal behavior, UI, or DSP parity. The XR1 manual does not document these
+project restrictions.
 
 TabletFX exposes a **Deluxe Looper · project-authored** effect at picker ID 98
 under **Loop & performance**. Its `Overdub decay per loop` control uses the
