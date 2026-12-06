@@ -68,7 +68,21 @@ void run_profile(std::string_view label,
               << " memory_bytes=" << delay.memory_bytes()
               << " global_mix_enabled=" << parameters.global_mix_enabled
               << " offset_pp=" << parameters.global_mix_offset * 100.0F
-              << " p50=" << percent_of_deadline(percentile(timings, 0.50))
+              << " ring_mod_master_mix=" << parameters.master_ring_mod_mix
+              << " ring_mod_master_frequency_scale="
+              << parameters.master_ring_mod_frequency_scale
+              << " master_chorus_rate_scale="
+              << parameters.master_chorus_rate_scale
+              << " master_chorus_depth_scale="
+              << parameters.master_chorus_depth_scale;
+    std::cout << " chorus_lfo_rate_depth=[";
+    for (std::size_t line = 0; line < tabletfx::multi_delay_line_count; ++line) {
+        if (line != 0U) std::cout << ',';
+        const auto& chorus = parameters.chorus_lfo[line];
+        std::cout << chorus.rate_hz << '/' << chorus.depth_ms;
+    }
+    std::cout << "] p50="
+              << percent_of_deadline(percentile(timings, 0.50))
               << "% p95=" << percent_of_deadline(percentile(timings, 0.95))
               << "% p99=" << percent_of_deadline(percentile(timings, 0.99))
               << "% p99.9=" << percent_of_deadline(percentile(timings, 0.999))
@@ -82,7 +96,8 @@ void run_profile(std::string_view label,
 
 int main() {
     std::cout << std::fixed << std::setprecision(4)
-              << "Project-authored Multitap Delay Global Mix benchmark; 48 kHz, "
+              << "Project-authored Multi-Delay Global Mix, per-tap Ring Mod, "
+              << "and per-voice Chorus benchmark; 48 kHz, "
               << "128-frame callbacks (2.6667 ms deadline), "
               << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
               << " measured callbacks. Percentages are isolated processor-call "
