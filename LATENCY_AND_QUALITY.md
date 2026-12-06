@@ -1970,3 +1970,16 @@ The optional project grid scheduler is part of the existing Phrase Looper, not a
 | Stress (20 Hz, full depth, 16 alternating steps, 100 ms transition), run 1 | 0.027% | 0.038% | 0.064% | 0.308% | 7.280% | 0/20,000 |
 | Stress, run 2 | 0.023% | 0.079% | 0.126% | 0.381% | 21.868% | 0/20,000 |
 | Stress, run 3 | 0.024% | 0.037% | 0.045% | 0.067% | 0.855% | 0/20,000 |
+
+## Phrase Looper split replacement playback — 2026-12-07
+
+`make bench-phrase-looper` on an AMD Ryzen 9 5950X Linux Release build compared a contiguous two-second loop with a 96,000-frame Short Cut split at frame 48,000. Both profiles used 48 kHz stereo, 128-frame callbacks (2.666667 ms deadline), 256 warm-up callbacks, and 30,000 measured callbacks. The fixed looper state remained 3,072,216 B. The split source reads replacement samples from the existing history buffer; it adds no sample storage or fixed audio latency.
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Contiguous playback | 0.027375% | 0.049875% | 0.065250% | 0.336750% | 0.754913% | 0/30,000 |
+| Short Cut split playback | 0.045000% | 0.069375% | 0.094125% | 0.412500% | 1.470413% | 0/30,000 |
+
+Split playback raised p95 callback use by 0.0195 percentage points in this run. Native tests verify sample correctness and allocation-free processing. These isolated desktop processor-call measurements do not predict Android, Linux, or Windows device performance; human listening and physical XR1 comparison remain open.
+
+Repeat run on the same Ryzen 9 5950X Release build, with the same 48 kHz stereo / 128-frame callback shape and 30,000 measured callbacks per profile: contiguous p50/p95/p99/p99.9/max was 0.025125/0.038250/0.045375/0.070125/0.852413% of the 2.666667 ms deadline; split playback was 0.030375/0.030750/0.035625/0.064875/1.129163%. Both had 0/30,000 deadline misses and 3,072,216 B fixed state. This repeat produced a lower split p95 than the contiguous p95, illustrating run-to-run timing noise; it is recorded without treating the difference as an optimization or a device guarantee.

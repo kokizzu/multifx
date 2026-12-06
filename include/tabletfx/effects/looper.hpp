@@ -814,10 +814,20 @@ private:
         const std::size_t next = frame + 1U == loop_frames_ ? 0U : frame + 1U;
         const double fraction = playback_position_ -
                                 static_cast<double>(frame);
-        const float first = active_buffer_[frame * channels_ + channel];
-        const float second = active_buffer_[next * channels_ + channel];
+        const float first = loop_source_sample(frame, channel);
+        const float second = loop_source_sample(next, channel);
         return static_cast<float>(static_cast<double>(first) * (1.0 - fraction) +
                                   static_cast<double>(second) * fraction);
+    }
+
+    [[nodiscard]] float loop_source_sample(std::size_t frame,
+                                           std::size_t channel) const noexcept {
+        const std::size_t index = frame * channels_ + channel;
+        if (split_clip_ && frame >= split_start_frame_ &&
+            frame < split_start_frame_ + split_replacement_frames_) {
+            return history_buffer_[index];
+        }
+        return active_buffer_[index];
     }
 
     void render_playback_frame(std::span<float> interleaved,

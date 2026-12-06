@@ -1454,3 +1454,11 @@ Total source requirements: 327; approved additions: 12.
 - [x] Pass `make test-phrase-looper`; focused native tests cover the quantization boundaries, cancellation, and zero process-time allocations. Pass `make web-test-phrase-looper` and the full `make web-test` browser/native integration suite on the existing local Guitar-TECHS DI fixture; browser tests cover the route and transport, while the quantizer boundary assertion is native.
 - [x] Pass `make windows-cross-build` for the shared core/offline renderer. This is a MinGW cross-build, not a native Windows UI or audio-device test.
 - [ ] Manual listening and XR1 hardware/firmware comparison remain open. PRC-07 as a whole stays partial because bounded multi-layer recording, XR1 loop-file storage, and exact device behavior are not implemented or verified.
+
+## Phrase Looper split replacement playback — 2026-12-07
+
+- [x] Fixed playback of Short Cut replacement frames retained in the existing history buffer while a split clip is active. The native regression checks the untouched prefix and replacement samples after undo/redo; the processor adds no storage or callback allocation.
+- [x] `make web-test-phrase-looper` passed with prerecorded Guitar-TECHS DI, including replacement, undo/redo, Single Play, and cyclic Play. `make windows-cross-build`, `make test-docs`, and `make -s research-verify` passed.
+- [x] `make bench-phrase-looper` on Ryzen 9 5950X Release at 48 kHz stereo / 128-frame callbacks measured 30,000 callbacks per profile with 0/30,000 misses. Contiguous playback used 0.027375/0.049875/0.065250/0.336750/0.754913% and split replacement playback used 0.045000/0.069375/0.094125/0.412500/1.470413% of the 2.666667 ms deadline (p50/p95/p99/p99.9/max). Both use 3,072,216 B, with 0 fixed latency; this desktop result does not predict device performance.
+- [x] Re-ran `make bench-phrase-looper` on the same host/toolchain: contiguous p50/p95/p99/p99.9/max was 0.025125/0.038250/0.045375/0.070125/0.852413%, and split playback was 0.030375/0.030750/0.035625/0.064875/1.129163%, each with 0/30,000 misses. The fixed-memory and zero-latency results were unchanged; both runs are retained because short callback timings vary between runs.
+- [ ] Manual listening, physical XR1 comparison, installed firmware confirmation, and Android/Linux/Windows target-device timing remain open.
