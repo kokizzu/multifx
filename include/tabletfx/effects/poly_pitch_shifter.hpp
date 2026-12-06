@@ -68,6 +68,11 @@ public:
 
     void set_pitch_semitones(float semitones) noexcept;
     void set_mix(float mix) noexcept;
+    // Project-authored spectral-envelope controls. Formant correction uses a
+    // 1 ms cepstral lifter; the shift rescales that envelope independently of
+    // the pitch-shifted excitation. Both are off/neutral by default.
+    void set_formant_controls(bool correction_enabled,
+                              float formant_shift_semitones) noexcept;
     void set_global_mix_enabled(bool enabled) noexcept;
     void set_global_mix_offset_percentage_points(float percentage_points) noexcept;
     void process(std::span<float> interleaved,
@@ -83,6 +88,8 @@ private:
     float pitch_semitones_ = 0.0F;
     float mix_ = 1.0F;
     float effective_mix_ = 1.0F;
+    bool formant_correction_enabled_ = false;
+    float formant_shift_semitones_ = 0.0F;
     bool global_mix_enabled_ = false;
     float global_mix_offset_percentage_points_ = 0.0F;
 

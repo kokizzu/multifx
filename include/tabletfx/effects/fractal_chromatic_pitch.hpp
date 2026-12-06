@@ -89,7 +89,9 @@ public:
     // latency. The dry path remains immediate; per-voice delay follows pitch.
     explicit FractalChromaticPitch(
         float sample_rate = 48000.0F,
-        FractalChromaticPitchParameters parameters = {}) noexcept;
+        FractalChromaticPitchParameters parameters = {},
+        std::uint8_t reserved_voice_count = 4U,
+        bool reserve_post_delay_storage = true) noexcept;
 
     [[nodiscard]] std::string_view id() const noexcept override {
         return "fractal-chromatic-pitch";
@@ -108,6 +110,11 @@ public:
         std::size_t voice, float shift_semitones) noexcept;
     [[nodiscard]] bool set_voice_enabled_realtime(
         std::size_t voice, bool enabled) noexcept;
+    // Applies project-authored formant processing to one prepared voice.
+    // The controls are scalar-only and allocate no memory.
+    [[nodiscard]] bool set_voice_formant_controls_realtime(
+        std::size_t voice, bool correction_enabled,
+        float formant_shift_semitones) noexcept;
     [[nodiscard]] FractalChromaticPitchParameters parameters() const noexcept {
         return parameters_;
     }
@@ -136,7 +143,10 @@ private:
     void rebuild_voice_states() noexcept;
     [[nodiscard]] bool ensure_pitch_shifters(std::size_t voices) noexcept;
     [[nodiscard]] bool ensure_post_delay_storage(
-        std::size_t frames) noexcept;
+        std::size_t frames, std::uint8_t voice_mask) noexcept;
+    [[nodiscard]] std::uint8_t post_delay_voice_mask(
+        const FractalChromaticPitchParameters& parameters,
+        std::size_t active_voices) const noexcept;
     [[nodiscard]] bool can_rebuild_voice_states_realtime(
         const FractalChromaticPitchParameters& parameters) const noexcept;
     void rebuild_voice_state_realtime(std::size_t voice) noexcept;
@@ -146,6 +156,8 @@ private:
     void update_lfo_rate() noexcept;
 
     float sample_rate_ = 48000.0F;
+    std::uint8_t reserved_voice_count_ = 4U;
+    bool reserve_post_delay_storage_ = true;
     FractalChromaticPitchParameters parameters_{};
     std::array<VoiceState, 4> voice_state_{};
     std::array<std::unique_ptr<PolyPitchShifter>, 4> pitch_shifters_{};

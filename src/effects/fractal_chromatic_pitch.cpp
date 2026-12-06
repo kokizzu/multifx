@@ -43,10 +43,19 @@ float safe_signal(float value) noexcept {
     return std::clamp(value, -kSignalLimit, kSignalLimit);
 }
 
+std::size_t voice_count_for_mode(FractalChromaticPitchMode mode) noexcept {
+    return mode == FractalChromaticPitchMode::Dual ? 2U : 4U;
+}
+
 } // namespace
 
 FractalChromaticPitch::FractalChromaticPitch(
-    float sample_rate, FractalChromaticPitchParameters parameters) noexcept {
+    float sample_rate, FractalChromaticPitchParameters parameters,
+    std::uint8_t reserved_voice_count,
+    bool reserve_post_delay_storage) noexcept
+    : reserved_voice_count_(std::clamp<std::uint8_t>(reserved_voice_count,
+                                                    2U, 4U)),
+      reserve_post_delay_storage_(reserve_post_delay_storage) {
     configure(sample_rate, parameters);
 }
 
@@ -55,13 +64,17 @@ void FractalChromaticPitch::configure(
     sample_rate_ = clamp_finite(sample_rate, 48000.0F, kMinSampleRate,
                                 kMaxSampleRate);
     parameters_ = sanitize(parameters);
-    const auto all_voices = pitch_shifters_.size();
+    const std::size_t required_voices = std::max<std::size_t>(
+        reserved_voice_count_, voice_count_for_mode(parameters_.mode));
     const auto maximum_delay_frames = static_cast<std::size_t>(
         std::ceil(sample_rate_ * kMaxDelayMs / 1000.0F)) + 2U;
-    if (!ensure_pitch_shifters(all_voices) ||
-        !ensure_post_delay_storage(maximum_delay_frames)) {
+    if (!ensure_pitch_shifters(required_voices) ||
+        !ensure_post_delay_storage(
+            maximum_delay_frames,
+            post_delay_voice_mask(parameters_, required_voices))) {
         return;
     }
+    reserved_voice_count_ = static_cast<std::uint8_t>(required_voices);
     update_lfo_rate();
     rebuild_voice_states();
 }
@@ -87,10 +100,11 @@ bool FractalChromaticPitch::ensure_pitch_shifters(
 }
 
 bool FractalChromaticPitch::ensure_post_delay_storage(
-    std::size_t frames) noexcept {
+    std::size_t frames, std::uint8_t voice_mask) noexcept {
     std::array<std::vector<float>, 4> pending{};
     try {
         for (std::size_t voice = 0U; voice < post_delay_history_.size(); ++voice) {
+            if ((voice_mask & (1U << voice)) == 0U) continue;
             if (post_delay_history_[voice].size() >= frames) continue;
             pending[voice].resize(frames, 0.0F);
         }
@@ -105,9 +119,37 @@ bool FractalChromaticPitch::ensure_post_delay_storage(
     return true;
 }
 
+std::uint8_t FractalChromaticPitch::post_delay_voice_mask(
+    const FractalChromaticPitchParameters& parameters,
+    std::size_t active_voices) const noexcept {
+    const std::size_t bounded_voices =
+        std::min(active_voices, parameters.voices.size());
+    std::uint8_t mask = 0U;
+    for (std::size_t voice = 0U; voice < bounded_voices; ++voice) {
+        const auto& voice_parameters = parameters.voices[voice];
+        const bool has_delay = voice_parameters.delay_ms > 0.0F ||
+                               voice_parameters.delay_tempo_beats > 0.0F;
+        if (reserve_post_delay_storage_ || has_delay) {
+            mask = static_cast<std::uint8_t>(mask | (1U << voice));
+        }
+    }
+    return mask;
+}
+
 void FractalChromaticPitch::set_parameters(
     FractalChromaticPitchParameters parameters) noexcept {
     parameters = sanitize(parameters);
+    const std::size_t required_voices = std::max<std::size_t>(
+        reserved_voice_count_, voice_count_for_mode(parameters.mode));
+    const auto maximum_delay_frames = static_cast<std::size_t>(
+        std::ceil(sample_rate_ * kMaxDelayMs / 1000.0F)) + 2U;
+    if (!ensure_pitch_shifters(required_voices) ||
+        !ensure_post_delay_storage(
+            maximum_delay_frames,
+            post_delay_voice_mask(parameters, required_voices))) {
+        return;
+    }
+    reserved_voice_count_ = static_cast<std::uint8_t>(required_voices);
     const bool reset_pitch = parameters.mode != parameters_.mode;
     for (std::size_t voice = 0; voice < voice_state_.size(); ++voice) {
         if ((reset_pitch || parameters.voices[voice].enabled !=
@@ -216,6 +258,18 @@ bool FractalChromaticPitch::set_voice_enabled_realtime(
     }
     parameters_.voices[voice].enabled = enabled;
     voice_state_[voice].enabled = enabled;
+    return true;
+}
+
+bool FractalChromaticPitch::set_voice_formant_controls_realtime(
+    std::size_t voice, bool correction_enabled,
+    float formant_shift_semitones) noexcept {
+    if (voice >= pitch_shifters_.size() || !pitch_shifters_[voice] ||
+        !std::isfinite(formant_shift_semitones)) {
+        return false;
+    }
+    pitch_shifters_[voice]->set_formant_controls(
+        correction_enabled, formant_shift_semitones);
     return true;
 }
 

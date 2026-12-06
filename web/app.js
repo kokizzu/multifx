@@ -10200,6 +10200,23 @@ function addFractalCustomShifterSelect(parent, key, labelText, options, value) {
   return select;
 }
 
+function addFractalCustomShifterCheckbox(parent, key, labelText, checked) {
+  const label = document.createElement("label");
+  label.className = "mix-control";
+  const title = document.createElement("span");
+  title.textContent = labelText;
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.checked = Boolean(checked);
+  input.dataset.fractalCustomShifterKey = key;
+  // .mix-control gives range inputs a fixed width; keep this toggle compact.
+  input.style.gridColumn = "2";
+  input.style.width = "auto";
+  label.append(title, input);
+  parent.append(label);
+  return input;
+}
+
 function makeFractalCustomShifterGroup(titleText) {
   const section = document.createElement("section");
   section.className = "fractal-voice-controls";
@@ -10228,6 +10245,15 @@ fractalCustomShifterGlobal.mix = addFractalCustomShifterRange(
 fractalCustomShifterGlobal.level = addFractalCustomShifterRange(
   fractalCustomGlobal, "master-level", "Pitch-block Level · project range",
   -60, 12, 0.5, 0, (v) => `${v.toFixed(1)} dB`,
+);
+fractalCustomShifterGlobal.formantCorrection = addFractalCustomShifterCheckbox(
+  fractalCustomGlobal, "formant-correction",
+  "Formant Correction · project-authored, off by default", false,
+);
+fractalCustomShifterGlobal.formantShift = addFractalCustomShifterRange(
+  fractalCustomGlobal, "formant-shift",
+  "Formant Shift · envelope only, project range −12…+12 st",
+  -12, 12, 0.1, 0, (v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} st`,
 );
 
 for (let voice = 0; voice < 2; voice += 1) {
@@ -10262,6 +10288,12 @@ for (let voice = 0; voice < 2; voice += 1) {
 }
 
 function updateFractalCustomShifter() {
+  const formantCorrectionEnabled =
+    fractalCustomShifterGlobal.formantCorrection.checked;
+  const formantShiftSemitones = Number(
+    fractalCustomShifterGlobal.formantShift.value,
+  );
+  fractalCustomShifterGlobal.formantShift.disabled = !formantCorrectionEnabled;
   const values = [Number(fractalCustomShifterGlobal.key.value),
     Number(fractalCustomShifterGlobal.glide.value),
     Number(fractalCustomShifterGlobal.mix.value) / 100,
@@ -10281,11 +10313,14 @@ function updateFractalCustomShifter() {
   });
   const config = {
     key: values[0], glideMs: values[1], mix: values[2], masterLevelDb: values[3],
+    formantCorrectionEnabled,
+    formantShiftSemitones,
     voices,
   };
   DEFAULT_PARAMETERS.fractalCustomShifter = config;
   for (const input of [fractalCustomShifterGlobal.glide,
-    fractalCustomShifterGlobal.mix, fractalCustomShifterGlobal.level]) {
+    fractalCustomShifterGlobal.mix, fractalCustomShifterGlobal.level,
+    fractalCustomShifterGlobal.formantShift]) {
     input.parentElement.querySelector("output").value = input.formatValue(Number(input.value));
   }
   if (workletNode) {
@@ -10294,6 +10329,7 @@ function updateFractalCustomShifter() {
       serialized.push(...voice.noteShiftSemitones, voice.detuneCents,
         voice.delayMs, voice.levelDb, voice.panPercent);
     }
+    serialized.push(formantCorrectionEnabled ? 1 : 0, formantShiftSemitones);
     workletNode.port.postMessage({
       type: "fractal-custom-shifter", value: serialized,
     });
@@ -10303,6 +10339,8 @@ function updateFractalCustomShifter() {
 for (const input of [fractalCustomShifterGlobal.key,
   fractalCustomShifterGlobal.glide, fractalCustomShifterGlobal.mix,
   fractalCustomShifterGlobal.level,
+  fractalCustomShifterGlobal.formantCorrection,
+  fractalCustomShifterGlobal.formantShift,
   ...fractalCustomShifterVoices.flatMap((voice) => [
     ...voice.map, voice.detune, voice.delay, voice.level, voice.pan,
   ])]) {
@@ -25799,10 +25837,13 @@ async function runFractalCustomShifterBrowserSmokeTest(reference, captureView, c
   const row = checkbox?.closest(".effect-row");
   const controls = [fractalCustomShifterGlobal.key, fractalCustomShifterGlobal.glide,
     fractalCustomShifterGlobal.mix, fractalCustomShifterGlobal.level,
+    fractalCustomShifterGlobal.formantCorrection,
+    fractalCustomShifterGlobal.formantShift,
     ...fractalCustomShifterVoices.flatMap((voice) => [
       ...voice.map, voice.detune, voice.delay, voice.level, voice.pan,
     ])];
-  const previousValues = controls.map((control) => control.value);
+  const previousValues = controls.map((control) => control.type === "checkbox"
+    ? control.checked : control.value);
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
   const postedMessages = [];
@@ -25825,10 +25866,17 @@ async function runFractalCustomShifterBrowserSmokeTest(reference, captureView, c
     if (row?.dataset.category !== "pitch" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Pitch" ||
         !row.querySelector(".effect-name")?.textContent.includes("Custom Shifter") ||
-        checkbox.checked || controls.length !== 36 || effectMemory.length !== EFFECT_NAMES.length ||
+        checkbox.checked || controls.length !== 38 || effectMemory.length !== EFFECT_NAMES.length ||
         defaults.key !== 9 || defaults.voices[0].noteShiftSemitones.length !== 12 ||
         defaults.voices[0].noteShiftSemitones.some((shift) => shift !== 7) ||
-        defaults.voices[1].noteShiftSemitones.some((shift) => shift !== 12)) {
+        defaults.voices[1].noteShiftSemitones.some((shift) => shift !== 12) ||
+        defaults.formantCorrectionEnabled !== false ||
+        defaults.formantShiftSemitones !== 0 ||
+        fractalCustomShifterGlobal.formantCorrection.checked ||
+        !fractalCustomShifterGlobal.formantShift.disabled ||
+        fractalCustomShifterGlobal.formantShift.min !== "-12" ||
+        fractalCustomShifterGlobal.formantShift.max !== "12" ||
+        fractalCustomShifterGlobal.formantShift.value !== "0") {
       throw new Error("Custom Shifter picker, controls, disabled default, or C-to-B map defaults are incorrect.");
     }
     for (const voice of fractalCustomShifterVoices) {
@@ -25884,8 +25932,11 @@ async function runFractalCustomShifterBrowserSmokeTest(reference, captureView, c
     updateFractalCustomShifter();
     const defaultsCapture = await capture();
     const defaultEffectMemoryBytes = effectMemory[effectIndex];
-    if (!(defaultEffectMemoryBytes > 500_000 && defaultEffectMemoryBytes < 1_100_000)) {
-      throw new Error(`Custom Shifter default memory report is unexpected: ${effectMemory[effectIndex]} bytes.`);
+    const expectedTwoSecondRingBytes = 2 *
+      (Math.ceil(audioContext.sampleRate * 2) + 2) * Float32Array.BYTES_PER_ELEMENT;
+    if (!(defaultEffectMemoryBytes > 500_000 &&
+          defaultEffectMemoryBytes < 1_000_000)) {
+      throw new Error(`Custom Shifter zero-delay startup state is outside its expected memory range: ${defaultEffectMemoryBytes} bytes; unused delay rings must remain unallocated.`);
     }
 
     for (const control of fractalCustomShifterVoices[0].map) control.value = "12";
@@ -25898,15 +25949,34 @@ async function runFractalCustomShifterBrowserSmokeTest(reference, captureView, c
     for (const voice of fractalCustomShifterVoices) voice.delay.value = "2000";
     updateFractalCustomShifter();
     const maxDelayMemoryBytes = await readEffectMemory();
-    const expectedTwoSecondRingBytes = 2 *
-      (Math.ceil(audioContext.sampleRate * 2) + 2) * Float32Array.BYTES_PER_ELEMENT;
-    if (maxDelayMemoryBytes !== defaultEffectMemoryBytes + expectedTwoSecondRingBytes) {
-      throw new Error(`Custom Shifter two-second WASM delay allocation mismatch: default=${defaultEffectMemoryBytes}, max=${maxDelayMemoryBytes}, expected-add=${expectedTwoSecondRingBytes}.`);
+    if (maxDelayMemoryBytes - defaultEffectMemoryBytes !== expectedTwoSecondRingBytes) {
+      throw new Error(`Custom Shifter must allocate only its two delay rings on the control path: default=${defaultEffectMemoryBytes}, max=${maxDelayMemoryBytes}, expected-rings=${expectedTwoSecondRingBytes}.`);
     }
+    for (const voice of fractalCustomShifterVoices) voice.delay.value = "0";
+    updateFractalCustomShifter();
+    fractalCustomShifterGlobal.formantCorrection.checked = true;
+    fractalCustomShifterGlobal.formantShift.value = "0";
+    updateFractalCustomShifter();
+    if (fractalCustomShifterGlobal.formantShift.disabled) {
+      throw new Error("Formant Shift must enable when Formant Correction is enabled.");
+    }
+    const formantCorrectedCapture = await capture();
+    const formantCorrectionMemoryBytes = await readEffectMemory();
+    fractalCustomShifterGlobal.formantShift.value = "12";
+    updateFractalCustomShifter();
+    const formantShiftedCapture = await capture();
+    const formantShiftMemoryBytes = await readEffectMemory();
     let outputPeak = 0;
     let guitarDifferenceSquares = 0;
     let settingsDifferenceSquares = 0;
+    let formantCorrectionDifferenceSquares = 0;
+    let formantShiftDifferenceSquares = 0;
     for (let index = 0; index < Math.min(dry.length, changedCapture.length); index += 1) {
+      const corrected = formantCorrectedCapture[index];
+      const shifted = formantShiftedCapture[index];
+      if (!Number.isFinite(corrected) || !Number.isFinite(shifted)) {
+        throw new Error(`Custom Shifter formant processing produced a non-finite sample at ${index}.`);
+      }
       const frame = Math.floor(index / reference.channels);
       const channel = index % reference.channels;
       const source = decodedAudio.getChannelData(
@@ -25916,36 +25986,56 @@ async function runFractalCustomShifterBrowserSmokeTest(reference, captureView, c
       guitarDifferenceSquares += guitarDifference * guitarDifference;
       const settingDifference = changedCapture[index] - defaultsCapture[index];
       settingsDifferenceSquares += settingDifference * settingDifference;
+      const formantCorrectionDifference = corrected - changedCapture[index];
+      formantCorrectionDifferenceSquares +=
+        formantCorrectionDifference * formantCorrectionDifference;
+      const formantShiftDifference = shifted - corrected;
+      formantShiftDifferenceSquares += formantShiftDifference * formantShiftDifference;
       outputPeak = Math.max(outputPeak, Math.abs(changedCapture[index]));
     }
     const samples = Math.max(1, changedCapture.length);
     const guitarDifferenceRms = Math.sqrt(guitarDifferenceSquares / samples);
     const settingsDifferenceRms = Math.sqrt(settingsDifferenceSquares / samples);
+    const formantCorrectionDifferenceRms =
+      Math.sqrt(formantCorrectionDifferenceSquares / samples);
+    const formantShiftDifferenceRms =
+      Math.sqrt(formantShiftDifferenceSquares / samples);
     const configMessage = postedMessages.filter((message) =>
       message.type === "fractal-custom-shifter").at(-1);
     if (outputPeak < 1e-5 || guitarDifferenceRms < 1e-3 ||
-        settingsDifferenceRms < 1e-3 || configMessage?.value?.length !== 36 ||
+        settingsDifferenceRms < 1e-3 || formantCorrectionDifferenceRms < 1e-6 ||
+        formantShiftDifferenceRms < 1e-6 ||
+        formantCorrectionMemoryBytes !== maxDelayMemoryBytes ||
+        formantShiftMemoryBytes !== maxDelayMemoryBytes ||
+        configMessage?.value?.length !== 38 || configMessage.value[36] !== 1 ||
+        configMessage.value[37] !== 12 ||
         !postedMessages.some((message) => message.type === "enable" &&
           message.value === true && message.index === effectIndex)) {
-      throw new Error(`Custom Shifter local guitar Play/capture failed: peak=${outputPeak}, guitarDiff=${guitarDifferenceRms}, settingDiff=${settingsDifferenceRms}, serialized=${configMessage?.value?.length ?? 0}.`);
+      throw new Error(`Custom Shifter local guitar/formant Play failed: peak=${outputPeak}, guitarDiff=${guitarDifferenceRms}, settingDiff=${settingsDifferenceRms}, correctionDiff=${formantCorrectionDifferenceRms}, shiftDiff=${formantShiftDifferenceRms}, memory=${formantCorrectionMemoryBytes}/${formantShiftMemoryBytes}, serialized=${configMessage?.value?.length ?? 0}.`);
     }
     return {
       category: "Pitch",
       effectIndex,
       noteMapOrder: "C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B; Key defaults to A reference",
-      playCaptures: 3,
+      playCaptures: 5,
       defaultEffectMemoryBytes,
       maxTwoSecondVoiceDelayMemoryBytes: maxDelayMemoryBytes,
       delayRingBytes: expectedTwoSecondRingBytes,
       outputPeak,
       guitarDifferenceRms,
       mapAndControlDifferenceRms: settingsDifferenceRms,
+      formantCorrectionDifferenceRms,
+      formantShiftDifferenceRms,
+      formantControlMemoryBytes: formantShiftMemoryBytes,
     };
   } finally {
     stopSource(false);
     portPrototype.postMessage = originalPost;
     if (workletNode) {
-      controls.forEach((control, index) => { control.value = previousValues[index]; });
+      controls.forEach((control, index) => {
+        if (control.type === "checkbox") control.checked = previousValues[index];
+        else control.value = previousValues[index];
+      });
       updateFractalCustomShifter();
       [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
         box.checked = previousEffectState[index];

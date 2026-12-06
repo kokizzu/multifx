@@ -3778,7 +3778,7 @@ public:
         try {
     void configure_fractal_custom_shifter(
         const float* values, std::uint32_t value_count) noexcept {
-        constexpr std::uint32_t kParameterCount = 36U;
+        constexpr std::uint32_t kParameterCount = 38U;
         if (values == nullptr || value_count != kParameterCount) return;
         const auto bounded = [](float value, float fallback, float minimum,
                                 float maximum) noexcept {
@@ -3791,6 +3791,8 @@ public:
         config.glide_ms = values[1];
         config.mix = values[2];
         config.master_level_db = values[3];
+        config.formant_correction_enabled = values[36U] >= 0.5F;
+        config.formant_shift_semitones = values[37U];
         for (std::size_t voice = 0U; voice < config.voices.size(); ++voice) {
             const std::size_t offset = 4U + voice * 16U;
             for (std::size_t note = 0U; note < 12U; ++note) {

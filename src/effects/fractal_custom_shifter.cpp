@@ -42,7 +42,7 @@ int positive_modulo(int value, int modulus) noexcept {
 FractalChromaticPitchParameters FractalCustomShifter::reserve_shifter_state(
     float /*sample_rate*/) noexcept {
     FractalChromaticPitchParameters parameters;
-    parameters.mode = FractalChromaticPitchMode::QuadDelay;
+    parameters.mode = FractalChromaticPitchMode::Dual;
     parameters.stereo_input = false;
     parameters.mix = 0.35F;
     parameters.master_level_db = 0.0F;
@@ -67,7 +67,7 @@ FractalCustomShifter::FractalCustomShifter(float sample_rate,
     : sample_rate_(checked_sample_rate(sample_rate)),
       channels_(checked_channels(channels)),
       tracker_(sample_rate_),
-      shifter_(sample_rate_, reserve_shifter_state(sample_rate_)) {
+      shifter_(sample_rate_, reserve_shifter_state(sample_rate_), 2U, false) {
     config_ = sanitize(config_);
     glide_alpha_per_sample_ = 1.0F;
     if (!configure(config_)) {
@@ -87,6 +87,11 @@ FractalCustomShifterConfig FractalCustomShifter::sanitize(
         config.master_level_db = 0.0F;
     }
     config.master_level_db = std::clamp(config.master_level_db, -60.0F, 12.0F);
+    if (!std::isfinite(config.formant_shift_semitones)) {
+        config.formant_shift_semitones = 0.0F;
+    }
+    config.formant_shift_semitones = std::clamp(
+        config.formant_shift_semitones, -12.0F, 12.0F);
     for (auto& voice : config.voices) {
         for (auto& shift : voice.note_shift_semitones) {
             shift = static_cast<std::int8_t>(std::clamp<int>(shift, -24, 24));
@@ -107,7 +112,7 @@ bool FractalCustomShifter::configure(
     const FractalCustomShifterConfig& requested) noexcept {
     const auto next = sanitize(requested);
     auto parameters = shifter_.parameters();
-    parameters.mode = FractalChromaticPitchMode::QuadDelay;
+    parameters.mode = FractalChromaticPitchMode::Dual;
     parameters.stereo_input = false;
     parameters.mix = next.mix;
     parameters.master_level_db = next.master_level_db;
@@ -136,6 +141,9 @@ bool FractalCustomShifter::configure(
     }
     shifter_.set_parameters(parameters);
     for (std::size_t voice = 0; voice < next.voices.size(); ++voice) {
+        (void)shifter_.set_voice_formant_controls_realtime(
+            voice, next.formant_correction_enabled,
+            next.formant_shift_semitones);
         (void)shifter_.set_voice_enabled_realtime(
             voice, enabled_ && has_valid_pitch_);
     }

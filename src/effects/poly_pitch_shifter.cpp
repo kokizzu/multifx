@@ -22,6 +22,9 @@ constexpr std::size_t kProcessFrames = 128;
 constexpr std::size_t kOverlap = 2;
 constexpr std::size_t kAnalysisHop = kProcessFrames / kOverlap;
 constexpr std::size_t kProcessorBufferSamples = kAnalysisSamples + kProcessFrames;
+constexpr float kMinimumFormantShiftSemitones = -12.0F;
+constexpr float kMaximumFormantShiftSemitones = 12.0F;
+constexpr double kFormantCorrectionQuefrencySeconds = 0.001;
 constexpr std::size_t kOutputQueueFrames = 2 * kProcessFrames;
 
 float checked_sample_rate(float sample_rate) {
@@ -71,6 +74,14 @@ struct PolyPitchShifter::Impl {
         void set_factor(double value) {
             factor[0] = value;
             core.factors(factor);
+        }
+
+        void set_formant_controls(bool correction_enabled,
+                                  double envelope_factor) noexcept {
+            core.quefrency(correction_enabled
+                               ? kFormantCorrectionQuefrencySeconds
+                               : 0.0);
+            core.distortion(envelope_factor);
         }
 
         void reset() noexcept {
@@ -151,6 +162,14 @@ struct PolyPitchShifter::Impl {
     void set_factor(double factor) {
         for (std::uint16_t channel = 0; channel < channels; ++channel) {
             processors[channel]->set_factor(factor);
+        }
+    }
+
+    void set_formant_controls(bool correction_enabled,
+                              double envelope_factor) noexcept {
+        for (std::uint16_t channel = 0; channel < channels; ++channel) {
+            processors[channel]->set_formant_controls(correction_enabled,
+                                                     envelope_factor);
         }
     }
 
@@ -265,6 +284,24 @@ void PolyPitchShifter::set_mix(float mix) noexcept {
     if (!std::isfinite(mix)) return;
     mix_ = std::clamp(mix, 0.0F, 1.0F);
     update_effective_mix();
+}
+
+void PolyPitchShifter::set_formant_controls(
+    bool correction_enabled, float formant_shift_semitones) noexcept {
+    const float sanitized_shift = std::clamp(
+        std::isfinite(formant_shift_semitones)
+            ? formant_shift_semitones
+            : formant_shift_semitones_,
+        kMinimumFormantShiftSemitones, kMaximumFormantShiftSemitones);
+    if (formant_correction_enabled_ == correction_enabled &&
+        formant_shift_semitones_ == sanitized_shift) {
+        return;
+    }
+    formant_correction_enabled_ = correction_enabled;
+    formant_shift_semitones_ = sanitized_shift;
+    const double envelope_factor = std::exp2(
+        static_cast<double>(formant_shift_semitones_) / 12.0);
+    impl_->set_formant_controls(formant_correction_enabled_, envelope_factor);
 }
 
 void PolyPitchShifter::set_global_mix_enabled(bool enabled) noexcept {

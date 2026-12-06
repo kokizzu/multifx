@@ -33,6 +33,10 @@ struct FractalCustomShifterConfig {
     float mix = 0.35F;
     // Project-authored common Pitch-block Level range/default.
     float master_level_db = 0.0F;
+    // Project-authored cepstral formant correction and envelope shift. These
+    // controls are independent of input pitch transposition and default off/0.
+    bool formant_correction_enabled = false;
+    float formant_shift_semitones = 0.0F;
     std::array<FractalCustomShifterVoiceParameters, 2> voices{{
         {},
         {{12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12},
