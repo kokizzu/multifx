@@ -1430,3 +1430,11 @@ Total source requirements: 327; approved additions: 12.
 - [x] Verify Single Play native state transitions, quantized recording boundary, zero callback allocations, unchanged fixed storage, browser/WASM playback from the existing local Guitar-TECHS DI recording, and Windows MinGW core/offline-renderer build. Record exact CPU and memory measurements in `LATENCY_AND_QUALITY.md`.
 - [ ] Manual listening to Single Play and transport comparison on XR1 hardware; XR1 manual applicability to Simple Looper, installed firmware, and hardware DSP/UI parity remain unknown.
 *** End of File
+
+## XRecer XR1 Phrase Looper quantized boundaries — verified existing coverage (2026-12-06)
+
+- [x] Check the XR1 User Manual V1.1.0 Looper page and manufacturer FAQ: Threshold crossing starts recording; Quantize aligns record start/end to a selected beat. The manual revision is not evidence of installed hardware firmware.
+- [x] Verify the existing Phrase Looper's project-authored grid scheduling for manual record start/stop and threshold-triggered Auto Record start, including exclusion of pre-grid audio and the Off default. Keep XR1 subdivisions, defaults, tempo-change behavior, and affected looper variant unknown.
+- [x] Pass `make test-phrase-looper`; focused native tests cover the quantization boundaries, cancellation, and zero process-time allocations. Pass `make web-test-phrase-looper` and the full `make web-test` browser/native integration suite on the existing local Guitar-TECHS DI fixture; browser tests cover the route and transport, while the quantizer boundary assertion is native.
+- [x] Pass `make windows-cross-build` for the shared core/offline renderer. This is a MinGW cross-build, not a native Windows UI or audio-device test.
+- [ ] Manual listening and XR1 hardware/firmware comparison remain open. PRC-07 as a whole stays partial because bounded multi-layer recording, XR1 loop-file storage, and exact device behavior are not implemented or verified.

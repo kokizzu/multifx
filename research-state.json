@@ -4,51 +4,49 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "d13961ad1f6cbfb328849dd777663982f5f1596c",
+  "previous_checkpoint_commit": "6814bb80fa13286b88c3652f719735cd816ac1a1",
   "latest_audit": {
-    "name": "HeadRush Prime BBD Mod level refinement",
+    "name": "XRecer XR1 Phrase Looper quantized-boundary coverage",
+    "device": "XRecer XR1",
+    "feature": "Verify the existing project Phrase Looper's optional quantized recording boundaries and reconcile XR1 capability documentation",
     "date": "2026-12-06",
-    "category": "Delay",
-    "picker_index": 147,
-    "display_number": 148,
+    "category": "Loop & performance",
+    "picker_index": 60,
+    "display_number": null,
     "official_sources": [
       {
-        "title": "HeadRush Prime product page",
-        "url": "https://www.headrushfx.com/products/prime/",
-        "revision": "Live product listing checked 2026-12-03; lists BBD Delay and describes it as inspired by the EHX Deluxe Memory Man. No controls, bounds, defaults, circuit, or DSP details are published."
+        "title": "XRecer XR1 User Manual — Looper",
+        "url": "https://wiki.xrecer.com/docs/looper/index.html",
+        "revision": "User Manual V1.1.0, dated November 2026; checked 2026-12-06. The page says Threshold crossing starts recording and Quantize aligns loop start/end to a selected beat. It does not publish threshold or quantizer values/defaults or identify the affected looper variant. Manual revision is not installed-firmware evidence."
       },
       {
-        "title": "HeadRush Prime firmware update instructions",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-        "revision": "v5.2.0, released October 2026; cumulative notes include v5.1.0 BBD Delay Classic/Mod notes and no later BBD change. Installed firmware is unknown."
-      },
-      {
-        "title": "HeadRush Prime downloads",
-        "url": "https://www.headrushfx.com/downloads",
-        "revision": "Live downloads page checked 2026-12-03; lists v5.2.0 firmware and User Guide. The v5.2 guide could not be text-inspected in this pass."
+        "title": "XRecer XR1 FAQ",
+        "url": "https://www.xrecer.com/pages/faq",
+        "revision": "Live manufacturer FAQ checked 2026-12-06. It says Quantize aligns recording start/end to a selected beat, lists 40–300 BPM tempo, and states up to four minutes/eight Loop Files. It does not identify the affected Looper variant or publish quantizer subdivisions/defaults or tempo-change behavior."
       }
     ],
-    "documented_controls": "Prime firmware v5.1 introduced BBD Delay Mode. CLASSIC retains v5.0-and-earlier behavior; MOD is described qualitatively as improving engaged/bypassed level consistency, repeat-to-repeat level, and Feedback linearity/usable range. The notes publish no numeric ranges/defaults, feedback mapping, exact algorithm, latency, or DSP use. Prime's product page says the delay is inspired by the EHX Deluxe Memory Man, which is not evidence of circuit or sound parity.",
-    "project_controls": "The existing separate project-authored Delay ID 147 uses Mode Classic/Mod, Delay 350 ms (1–2,000 ms), Feedback 0.35 (0–1), and Mix 0.25 (0–1). Mod now maps wet amplitude to Mix and the dry gain to sqrt(1-Mix^2); at Mix 0.25 this gives 0.9682458 direct gain (−0.28 dB) before the first repeat. This is a project level-consistency choice, not HeadRush's undocumented engaged/bypass curve or feedback mapping.",
-    "status": "Automated project-authored Mod blend refinement passed native, local-DI browser/WASM, MinGW Windows cross-build, and callback benchmark checks. No HeadRush or EHX settings, DSP, circuit, or sound parity is claimed.",
+    "documented_controls": "The XR1 V1.1.0 Looper page describes Threshold crossing as the recording trigger and Quantize as aligning recording start/end to a selected beat. The FAQ states 40–300 BPM and up to four minutes/eight Loop Files. Neither source establishes threshold bounds/defaults, quantizer subdivisions/defaults, tempo-change policy, affected looper variant, shipped/installed firmware, or real tracking behavior.",
+    "project_controls": "No new picker row or DSP was needed. Existing project Phrase Looper ID 60 has opt-in quantization (Off by default), project quarter/eighth/sixteenth and eighth-/sixteenth-triplet grids at 40–300 BPM (120 BPM default), and schedules manual record, threshold-triggered Auto Record, and stop boundaries on the next grid. Auto Record excludes audio before the scheduled start. These are project choices and do not claim XR1 settings, implementation, or parity. The separate Shuffling Looper Beat quantizer remains independent.",
+    "status": "Existing project-authored coverage verified; the stale comparison gap is corrected. Native quantization tests, browser/WASM integration, full browser/native chain regression, and Windows MinGW cross-build pass. This checkpoint adds no effect or DSP and claims no XR1 parity.",
     "verification": {
-      "native": "make test-prime-bbd-delay passed. Tests cover the Classic/Mod blend distinction, the 25% Mod direct gain, zero feedback with no second repeat, a 64-repeat maximum feedback train bounded by the project 0.95 ratio, ring-memory stability, and the existing finite-sample, stereo, reset, continuity, and no-allocation cases.",
-      "browser": "make web-test-prime-bbd-delay passed in HeadlessChrome 151 at 48 kHz with the existing local Guitar-TECHS stereo DI. Mix 0 matches bypass within 1e-7. At 350 ms, zero feedback, and Mix 0.25, the pre-repeat gain is 0.9682458 with 1.68e-9 RMS and 1.13e-8 maximum error; active output differs from bypass by maximum 0.0348089 and RMS 0.00766003. Active effect memory is 768,076 B. Browser barriers bracket each capture. The WASM build reports two pre-existing signedness warnings in convolution_reverb.cpp.",
-      "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer compile, including prime_bbd_delay.cpp. Native Windows UI and audio-device runtime were not tested.",
-      "benchmark": "make bench-prime-bbd-delay on AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128-frame callbacks (2,666.67 us deadline), and 30,000 measured callbacks: p50/p95/p99/p99.9/max were 0.690/0.720/0.941/6.130/22.510 us, or 0.025875/0.027000/0.035288/0.229875/0.844125% of the deadline; 0 misses. Native state is 768,120 B. The blend coefficients are prepared outside process(); this change adds no per-sample work.",
-      "latency_memory": "Native state remains 768,120 B; active browser/WASM effect state is 768,076 B at 48 kHz stereo. Fixed dry latency remains zero frames. Processing allocates no memory. The Mod coefficient update adds no ring storage or fixed delay."
+      "native": "make test-phrase-looper passed. Focused cases cover quantization Off by default/immediate behavior, manual record start and stop grid alignment, threshold-triggered Auto Record on-grid start with pre-grid audio excluded, cancellation, one-boundary scheduling, and zero process-time allocations.",
+      "browser": "make web-test-phrase-looper passed in HeadlessChrome 151 using the existing local Guitar-TECHS DI fixture for the Phrase Looper route and transport/edit controls; it does not directly assert quantization enabled. The current full make web-test run also passed 161/161 CTests and the HeadlessChrome browser/native chain regression on local Guitar-TECHS DI; this is integration evidence, not an isolated quantizer timing test.",
+      "windows": "make windows-cross-build passed for the MinGW shared-core/offline-renderer compile. Native Windows UI and audio-device runtime were not tested.",
+      "benchmark": "make bench-phrase-looper on AMD Ryzen 9 5950X Release, 48 kHz stereo, maximum 192,000-frame loop and 128-frame callbacks (2.666667 ms deadline) measured total playback p50/p95/p99/p99.9/max at 0.025500/0.025875/0.044625/0.071625/20.084813% of deadline and overdub at 0.028500/0.047250/0.054000/0.202500/1.125000%, with 0/30,000 deadline misses per steady profile. These are total looper profiles, not the incremental quantizer-on/off cost.",
+      "latency_memory": "Existing stereo state is 3,072,216 B native and 3,072,152 B active WASM, including fixed-size quantizer state; there is no additional audio buffer, fixed algorithmic latency, or process-time allocation. This checkpoint adds no effect or DSP. Incremental CPU cost of enabling the existing quantizer was not isolated, so no separate percentage is claimed."
     },
     "remaining": [
-      "Prime's exact bypass-level curve, Feedback mapping, algorithm details, and installed firmware remain unknown.",
-      "Human listening, physical Prime comparison, and Android/Linux/Windows target-device timing remain open.",
-      "No HeadRush or EHX DSP, settings, circuit, or sound parity is claimed."
+      "XR1 quantizer subdivisions/defaults, tempo-change policy, threshold bounds/defaults, and affected Looper variant remain unpublished.",
+      "Installed XR1 firmware, hardware transport behavior, human listening, and Android/Linux/Windows target-device timing remain open.",
+      "XR1 longer loop storage and saved Loop Files are not implemented; no XR1 behavior, UI, DSP, or sound parity is claimed.",
+      "The broader PRC-07 checklist remains partial because bounded multi-layer recording is absent."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "XRecer XR1 — Phrase Looper quantized boundaries",
-    "next_feature": "Add optional project-authored beat/grid alignment for Phrase Looper start/end boundaries around the documented threshold-start behavior; preserve the independent existing Shuffling Looper quantizer and do not claim XR1 settings or parity.",
-    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented."
+    "next_device": "Fractal FM9 Mark II Turbo — Dual Chromatic pre-shifter feedback",
+    "next_feature": "Audit the documented Dual Chromatic cross-coupled pre-shifter feedback topology and controls; retain unknown numeric bounds/defaults and exact FM9 Mark II Turbo applicability, then implement a minimal project-authored role only if the source supports behavior distinct from existing pitch/delay stages.",
+    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown."
   },
   "completed_checkpoints": [
     {
@@ -2808,49 +2806,91 @@
         "Human listening, physical Prime comparison, and Android/Linux/Windows target-device timing remain open.",
         "No HeadRush or EHX DSP, settings, circuit, or sound parity is claimed."
       ]
+    },
+    {
+      "name": "XRecer XR1 Phrase Looper quantized-boundary coverage",
+      "device": "XRecer XR1",
+      "feature": "Verify the existing project Phrase Looper's optional quantized recording boundaries and reconcile XR1 capability documentation",
+      "date": "2026-12-06",
+      "category": "Loop & performance",
+      "picker_index": 60,
+      "display_number": null,
+      "official_sources": [
+        {
+          "title": "XRecer XR1 User Manual — Looper",
+          "url": "https://wiki.xrecer.com/docs/looper/index.html",
+          "revision": "User Manual V1.1.0, dated November 2026; checked 2026-12-06. The page says Threshold crossing starts recording and Quantize aligns loop start/end to a selected beat. It does not publish threshold or quantizer values/defaults or identify the affected looper variant. Manual revision is not installed-firmware evidence."
+        },
+        {
+          "title": "XRecer XR1 FAQ",
+          "url": "https://www.xrecer.com/pages/faq",
+          "revision": "Live manufacturer FAQ checked 2026-12-06. It says Quantize aligns recording start/end to a selected beat, lists 40–300 BPM tempo, and states up to four minutes/eight Loop Files. It does not identify the affected Looper variant or publish quantizer subdivisions/defaults or tempo-change behavior."
+        }
+      ],
+      "documented_controls": "The XR1 V1.1.0 Looper page describes Threshold crossing as the recording trigger and Quantize as aligning recording start/end to a selected beat. The FAQ states 40–300 BPM and up to four minutes/eight Loop Files. Neither source establishes threshold bounds/defaults, quantizer subdivisions/defaults, tempo-change policy, affected looper variant, shipped/installed firmware, or real tracking behavior.",
+      "project_controls": "No new picker row or DSP was needed. Existing project Phrase Looper ID 60 has opt-in quantization (Off by default), project quarter/eighth/sixteenth and eighth-/sixteenth-triplet grids at 40–300 BPM (120 BPM default), and schedules manual record, threshold-triggered Auto Record, and stop boundaries on the next grid. Auto Record excludes audio before the scheduled start. These are project choices and do not claim XR1 settings, implementation, or parity. The separate Shuffling Looper Beat quantizer remains independent.",
+      "status": "Existing project-authored coverage verified; the stale comparison gap is corrected. Native quantization tests, browser/WASM integration, full browser/native chain regression, and Windows MinGW cross-build pass. This checkpoint adds no effect or DSP and claims no XR1 parity.",
+      "verification": {
+        "native": "make test-phrase-looper passed. Focused cases cover quantization Off by default/immediate behavior, manual record start and stop grid alignment, threshold-triggered Auto Record on-grid start with pre-grid audio excluded, cancellation, one-boundary scheduling, and zero process-time allocations.",
+        "browser": "make web-test-phrase-looper passed in HeadlessChrome 151 using the existing local Guitar-TECHS DI fixture for the Phrase Looper route and transport/edit controls; it does not directly assert quantization enabled. The current full make web-test run also passed 161/161 CTests and the HeadlessChrome browser/native chain regression on local Guitar-TECHS DI; this is integration evidence, not an isolated quantizer timing test.",
+        "windows": "make windows-cross-build passed for the MinGW shared-core/offline-renderer compile. Native Windows UI and audio-device runtime were not tested.",
+        "benchmark": "make bench-phrase-looper on AMD Ryzen 9 5950X Release, 48 kHz stereo, maximum 192,000-frame loop and 128-frame callbacks (2.666667 ms deadline) measured total playback p50/p95/p99/p99.9/max at 0.025500/0.025875/0.044625/0.071625/20.084813% of deadline and overdub at 0.028500/0.047250/0.054000/0.202500/1.125000%, with 0/30,000 deadline misses per steady profile. These are total looper profiles, not the incremental quantizer-on/off cost.",
+        "latency_memory": "Existing stereo state is 3,072,216 B native and 3,072,152 B active WASM, including fixed-size quantizer state; there is no additional audio buffer, fixed algorithmic latency, or process-time allocation. This checkpoint adds no effect or DSP. Incremental CPU cost of enabling the existing quantizer was not isolated, so no separate percentage is claimed."
+      },
+      "remaining": [
+        "XR1 quantizer subdivisions/defaults, tempo-change policy, threshold bounds/defaults, and affected Looper variant remain unpublished.",
+        "Installed XR1 firmware, hardware transport behavior, human listening, and Android/Linux/Windows target-device timing remain open.",
+        "XR1 longer loop storage and saved Loop Files are not implemented; no XR1 behavior, UI, DSP, or sound parity is claimed.",
+        "The broader PRC-07 checklist remains partial because bounded multi-layer recording is absent."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Through-Zero Flanger LFO Quantize",
-    "date": "2026-12-04",
-    "category": "Modulation",
-    "picker_index": 81,
-    "display_number": 82,
-    "official_sources": [
-      {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50",
-        "revision": "November 2026, printed Flanger p. 50; checked 2026-12-04. LFO Quantize turns a smooth LFO into flat stages similar to sample-and-hold. The guide gives no step count, numeric range, default, or phase-bin method."
-      },
-      {
-        "title": "FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Live page checked 2026-12-03: linked Blocks Guide is described as Axe-Fx III/FM3 scope; v12.0 dated 2026-07-07 lists FM9 Original and FM9 Turbo, not FM9 Mark II Turbo separately. Installed device firmware is unknown."
-      }
-    ],
-    "documented_controls": "LFO Quantize changes a smooth LFO into flat stages similar to sample-and-hold. The guide does not specify numeric bounds/defaults, number of steps, or phase-bin mapping; exact FM9 Mark II Turbo applicability is unverified.",
-    "project_controls": "No new effect row: existing project-authored Through-Zero Flanger at Modulation ID 81/display 82 exposes Quantize Off (default) and 2–16 project phase bins, only in Auto mode. One is omitted because native processing normalizes it to Off; values above 16 clamp to 16. The value passes from the browser UI through the WASM setter. Older 19-value messages default Quantize Off. The DSP already owns fixed per-channel bin state, so this UI/bridge change adds no effect state, delay storage, or fixed latency; no Fractal settings, DSP, or sound parity is claimed.",
-    "status": "Focused native/offline tests, HeadlessChrome/WASM local prerecorded guitar-DI Play, Windows MinGW shared-core/offline-renderer build, and desktop callback benchmark pass. Exact FM9 Mark II Turbo applicability, installed firmware, physical behavior, target-device timing, and human listening remain open.",
-    "verification": {
-      "native": "make test-fractal-tzf-auto passes tabletfx_manual_thru_zero_flanger_tests (1/1) and offline CLI tests; native coverage includes quantizer bounds, Off equivalence, Auto/Manual behavior, both waveforms/channels, reset/free-run, callback partitioning, finite samples, and zero process allocations.",
-      "browser": "make web-test-fractal-tzf-auto passes documentation validation (333 requirements / 347 tracked rows), 13 fixture-safety tests, 153 native CTests, HeadlessChrome 151 browser/WASM Play on local prerecorded stereo Guitar-TECHS DI, and browser/native comparison. The 2/8/16-step captures differ from Off by RMS 0.036587/0.016588/0.009248; pairwise differences are 0.037473/0.036730/0.015324; an older 19-value parameter message reproduces Off exactly. Per-effect memory is 15,696 B, chain storage 85,352,616 B, and fixed WASM heap 100,663,296 B.",
-      "windows": "make windows-cross-build passes the MinGW shared-core/offline-renderer compile; native Windows UI and audio device runtime remain untested.",
-      "benchmark": "make bench-fractal-flanger-vco on AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128-frame callback (2.666667 ms), 3,000 warm-up/20,000 measured callbacks. Whole-processor p50/p95/p99/p99.9/max as callback-budget percentages: Quantize Off 0.185/0.230/0.382/0.826/4.882%; 8 steps 0.222/0.232/0.358/0.691/2.088%; 16 steps 0.220/0.226/0.362/0.723/2.320%. Native memory 15,736 B for each; fixed path latency added by Quantize is zero. Maximum measured callback is 130.183 us, below budget; these desktop measurements do not guarantee device/full-chain performance.",
-      "latency_memory": "The setting reuses existing native bin state and adds no effect memory, process allocation, delay line, or fixed latency. Existing Auto path can be delayed by up to 384 frames at 8 ms configured max time (48 kHz). Browser per-effect memory 15,696 B, chain 85,352,616 B, fixed WASM heap 100,663,296 B."
-    },
-    "remaining": [
-      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-      "Human listening, physical Fractal validation, native Windows UI/audio-device testing, and Android/Linux/Windows target-device timing remain open.",
-      "Fractal settings, DSP, and sound parity are not claimed."
-    ]
-  },
-  "current_checkpoint": {
     "name": "HeadRush Prime BBD Mod level refinement",
     "date": "2026-12-06",
     "category": "Delay",
     "picker_index": 147,
     "display_number": 148,
-    "status": "Automated project-authored Mod blend refinement passed native, local-DI browser/WASM, MinGW Windows cross-build, and callback benchmark checks. No HeadRush or EHX settings, DSP, circuit, or sound parity is claimed."
+    "official_sources": [
+      {
+        "title": "HeadRush Prime product page",
+        "url": "https://www.headrushfx.com/products/prime/",
+        "revision": "Live product listing checked 2026-12-03; lists BBD Delay and describes it as inspired by the EHX Deluxe Memory Man. No controls, bounds, defaults, circuit, or DSP details are published."
+      },
+      {
+        "title": "HeadRush Prime firmware update instructions",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "revision": "v5.2.0, released October 2026; cumulative notes include v5.1.0 BBD Delay Classic/Mod notes and no later BBD change. Installed firmware is unknown."
+      },
+      {
+        "title": "HeadRush Prime downloads",
+        "url": "https://www.headrushfx.com/downloads",
+        "revision": "Live downloads page checked 2026-12-03; lists v5.2.0 firmware and User Guide. The v5.2 guide could not be text-inspected in this pass."
+      }
+    ],
+    "documented_controls": "Prime firmware v5.1 introduced BBD Delay Mode. CLASSIC retains v5.0-and-earlier behavior; MOD is described qualitatively as improving engaged/bypassed level consistency, repeat-to-repeat level, and Feedback linearity/usable range. The notes publish no numeric ranges/defaults, feedback mapping, exact algorithm, latency, or DSP use. Prime's product page says the delay is inspired by the EHX Deluxe Memory Man, which is not evidence of circuit or sound parity.",
+    "project_controls": "The existing separate project-authored Delay ID 147 uses Mode Classic/Mod, Delay 350 ms (1–2,000 ms), Feedback 0.35 (0–1), and Mix 0.25 (0–1). Mod now maps wet amplitude to Mix and the dry gain to sqrt(1-Mix^2); at Mix 0.25 this gives 0.9682458 direct gain (−0.28 dB) before the first repeat. This is a project level-consistency choice, not HeadRush's undocumented engaged/bypass curve or feedback mapping.",
+    "status": "Automated project-authored Mod blend refinement passed native, local-DI browser/WASM, MinGW Windows cross-build, and callback benchmark checks. No HeadRush or EHX settings, DSP, circuit, or sound parity is claimed.",
+    "verification": {
+      "native": "make test-prime-bbd-delay passed. Tests cover the Classic/Mod blend distinction, the 25% Mod direct gain, zero feedback with no second repeat, a 64-repeat maximum feedback train bounded by the project 0.95 ratio, ring-memory stability, and the existing finite-sample, stereo, reset, continuity, and no-allocation cases.",
+      "browser": "make web-test-prime-bbd-delay passed in HeadlessChrome 151 at 48 kHz with the existing local Guitar-TECHS stereo DI. Mix 0 matches bypass within 1e-7. At 350 ms, zero feedback, and Mix 0.25, the pre-repeat gain is 0.9682458 with 1.68e-9 RMS and 1.13e-8 maximum error; active output differs from bypass by maximum 0.0348089 and RMS 0.00766003. Active effect memory is 768,076 B. Browser barriers bracket each capture. The WASM build reports two pre-existing signedness warnings in convolution_reverb.cpp.",
+      "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer compile, including prime_bbd_delay.cpp. Native Windows UI and audio-device runtime were not tested.",
+      "benchmark": "make bench-prime-bbd-delay on AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128-frame callbacks (2,666.67 us deadline), and 30,000 measured callbacks: p50/p95/p99/p99.9/max were 0.690/0.720/0.941/6.130/22.510 us, or 0.025875/0.027000/0.035288/0.229875/0.844125% of the deadline; 0 misses. Native state is 768,120 B. The blend coefficients are prepared outside process(); this change adds no per-sample work.",
+      "latency_memory": "Native state remains 768,120 B; active browser/WASM effect state is 768,076 B at 48 kHz stereo. Fixed dry latency remains zero frames. Processing allocates no memory. The Mod coefficient update adds no ring storage or fixed delay."
+    },
+    "remaining": [
+      "Prime's exact bypass-level curve, Feedback mapping, algorithm details, and installed firmware remain unknown.",
+      "Human listening, physical Prime comparison, and Android/Linux/Windows target-device timing remain open.",
+      "No HeadRush or EHX DSP, settings, circuit, or sound parity is claimed."
+    ]
+  },
+  "current_checkpoint": {
+    "name": "XRecer XR1 Phrase Looper quantized-boundary coverage",
+    "date": "2026-12-06",
+    "category": "Loop & performance",
+    "picker_index": 60,
+    "display_number": null,
+    "status": "Existing project-authored coverage verified; the stale comparison gap is corrected. Native quantization tests, browser/WASM integration, full browser/native chain regression, and Windows MinGW cross-build pass. This checkpoint adds no effect or DSP and claims no XR1 parity."
   },
   "next_research": [
     {
