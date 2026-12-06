@@ -398,3 +398,12 @@ web-smoke-twelve-string-doubler:
 	$(PYTHON) scripts/web.py test-twelve-string-doubler
 bench-twelve-string-doubler:
 	$(PYTHON) scripts/run_cmake.py bench-twelve-string-doubler
+.PHONY: test-audio-driven-synth web-test-audio-driven-synth bench-audio-driven-synth
+test-audio-driven-synth:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_audio_driven_synth_tests --test-filter '^tabletfx_audio_driven_synth_tests$$' --verbose
+
+web-test-audio-driven-synth: test-audio-driven-synth web-build
+	$(PYTHON) scripts/web.py test-audio-driven-synth
+
+bench-audio-driven-synth:
+	$(PYTHON) scripts/run_cmake.py bench-audio-driven-synth

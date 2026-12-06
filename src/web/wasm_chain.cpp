@@ -104,6 +104,7 @@
 #include "tabletfx/effects/rock_box_dist.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/twelve_string_doubler.hpp"
+#include "tabletfx/effects/audio_driven_synth.hpp"
 #include "tabletfx/effects/rock_box_boost.hpp"
 #include "tabletfx/effects/stereo_panner.hpp"
 #include "tabletfx/effects/stereo_crossover.hpp"
@@ -517,7 +518,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 59; // Optional IDs through 152 are exposed here.
+        return effects_.size() + 60; // Optional IDs through 153 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -1030,6 +1031,15 @@ public:
             }
             twelve_string_doubler_enabled_ = enabled;
             if (!enabled && twelve_string_doubler_) twelve_string_doubler_->reset();
+            return true;
+        }
+        if (index == 153U) {
+            if (enabled && !audio_driven_synth_) {
+                audio_driven_synth_ = std::make_unique<tabletfx::AudioDrivenSynth>(
+                    static_cast<float>(sample_rate_), audio_driven_synth_parameters_);
+            }
+            audio_driven_synth_enabled_ = enabled;
+            if (!enabled && audio_driven_synth_) audio_driven_synth_->reset();
             return true;
         }
         if (index >= effects_.size()) {
@@ -1639,6 +1649,13 @@ public:
             }
             return;
         }
+        if (index == 153U) {
+            if (audio_driven_synth_enabled_ && audio_driven_synth_) {
+                audio_driven_synth_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1755,6 +1772,7 @@ public:
         if (xr1_wow_flutter_) xr1_wow_flutter_->reset();
         if (mice_distortion_) mice_distortion_->reset();
         if (twelve_string_doubler_) twelve_string_doubler_->reset();
+        if (audio_driven_synth_) audio_driven_synth_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -4303,6 +4321,24 @@ public:
         }
     }
 
+    void configure_audio_driven_synth(
+        float sensitivity, float attack_ms, float release_ms,
+        float cutoff_min_hz, float cutoff_max_hz, float resonance_q,
+        float drive_db, float mix, float smoothing_ms) noexcept {
+        audio_driven_synth_parameters_.sensitivity = sensitivity;
+        audio_driven_synth_parameters_.attack_ms = attack_ms;
+        audio_driven_synth_parameters_.release_ms = release_ms;
+        audio_driven_synth_parameters_.cutoff_min_hz = cutoff_min_hz;
+        audio_driven_synth_parameters_.cutoff_max_hz = cutoff_max_hz;
+        audio_driven_synth_parameters_.resonance_q = resonance_q;
+        audio_driven_synth_parameters_.drive_db = drive_db;
+        audio_driven_synth_parameters_.mix = mix;
+        audio_driven_synth_parameters_.smoothing_ms = smoothing_ms;
+        if (audio_driven_synth_) {
+            audio_driven_synth_->set_parameters(audio_driven_synth_parameters_);
+        }
+    }
+
     void configure_stereo_panner(
         float rate_hz, float width_percent, std::uint32_t waveform,
         std::uint32_t tempo_sync, float tempo_bpm, std::uint32_t division,
@@ -5495,6 +5531,9 @@ public:
         if (twelve_string_doubler_) {
             bytes += twelve_string_doubler_->memory_bytes();
         }
+        if (audio_driven_synth_) {
+            bytes += audio_driven_synth_->memory_bytes();
+        }
         if (reverse_reverb_) bytes += reverse_reverb_->memory_bytes();
         if (barber_pole_phaser_) bytes += barber_pole_phaser_->memory_bytes();
         if (fractal_custom_shifter_) bytes += fractal_custom_shifter_->memory_bytes();
@@ -5869,6 +5908,12 @@ public:
                           ? std::numeric_limits<std::uint32_t>::max()
                           : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 153U && audio_driven_synth_) {
+            const std::size_t bytes = audio_driven_synth_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                          ? std::numeric_limits<std::uint32_t>::max()
+                          : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -5950,6 +5995,8 @@ private:
         case 151U: return mice_distortion_ != nullptr && mice_distortion_enabled_;
         case 152U: return twelve_string_doubler_ != nullptr &&
                           twelve_string_doubler_enabled_;
+        case 153U: return audio_driven_synth_ != nullptr &&
+                          audio_driven_synth_enabled_;
         default: return false;
         }
     }
@@ -6434,6 +6481,9 @@ public:
     std::unique_ptr<tabletfx::TwelveStringDoubler> twelve_string_doubler_;
     tabletfx::TwelveStringDoublerParameters twelve_string_doubler_parameters_{};
     bool twelve_string_doubler_enabled_ = false;
+    std::unique_ptr<tabletfx::AudioDrivenSynth> audio_driven_synth_;
+    tabletfx::AudioDrivenSynthParameters audio_driven_synth_parameters_{};
+    bool audio_driven_synth_enabled_ = false;
     std::unique_ptr<tabletfx::effects::ReverseReverb> reverse_reverb_;
     std::unique_ptr<tabletfx::BarberPolePhaser> barber_pole_phaser_;
     std::array<float, 5> prime_eleven_reverb_parameters_{
@@ -7932,6 +7982,17 @@ TABLETFX_WASM_EXPORT void tf_chain_set_twelve_string_doubler(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_twelve_string_doubler(
             wet_level, delay_ms, detune_depth_ms, rate_hz);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_audio_driven_synth(
+    void* opaque, float sensitivity, float attack_ms, float release_ms,
+    float cutoff_min_hz, float cutoff_max_hz, float resonance_q,
+    float drive_db, float mix, float smoothing_ms) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_audio_driven_synth(
+            sensitivity, attack_ms, release_ms, cutoff_min_hz, cutoff_max_hz,
+            resonance_q, drive_db, mix, smoothing_ms);
     }
 }
 

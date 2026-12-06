@@ -1,5 +1,18 @@
 # Latency, quality, and DSP-load protocol
 
+## Audio-Driven Synth Filter — project-authored (2026-12-06)
+
+Audio-Driven Synth Filter is a disabled-by-default Synth picker effect. It processes the incoming guitar waveform through an envelope-controlled resonant filter and soft waveshaper; it does not track note pitch or generate an independent oscillator. Controls and defaults are project-authored: Sensitivity 5, Attack 1.5 ms, Release 180 ms, Cutoff 180 Hz–8 kHz, Resonance Q 1.5, Drive 9 dB, Mix 25%, and Smoothing 10 ms. The algorithm adds zero fixed buffering latency, has no pitch-detection delay, and performs no allocation or locking in `process()`. Native state is 1,128 B; active browser/WASM state is 1,120 B.
+
+The Linux Release benchmark ran on an AMD Ryzen 9 5950X at 48 kHz stereo with 128-frame callbacks (2.66667 ms deadline), 3,000 warm-up and 20,000 measured callbacks per profile, repeated across five separate runs. Values are medians of the five per-run percentiles as a share of the callback deadline.
+
+| Profile | Native state | Fixed latency | p50 / p95 / p99 / p99.9 / max | Deadline misses |
+|---|---:|---:|---:|---:|
+| Defaults | 1,128 B | 0 frames | 0.08775 / 0.08816 / 0.13238 / 0.29479 / 1.07704% | 0 / 20,000 in every run |
+| High resonance and drive | 1,128 B | 0 frames | 0.08813 / 0.08850 / 0.13125 / 0.33938 / 1.33466% | 0 / 20,000 in every run |
+
+These are isolated processor-call measurements on that desktop CPU, not a full-chain or target-device DSP guarantee. Focused native signal/bounds/allocation tests, the full native test suite, the local prerecorded-guitar browser/WASM Play path and full browser suite, the WASAPI processor callback test, and the Windows MinGW cross-build pass. No physical Windows audio-device test or human listening was performed. `EFFECTS_MATRIX.md` records the picker row; `DSP_PERFORMANCE_REQUIREMENTS.md` records the language comparison and completion gate.
+
 ## Line 6 Helix Stadium 12 String role — project-authored doubler (2026-12-06)
 
 The current [Helix Stadium model list](https://line6.com/helix-stadium-models/) lists 12 String as a Mono Line 6 Original first appearing in firmware 1.0. The live [Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) does not provide its model-specific controls, parameter bounds/defaults, tracking behavior, DSP cost, or latency. The [Dynamic DSP page](https://manuals.line6.com/en/helix-stadium/live/dynamic-dsp) groups the effect with poly/high-DSP blocks, allowing up to two per preset and at most one on each primary path. This is the vendor's placement rule, not a TabletFX processor-load percentage. Installed Stadium firmware is unknown.

@@ -429,6 +429,7 @@ const EFFECT_NAMES = [
   "Wow Flutter · project-authored from XR1 category name only",
   "Mice Distortion · project-authored soft clipping, not XR1/RAT parity",
   "Twelve-String Doubler · project-authored short modulated-delay partner voice",
+  "Audio-Driven Synth Filter · project-authored envelope filter and waveshaper; no pitch tracking or oscillator",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -481,6 +482,7 @@ const DEFAULT_PARAMETERS = {
   rockBoxBoost: [0, 0, 10],
   miceDistortion: [0.35, 0.25, 0, 1, 10],
   twelveStringDoubler: [0, 12, 0.5, 0.4],
+  audioDrivenSynth: [5, 1.5, 180, 180, 8000, 1.5, 9, 0.25, 10],
   stereoCrossover: {
     frequencyHz: 500,
     frequencyMultiplier: "x1",
@@ -1105,6 +1107,17 @@ const twelveStringDoublerControls = [
   document.querySelector("#twelve-string-doubler-delay-ms"),
   document.querySelector("#twelve-string-doubler-detune-depth-ms"),
   document.querySelector("#twelve-string-doubler-rate-hz"),
+];
+const audioDrivenSynthControls = [
+  document.querySelector("#audio-driven-synth-sensitivity"),
+  document.querySelector("#audio-driven-synth-attack-ms"),
+  document.querySelector("#audio-driven-synth-release-ms"),
+  document.querySelector("#audio-driven-synth-cutoff-min-hz"),
+  document.querySelector("#audio-driven-synth-cutoff-max-hz"),
+  document.querySelector("#audio-driven-synth-resonance-q"),
+  document.querySelector("#audio-driven-synth-drive-db"),
+  document.querySelector("#audio-driven-synth-mix-percent"),
+  document.querySelector("#audio-driven-synth-smoothing-ms"),
 ];
 const stereoCrossoverControls = {
   frequencyHz: document.querySelector("#stereo-crossover-frequency-hz"),
@@ -9438,7 +9451,7 @@ async function runPrimeGlobalEqBrowserSmokeTest({
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext || reference.channels !== 2 ||
-        decodedAudio.numberOfChannels !== 2 || effectRows.length !== 153) {
+        decodedAudio.numberOfChannels !== 2 || effectRows.length !== 154) {
       throw new Error("Prime Global EQ browser test requires the stereo prerecorded guitar DI and current picker.");
     }
     const inChainEq = effectRows[113]?.querySelector(".effect-name")?.textContent || "";
@@ -10589,6 +10602,26 @@ for (const control of twelveStringDoublerControls) {
   control.addEventListener("change", updateTwelveStringDoubler);
 }
 updateTwelveStringDoubler();
+
+function updateAudioDrivenSynth() {
+  const values = audioDrivenSynthControls.map((control) => Number(control.value));
+  values[7] /= 100;
+  DEFAULT_PARAMETERS.audioDrivenSynth = values;
+  const units = ["", " ms", " ms", " Hz", " Hz", "", " dB", "%", " ms"];
+  audioDrivenSynthControls.forEach((control, index) => {
+    const displayValue = index === 7 ? values[index] * 100 : values[index];
+    const precision = index === 0 || index === 7 ? 0 : 1;
+    control.parentElement.querySelector("output").value =
+      `${Number(displayValue.toFixed(precision))}${units[index]}`;
+  });
+  workletNode?.port.postMessage({ type: "audio-driven-synth", value: values });
+}
+
+for (const control of audioDrivenSynthControls) {
+  control.addEventListener("input", updateAudioDrivenSynth);
+  control.addEventListener("change", updateAudioDrivenSynth);
+}
+updateAudioDrivenSynth();
 
 function updateStereoCrossover() {
   const values = {
@@ -15504,8 +15537,8 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
   if (!workletNode || !decodedAudio || !audioContext) {
     throw new Error("Prime BBD Delay smoke test requires the ready browser chain and local guitar DI.");
   }
-  if (EFFECT_NAMES.length !== 153 || effectRows.length !== 153 ||
-      effectMemory.length !== 153 || ids.some((id, index) => id !== index) ||
+  if (EFFECT_NAMES.length !== 154 || effectRows.length !== 154 ||
+      effectMemory.length !== 154 || ids.some((id, index) => id !== index) ||
       !EFFECT_NAMES[147]?.startsWith("Prime BBD Delay") ||
       row?.dataset.category !== "delay" ||
       row.querySelector(".effect-number")?.textContent.trim() !== "148" ||
@@ -15697,8 +15730,8 @@ async function runFeedbackerBrowserSmokeTest(reference, captureView, captureBuff
   if (!workletNode || !decodedAudio || !audioContext) {
     throw new Error("Feedbacker smoke test requires the ready chain and local prerecorded guitar DI.");
   }
-  if (EFFECT_NAMES.length !== 153 || effectRows.length !== 153 ||
-      effectMemory.length !== 153 || ids.some((id, index) => id !== index) ||
+  if (EFFECT_NAMES.length !== 154 || effectRows.length !== 154 ||
+      effectMemory.length !== 154 || ids.some((id, index) => id !== index) ||
       !EFFECT_NAMES[148]?.startsWith("Feedbacker") ||
       row?.dataset.category !== "dynamics" || effectInput?.defaultChecked ||
       row.querySelector(".effect-number")?.textContent.trim() !== "149" ||
@@ -18488,8 +18521,8 @@ async function runTwelveStringDoublerBrowserSmokeTest(reference, captureView, ca
     const note = document.querySelector("[data-twelve-string-doubler-note]")?.textContent ?? "";
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 153 || rows.length !== 153 ||
-        effectMemory.length !== 153 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 154 || rows.length !== 154 ||
+        effectMemory.length !== 154 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Twelve-String Doubler · project-authored") ||
         row?.dataset.category !== "pitch" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "153" ||
@@ -18621,6 +18654,179 @@ async function runTwelveStringDoublerBrowserSmokeTest(reference, captureView, ca
     });
     DEFAULT_PARAMETERS.twelveStringDoubler = previousParameters;
     updateTwelveStringDoubler();
+    document.querySelectorAll("[data-effect]").forEach((checkbox, index) => {
+      checkbox.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runAudioDrivenSynthBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 153;
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = audioDrivenSynthControls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.audioDrivenSynth];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.sampleRate !== 48000) {
+      throw new Error("Audio-Driven Synth smoke requires local stereo guitar DI at 48 kHz.");
+    }
+    const rows = [...effectsList.querySelectorAll(".effect-row")];
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const note = document.querySelector("[data-audio-driven-synth-note]")?.textContent ?? "";
+    const ids = rows.map((effectRow) =>
+      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+    if (EFFECT_NAMES.length !== 154 || rows.length !== 154 ||
+        effectMemory.length !== 154 || ids.some((id, index) => id !== index) ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Audio-Driven Synth Filter") ||
+        row?.dataset.category !== "synth" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "154" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Synth" ||
+        row?.dataset.effectDescriptor !== "audio-driven-synth" ||
+        audioDrivenSynthControls.length !== 9 || previousEffectState[effectIndex] ||
+        effectMemory[effectIndex] !== 0 ||
+        previousParameters.join(",") !== "5,1.5,180,180,8000,1.5,9,0.25,10" ||
+        !note.includes("does not track pitch") ||
+        !note.includes("does not") || !note.includes("independent oscillator")) {
+      throw new Error(`Audio-Driven Synth picker/category/note/default check failed: ${JSON.stringify({
+        names: EFFECT_NAMES.length, rows: rows.length, memory: effectMemory.length,
+        maxId: ids.at(-1), name: EFFECT_NAMES[effectIndex], category: row?.dataset.category,
+        number: row?.querySelector(".effect-number")?.textContent.trim(),
+        tag: row?.querySelector(".effect-category-tag")?.textContent.trim(),
+        defaults: previousParameters, enabled: previousEffectState[effectIndex],
+        activeMemory: effectMemory[effectIndex], controls: audioDrivenSynthControls.length,
+        note,
+      })}`);
+    }
+    for (const [control, minimum, maximum] of [
+      [audioDrivenSynthControls[0], "0.25", "20"],
+      [audioDrivenSynthControls[1], "0.1", "50"],
+      [audioDrivenSynthControls[2], "5", "2000"],
+      [audioDrivenSynthControls[3], "40", "18000"],
+      [audioDrivenSynthControls[4], "200", "18000"],
+      [audioDrivenSynthControls[5], "0.5", "8"],
+      [audioDrivenSynthControls[6], "0", "18"],
+      [audioDrivenSynthControls[7], "0", "100"],
+      [audioDrivenSynthControls[8], "0", "100"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum) {
+        throw new Error(`Audio-Driven Synth control bounds mismatch for ${control.id}.`);
+      }
+    }
+
+    effectCategoryFilter.value = "synth";
+    effectSearch.value = "audio-driven synth";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Synth picker cannot find Audio-Driven Synth Filter.");
+    await audioContext.resume();
+    stopSource(false);
+    let barrierSequence = 0;
+    const capture = async (enabled) => {
+      updateAudioDrivenSynth();
+      document.querySelectorAll("[data-effect]").forEach((checkbox, index) => {
+        checkbox.checked = index === 0 || (enabled && index === effectIndex);
+        workletNode.port.postMessage({ type: "enable", index, value: checkbox.checked });
+      });
+      await waitForWorkletBarrier(
+        workletNode.port, `audio-driven-synth-config-${++barrierSequence}`,
+      );
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForWorkletBarrier(
+        workletNode.port, `audio-driven-synth-reset-${barrierSequence}`,
+      );
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting local guitar Play for Audio-Driven Synth.")),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice();
+      if (output.length !== reference.samples.length ||
+          output.some((sample) => !Number.isFinite(sample))) {
+        throw new Error("Audio-Driven Synth Play capture has invalid length or non-finite audio.");
+      }
+      return output;
+    };
+    const measureRms = (samples) => {
+      let squares = 0;
+      for (const sample of samples) squares += sample * sample;
+      return Math.sqrt(squares / Math.max(1, samples.length));
+    };
+    const dry = await capture(false);
+    [audioDrivenSynthControls[0].value, audioDrivenSynthControls[1].value,
+      audioDrivenSynthControls[2].value, audioDrivenSynthControls[3].value,
+      audioDrivenSynthControls[4].value, audioDrivenSynthControls[5].value,
+      audioDrivenSynthControls[6].value, audioDrivenSynthControls[7].value,
+      audioDrivenSynthControls[8].value] =
+      [12, 0.1, 40, 220, 10000, 2.5, 9, 100, 0].map(String);
+    updateAudioDrivenSynth();
+    const wet = await capture(true);
+    let differenceSquares = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      const difference = wet[index] - dry[index];
+      differenceSquares += difference * difference;
+    }
+    const differenceRms = Math.sqrt(differenceSquares / Math.max(1, dry.length));
+    const activeMemoryBytes = await new Promise((resolve, reject) => {
+      const token = `audio-driven-synth-memory-${Date.now()}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading Audio-Driven Synth active memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
+    });
+    const dryRms = measureRms(dry);
+    const wetRms = measureRms(wet);
+    if (dryRms <= 1e-6 || wetRms <= 1e-6 || differenceRms <= 1e-5 ||
+        activeMemoryBytes < 1000 || activeMemoryBytes > 2048 ||
+        DEFAULT_PARAMETERS.audioDrivenSynth.join(",") !== "12,0.1,40,220,10000,2.5,9,1,0") {
+      throw new Error(`Audio-Driven Synth Play, parameter, or memory check failed (dry RMS=${dryRms}, wet RMS=${wetRms}, difference RMS=${differenceRms}, active memory=${activeMemoryBytes} B).`);
+    }
+    return {
+      effectIndex,
+      category: "Synth",
+      defaults: [5, 1.5, 180, 180, 8000, 1.5, 9, 0.25, 10],
+      activeParameters: DEFAULT_PARAMETERS.audioDrivenSynth,
+      dryLatencyFrames: 0,
+      activeEffectStateBytes: activeMemoryBytes,
+      dryRms,
+      wetRms,
+      differenceRms,
+      tracksInputPitch: false,
+      synthesizesIndependentOscillator: false,
+    };
+  } finally {
+    stopSource(false);
+    audioDrivenSynthControls.forEach((control, index) => {
+      control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.audioDrivenSynth = previousParameters;
+    updateAudioDrivenSynth();
     document.querySelectorAll("[data-effect]").forEach((checkbox, index) => {
       checkbox.checked = previousEffectState[index];
       workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
@@ -29457,7 +29663,7 @@ async function runBrowserSelfTest() {
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
     const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
       new URLSearchParams(location.search).get("selftest"),
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "audio-driven-synth"].includes(
     );
     const multibandCompressorFocusedOnly =
       new URLSearchParams(location.search).get("selftest") === "multiband-compressor";
@@ -31088,7 +31294,7 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const synthIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-                   if (synthIds.join(",") !== "52,53,78,108" || effectCount.value !== `4 of ${effectRows.length}` ||
+                   if (synthIds.join(",") !== "52,53,78,108,153" || effectCount.value !== `5 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
       throw new Error("The Synth category must list the tracked guitar synths, free-running note sources, and three-voice tracked synth without changing chain state.");
     }
@@ -31569,6 +31775,8 @@ async function runBrowserSelfTest() {
     // The project-authored Twelve-String Doubler has a focused local Play test,
     // not an offline renderer parity stage.
     parityEnabled[152] = false;
+    // Audio-Driven Synth Filter has a focused local Play test, not a CLI parity stage.
+    parityEnabled[153] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -32212,6 +32420,23 @@ async function runBrowserSelfTest() {
           twelveStringDoubler: smoke,
         });
         document.title = "PASS · Twelve-String Doubler browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "audio-driven-synth") {
+        testResult.textContent = "Playing local guitar DI through Audio-Driven Synth Filter…";
+        const smoke = await runAudioDrivenSynthBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          audioDrivenSynth: smoke,
+        });
+        document.title = "PASS · Audio-Driven Synth browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "barber-pole-phaser") {

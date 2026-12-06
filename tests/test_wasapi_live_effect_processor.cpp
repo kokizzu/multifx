@@ -53,6 +53,10 @@ int main() {
     if (!expect(parse_wasapi_live_effect_id("clean-boost", selected) &&
                     wasapi_live_effect_id(selected) == "clean-boost",
                 "stable clean-boost ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("audio-driven-synth", selected) &&
+                    selected == WasapiLiveEffectId::audio_driven_synth &&
+                    wasapi_live_effect_id(selected) == "audio-driven-synth",
+                "stable Audio-Driven Synth ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
 
@@ -92,6 +96,39 @@ int main() {
             &processor, input.data(), 1U, output.data(), 2U, 2U);
         if (!expect(output == std::array<float, 4U>{0.2F, 0.2F, -0.4F, -0.4F},
                     "mono capture duplicates to stereo without allocation")) return 1;
+    }
+
+    {
+        WasapiLiveEffectProcessor processor(WasapiLiveEffectId::audio_driven_synth);
+        const WasapiRuntimeInfo stereo_runtime{44100U, 128U, 2U, 2U};
+        if (!expect(processor.supported() && processor.configure_runtime(stereo_runtime),
+                    "configure 44.1 kHz stereo synth runtime")) return 1;
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const float sample = 0.3F * std::sin(
+                6.28318530717958647692F * 440.0F *
+                static_cast<float>(frame) / 44100.0F);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = -0.8F * sample;
+        }
+        const auto allocations_before = allocation_count.load(std::memory_order_relaxed);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        double difference_energy = 0.0;
+        for (std::size_t index = 0U; index < output.size(); ++index) {
+            const double difference = static_cast<double>(output[index]) - input[index];
+            difference_energy += difference * difference;
+        }
+        for (std::size_t call = 0U; call < 500U; ++call) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+        }
+        const auto allocations_after = allocation_count.load(std::memory_order_relaxed);
+        if (!expect(difference_energy > 1.0e-5 &&
+                        allocations_before == allocations_after &&
+                        !processor.callback_failed(),
+                    "synth produces processed audio without callback allocation")) return 1;
     }
 
     {

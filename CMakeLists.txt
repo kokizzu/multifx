@@ -29,6 +29,7 @@ add_library(tabletfx_core
     src/effects/diatonic_harmonizer.cpp
     src/effects/pitch_arpeggiator.cpp
     src/effects/mono_guitar_synth.cpp
+    src/effects/audio_driven_synth.cpp
     src/effects/fractal_three_voice_synth.cpp
     src/effects/euclidean_delay.cpp
     src/effects/synth_texture_reverb.cpp
@@ -370,6 +371,8 @@ add_executable(tabletfx_mice_distortion_bench apps/mice_distortion_bench.cpp)
 target_link_libraries(tabletfx_mice_distortion_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_twelve_string_doubler_bench apps/twelve_string_doubler_bench.cpp)
 target_link_libraries(tabletfx_twelve_string_doubler_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_audio_driven_synth_bench apps/audio_driven_synth_bench.cpp)
+target_link_libraries(tabletfx_audio_driven_synth_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_fractal_tremolo_ducking_bench
     apps/fractal_tremolo_ducking_bench.cpp)
 target_link_libraries(tabletfx_fractal_tremolo_ducking_bench PRIVATE tabletfx_core)
@@ -402,6 +405,9 @@ if(BUILD_TESTING)
     add_executable(tabletfx_twelve_string_doubler_tests tests/test_twelve_string_doubler.cpp)
     target_link_libraries(tabletfx_twelve_string_doubler_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_twelve_string_doubler_tests COMMAND tabletfx_twelve_string_doubler_tests)
+    add_executable(tabletfx_audio_driven_synth_tests tests/test_audio_driven_synth.cpp)
+    target_link_libraries(tabletfx_audio_driven_synth_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_audio_driven_synth_tests COMMAND tabletfx_audio_driven_synth_tests)
     add_executable(tabletfx_phase_invert_tests tests/test_phase_invert.cpp)
     target_link_libraries(tabletfx_phase_invert_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_phase_invert_tests COMMAND tabletfx_phase_invert_tests)
@@ -1062,6 +1068,9 @@ if(WIN32)
 
     add_executable(tabletfx_wasapi_compile tests/wasapi_compile.cpp)
     target_link_libraries(tabletfx_wasapi_compile PRIVATE tabletfx_wasapi)
+    add_executable(tabletfx_windows_live_host apps/windows_live_host.cpp)
+    target_link_libraries(tabletfx_windows_live_host
+        PRIVATE tabletfx_wasapi_live_processor tabletfx_wasapi)
     if(BUILD_TESTING)
         add_test(NAME tabletfx_wasapi_compile_test COMMAND tabletfx_wasapi_compile)
     endif()

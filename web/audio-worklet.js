@@ -74,6 +74,7 @@ EFFECTS.push("project-shimmer-verb");
 EFFECTS.push("xr1-wow-flutter");
 EFFECTS.push("mice-distortion");
 EFFECTS.push("twelve-string-doubler");
+EFFECTS.push("audio-driven-synth");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -657,6 +658,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         [0.35, 0.25, 0, 1, 10]);
       this.configureTwelveStringDoubler(parameters.twelveStringDoubler ||
         [0, 12, 0.5, 0.4]);
+      this.configureAudioDrivenSynth(parameters.audioDrivenSynth ||
+        [5, 1.5, 180, 180, 8000, 1.5, 9, 0.25, 10]);
       this.configurePolySustain(parameters.polySustain || [0, 222, 2000, 1, 0, 0]);
       const chorus = parameters.chorus || [0.8, 15, 7, 0.3, 0, 120, 1];
       const chorusTone = parameters.chorusTone || [0, 0, 1];
@@ -1121,6 +1124,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.module._tf_chain_set_twelve_string_doubler(
       this.chain, Number(values[0]), Number(values[1]),
       Number(values[2]), Number(values[3]),
+    );
+  }
+
+  configureAudioDrivenSynth(values) {
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 9) {
+      return;
+    }
+    this.module._tf_chain_set_audio_driven_synth(
+      this.chain, ...values.map(Number),
     );
   }
 
@@ -2261,6 +2273,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureMiceDistortion(message.value);
     } else if (message.type === "twelve-string-doubler" && this.ready) {
       this.configureTwelveStringDoubler(message.value);
+    } else if (message.type === "audio-driven-synth" && this.ready) {
+      this.configureAudioDrivenSynth(message.value);
     } else if (message.type === "stereo-crossover" && this.ready) {
       this.configureStereoCrossover(message.value);
     } else if (message.type === "convolution-reverb" && this.ready) {

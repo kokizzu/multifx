@@ -1053,3 +1053,9 @@ isolated-fractal-notes-chords-tracking-audit-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-notes-chords-tracking-audit
 isolated-fractal-notes-chords-tracking-audit-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-notes-chords-tracking-audit
+.PHONY: isolated-audio-driven-synth-filter-plan isolated-audio-driven-synth-filter-publish
+isolated-audio-driven-synth-filter-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan audio-driven-synth-filter
+
+isolated-audio-driven-synth-filter-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish audio-driven-synth-filter

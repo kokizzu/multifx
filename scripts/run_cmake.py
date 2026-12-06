@@ -195,6 +195,16 @@ def bench_mice_distortion(cmake: str) -> None:
 def bench_twelve_string_doubler(cmake: str) -> None:
         "tabletfx_twelve_string_doubler_bench.exe"
         else "tabletfx_twelve_string_doubler_bench"
+def bench_audio_driven_synth(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_audio_driven_synth_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_audio_driven_synth_bench"
+    )
+    run([str(executable)])
+
 def bench_shuffling_looper(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -524,8 +534,10 @@ def main() -> None:
                   "windows-build"),
             "bench-mice-distortion",
             "bench-twelve-string-doubler",
+            "bench-audio-driven-synth",
     )
     parser.add_argument("--test-filter", default="")
+    parser.add_argument("--build-target", default="")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
     action = args.action
@@ -630,6 +642,8 @@ def main() -> None:
         bench_mice_distortion(cmake)
     elif action == "bench-twelve-string-doubler":
         bench_twelve_string_doubler(cmake)
+    elif action == "bench-audio-driven-synth":
+        bench_audio_driven_synth(cmake)
     elif action == "bench-glooper":
         bench_glooper(cmake)
     elif action == "bench-phrase-looper":

@@ -1,4 +1,5 @@
 #include "tabletfx/effects/fast_hard_gate.hpp"
+#include "tabletfx/effects/audio_driven_synth.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/rock_box_boost.hpp"
 #include "tabletfx/effects/rock_box_dist.hpp"
@@ -149,6 +150,7 @@ void write_descriptor(std::ostream& output,
 int main() {
     constexpr std::array descriptors{
         &tabletfx::kFastHardGateDescriptor,
+        &tabletfx::kAudioDrivenSynthDescriptor,
         &tabletfx::kMiceDistortionDescriptor,
         &tabletfx::kRockBoxBoostDescriptor,
         &tabletfx::kRockBoxDistortionDescriptor,

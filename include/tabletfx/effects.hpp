@@ -10,6 +10,7 @@
 #include "tabletfx/effects/fractal_diatonic_harmonizer.hpp"
 #include "tabletfx/effects/pitch_arpeggiator.hpp"
 #include "tabletfx/effects/mono_guitar_synth.hpp"
+#include "tabletfx/effects/audio_driven_synth.hpp"
 #include "tabletfx/effects/note_generator.hpp"
 #include "tabletfx/effects/octobot.hpp"
 #include "tabletfx/effects/octave_fuzz.hpp"

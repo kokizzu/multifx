@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "tabletfx/effects/clean_boost.hpp"
+#include "tabletfx/effects/audio_driven_synth.hpp"
 #include "tabletfx/effects/peak_limiter.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
@@ -16,6 +17,7 @@ namespace tabletfx::audio {
 enum class WasapiLiveEffectId : std::uint8_t {
     clean_boost,
     peak_limiter,
+    audio_driven_synth,
 };
 
 [[nodiscard]] bool parse_wasapi_live_effect_id(
@@ -58,8 +60,10 @@ private:
                  std::uint32_t frames) noexcept;
 
     CleanBoost clean_boost_;
+    AudioDrivenSynth audio_driven_synth_;
     PeakLimiter peak_limiter_;
     RealtimeEffectChain chain_;
+    WasapiLiveEffectId selected_effect_ = WasapiLiveEffectId::peak_limiter;
     std::array<float, kMaxCallbackFrames * 2U> processing_scratch_{};
     std::atomic<bool> ready_{false};
     std::atomic<bool> callback_failed_{false};

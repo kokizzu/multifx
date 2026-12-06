@@ -31,6 +31,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::peak_limiter;
         return true;
     }
+    if (text == "audio-driven-synth") {
+        effect = WasapiLiveEffectId::audio_driven_synth;
+        return true;
+    }
     return false;
 }
 
@@ -40,6 +44,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "clean-boost";
     case WasapiLiveEffectId::peak_limiter:
         return "peak-limiter";
+    case WasapiLiveEffectId::audio_driven_synth:
+        return "audio-driven-synth";
     }
     return {};
 }
@@ -47,13 +53,19 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
 WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     WasapiLiveEffectId effect) noexcept
     : clean_boost_(0.0F, 48000.0F, 10.0F),
-      peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs) {
+      audio_driven_synth_(48000.0F),
+      peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs),
+      selected_effect_(effect) {
     if (wasapi_live_effect_id(effect).empty()) {
         return;
     }
 
     if (effect == WasapiLiveEffectId::clean_boost &&
         !chain_.add(clean_boost_, true)) {
+        return;
+    }
+    if (effect == WasapiLiveEffectId::audio_driven_synth &&
+        !chain_.add(audio_driven_synth_, true)) {
         return;
     }
     supported_ = chain_.add(peak_limiter_, true);
@@ -72,6 +84,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     }
 
     const float sample_rate = static_cast<float>(runtime.sample_rate_hz);
+    if (selected_effect_ == WasapiLiveEffectId::audio_driven_synth) {
+        audio_driven_synth_.configure(sample_rate,
+                                      audio_driven_synth_.parameters());
+    }
     clean_boost_.configure_smoothing(sample_rate, 10.0F);
     clean_boost_.set_gain_db_immediate(0.0F);
     peak_limiter_.configure(sample_rate, kLimiterCeilingDb,

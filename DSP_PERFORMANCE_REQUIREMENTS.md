@@ -262,6 +262,10 @@ baseline and measure on target hardware before considering an effect-specific
 Goose port. This Linux microbenchmark does not measure Android, Windows device,
 or browser/WASM end-to-end cost.
 
+### SYN-01 current C++ effect result
+
+The production Audio-Driven Synth Filter is a project-authored envelope-controlled resonant filter and waveshaper, not a pitch tracker or independent oscillator. Its separately measured C++ implementation used 1,128 B native state, added zero fixed frames of latency, and allocated nothing in processing. Across five 48 kHz stereo/128-frame Release runs on Ryzen 9 5950X, median default callback use was 0.0878/0.0882/0.1324/0.2948/1.0770% of the 2.667 ms deadline (p50/p95/p99/p99.9/max); high resonance/drive was 0.0881/0.0885/0.1313/0.3394/1.3347%. Each profile had zero misses in 20,000 callbacks per run. Active browser/WASM state is 1,120 B. The language comparison above measures a portable microbenchmark, so it should not be read as the production effect's result. Full conditions and platform limits are recorded in `LATENCY_AND_QUALITY.md`.
+
 ### Per-effect completion gate
 
 For each new or ported effect, its completion checklist must link to evidence in

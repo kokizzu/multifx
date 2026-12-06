@@ -425,6 +425,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "rock_box_boost.cpp"),
         str(ROOT / "src" / "effects" / "mice_distortion.cpp"),
         str(ROOT / "src" / "effects" / "twelve_string_doubler.cpp"),
+        str(ROOT / "src" / "effects" / "audio_driven_synth.cpp"),
         str(ROOT / "src" / "effects" / "stereo_panner.cpp"),
         str(ROOT / "src" / "effects" / "stereo_crossover.cpp"),
         str(ROOT / "src" / "effects" / "stereo_filter.cpp"),
@@ -920,8 +921,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                        poly_sustain_only: bool = False,
                      multiband_compressor_only: bool = False,
                   phrase_looper_only: bool = False,
-                  feedbacker_only: bool = False) -> None:
+                  feedbacker_only: bool = False,
     compiler = emscripten_cpp()
+                  audio_driven_synth_only: bool = False) -> None:
     if compiler is None or not (WEB_BUILD_DIR / "tabletfx_wasm.js").is_file():
         raise SystemExit("Build the browser module first with `make web-build`")
     chrome = shutil.which("google-chrome")
@@ -970,6 +972,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Focused Twelve-String Doubler browser test requires the local prerecorded guitar DI fixture."
             )
+        if audio_driven_synth_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Audio-Driven Synth browser test requires the local prerecorded guitar DI fixture."
+            )
         if phrase_looper_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused Phrase Looper browser test requires the local prerecorded Guitar-TECHS DI fixture."
@@ -987,6 +993,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                       or xr1_wow_flutter_only
                       or mice_distortion_only
                       or twelve_string_doubler_only
+                      or audio_driven_synth_only
                      or cabinet_ir_filters_only
                      or muff_fuzz_only or glooper_only or ladder_filter_only
                        or stereo_harmonic_tremolo_only or ratchet_only
@@ -1556,6 +1563,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=mice-distortion"
         elif twelve_string_doubler_only:
             url = base_url + "/web/index.html?selftest=twelve-string-doubler"
+        elif audio_driven_synth_only:
+            url = base_url + "/web/index.html?selftest=audio-driven-synth"
         elif ladder_filter_only:
             url = base_url + "/web/index.html?selftest=ladder-filter"
         elif stereo_harmonic_tremolo_only:
@@ -1917,6 +1926,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or ladder_filter_only
                 or mice_distortion_only
                 or twelve_string_doubler_only
+                or audio_driven_synth_only
                 or stereo_harmonic_tremolo_only
                 or ratchet_only or nonlinear_reverb_only
                 or glooper_only
@@ -1957,6 +1967,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(json.dumps(report, indent=2))
         elif twelve_string_doubler_only:
             print("Focused project-authored Twelve-String Doubler browser/WASM local-guitar Play, control, and memory smoke passed (no Line 6 DSP/sound parity claim).")
+            print(json.dumps(report, indent=2))
+        elif audio_driven_synth_only:
+            print("Focused project-authored Audio-Driven Synth Filter browser/WASM local-guitar Play, parameter, and memory smoke passed (no oscillator tracking or vendor DSP/sound parity claim).")
             print(json.dumps(report, indent=2))
         elif ladder_filter_only:
             print("Focused project-authored Ladder Filter browser/WASM local-guitar Play, parameter, reset, and memory smoke passed.")
@@ -2161,6 +2174,7 @@ def main() -> None:
         "test-xr1-wow-flutter",
         "test-mice-distortion",
         "test-twelve-string-doubler",
+        "test-audio-driven-synth",
         "test-xr1-cabinet-ir-filters",
         "test-muff-fuzz",
         "test-glooper",
@@ -2220,6 +2234,8 @@ def main() -> None:
         browser_test(mice_distortion_only=True)
     elif action == "test-twelve-string-doubler":
         browser_test(twelve_string_doubler_only=True)
+    elif action == "test-audio-driven-synth":
+        browser_test(audio_driven_synth_only=True)
     elif action == "test-fractal-ladder-filter":
         browser_test(ladder_filter_only=True)
     elif action == "test-stereo-harmonic-tremolo":

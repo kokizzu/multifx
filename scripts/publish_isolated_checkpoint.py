@@ -690,6 +690,8 @@ def main() -> int:
         os.environ["GIT_INDEX_FILE"] = str(isolated_index)
         try:
             publisher.git("read-tree", "HEAD")
+            if checkpoint == "audio-driven-synth-filter":
+                _configure_audio_driven_synth_publisher(publisher)
             base_commit, remote_url, branch, paths, digest = _prepare(
                 publisher, checkpoint, mode,
             )
@@ -878,5 +880,370 @@ ISOLATED_CHECKPOINT_PATHS["fractal-notes-chords-tracking-audit"] = (
     "scripts/publish_isolated_checkpoint.py",
 )
 ISOLATED_PLAN_CHECKPOINTS = ISOLATED_PLAN_CHECKPOINTS | {"fractal-notes-chords-tracking-audit"}
+ISOLATED_CHECKPOINT_PATHS["audio-driven-synth-filter"] = (
+    "CMakeLists.txt",
+    "DSP_PERFORMANCE_REQUIREMENTS.md",
+    "EFFECTS_MATRIX.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "README.md",
+    "apps/audio_driven_synth_bench.cpp",
+    "apps/effect_descriptor_manifest.cpp",
+    "apps/windows_live_host.cpp",
+    "include/tabletfx/audio/wasapi_live_effect_processor.hpp",
+    "include/tabletfx/effects.hpp",
+    "include/tabletfx/effects/audio_driven_synth.hpp",
+    "make/effects.mk",
+    "make/publish.mk",
+    "scripts/publish_isolated_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "src/audio/wasapi_live_effect_processor.cpp",
+    "src/effects/audio_driven_synth.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_audio_driven_synth.cpp",
+    "tests/test_wasapi_live_effect_processor.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/effect-descriptors.json",
+    "web/index.html",
+)
+ISOLATED_PLAN_CHECKPOINTS = ISOLATED_PLAN_CHECKPOINTS | {"audio-driven-synth-filter"}
+
+
+def _configure_audio_driven_synth_publisher(publisher) -> None:
+    checkpoint = "audio-driven-synth-filter"
+    paths = ISOLATED_CHECKPOINT_PATHS[checkpoint]
+    publisher.CHECKPOINTS[checkpoint] = (
+        paths,
+        "feat: add project-authored audio-driven synth filter",
+    )
+    base_commit = publisher.git("rev-parse", "HEAD").strip()
+
+    def span(
+        start: str, line_count: int, hunk: str | None = None, *,
+        start_occurrence: int = 1, expected_start_count: int | None = None,
+    ) -> dict[str, object]:
+        selector: dict[str, object] = {"start_prefix": start, "line_count": line_count}
+        if hunk is not None:
+            selector["hunk_context"] = hunk
+        if start_occurrence != 1:
+            selector["start_occurrence"] = start_occurrence
+        if expected_start_count is not None:
+            selector["expected_start_count"] = expected_start_count
+        return {"span": selector}
+
+    def unique_line(content: str, predicate, label: str) -> str:
+        matches = [line for line in content.splitlines() if predicate(line)]
+        if len(matches) != 1:
+            raise SystemExit(f"Audio-Driven Synth selector expected one {label}; found {len(matches)}")
+        return matches[0]
+
+    def span_to_hunk_end(path: str, start_prefix: str) -> dict[str, object]:
+        diff = publisher.git("diff", "--no-ext-diff", "--unified=0", "--", path)
+        hunks: list[tuple[str, list[str]]] = []
+        header = ""
+        operations: list[str] = []
+        for line in diff.splitlines():
+            if line.startswith("@@ "):
+                if header and operations:
+                    hunks.append((header, operations))
+                header, operations = line, []
+            elif header and line.startswith(("+", "-")) and not line.startswith(("+++", "---")):
+                operations.append(line)
+        if header and operations:
+            hunks.append((header, operations))
+        matches = [
+            (header, operations, index)
+            for header, operations in hunks
+            for index, line in enumerate(operations)
+            if line.startswith(start_prefix)
+        ]
+        if len(matches) != 1:
+            raise SystemExit(
+                f"Audio-Driven Synth dynamic selector expected one {start_prefix!r} "
+                f"in {path}; found {len(matches)}"
+            )
+        header, operations, _index = matches[0]
+        added_range = re.search(r"\+(\d+),(\d+) @@", header)
+        if added_range is None:
+            raise SystemExit(f"Audio-Driven Synth hunk has an unsupported header: {header}")
+        first_operation = operations[0]
+        first_count = sum(line.startswith(first_operation) for line in operations)
+        # This JSON insertion is one complete zero-context hunk. Selecting all
+        # its additions keeps the reused array-object opening and the new
+        # following object together, while excluding separate descriptor hunks.
+        return {"span": {
+            "start_prefix": first_operation,
+            "line_count": int(added_range.group(2)),
+            "hunk_header": header,
+            "start_occurrence": 1,
+            "expected_start_count": first_count,
+        }}
+
+    selector_map: dict[str, tuple[object, ...]] = {
+        "CMakeLists.txt": (
+            "+    src/effects/audio_driven_synth.cpp",
+            span("+add_executable(tabletfx_audio_driven_synth_bench apps/audio_driven_synth_bench.cpp)", 2),
+            span("+    add_executable(tabletfx_audio_driven_synth_tests tests/test_audio_driven_synth.cpp)", 3),
+            span("+    add_executable(tabletfx_windows_live_host apps/windows_live_host.cpp)", 3),
+        ),
+        "DSP_PERFORMANCE_REQUIREMENTS.md": (
+            span("+### SYN-01 current C++ effect result", 4),
+        ),
+        "EFFECTS_MATRIX.md": (
+            span("+| `audio-driven-synth` | Synth |", 1),
+        ),
+        "IMPLEMENTATION_CHECKLIST.md": (),
+        "LATENCY_AND_QUALITY.md": (
+            span("+## Audio-Driven Synth Filter — project-authored (2026-12-06)", 13),
+        ),
+        "README.md": (),
+        "apps/effect_descriptor_manifest.cpp": (
+            '+#include "tabletfx/effects/audio_driven_synth.hpp"',
+            "+        &tabletfx::kAudioDrivenSynthDescriptor,",
+        ),
+        "include/tabletfx/effects.hpp": (
+            '+#include "tabletfx/effects/audio_driven_synth.hpp"',
+        ),
+        "make/effects.mk": (
+            span("+.PHONY: test-audio-driven-synth web-test-audio-driven-synth bench-audio-driven-synth", 9),
+        ),
+        "make/publish.mk": (
+            span("+.PHONY: isolated-audio-driven-synth-filter-plan isolated-audio-driven-synth-filter-publish", 6),
+        ),
+        "scripts/publish_isolated_checkpoint.py": (
+            span('+            if checkpoint == "audio-driven-synth-filter":', 2),
+            {
+                "span": {
+                    "start_prefix": '+ISOLATED_CHECKPOINT_PATHS["audio-driven-synth-filter"] = (',
+                    "end": '+    publisher.select_staged_checkpoint_line_patch.__globals__["STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS"][checkpoint] = selector_map',
+                    "end_after_start": True,
+                }
+            },
+        ),
+        "scripts/run_cmake.py": (),
+        "scripts/web.py": (),
+        "src/web/wasm_chain.cpp": (
+            '+#include "tabletfx/effects/audio_driven_synth.hpp"',
+            span("+        if (index == 153U) {", 9, "@@ -1034"),
+            span("+        if (index == 153U) {", 7, "@@ -1641"),
+            "+        if (audio_driven_synth_) audio_driven_synth_->reset();",
+            span("+    void configure_audio_driven_synth(", 18),
+            span("+        if (audio_driven_synth_) {", 3, "@@ -5497"),
+            span("+        if (index == 153U && audio_driven_synth_) {", 6),
+            span("+        case 153U: return audio_driven_synth_ != nullptr &&", 2),
+            span("+    std::unique_ptr<tabletfx::AudioDrivenSynth> audio_driven_synth_;", 3),
+            span("+TABLETFX_WASM_EXPORT void tf_chain_set_audio_driven_synth(", 11),
+        ),
+        "web/app.js": (
+            '+  "Audio-Driven Synth Filter · project-authored envelope filter and waveshaper; no pitch tracking or oscillator",',
+            "+  audioDrivenSynth: [5, 1.5, 180, 180, 8000, 1.5, 9, 0.25, 10],",
+            span("+const audioDrivenSynthControls = [", 11),
+            span("+function updateAudioDrivenSynth() {", 20),
+            span("+async function runAudioDrivenSynthBrowserSmokeTest(", 173),
+            "+    // Audio-Driven Synth Filter has a focused local Play test, not a CLI parity stage.",
+            "+    parityEnabled[153] = false;",
+            span('+      if (new URLSearchParams(location.search).get("selftest") === "audio-driven-synth") {', 17),
+            span("-        decodedAudio.numberOfChannels !== 2 || effectRows.length !== 153) {", 2, "@@ -9441"),
+            span("-  if (EFFECT_NAMES.length !== 153 || effectRows.length !== 153 ||", 4, "@@ -15507"),
+            span("-  if (EFFECT_NAMES.length !== 153 || effectRows.length !== 153 ||", 4, "@@ -15700"),
+            span("-    if (EFFECT_NAMES.length !== 153 || rows.length !== 153 ||", 4, "@@ -18491"),
+        ),
+        "web/audio-worklet.js": (
+            '+EFFECTS.push("audio-driven-synth");',
+            span("+      this.configureAudioDrivenSynth(parameters.audioDrivenSynth ||", 2),
+            span("+  configureAudioDrivenSynth(values) {", 9),
+            span('+    } else if (message.type === "audio-driven-synth" && this.ready) {', 2),
+        ),
+        "web/effect-descriptors.json": (
+            span_to_hunk_end("web/effect-descriptors.json", '+      "id": "audio-driven-synth",'),
+        ),
+        "web/index.html": (
+            '+        <label class="effect-row" data-category="synth" data-effect-descriptor="audio-driven-synth"><input type="checkbox" data-effect="153"><span class="effect-number">154</span><span class="effect-name">Audio-Driven Synth Filter · project-authored envelope filter and waveshaper</span><span class="effect-default">5 sensitivity · 180 Hz–8 kHz sweep · 9 dB drive · 25% mix · disabled by default</span><span class="effect-category-tag">Synth</span></label>',
+            span('+      <div class="effect-parameter-group" aria-label="Audio-Driven Synth Filter project-authored controls">', 15),
+        ),
+    }
+
+    for path in paths:
+        if path in selector_map:
+            continue
+        head_entry = publisher.git("ls-tree", "HEAD", "--", path).strip()
+        if not head_entry:
+            # A new, explicitly allowlisted checkpoint file is staged as a
+            # whole by the isolated publisher. Do not line-select untracked
+            # files: Git has no base blob to diff until the temporary index
+            # stages them.
+            continue
+        # This configuration runs after read-tree HEAD on the temporary index,
+        # so the diff is independent of the user's real staged state.
+        diff = publisher.git("diff", "--no-ext-diff", "--unified=0", "--", path)
+        hunks: list[tuple[str, list[str]]] = []
+        active_header = ""
+        active_lines: list[str] = []
+        for line in diff.splitlines():
+            if line.startswith("@@ "):
+                if active_header and active_lines:
+                    hunks.append((active_header, active_lines))
+                active_header, active_lines = line, []
+            elif active_header and line.startswith(("+", "-")) and not line.startswith(("+++", "---")):
+                active_lines.append(line)
+        if active_header and active_lines:
+            hunks.append((active_header, active_lines))
+        if not hunks:
+            raise SystemExit(f"full-file Audio-Driven Synth path has no reviewable patch: {path}")
+        selector_map[path] = tuple(
+            {
+                "span": {
+                    "start_prefix": operations[0],
+                    "line_count": len(operations),
+                    "hunk_context": header,
+                }
+            }
+            for header, operations in hunks
+        )
+
+    base_matrix = publisher.git("show", f"{base_commit}:EFFECTS_MATRIX.md")
+    current_matrix = (ROOT / "EFFECTS_MATRIX.md").read_text(encoding="utf-8")
+    base_summary = [line for line in base_matrix.splitlines() if line.startswith("**Current picker checkpoint (")]
+    current_summary = [line for line in current_matrix.splitlines() if line.startswith("**Current picker checkpoint (")]
+    if len(base_summary) != 1 or len(current_summary) != 1:
+        raise SystemExit("Audio-Driven Synth picker-summary replacement is ambiguous")
+    selector_map["EFFECTS_MATRIX.md"] = (
+        "-" + base_summary[0],
+        {"replace": {"current": "+" + current_summary[0], "selected": "+" + current_summary[0]}},
+        *selector_map["EFFECTS_MATRIX.md"],
+    )
+
+    base_checklist = publisher.git("show", f"{base_commit}:IMPLEMENTATION_CHECKLIST.md")
+    current_checklist = (ROOT / "IMPLEMENTATION_CHECKLIST.md").read_text(encoding="utf-8")
+    base_synth_row = [line for line in base_checklist.splitlines() if "`SYN-01`" in line]
+    current_synth_row = [line for line in current_checklist.splitlines() if "`SYN-01`" in line]
+    if len(base_synth_row) != 1 or len(current_synth_row) != 1 or not current_synth_row[0].startswith("| [x]"):
+        raise SystemExit("Audio-Driven Synth checklist row is missing, incomplete, or ambiguous")
+    selector_map["IMPLEMENTATION_CHECKLIST.md"] = (
+        "-" + base_synth_row[0],
+        {"replace": {"current": "+" + current_synth_row[0], "selected": "+" + current_synth_row[0]}},
+    )
+
+    base_readme = publisher.git("show", f"{base_commit}:README.md")
+    current_readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme_selectors: list[object] = []
+    for prefix in (
+        "- [Rikarin/cathode]",
+        "- [kokizzu/openrig-fx]",
+        "- [kokizzu/golem-fx]",
+    ):
+        old = [line for line in base_readme.splitlines() if line.startswith(prefix)]
+        new = [line for line in current_readme.splitlines() if line.startswith(prefix)]
+        if len(old) != 1 or len(new) != 1 or old[0] == new[0]:
+            raise SystemExit(f"README inspiration replacement is ambiguous: {prefix}")
+        readme_selectors.extend((
+            "-" + old[0],
+            {"replace": {"current": "+" + new[0], "selected": "+" + new[0]}},
+        ))
+    golem_app_line = next(
+        (line for line in current_readme.splitlines() if line.startswith("- [kokizzu/golem]")),
+        None,
+    )
+    if (
+        any(line.startswith("- [kokizzu/golem]") for line in base_readme.splitlines())
+        or golem_app_line is None
+        or sum(line.startswith("- [kokizzu/golem]") for line in current_readme.splitlines()) != 1
+    ):
+        raise SystemExit("README Golem application inspiration entry is missing or ambiguous")
+    readme_selectors.append("+" + golem_app_line)
+    selector_map["README.md"] = tuple(readme_selectors)
+
+    base_app = publisher.git("show", f"{base_commit}:web/app.js")
+    current_app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    base_focus = [line for line in base_app.splitlines() if "const focusedEffectOnly = [" in line]
+    current_focus = [line for line in current_app.splitlines() if "const focusedEffectOnly = [" in line]
+    base_synth_category = [line for line in base_app.splitlines() if "synthIds.join(\",\")" in line]
+    current_synth_category = [line for line in current_app.splitlines() if "synthIds.join(\",\")" in line]
+    if len(base_focus) != 1 or len(current_focus) != 1 or "audio-driven-synth" in base_focus[0]:
+        raise SystemExit("Audio-Driven Synth focused-test list is ambiguous")
+    focus_marker = "].includes("
+    selected_focus = base_focus[0].replace(
+        focus_marker, ', "audio-driven-synth"].includes(', 1,
+    )
+    if selected_focus == base_focus[0] or "audio-driven-synth" not in current_focus[0]:
+        raise SystemExit("could not isolate Audio-Driven Synth focused-test list update")
+    if len(base_synth_category) != 1 or len(current_synth_category) != 1:
+        raise SystemExit("Audio-Driven Synth Synth-category assertion is ambiguous")
+    selected_synth_category = base_synth_category[0].replace(
+        '"52,53,78,108"', '"52,53,78,108,153"', 1,
+    ).replace("`4 of ${effectRows.length}`", "`5 of ${effectRows.length}`", 1)
+    if selected_synth_category == base_synth_category[0] or "153" not in current_synth_category[0]:
+        raise SystemExit("could not isolate Audio-Driven Synth Synth-category assertion update")
+    selector_map["web/app.js"] = (
+        *selector_map["web/app.js"],
+        "-" + base_focus[0],
+        {"replace": {"current": "+" + current_focus[0], "selected": "+" + selected_focus}},
+        "-" + base_synth_category[0],
+        {"replace": {"current": "+" + current_synth_category[0], "selected": "+" + selected_synth_category}},
+    )
+
+    base_wasm = publisher.git("show", f"{base_commit}:src/web/wasm_chain.cpp")
+    current_wasm = (ROOT / "src" / "web" / "wasm_chain.cpp").read_text(encoding="utf-8")
+    base_count = [line for line in base_wasm.splitlines() if "return effects_.size() +" in line]
+    current_count = [
+        line for line in current_wasm.splitlines()
+        if "return effects_.size() +" in line and "through 153" in line
+    ]
+    if len(base_count) != 1 or len(current_count) != 1:
+        raise SystemExit("Audio-Driven Synth WASM effect-count update is ambiguous")
+    selector_map["src/web/wasm_chain.cpp"] = (
+        *selector_map["src/web/wasm_chain.cpp"],
+        "-" + base_count[0],
+        {"replace": {"current": "+" + current_count[0], "selected": "+" + current_count[0]}},
+    )
+    selector_map["scripts/run_cmake.py"] = (
+        span("+def bench_audio_driven_synth(cmake: str) -> None:", 10),
+        '+            "bench-audio-driven-synth",',
+        '+    parser.add_argument("--build-target", default="")',
+        '+    elif action == "bench-audio-driven-synth":',
+        '+        bench_audio_driven_synth(cmake)',
+    )
+
+    base_web = publisher.git("show", f"{base_commit}:scripts/web.py")
+    current_web = (ROOT / "scripts" / "web.py").read_text(encoding="utf-8")
+    base_feedbacker = unique_line(
+        base_web,
+        lambda line: "feedbacker_only: bool = False) -> None:" in line,
+        "base browser-test signature end",
+    )
+    current_feedbacker = unique_line(
+        current_web,
+        lambda line: "feedbacker_only: bool = False," in line,
+        "current browser-test signature",
+    )
+    current_audio_arg = unique_line(
+        current_web,
+        lambda line: "audio_driven_synth_only: bool = False) -> None:" in line,
+        "Audio-Driven Synth browser-test argument",
+    )
+    selector_map["scripts/web.py"] = (
+        '+        str(ROOT / "src" / "effects" / "audio_driven_synth.cpp"),',
+        "-" + base_feedbacker,
+        "+" + current_feedbacker,
+        "+" + current_audio_arg,
+        span(
+            "+        if audio_driven_synth_only and prerecorded_guitar_source is None:", 4,
+            "@@ -972",
+        ),
+        "+                      or audio_driven_synth_only",
+        "+                or audio_driven_synth_only",
+        span("+        elif audio_driven_synth_only:", 2, "@@ -1558"),
+        span("+        elif audio_driven_synth_only:", 3, "@@ -1960"),
+        '+        "test-audio-driven-synth",',
+        span('+    elif action == "test-audio-driven-synth":', 2),
+    )
+
+    publisher.PARTIAL_CHECKPOINT_LINE_SELECTORS[checkpoint] = selector_map
+    publisher.PARTIAL_CHECKPOINT_HUNKS[checkpoint] = {}
+    publisher.STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS[checkpoint] = selector_map
+    publisher.select_checkpoint_line_patch.__globals__["PARTIAL_CHECKPOINT_LINE_SELECTORS"][checkpoint] = selector_map
+    publisher.select_staged_checkpoint_line_patch.__globals__["STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS"][checkpoint] = selector_map
 if __name__ == "__main__":
     raise SystemExit(main())
