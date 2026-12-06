@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-06",
+  "updated": "2026-12-07",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
@@ -215,7 +215,7 @@
       "verification": {
         "native": "make test-tesselator-delay passed focused CTest 1/1, including capture/replay, direction, operation modes, Mute All, bypass/re-enable, parameter bounds, mono/stereo, finite output, storage cap, and zero process allocations.",
         "browser": "make web-test-tesselator-delay passed. Headless Chrome used 144,000 local prerecorded stereo-guitar frames at 48 kHz. Delay picker ID 140/display 141 and defaults passed; captured-sequence difference RMS 0.0660592831, peak 0.1780876666; Mute All RMS/peak 0/0; active effect memory 768,160 B; browser/native comparison passed. Activation was requested at 48,000 interleaved samples and applied at 48,128 (128-sample worklet scheduling quantum, not DSP latency).",
-        "benchmark": "make bench-tesselator-delay on AMD Ryzen 9 5950X Release, 48 kHz stereo, 128 frames / 2.6667 ms callback budget, 20,000 callbacks, 50 active steps. CPU p50/p95/p99/p99.9/max 0.1463/0.1504/0.1849/0.3525/1.0377%; 0 deadline misses. Native state 768,200 B; fixed dry-path latency 0 frames.",
+        "benchmark": "make bench-tesselator-delay on AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 20,000 measured callbacks at 50 steps. 2026-12-07 rerun callback-budget CPU p50/p95/p99/p99.9/max was 0.1631/0.2618/0.3915/1.1145/3.2367%, with 0/20,000 deadline misses. Native state 768,200 B; active browser effect memory 768,160 B; fixed dry latency 0 frames; processing allocations 0. These are isolated desktop processor-call measurements, not full-chain or target-device estimates.",
         "windows": "make windows-cross-build passed MinGW shared-core/offline-renderer/benchmark compilation. Native Windows UI/audio-device runtime remains untested."
       },
       "remaining": [
@@ -2856,6 +2856,43 @@
         ]
       },
       "status": "Documentation audit complete. The November 2026 Blocks Guide documents these roles, but the FM9 Downloads page describes the guide as Axe-Fx III/FM3 only and does not list FM9 Mark II Turbo firmware separately. No implementation change was justified: Pitch ID 112 has no note detector and the chain has no independent detector-input bus; ID 146 formant controls remain project-authored. No vendor settings, algorithm, DSP, or sound parity is claimed."
+    },
+    {
+      "device": "Fender Tone Master Pro",
+      "feature": "Tube Bias Tremolo project-authored Modulation effect",
+      "name": "Fender Tone Master Pro Tube Bias Tremolo",
+      "date": "2026-12-07",
+      "picker_index": 154,
+      "display_number": 155,
+      "category": "Modulation",
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide, English, firmware v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=35",
+          "revision": "Official guide, printed p. 33; checked 2026-12-07. Tube Bias Tremolo lists Speed, Tap Division, Intensity, and Level; no numeric ranges/defaults, waveform, DSP, latency, or instance limit are published."
+        },
+        {
+          "title": "Tone Master Pro Firmware and Pro Control App Updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Official firmware history checked 2026-12-07; current listed firmware is v1.8.87 dated 2026-11-23. Its notes do not mention Tube Bias Tremolo. Installed device firmware is unknown."
+        }
+      ],
+      "documented_controls": "The Model Guide describes Speed as tremolo rate, Tap Division as a subdivision of current tempo, Intensity as tremolo depth, and Level as output level. It does not publish numeric ranges/defaults, waveform/modulation law, DSP cost, effect latency, or instance limits.",
+      "project_controls": "Default-disabled Modulation ID 154 / display 155. Project defaults: 4 Hz Speed, 55% Intensity, tempo sync Off, quarter-note division at 120 BPM, and 0 dB Level. Tempo Sync/BPM, all numeric bounds/defaults, sine LFO behavior, and 10 ms control smoothing are project choices. Native state is 216 B; active browser/WASM effect state is 180 B and disabled state is 0 B. The effect adds 0 fixed latency and no processing allocation. No Fender DSP, settings, or sound parity is claimed.",
+      "status": "Focused native tests, local prerecorded stereo guitar-DI browser/WASM Play/control/memory test, MinGW Windows shared-core cross-build, and isolated callback benchmark pass. Human listening, physical device comparison, and target-device timing remain open.",
+      "verification": {
+        "native": "make test-tone-master-tube-bias-tremolo passes the focused DSP tests for defaults, bounds, modulation, reset, partition continuity, finite output, and zero processing allocation.",
+        "browser": "make -o web-build web-test-tone-master-tube-bias-tremolo passes Headless Chrome 151 at 48 kHz with the existing local Guitar-TECHS stereo DI. It verifies picker ID/category/defaults, updates, finite Play capture, dry/wet RMS 0.04440/0.04793, changed-output RMS 0.01690, 180 B active state, and 0 B disabled state.",
+        "windows": "make windows-cross-build passes the MinGW shared-core/offline-renderer compile. This does not test a native Windows UI or audio device.",
+        "benchmark": "One Ryzen 9 5950X Linux Release run at 48 kHz stereo/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured callbacks per profile: default-free p50/p95/p99/p99.9/max was 0.069/0.079/0.087/0.320/1.902% of callback budget; tempo-eighth was 0.070/0.080/0.088/0.396/1.641%. Each profile had 0/20,000 deadline misses and 216 B native state.",
+        "latency_memory": "The native object is 216 B; browser-reported effect state is 180 B active and 0 B disabled. Fixed latency is 0 frames and `process()` does not allocate. Desktop callback measurements do not guarantee full-chain or target-device performance."
+      },
+      "remaining": [
+        "Human listening and physical Tone Master Pro comparison remain open.",
+        "Measure sustained performance on Android, Linux, and Windows target devices; the MinGW cross-build does not establish Windows runtime behavior.",
+        "Installed firmware is unknown. The current v1.8.87 firmware notes do not describe a Tube Bias Tremolo change.",
+        "Fender does not publish numeric control bounds/defaults, waveform/modulation law, DSP cost, latency, or an instance limit. No Fender settings, DSP, or sound parity is claimed."
+      ]
     }
   ],
   "previous_checkpoint": {
@@ -4214,40 +4251,3 @@
     "qualification": "Dual/Quad/Quad Chromatic Delay fixed-pitch modes, per-voice post-shifter delay, and the distinct Dual cross-fed / Quad none / Quad-Delay local feedback paths are implemented and tested as project-authored processing. Numeric feedback bounds/defaults, exact model applicability, and installed firmware remain unknown. Keep the independent general effects cursor at HeadRush Prime and preserve expression-volume and footswitch-display queues."
   }
 }
-    },
-    {
-      "device": "Fender Tone Master Pro",
-      "feature": "Tube Bias Tremolo project-authored Modulation effect",
-      "name": "Fender Tone Master Pro Tube Bias Tremolo",
-      "date": "2026-12-07",
-      "picker_index": 154,
-      "display_number": 155,
-      "category": "Modulation",
-      "official_sources": [
-        {
-          "title": "Tone Master Pro Model Guide, English, firmware v1.1.100 / Rev. A",
-          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=35",
-          "revision": "Official guide, printed p. 33; checked 2026-12-07. Tube Bias Tremolo lists Speed, Tap Division, Intensity, and Level; no numeric ranges/defaults, waveform, DSP, latency, or instance limit are published."
-        },
-        {
-          "title": "Tone Master Pro Firmware and Pro Control App Updates",
-          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-          "revision": "Official firmware history checked 2026-12-07; current listed firmware is v1.8.87 dated 2026-11-23. Its notes do not mention Tube Bias Tremolo. Installed device firmware is unknown."
-        }
-      ],
-      "documented_controls": "The Model Guide describes Speed as tremolo rate, Tap Division as a subdivision of current tempo, Intensity as tremolo depth, and Level as output level. It does not publish numeric ranges/defaults, waveform/modulation law, DSP cost, effect latency, or instance limits.",
-      "project_controls": "Default-disabled Modulation ID 154 / display 155. Project defaults: 4 Hz Speed, 55% Intensity, tempo sync Off, quarter-note division at 120 BPM, and 0 dB Level. Tempo Sync/BPM, all numeric bounds/defaults, sine LFO behavior, and 10 ms control smoothing are project choices. Native state is 216 B; active browser/WASM effect state is 180 B and disabled state is 0 B. The effect adds 0 fixed latency and no processing allocation. No Fender DSP, settings, or sound parity is claimed.",
-      "status": "Focused native tests, local prerecorded stereo guitar-DI browser/WASM Play/control/memory test, MinGW Windows shared-core cross-build, and isolated callback benchmark pass. Human listening, physical device comparison, and target-device timing remain open.",
-      "verification": {
-        "native": "make test-tone-master-tube-bias-tremolo passes the focused DSP tests for defaults, bounds, modulation, reset, partition continuity, finite output, and zero processing allocation.",
-        "browser": "make -o web-build web-test-tone-master-tube-bias-tremolo passes Headless Chrome 151 at 48 kHz with the existing local Guitar-TECHS stereo DI. It verifies picker ID/category/defaults, updates, finite Play capture, dry/wet RMS 0.04440/0.04793, changed-output RMS 0.01690, 180 B active state, and 0 B disabled state.",
-        "windows": "make windows-cross-build passes the MinGW shared-core/offline-renderer compile. This does not test a native Windows UI or audio device.",
-        "benchmark": "One Ryzen 9 5950X Linux Release run at 48 kHz stereo/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured callbacks per profile: default-free p50/p95/p99/p99.9/max was 0.069/0.079/0.087/0.320/1.902% of callback budget; tempo-eighth was 0.070/0.080/0.088/0.396/1.641%. Each profile had 0/20,000 deadline misses and 216 B native state.",
-        "latency_memory": "The native object is 216 B; browser-reported effect state is 180 B active and 0 B disabled. Fixed latency is 0 frames and `process()` does not allocate. Desktop callback measurements do not guarantee full-chain or target-device performance."
-      },
-      "remaining": [
-        "Human listening and physical Tone Master Pro comparison remain open.",
-        "Measure sustained performance on Android, Linux, and Windows target devices; the MinGW cross-build does not establish Windows runtime behavior.",
-        "Installed firmware is unknown. The current v1.8.87 firmware notes do not describe a Tube Bias Tremolo change.",
-        "Fender does not publish numeric control bounds/defaults, waveform/modulation law, DSP cost, latency, or an instance limit. No Fender settings, DSP, or sound parity is claimed."
-      ]
