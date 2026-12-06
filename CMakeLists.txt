@@ -83,6 +83,7 @@ add_library(tabletfx_core
     src/effects/fractal_custom_shifter.cpp
     src/effects/chromatic_pitch_delay.cpp
     src/effects/tremolo.cpp
+    src/effects/tone_master_tube_bias_tremolo.cpp
     src/effects/harmonic_tremolo.cpp
     src/effects/stereo_harmonic_tremolo.cpp
     src/effects/ratchet.cpp
@@ -374,6 +375,10 @@ add_executable(tabletfx_mice_distortion_bench apps/mice_distortion_bench.cpp)
 target_link_libraries(tabletfx_mice_distortion_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_twelve_string_doubler_bench apps/twelve_string_doubler_bench.cpp)
 target_link_libraries(tabletfx_twelve_string_doubler_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_tone_master_tube_bias_tremolo_bench
+    benchmarks/tone_master_tube_bias_tremolo.cpp)
+target_link_libraries(tabletfx_tone_master_tube_bias_tremolo_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_audio_driven_synth_bench apps/audio_driven_synth_bench.cpp)
 target_link_libraries(tabletfx_audio_driven_synth_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_fractal_tremolo_ducking_bench
@@ -833,6 +838,12 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_test(NAME tabletfx_de_esser_tests COMMAND tabletfx_de_esser_tests)
 
     add_executable(tabletfx_pugilist_tests tests/test_pugilist.cpp)
+    add_executable(tabletfx_tone_master_tube_bias_tremolo_tests
+        tests/test_tone_master_tube_bias_tremolo.cpp)
+    target_link_libraries(tabletfx_tone_master_tube_bias_tremolo_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_tone_master_tube_bias_tremolo_tests
+        COMMAND tabletfx_tone_master_tube_bias_tremolo_tests)
+
     target_link_libraries(tabletfx_pugilist_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_pugilist_tests COMMAND tabletfx_pugilist_tests)
 

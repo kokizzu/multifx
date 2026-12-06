@@ -12,6 +12,14 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
+## Fender Tone Master Pro Tube Bias Tremolo — native module checkpoint (2026-12-07)
+
+- [x] Verify the Model Guide v1.1.100 / Rev. A control roles (Speed, Tap Division, Intensity, Level) and current firmware history through v1.8.87 (2026-11-23); preserve unknown numeric bounds, installed firmware, DSP cost, and latency.
+- [x] Implement and test the portable native sine-amplitude module with project defaults: 4 Hz, 55% Intensity, tempo sync off, quarter-note division at 120 BPM, and 0 dB Level. Native state is 216 B, fixed latency is 0 frames, and processing performs no allocations.
+- [x] Record isolated 48 kHz stereo/128-frame callback-budget measurements in `LATENCY_AND_QUALITY.md`: default p50/p95/p99/p99.9/max 0.069/0.079/0.087/0.320/1.902%; tempo-synced eighth-note 0.070/0.080/0.088/0.396/1.641%; 0/20,000 misses per profile.
+- [ ] Integrate the effect into the categorized browser/WASM picker and local guitar Play path; verify Windows compilation after publication.
+- [ ] Manual listening, physical Tone Master Pro comparison, and Android/Linux/Windows target-device runtime/timing remain open; no Fender DSP or sound parity is claimed.
+
 ## Line 6 Helix Stadium 12 String role — project-authored doubler (2026-12-06)
 
 - [x] Verified the Stadium model list names 12 String as a Mono Line 6 Original first appearing in firmware 1.0. The live Effects manual provides no model-specific control table, numeric limits/defaults, tracking behavior, DSP percentage, or latency. Dynamic DSP groups this with poly/high-DSP effects (up to two such blocks per preset, at most one per primary path); this vendor placement limit is not TabletFX CPU usage.

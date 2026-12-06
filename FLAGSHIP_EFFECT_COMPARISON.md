@@ -1,5 +1,13 @@
 # Flagship effects comparison and implementation checklist
 
+## Fender Tone Master Pro Tube Bias Tremolo — native module checkpoint (2026-12-07)
+
+- [x] Checked the English Model Guide v1.1.100 / Rev. A, printed p. 33. It lists Speed, Tap Division, Intensity, and Level but publishes no numeric ranges/defaults, waveform, DSP cost, latency, or instance limit. Firmware history lists v1.8.87 dated 2026-11-23 and does not mention this effect; installed firmware is unknown.
+- [x] Implemented the portable project-authored native sine tremolo with defaults of 4 Hz, 55% Intensity, tempo sync off, quarter-note division at 120 BPM, and 0 dB Level. Tempo Sync/BPM, numeric ranges, defaults, smoothing, and DSP are local choices, not Fender settings or parity.
+- [x] Native signal/bounds/reset/allocation tests pass. At 48 kHz stereo/128 frames, native state is 216 B, fixed latency is 0 frames, and processing allocates nothing. One Ryzen 9 5950X Release run measured default p50/p95/p99/p99.9/max at 0.069/0.079/0.087/0.320/1.902% and tempo-eighth at 0.070/0.080/0.088/0.396/1.641% of a 2.667 ms callback, with 0/20,000 misses per profile. See `LATENCY_AND_QUALITY.md`.
+- [ ] Browser/WASM picker and local prerecorded-guitar Play integration remain to be published and verified.
+- [ ] Verify Windows compilation after publication, then do manual listening, physical Tone Master Pro comparison, and Android/Linux/Windows target-device timing. No Fender DSP or sound parity is claimed.
+
 ## Line 6 Helix Stadium 12 String role — project-authored doubler (2026-12-06)
 
 - [x] Checked the current [Stadium model list](https://line6.com/helix-stadium-models/): 12 String is listed as a Mono Line 6 Original, first appearing in firmware 1.0. The live [Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) does not provide its control table, numeric ranges/defaults, tracking behavior, DSP percentage, or latency. The [Dynamic DSP page](https://manuals.line6.com/en/helix-stadium/live/dynamic-dsp) groups it with the poly/high-DSP effects: up to two such blocks per preset, at most one per primary path. That is a Line 6 placement limit, not an estimate of TabletFX CPU use. Installed firmware is unknown.

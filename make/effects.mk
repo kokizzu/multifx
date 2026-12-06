@@ -50,6 +50,12 @@ bench-fractal-tremolo-ducking:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-tremolo-ducking
 .PHONY: bench-prime-global-eq
 bench-prime-global-eq:
+.PHONY: test-tone-master-tube-bias-tremolo bench-tone-master-tube-bias-tremolo
+test-tone-master-tube-bias-tremolo:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_tone_master_tube_bias_tremolo_tests --test-filter '^tabletfx_tone_master_tube_bias_tremolo_tests$$' --verbose
+
+bench-tone-master-tube-bias-tremolo:
+	$(PYTHON) scripts/run_cmake.py bench-tone-master-tube-bias-tremolo
 	python3 scripts/run_cmake.py bench-prime-global-eq
 .PHONY: web-test-prime-global-eq
 web-test-prime-global-eq: web-build

@@ -4,6 +4,14 @@
 
 ### Creative effects and pitch processing
 
+#### Tube Bias Tremolo — documented controls and native module checkpoint (2026-12-07)
+
+The accessible English Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 33, identifies Tube Bias Tremolo and lists Speed, Tap Division, Intensity, and Level. Speed controls tremolo rate; Tap Division chooses a subdivision of the current tempo; Intensity adjusts depth. The guide does not publish numeric bounds/defaults, waveform, modulation law, DSP cost, latency, or instance limits. The live firmware history currently lists v1.8.87, dated 2026-11-23; its notes do not mention Tube Bias Tremolo. Installed device firmware is unknown.
+
+TabletFX now has a portable native sine-amplitude tremolo module with project defaults of Speed 4 Hz, Intensity 55%, tempo sync off, quarter-note division at 120 BPM, and Level 0 dB. Tempo Sync/BPM and all ranges, defaults, smoothing, and DSP are local design choices. The tested native object uses 216 B, adds no fixed latency, and allocates nothing during processing. Browser/WASM picker integration remains open. This is control-role coverage, not Fender DSP, settings, or sound parity.
+
+Sources: [Tone Master Pro Model Guide, v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=35) · [Fender firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates).
+
 **Source and firmware scope:** The accessible English Tone Master Pro Model Guide identifies its firmware as **v1.1.100**. Fender's product downloads also list a newer English Model Guide; the Fender asset URL identifies it as **Model Guide H**, but the PDF is inaccessible to the current document parser, so its revision and effect tables remain unverified. Do not treat the older v1.1.100 guide as coverage of the newer effects below. Fender's firmware history currently lists **v1.8.87**, dated 23 November 2026. Fender says the Pro Control app and hardware firmware need matching releases to communicate; the live page lists Mac app v1.8.11.10267 and PC app v1.8.11.10280. No accessible newer effect-parameter tables were found in Fender's public materials.
 
 #### Firmware chronology

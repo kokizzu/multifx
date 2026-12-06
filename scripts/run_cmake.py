@@ -562,6 +562,20 @@ def main() -> None:
     elif action == "test":
         test(cmake, ctest or "ctest", args.test_filter, args.verbose)
     elif action == "test-delay-unit":
+def bench_tone_master_tube_bias_tremolo(cmake: str) -> None:
+    configure(cmake)
+    run([cmake, "--build", str(BUILD_DIR), "--target",
+         "tabletfx_tone_master_tube_bias_tremolo_bench", "--parallel",
+         str(min(4, os.cpu_count() or 1))])
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_tone_master_tube_bias_tremolo_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_tone_master_tube_bias_tremolo_bench"
+    )
+    run([str(executable)])
+
+
         test_delay_unit(cmake, ctest or "ctest")
     elif action == "test-target":
         test_target(cmake, ctest or "ctest", args.build_target,
@@ -655,6 +669,7 @@ def main() -> None:
     elif action == "bench-twelve-string-doubler":
         bench_twelve_string_doubler(cmake)
     elif action == "bench-audio-driven-synth":
+                 "bench-tone-master-tube-bias-tremolo",
         bench_audio_driven_synth(cmake)
     elif action == "bench-glooper":
         bench_glooper(cmake)
@@ -859,6 +874,8 @@ def bench_resonator(cmake: str) -> None:
     executable = BUILD_DIR / (
         "tabletfx_resonator_bench.exe" if os.name == "nt" else "tabletfx_resonator_bench"
     )
+    elif action == "bench-tone-master-tube-bias-tremolo":
+        bench_tone_master_tube_bias_tremolo(cmake)
     run([str(executable)])
 
 
