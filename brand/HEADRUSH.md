@@ -2,6 +2,30 @@
 
 ## Prime
 
+### Drum Machine Count-In
+
+Prime User Guide v5.0.0 §4.11.3 (printed p. 46) documents an ON/OFF
+**Count-In** setting: ON starts Drum Machine playback with a one-bar count-in;
+OFF starts playback immediately. The guide also describes Auto-Tempo as resetting
+tempo to a style's factory default when styles change, or retaining the previous
+tempo when Auto-Tempo is off. The guide does not publish numeric ranges or a
+default for these switches. HeadRush's downloads page now lists the v5.2 guide
+and firmware, but the listed guide was not accessible for confirming that these
+controls remained unchanged; the v5.2 notes do not mention a Drum Machine
+change. Installed firmware is unknown.
+
+TabletFX's project-authored Drum Machine at Loop & performance ID 127 starts
+its pattern immediately and has no Count-In or Auto-Tempo control. This is a
+known functional gap, not a claim that Prime's patterns, count-in sound, or
+tempo behavior are reproduced.
+
+Sources:
+
+- [Prime User Guide v5.0.0 (PDF)](https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf)
+- [Prime firmware update notes v5.2.0](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf)
+- [Current HeadRush downloads (v5.2 guide listed)](https://www.headrushfx.com/downloads)
+- [HeadRush Drum Machine setup and troubleshooting](https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting)
+
 ### Eleven Reverb
 
 The official Prime effect list includes **Eleven Reverb**. The Prime User Guide v5.0.0 names these controls: **Decay**, **Tone**, **Pre-Delay**, **Mix**, and **Tails**. Values visible in the guide are screen examples; they do not establish parameter bounds or defaults. No numeric ranges or defaults were verified for these controls.
