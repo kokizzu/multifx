@@ -1957,3 +1957,16 @@ The Single Play focused HeadlessChrome 151 smoke on local prerecorded Guitar-TEC
 ## XR1 Quantize coverage on the existing Phrase Looper (2026-12-06)
 
 The optional project grid scheduler is part of the existing Phrase Looper, not a new effect. Its fixed-size `LoopQuantizer` state adds no audio buffer, fixed algorithmic latency, or processing-time allocation; native stereo state remains 3,072,216 B and active WASM state 3,072,152 B. Quantization is Off by default. On AMD Ryzen 9 5950X Release, 48 kHz stereo, a maximum 192,000-frame loop, and 128-frame callbacks, `make bench-phrase-looper` measured whole-processor playback p50/p95/p99/p99.9/max at 0.025500/0.025875/0.044625/0.071625/20.084813% of a 2.667 ms callback deadline; overdub measured 0.028500/0.047250/0.054000/0.202500/1.125000%, with zero misses in 30,000 steady callbacks per profile. This benchmark does not isolate quantizer-enabled versus disabled cost. This documentation checkpoint adds no DSP; no incremental CPU percentage is claimed.
+
+## Project-authored Step Tremolo benchmark (2026-12-06)
+
+`make test-step-tremolo` passed (CTest 1/1). `make bench-step-tremolo` measured the project-authored Step Tremolo on an AMD Ryzen 9 5950X Linux Release build at 48 kHz stereo with 128-frame callbacks (2.6667 ms budget), using 3,000 warm-up and 20,000 measured callbacks per profile. The benchmark reports the `process()` call only; input copying and setup are outside the timed interval. Native state is 136 B, fixed audio-path latency is 0 frames, and all three runs recorded zero `process()` allocations and zero callbacks over the deadline. Three runs are retained because host scheduling varies; maxima were 10.289%, 48.173%, and 21.895% for defaults, and 7.280%, 21.868%, and 0.855% for stress, all below the deadline. These are isolated desktop processor-call measurements, not whole-chain or target-device DSP. `make windows-cross-build` passed and compiled the MinGW benchmark executable; Windows runtime timing was not tested. Manual listening and target-device measurements remain open.
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Project defaults (4 Hz, 75% depth, 8 steps, 4 ms transition), run 1 | 0.018% | 0.033% | 0.038% | 0.238% | 10.289% | 0/20,000 |
+| Project defaults, run 2 | 0.023% | 0.043% | 0.068% | 0.433% | 48.173% | 0/20,000 |
+| Project defaults, run 3 | 0.021% | 0.030% | 0.036% | 0.065% | 21.895% | 0/20,000 |
+| Stress (20 Hz, full depth, 16 alternating steps, 100 ms transition), run 1 | 0.027% | 0.038% | 0.064% | 0.308% | 7.280% | 0/20,000 |
+| Stress, run 2 | 0.023% | 0.079% | 0.126% | 0.381% | 21.868% | 0/20,000 |
+| Stress, run 3 | 0.024% | 0.037% | 0.045% | 0.067% | 0.855% | 0/20,000 |

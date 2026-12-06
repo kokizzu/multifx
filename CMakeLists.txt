@@ -365,6 +365,9 @@ add_executable(tabletfx_fender_harmonic_tremolo_mode_bench
     apps/fender_harmonic_tremolo_mode_bench.cpp)
 target_link_libraries(tabletfx_fender_harmonic_tremolo_mode_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_step_tremolo_bench apps/step_tremolo_bench.cpp)
+target_link_libraries(tabletfx_step_tremolo_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_muff_fuzz_bench apps/muff_fuzz_bench.cpp)
 target_link_libraries(tabletfx_muff_fuzz_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_mice_distortion_bench apps/mice_distortion_bench.cpp)

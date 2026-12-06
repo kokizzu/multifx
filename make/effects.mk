@@ -39,6 +39,12 @@ bench-fractal-three-voice-synth-bass:
 .PHONY: inspect-fractal-synth-bass-benchmark
 inspect-fractal-synth-bass-benchmark:
 	$(PYTHON) scripts/inspect_fractal_synth_bass_benchmark.py
+
+.PHONY: bench-step-tremolo
+
+bench-step-tremolo:
+	$(PYTHON) scripts/run_cmake.py bench-step-tremolo
+
 .PHONY: bench-fractal-tremolo-ducking
 bench-fractal-tremolo-ducking:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-tremolo-ducking
