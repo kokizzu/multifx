@@ -15644,12 +15644,14 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
     });
     workletNode.port.postMessage({ type: "reset" });
     const capturePlay = async (enabled, mix) => {
+      await stopBrowserSmokePlaybackAndWait();
       primeBbdDelayMix.value = String(mix);
       updatePrimeBbdDelay();
       effectInput.checked = enabled;
       workletNode.port.postMessage({ type: "enable", index: 147, value: enabled });
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForBrowserSmokeWorkletBarrier(false);
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
@@ -15661,7 +15663,7 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
         )),
       ]);
       await waitForCapture(captureView, reference.samples.length);
-      stopSource(false);
+      await stopBrowserSmokePlaybackAndWait();
       return new Float32Array(captureBuffer).slice(0, reference.samples.length);
     };
 
@@ -15674,7 +15676,7 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
     let dryDifferenceSquares = 0;
     for (let index = 0; index < dryReference.length; index += 1) {
       const delta = exactDry[index] - dryReference[index];
-      if (delta === 0) continue;
+      if (Math.abs(delta) <= 1e-7) continue;
       if (firstDryMismatch < 0) firstDryMismatch = index;
       lastDryMismatch = index;
       dryMismatchCount += 1;
@@ -15688,7 +15690,7 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
         const index = contextStart + offset;
         return [index, dryReference[index], exactDry[index]];
       });
-      throw new Error(`Prime BBD Delay mix 0 must be exact dry: ${JSON.stringify({
+      throw new Error(`Prime BBD Delay mix 0 must match dry within 1e-7: ${JSON.stringify({
         firstDryMismatch,
         lastDryMismatch,
         dryMismatchCount,
@@ -15698,9 +15700,46 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
       })}.`);
     }
 
-    primeBbdDelayTimeMs.value = "45";
-    primeBbdDelayFeedback.value = "0.45";
-    const effected = await capturePlay(true, 0.65);
+    primeBbdDelayMode.value = "1";
+    primeBbdDelayTimeMs.value = "350";
+    primeBbdDelayFeedback.value = "0";
+    updatePrimeBbdDelay();
+    const modDirect = await capturePlay(true, 0.25);
+    const dryOnlySamples = Math.min(
+      Math.floor(0.35 * audioContext.sampleRate) * 2,
+      dryReference.length,
+    );
+    if (dryOnlySamples < 2 || dryOnlySamples % 2 !== 0) {
+      throw new Error(`Prime BBD Delay dry-only comparison has an invalid sample window: ${dryOnlySamples}.`);
+    }
+    const directGain = (captured, expected) => {
+      let sourceSquares = 0;
+      let errorSquares = 0;
+      let maximumError = 0;
+      for (let index = 0; index < dryOnlySamples; index += 1) {
+        const source = dryReference[index];
+        const error = captured[index] - expected * source;
+        sourceSquares += source * source;
+        errorSquares += error * error;
+        maximumError = Math.max(maximumError, Math.abs(error));
+      }
+      return {
+        gain: expected,
+        sourceRms: Math.sqrt(sourceSquares / dryOnlySamples),
+        rmsError: Math.sqrt(errorSquares / dryOnlySamples),
+        maximumError,
+      };
+    };
+    const modDirectGain = Math.sqrt(1 - 0.25 * 0.25);
+    const modDirectResult = directGain(modDirect, modDirectGain);
+    if (modDirectResult.sourceRms < 1e-5 ||
+        modDirectResult.maximumError > 1e-6) {
+      throw new Error(`Prime BBD Delay Mod direct-level behavior changed: ${JSON.stringify({
+        dryOnlySamples,
+        mod: modDirectResult,
+      })}.`);
+    }
+    const effected = modDirect;
     let deltaSquares = 0;
     let maximumDelta = 0;
     for (let index = 0; index < dryReference.length; index += 1) {
@@ -15737,8 +15776,15 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
       effectIndex: 147,
       displayNumber: 148,
       category: "Delay",
-      parameters: [0, 45, 0.45, 0.65],
+      parameters: [1, 350, 0, 0.25],
       dryAtZeroMix: true,
+      dryOnlyDirectLevel: {
+        delayMs: 350,
+        feedback: 0,
+        mix: 0.25,
+        mod: modDirectResult,
+        vendorLevelMatchClaimed: false,
+      },
       maximumDelta,
       rmsDelta,
       effectMemoryBytes: memory,

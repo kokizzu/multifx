@@ -133,8 +133,8 @@ void test_mode_feedback_and_mix_profiles() {
     mod.mode = tabletfx::PrimeBbdDelayMode::mod;
     tabletfx::PrimeBbdDelay mod_effect(48000.0F, mod);
 
-    std::vector<float> classic_audio(1440U, 0.0F);
-    std::vector<float> mod_audio(1440U, 0.0F);
+    std::vector<float> classic_audio(1920U, 0.0F);
+    std::vector<float> mod_audio(1920U, 0.0F);
     classic_audio[0] = 0.5F;
     mod_audio[0] = 0.5F;
     classic_effect.process(classic_audio, 1U);
@@ -146,6 +146,8 @@ void test_mode_feedback_and_mix_profiles() {
             "Classic project feedback curve changed unexpectedly");
     require(std::abs(mod_audio[960U] - 0.2375F) < 1.0e-6F,
             "Mod project feedback curve changed unexpectedly");
+    require(std::abs(mod_audio[1440U] - 0.1128125F) < 1.0e-6F,
+            "Mod third-repeat level changed unexpectedly");
 
     classic.mode = tabletfx::PrimeBbdDelayMode::classic;
     classic.mix = 0.5F;
@@ -161,8 +163,63 @@ void test_mode_feedback_and_mix_profiles() {
     classic_effect.process(classic_frame, 1U);
     mod_effect.process(mod_frame, 1U);
     require(std::abs(classic_frame[0] - 0.2F) < 1.0e-7F &&
-                std::abs(mod_frame[0] - 0.4F * std::sqrt(0.5F)) < 1.0e-6F,
-            "the two locally defined blend profiles must remain distinct");
+                std::abs(mod_frame[0] - 0.4F * std::sqrt(0.75F)) < 1.0e-6F,
+            "Mod must preserve more direct level than Classic at the same mix");
+}
+
+void test_mod_feedback_endpoints_and_default_mix_level() {
+    tabletfx::PrimeBbdDelayParameters parameters;
+    parameters.mode = tabletfx::PrimeBbdDelayMode::mod;
+    parameters.delay_ms = 10.0F;
+    parameters.feedback = 0.0F;
+    parameters.mix = 1.0F;
+    tabletfx::PrimeBbdDelay no_feedback(48000.0F, parameters);
+    std::vector<float> no_feedback_audio(961U, 0.0F);
+    no_feedback_audio[0] = 0.5F;
+    no_feedback.process(no_feedback_audio, 1U);
+    require(std::abs(no_feedback_audio[480U] - 0.5F) < 1.0e-7F &&
+                no_feedback_audio[960U] == 0.0F,
+            "zero feedback must not add a second repeat");
+
+    parameters.feedback = 1.0F;
+    tabletfx::PrimeBbdDelay maximum_feedback(48000.0F, parameters);
+    constexpr std::size_t delay_frames = 480U;
+    constexpr std::size_t repeat_count = 64U;
+    std::vector<float> repeat_train(delay_frames * repeat_count + 1U, 0.0F);
+    repeat_train[0] = 0.5F;
+    maximum_feedback.process(repeat_train, 1U);
+    float previous_repeat = 0.5F;
+    for (std::size_t repeat = 1U; repeat <= repeat_count; ++repeat) {
+        const float current = repeat_train[delay_frames * repeat];
+        const float expected = 0.5F * std::pow(0.95F, static_cast<float>(repeat - 1U));
+        require(std::isfinite(current) && current <= previous_repeat &&
+                    std::abs(current - expected) < 1.0e-5F,
+                "maximum Mod feedback must decay finitely at the project 0.95 ratio");
+        previous_repeat = current;
+    }
+
+    parameters.feedback = 0.0F;
+    parameters.mix = 0.25F;
+    tabletfx::PrimeBbdDelay classic(48000.0F, parameters);
+    tabletfx::PrimeBbdDelay mod(48000.0F, parameters);
+    auto classic_parameters = parameters;
+    classic_parameters.mode = tabletfx::PrimeBbdDelayMode::classic;
+    classic.configure(classic_parameters);
+    const std::array<float, 1> dry_input{0.4F};
+    auto classic_output = dry_input;
+    auto mod_output = dry_input;
+    classic.process(classic_output, 1U);
+    mod.process(mod_output, 1U);
+    const float classic_gain = classic_output[0] / dry_input[0];
+    const float mod_gain = mod_output[0] / dry_input[0];
+    const float expected_mod_gain = std::sqrt(1.0F - 0.25F * 0.25F);
+    require(std::abs(classic_gain - 0.75F) < 1.0e-7F &&
+                std::abs(mod_gain - expected_mod_gain) < 1.0e-6F &&
+                std::abs(20.0F * std::log10(mod_gain)) < 0.3F &&
+                std::abs(1.0F - mod_gain) < std::abs(1.0F - classic_gain),
+            "Mod at the default mix must closely preserve bypass direct level and exceed Classic");
+    require(classic.memory_bytes() == mod.memory_bytes(),
+            "switching feedback/mix profiles must not add delay memory");
 }
 
 void test_partition_continuity_and_reset() {
@@ -297,6 +354,7 @@ int main() {
         test_immediate_dry_and_stereo_delay();
         test_zero_mix_preserves_finite_samples_bit_exactly();
         test_mode_feedback_and_mix_profiles();
+        test_mod_feedback_endpoints_and_default_mix_level();
         test_partition_continuity_and_reset();
         test_invalid_samples_and_channel_layout();
         test_channel_layout_is_fixed_per_instance();

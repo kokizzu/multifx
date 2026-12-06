@@ -90,11 +90,14 @@ void PrimeBbdDelay::prepare_controls() noexcept {
         wet_gain_ = parameters_.mix;
     } else {
         // Project-authored Mod profile: linear, wider feedback response and a
-        // power-normalized dry/wet blend. Near-limit feedback is clamped below
-        // unity so the bounded ring cannot run away.
+        // wet-amplitude blend with a complementary dry gain. This keeps the
+        // direct path near bypass at modest Mix while normalizing dry/wet
+        // power for decorrelated signals. It is not the Prime firmware-v5.1
+        // level-matching or Feedback mapping. Near-limit feedback remains
+        // clamped below unity so the bounded ring cannot run away.
         feedback_gain_ = mod_max_feedback * parameters_.feedback;
-        dry_gain_ = std::sqrt(1.0F - parameters_.mix);
-        wet_gain_ = std::sqrt(parameters_.mix);
+        wet_gain_ = parameters_.mix;
+        dry_gain_ = std::sqrt(1.0F - wet_gain_ * wet_gain_);
     }
 }
 
