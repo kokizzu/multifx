@@ -573,6 +573,13 @@ Status marks in the first column mean: [x] implemented and verified, [~] partial
 - [x] Rechecked the exact v1.1.100 / Rev. A guide against the current v1.8.87 firmware history: its full text has no Pitch Sequencer entry and predates v1.8.45; current notes add no controls. `make test-pitch-sequence` and `make windows-cross-build` pass for the existing project-authored effect. No new DSP/UI behavior or Fender parity is claimed.
 - [ ] Fender settings/algorithm parity, human listening, hardware behavior, and target-device latency/load remain unverified.
 
+## Fender Tone Master Pro Prismatic Delay source audit (2026-12-07)
+
+- [x] Rechecked Fender's live firmware history: v1.8.45 (2026-06-03) adds Prismatic Delay under Delay; v1.8.87 (2026-11-23) is the latest listed release and adds no Prismatic controls. Installed hardware firmware remains unknown. Fender's v1.8 article calls it a Fender-designed pitched delay.
+- [x] Rechecked the official English Model Guide v1.1.100 / Rev. A; it predates v1.8.45 and does not document this effect. The checked official sources provide no pitch voice/interval or tracking behavior, feedback placement, time/tap/mix controls, stereo behavior, ranges/defaults, instance limits, DSP cost, or measured latency. Pitch Feedback Delay ID 55 is not established as equivalent.
+- [x] Source audit is complete as documentation-limited; no DSP or picker change is justified by the available parameter evidence. No Fender settings, DSP, algorithm, or sound parity is claimed.
+- [ ] Continue with the Fender Tone Master Pro Cirrostratus Synthverb control audit.
+
 ## Fractal FM9 family — four-voice chromatic harmonizer (2026-11-25)
 
 - [x] The November 2026 Blocks Guide (printed pp. 76–79) documents Dual Chromatic with two voices and Quad Chromatic / Quad Chromatic Delay with four; per-voice Shift ±24 semitones, Detune ±50 cents, Level, Pan, and Delay up to 2,000 ms. Quad Chromatic Delay has post-shift feedback. The guide does not state input-note polyphony or feedback bounds. FM9 v12.0 downloads name Original/Turbo, not Mark II Turbo separately; installed firmware is unknown.
@@ -964,7 +971,6 @@ Latest integrated verification (2026-11-22) covers the 67-entry categorized brow
 | [ ] | `SYN-17` | P2 | Step/arpeggiator controls with tempo and note-off reliability. | [ ] | [ ] | [ ] | Not started |
 | [ ] | `SYN-18` | P2 | Granular audio effect with bounded buffers and clear added latency. | [ ] | [ ] | [ ] | Not started |
 | [ ] | `SYN-19` | P1 | Tone/noise generator for creative use and diagnostics, explicitly level-limited. | [ ] | [ ] | [ ] | Not started |
-| [ ] | `INS-01` | P1 | Electric-to-acoustic-style filtering/resonance simulation. | [ ] | [ ] | [ ] | Not started |
 | [ ] | `INS-02` | P1 | Acoustic body IR loading with verified assets. | [ ] | [ ] | [ ] | Not started |
 | [x] | `INS-01` | P1 | Electric-to-acoustic-style filtering/resonance simulation. | [x] | [x] | [ ] | Functional project-authored coverage: Acoustic Simulator is picker ID 141 / display 142 under Instrument simulation and disabled by default. The HeadRush Prime product page lists Acoustic Sim and says it is inspired by BOSS Acoustic Simulator; the exact Prime controls/ranges/defaults are unverified, and the linked v5.2 guide could not be inspected. Project body/character, attack/upper-harmonic, resonance/body, Mix, Level, and smoothing behavior and values are project-authored; no Prime/BOSS settings, DSP, or sound parity is claimed. `make test-acoustic-simulator`, the actual local-stereo-guitar-DI Play browser smoke, Windows MinGW cross-build, and callback/memory checks pass. Native state is 360 B and active WASM state is 344 B, with zero added latency and callback allocations. Human listening and hardware comparison remain open. INS-02 acoustic-body IR loading and INS-03 acoustic preamp/EQ/feedback-notch remain separate and open. |
 | [ ] | `INS-03` | P1 | Acoustic preamp/EQ/feedback-notch compound rig. | [ ] | [ ] | [ ] | Not started |

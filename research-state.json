@@ -4,49 +4,49 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "178a1ff21fb7b62aef1ac2c43b9564b2d797f206",
+  "previous_checkpoint_commit": "1bcf0ec21583266ef7734b9281900278b96e7c00",
   "latest_audit": {
-    "name": "Fender Tone Master Pro Pitch Sequencer source audit",
+    "name": "Fender Tone Master Pro Prismatic Delay source audit",
     "date": "2026-12-07",
-    "category": "Pitch",
-    "picker_index": 74,
-    "display_number": 75,
+    "category": "Delay",
     "official_sources": [
       {
         "title": "Tone Master Pro Firmware and Pro Control App Updates",
         "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "revision": "Live page checked 2026-12-07. Latest listed firmware is v1.8.87 dated 2026-11-23. Pitch Sequencer was added in v1.8.45 on 2026-06-03; v1.8.58 fixes a potential crash involving step effects. The current notes give no Pitch Sequencer control changes. Installed device firmware is unknown."
+        "revision": "Live official page checked 2026-12-07. Latest listed firmware is v1.8.87 dated 2026-11-23. Prismatic Delay was added under Delay in v1.8.45 dated 2026-06-03. The v1.8.87 notes add no Prismatic Delay behavior or controls. Installed hardware firmware is unknown."
       },
       {
         "title": "The Latest Tone Master Pro Update Is Here",
         "url": "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
-        "revision": "Official v1.8 feature article; describes sequencing melodies, glitches, glides between notes, and freezing sound, but supplies no model-specific controls or ranges."
+        "revision": "Official v1.8 feature article checked 2026-12-07. Calls Prismatic Delay a Fender-designed pitched delay; publishes no model-specific control table or numeric settings."
       },
       {
         "title": "Tone Master Pro Model Guide, English, firmware v1.1.100 / Rev. A",
         "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
-        "revision": "Exact official guide cover identifies v1.1.100 / Rev. A. Full-text search found no Pitch Sequencer entry; the guide predates v1.8.45 and is not evidence of current effect coverage."
+        "revision": "Official guide cover identifies firmware v1.1.100 / Rev. A. The checked guide predates v1.8.45 and has no Prismatic Delay entry; newer Guide H is listed by Fender but its effect tables were not accessible in this audit."
       }
     ],
-    "documented_controls": "Fender verifies the Pitch category and qualitative sequence, glitch, glide, and freeze roles only. Checked official sources do not publish step count, pitch range, timing/clocking, note entry, tracking/polyphony, parameter names/ranges/defaults, latency, DSP use, or instance limits.",
-    "project_controls": "No DSP/UI change. The existing project-authored Pitch Sequence at ID 74 has 1–16 steps and Pitch, Glitch, or sample-loop Freeze modes, as documented in the earlier implementation checkpoint. These project choices are not Fender settings or parity.",
-    "status": "Documentation audit complete as a source-limited result. The exact v1.1.100 guide predates the effect; the live v1.8.87 history adds no parameter table. Existing project coverage addresses the broad documented roles, so no undocumented Fender controls were invented and no additional effect implementation is justified by the checked evidence.",
+    "documented_controls": "Fender identifies a Delay-category model and describes it only as a pitched delay. The checked official sources publish no pitch voice/interval count, input-note tracking or polyphony, pitch placement relative to feedback, time/tap/tempo controls, feedback, mix, stereo behavior, parameter names/ranges/defaults, routing or instance limits, DSP use, or measured latency. A pitched delay does not establish note tracking.",
+    "project_controls": "No DSP or picker changes. Project-authored Pitch Feedback Delay at ID 55 is a related role only; it is not established as Prismatic Delay behavior or parity.",
+    "status": "Documentation audit complete as a source-limited result. Firmware history and the v1.8 article confirm the effect identity and qualitative pitched-delay behavior; the available v1.1.100 guide predates the addition, and the current v1.8.87 notes publish no parameter table. No safe exact-model control mapping is available, so no implementation or parity claim is justified.",
     "verification": {
-      "native": "make test-pitch-sequence passed the focused native test.",
-    "browser": "No browser code changed in this source-audit checkpoint; the earlier implementation checkpoint retains its existing browser Play validation.",
-      "windows": "make windows-cross-build passed the MinGW Windows build (77 build steps). This verifies compilation, not Windows audio-device runtime.",
-      "performance": "No DSP code changed. The existing project-only 48 kHz stereo / 128-frame Pitch Sequence CPU, memory, and 5.333 ms pitch-shifter latency record remains in LATENCY_AND_QUALITY.md; it is not Fender DSP."
+      "documentation": "make research-verify passed with 115 completed checkpoints and 18 queued items; make test-docs passed with 332 source requirements and 347 tracked rows.",
+      "native": "Not applicable; no DSP code changed.",
+      "browser": "Not applicable; no browser/WASM code changed.",
+      "windows": "Not applicable; no core or Windows code changed.",
+      "performance": "No project DSP changed. Fender does not publish model-specific DSP, memory, or latency; project Pitch Feedback Delay measurements are not Fender measurements."
     },
     "remaining": [
-      "Human listening, physical Fender comparison, installed firmware, native Windows audio-device runtime, and Android/Linux/Windows target-device CPU/latency remain unverified.",
-      "Fender-specific algorithm/settings parity remains unknown; do not infer it from project controls."
+      "Exact Prismatic Delay control names, numeric bounds/defaults, pitch/feedback topology, stereo behavior, instance limits, DSP use, and measured latency remain undocumented in the checked accessible official sources.",
+      "Installed hardware firmware, human listening, physical Fender comparison, and Android/Linux/Windows device timing remain unverified.",
+      "No Fender control, algorithm, DSP, or sound parity is claimed."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Fender Tone Master Pro — Prismatic Delay control audit",
-    "next_feature": "Check the current official firmware history and exact-model guide for Prismatic Delay controls, ranges/defaults, stereo behavior, DSP, and latency. Reuse no unrelated effect settings; if Fender publishes no control table, record the source gap and continue to the next documented effect.",
-    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Continue with Fender Tone Master Pro Prismatic Delay. Preserve independent expression-volume and footswitch-display queues."
+    "next_device": "Fender Tone Master Pro — Cirrostratus Synthverb control audit",
+    "next_feature": "Check the official firmware history and exact-model guide for Cirrostratus Synthverb controls, synthesis/reverb roles, pitch tracking or voice behavior, parameter ranges/defaults, routing, DSP, and latency. Do not infer controls from Shimmer Reverb or Synth Texture Reverb; if Fender publishes no control table, document the gap and continue to Spectral Reverb.",
+    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Prismatic Delay audit complete as documentation-limited: Fender describes only a pitched delay and publishes no control, routing, DSP, or latency table; project Pitch Feedback Delay ID 55 is not established as equivalent. Continue with Fender Tone Master Pro Cirrostratus Synthverb. Preserve independent expression-volume and footswitch-display queues."
   },
   "completed_checkpoints": [
     {
@@ -2957,7 +2957,7 @@
       "status": "Documentation-limited source audit complete. The official catalogue documents only the Acoustic Sim name and BOSS inspiration; exact controls and firmware behavior remain unknown. Existing project-authored effect coverage remains in place."
     },
     {
-  "name": "Fender Tone Master Pro Pitch Sequencer source audit",
+      "name": "Fender Tone Master Pro Pitch Sequencer source audit",
       "date": "2026-12-07",
       "category": "Pitch",
       "picker_index": 74,
@@ -2994,23 +2994,60 @@
       ],
       "device": "Fender Tone Master Pro; v1.8.87 is the latest listed firmware, not installed-device evidence",
       "feature": "Source audit for Pitch Sequencer plus automated validation of the existing project-authored Glide control"
+    },
+    {
+      "name": "Fender Tone Master Pro Prismatic Delay source audit",
+      "date": "2026-12-07",
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Firmware and Pro Control App Updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Live official page checked 2026-12-07. Latest listed firmware is v1.8.87 dated 2026-11-23. Prismatic Delay was added under Delay in v1.8.45 dated 2026-06-03. The v1.8.87 notes add no Prismatic Delay behavior or controls. Installed hardware firmware is unknown."
+        },
+        {
+          "title": "The Latest Tone Master Pro Update Is Here",
+          "url": "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
+          "revision": "Official v1.8 feature article checked 2026-12-07. Calls Prismatic Delay a Fender-designed pitched delay; publishes no model-specific control table or numeric settings."
+        },
+        {
+          "title": "Tone Master Pro Model Guide, English, firmware v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+          "revision": "Official guide cover identifies firmware v1.1.100 / Rev. A. The checked guide predates v1.8.45 and has no Prismatic Delay entry; newer Guide H is listed by Fender but its effect tables were not accessible in this audit."
+        }
+      ],
+      "documented_controls": "Fender identifies a Delay-category model and describes it only as a pitched delay. The checked official sources publish no pitch voice/interval count, input-note tracking or polyphony, pitch placement relative to feedback, time/tap/tempo controls, feedback, mix, stereo behavior, parameter names/ranges/defaults, routing or instance limits, DSP use, or measured latency. A pitched delay does not establish note tracking.",
+      "project_controls": "No DSP or picker changes. Project-authored Pitch Feedback Delay at ID 55 is a related role only; it is not established as Prismatic Delay behavior or parity.",
+      "status": "Documentation audit complete as a source-limited result. Firmware history and the v1.8 article confirm the effect identity and qualitative pitched-delay behavior; the available v1.1.100 guide predates the addition, and the current v1.8.87 notes publish no parameter table. No safe exact-model control mapping is available, so no implementation or parity claim is justified.",
+      "verification": {
+        "documentation": "make research-verify and make test-docs passed on the isolated candidate before publication.",
+        "native": "Not applicable; no DSP code changed.",
+        "browser": "Not applicable; no browser/WASM code changed.",
+        "windows": "Not applicable; no core or Windows code changed.",
+        "performance": "No project DSP changed. Fender does not publish model-specific DSP, memory, or latency; project Pitch Feedback Delay measurements are not Fender measurements."
+      },
+      "remaining": [
+        "Exact Prismatic Delay control names, numeric bounds/defaults, pitch/feedback topology, stereo behavior, instance limits, DSP use, and measured latency remain undocumented in the checked accessible official sources.",
+        "Installed hardware firmware, human listening, physical Fender comparison, and Android/Linux/Windows device timing remain unverified.",
+        "No Fender control, algorithm, DSP, or sound parity is claimed."
+      ],
+      "device": "Fender Tone Master Pro; v1.8.87 is the latest listed firmware, not installed-device evidence",
+      "feature": "Exact-model Prismatic Delay source audit; no DSP or picker changes"
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9 Pitch control source and code-mapping recheck",
-    "date": "2026-12-07",
-    "category": "Pitch",
-    "picker_index": 112,
-    "display_number": 113,
-    "status": "Documentation audit complete and rechecked 2026-12-07. The November 2026 Blocks Guide is FM9-family evidence, but the downloads page describes it as Axe-Fx III/FM3 only and firmware v12.0 lists FM9 Original/Turbo, not Mark II Turbo. The exact product page confirms the Mark II Turbo SKU but not its control or firmware applicability. Pitch Tracking (Chromatic NOTES/CHORDS) is distinct from Whammy/Virtual Capo splice-length Tracking. No code/control mapping is justified: ID 112 is fixed-shift without note detection or an independent detector bus; ID 146 is monophonic and its formant controls are project-authored. No Fractal settings, algorithm, DSP, or sound parity is claimed."
-  },
-  "current_checkpoint": {
     "name": "Fender Tone Master Pro Pitch Sequencer source audit",
     "date": "2026-12-07",
     "category": "Pitch",
     "picker_index": 74,
     "display_number": 75,
-  "status": "The v1.1.100 / Rev. A guide predates the v1.8.45 Pitch Sequencer addition and has no entry; current listed firmware v1.8.87 adds no controls. The existing project-authored effect passes its focused native test and Windows MinGW cross-build. Manufacturer controls, installed firmware, Fender parity, listening, and device timing remain unknown."
+    "status": "The v1.1.100 / Rev. A guide predates the v1.8.45 Pitch Sequencer addition and has no entry; current listed firmware v1.8.87 adds no controls. The existing project-authored effect passes its focused native test and Windows MinGW cross-build. Manufacturer controls, installed firmware, Fender parity, listening, and device timing remain unknown."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro Prismatic Delay source audit",
+    "date": "2026-12-07",
+    "category": "Delay",
+    "status": "Documentation audit complete as a source-limited result. Firmware history and the v1.8 article confirm the effect identity and qualitative pitched-delay behavior; the available v1.1.100 guide predates the addition, and the current v1.8.87 notes publish no parameter table. No safe exact-model control mapping is available, so no implementation or parity claim is justified."
   },
   "next_research": [
     {
