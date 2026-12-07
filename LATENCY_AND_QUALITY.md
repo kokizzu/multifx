@@ -93,6 +93,18 @@ The disabled-by-default Delay stage at picker ID 147 has fixed dry-path latency 
 
 `make test-prime-bbd-delay`, `make web-test-prime-bbd-delay`, and `make windows-cross-build` passed after the Mod blend refinement. The focused browser test exercised categorized local Guitar-TECHS DI through Play. Capture starts on the first non-silent guitar input and resets the chain there; an all-zero capture now fails explicitly, preventing worklet activation silence from passing as a guitar reference. Acknowledged worklet barriers confirm effect state and capture reset before each source starts and playback stop before the next capture. Mix 0 matches isolated bypass within 1e-7; at 350 ms delay, zero feedback, and Mix 0.25, Mod's direct path matches the project-authored `sqrt(1 - mix²)` gain of 0.9682458 with 1.68e-9 RMS / 1.13e-8 maximum error before the first repeat. Active output changed (maximum delta 0.0348089; RMS 0.0076600), and browser-reported active effect memory was 768,076 B. The Mod coefficients are prepared by `configure()`; the per-sample loop, ring storage, fixed latency, and allocation count are unchanged. The latest benchmark maximum was 54.421 µs (2.04079% of deadline); all 30,000 callbacks met the deadline. The 2026-12-03 runs remain historical. The WASM build reported two pre-existing signedness warnings in `convolution_reverb.cpp`. Windows coverage is a MinGW shared-core/offline-renderer compile, not a native Windows UI/audio-device test. These desktop measurements do not predict Android, Linux, or Windows device performance. Manual listening and physical Prime comparison remain open; the vendor's exact level-matching behavior remains unknown.
 
+### Matched Classic/Mod callback rerun (2026-12-07)
+
+On an AMD Ryzen 9 5950X Linux Release build, 2,048 warm-up callbacks preceded 30,000 measured callbacks per mode. Classic and Mod were interleaved in alternating order with the same repeated in-memory sine block. Only `effect.process()` was timed; buffer preparation was outside the measured interval. The callback budget was 2,666.67 µs at 48 kHz stereo / 128 frames.
+
+| Mode | Mean / p50 / p95 / p99 / p99.9 / max (µs) | Mean / p50 / p95 / p99 / p99.9 / max (% deadline) | Misses | Native state |
+|---|---:|---:|---:|---:|---:|
+| Classic | 0.859865 / 0.730 / 1.440 / 1.800 / 9.040 / 80.462 | 0.032245 / 0.027375 / 0.054000 / 0.067500 / 0.339000 / 3.017325 | 0/30,000 | 768,120 B |
+| Mod | 0.858862 / 0.730 / 1.430 / 1.760 / 8.171 / 58.842 | 0.032207 / 0.027375 / 0.053625 / 0.066000 / 0.306413 / 2.206575 | 0/30,000 | 768,120 B |
+
+Mod minus Classic was −0.001004 µs mean and −0.040 µs p99, equivalent to −0.000038 and −0.001500 percentage points of the deadline. Both modes use the same ring and state; the measured incremental memory is 0 B. This single desktop run is within timing noise and does not demonstrate a CPU advantage or vendor DSP parity. Existing tests establish zero callback allocations and zero fixed dry-path latency; manual listening and device measurements remain open.
+
+
 ## Fractal FM9-family Barber Pole Phaser — project-authored (2026-12-02)
 
 The default-disabled Modulation effect at picker ID 145 uses a fixed four-branch all-pass state. Native state is 344 B; active browser/WASM state is 340 B. The dry path adds zero fixed frames, and processing performs no allocations. The focused Headless Chrome test played the existing local prerecorded stereo guitar DI at 48 kHz: enabling the effect changed output (RMS 0.015096 / peak 0.064410), Up vs. Down differed (RMS 0.050584 / peak 0.256050), tempo sync changed the sweep (RMS 0.051619 / peak 0.244529), and reset/replay was bit-exact (maximum error 0). These measurements verify the project implementation only.

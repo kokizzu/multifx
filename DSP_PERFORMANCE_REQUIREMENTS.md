@@ -1,8 +1,38 @@
 # DSP Performance Requirements
 
-This document records the implementation and verification rules for TabletFX
-audio effects. The full product scope is tracked in
-`/tmp/TabletFX_Full_Goal_Prompt.md`.
+This document is the repository's durable implementation and verification
+specification for TabletFX. The source-backed flagship comparison lives in
+`FLAGSHIP_EFFECT_COMPARISON.md`; `IMPLEMENTATION_CHECKLIST.md` tracks effect
+coverage, automated verification, and remaining manual work.
+
+## Product goal and platforms
+
+Build a categorized guitar multi-effects application that implements the useful
+effects documented for Melofty Axom Max, Fender Tone Master Pro, Line 6 Helix
+Stadium XL, Fractal FM9 Mark II Turbo, HeadRush Prime, and XRecer XR1. Check the
+exact model's manuals, product documentation, and firmware notes before mapping
+an effect or its controls. Keep documented controls distinct from
+project-authored ranges, defaults, algorithms, and sound; retain unknowns when
+the manufacturer does not publish them. Use the flagship comparison and
+implementation checklist to track coverage without implying a fresh full
+catalogue audit.
+
+Ship the shared C++ DSP core on Android, Linux, and Windows, with a browser/WASM
+path for testing categorized effect chains on local prerecorded dry-guitar
+audio. Pressing Play must audibly play the processed chain result. Keep native,
+browser/WASM, and Windows implementations behaviorally aligned and automate
+the checks that can run without physical hardware. Prefer local fixtures and
+existing storage for large audio assets; do not download dependencies or
+recordings merely to run a local effect check.
+
+Choose C++ or Goose for an effect only after a matched workload comparison at
+the relevant production adapter. Favor low callback latency, bounded memory,
+safe real-time behavior, and a musically useful default. Record per-effect
+callback-budget use, incremental state bytes, fixed latency, allocations,
+deadline misses, and native/browser output checks. Human listening, physical
+processor comparisons, and timing on target devices remain explicit manual
+checks after the automated gates pass.
+
 
 ## Runtime requirements
 
@@ -300,3 +330,15 @@ only after these results are recorded; list unavailable device and listening
 checks separately. This applies Cathode's descriptor and conformance discipline
 to this project's existing architecture rather than copying its stack.
 *** End of File
+
+## Verified matched-mode benchmark example
+
+- [x] **HeadRush Prime BBD Delay Classic/Mod CPU and state comparison
+  (2026-12-07):** `make test-prime-bbd-delay` and `make
+  bench-prime-bbd-delay` pass. A matched 48 kHz stereo/128-frame run interleaved
+  30,000 calls per mode on a Ryzen 9 5950X. Mean/p99 callback use was
+  0.032245%/0.067500% for Classic and 0.032207%/0.066000% for Mod; both modes
+  used 768,120 B native state, so Mod added 0 B, and both had 0 deadline misses.
+  The measured mean and p99 deltas are within desktop timing noise and do not
+  establish a CPU winner or HeadRush DSP parity. Manual listening and target-
+  device measurements remain open.
