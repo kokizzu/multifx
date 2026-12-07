@@ -61,6 +61,9 @@ float PrimeBbdDelay::bounded(float value, float fallback,
 }
 
 void PrimeBbdDelay::configure(PrimeBbdDelayParameters parameters) noexcept {
+    const float previous_dry_gain = dry_gain_;
+    const float previous_wet_gain = wet_gain_;
+    const float previous_feedback_gain = feedback_gain_;
     parameters.mode = sanitize_mode(parameters.mode);
     parameters.delay_ms = bounded(parameters.delay_ms,
                                   project_default_delay_ms,
@@ -78,6 +81,30 @@ void PrimeBbdDelay::configure(PrimeBbdDelayParameters parameters) noexcept {
         static_cast<std::size_t>(std::max(1.0, requested_frames)),
         1U, capacity_frames_ - 1U);
     prepare_controls();
+
+    if (!controls_initialized_) {
+        current_dry_gain_ = dry_gain_;
+        current_wet_gain_ = wet_gain_;
+        current_feedback_gain_ = feedback_gain_;
+        controls_initialized_ = true;
+        return;
+    }
+
+    if (dry_gain_ == previous_dry_gain &&
+        wet_gain_ == previous_wet_gain &&
+        feedback_gain_ == previous_feedback_gain) {
+        return;
+    }
+
+    const auto transition_frames = static_cast<std::uint16_t>(std::max(
+        1.0, std::ceil(static_cast<double>(sample_rate_) *
+                       static_cast<double>(control_transition_ms) / 1000.0)));
+    transition_frames_remaining_ = transition_frames;
+    const float frame_count = static_cast<float>(transition_frames);
+    dry_gain_step_ = (dry_gain_ - current_dry_gain_) / frame_count;
+    wet_gain_step_ = (wet_gain_ - current_wet_gain_) / frame_count;
+    feedback_gain_step_ =
+        (feedback_gain_ - current_feedback_gain_) / frame_count;
 }
 
 void PrimeBbdDelay::prepare_controls() noexcept {
@@ -115,6 +142,21 @@ void PrimeBbdDelay::process(std::span<float> interleaved,
     const std::size_t frame_channels = static_cast<std::size_t>(channels);
     const std::size_t frames = interleaved.size() / frame_channels;
     for (std::size_t frame = 0; frame < frames; ++frame) {
+        if (transition_frames_remaining_ != 0U) {
+            current_dry_gain_ += dry_gain_step_;
+            current_wet_gain_ += wet_gain_step_;
+            current_feedback_gain_ += feedback_gain_step_;
+            --transition_frames_remaining_;
+            if (transition_frames_remaining_ == 0U) {
+                current_dry_gain_ = dry_gain_;
+                current_wet_gain_ = wet_gain_;
+                current_feedback_gain_ = feedback_gain_;
+                dry_gain_step_ = 0.0F;
+                wet_gain_step_ = 0.0F;
+                feedback_gain_step_ = 0.0F;
+            }
+        }
+
         const std::size_t input_offset = frame * frame_channels;
         const std::size_t read_frame = write_frame_ >= delay_frames_
             ? write_frame_ - delay_frames_
@@ -126,10 +168,13 @@ void PrimeBbdDelay::process(std::span<float> interleaved,
             ? 0.0F
             : storage_[read_frame];
         storage_[write_frame_] = safe_ring_sample(
-            dry_left + feedback_gain_ * delayed_left);
-        interleaved[input_offset] = parameters_.mix == 0.0F
+            dry_left + current_feedback_gain_ * delayed_left);
+        const bool exact_left_bypass = parameters_.mix == 0.0F &&
+            current_dry_gain_ == 1.0F && current_wet_gain_ == 0.0F;
+        interleaved[input_offset] = exact_left_bypass
             ? (std::isfinite(input_left) ? input_left : 0.0F)
-            : safe_ring_sample(dry_gain_ * dry_left + wet_gain_ * delayed_left);
+            : safe_ring_sample(current_dry_gain_ * dry_left +
+                               current_wet_gain_ * delayed_left);
 
         if (channels == 2U) {
             const float input_right = interleaved[input_offset + 1U];
@@ -138,10 +183,13 @@ void PrimeBbdDelay::process(std::span<float> interleaved,
                 ? 0.0F
                 : storage_[capacity_frames_ + read_frame];
             storage_[capacity_frames_ + write_frame_] = safe_ring_sample(
-                dry_right + feedback_gain_ * delayed_right);
-            interleaved[input_offset + 1U] = parameters_.mix == 0.0F
+                dry_right + current_feedback_gain_ * delayed_right);
+            const bool exact_right_bypass = parameters_.mix == 0.0F &&
+                current_dry_gain_ == 1.0F && current_wet_gain_ == 0.0F;
+            interleaved[input_offset + 1U] = exact_right_bypass
                 ? (std::isfinite(input_right) ? input_right : 0.0F)
-                : safe_ring_sample(dry_gain_ * dry_right + wet_gain_ * delayed_right);
+                : safe_ring_sample(current_dry_gain_ * dry_right +
+                                   current_wet_gain_ * delayed_right);
         }
 
         ++write_frame_;

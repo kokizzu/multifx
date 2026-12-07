@@ -155,16 +155,142 @@ void test_mode_feedback_and_mix_profiles() {
     mod.mix = 0.5F;
     classic_effect.configure(classic);
     mod_effect.configure(mod);
-    std::array<float, 2> dry_frame{0.4F, -0.2F};
-    auto classic_frame = dry_frame;
-    auto mod_frame = dry_frame;
     classic_effect.reset();
     mod_effect.reset();
-    classic_effect.process(classic_frame, 1U);
-    mod_effect.process(mod_frame, 1U);
-    require(std::abs(classic_frame[0] - 0.2F) < 1.0e-7F &&
-                std::abs(mod_frame[0] - 0.4F * std::sqrt(0.75F)) < 1.0e-6F,
+    std::vector<float> classic_transition(240U, 0.4F);
+    std::vector<float> mod_transition(240U, 0.4F);
+    classic_effect.process(classic_transition, 1U);
+    mod_effect.process(mod_transition, 1U);
+    require(std::abs(classic_transition.back() - 0.2F) < 1.0e-7F &&
+                std::abs(mod_transition.back() - 0.4F * std::sqrt(0.75F)) < 1.0e-6F,
             "Mod must preserve more direct level than Classic at the same mix");
+}
+
+void test_bypass_level_transition_is_smooth_and_ends_exactly_dry() {
+    tabletfx::PrimeBbdDelayParameters parameters;
+    parameters.mode = tabletfx::PrimeBbdDelayMode::mod;
+    parameters.delay_ms = tabletfx::PrimeBbdDelay::maximum_delay_ms;
+    parameters.feedback = 0.35F;
+    parameters.mix = 0.25F;
+    tabletfx::PrimeBbdDelay effect(48000.0F, parameters);
+
+    std::array<float, 1> initial{0.4F};
+    effect.process(initial, 1U);
+    const float engaged_level = initial[0];
+    require(std::abs(engaged_level - 0.4F * std::sqrt(1.0F - 0.25F * 0.25F)) <
+                1.0e-6F,
+            "Mod's initial direct level changed unexpectedly");
+
+    parameters.mix = 0.0F;
+    effect.configure(parameters);
+    std::array<float, 240> bypass_transition{};
+    bypass_transition.fill(0.4F);
+    effect.process(bypass_transition, 1U);
+    float maximum_step = 0.0F;
+    for (std::size_t index = 1U; index < bypass_transition.size(); ++index) {
+        require(bypass_transition[index] >= bypass_transition[index - 1U],
+                "transition to bypass must not dip away from unity dry level");
+        maximum_step = std::max(maximum_step,
+            std::abs(bypass_transition[index] - bypass_transition[index - 1U]));
+    }
+    require(bypass_transition.back() == 0.4F && maximum_step < 0.001F,
+            "5 ms transition to bypass must be smooth and finish bit-exactly dry");
+
+    parameters.mix = 0.25F;
+    effect.configure(parameters);
+    std::array<float, 240> engaged_transition{};
+    engaged_transition.fill(0.4F);
+    effect.process(engaged_transition, 1U);
+    maximum_step = 0.0F;
+    for (std::size_t index = 1U; index < engaged_transition.size(); ++index) {
+        require(engaged_transition[index] <= engaged_transition[index - 1U],
+                "transition from bypass must move smoothly toward the Mod level");
+        maximum_step = std::max(maximum_step,
+            std::abs(engaged_transition[index] - engaged_transition[index - 1U]));
+    }
+    require(std::abs(engaged_transition.back() - engaged_level) < 1.0e-6F &&
+                maximum_step < 0.001F,
+            "5 ms transition from bypass must finish at the configured Mod level");
+}
+
+void test_feedback_control_transition_is_ramped_between_repeats() {
+    tabletfx::PrimeBbdDelayParameters parameters;
+    parameters.mode = tabletfx::PrimeBbdDelayMode::mod;
+    parameters.delay_ms = 10.0F;
+    parameters.feedback = 0.0F;
+    parameters.mix = 1.0F;
+    tabletfx::PrimeBbdDelay effect(48000.0F, parameters);
+
+    std::array<float, 431> before_change{};
+    before_change[0] = 0.5F;
+    effect.process(before_change, 1U);
+
+    parameters.feedback = 1.0F;
+    effect.configure(parameters);
+    std::array<float, 50> first_repeat{};
+    effect.process(first_repeat, 1U);
+    require(std::abs(first_repeat.back() - 0.5F) < 1.0e-7F,
+            "changing Feedback must not alter the timing or level of the first repeat");
+
+    std::array<float, 480> second_repeat{};
+    effect.process(second_repeat, 1U);
+    const float expected_second = 0.5F * 0.95F * 50.0F / 240.0F;
+    require(std::abs(second_repeat.back() - expected_second) < 1.0e-6F,
+            "the second repeat must use the 5 ms in-flight Feedback ramp");
+
+    std::array<float, 480> third_repeat{};
+    effect.process(third_repeat, 1U);
+    require(std::abs(third_repeat.back() - expected_second * 0.95F) < 1.0e-6F,
+            "later repeats must use the settled linear Mod Feedback target");
+}
+
+void test_control_transition_is_callback_partition_independent() {
+    tabletfx::PrimeBbdDelayParameters parameters;
+    parameters.mode = tabletfx::PrimeBbdDelayMode::mod;
+    parameters.delay_ms = tabletfx::PrimeBbdDelay::maximum_delay_ms;
+    parameters.feedback = 0.35F;
+    parameters.mix = 0.25F;
+    tabletfx::PrimeBbdDelay whole_effect(48000.0F, parameters);
+    tabletfx::PrimeBbdDelay partitioned_effect(48000.0F, parameters);
+
+    constexpr std::size_t total_frames = 700U;
+    constexpr std::size_t prefix_frames = 113U;
+    std::vector<float> whole(total_frames * 2U, 0.0F);
+    for (std::size_t frame = 0; frame < total_frames; ++frame) {
+        const float sample = static_cast<float>(
+            static_cast<int>((frame * 37U) % 101U) - 50) / 100.0F;
+        whole[frame * 2U] = sample;
+        whole[frame * 2U + 1U] = -sample * 0.75F;
+    }
+    auto partitioned = whole;
+    const auto prefix_samples = prefix_frames * 2U;
+    whole_effect.process(std::span<float>(whole).first(prefix_samples), 2U);
+    partitioned_effect.process(
+        std::span<float>(partitioned).first(prefix_samples), 2U);
+
+    parameters.mode = tabletfx::PrimeBbdDelayMode::classic;
+    parameters.feedback = 0.8F;
+    parameters.mix = 0.0F;
+    whole_effect.configure(parameters);
+    partitioned_effect.configure(parameters);
+
+    whole_effect.process(std::span<float>(whole).subspan(prefix_samples), 2U);
+    const std::array<std::size_t, 5> partitions{1U, 7U, 31U, 64U, 3U};
+    std::size_t frame_offset = prefix_frames;
+    std::size_t partition_index = 0U;
+    while (frame_offset < total_frames) {
+        const std::size_t frames = std::min(
+            partitions[partition_index % partitions.size()],
+            total_frames - frame_offset);
+        const std::size_t sample_offset = frame_offset * 2U;
+        partitioned_effect.process(
+            std::span<float>(partitioned).subspan(sample_offset, frames * 2U),
+            2U);
+        frame_offset += frames;
+        ++partition_index;
+    }
+    require(maximum_difference(whole, partitioned) == 0.0F,
+            "5 ms Mix/Feedback transitions must be independent of callback partitioning");
 }
 
 void test_mod_feedback_endpoints_and_default_mix_level() {
@@ -205,13 +331,12 @@ void test_mod_feedback_endpoints_and_default_mix_level() {
     auto classic_parameters = parameters;
     classic_parameters.mode = tabletfx::PrimeBbdDelayMode::classic;
     classic.configure(classic_parameters);
-    const std::array<float, 1> dry_input{0.4F};
-    auto classic_output = dry_input;
-    auto mod_output = dry_input;
+    std::vector<float> classic_output(240U, 0.4F);
+    std::vector<float> mod_output(240U, 0.4F);
     classic.process(classic_output, 1U);
     mod.process(mod_output, 1U);
-    const float classic_gain = classic_output[0] / dry_input[0];
-    const float mod_gain = mod_output[0] / dry_input[0];
+    const float classic_gain = classic_output.back() / 0.4F;
+    const float mod_gain = mod_output.back() / 0.4F;
     const float expected_mod_gain = std::sqrt(1.0F - 0.25F * 0.25F);
     require(std::abs(classic_gain - 0.75F) < 1.0e-7F &&
                 std::abs(mod_gain - expected_mod_gain) < 1.0e-6F &&
@@ -313,6 +438,11 @@ void test_channel_layout_is_fixed_per_instance() {
 
 void test_processing_does_not_allocate() {
     tabletfx::PrimeBbdDelay effect;
+    auto parameters = effect.parameters();
+    parameters.mode = tabletfx::PrimeBbdDelayMode::mod;
+    parameters.mix = 0.0F;
+    parameters.feedback = 1.0F;
+    effect.configure(parameters);
     std::array<float, 512> audio{};
     audio[0] = 0.4F;
     allocation_count.store(0U, std::memory_order_relaxed);
@@ -355,6 +485,9 @@ int main() {
         test_zero_mix_preserves_finite_samples_bit_exactly();
         test_mode_feedback_and_mix_profiles();
         test_mod_feedback_endpoints_and_default_mix_level();
+        test_bypass_level_transition_is_smooth_and_ends_exactly_dry();
+        test_feedback_control_transition_is_ramped_between_repeats();
+        test_control_transition_is_callback_partition_independent();
         test_partition_continuity_and_reset();
         test_invalid_samples_and_channel_layout();
         test_channel_layout_is_fixed_per_instance();

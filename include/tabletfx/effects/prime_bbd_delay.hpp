@@ -32,12 +32,15 @@ struct PrimeBbdDelayParameters {
 // sound parity. The ring is allocated in the constructor and never resized.
 // configure() is a control-thread operation; process() uses fixed state only,
 // with no allocation or lock. The dry path has zero fixed sample latency.
+// Project Mix and Feedback gains move linearly to new targets over 5 ms; this
+// control response is a project choice, not a Prime firmware time constant.
 // Processing must be serialized with configure()/reset(). The first valid
 // process call fixes the instance to mono or stereo; later layout changes are
 // ignored to avoid reinterpreting stale samples from the other ring channel.
 class PrimeBbdDelay final : public Effect {
 public:
     static constexpr float maximum_delay_ms = 2000.0F;
+    static constexpr float control_transition_ms = 5.0F;
 
     explicit PrimeBbdDelay(float sample_rate = 48000.0F,
                            PrimeBbdDelayParameters parameters = {});
@@ -78,7 +81,15 @@ private:
     float dry_gain_ = 0.75F;
     float wet_gain_ = 0.25F;
     float feedback_gain_ = 0.10045F;
+    float current_dry_gain_ = 0.75F;
+    float current_wet_gain_ = 0.25F;
+    float current_feedback_gain_ = 0.10045F;
+    float dry_gain_step_ = 0.0F;
+    float wet_gain_step_ = 0.0F;
+    float feedback_gain_step_ = 0.0F;
     std::size_t delay_frames_ = 16800;
+    std::uint16_t transition_frames_remaining_ = 0U;
+    bool controls_initialized_ = false;
 };
 
 } // namespace tabletfx

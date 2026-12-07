@@ -69,6 +69,23 @@ public:
             std::chrono::duration<double, std::micro>(end - begin).count());
     }
 
+    void process_transition_measured(std::size_t callback) {
+        if ((callback & 1U) == 0U) {
+            tabletfx::PrimeBbdDelayParameters target;
+            if (((callback / 2U) & 1U) == 0U) {
+                target.mode = tabletfx::PrimeBbdDelayMode::classic;
+                target.feedback = 0.35F;
+                target.mix = 0.25F;
+            } else {
+                target.mode = tabletfx::PrimeBbdDelayMode::mod;
+                target.feedback = 1.0F;
+                target.mix = 0.0F;
+            }
+            effect_.configure(target);
+        }
+        process_measured();
+    }
+
     void summarize() {
         std::sort(durations_us_.begin(), durations_us_.end());
         stats_.mean_us = std::accumulate(
@@ -145,8 +162,10 @@ void print_delta(const char* name, double classic, double mod) {
 int main() {
     ProfileRunner classic(tabletfx::PrimeBbdDelayMode::classic);
     ProfileRunner mod(tabletfx::PrimeBbdDelayMode::mod);
+    ProfileRunner transitions(tabletfx::PrimeBbdDelayMode::mod);
     classic.warmup();
     mod.warmup();
+    transitions.warmup();
 
     // Interleave the matched profiles to reduce clock/temperature drift. Each
     // timed section processes the same prerecorded-in-memory sine block; the
@@ -159,9 +178,11 @@ int main() {
             mod.process_measured();
             classic.process_measured();
         }
+        transitions.process_transition_measured(callback);
     }
     classic.summarize();
     mod.summarize();
+    transitions.summarize();
 
     const auto& classic_stats = classic.stats();
     const auto& mod_stats = mod.stats();
@@ -172,9 +193,11 @@ int main() {
               << "frames_per_callback=" << frames_per_callback << '\n'
               << "callbacks_measured_per_mode=" << measured_callbacks << '\n'
               << "callback_deadline_us=" << callback_deadline_us << '\n'
-              << "measurement_scope=effect.process only; matched repeated input blocks; alternating profile order\n";
+              << "measurement_scope=effect.process only; matched repeated input blocks; alternating profile order\n"
+              << "transition_profile=control target changes every 256 frames; configure() remains outside timed process; stress profile keeps the 5 ms ramp active\n";
     print_profile("Classic", classic);
     print_profile("Mod", mod);
+    print_profile("ModControlTransitions", transitions);
     print_delta("mean_us", classic_stats.mean_us, mod_stats.mean_us);
     print_delta("p50_us", classic_stats.p50_us, mod_stats.p50_us);
     print_delta("p95_us", classic_stats.p95_us, mod_stats.p95_us);
