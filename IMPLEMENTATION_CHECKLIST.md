@@ -570,6 +570,7 @@ Status marks in the first column mean: [x] implemented and verified, [~] partial
 - [x] Confirmed the existing project-authored Pitch/Glitch/sample-loop Freeze sequence is categorized at Pitch picker ID 74. `make test-pitch-sequence` passes.
 - [x] Added an isolated mixed Pitch/Glitch/Freeze benchmark row. At 48 kHz stereo/128 frames (2.667 ms deadline; 2,000 warm-up and 5,000 measured blocks) it uses 13.7265/17.0997/20.0034/25.8018/34.1402% p50/p95/p99/p99.9/max on Ryzen 9 5950X Release. It reports 542,480 B native state and 256 frames / 5.333 ms pitch-shifter latency. This is project performance, not Fender DSP.
 - [x] `make web-test` passed with the existing prerecorded-guitar Pitch/Glitch/Freeze Play smoke and full browser/native comparison; `make windows-cross-build` passed for the Windows MinGW core and offline renderer. `make test` passed documentation validation, 11/11 fixture-safety checks, and 114/114 CTest cases.
+- [x] Rechecked the exact v1.1.100 / Rev. A guide against the current v1.8.87 firmware history: its full text has no Pitch Sequencer entry and predates v1.8.45; current notes add no controls. `make test-pitch-sequence` and `make windows-cross-build` pass for the existing project-authored effect. No new DSP/UI behavior or Fender parity is claimed.
 - [ ] Fender settings/algorithm parity, human listening, hardware behavior, and target-device latency/load remain unverified.
 
 ## Fractal FM9 family — four-voice chromatic harmonizer (2026-11-25)

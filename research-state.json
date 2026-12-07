@@ -4,47 +4,49 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "d1881d0b6688fcd1b20cc610c0b9b7ce2be7de6d",
+  "previous_checkpoint_commit": "178a1ff21fb7b62aef1ac2c43b9564b2d797f206",
   "latest_audit": {
-    "name": "HeadRush Prime Acoustic Sim control audit",
+    "name": "Fender Tone Master Pro Pitch Sequencer source audit",
     "date": "2026-12-07",
-    "category": "Instrument simulation",
-    "picker_index": 141,
-    "display_number": 142,
+    "category": "Pitch",
+    "picker_index": 74,
+    "display_number": 75,
     "official_sources": [
       {
-        "title": "HeadRush Prime product page and model catalogue",
-        "url": "https://www.headrushfx.com/products/prime/",
-        "revision": "Live page checked 2026-12-07. The model card says Acoustic Sim is inspired by BOSS Acoustic Simulator; Acoustic Pre is listed separately as HeadRush Original. No Acoustic Sim controls, ranges, or defaults are published."
+        "title": "Tone Master Pro Firmware and Pro Control App Updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "Live page checked 2026-12-07. Latest listed firmware is v1.8.87 dated 2026-11-23. Pitch Sequencer was added in v1.8.45 on 2026-06-03; v1.8.58 fixes a potential crash involving step effects. The current notes give no Pitch Sequencer control changes. Installed device firmware is unknown."
       },
       {
-        "title": "HeadRush Downloads",
-        "url": "https://www.headrushfx.com/downloads.html",
-        "revision": "Current page checked 2026-12-07. It lists Prime firmware 5.2 and the v5.2 User Guide. The linked PDF was inaccessible through the research reader; this does not establish installed firmware or v5.2 control behavior."
+        "title": "The Latest Tone Master Pro Update Is Here",
+        "url": "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
+        "revision": "Official v1.8 feature article; describes sequencing melodies, glitches, glides between notes, and freezing sound, but supplies no model-specific controls or ranges."
       },
       {
-        "title": "HeadRush Prime User Guide v5.0.0",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
-        "revision": "Previously readable guide checked 2026-12-01; no Acoustic Sim-specific parameter table was found."
+        "title": "Tone Master Pro Model Guide, English, firmware v1.1.100 / Rev. A",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+        "revision": "Exact official guide cover identifies v1.1.100 / Rev. A. Full-text search found no Pitch Sequencer entry; the guide predates v1.8.45 and is not evidence of current effect coverage."
       }
     ],
-    "documented_controls": "The current catalog establishes the model name and BOSS Acoustic Simulator inspiration, but supplies no control names, numeric ranges, defaults, DSP cost, latency, or instance limit. Acoustic Pre is a separate HeadRush Original model. The v5.2 guide is listed but inaccessible through the current research reader, so v5.2 details remain unknown; do not infer BOSS controls from the inspiration label.",
-    "project_controls": "No code change. TabletFX already has a default-disabled, project-authored Acoustic Simulator at Instrument simulation ID 141/display 142 with body/character, resonance, attack/upper-harmonic, Mix, and Level controls. Those controls are project choices; the effect does not claim Prime/BOSS settings, DSP, or sound parity.",
-    "status": "Documentation audit complete at the evidence currently accessible. The live catalog and downloads listing were checked; the v5.0 guide has no Acoustic Sim-specific parameter table, and the v5.2 guide link could not be opened through this reader. The existing project effect covers the functional role and no source-backed code change is justified.",
+    "documented_controls": "Fender verifies the Pitch category and qualitative sequence, glitch, glide, and freeze roles only. Checked official sources do not publish step count, pitch range, timing/clocking, note entry, tracking/polyphony, parameter names/ranges/defaults, latency, DSP use, or instance limits.",
+    "project_controls": "No DSP/UI change. The existing project-authored Pitch Sequence at ID 74 has 1–16 steps and Pitch, Glitch, or sample-loop Freeze modes, as documented in the earlier implementation checkpoint. These project choices are not Fender settings or parity.",
+    "status": "Documentation audit complete as a source-limited result. The exact v1.1.100 guide predates the effect; the live v1.8.87 history adds no parameter table. Existing project coverage addresses the broad documented roles, so no undocumented Fender controls were invented and no additional effect implementation is justified by the checked evidence.",
     "verification": {
-      "documentation": "HeadRush's current model catalogue and downloads page were checked on 2026-12-07. The current source reader could not open the listed v5.2 PDF. No DSP/UI behavior changed, so native/browser/Windows builds and callback benchmarks were not rerun for this documentation-only audit; the existing Acoustic Simulator automated evidence remains recorded in the checkpoint and latency report."
+      "native": "make test-pitch-sequence passed the focused native test.",
+    "browser": "No browser code changed in this source-audit checkpoint; the earlier implementation checkpoint retains its existing browser Play validation.",
+      "windows": "make windows-cross-build passed the MinGW Windows build (77 build steps). This verifies compilation, not Windows audio-device runtime.",
+      "performance": "No DSP code changed. The existing project-only 48 kHz stereo / 128-frame Pitch Sequence CPU, memory, and 5.333 ms pitch-shifter latency record remains in LATENCY_AND_QUALITY.md; it is not Fender DSP."
     },
     "remaining": [
-      "Inspect an accessible official Prime v5.2 guide copy to verify current Acoustic Sim controls and any v5.0-to-v5.2 changes; current firmware on any device remains unknown.",
-      "Human listening, physical HeadRush/BOSS comparison, native Windows UI/audio-device testing, and Android/Linux/Windows target-device timing remain open.",
-      "No HeadRush/BOSS settings, DSP, or sound parity is claimed."
+      "Human listening, physical Fender comparison, installed firmware, native Windows audio-device runtime, and Android/Linux/Windows target-device CPU/latency remain unverified.",
+      "Fender-specific algorithm/settings parity remains unknown; do not infer it from project controls."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Fender Tone Master Pro — Pitch Sequencer parameter audit",
-    "next_feature": "Check the exact current Tone Master Pro Model Guide and firmware notes for Pitch Sequencer controls and applicability; compare against the existing categorized pitch-sequencing behavior, then implement only a documented gap with a safe default, native/browser/WASM/Windows automated checks, and callback-budget/memory reporting.",
-    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Continue with Fender Tone Master Pro Pitch Sequencer. Preserve independent expression-volume and footswitch-display queues."
+    "next_device": "Fender Tone Master Pro — Prismatic Delay control audit",
+    "next_feature": "Check the current official firmware history and exact-model guide for Prismatic Delay controls, ranges/defaults, stereo behavior, DSP, and latency. Reuse no unrelated effect settings; if Fender publishes no control table, record the source gap and continue to the next documented effect.",
+    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Continue with Fender Tone Master Pro Prismatic Delay. Preserve independent expression-volume and footswitch-display queues."
   },
   "completed_checkpoints": [
     {
@@ -2953,6 +2955,45 @@
       "picker_index": 141,
       "display_number": 142,
       "status": "Documentation-limited source audit complete. The official catalogue documents only the Acoustic Sim name and BOSS inspiration; exact controls and firmware behavior remain unknown. Existing project-authored effect coverage remains in place."
+    },
+    {
+  "name": "Fender Tone Master Pro Pitch Sequencer source audit",
+      "date": "2026-12-07",
+      "category": "Pitch",
+      "picker_index": 74,
+      "display_number": 75,
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Firmware and Pro Control App Updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Live page checked 2026-12-07. Latest listed firmware is v1.8.87 dated 2026-11-23. Pitch Sequencer was added in v1.8.45 on 2026-06-03; v1.8.58 fixes a potential crash involving step effects. The current notes give no Pitch Sequencer control changes. Installed device firmware is unknown."
+        },
+        {
+          "title": "The Latest Tone Master Pro Update Is Here",
+          "url": "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
+          "revision": "Official v1.8 feature article; describes sequencing melodies, glitches, glides between notes, and freezing sound, but supplies no model-specific controls or ranges."
+        },
+        {
+          "title": "Tone Master Pro Model Guide, English, firmware v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+          "revision": "Exact official guide cover identifies v1.1.100 / Rev. A. Full-text search found no Pitch Sequencer entry; the guide predates v1.8.45 and is not evidence of current effect coverage."
+        }
+      ],
+      "documented_controls": "Fender verifies the Pitch category and qualitative sequence, glitch, glide, and freeze roles only. Checked official sources do not publish step count, pitch range, timing/clocking, note entry, tracking/polyphony, parameter names/ranges/defaults, latency, DSP use, or instance limits.",
+      "project_controls": "No DSP/UI change. The existing project-authored Pitch Sequence at ID 74 has 1–16 steps and Pitch, Glitch, or sample-loop Freeze modes. The focused browser test verifies the project Glide control at 0–250 ms (default 15 ms), two-step 0/+12 semitones, changed output at 0 vs 80 ms, and deterministic reset/replay. These are project choices, not Fender settings or parity.",
+      "status": "Documentation audit complete as a source-limited result. The exact v1.1.100 guide predates the effect; the live v1.8.87 history adds no parameter table. Existing project coverage addresses the broad documented roles, so no undocumented Fender controls were invented and no additional effect implementation is justified by the checked evidence.",
+      "verification": {
+        "native": "make test-pitch-sequence passed the focused native test.",
+        "browser": "make web-test-pitch-sequence-glide passed with prerecorded local guitar DI on HeadlessChrome/WASM. Glide 0 vs 80 ms RMS difference was 0.045240998; the repeated 80 ms capture had RMS difference 0 and max difference 0 after 0-frame alignment.",
+        "windows": "make windows-cross-build passed the MinGW Windows build (77 build steps). This verifies compilation, not Windows audio-device runtime.",
+        "performance": "No DSP code changed. The existing project-only 48 kHz stereo / 128-frame Pitch Sequence CPU, memory, and 5.333 ms pitch-shifter latency record remains in LATENCY_AND_QUALITY.md; it is not Fender DSP."
+      },
+      "remaining": [
+        "Human listening, physical Fender comparison, installed firmware, native Windows audio-device runtime, and Android/Linux/Windows target-device CPU/latency remain unverified.",
+        "Fender-specific algorithm/settings parity remains unknown; do not infer it from project controls."
+      ],
+      "device": "Fender Tone Master Pro; v1.8.87 is the latest listed firmware, not installed-device evidence",
+      "feature": "Source audit for Pitch Sequencer plus automated validation of the existing project-authored Glide control"
     }
   ],
   "previous_checkpoint": {
@@ -2964,12 +3005,12 @@
     "status": "Documentation audit complete and rechecked 2026-12-07. The November 2026 Blocks Guide is FM9-family evidence, but the downloads page describes it as Axe-Fx III/FM3 only and firmware v12.0 lists FM9 Original/Turbo, not Mark II Turbo. The exact product page confirms the Mark II Turbo SKU but not its control or firmware applicability. Pitch Tracking (Chromatic NOTES/CHORDS) is distinct from Whammy/Virtual Capo splice-length Tracking. No code/control mapping is justified: ID 112 is fixed-shift without note detection or an independent detector bus; ID 146 is monophonic and its formant controls are project-authored. No Fractal settings, algorithm, DSP, or sound parity is claimed."
   },
   "current_checkpoint": {
-    "name": "HeadRush Prime Acoustic Sim control audit",
+    "name": "Fender Tone Master Pro Pitch Sequencer source audit",
     "date": "2026-12-07",
-    "category": "Instrument simulation",
-    "picker_index": 141,
-    "display_number": 142,
-    "status": "The current Prime catalogue identifies Acoustic Sim as inspired by BOSS Acoustic Simulator and lists Acoustic Pre separately as HeadRush Original. The v5.0 guide review found no Acoustic Sim-specific parameter table; the listed v5.2 guide could not be opened through the research reader. Existing project-authored Acoustic Simulator coverage remains in place. Exact Prime controls and firmware behavior are unknown; no sound/DSP parity is claimed. Human listening, physical comparison, and target-device timing remain open."
+    "category": "Pitch",
+    "picker_index": 74,
+    "display_number": 75,
+  "status": "The v1.1.100 / Rev. A guide predates the v1.8.45 Pitch Sequencer addition and has no entry; current listed firmware v1.8.87 adds no controls. The existing project-authored effect passes its focused native test and Windows MinGW cross-build. Manufacturer controls, installed firmware, Fender parity, listening, and device timing remain unknown."
   },
   "next_research": [
     {
@@ -3006,14 +3047,15 @@
     {
       "device": "Fender Tone Master Pro",
       "feature": "Pitch Sequencer parameter surface and categorized project implementation",
-      "source": "Official Tone Master Pro firmware history checked through v1.8.87 (2026-11-23); v1.8.45 introduction (2026-06-03), v1.8.58 stability fix, and official feature article.",
+      "source": "Official firmware history checked through v1.8.87 (2026-11-23); v1.8.45 introduction, v1.8.58 stability fix, v1.8 feature article, and exact Model Guide v1.1.100 / Rev. A full-text check completed 2026-12-07.",
       "source_urls": [
         "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here"
+        "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf"
       ],
-      "status": "Pitch Sequencer is listed under Pitch from v1.8.45; Fender describes sequence melodies, glitching, note glides, and freezing. The checked public sources do not publish its algorithm controls, step/voice count, ranges/defaults, tracking/polyphony, latency, or DSP. It is a source-backed gap, not a verified completed model. Review existing project Pitch Sequence behavior before choosing a project-authored UI/model.",
-      "known_controls": "Only the broad sequence/glitch/glide/freeze feature description and Pitch category are verified. No numeric controls, sequence resolution, clocking, note-entry format, input-note handling, or DSP percentage is documented.",
-      "qualification": "v1.8.58 fixes a step-effects crash and does not add controls. Do not claim Fender algorithm/settings parity or use existing project controls as manufacturer specifications."
+      "status": "Documentation audit complete. The guide predates the effect and has no Pitch Sequencer entry; current history lists v1.8.87 without new controls. Fender publishes only the broad sequence/glitch/glide/freeze description, not a parameter table. Existing project Pitch Sequence behavior was reviewed and its Glide range/default and deterministic local-DI browser playback are automated-tested. No undocumented control or Fender parity is claimed.",
+      "known_controls": "Category Pitch and qualitative sequence/glitch/glide/freeze roles only. Step count, rate/clocking, note entry, quantization, input-note handling/polyphony, numeric controls/ranges/defaults, latency, and DSP remain undocumented.",
+      "qualification": "The v1.1.100 guide is pre-v1.8.45; v1.8.58 is a stability fix, not a parameter specification. The installed device firmware is unknown. Project controls do not establish Fender settings or parity."
     },
     {
       "device": "Line 6 Helix Stadium XL",
@@ -3032,8 +3074,8 @@
         "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
         "https://www.fender.com/products/tone-master-pro"
       ],
-      "status": "Official release history places Pitch Sequencer in Pitch starting v1.8.45 (2026-06-03); v1.8.58 fixed a crash affecting step effects, and current history lists v1.8.87 dated 2026-11-23 without a sequencer-specific change. Fender describes sequencing melodies, glitching, gliding between notes, and freezing sound, but publishes no sequencer parameter table, step/voice count, numeric ranges/defaults, tracking/polyphony, latency, or DSP. Keep these unknown and determine whether existing Pitch Sequence code can be reused only after reviewing its actual control/signal model.",
-      "known_controls": "Manufacturer evidence verifies category Pitch and the general sequence/glitch/glide/freeze description only. Step count, rate/clocking, note entry, quantization, voice count, tracking method, controls/ranges/defaults, latency, and DSP use remain undocumented in checked sources.",
+      "status": "Step Filter and Step Filter Delay were previously source-audited and project coverage is automated-tested. Pitch Sequencer source review is complete: v1.1.100 guide predates v1.8.45, current v1.8.87 notes add no controls, and the official article remains qualitative. Prismatic Delay remains the next exact-model source audit; do not transfer controls from other pitch effects.",
+      "known_controls": "Pitch Sequencer: Pitch category and qualitative sequence/glitch/glide/freeze only; exact numeric controls, ranges/defaults, input tracking, latency, and DSP are unpublished. Step Filter and Step Filter Delay limitations are recorded in their completed checklist item. Prismatic Delay control surface remains unresolved.",
       "qualification": "The v1.8.58 note is a software stability fix, not a parameter specification. No Fender sequencer controls or firmware behavior should be inferred from unrelated TabletFX Pitch Sequence controls."
     },
     {
