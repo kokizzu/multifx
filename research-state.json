@@ -3332,11 +3332,19 @@
     },
     {
       "device": "Line 6 Helix Stadium XL",
-      "feature": "Stadium-specific Synth, Delay, Reverb, Poly Sustain, and Looper algorithm details",
-      "source": "Helix Stadium model catalog and Owner's Manual Rev E/v1.4.1; hardware v1.4.2 release notes checked 2026-11-23",
-      "status": "The Stadium Mutant Filter candidate is implemented as a project-authored Filters & wah row at picker ID 111; the existing Digital Delay at ID 21 now also has default-off block Trails on bypass. Both have native/browser tests, Windows cross-builds, and callback benchmarks. Trails uses the existing delay line and does not implement snapshot/preset transitions. The catalogue identifies Mono/Stereo, Mu-Tron III basis, and first firmware 1.0; exact effect tables, ranges/defaults, DSP, and latency remain unpublished. Continue remaining Stadium Sidechain, synth, reverb, Poly Sustain, looper, and block behavior research; human/device checks remain open.",
-      "known_controls": "Line 6's older Helix notes list Poly Sustain Interval, Attack, Decay, Mod Freq/Depth, FX Level, RandDpth, RandSpeed, Level; v3.10 adds Auto EQ and Operation (Mute All, Dry Kill, Normal). Catalog marks Poly Sustain mono and first appearing in Stadium 1.0. 1 Switch is covered with the same Deluxe Looper buffer and a project-authored 280 ms double-press / 1 s hold controller mapping; physical device verification remains open. The Mutant Filter project's Low/Band/High, sensitivity, sweep, and Peak/Q mappings are project authored and are not verified Stadium controls.",
-      "qualification": "Older Helix Poly Sustain controls are not a Stadium parameter table. Mutant Filter source-pedal concepts are not verified Line 6 settings. Current Stadium DSP documentation limits poly/high-DSP effects to two per preset and one per primary path. Retrigger behavior and numeric bounds/defaults remain unknown; do not claim Stadium parity without device verification."
+      "feature": "Stadium Poly Sustain and remaining Synth, Delay, Reverb, Looper, and block behavior",
+      "source": "Helix Stadium Effects and Dynamic DSP manuals identifying v1.4 documentation; current model catalogue; Line 6 Stadium Attack/Decay demonstration dated 2026-08-17; hardware v1.4.2 release notes checked 2026-12-08.",
+      "source_urls": [
+        "https://line6.com/helix-stadium-models/",
+        "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://manuals.line6.com/en/helix-stadium/live/dynamic-dsp",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes",
+        "https://line6.com/data/6/0a00051afdbe673ccc8bdcf2d/application/pdf/HX%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf"
+      ],
+      "status": "Poly Sustain source audit complete as documentation-limited on 2026-12-08. The current catalogue identifies it as Mono, Line 6 Original, polyphonic pitch shifting, DSP-intensive, first available in Stadium firmware 1.0. Line 6's August 2026 video demonstrates chord hold and names Attack/Decay; 222 ms and 2 s are demonstration values, not published ranges/defaults. The current Effects manual has no Poly Sustain parameter table; the v1.4.2 release notes identify no model-specific change. Existing TabletFX Delay ID 91 is an automated-tested project-authored time-domain hold, not Line 6 spectral DSP. Continue source checks for the remaining Stadium Sidechain, synth, reverb, looper, and block behavior; retain manual/device checks.",
+      "known_controls": "Stadium evidence names Attack and Decay in the demonstration but publishes no range/default, trigger/retrigger behavior, note-count/tracking quality, latency, or DSP percentage. Stadium Dynamic DSP docs limit poly/high-DSP effects to at most two per preset and one per primary path, with no numeric per-effect cost. Older Helix/HX controls (Interval, Mod Freq/Depth, RandDpth/RandSpeed, Auto EQ, Operation, etc.) are not a Stadium parameter table; HX Effects' combined poly-effect group is limited to once per path and does not transfer to Stadium. Project ID 91 values and behavior are separately documented in the checklist and comparison.",
+      "qualification": "Stadium manual/model-list pages identify v1.4 documentation; v1.4.2 hardware notes are the latest reviewed release, not installed-device evidence. Mono/stereo channels do not define input-note polyphony. No Line 6 controls, DSP, settings, tracking, latency, or sound parity is claimed. Stadium dynamic-DSP slot limits are not a percentage CPU measurement."
     },
     {
       "device": "Fender Tone Master Pro",
