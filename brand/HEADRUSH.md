@@ -148,6 +148,17 @@ for Mode or interval bounds. Firmware v5.2.0 (October 2026) contains no further
 Drop Tune or Up Tune changes in its changelog. For the other named pitch
 models, the checked official documents provide names and inspirations only.
 
+**Freshness check (2026-12-08):** HeadRush's current Downloads page lists
+Prime firmware v5.2.0 and the v5.2 User Guide. The official v5.2.0 notes identify
+October 2026 as the release date; their changes cover NAM A2 support/fixes and
+do not add an Up Tune or Drop Tune change. The current Prime catalogue still
+lists Up Tune as a HeadRush Original, but provides no parameter table. The
+v5.2.0 guide's direct PDF was inaccessible to the current reader; the copy
+text-extracted on 2026-12-04 contained only generic editing guidance for the
+relevant pages and no model-specific Up Tune table. Existing project
+transposition remains broad functional coverage only; no separate Up Tune row
+or guessed Legacy/Refined algorithm is justified by these sources.
+
 Sources:
 
 - [Prime and Core firmware v3.2.0 announcement (release planned 2024-08-08)](https://support.headrushfx.com/en/support/solutions/articles/69000858120-headrush-prime-and-core-what-s-new-in-firmware-v3-2-)

@@ -3303,7 +3303,7 @@
     {
       "device": "HeadRush Prime",
       "feature": "Up Tune and remaining Prime effect gaps after Drop Tune workflow",
-      "source": "Official HeadRush Prime product page and firmware notes through v5.2; Up/Drop Tune changes in v5.0.0 and v5.0.1.",
+      "source": "Official HeadRush Prime product catalogue and Downloads page plus v5.0.0, v5.0.1, and v5.2.0 firmware notes; rechecked 2026-12-08.",
       "source_urls": [
         "https://www.headrushfx.com/products/prime/",
         "https://www.headrushfx.com/downloads",
@@ -3313,7 +3313,7 @@
         "https://www.youtube.com/watch?v=uHdfP6vwLb8",
         "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf"
       ],
-      "status": "Drop Tune now has a partial project-authored workflow in the existing Pitch ID 22 shifter; focused browser Play, native suite, Windows cross-build, and desktop benchmark pass. Official v5.0.1 documents Legacy/Refined; v5.0 video identifies a −12-semitone lower limit. Exact current controls/defaults, mix, polyphony, algorithm latency, DSP, and v5.2-specific behavior remain unknown. Up Tune has no verified control table; no separate Up Tune implementation is warranted while generic transposition covers the broad function.",
+      "status": "Source audit rechecked 2026-12-08: the current Downloads page lists Prime firmware v5.2.0 and the v5.2 User Guide; the October 2026 v5.2 notes contain no Up Tune or Drop Tune changes, and the current product catalogue still lists Up Tune as a HeadRush Original without a control table. Drop Tune has a partial project-authored workflow in the existing Pitch ID 22 shifter; focused browser Play, native suite, Windows cross-build, and desktop benchmark pass. Official v5.0.1 documents Legacy/Refined; the v5.0 video identifies a −12-semitone lower limit. Exact current controls/defaults, mix, polyphony, algorithm latency, DSP, and the inaccessible v5.2 guide's feature-specific content remain unknown. No separate Up Tune row or guessed Legacy/Refined algorithm is warranted; existing generic transposition is broad project coverage only. This source audit is complete as documentation-limited.",
       "known_controls": "Drop Tune: v5.0.1 Mode Legacy/Refined; official v5.0 video reports a −12-semitone lower range and reduced latency without a numeric value. Up Tune: presence in Pitch FX and introduction in v5.0.0 verified; exact range/controls/defaults/polyphony unknown. Exact full Drop Tune bounds/defaults/mix/polyphony unknown. Alternate official Prime User Guide v5.0.0 printed p.24 shows an Orange Phaser example with Rate 0.6 Hz, Stereo ON, Sync OFF; these are example values only, not numeric ranges/defaults. C-Verb controls are already covered in the existing project. No new Prime effect has a safe complete parameter table.",
       "qualification": "Project Drop Tune is uniform whole-signal transposition at −1…−12 semitones, full wet, reusing one existing shifter. It is not string-specific tuning or a recreation of Prime algorithms. Preset/scene persistence is not implemented. Keep manufacturer unknowns and manual/device checks open."
     },
@@ -3460,7 +3460,7 @@
         "https://www.fractalaudio.com/fm9-downloads/",
         "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
       ],
-      "status": "Chorus Tempo and Number Of Voices are implemented and verified in earlier checkpoints. This is a separate remaining feature: implement project-authored Delay Time/Minimum Delay and Delay Range controls without mapping the existing project base-delay center or modulation depth to them.",
+      "status": "Completed: the project-authored Minimum Delay and Delay Range controls are already implemented on Modulation Chorus ID 16. The focused native/offline and browser tests, full make test and make web-test, Windows MinGW cross-build, diff-check, and dedicated benchmark are recorded in the 2026-11-26 IMPLEMENTATION_CHECKLIST entry. Project defaults 8/14 ms map the prior 15 ms center / 7 ms depth and preserve the one-voice default; they do not claim Fractal settings. Only exact Mark II Turbo applicability, installed firmware, listening, and device timing remain open; LFO1 SYNC is a separate feature.",
       "known_controls": "November 2026 Blocks Guide, printed pp. 25–26, documents Delay Time (shown as Minimum Delay on the Expert page) 0.1–50 ms and Delay Range 1–40 ms. It separately places Number Of Voices on the Expert page, increases delay-line count up to eight, suggests two for vintage chorus/up to eight for lush ensemble, and specifies the >2=SINE and non-SINE=2 behavior. It does not state a voice-count minimum/default.",
       "qualification": "Family-level November 2026 guide. Official FM9 v12.0 downloads list FM9 Original/Turbo only, not Mark II Turbo by name; exact applicability and installed firmware are unknown. Project control implementation/ranges/DSP/phase/sound must not claim Fractal parity. LFO1 SYNC remains a separate, unimplemented controller source."
     },
