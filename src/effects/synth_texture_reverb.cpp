@@ -11,9 +11,10 @@ constexpr float kTwoPi = 6.28318530718F;
 constexpr float kInternalLimit = 64.0F;
 constexpr float kOutputLimit = 64.0F;
 constexpr float kControlRampMs = 20.0F;
-constexpr float kAttackMs = 3.0F;
 constexpr float kInjectionGain = 0.25F;
 constexpr float kStereoMix = 0.18F;
+constexpr float kModulationRateHz = 0.25F;
+constexpr float kGateThreshold = 0.0625F;
 constexpr std::array<float, 4U> kDelayMs{17.3F, 23.9F, 31.1F, 37.7F};
 constexpr std::array<float, 4U> kStereoDelayOffsetMs{0.0F, 0.43F};
 constexpr std::array<double, 4U> kTextureFrequenciesHz{
@@ -53,6 +54,8 @@ SynthTextureReverb::SynthTextureReverb(
             static_cast<double>(kTwoPi) * kTextureFrequenciesHz[index] /
             static_cast<double>(sample_rate_);
     }
+    modulation_increment_ = static_cast<double>(kTwoPi) * kModulationRateHz /
+                            static_cast<double>(sample_rate_);
 
     std::size_t storage_samples = 0U;
     for (std::size_t channel = 0U; channel < channels_; ++channel) {
@@ -94,8 +97,10 @@ void SynthTextureReverb::configure(
     SynthTextureReverbParameters parameters) noexcept {
     const SynthTextureReverbParameters defaults{};
     const float maximum_damping = std::min(18000.0F, sample_rate_ * 0.45F);
+    const float maximum_cutoff = std::min(20000.0F, sample_rate_ * 0.45F);
     parameters.mix = bounded(parameters.mix, defaults.mix, 0.0F, 1.0F);
-    parameters.texture = bounded(parameters.texture, defaults.texture, 0.0F, 1.0F);
+    parameters.synthesis = bounded(
+        parameters.synthesis, defaults.synthesis, 0.0F, 1.0F);
     parameters.decay_seconds = bounded(
         parameters.decay_seconds, defaults.decay_seconds, 0.2F, 12.0F);
     parameters.damping_hz = bounded(
@@ -105,18 +110,82 @@ void SynthTextureReverb::configure(
     parameters.envelope_release_ms = bounded(
         parameters.envelope_release_ms, defaults.envelope_release_ms,
         20.0F, 2000.0F);
+    const auto waveform_value = static_cast<std::uint32_t>(parameters.waveform);
+    if (waveform_value > static_cast<std::uint32_t>(SynthTextureWaveform::square)) {
+        parameters.waveform = defaults.waveform;
+    }
+    parameters.cutoff_hz = bounded(
+        parameters.cutoff_hz, defaults.cutoff_hz, 100.0F, maximum_cutoff);
+    parameters.attack_ms = bounded(
+        parameters.attack_ms, defaults.attack_ms, 0.0F, 2000.0F);
+    parameters.pitch_semitones = bounded(
+        parameters.pitch_semitones, defaults.pitch_semitones, -24.0F, 24.0F);
+    parameters.modulation_depth = bounded(
+        parameters.modulation_depth, defaults.modulation_depth, 0.0F, 1.0F);
+    parameters.gate = bounded(parameters.gate, defaults.gate, 0.0F, 1.0F);
+    parameters.low_cut_hz = bounded(
+        parameters.low_cut_hz, defaults.low_cut_hz, 0.0F,
+        std::min(1000.0F, maximum_cutoff));
+    parameters.high_cut_hz = bounded(
+        parameters.high_cut_hz, defaults.high_cut_hz, 0.0F, maximum_cutoff);
+    if (parameters.high_cut_hz > 0.0F && parameters.low_cut_hz > 0.0F) {
+        parameters.low_cut_hz = std::min(
+            parameters.low_cut_hz, parameters.high_cut_hz * 0.8F);
+    }
     parameters_ = parameters;
-    attack_coefficient_ = time_coefficient(kAttackMs);
+    attack_coefficient_ = time_coefficient(parameters_.attack_ms);
     release_coefficient_ = time_coefficient(parameters_.envelope_release_ms);
     target_damping_alpha_ = std::exp(
         -kTwoPi * parameters_.damping_hz / sample_rate_);
     target_level_ = std::pow(10.0F, parameters_.level_db / 20.0F);
+    target_synth_cutoff_alpha_ = 1.0F - std::exp(
+        -kTwoPi * parameters_.cutoff_hz / sample_rate_);
+    const float pitch_ratio = std::pow(
+        2.0F, parameters_.pitch_semitones / 12.0F);
+    const float highest_oscillator_hz = static_cast<float>(
+        kTextureFrequenciesHz.back() * static_cast<double>(pitch_ratio));
+    synth_filter_enabled_ =
+        parameters_.waveform != SynthTextureWaveform::sine ||
+        parameters_.cutoff_hz < highest_oscillator_hz * 8.0F;
+    for (std::size_t index = 0U; index < kTextureFrequenciesHz.size(); ++index) {
+        oscillator_increment_target_[index] =
+            static_cast<double>(kTwoPi) * kTextureFrequenciesHz[index] *
+            static_cast<double>(pitch_ratio) / static_cast<double>(sample_rate_);
+    }
+    low_cut_mix_target_ = parameters_.low_cut_hz > 0.0F ? 1.0F : 0.0F;
+    high_cut_mix_target_ = parameters_.high_cut_hz > 0.0F ? 1.0F : 0.0F;
+    for (std::size_t channel = 0U; channel < channels_; ++channel) {
+        low_cut_alpha_target_[channel] = parameters_.low_cut_hz > 0.0F
+            ? 1.0F - std::exp(-kTwoPi * parameters_.low_cut_hz / sample_rate_)
+            : 1.0F;
+        high_cut_alpha_target_[channel] = parameters_.high_cut_hz > 0.0F
+            ? 1.0F - std::exp(-kTwoPi * parameters_.high_cut_hz / sample_rate_)
+            : 1.0F;
+    }
 
     const float ramp = static_cast<float>(ramp_total_);
     mix_step_ = (parameters_.mix - mix_) / ramp;
-    texture_step_ = (parameters_.texture - texture_) / ramp;
+    synthesis_step_ = (parameters_.synthesis - synthesis_) / ramp;
     damping_alpha_step_ = (target_damping_alpha_ - damping_alpha_) / ramp;
     level_step_ = (target_level_ - level_) / ramp;
+    synth_cutoff_alpha_step_ =
+        (target_synth_cutoff_alpha_ - synth_cutoff_alpha_) / ramp;
+    modulation_depth_step_ =
+        (parameters_.modulation_depth - modulation_depth_) / ramp;
+    gate_step_ = (parameters_.gate - gate_) / ramp;
+    low_cut_mix_step_ = (low_cut_mix_target_ - low_cut_mix_) / ramp;
+    high_cut_mix_step_ = (high_cut_mix_target_ - high_cut_mix_) / ramp;
+    for (std::size_t index = 0U; index < kTextureFrequenciesHz.size(); ++index) {
+        oscillator_increment_step_[index] =
+            (oscillator_increment_target_[index] - oscillator_increment_[index]) /
+            static_cast<double>(ramp);
+    }
+    for (std::size_t channel = 0U; channel < channels_; ++channel) {
+        low_cut_alpha_step_[channel] =
+            (low_cut_alpha_target_[channel] - low_cut_alpha_[channel]) / ramp;
+        high_cut_alpha_step_[channel] =
+            (high_cut_alpha_target_[channel] - high_cut_alpha_[channel]) / ramp;
+    }
     for (std::size_t channel = 0U; channel < channels_; ++channel) {
         for (std::size_t index = 0U; index < kLinesPerChannel; ++index) {
             auto& line = lines_[channel * kLinesPerChannel + index];
@@ -135,9 +204,21 @@ void SynthTextureReverb::configure(
 void SynthTextureReverb::advance_parameters() noexcept {
     if (ramp_remaining_ == 0U) return;
     mix_ += mix_step_;
-    texture_ += texture_step_;
+    synthesis_ += synthesis_step_;
     damping_alpha_ += damping_alpha_step_;
     level_ += level_step_;
+    synth_cutoff_alpha_ += synth_cutoff_alpha_step_;
+    modulation_depth_ += modulation_depth_step_;
+    gate_ += gate_step_;
+    low_cut_mix_ += low_cut_mix_step_;
+    high_cut_mix_ += high_cut_mix_step_;
+    for (std::size_t index = 0U; index < kTextureFrequenciesHz.size(); ++index) {
+        oscillator_increment_[index] += oscillator_increment_step_[index];
+    }
+    for (std::size_t channel = 0U; channel < channels_; ++channel) {
+        low_cut_alpha_[channel] += low_cut_alpha_step_[channel];
+        high_cut_alpha_[channel] += high_cut_alpha_step_[channel];
+    }
     for (std::size_t index = 0U; index < channels_ * kLinesPerChannel; ++index) {
         lines_[index].feedback += lines_[index].feedback_step;
     }
@@ -147,9 +228,24 @@ void SynthTextureReverb::advance_parameters() noexcept {
 
 void SynthTextureReverb::settle_parameters() noexcept {
     mix_ = parameters_.mix;
-    texture_ = parameters_.texture;
+    synthesis_ = parameters_.synthesis;
     damping_alpha_ = target_damping_alpha_;
     level_ = target_level_;
+    synth_cutoff_alpha_ = target_synth_cutoff_alpha_;
+    modulation_depth_ = parameters_.modulation_depth;
+    gate_ = parameters_.gate;
+    low_cut_mix_ = low_cut_mix_target_;
+    high_cut_mix_ = high_cut_mix_target_;
+    for (std::size_t index = 0U; index < kTextureFrequenciesHz.size(); ++index) {
+        oscillator_increment_[index] = oscillator_increment_target_[index];
+        oscillator_increment_step_[index] = 0.0;
+    }
+    for (std::size_t channel = 0U; channel < channels_; ++channel) {
+        low_cut_alpha_[channel] = low_cut_alpha_target_[channel];
+        high_cut_alpha_[channel] = high_cut_alpha_target_[channel];
+        low_cut_alpha_step_[channel] = 0.0F;
+        high_cut_alpha_step_[channel] = 0.0F;
+    }
     for (std::size_t index = 0U; index < channels_ * kLinesPerChannel; ++index) {
         lines_[index].feedback = lines_[index].feedback_target;
         lines_[index].feedback_step = 0.0F;
@@ -159,15 +255,60 @@ void SynthTextureReverb::settle_parameters() noexcept {
 
 float SynthTextureReverb::texture_sample() noexcept {
     float sum = 0.0F;
-    for (std::size_t index = 0U; index < oscillator_phase_.size(); ++index) {
-        sum += kTextureWeights[index] *
-               std::sin(static_cast<float>(oscillator_phase_[index]));
-        oscillator_phase_[index] += oscillator_increment_[index];
-        if (oscillator_phase_[index] >= static_cast<double>(kTwoPi)) {
-            oscillator_phase_[index] -= static_cast<double>(kTwoPi);
+    if (parameters_.waveform == SynthTextureWaveform::sine) {
+        for (std::size_t index = 0U; index < oscillator_phase_.size(); ++index) {
+            sum += kTextureWeights[index] *
+                   std::sin(static_cast<float>(oscillator_phase_[index]));
+            oscillator_phase_[index] += oscillator_increment_[index];
+            if (oscillator_phase_[index] >= static_cast<double>(kTwoPi)) {
+                oscillator_phase_[index] -= static_cast<double>(kTwoPi);
+            }
+        }
+    } else {
+        for (std::size_t index = 0U; index < oscillator_phase_.size(); ++index) {
+            const float phase = static_cast<float>(oscillator_phase_[index]);
+            const float normalized_phase = phase / kTwoPi;
+            float sample = 0.0F;
+            switch (parameters_.waveform) {
+            case SynthTextureWaveform::triangle:
+                sample = 1.0F - 4.0F * std::abs(normalized_phase - 0.5F);
+                break;
+            case SynthTextureWaveform::saw:
+                sample = 2.0F * normalized_phase - 1.0F;
+                break;
+            case SynthTextureWaveform::square:
+                sample = normalized_phase < 0.5F ? 1.0F : -1.0F;
+                break;
+            case SynthTextureWaveform::sine:
+            default:
+                sample = std::sin(phase);
+                break;
+            }
+            sum += kTextureWeights[index] * sample;
+            oscillator_phase_[index] += oscillator_increment_[index];
+            if (oscillator_phase_[index] >= static_cast<double>(kTwoPi)) {
+                oscillator_phase_[index] -= static_cast<double>(kTwoPi);
+            }
         }
     }
-    return std::isfinite(sum) ? sum * input_envelope_ : 0.0F;
+    if (synth_filter_enabled_) {
+        synth_filter_state_ += synth_cutoff_alpha_ * (sum - synth_filter_state_);
+        if (!std::isfinite(synth_filter_state_)) synth_filter_state_ = 0.0F;
+    } else {
+        synth_filter_state_ = sum;
+    }
+    float modulation_gain = 1.0F;
+    if (modulation_depth_ > 0.0F) {
+        const float lfo = std::sin(static_cast<float>(modulation_phase_));
+        modulation_gain = 1.0F - modulation_depth_ * (0.5F + 0.5F * lfo);
+        modulation_phase_ += modulation_increment_;
+        if (modulation_phase_ >= static_cast<double>(kTwoPi)) {
+            modulation_phase_ -= static_cast<double>(kTwoPi);
+        }
+    }
+    return std::isfinite(synth_filter_state_)
+        ? synth_filter_state_ * input_envelope_ * modulation_gain
+        : 0.0F;
 }
 
 float SynthTextureReverb::process_channel(std::size_t channel,
@@ -248,8 +389,8 @@ void SynthTextureReverb::process_internal(std::span<float> interleaved,
         if (!std::isfinite(input_envelope_)) input_envelope_ = 0.0F;
         input_envelope_ = std::clamp(input_envelope_, 0.0F, 8.0F);
 
-        const float synthetic = texture_sample() * texture_ * 0.7F;
-        const float texture_share = texture_ * 0.35F;
+        const float synthetic = texture_sample() * synthesis_ * 0.7F;
+        const float texture_share = synthesis_ * 0.35F;
         const float excitation_left = bypassed
             ? 0.0F
             : left * (1.0F - texture_share) + synthetic;
@@ -266,6 +407,28 @@ void SynthTextureReverb::process_internal(std::span<float> interleaved,
                                       wet_left * kStereoMix;
             wet_left = cross_left;
             wet_right = cross_right;
+        }
+        if (gate_ > 0.0F) {
+            const float gate_gain = (1.0F - gate_) + gate_ *
+                std::clamp(input_envelope_ / kGateThreshold, 0.0F, 1.0F);
+            wet_left *= gate_gain;
+            wet_right *= gate_gain;
+        }
+        if (low_cut_mix_ > 0.0F || high_cut_mix_ > 0.0F) {
+            const auto filter_wet = [this](std::size_t channel,
+                                           float wet) noexcept {
+                low_cut_state_[channel] += low_cut_alpha_[channel] *
+                    (wet - low_cut_state_[channel]);
+                const float high_passed = wet + low_cut_mix_ *
+                    ((wet - low_cut_state_[channel]) - wet);
+                high_cut_state_[channel] += high_cut_alpha_[channel] *
+                    (high_passed - high_cut_state_[channel]);
+                wet = high_passed + high_cut_mix_ *
+                    (high_cut_state_[channel] - high_passed);
+                return std::isfinite(wet) ? wet : 0.0F;
+            };
+            wet_left = filter_wet(0U, wet_left);
+            if (channels_ == 2U) wet_right = filter_wet(1U, wet_right);
         }
 
         const float output_left = bypassed
@@ -293,6 +456,10 @@ void SynthTextureReverb::reset() noexcept {
         line.damping_state = 0.0F;
     }
     oscillator_phase_.fill(0.0);
+    modulation_phase_ = 0.0;
+    synth_filter_state_ = 0.0F;
+    low_cut_state_.fill(0.0F);
+    high_cut_state_.fill(0.0F);
     input_envelope_ = 0.0F;
     settle_parameters();
     bypass_cleared_ = true;

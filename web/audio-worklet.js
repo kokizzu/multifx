@@ -1582,7 +1582,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   configureSynthTextureReverb(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
-        values.length !== 7) {
+        values.length !== 15) {
       return;
     }
     this.module._tf_chain_set_synth_texture_reverb(this.chain, ...values);

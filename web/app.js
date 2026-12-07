@@ -715,7 +715,7 @@ const DEFAULT_PARAMETERS = {
   studioPanDelay: [350, 0.25, 0.25, 0.5, 0.75, 0, 0, 0, 0, 120, 4, 0.8, 0, 0, 0],
   essexVibe: [0.8, 0.65, 0, 2, 0, 1],
   euclideanDelay: [125, 8, 3, 0, 0.25, 0.25, 0, 20, 20000, 0],
-  synthTextureReverb: [0.25, 0.45, 4.5, 7200, 0, 240, 0],
+  synthTextureReverb: [0.25, 0.45, 4.5, 7200, 0, 240, 0, 0, 20000, 3, 0, 0, 0, 0, 0],
   primeDrumMachine: [120, 0.25, 1, 0.65, 0, 0.75, 0.65, 0.35, 0.30, 0, 0.5, 0, 0.12, 0, 1, 0],
   filteredDelay: [350, 0.25, 0.25, 120, 6000, 0, 120, 4],
   sweepDelay: [350, 0.25, 0.25, 250, 6000, 1.2, 0.5, 0, 90, 1, 0, 120, 4],
@@ -5791,12 +5791,20 @@ const essexVibeControls = [
 ];
 const synthTextureReverbControls = [
   document.querySelector("#synth-texture-reverb-mix"),
-  document.querySelector("#synth-texture-reverb-texture"),
+  document.querySelector("#synth-texture-reverb-synthesis"),
   document.querySelector("#synth-texture-reverb-decay"),
   document.querySelector("#synth-texture-reverb-damping"),
   document.querySelector("#synth-texture-reverb-level"),
   document.querySelector("#synth-texture-reverb-release"),
   document.querySelector("#synth-texture-reverb-spillover"),
+  document.querySelector("#synth-texture-reverb-waveform"),
+  document.querySelector("#synth-texture-reverb-cutoff"),
+  document.querySelector("#synth-texture-reverb-attack"),
+  document.querySelector("#synth-texture-reverb-pitch"),
+  document.querySelector("#synth-texture-reverb-modulation"),
+  document.querySelector("#synth-texture-reverb-gate"),
+  document.querySelector("#synth-texture-reverb-low-cut"),
+  document.querySelector("#synth-texture-reverb-high-cut"),
 ];
 const primeDrumMachineControls = [
   document.querySelector("#prime-drum-machine-tempo"),
@@ -13166,6 +13174,14 @@ function updateSynthTextureReverb() {
     Number(synthTextureReverbControls[4].value),
     Number(synthTextureReverbControls[5].value),
     synthTextureReverbControls[6].checked ? 1 : 0,
+    Number(synthTextureReverbControls[7].value),
+    Number(synthTextureReverbControls[8].value),
+    Number(synthTextureReverbControls[9].value),
+    Number(synthTextureReverbControls[10].value),
+    Number(synthTextureReverbControls[11].value) / 100,
+    Number(synthTextureReverbControls[12].value) / 100,
+    Number(synthTextureReverbControls[13].value),
+    Number(synthTextureReverbControls[14].value),
   ];
   const formats = [
     (value) => `${Math.round(value * 100)}%`,
@@ -13175,6 +13191,14 @@ function updateSynthTextureReverb() {
     (value) => `${value.toFixed(1)} dB`,
     (value) => `${Math.round(value)} ms`,
     (value) => value >= 0.5 ? "On" : "Off",
+    () => synthTextureReverbControls[7].selectedOptions[0]?.textContent ?? "Sine",
+    (value) => `${Math.round(value)} Hz`,
+    (value) => `${Math.round(value)} ms`,
+    (value) => `${value > 0 ? "+" : ""}${value} st`,
+    (value) => `${Math.round(value * 100)}%`,
+    (value) => `${Math.round(value * 100)}%`,
+    (value) => value > 0 ? `${Math.round(value)} Hz` : "Off",
+    (value) => value > 0 ? `${Math.round(value)} Hz` : "Off",
   ];
   synthTextureReverbControls.forEach((control, index) => {
     const output = control.parentElement.querySelector("output");
@@ -30320,7 +30344,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
     const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "audio-driven-synth", "tone-master-tube-bias-tremolo"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
@@ -33523,14 +33547,11 @@ async function runBrowserSelfTest() {
           });
         };
         const capture = async (enabled, parameters) => {
-          const uiValues = [
-            parameters[0] * 100,
-            parameters[1] * 100,
-            parameters[2],
-            parameters[3],
-            parameters[4],
-            parameters[5],
-          ];
+          const uiValues = parameters.map((value, index) =>
+            index === 0 || index === 1 || index === 11 || index === 12
+              ? value * 100
+              : value,
+          );
           synthTextureReverbControls.forEach((control, index) => {
             if (index === 6) control.checked = parameters[6] >= 0.5;
             else control.value = String(uiValues[index]);
@@ -33576,11 +33597,11 @@ async function runBrowserSelfTest() {
         };
         try {
           const row = effectRows[126];
-            if (effectRows.length !== 153 || row?.dataset.category !== "reverb" ||
+            if (effectRows.length !== EFFECT_NAMES.length || row?.dataset.category !== "reverb" ||
               row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
               initialEffectState[126] ||
-              DEFAULT_PARAMETERS.synthTextureReverb.join(",") !== "0.25,0.45,4.5,7200,0,240,0" ||
-              synthTextureReverbControls.length !== 7) {
+              DEFAULT_PARAMETERS.synthTextureReverb.join(",") !== "0.25,0.45,4.5,7200,0,240,0,0,20000,3,0,0,0,0,0" ||
+              synthTextureReverbControls.length !== 15) {
             throw new Error("Synth Texture Reverb picker/category/default/disabled state is incorrect.");
           }
           effectCategoryFilter.value = "reverb";
@@ -33589,15 +33610,25 @@ async function runBrowserSelfTest() {
           if (row.hidden) throw new Error("Synth Texture Reverb is missing from the Reverb category filter.");
 
           const defaultMemoryBytes = await readEffectMemory();
-          const disabledCapture = await capture(false, [0.25, 0.45, 4.5, 7200, 0, 240, 0]);
-          const zeroMixCapture = await capture(true, [0, 0.45, 4.5, 7200, 0, 240, 0]);
+          const defaultParameters = [0.25, 0.45, 4.5, 7200, 0, 240, 0, 0, 20000, 3, 0, 0, 0, 0, 0];
+          const disabledCapture = await capture(false, defaultParameters);
+          const zeroMixCapture = await capture(true, [0, 0.45, 4.5, 7200, 0, 240, 0, 0, 20000, 3, 0, 0, 0, 0, 0]);
           const zeroMixIdentity = compare(
             zeroMixCapture,
             disabledCapture,
           );
-          const activeParameters = [0.75, 0.8, 5.2, 5400, -1, 450, 0];
+          const activeParameters = [0.75, 0.8, 5.2, 5400, -1, 450, 0, 2, 6500, 40, 7, 0.65, 0.2, 100, 9000];
           const activeCapture = await capture(true, activeParameters);
           const activeMemoryBytes = await readEffectMemory();
+          const variantParameters = [...activeParameters];
+          variantParameters[7] = 3;
+          variantParameters[10] = -5;
+          variantParameters[11] = 0.35;
+          variantParameters[12] = 0.8;
+          variantParameters[13] = 200;
+          variantParameters[14] = 8000;
+          const variantCapture = await capture(true, variantParameters);
+          const controlDifference = compare(activeCapture, variantCapture);
           const wetDifference = compare(
             activeCapture,
             reference.samples.subarray(0, samplesToCapture),
@@ -33611,9 +33642,11 @@ async function runBrowserSelfTest() {
           if (!disabledCapture.every(Number.isFinite) ||
               !zeroMixCapture.every(Number.isFinite) ||
               !activeCapture.every(Number.isFinite) ||
+              !variantCapture.every(Number.isFinite) ||
               defaultMemoryBytes !== 0 || activeMemoryBytes <= 0 || disabledMemoryBytes !== 0 ||
               zeroMixIdentity.maxError > 5e-6 ||
               disabledAgainIdentity.maxError > 5e-6 || wetDifference.rmsError < 1e-4 ||
+              controlDifference.rmsError < 1e-5 ||
               DEFAULT_PARAMETERS.synthTextureReverb.join(",") !== activeParameters.join(",")) {
             throw new Error(`Synth Texture Reverb smoke failed: ${JSON.stringify({
               defaultMemoryBytes,
@@ -33621,6 +33654,7 @@ async function runBrowserSelfTest() {
               disabledMemoryBytes,
               zeroMixIdentity,
               disabledAgainIdentity,
+              controlDifference,
               wetDifference,
               parameters: DEFAULT_PARAMETERS.synthTextureReverb,
             })}`);
@@ -33637,6 +33671,7 @@ async function runBrowserSelfTest() {
             disabledMemoryBytes,
             zeroMixIdentity,
             disabledAgainIdentity,
+            controlDifference,
             activeParameters: DEFAULT_PARAMETERS.synthTextureReverb,
             wetDifference,
             frames: samplesToCapture / reference.channels,

@@ -20,6 +20,7 @@ std::atomic<std::size_t> allocation_count{0U};
 
 using tabletfx::effects::SynthTextureReverb;
 using tabletfx::effects::SynthTextureReverbParameters;
+using tabletfx::effects::SynthTextureWaveform;
 
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
@@ -37,9 +38,14 @@ void test_defaults_bounds_and_memory() {
     SynthTextureReverb effect(48000.0F, 2U);
     const auto defaults = effect.parameters();
     require(effect.id() == "synth-texture-reverb", "effect id changed");
-    require(defaults.mix == 0.25F && defaults.texture == 0.45F &&
+    require(defaults.mix == 0.25F && defaults.synthesis == 0.45F &&
                 defaults.decay_seconds == 4.5F && defaults.damping_hz == 7200.0F &&
                 defaults.level_db == 0.0F && defaults.envelope_release_ms == 240.0F &&
+                defaults.waveform == SynthTextureWaveform::sine &&
+                defaults.cutoff_hz == 20000.0F && defaults.attack_ms == 3.0F &&
+                defaults.pitch_semitones == 0.0F &&
+                defaults.modulation_depth == 0.0F && defaults.gate == 0.0F &&
+                defaults.low_cut_hz == 0.0F && defaults.high_cut_hz == 0.0F &&
                 !defaults.spillover,
             "project defaults changed unexpectedly");
     require(effect.fixed_latency_samples() == 0U,
@@ -50,39 +56,65 @@ void test_defaults_bounds_and_memory() {
 
     SynthTextureReverbParameters extreme;
     extreme.mix = 4.0F;
-    extreme.texture = -1.0F;
+    extreme.synthesis = -1.0F;
     extreme.decay_seconds = 80.0F;
     extreme.damping_hz = 100000.0F;
     extreme.level_db = 50.0F;
     extreme.envelope_release_ms = -3.0F;
+    extreme.waveform = static_cast<SynthTextureWaveform>(99U);
+    extreme.cutoff_hz = 100000.0F;
+    extreme.attack_ms = 3000.0F;
+    extreme.pitch_semitones = 50.0F;
+    extreme.modulation_depth = 4.0F;
+    extreme.gate = 4.0F;
+    extreme.low_cut_hz = 2000.0F;
+    extreme.high_cut_hz = 500.0F;
     effect.configure(extreme);
     const auto bounded = effect.parameters();
-    require(bounded.mix == 1.0F && bounded.texture == 0.0F &&
+    require(bounded.mix == 1.0F && bounded.synthesis == 0.0F &&
                 bounded.decay_seconds == 12.0F && bounded.damping_hz == 18000.0F &&
-                bounded.level_db == 12.0F && bounded.envelope_release_ms == 20.0F,
+                bounded.level_db == 12.0F && bounded.envelope_release_ms == 20.0F &&
+                bounded.waveform == SynthTextureWaveform::sine &&
+                bounded.cutoff_hz == 20000.0F && bounded.attack_ms == 2000.0F &&
+                bounded.pitch_semitones == 24.0F &&
+                bounded.modulation_depth == 1.0F && bounded.gate == 1.0F &&
+                bounded.low_cut_hz == 400.0F && bounded.high_cut_hz == 500.0F,
             "controls were not clamped to their declared project bounds");
 
     SynthTextureReverbParameters invalid;
     invalid.mix = std::numeric_limits<float>::quiet_NaN();
-    invalid.texture = std::numeric_limits<float>::infinity();
+    invalid.synthesis = std::numeric_limits<float>::infinity();
     invalid.decay_seconds = -std::numeric_limits<float>::infinity();
     invalid.damping_hz = std::numeric_limits<float>::quiet_NaN();
     invalid.level_db = std::numeric_limits<float>::infinity();
     invalid.envelope_release_ms = std::numeric_limits<float>::quiet_NaN();
+    invalid.cutoff_hz = std::numeric_limits<float>::quiet_NaN();
+    invalid.attack_ms = std::numeric_limits<float>::infinity();
+    invalid.pitch_semitones = std::numeric_limits<float>::quiet_NaN();
+    invalid.modulation_depth = std::numeric_limits<float>::infinity();
+    invalid.gate = std::numeric_limits<float>::quiet_NaN();
+    invalid.low_cut_hz = std::numeric_limits<float>::infinity();
+    invalid.high_cut_hz = std::numeric_limits<float>::quiet_NaN();
     effect.configure(invalid);
     const auto safe = effect.parameters();
-    require(safe.mix == defaults.mix && safe.texture == defaults.texture &&
+    require(safe.mix == defaults.mix && safe.synthesis == defaults.synthesis &&
                 safe.decay_seconds == defaults.decay_seconds &&
                 safe.damping_hz == defaults.damping_hz &&
                 safe.level_db == defaults.level_db &&
-                safe.envelope_release_ms == defaults.envelope_release_ms,
+                safe.envelope_release_ms == defaults.envelope_release_ms &&
+                safe.cutoff_hz == defaults.cutoff_hz &&
+                safe.attack_ms == defaults.attack_ms &&
+                safe.pitch_semitones == defaults.pitch_semitones &&
+                safe.modulation_depth == defaults.modulation_depth &&
+                safe.gate == defaults.gate && safe.low_cut_hz == defaults.low_cut_hz &&
+                safe.high_cut_hz == defaults.high_cut_hz,
             "non-finite controls should fall back to project defaults");
 }
 
 void test_mix_zero_is_exact_dry_and_latency_free() {
     SynthTextureReverbParameters parameters;
     parameters.mix = 0.0F;
-    parameters.texture = 1.0F;
+    parameters.synthesis = 1.0F;
     parameters.spillover = false;
     SynthTextureReverb effect(48000.0F, 1U, parameters);
     std::array<float, 128U> audio{};
@@ -100,7 +132,7 @@ void test_mix_zero_is_exact_dry_and_latency_free() {
 void test_synthetic_wet_response_and_stereo_width() {
     SynthTextureReverbParameters parameters;
     parameters.mix = 1.0F;
-    parameters.texture = 0.9F;
+    parameters.synthesis = 0.9F;
     parameters.decay_seconds = 5.0F;
     SynthTextureReverb mono(48000.0F, 1U, parameters);
     std::vector<float> impulse(6000U, 0.0F);
@@ -134,10 +166,76 @@ void test_synthetic_wet_response_and_stereo_width() {
             "stereo delay offsets should produce a distinct stereo wet field");
 }
 
+double difference_rms(std::span<const float> left,
+                      std::span<const float> right) {
+    const std::size_t count = std::min(left.size(), right.size());
+    if (count == 0U) return 0.0;
+    double squared = 0.0;
+    for (std::size_t index = 0U; index < count; ++index) {
+        const double difference = static_cast<double>(left[index]) - right[index];
+        squared += difference * difference;
+    }
+    return std::sqrt(squared / static_cast<double>(count));
+}
+
+void test_documented_control_roles_are_active() {
+    constexpr float sample_rate = 48000.0F;
+    std::vector<float> source(48000U, 0.0F);
+    for (std::size_t frame = 0U; frame < 7200U; ++frame) {
+        source[frame] = 0.55F * std::sin(
+            6.28318530718F * 196.0F * static_cast<float>(frame) / sample_rate);
+    }
+    const auto render = [&](SynthTextureReverbParameters parameters) {
+        SynthTextureReverb effect(sample_rate, 1U, parameters);
+        std::vector<float> output = source;
+        effect.process(output, 1U);
+        return output;
+    };
+
+    SynthTextureReverbParameters base;
+    base.mix = 1.0F;
+    base.synthesis = 1.0F;
+    base.waveform = SynthTextureWaveform::saw;
+    base.decay_seconds = 5.0F;
+    const auto reference = render(base);
+    const auto require_changes = [&](SynthTextureReverbParameters changed,
+                                     const char* message) {
+        require(difference_rms(reference, render(changed)) > 1.0e-5, message);
+    };
+
+    auto changed = base;
+    changed.synthesis = 0.0F;
+    require_changes(changed, "Synthesis must control synthetic excitation");
+    changed = base;
+    changed.waveform = SynthTextureWaveform::triangle;
+    require_changes(changed, "Waveform must change the generated texture");
+    changed = base;
+    changed.cutoff_hz = 350.0F;
+    require_changes(changed, "Cutoff must shape the generated texture");
+    changed = base;
+    changed.attack_ms = 800.0F;
+    require_changes(changed, "Attack must control the synthetic envelope rise");
+    changed = base;
+    changed.pitch_semitones = 12.0F;
+    require_changes(changed, "Pitch must transpose the fixed synthetic oscillators");
+    changed = base;
+    changed.modulation_depth = 1.0F;
+    require_changes(changed, "Modulation must vary the synthetic excitation");
+    changed = base;
+    changed.gate = 1.0F;
+    require_changes(changed, "Gate must control the wet tail");
+    changed = base;
+    changed.low_cut_hz = 500.0F;
+    require_changes(changed, "Low Cut must filter the wet path");
+    changed = base;
+    changed.high_cut_hz = 2500.0F;
+    require_changes(changed, "High Cut must filter the wet path");
+}
+
 void test_reset_and_block_partition_continuity() {
     SynthTextureReverbParameters parameters;
     parameters.mix = 0.62F;
-    parameters.texture = 0.7F;
+    parameters.synthesis = 0.7F;
     SynthTextureReverb first(44100.0F, 2U, parameters);
     SynthTextureReverb second(44100.0F, 2U, parameters);
     std::vector<float> source(1803U * 2U);
@@ -152,7 +250,9 @@ void test_reset_and_block_partition_continuity() {
     second.process(std::span<float>(partitioned.data(), 173U * 2U), 2U);
 
     parameters.mix = 0.8F;
-    parameters.texture = 0.25F;
+    parameters.synthesis = 0.25F;
+    parameters.pitch_semitones = 7.0F;
+    parameters.cutoff_hz = 4500.0F;
     parameters.decay_seconds = 2.1F;
     first.configure(parameters);
     second.configure(parameters);
@@ -290,6 +390,7 @@ int main() {
         test_defaults_bounds_and_memory();
         test_mix_zero_is_exact_dry_and_latency_free();
         test_synthetic_wet_response_and_stereo_width();
+        test_documented_control_roles_are_active();
         test_reset_and_block_partition_continuity();
         test_invalid_audio_channel_guard_and_bypass();
         test_process_and_bypass_do_not_allocate();

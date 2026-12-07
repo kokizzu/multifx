@@ -5247,17 +5247,29 @@ public:
     }
 
     void configure_synth_texture_reverb(
-        float mix, float texture, float decay_seconds, float damping_hz,
+        float mix, float synthesis, float decay_seconds, float damping_hz,
         float level_db, float envelope_release_ms,
-        std::uint32_t spillover) noexcept {
+        std::uint32_t spillover, std::uint32_t waveform,
+        float cutoff_hz, float attack_ms, float pitch_semitones,
+        float modulation_depth, float gate, float low_cut_hz,
+        float high_cut_hz) noexcept {
         auto parameters = synth_texture_reverb_parameters_;
         parameters.mix = mix;
-        parameters.texture = texture;
+        parameters.synthesis = synthesis;
         parameters.decay_seconds = decay_seconds;
         parameters.damping_hz = damping_hz;
         parameters.level_db = level_db;
         parameters.envelope_release_ms = envelope_release_ms;
         parameters.spillover = spillover != 0U;
+        parameters.waveform = static_cast<
+            tabletfx::effects::SynthTextureWaveform>(waveform);
+        parameters.cutoff_hz = cutoff_hz;
+        parameters.attack_ms = attack_ms;
+        parameters.pitch_semitones = pitch_semitones;
+        parameters.modulation_depth = modulation_depth;
+        parameters.gate = gate;
+        parameters.low_cut_hz = low_cut_hz;
+        parameters.high_cut_hz = high_cut_hz;
         synth_texture_reverb_parameters_ = parameters;
         if (synth_texture_reverb_) {
             synth_texture_reverb_->configure(parameters);
@@ -9016,13 +9028,17 @@ TABLETFX_WASM_EXPORT void tf_chain_set_euclidean_delay(
     }
 }
 TABLETFX_WASM_EXPORT void tf_chain_set_synth_texture_reverb(
-    void* opaque, float mix, float texture, float decay_seconds,
+    void* opaque, float mix, float synthesis, float decay_seconds,
     float damping_hz, float level_db, float envelope_release_ms,
-    std::uint32_t spillover) noexcept {
+    std::uint32_t spillover, std::uint32_t waveform,
+    float cutoff_hz, float attack_ms, float pitch_semitones,
+    float modulation_depth, float gate, float low_cut_hz,
+    float high_cut_hz) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_synth_texture_reverb(
-            mix, texture, decay_seconds, damping_hz, level_db,
-            envelope_release_ms, spillover);
+            mix, synthesis, decay_seconds, damping_hz, level_db,
+            envelope_release_ms, spillover, waveform, cutoff_hz, attack_ms,
+            pitch_semitones, modulation_depth, gate, low_cut_hz, high_cut_hz);
     }
 }
 TABLETFX_WASM_EXPORT void tf_chain_set_prime_drum_machine(

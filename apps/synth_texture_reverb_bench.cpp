@@ -103,14 +103,24 @@ int main() {
     SynthTextureReverbParameters default_parameters;
     SynthTextureReverbParameters dense_parameters;
     dense_parameters.mix = 0.7F;
-    dense_parameters.texture = 0.95F;
+    dense_parameters.synthesis = 0.95F;
     dense_parameters.decay_seconds = 9.0F;
+    dense_parameters.waveform =
+        tabletfx::effects::SynthTextureWaveform::saw;
+    dense_parameters.cutoff_hz = 8000.0F;
+    dense_parameters.attack_ms = 40.0F;
+    dense_parameters.pitch_semitones = 7.0F;
+    dense_parameters.modulation_depth = 0.65F;
+    dense_parameters.gate = 0.4F;
+    dense_parameters.low_cut_hz = 80.0F;
+    dense_parameters.high_cut_hz = 14000.0F;
 
     std::cout << std::fixed << std::setprecision(4)
               << "Project synthetic-texture reverb benchmark; 48 kHz stereo, "
               << kFramesPerCallback << " frames per callback, "
               << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
-              << " measured callbacks. Callback timing is isolated desktop CPU "
+              << " measured callbacks. The dense profile exercises saw waveform, "
+              << "pitch, modulation, gate, and wet filters. Callback timing is isolated desktop CPU "
               << "cost, not device/chain latency. Percentages use the 2.6667 ms "
               << "callback deadline.\n";
     run_profile({"project-default", default_parameters});
