@@ -4089,7 +4089,18 @@
         "Prime control bounds/defaults, BBD algorithm details, Feedback mapping, and installed firmware remain unknown.",
         "Manual listening and physical Prime comparison remain open; no HeadRush or EHX sound/circuit/DSP parity is claimed.",
         "Measure Android, Linux, and Windows target-device CPU and latency; the Windows MinGW result is compile-only."
-      ]
+      ],
+      "transition_refinement": {
+        "date": "2026-12-07",
+        "project_control": "Mix/mode-derived dry-wet gains and Feedback target gains ramp linearly over 5 ms. This is a project-authored control response; the manufacturer does not publish a numeric curve or transition time. Mix 0 reaches bit-exact finite-input bypass after the ramp; the first wet repeat's timing is unchanged.",
+        "verification": {
+          "native": "make test-prime-bbd-delay passed smooth bypass/engage, feedback-ramp repeat levels, callback-partition independence, and zero process allocations while a transition is active.",
+          "browser": "make web-test-prime-bbd-delay passed HeadlessChrome 151 at 48 kHz stereo using local Guitar-TECHS DI. The test retargets Mix during captured playback; a worklet acknowledgement records the applied capture offset. The measured 240-frame ramp began at captured frame 1,024 and had 2.8312206e-7 maximum sample error versus its expected linear curve. Output is exact dry after the ramp. Settled Mod direct gain had 1.1055451e-8 maximum error. Active WASM memory was 768,104 B.",
+          "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build; native Windows device runtime is untested.",
+          "benchmark": "Three interleaved Ryzen 9 5950X Release runs, 48 kHz stereo/128 frames (2.667 ms), 30,000 callbacks/profile/run. A synthetic stress profile changed mode/Mix/Feedback every 256 frames with configure() outside the timed process callback. Median p50/p95/p99/p99.9/max was 0.03225/0.054375/0.068625/0.2595/0.877125% of budget, with 0/30,000 deadline misses per run. The steady-Mod median was 0.02775/0.049125/0.06225/0.2801625/0.87825%; median p95/p99 deltas were +0.00525/+0.006375 percentage points. Host outliers vary; these are not device guarantees.",
+          "latency_memory": "Current native state is 768,152 B (+32 B from the prior 768,120 B); active WASM state is 768,104 B (+28 B from prior 768,076 B). No new buffer, fixed audio latency, or process allocation was added. The 5 ms value is a control ramp, not signal-path delay."
+        }
+      }
     },
     {
       "name": "Fractal FM9-family Through-Zero Flanger Bass Focus",

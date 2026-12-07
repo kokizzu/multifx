@@ -1990,6 +1990,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       configureMultiDelay(this.module, this.chain, message.value);
     } else if (message.type === "prime-bbd-delay" && this.ready) {
       configurePrimeBbdDelay(this.module, this.chain, message.value);
+      if (typeof message.captureToken === "string") {
+        this.port.postMessage({
+          type: "prime-bbd-delay-applied",
+          captureToken: message.captureToken,
+          captureSampleCount: this.captureOffset,
+          captureStarted: this.captureStarted,
+        });
+      }
     } else if (message.type === "porta-preamp" && this.ready) {
       this.module._tf_chain_set_porta_preamp(this.chain, ...message.value);
     } else if (message.type === "pitch-sequence" && this.ready) {

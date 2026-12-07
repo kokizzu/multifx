@@ -8025,7 +8025,7 @@ function updateMultiDelayOptions() {
   if (workletNode) workletNode.port.postMessage({ type: "multi-delay", value });
 }
 
-function updatePrimeBbdDelay() {
+function updatePrimeBbdDelay(captureToken = undefined) {
   const mode = Number(primeBbdDelayMode.value);
   const delayMs = Number(primeBbdDelayTimeMs.value);
   const feedback = Number(primeBbdDelayFeedback.value);
@@ -8038,13 +8038,14 @@ function updatePrimeBbdDelay() {
   primeBbdDelayMix.parentElement.querySelector("output").value =
     `${Math.round(mix * 100)}%`;
   if (workletNode) {
-    workletNode.port.postMessage({
+    const message = {
       type: "prime-bbd-delay",
       value: [mode, delayMs, feedback, mix],
-    });
+    };
+    if (typeof captureToken === "string") message.captureToken = captureToken;
+    workletNode.port.postMessage(message);
   }
 }
-
 for (const control of primeBbdDelayControls) {
   control.addEventListener("input", updatePrimeBbdDelay);
   control.addEventListener("change", updatePrimeBbdDelay);
@@ -15702,6 +15703,7 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
   const previousControls = primeBbdDelayControls.map((control) => control.value);
   const previousCategory = effectCategoryFilter.value;
   let lastCaptureMeters = null;
+  let transitionStartFrame = -1;
   const row = document.querySelector('[data-effect="147"]')?.closest(".effect-row");
   const effectInput = row?.querySelector('[data-effect="147"]');
   const effectRows = [...effectsList.querySelectorAll(".effect-row")];
@@ -15710,8 +15712,8 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
   if (!workletNode || !decodedAudio || !audioContext) {
     throw new Error("Prime BBD Delay smoke test requires the ready browser chain and local guitar DI.");
   }
-  if (EFFECT_NAMES.length !== 154 || effectRows.length !== 154 ||
-      effectMemory.length !== 154 || ids.some((id, index) => id !== index) ||
+  if (effectRows.length !== EFFECT_NAMES.length ||
+      effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
       !EFFECT_NAMES[147]?.startsWith("Prime BBD Delay") ||
       row?.dataset.category !== "delay" ||
       row.querySelector(".effect-number")?.textContent.trim() !== "148" ||
@@ -15770,7 +15772,7 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
       workletNode.port.postMessage({ type: "enable", index, value: false });
     });
     workletNode.port.postMessage({ type: "reset" });
-    const capturePlay = async (enabled, mix) => {
+    const capturePlay = async (enabled, mix, transitionToMix = null) => {
       await stopBrowserSmokePlaybackAndWait();
       primeBbdDelayMix.value = String(mix);
       updatePrimeBbdDelay();
@@ -15796,6 +15798,38 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
           () => reject(new Error("Timed out starting Prime BBD Delay Play-flow capture.")), 5000,
         )),
       ]);
+      if (transitionToMix !== null) {
+        const captureThreshold = reference.channels * 64;
+        const captureWaitStarted = performance.now();
+        while (Atomics.load(captureView, 0) < captureThreshold) {
+          if (performance.now() - captureWaitStarted > 5000) {
+            throw new Error("Timed out waiting for guitar audio before the Prime BBD Delay transition.");
+          }
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        const captureToken = `prime-bbd-delay-transition-${Date.now()}-${Math.random()}`;
+        const applied = await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => {
+            workletNode.port.removeEventListener("message", onMessage);
+            reject(new Error("Timed out waiting for the Prime BBD Delay transition control acknowledgement."));
+          }, 3000);
+          const onMessage = (event) => {
+            if (event.data?.type !== "prime-bbd-delay-applied" ||
+                event.data.captureToken !== captureToken) return;
+            clearTimeout(timeout);
+            workletNode.port.removeEventListener("message", onMessage);
+            resolve(event.data);
+          };
+          workletNode.port.addEventListener("message", onMessage);
+          primeBbdDelayMix.value = String(transitionToMix);
+          updatePrimeBbdDelay(captureToken);
+        });
+        if (!applied.captureStarted || !Number.isSafeInteger(applied.captureSampleCount) ||
+            applied.captureSampleCount % reference.channels !== 0) {
+          throw new Error(`Prime BBD Delay transition acknowledgement was outside captured guitar audio: ${JSON.stringify(applied)}.`);
+        }
+        transitionStartFrame = applied.captureSampleCount / reference.channels;
+      }
       await waitForCapture(captureView, reference.samples.length);
       await stopBrowserSmokePlaybackAndWait();
       lastCaptureMeters = readLatestMeters();
@@ -15814,14 +15848,40 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
 
     const dryReference = await capturePlay(false, 0.25);
     const dryReferenceMeters = lastCaptureMeters;
-    const exactDry = await capturePlay(true, 0);
+    const exactDry = await capturePlay(true, 0.25, 0);
     const exactDryMeters = lastCaptureMeters;
+    const transitionFrames = Math.ceil(0.005 * audioContext.sampleRate);
+    const transitionSampleOffset = transitionStartFrame * reference.channels;
+    const settledSampleOffset =
+      (transitionStartFrame + transitionFrames) * reference.channels;
+    let transitionRmsErrorSquares = 0;
+    let transitionMaximumError = 0;
+    for (let frame = 0; frame < transitionFrames; frame += 1) {
+      const expectedGain = 0.75 + 0.25 * (frame + 1) / transitionFrames;
+      for (let channel = 0; channel < reference.channels; channel += 1) {
+        const index = transitionSampleOffset + frame * reference.channels + channel;
+        const error = exactDry[index] - expectedGain * dryReference[index];
+        transitionRmsErrorSquares += error * error;
+        transitionMaximumError = Math.max(transitionMaximumError, Math.abs(error));
+      }
+    }
+    const transitionRmsError = Math.sqrt(
+      transitionRmsErrorSquares / Math.max(1, transitionFrames * reference.channels),
+    );
+    if (transitionStartFrame < 0 || settledSampleOffset >= dryReference.length ||
+        transitionMaximumError > 1e-6) {
+      throw new Error(`Prime BBD Delay bypass ramp did not follow the 5 ms project curve: ${JSON.stringify({
+        transitionFrames,
+        transitionRmsError,
+        transitionMaximumError,
+      })}.`);
+    }
     let firstDryMismatch = -1;
     let lastDryMismatch = -1;
     let dryMismatchCount = 0;
     let dryMaxDifference = 0;
     let dryDifferenceSquares = 0;
-    for (let index = 0; index < dryReference.length; index += 1) {
+    for (let index = settledSampleOffset; index < dryReference.length; index += 1) {
       const delta = exactDry[index] - dryReference[index];
       if (Math.abs(delta) <= 1e-7) continue;
       if (firstDryMismatch < 0) firstDryMismatch = index;
@@ -15831,7 +15891,7 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
       dryDifferenceSquares += delta * delta;
     }
     if (firstDryMismatch >= 0) {
-      const contextStart = Math.max(0, firstDryMismatch - 4);
+      const contextStart = Math.max(settledSampleOffset, firstDryMismatch - 4);
       const contextEnd = Math.min(dryReference.length, firstDryMismatch + 5);
       const context = Array.from({ length: contextEnd - contextStart }, (_, offset) => {
         const index = contextStart + offset;
@@ -15842,7 +15902,11 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
         lastDryMismatch,
         dryMismatchCount,
         dryMaxDifference,
-        dryRmsDifference: Math.sqrt(dryDifferenceSquares / Math.max(1, dryReference.length)),
+        dryRmsDifference: Math.sqrt(dryDifferenceSquares / Math.max(1, dryReference.length - settledSampleOffset)),
+        transitionFrames,
+        transitionStartFrame,
+        transitionRmsError,
+        transitionMaximumError,
         dryReferenceMeters,
         exactDryMeters,
         neighboringSamples: context,
@@ -15854,9 +15918,10 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
     primeBbdDelayFeedback.value = "0";
     updatePrimeBbdDelay();
     const modDirect = await capturePlay(true, 0.25);
+    const dryOnlyStartSamples = settledSampleOffset;
     const dryOnlySamples = Math.min(
-      Math.floor(0.35 * audioContext.sampleRate) * 2,
-      dryReference.length,
+      Math.floor(0.35 * audioContext.sampleRate) * reference.channels - settledSampleOffset,
+      dryReference.length - settledSampleOffset,
     );
     if (dryOnlySamples < 2 || dryOnlySamples % 2 !== 0) {
       throw new Error(`Prime BBD Delay dry-only comparison has an invalid sample window: ${dryOnlySamples}.`);
@@ -15866,8 +15931,9 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
       let errorSquares = 0;
       let maximumError = 0;
       for (let index = 0; index < dryOnlySamples; index += 1) {
-        const source = dryReference[index];
-        const error = captured[index] - expected * source;
+        const sampleIndex = dryOnlyStartSamples + index;
+        const source = dryReference[sampleIndex];
+        const error = captured[sampleIndex] - expected * source;
         sourceSquares += source * source;
         errorSquares += error * error;
         maximumError = Math.max(maximumError, Math.abs(error));
@@ -15931,8 +15997,15 @@ async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureB
         delayMs: 350,
         feedback: 0,
         mix: 0.25,
+        startFrame: dryOnlyStartSamples / reference.channels,
         mod: modDirectResult,
         vendorLevelMatchClaimed: false,
+      },
+      bypassTransition: {
+        durationMs: transitionFrames * 1000 / audioContext.sampleRate,
+        startFrame: transitionStartFrame,
+        rmsError: transitionRmsError,
+        maximumError: transitionMaximumError,
       },
       maximumDelta,
       rmsDelta,
