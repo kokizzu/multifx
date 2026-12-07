@@ -474,6 +474,17 @@ def bench_fractal_ladder_filter(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_fractal_feedforward_comb(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_stereo_filter_comb_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_stereo_filter_comb_bench"
+    )
+    run([str(executable)])
+
+
 def bench_xr1_cabinet_ir_filters(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -647,6 +658,7 @@ def main() -> None:
             "bench-fast-hard-gate",
             "bench-plex-verb",
             "bench-fractal-ladder-filter",
+            "bench-fractal-feedforward-comb",
             "bench-stereo-harmonic-tremolo",
              "bench-ratchet",
              "bench-nonlinear-reverb",
@@ -824,6 +836,8 @@ def main() -> None:
         bench_plex_verb(cmake)
     elif action == "bench-fractal-ladder-filter":
         bench_fractal_ladder_filter(cmake)
+    elif action == "bench-fractal-feedforward-comb":
+        bench_fractal_feedforward_comb(cmake)
     elif action == "bench-stereo-harmonic-tremolo":
         bench_stereo_harmonic_tremolo(cmake)
     elif action == "bench-ratchet":

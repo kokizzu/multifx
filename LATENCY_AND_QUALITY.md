@@ -2147,3 +2147,30 @@ The Single Play focused HeadlessChrome 151 smoke on local prerecorded Guitar-TEC
 Split playback raised p95 callback use by 0.0195 percentage points in this run. Native tests verify sample correctness and allocation-free processing. These isolated desktop processor-call measurements do not predict Android, Linux, or Windows device performance; human listening and physical XR1 comparison remain open.
 
 Repeat run on the same Ryzen 9 5950X Release build, with the same 48 kHz stereo / 128-frame callback shape and 30,000 measured callbacks per profile: contiguous p50/p95/p99/p99.9/max was 0.025125/0.038250/0.045375/0.070125/0.852413% of the 2.666667 ms deadline; split playback was 0.030375/0.030750/0.035625/0.064875/1.129163%. Both had 0/30,000 deadline misses and 3,072,216 B fixed state. This repeat produced a lower split p95 than the contiguous p95, illustrating run-to-run timing noise; it is recorded without treating the difference as an optimization or a device guarantee.
+
+## Fractal FM9-family Feedforward Comb mode — 2026-12-08
+
+The November 2026 Fractal Audio Systems Blocks Guide (printed p. 45) documents the Stereo Filter's Feedforward and Feedback Comb types, Delay Time 0–40 ms, and qualitative Depth behavior. It provides no numeric Depth range/default, exact tap equation/polarity, or DSP/latency measurements. The guide describes blocks for Axe-Fx III/FM3; FM9 downloads list v12.0 for Original/Turbo but do not name Mark II Turbo. Exact Mark II Turbo applicability and installed firmware remain unknown. See the comparison section in `FLAGSHIP_EFFECT_COMPARISON.md` for source links and control qualifications.
+
+TabletFX reuses the existing Stereo Filter at picker ID 96: no effect row, delay storage, or state was added. The native object reports 38,968 B at 48 kHz stereo before and after selecting comb mode; `process()` performs no allocations. Fixed dry-path latency is 0 frames. The project Feedforward Comb uses its existing positive-tap equation and project-authored 0–1 Depth scale (0.5 default). Its zero-time tap coincides with the input. Feedback Comb displays/accepts 0 ms but internally uses at least one sample to avoid an algebraic loop. The browser hides LFO controls for comb types, matching the processor and the guide's documented LFO type scope. These behaviors are project choices, not Fractal settings or DSP parity.
+
+The browser smoke used the existing local 48 kHz stereo Guitar-TECHS DI fixture, category picker index 96, and Play capture. One invocation stopped before the comb assertions at the existing Touch-Wah Physical Input comparison with zero difference RMS; four fresh invocations passed. The test now allows up to three independent source-comparison capture pairs and still fails if the routes never produce a measurable difference. The Windows MinGW build is compile-only; native Windows playback has not been tested.
+
+The benchmark measured only the `StereoFilter::process()` call on an AMD Ryzen 9 5950X Linux Release build, 48 kHz stereo, 128-frame callbacks (2.666667 ms deadline), 3,000 warm-up and 20,000 measured callbacks per profile. Percentiles are processor-call elapsed time divided by the callback deadline:
+
+| Profile | Run | p50 | p95 | p99 | p99.9 | Max | Deadline-sized samples |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Existing-filter baseline (Low-pass) | 1 | 0.2573% | 0.2771% | 0.5194% | 3.4943% | 561.9778% | 2/20,000 |
+| Feedforward Comb default (5 ms / 0.5) | 1 | 0.2603% | 0.3075% | 0.4602% | 1.9340% | 118.8445% | 1/20,000 |
+| Feedforward Comb max delay/depth (40 ms / 1.0) | 1 | 0.2516% | 0.2786% | 0.3945% | 1.5904% | 65.1501% | 0/20,000 |
+| Feedforward Comb zero delay / max depth | 1 | 0.2404% | 0.4328% | 0.7219% | 4.2500% | 63.5586% | 0/20,000 |
+| Existing-filter baseline (Low-pass) | 2 | 0.2772% | 0.4290% | 0.5152% | 3.8360% | 101.3210% | 1/20,000 |
+| Feedforward Comb default (5 ms / 0.5) | 2 | 0.2561% | 0.3349% | 0.4965% | 1.8057% | 35.7662% | 0/20,000 |
+| Feedforward Comb max delay/depth (40 ms / 1.0) | 2 | 0.2591% | 0.3919% | 0.6105% | 1.2552% | 18.5754% | 0/20,000 |
+| Feedforward Comb zero delay / max depth | 2 | 0.2441% | 0.4136% | 0.9927% | 4.1364% | 43.9298% | 0/20,000 |
+| Existing-filter baseline (Low-pass) | 3 | 0.2389% | 0.4107% | 0.4969% | 6.0009% | 235.6339% | 2/20,000 |
+| Feedforward Comb default (5 ms / 0.5) | 3 | 0.2352% | 0.5138% | 0.6454% | 2.8411% | 37.3056% | 0/20,000 |
+| Feedforward Comb max delay/depth (40 ms / 1.0) | 3 | 0.2415% | 0.3941% | 1.4475% | 23.4614% | 169.9854% | 5/20,000 |
+| Feedforward Comb zero delay / max depth | 3 | 0.2400% | 0.3825% | 1.1254% | 9.4049% | 50.2000% | 0/20,000 |
+
+The paired p95 deltas against the Low-pass baseline vary in sign: default Comb +0.0304/−0.0941/+0.1031 percentage points, maximum delay/depth +0.0015/−0.0371/−0.0166, and zero delay/maximum depth +0.1557/−0.0154/−0.0282. These differences do not isolate a reliable incremental CPU cost. Callback maxima are highly host-scheduling-sensitive; baseline had deadline-sized samples in all three runs, and one maximum-delay profile had five in run 3. The processor has 38,968 B state in all profiles; the comb mode adds 0 B, delay storage, and fixed latency. Measurements cover one `StereoFilter::process()` call, not total-chain CPU, and do not predict Android, Windows, or other device performance. The Windows MinGW build verifies compilation only; device timing and human listening remain open.

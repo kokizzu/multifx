@@ -14,6 +14,7 @@ constexpr float kMaximumSampleRate = 384000.0F;
 constexpr float kMaximumInput = 8.0F;
 constexpr float kMaximumFeedback = 0.95F;
 constexpr float kMaximumDelayMs = 50.0F;
+constexpr float kMaximumCombDelayMs = 40.0F;
 constexpr float kTouchWahMixSmoothingMs = 10.0F;
 
 float safe_sample(float sample) noexcept {
@@ -65,6 +66,8 @@ void StereoFilter::set_parameters(StereoFilterParameters parameters) noexcept {
                             parameters.type == StereoFilterType::EnvelopeFilter ||
                             parameters.type == StereoFilterType::TouchLadderFilter ||
                             parameters.type == StereoFilterType::TouchWahFilter;
+    const bool comb_type = parameters.type == StereoFilterType::FeedForwardComb ||
+                           parameters.type == StereoFilterType::FeedbackComb;
     const float minimum_frequency = swept_type ? 100.0F : 20.0F;
     const float maximum_frequency = swept_type
         ? std::min(10000.0F, nyquist_limit())
@@ -93,8 +96,9 @@ void StereoFilter::set_parameters(StereoFilterParameters parameters) noexcept {
     parameters.pan_right_percent = bounded(parameters.pan_right_percent, 100.0F,
                                             -100.0F, 100.0F);
     parameters.phase_invert = sanitize_phase(parameters.phase_invert);
-    parameters.delay_time_ms = bounded(parameters.delay_time_ms, 5.0F,
-                                       0.1F, kMaximumDelayMs);
+    parameters.delay_time_ms = bounded(
+        parameters.delay_time_ms, 5.0F, comb_type ? 0.0F : 0.1F,
+        comb_type ? kMaximumCombDelayMs : kMaximumDelayMs);
     parameters.depth = bounded(parameters.depth, 0.5F, 0.0F, 1.0F);
     parameters.feedback = bounded(parameters.feedback, 0.5F,
                                    -kMaximumFeedback, kMaximumFeedback);
@@ -147,11 +151,16 @@ void StereoFilter::set_parameters(StereoFilterParameters parameters) noexcept {
     release_alpha_ = std::exp(-1.0F /
         (parameters_.release_time_ms * 0.001F * sample_rate_));
     emphasis_alpha_ = std::exp(-kTwoPi * 1800.0F / sample_rate_);
-    delay_frames_ = std::clamp<std::size_t>(
-        static_cast<std::size_t>(std::lround(
-            static_cast<double>(parameters_.delay_time_ms) * sample_rate_ /
-            1000.0)),
-        1U, delay_capacity_frames_ - 1U);
+    const bool coincident_feedforward_tap =
+        parameters_.type == StereoFilterType::FeedForwardComb &&
+        parameters_.delay_time_ms == 0.0F;
+    delay_frames_ = coincident_feedforward_tap
+        ? 0U
+        : std::clamp<std::size_t>(
+              static_cast<std::size_t>(std::lround(
+                  static_cast<double>(parameters_.delay_time_ms) * sample_rate_ /
+                  1000.0)),
+              1U, delay_capacity_frames_ - 1U);
     level_gain_ = std::pow(10.0F, parameters_.level_db / 20.0F);
     const float balance = parameters_.balance_percent / 100.0F;
     balance_left_gain_ = balance > 0.0F ? 1.0F - balance : 1.0F;
@@ -721,11 +730,15 @@ float StereoFilter::process_comb(float input, std::uint16_t channel,
         delay_capacity_frames_;
     const std::size_t delayed_index = offset + read_frame;
     const std::size_t write_index = offset + write_frame_;
-    const float delayed = feedback ? delayed_output_[delayed_index]
-                                   : delayed_input_[delayed_index];
-    // For the feedback form, the documented Depth control is interpreted as
-    // loop intensity. Both variants use the same project-authored 0..1 control
-    // scale; the stable feedback loop is bounded by that maximum.
+    // The guide documents Delay Time and Depth roles but not an exact tap
+    // equation, sign, or numeric Depth scale. This is the project-authored
+    // positive-tap form; coincident Feedforward Comb taps use the current input
+    // as the delayed sample. A zero-time Feedback Comb retains a one-frame
+    // minimum to avoid a recursive algebraic loop.
+    const float delayed = !feedback && delay_frames_ == 0U
+        ? input
+        : (feedback ? delayed_output_[delayed_index]
+                    : delayed_input_[delayed_index]);
     const float output = input + parameters_.depth * delayed;
     delayed_input_[write_index] = input;
     delayed_output_[write_index] = safe_sample(output);

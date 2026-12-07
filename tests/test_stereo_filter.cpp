@@ -188,6 +188,52 @@ void test_comb_and_allpass_delay_controls() {
             "allpass did not use its documented delay/feedback control roles");
 }
 
+void test_fractal_comb_time_bounds_and_zero_time_feedforward_tap() {
+    constexpr float sample_rate = 48000.0F;
+    tabletfx::StereoFilterParameters parameters;
+    parameters.type = tabletfx::StereoFilterType::FeedForwardComb;
+    parameters.delay_time_ms = 41.0F;
+    tabletfx::StereoFilter feedforward(sample_rate, parameters);
+    const std::size_t instance_memory = feedforward.memory_bytes();
+    require(feedforward.parameters().delay_time_ms == 40.0F,
+            "Feedforward Comb Delay Time exceeded the documented 40 ms maximum");
+
+    parameters.delay_time_ms = -1.0F;
+    feedforward.set_parameters(parameters);
+    require(feedforward.parameters().delay_time_ms == 0.0F,
+            "Feedforward Comb did not preserve the documented zero-ms endpoint");
+    require(feedforward.memory_bytes() == instance_memory,
+            "Feedforward Comb mode change added processor memory");
+    std::array<float, 2> zero_delay_impulse{1.0F, 0.0F};
+    feedforward.process(zero_delay_impulse, 1U);
+    require(std::abs(zero_delay_impulse[0] - 1.5F) < 1.0e-6F,
+            "Feedforward Comb zero-ms project tap did not coincide with its dry input");
+    std::array<float, 256> audio{};
+    audio.fill(0.125F);
+    allocation_count = 0U;
+    count_allocations = true;
+    feedforward.process(audio, 2U);
+    count_allocations = false;
+    require(allocation_count == 0U,
+            "Feedforward Comb allocated during process()");
+
+    parameters.type = tabletfx::StereoFilterType::FeedbackComb;
+    parameters.delay_time_ms = 41.0F;
+    tabletfx::StereoFilter feedback(sample_rate, parameters);
+    require(feedback.parameters().delay_time_ms == 40.0F,
+            "Feedback Comb Delay Time exceeded the documented 40 ms maximum");
+    parameters.delay_time_ms = -1.0F;
+    feedback.set_parameters(parameters);
+    require(feedback.parameters().delay_time_ms == 0.0F,
+            "Feedback Comb did not expose the documented zero-ms setting");
+    std::array<float, 3> zero_delay_feedback_impulse{1.0F, 0.0F, 0.0F};
+    feedback.process(zero_delay_feedback_impulse, 1U);
+    require(std::abs(zero_delay_feedback_impulse[0] - 1.0F) < 1.0e-6F &&
+                std::abs(zero_delay_feedback_impulse[1] - 0.5F) < 1.0e-6F &&
+                std::abs(zero_delay_feedback_impulse[2] - 0.25F) < 1.0e-6F,
+            "Feedback Comb zero-ms setting did not enforce its one-sample minimum");
+}
+
 void test_stereo_pan_phase_balance_and_mono() {
     tabletfx::StereoFilterParameters parameters;
     parameters.type = tabletfx::StereoFilterType::Null;
@@ -999,6 +1045,7 @@ int main() {
         test_defaults_bounds_and_memory();
         test_lowpass_highpass_and_fourth_order();
         test_comb_and_allpass_delay_controls();
+        test_fractal_comb_time_bounds_and_zero_time_feedforward_tap();
         test_stereo_pan_phase_balance_and_mono();
         test_lfo_and_optional_cut_filters();
         test_auto_wah_automatically_sweeps_filter_mode();

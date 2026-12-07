@@ -122,6 +122,10 @@ web-test-fractal-ladder-filter: test-fractal-ladder-filter web-build
 bench-fractal-ladder-filter:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-ladder-filter
 
+.PHONY: bench-fractal-feedforward-comb
+bench-fractal-feedforward-comb:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-feedforward-comb
+
 .PHONY: web-test-fender-tremolo-controls
 web-test-fender-tremolo-controls: web-build
 	$(PYTHON) scripts/web.py test-fender-tremolo-controls

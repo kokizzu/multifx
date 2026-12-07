@@ -92,6 +92,11 @@ struct StereoFilterParameters {
     float pan_left_percent = -100.0F;
     float pan_right_percent = 100.0F;
     StereoFilterPhaseInvert phase_invert = StereoFilterPhaseInvert::None;
+    // Fractal's November 2026 Blocks Guide (printed p. 45) gives Feedforward
+    // and Feedback Comb Delay Time as 0–40 ms and describes Depth qualitatively
+    // without a numeric range/default. TabletFX uses a project-authored 0–1
+    // depth scale (0.5 default); its equation and tap polarity are not Fractal
+    // DSP claims.
     float delay_time_ms = 5.0F;
     float depth = 0.5F;
     float feedback = 0.5F;

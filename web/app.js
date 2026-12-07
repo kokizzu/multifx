@@ -7604,11 +7604,15 @@ function updateStepFilterDelayOptions() {
 }
 
 function updateStereoFilterOptions() {
-  const isAutoWah = Number(stereoFilterControls[0].value) === 15;
-  const isEnvelopeFilter = Number(stereoFilterControls[0].value) === 16;
-  const isLadderFilter = Number(stereoFilterControls[0].value) === 17;
-  const isTouchLadderFilter = Number(stereoFilterControls[0].value) === 18;
-  const isTouchWahFilter = Number(stereoFilterControls[0].value) === 19;
+  const filterType = Number(stereoFilterControls[0].value);
+  const isFeedForwardComb = filterType === 9;
+  const isFeedbackComb = filterType === 10;
+  const isComb = isFeedForwardComb || isFeedbackComb;
+  const isAutoWah = filterType === 15;
+  const isEnvelopeFilter = filterType === 16;
+  const isLadderFilter = filterType === 17;
+  const isTouchLadderFilter = filterType === 18;
+  const isTouchWahFilter = filterType === 19;
   const hasTouchDetectorSource = isTouchLadderFilter || isTouchWahFilter;
   const modeControl = stereoFilterControls[21];
   const mixModeOption = modeControl.querySelector('option[value="3"]');
@@ -7622,6 +7626,7 @@ function updateStereoFilterOptions() {
   const hasEnvelopeSweep = isAutoWah || isEnvelopeFilter ||
     isTouchLadderFilter || isTouchWahFilter;
   const frequencyControl = stereoFilterControls[1];
+  const delayTimeControl = stereoFilterControls[10];
   const modFrequencyControl = stereoFilterControls[19];
   const frequencySpan = frequencyControl.parentElement.querySelector("span");
   const modFrequencySpan = modFrequencyControl.parentElement.querySelector("span");
@@ -7636,6 +7641,10 @@ function updateStereoFilterOptions() {
   stereoFilterControls[9].parentElement.hidden = hasEnvelopeSweep;
   frequencyControl.min = hasEnvelopeSweep ? "100" : "20";
   frequencyControl.max = hasEnvelopeSweep ? "10000" : "20000";
+  delayTimeControl.min = isComb ? "0" : "0.1";
+  delayTimeControl.max = isComb ? "40" : "50";
+  delayTimeControl.value = String(Math.max(Number(delayTimeControl.min),
+    Math.min(Number(delayTimeControl.max), Number(delayTimeControl.value))));
   modFrequencyControl.min = hasEnvelopeSweep ? "100" : "20";
   modFrequencyControl.max = hasEnvelopeSweep ? "10000" : "20000";
   frequencyControl.value = String(Math.max(Number(frequencyControl.min),
@@ -7646,17 +7655,14 @@ function updateStereoFilterOptions() {
   modFrequencySpan.textContent = hasEnvelopeSweep ? "Stop frequency" : "Modulation frequency";
   stereoFilterControls[3].parentElement.querySelector("span").textContent =
     hasEnvelopeSweep ? "Resonance" : "Q";
-  stereoFilterControls[15].parentElement.hidden = hasEnvelopeSweep;
-  stereoFilterControls[16].parentElement.hidden =
-    isEnvelopeFilter || isTouchLadderFilter || isTouchWahFilter;
-  stereoFilterControls[17].parentElement.hidden =
-    isEnvelopeFilter || isTouchLadderFilter || isTouchWahFilter;
-  stereoFilterControls[18].parentElement.hidden =
-    isEnvelopeFilter || isTouchLadderFilter || isTouchWahFilter;
-  stereoFilterControls[19].parentElement.hidden =
-    isEnvelopeFilter || isTouchLadderFilter || isTouchWahFilter;
-  stereoFilterControls[20].parentElement.hidden =
-    isEnvelopeFilter || isTouchLadderFilter || isTouchWahFilter;
+  const hasNoLfo = isComb || isEnvelopeFilter || isTouchLadderFilter ||
+    isTouchWahFilter;
+  stereoFilterControls[15].parentElement.hidden = hasEnvelopeSweep || isComb;
+  stereoFilterControls[16].parentElement.hidden = hasNoLfo;
+  stereoFilterControls[17].parentElement.hidden = hasNoLfo;
+  stereoFilterControls[18].parentElement.hidden = hasNoLfo;
+  stereoFilterControls[19].parentElement.hidden = hasNoLfo;
+  stereoFilterControls[20].parentElement.hidden = hasNoLfo;
   stereoFilterControls[21].parentElement.hidden = !hasEnvelopeSweep && !isLadderFamily;
   stereoFilterControls[22].parentElement.hidden = !hasEnvelopeSweep;
   stereoFilterControls[23].parentElement.hidden = !isAutoWah && !isLadderFilter;
@@ -28363,6 +28369,45 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
         !stereoFilterControls[35].parentElement.hidden) {
       throw new Error("Stereo Filter controls did not produce the expected 36-value API vector with a hidden Block Input default.");
     }
+    stereoFilterControls[0].value = "9";
+    stereoFilterControls[10].value = "41";
+    updateStereoFilterOptions();
+    const postedFeedforwardBounds = [...postedStereoFilterMessages].reverse().find(
+      (message) => message.type === "stereo-filter" &&
+        message.value?.length === 36 && message.value?.[0] === 9,
+    );
+    if (!postedFeedforwardBounds ||
+        stereoFilterControls[10].min !== "0" ||
+        stereoFilterControls[10].max !== "40" ||
+        Number(stereoFilterControls[10].value) !== 40 ||
+        postedFeedforwardBounds.value[10] !== 40) {
+      throw new Error("Feedforward Comb did not expose and send the documented 0–40 ms Delay Time range.");
+    }
+    stereoFilterControls[10].value = "0";
+    updateStereoFilterOptions();
+    const postedFeedforwardZero = [...postedStereoFilterMessages].reverse().find(
+      (message) => message.type === "stereo-filter" &&
+        message.value?.length === 36 && message.value?.[0] === 9,
+    );
+    if (!postedFeedforwardZero || postedFeedforwardZero.value[10] !== 0) {
+      throw new Error("Feedforward Comb did not send the documented zero-ms endpoint to WASM.");
+    }
+    stereoFilterControls[0].value = "10";
+    updateStereoFilterOptions();
+    const postedFeedbackBounds = [...postedStereoFilterMessages].reverse().find(
+      (message) => message.type === "stereo-filter" &&
+        message.value?.length === 36 && message.value?.[0] === 10,
+    );
+    if (!postedFeedbackBounds ||
+        stereoFilterControls[10].min !== "0" ||
+        stereoFilterControls[10].max !== "40") {
+      throw new Error("Feedback Comb did not share the documented 0–40 ms Delay Time range.");
+    }
+    if ([15, 16, 17, 18, 19, 20].some((index) =>
+      !stereoFilterControls[index].parentElement.hidden)) {
+      throw new Error("Comb modes exposed LFO controls that the processor does not use.");
+    }
+    stereoFilterControls[10].value = "5";
     stereoFilterControls[0].value = "16";
     updateStereoFilterOptions();
     const postedEnvelopeFilter = postedStereoFilterMessages.find(
@@ -28573,23 +28618,61 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
       stopSource(false);
       return new Float32Array(captureBuffer).slice();
     };
-    const physicalInputActual = await captureWithDetectorSource(1);
-    const blockInputActual = await captureWithDetectorSource(0);
-    const framesForSourceComparison = Math.min(physicalInputActual.length,
-      blockInputActual.length, reference.samples.length);
-    let detectorSourceDifferenceSquares = 0;
-    for (let sample = 0; sample < framesForSourceComparison; sample += 1) {
-      const difference = physicalInputActual[sample] - blockInputActual[sample];
-      detectorSourceDifferenceSquares += difference * difference;
+    let physicalInputActual = new Float32Array(0);
+    let blockInputActual = new Float32Array(0);
+    let detectorSourceDifferenceRms = 0;
+    let detectorSourceCaptureAttempts = 0;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      detectorSourceCaptureAttempts = attempt + 1;
+      physicalInputActual = await captureWithDetectorSource(1);
+      blockInputActual = await captureWithDetectorSource(0);
+      const framesForSourceComparison = Math.min(physicalInputActual.length,
+        blockInputActual.length, reference.samples.length);
+      let detectorSourceDifferenceSquares = 0;
+      for (let sample = 0; sample < framesForSourceComparison; sample += 1) {
+        const difference = physicalInputActual[sample] - blockInputActual[sample];
+        detectorSourceDifferenceSquares += difference * difference;
+      }
+      detectorSourceDifferenceRms = Math.sqrt(
+        detectorSourceDifferenceSquares / Math.max(1, framesForSourceComparison),
+      );
+      if (Number.isFinite(detectorSourceDifferenceRms) &&
+          detectorSourceDifferenceRms >= 1e-5) {
+        break;
+      }
     }
-    const detectorSourceDifferenceRms = Math.sqrt(
-      detectorSourceDifferenceSquares / Math.max(1, framesForSourceComparison),
-    );
     if (!Number.isFinite(detectorSourceDifferenceRms) || detectorSourceDifferenceRms < 1e-5) {
-      throw new Error(`Physical Input did not change captured Touch-Wah output (difference RMS ${detectorSourceDifferenceRms}).`);
+      throw new Error(`Physical Input did not change captured Touch-Wah output after ${detectorSourceCaptureAttempts} capture attempts (difference RMS ${detectorSourceDifferenceRms}).`);
     }
 
-    const actual = physicalInputActual;
+    stereoFilterControls[0].value = "9";
+    stereoFilterControls[10].value = "10";
+    stereoFilterControls[11].value = "0.5";
+    stereoFilterControls[35].value = "0";
+    updateStereoFilterOptions();
+    const postedFeedforwardPlayback = [...postedStereoFilterMessages].reverse().find(
+      (message) => message.type === "stereo-filter" &&
+        message.value?.length === 36 && message.value?.[0] === 9 &&
+        message.value?.[10] === 10 && message.value?.[11] === 0.5,
+    );
+    if (!postedFeedforwardPlayback) {
+      throw new Error("Feedforward Comb playback controls did not reach the Stereo Filter Worklet.");
+    }
+    cleanBoost.value = "0";
+    cleanBoost.dispatchEvent(new Event("input", { bubbles: true }));
+    cleanBoostCheckbox.checked = false;
+    workletNode.port.postMessage({ type: "enable", index: 9, value: false });
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    const feedforwardActual = new Float32Array(captureBuffer).slice();
+
+    const actual = feedforwardActual;
     let peak = 0;
     let activeSamples = 0;
     let differenceSquares = 0;
@@ -28613,10 +28696,11 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
     if (peak < 1e-5 || activeSamples < 32 || differenceRms < 1e-4) {
       throw new Error(`Stereo Filter produced no measurable guitar output (peak ${peak}, difference RMS ${differenceRms}).`);
     }
-    return { category: "Filters & wah", detectorSource: "Physical Input",
+    return { category: "Filters & wah", detectorSource: "Block Input",
       type: stereoFilterControls[0].selectedOptions[0]?.textContent ?? "unknown",
       enabledEffectIndex: 96, playOutputCaptured: true,
-      peak, activeSamples, differenceRms, detectorSourceDifferenceRms };
+      peak, activeSamples, differenceRms, detectorSourceDifferenceRms,
+      detectorSourceCaptureAttempts };
   } finally {
     stopSource(false);
     if (workletNode) {

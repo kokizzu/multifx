@@ -4,52 +4,52 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "b0ad79d6eb019fcd5dee24afc5ae3b625b75210e",
+  "previous_checkpoint_commit": "c8227bd9740730eef405d98d1915827c1238f26e",
   "latest_audit": {
-    "name": "Fender Tone Master Pro Spectral Reverb project-authored implementation",
+    "name": "Fractal FM9-family Feedforward Comb mapped to existing Stereo Filter",
     "date": "2026-12-08",
-    "category": "Reverb",
-    "picker_index": 155,
-    "display_number": 156,
+    "category": "Filters & wah",
+    "picker_index": 96,
+    "display_number": 97,
     "official_sources": [
       {
-        "title": "Tone Master Pro Firmware and Pro Control App Updates",
-        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "revision": "Live official page checked 2026-12-08. Latest listed firmware is v1.8.87 dated 2026-11-23. Spectral Reverb appears in the v1.8.45 release (2026-06-03). Installed device firmware is unknown."
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+        "revision": "November 2026 official PDF, checked 2026-12-08; printed p. 45 lists Feedforward and Feedback Comb as Stereo Filter types. It gives Delay Time 0–40 ms and qualitative Depth behavior (higher values deepen peaks/notches), but no numeric Depth range/default, tap equation/polarity, Mix law, DSP cost, or latency. The guide says it covers Axe-Fx III/FM3 blocks, so exact FM9 Mark II Turbo applicability remains unknown."
       },
       {
-        "title": "The Latest Tone Master Pro Update Is Here",
-        "url": "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
-        "revision": "Official v1.8 feature article checked 2026-12-08; describes Spectral Reverb as pitch-shifted and cavernous, without a model-specific numeric parameter table."
+        "title": "FM9 downloads and firmware compatibility",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Official page checked 2026-12-08. Firmware v12.0 dated 2026-07-07 lists FM9 Original and FM9 Turbo, not Mark II Turbo by name; the page describes the Blocks Guide as Axe-Fx III/FM3 documentation. Installed firmware and exact Mark II applicability are unknown."
       },
       {
-        "title": "Tone Master Pro Model Guide H, English",
-        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
-        "revision": "Official PDF is linked from Fender's product/downloads page, but the Spectral Reverb table could not be text-inspected in this audit. Firmware revision and installed-device applicability remain unknown."
+        "title": "FM9 Mark II Turbo product page",
+        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+        "revision": "Official product page checked 2026-12-08; confirms the Mark II Turbo variant but does not establish block-specific settings or installed firmware."
       }
     ],
-    "documented_controls": "Fender's official sources confirm the Spectral Reverb identity and describe it qualitatively as pitch-shifted and cavernous. The linked Model Guide H table could not be inspected; exact vendor controls, ranges/defaults, topology, routing or instance limits, DSP use, and measured latency remain unverified.",
-    "project_controls": "Project-authored disabled-by-default Reverb ID 155/display row 156. Defaults: Decay 4 s (0.2–12), wet Tone 8.5 kHz (500–20,000 Hz with sample-rate ceiling), Mix 0.25, Spectrum 0.35, Pitch +12 semitones (+1…+12), Spillover On. The implementation uses a plate network, 20 ms pitch history, and a dual-head pitch-delay stage. Numeric controls, ranges, topology, feedback, and DSP are project choices, not Fender settings or parity.",
-    "status": "Automated project implementation complete. This remains a project-authored effect and does not claim Fender control, topology, algorithm, DSP, latency, or sound parity.",
+    "documented_controls": "Feedforward Comb is a Stereo Filter type. The guide says Delay Time (0–40 ms) sets spacing of peaks/notches, with longer times spacing them more closely, and higher Depth values deepen them. The general LFO availability statement covers standard filter types, All-Pass, and Ladder Filter; it does not document LFO modulation for comb types. The guide does not publish a numeric Depth range/default, exact tap polarity/equation, Mix behavior, type-specific behavior for generic controls, DSP cost, or latency.",
+    "project_controls": "No new effect row: project-authored Stereo Filter remains at Filters & wah picker index 96/display 97. For Feedforward/Feedback Comb the Delay Time control now uses 0–40 ms. The existing project Depth scale is 0–1 (default 0.5), with the project's positive delayed-tap equation; neither is presented as Fractal's control scale or DSP. A zero-time Feedforward tap coincides with dry input; Feedback Comb retains a one-sample minimum internally to avoid an algebraic loop. The project hides LFO controls for comb types because its processor does not modulate them and the guide does not document their use there. Comb mode adds no state or delay storage.",
+    "status": "Automated control mapping complete on the existing categorized Stereo Filter. This is a project-authored extension and claims no Fractal settings, equation, DSP, latency, or sound parity.",
     "verification": {
-      "documentation": "make test passed the documentation validator (332 source requirements, 347 tracked rows); make research-verify passed after the checkpoint update.",
-      "native": "make test-spectral-reverb passed its focused CTest; repository-wide make test passed 13 fixture safety tests, 6 descriptor tests, and 163/163 CTests.",
-      "browser": "make web-test-spectral-reverb passed in HeadlessChrome 151 with local prerecorded 48 kHz stereo Guitar-TECHS DI. It verified category/default/control bounds, audible processed Play output, finite samples, active WASM memory 156,248 B, disabled state 0 B, and 0 fixed dry-latency frames. The focused browser test does not report callback CPU.",
-      "windows": "make windows-cross-build passed and compiled the Spectral Reverb source into the MinGW shared core. This checks compilation only, not native Windows audio-device playback.",
-      "performance": "Two Linux Release runs on AMD Ryzen 9 5950X, 48 kHz stereo/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 callbacks/profile. Native state was 156,624 B; fixed dry latency was 0 frames; no process allocations. Run 1 default p50/p95/p99/p99.9/max: 0.6732/1.0703/1.3632/3.1291/8.5255%; dense pitch/long decay: 0.6488/1.0658/1.3497/2.5651/23.7220%. Run 2 default: 0.7545/1.0193/1.1674/2.4889/7.0217%; dense: 0.6173/0.8742/1.1333/1.9647/6.8931%. All four profiles had 0/20,000 deadline misses. These are isolated desktop measurements, not target-device guarantees."
+      "documentation": "The official guide, FM9 downloads page, and Mark II Turbo product listing were checked 2026-12-08. `make test-docs`, `make research-verify`, JSON parsing, and `git diff --check` pass after this record is updated.",
+      "native": "`make test-stereo-filter` passes the focused native regression. It checks the 40 ms maximum and 0 ms endpoint for both comb types, coincident Feedforward Comb behavior at zero time, Feedback Comb's one-sample minimum, unchanged memory, and zero process allocations.",
+      "browser": "`make web-test-stereo-filter` passes in HeadlessChrome 151 using the existing local prerecorded 48 kHz stereo Guitar-TECHS DI. It checks picker category/index 96, the 0–40 ms UI range, UI-to-WASM values including zero, hides LFO controls for comb modes, and captures Feedforward Comb Play output. One invocation stopped before the comb assertions at the existing Touch-Wah Physical Input comparison with difference RMS 0; four fresh invocations passed. The test now retries up to three independent source-comparison capture pairs, still failing if all remain indistinguishable.",
+      "windows": "`make windows-cross-build` passes and compiles the shared core plus benchmark with MinGW; this is not a Windows audio-device test.",
+      "performance": "Three matched Linux Release runs on AMD Ryzen 9 5950X, 48 kHz stereo/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured callbacks/profile. Native state is 38,968 B, comb mode adds 0 B, fixed dry latency is 0 frames, and processing has no allocations. Baseline Low-pass p95 was 0.2771/0.4290/0.4107%; Feedforward Comb default 0.3075/0.3349/0.5138%, max delay/depth 0.2786/0.3919/0.3941%, and zero delay/max depth 0.4328/0.4136/0.3825%. Paired p95 deltas varied in sign from -0.0941 to +0.1557 percentage points, so incremental cost is not isolated above run variation. Deadline-sized sample counts by run were baseline 2/1/2, default 1/0/0, maximum 0/0/5, and zero 0/0/0. Host-scheduling-sensitive maxima and full percentile data are recorded in LATENCY_AND_QUALITY.md; these are isolated processor-call results, not device or total-chain guarantees."
     },
     "remaining": [
-      "Human listening, physical Fender comparison, installed hardware firmware, and Android/Linux/Windows target-device DSP/latency remain unverified.",
-      "The Model Guide H Spectral Reverb control table could not be inspected; exact Fender controls, ranges/defaults, topology, DSP, latency, and sound parity remain unverified."
+      "Human listening, physical FM9 comparison, installed hardware firmware, exact Mark II Turbo block applicability, and Android/Linux/Windows target-device timing remain open.",
+      "The source does not publish numeric Depth bounds/defaults, exact tap equation/polarity, Mix law, DSP cost, or latency; no Fractal algorithm, settings, DSP, or sound parity is claimed."
     ],
-    "device": "Fender Tone Master Pro; v1.8.87 is latest listed firmware, not installed-device evidence",
-    "feature": "Implement and validate a separately identified, project-authored Spectral Reverb in the categorized Reverb picker."
+    "device": "Fractal Audio FM9 family; exact applicability to FM9 Mark II Turbo and installed firmware unverified",
+    "feature": "Map documented Feedforward Comb control roles onto the existing categorized Stereo Filter without adding an effect row."
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Fractal Audio FM9 family — Feedforward Comb Filter type",
-    "next_feature": "Map the official Feedforward Comb Filter Delay Time (0–40 ms) and Depth roles onto the existing categorized Stereo Filter mode. Do not add a duplicate effect row or infer the undocumented Depth range/default, tap equation/polarity, Mix law, per-type general controls, or LFO behavior. Measure incremental state and callback CPU and verify native, browser/WASM Play using local prerecorded guitar audio, and Windows MinGW build.",
-    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Prismatic Delay audit complete as documentation-limited: Fender describes only a pitched delay and publishes no control, routing, DSP, or latency table; project Pitch Feedback Delay ID 55 is not established as equivalent. Continue with Fender Tone Master Pro Cirrostratus Synthverb. Preserve independent expression-volume and footswitch-display queues."
+    "next_device": "HeadRush Prime — Drum Machine controls and categorized generator",
+    "next_feature": "Audit the exact Prime v5.0.0 guide and v5.2.0 firmware notes against existing generator/audio-source categories. Map only published control roles; implement only if useful and non-duplicative, with native and browser/WASM local-guitar verification, Windows MinGW build, measured callback-budget CPU and state memory, and explicit project-authored/default/parity qualifications.",
+    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Prismatic Delay audit complete as documentation-limited: Fender describes only a pitched delay and publishes no control, routing, DSP, or latency table; project Pitch Feedback Delay ID 55 is not established as equivalent. Cirrostratus Synthverb is already implemented and tested at Fender Reverb ID 126 / display 127; do not add a duplicate. Next audit HeadRush Prime Drum Machine controls and categorized-generator coverage from its exact v5.0.0 guide/v5.2.0 notes. Preserve independent general research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
     {
@@ -3271,19 +3271,59 @@
       ],
       "device": "Fender Tone Master Pro; v1.8.87 is latest listed firmware, not installed-device evidence",
       "feature": "Implement and validate a separately identified, project-authored Spectral Reverb in the categorized Reverb picker."
+    },
+    {
+      "name": "Fractal FM9-family Feedforward Comb mapped to existing Stereo Filter",
+      "device": "Fractal Audio FM9 family; exact applicability to FM9 Mark II Turbo and installed firmware unverified",
+      "feature": "Map documented Feedforward Comb control roles onto the existing categorized Stereo Filter without adding an effect row.",
+      "date": "2026-12-08",
+      "category": "Filters & wah",
+      "picker_index": 96,
+      "display_number": 97,
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+          "revision": "November 2026 official PDF, checked 2026-12-08; printed p. 45 lists Feedforward and Feedback Comb as Stereo Filter types. It gives Delay Time 0–40 ms and qualitative Depth behavior (higher values deepen peaks/notches), but no numeric Depth range/default, tap equation/polarity, Mix law, DSP cost, or latency. The guide says it covers Axe-Fx III/FM3 blocks, so exact FM9 Mark II Turbo applicability remains unknown."
+        },
+        {
+          "title": "FM9 downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Official page checked 2026-12-08. Firmware v12.0 dated 2026-07-07 lists FM9 Original and FM9 Turbo, not Mark II Turbo by name; the page describes the Blocks Guide as Axe-Fx III/FM3 documentation. Installed firmware and exact Mark II applicability are unknown."
+        },
+        {
+          "title": "FM9 Mark II Turbo product page",
+          "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+          "revision": "Official product page checked 2026-12-08; confirms the Mark II Turbo variant but does not establish block-specific settings or installed firmware."
+        }
+      ],
+      "documented_controls": "Feedforward Comb is a Stereo Filter type. The guide says Delay Time (0–40 ms) sets spacing of peaks/notches, with longer times spacing them more closely, and higher Depth values deepen them. The general LFO availability statement covers standard filter types, All-Pass, and Ladder Filter; it does not document LFO modulation for comb types. The guide does not publish a numeric Depth range/default, exact tap polarity/equation, Mix behavior, type-specific behavior for generic controls, DSP cost, or latency.",
+      "project_controls": "No new effect row: project-authored Stereo Filter remains at Filters & wah picker index 96/display 97. For Feedforward/Feedback Comb the Delay Time control now uses 0–40 ms. The existing project Depth scale is 0–1 (default 0.5), with the project's positive delayed-tap equation; neither is presented as Fractal's control scale or DSP. A zero-time Feedforward tap coincides with dry input; Feedback Comb retains a one-sample minimum internally to avoid an algebraic loop. The project hides LFO controls for comb types because its processor does not modulate them and the guide does not document their use there. Comb mode adds no state or delay storage.",
+      "status": "Automated control mapping complete on the existing categorized Stereo Filter. This is a project-authored extension and claims no Fractal settings, equation, DSP, latency, or sound parity.",
+      "verification": {
+        "documentation": "The official guide, FM9 downloads page, and Mark II Turbo product listing were checked 2026-12-08. `make test-docs`, `make research-verify`, JSON parsing, and `git diff --check` pass after this record is updated.",
+        "native": "`make test-stereo-filter` passes the focused native regression. It checks the 40 ms maximum and 0 ms endpoint for both comb types, coincident Feedforward Comb behavior at zero time, unchanged memory, and zero process allocations.",
+        "browser": "`make web-test-stereo-filter` passes in HeadlessChrome 151 using the existing local prerecorded 48 kHz stereo Guitar-TECHS DI. It checks picker category/index 96, the 0–40 ms UI range, UI-to-WASM values including zero, hides LFO controls for comb modes, and captures Feedforward Comb Play output.",
+        "windows": "`make windows-cross-build` passes and compiles the shared core plus benchmark with MinGW; this is not a Windows audio-device test.",
+        "performance": "Three matched Linux Release runs on AMD Ryzen 9 5950X, 48 kHz stereo/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured callbacks/profile. Native state is 38,968 B, comb mode adds 0 B, fixed dry latency is 0 frames, and processing has no allocations. Baseline Low-pass p95 was 0.2771/0.4290/0.4107%; Feedforward Comb default 0.3075/0.3349/0.5138%, max delay/depth 0.2786/0.3919/0.3941%, and zero delay/max depth 0.4328/0.4136/0.3825%. Paired p95 deltas varied in sign from -0.0941 to +0.1557 percentage points, so incremental cost is not isolated above run variation. Deadline-sized sample counts by run were baseline 2/1/2, default 1/0/0, maximum 0/0/5, and zero 0/0/0. Host-scheduling-sensitive maxima and full percentile data are recorded in LATENCY_AND_QUALITY.md; these are isolated processor-call results, not device or total-chain guarantees."
+      },
+      "remaining": [
+        "Human listening, physical FM9 comparison, installed hardware firmware, exact Mark II Turbo block applicability, and Android/Linux/Windows target-device timing remain open.",
+        "The source does not publish numeric Depth bounds/defaults, exact tap equation/polarity, Mix law, DSP cost, or latency; no Fractal algorithm, settings, DSP, or sound parity is claimed."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fender Tone Master Pro Prismatic Delay source audit",
-    "date": "2026-12-07",
-    "category": "Delay",
-    "status": "Documentation audit complete as a source-limited result. Firmware history and the v1.8 article confirm the effect identity and qualitative pitched-delay behavior; the available v1.1.100 guide predates the addition, and the current v1.8.87 notes publish no parameter table. No safe exact-model control mapping is available, so no implementation or parity claim is justified."
-  },
-  "current_checkpoint": {
     "name": "Fender Tone Master Pro Spectral Reverb project-authored implementation",
     "date": "2026-12-08",
     "category": "Reverb",
     "status": "Automated project implementation complete. This remains a project-authored effect and does not claim Fender control, topology, algorithm, DSP, latency, or sound parity."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Feedforward Comb mapped to existing Stereo Filter",
+    "date": "2026-12-08",
+    "category": "Filters & wah",
+    "status": "Automated control mapping complete on the existing categorized Stereo Filter. Exact Mark II Turbo applicability, installed firmware, human listening, and device timing remain open; no Fractal settings, equation, DSP, latency, or sound parity is claimed."
   },
   "next_research": [
     {
