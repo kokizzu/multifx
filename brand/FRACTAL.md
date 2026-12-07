@@ -33,6 +33,53 @@ memory measurements and the remaining firmware/device limits.
 
 Source: [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed pp. 4 and 102; checked 2026-12-07.
 
+### Three-oscillator Synth comparison and project verification (2026-12-08)
+
+The November 2026 Blocks Guide, printed p. 102, describes a **three-oscillator
+monophonic** Synth. It tracks single-note playing; three voices do not mean
+three-note input polyphony. A shared Tracking Mode selects GUITAR or BASS
+range, with BASS tracking one octave lower to about F♯0. Each voice has Type
+(Sine, Triangle, Square, Sawtooth, Random, White Noise, Pink Noise, Off), Track
+(Off, Envelope Only, Pitch + Envelope, Quantize), Frequency, Shift, Tune
+(±50 cents), Duty Cycle (Triangle/Square only), Pan, low-pass Filter
+Frequency/Q, Attack, and its own Level. The block also exposes Mix, Level,
+Balance, Bypass, Bypass Mode, and
+Global Mix. The guide says setting a voice Off helps conserve CPU. Most numeric
+bounds/defaults, detector quality and latency, and DSP cost are not published.
+
+The [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/), checked
+2026-12-08, lists v12.0 for FM9 Original and FM9 Turbo but does not name Mark II
+Turbo. Its brief Blocks Guide description says Axe-Fx III/FM3, while the current
+PDF itself names FM9. This supports an FM9-family comparison; it does not
+confirm exact Mark II Turbo firmware applicability or the installed device
+firmware. The [exact-model product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit)
+names FM9 Mark II Turbo but does not resolve that firmware caveat.
+
+TabletFX's existing Three-Voice Tracked Synth is a project-authored comparison
+at Pitch ID 78. It shares one monophonic detector across three independently
+configured oscillators and provides the documented control roles, including a
+Guitar/Bass detector-range selector. Detector design, project bounds/defaults,
+mix law, and DSP are independent choices; no Fractal settings, algorithm, or
+sound parity is claimed. On deterministic F♯0 input, the project's first
+reported estimate at 21.333 ms is inaccurate, its first estimate within 2%
+arrives at 96 ms, and its voice settles within 1% at 117.333 ms. These are
+project tracking-response measurements, not Fractal or end-to-end latency; the
+project adds zero fixed audio-path frames.
+
+On 2026-12-08, focused native CTest, HeadlessChrome 151 browser/WASM Play on the
+local prerecorded 48 kHz stereo Guitar-TECHS DI, and the Windows MinGW
+shared-core/offline-renderer cross-build passed. The browser exercised three
+voices, Bass tracking, Mix/Level/Global Mix/Balance, and THRU/MUTE bypass. The
+project state is 1,030,400 B (`sizeof` 534,360 B) and `process()` allocates
+nothing. Two Release benchmark runs on Ryzen 9 5950X at 48 kHz stereo/128 frames
+measured default three-voice Mix p95 at 18.34% and 18.42%, p99 at 22.22% and
+21.68%, and p99.9 at 28.34% and 27.70% of the 2.667 ms callback budget, with no
+misses in either 20,000-callback run. Secondary profiles varied more and
+included deadline misses; see the full run notes in `LATENCY_AND_QUALITY.md`.
+These are isolated desktop processor-call figures, not Fractal DSP estimates or
+Android/Linux/Windows device guarantees. Listening, real-bass response, physical
+FM9 comparison, installed firmware, and native Windows audio remain open.
+
 ### Dual / Quad Chromatic — Pitch
 
 The November 2026 Fractal Audio Blocks Guide, pp. 76–79, describes Dual

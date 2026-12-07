@@ -3354,17 +3354,30 @@
     {
       "device": "Fractal FM9 Mark II Turbo",
       "feature": "Fractal FM9-family three-oscillator monophonic Synth comparison and verification",
-      "source": "Fractal Audio Systems Blocks Guide, November 2026, printed pp. 3 and 102; FM9 firmware/downloads and exact-model product/About pages checked 2026-11-25",
+      "source": "Fractal Audio Systems Blocks Guide, November 2026, printed p. 102; official FM9 Downloads page and exact-model product page rechecked 2026-12-08",
       "source_urls": [
         "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
         "https://www.fractalaudio.com/fm9-downloads/",
         "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
         "https://www.fractalaudio.com/about/"
       ],
-      "status": "Next in the categorized flagship queue: verify the existing project FractalThreeVoiceSynth against the current manufacturer Synth section, check picker/browser/native behavior, and document measured tracking latency. The project already has a three-voice synth, so do not add a redundant oscillator implementation unless a documented control gap remains. Preserve the Mark II Turbo firmware applicability caveat.",
+      "status": "Source comparison and automated project verification completed 2026-12-08. The existing project Synth already covers the documented oscillator/control roles; no redundant implementation was warranted. Native, local-prerecorded-guitar browser/WASM, and Windows MinGW cross-build checks pass. Default-Mix desktop benchmark is 18.34%/18.42% p95 and 22.22%/21.68% p99 across two runs, with zero default-profile misses; secondary-profile timing varied and included deadline misses. Manual real-bass/listening/device checks and exact Mark II Turbo firmware applicability remain open.",
       "known_controls": "The current guide documents a three-oscillator monophonic synth: shared Guitar/Bass tracking range; per voice waveform (Sine, Triangle, Square, Sawtooth, Random, White Noise, Pink Noise, Off), Track (Off, Env Only, Pitch+Env, Quantize), Frequency, Shift, Tune ±50 cents, Duty Cycle, Pan, low-pass Filter Freq/Q, Attack, and separate Voice 1/2/3 Level; block Mix, Level, Balance, Bypass, Bypass Mode, and Global Mix also exist. The guide states single-note tracking and BASS down to about F♯0; three oscillators do not mean three-note input polyphony. Most numeric bounds/defaults, DSP cost, and latency are unpublished.",
       "qualification": "The current guide has a November 2026 cover and gives FM9-family evidence. Firmware v12.0 is labeled for FM9 Original and FM9 Turbo, not Mark II Turbo by name; exact applicability is inferred from family coverage, and installed firmware is unknown. The project may use independent controls, detector design, ranges, defaults, and DSP; its Bass tracker has a project-measured response delay and is not evidence of Fractal tracking quality or parity.",
-      "implementation_estimate": "Four-voice Chromatic implementation measured 675,480 B native without delay, 2,211,496 B with all four 2-second rings; 19.8103/26.3085/30.3267/35.6049/39.2801% p50/p95/p99/p99.9/max of a 2.667 ms deadline on Ryzen 9 5950X. These are measured project results, not Fractal DSP or target-device estimates."
+      "implementation_estimate": "Project-authored Three-Voice Tracked Synth at Pitch ID 78 reports 1,030,400 B from memory_bytes() (sizeof 534,360 B) and zero process allocations. Two Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames measured normal three-voice default-Mix p50/p95/p99/p99.9/max of 11.3741/18.3391/22.2231/28.3433/56.9678% and 11.3996/18.4216/21.6790/27.6998/71.2448% of the 2.6667 ms callback budget, with 0/20,000 misses each. Secondary profiles varied and included deadline misses; the cause is unresolved. These are isolated project processor-call figures, not Fractal DSP or device guarantees.",
+      "verification": {
+        "native": "make test-fractal-three-voice-synth-mix passed focused CTest 1/1.",
+        "browser": "make web-test-fractal-three-voice-synth-mix passed HeadlessChrome 151/WASM Play using the existing local prerecorded Guitar-TECHS DI. It exercises three voices, Bass tracking, Mix, Level, Global Mix, Balance and THRU/MUTE; disabled-offset identity, enabled-offset equivalence, both clamps, THRU identity, and zero fixed audio-path frames are verified.",
+        "windows": "make windows-cross-build passed for the MinGW shared core/offline renderer; native Windows audio/device playback remains untested.",
+        "performance": "Two 20,000-callback default-Mix runs on Ryzen 9 5950X at 48 kHz stereo/128 frames: p95 18.3391%/18.4216%, p99 22.2231%/21.6790%, p99.9 28.3433%/27.6998%; zero default-profile misses. Secondary profiles show run-to-run variation and misses, detailed in LATENCY_AND_QUALITY.md.",
+        "latency_memory": "F#0 deterministic project tracking response: inaccurate first report 21.333 ms, first estimate within 2% at 96 ms, voice within 1% at 117.333 ms. These are project response values; fixed path delay is 0 frames. Native memory_bytes() 1,030,400 B; sizeof 534,360 B; process allocations 0."
+      },
+      "remaining": [
+        "Manual real-guitar and real-bass listening/tracking response and musical output-level/artifact checks.",
+        "Physical FM9 comparison, installed hardware firmware, and exact FM9 Mark II Turbo applicability.",
+        "Sustained full-chain CPU/latency and memory checks on target Android, Linux, and Windows devices; MinGW cross-build does not establish native Windows audio behavior.",
+        "Fractal publishes no Synth DSP cost, numeric bounds/defaults for most controls, or detector accuracy/latency; do not claim those or sound parity."
+      ]
     },
     {
       "device": "HeadRush Prime",

@@ -1111,7 +1111,7 @@ All 10 profiles had 0/3,000 callback deadline misses. These measurements cover o
 
 ### Three-voice tracked synth benchmark (2026-11-25)
 
-The project-authored synth shares one monophonic detector across three generated voices; this is not chord tracking. The detector path differs by Guitar/Bass selection. At 48 kHz, Guitar mode decimates to about 24 kHz and analyzes 512 samples (~21.3 ms); Bass mode analyzes 1,024 samples near 8 kHz (~128 ms) with 32 ms hops. Bass mode's observed response is about 0.1–0.22 s depending on buffering. These are analysis/control-response intervals, not fixed audio-path latency or measured end-to-end response. A fixed 80 ms release is applied to the envelopes.
+At the 2026-11-25 checkpoint, the project-authored synth shared one monophonic detector across three generated voices; this was not chord tracking. The detector path differed by Guitar/Bass selection. At 48 kHz, Guitar mode decimated to about 24 kHz and analyzed 512 samples (~21.3 ms); the then-current Bass mode analyzed 1,024 samples near 8 kHz (~128 ms) with 32 ms hops. Bass mode's observed response was about 0.1–0.22 s depending on buffering. These were analysis/control-response intervals, not fixed audio-path latency or measured end-to-end response. A fixed 80 ms release was applied to the envelopes. **The Bass detector was changed on 2026-11-29** to a 768-sample frame near 8 kHz with 256-sample hops; the dated 2026-11-29 checklist below and this 2026-12-08 revalidation record the current response.
 
 On Ryzen 9 5950X/GCC 13.3 Release, 48 kHz stereo/128-frame blocks (2.667 ms deadline; 2,000 warm-up, 5,000 measured calls), all three voices active in Pitch + envelope mode measured **Guitar** p50/p95/p99/p99.9/max **11.7641/15.1125/17.0858/20.6417/22.3742%** and **Bass** **11.8406/17.3034/20.9259/27.9432/50.2461%** of the callback deadline. Owned processor state was **1,031,344 B**. Input was deterministic synthetic benchmark data; the Bass-mode peak is a material callback spike and these isolated CPU figures do not predict tablet/device behavior or tracking accuracy.
 
@@ -1120,6 +1120,34 @@ On Ryzen 9 5950X/GCC 13.3 Release, 48 kHz stereo/128-frame blocks (2.667 ms dead
 **Synth Balance follow-up (2026-11-29):** The project added a signed Balance control to the existing three-voice Synth. The Fractal Audio Blocks Guide (November 2026, pp. 4 and 102) describes its Balance role but publishes no range, default, or curve. The project uses −100…+100, default 0, attenuating only the opposite stereo output after dry/wet mixing; center is identity and mono is unchanged. This adds no buffer, fixed latency, or process allocation and increases native state by 8 B over the preceding Mix/Global Mix build (1,031,392 B → 1,031,400 B). On Ryzen 9 5950X Release at 48 kHz stereo/128 frames, the **full Synth** at 50% Mix measured Balance center p50/p95/p99/p99.9/max **10.6661/12.2073/13.2011/17.6304/34.0018%**, hard left **10.5085/11.5930/12.3659/16.5548/29.5470%**, and hard right **10.6495/12.0978/13.3383/17.8527/26.2616%** of the 2.667 ms callback deadline. Each profile had 0/20,000 misses and zero process allocations. The close figures do not resolve Balance-only marginal CPU above measurement noise; these are full Synth measurements, not a tablet/device guarantee. Browser/WASM Play on local guitar DI verified Global Mix equivalence/clamps and distinct Balance output at left, center, and right; left/right versus center max absolute differences were 0.280856/0.268207 and relative RMS differences 0.738898/0.673818. Human listening and target-device measurements remain open.
 
 The browser smoke now plays the local prerecorded Guitar-TECHS DI through three active voices (Sine/Triangle/Square), Pitch + envelope tracking and Bass range at picker ID 78. It changed 95,596 samples with RMS difference 0.44038 versus dry input. `make web-test` also passed the wider native/WASM chain comparison. These establish operation and numeric parity, not useful musical levels, note accuracy, listening quality or performance on hardware. Real-bass input and human listening remain outstanding.
+
+**Current revalidation (2026-12-08):** `make test-fractal-three-voice-synth-mix`
+passed the focused native CTest (1/1); `make web-test-fractal-three-voice-synth-mix`
+passed HeadlessChrome 151/WASM Play using the local prerecorded Guitar-TECHS
+DI; and `make windows-cross-build` passed the MinGW shared-core/offline-renderer
+build. The browser exercised three voices (Sine/Triangle/Square), Bass tracking,
+Mix, Level, Global Mix, Balance, and THRU/MUTE bypass; disabled-offset identity,
+enabled-offset equivalence, both clamps, and THRU identity were exact, with zero
+fixed-path frames. The effect is 1,030,400 B according to `memory_bytes()`
+(`sizeof(FractalThreeVoiceSynth)` 534,360 B); both benchmark runs measured zero
+`process()` allocations.
+
+Two Release benchmark runs on an AMD Ryzen 9 5950X used deterministic 110 Hz
+harmonic input, 48 kHz stereo, 128-frame callbacks (2.6667 ms), 3,000 warm-up,
+and 20,000 measured callbacks per profile. For the normal three-active-voice
+default Mix, Run 1 p50/p95/p99/p99.9/max was 11.3741/18.3391/22.2231/28.3433/
+56.9678%; Run 2 was 11.3996/18.4216/21.6790/27.6998/71.2448% of the callback
+budget. Both default profiles had 0/20,000 misses. In other profiles, Run 1
+had one miss at Mix Off (p95 19.5527%, max 119.0657%); Run 2 had 24 Mix-Off,
+28 Global-Mix +20 pp, 43 Global-Mix −20 pp, 29 all-voices-off, and 13 single-
+voice misses. Run 2's p95 in those profiles ranged from 27.72% to 30.28%, and
+p99.9 from 87.33% to 131.89%; its maximum ranged from 140.47% to 339.68%.
+The zero-voice and Mix-Off profiles also varied, so the cause of this run-to-run
+spread was not isolated. Keep it visible rather than treating the default
+profile as a universal worst case. These single-processor desktop measurements
+do not establish stable full-chain, browser, mobile, or live-device load; target
+device timing remains open. The project adds zero fixed sample-path latency;
+the benchmark does not measure algorithmic response or note tracking.
 
 ## Fractal FM9-family Synth Bypass Mode subset (2026-12-07)
 
