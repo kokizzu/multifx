@@ -1739,11 +1739,11 @@ Revalidated `make bench-fractal-flanger-vco` on an AMD Ryzen 9 5950X Linux Relea
 
 | LFO Quantize | p50 | p95 | p99 | p99.9 | max | Native state |
 |---|---:|---:|---:|---:|---:|---:|
-| Off | 0.184% | 0.240% | 0.341% | 0.470% | 2.255% | 15,736 B |
-| 8 steps | 0.183% | 0.280% | 0.355% | 0.535% | 1.177% | 15,736 B |
-| 16 steps | 0.183% | 0.300% | 0.353% | 0.583% | 1.368% | 15,736 B |
+| Off | 0.183% | 0.313% | 0.378% | 0.789% | 11.187% | 15,736 B |
+| 8 steps | 0.181% | 0.314% | 0.365% | 0.670% | 1.838% | 15,736 B |
+| 16 steps | 0.183% | 0.296% | 0.347% | 0.645% | 1.599% | 15,736 B |
 
-The highest observed callback was 60.142 µs (2.255% of budget), below one callback deadline. These isolated desktop measurements are not device or full-chain guarantees. Native state includes the existing LFO-bin state; selecting a bin count changes no allocated memory. Physical Fractal comparison, firmware/model applicability, tablet timing, and human listening remain open.
+Revalidated 2026-12-07 with 20,000 callbacks per profile. The highest quantizer-profile callback was 298.318 µs (11.187% of budget); all profiles stayed below the 2.667 ms deadline. Median and tail differences across step counts are within host timing variability, so these results do not establish a CPU increase or reduction from quantization. These isolated desktop measurements are not device or full-chain guarantees. Native state includes the existing LFO-bin state; selecting a bin count changes no allocated memory or fixed path latency. Physical Fractal comparison, firmware/model applicability, tablet timing, and human listening remain open.
 ## Fender Tone Master Pro Studio Pan Delay Modulation and Spillover — 2026-11-29
 
 The older Model Guide v1.1.100 / Rev. A, printed p. 50, names Mod Rate, Mod Depth, Mod Mode, and Spillover; it describes SINE, TRI, RAND, and TRIG qualitatively, with TRIG restarting a ramp when input reaches a threshold. That guide publishes no numeric modulation ranges/defaults, waveform curves, trigger threshold, or DSP topology. A newer official Guide-H PDF is listed in current Fender downloads, but the available document reader rejected the PDF; its revision and Studio Delay parameter details are unverified. Firmware notes through v1.8.87 dated 2026-11-23 list no Studio Delay changes. TabletFX uses project-authored Mod Rate 0.05–10 Hz (0.8 Hz default), Mod Depth 0–10 ms (0 ms default, peak excursion around the selected delay), and Sine/Triangle/Random/Triggered modes (Sine default). Triggered mode uses a project-authored −36 dBFS crossing and rearms below −42 dBFS. Spillover defaults off; when on, bypass passes dry at unity, adds the stored wet tail at the current Mix, and stops writing incoming audio into the delay ring. These are project controls and do not claim Fender settings, DSP, or sound parity.
