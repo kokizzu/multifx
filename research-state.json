@@ -6,48 +6,45 @@
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "d1881d0b6688fcd1b20cc610c0b9b7ce2be7de6d",
   "latest_audit": {
-    "name": "Fractal FM9 Pitch control source and code-mapping recheck",
-    "device": "Fractal FM9 Mark II Turbo",
-    "feature": "Recheck exact-model source applicability and the safe project mapping for Detector Source, Chromatic NOTES/CHORDS, Whammy/Virtual Capo splice Tracking, Formant Correction/Shift, and Pitch Mix; preserve unknowns.",
+    "name": "HeadRush Prime Acoustic Sim control audit",
     "date": "2026-12-07",
-    "category": "Pitch",
-    "picker_index": 112,
-    "display_number": 113,
+    "category": "Instrument simulation",
+    "picker_index": 141,
+    "display_number": 142,
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
-        "revision": "November 2026; cover/product comparison includes FM9; printed pp. 76–78 checked 2026-12-07. The guide says features vary by product."
+        "title": "HeadRush Prime product page and model catalogue",
+        "url": "https://www.headrushfx.com/products/prime/",
+        "revision": "Live page checked 2026-12-07. The model card says Acoustic Sim is inspired by BOSS Acoustic Simulator; Acoustic Pre is listed separately as HeadRush Original. No Acoustic Sim controls, ranges, or defaults are published."
       },
       {
-        "title": "FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Live page checked 2026-12-07. It describes the linked Blocks Guide as covering Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo by name. Installed firmware is unknown."
+        "title": "HeadRush Downloads",
+        "url": "https://www.headrushfx.com/downloads.html",
+        "revision": "Current page checked 2026-12-07. It lists Prime firmware 5.2 and the v5.2 User Guide. The linked PDF was inaccessible through the research reader; this does not establish installed firmware or v5.2 control behavior."
       },
       {
-        "title": "FM9 Mark II Turbo product page",
-        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
-        "revision": "Official product page checked 2026-12-07; confirms the exact SKU exists, but does not state whether the guide controls or listed firmware apply to it."
+        "title": "HeadRush Prime User Guide v5.0.0",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+        "revision": "Previously readable guide checked 2026-12-01; no Acoustic Sim-specific parameter table was found."
       }
     ],
-    "documented_controls": "The guide's Pitch Block common parameters (printed pp. 76–78) distinguish: Detector Source selects the signal used in pitch calculations for applicable types; Detune and Crystal types do not use it. Block In analyzes at the Pitch block input, including internal Pitch feedback and effect tails; physical Input 1/2/3/4 uses that input independently of preceding preset effects and may help single-note tracking. Pitch Tracking on Chromatic types optimizes for single NOTES or CHORDS; the separate Tracking control on Whammy/Virtual Capo fine-tunes splice length. Formant Correction is ON/OFF on Chromatic, Diatonic, Arpeggiator, and Custom Shifter; Formant Shift moves resonances by ±12 semitones without changing note pitch. The Pitch Mix page lists Mix, Level, Balance, Bypass, Bypass Mode, Input Gain, Kill Dry, and Global Mix. The guide does not detail the detector/formant algorithms, measured tracking quality/latency, DSP cost, or most defaults.",
-    "project_controls": "No code or UI change. Project Pitch ID 112 is fixed-shift processing with no input-note detector and the chain has no independent physical detector-input bus, so NOTES/CHORDS, Detector Source, and Fractal Formant Correction are not safely mappable. ID 146 Custom Shifter has a project-authored monophonic tracker on block input and project-authored formant-envelope controls; it has no chord mode or selectable Input 1/2/3/4 source and does not reproduce Fractal controls/algorithms.",
-    "status": "Documentation audit complete and rechecked 2026-12-07. The November 2026 Blocks Guide is FM9-family evidence, but the downloads page describes it as Axe-Fx III/FM3 only and firmware v12.0 lists FM9 Original/Turbo, not Mark II Turbo. The exact product page confirms the Mark II Turbo SKU but not its control or firmware applicability. Pitch Tracking (Chromatic NOTES/CHORDS) is distinct from Whammy/Virtual Capo splice-length Tracking. No code/control mapping is justified: ID 112 is fixed-shift without note detection or an independent detector bus; ID 146 is monophonic and its formant controls are project-authored. No Fractal settings, algorithm, DSP, or sound parity is claimed.",
+    "documented_controls": "The current catalog establishes the model name and BOSS Acoustic Simulator inspiration, but supplies no control names, numeric ranges, defaults, DSP cost, latency, or instance limit. Acoustic Pre is a separate HeadRush Original model. The v5.2 guide is listed but inaccessible through the current research reader, so v5.2 details remain unknown; do not infer BOSS controls from the inspiration label.",
+    "project_controls": "No code change. TabletFX already has a default-disabled, project-authored Acoustic Simulator at Instrument simulation ID 141/display 142 with body/character, resonance, attack/upper-harmonic, Mix, and Level controls. Those controls are project choices; the effect does not claim Prime/BOSS settings, DSP, or sound parity.",
+    "status": "Documentation audit complete at the evidence currently accessible. The live catalog and downloads listing were checked; the v5.0 guide has no Acoustic Sim-specific parameter table, and the v5.2 guide link could not be opened through this reader. The existing project effect covers the functional role and no source-backed code change is justified.",
     "verification": {
-      "documentation": "`make test-docs` passed in the current shared checkout (332 source requirements, 347 tracked rows); `make research-verify` passed against the candidate state; isolated `git diff --check` passed. A clean HEAD-based mirror fails the same docs validator on 12 pre-existing duplicate requirement IDs (DLY-06, DLY-07, DLY-19, DLY-22, DYN-11, DYN-15, EQF-14, INS-01, INS-02, INS-03, PIT-01, SYN-14); this checkpoint changes no table IDs. No DSP, UI, or runtime behavior changed, so native/browser/Windows builds were not applicable to this documentation-only checkpoint."
+      "documentation": "HeadRush's current model catalogue and downloads page were checked on 2026-12-07. The current source reader could not open the listed v5.2 PDF. No DSP/UI behavior changed, so native/browser/Windows builds and callback benchmarks were not rerun for this documentation-only audit; the existing Acoustic Simulator automated evidence remains recorded in the checkpoint and latency report."
     },
     "remaining": [
-      "Exact availability/behavior on FM9 Mark II Turbo remains unknown because the current guide/download-page scope conflicts and firmware v12.0 does not name Mark II Turbo; installed device firmware is unknown.",
-      "Manufacturer detector/formant algorithms, tracking quality, measured latency, DSP cost, and most defaults remain unpublished.",
-      "Human listening, physical FM9 Mark II Turbo comparison, and Android/Linux/Windows target-device checks remain manual.",
-      "No Fractal pitch tracking, detector routing, formant algorithm, Pitch Mix setting, DSP, or sound parity is claimed."
+      "Inspect an accessible official Prime v5.2 guide copy to verify current Acoustic Sim controls and any v5.0-to-v5.2 changes; current firmware on any device remains unknown.",
+      "Human listening, physical HeadRush/BOSS comparison, native Windows UI/audio-device testing, and Android/Linux/Windows target-device timing remain open.",
+      "No HeadRush/BOSS settings, DSP, or sound parity is claimed."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Fractal FM9 Mark II Turbo — three-oscillator monophonic Synth comparison",
-    "next_feature": "Verify the existing FractalThreeVoiceSynth against the current manufacturer Synth section; check picker/browser/native behavior and document measured tracking latency. Do not add a redundant oscillator implementation unless a documented control gap remains; preserve the exact-model firmware applicability caveat.",
-    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added."
+    "next_device": "Fender Tone Master Pro — Pitch Sequencer parameter audit",
+    "next_feature": "Check the exact current Tone Master Pro Model Guide and firmware notes for Pitch Sequencer controls and applicability; compare against the existing categorized pitch-sequencing behavior, then implement only a documented gap with a safe default, native/browser/WASM/Windows automated checks, and callback-budget/memory reporting.",
+    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Continue with Fender Tone Master Pro Pitch Sequencer. Preserve independent expression-volume and footswitch-display queues."
   },
   "completed_checkpoints": [
     {
@@ -2947,6 +2944,15 @@
         "Exact Synth Bypass Mode options/default and FM9 Mark II Turbo applicability remain unknown.",
         "Installed firmware, real-bass tracking, human listening, and target-device timing remain open."
       ]
+    },
+    {
+      "name": "HeadRush Prime Acoustic Sim control audit",
+      "device": "HeadRush Prime",
+      "date": "2026-12-07",
+      "category": "Instrument simulation",
+      "picker_index": 141,
+      "display_number": 142,
+      "status": "Documentation-limited source audit complete. The official catalogue documents only the Acoustic Sim name and BOSS inspiration; exact controls and firmware behavior remain unknown. Existing project-authored effect coverage remains in place."
     }
   ],
   "previous_checkpoint": {
@@ -2958,12 +2964,12 @@
     "status": "Documentation audit complete and rechecked 2026-12-07. The November 2026 Blocks Guide is FM9-family evidence, but the downloads page describes it as Axe-Fx III/FM3 only and firmware v12.0 lists FM9 Original/Turbo, not Mark II Turbo. The exact product page confirms the Mark II Turbo SKU but not its control or firmware applicability. Pitch Tracking (Chromatic NOTES/CHORDS) is distinct from Whammy/Virtual Capo splice-length Tracking. No code/control mapping is justified: ID 112 is fixed-shift without note detection or an independent detector bus; ID 146 is monophonic and its formant controls are project-authored. No Fractal settings, algorithm, DSP, or sound parity is claimed."
   },
   "current_checkpoint": {
-    "name": "Fractal FM9-family Synth Bypass Mode subset",
+    "name": "HeadRush Prime Acoustic Sim control audit",
     "date": "2026-12-07",
-    "category": "Synth",
-    "picker_index": 78,
-    "display_number": 79,
-    "status": "Automated-complete project-authored THRU/MUTE subset on existing Synth ID 78. Native regression, local Guitar-TECHS DI browser/WASM Play, and Windows MinGW shared-core/offline-renderer cross-build pass. THRU preserves disabled dry output and MUTE is silent; the active Synth processing path is unchanged. Full-Synth callback reruns are recorded separately and show occasional over-budget outliers. Exact Synth bypass choices, FM9 Mark II Turbo applicability, installed firmware, real-bass quality, target-device timing, and human listening remain open; Fractal settings/DSP/sound parity is not claimed."
+    "category": "Instrument simulation",
+    "picker_index": 141,
+    "display_number": 142,
+    "status": "The current Prime catalogue identifies Acoustic Sim as inspired by BOSS Acoustic Simulator and lists Acoustic Pre separately as HeadRush Original. The v5.0 guide review found no Acoustic Sim-specific parameter table; the listed v5.2 guide could not be opened through the research reader. Existing project-authored Acoustic Simulator coverage remains in place. Exact Prime controls and firmware behavior are unknown; no sound/DSP parity is claimed. Human listening, physical comparison, and target-device timing remain open."
   },
   "next_research": [
     {

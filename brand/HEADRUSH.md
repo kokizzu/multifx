@@ -2,6 +2,33 @@
 
 ## Prime
 
+### Acoustic Sim controls audit (2026-12-07)
+
+- [x] The current Prime model catalogue lists **Acoustic Sim** and labels it
+  “Inspired by Boss® Acoustic Simulator.” **Acoustic Pre** is a separate
+  HeadRush Original model. The catalogue provides no Acoustic Sim control
+  table, parameter names, numeric bounds, or defaults.
+- [x] HeadRush Downloads currently lists Prime firmware 5.2 and the v5.2 User
+  Guide. The v5.2 PDF endpoint was inaccessible through the research reader in
+  this audit. The previously readable Prime v5.0.0 guide did not provide an
+  Acoustic Sim-specific parameter table. Exact current Prime controls,
+  firmware applicability, DSP cost, latency, and instance limits therefore
+  remain unverified; do not infer BOSS controls from the inspiration label.
+- [x] TabletFX already has a default-disabled, project-authored Acoustic
+  Simulator at Instrument simulation ID 141 / display 142. Its body/character,
+  resonance, attack/upper-harmonic, Mix, and Level controls are project choices.
+  The source audit finds no additional control mapping that can be implemented
+  safely from the published Prime evidence; no DSP or sound parity is claimed.
+- [ ] Inspect an accessible official v5.2 guide copy or verify the installed
+  Prime controls. Human listening, device comparison, and target-device timing
+  remain manual.
+
+Sources:
+
+- [Current HeadRush Prime model catalogue](https://www.headrushfx.com/products/prime/)
+- [Current HeadRush downloads, including Prime v5.2](https://www.headrushfx.com/downloads.html)
+- [HeadRush Prime User Guide v5.0.0](https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf)
+
 ### Drum Machine Count-In
 
 Prime User Guide v5.0.0 §4.11.3 (printed p. 46) documents an ON/OFF
