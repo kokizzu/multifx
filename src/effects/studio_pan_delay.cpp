@@ -319,8 +319,6 @@ void StudioPanDelay::process(std::span<float> interleaved,
         } else if (detector >= kModTriggerThreshold &&
                    modulation_trigger_armed_) {
             triggered_mod_phase_ = 0.0F;
-            triggered_mod_sine_phase_ = 0.0F;
-            triggered_mod_cosine_phase_ = 1.0F;
             modulation_trigger_armed_ = false;
         }
 
@@ -431,8 +429,6 @@ void StudioPanDelay::reset() noexcept {
     mod_sine_phase_ = 0.0F;
     mod_cosine_phase_ = 1.0F;
     triggered_mod_phase_ = 0.0F;
-    triggered_mod_sine_phase_ = 0.0F;
-    triggered_mod_cosine_phase_ = 1.0F;
     mod_normalization_counter_ = 0U;
     modulation_random_state_ = 0x6D2B79F5U;
     held_random_modulation_ = next_random_modulation();
@@ -532,7 +528,7 @@ float StudioPanDelay::modulation_value() const noexcept {
     return mod_mode_weights_[0U] * mod_sine_phase_ +
            mod_mode_weights_[1U] * triangle +
            mod_mode_weights_[2U] * held_random_modulation_ +
-           mod_mode_weights_[3U] * triggered_mod_sine_phase_;
+           mod_mode_weights_[3U] * (2.0F * triggered_mod_phase_ - 1.0F);
 }
 
 float StudioPanDelay::selected_delay_time_ms() const noexcept {
@@ -814,14 +810,6 @@ void StudioPanDelay::advance_modulation() noexcept {
 
     triggered_mod_phase_ += mod_phase_increment_;
     if (triggered_mod_phase_ >= 1.0F) triggered_mod_phase_ -= 1.0F;
-    const float next_triggered_sine =
-        triggered_mod_sine_phase_ * mod_cosine_increment_ +
-        triggered_mod_cosine_phase_ * mod_sine_increment_;
-    const float next_triggered_cosine =
-        triggered_mod_cosine_phase_ * mod_cosine_increment_ -
-        triggered_mod_sine_phase_ * mod_sine_increment_;
-    triggered_mod_sine_phase_ = next_triggered_sine;
-    triggered_mod_cosine_phase_ = next_triggered_cosine;
 
     if (++mod_normalization_counter_ == 4096U) {
         const auto normalize = [](float& sine, float& cosine) noexcept {
@@ -836,7 +824,6 @@ void StudioPanDelay::advance_modulation() noexcept {
             }
         };
         normalize(mod_sine_phase_, mod_cosine_phase_);
-        normalize(triggered_mod_sine_phase_, triggered_mod_cosine_phase_);
         mod_normalization_counter_ = 0U;
     }
 }

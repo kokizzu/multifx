@@ -536,6 +536,31 @@ void test_mod_modes_change_wet_delay_and_reset_deterministically() {
                 "a Mod Mode did not change the wet delay output");
     }
 
+    const auto first_echo_frame = [](StudioDelayModMode mode) {
+        auto parameters = impulse_parameters();
+        parameters.delay_time_ms = 30.0F;
+        parameters.feedback = 0.0F;
+        parameters.mix = 1.0F;
+        parameters.mod_rate_hz = 4.0F;
+        parameters.mod_depth_ms = 8.0F;
+        parameters.mod_mode = mode;
+        StudioPanDelay delay(8000.0F, 60.0F, parameters);
+        std::vector<float> audio(500U * 2U, 0.0F);
+        audio[0U] = 1.0F;
+        audio[1U] = 1.0F;
+        delay.process(audio, 2U);
+        for (std::size_t frame = 1U; frame < 500U; ++frame) {
+            const float left = std::abs(audio[frame * 2U]);
+            const float right = std::abs(audio[frame * 2U + 1U]);
+            if (std::max(left, right) > 1.0e-5F) return frame;
+        }
+        return std::size_t{500U};
+    };
+    const auto triggered_echo = first_echo_frame(StudioDelayModMode::Triggered);
+    const auto sine_echo = first_echo_frame(StudioDelayModMode::Sine);
+    require(triggered_echo < 230U && sine_echo > 250U,
+            "Triggered mode did not restart its project ramp at the input threshold");
+
     auto parameters = impulse_parameters();
     parameters.mix = 0.0F;
     parameters.mod_depth_ms = 10.0F;

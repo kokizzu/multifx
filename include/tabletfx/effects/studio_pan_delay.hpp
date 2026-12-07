@@ -99,9 +99,9 @@ struct StudioPanDelayParameters {
  * Pan Rate/Depth/Mode. Project Mod Rate is 0.05..10 Hz (default 0.8 Hz), Mod
  * Depth is 0..10 ms peak excursion (default 0), and Mod Mode offers
  * Sine/Triangle/Random/Triggered (default Sine); Fender publishes no curves,
- * range, or defaults. Triggered mode restarts its modulation phase on an input
- * crossing above a project-authored -36 dBFS threshold and rearms below
- * -42 dBFS. Spillover defaults off; when enabled, bypass passes dry at unity,
+ * range, or defaults. Triggered mode restarts a project-authored bipolar ramp
+ * on an input crossing above a -36 dBFS threshold and rearms below -42 dBFS.
+ * Spillover defaults off; when enabled, bypass passes dry at unity,
  * adds the stored wet tail at the current Mix level, and stops feeding new
  * input to the ring. These controls do not claim Fender settings or DSP parity.
  *
@@ -285,8 +285,6 @@ private:
     float mod_sine_phase_ = 0.0F;
     float mod_cosine_phase_ = 1.0F;
     float triggered_mod_phase_ = 0.0F;
-    float triggered_mod_sine_phase_ = 0.0F;
-    float triggered_mod_cosine_phase_ = 1.0F;
     float held_random_modulation_ = 0.0F;
     std::uint32_t modulation_random_state_ = 0x6D2B79F5U;
     bool modulation_trigger_armed_ = true;

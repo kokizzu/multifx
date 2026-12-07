@@ -30395,7 +30395,7 @@ async function runBrowserSelfTest() {
                    !EFFECT_NAMES[123]?.startsWith("Studio Pan Delay · project-authored") ||
                    effectRows[123]?.dataset.category !== "delay" ||
                    effectRows[123]?.querySelector(".effect-category-tag")?.textContent !== "Delay" ||
-                     DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0,0,0,0,120,4" ||
+                      DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0,0,0,0,120,4,0.8,0,0,0" ||
                    !EFFECT_NAMES[124]?.startsWith("Essex Vibe · project-authored controls") ||
                    effectRows[124]?.dataset.category !== "modulation" ||
                    effectRows[124]?.querySelector(".effect-category-tag")?.textContent !== "Modulation" ||
@@ -33155,6 +33155,8 @@ async function runBrowserSelfTest() {
          testResult.dataset.status = "passed";
          testResult.textContent = JSON.stringify(focusedReport);
          document.title = "PASS · TabletFX Glooper-inspired looper browser test";
+       if (new URLSearchParams(location.search).get("selftest") === "studio-pan-delay") {
+        testResult.textContent = "Checking Studio Pan Delay modulation and spillover with local guitar playback…";
         const studioPanDelaySmoke = await runStudioPanDelayBrowserSmokeTest(
           reference, captureView, captureBuffer,
         );
