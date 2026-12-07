@@ -1603,7 +1603,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   configurePrimeDrumMachine(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
-        values.length !== 16) {
+        values.length !== 19) {
       return;
     }
     this.module._tf_chain_set_prime_drum_machine(this.chain, ...values);

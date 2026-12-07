@@ -761,7 +761,7 @@ const DEFAULT_PARAMETERS = {
   essexVibe: [0.8, 0.65, 0, 2, 0, 1, 0, 120, 1],
   euclideanDelay: [125, 8, 3, 0, 0.25, 0.25, 0, 20, 20000, 0],
   synthTextureReverb: [0.25, 0.45, 4.5, 7200, 0, 240, 0, 0, 20000, 3, 0, 0, 0, 0, 0],
-  primeDrumMachine: [120, 0.25, 1, 0.65, 0, 0.75, 0.65, 0.35, 0.30, 0, 0.5, 0, 0.12, 0, 1, 0],
+  primeDrumMachine: [120, 0.25, 1, 0.65, 0, 0.75, 0.65, 0.35, 0.30, 0, 0.5, 0, 0.12, 0, 1, 0, 0, 0, 4],
   filteredDelay: [350, 0.25, 0.25, 120, 6000, 0, 120, 4],
   sweepDelay: [350, 0.25, 0.25, 250, 6000, 1.2, 0.5, 0, 90, 1, 0, 120, 4],
   drive: 3,
@@ -6249,7 +6249,11 @@ const primeDrumMachineControls = [
   document.querySelector("#prime-drum-machine-drive"),
   document.querySelector("#prime-drum-machine-bars"),
   document.querySelector("#prime-drum-machine-style"),
+  document.querySelector("#prime-drum-machine-auto-tempo"),
+  document.querySelector("#prime-drum-machine-auto-fill"),
+  document.querySelector("#prime-drum-machine-auto-fill-rate"),
 ];
+let primeDrumMachinePreviousStyle = Number(primeDrumMachineControls[15].value);
 const primeDrumMachineStart = document.querySelector("#prime-drum-machine-start");
 const primeDrumMachineCountInStart = document.querySelector("#prime-drum-machine-count-in-start");
 const primeDrumMachineStop = document.querySelector("#prime-drum-machine-stop");
@@ -13772,6 +13776,14 @@ function updateSynthTextureReverb() {
 }
 
 function updatePrimeDrumMachine() {
+  const selectedStyle = Math.max(0, Math.min(3,
+    Math.round(Number(primeDrumMachineControls[15].value)),
+  ));
+  if (selectedStyle !== primeDrumMachinePreviousStyle &&
+      primeDrumMachineControls[16].checked) {
+    primeDrumMachineControls[0].value = String([120, 100, 110, 80][selectedStyle]);
+  }
+  primeDrumMachinePreviousStyle = selectedStyle;
   const values = [
     Number(primeDrumMachineControls[0].value),
     Number(primeDrumMachineControls[1].value) / 100,
@@ -13788,7 +13800,10 @@ function updatePrimeDrumMachine() {
     Number(primeDrumMachineControls[12].value) / 100,
     Number(primeDrumMachineControls[13].value) / 100,
     Number(primeDrumMachineControls[14].value),
-    Number(primeDrumMachineControls[15].value),
+    selectedStyle,
+    primeDrumMachineControls[16].checked ? 1 : 0,
+    primeDrumMachineControls[17].checked ? 1 : 0,
+    Number(primeDrumMachineControls[18].value),
   ];
   const formats = [
     (value) => `${Math.round(value)} BPM`,
@@ -13807,6 +13822,9 @@ function updatePrimeDrumMachine() {
     (value) => `${Math.round(value * 100)}%`,
     (value) => `${value} bar${value === 1 ? "" : "s"}`,
     (value) => ["Rock", "Pop", "Shuffle", "Half-time"][value] || "Rock",
+    null,
+    null,
+    (value) => `${value} bar${value === 1 ? "" : "s"}`,
   ];
   primeDrumMachineControls.forEach((control, index) => {
     const output = control.parentElement.querySelector("output");
@@ -32401,8 +32419,8 @@ async function runBrowserSelfTest() {
                      !EFFECT_NAMES[127]?.startsWith("Drum Machine · project-authored patterns") ||
                      effectRows[127]?.dataset.category !== "loop" ||
                      effectRows[127]?.querySelector(".effect-category-tag")?.textContent !== "Loop & performance" ||
-                     DEFAULT_PARAMETERS.primeDrumMachine.join(",") !== "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0" ||
-                     primeDrumMachineControls.length !== 16 ||
+                     DEFAULT_PARAMETERS.primeDrumMachine.join(",") !== "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0,0,0,4" ||
+                     primeDrumMachineControls.length !== 19 ||
                       !EFFECT_NAMES[128]?.startsWith("Fast Hard Gate · project-authored peak detector") ||
                       effectRows[128]?.dataset.category !== "dynamics" ||
                       effectRows[128]?.querySelector(".effect-category-tag")?.textContent !== "Dynamics" ||
@@ -35331,7 +35349,9 @@ async function runBrowserSelfTest() {
       if (new URLSearchParams(location.search).get("selftest") === "prime-drum-machine") {
         testResult.textContent = "Checking the project-authored Drum Machine with local guitar playback…";
         const initialEffectState = enabledEffects();
-        const previousValues = primeDrumMachineControls.map((control) => control.value);
+        const previousValues = primeDrumMachineControls.map((control) =>
+          control.type === "checkbox" ? control.checked : control.value,
+        );
         const previousVariation = primeDrumMachineVariation.checked;
         const previousParameters = [...DEFAULT_PARAMETERS.primeDrumMachine];
         const previousCategory = effectCategoryFilter.value;
@@ -35343,10 +35363,15 @@ async function runBrowserSelfTest() {
             primeDrumMachineCountInStart?.textContent.trim() !== "Count-In + Start (1 bar)" ||
             !EFFECT_NAMES[127]?.startsWith("Drum Machine · project-authored patterns") ||
             DEFAULT_PARAMETERS.primeDrumMachine.join(",") !==
-              "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0" ||
-            primeDrumMachineControls.length !== 16 || initialEffectState[127] ||
+              "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0,0,0,4" ||
+            primeDrumMachineControls.length !== 19 || initialEffectState[127] ||
+            primeDrumMachineControls[16].checked ||
+            primeDrumMachineControls[17].checked ||
+            primeDrumMachineControls[18].min !== "1" ||
+            primeDrumMachineControls[18].max !== "16" ||
+            primeDrumMachineControls[18].value !== "4" ||
             effectMemory[127] !== 0) {
-          throw new Error("Drum Machine category, defaults, or disabled memory state is invalid.");
+          throw new Error("Drum Machine category, Auto Tempo/Fill defaults, or disabled memory state is invalid.");
         }
         effectCategoryFilter.value = "loop";
         effectSearch.value = "drum machine";
@@ -35454,6 +35479,20 @@ async function runBrowserSelfTest() {
         };
         try {
           updatePrimeDrumMachine();
+          primeDrumMachineControls[16].checked = true;
+          primeDrumMachineControls[15].value = "1";
+          updatePrimeDrumMachine();
+          if (primeDrumMachineControls[0].value !== "100" ||
+              DEFAULT_PARAMETERS.primeDrumMachine[16] !== 1) {
+            throw new Error("Auto Tempo did not apply the project BPM map on pattern change.");
+          }
+          primeDrumMachineControls[16].checked = false;
+          primeDrumMachineControls[15].value = "0";
+          primeDrumMachineControls[0].value = "120";
+          updatePrimeDrumMachine();
+          if (primeDrumMachineControls[0].value !== "120") {
+            throw new Error("Disabling Auto Tempo did not preserve the manually selected project tempo.");
+          }
           const baselineState = Array(effectRows.length).fill(false);
           baselineState[0] = true;
           baselineState[127] = false;
@@ -35469,6 +35508,22 @@ async function runBrowserSelfTest() {
           if (stoppedIdentity > 1e-7 || activeDifference < 1e-5 || activeMemory < 40000) {
             throw new Error(`Drum Machine behavior failed: stopped identity ${stoppedIdentity}, active RMS difference ${activeDifference}, memory ${activeMemory} B.`);
           }
+          const autoFillDisabled = await capture(stoppedState, 2.2, 0);
+          primeDrumMachineControls[17].checked = true;
+          primeDrumMachineControls[18].value = "1";
+          updatePrimeDrumMachine();
+          if (DEFAULT_PARAMETERS.primeDrumMachine[17] !== 1 ||
+              DEFAULT_PARAMETERS.primeDrumMachine[18] !== 1) {
+            throw new Error("Auto Fill controls did not reach the browser/WASM parameter vector.");
+          }
+          const autoFillEnabled = await capture(stoppedState, 2.2, 0);
+          const autoFillDifference = rmsDifference(autoFillDisabled, autoFillEnabled);
+          if (!Number.isFinite(autoFillDifference) || autoFillDifference < 1e-5) {
+            throw new Error(`Auto Fill did not change the generated pattern (RMS difference ${autoFillDifference}).`);
+          }
+          primeDrumMachineControls[17].checked = false;
+          primeDrumMachineControls[18].value = "4";
+          updatePrimeDrumMachine();
           const dryLong = await capture(baselineState, 4.2);
           const countInCapture = await capture(stoppedState, 4.2, 5);
           const countInFirstBar = rangeRmsDifference(dryLong, countInCapture, 0, 1.9);
@@ -35489,6 +35544,8 @@ async function runBrowserSelfTest() {
             projectDefaults: DEFAULT_PARAMETERS.primeDrumMachine,
             stoppedIdentityRms: stoppedIdentity,
             activePatternRmsDifference: activeDifference,
+            projectAutoTempoPopBpm: 100,
+            autoFillRmsDifference: autoFillDifference,
             countInButton: primeDrumMachineCountInStart.textContent.trim(),
             countInFirstBarRmsDifference: countInFirstBar,
             patternAfterCountInRmsDifference: patternAfterCountIn,
@@ -35505,8 +35562,13 @@ async function runBrowserSelfTest() {
           stopSource(false);
           sendPrimeDrumMachineCommand(0, 0);
           primeDrumMachineControls.forEach((control, index) => {
-            control.value = previousValues[index];
+            if (control.type === "checkbox") {
+              control.checked = Boolean(previousValues[index]);
+            } else {
+              control.value = previousValues[index];
+            }
           });
+          primeDrumMachinePreviousStyle = Number(primeDrumMachineControls[15].value);
           primeDrumMachineVariation.checked = previousVariation;
           updatePrimeDrumMachine();
           DEFAULT_PARAMETERS.primeDrumMachine = previousParameters;

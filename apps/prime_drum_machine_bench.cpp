@@ -54,6 +54,13 @@ struct FirstBarProfile {
     std::size_t deadline_misses = 0U;
 };
 
+struct ContinuousProfile {
+    std::array<double, kMeasuredCallbacks> durations_ns{};
+    std::size_t memory_bytes = 0U;
+    std::size_t process_allocations = 0U;
+    std::size_t deadline_misses = 0U;
+};
+
 FirstBarProfile measure_first_bar(
     const DrumMachineParameters& parameters,
     const std::array<float, kFramesPerCallback * kChannels>& input,
@@ -94,6 +101,38 @@ FirstBarProfile measure_first_bar(
     return profile;
 }
 
+ContinuousProfile measure_continuous(
+    const DrumMachineParameters& parameters,
+    const std::array<float, kFramesPerCallback * kChannels>& input) {
+    DrumMachine effect(kSampleRate, kChannels, parameters);
+    effect.set_running(true);
+    std::array<float, kFramesPerCallback * kChannels> block{};
+    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+        block = input;
+        render_callback(effect, block);
+    }
+
+    ContinuousProfile profile;
+    profile.memory_bytes = effect.memory_bytes();
+    allocation_count.store(0U, std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < kMeasuredCallbacks; ++callback) {
+        block = input;
+        const auto begin = std::chrono::steady_clock::now();
+        render_callback(effect, block);
+        const auto end = std::chrono::steady_clock::now();
+        const double duration =
+            std::chrono::duration<double, std::nano>(end - begin).count();
+        profile.durations_ns[callback] = duration;
+        if (duration >= kDeadlineNanoseconds) {
+            ++profile.deadline_misses;
+        }
+    }
+    profile.process_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(profile.durations_ns.begin(), profile.durations_ns.end());
+    return profile;
+}
+
 }  // namespace
 
 void* operator new(const std::size_t size) {
@@ -123,37 +162,14 @@ int main() {
     parameters.groove = 0.5F;
     parameters.reverb = 0.2F;
     parameters.drive = 0.15F;
-    DrumMachine effect(kSampleRate, kChannels, parameters);
-    effect.set_running(true);
     std::array<float, kFramesPerCallback * kChannels> input{};
     input.fill(0.1F);
-    std::array<float, kFramesPerCallback * kChannels> block{};
-    std::array<double, kMeasuredCallbacks> durations_ns{};
-
-    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
-        block = input;
-        render_callback(effect, block);
-    }
-
-    allocation_count.store(0U, std::memory_order_relaxed);
-    std::size_t deadline_misses = 0U;
-    for (std::size_t callback = 0U; callback < kMeasuredCallbacks; ++callback) {
-        // Refill outside the timer so each callback receives fresh input rather
-        // than the previously processed block.
-        block = input;
-        const auto begin = std::chrono::steady_clock::now();
-        render_callback(effect, block);
-        const auto end = std::chrono::steady_clock::now();
-        durations_ns[callback] = std::chrono::duration<double, std::nano>(
-                                     end - begin)
-                                     .count();
-        if (durations_ns[callback] >= kDeadlineNanoseconds) {
-            ++deadline_misses;
-        }
-    }
-    const std::size_t process_allocations =
-        allocation_count.load(std::memory_order_relaxed);
-    std::sort(durations_ns.begin(), durations_ns.end());
+    const ContinuousProfile continuous = measure_continuous(parameters, input);
+    auto auto_fill_parameters = parameters;
+    auto_fill_parameters.auto_fill = true;
+    auto_fill_parameters.auto_fill_rate_bars = 4U;
+    const ContinuousProfile auto_fill =
+        measure_continuous(auto_fill_parameters, input);
     const FirstBarProfile immediate_first_bar =
         measure_first_bar(parameters, input, false);
     const FirstBarProfile count_in_first_bar =
@@ -164,18 +180,25 @@ int main() {
                 "input_restore=outside_timed_region\n",
                 kSampleRate, static_cast<unsigned>(kChannels),
                 kFramesPerCallback, kMeasuredCallbacks);
-    std::printf("owned_memory_bytes=%zu process_allocations=%zu "
-                "callback_deadline_us=%.2f deadline_misses=%zu/%zu\n",
-                effect.memory_bytes(), process_allocations,
-                kDeadlineNanoseconds / 1000.0, deadline_misses,
-                kMeasuredCallbacks);
-    std::printf("callback_time_percent_of_deadline p50=%.3f p95=%.3f "
-                "p99=%.3f p99.9=%.3f max=%.3f\n",
-                deadline_percent(percentile(durations_ns, 0.50)),
-                deadline_percent(percentile(durations_ns, 0.95)),
-                deadline_percent(percentile(durations_ns, 0.99)),
-                deadline_percent(percentile(durations_ns, 0.999)),
-                deadline_percent(durations_ns.back()));
+    for (const auto& [name, profile] : {
+             std::pair{"default", &continuous},
+             std::pair{"auto_fill_every_4_bars", &auto_fill}}) {
+        std::printf("%s_callbacks=%zu owned_memory_bytes=%zu "
+                    "process_allocations=%zu callback_deadline_us=%.2f "
+                    "deadline_misses=%zu/%zu\n",
+                    name, kMeasuredCallbacks, profile->memory_bytes,
+                    profile->process_allocations,
+                    kDeadlineNanoseconds / 1000.0,
+                    profile->deadline_misses, kMeasuredCallbacks);
+        std::printf("%s_callback_time_percent_of_deadline p50=%.3f "
+                    "p95=%.3f p99=%.3f p99.9=%.3f max=%.3f\n",
+                    name,
+                    deadline_percent(percentile(profile->durations_ns, 0.50)),
+                    deadline_percent(percentile(profile->durations_ns, 0.95)),
+                    deadline_percent(percentile(profile->durations_ns, 0.99)),
+                    deadline_percent(percentile(profile->durations_ns, 0.999)),
+                    deadline_percent(profile->durations_ns.back()));
+    }
     for (const auto& [name, profile] : {
              std::pair{"immediate_first_bar", &immediate_first_bar},
              std::pair{"count_in_first_bar", &count_in_first_bar}}) {
@@ -195,5 +218,8 @@ int main() {
                     deadline_percent(percentile(profile->durations_ns, 0.999)),
                     deadline_percent(profile->durations_ns.back()));
     }
-    return process_allocations == 0U ? 0 : 1;
+    return continuous.process_allocations == 0U &&
+                   auto_fill.process_allocations == 0U
+               ? 0
+               : 1;
 }

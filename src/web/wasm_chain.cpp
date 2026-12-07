@@ -5363,7 +5363,8 @@ public:
         float groove, float kick_mix, float snare_mix, float cymbal_mix,
         float tom_mix, float eq_db, float timbre, float tuning_semitones,
         float reverb, float drive, std::uint32_t length_bars,
-        std::uint32_t style) noexcept {
+        std::uint32_t style, std::uint32_t auto_tempo,
+        std::uint32_t auto_fill, std::uint32_t auto_fill_rate_bars) noexcept {
         auto parameters = prime_drum_machine_parameters_;
         parameters.tempo_bpm = tempo_bpm;
         parameters.mix = mix;
@@ -5381,8 +5382,17 @@ public:
         parameters.drive = drive;
         parameters.length_bars = static_cast<std::uint8_t>(length_bars);
         parameters.style = static_cast<tabletfx::effects::DrumMachineStyle>(style);
-        prime_drum_machine_parameters_ = parameters;
-        if (prime_drum_machine_) prime_drum_machine_->configure(parameters);
+        parameters.auto_tempo = auto_tempo != 0U;
+        parameters.auto_fill = auto_fill != 0U;
+        parameters.auto_fill_rate_bars =
+            static_cast<std::uint8_t>(auto_fill_rate_bars);
+        if (prime_drum_machine_) {
+            prime_drum_machine_->configure(parameters);
+            prime_drum_machine_parameters_ =
+                prime_drum_machine_->parameters();
+        } else {
+            prime_drum_machine_parameters_ = parameters;
+        }
     }
 
     void control_prime_drum_machine(std::uint32_t control,
@@ -9173,12 +9183,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_prime_drum_machine(
     float groove, float kick_mix, float snare_mix, float cymbal_mix,
     float tom_mix, float eq_db, float timbre, float tuning_semitones,
     float reverb, float drive, std::uint32_t length_bars,
-    std::uint32_t style) noexcept {
+    std::uint32_t style, std::uint32_t auto_tempo,
+    std::uint32_t auto_fill, std::uint32_t auto_fill_rate_bars) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_prime_drum_machine(
             tempo_bpm, mix, volume, intensity, groove, kick_mix, snare_mix,
             cymbal_mix, tom_mix, eq_db, timbre, tuning_semitones, reverb,
-            drive, length_bars, style);
+            drive, length_bars, style, auto_tempo, auto_fill,
+            auto_fill_rate_bars);
     }
 }
 TABLETFX_WASM_EXPORT void tf_chain_prime_drum_machine_control(

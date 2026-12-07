@@ -869,6 +869,9 @@
           <label class="mix-control" for="prime-drum-machine-intensity"><span>Intensity</span><output for="prime-drum-machine-intensity">65%</output><input id="prime-drum-machine-intensity" type="range" min="0" max="100" step="1" value="65"></label>
           <label class="mix-control" for="prime-drum-machine-groove"><span>Groove</span><output for="prime-drum-machine-groove">0%</output><input id="prime-drum-machine-groove" type="range" min="0" max="100" step="1" value="0"></label>
           <label class="mix-control" for="prime-drum-machine-style"><span>Pattern (project)</span><output>Rock</output><select id="prime-drum-machine-style"><option value="0" selected>Rock</option><option value="1">Pop</option><option value="2">Shuffle</option><option value="3">Half-time</option></select></label>
+          <label class="mix-control"><span>Auto Tempo on pattern change · project</span><input id="prime-drum-machine-auto-tempo" type="checkbox"></label>
+          <label class="mix-control"><span>Auto Fill · project</span><input id="prime-drum-machine-auto-fill" type="checkbox"></label>
+          <label class="mix-control" for="prime-drum-machine-auto-fill-rate"><span>Auto Fill every (project)</span><output for="prime-drum-machine-auto-fill-rate">4 bars</output><input id="prime-drum-machine-auto-fill-rate" type="range" min="1" max="16" step="1" value="4"></label>
           <label class="mix-control" for="prime-drum-machine-bars"><span>Phrase length (project)</span><output for="prime-drum-machine-bars">1 bar</output><input id="prime-drum-machine-bars" type="range" min="1" max="4" step="1" value="1"></label>
           <label class="mix-control" for="prime-drum-machine-kick"><span>Kick mix (project)</span><output for="prime-drum-machine-kick">75%</output><input id="prime-drum-machine-kick" type="range" min="0" max="100" step="1" value="75"></label>
           <label class="mix-control" for="prime-drum-machine-snare"><span>Snare mix (project)</span><output for="prime-drum-machine-snare">65%</output><input id="prime-drum-machine-snare" type="range" min="0" max="100" step="1" value="65"></label>
@@ -889,6 +892,7 @@
           <button class="button" id="prime-drum-machine-fill" type="button">Fill</button>
           <output id="prime-drum-machine-status" aria-live="polite">Stopped</output>
         </div>
+        <p class="hint">The Prime v5.0.0 guide documents Auto-Tempo on style changes, Auto Fill and its bar rate, but publishes no numeric defaults or ranges. This project's Auto-Tempo map is Rock 120, Pop 100, Shuffle 110, and Half-time 80 BPM; the map is applied only when changing patterns with Auto Tempo enabled. Auto Fill uses the generated tom/crash turnaround every 1–16 pattern bars (default 4). These are project-authored behaviors, not Prime settings, factory content, or sound parity.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Euclidean Delay controls">
         <h3>Euclidean Delay · project-authored</h3>

@@ -26,6 +26,10 @@ DrumMachine::DrumMachine(float sample_rate, std::uint16_t channels,
 }
 
 void DrumMachine::configure(DrumMachineParameters parameters) noexcept {
+    const DrumMachineStyle previous_style = parameters_.style;
+    const bool auto_fill_configuration_changed =
+        parameters.auto_fill != parameters_.auto_fill ||
+        parameters.auto_fill_rate_bars != parameters_.auto_fill_rate_bars;
     parameters.tempo_bpm = bounded(parameters.tempo_bpm,
                                    parameters_.tempo_bpm, 40.0, 300.0);
     parameters.mix = bounded(parameters.mix, parameters_.mix, 0.0F, 1.0F);
@@ -57,10 +61,19 @@ void DrumMachine::configure(DrumMachineParameters parameters) noexcept {
     parameters.length_bars = std::clamp<std::uint8_t>(
         parameters.length_bars, static_cast<std::uint8_t>(1U),
         static_cast<std::uint8_t>(4U));
+    parameters.auto_fill_rate_bars = std::clamp<std::uint8_t>(
+        parameters.auto_fill_rate_bars, static_cast<std::uint8_t>(1U),
+        static_cast<std::uint8_t>(16U));
     if (!valid_style(parameters.style)) {
         parameters.style = parameters_.style;
     }
+    if (parameters.auto_tempo && parameters.style != previous_style) {
+        parameters.tempo_bpm = project_tempo_for_style(parameters.style);
+    }
     parameters_ = parameters;
+    if (auto_fill_configuration_changed || !parameters_.auto_fill) {
+        bars_since_auto_fill_ = 0U;
+    }
 
     const double frames_per_step = static_cast<double>(sample_rate_) * 60.0 /
                                   (parameters_.tempo_bpm * 4.0);
@@ -106,6 +119,7 @@ void DrumMachine::reset() noexcept {
     step_phase_ = 0.0;
     current_step_ = 0U;
     current_bar_ = 0U;
+    bars_since_auto_fill_ = 0U;
     started_ = false;
     count_in_active_ = false;
     accent_pending_ = false;
@@ -154,6 +168,7 @@ void DrumMachine::start_with_count_in() noexcept {
     count_in_active_ = true;
     current_step_ = 0U;
     current_bar_ = 0U;
+    bars_since_auto_fill_ = 0U;
     step_phase_ = 0.0;
 }
 
@@ -232,6 +247,7 @@ void DrumMachine::process(std::span<float> interleaved,
                 if (count_in_active_) {
                     if (current_step_ == 0U) {
                         count_in_active_ = false;
+                        bars_since_auto_fill_ = 0U;
                         trigger_step();
                     } else if (current_step_ % 4U == 0U) {
                         trigger_count_in_beat();
@@ -263,6 +279,17 @@ bool DrumMachine::valid_style(DrumMachineStyle style) noexcept {
             return true;
     }
     return false;
+}
+
+double DrumMachine::project_tempo_for_style(
+    const DrumMachineStyle style) noexcept {
+    switch (style) {
+        case DrumMachineStyle::rock: return 120.0;
+        case DrumMachineStyle::pop: return 100.0;
+        case DrumMachineStyle::shuffle: return 110.0;
+        case DrumMachineStyle::half_time: return 80.0;
+    }
+    return 120.0;
 }
 
 float DrumMachine::next_noise(Voice& voice) noexcept {
@@ -410,17 +437,33 @@ void DrumMachine::trigger_step() noexcept {
 
     const bool phrase_last_bar =
         static_cast<std::uint8_t>(current_bar_ + 1U) >= parameters_.length_bars;
-    if (fill_pending_ && phrase_last_bar && step >= 12U &&
+    const bool auto_fill_bar = parameters_.auto_fill &&
+        static_cast<std::uint8_t>(bars_since_auto_fill_ + 1U) >=
+            parameters_.auto_fill_rate_bars;
+    const bool manual_fill_bar = fill_pending_ && phrase_last_bar;
+    const bool fill_this_bar = auto_fill_bar || manual_fill_bar;
+    if (fill_this_bar && step >= 12U &&
         (step == 12U || step == 14U || step == 15U)) {
         trigger_voice(tom_, velocity);
     }
-    if (step == 15U && fill_pending_ && phrase_last_bar) {
+    if (step == 15U && fill_this_bar) {
         trigger_voice(crash_, 0.75F * parameters_.intensity);
-        fill_pending_ = false;
+        if (manual_fill_bar) {
+            fill_pending_ = false;
+        }
     } else if (step == 15U && phrase_last_bar) {
         // The phrase-length setting now changes audible content: the last
         // bar receives a light turnaround tom, unless a fill supplies it.
         trigger_voice(tom_, 0.42F * parameters_.intensity);
+    }
+    if (step == 15U && parameters_.auto_fill) {
+        if (auto_fill_bar) {
+            bars_since_auto_fill_ = 0U;
+        } else if (parameters_.auto_fill &&
+                   bars_since_auto_fill_ < parameters_.auto_fill_rate_bars) {
+            bars_since_auto_fill_ = static_cast<std::uint8_t>(
+                bars_since_auto_fill_ + 1U);
+        }
     }
 }
 

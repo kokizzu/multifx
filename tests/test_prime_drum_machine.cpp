@@ -13,6 +13,7 @@
 #include <new>
 #include <span>
 #include <stdexcept>
+#include <vector>
 
 using tabletfx::effects::DrumMachine;
 using tabletfx::effects::DrumMachineParameters;
@@ -67,6 +68,9 @@ void test_defaults_and_controls_are_bounded() {
     assert(effect.parameters().mix == 0.25F);
     assert(effect.parameters().volume == 1.0F);
     assert(effect.parameters().groove == 0.0F);
+    assert(!effect.parameters().auto_tempo);
+    assert(!effect.parameters().auto_fill);
+    assert(effect.parameters().auto_fill_rate_bars == 4U);
     assert(effect.current_step() == 0U);
     assert(effect.current_bar() == 0U);
     assert(!effect.running());
@@ -88,6 +92,7 @@ void test_defaults_and_controls_are_bounded() {
     parameters.reverb = -1.0F;
     parameters.drive = 3.0F;
     parameters.length_bars = 0U;
+    parameters.auto_fill_rate_bars = 0U;
     parameters.style = static_cast<DrumMachineStyle>(99U);
     effect.configure(parameters);
     const auto& bounded = effect.parameters();
@@ -106,6 +111,7 @@ void test_defaults_and_controls_are_bounded() {
     assert(bounded.reverb == 0.0F);
     assert(bounded.drive == 1.0F);
     assert(bounded.length_bars == 1U);
+    assert(bounded.auto_fill_rate_bars == 1U);
     assert(bounded.style == DrumMachineStyle::rock);
 
     parameters = bounded;
@@ -122,6 +128,35 @@ void test_defaults_and_controls_are_bounded() {
     assert(effect.parameters().eq_db == 12.0F);
     assert(effect.parameters().tuning_semitones == 12.0F);
     assert(effect.parameters().style == DrumMachineStyle::rock);
+}
+
+void test_auto_tempo_applies_project_pattern_bpm_on_style_change() {
+    DrumMachineParameters parameters;
+    parameters.tempo_bpm = 137.0;
+    parameters.auto_tempo = true;
+    DrumMachine effect(kSampleRate, 1U, parameters);
+
+    parameters = effect.parameters();
+    parameters.style = DrumMachineStyle::pop;
+    effect.configure(parameters);
+    assert(effect.parameters().tempo_bpm == 100.0);
+
+    parameters = effect.parameters();
+    parameters.tempo_bpm = 147.0;
+    effect.configure(parameters);
+    assert(effect.parameters().tempo_bpm == 147.0);
+
+    parameters = effect.parameters();
+    parameters.style = DrumMachineStyle::shuffle;
+    effect.configure(parameters);
+    assert(effect.parameters().tempo_bpm == 110.0);
+
+    parameters = effect.parameters();
+    parameters.auto_tempo = false;
+    parameters.tempo_bpm = 147.0;
+    parameters.style = DrumMachineStyle::half_time;
+    effect.configure(parameters);
+    assert(effect.parameters().tempo_bpm == 147.0);
 }
 
 void test_constructor_rejects_invalid_layout_and_sample_rate() {
@@ -283,6 +318,64 @@ void test_timing_pause_variation_and_fill_events() {
     no_fill.process(no_fill_audio, 1U);
     fill.process(fill_audio, 1U);
     assert(no_fill_audio != fill_audio);
+}
+
+void test_auto_fill_runs_at_the_selected_pattern_bar_interval() {
+    DrumMachineParameters two_bar_parameters;
+    two_bar_parameters.mix = 1.0F;
+    two_bar_parameters.reverb = 0.0F;
+    two_bar_parameters.kick_mix = 0.0F;
+    two_bar_parameters.snare_mix = 0.0F;
+    two_bar_parameters.cymbal_mix = 0.0F;
+    two_bar_parameters.tom_mix = 1.0F;
+    two_bar_parameters.length_bars = 4U;
+    two_bar_parameters.auto_fill = true;
+    two_bar_parameters.auto_fill_rate_bars = 2U;
+
+    auto four_bar_parameters = two_bar_parameters;
+    four_bar_parameters.auto_fill_rate_bars = 4U;
+
+    DrumMachine every_two_bars(kSampleRate, 1U, two_bar_parameters);
+    DrumMachine every_four_bars(kSampleRate, 1U, four_bar_parameters);
+    assert(every_two_bars.parameters().auto_fill);
+    assert(every_two_bars.parameters().auto_fill_rate_bars == 2U);
+    assert(every_four_bars.parameters().auto_fill_rate_bars == 4U);
+    every_two_bars.set_running(true);
+    every_four_bars.set_running(true);
+
+    constexpr std::size_t frames_per_bar = 96000U;
+    constexpr std::size_t frames = frames_per_bar * 4U + 8U;
+    std::vector<float> two_bar_audio(frames, 0.0F);
+    std::vector<float> four_bar_audio(frames, 0.0F);
+    allocation_count.store(0U, std::memory_order_relaxed);
+    every_two_bars.process(two_bar_audio, 1U);
+    every_four_bars.process(four_bar_audio, 1U);
+    assert(allocation_count.load(std::memory_order_relaxed) == 0U);
+    assert(two_bar_audio != four_bar_audio);
+    assert(energy(two_bar_audio) > energy(four_bar_audio));
+
+    std::array<std::size_t, 4U> changed_samples_by_bar{};
+    constexpr std::size_t frames_per_step = frames_per_bar / 16U;
+    for (std::size_t bar = 0U; bar < changed_samples_by_bar.size(); ++bar) {
+        const std::size_t fill_window =
+            bar * frames_per_bar + 12U * frames_per_step;
+        for (std::size_t offset = 0U; offset < frames_per_step; ++offset) {
+            const std::size_t frame = fill_window + offset;
+            if (std::abs(two_bar_audio[frame] - four_bar_audio[frame]) >
+                1.0e-3F) {
+                ++changed_samples_by_bar[bar];
+            }
+        }
+    }
+    assert(changed_samples_by_bar[0U] == 0U);
+    assert(changed_samples_by_bar[1U] > 0U);
+    assert(changed_samples_by_bar[2U] == 0U);
+    assert(changed_samples_by_bar[3U] == 0U);
+
+    auto bounded = two_bar_parameters;
+    bounded.auto_fill_rate_bars = 99U;
+    every_two_bars.configure(bounded);
+    assert(every_two_bars.parameters().auto_fill_rate_bars == 16U);
 }
 
 void test_one_bar_count_in_precedes_the_pattern() {
@@ -485,12 +578,14 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 
 int main() {
     test_defaults_and_controls_are_bounded();
+    test_auto_tempo_applies_project_pattern_bpm_on_style_change();
     test_constructor_rejects_invalid_layout_and_sample_rate();
     test_supported_rates_keep_all_reverb_taps_in_bounds();
     test_generates_audible_finite_stereo_and_mono_output();
     test_silence_mute_and_input_safety();
     test_volume_and_mix_are_independent_layer_controls();
     test_timing_pause_variation_and_fill_events();
+    test_auto_fill_runs_at_the_selected_pattern_bar_interval();
     test_one_bar_count_in_precedes_the_pattern();
     test_sample_rate_can_be_reconfigured_without_allocation();
     test_phrase_length_changes_turnaround_content();

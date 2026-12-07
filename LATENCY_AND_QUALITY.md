@@ -378,6 +378,46 @@ compiles `tabletfx_windows_live_host.exe` with the new
 device/audio runtime is not available here. These isolated Linux timings do
 not predict Windows, Android, or tablet performance.
 
+### Project Auto Tempo and Auto Fill controls (2026-12-08)
+
+Auto Tempo applies the project BPM map only when the selected pattern/style
+changes; ordinary parameter edits and manual tempo changes do not trigger it.
+Auto Fill checks the selected bar interval and uses the generator's existing
+tom/crash turnaround. The controls add 8 B to native state (49,520 B total)
+and 8 B to active browser/WASM state (49,496 B); disabled browser state remains
+0 B. They add no audio buffers, fixed latency, or `process()` allocations.
+Auto Tempo is configuration-time work. Auto Fill adds a bounded counter check
+at bar/step boundaries, not an extra audio-rate oscillator or sample source.
+
+The focused browser/WASM test used the existing prerecorded stereo Guitar-TECHS
+DI. With Auto Fill enabled at every bar, output differed from Auto Fill Off by
+0.0122118 RMS; the Browser/native chain comparison passed. This verifies
+control wiring and audible generated output, not Prime fill sound or quality.
+
+On an AMD Ryzen 9 5950X Release build at 48 kHz stereo/128 frames (2.667 ms
+deadline), the benchmark measures 2,000 warm-up and 10,000 continuous callbacks
+per profile. CPU values are processor-call time as a percentage of one callback
+deadline. The profile pairs were measured three times after tightening the fill
+bar counter; scheduling-sensitive maxima are retained rather than hidden.
+
+| Run | Profile | p50 | p95 | p99 | p99.9 | Max | Native state | Allocations | Deadline samples |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | Pattern, Auto Fill off | 0.225% | 0.339% | 0.545% | 1.104% | 29.801% | 49,520 B | 0 | 0/10,000 |
+| 1 | Auto Fill every 4 bars | 0.258% | 0.347% | 0.544% | 0.902% | 2.266% | 49,520 B | 0 | 0/10,000 |
+| 2 | Pattern, Auto Fill off | 0.175% | 0.248% | 0.347% | 1.028% | 13.683% | 49,520 B | 0 | 0/10,000 |
+| 2 | Auto Fill every 4 bars | 0.176% | 0.250% | 0.351% | 0.687% | 17.331% | 49,520 B | 0 | 0/10,000 |
+| 3 | Pattern, Auto Fill off | 0.218% | 0.262% | 0.411% | 1.318% | 42.252% | 49,520 B | 0 | 0/10,000 |
+| 3 | Auto Fill every 4 bars | 0.175% | 0.271% | 0.371% | 0.736% | 15.695% | 49,520 B | 0 | 0/10,000 |
+
+The p95 difference (Auto Fill on minus off) was +0.008, +0.002, and +0.009
+percentage points; active p95 ranged from 0.250–0.347% of the callback
+deadline. All 60,000 measured callbacks met the deadline with zero processing
+allocations. Maxima varied between runs due to host scheduling; these
+processor-only measurements are not a real-time guarantee and do not predict
+full-chain or Android/Linux/Windows-device performance. The UI default remains
+disabled; effect CPU when bypassed/disabled is not represented by the
+active-pattern profile.
+
 ## Line 6 Helix Stadium Dynamics Sidechain project mode (2026-11-27)
 
 The live [Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) selector lists v1.4 Rev D / v1.3 Rev B / v1.2. It describes Sidechain for all Dynamics models except Feedbacker, defaulting Off/block input, with examples of Instrument, Mic, Return, USB, and S/PDIF source levels. The complete source list and selector ranges are not published. [Hardware v1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes) list v1.4.2 dated 2026-10-27 but do not mention Sidechain; installed hardware firmware is unknown. TabletFX exposes only the project-authored Studio Compressor's Block Input default or Pre-effect Dry Chain detector source. No external buses, sidechain filter, extra audio buffer, fixed latency, or processing allocation is added. Native effect state is 64 B; browser effect state is 60 B. The browser test reports 81,694,296 B for the entire chain, not incremental sidechain storage.

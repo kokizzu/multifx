@@ -4,52 +4,62 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "c8227bd9740730eef405d98d1915827c1238f26e",
+  "previous_checkpoint_commit": "8fa25a08e08280d22aa23c3e5ee465998d372380",
   "latest_audit": {
-    "name": "Fractal FM9-family Feedforward Comb mapped to existing Stereo Filter",
+    "name": "HeadRush Prime Drum Machine Auto Tempo and Auto Fill refinements",
     "date": "2026-12-08",
-    "category": "Filters & wah",
-    "picker_index": 96,
-    "display_number": 97,
+    "category": "Loop & performance",
+    "picker_index": 127,
+    "display_number": 128,
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-        "revision": "November 2026 official PDF, checked 2026-12-08; printed p. 45 lists Feedforward and Feedback Comb as Stereo Filter types. It gives Delay Time 0–40 ms and qualitative Depth behavior (higher values deepen peaks/notches), but no numeric Depth range/default, tap equation/polarity, Mix law, DSP cost, or latency. The guide says it covers Axe-Fx III/FM3 blocks, so exact FM9 Mark II Turbo applicability remains unknown."
+        "title": "HeadRush Prime User Guide v5.0.0",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+        "revision": "Sections 4.11.2–4.11.5, printed pp. 44–47. Documents Auto Tempo on style change, Fill Select, Auto Fill, Auto Fill Rate, Count-In, and Accent controls. Numeric examples such as Auto Fill Rate 4 are screenshots, not specified bounds/defaults."
       },
       {
-        "title": "FM9 downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Official page checked 2026-12-08. Firmware v12.0 dated 2026-07-07 lists FM9 Original and FM9 Turbo, not Mark II Turbo by name; the page describes the Blocks Guide as Axe-Fx III/FM3 documentation. Installed firmware and exact Mark II applicability are unknown."
+        "title": "HeadRush Prime User Guide v5.2.0",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf",
+        "revision": "Current official Downloads page lists the guide; a prior source audit recorded a direct download and full-text extraction on 2026-12-04 (87 pages, 11,709,295 bytes, SHA-256 9f64092228bc99eac206e9dea25ba4c8c9d6c20b9dd5f1af26636c43cdc57a4e). The Drum Machine pages were not individually compared during this checkpoint; current web text view exposes those pages as images."
       },
       {
-        "title": "FM9 Mark II Turbo product page",
-        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
-        "revision": "Official product page checked 2026-12-08; confirms the Mark II Turbo variant but does not establish block-specific settings or installed firmware."
+        "title": "HeadRush Downloads",
+        "url": "https://www.headrushfx.com/downloads",
+        "revision": "Live official page checked 2026-12-08; lists Prime User Guide v5.2 and v5.2 firmware. The available web text view rendered feature pages as images, so this checkpoint does not infer undocumented v5.2-specific control changes."
+      },
+      {
+        "title": "HeadRush Prime v5.2.0 firmware notes",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "revision": "Official cumulative notes; latest version 5.2.0 dated October 2026. The v5.0 history describes 16 kits and 134 styles; v5.1 adds HeadRush Remote control of the Drum Machine; no Drum Machine-specific v5.2 change is listed. Installed device firmware is unknown."
+      },
+      {
+        "title": "HeadRush Drum Machine support",
+        "url": "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting",
+        "revision": "Current support article checked 2026-12-08; confirms 16 kits, 134 styles across 15 genres, kit downloads, and MIDI control messages; it is not a complete model-specific parameter table."
       }
     ],
-    "documented_controls": "Feedforward Comb is a Stereo Filter type. The guide says Delay Time (0–40 ms) sets spacing of peaks/notches, with longer times spacing them more closely, and higher Depth values deepen them. The general LFO availability statement covers standard filter types, All-Pass, and Ladder Filter; it does not document LFO modulation for comb types. The guide does not publish a numeric Depth range/default, exact tap polarity/equation, Mix behavior, type-specific behavior for generic controls, DSP cost, or latency.",
-    "project_controls": "No new effect row: project-authored Stereo Filter remains at Filters & wah picker index 96/display 97. For Feedforward/Feedback Comb the Delay Time control now uses 0–40 ms. The existing project Depth scale is 0–1 (default 0.5), with the project's positive delayed-tap equation; neither is presented as Fractal's control scale or DSP. A zero-time Feedforward tap coincides with dry input; Feedback Comb retains a one-sample minimum internally to avoid an algebraic loop. The project hides LFO controls for comb types because its processor does not modulate them and the guide does not document their use there. Comb mode adds no state or delay storage.",
-    "status": "Automated control mapping complete on the existing categorized Stereo Filter. This is a project-authored extension and claims no Fractal settings, equation, DSP, latency, or sound parity.",
+    "documented_controls": "Prime v5.0 guide identifies Auto Tempo as resetting a changed style to its factory tempo when enabled and retaining the previous tempo when disabled. Main settings include Next Pattern modes, Count-In, Fill Select with eight individually maskable fills/Round-Robin/Random/specific choices, Auto Fill and Auto Fill Rate, plus Accent Select, One-Shot, Quantize, and Volume. The guide does not publish numeric bounds/defaults; screenshot values are examples.",
+    "project_controls": "Existing disabled-by-default generator at Loop & performance picker ID 127/display 128. Project Auto Tempo applies Rock 120, Pop 100, Shuffle 110, Half-time 80 BPM only when changing style. Project Auto Fill schedules the existing generated tom/crash turnaround every 1–16 pattern bars (default 4). BPMs, ranges, generated sounds, and control behavior are project-authored; the generator uses no Prime/BFD content and claims no vendor parity.",
+    "status": "Auto Tempo and Auto Fill are implemented and automated-verified on the project-authored generator. Native, browser/WASM local-guitar playback, Windows WASAPI processor path and MinGW cross-build, full tests, and isolated CPU/memory checks pass. The official v5.2 guide is listed, but its feature pages were image-only in the available text reader; v5.0 control details and cumulative release notes remain the evidence boundary.",
     "verification": {
-      "documentation": "The official guide, FM9 downloads page, and Mark II Turbo product listing were checked 2026-12-08. `make test-docs`, `make research-verify`, JSON parsing, and `git diff --check` pass after this record is updated.",
-      "native": "`make test-stereo-filter` passes the focused native regression. It checks the 40 ms maximum and 0 ms endpoint for both comb types, coincident Feedforward Comb behavior at zero time, Feedback Comb's one-sample minimum, unchanged memory, and zero process allocations.",
-      "browser": "`make web-test-stereo-filter` passes in HeadlessChrome 151 using the existing local prerecorded 48 kHz stereo Guitar-TECHS DI. It checks picker category/index 96, the 0–40 ms UI range, UI-to-WASM values including zero, hides LFO controls for comb modes, and captures Feedforward Comb Play output. One invocation stopped before the comb assertions at the existing Touch-Wah Physical Input comparison with difference RMS 0; four fresh invocations passed. The test now retries up to three independent source-comparison capture pairs, still failing if all remain indistinguishable.",
-      "windows": "`make windows-cross-build` passes and compiles the shared core plus benchmark with MinGW; this is not a Windows audio-device test.",
-      "performance": "Three matched Linux Release runs on AMD Ryzen 9 5950X, 48 kHz stereo/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured callbacks/profile. Native state is 38,968 B, comb mode adds 0 B, fixed dry latency is 0 frames, and processing has no allocations. Baseline Low-pass p95 was 0.2771/0.4290/0.4107%; Feedforward Comb default 0.3075/0.3349/0.5138%, max delay/depth 0.2786/0.3919/0.3941%, and zero delay/max depth 0.4328/0.4136/0.3825%. Paired p95 deltas varied in sign from -0.0941 to +0.1557 percentage points, so incremental cost is not isolated above run variation. Deadline-sized sample counts by run were baseline 2/1/2, default 1/0/0, maximum 0/0/5, and zero 0/0/0. Host-scheduling-sensitive maxima and full percentile data are recorded in LATENCY_AND_QUALITY.md; these are isolated processor-call results, not device or total-chain guarantees."
+      "documentation": "`make test-docs`, `make research-verify`, `jq empty research-state.json`, and `git diff --check` pass after the state update. A prior source audit recorded direct download/text extraction of the exact official v5.2.0 guide on 2026-12-04; the Drum Machine pages were not specifically re-compared against the readable v5.0 manual pages in this checkpoint.",
+      "native": "`make test-prime-drum-machine` and `make test` pass; focused tests cover defaults/bounds, style-change tempo mapping, preserving manual tempo while disabled, fill scheduling/interval clamp, finite output, and zero processing allocations. Full run: 163/163 CTests, 13 fixture-safety tests, and six effect-descriptor tests.",
+      "browser": "`make web-test-prime-drum-machine` passes HeadlessChrome 151 with local prerecorded Guitar-TECHS stereo DI: picker/defaults, UI-to-WASM Auto Tempo/Auto Fill, generated-output RMS difference 0.0122118, Count-In capture, lazy storage, and browser/native comparison. Active browser state is 49,496 B; disabled state is 0 B.",
+      "windows": "`make test-windows-host` passes the WASAPI live-effect processor test; `make windows-cross-build` compiles the MinGW live host/shared core. This is not physical Windows device playback.",
+      "performance": "Native state is 49,520 B at 48 kHz stereo (+8 B), with zero added audio buffers/fixed latency and zero processing allocations. Three matched Linux Release runs after tightening the Auto Fill counter, at 48 kHz stereo/128 frames, measured Auto Fill Off/On p95 use of 0.339/0.347%, 0.248/0.250%, and 0.262/0.271% of the 2.667 ms callback deadline. Paired deltas were +0.008/+0.002/+0.009 percentage points; all 60,000 measured callbacks met the deadline. Full percentiles and scheduling-sensitive maxima are in LATENCY_AND_QUALITY.md; these isolated timings are not device guarantees."
     },
     "remaining": [
-      "Human listening, physical FM9 comparison, installed hardware firmware, exact Mark II Turbo block applicability, and Android/Linux/Windows target-device timing remain open.",
-      "The source does not publish numeric Depth bounds/defaults, exact tap equation/polarity, Mix law, DSP cost, or latency; no Fractal algorithm, settings, DSP, or sound parity is claimed."
+      "Human listening and physical Prime comparison; installed firmware confirmation; and target Android/Linux/Windows CPU timing and physical Windows playback remain open.",
+        "The current official v5.2 guide's Drum Machine pages were not individually re-compared in this checkpoint; a prior audit records direct download and text extraction of that edition. No Prime/BFD algorithm, content, settings, DSP, latency, or sound parity is claimed."
     ],
-    "device": "Fractal Audio FM9 family; exact applicability to FM9 Mark II Turbo and installed firmware unverified",
-    "feature": "Map documented Feedforward Comb control roles onto the existing categorized Stereo Filter without adding an effect row."
+    "device": "HeadRush Prime; installed firmware unknown",
+    "feature": "Project-authored Auto Tempo style mapping and bar-counted generated Auto Fill on the existing categorized generator."
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "HeadRush Prime — Drum Machine controls and categorized generator",
-    "next_feature": "Audit the exact Prime v5.0.0 guide and v5.2.0 firmware notes against existing generator/audio-source categories. Map only published control roles; implement only if useful and non-duplicative, with native and browser/WASM local-guitar verification, Windows MinGW build, measured callback-budget CPU and state memory, and explicit project-authored/default/parity qualifications.",
-    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Prismatic Delay audit complete as documentation-limited: Fender describes only a pitched delay and publishes no control, routing, DSP, or latency table; project Pitch Feedback Delay ID 55 is not established as equivalent. Cirrostratus Synthverb is already implemented and tested at Fender Reverb ID 126 / display 127; do not add a duplicate. Next audit HeadRush Prime Drum Machine controls and categorized-generator coverage from its exact v5.0.0 guide/v5.2.0 notes. Preserve independent general research, expression-volume, and footswitch-display queues."
+    "next_device": "Line 6 Helix Stadium XL — remaining synth, reverb, looper, and block behavior",
+    "next_feature": "Continue after the completed Poly Sustain source audit by verifying remaining Stadium effect and routing behavior against current exact-model sources. Implement only a non-duplicative useful control/algorithm; test native behavior, browser/WASM Play with local guitar audio, the Windows shared-core build and host path, memory, callback CPU, latency, and allocations. Preserve source and firmware unknowns, update checklists and state, and publish the checkpoint.",
+    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Prismatic Delay audit complete as documentation-limited: Fender describes only a pitched delay and publishes no control, routing, DSP, or latency table; project Pitch Feedback Delay ID 55 is not established as equivalent. Cirrostratus Synthverb is already implemented and tested at Fender Reverb ID 126 / display 127; do not add a duplicate. Prime Drum Machine control research now covers v5.0.0 control behavior and current v5.2.0 release notes; the v5.2.0 guide's Drum Machine pages were not individually compared. Continue the independent general research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
     {
@@ -3311,19 +3321,55 @@
         "Human listening, physical FM9 comparison, installed hardware firmware, exact Mark II Turbo block applicability, and Android/Linux/Windows target-device timing remain open.",
         "The source does not publish numeric Depth bounds/defaults, exact tap equation/polarity, Mix law, DSP cost, or latency; no Fractal algorithm, settings, DSP, or sound parity is claimed."
       ]
+    },
+    {
+      "name": "HeadRush Prime Drum Machine Auto Tempo and Auto Fill refinements",
+      "device": "HeadRush Prime; installed firmware unknown",
+      "feature": "Project-authored Auto Tempo style mapping and bar-counted generated Auto Fill on the existing categorized generator.",
+      "date": "2026-12-08",
+      "picker_index": 127,
+      "display_number": 128,
+      "category": "Loop & performance",
+      "official_source": {
+        "urls": [
+          "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf",
+          "https://www.headrushfx.com/downloads",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting"
+        ],
+        "revision": "Prime v5.0.0 User Guide §§4.11.2–4.11.5, printed pp. 44–47; live Downloads page and cumulative firmware notes checked 2026-12-08. A prior source audit records direct download/text extraction of the exact v5.2.0 guide on 2026-12-04; this checkpoint's available current guide text view rendered feature pages as images and did not re-compare the Drum Machine pages. The v5.2.0 notes list no Drum Machine-specific change, while v5.1 adds Remote control. Installed firmware is unknown."
+      },
+      "documented_controls": "Prime v5.0 identifies Auto Tempo on style change, Next Pattern modes, Count-In, Fill Select with eight individually maskable fills/Round-Robin/Random/specific choices, Auto Fill/Auto Fill Rate, and Accent Select/One-Shot/Quantize/Volume. The guide gives no numeric bounds/defaults; screenshot values are examples.",
+      "project_controls": "Auto Tempo maps Rock 120, Pop 100, Shuffle 110, and Half-time 80 BPM on style changes. Auto Fill schedules the existing generated tom/crash turnaround every 1–16 pattern bars (default 4). These controls, values, and sounds are project-authored; no Prime/BFD content or DSP/settings/sound parity is claimed.",
+      "status": "Native, browser/WASM local-guitar playback, Windows WASAPI host test and MinGW cross-build, full tests, and isolated CPU/memory checks pass. The generator remains disabled by default at Loop & performance ID 127/display 128. Only human/device checks and current v5.2 manual feature-page confirmation remain.",
+      "verification": {
+        "native": "make test-prime-drum-machine and make test pass; 163/163 CTests, 13 audio-fixture safety tests, and six effect-descriptor tests.",
+        "browser": "make web-test-prime-drum-machine passes HeadlessChrome 151 using local prerecorded stereo Guitar-TECHS DI; Auto Tempo/Auto Fill UI-to-WASM controls, output difference RMS 0.0122118, Count-In, and browser/native comparison pass. Active WASM state 49,496 B; disabled state 0 B.",
+        "windows": "make test-windows-host and make windows-cross-build pass. The Windows WASAPI processor test and MinGW compile do not establish physical Windows device playback.",
+        "performance": "Native state 49,520 B (+8 B), no extra audio buffers or fixed latency, and zero process allocations. Three paired Auto Fill Off/On p95 values after correcting the bar counter are 0.339/0.347%, 0.248/0.250%, and 0.262/0.271% of a 2.667 ms callback; all 60,000 measured callbacks met the deadline. See LATENCY_AND_QUALITY.md for all percentiles and scheduling-sensitive maxima."
+      },
+      "remaining": [
+        "Human listening, Prime hardware comparison, page-specific v5.2 guide comparison, installed firmware, and target-device timing remain open.",
+        "No Prime/BFD samples, patterns, kits, DSP, settings, latency, or sound parity are claimed."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fender Tone Master Pro Spectral Reverb project-authored implementation",
-    "date": "2026-12-08",
-    "category": "Reverb",
-    "status": "Automated project implementation complete. This remains a project-authored effect and does not claim Fender control, topology, algorithm, DSP, latency, or sound parity."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Feedforward Comb mapped to existing Stereo Filter",
     "date": "2026-12-08",
     "category": "Filters & wah",
+    "picker_index": 96,
+    "display_number": 97,
     "status": "Automated control mapping complete on the existing categorized Stereo Filter. Exact Mark II Turbo applicability, installed firmware, human listening, and device timing remain open; no Fractal settings, equation, DSP, latency, or sound parity is claimed."
+  },
+  "current_checkpoint": {
+    "name": "HeadRush Prime Drum Machine Auto Tempo and Auto Fill refinements",
+    "date": "2026-12-08",
+    "category": "Loop & performance",
+    "picker_index": 127,
+    "display_number": 128,
+    "status": "Automated project implementation and verification complete; Prime hardware listening, current manual feature-page confirmation, installed firmware, and target-device timing remain open. No HeadRush settings, content, DSP, or sound parity is claimed."
   },
   "next_research": [
     {

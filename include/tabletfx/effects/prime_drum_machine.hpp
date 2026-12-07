@@ -50,6 +50,11 @@ struct DrumMachineParameters {
     // Project range: 1..4-bar phrase; a light tom turnaround marks its end.
     std::uint8_t length_bars = 1U;
     DrumMachineStyle style = DrumMachineStyle::rock;
+    // Prime documents these behaviors but not their numeric defaults. The
+    // project starts both off; style BPMs and fill interval are project-only.
+    bool auto_tempo = false;
+    bool auto_fill = false;
+    std::uint8_t auto_fill_rate_bars = 4U;  // Project range: 1..16 bars.
 };
 
 // A small, deterministic synthesized rhythm generator for Loop & performance.
@@ -127,6 +132,8 @@ private:
     [[nodiscard]] static double bounded(double value, double fallback,
                                         double minimum, double maximum) noexcept;
     [[nodiscard]] static bool valid_style(DrumMachineStyle style) noexcept;
+    [[nodiscard]] static double project_tempo_for_style(
+        DrumMachineStyle style) noexcept;
     [[nodiscard]] float next_noise(Voice& voice) noexcept;
     [[nodiscard]] float process_kick() noexcept;
     [[nodiscard]] float process_snare() noexcept;
@@ -168,6 +175,8 @@ private:
     float swing_hat_amplitude_ = 0.0F;
     std::uint8_t current_step_ = 0U;
     std::uint8_t current_bar_ = 0U;
+    // Completed pattern bars since the most recent scheduled project fill.
+    std::uint8_t bars_since_auto_fill_ = 0U;
     // Starting a new accompaniment is an explicit transport action; enabling
     // the effect must not unexpectedly add drums to playback.
     bool running_ = false;
