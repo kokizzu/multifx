@@ -716,7 +716,7 @@ bench-fractal-megatap-global-mix:
 
 .PHONY: test-fractal-multitap-global-mix web-test-fractal-multitap-global-mix bench-fractal-multitap-global-mix
 test-fractal-multitap-global-mix:
-	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_multi_delay_tests
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_multi_delay_tests --test-filter '^tabletfx_multi_delay_tests$$'
 
 web-test-fractal-multitap-global-mix: test-fractal-multitap-global-mix web-build
 	$(PYTHON) scripts/web.py test-fractal-multitap-global-mix

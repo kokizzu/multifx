@@ -219,6 +219,16 @@ private:
     static constexpr float kMinimumTimeLfoPhaseDegrees = 0.0F;
     static constexpr float kMaximumTimeLfoPhaseDegrees = 180.0F;
     static constexpr float kMaximumTimeLfoDepthMs = 20.0F;
+    static constexpr float kMinimumRingModFrequencyHz = 20.0F;
+    static constexpr float kMinimumMasterRingModFrequencyScale = 0.25F;
+    static constexpr float kMaximumMasterRingModFrequencyScale = 4.0F;
+    static constexpr float kMinimumChorusLfoRateHz = 0.05F;
+    static constexpr float kMaximumChorusLfoRateHz = 10.0F;
+    static constexpr float kMaximumChorusLfoDepthMs = 5.0F;
+    static constexpr float kMinimumMasterChorusRateScale = 0.25F;
+    static constexpr float kMaximumMasterChorusRateScale = 4.0F;
+    static constexpr float kMinimumMasterChorusDepthScale = 0.0F;
+    static constexpr float kMaximumMasterChorusDepthScale = 2.0F;
     static constexpr float kMaximumLinkFeedback = 0.45F;
     static constexpr float kMinimumMotorSpeed = 0.8F;
     static constexpr float kMaximumMotorSpeed = 1.2F;
@@ -237,11 +247,16 @@ private:
                                          std::size_t line) const noexcept;
     [[nodiscard]] float read_interpolated(float delay,
                                           std::size_t line) const noexcept;
+    [[nodiscard]] float read_voice_delay(std::size_t line) const noexcept;
     [[nodiscard]] float filter_line(float input, std::size_t line) noexcept;
     [[nodiscard]] static float safe_signal(float value) noexcept;
     void update_line_times(bool initialize_tape_heads = false) noexcept;
     void prepare_time_lfos() noexcept;
     void reset_time_lfos() noexcept;
+    void prepare_chorus_lfos() noexcept;
+    [[nodiscard]] float chorus_lfo_offset_frames(
+        std::size_t line) const noexcept;
+    void advance_chorus_lfos() noexcept;
     [[nodiscard]] float time_lfo_waveform_value(std::size_t lfo,
                                                 std::size_t line) const noexcept;
     [[nodiscard]] float time_lfo_offset_frames(std::size_t line) const noexcept;
@@ -290,6 +305,23 @@ private:
     std::array<std::uint32_t, multi_delay_time_lfo_count>
         time_lfo_normalization_counter_{};
     bool time_lfo_active_ = false;
+    std::array<float, multi_delay_line_count> ring_mod_effective_mix_{};
+    std::array<float, multi_delay_line_count> ring_mod_sine_increment_{};
+    std::array<float, multi_delay_line_count> ring_mod_cosine_increment_{};
+    std::array<float, multi_delay_line_count> ring_mod_sine_{};
+    std::array<float, multi_delay_line_count> ring_mod_cosine_{
+        1.0F, 1.0F, 1.0F, 1.0F};
+    std::uint32_t ring_mod_normalization_counter_ = 0U;
+    bool ring_mod_active_ = false;
+    std::array<float, multi_delay_line_count> chorus_lfo_depth_frames_{};
+    std::array<float, multi_delay_line_count> chorus_lfo_sine_increment_{};
+    std::array<float, multi_delay_line_count> chorus_lfo_cosine_increment_{};
+    std::array<float, multi_delay_line_count> chorus_lfo_sine_{};
+    std::array<float, multi_delay_line_count> chorus_lfo_cosine_{};
+    std::array<std::uint32_t, multi_delay_line_count>
+        chorus_lfo_normalization_counter_{};
+    bool chorus_lfo_initialized_ = false;
+    bool chorus_lfo_active_ = false;
 };
 
 } // namespace tabletfx

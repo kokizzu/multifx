@@ -9,6 +9,7 @@ namespace tabletfx {
 namespace {
 
 constexpr double kPiOverTwo = 1.57079632679489661923;
+constexpr float kTwoPi = 4.0F * static_cast<float>(kPiOverTwo);
 constexpr float kMaximumSeriesFeedback = 0.9F;
 
 float next_random_lfo_value(std::uint32_t& state) noexcept {
@@ -277,6 +278,25 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
     }
     ring_mod_active_ = ring_mod_active_ && has_ring_mod_mix;
 
+    parameters.master_chorus_rate_scale = bounded(
+        parameters.master_chorus_rate_scale,
+        parameters_.master_chorus_rate_scale,
+        kMinimumMasterChorusRateScale,
+        kMaximumMasterChorusRateScale);
+    parameters.master_chorus_depth_scale = bounded(
+        parameters.master_chorus_depth_scale,
+        parameters_.master_chorus_depth_scale,
+        kMinimumMasterChorusDepthScale,
+        kMaximumMasterChorusDepthScale);
+    for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
+        auto& chorus = parameters.chorus_lfo[line];
+        const auto& previous = parameters_.chorus_lfo[line];
+        chorus.rate_hz = bounded(chorus.rate_hz, previous.rate_hz,
+            kMinimumChorusLfoRateHz, kMaximumChorusLfoRateHz);
+        chorus.depth_ms = bounded(chorus.depth_ms, previous.depth_ms,
+            0.0F, kMaximumChorusLfoDepthMs);
+    }
+
     parameters.low_cut_hz = bounded(parameters.low_cut_hz,
         parameters_.low_cut_hz, 0.0F, maximum_filter_hz);
     parameters.high_cut_hz = bounded(parameters.high_cut_hz,
@@ -321,6 +341,7 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
     update_line_times(!was_quad_tape &&
                       parameters_.topology == MultiDelayTopology::quad_tape);
     prepare_time_lfos();
+    prepare_chorus_lfos();
 }
 
 void MultiDelay::update_line_times(bool initialize_tape_heads) noexcept {
@@ -699,11 +720,7 @@ void MultiDelay::process(std::span<float> interleaved,
         if (parameters_.topology == MultiDelayTopology::quad_diffusor) {
             float stage_input = effect_input;
             for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
-                const float delayed_state = time_lfo_active_
-                    ? read_interpolated(
-                          static_cast<float>(delay_frames_[line]) +
-                              time_lfo_offset_frames(line), line)
-                    : storage_[read_frame(delay_frames_[line], line)];
+                const float delayed_state = read_voice_delay(line);
                 const float feedback = std::clamp(
                     parameters_.master_feedback,
                     -0.9F, 0.9F);
@@ -737,13 +754,13 @@ void MultiDelay::process(std::span<float> interleaved,
                         (time_lfo_active_ ? time_lfo_offset_frames(line) : 0.0F);
                     delayed = read_interpolated(read_delay, line);
                 } else {
-                    delayed = time_lfo_active_
-                        ? read_interpolated(
-                              static_cast<float>(delay_frames_[line]) +
-                                  time_lfo_offset_frames(line), line)
-                        : storage_[read_frame(delay_frames_[line], line)];
+                    delayed = read_voice_delay(line);
                 }
                 tap_outputs[line] = filter_line(delayed, line);
+                if (ring_mod_active_) {
+                    tap_outputs[line] = apply_ring_modulation(
+                        tap_outputs[line], line);
+                }
                 feedback_taps[line] =
                     parameters_.topology == MultiDelayTopology::quad_tap_band
                         ? delayed
@@ -815,6 +832,12 @@ void MultiDelay::process(std::span<float> interleaved,
         if (time_lfo_active_) {
             advance_time_lfos();
         }
+        if (chorus_lfo_active_) {
+            advance_chorus_lfos();
+        }
+        if (ring_mod_active_) {
+            advance_ring_modulators();
+        }
     }
 }
 
@@ -828,6 +851,11 @@ void MultiDelay::reset() noexcept {
     }
     write_frame_ = 0U;
     reset_time_lfos();
+    chorus_lfo_initialized_ = false;
+    prepare_chorus_lfos();
+    ring_mod_sine_.fill(0.0F);
+    ring_mod_cosine_.fill(1.0F);
+    ring_mod_normalization_counter_ = 0U;
 }
 
 } // namespace tabletfx

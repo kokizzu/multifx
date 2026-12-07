@@ -161,6 +161,7 @@ void report_mute_fx_in_bypass_callback_cost() {
                   << measurement_count << "\n";
     };
     measure_callback_size(64U);
+}
 } // namespace
 
 void* operator new(std::size_t size) {
