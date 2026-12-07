@@ -1100,6 +1100,34 @@ The project-authored four-band feedback-delay Resonator adds no fixed dry-path l
 
 ## Earlier DSP verification (Triple-Double Chorus and 51-stage browser/audio chain, 2026-11-22)
 
+## Fractal FM9-family Synth Bypass Mode subset (2026-12-07)
+
+The November 2026 Blocks Guide, printed pp. 4 and 102, lists Synth Bypass Mode
+but not the exact Synth choices/default. TabletFX's project-authored THRU/MUTE
+subset adds no processing to the active Synth `process()` path. THRU returns
+without touching samples; MUTE clears the bypassed block in place in O(frames ×
+channels). The native bypass regression reports zero processing allocations.
+No buffer, fixed audio-path delay, or new effect row is added. The measured
+native state is 1,030,400 B (`sizeof(FractalThreeVoiceSynth)`: 534,360 B), 24 B
+above the previously recorded state; this net ABI size difference is observed,
+not an attribution of every byte to the enum alone.
+
+Two current Release runs on an AMD Ryzen 9 5950X measured the full existing
+three-voice Bass Synth at 48 kHz stereo/128 frames (2.6667 ms budget, 3,000
+warm-up and 20,000 measured callbacks each). Run 1 p50/p95/p99/p99.9/max was
+321.259/865.094/1,267.124/1,916.672/4,200.704 μs, or
+12.047/32.441/47.517/71.875/157.526% of the callback budget, with 7/20,000
+deadline misses. Run 2 was 319.799/785.062/1,270.444/1,835.860/3,054.083 μs, or
+11.992/29.440/47.642/68.845/114.528%, with 1/20,000 misses. Both runs had
+finite output, zero process allocations, and the same 96 ms first accurate F#0
+estimate / 117.333 ms first voice-within-1% response. These results are
+diagnostic reruns of the full Synth, not an isolated measurement of THRU or
+MUTE cost and not a regression attributed to Bypass Mode. They are more
+variable than the 2026-11-29 baseline and should not replace that historical
+result. An isolated bypass-mode percentage and target-device timing remain
+unverified; human listening, real-bass tracking, and exact Mark II Turbo
+firmware applicability remain manual.
+
 Triple-Double Chorus has no fixed dry-path latency and owns 98,448 B at 48 kHz stereo. Its isolated Linux benchmark measured 0.4631% p50 / 0.4733% p95 / 0.6630% p99 / 1.1963% p99.9 / 1.7423% maximum of the 2.667 ms callback deadline. The 51-effect full chain plus signal controls/meters measured 17.5224% p50 / 19.0832% p95 / 22.5944% p99 / 25.3751% p99.9 / 26.5578% maximum and owns 6,507,712 B. The run used the Release build, Ryzen 9 5950X, GCC 13.3.0, 48 kHz stereo, 128-frame blocks, 2,000 warm-up blocks and 5,000 measured blocks. These are processor-call estimates, not live-device load. The HeadlessChrome 151 Play/native comparison passed with 51 stages, maximum absolute error 0.00000403326703235507 and RMS error 0.0000003046496675773319; browser chain state was 3,898,796 B plus 10,364 B tuner state in the fixed 16 MiB WASM heap. `playOutputCaptured=true`; the browser's 1 ms timer fallback makes per-effect CPU percentages coarse. Offline prerecorded guitar regression also passed for five pickup positions and the stereo Guitar-TECHS DI fixture.
 
 ## Current Multiband Compressor verification (2026-12-02)

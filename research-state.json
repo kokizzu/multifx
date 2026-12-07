@@ -2916,23 +2916,54 @@
         ]
       },
       "status": "Documentation audit complete and rechecked 2026-12-07. The November 2026 Blocks Guide is FM9-family evidence, but the downloads page describes it as Axe-Fx III/FM3 only and firmware v12.0 lists FM9 Original/Turbo, not Mark II Turbo. The exact product page confirms the Mark II Turbo SKU but not its control or firmware applicability. Pitch Tracking (Chromatic NOTES/CHORDS) is distinct from Whammy/Virtual Capo splice-length Tracking. No code/control mapping is justified: ID 112 is fixed-shift without note detection or an independent detector bus; ID 146 is monophonic and its formant controls are project-authored. No Fractal settings, algorithm, DSP, or sound parity is claimed."
+    },
+    {
+      "name": "Fractal FM9-family Synth Bypass Mode subset",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware unknown",
+      "feature": "Project-authored THRU/MUTE bypass subset on existing Synth ID 78; no new effect row or claim of Fractal mode parity.",
+      "date": "2026-12-07",
+      "category": "Synth",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+          "revision": "November 2026, printed pp. 4 and 102; checked 2026-12-07. Lists Bypass and Bypass Mode for Synth, but exact Synth mode choices/default are not stated."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Live page checked 2026-12-07; v12.0 lists FM9 Original/Turbo, not Mark II Turbo by name. Installed firmware unknown."
+        }
+      ],
+      "documented_controls": "Synth Mix page lists Bypass and Bypass Mode. The guide does not identify the exact Synth mode list/default.",
+      "project_controls": "Project-authored THRU/MUTE subset, default THRU, on existing Synth ID 78. THRU preserves bypassed input; MUTE zeros it. No Fractal settings, DSP, or sound parity is claimed.",
+      "verification": {
+        "native": "make test-fractal-three-voice-synth-mix passes; tests THRU, MUTE, invalid channels, invalid enum fallback, and no processing allocation.",
+        "browser": "make web-test-fractal-three-voice-synth-mix passes on local prerecorded Guitar-TECHS DI; THRU max absolute difference 2.824e-13 versus disabled dry, MUTE peak 0.",
+        "windows": "make windows-cross-build passes the MinGW shared-core/offline-renderer cross-build.",
+        "performance": "Two 48 kHz stereo/128-frame full-Synth runs report p95 29.440–32.441%, p99 47.517–47.642%, max 114.528–157.526% of a 2.6667 ms deadline, 1–7 misses per 20,000 callbacks, 1,030,400 B state, and zero process allocations. Active Synth processing is unchanged by the bypass control; see LATENCY_AND_QUALITY.md for diagnostic limitations."
+      },
+      "remaining": [
+        "Exact Synth Bypass Mode options/default and FM9 Mark II Turbo applicability remain unknown.",
+        "Installed firmware, real-bass tracking, human listening, and target-device timing remain open."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Pitch control applicability audit",
-    "date": "2026-12-06",
-    "category": "Pitch",
-    "picker_index": 112,
-    "display_number": 113,
-    "status": "Documentation audit complete. The November 2026 Blocks Guide documents these roles, but the FM9 Downloads page describes the guide as Axe-Fx III/FM3 only and does not list FM9 Mark II Turbo firmware separately. No implementation change was justified: Pitch ID 112 has no note detector and the chain has no independent detector-input bus; ID 146 formant controls remain project-authored. No vendor settings, algorithm, DSP, or sound parity is claimed."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9 Pitch control source and code-mapping recheck",
     "date": "2026-12-07",
     "category": "Pitch",
     "picker_index": 112,
     "display_number": 113,
     "status": "Documentation audit complete and rechecked 2026-12-07. The November 2026 Blocks Guide is FM9-family evidence, but the downloads page describes it as Axe-Fx III/FM3 only and firmware v12.0 lists FM9 Original/Turbo, not Mark II Turbo. The exact product page confirms the Mark II Turbo SKU but not its control or firmware applicability. Pitch Tracking (Chromatic NOTES/CHORDS) is distinct from Whammy/Virtual Capo splice-length Tracking. No code/control mapping is justified: ID 112 is fixed-shift without note detection or an independent detector bus; ID 146 is monophonic and its formant controls are project-authored. No Fractal settings, algorithm, DSP, or sound parity is claimed."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Synth Bypass Mode subset",
+    "date": "2026-12-07",
+    "category": "Synth",
+    "picker_index": 78,
+    "display_number": 79,
+    "status": "Automated-complete project-authored THRU/MUTE subset on existing Synth ID 78. Native regression, local Guitar-TECHS DI browser/WASM Play, and Windows MinGW shared-core/offline-renderer cross-build pass. THRU preserves disabled dry output and MUTE is silent; the active Synth processing path is unchanged. Full-Synth callback reruns are recorded separately and show occasional over-budget outliers. Exact Synth bypass choices, FM9 Mark II Turbo applicability, installed firmware, real-bass quality, target-device timing, and human listening remain open; Fractal settings/DSP/sound parity is not claimed."
   },
   "next_research": [
     {

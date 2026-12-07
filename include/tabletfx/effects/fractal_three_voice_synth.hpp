@@ -35,6 +35,11 @@ enum class FractalSynthTrackingMode : std::uint8_t {
     Bass,
 };
 
+enum class FractalSynthBypassMode : std::uint8_t {
+    Thru,
+    Mute,
+};
+
 // Project-authored bounds and defaults for a three-voice monophonic synth.
 // The November 2026 Fractal Blocks Guide documents the control names and
 // behavior but does not give most numeric limits, defaults, or DSP details.
@@ -74,6 +79,9 @@ struct FractalThreeVoiceSynthConfig {
     // Global Mix and the common +/-50% range, but not Synth Mix interaction.
     bool global_mix_enabled = false;
     float global_mix_offset_percentage_points = 0.0F;
+    // Project-authored THRU/MUTE subset. The Blocks Guide lists Bypass Mode
+    // for Synth but does not name this block's available modes.
+    FractalSynthBypassMode bypass_mode = FractalSynthBypassMode::Thru;
 };
 
 // Project-authored three-oscillator guitar synth. All three voices share one
@@ -94,9 +102,9 @@ struct FractalThreeVoiceSynthConfig {
 // Level affects the complete block output. Mix and the opt-in Global Mix
 // offset use an explicitly project-authored dry/wet law. Balance is applied
 // after wet/dry mixing to both stereo output channels using the project-authored
-// linear opposite-channel attenuation above. Bypass Mode and spillover remain
-// outside this processor. This is not a claim of Fractal settings, DSP, or
-// sound parity.
+// linear opposite-channel attenuation above. Bypass handling adds a project-
+// authored THRU/MUTE subset; exact Synth modes and spillover behavior remain
+// unknown. This is not a claim of Fractal settings, DSP, or sound parity.
 class FractalThreeVoiceSynth final : public tabletfx::Effect {
 public:
     explicit FractalThreeVoiceSynth(
@@ -122,6 +130,8 @@ public:
     void reset() noexcept override;
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
+    void process_bypassed(std::span<float> interleaved,
+                          std::uint16_t channels) noexcept override;
 
 private:
     static constexpr std::size_t kVoiceCount = 3U;

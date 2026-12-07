@@ -570,7 +570,7 @@ const DEFAULT_PARAMETERS = {
     3, 2, 440, 0, 0, 0.5, 0, 12000, 0.707, 5, 0.25,
     3, 2, 440, 12, 0, 0.5, -0.35, 12000, 0.707, 10, 0.2,
     3, 2, 440, -12, 0, 0.5, 0.35, 12000, 0.707, 20, 0.2,
-    0, 0, 0.5, 0, 0, 0,
+    0, 0, 0.5, 0, 0, 0, 0, // Guitar tracking, 0 dB, 50% Mix, Global Mix off, centered, THRU.
   ],
   enhancer: [0, 1, 0.25, 120, 12000, 7, 0, 0, 1, 0, 1],
   resonantDelay: [350, 0.35, 800, 2, 0.25],
@@ -868,6 +868,7 @@ const fractalDiatonicCustomScaleNoteGroups = fractalDiatonicCustomScaleNotes.map
 const fractalDiatonicHarmonizerControls = [];
 const diatonicHarmonizerControls = [
   document.querySelector("#diatonic-harmonizer-mix"),
+let fractalThreeVoiceSynthBypassModeControl = null;
   document.querySelector("#diatonic-harmonizer-interval"),
   document.querySelector("#diatonic-harmonizer-key"),
   document.querySelector("#diatonic-harmonizer-scale"),
@@ -1404,6 +1405,26 @@ function buildFractalThreeVoiceSynthControls() {
     [4, "Random"], [5, "White noise"], [6, "Pink noise"], [7, "Off"],
   ];
   const trackingModes = [
+  const bypassModeLabel = document.createElement("label");
+  bypassModeLabel.className = "mix-control";
+  bypassModeLabel.htmlFor = "fractal-three-voice-synth-bypass-mode";
+  const bypassModeTitle = document.createElement("span");
+  bypassModeTitle.textContent = "Bypass Mode · project-authored subset";
+  fractalThreeVoiceSynthBypassModeControl = document.createElement("select");
+  fractalThreeVoiceSynthBypassModeControl.id = "fractal-three-voice-synth-bypass-mode";
+  fractalThreeVoiceSynthBypassModeControl.setAttribute(
+    "aria-label", "Project-authored Synth bypass mode",
+  );
+  for (const [value, text] of [[0, "THRU"], [1, "MUTE"]]) {
+    const option = document.createElement("option");
+    option.value = String(value);
+    option.textContent = text;
+    fractalThreeVoiceSynthBypassModeControl.append(option);
+  }
+  fractalThreeVoiceSynthBypassModeControl.value = "0";
+  bypassModeLabel.append(bypassModeTitle, fractalThreeVoiceSynthBypassModeControl);
+  fractalThreeVoiceSynthControlsContainer.append(bypassModeLabel);
+
     [0, "Off"], [1, "Envelope only"], [2, "Pitch + envelope"], [3, "Quantize"],
   ];
   const voiceControls = [
@@ -11535,7 +11556,8 @@ function updateFractalThreeVoiceSynth() {
   const globalMixEnabled = Boolean(fractalThreeVoiceSynthGlobalMixEnabledControl?.checked);
   const globalMixOffset = Number(fractalThreeVoiceSynthGlobalMixOffsetControl?.value ?? 0);
   const balance = Number(fractalThreeVoiceSynthBalanceControl?.value ?? 0);
-  values.push(mix, globalMixEnabled ? 1 : 0, globalMixOffset, balance);
+  const bypassMode = Number(fractalThreeVoiceSynthBypassModeControl?.value ?? 0);
+  values.push(mix, globalMixEnabled ? 1 : 0, globalMixOffset, balance, bypassMode);
   DEFAULT_PARAMETERS.fractalThreeVoiceSynth = values;
   const formatters = [
     (value, control) => control.selectedOptions[0]?.textContent || "Sine",
@@ -12091,6 +12113,7 @@ for (const control of [vibratoRate, vibratoDepth, vibratoMix]) {
 }
 
 function updateDelay(keepPreset = false) {
+  fractalThreeVoiceSynthBypassModeControl,
   if (!keepPreset) delayPreset.value = "custom";
   const tempoSync = delayMode.value === "tempo";
   delayMs.disabled = tempoSync;
@@ -27737,9 +27760,16 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
         enabledOffsetEquivalence,
         upperClamp,
         lowerClamp,
-      balanceLeftDifference,
-      balanceRightDifference,
-      balanceEndpointDifference,
+      },
+      balance: {
+        balanceLeftDifference,
+        balanceRightDifference,
+        balanceEndpointDifference,
+      },
+      bypassMode: {
+        choices: ["THRU", "MUTE"],
+        thruDifference: bypassThruDifference,
+        mutePeak: bypassMutePeak,
       },
     };
   } finally {
@@ -28859,6 +28889,7 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
     }
     return {
       category: "Delay",
+    bypassMode: fractalThreeVoiceSynthBypassModeControl.value,
       effectIndex,
       tempoBpm: 120,
       divisions: [
@@ -28892,6 +28923,7 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
         const enabled = previousEffectState[index];
         box.checked = enabled;
         workletNode.port.postMessage({
+    fractalThreeVoiceSynthBypassModeControl.value = "0";
           type: "enable", index: Number(box.dataset.effect), value: enabled,
         });
       });
@@ -29143,6 +29175,25 @@ async function runStudioPanDelayBrowserSmokeTest(
     for (const mode of [0, 1, 2, 3]) {
       modeCaptures.push(await capture([
         ...modulatedParameters.slice(0, 13), mode, 0,
+    fractalThreeVoiceSynthBypassModeControl.value = "0";
+    updateFractalThreeVoiceSynth();
+    await waitForWorkletBarrier();
+    const bypassThru = await capture(false);
+    const bypassThruDifference = compareCaptures(
+      bypassThru, dry, "THRU bypass",
+    );
+    fractalThreeVoiceSynthBypassModeControl.value = "1";
+    updateFractalThreeVoiceSynth();
+    await waitForWorkletBarrier();
+    const bypassMute = await capture(false);
+    const bypassMutePeak = bypassMute.reduce(
+      (maximum, sample) => Math.max(maximum, Math.abs(sample)), 0,
+    );
+    if (bypassMutePeak !== 0) {
+      throw new Error(
+        `Fractal Synth MUTE bypass was not silent: peak=${bypassMutePeak}`,
+      );
+    }
       ]));
     }
     const modulationModeDifferences = modeCaptures.slice(1).map((samples) =>
@@ -29183,6 +29234,8 @@ async function runStudioPanDelayBrowserSmokeTest(
       workletNode.port.postMessage({ type: "capture-reset" });
       await waitForBrowserSmokeWorkletBarrier();
       Atomics.store(captureView, 0, 0);
+      fractalThreeVoiceSynthBypassModeControl.value =
+        previousMixControls.bypassMode;
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
       const source = audioContext.createBufferSource();
@@ -31753,6 +31806,9 @@ async function runBrowserSelfTest() {
           !manualTzfAutoDepthHint.includes("Auto Depth Off/Low/Med/High") ||
           !manualTzfAutoDepthHint.includes("same project-authored profiles") ||
           !manualTzfAutoDepthHint.includes("not claimed")) {
+                fractalThreeVoiceSynthBypassModeControl?.id !== "fractal-three-voice-synth-bypass-mode" ||
+                [...(fractalThreeVoiceSynthBypassModeControl?.options || [])].map((option) => option.textContent).join(",") !== "THRU,MUTE" ||
+                fractalThreeVoiceSynthBypassModeControl?.value !== "0" ||
       throw new Error("Manual Through-Zero Flanger controls or source/latency qualifications are missing or incorrect.");
     }
     manualThruZeroFlangerControls[2].value = "6.25";

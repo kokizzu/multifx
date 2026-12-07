@@ -321,6 +321,23 @@ The November 2026 Fractal Audio Blocks Guide describes the common Mix-page Balan
 
 TabletFX adds a project-authored −100…+100 Balance control (default 0) to the existing Three-Voice Tracked Synth at picker ID 78. It attenuates only the opposite output channel after the dry/wet mix; center is identity and mono is unchanged. Focused native tests, local prerecorded-guitar browser/WASM Play, and the Windows MinGW shared-core/offline-renderer build pass. At 50% Mix, the full Synth p50/p95/p99/p99.9/max costs were center 10.6661/12.2073/13.2011/17.6304/34.0018%, hard left 10.5085/11.5930/12.3659/16.5548/29.5470%, and hard right 10.6495/12.0978/13.3383/17.8527/26.2616% of a 2.667 ms callback on Ryzen 9 5950X at 48 kHz stereo/128 frames. All had 0/20,000 misses and zero process allocations; these close figures do not resolve marginal Balance CPU above measurement noise. Native state is 1,031,400 B (8 B above the prior build), with no added buffer or fixed latency. These are project controls and measurements, not Fractal settings, DSP, or sound parity. Human listening, physical-device timing, and firmware applicability remain open.
 
+## Current verified checkpoint — Fractal FM9-family Synth Bypass Mode (2026-12-07)
+
+The November 2026 Blocks Guide, printed pp. 4 and 102, lists Bypass Mode for
+Synth but does not identify the exact Synth choices or default. Exact FM9 Mark
+II Turbo applicability and installed firmware remain unknown. TabletFX adds a
+project-authored THRU/MUTE subset to existing Synth ID 78, default THRU; no
+Fractal mode/settings/DSP/sound parity is claimed.
+
+Native tests pass for THRU identity, MUTE silence, invalid-channel handling,
+invalid-mode fallback, and zero processing allocations. Local Guitar-TECHS DI
+browser/WASM Play confirms the THRU output matches the disabled dry path within
+2.824e-13 maximum absolute error and MUTE output is exactly silent. The Windows
+MinGW shared-core/offline-renderer cross-build passes; native Windows device
+playback is not tested. Current full-Synth benchmark measurements and the
+remaining real-bass/listening/device checks are recorded in
+[`LATENCY_AND_QUALITY.md`](LATENCY_AND_QUALITY.md). This change adds no effect
+row and does not change active Synth processing.
 ## Previous verified checkpoint — Line 6 Helix Stadium Delay Trails on bypass (2026-11-26)
 
 ## Fractal FM9-family Synth Bass tracking response and benchmark (2026-11-29)

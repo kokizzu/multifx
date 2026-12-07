@@ -19,6 +19,7 @@ using tabletfx::effects::FractalSynthVoiceParameters;
 using tabletfx::effects::FractalSynthWaveform;
 using tabletfx::effects::DiatonicHarmonizer;
 using tabletfx::effects::DiatonicHarmonizerConfig;
+using tabletfx::effects::FractalSynthBypassMode;
 using tabletfx::effects::FractalThreeVoiceSynth;
 using tabletfx::effects::FractalThreeVoiceSynthConfig;
 
@@ -934,6 +935,35 @@ void test_process_does_not_allocate() {
     for (const float sample : audio) {
         assert(std::isfinite(sample));
     }
+}
+
+void test_bypass_mode_thru_and_mute() {
+    FractalThreeVoiceSynthConfig config;
+    FractalThreeVoiceSynth synth(kSampleRate, config);
+    const std::array<float, 8> original{
+        0.25F, -0.5F, 0.75F, -1.0F, 0.125F, -0.25F, 0.375F, -0.625F};
+
+    auto audio = original;
+    synth.process_bypassed(audio, 2U);
+    assert(audio == original);
+
+    config.bypass_mode = FractalSynthBypassMode::Mute;
+    synth.configure(config);
+    audio = original;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    synth.process_bypassed(audio, 2U);
+    assert(std::all_of(audio.begin(), audio.end(), [](const float sample) {
+        return sample == 0.0F;
+    }));
+    assert(allocation_count.load(std::memory_order_relaxed) == 0U);
+
+    audio = original;
+    synth.process_bypassed(audio, 3U);
+    assert(audio == original);
+
+    config.bypass_mode = static_cast<FractalSynthBypassMode>(99U);
+    synth.configure(config);
+    assert(synth.config().bypass_mode == FractalSynthBypassMode::Thru);
 }
 
 }  // namespace

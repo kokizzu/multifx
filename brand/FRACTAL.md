@@ -2,6 +2,37 @@
 
 ## FM9 Mark II Turbo
 
+### Synth — Bypass Mode (2026-12-07)
+
+The November 2026 Fractal Audio Blocks Guide, printed pp. 4 and 102, lists
+Bypass and Bypass Mode on the Synth block's Mix page. The common page describes
+the mode roles and cautions that available choices vary by block; it does not
+identify the Synth block's exact mode list or default. The guide is FM9-family
+evidence, but the [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/)
+describes the guide as covering Axe-Fx III/FM3 and lists firmware v12.0 for FM9
+Original/Turbo, not Mark II Turbo by name. Mark II Turbo applicability and
+installed firmware remain unknown.
+
+TabletFX extends its existing project-authored Three-Voice Tracked Synth at
+picker ID 78 with two bypass choices: **THRU** (default) preserves the input
+unchanged while bypassed, and **MUTE** silences the output while bypassed. This
+is a project-authored subset, not a claim that the Fractal Synth exposes those
+exact choices. The THRU handler returns without touching samples; MUTE fills
+the supplied block with zeroes. The active Synth processing path is unchanged;
+the bypass control adds no delay buffer, fixed latency, or processing
+allocation. Its behavior does not establish Fractal settings, DSP, or sound
+parity.
+
+The native test covers THRU identity, MUTE silence, invalid-channel pass
+through, invalid-mode fallback, and no allocation. Browser/WASM Play on local
+prerecorded Guitar-TECHS DI confirms THRU against the disabled dry path (maximum
+absolute difference 2.824e-13) and exact silence in MUTE. The Windows
+MinGW shared-core/offline-renderer cross-build passes; Windows device playback
+is not verified. See `LATENCY_AND_QUALITY.md` for current full-Synth CPU and
+memory measurements and the remaining firmware/device limits.
+
+Source: [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed pp. 4 and 102; checked 2026-12-07.
+
 ### Dual / Quad Chromatic — Pitch
 
 The November 2026 Fractal Audio Blocks Guide, pp. 76–79, describes Dual

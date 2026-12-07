@@ -1487,7 +1487,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   configureFractalThreeVoiceSynth(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
         (values.length !== 34 && values.length !== 35 &&
-         values.length !== 38 && values.length !== 39)) {
+         values.length !== 38 && values.length !== 39 &&
+         values.length !== 40)) {
       return;
     }
     const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);

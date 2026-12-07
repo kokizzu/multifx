@@ -102,6 +102,9 @@ void FractalThreeVoiceSynth::configure(
     if (!valid_tracking_mode(config_.tracking_mode)) {
         config_.tracking_mode = FractalSynthTrackingMode::Guitar;
     }
+    if (config_.bypass_mode != FractalSynthBypassMode::Mute) {
+        config_.bypass_mode = FractalSynthBypassMode::Thru;
+    }
     config_.output_level_db = bounded(
         config_.output_level_db, 0.0F,
         kMinimumOutputLevelDb, kMaximumOutputLevelDb);
@@ -727,5 +730,14 @@ void FractalThreeVoiceSynth::process(
         }
     }
 }
+void FractalThreeVoiceSynth::process_bypassed(
+    std::span<float> interleaved, const std::uint16_t channels) noexcept {
+    if (config_.bypass_mode != FractalSynthBypassMode::Mute ||
+        (channels != 1U && channels != 2U)) {
+        return;
+    }
+    std::fill(interleaved.begin(), interleaved.end(), 0.0F);
+}
+
 
 }  // namespace tabletfx::effects

@@ -3944,7 +3944,8 @@ public:
             (value_count != kLegacyParameterCount &&
              value_count != kParameterCount &&
              value_count != kMixParameterCount &&
-             value_count != kBalanceParameterCount)) {
+             value_count != kBalanceParameterCount &&
+             value_count != kBypassModeParameterCount)) {
             return;
         }
         const auto selector = [](float value, std::uint32_t maximum) noexcept {
@@ -3965,12 +3966,15 @@ public:
             ? values[34U]
             : 0.0F;
         if (value_count == kMixParameterCount ||
-            value_count == kBalanceParameterCount) {
+            value_count == kBalanceParameterCount ||
+            value_count == kBypassModeParameterCount) {
             config.mix = values[35U];
             config.global_mix_enabled = std::isfinite(values[36U]) && values[36U] >= 0.5F;
             config.global_mix_offset_percentage_points = values[37U];
         }
-        if (value_count == kBalanceParameterCount) {
+        constexpr std::uint32_t kBypassModeParameterCount = 40U;
+        if (value_count == kBalanceParameterCount ||
+            value_count == kBypassModeParameterCount) {
             config.balance = values[38U];
         }
         config.tracking_mode =
@@ -3992,6 +3996,7 @@ public:
             parameters.duty_cycle = values[offset + 5U];
             parameters.pan = values[offset + 6U];
             parameters.filter_frequency_hz = values[offset + 7U];
+            || value_count == kBypassModeParameterCount
             parameters.filter_q = values[offset + 8U];
             parameters.attack_ms = values[offset + 9U];
             parameters.level = values[offset + 10U];
@@ -4003,6 +4008,11 @@ public:
     void configure_enhancer(const float* values,
                             std::uint32_t value_count) noexcept {
         constexpr std::uint32_t kParameterCount = 11U;
+        if (value_count == kBypassModeParameterCount) {
+            config.bypass_mode = static_cast<
+                tabletfx::effects::FractalSynthBypassMode>(
+                    selector(values[39U], 1U));
+        }
         if (values == nullptr || value_count != kParameterCount) return;
         const auto integer = [](float value, int minimum, int maximum,
                                 int fallback) noexcept {
