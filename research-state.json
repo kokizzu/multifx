@@ -4,12 +4,12 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "1f352347f3e4d29e13848395cad1d8b4d9174ea4",
+  "previous_checkpoint_commit": "d1881d0b6688fcd1b20cc610c0b9b7ce2be7de6d",
   "latest_audit": {
-    "name": "Fractal FM9-family Pitch control applicability audit",
+    "name": "Fractal FM9 Pitch control source and code-mapping recheck",
     "device": "Fractal FM9 Mark II Turbo",
-    "feature": "Verify Detector Source, NOTES/CHORDS, Formant Correction/Shift, and Pitch Mix controls without unsupported DSP or UI additions.",
-    "date": "2026-12-06",
+    "feature": "Recheck exact-model source applicability and the safe project mapping for Detector Source, Chromatic NOTES/CHORDS, Whammy/Virtual Capo splice Tracking, Formant Correction/Shift, and Pitch Mix; preserve unknowns.",
+    "date": "2026-12-07",
     "category": "Pitch",
     "picker_index": 112,
     "display_number": 113,
@@ -17,31 +17,37 @@
       {
         "title": "Fractal Audio Systems Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
-        "revision": "November 2026; printed Pitch pp. 76–77, checked 2026-12-06. The PDF names FM9 in its introduction; its product-specific applicability notes say features vary."
+        "revision": "November 2026; cover/product comparison includes FM9; printed pp. 76–78 checked 2026-12-07. The guide says features vary by product."
       },
       {
         "title": "FM9 Downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Live page checked 2026-12-06. It describes the linked Blocks Guide as covering Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo by name; installed device firmware is unknown."
+        "revision": "Live page checked 2026-12-07. It describes the linked Blocks Guide as covering Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo by name. Installed firmware is unknown."
+      },
+      {
+        "title": "FM9 Mark II Turbo product page",
+        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+        "revision": "Official product page checked 2026-12-07; confirms the exact SKU exists, but does not state whether the guide controls or listed firmware apply to it."
       }
     ],
-    "documented_controls": "The guide lists Detector Source as Block In or physical Input 1/2/3/4; Block In can follow effects tails and Pitch-block feedback. Chromatic Pitch Tracking offers NOTES/CHORDS optimization. Formant Correction ON/OFF applies to Chromatic, Diatonic, Arpeggiator, and Custom Shifter; Formant Shift spans ±12 semitones without changing pitch. The Pitch Mix page lists Mix, Level, Balance, Bypass, Bypass Mode, Input Gain, Kill Dry, and Global Mix. The guide does not establish tracking/formant algorithms, quality, latency, DSP cost, or defaults beyond the Formant Shift span.",
-    "project_controls": "No new control or effect was added. Project Pitch ID 112 is fixed-shift processing without input-note detection; the chain has no independent physical detector-input bus. The separate ID 146 Custom Shifter has project-authored formant-envelope controls, not Fractal Formant Correction or algorithm parity.",
-    "status": "Documentation audit complete. The November 2026 Blocks Guide documents these roles, but the FM9 Downloads page describes the guide as Axe-Fx III/FM3 only and does not list FM9 Mark II Turbo firmware separately. No implementation change was justified: Pitch ID 112 has no note detector and the chain has no independent detector-input bus; ID 146 formant controls remain project-authored. No vendor settings, algorithm, DSP, or sound parity is claimed.",
+    "documented_controls": "The guide's Pitch Block common parameters (printed pp. 76–78) distinguish: Detector Source selects the signal used in pitch calculations for applicable types; Detune and Crystal types do not use it. Block In analyzes at the Pitch block input, including internal Pitch feedback and effect tails; physical Input 1/2/3/4 uses that input independently of preceding preset effects and may help single-note tracking. Pitch Tracking on Chromatic types optimizes for single NOTES or CHORDS; the separate Tracking control on Whammy/Virtual Capo fine-tunes splice length. Formant Correction is ON/OFF on Chromatic, Diatonic, Arpeggiator, and Custom Shifter; Formant Shift moves resonances by ±12 semitones without changing note pitch. The Pitch Mix page lists Mix, Level, Balance, Bypass, Bypass Mode, Input Gain, Kill Dry, and Global Mix. The guide does not detail the detector/formant algorithms, measured tracking quality/latency, DSP cost, or most defaults.",
+    "project_controls": "No code or UI change. Project Pitch ID 112 is fixed-shift processing with no input-note detector and the chain has no independent physical detector-input bus, so NOTES/CHORDS, Detector Source, and Fractal Formant Correction are not safely mappable. ID 146 Custom Shifter has a project-authored monophonic tracker on block input and project-authored formant-envelope controls; it has no chord mode or selectable Input 1/2/3/4 source and does not reproduce Fractal controls/algorithms.",
+    "status": "Documentation audit complete and rechecked 2026-12-07. The November 2026 Blocks Guide is FM9-family evidence, but the downloads page describes it as Axe-Fx III/FM3 only and firmware v12.0 lists FM9 Original/Turbo, not Mark II Turbo. The exact product page confirms the Mark II Turbo SKU but not its control or firmware applicability. Pitch Tracking (Chromatic NOTES/CHORDS) is distinct from Whammy/Virtual Capo splice-length Tracking. No code/control mapping is justified: ID 112 is fixed-shift without note detection or an independent detector bus; ID 146 is monophonic and its formant controls are project-authored. No Fractal settings, algorithm, DSP, or sound parity is claimed.",
     "verification": {
-      "documentation": "make test-docs passes (332 source requirements, 347 tracked rows); make research-verify passes with this candidate state (109 completed checkpoints, 18 queued items); isolated git diff --check passes. No native, browser, or Windows build was needed because DSP and UI are unchanged."
+      "documentation": "`make test-docs` passed in the current shared checkout (332 source requirements, 347 tracked rows); `make research-verify` passed against the candidate state; isolated `git diff --check` passed. A clean HEAD-based mirror fails the same docs validator on 12 pre-existing duplicate requirement IDs (DLY-06, DLY-07, DLY-19, DLY-22, DYN-11, DYN-15, EQF-14, INS-01, INS-02, INS-03, PIT-01, SYN-14); this checkpoint changes no table IDs. No DSP, UI, or runtime behavior changed, so native/browser/Windows builds were not applicable to this documentation-only checkpoint."
     },
     "remaining": [
-      "Exact availability and behavior on FM9 Mark II Turbo and installed firmware remain unknown because the current guide/download-page scope conflicts.",
-      "Human listening, physical FM9 comparison, and Android/Linux/Windows target-device timing remain manual.",
-      "No Fractal pitch-tracking, detector-routing, formant-algorithm, Pitch Mix settings, DSP, or sound parity is claimed."
+      "Exact availability/behavior on FM9 Mark II Turbo remains unknown because the current guide/download-page scope conflicts and firmware v12.0 does not name Mark II Turbo; installed device firmware is unknown.",
+      "Manufacturer detector/formant algorithms, tracking quality, measured latency, DSP cost, and most defaults remain unpublished.",
+      "Human listening, physical FM9 Mark II Turbo comparison, and Android/Linux/Windows target-device checks remain manual.",
+      "No Fractal pitch tracking, detector routing, formant algorithm, Pitch Mix setting, DSP, or sound parity is claimed."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Fractal FM9 Mark II Turbo — Detector Source/Formant Correction",
-    "next_feature": "Audit whether the documented Chromatic Pitch Tracking, Detector Source, and Formant Correction/Shift controls have exact-model evidence and a safe project mapping; retain unknowns when applicability or behavior cannot be verified.",
-    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues."
+    "next_device": "Fractal FM9 Mark II Turbo — three-oscillator monophonic Synth comparison",
+    "next_feature": "Verify the existing FractalThreeVoiceSynth against the current manufacturer Synth section; check picker/browser/native behavior and document measured tracking latency. Do not add a redundant oscillator implementation unless a documented control gap remains; preserve the exact-model firmware applicability caveat.",
+    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added."
   },
   "completed_checkpoints": [
     {
@@ -2893,23 +2899,40 @@
         "Installed firmware is unknown. The current v1.8.87 firmware notes do not describe a Tube Bias Tremolo change.",
         "Fender does not publish numeric control bounds/defaults, waveform/modulation law, DSP cost, latency, or an instance limit. No Fender settings, DSP, or sound parity is claimed."
       ]
+    },
+    {
+      "name": "Fractal FM9 Pitch control source and code-mapping recheck",
+      "device": "Fractal FM9 Mark II Turbo",
+      "feature": "Recheck exact-model source applicability and the safe project mapping for Detector Source, Chromatic NOTES/CHORDS, Whammy/Virtual Capo splice Tracking, Formant Correction/Shift, and Pitch Mix; preserve unknowns.",
+      "date": "2026-12-07",
+      "category": "Pitch",
+      "picker_index": 112,
+      "display_number": 113,
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+        ]
+      },
+      "status": "Documentation audit complete and rechecked 2026-12-07. The November 2026 Blocks Guide is FM9-family evidence, but the downloads page describes it as Axe-Fx III/FM3 only and firmware v12.0 lists FM9 Original/Turbo, not Mark II Turbo. The exact product page confirms the Mark II Turbo SKU but not its control or firmware applicability. Pitch Tracking (Chromatic NOTES/CHORDS) is distinct from Whammy/Virtual Capo splice-length Tracking. No code/control mapping is justified: ID 112 is fixed-shift without note detection or an independent detector bus; ID 146 is monophonic and its formant controls are project-authored. No Fractal settings, algorithm, DSP, or sound parity is claimed."
     }
   ],
   "previous_checkpoint": {
-    "name": "XRecer XR1 Phrase Looper quantized-boundary coverage",
-    "date": "2026-12-06",
-    "category": "Loop & performance",
-    "picker_index": 60,
-    "display_number": null,
-    "status": "Existing project-authored coverage verified; the stale comparison gap is corrected. Native quantization tests, browser/WASM integration, full browser/native chain regression, and Windows MinGW cross-build pass. This checkpoint adds no effect or DSP and claims no XR1 parity."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Pitch control applicability audit",
     "date": "2026-12-06",
     "category": "Pitch",
     "picker_index": 112,
     "display_number": 113,
     "status": "Documentation audit complete. The November 2026 Blocks Guide documents these roles, but the FM9 Downloads page describes the guide as Axe-Fx III/FM3 only and does not list FM9 Mark II Turbo firmware separately. No implementation change was justified: Pitch ID 112 has no note detector and the chain has no independent detector-input bus; ID 146 formant controls remain project-authored. No vendor settings, algorithm, DSP, or sound parity is claimed."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9 Pitch control source and code-mapping recheck",
+    "date": "2026-12-07",
+    "category": "Pitch",
+    "picker_index": 112,
+    "display_number": 113,
+    "status": "Documentation audit complete and rechecked 2026-12-07. The November 2026 Blocks Guide is FM9-family evidence, but the downloads page describes it as Axe-Fx III/FM3 only and firmware v12.0 lists FM9 Original/Turbo, not Mark II Turbo. The exact product page confirms the Mark II Turbo SKU but not its control or firmware applicability. Pitch Tracking (Chromatic NOTES/CHORDS) is distinct from Whammy/Virtual Capo splice-length Tracking. No code/control mapping is justified: ID 112 is fixed-shift without note detection or an independent detector bus; ID 146 is monophonic and its formant controls are project-authored. No Fractal settings, algorithm, DSP, or sound parity is claimed."
   },
   "next_research": [
     {
