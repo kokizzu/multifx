@@ -42,6 +42,10 @@ public:
     // output.
     [[nodiscard]] float mix() const noexcept { return mix_; }
     [[nodiscard]] float effective_mix() const noexcept { return effective_mix_; }
+    // Project-authored post-mix output level, inspired by the Level control
+    // named for the older Helix/HX Poly Pitch model. This does not claim the
+    // same range or control mapping as Helix Stadium.
+    [[nodiscard]] float level_db() const noexcept { return level_db_; }
     [[nodiscard]] bool global_mix_enabled() const noexcept {
         return global_mix_enabled_;
     }
@@ -68,6 +72,7 @@ public:
 
     void set_pitch_semitones(float semitones) noexcept;
     void set_mix(float mix) noexcept;
+    void set_level_db(float level_db) noexcept;
     // Project-authored spectral-envelope controls. Formant correction uses a
     // 1 ms cepstral lifter; the shift rescales that envelope independently of
     // the pitch-shifted excitation. Both are off/neutral by default.
@@ -88,6 +93,8 @@ private:
     float pitch_semitones_ = 0.0F;
     float mix_ = 1.0F;
     float effective_mix_ = 1.0F;
+    float level_db_ = 0.0F;
+    float level_gain_ = 1.0F;
     bool formant_correction_enabled_ = false;
     float formant_shift_semitones_ = 0.0F;
     bool global_mix_enabled_ = false;

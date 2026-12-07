@@ -45,6 +45,8 @@ void test_capacity_and_controls() {
         check(stereo.id() == "deluxe-looper", "stable effect id");
         check(stereo.maximum_cutoff_hz() == 20'000.0F,
               "48 kHz cutoff maximum is 20 kHz");
+        check(stereo.overdub_decay_db() == 0.0F,
+              "overdub decay keeps its non-attenuating 0 dB default");
 
         stereo.set_playback_level(-1.0F);
         check(stereo.playback_level() == 0.0F,
@@ -53,8 +55,14 @@ void test_capacity_and_controls() {
         check(stereo.playback_level() == 1.0F,
               "playback level clamps at one");
         stereo.set_overdub_decay_db(-40.0F);
-        check(stereo.overdub_decay_db() == -24.0F,
-              "overdub decay clamps at project minimum");
+        check(stereo.overdub_decay_db() == -40.0F,
+              "overdub decay accepts the XR1-documented lower control region");
+        stereo.set_overdub_decay_db(-50.0F);
+        check(stereo.overdub_decay_db() == -50.0F,
+              "overdub decay accepts the -50 dB lower endpoint");
+        stereo.set_overdub_decay_db(-51.0F);
+        check(stereo.overdub_decay_db() == -50.0F,
+              "overdub decay clamps below -50 dB");
         stereo.set_overdub_decay_db(4.0F);
         check(stereo.overdub_decay_db() == 0.0F,
               "overdub decay clamps at zero dB");
@@ -133,7 +141,7 @@ void test_overdub_undo_redo_and_decay() {
     looper.process(overdub_input, 1U);
     check(near(overdub_input[0], 11.0F) && near(overdub_input[1], 22.0F) &&
               near(overdub_input[2], 33.0F),
-          "overdub monitor adds loop playback to live input");
+          "0 dB default keeps previous loop and new overdub at full level");
     looper.stop();
 
     check(looper.undo(), "undo restores the pre-overdub loop");
@@ -151,16 +159,34 @@ void test_overdub_undo_redo_and_decay() {
     check(redone[0] == 11.0F && redone[1] == 22.0F && redone[2] == 33.0F,
           "redo restores the latest overdub");
 
-    looper.set_overdub_decay_db(-6.0F);
+    looper.set_overdub_decay_db(-50.0F);
     check(looper.overdub(), "second overdub starts");
-    std::array<float, 3> silent_input{};
-    looper.process(silent_input, 1U);
+    const float prior_layer_gain = std::pow(10.0F, -50.0F / 20.0F);
+    const std::array<float, 3> added_layer{2.0F, 4.0F, 6.0F};
+    auto overdub_monitor = added_layer;
+    looper.process(overdub_monitor, 1U);
+    check(near(overdub_monitor[0], 11.0F * prior_layer_gain + 2.0F) &&
+              near(overdub_monitor[1], 22.0F * prior_layer_gain + 4.0F) &&
+              near(overdub_monitor[2], 33.0F * prior_layer_gain + 6.0F),
+          "-50 dB attenuates prior layers while live new input stays full level");
     looper.stop();
-    std::array<float, 1> one_frame{};
-    looper.process(one_frame, 1U);
-    check(near(one_frame[0], 11.0F * std::pow(10.0F, -6.0F / 20.0F),
-               0.001F),
-          "overdub decay attenuates loop playback after a complete cycle");
+
+    std::array<float, 3> decayed_loop{};
+    check(looper.play_once(), "-50 dB overdub result plays once");
+    looper.process(decayed_loop, 1U);
+    check(near(decayed_loop[0], 11.0F * prior_layer_gain + added_layer[0]) &&
+              near(decayed_loop[1], 22.0F * prior_layer_gain + added_layer[1]) &&
+              near(decayed_loop[2], 33.0F * prior_layer_gain + added_layer[2]),
+          "completed -50 dB overdub keeps its new layer unattenuated");
+
+    check(looper.undo(), "undo restores prior layer levels and loop contents");
+    std::array<float, 3> restored_loop{};
+    check(looper.play_once(), "pre-overdub loop plays after undo");
+    looper.process(restored_loop, 1U);
+    check(restored_loop[0] == 11.0F && restored_loop[1] == 22.0F &&
+              restored_loop[2] == 33.0F,
+          "undo restores the pre-decay loop and its normalization gain");
+    check(looper.redo(), "redo restores the attenuated prior layer");
 
     looper.clear();
     check(looper.state() == DeluxeLooper::State::Stopped &&
@@ -168,6 +194,46 @@ void test_overdub_undo_redo_and_decay() {
           "clear removes the captured loop");
     check(!looper.undo() && !looper.redo(),
           "clear removes undo and redo history");
+}
+
+std::array<float, 4> run_partitioned_overdub(bool chunked) {
+    tabletfx::DeluxeLooper looper(1U);
+    const std::array<float, 4> original_loop{0.5F, -0.25F, 0.75F, -0.125F};
+    check(looper.record(), "partition test initial recording starts");
+    auto recorded = original_loop;
+    looper.process(recorded, 1U);
+    looper.stop();
+    looper.set_overdub_decay_db(-12.0F);
+    check(looper.overdub(), "partition test overdub starts");
+
+    const std::array<float, 8> overdub_input{
+        0.1F, 0.2F, -0.1F, -0.2F, 0.3F, 0.4F, -0.3F, -0.4F};
+    auto monitored = overdub_input;
+    if (!chunked) {
+        looper.process(monitored, 1U);
+    } else {
+        std::size_t position = 0U;
+        constexpr std::array<std::size_t, 4> chunk_sizes{1U, 3U, 2U, 2U};
+        for (const std::size_t size : chunk_sizes) {
+            looper.process(std::span<float>(monitored.data() + position, size),
+                           1U);
+            position += size;
+        }
+    }
+    looper.stop();
+    check(looper.play_once(), "partition test playback starts");
+    std::array<float, 4> output{};
+    looper.process(output, 1U);
+    return output;
+}
+
+void test_overdub_decay_is_callback_partition_invariant() {
+    const auto whole_block = run_partitioned_overdub(false);
+    const auto split_blocks = run_partitioned_overdub(true);
+    for (std::size_t frame = 0U; frame < whole_block.size(); ++frame) {
+        check(near(whole_block[frame], split_blocks[frame], 1.0e-6F),
+              "overdub decay is independent of callback partitioning");
+    }
 }
 
 void test_mismatched_channel_count_is_unchanged() {
@@ -186,6 +252,7 @@ int main() {
     test_capacity_and_controls();
     test_record_playback_speed_and_reverse();
     test_overdub_undo_redo_and_decay();
+    test_overdub_decay_is_callback_partition_invariant();
     test_mismatched_channel_count_is_unchanged();
     if (failures != 0) {
         std::cerr << failures << " Deluxe Looper test(s) failed\n";

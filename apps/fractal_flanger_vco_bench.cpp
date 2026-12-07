@@ -1,5 +1,7 @@
 #include "tabletfx/effects/manual_thru_zero_flanger.hpp"
 
+#include <cstdint>
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -54,18 +56,22 @@ bool run_profile(std::string_view name,
                      tabletfx::FlangerAutoDepth::Off,
                   float lfo_rate_hz = 0.8F, float lfo_depth = 10.0F,
                    std::uint8_t lfo_quantize_steps = 0U,
+                   float bass_focus_amount = 0.0F,
+                   float mix = 0.5F) {
     tabletfx::ManualThruZeroFlangerParameters parameters;
     parameters.mode = tabletfx::ThruZeroMode::Auto;
     parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
-    parameters.lfo_rate_hz = 0.8F;
-    parameters.lfo_depth = 10.0F;
-    parameters.lfo_phase_degrees = 180.0F;
+    parameters.lfo_rate_hz = lfo_rate_hz;
+    parameters.lfo_depth = lfo_depth;
     parameters.lfo_quantize_steps = lfo_quantize_steps;
+    parameters.lfo_phase_degrees = 180.0F;
     parameters.lfo_high_cut_hz = lfo_high_cut_hz;
     parameters.auto_depth = auto_depth;
     parameters.vco_response = response;
     parameters.vco_exponent = exponent;
     parameters.smoothing_ms = 0.0F;
+    parameters.mix = mix;
+    parameters.bass_focus_amount = bass_focus_amount;
     tabletfx::ManualThruZeroFlanger flanger(kSampleRate, kChannels, parameters);
 
     std::array<float, kBlockSamples> source{};
@@ -83,6 +89,9 @@ bool run_profile(std::string_view name,
     std::vector<double> durations;
     durations.reserve(kMeasuredCallbacks);
     double checksum = 0.0;
+    double measured_square_sum = 0.0;
+    double measured_sample_count = 0.0;
+    float measured_peak = 0.0F;
     bool finite = true;
     for (std::size_t callback = 0;
          callback < kWarmupCallbacks + kMeasuredCallbacks; ++callback) {
@@ -93,6 +102,11 @@ bool run_profile(std::string_view name,
         for (float sample : block) {
             finite = finite && std::isfinite(sample);
             checksum += static_cast<double>(sample);
+            if (callback >= kWarmupCallbacks) {
+                measured_square_sum += static_cast<double>(sample) * sample;
+                measured_sample_count += 1.0;
+                measured_peak = std::max(measured_peak, std::abs(sample));
+            }
         }
         if (callback >= kWarmupCallbacks) {
             durations.push_back(
@@ -117,6 +131,8 @@ bool run_profile(std::string_view name,
               << " auto_depth=" << static_cast<unsigned int>(auto_depth)
               << " lfo_quantize_steps="
               << static_cast<unsigned int>(lfo_quantize_steps)
+              << " bass_focus_amount=" << bass_focus_amount
+              << " mix=" << mix
               << " memory_bytes=" << flanger.memory_bytes()
               << " configured_max_path_latency_frames="
               << flanger.maximum_path_latency_frames()
@@ -130,6 +146,9 @@ bool run_profile(std::string_view name,
               << " p99_9_percent=" << budget_percent(stats.p999_us)
               << " max_us=" << stats.max_us
               << " max_percent=" << budget_percent(stats.max_us)
+              << " output_peak=" << measured_peak
+              << " output_rms=" << std::sqrt(
+                     measured_square_sum / measured_sample_count)
               << " finite_output=" << (finite ? "true" : "false")
               << " checksum=" << checksum << '\n';
     return finite;
@@ -167,8 +186,22 @@ int main() {
                     0.8F, 10.0F, 16U);
     const bool quantize_profiles =
         quantize_off && quantize_8_steps && quantize_16_steps;
+    const bool bass_focus_profiles =
+        run_profile("bass_focus_off", tabletfx::FlangerVcoResponse::Linear,
+                    1.0F, 50.0F, tabletfx::FlangerAutoDepth::Off,
+                    0.8F, 10.0F, 0U, 0.0F) &&
+        run_profile("bass_focus_100_percent", tabletfx::FlangerVcoResponse::Linear,
+                    1.0F, 50.0F, tabletfx::FlangerAutoDepth::Off,
+                    0.8F, 10.0F, 0U, 1.0F) &&
+        run_profile("bass_focus_off_100_percent_wet", tabletfx::FlangerVcoResponse::Linear,
+                    1.0F, 50.0F, tabletfx::FlangerAutoDepth::Off,
+                    0.8F, 10.0F, 0U, 0.0F, 1.0F) &&
+        run_profile("bass_focus_100_percent_wet", tabletfx::FlangerVcoResponse::Linear,
+                    1.0F, 50.0F, tabletfx::FlangerAutoDepth::Off,
+                    0.8F, 10.0F, 0U, 1.0F, 1.0F);
+    if (!passed || !auto_depth_profiles || !quantize_profiles ||
+        !bass_focus_profiles) {
         std::cerr << "Flanger VCO response benchmark produced non-finite output.\n";
-    if (!passed || !auto_depth_profiles || !quantize_profiles) {
         return 1;
     }
     return 0;

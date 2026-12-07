@@ -53,10 +53,12 @@ std::array<float, kBlockSamples> test_audio() {
 }
 
 bool run_profile(const char* name, float mix, bool global_mix_enabled = false,
-                 float offset_percentage_points = 0.0F) {
+                 float offset_percentage_points = 0.0F,
+                 float level_db = 0.0F) {
     tabletfx::PolyPitchShifter shifter(kSampleRate, kChannels);
     shifter.set_pitch_semitones(7.0F);
     shifter.set_mix(mix);
+    if (level_db != 0.0F) shifter.set_level_db(level_db);
     shifter.set_global_mix_offset_percentage_points(offset_percentage_points);
     shifter.set_global_mix_enabled(global_mix_enabled);
     const auto source = test_audio();
@@ -93,6 +95,7 @@ bool run_profile(const char* name, float mix, bool global_mix_enabled = false,
               << " mix_percent=" << std::fixed << std::setprecision(1) << mix * 100.0F
               << " global_mix_enabled=" << (global_mix_enabled ? "true" : "false")
               << " global_mix_offset_pp=" << offset_percentage_points
+              << " pitch_level_db=" << level_db
               << " effective_mix_percent=" << shifter.effective_mix() * 100.0F
               << " callbacks=" << kMeasuredCallbacks
               << " block_frames=" << kBlockFrames
@@ -118,6 +121,9 @@ bool run_profile(const char* name, float mix, bool global_mix_enabled = false,
 } // namespace
 
 int main() {
+    const bool level_default = run_profile("pitch_level_default_0db", 1.0F);
+    const bool level_active = run_profile("pitch_level_active_6db", 1.0F,
+                                           false, 0.0F, 6.0F);
     const bool fully_shifted = run_profile("fully_shifted", 1.0F);
     const bool equal_blend = run_profile("equal_shifted_original", 0.5F);
     const bool disabled_offset = run_profile("offset_stored_disabled", 0.5F,
@@ -126,6 +132,6 @@ int main() {
                                               true, 20.0F);
     const bool enabled_negative = run_profile("offset_enabled_negative", 0.5F,
                                               true, -20.0F);
-    return fully_shifted && equal_blend && disabled_offset &&
+    return level_default && level_active && fully_shifted && equal_blend && disabled_offset &&
            enabled_positive && enabled_negative ? 0 : 1;
 }

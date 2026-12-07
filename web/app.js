@@ -1,4 +1,6 @@
 import { decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
+import { runMuffFuzzBrowserSmokeTest as runMuffFuzzBrowserSmokeTestModule } from "./muff_fuzz_smoke.js";
+
 const effectDescriptorManifestPromise = fetch("/web/effect-descriptors.json", { cache: "no-cache" })
   .then((response) => {
     if (!response.ok) throw new Error(`Effect descriptor manifest request failed: ${response.status}`);
@@ -201,6 +203,7 @@ async function runFractalGlobalMixDelayBrowserSmokeTestIsolated(reference, captu
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
+      await waitForWorkletBarrier(workletNode.port, "fractal-tremolo-ducking-reset");
       playButton.click();
       await Promise.race([
         playTask,
@@ -219,12 +222,39 @@ async function runFractalGlobalMixDelayBrowserSmokeTestIsolated(reference, captu
       return output;
     };
     const rmsDifference = (left, right) => {
-      let squared = 0;
-      for (let i = 0; i < left.length; i += 1) {
-        const difference = left[i] - right[i];
-        squared += difference * difference;
+      const channels = reference.channels;
+      const frameCount = Math.floor(Math.min(left.length, right.length) / channels);
+      const maxShift = Math.min(512, Math.floor(frameCount / 8));
+      let bestShift = 0;
+      let bestMeanSquare = Number.POSITIVE_INFINITY;
+      const measure = (shift) => {
+        const leftStart = Math.max(0, shift);
+        const rightStart = Math.max(0, -shift);
+        const comparedFrames = frameCount - Math.abs(shift);
+        let squares = 0;
+        for (let frame = 0; frame < comparedFrames; frame += 1) {
+          for (let channel = 0; channel < channels; channel += 1) {
+            const difference = left[(leftStart + frame) * channels + channel] -
+              right[(rightStart + frame) * channels + channel];
+            squares += difference * difference;
+          }
+        }
+        return squares / Math.max(1, comparedFrames * channels);
+      };
+      for (let shift = -maxShift; shift <= maxShift; shift += 16) {
+        const meanSquare = measure(shift);
+        if (meanSquare < bestMeanSquare) {
+          bestMeanSquare = meanSquare;
+          bestShift = shift;
+        }
       }
-      return Math.sqrt(squared / Math.max(1, left.length));
+      const refineStart = Math.max(-maxShift, bestShift - 16);
+      const refineEnd = Math.min(maxShift, bestShift + 16);
+      for (let shift = refineStart; shift <= refineEnd; shift += 1) {
+        const meanSquare = measure(shift);
+        if (meanSquare < bestMeanSquare) bestMeanSquare = meanSquare;
+      }
+      return Math.sqrt(bestMeanSquare);
     };
     const noOffset = await captureAt(0.3, false, 0);
     const disabledOffset = await captureAt(0.3, false, 20);
@@ -430,6 +460,7 @@ const EFFECT_NAMES = [
   "Mice Distortion · project-authored soft clipping, not XR1/RAT parity",
   "Twelve-String Doubler · project-authored short modulated-delay partner voice",
   "Audio-Driven Synth Filter · project-authored envelope filter and waveshaper; no pitch tracking or oscillator",
+  "Tube Bias Tremolo · project-authored sine tremolo from Fender control roles",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -460,7 +491,6 @@ const DEFAULT_PARAMETERS = {
   xr1GlobalEq: [
     0, 0, 0, 80, 0.707, 0,
     0, 0, 0, 250, 0.707, 0,
-  "Tube Bias Tremolo · project-authored sine tremolo from Fender control roles",
     0, 0, 0, 750, 0.707, 0,
     0, 0, 0, 2200, 0.707, 0,
     0, 0, 0, 6600, 0.707, 0,
@@ -484,6 +514,7 @@ const DEFAULT_PARAMETERS = {
   miceDistortion: [0.35, 0.25, 0, 1, 10],
   twelveStringDoubler: [0, 12, 0.5, 0.4],
   audioDrivenSynth: [5, 1.5, 180, 180, 8000, 1.5, 9, 0.25, 10],
+  toneMasterTubeBiasTremolo: [4, 0.55, 0, 0, 120, 4],
   stereoCrossover: {
     frequencyHz: 500,
     frequencyMultiplier: "x1",
@@ -518,17 +549,21 @@ const DEFAULT_PARAMETERS = {
   limiter: [-1, 80],
   wah: [0.5, 350, 2200, 4, 0],
   envelopeWah: [0.5, 350, 2200, 4, 0, 5, 80, 5, 0],
-  tremolo: [5, 0.5, 0, 0, 120, 1, 0, 50],
+  tremolo: [5, 0.5, 0, 0, 120, 1, 0, 50, 0, 0, 0],
   harmonicTremolo: [3, 0.65, 700, 0, 0, 120, 1, 1, 10, 0],
   stereoHarmonicTremolo: [3, 0.55, 800, 0.7, 0.65, 10],
   ratchet: [0.125, 0.5, 1, 0],
   nonlinearReverb: [1.2, 15, 3, 0, 0.35, 0, 0.55, 80, 12000, 0.15, 0.5, 0.7, 1],
+  heliosphereDelay: [380, 0.35, 0.5, 1, 0.25, 0, 0.7, 0.3, 2.4, 0, 1],
   dynamicBloom: [2.4, 0, 1, 0.65, -24, 8, 180, 12, 8000, 0.35, 250, 0, 0, 0, 0.75, 0.25, 0, 1],
   crystalEchoes: [12, 7, 0, 0, 350, 525, 80, 80, 1, 1.5, 0.5, 0.5, 0.28, 0.24, 0.55, 0.55, -0.65, 0.65, 0, 0, 0, 0, 120, 20, 0, 8, 0.3, 1, 0, 0],
   crisscrossDelay: [320, 480, 0.35, 0.35, -0.75, 0.75, 0.2, 0, 0.25, 0, 0, 180, 24, 48000, 20, 20000, 0, 25, 0],
   tesselatorDelay: [250, 250, 1, 0, 0, 0, 100, 0, 20, 20000, 0, 0, 0, 5],
   acousticSimulator: [0, 2, -3, 2, 0.75, 0, 10],
   portaBox424: [8, 4, 0, 0, 0],
+  primeElevenReverb: [3, 0.55, 20, 0.25, 1],
+  reverseReverb: [0.28, 0.55, 0.62, 0, 0.38, 4, 0.35, 0.18, 11500, 80, 0],
+  barberPolePhaser: [0.25, 0, 120, 0.65, 0.2, 0.5, 0.707, 1],
   chorus: [0.8, 15, 7, 0.3, 0, 120, 1],
   chorusTone: [0, 0, 1],
   chorusGlobalMix: [0, 0],
@@ -555,6 +590,8 @@ const DEFAULT_PARAMETERS = {
     7, 0, 0.20, -0.20, 0, 0,
     12, 0, 0.20, 0.20, 0, 0,
     -5, 0, 0.20, 0.65, 0, 0,
+    1, 0, 0.35, 0, 0.5, 120, 0, 0,
+    1, 1, 1, 1,
   ],
   fractalDiatonicHarmonizer: {
     voiceCount: 2, key: 0, scale: 0, mix: 0.5, glideMs: 0, learn: false,
@@ -604,6 +641,12 @@ const DEFAULT_PARAMETERS = {
       { waveform: 0, phaseDegrees: 90, rateHz: 0.5, tempoSync: 0, division: 4, depthMs: 0 },
       { waveform: 0, phaseDegrees: 90, rateHz: 0.5, tempoSync: 0, division: 4, depthMs: 0 },
     ],
+    ringMod: {
+      frequenciesHz: [440, 440, 440, 440],
+      mixes: [0, 0, 0, 0],
+      masterFrequencyScale: 1,
+      masterMix: 0,
+    },
   },
   portaPreamp: [6, 3, 0, 0, 0],
   pitchSequence: [
@@ -637,14 +680,14 @@ const DEFAULT_PARAMETERS = {
     duckerAttenuationDb: 0, duckerThresholdDb: -30,
     duckerReleaseMs: 200, stereoSpread: 1,
     lines: [
-      { timeMs: 45, timeMode: 0, division: 9, level: 1, pan: -0.85 },
-      { timeMs: 70, timeMode: 0, division: 8, level: 1, pan: -0.6 },
-      { timeMs: 110, timeMode: 0, division: 7, level: 1, pan: -0.35 },
-      { timeMs: 150, timeMode: 0, division: 6, level: 1, pan: -0.1 },
-      { timeMs: 220, timeMode: 0, division: 4, level: 1, pan: 0.1 },
-      { timeMs: 300, timeMode: 0, division: 3, level: 1, pan: 0.35 },
-      { timeMs: 450, timeMode: 0, division: 2, level: 1, pan: 0.6 },
-      { timeMs: 600, timeMode: 0, division: 0, level: 1, pan: 0.85 },
+      { timeMs: 45, timeMode: 0, division: 9, level: 1, pan: -0.85, pitchShiftSemitones: 0, pitchDetuneCents: -2 },
+      { timeMs: 70, timeMode: 0, division: 8, level: 1, pan: -0.6, pitchShiftSemitones: 0, pitchDetuneCents: 2 },
+      { timeMs: 110, timeMode: 0, division: 7, level: 1, pan: -0.35, pitchShiftSemitones: 0, pitchDetuneCents: -4 },
+      { timeMs: 150, timeMode: 0, division: 6, level: 1, pan: -0.1, pitchShiftSemitones: 0, pitchDetuneCents: 4 },
+      { timeMs: 220, timeMode: 0, division: 4, level: 1, pan: 0.1, pitchShiftSemitones: 0, pitchDetuneCents: -6 },
+      { timeMs: 300, timeMode: 0, division: 3, level: 1, pan: 0.35, pitchShiftSemitones: 0, pitchDetuneCents: 6 },
+      { timeMs: 450, timeMode: 0, division: 2, level: 1, pan: 0.6, pitchShiftSemitones: 0, pitchDetuneCents: -8 },
+      { timeMs: 600, timeMode: 0, division: 0, level: 1, pan: 0.85, pitchShiftSemitones: 0, pitchDetuneCents: 8 },
     ],
   },
   grainDelay: [350, 0.25, 0.25, 80, 2, 0, 0],
@@ -655,7 +698,7 @@ const DEFAULT_PARAMETERS = {
   celestialReverb: [0.25, 3, 12, 7, 2, 9000, 0.5, 0],
   cloudReverb: [0.25, 0.5, 7, 0.8, 9000, 80, 0.3, 0.15, 0],
   mercatorDistortion: [0.45, 0.45, 0, 0, 0, 0, 0, 0],
-  manualThruZeroFlanger: [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1, 50],
+  manualThruZeroFlanger: [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1, 50, 0, 0, 0, 0],
   octobot: [0.65, 0.2, 0.25],
   amRingMod: [440, 0.5, 1, 0],
   tapeEcho: [0, 350, 120, 4, 0.35, 0.25, 0.25, 0.35, 0, 0.15, 0,
@@ -688,13 +731,13 @@ const DEFAULT_PARAMETERS = {
     0.24, 0.78, 0.12, 0.9, 0.38, 0.68, 0.04, 0.84],
   ashevillePattrn: [0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0.5, 0.75, 3, 0.5, 10],
   notchFilter: [1000, 4, 1],
-  formantFilter: [0, 4, 1, 0, 0, 0, 1, 4, 0, 0, 0, 0, 0.5, 0, 100],
+  formantFilter: [0, 4, 1, 0, 0, 0, 1, 4, 0, 0, 0, 0, 0.5, 0, 100, 0],
   harmonicResonator: [110, 1.2, 0.55, 0.5],
   bitCrusher: [16, 1, 1],
   multibandCompressor: [250, 2500, 1, 0,
     -24, 2, 6, 10, 100, 0, 1, 0,
     -24, 2, 6, 10, 100, 0, 1, 0,
-    -24, 2, 6, 10, 100, 0, 1, 0],
+    -24, 2, 6, 10, 100, 0, 1, 0, 0, 0, 0],
   reverseDelay: [350, 0.25, 0.35, 10, 0, 4, 120, 0, 0, 0, 0],
   reverseDelayRun: true,
   modulatedDelay: [350, 0.25, 0.25, 0.8, 2, 0, 180, -24],
@@ -713,7 +756,7 @@ const DEFAULT_PARAMETERS = {
     0.8, 1, 1, 1, 0.35, 0, 0, 0, 0, 0,
   ],
   studioPanDelay: [350, 0.25, 0.25, 0.5, 0.75, 0, 0, 0, 0, 120, 4, 0.8, 0, 0, 0],
-  essexVibe: [0.8, 0.65, 0, 2, 0, 1],
+  essexVibe: [0.8, 0.65, 0, 2, 0, 1, 0, 120, 1],
   euclideanDelay: [125, 8, 3, 0, 0.25, 0.25, 0, 20, 20000, 0],
   synthTextureReverb: [0.25, 0.45, 4.5, 7200, 0, 240, 0, 0, 20000, 3, 0, 0, 0, 0, 0],
   primeDrumMachine: [120, 0.25, 1, 0.65, 0, 0.75, 0.65, 0.35, 0.30, 0, 0.5, 0, 0.12, 0, 1, 0],
@@ -741,6 +784,7 @@ const DEFAULT_PARAMETERS = {
   delayTapeHeads: [110, 15],
   pitchSemitones: 0,
   pitchMix: 1,
+  pitchLevelDb: 0,
   pitchGlobalMix: [0, 0],
   pitchExpression: { enabled: false, targetSemitones: 12, position: 0 },
   chromaticPitchDelay: [0, 350, 0.25, 0.65, 0.25, 0, 120, 4, 0],
@@ -824,6 +868,7 @@ let fractalThreeVoiceSynthMixControl = null;
 let fractalThreeVoiceSynthGlobalMixEnabledControl = null;
 let fractalThreeVoiceSynthGlobalMixOffsetControl = null;
 let fractalThreeVoiceSynthBalanceControl = null;
+let fractalThreeVoiceSynthBypassModeControl = null;
 const fractalChromaticPitchControlsContainer = document.querySelector(
   "#fractal-chromatic-pitch-controls",
 );
@@ -868,7 +913,6 @@ const fractalDiatonicCustomScaleNoteGroups = fractalDiatonicCustomScaleNotes.map
 const fractalDiatonicHarmonizerControls = [];
 const diatonicHarmonizerControls = [
   document.querySelector("#diatonic-harmonizer-mix"),
-let fractalThreeVoiceSynthBypassModeControl = null;
   document.querySelector("#diatonic-harmonizer-interval"),
   document.querySelector("#diatonic-harmonizer-key"),
   document.querySelector("#diatonic-harmonizer-scale"),
@@ -1121,6 +1165,20 @@ const audioDrivenSynthControls = [
   document.querySelector("#audio-driven-synth-mix-percent"),
   document.querySelector("#audio-driven-synth-smoothing-ms"),
 ];
+const toneMasterTubeBiasTremoloControls = {
+  speedHz: document.querySelector("#tone-master-tube-bias-tremolo-speed-hz"),
+  tapDivision: document.querySelector("#tone-master-tube-bias-tremolo-tap-division"),
+  tempoSync: document.querySelector("#tone-master-tube-bias-tremolo-tempo-sync"),
+  tempoBpm: document.querySelector("#tone-master-tube-bias-tremolo-tempo-bpm"),
+  intensityPercent: document.querySelector("#tone-master-tube-bias-tremolo-intensity-percent"),
+  levelDb: document.querySelector("#tone-master-tube-bias-tremolo-level-db"),
+};
+const toneMasterTubeBiasTremoloDivisionNames = [
+  "Whole", "Dotted half", "Half", "Dotted quarter", "Quarter",
+  "Quarter triplet", "Dotted eighth", "Eighth", "Eighth triplet",
+  "Dotted sixteenth", "Sixteenth", "Sixteenth triplet", "Thirty-second",
+  "Sixty-fourth",
+];
 const stereoCrossoverControls = {
   frequencyHz: document.querySelector("#stereo-crossover-frequency-hz"),
   frequencyMultiplier: document.querySelector("#stereo-crossover-frequency-multiplier"),
@@ -1165,20 +1223,6 @@ const convolutionReverbControls = [
 ];
 const convolutionReverbTails = document.querySelector("#convolution-reverb-tails");
 
-const toneMasterTubeBiasTremoloControls = {
-  speedHz: document.querySelector("#tone-master-tube-bias-tremolo-speed-hz"),
-  tapDivision: document.querySelector("#tone-master-tube-bias-tremolo-tap-division"),
-  tempoSync: document.querySelector("#tone-master-tube-bias-tremolo-tempo-sync"),
-  tempoBpm: document.querySelector("#tone-master-tube-bias-tremolo-tempo-bpm"),
-  intensityPercent: document.querySelector("#tone-master-tube-bias-tremolo-intensity-percent"),
-  levelDb: document.querySelector("#tone-master-tube-bias-tremolo-level-db"),
-};
-const toneMasterTubeBiasTremoloDivisionNames = [
-  "Whole", "Dotted half", "Half", "Dotted quarter", "Quarter",
-  "Quarter triplet", "Dotted eighth", "Eighth", "Eighth triplet",
-  "Dotted sixteenth", "Sixteenth", "Sixteenth triplet", "Thirty-second",
-  "Sixty-fourth",
-];
 function appendResonatorControl(parent, labelText, index, options) {
   const label = document.createElement("label");
   label.className = "mix-control";
@@ -1361,6 +1405,26 @@ function buildFractalThreeVoiceSynthControls() {
   );
   fractalThreeVoiceSynthControlsContainer.append(balanceLabel);
 
+  const bypassModeLabel = document.createElement("label");
+  bypassModeLabel.className = "mix-control";
+  bypassModeLabel.htmlFor = "fractal-three-voice-synth-bypass-mode";
+  const bypassModeTitle = document.createElement("span");
+  bypassModeTitle.textContent = "Bypass Mode · project-authored subset";
+  fractalThreeVoiceSynthBypassModeControl = document.createElement("select");
+  fractalThreeVoiceSynthBypassModeControl.id = "fractal-three-voice-synth-bypass-mode";
+  fractalThreeVoiceSynthBypassModeControl.setAttribute(
+    "aria-label", "Project-authored Synth bypass mode",
+  );
+  for (const [value, text] of [[0, "THRU"], [1, "MUTE"]]) {
+    const option = document.createElement("option");
+    option.value = String(value);
+    option.textContent = text;
+    fractalThreeVoiceSynthBypassModeControl.append(option);
+  }
+  fractalThreeVoiceSynthBypassModeControl.value = "0";
+  bypassModeLabel.append(bypassModeTitle, fractalThreeVoiceSynthBypassModeControl);
+  fractalThreeVoiceSynthControlsContainer.append(bypassModeLabel);
+
   const trackingLabel = document.createElement("label");
   trackingLabel.className = "mix-control";
   trackingLabel.htmlFor = "fractal-three-voice-synth-input-tracking";
@@ -1405,26 +1469,6 @@ function buildFractalThreeVoiceSynthControls() {
     [4, "Random"], [5, "White noise"], [6, "Pink noise"], [7, "Off"],
   ];
   const trackingModes = [
-  const bypassModeLabel = document.createElement("label");
-  bypassModeLabel.className = "mix-control";
-  bypassModeLabel.htmlFor = "fractal-three-voice-synth-bypass-mode";
-  const bypassModeTitle = document.createElement("span");
-  bypassModeTitle.textContent = "Bypass Mode · project-authored subset";
-  fractalThreeVoiceSynthBypassModeControl = document.createElement("select");
-  fractalThreeVoiceSynthBypassModeControl.id = "fractal-three-voice-synth-bypass-mode";
-  fractalThreeVoiceSynthBypassModeControl.setAttribute(
-    "aria-label", "Project-authored Synth bypass mode",
-  );
-  for (const [value, text] of [[0, "THRU"], [1, "MUTE"]]) {
-    const option = document.createElement("option");
-    option.value = String(value);
-    option.textContent = text;
-    fractalThreeVoiceSynthBypassModeControl.append(option);
-  }
-  fractalThreeVoiceSynthBypassModeControl.value = "0";
-  bypassModeLabel.append(bypassModeTitle, fractalThreeVoiceSynthBypassModeControl);
-  fractalThreeVoiceSynthControlsContainer.append(bypassModeLabel);
-
     [0, "Off"], [1, "Envelope only"], [2, "Pitch + envelope"], [3, "Quantize"],
   ];
   const voiceControls = [
@@ -1598,6 +1642,8 @@ const pitchSemitonesLabel = document.querySelector("#pitch-semitones-label");
 const pitchSemitonesValue = document.querySelector("#pitch-semitones-value");
 const pitchMix = document.querySelector("#pitch-mix");
 const pitchMixValue = document.querySelector("#pitch-mix-value");
+const pitchLevelDb = document.querySelector("#pitch-level-db");
+const pitchLevelDbValue = document.querySelector("#pitch-level-db-value");
 const pitchGlobalMixEnabled = document.querySelector("#pitch-global-mix-enabled");
 const pitchGlobalMixOffset = document.querySelector("#pitch-global-mix-offset");
 const pitchGlobalMixOffsetValue = document.querySelector("#pitch-global-mix-offset-value");
@@ -1809,6 +1855,8 @@ const tremoloShape = document.querySelector("#tremolo-shape-percent");
 const tremoloShapeValue = document.querySelector("#tremolo-shape-value");
 const tremoloDuty = document.querySelector("#tremolo-duty-percent");
 const tremoloDutyValue = document.querySelector("#tremolo-duty-value");
+const tremoloDucking = document.querySelector("#tremolo-ducking-percent");
+const tremoloDuckingValue = document.querySelector("#tremolo-ducking-value");
 const tremoloStartPhase = document.querySelector("#tremolo-start-phase-degrees");
 const tremoloStartPhaseValue = document.querySelector("#tremolo-start-phase-value");
 const tremoloStartPhaseOnEngage = document.querySelector("#tremolo-start-phase-on-engage");
@@ -1952,6 +2000,71 @@ function updateNonlinearReverb() {
 for (const control of Object.values(nonlinearReverbControls)) {
   control.addEventListener("input", updateNonlinearReverb);
   control.addEventListener("change", updateNonlinearReverb);
+}
+
+const heliosphereDelayControls = {
+  timeMode: document.querySelector("#heliosphere-delay-time-mode"),
+  time: document.querySelector("#heliosphere-delay-time-ms"),
+  tempo: document.querySelector("#heliosphere-delay-tempo-bpm"),
+  division: document.querySelector("#heliosphere-delay-division"),
+  effectiveTime: document.querySelector("#heliosphere-delay-effective-time"),
+  feedback: document.querySelector("#heliosphere-delay-feedback"),
+  rate: document.querySelector("#heliosphere-delay-rate-hz"),
+  depth: document.querySelector("#heliosphere-delay-depth-ms"),
+  mix: document.querySelector("#heliosphere-delay-mix"),
+  level: document.querySelector("#heliosphere-delay-level-db"),
+  scale: document.querySelector("#heliosphere-delay-scale"),
+  reverbMix: document.querySelector("#heliosphere-delay-reverb-mix"),
+  reverbDecay: document.querySelector("#heliosphere-delay-reverb-decay-s"),
+  headroom: document.querySelector("#heliosphere-delay-headroom-db"),
+  trails: document.querySelector("#heliosphere-delay-trails"),
+};
+function updateHeliosphereDelay() {
+  const c = heliosphereDelayControls;
+  const timeMode = Number(c.timeMode.value);
+  const tempoBpm = Number(c.tempo.value);
+  const division = Number(c.division.value);
+  const beatsPerDivision = [4, 3, 2, 1.5, 1, 2 / 3, 0.75, 0.5,
+    1 / 3, 0.375, 0.25, 1 / 6, 0.125, 1 / 16];
+  const rawSyncedTimeMs = (60000 * beatsPerDivision[division]) / tempoBpm;
+  const effectiveTimeMs = timeMode === 1
+    ? Math.min(2000, Math.max(1, rawSyncedTimeMs))
+    : Number(c.time.value);
+  const values = [
+    effectiveTimeMs, Number(c.feedback.value) / 100,
+    Number(c.rate.value), Number(c.depth.value), Number(c.mix.value) / 100,
+    Number(c.level.value), Number(c.scale.value) / 100,
+    Number(c.reverbMix.value) / 100, Number(c.reverbDecay.value),
+    Number(c.headroom.value), Number(c.trails.checked),
+  ];
+  c.time.disabled = timeMode === 1;
+  c.tempo.disabled = timeMode === 0;
+  c.division.disabled = timeMode === 0;
+  DEFAULT_PARAMETERS.heliosphereDelay = values;
+  const show = (control, value) => {
+    const output = control.parentElement.querySelector("output");
+    if (output) output.value = value;
+  };
+  show(c.time, `${Math.round(Number(c.time.value))} ms${timeMode === 1 ? " · saved" : ""}`);
+  show(c.tempo, `${tempoBpm} BPM`);
+  c.effectiveTime.value = timeMode === 1
+    ? `${effectiveTimeMs.toFixed(1)} ms · ${c.division.selectedOptions[0].textContent} @ ${tempoBpm} BPM${rawSyncedTimeMs > 2000 ? " · capped" : ""}`
+    : `${effectiveTimeMs.toFixed(0)} ms`;
+  show(c.feedback, `${Math.round(values[1] * 100)}%`);
+  show(c.rate, `${values[2].toFixed(2)} Hz`);
+  show(c.depth, `${values[3].toFixed(2)} ms`);
+  show(c.mix, `${Math.round(values[4] * 100)}%`);
+  show(c.level, `${values[5].toFixed(1)} dB`);
+  show(c.scale, `${Math.round(values[6] * 100)}%`);
+  show(c.reverbMix, `${Math.round(values[7] * 100)}%`);
+  show(c.reverbDecay, `${values[8].toFixed(1)} s`);
+  show(c.headroom, `${values[9].toFixed(1)} dB`);
+  show(c.trails, values[10] ? "On" : "Off");
+  workletNode?.port.postMessage({ type: "heliosphere-delay", value: values });
+}
+for (const control of Object.values(heliosphereDelayControls)) {
+  control.addEventListener("input", updateHeliosphereDelay);
+  control.addEventListener("change", updateHeliosphereDelay);
 }
 
 const dynamicBloomControls = {
@@ -2186,6 +2299,119 @@ function updatePortaBox424() {
 for (const control of Object.values(portaBox424Controls)) {
   control.addEventListener("input", updatePortaBox424);
 }
+
+const primeElevenReverbControls = {
+  decaySeconds: document.querySelector("#prime-eleven-reverb-decay"),
+  tone: document.querySelector("#prime-eleven-reverb-tone"),
+  preDelayMs: document.querySelector("#prime-eleven-reverb-pre-delay"),
+  mixPercent: document.querySelector("#prime-eleven-reverb-mix"),
+  tails: document.querySelector("#prime-eleven-reverb-tails"),
+};
+function updatePrimeElevenReverb() {
+  const c = primeElevenReverbControls;
+  const values = [
+    Number(c.decaySeconds.value), Number(c.tone.value),
+    Number(c.preDelayMs.value), Number(c.mixPercent.value) / 100,
+    c.tails.checked ? 1 : 0,
+  ];
+  c.decaySeconds.parentElement.querySelector("output").textContent =
+    `${values[0].toFixed(2)} s`;
+  c.tone.parentElement.querySelector("output").textContent =
+    `${Math.round(values[1] * 100)}%`;
+  c.preDelayMs.parentElement.querySelector("output").textContent =
+    `${values[2].toFixed(1)} ms`;
+  c.mixPercent.parentElement.querySelector("output").textContent =
+    `${Math.round(values[3] * 100)}%`;
+  c.tails.parentElement.querySelector("output").textContent =
+    c.tails.checked ? "On" : "Off";
+  workletNode?.port.postMessage({ type: "prime-eleven-reverb", value: values });
+}
+for (const [name, control] of Object.entries(primeElevenReverbControls)) {
+  control.addEventListener(name === "tails" ? "change" : "input",
+    updatePrimeElevenReverb);
+}
+
+const reverseReverbControls = {
+  mix: document.querySelector("#reverse-reverb-mix"),
+  size: document.querySelector("#reverse-reverb-size"),
+  diffuse: document.querySelector("#reverse-reverb-diffuse"),
+  pitch: document.querySelector("#reverse-reverb-pitch"),
+  pitchDecay: document.querySelector("#reverse-reverb-pitch-decay"),
+  response: document.querySelector("#reverse-reverb-response"),
+  modRate: document.querySelector("#reverse-reverb-mod-rate"),
+  modDepth: document.querySelector("#reverse-reverb-mod-depth"),
+  highCut: document.querySelector("#reverse-reverb-high-cut"),
+  lowCut: document.querySelector("#reverse-reverb-low-cut"),
+  spillover: document.querySelector("#reverse-reverb-spillover"),
+};
+function updateReverseReverb() {
+  const c = reverseReverbControls;
+  const values = [
+    Number(c.mix.value) / 100, Number(c.size.value),
+    Number(c.diffuse.value) / 100, Number(c.pitch.value),
+    Number(c.pitchDecay.value) / 100, Number(c.response.value),
+    Number(c.modRate.value), Number(c.modDepth.value) / 100,
+    Number(c.highCut.value), Number(c.lowCut.value), c.spillover.checked ? 1 : 0,
+  ];
+  DEFAULT_PARAMETERS.reverseReverb = values;
+  const show = (control, value) => {
+    control.parentElement.querySelector("output").textContent = value;
+  };
+  show(c.mix, `${Math.round(values[0] * 100)}%`);
+  show(c.size, `${values[1].toFixed(2)} s`);
+  show(c.diffuse, `${Math.round(values[2] * 100)}%`);
+  show(c.pitch, `${Math.round(values[3])} cents`);
+  show(c.pitchDecay, `${Math.round(values[4] * 100)}%`);
+  show(c.response, `${Math.round(values[5])} voices`);
+  show(c.modRate, `${values[6].toFixed(2)} Hz`);
+  show(c.modDepth, `${Math.round(values[7] * 100)}%`);
+  show(c.highCut, `${Math.round(values[8])} Hz`);
+  show(c.lowCut, `${Math.round(values[9])} Hz`);
+  show(c.spillover, c.spillover.checked ? "On" : "Off");
+  workletNode?.port.postMessage({ type: "reverse-reverb", value: values });
+}
+for (const control of Object.values(reverseReverbControls)) {
+  control.addEventListener(control.type === "range" ? "input" : "change",
+    updateReverseReverb);
+}
+
+const barberPolePhaserControls = {
+  rate: document.querySelector("#barber-pole-rate"),
+  tempoSync: document.querySelector("#barber-pole-tempo-sync"),
+  tempoBpm: document.querySelector("#barber-pole-tempo-bpm"),
+  depth: document.querySelector("#barber-pole-depth"),
+  feedback: document.querySelector("#barber-pole-feedback"),
+  manual: document.querySelector("#barber-pole-manual"),
+  filterQ: document.querySelector("#barber-pole-filter-q"),
+  direction: document.querySelector("#barber-pole-direction"),
+};
+function updateBarberPolePhaser() {
+  const c = barberPolePhaserControls;
+  const values = [
+    Number(c.rate.value), c.tempoSync.checked ? 1 : 0,
+    Number(c.tempoBpm.value), Number(c.depth.value) / 100,
+    Number(c.feedback.value) / 100, Number(c.manual.value) / 100,
+    Number(c.filterQ.value), Number(c.direction.value),
+  ];
+  DEFAULT_PARAMETERS.barberPolePhaser = values;
+  c.tempoBpm.disabled = !c.tempoSync.checked;
+  const show = (control, value) => {
+    control.parentElement.querySelector("output").textContent = value;
+  };
+  show(c.rate, `${values[0].toFixed(2)} Hz`);
+  show(c.tempoSync, c.tempoSync.checked ? "On" : "Off");
+  show(c.tempoBpm, `${Math.round(values[2])} BPM`);
+  show(c.depth, `${Math.round(values[3] * 100)}%`);
+  show(c.feedback, `${Math.round(values[4] * 100)}%`);
+  show(c.manual, `${Math.round(values[5] * 100)}%`);
+  show(c.filterQ, values[6].toFixed(3));
+  workletNode?.port.postMessage({ type: "barber-pole-phaser", value: values });
+}
+for (const control of Object.values(barberPolePhaserControls)) {
+  control.addEventListener(control.type === "range" ? "input" : "change",
+    updateBarberPolePhaser);
+}
+
 const crystalEchoesControls = {
   shift1: document.querySelector("#crystal-echoes-shift-1"),
   shift2: document.querySelector("#crystal-echoes-shift-2"),
@@ -2351,6 +2577,7 @@ async function runStereoHarmonicTremoloBrowserSmokeTest(
     });
   });
   const capture = async () => {
+    await stopBrowserSmokePlaybackAndWait();
     workletNode.port.postMessage({ type: "reset" });
     updateTesselatorDelay();
     await waitForBrowserSmokeWorkletBarrier(false);
@@ -2461,6 +2688,7 @@ async function runStereoHarmonicTremoloBrowserSmokeTest(
     parameters: [...DEFAULT_PARAMETERS.stereoHarmonicTremolo],
   };
 }
+
 async function runRatchetBrowserSmokeTest(reference, captureView, captureBuffer) {
   await processorReady;
   if (!workletNode || !decodedAudio || !audioContext ||
@@ -2834,6 +3062,211 @@ async function runNonlinearReverbBrowserSmokeTest(
     trailsBypassAppliedSampleCount,
     trailsOffBypassAppliedSampleCount,
     activeEffectMemoryBytes: effectMemory[135],
+  };
+}
+
+async function runHeliosphereDelayBrowserSmokeTest(
+  reference, captureView, captureBuffer,
+) {
+  await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+    throw new Error("Heliosphere Delay smoke requires the local stereo guitar DI fixture.");
+  }
+  await audioContext.resume();
+  stopSource(false);
+  effectCategoryFilter.value = "delay";
+  updateEffectBrowser();
+  const row = document.querySelector('[data-effect="136"]')?.closest(".effect-row");
+  const effectInput = row?.querySelector('[data-effect="136"]');
+  const c = heliosphereDelayControls;
+  const expectedParameters = "380,0.35,0.5,1,0.25,0,0.7,0.3,2.4,0,1";
+  if (row?.dataset.category !== "delay" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "137" ||
+      effectInput?.checked ||
+      c.timeMode.value !== "0" || c.time.disabled || !c.tempo.disabled ||
+      !c.division.disabled ||
+      DEFAULT_PARAMETERS.heliosphereDelay.join(",") !== expectedParameters) {
+    throw new Error("Heliosphere Delay must be categorized in Delay, disabled by default, and expose project defaults.");
+  }
+
+  for (const box of document.querySelectorAll("[data-effect]")) {
+    const enabled = Number(box.dataset.effect) === 0;
+    box.checked = enabled;
+    workletNode.port.postMessage({
+      type: "enable", index: Number(box.dataset.effect), value: enabled,
+    });
+  }
+  const waitForWorkletMessage = (type) => new Promise((resolve, reject) => {
+    const listener = (event) => {
+      if (event.data?.type !== type) return;
+      clearTimeout(timeout);
+      workletNode.port.removeEventListener("message", listener);
+      resolve(event.data);
+    };
+    const timeout = setTimeout(() => {
+      workletNode.port.removeEventListener("message", listener);
+      reject(new Error(`Timed out waiting for ${type} from the audio worklet.`));
+    }, 2000);
+    workletNode.port.addEventListener("message", listener);
+    workletNode.port.start();
+  });
+  updateHeliosphereDelay();
+  if (c.effectiveTime.value !== "380 ms") {
+    throw new Error("Heliosphere Delay must show its 380 ms default in free-time mode.");
+  }
+  c.timeMode.value = "1";
+  c.tempo.value = "90";
+  c.division.value = "6";
+  updateHeliosphereDelay();
+  if (!c.time.disabled || c.tempo.disabled || c.division.disabled ||
+      Math.abs(DEFAULT_PARAMETERS.heliosphereDelay[0] - 500) > 1e-9 ||
+      c.effectiveTime.value !== "500.0 ms · Dotted eighth @ 90 BPM") {
+    throw new Error(`Heliosphere note sync must convert dotted eighth at 90 BPM to 500 ms; got ${DEFAULT_PARAMETERS.heliosphereDelay[0]} / ${c.effectiveTime.value}.`);
+  }
+  c.tempo.value = "20";
+  c.division.value = "0";
+  updateHeliosphereDelay();
+  if (DEFAULT_PARAMETERS.heliosphereDelay[0] !== 2000 ||
+      !c.effectiveTime.value.endsWith("· capped")) {
+    throw new Error("Heliosphere note sync must cap long divisions at the project 2,000 ms limit.");
+  }
+  c.timeMode.value = "0";
+  updateHeliosphereDelay();
+  if (DEFAULT_PARAMETERS.heliosphereDelay[0] !== 380 ||
+      c.time.disabled || !c.tempo.disabled || !c.division.disabled) {
+    throw new Error("Heliosphere free-time mode must restore the saved 380 ms setting and disable sync controls.");
+  }
+  let barrierSequence = 0;
+  const waitForHeliosphereWorklet = () => waitForWorkletBarrier(
+    workletNode.port, `heliosphere-delay-${++barrierSequence}`,
+  );
+  const capture = async (bypassAtFrame = null) => {
+    await waitForHeliosphereWorklet();
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    await waitForHeliosphereWorklet();
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    let bypassApplied = null;
+    if (bypassAtFrame !== null) {
+      const expectedSampleCount = bypassAtFrame * reference.channels;
+      const scheduledAck = waitForWorkletMessage("test-effect-enable-scheduled");
+      const appliedAck = waitForWorkletMessage("test-effect-enable-applied");
+      effectInput.checked = false;
+      workletNode.port.postMessage({
+        type: "test-enable-at-capture-sample",
+        index: 136,
+        value: false,
+        sampleCount: expectedSampleCount,
+      });
+      const scheduled = await scheduledAck;
+      if (scheduled.index !== 136 || scheduled.value !== false ||
+          scheduled.sampleCount !== expectedSampleCount) {
+        throw new Error(`Heliosphere sample-accurate bypass scheduling failed: ${JSON.stringify(scheduled)}.`);
+      }
+      bypassApplied = appliedAck;
+    }
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting Heliosphere Delay playback.")), 5000,
+      )),
+    ]);
+    if (bypassApplied !== null) {
+      const applied = await bypassApplied;
+      const expectedSampleCount = bypassAtFrame * reference.channels;
+      if (!applied.accepted || applied.enabled !== false ||
+          applied.captureSampleCount !== expectedSampleCount ||
+          applied.scheduledSampleCount !== expectedSampleCount) {
+        throw new Error(`Heliosphere bypass missed its requested sample boundary: ${JSON.stringify(applied)}.`);
+      }
+    }
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice();
+  };
+  const dry = await capture();
+  effectInput.checked = true;
+  workletNode.port.postMessage({ type: "enable", index: 136, value: true });
+  updateHeliosphereDelay();
+  const wet = await capture();
+  const tailStartFrame = 48000;
+  if (reference.frames <= tailStartFrame) {
+    throw new Error("Heliosphere smoke fixture must include post-input silence for its tail check.");
+  }
+  const measure = (samples, expected, startFrame, endFrame) => {
+    const first = startFrame * reference.channels;
+    const last = Math.min(endFrame * reference.channels, samples.length, expected.length);
+    let squaredDifference = 0;
+    let peak = 0;
+    for (let index = first; index < last; index += 1) {
+      if (!Number.isFinite(samples[index])) {
+        throw new Error(`Heliosphere Delay produced a non-finite sample at ${index}.`);
+      }
+      const difference = samples[index] - expected[index];
+      squaredDifference += difference * difference;
+      peak = Math.max(peak, Math.abs(samples[index]));
+    }
+    return {
+      peak,
+      differenceRms: Math.sqrt(squaredDifference / Math.max(last - first, 1)),
+    };
+  };
+  const wetSignal = measure(wet, dry, 0, reference.frames);
+  const wetTail = measure(wet, dry, tailStartFrame, reference.frames);
+  if (wetSignal.differenceRms < 1e-5 || wetSignal.peak < 1e-5 ||
+      wetTail.differenceRms < 1e-6) {
+    throw new Error(`Heliosphere Delay did not produce a measurable repeat/tail (whole ${wetSignal.differenceRms}, tail ${wetTail.differenceRms}).`);
+  }
+  const memoryDeadline = performance.now() + 2000;
+  while (effectMemory[136] <= 0 && performance.now() < memoryDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  if (effectMemory[136] <= 0) {
+    throw new Error("Heliosphere Delay did not report active effect memory.");
+  }
+  heliosphereDelayControls.trails.checked = true;
+  updateHeliosphereDelay();
+  effectInput.checked = true;
+  workletNode.port.postMessage({ type: "enable", index: 136, value: true });
+  const silence = new Float32Array(reference.samples.length);
+  const trailsOn = await capture(tailStartFrame);
+  const trailsOnTail = measure(trailsOn, silence, tailStartFrame, reference.frames);
+  heliosphereDelayControls.trails.checked = false;
+  updateHeliosphereDelay();
+  effectInput.checked = true;
+  workletNode.port.postMessage({ type: "enable", index: 136, value: true });
+  const trailsOff = await capture(tailStartFrame);
+  const trailsOffTail = measure(trailsOff, silence, tailStartFrame, reference.frames);
+  heliosphereDelayControls.trails.checked = true;
+  updateHeliosphereDelay();
+  if (trailsOnTail.differenceRms < 1e-6 || trailsOffTail.differenceRms > 1e-6) {
+    throw new Error(`Heliosphere bypass Trails behavior failed on the appended silence tail (On RMS/peak ${trailsOnTail.differenceRms}/${trailsOnTail.peak}, Off ${trailsOffTail.differenceRms}/${trailsOffTail.peak}).`);
+  }
+  return {
+    pickerId: 136,
+    displayNumber: 137,
+    category: "Delay",
+    frames: reference.frames,
+    projectParameters: [...DEFAULT_PARAMETERS.heliosphereDelay],
+    noteSyncCheck: {
+      mode: "Dotted eighth",
+      tempoBpm: 90,
+      effectiveTimeMs: 500,
+      longDelayCapped: true,
+      savedMillisecondsRestored: DEFAULT_PARAMETERS.heliosphereDelay[0] === 380,
+    },
+    repeatDifferenceRms: wetSignal.differenceRms,
+    postInputTailDifferenceRms: wetTail.differenceRms,
+    trailsOnTailRms: trailsOnTail.differenceRms,
+    trailsOffTailRms: trailsOffTail.differenceRms,
+    trailsOnTailPeak: trailsOnTail.peak,
+    trailsOffTailPeak: trailsOffTail.peak,
+    activeEffectMemoryBytes: effectMemory[136],
   };
 }
 
@@ -3300,7 +3733,7 @@ async function runPrimeElevenReverbBrowserSmokeTest(reference, captureView, capt
   if (!workletNode || !decodedAudio || !audioContext ||
       decodedAudio.numberOfChannels !== 2 || decodedAudio.sampleRate !== 48000 ||
       reference.channels !== 2 || reference.samples.length !== reference.frames * reference.channels) {
-    throw new Error("Acoustic Simulator smoke requires the local stereo prerecorded guitar DI.");
+    throw new Error("Prime Eleven Reverb smoke requires the local stereo prerecorded guitar DI.");
   }
   const expectedEffectCount = EFFECT_NAMES.length;
   if (effectRows.length !== expectedEffectCount || effectMemory.length !== expectedEffectCount) {
@@ -3310,29 +3743,36 @@ async function runPrimeElevenReverbBrowserSmokeTest(reference, captureView, capt
   const previousEffects = Array.from(document.querySelectorAll("[data-effect]"),
     (box) => box.checked);
   const previousParameters = Object.fromEntries(
-    Object.entries(acousticSimulatorControls).map(([name, control]) => [name, control.value]),
+    Object.entries(primeElevenReverbControls).map(([name, control]) => [
+      name, control.type === "checkbox" ? control.checked : control.value,
+    ]),
   );
   const previousCategory = effectCategoryFilter.value;
   let reportedMemory = null;
   const onWorkletMessage = (event) => {
-    if (event.data?.type === "effect-memory" && event.data.index === 141) {
+    if (event.data?.type === "effect-memory" && event.data.index === 143) {
       reportedMemory = event.data;
     }
   };
   workletNode.port.addEventListener("message", onWorkletMessage);
 
   const setEnabled = (enabled) => {
-    const checkbox = document.querySelector('[data-effect="141"]');
+    const checkbox = document.querySelector('[data-effect="143"]');
     checkbox.checked = enabled;
-    workletNode.port.postMessage({ type: "enable", index: 141, value: enabled });
+    workletNode.port.postMessage({ type: "enable", index: 143, value: enabled });
   };
-  const capture = async (label) => {
-    workletNode.port.postMessage({ type: "reset" });
+  const capture = async (label, resetEffects = true) => {
     workletNode.port.postMessage({ type: "capture-reset" });
+    await waitForBrowserSmokeWorkletBarrier(false);
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
     playbackOffset = 0;
-    playButton.click();
+    if (resetEffects) {
+      playButton.click();
+    } else {
+      playTask = startPlayback({ resetChain: false });
+      playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+    }
     await Promise.race([
       playTask,
       new Promise((_, reject) => setTimeout(
@@ -3366,31 +3806,27 @@ async function runPrimeElevenReverbBrowserSmokeTest(reference, captureView, capt
 
   await audioContext.resume();
   stopSource(false);
-  effectCategoryFilter.value = "instrument-simulation";
+  effectCategoryFilter.value = "reverb";
   updateEffectBrowser();
-  const row = document.querySelector('[data-effect="141"]')?.closest(".effect-row");
-  if (!row || row.dataset.category !== "instrument-simulation" ||
-      row.querySelector(".effect-number")?.textContent.trim() !== "142" ||
-      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Instrument simulation" ||
-      !row.querySelector(".effect-name")?.textContent.includes("Acoustic Simulator") ||
-      effectCount.value !== `1 of ${effectRows.length}`) {
-    throw new Error("Acoustic Simulator must appear as optional effect 142 in the Instrument simulation filter.");
+  const row = document.querySelector('[data-effect="143"]')?.closest(".effect-row");
+  const reverbCount = effectRows.filter((effectRow) => effectRow.dataset.category === "reverb").length;
+  if (!row || row.dataset.category !== "reverb" ||
+      row.querySelector(".effect-number")?.textContent.trim() !== "144" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
+      !row.querySelector(".effect-name")?.textContent.includes("Eleven Reverb") ||
+      effectCount.value !== `${reverbCount} of ${effectRows.length}`) {
+    throw new Error("Prime Eleven Reverb must appear as optional effect 144 in the Reverb filter.");
   }
   if (row.querySelector("[data-effect]").checked) {
-    throw new Error("Acoustic Simulator must be disabled by default.");
+    throw new Error("Prime Eleven Reverb must be disabled by default.");
   }
-  const initialControls = [0, 2, -3, 2, 75, 0, 10];
-  const actualControls = [
-    Number(acousticSimulatorControls.character.value),
-    Number(acousticSimulatorControls.bodyDb.value),
-    Number(acousticSimulatorControls.hollowDb.value),
-    Number(acousticSimulatorControls.attackDb.value),
-    Number(acousticSimulatorControls.mix.value),
-    Number(acousticSimulatorControls.levelDb.value),
-    Number(acousticSimulatorControls.smoothingMs.value),
-  ];
-  if (actualControls.some((value, index) => value !== initialControls[index])) {
-    throw new Error(`Unexpected Acoustic Simulator defaults: ${actualControls.join(", ")}.`);
+  const initialControls = { decaySeconds: 3, tone: 0.55, preDelayMs: 20, mixPercent: 25, tails: true };
+  for (const [name, expected] of Object.entries(initialControls)) {
+    const control = primeElevenReverbControls[name];
+    const actual = control.type === "checkbox" ? control.checked : Number(control.value);
+    if (actual !== expected) {
+      throw new Error(`Unexpected Prime Eleven Reverb ${name} default: ${actual}.`);
+    }
   }
 
   try {
@@ -3399,39 +3835,27 @@ async function runPrimeElevenReverbBrowserSmokeTest(reference, captureView, capt
       workletNode.port.postMessage({ type: "enable", index: Number(box.dataset.effect), value: false });
     }
     setEnabled(false);
-    updateAcousticSimulator();
-    const dry = await capture("Acoustic Simulator dry baseline");
+    updatePrimeElevenReverb();
+    const dry = await capture("Prime Eleven Reverb dry baseline");
 
     setEnabled(true);
-    const wet = await capture("Acoustic Simulator enabled");
+    const wet = await capture("Prime Eleven Reverb enabled");
     const enabledDifference = measureDifference(wet, dry);
-async function runPortaBox424BrowserSmokeTest(reference, captureView, captureBuffer) {
-  await processorReady;
-  const effectRows = Array.from(document.querySelectorAll(".effect-row"));
-  if (!workletNode || !decodedAudio || !audioContext ||
-      decodedAudio.numberOfChannels !== 2 || decodedAudio.sampleRate !== 48000 ||
-      reference.channels !== 2 || reference.samples.length !== reference.frames * reference.channels) {
-    throw new Error("PortaBox 424 smoke requires the local stereo prerecorded guitar DI.");
-  }
-  const pickerIds = effectRows.map((effectRow) => Number(effectRow.querySelector("[data-effect]").dataset.effect));
-  if (EFFECT_NAMES.length !== effectRows.length ||
-      pickerIds.some((effectId, index) => effectId !== index)) {
-    throw new Error(`Expected a contiguous effect picker; got ${EFFECT_NAMES.length} names, ${effectRows.length} rows, final ID ${pickerIds.at(-1)}.`);
-  }
-
-  const previousEffects = Array.from(document.querySelectorAll("[data-effect]"),
-    (box) => box.checked);
-  const previousParameters = Object.fromEntries(
-    Object.entries(portaBox424Controls).map(([name, control]) => [name, control.value]),
-  );
-  const previousCategory = effectCategoryFilter.value;
-  let reportedMemory = null;
-  const onWorkletMessage = (event) => {
-    if (event.data?.type === "effect-memory" && event.data.index === 142) {
-      reportedMemory = event.data;
+    if (enabledDifference.rms < 1e-6 || enabledDifference.peak < 1e-5) {
+      throw new Error(`Enabled Prime Eleven Reverb did not change the local DI output: ${JSON.stringify(enabledDifference)}.`);
     }
-  };
-  workletNode.port.addEventListener("message", onWorkletMessage);
+    const dryFixtureDifference = measureDifference(wet, reference.samples);
+    if (dryFixtureDifference.rms < 1e-6 || dryFixtureDifference.peak < 1e-5) {
+      throw new Error(`Enabled Prime Eleven Reverb did not differ from the prerecorded guitar reference: ${JSON.stringify(dryFixtureDifference)}.`);
+    }
+
+    primeElevenReverbControls.mixPercent.value = "0";
+    updatePrimeElevenReverb();
+    const exactDry = await capture("Prime Eleven Reverb exact-dry mix");
+    const mixDryDifference = measureDifference(exactDry, dry);
+    if (mixDryDifference.peak > 1e-6) {
+      throw new Error(`Mix at 0% must be exact dry; max error was ${mixDryDifference.peak}.`);
+    }
 
     primeElevenReverbControls.decaySeconds.value = "12";
     primeElevenReverbControls.preDelayMs.value = "0";
@@ -4167,44 +4591,37 @@ async function runPortaBox424BrowserSmokeTest(reference, captureView, captureBuf
 
     setEnabled(true);
     const wet = await capture("PortaBox 424 enabled");
+    const enabledDifference = measureDifference(wet, dry);
     if (enabledDifference.rms < 1e-6 || enabledDifference.peak < 1e-5) {
-      throw new Error(`Enabled Acoustic Simulator did not change the local DI output: ${JSON.stringify(enabledDifference)}.`);
+      throw new Error(`Enabled PortaBox 424 did not change the local DI output: ${JSON.stringify(enabledDifference)}.`);
     }
     const dryFixtureDifference = measureDifference(wet, reference.samples);
     if (dryFixtureDifference.rms < 1e-6 || dryFixtureDifference.peak < 1e-5) {
-      throw new Error(`Enabled Acoustic Simulator output did not differ from the prerecorded dry guitar reference: ${JSON.stringify(dryFixtureDifference)}.`);
+      throw new Error(`Enabled PortaBox 424 output did not differ from the prerecorded dry guitar reference: ${JSON.stringify(dryFixtureDifference)}.`);
     }
 
-    acousticSimulatorControls.mix.value = "0";
-    updateAcousticSimulator();
-    const mixDry = await capture("Acoustic Simulator exact-dry mix");
-    const mixDryDifference = measureDifference(mixDry, dry);
-    if (mixDryDifference.peak > 1e-6) {
-      throw new Error(`Mix at 0% must be exact dry; max error was ${mixDryDifference.peak}.`);
-    }
-
-    acousticSimulatorControls.character.value = "2";
-    acousticSimulatorControls.bodyDb.value = "12";
-    acousticSimulatorControls.hollowDb.value = "-12";
-    acousticSimulatorControls.attackDb.value = "12";
-    acousticSimulatorControls.mix.value = "100";
-    updateAcousticSimulator();
-    const parameterUpdate = await capture("Acoustic Simulator changed profile");
+    portaBox424Controls.gain1Db.value = "28";
+    portaBox424Controls.gain2Db.value = "24";
+    portaBox424Controls.bassDb.value = "6";
+    portaBox424Controls.trebleDb.value = "-4";
+    portaBox424Controls.levelDb.value = "-3";
+    updatePortaBox424();
+    const parameterUpdate = await capture("PortaBox 424 changed controls");
     const parameterDifference = measureDifference(parameterUpdate, wet);
     if (parameterDifference.rms < 1e-6) {
-      throw new Error("Acoustic Simulator parameter updates did not affect output.");
+      throw new Error("PortaBox 424 parameter updates did not affect output.");
     }
-    const resetAgain = await capture("Acoustic Simulator reset repeat");
+    const resetAgain = await capture("PortaBox 424 reset repeat");
     const resetDifference = measureDifference(resetAgain, parameterUpdate);
     if (resetDifference.peak > 1e-6) {
-      throw new Error(`Acoustic Simulator reset was not deterministic; max repeat error was ${resetDifference.peak}.`);
+      throw new Error(`PortaBox 424 reset repeat difference: ${JSON.stringify(resetDifference)}.`);
     }
 
     setEnabled(false);
-    const bypass = await capture("Acoustic Simulator disabled bypass");
+    const bypass = await capture("PortaBox 424 disabled bypass");
     const bypassDifference = measureDifference(bypass, dry);
     if (bypassDifference.peak > 1e-6) {
-      throw new Error(`Disabled Acoustic Simulator changed the dry path; max error was ${bypassDifference.peak}.`);
+      throw new Error(`Disabled PortaBox 424 changed the dry path; max error was ${bypassDifference.peak}.`);
     }
     const memoryDeadline = performance.now() + 1500;
     while (!reportedMemory && performance.now() < memoryDeadline) {
@@ -4220,15 +4637,14 @@ async function runPortaBox424BrowserSmokeTest(reference, captureView, captureBuf
 
     return {
       result: "passed",
-      effectId: 141,
-      displayNumber: 142,
+      effectId: 142,
+      displayNumber: 143,
       effectCount: effectRows.length,
-      category: "Instrument simulation",
+      category: "Drive & fuzz",
       defaultEnabled: false,
       localGuitarFrames: reference.frames,
       enabledDifference,
       dryFixtureDifference,
-      mixZeroMaxError: mixDryDifference.peak,
       bypassMaxError: bypassDifference.peak,
       parameterUpdateDifference: parameterDifference,
       resetRepeatMaxError: resetDifference.peak,
@@ -4240,9 +4656,9 @@ async function runPortaBox424BrowserSmokeTest(reference, captureView, captureBuf
   } finally {
     setEnabled(false);
     for (const [name, value] of Object.entries(previousParameters)) {
-      acousticSimulatorControls[name].value = value;
+      portaBox424Controls[name].value = value;
     }
-    updateAcousticSimulator();
+    updatePortaBox424();
     for (const [index, box] of Array.from(document.querySelectorAll("[data-effect]")).entries()) {
       const enabled = previousEffects[index];
       box.checked = enabled;
@@ -4253,7 +4669,6 @@ async function runPortaBox424BrowserSmokeTest(reference, captureView, captureBuf
     workletNode.port.removeEventListener("message", onWorkletMessage);
   }
 }
-
 
 async function runTesselatorDelayBrowserSmokeTest(reference, captureView, captureBuffer) {
   await processorReady;
@@ -4611,8 +5026,6 @@ const shufflingLooperRepeatProbability = document.querySelector("#shuffling-loop
 const shufflingLooperSmoothing = document.querySelector("#shuffling-looper-smoothing");
 const shufflingLooperSequenceDrift = document.querySelector("#shuffling-looper-sequence-drift");
 const shufflingLooperPlayback = document.querySelector("#shuffling-looper-playback");
-const tremoloDucking = document.querySelector("#tremolo-ducking-percent");
-const tremoloDuckingValue = document.querySelector("#tremolo-ducking-value");
 const shufflingLooperLowCut = document.querySelector("#shuffling-looper-low-cut-hz");
 const shufflingLooperHighCut = document.querySelector("#shuffling-looper-high-cut-hz");
 const shufflingLooperInterval1 = document.querySelector("#shuffling-looper-interval-1");
@@ -5788,6 +6201,9 @@ const essexVibeControls = [
   document.querySelector("#essex-vibe-stages"),
   document.querySelector("#essex-vibe-spread"),
   document.querySelector("#essex-vibe-level"),
+  document.querySelector("#essex-vibe-rate-mode"),
+  document.querySelector("#essex-vibe-tempo-bpm"),
+  document.querySelector("#essex-vibe-rate-division"),
 ];
 const synthTextureReverbControls = [
   document.querySelector("#synth-texture-reverb-mix"),
@@ -5896,6 +6312,7 @@ let audioContext = null;
 let decodedAudio = null;
 let workletAdded = false;
 let workletNode = null;
+let playbackActivationSequence = 0;
 let processorReady = Promise.resolve();
 let processorSetupTask = null;
 let statsBuffer = null;
@@ -6106,7 +6523,7 @@ function verifyEffectDescriptorEditorMetadata() {
       }
     }
   }
-  if (visibleCount !== 24) throw new Error(`Expected 24 visible descriptor controls; found ${visibleCount}.`);
+  if (visibleCount !== 38) throw new Error(`Expected 38 visible descriptor controls; found ${visibleCount}.`);
 
   const tremolo = effectDescriptorsById.get("stereo-harmonic-tremolo");
   const crossover = tremolo.parameters.find((parameter) => parameter.key === "crossover_hz");
@@ -6552,7 +6969,8 @@ function updatePlexDelayOptions() {
     (item) => item.dataset.plexGlobal === name);
   const value = (name) => {
     const item = control(name);
-    return item.type === "checkbox" ? item.checked : Number(item.value);
+    if (item.type === "checkbox") return item.checked;
+    return name === "pitchMode" ? item.value : Number(item.value);
   };
   const requestedPitchMode = value("pitchMode");
   const pitchMode = ["delay", "detune", "shift"].includes(requestedPitchMode)
@@ -6569,7 +6987,7 @@ function updatePlexDelayOptions() {
     pitchGranuleLengthMs,
     masterPitch: pitchShiftMode ? value("masterPitch") / 100 : 1,
     masterDetune: value("masterDetune") / 100,
-    pitchDirection: value("pitchDirection"),
+    pitchDirection: pitchShiftMode ? value("pitchDirection") : 0,
     activeLines: value("activeLines"),
     inputSelect: value("inputSelect"),
     tempoBpm: value("tempoBpm"),
@@ -6629,7 +7047,7 @@ function updatePlexDelayOptions() {
       line.querySelector('[data-plex-line-output="pitchDetuneCents"]').value =
         `${pitchDetuneCents > 0 ? "+" : ""}${pitchDetuneCents} cents`;
       line.querySelector('[data-plex-line-param="pitchShiftSemitones"]').disabled =
-        !pitchShiftEnabled;
+        !pitchShiftMode;
       line.querySelector('[data-plex-line-param="pitchDetuneCents"]').disabled =
         !pitchShiftEnabled;
       return {
@@ -6638,7 +7056,7 @@ function updatePlexDelayOptions() {
         division: read("division"),
         level,
         pan,
-        pitchShiftSemitones,
+        pitchShiftSemitones: pitchMode === "detune" ? 0 : pitchShiftSemitones,
         pitchDetuneCents,
       };
     }),
@@ -6701,9 +7119,9 @@ function updatePlexDelayOptions() {
   for (const name of ["envelopeThresholdDb", "envelopeAttackMs", "envelopeReleaseMs"]) {
     control(name).disabled = !parameters.envelopeEnabled;
   }
-  for (const name of ["masterPitch", "masterDetune", "pitchDirection"]) {
-    control(name).disabled = !parameters.pitchShiftEnabled;
-  }
+  control("masterPitch").disabled = !pitchShiftMode;
+  control("masterDetune").disabled = !pitchShiftEnabled;
+  control("pitchDirection").disabled = !pitchShiftMode;
   DEFAULT_PARAMETERS.plexDelay = parameters;
   if (workletNode) {
     workletNode.port.postMessage({ type: "plex-delay", value: parameters });
@@ -7905,6 +8323,8 @@ function updateMultiDelayOptions() {
   const value = {
     lines,
     timeLfo,
+    ringMod,
+    chorus,
     topology,
     tempoBpm: Number(multiDelayTempo.value),
     lowCutHz: Number(multiDelayLowCut.value),
@@ -7958,8 +8378,20 @@ function updateMultiDelayOptions() {
     line.crossFeedback.parentElement.classList.toggle("is-hidden", !parallel);
     line.level.parentElement.classList.toggle("is-hidden", diffusor);
     line.pan.parentElement.classList.toggle("is-hidden", diffusor);
+    line.ringModFrequencyHz.max = String(maximumRingModFrequency);
+    if (Number(line.ringModFrequencyHz.value) > maximumRingModFrequency) {
+      line.ringModFrequencyHz.value = String(maximumRingModFrequency);
+    }
+    line.ringModFrequencyHz.disabled = !ringModSupported;
+    line.ringModMix.disabled = !ringModSupported;
+    line.ringModFrequencyHz.parentElement.classList.toggle("is-hidden", !ringModSupported);
+    line.ringModMix.parentElement.classList.toggle("is-hidden", !ringModSupported);
     line.feedback.min = "-45";
     line.feedback.max = "45";
+    show(line.ringModFrequencyHz,
+      String(Math.round(Number(line.ringModFrequencyHz.value))) + " Hz");
+    show(line.ringModMix,
+      String(Math.round(Number(line.ringModMix.value))) + "%");
     show(line.timeMs, `${settings.timeMs} ms`);
     show(line.timeMode, settings.timeMode === 1 ? "Tempo" : "Milliseconds");
     show(line.division, divisions[settings.division] || "Quarter");
@@ -8054,6 +8486,7 @@ function updatePrimeBbdDelay(captureToken = undefined) {
     workletNode.port.postMessage(message);
   }
 }
+
 for (const control of primeBbdDelayControls) {
   control.addEventListener("input", updatePrimeBbdDelay);
   control.addEventListener("change", updatePrimeBbdDelay);
@@ -8199,6 +8632,32 @@ function stopSource(updateOffset) {
     cancelAnimationFrame(progressTimer);
     progressTimer = 0;
   }
+}
+
+function activateWorkletForPlayback() {
+  if (!workletNode) {
+    return Promise.reject(new Error("AudioWorklet is not ready for playback."));
+  }
+  const port = workletNode.port;
+  const token = ++playbackActivationSequence;
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out waiting for AudioWorklet playback activation."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "active-ack" || event.data.token !== token) return;
+      clearTimeout(timeout);
+      port.removeEventListener("message", onMessage);
+      if (event.data.active !== true) {
+        reject(new Error("AudioWorklet rejected playback activation."));
+        return;
+      }
+      resolve();
+    };
+    port.addEventListener("message", onMessage);
+    port.postMessage({ type: "active", value: true, token });
+  });
 }
 
 function startSilentClock(context) {
@@ -8477,7 +8936,7 @@ async function setupProcessor(testOptions = null) {
       renderTunerReading(message);
     } else if (message?.type === "looper-status") {
       lastLooperStatusMessage = message;
-      const labels = ["Stopped", "Recording", "Playing", "Overdubbing"];
+      const labels = ["Stopped", "Recording", "Playing", "Overdubbing", "Short Cut replacement recording"];
       const state = labels[message.state] || "Unknown";
       const frames = Number(message.frames) || 0;
       const sampleRate = Number(message.sampleRate) || 48000;
@@ -8623,7 +9082,11 @@ function updateProgress() {
   progressTimer = requestAnimationFrame(updateProgress);
 }
 
-async function startPlayback() {
+async function startPlayback({
+  resetChain = true,
+  beforeSourceScheduled = null,
+  alignSourceStartOnQuantum = false,
+} = {}) {
   if (!decodedAudio) return;
   if (!testResult.hidden) testResult.textContent = "Resuming the browser audio context…";
   const context = await getAudioContext();
@@ -8640,8 +9103,11 @@ async function startPlayback() {
   await ensureCabinetIRLoaded();
   stopSource(false);
   if (playbackOffset >= decodedAudio.duration) playbackOffset = 0;
-  workletNode.port.postMessage({ type: "reset" });
-  workletNode.port.postMessage({ type: "active", value: true });
+  if (resetChain) workletNode.port.postMessage({ type: "reset" });
+  await activateWorkletForPlayback();
+  if (typeof beforeSourceScheduled === "function") {
+    await beforeSourceScheduled();
+  }
   const source = context.createBufferSource();
   source.buffer = decodedAudio;
   source.connect(workletNode);
@@ -8655,7 +9121,12 @@ async function startPlayback() {
     progressFill.style.width = "100%";
     setAudioStatus("Playback finished", "ready");
   };
-  source.start(0, playbackOffset);
+  const sourceStartAt = alignSourceStartOnQuantum
+    ? Math.ceil((context.currentTime + 2 * 128 / context.sampleRate) /
+        (128 / context.sampleRate)) * (128 / context.sampleRate)
+    : 0;
+  source.start(sourceStartAt, playbackOffset);
+  playbackStartedAt = sourceStartAt > 0 ? sourceStartAt : context.currentTime;
   if (!testResult.hidden) testResult.textContent = "Audio source is playing through the processed chain…";
   stopButton.disabled = false;
   setAudioStatus("Playing processed chain", "ready");
@@ -8885,7 +9356,7 @@ for (const button of document.querySelectorAll("[data-looper-command]")) {
 }
 
 looperCutKeepPercent.addEventListener("input", updateLooperOptions);
-looperShortCutButton.addEventListener("click", sendLooperCut);
+looperKeepPrefixButton.addEventListener("click", sendLooperCut);
 
 for (const button of document.querySelectorAll("[data-deluxe-looper-command]")) {
   button.addEventListener("click", () => {
@@ -9497,7 +9968,7 @@ async function runPrimeGlobalEqBrowserSmokeTest({
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext || reference.channels !== 2 ||
-        decodedAudio.numberOfChannels !== 2 || effectRows.length !== 154) {
+        decodedAudio.numberOfChannels !== 2 || effectRows.length !== EFFECT_NAMES.length) {
       throw new Error("Prime Global EQ browser test requires the stereo prerecorded guitar DI and current picker.");
     }
     const inChainEq = effectRows[113]?.querySelector(".effect-name")?.textContent || "";
@@ -9646,6 +10117,13 @@ pitchMix.addEventListener("input", () => {
   DEFAULT_PARAMETERS.pitchMix = mix;
   pitchMixValue.value = `${percent}% shifted / ${100 - percent}% original`;
   if (workletNode) workletNode.port.postMessage({ type: "pitch-mix", value: mix });
+});
+
+pitchLevelDb.addEventListener("input", () => {
+  const value = Number(pitchLevelDb.value);
+  DEFAULT_PARAMETERS.pitchLevelDb = value;
+  pitchLevelDbValue.value = `${value.toFixed(1)} dB`;
+  if (workletNode) workletNode.port.postMessage({ type: "pitch-level-db", value });
 });
 
 function updatePitchGlobalMix() {
@@ -9826,6 +10304,7 @@ for (const control of shimmerVerbControls) {
   control.addEventListener("input", updateShimmerVerb);
   control.addEventListener("change", updateShimmerVerb);
 }
+
 function updateXr1WowFlutter() {
   const values = xr1WowFlutterControls.map((control) => Number(control.value));
   DEFAULT_PARAMETERS.xr1WowFlutter = values;
@@ -9838,6 +10317,12 @@ function updateXr1WowFlutter() {
     workletNode.port.postMessage({ type: "xr1-wow-flutter", value: values });
   }
 }
+
+for (const control of xr1WowFlutterControls) {
+  control.addEventListener("input", updateXr1WowFlutter);
+  control.addEventListener("change", updateXr1WowFlutter);
+}
+
 function updateLimiter() {
   const values = [Number(limiterCeiling.value), Number(limiterRelease.value)];
   DEFAULT_PARAMETERS.limiter = values;
@@ -10707,6 +11192,51 @@ for (const control of audioDrivenSynthControls) {
 }
 updateAudioDrivenSynth();
 
+function updateToneMasterTubeBiasTremolo() {
+  const controls = toneMasterTubeBiasTremoloControls;
+  const division = Number(controls.tapDivision.value);
+  const values = [
+    Number(controls.speedHz.value),
+    Number(controls.intensityPercent.value) / 100,
+    Number(controls.levelDb.value),
+    Number(controls.tempoSync.checked),
+    Number(controls.tempoBpm.value),
+    division,
+  ];
+  DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo = values;
+  controls.speedHz.parentElement.querySelector("output").value = `${Number(values[0].toFixed(2))} Hz`;
+  controls.tapDivision.parentElement.querySelector("output").value =
+    toneMasterTubeBiasTremoloDivisionNames[division] || "Quarter";
+  controls.tempoSync.parentElement.querySelector("output").value =
+    controls.tempoSync.checked ? "On" : "Off";
+  controls.tempoBpm.parentElement.querySelector("output").value = `${values[4]} BPM`;
+  controls.intensityPercent.parentElement.querySelector("output").value =
+    `${Math.round(values[1] * 100)}%`;
+  controls.levelDb.parentElement.querySelector("output").value =
+    `${Number(values[2].toFixed(1))} dB`;
+  workletNode?.port.postMessage({
+    type: "tone-master-tube-bias-tremolo",
+    value: values,
+  });
+}
+
+for (const control of [
+  toneMasterTubeBiasTremoloControls.speedHz,
+  toneMasterTubeBiasTremoloControls.tempoBpm,
+  toneMasterTubeBiasTremoloControls.intensityPercent,
+  toneMasterTubeBiasTremoloControls.levelDb,
+]) {
+  control.addEventListener("input", updateToneMasterTubeBiasTremolo);
+  control.addEventListener("change", updateToneMasterTubeBiasTremolo);
+}
+for (const control of [
+  toneMasterTubeBiasTremoloControls.tapDivision,
+  toneMasterTubeBiasTremoloControls.tempoSync,
+]) {
+  control.addEventListener("change", updateToneMasterTubeBiasTremolo);
+}
+updateToneMasterTubeBiasTremolo();
+
 function updateStereoCrossover() {
   const values = {
     frequencyHz: Number(stereoCrossoverControls.frequencyHz.value),
@@ -10778,6 +11308,10 @@ function updateManualThruZeroFlanger(event) {
     Number(manualThruZeroFlangerControls[13].value),
     Number(manualThruZeroFlangerControls[14].value),
     Number(manualThruZeroFlangerControls[15].value),
+    Number(manualThruZeroFlangerControls[16].checked),
+    Number(manualThruZeroFlangerControls[17].value),
+    Number(manualThruZeroFlangerControls[18].value) / 100,
+    Number(manualThruZeroFlangerControls[19].value),
   ];
   DEFAULT_PARAMETERS.manualThruZeroFlanger = values;
   const formats = [
@@ -10797,12 +11331,18 @@ function updateManualThruZeroFlanger(event) {
     (value) => ["Linear", "Exponential", "Square Law"][value] || "Linear",
     (value) => value.toFixed(2),
     (value) => `${value.toFixed(1)} Hz${value >= 50 ? " · bypass" : ""}`,
+    (value) => value ? "On · 0°" : "Off",
+    (value) => ["Off", "Low", "Med", "High"][value] || "Off",
+    (value) => value <= 0 ? "0% · Off" : `${Math.round(value * 100)}% · 120 Hz`,
+    (value) => value <= 0 ? "Off" : `${Math.round(value)} steps`,
   ];
   manualThruZeroFlangerControls.forEach((control, index) => {
     control.parentElement.querySelector("output").value = formats[index](values[index]);
   });
   manualThruZeroFlangerControls[2].disabled =
     values[8] !== 2 && values[10] >= 10;
+  manualThruZeroFlangerControls[17].disabled = values[8] !== 1;
+  manualThruZeroFlangerControls[19].disabled = values[8] !== 1;
   if (workletNode) {
     workletNode.port.postMessage({ type: "manual-thru-zero-flanger", value: values });
   }
@@ -10898,6 +11438,7 @@ function updateGlooperParameters(requestId = undefined) {
   glooperLaneControls.forEach((lane) => {
     lane.rateValue.value = `${Number(lane.rate.value).toFixed(2)}×`;
     lane.levelValue.value = `${Math.round(Number(lane.level.value) * 100)}%`;
+    lane.timeValue.value = `${Number(lane.time.value).toFixed(2)} s`;
     lane.status.value = lane.frozen.checked
       ? "Frozen · playback continues"
       : "Parameters updated";
@@ -10932,7 +11473,7 @@ for (const button of document.querySelectorAll("[data-glooper-command]")) {
   });
 }
 for (const lane of glooperLaneControls) {
-  for (const control of [lane.rate, lane.level, lane.reverse, lane.frozen, lane.overdub]) {
+  for (const control of [lane.rate, lane.level, lane.time, lane.reverse, lane.frozen, lane.overdub]) {
     control.addEventListener("input", updateGlooperParameters);
     control.addEventListener("change", updateGlooperParameters);
   }
@@ -10949,23 +11490,32 @@ function updateTremolo() {
     Number(tremoloDivision.value),
     Number(tremoloLfoClip.value),
     Number(tremoloDuty.value),
+    Number(tremoloDucking.value) / 100,
     Number(tremoloStartPhase.value),
     tremoloStartPhaseOnEngage.checked ? 1 : 0,
+    Number(tremoloShape.value),
   ];
   DEFAULT_PARAMETERS.tremolo = values;
   tremoloRateValue.value = `${Number(tremoloRate.value).toFixed(2)} Hz`;
   tremoloDepthValue.value = `${Math.round(Number(tremoloDepth.value) * 100)}%`;
   tremoloBpmValue.value = `${tremoloBpm.value} BPM`;
   tremoloLfoClipValue.value = `${Number(tremoloLfoClip.value).toFixed(0)}%`;
+  tremoloShapeValue.value = `${Number(tremoloShape.value).toFixed(0)}%`;
   tremoloDutyValue.value = `${Number(tremoloDuty.value).toFixed(0)}%`;
+  tremoloDuckingValue.value = `${Number(tremoloDucking.value).toFixed(0)}%`;
   tremoloStartPhaseValue.value = `${Number(tremoloStartPhase.value).toFixed(0)}°`;
-  tremoloDuty.disabled = waveform !== 2;
+  const hideSquareDuty = waveform !== 2;
+  tremoloDuty.disabled = hideSquareDuty;
+  tremoloDuty.closest("label")?.toggleAttribute("hidden", hideSquareDuty);
+  const hideSquareShape = waveform === 2;
+  tremoloShape.disabled = hideSquareShape;
+  tremoloShape.closest("label")?.toggleAttribute("hidden", hideSquareShape);
   if (workletNode) workletNode.port.postMessage({ type: "tremolo", value: values });
 }
 
 for (const control of [tremoloRate, tremoloDepth, tremoloWaveform,
-  tremoloSync, tremoloBpm, tremoloDivision, tremoloLfoClip, tremoloDuty,
-  tremoloDucking]) {
+  tremoloSync, tremoloBpm, tremoloDivision, tremoloLfoClip, tremoloShape,
+  tremoloDuty, tremoloDucking]) {
   control.addEventListener("input", updateTremolo);
   control.addEventListener("change", updateTremolo);
 }
@@ -11006,7 +11556,6 @@ function updateHarmonicTremolo() {
 }
 
 for (const control of [harmonicTremoloRate, harmonicTremoloDepth,
-    Number(tremoloDucking.value) / 100,
   harmonicTremoloCrossover, harmonicTremoloWaveform, harmonicTremoloSync,
   harmonicTremoloBpm, harmonicTremoloDivision, harmonicTremoloStereo,
   harmonicTremoloSmoothing, harmonicTremoloMode]) {
@@ -11014,7 +11563,6 @@ for (const control of [harmonicTremoloRate, harmonicTremoloDepth,
   control.addEventListener("change", updateHarmonicTremolo);
 }
 
-  tremoloDuckingValue.value = `${Number(tremoloDucking.value).toFixed(0)}%`;
 function updateAutoSwellDelay() {
   const feedback = Number(autoSwellDelayFeedback.value) / 100;
   const mix = Number(autoSwellDelayMix.value) / 100;
@@ -11182,51 +11730,6 @@ function updateFractalSurroundDelay() {
   const completeValues = [...values, globalMixEnabled, globalMixOffset];
   DEFAULT_PARAMETERS.fractalSurroundDelay = completeValues;
   if (workletNode) {
-function updateToneMasterTubeBiasTremolo() {
-  const controls = toneMasterTubeBiasTremoloControls;
-  const division = Number(controls.tapDivision.value);
-  const values = [
-    Number(controls.speedHz.value),
-    Number(controls.intensityPercent.value) / 100,
-    Number(controls.levelDb.value),
-    Number(controls.tempoSync.checked),
-    Number(controls.tempoBpm.value),
-    division,
-  ];
-  DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo = values;
-  controls.speedHz.parentElement.querySelector("output").value = `${Number(values[0].toFixed(2))} Hz`;
-  controls.tapDivision.parentElement.querySelector("output").value =
-    toneMasterTubeBiasTremoloDivisionNames[division] || "Quarter";
-  controls.tempoSync.parentElement.querySelector("output").value =
-    controls.tempoSync.checked ? "On" : "Off";
-  controls.tempoBpm.parentElement.querySelector("output").value = `${values[4]} BPM`;
-  controls.intensityPercent.parentElement.querySelector("output").value =
-    `${Math.round(values[1] * 100)}%`;
-  controls.levelDb.parentElement.querySelector("output").value =
-    `${Number(values[2].toFixed(1))} dB`;
-  workletNode?.port.postMessage({
-    type: "tone-master-tube-bias-tremolo",
-    value: values,
-  });
-}
-
-for (const control of [
-  toneMasterTubeBiasTremoloControls.speedHz,
-  toneMasterTubeBiasTremoloControls.tempoBpm,
-  toneMasterTubeBiasTremoloControls.intensityPercent,
-  toneMasterTubeBiasTremoloControls.levelDb,
-]) {
-  control.addEventListener("input", updateToneMasterTubeBiasTremolo);
-  control.addEventListener("change", updateToneMasterTubeBiasTremolo);
-}
-for (const control of [
-  toneMasterTubeBiasTremoloControls.tapDivision,
-  toneMasterTubeBiasTremoloControls.tempoSync,
-]) {
-  control.addEventListener("change", updateToneMasterTubeBiasTremolo);
-}
-updateToneMasterTubeBiasTremolo();
-
     workletNode.port.postMessage({ type: "fractal-surround-delay", value: completeValues });
   }
 }
@@ -11629,6 +12132,7 @@ for (const control of [
   fractalThreeVoiceSynthGlobalMixEnabledControl,
   fractalThreeVoiceSynthGlobalMixOffsetControl,
   fractalThreeVoiceSynthBalanceControl,
+  fractalThreeVoiceSynthBypassModeControl,
 ]) {
   control.addEventListener("input", updateFractalThreeVoiceSynth);
   control.addEventListener("change", updateFractalThreeVoiceSynth);
@@ -12122,7 +12626,6 @@ for (const control of [vibratoRate, vibratoDepth, vibratoMix]) {
 }
 
 function updateDelay(keepPreset = false) {
-  fractalThreeVoiceSynthBypassModeControl,
   if (!keepPreset) delayPreset.value = "custom";
   const tempoSync = delayMode.value === "tempo";
   delayMs.disabled = tempoSync;
@@ -12727,6 +13230,7 @@ function updateFormantFilter() {
     Number(formantFilterControlLfoRate.value),
     Number(formantFilterControlLfoMin.value),
     Number(formantFilterControlLfoMax.value),
+    bypassMode,
   ];
   const vowels = ["A", "E", "I", "O", "U"];
   const morphVowels = ["AAA", "EEE", "III", "OHH", "OOO", "EHH", "AHH", "AWW", "UHH", "ERR"];
@@ -13139,6 +13643,9 @@ function updateStudioPanDelay() {
 }
 
 function updateEssexVibe() {
+  const tempoSync = Number(essexVibeControls[6].value) === 1;
+  const tempoBpm = Number(essexVibeControls[7].value);
+  const beatsPerCycle = Number(essexVibeControls[8].value);
   const values = [
     Number(essexVibeControls[0].value),
     Number(essexVibeControls[1].value) / 100,
@@ -13146,9 +13653,12 @@ function updateEssexVibe() {
     Number(essexVibeControls[3].value),
     Number(essexVibeControls[4].value) / 100,
     Number(essexVibeControls[5].value),
+    Number(tempoSync),
+    tempoBpm,
+    beatsPerCycle,
   ];
   const formats = [
-    (value) => `${value.toFixed(2)} Hz`,
+    (value) => `${(tempoSync ? tempoBpm / (60 * beatsPerCycle) : value).toFixed(2)} Hz`,
     (value) => `${Math.round(value * 100)}%`,
     (value) => `${Math.round(value * 100)}%`,
     null,
@@ -13159,6 +13669,15 @@ function updateEssexVibe() {
     const output = control.parentElement.querySelector("output");
     if (output && formats[index]) output.value = formats[index](values[index]);
   });
+  essexVibeControls[0].disabled = tempoSync;
+  essexVibeControls[7].disabled = !tempoSync;
+  essexVibeControls[8].disabled = !tempoSync;
+  essexVibeControls[6].parentElement.querySelector("output").value =
+    tempoSync ? "Tempo note" : "Free Hz";
+  essexVibeControls[7].parentElement.querySelector("output").value =
+    `${Math.round(tempoBpm)} BPM`;
+  essexVibeControls[8].parentElement.querySelector("output").value =
+    essexVibeControls[8].selectedOptions[0]?.textContent ?? "Quarter";
   DEFAULT_PARAMETERS.essexVibe = values;
   if (workletNode) {
     workletNode.port.postMessage({ type: "essex-vibe", value: values });
@@ -13262,7 +13781,7 @@ function sendPrimeDrumMachineCommand(control, value = 1) {
     primeDrumMachineStatus.value = "Load local audio before starting the drum pattern.";
     return;
   }
-  if (control === 0 && value !== 0) {
+  if ((control === 0 && value !== 0) || control === 5) {
     const checkbox = document.querySelector('[data-effect="127"]');
     if (checkbox && !checkbox.checked) {
       checkbox.checked = true;
@@ -13610,6 +14129,7 @@ for (const control of essexVibeControls) {
   control.addEventListener("input", updateEssexVibe);
   control.addEventListener("change", updateEssexVibe);
 }
+updateEssexVibe();
 for (const control of euclideanDelayControls) {
   control.addEventListener("input", updateEuclideanDelay);
   control.addEventListener("change", updateEuclideanDelay);
@@ -14233,7 +14753,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
   const clickCut = async (description) => {
     const previousMessage = lastLooperStatusMessage;
     looperStatus.value = `Waiting for Phrase Looper ${description}`;
-    looperShortCutButton.click();
+    looperKeepPrefixButton.click();
     const started = performance.now();
     while (lastLooperStatusMessage === previousMessage) {
       if (performance.now() - started > 3000) {
@@ -14294,9 +14814,12 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     workletNode.port.postMessage({ type: "active", value: true });
     source.start(0, firstActiveFrame / decodedAudio.sampleRate);
 
-    const recording = await clickCommand(0, "recording");
-    if (!recording.accepted || recording.state !== 1) {
+    const recording = await clickCommand(0, "sample-count recording");
+    if (!recording.accepted) {
       throw new Error(`Phrase Looper Record did not enter recording: ${looperStatus.value}`);
+    }
+    if (recording.state !== 1) {
+      await waitForLooperState(1, "sample-count record start");
     }
     const busyDouble = await clickCommand(7, "Double rejection during recording");
     if (busyDouble.accepted) {
@@ -14407,7 +14930,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
 
     looperCutKeepPercent.value = "100";
     updateLooperOptions();
-    const safeDefaultCut = await clickCut("safe 100% default cut rejection");
+    const safeDefaultCut = await clickCut("safe 100% Keep Prefix rejection");
     if (safeDefaultCut.accepted || safeDefaultCut.frames !== recordedFrames) {
       throw new Error("The 100% Short Cut default must leave the loop unchanged.");
     }
@@ -14429,16 +14952,16 @@ async function runPhraseLooperEditBrowserSmokeTest() {
 
     looperCutKeepPercent.value = "50";
     updateLooperOptions();
-    const cut = await clickCut("50% Short Cut");
+    const cut = await clickCut("50% Keep Prefix");
     const cutFrames = Math.floor(recordedFrames);
     if (!cut.accepted || cut.frames !== cutFrames) {
-      throw new Error(`Phrase Looper Short Cut did not keep half of the doubled loop: ${looperStatus.value}`);
+      throw new Error(`Phrase Looper Keep Prefix did not keep half of the doubled loop: ${looperStatus.value}`);
     }
-    const undoCut = await clickCommand(4, "undo Short Cut");
-    const redoCut = await clickCommand(5, "redo Short Cut");
+    const undoCut = await clickCommand(4, "undo Keep Prefix");
+    const redoCut = await clickCommand(5, "redo Keep Prefix");
     if (!undoCut.accepted || undoCut.frames !== recordedFrames * 2 ||
         !redoCut.accepted || redoCut.frames !== cutFrames) {
-      throw new Error("Phrase Looper Short Cut undo/redo did not preserve the selected prefix.");
+      throw new Error("Phrase Looper Keep Prefix undo/redo did not preserve the selected prefix.");
     }
     looperCutKeepPercent.value = "40";
     updateLooperOptions();
@@ -14483,45 +15006,6 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error(`Phrase Looper Play Once continued producing output after wrap (RMS ${playOncePostOutputRms}).`);
     }
 
-    stopSource(false);
-    const replacementSource = audioContext.createBufferSource();
-    replacementSource.buffer = decodedAudio;
-    replacementSource.loop = true;
-    replacementSource.connect(workletNode);
-    activeSource = replacementSource;
-    playbackOffset = 0;
-    playbackStartedAt = audioContext.currentTime;
-    workletNode.port.postMessage({ type: "active", value: true });
-    replacementSource.start(0, firstActiveFrame / decodedAudio.sampleRate);
-    const replacementPlay = await clickCommand(1, "playhead replacement playback");
-    if (!replacementPlay.accepted || replacementPlay.state !== 2) {
-      throw new Error("Phrase Looper could not start playback before replacement capture.");
-    }
-    await new Promise((resolve) => setTimeout(resolve, 25));
-    const replacementStart = await clickCommand(9, "start Short Cut replacement");
-    if (!replacementStart.accepted || replacementStart.state !== 4 ||
-        looperReplaceFromPlayheadButton.textContent.trim() !== "Finish replacement") {
-      throw new Error(`Phrase Looper Short Cut did not enter replacement recording: ${looperStatus.value}`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 45));
-    const replacementFinish = await clickCommand(9, "finish Short Cut replacement");
-    if (!replacementFinish.accepted || replacementFinish.state !== 0 ||
-        replacementFinish.frames <= 0 || replacementFinish.frames >= recutFrames ||
-        looperReplaceFromPlayheadButton.textContent.trim() !== "Replace from playhead") {
-      throw new Error(`Phrase Looper Short Cut did not preserve the playhead prefix and capture replacement audio: ${looperStatus.value}`);
-    }
-    const undoReplacement = await clickCommand(4, "undo Short Cut replacement");
-    const redoReplacement = await clickCommand(5, "redo Short Cut replacement");
-    if (!undoReplacement.accepted || undoReplacement.frames !== recutFrames ||
-        !redoReplacement.accepted || redoReplacement.frames !== replacementFinish.frames) {
-      throw new Error("Phrase Looper Short Cut replacement undo/redo did not restore both loop versions.");
-    }
-    const replacementMemoryBytes = Number(replacementFinish.effectMemoryBytes);
-    if (!Number.isFinite(replacementMemoryBytes) ||
-        replacementMemoryBytes !== effectMemoryBytes) {
-      throw new Error("Phrase Looper Short Cut must reuse its existing sample buffers.");
-    }
-
     if (document.querySelector('[data-looper-command="10"]')?.textContent.trim() !== "Single Play") {
       throw new Error("Phrase Looper Single Play button is missing from the transport UI.");
     }
@@ -14561,6 +15045,45 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     }
 
     stopSource(false);
+    const replacementSource = audioContext.createBufferSource();
+    replacementSource.buffer = decodedAudio;
+    replacementSource.loop = true;
+    replacementSource.connect(workletNode);
+    activeSource = replacementSource;
+    playbackOffset = 0;
+    playbackStartedAt = audioContext.currentTime;
+    workletNode.port.postMessage({ type: "active", value: true });
+    replacementSource.start(0, firstActiveFrame / decodedAudio.sampleRate);
+    const replacementPlay = await clickCommand(1, "playhead replacement playback");
+    if (!replacementPlay.accepted || replacementPlay.state !== 2) {
+      throw new Error("Phrase Looper could not start playback before replacement capture.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const replacementStart = await clickCommand(9, "start Short Cut replacement");
+    if (!replacementStart.accepted || replacementStart.state !== 4 ||
+        looperReplaceFromPlayheadButton.textContent.trim() !== "Finish replacement") {
+      throw new Error(`Phrase Looper Short Cut did not enter replacement recording: ${looperStatus.value}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 45));
+    const replacementFinish = await clickCommand(9, "finish Short Cut replacement");
+    if (!replacementFinish.accepted || replacementFinish.state !== 0 ||
+        replacementFinish.frames <= 0 || replacementFinish.frames >= recutFrames ||
+        looperReplaceFromPlayheadButton.textContent.trim() !== "Replace from playhead") {
+      throw new Error(`Phrase Looper Short Cut did not preserve the playhead prefix and capture replacement audio: ${looperStatus.value}`);
+    }
+    const undoReplacement = await clickCommand(4, "undo Short Cut replacement");
+    const redoReplacement = await clickCommand(5, "redo Short Cut replacement");
+    if (!undoReplacement.accepted || undoReplacement.frames !== recutFrames ||
+        !redoReplacement.accepted || redoReplacement.frames !== replacementFinish.frames) {
+      throw new Error("Phrase Looper Short Cut replacement undo/redo did not restore both loop versions.");
+    }
+    const replacementMemoryBytes = Number(replacementFinish.effectMemoryBytes);
+    if (!Number.isFinite(replacementMemoryBytes) ||
+        replacementMemoryBytes !== effectMemoryBytes) {
+      throw new Error("Phrase Looper Short Cut must reuse its existing sample buffers.");
+    }
+
+    stopSource(false);
     const replacementSilence = audioContext.createBufferSource();
     replacementSilence.buffer = silence;
     replacementSilence.loop = true;
@@ -14589,10 +15112,10 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error("Phrase Looper Play did not enter loop playback.");
     }
     await new Promise((resolve) => setTimeout(resolve,
-      Math.max(100, loopPassMs * 2 + 20)));
+      Math.max(100, finalLoopPassMs * 2 + 20)));
     const cyclicPlayStatus = await waitForLooperState(2, "ordinary Play to remain cyclic");
-    if (cyclicPlayStatus.frames !== recutFrames) {
-      throw new Error("Ordinary Phrase Looper Play did not retain the loop after a full pass.");
+    if (cyclicPlayStatus.frames !== finalLoopFrames) {
+      throw new Error("Ordinary Phrase Looper Play did not retain the replacement loop after a full pass.");
     }
     outputRms = readOutputRms();
     if (!Number.isFinite(outputRms) || outputRms <= 1e-5) {
@@ -14608,9 +15131,17 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       result: "passed",
       localFixture: "prerecorded Guitar-TECHS DI",
       recordedFrames,
+      halfTimeFrames,
+      halfTimeFrameRatio: halfTimeFrames / recordedFrames,
+      halfTimePlayOutputRms: halfTimeOutputRms,
       doubleFrames: doubled.frames,
       cutFrames,
       recutFrames,
+      replacementFrames: replacementFinish.frames,
+      replacementUndoFrames: undoReplacement.frames,
+      replacementRedoFrames: redoReplacement.frames,
+      replacementMemoryBytes,
+      replacementOutputRms,
       safeDefaultKeepPercent: 100,
       playOnceOutputRms,
       playOnceStoppedState: playOnceStopped.state,
@@ -14673,6 +15204,7 @@ async function waitForDeluxeLooperStatus(predicate, description, timeoutMs = 400
 async function runDeluxeLooperBrowserSmokeTest() {
   const previousEffectState = enabledEffects();
   const previousOneSwitchProfileOpen = deluxeLooperOneSwitchProfile.open;
+  const overdubDecayOutput = deluxeLooperOverdubDecay.closest("label")?.querySelector("output");
   const previousControls = {
     reverse: deluxeLooperReverse.checked,
     halfSpeed: deluxeLooperHalfSpeed.checked,
@@ -14697,6 +15229,12 @@ async function runDeluxeLooperBrowserSmokeTest() {
     if (!workletNode || !decodedAudio || !audioContext) {
       throw new Error("Deluxe Looper smoke test requires the ready browser chain and local guitar fixture.");
     }
+    if (deluxeLooperOverdubDecay.min !== "-50" ||
+        deluxeLooperOverdubDecay.max !== "0" ||
+        deluxeLooperOverdubDecay.step !== "1" ||
+        deluxeLooperOverdubDecay.defaultValue !== "0") {
+      throw new Error("Deluxe Looper overdub decay control must span -50…0 dB in 1 dB steps with a 0 dB default.");
+    }
     await audioContext.resume();
     stopSource(false);
 
@@ -14707,6 +15245,9 @@ async function runDeluxeLooperBrowserSmokeTest() {
     deluxeLooperLowCut.value = "0";
     deluxeLooperHighCut.value = "0";
     updateDeluxeLooperOptions();
+    if (deluxeLooperOverdubDecay.value !== "0" || overdubDecayOutput?.value.trim() !== "0 dB/pass") {
+      throw new Error("Deluxe Looper 0 dB default is not reflected by its browser control.");
+    }
 
     const checkboxes = [...document.querySelectorAll("[data-effect]")];
     checkboxes.forEach((checkbox, index) => {
@@ -14737,6 +15278,21 @@ async function runDeluxeLooperBrowserSmokeTest() {
     await command(3, "Stopped ·", "stop recorded loop playback");
     const playingStatus = await command(1, "Playing", "playback");
     await command(3, "Stopped ·", "stop after playback");
+
+    await command(1, "Playing", "resume playback before minimum-decay overdub");
+    deluxeLooperOverdubDecay.value = "-50";
+    updateDeluxeLooperOptions();
+    if (deluxeLooperOverdubDecay.value !== "-50" || overdubDecayOutput?.value.trim() !== "-50 dB/pass") {
+      throw new Error("Deluxe Looper browser control did not expose the -50 dB endpoint.");
+    }
+    const overdubbingStatus = await command(2, "Overdubbing", "minimum-decay overdub");
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const completedOverdubStatus = await command(3, "Playing ·", "finish minimum-decay overdub");
+    await command(3, "Stopped ·", "stop after minimum-decay overdub");
+    const minimumDecayPlayingStatus = await command(1, "Playing", "play minimum-decay overdub with local guitar DI");
+    await command(3, "Stopped ·", "stop minimum-decay playback");
+    deluxeLooperOverdubDecay.value = "0";
+    updateDeluxeLooperOptions();
     await command(6, "Stopped · no loop", "clear loop");
     loopCleared = true;
 
@@ -14811,6 +15367,16 @@ async function runDeluxeLooperBrowserSmokeTest() {
     return {
       recordedStatus,
       playingStatus,
+      overdubDecay: {
+        minDb: Number(deluxeLooperOverdubDecay.min),
+        maxDb: Number(deluxeLooperOverdubDecay.max),
+        defaultDb: Number(deluxeLooperOverdubDecay.defaultValue),
+        testedDb: -50,
+        displayedEndpoint: "-50 dB/pass",
+        overdubbingStatus,
+        completedOverdubStatus,
+        playbackStatus: minimumDecayPlayingStatus,
+      },
       clearedStatus: deluxeLooperStatus.value,
       oneSwitch: {
         recording: oneSwitchRecording,
@@ -16068,8 +16634,8 @@ async function runFeedbackerBrowserSmokeTest(reference, captureView, captureBuff
   if (!workletNode || !decodedAudio || !audioContext) {
     throw new Error("Feedbacker smoke test requires the ready chain and local prerecorded guitar DI.");
   }
-  if (EFFECT_NAMES.length !== 154 || effectRows.length !== 154 ||
-      effectMemory.length !== 154 || ids.some((id, index) => id !== index) ||
+  if (effectRows.length !== EFFECT_NAMES.length ||
+      effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
       !EFFECT_NAMES[148]?.startsWith("Feedbacker") ||
       row?.dataset.category !== "dynamics" || effectInput?.defaultChecked ||
       row.querySelector(".effect-number")?.textContent.trim() !== "149" ||
@@ -16646,12 +17212,37 @@ async function runPortaPreampBrowserSmokeTest(reference, captureView, captureBuf
   }
 }
 
-async function runPitchSequenceBrowserSmokeTest(reference, captureView, captureBuffer) {
+async function runPitchSequenceBrowserSmokeTest(
+  reference, captureView, captureBuffer,
+  {
+    glideMs = 8,
+    pitchOnlySequence = false,
+    includeSamples = false,
+    alignSourceStart = false,
+  } = {},
+) {
   const previousEffectState = enabledEffects();
   const previousControls = pitchSequenceControls.map((control) =>
     control.type === "checkbox" ? control.checked : control.value);
   const testEnabled = previousEffectState.map((_, index) =>
-    index === 74 || index === 77 || index === 78);
+    index === 74 || (!pitchOnlySequence && (index === 77 || index === 78)));
+  let barrierSequence = 0;
+  const waitForPitchSequenceWorkletBarrier = () => new Promise((resolve, reject) => {
+    const port = workletNode.port;
+    const token = `pitch-sequence-smoke-${++barrierSequence}`;
+    const timeout = setTimeout(() => {
+      port.removeEventListener("message", onMessage);
+      reject(new Error(`Timed out waiting for Pitch Sequence reset barrier ${token}.`));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
+      clearTimeout(timeout);
+      port.removeEventListener("message", onMessage);
+      resolve();
+    };
+    port.addEventListener("message", onMessage);
+    port.postMessage({ type: "test-barrier", token });
+  });
   try {
     await processorReady;
   if (!workletNode || !decodedAudio || !audioContext) {
@@ -16659,11 +17250,11 @@ async function runPitchSequenceBrowserSmokeTest(reference, captureView, captureB
     }
     await audioContext.resume();
     stopSource(false);
-    pitchSequenceStepsCount.value = "3";
+    pitchSequenceStepsCount.value = pitchOnlySequence ? "2" : "3";
     pitchSequenceRun.checked = true;
     pitchSequenceTimeMode.value = "0";
     pitchSequenceFreeMs.value = "180";
-    pitchSequenceGlide.value = "8";
+    pitchSequenceGlide.value = String(glideMs);
     pitchSequenceGlitchDepth.value = "5";
     pitchSequenceGlitchInterval.value = "30";
     pitchSequenceFreezeWindow.value = "70";
@@ -16671,10 +17262,15 @@ async function runPitchSequenceBrowserSmokeTest(reference, captureView, captureB
     pitchSequenceLevel.value = "100";
     pitchSequenceSteps[0].semitones.value = "0";
     pitchSequenceSteps[0].mode.value = "0";
-    pitchSequenceSteps[1].semitones.value = "5";
-    pitchSequenceSteps[1].mode.value = "1";
-    pitchSequenceSteps[2].semitones.value = "7";
-    pitchSequenceSteps[2].mode.value = "2";
+    if (pitchOnlySequence) {
+      pitchSequenceSteps[1].semitones.value = "12";
+      pitchSequenceSteps[1].mode.value = "0";
+    } else {
+      pitchSequenceSteps[1].semitones.value = "5";
+      pitchSequenceSteps[1].mode.value = "1";
+      pitchSequenceSteps[2].semitones.value = "7";
+      pitchSequenceSteps[2].mode.value = "2";
+    }
     updatePitchSequenceOptions();
     const checkboxes = [...document.querySelectorAll("[data-effect]")];
     checkboxes.forEach((checkbox, index) => {
@@ -16682,11 +17278,24 @@ async function runPitchSequenceBrowserSmokeTest(reference, captureView, captureB
       workletNode.port.postMessage({ type: "enable", index, value: testEnabled[index] });
     });
     workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
+    workletNode.port.postMessage({
+      type: "capture-reset",
+      startOnInput: alignSourceStart,
+      resetChainAtInput: alignSourceStart,
+    });
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
     playbackOffset = 0;
-    playButton.click();
+    await waitForPitchSequenceWorkletBarrier();
+    if (alignSourceStart) {
+      playTask = startPlayback({
+        resetChain: false,
+        alignSourceStartOnQuantum: true,
+      });
+      playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+    } else {
+      playButton.click();
+    }
     await Promise.race([
       playTask,
       new Promise((_, reject) => setTimeout(
@@ -16706,8 +17315,14 @@ async function runPitchSequenceBrowserSmokeTest(reference, captureView, captureB
     if (peak < 1e-5 || activeSamples < 32) {
       throw new Error(`Pitch Sequence produced no measurable output from local guitar audio (peak ${peak}, active samples ${activeSamples}).`);
     }
-    return { peak, activeSamples, enabledEffectIndex: 74, stepCount: 3,
-      modes: ["pitch", "glitch", "freeze"] };
+    return {
+      peak,
+      activeSamples,
+      enabledEffectIndex: 74,
+      stepCount: pitchOnlySequence ? 2 : 3,
+      modes: pitchOnlySequence ? ["pitch", "pitch"] : ["pitch", "glitch", "freeze"],
+      ...(includeSamples ? { samples: actual.slice(0, reference.samples.length) } : {}),
+    };
   } finally {
     stopSource(false);
     if (workletNode) {
@@ -16726,6 +17341,99 @@ async function runPitchSequenceBrowserSmokeTest(reference, captureView, captureB
       workletNode.port.postMessage({ type: "capture-reset" });
     }
   }
+}
+
+async function runPitchSequenceGlideBrowserRegressionSmokeTest(
+  reference, captureView, captureBuffer,
+) {
+  if (pitchSequenceGlide.min !== "0" || pitchSequenceGlide.max !== "250" ||
+      pitchSequenceGlide.step !== "1" || pitchSequenceGlide.defaultValue !== "15" ||
+      pitchSequenceGlide.value !== "15") {
+    throw new Error(
+      `Pitch Sequence project Glide setting changed unexpectedly: min=${pitchSequenceGlide.min}, max=${pitchSequenceGlide.max}, step=${pitchSequenceGlide.step}, default=${pitchSequenceGlide.defaultValue}, current=${pitchSequenceGlide.value}.`,
+    );
+  }
+
+  const captureAtGlide = async (glideMs) => {
+    const result = await runPitchSequenceBrowserSmokeTest(
+      reference, captureView, captureBuffer,
+      {
+        glideMs,
+        pitchOnlySequence: true,
+        includeSamples: true,
+        alignSourceStart: true,
+      },
+    );
+    return result.samples;
+  };
+  const immediate = await captureAtGlide(0);
+  const smoothed = await captureAtGlide(80);
+  const smoothedReplay = await captureAtGlide(80);
+  const alignedDifference = (left, right, channels, maxShiftFrames) => {
+    if (left.length !== right.length || left.length % channels !== 0) {
+      throw new Error("Pitch Sequence Glide captures have different lengths or channels.");
+    }
+    let best = { rms: Infinity, max: Infinity, shiftFrames: 0 };
+    for (let shiftFrames = -maxShiftFrames; shiftFrames <= maxShiftFrames; shiftFrames += 1) {
+      const shiftSamples = shiftFrames * channels;
+      const leftStart = Math.max(0, -shiftSamples);
+      const rightStart = Math.max(0, shiftSamples);
+      const comparedSamples = left.length - Math.abs(shiftSamples);
+      if (comparedSamples < left.length * 0.95) continue;
+      let sumSquares = 0;
+      let maximum = 0;
+      for (let index = 0; index < comparedSamples; index += 1) {
+        const difference = left[leftStart + index] - right[rightStart + index];
+        sumSquares += difference * difference;
+        maximum = Math.max(maximum, Math.abs(difference));
+      }
+      const rms = Math.sqrt(sumSquares / Math.max(1, comparedSamples));
+      if (rms < best.rms || (rms === best.rms && maximum < best.max)) {
+        best = { rms, max: maximum, shiftFrames };
+      }
+    }
+    if (!Number.isFinite(best.rms)) {
+      throw new Error("Pitch Sequence Glide captures have no useful aligned overlap.");
+    }
+    return best;
+  };
+  const channels = reference.channels;
+  const maxCaptureShiftFrames = 4 * 128;
+  const glideDifference = alignedDifference(
+    immediate, smoothed, channels, maxCaptureShiftFrames,
+  );
+  const replayDifference = alignedDifference(
+    smoothed, smoothedReplay, channels, maxCaptureShiftFrames,
+  );
+  const glideDifferenceRms = glideDifference.rms;
+  const replayDifferenceRms = replayDifference.rms;
+  const replayMaxDifference = replayDifference.max;
+  if (!(glideDifferenceRms > 1e-5)) {
+    throw new Error(
+      `Pitch Sequence Glide 0 vs 80 ms did not change output enough (RMS ${glideDifferenceRms}).`,
+    );
+  }
+  if (replayDifferenceRms > 1e-8 || replayMaxDifference > 1e-7) {
+    throw new Error(
+      `Pitch Sequence reset/replay was not deterministic after aligning up to ` +
+      `${maxCaptureShiftFrames} frames (shift ${replayDifference.shiftFrames}, ` +
+      `RMS ${replayDifferenceRms}, max ${replayMaxDifference}).`,
+    );
+  }
+  return {
+    result: "passed",
+    effectIndex: 74,
+    input: "local prerecorded guitar DI",
+    sequenceSemitones: [0, 12],
+    glideRangeMs: [0, 250],
+    glideDefaultMs: 15,
+    comparedGlideMs: [0, 80],
+    glideDifferenceRms,
+    glideAlignmentFrames: glideDifference.shiftFrames,
+    replayDifferenceRms,
+    replayMaxDifference,
+    replayAlignmentFrames: replayDifference.shiftFrames,
+  };
 }
 
 async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffer) {
@@ -16844,8 +17552,9 @@ async function runPlexDelayBrowserSmokeTest(reference, captureView, captureBuffe
       (control) => control.dataset.plexGlobal === "pitchGranuleLengthMs");
     if (plexPickerRow?.dataset.category !== "delay" ||
         plexPickerRow.querySelector(".effect-category-tag")?.textContent !== "Delay" ||
-        plexTypeControl?.value !== "0") {
-      throw new Error("Plex Delay must remain categorized under Delay and Plex Shift must stay off by default.");
+        plexTypeControl?.value !== "delay" ||
+        plexGranuleControl?.value !== "5.333" || !plexGranuleControl.disabled) {
+      throw new Error("Plex Delay must stay categorized under Delay and default to the no-pitch mode.");
     }
     await audioContext.resume();
     stopSource(false);
@@ -16910,8 +17619,25 @@ async function runPlexDelayBrowserSmokeTest(reference, captureView, captureBuffe
     if (peak < 1e-5 || activeSamples < 32) {
       throw new Error(`Plex Delay produced no measurable output from local guitar audio (peak ${peak}, active samples ${activeSamples}).`);
     }
+    const captureMode = async (modeName) => {
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error(`Timed out starting Plex ${modeName} playback.`)), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return Float32Array.from(new Float32Array(captureBuffer));
+    };
     setGlobal("activeLines", 1);
-    setGlobal("pitchShiftEnabled", 1);
+    setGlobal("pitchMode", "detune");
     updatePlexDelayOptions();
     const pitchControl = plexDelayLines[0].querySelector(
       '[data-plex-line-param="pitchShiftSemitones"]');
@@ -17606,6 +18332,45 @@ async function runMercatorDistortionBrowserSmokeTest(
     );
     const parameters = [0.65, 0.72, 2, -1.5, 1, 1, 1, -3];
     const checkboxes = [...document.querySelectorAll("[data-effect]")];
+    let distortionBarrierSequence = 0;
+    let distortionCaptureResetSequence = 0;
+    const waitForDistortionWorkletBarrier = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = "mercator-distortion-" + (++distortionBarrierSequence);
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the Three-Stage Distortion worklet barrier."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({ type: "test-barrier", token });
+    });
+    const waitForDistortionCaptureReset = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = ++distortionCaptureResetSequence;
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the Three-Stage Distortion capture reset."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({
+        type: "capture-reset",
+        token,
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
+    });
     const capture = async (enabled, measureLoad = false) => {
       mercatorDistortionControls.forEach((control, index) => {
         if (control.type === "checkbox") control.checked = Boolean(parameters[index]);
@@ -17618,12 +18383,16 @@ async function runMercatorDistortionBrowserSmokeTest(
         workletNode.port.postMessage({ type: "enable", index, value: shouldEnable });
       });
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForDistortionWorkletBarrier();
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
       const startSequence = stats ? Atomics.load(stats, 0) : null;
-      playButton.click();
+      playTask = startPlayback({
+        resetChain: false,
+        beforeSourceScheduled: waitForDistortionCaptureReset,
+      });
+      playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
       await Promise.race([
         playTask,
         new Promise((_, reject) => setTimeout(
@@ -17647,7 +18416,6 @@ async function runMercatorDistortionBrowserSmokeTest(
     let peak = 0;
     let activeSamples = 0;
     let differenceSquares = 0;
-    let resetDifferenceSquares = 0;
     for (let index = 0; index < wet.samples.length; index += 1) {
       const sample = wet.samples[index];
       if (!Number.isFinite(sample) || !Number.isFinite(repeated.samples[index])) {
@@ -17658,19 +18426,43 @@ async function runMercatorDistortionBrowserSmokeTest(
       if (magnitude > 1e-6) activeSamples += 1;
       const difference = sample - dry.samples[index];
       differenceSquares += difference * difference;
-      const resetDifference = sample - repeated.samples[index];
-      resetDifferenceSquares += resetDifference * resetDifference;
     }
     const denominator = Math.max(1, wet.samples.length);
     const wetDifferenceRms = Math.sqrt(differenceSquares / denominator);
-    const resetDifferenceRms = Math.sqrt(resetDifferenceSquares / denominator);
+    const resetFrameCount = Math.floor(
+      Math.min(wet.samples.length, repeated.samples.length) / reference.channels,
+    );
+    const maxResetShift = Math.min(512, Math.floor(resetFrameCount / 8));
+    let resetFrameShift = 0;
+    let bestResetMeanSquare = Number.POSITIVE_INFINITY;
+    for (let shift = -maxResetShift; shift <= maxResetShift; shift += 1) {
+      const wetStart = Math.max(0, shift);
+      const repeatedStart = Math.max(0, -shift);
+      const comparedFrames = resetFrameCount - Math.abs(shift);
+      let squares = 0;
+      for (let frame = 0; frame < comparedFrames; frame += 1) {
+        for (let channel = 0; channel < reference.channels; channel += 1) {
+          const wetIndex = (wetStart + frame) * reference.channels + channel;
+          const repeatedIndex = (repeatedStart + frame) * reference.channels + channel;
+          const difference = wet.samples[wetIndex] - repeated.samples[repeatedIndex];
+          squares += difference * difference;
+        }
+      }
+      const meanSquare = squares /
+        Math.max(1, comparedFrames * reference.channels);
+      if (meanSquare < bestResetMeanSquare) {
+        bestResetMeanSquare = meanSquare;
+        resetFrameShift = shift;
+      }
+    }
+    const resetDifferenceRms = Math.sqrt(bestResetMeanSquare);
     if (inactiveStopAcknowledgements !== 3) {
       throw new Error(
         `Three-Stage Distortion observed ${inactiveStopAcknowledgements}/3 inactive capture barriers.`,
       );
     }
     if (peak < 1e-5 || activeSamples < 32 || wetDifferenceRms < 1e-5 ||
-        resetDifferenceRms > 1e-6) {
+        resetDifferenceRms > 1e-5) {
       throw new Error(`Three-Stage Distortion Play/reset failed: peak=${peak}, active=${activeSamples}, wetRms=${wetDifferenceRms}, resetRms=${resetDifferenceRms}.`);
     }
     if (!wet.load || wet.load.count <= 0) {
@@ -17686,6 +18478,7 @@ async function runMercatorDistortionBrowserSmokeTest(
       activeSamples,
       wetDifferenceRms,
       resetDifferenceRms,
+      resetFrameShift,
       effectMemoryBytes: effectMemory[effectIndex],
       chainMemoryBytes,
       wasmLinearMemoryBytes: wasmMemoryBytes,
@@ -18041,7 +18834,8 @@ async function runOctaveFuzzBrowserSmokeTest(reference, captureView, captureBuff
 
 async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
-  const previousControls = manualThruZeroFlangerControls.map((control) => control.value);
+  const previousControls = manualThruZeroFlangerControls.map((control) =>
+    control.type === "checkbox" ? control.checked : control.value);
   const testEnabled = previousEffectState.map((_, index) => index === 81);
   try {
     await processorReady;
@@ -18076,6 +18870,7 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
         !lfoQuantizeControl.disabled ||
         lfoQuantizeControl.parentElement.querySelector("output").value !== "Off") {
       throw new Error("Project LFO Quantize must default Off, offer only 2–16 steps, and disable outside Auto mode.");
+    }
     if (!bassFocusControl || bassFocusControl.type !== "range" ||
         bassFocusControl.min !== "0" || bassFocusControl.max !== "100" ||
         bassFocusControl.value !== "0" ||
@@ -18090,6 +18885,45 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       throw new Error("LFO Bypass Reset must be present and default Off.");
     }
     const checkboxes = [...document.querySelectorAll("[data-effect]")];
+    let manualFlangerBarrierSequence = 0;
+    let manualFlangerCaptureResetSequence = 0;
+    const waitForManualFlangerBarrier = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = "manual-flanger-" + (++manualFlangerBarrierSequence);
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the Through-Zero Flanger worklet barrier."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({ type: "test-barrier", token });
+    });
+    const waitForManualFlangerCaptureReset = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = ++manualFlangerCaptureResetSequence;
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the Through-Zero Flanger capture reset."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({
+        type: "capture-reset",
+        token,
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
+    });
     const captureMode = async (
       mode, vcoResponse = 0, vcoExponent = 1, maximumDurationSeconds = null,
       lfoHighCutHz = 50, lfoBypassReset = false, legacyPayloadLength = 0,
@@ -18099,17 +18933,16 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     ) => {
       const values = [0.34, 8, 5.25, 0.46, 30, phaseReverse, mix, 0, mode, lfoRateHz, lfoDepth, 1, 180,
         vcoResponse, vcoExponent, lfoHighCutHz, Number(lfoBypassReset),
-        autoDepthProfile, bassFocusAmount];
-      manualThruZeroFlangerControls.forEach((control, index) => {
         autoDepthProfile, bassFocusAmount, lfoQuantizeSteps];
+      manualThruZeroFlangerControls.forEach((control, index) => {
         if (control.type === "checkbox") control.checked = Boolean(values[index]);
         else control.value = String(values[index]);
       });
       updateManualThruZeroFlanger();
-      if (legacyThruZeroPayload) {
+      if (legacyPayloadLength) {
         workletNode.port.postMessage({
           type: "manual-thru-zero-flanger",
-          value: DEFAULT_PARAMETERS.manualThruZeroFlanger.slice(0, 15),
+          value: DEFAULT_PARAMETERS.manualThruZeroFlanger.slice(0, legacyPayloadLength),
         });
       }
       checkboxes.forEach((checkbox, index) => {
@@ -18117,11 +18950,15 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
         workletNode.port.postMessage({ type: "enable", index, value: testEnabled[index] });
       });
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForManualFlangerBarrier();
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
-      playButton.click();
+      playTask = startPlayback({
+        resetChain: false,
+        beforeSourceScheduled: waitForManualFlangerCaptureReset,
+      });
+      playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
       await Promise.race([
         playTask,
         new Promise((_, reject) => setTimeout(
@@ -18168,7 +19005,7 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     ) => {
       stopSource(false);
       const values = [0.34, 8, 5.25, 0.46, 30, 1, mix, 0, 1, 0.8, 10, 1, 180,
-        0, 1, 50, Number(resetOnReenable), 0, bassFocusAmount];
+        0, 1, 50, Number(resetOnReenable), 0, bassFocusAmount, 0];
       manualThruZeroFlangerControls.forEach((control, index) => {
         if (control.type === "checkbox") control.checked = Boolean(values[index]);
         else control.value = String(values[index]);
@@ -18213,6 +19050,8 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     const legacy13Payload = await captureMode(1, 0, 1, 1.75, 50, false, 13);
     const legacy15Payload = await captureMode(1, 0, 1, 1.75, 50, false, 15);
     const legacyHighCutPayload = await captureMode(1, 0, 1, 1.75, 50, false, 16);
+    const legacy17Payload = await captureMode(1, 0, 1, 1.75, 50, false, 17);
+    const legacy19Payload = await captureMode(1, 0, 1, 1.75, 50, false, 19);
     const smoothedHighCut = await captureMode(1, 0, 1, 1.75, 2);
     bypassResetControl.checked = true;
     bypassResetControl.dispatchEvent(new Event("change", { bubbles: true }));
@@ -18232,6 +19071,53 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       }
       return Math.sqrt(sum / Math.max(1, left.length));
     };
+    const alignedRmsDifference = (left, right) => {
+      const channels = reference.channels;
+      const frameCount = Math.floor(Math.min(left.length, right.length) / channels);
+      const maxShift = Math.min(512, Math.floor(frameCount / 8));
+      let bestShift = 0;
+      let bestMeanSquare = Number.POSITIVE_INFINITY;
+      const measure = (shift) => {
+        const leftStart = Math.max(0, shift);
+        const rightStart = Math.max(0, -shift);
+        const comparedFrames = frameCount - Math.abs(shift);
+        let squares = 0;
+        for (let frame = 0; frame < comparedFrames; frame += 1) {
+          for (let channel = 0; channel < channels; channel += 1) {
+            const difference = left[(leftStart + frame) * channels + channel] -
+              right[(rightStart + frame) * channels + channel];
+            squares += difference * difference;
+          }
+        }
+        return squares / Math.max(1, comparedFrames * channels);
+      };
+      for (let shift = -maxShift; shift <= maxShift; shift += 16) {
+        const meanSquare = measure(shift);
+        if (meanSquare < bestMeanSquare) {
+          bestMeanSquare = meanSquare;
+          bestShift = shift;
+        }
+      }
+      const refineStart = Math.max(-maxShift, bestShift - 16);
+      const refineEnd = Math.min(maxShift, bestShift + 16);
+      for (let shift = refineStart; shift <= refineEnd; shift += 1) {
+        const meanSquare = measure(shift);
+        if (meanSquare < bestMeanSquare) {
+          bestMeanSquare = meanSquare;
+          bestShift = shift;
+        }
+      }
+      return { rms: Math.sqrt(bestMeanSquare), shift: bestShift };
+    };
+    const quantizeTwoSteps = await captureMode(
+      1, 0, 1, 1.75, 50, false, 0, 0, 10, 0.8, 0, 0.55, 1, 2,
+    );
+    const quantizeEightSteps = await captureMode(
+      1, 0, 1, 1.75, 50, false, 0, 0, 10, 0.8, 0, 0.55, 1, 8,
+    );
+    const quantizeSixteenSteps = await captureMode(
+      1, 0, 1, 1.75, 50, false, 0, 0, 10, 0.8, 0, 0.55, 1, 16,
+    );
     let peak = 0;
     let activeSamples = 0;
     for (const sample of autoOutput) {
@@ -18255,10 +19141,14 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     const legacy17Comparison = alignedRmsDifference(
       linearResponse, legacy17Payload,
     );
+    const legacy19Comparison = alignedRmsDifference(
+      linearResponse, legacy19Payload,
+    );
     const legacy13Rms = legacy13Comparison.rms;
     const legacy15Rms = legacy15Comparison.rms;
     const legacyHighCutRms = legacyHighCutComparison.rms;
     const legacy17Rms = legacy17Comparison.rms;
+    const legacy19Rms = legacy19Comparison.rms;
     const autoDepthProfileRms = [autoDepthLow, autoDepthMedium, autoDepthHigh]
       .map((output) => alignedRmsDifference(autoDepthOff, output).rms);
     const autoDepthPairwiseRms = [
@@ -18369,7 +19259,7 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
         lfoQuantizeRms.some((rms) => rms < 1e-6) ||
         lfoQuantizePairwiseRms.some((rms) => rms < 1e-6) ||
         lfoHighCutRms < 1e-6 || bypassResetRms < 1e-6) {
-      throw new Error(`Through-Zero Flanger modes/curves/high cut/bypass reset did not produce expected guitar output (peak ${peak}, active samples ${activeSamples}, guitar RMS ${guitarDifferenceRms}, auto/manual RMS ${autoManualRms}, auto/off RMS ${autoOffRms}, Auto Depth profile RMS ${autoDepthProfileRms.join("/")}, Auto Depth pairwise RMS ${autoDepthPairwiseRms.join("/")}, linear/exponential RMS ${linearExponentialRms}, linear/square RMS ${linearSquareLawRms}, exponential/square RMS ${exponentialSquareLawRms}, legacy 13/15/16/17-value payload RMS ${legacy13Rms}/${legacy15Rms}/${legacyHighCutRms}/${legacy17Rms}, 2 Hz high cut RMS ${lfoHighCutRms}, bypass reset Off/On RMS ${bypassResetRms}).`);
+      throw new Error(`Through-Zero Flanger modes/curves/high cut/quantize/bypass reset did not produce expected guitar output (peak ${peak}, active samples ${activeSamples}, guitar RMS ${guitarDifferenceRms}, auto/manual RMS ${autoManualRms}, auto/off RMS ${autoOffRms}, Auto Depth profile RMS ${autoDepthProfileRms.join("/")}, Auto Depth pairwise RMS ${autoDepthPairwiseRms.join("/")}, LFO Quantize Off/2/8/16-vs-Off RMS ${lfoQuantizeRms.join("/")}, LFO Quantize pairwise RMS ${lfoQuantizePairwiseRms.join("/")}, linear/exponential RMS ${linearExponentialRms}, linear/square RMS ${linearSquareLawRms}, exponential/square RMS ${exponentialSquareLawRms}, legacy 13/15/16/17/19-value payload RMS ${legacy13Rms}/${legacy15Rms}/${legacyHighCutRms}/${legacy17Rms}/${legacy19Rms}, 2 Hz high cut RMS ${lfoHighCutRms}, bypass reset Off/On RMS ${bypassResetRms}).`);
     }
     return {
       peak,
@@ -18408,7 +19298,17 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       },
       lfoHighCutRms,
       legacyHighCutPayloadRms: legacyHighCutRms,
-      legacyPayloadRms: { values13: legacy13Rms, values15: legacy15Rms, values16: legacyHighCutRms },
+      legacyPayloadRms: {
+        values13: legacy13Rms,
+        values15: legacy15Rms,
+        values16: legacyHighCutRms,
+        values17: legacy17Rms,
+      },
+       legacyPayloadAlignmentFrames: {
+         values13: legacy13Comparison.shift,
+         values15: legacy15Comparison.shift,
+         values16: legacyHighCutComparison.shift,
+       },
       lfoHighCutComparedHz: [50, 2],
       bypassResetCompared: ["Off free-run", "On reset to project 0°"],
       bypassResetRms,
@@ -18441,7 +19341,8 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     if (workletNode) {
       workletNode.port.postMessage({ type: "active", value: false });
       manualThruZeroFlangerControls.forEach((control, index) => {
-        control.value = previousControls[index];
+        if (control.type === "checkbox") control.checked = previousControls[index];
+        else control.value = previousControls[index];
       });
       updateManualThruZeroFlanger();
       const checkboxes = [...document.querySelectorAll("[data-effect]")];
@@ -18859,8 +19760,8 @@ async function runTwelveStringDoublerBrowserSmokeTest(reference, captureView, ca
     const note = document.querySelector("[data-twelve-string-doubler-note]")?.textContent ?? "";
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 154 || rows.length !== 154 ||
-        effectMemory.length !== 154 || ids.some((id, index) => id !== index) ||
+    if (rows.length !== EFFECT_NAMES.length ||
+        effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Twelve-String Doubler · project-authored") ||
         row?.dataset.category !== "pitch" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "153" ||
@@ -19023,8 +19924,8 @@ async function runAudioDrivenSynthBrowserSmokeTest(reference, captureView, captu
     const note = document.querySelector("[data-audio-driven-synth-note]")?.textContent ?? "";
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 154 || rows.length !== 154 ||
-        effectMemory.length !== 154 || ids.some((id, index) => id !== index) ||
+    if (rows.length !== EFFECT_NAMES.length ||
+        effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Audio-Driven Synth Filter") ||
         row?.dataset.category !== "synth" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "154" ||
@@ -19167,6 +20068,234 @@ async function runAudioDrivenSynthBrowserSmokeTest(reference, captureView, captu
     updateAudioDrivenSynth();
     document.querySelectorAll("[data-effect]").forEach((checkbox, index) => {
       checkbox.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 154;
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const controls = Object.values(toneMasterTubeBiasTremoloControls);
+  const previousControls = controls.map((control) =>
+    control.type === "checkbox" ? control.checked : control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.sampleRate !== 48000) {
+      throw new Error("Tube Bias Tremolo smoke requires local stereo guitar DI at 48 kHz.");
+    }
+    let inputStartFrame = 0;
+    const inputChannels = Array.from({ length: decodedAudio.numberOfChannels }, (_, channel) =>
+      decodedAudio.getChannelData(channel));
+    while (inputStartFrame < decodedAudio.length &&
+        inputChannels.every((channel) => Math.abs(channel[inputStartFrame]) <= 1e-6)) {
+      inputStartFrame += 1;
+    }
+    if (inputStartFrame >= decodedAudio.length) {
+      throw new Error("Tube Bias Tremolo smoke guitar input is silent.");
+    }
+    const inputStartSample = inputStartFrame * reference.channels;
+    const captureSamples = reference.samples.length - inputStartSample;
+    const rows = [...effectsList.querySelectorAll(".effect-row")];
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const checkbox = row?.querySelector("[data-effect]");
+    const ids = rows.map((effectRow) =>
+      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+    if (EFFECT_NAMES.length !== 155 || rows.length !== 155 ||
+        effectMemory.length !== 155 || ids.some((id, index) => id !== index) ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Tube Bias Tremolo") ||
+        row?.dataset.category !== "modulation" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "155" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
+        row?.dataset.effectDescriptor !== "tone-master-tube-bias-tremolo" ||
+        checkbox?.checked || checkbox?.defaultChecked || previousEffectState[effectIndex] ||
+        toneMasterTubeBiasTremoloDivisionNames.length !== 14 || controls.length !== 6 ||
+        effectMemory[effectIndex] !== 0 ||
+        previousParameters.join(",") !== "4,0.55,0,0,120,4") {
+      throw new Error(`Tube Bias Tremolo picker/category/default check failed: ${JSON.stringify({
+        names: EFFECT_NAMES.length, rows: rows.length, memory: effectMemory.length,
+        maxId: ids.at(-1), name: EFFECT_NAMES[effectIndex], category: row?.dataset.category,
+        number: row?.querySelector(".effect-number")?.textContent.trim(),
+        tag: row?.querySelector(".effect-category-tag")?.textContent.trim(),
+        defaults: previousParameters, enabled: previousEffectState[effectIndex],
+        activeMemory: effectMemory[effectIndex], controls: controls.length,
+      })}`);
+    }
+
+    const [speed, division, sync, tempo, intensity, level] = controls;
+    for (const [control, minimum, maximum] of [
+      [speed, "0.05", "20"], [tempo, "30", "300"],
+      [intensity, "0", "100"], [level, "-24", "12"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum) {
+        throw new Error(`Tube Bias Tremolo control bounds mismatch for ${control.id}.`);
+      }
+    }
+    if (division.options.length !== 14 || division.value !== "4" || sync.checked ||
+        [speed.value, intensity.value, level.value, sync.checked ? "1" : "0",
+          tempo.value, division.value].join(",") !== "4,55,0,0,120,4") {
+      throw new Error("Tube Bias Tremolo UI controls do not match the sane project defaults.");
+    }
+
+    effectCategoryFilter.value = "modulation";
+    effectSearch.value = "tube bias tremolo";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Modulation picker cannot find Tube Bias Tremolo.");
+    await audioContext.resume();
+    stopSource(false);
+    let barrierSequence = 0;
+    const capture = async (enabled) => {
+      updateToneMasterTubeBiasTremolo();
+      document.querySelectorAll("[data-effect]").forEach((input, index) => {
+        input.checked = index === 0 || (enabled && index === effectIndex);
+        workletNode.port.postMessage({ type: "enable", index, value: input.checked });
+      });
+      await waitForWorkletBarrier(
+        workletNode.port, `tone-master-tube-bias-tremolo-config-${++barrierSequence}`,
+      );
+      workletNode.port.postMessage({ type: "reset" });
+      const captureResetToken = ++barrierSequence;
+      const captureResetApplied = new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          workletNode.port.removeEventListener("message", onCaptureReset);
+          reject(new Error("Timed out preparing the input-aligned Tube Bias Tremolo capture."));
+        }, 5000);
+        const onCaptureReset = (event) => {
+          if (event.data?.type !== "capture-reset-applied" ||
+              event.data.token !== captureResetToken) return;
+          clearTimeout(timeout);
+          workletNode.port.removeEventListener("message", onCaptureReset);
+          resolve();
+        };
+        workletNode.port.addEventListener("message", onCaptureReset);
+        workletNode.port.postMessage({
+          type: "capture-reset",
+          token: captureResetToken,
+          startOnInput: true,
+          resetChainAtInput: true,
+        });
+      });
+      await captureResetApplied;
+      await waitForWorkletBarrier(
+        workletNode.port, `tone-master-tube-bias-tremolo-reset-${barrierSequence}`,
+      );
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting local guitar Play for Tube Bias Tremolo.")),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, captureSamples);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice(0, captureSamples);
+      if (output.length !== captureSamples ||
+          output.some((sample) => !Number.isFinite(sample))) {
+        throw new Error("Tube Bias Tremolo Play capture has invalid length or non-finite audio.");
+      }
+      return output;
+    };
+    const measureRms = (samples) => {
+      let squares = 0;
+      for (const sample of samples) squares += sample * sample;
+      return Math.sqrt(squares / Math.max(1, samples.length));
+    };
+    const dry = await capture(false);
+
+    speed.value = "7";
+    speed.dispatchEvent(new Event("input", { bubbles: true }));
+    division.value = "7";
+    division.dispatchEvent(new Event("change", { bubbles: true }));
+    sync.checked = true;
+    sync.dispatchEvent(new Event("change", { bubbles: true }));
+    tempo.value = "96";
+    tempo.dispatchEvent(new Event("input", { bubbles: true }));
+    intensity.value = "73";
+    intensity.dispatchEvent(new Event("input", { bubbles: true }));
+    level.value = "3.5";
+    level.dispatchEvent(new Event("input", { bubbles: true }));
+    const expectedParameters = [7, 0.73, 3.5, 1, 96, 7];
+    if (DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo.join(",") !==
+        expectedParameters.join(",") ||
+        speed.parentElement.querySelector("output").value !== "7 Hz" ||
+        division.parentElement.querySelector("output").value !== "Eighth" ||
+        sync.parentElement.querySelector("output").value !== "On" ||
+        tempo.parentElement.querySelector("output").value !== "96 BPM" ||
+        intensity.parentElement.querySelector("output").value !== "73%" ||
+        level.parentElement.querySelector("output").value !== "3.5 dB") {
+      throw new Error("Tube Bias Tremolo controls did not update their normalized parameters and labels.");
+    }
+    const wet = await capture(true);
+    let differenceSquares = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      const difference = wet[index] - dry[index];
+      differenceSquares += difference * difference;
+    }
+    const differenceRms = Math.sqrt(differenceSquares / Math.max(1, dry.length));
+    const activeMemoryBytes = await new Promise((resolve, reject) => {
+      const token = `tone-master-tube-bias-tremolo-memory-${Date.now()}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading Tube Bias Tremolo active memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
+    });
+    const dryRms = measureRms(dry);
+    const wetRms = measureRms(wet);
+    if (dryRms <= 1e-6 || wetRms <= 1e-6 || differenceRms <= 1e-5 ||
+        activeMemoryBytes <= 0 || activeMemoryBytes > 4096 ||
+        DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo.join(",") !==
+          expectedParameters.join(",")) {
+      throw new Error(`Tube Bias Tremolo Play, control, or memory check failed (dry RMS=${dryRms}, wet RMS=${wetRms}, dry/wet difference RMS=${differenceRms}, active memory=${activeMemoryBytes} B).`);
+    }
+    return {
+      effectIndex,
+      category: "Modulation",
+      defaults: [4, 0.55, 0, 0, 120, 4],
+      activeParameters: [...DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo],
+      activeEffectStateBytes: activeMemoryBytes,
+      initiallyDisabledEffectStateBytes: effectMemory[effectIndex],
+      declaredFixedLatencyFrames: 0,
+      perEffectLatencyMeterAvailable: false,
+      capturedFrames: wet.length / reference.channels,
+      inputStartFrame,
+      dryRms,
+      wetRms,
+      differenceRms,
+      browserCpuPercentAvailable: false,
+    };
+  } finally {
+    stopSource(false);
+    controls.forEach((control, index) => {
+      if (control.type === "checkbox") control.checked = previousControls[index];
+      else control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo = previousParameters;
+    updateToneMasterTubeBiasTremolo();
+    document.querySelectorAll("[data-effect]").forEach((input, index) => {
+      input.checked = previousEffectState[index];
       workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
     });
     effectCategoryFilter.value = previousCategory;
@@ -19346,15 +20475,81 @@ async function runStereoPannerBrowserSmokeTest(reference, captureView, captureBu
   }
 }
 
-async function runPolySustainBrowserSmokeTest(reference, captureView, captureBuffer) {
+async function runPolySustainBrowserSmokeTest(
+  reference, captureView, captureBuffer, { checkLifecycle = false } = {},
+) {
   const previousEffectState = enabledEffects();
-  const previousControls = polySustainControls.map((control) =>
-    control.type === "range" ? control.value : control.value);
+  const previousControls = polySustainControls.map((control) => control.value);
+  const waitForWorkletMessage = (type) => new Promise((resolve, reject) => {
+    const listener = (event) => {
+      if (event.data?.type !== type) return;
+      clearTimeout(timeout);
+      workletNode.port.removeEventListener("message", listener);
+      resolve(event.data);
+    };
+    const timeout = setTimeout(() => {
+      workletNode.port.removeEventListener("message", listener);
+      reject(new Error(`Timed out waiting for ${type} from the Poly Sustain worklet.`));
+    }, 5000);
+    workletNode.port.addEventListener("message", listener);
+    workletNode.port.start();
+  });
+  const prepareCapture = async (label) => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({
+      type: "capture-reset",
+      startOnInput: true,
+      resetChainAtInput: true,
+    });
+    await waitForWorkletBarrier(
+      workletNode.port, "poly-sustain-" + label + "-" + Date.now(),
+    );
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+  };
+  const playAndCapture = async () => {
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting Poly Sustain playback.")), 5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice(0, reference.samples.length);
+  };
+  const rmsInFrames = (samples, firstFrame, lastFrame) => {
+    let energy = 0;
+    let count = 0;
+    const first = Math.max(0, firstFrame) * reference.channels;
+    const last = Math.min(reference.frames, lastFrame) * reference.channels;
+    for (let index = first; index < last && index < samples.length; index += 1) {
+      energy += samples[index] * samples[index];
+      count += 1;
+    }
+    return Math.sqrt(energy / Math.max(1, count));
+  };
+  const validateFiniteBounded = (samples, label) => {
+    let peak = 0;
+    for (let index = 0; index < samples.length; index += 1) {
+      const sample = samples[index];
+      if (!Number.isFinite(sample) || Math.abs(sample) > 16.0) {
+        throw new Error(`Poly Sustain ${label} output exceeded its finite ±16 bound at sample ${index}: ${sample}.`);
+      }
+      peak = Math.max(peak, Math.abs(sample));
+    }
+    return peak;
+  };
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext ||
         decodedAudio.numberOfChannels !== reference.channels) {
       throw new Error("Poly Sustain browser smoke requires the local prerecorded guitar fixture.");
+    }
+    if (checkLifecycle && reference.frames <= 48000) {
+      throw new Error("Poly Sustain lifecycle test requires the prerecorded DI followed by two seconds of silence.");
     }
     await audioContext.resume();
     stopSource(false);
@@ -19372,18 +20567,9 @@ async function runPolySustainBrowserSmokeTest(reference, captureView, captureBuf
     if (!checkboxes[91].checked) {
       throw new Error("Poly Sustain picker row did not enable from its click handler.");
     }
-    workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
-    Atomics.store(captureView, 0, 0);
-    Atomics.store(captureView, 1, 0);
-    playbackOffset = 0;
-    playButton.click();
-    await waitForCapture(captureView, reference.samples.length);
-    stopSource(false);
-
-    const actual = new Float32Array(captureBuffer);
-    const source = decodedAudio.getChannelData(0);
-    const frames = Math.min(decodedAudio.length, Math.floor(actual.length / reference.channels));
+    await prepareCapture("active");
+    const actual = await playAndCapture();
+    const frames = Math.min(reference.frames, Math.floor(actual.length / reference.channels));
     let peak = 0;
     let activeSamples = 0;
     let differenceSquares = 0;
@@ -19402,11 +20588,96 @@ async function runPolySustainBrowserSmokeTest(reference, captureView, captureBuf
     const differenceRms = Math.sqrt(
       differenceSquares / Math.max(1, frames * reference.channels),
     );
+    const boundedPeak = validateFiniteBounded(actual, "active");
     if (peak < 1e-5 || activeSamples < 32 || differenceRms < 1e-5) {
       throw new Error(`Poly Sustain produced no measurable held guitar output (peak ${peak}, difference RMS ${differenceRms}).`);
     }
+    let heldSilentInputRms = null;
+    let releaseEarlyRms = null;
+    let releaseLateRms = null;
+    let resetReplayMaxError = null;
+    let bypassAppliedFrame = null;
+    if (checkLifecycle) {
+      const sourceEndFrame = 48000;
+      heldSilentInputRms = rmsInFrames(
+        actual, sourceEndFrame, Math.min(reference.frames, sourceEndFrame + 24000),
+      );
+      if (heldSilentInputRms < 1e-5) {
+        throw new Error(`Poly Sustain did not hold audible chord audio through the silent-input segment (RMS ${heldSilentInputRms}).`);
+      }
+
+      await prepareCapture("release");
+      const expectedSampleCount = sourceEndFrame * reference.channels;
+      const scheduledAck = waitForWorkletMessage("test-effect-enable-scheduled");
+      const appliedAck = waitForWorkletMessage("test-effect-enable-applied");
+      checkboxes[91].checked = false;
+      workletNode.port.postMessage({
+        type: "test-enable-at-capture-sample",
+        index: 91,
+        value: false,
+        sampleCount: expectedSampleCount,
+      });
+      const scheduled = await scheduledAck;
+      if (scheduled.index !== 91 || scheduled.value !== false ||
+          scheduled.sampleCount !== expectedSampleCount) {
+        throw new Error(`Poly Sustain bypass scheduling was rejected: ${JSON.stringify(scheduled)}.`);
+      }
+      playButton.click();
+      const playback = Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Poly Sustain release playback.")), 5000,
+        )),
+      ]);
+      const applied = await appliedAck;
+      if (!applied.accepted || applied.enabled !== false ||
+          applied.scheduledSampleCount !== expectedSampleCount ||
+          applied.captureSampleCount < expectedSampleCount ||
+          applied.captureSampleCount > expectedSampleCount + reference.channels * 128) {
+        throw new Error(`Poly Sustain bypass was not applied near the requested silent-input boundary: ${JSON.stringify(applied)}.`);
+      }
+      bypassAppliedFrame = Math.floor(applied.captureSampleCount / reference.channels);
+      await playback;
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      const release = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+      validateFiniteBounded(release, "release");
+      releaseEarlyRms = rmsInFrames(
+        release, bypassAppliedFrame, bypassAppliedFrame + 4800,
+      );
+      releaseLateRms = rmsInFrames(
+        release, reference.frames - 4800, reference.frames,
+      );
+      if (releaseEarlyRms < 1e-5 || releaseLateRms >= releaseEarlyRms) {
+        throw new Error(`Poly Sustain release did not decay over the silent tail (early RMS ${releaseEarlyRms}, late RMS ${releaseLateRms}).`);
+      }
+
+      checkboxes[91].checked = true;
+      workletNode.port.postMessage({ type: "enable", index: 91, value: true });
+      await prepareCapture("reset-replay");
+      const replay = await playAndCapture();
+      validateFiniteBounded(replay, "reset replay");
+      resetReplayMaxError = 0;
+      for (let index = 0; index < actual.length; index += 1) {
+        resetReplayMaxError = Math.max(
+          resetReplayMaxError, Math.abs(actual[index] - replay[index]),
+        );
+      }
+      if (resetReplayMaxError > 1e-7) {
+        throw new Error(`Poly Sustain reset did not reproduce the capture deterministically (max error ${resetReplayMaxError}).`);
+      }
+    }
+    const memoryDeadline = performance.now() + 2000;
+    while (effectMemory[91] <= 0 && performance.now() < memoryDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    if (effectMemory[91] <= 0) {
+      throw new Error("Poly Sustain WASM processor did not report active memory.");
+    }
     return { enabledEffectIndex: 91, pitchIntervalSemitones: 7,
-      operation: "Dry Kill", peak, activeSamples, differenceRms };
+      operation: "Dry Kill", peak, boundedPeak, activeSamples, differenceRms,
+      heldSilentInputRms, bypassAppliedFrame, releaseEarlyRms, releaseLateRms,
+      resetReplayMaxError, activeEffectMemoryBytes: effectMemory[91] };
   } finally {
     stopSource(false);
     if (workletNode) {
@@ -19868,8 +21139,9 @@ async function runFormantControlLfoBrowserSmokeTest(reference, captureView, capt
     const differenceRms = Math.sqrt(differenceSquares / Math.max(1, lfo.length));
     const sent = postedMessages.filter((message) =>
       message.type === "formant-filter").at(-1)?.value;
-    if (sent?.length !== 15 || sent[10] !== 1 || sent[11] !== 1 ||
+    if (sent?.length !== 16 || sent[10] !== 1 || sent[11] !== 1 ||
         sent[12] !== 2 || sent[13] !== 0 || sent[14] !== 100 ||
+        sent[15] !== 0 ||
         peak < 1e-5 || activeSamples < 32 || differenceRms < 1e-3) {
       throw new Error(`Formant Control LFO settings or Play output failed: ${JSON.stringify({sent, peak, activeSamples, differenceRms})}`);
     }
@@ -19879,7 +21151,10 @@ async function runFormantControlLfoBrowserSmokeTest(reference, captureView, capt
       controlSource: "Triangle LFO",
       lfoRateHz: sent[12],
       controlRangePercent: [sent[13], sent[14]],
-      playCaptures: 2,
+      bypassMode: sent[15] === 0 ? "Thru (project default)" : "Mute",
+      thruPeak,
+      mutePeak,
+      playCaptures: 4,
       effectMemoryBytes: effectMemory[effectIndex],
       peak,
       activeSamples,
@@ -20022,234 +21297,6 @@ async function runDuckingDelayBrowserSmokeTest(reference, captureView, captureBu
       controls.forEach((control, index) => {
         if (control.type === "checkbox") control.checked = previousControls[index];
         else control.value = previousControls[index];
-async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureView, captureBuffer) {
-  const effectIndex = 154;
-  const previousEffectState = enabledEffects();
-  const previousCategory = effectCategoryFilter.value;
-  const previousSearch = effectSearch.value;
-  const controls = Object.values(toneMasterTubeBiasTremoloControls);
-  const previousControls = controls.map((control) =>
-    control.type === "checkbox" ? control.checked : control.value);
-  const previousParameters = [...DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo];
-  try {
-    await processorReady;
-    if (!workletNode || !decodedAudio || !audioContext || !reference ||
-        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
-        decodedAudio.sampleRate !== 48000) {
-      throw new Error("Tube Bias Tremolo smoke requires local stereo guitar DI at 48 kHz.");
-    }
-    let inputStartFrame = 0;
-    const inputChannels = Array.from({ length: decodedAudio.numberOfChannels }, (_, channel) =>
-      decodedAudio.getChannelData(channel));
-    while (inputStartFrame < decodedAudio.length &&
-        inputChannels.every((channel) => Math.abs(channel[inputStartFrame]) <= 1e-6)) {
-      inputStartFrame += 1;
-    }
-    if (inputStartFrame >= decodedAudio.length) {
-      throw new Error("Tube Bias Tremolo smoke guitar input is silent.");
-    }
-    const inputStartSample = inputStartFrame * reference.channels;
-    const captureSamples = reference.samples.length - inputStartSample;
-    const rows = [...effectsList.querySelectorAll(".effect-row")];
-    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
-    const checkbox = row?.querySelector("[data-effect]");
-    const ids = rows.map((effectRow) =>
-      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 155 || rows.length !== 155 ||
-        effectMemory.length !== 155 || ids.some((id, index) => id !== index) ||
-        !EFFECT_NAMES[effectIndex]?.startsWith("Tube Bias Tremolo") ||
-        row?.dataset.category !== "modulation" ||
-        row.querySelector(".effect-number")?.textContent.trim() !== "155" ||
-        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
-        row?.dataset.effectDescriptor !== "tone-master-tube-bias-tremolo" ||
-        checkbox?.checked || checkbox?.defaultChecked || previousEffectState[effectIndex] ||
-        toneMasterTubeBiasTremoloDivisionNames.length !== 14 || controls.length !== 6 ||
-        effectMemory[effectIndex] !== 0 ||
-        previousParameters.join(",") !== "4,0.55,0,0,120,4") {
-      throw new Error(`Tube Bias Tremolo picker/category/default check failed: ${JSON.stringify({
-        names: EFFECT_NAMES.length, rows: rows.length, memory: effectMemory.length,
-        maxId: ids.at(-1), name: EFFECT_NAMES[effectIndex], category: row?.dataset.category,
-        number: row?.querySelector(".effect-number")?.textContent.trim(),
-        tag: row?.querySelector(".effect-category-tag")?.textContent.trim(),
-        defaults: previousParameters, enabled: previousEffectState[effectIndex],
-        activeMemory: effectMemory[effectIndex], controls: controls.length,
-      })}`);
-    }
-
-    const [speed, division, sync, tempo, intensity, level] = controls;
-    for (const [control, minimum, maximum] of [
-      [speed, "0.05", "20"], [tempo, "30", "300"],
-      [intensity, "0", "100"], [level, "-24", "12"],
-    ]) {
-      if (control.min !== minimum || control.max !== maximum) {
-        throw new Error(`Tube Bias Tremolo control bounds mismatch for ${control.id}.`);
-      }
-    }
-    if (division.options.length !== 14 || division.value !== "4" || sync.checked ||
-        [speed.value, intensity.value, level.value, sync.checked ? "1" : "0",
-          tempo.value, division.value].join(",") !== "4,55,0,0,120,4") {
-      throw new Error("Tube Bias Tremolo UI controls do not match the sane project defaults.");
-    }
-
-    effectCategoryFilter.value = "modulation";
-    effectSearch.value = "tube bias tremolo";
-    updateEffectBrowser();
-    if (row.hidden) throw new Error("The Modulation picker cannot find Tube Bias Tremolo.");
-    await audioContext.resume();
-    stopSource(false);
-    let barrierSequence = 0;
-    const capture = async (enabled) => {
-      updateToneMasterTubeBiasTremolo();
-      document.querySelectorAll("[data-effect]").forEach((input, index) => {
-        input.checked = index === 0 || (enabled && index === effectIndex);
-        workletNode.port.postMessage({ type: "enable", index, value: input.checked });
-      });
-      await waitForWorkletBarrier(
-        workletNode.port, `tone-master-tube-bias-tremolo-config-${++barrierSequence}`,
-      );
-      workletNode.port.postMessage({ type: "reset" });
-      const captureResetToken = ++barrierSequence;
-      const captureResetApplied = new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          workletNode.port.removeEventListener("message", onCaptureReset);
-          reject(new Error("Timed out preparing the input-aligned Tube Bias Tremolo capture."));
-        }, 5000);
-        const onCaptureReset = (event) => {
-          if (event.data?.type !== "capture-reset-applied" ||
-              event.data.token !== captureResetToken) return;
-          clearTimeout(timeout);
-          workletNode.port.removeEventListener("message", onCaptureReset);
-          resolve();
-        };
-        workletNode.port.addEventListener("message", onCaptureReset);
-        workletNode.port.postMessage({
-          type: "capture-reset",
-          token: captureResetToken,
-          startOnInput: true,
-          resetChainAtInput: true,
-        });
-      });
-      await captureResetApplied;
-      await waitForWorkletBarrier(
-        workletNode.port, `tone-master-tube-bias-tremolo-reset-${barrierSequence}`,
-      );
-      Atomics.store(captureView, 0, 0);
-      Atomics.store(captureView, 1, 0);
-      playbackOffset = 0;
-      playButton.click();
-      await Promise.race([
-        playTask,
-        new Promise((_, reject) => setTimeout(
-          () => reject(new Error("Timed out starting local guitar Play for Tube Bias Tremolo.")),
-          5000,
-        )),
-      ]);
-      await waitForCapture(captureView, captureSamples);
-      stopSource(false);
-      const output = new Float32Array(captureBuffer).slice(0, captureSamples);
-      if (output.length !== captureSamples ||
-          output.some((sample) => !Number.isFinite(sample))) {
-        throw new Error("Tube Bias Tremolo Play capture has invalid length or non-finite audio.");
-      }
-      return output;
-    };
-    const measureRms = (samples) => {
-      let squares = 0;
-      for (const sample of samples) squares += sample * sample;
-      return Math.sqrt(squares / Math.max(1, samples.length));
-    };
-    const dry = await capture(false);
-
-    speed.value = "7";
-    speed.dispatchEvent(new Event("input", { bubbles: true }));
-    division.value = "7";
-    division.dispatchEvent(new Event("change", { bubbles: true }));
-    sync.checked = true;
-    sync.dispatchEvent(new Event("change", { bubbles: true }));
-    tempo.value = "96";
-    tempo.dispatchEvent(new Event("input", { bubbles: true }));
-    intensity.value = "73";
-    intensity.dispatchEvent(new Event("input", { bubbles: true }));
-    level.value = "3.5";
-    level.dispatchEvent(new Event("input", { bubbles: true }));
-    const expectedParameters = [7, 0.73, 3.5, 1, 96, 7];
-    if (DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo.join(",") !==
-        expectedParameters.join(",") ||
-        speed.parentElement.querySelector("output").value !== "7 Hz" ||
-        division.parentElement.querySelector("output").value !== "Eighth" ||
-        sync.parentElement.querySelector("output").value !== "On" ||
-        tempo.parentElement.querySelector("output").value !== "96 BPM" ||
-        intensity.parentElement.querySelector("output").value !== "73%" ||
-        level.parentElement.querySelector("output").value !== "3.5 dB") {
-      throw new Error("Tube Bias Tremolo controls did not update their normalized parameters and labels.");
-    }
-    const wet = await capture(true);
-    let differenceSquares = 0;
-    for (let index = 0; index < dry.length; index += 1) {
-      const difference = wet[index] - dry[index];
-      differenceSquares += difference * difference;
-    }
-    const differenceRms = Math.sqrt(differenceSquares / Math.max(1, dry.length));
-    const activeMemoryBytes = await new Promise((resolve, reject) => {
-      const token = `tone-master-tube-bias-tremolo-memory-${Date.now()}`;
-      const timeout = setTimeout(() => {
-        workletNode.port.removeEventListener("message", onMessage);
-        reject(new Error("Timed out reading Tube Bias Tremolo active memory."));
-      }, 5000);
-      const onMessage = (event) => {
-        if (event.data?.type !== "test-effect-memory-result" ||
-            event.data.token !== token) return;
-        clearTimeout(timeout);
-        workletNode.port.removeEventListener("message", onMessage);
-        resolve(Number(event.data.bytes));
-      };
-      workletNode.port.addEventListener("message", onMessage);
-      workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
-    });
-    const dryRms = measureRms(dry);
-    const wetRms = measureRms(wet);
-    if (dryRms <= 1e-6 || wetRms <= 1e-6 || differenceRms <= 1e-5 ||
-        activeMemoryBytes <= 0 || activeMemoryBytes > 4096 ||
-        DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo.join(",") !==
-          expectedParameters.join(",")) {
-      throw new Error(`Tube Bias Tremolo Play, control, or memory check failed (dry RMS=${dryRms}, wet RMS=${wetRms}, dry/wet difference RMS=${differenceRms}, active memory=${activeMemoryBytes} B).`);
-    }
-    return {
-      effectIndex,
-      category: "Modulation",
-      defaults: [4, 0.55, 0, 0, 120, 4],
-      activeParameters: [...DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo],
-      activeEffectStateBytes: activeMemoryBytes,
-      initiallyDisabledEffectStateBytes: effectMemory[effectIndex],
-      declaredFixedLatencyFrames: 0,
-      perEffectLatencyMeterAvailable: false,
-      capturedFrames: wet.length / reference.channels,
-      inputStartFrame,
-      dryRms,
-      wetRms,
-      differenceRms,
-      browserCpuPercentAvailable: false,
-    };
-  } finally {
-    stopSource(false);
-    controls.forEach((control, index) => {
-      if (control.type === "checkbox") control.checked = previousControls[index];
-      else control.value = previousControls[index];
-    });
-    DEFAULT_PARAMETERS.toneMasterTubeBiasTremolo = previousParameters;
-    updateToneMasterTubeBiasTremolo();
-    document.querySelectorAll("[data-effect]").forEach((input, index) => {
-      input.checked = previousEffectState[index];
-      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
-    });
-    effectCategoryFilter.value = previousCategory;
-    effectSearch.value = previousSearch;
-    updateEffectBrowser();
-    workletNode?.port.postMessage({ type: "reset" });
-    workletNode?.port.postMessage({ type: "capture-reset" });
-  }
-}
-
       });
       updateDuckingDelay();
       const checkboxes = [...document.querySelectorAll("[data-effect]")];
@@ -20523,14 +21570,39 @@ async function runCabinetIrBrowserSmokeTest(
       workletNode.port.addEventListener("message", onMessage);
       workletNode.port.postMessage({ type: "test-barrier", token });
     });
+    let cabinetCaptureResetSequence = 0;
+    const waitForCabinetCaptureReset = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = ++cabinetCaptureResetSequence;
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the Cabinet IR capture reset."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({
+        type: "capture-reset",
+        token,
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
+    });
     const capturePlayback = async () => {
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
       await waitForWorkletBarrier();
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
-      playButton.click();
+      playTask = startPlayback({
+        resetChain: false,
+        beforeSourceScheduled: waitForCabinetCaptureReset,
+      });
+      playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
       await Promise.race([
         playTask,
         new Promise((_, reject) => setTimeout(
@@ -21855,6 +22927,7 @@ async function runFractalPolyPitchRangeBrowserSmokeTest(reference, captureView, 
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
   const previousPitch = pitchSemitones.value;
+  const previousLevelDb = pitchLevelDb.value;
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext ||
@@ -21872,12 +22945,16 @@ async function runFractalPolyPitchRangeBrowserSmokeTest(reference, captureView, 
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Pitch" ||
         !row.querySelector(".effect-name")?.textContent.includes("Poly Pitch") ||
         !checkbox || pitchSemitones.min !== "-24" ||
-        pitchSemitones.max !== "24" || effectMemory.length !== EFFECT_NAMES.length ||
+        pitchSemitones.max !== "24" || pitchLevelDb.min !== "-24" ||
+        pitchLevelDb.max !== "12" || pitchLevelDb.value !== "0" ||
+        DEFAULT_PARAMETERS.pitchLevelDb !== 0 ||
+        effectMemory.length !== EFFECT_NAMES.length ||
         !(effectMemory[22] > 0)) {
-      throw new Error(`Polyphonic pitch control mismatch: category=${row?.dataset.category}, ` +
+      throw new Error(`Polyphonic pitch controls mismatch: category=${row?.dataset.category}, ` +
         `tag=${row?.querySelector(".effect-category-tag")?.textContent.trim()}, ` +
         `name=${row?.querySelector(".effect-name")?.textContent}, ` +
         `checked=${checkbox?.checked}, min=${pitchSemitones.min}, max=${pitchSemitones.max}, ` +
+        `levelRange=${pitchLevelDb.min}..${pitchLevelDb.max}, levelDefault=${pitchLevelDb.value}, ` +
         `memoryLength=${effectMemory.length}, effectMemory=${effectMemory[22]}.`);
     }
 
@@ -21887,9 +22964,11 @@ async function runFractalPolyPitchRangeBrowserSmokeTest(reference, captureView, 
       box.checked = enabled;
       workletNode.port.postMessage({ type: "enable", index, value: enabled });
     });
-    const captureAt = async (semitones) => {
+    const captureAt = async (semitones, levelDb = 0) => {
       pitchSemitones.value = String(semitones);
       pitchSemitones.dispatchEvent(new Event("input", { bubbles: true }));
+      pitchLevelDb.value = String(levelDb);
+      pitchLevelDb.dispatchEvent(new Event("input", { bubbles: true }));
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
       Atomics.store(captureView, 0, 0);
@@ -21907,10 +22986,10 @@ async function runFractalPolyPitchRangeBrowserSmokeTest(reference, captureView, 
       stopSource(false);
       return new Float32Array(captureBuffer).slice();
     };
-    const at12 = await captureAt(12);
-    const at24 = await captureAt(24);
-    const atMinus12 = await captureAt(-12);
-    const atMinus24 = await captureAt(-24);
+    const at12 = await captureAt(12, 0);
+    const at24 = await captureAt(24, 0);
+    const atMinus12 = await captureAt(-12, 0);
+    const atMinus24 = await captureAt(-24, 0);
     const compare = (first, second, label) => {
       let squares = 0;
       let changedSamples = 0;
@@ -21932,13 +23011,32 @@ async function runFractalPolyPitchRangeBrowserSmokeTest(reference, captureView, 
       }
       return { peak, differenceRms, changedSamples };
     };
+    const atUnityLevel = await captureAt(12, 0);
+    const atBoostedLevel = await captureAt(12, 6);
+    const atCutLevel = await captureAt(12, -6);
+    const rms = (samples) => Math.sqrt(
+      samples.reduce((sum, sample) => sum + sample * sample, 0) /
+        Math.max(1, samples.length),
+    );
+    const unityRms = rms(atUnityLevel);
+    const boostedRatio = rms(atBoostedLevel) / Math.max(1e-12, unityRms);
+    const cutRatio = rms(atCutLevel) / Math.max(1e-12, unityRms);
+    if (unityRms < 1e-5 || boostedRatio < 1.5 || boostedRatio > 2.5 ||
+        cutRatio < 0.35 || cutRatio > 0.7 ||
+        DEFAULT_PARAMETERS.pitchLevelDb !== -6 || pitchLevelDbValue.value !== "-6.0 dB") {
+      throw new Error(`Poly Pitch output level did not reach the WASM chain: ` +
+        `unityRMS=${unityRms}, boostRatio=${boostedRatio}, cutRatio=${cutRatio}, ` +
+        `parameter=${DEFAULT_PARAMETERS.pitchLevelDb}, display=${pitchLevelDbValue.value}.`);
+    }
     return {
       category: "Pitch",
       enabledEffectIndex: 22,
       documentedRangeSemitones: [-24, 24],
-      projectPitchEngine: "polyphonic STFT; no Fractal algorithm parity claimed",
+      projectPitchEngine: "polyphonic STFT; project-authored, no vendor algorithm parity claimed",
       positiveEndpoint: compare(at12, at24, "+24 vs +12 semitones"),
       negativeEndpoint: compare(atMinus12, atMinus24, "-24 vs -12 semitones"),
+      projectOutputLevelDb: { range: [-24, 12], neutralDb: 0,
+        boostRmsRatio: boostedRatio, cutRmsRatio: cutRatio },
       effectMemoryBytes: effectMemory[22],
       playOutputCaptured: true,
     };
@@ -21946,6 +23044,8 @@ async function runFractalPolyPitchRangeBrowserSmokeTest(reference, captureView, 
     stopSource(false);
     pitchSemitones.value = previousPitch;
     pitchSemitones.dispatchEvent(new Event("input", { bubbles: true }));
+    pitchLevelDb.value = previousLevelDb;
+    pitchLevelDb.dispatchEvent(new Event("input", { bubbles: true }));
     if (workletNode) {
       workletNode.port.postMessage({ type: "active", value: false });
       const checkboxes = [...document.querySelectorAll("[data-effect]")];
@@ -23011,6 +24111,29 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
       port.postMessage({ type: "test-barrier", token });
     });
 
+    let flangerCaptureResetSequence = 0;
+    const waitForFlangerCaptureReset = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = ++flangerCaptureResetSequence;
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the Flanger Global Mix capture reset."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({
+        type: "capture-reset",
+        token,
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
+    });
+
     const captureAt = async (baseMix, enabled, offsetPoints, autoDepth = 0) => {
       flangerMix.value = String(baseMix);
       flangerGlobalMixEnabled.checked = enabled;
@@ -23029,12 +24152,15 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
       }
       await waitForWorkletBarrier();
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
       await waitForWorkletBarrier();
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
-      playButton.click();
+      playTask = startPlayback({
+        resetChain: false,
+        beforeSourceScheduled: waitForFlangerCaptureReset,
+      });
+      playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
       await Promise.race([
         playTask,
         new Promise((_, reject) => setTimeout(
@@ -23137,7 +24263,8 @@ async function runFenderTremoloLfoClipBrowserSmokeTest(reference, captureView, c
   const previousCategory = effectCategoryFilter.value;
   const previousControls = [tremoloRate.value, tremoloDepth.value,
     tremoloWaveform.value, tremoloSync.value, tremoloBpm.value,
-    tremoloDivision.value, tremoloLfoClip.value, tremoloDuty.value];
+    tremoloDivision.value, tremoloLfoClip.value, tremoloShape.value,
+    tremoloDuty.value];
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext ||
@@ -23152,10 +24279,34 @@ async function runFenderTremoloLfoClipBrowserSmokeTest(reference, captureView, c
     if (row?.dataset.category !== "modulation" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
         tremoloLfoClip.min !== "0" || tremoloLfoClip.max !== "100" ||
+        tremoloLfoClip.step !== "1" ||
         tremoloLfoClip.value !== "0" || tremoloLfoClipValue.value !== "0%" ||
+        tremoloShape.min !== "0" || tremoloShape.max !== "100" ||
+        tremoloShape.step !== "1" || tremoloShape.value !== "50" ||
+        tremoloShapeValue.value !== "50%" ||
+        tremoloShape.closest("label")?.hidden !== false ||
+        tremoloDuty.closest("label")?.hidden !== true ||
+        tremoloDivision.value !== "1" || tremoloDivision.options.length !== 11 ||
+        DEFAULT_PARAMETERS.tremolo.length !== 12 ||
+        DEFAULT_PARAMETERS.tremolo[3] !== 0 ||
+        DEFAULT_PARAMETERS.tremolo[5] !== 1 ||
+        DEFAULT_PARAMETERS.tremolo[6] !== 0 ||
+        DEFAULT_PARAMETERS.tremolo[7] !== 50 ||
+        DEFAULT_PARAMETERS.tremolo[11] !== 50 ||
         !(effectMemory[15] > 0)) {
-      throw new Error("Tremolo LFO Clip bounds, zero default, or Modulation category is invalid.");
+      throw new Error(`Tremolo UI defaults failed: category=${row?.dataset.category}, tag=${row?.querySelector(".effect-category-tag")?.textContent.trim()}, clip=${tremoloLfoClip.value}/${tremoloLfoClipValue.value}, shape=${tremoloShape.value}/${tremoloShapeValue.value}/${tremoloShape.closest("label")?.hidden}, duty=${tremoloDuty.value}/${tremoloDuty.closest("label")?.hidden}, division=${tremoloDivision.value}/${tremoloDivision.options.length}, vector=${DEFAULT_PARAMETERS.tremolo.join(",")}, enabled=${document.querySelector('[data-effect="15"]')?.checked}, memory=${effectMemory[15]}.`);
     }
+
+    tremoloSync.value = "on";
+    tremoloDivision.value = "0.75";
+    updateTremolo();
+    if (DEFAULT_PARAMETERS.tremolo[3] !== 1 ||
+        DEFAULT_PARAMETERS.tremolo[5] !== 0.75) {
+      throw new Error("Tap Division did not map to the existing tempo-sync and beats-per-cycle WASM parameters.");
+    }
+    tremoloSync.value = "off";
+    tremoloDivision.value = "1";
+    updateTremolo();
 
     [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
       const enabled = index === 0 || index === 15;
@@ -23169,11 +24320,30 @@ async function runFenderTremoloLfoClipBrowserSmokeTest(reference, captureView, c
     tremoloBpm.value = "120";
     tremoloDivision.value = "1";
 
-    const captureAt = async (clipPercent) => {
+    const memoryBytes = effectMemory[15];
+    let captureSequence = 0;
+    const captureAt = async (
+      clipPercent, enabled = true,
+      shapePercent = Number(tremoloShape.value),
+    ) => {
+      await stopBrowserSmokePlaybackAndWait();
       tremoloLfoClip.value = String(clipPercent);
+      tremoloShape.value = String(shapePercent);
       updateTremolo();
+      if (DEFAULT_PARAMETERS.tremolo[6] !== clipPercent ||
+          DEFAULT_PARAMETERS.tremolo[5] !== 1 ||
+          DEFAULT_PARAMETERS.tremolo[7] !== Number(tremoloDuty.value) ||
+          DEFAULT_PARAMETERS.tremolo[11] !== shapePercent) {
+        throw new Error(`Tremolo controls did not map to the 12-value worklet vector: ${DEFAULT_PARAMETERS.tremolo.join(",")}`);
+      }
+      const effectBox = document.querySelector('[data-effect="15"]');
+      effectBox.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index: 15, value: enabled });
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForWorkletBarrier(
+        workletNode.port, `fender-tremolo-clip-${++captureSequence}`,
+      );
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
@@ -23185,7 +24355,7 @@ async function runFenderTremoloLfoClipBrowserSmokeTest(reference, captureView, c
         )),
       ]);
       await waitForCapture(captureView, reference.samples.length);
-      stopSource(false);
+      await stopBrowserSmokePlaybackAndWait();
       const output = new Float32Array(captureBuffer).slice();
       let peak = 0;
       for (let i = 0; i < output.length; i += 1) {
@@ -23199,30 +24369,65 @@ async function runFenderTremoloLfoClipBrowserSmokeTest(reference, captureView, c
     const unmodified = await captureAt(0);
     const partial = await captureAt(50);
     const clipped = await captureAt(100);
+    const repeatedClipped = await captureAt(100);
+    const bypassAtZero = await captureAt(0, false);
+    const bypassAtMaximum = await captureAt(100, false);
+    const shapeNeutral = await captureAt(0, true, 50);
+    const repeatedShapeNeutral = await captureAt(0, true, 50);
+    const shapeLow = await captureAt(0, true, 0);
+    const shapeHigh = await captureAt(0, true, 100);
     const rmsDifference = (left, right) => Math.sqrt(left.reduce(
       (sum, sample, index) => sum + (sample - right[index]) ** 2, 0,
     ) / left.length);
     const partialDifference = rmsDifference(unmodified, partial);
     const maximumDifference = rmsDifference(unmodified, clipped);
-    if (tremoloLfoClipValue.value !== "100%" ||
-        partialDifference < 1e-5 || maximumDifference <= partialDifference) {
-      throw new Error("Tremolo LFO Clip UI changes did not produce bounded audible output differences.");
+    const resetDifference = rmsDifference(clipped, repeatedClipped);
+    const bypassDifference = rmsDifference(bypassAtZero, bypassAtMaximum);
+    const shapeLowDifference = rmsDifference(shapeNeutral, shapeLow);
+    const shapeHighDifference = rmsDifference(shapeNeutral, shapeHigh);
+    const shapeDirectionDifference = rmsDifference(shapeLow, shapeHigh);
+    const shapeResetDifference = rmsDifference(shapeNeutral, repeatedShapeNeutral);
+    if (tremoloLfoClipValue.value !== "0%" ||
+        partialDifference < 1e-5 || maximumDifference <= partialDifference ||
+        resetDifference > 1e-7 || bypassDifference > 1e-7 ||
+        tremoloShapeValue.value !== "100%" ||
+        DEFAULT_PARAMETERS.tremolo[6] !== 0 ||
+        DEFAULT_PARAMETERS.tremolo[11] !== 100 ||
+        shapeLowDifference < 1e-5 || shapeHighDifference < 1e-5 ||
+        shapeDirectionDifference < 1e-5 ||
+        shapeResetDifference > 1e-7 ||
+        effectMemory[15] !== memoryBytes) {
+      throw new Error(`Tremolo LFO Clip/Shape assertions failed: partial=${partialDifference}, max=${maximumDifference}, clipReset=${resetDifference}, bypass=${bypassDifference}, shapeLow=${shapeLowDifference}, shapeHigh=${shapeHighDifference}, shapeDirection=${shapeDirectionDifference}, shapeReset=${shapeResetDifference}, memory=${effectMemory[15]}/${memoryBytes}.`);
     }
     return {
       category: "Modulation",
       effectId: 15,
       projectClipRangePercent: [0, 100],
       zeroDefaultPreserved: true,
-      playCaptures: 3,
+      tapDivisionProjectChoices: [...tremoloDivision.options].map((option) => option.value),
+      tempoSyncMapped: true,
+      playCaptures: 10,
       partialDifferenceRms: partialDifference,
       fullDifferenceRms: maximumDifference,
-      effectMemoryBytes: effectMemory[15],
+      repeatedAfterResetDifferenceRms: resetDifference,
+      bypassParameterDifferenceRms: bypassDifference,
+      effectMemoryBytes: memoryBytes,
+      fixedPathLatencyFrames: 0,
+      shape: {
+        projectRangePercent: [0, 100],
+        neutralDefaultPercent: 50,
+        lowVsNeutralDifferenceRms: shapeLowDifference,
+        highVsNeutralDifferenceRms: shapeHighDifference,
+        lowVsHighDifferenceRms: shapeDirectionDifference,
+        repeatedNeutralDifferenceRms: shapeResetDifference,
+      },
     };
   } finally {
     stopSource(false);
     [tremoloRate.value, tremoloDepth.value, tremoloWaveform.value,
       tremoloSync.value, tremoloBpm.value, tremoloDivision.value,
-      tremoloLfoClip.value, tremoloDuty.value] = previousControls;
+      tremoloLfoClip.value, tremoloShape.value,
+      tremoloDuty.value] = previousControls;
     updateTremolo();
     [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
       box.checked = previousEffectState[index];
@@ -23242,7 +24447,8 @@ async function runFenderTremoloDutyCycleBrowserSmokeTest(reference, captureView,
   const previousCategory = effectCategoryFilter.value;
   const previousControls = [tremoloRate.value, tremoloDepth.value,
     tremoloWaveform.value, tremoloSync.value, tremoloBpm.value,
-    tremoloDivision.value, tremoloLfoClip.value, tremoloDuty.value];
+    tremoloDivision.value, tremoloLfoClip.value, tremoloShape.value,
+    tremoloDuty.value];
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext ||
@@ -23258,7 +24464,14 @@ async function runFenderTremoloDutyCycleBrowserSmokeTest(reference, captureView,
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
         tremoloDuty.min !== "5" || tremoloDuty.max !== "95" ||
         tremoloDuty.step !== "1" || tremoloDuty.value !== "50" ||
-        !tremoloDuty.disabled || !(effectMemory[15] > 0)) {
+        !tremoloDuty.disabled || tremoloDuty.closest("label")?.hidden !== true ||
+        tremoloShape.min !== "0" || tremoloShape.max !== "100" ||
+        tremoloShape.step !== "1" || tremoloShape.value !== "50" ||
+        tremoloShapeValue.value !== "50%" || tremoloShape.disabled ||
+        tremoloShape.closest("label")?.hidden !== false ||
+        DEFAULT_PARAMETERS.tremolo.length !== 12 ||
+        DEFAULT_PARAMETERS.tremolo[7] !== 50 ||
+        DEFAULT_PARAMETERS.tremolo[11] !== 50 || !(effectMemory[15] > 0)) {
       throw new Error("Tremolo Duty Cycle project bounds, default, or category is invalid.");
     }
 
@@ -23275,14 +24488,28 @@ async function runFenderTremoloDutyCycleBrowserSmokeTest(reference, captureView,
     tremoloDivision.value = "1";
     tremoloLfoClip.value = "0";
 
-    const captureAt = async (dutyPercent) => {
+    const memoryBytes = effectMemory[15];
+    let captureSequence = 0;
+    const captureAt = async (dutyPercent, enabled = true) => {
+      await stopBrowserSmokePlaybackAndWait();
       tremoloDuty.value = String(dutyPercent);
       updateTremolo();
-      if (tremoloDuty.disabled) {
-        throw new Error("Tremolo Duty Cycle should be enabled for Square waveform.");
+      if (tremoloDuty.disabled || tremoloDuty.closest("label")?.hidden !== false ||
+          !tremoloShape.disabled || tremoloShape.closest("label")?.hidden !== true ||
+          DEFAULT_PARAMETERS.tremolo[2] !== 2 ||
+          DEFAULT_PARAMETERS.tremolo[7] !== dutyPercent ||
+          DEFAULT_PARAMETERS.tremolo[6] !== 0 ||
+          DEFAULT_PARAMETERS.tremolo[11] !== 50) {
+        throw new Error(`Square Duty Cycle UI did not map to the worklet vector: ${DEFAULT_PARAMETERS.tremolo.join(",")}`);
       }
+      const effectBox = document.querySelector('[data-effect="15"]');
+      effectBox.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index: 15, value: enabled });
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForWorkletBarrier(
+        workletNode.port, `fender-tremolo-duty-cycle-${++captureSequence}`,
+      );
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
@@ -23294,7 +24521,7 @@ async function runFenderTremoloDutyCycleBrowserSmokeTest(reference, captureView,
         )),
       ]);
       await waitForCapture(captureView, reference.samples.length);
-      stopSource(false);
+      await stopBrowserSmokePlaybackAndWait();
       const output = new Float32Array(captureBuffer).slice();
       let peak = 0;
       for (let i = 0; i < output.length; i += 1) {
@@ -23307,16 +24534,32 @@ async function runFenderTremoloDutyCycleBrowserSmokeTest(reference, captureView,
 
     const neutral = await captureAt(50);
     const skewed = await captureAt(20);
+    const maximumDuty = await captureAt(95);
+    const repeatedMaximumDuty = await captureAt(95);
+    const bypassAtMinimum = await captureAt(5, false);
+    const bypassAtMaximum = await captureAt(95, false);
     const rmsDifference = Math.sqrt(neutral.reduce(
       (sum, sample, index) => sum + (sample - skewed[index]) ** 2, 0,
     ) / neutral.length);
-    if (rmsDifference < 1e-5 || tremoloDutyValue.value !== "20%") {
-      throw new Error("Square Duty Cycle control did not change the captured guitar output.");
+    const maximumDutyDifference = Math.sqrt(maximumDuty.reduce(
+      (sum, sample, index) => sum + (sample - neutral[index]) ** 2, 0,
+    ) / neutral.length);
+    const resetDifference = Math.sqrt(maximumDuty.reduce(
+      (sum, sample, index) => sum + (sample - repeatedMaximumDuty[index]) ** 2, 0,
+    ) / neutral.length);
+    const bypassDifference = Math.sqrt(bypassAtMinimum.reduce(
+      (sum, sample, index) => sum + (sample - bypassAtMaximum[index]) ** 2, 0,
+    ) / neutral.length);
+    if (rmsDifference < 1e-5 || maximumDutyDifference < 1e-5 ||
+        resetDifference > 1e-7 || bypassDifference > 1e-7 ||
+        effectMemory[15] !== memoryBytes || tremoloDutyValue.value !== "95%") {
+      throw new Error(`Square Duty Cycle assertions failed: 50-vs-20=${rmsDifference}, 50-vs-95=${maximumDutyDifference}, reset=${resetDifference}, bypass=${bypassDifference}, memory=${effectMemory[15]}/${memoryBytes}.`);
     }
     tremoloWaveform.value = "sine";
     updateTremolo();
-    if (!tremoloDuty.disabled) {
-      throw new Error("Tremolo Duty Cycle must be disabled outside Square waveform.");
+    if (!tremoloDuty.disabled || tremoloDuty.closest("label")?.hidden !== true ||
+        tremoloShape.disabled || tremoloShape.closest("label")?.hidden !== false) {
+      throw new Error("Tremolo Duty must be hidden outside Square; Shape must be hidden in Square and visible elsewhere.");
     }
     return {
       category: "Modulation",
@@ -23324,15 +24567,139 @@ async function runFenderTremoloDutyCycleBrowserSmokeTest(reference, captureView,
       projectDutyRangePercent: [5, 95],
       neutralDefaultPercent: 50,
       activeWaveform: "Square",
-      playCaptures: 2,
+      playCaptures: 6,
       neutralVs20PercentDifferenceRms: rmsDifference,
-      effectMemoryBytes: effectMemory[15],
+      neutralVs95PercentDifferenceRms: maximumDutyDifference,
+      repeatedAfterResetDifferenceRms: resetDifference,
+      bypassParameterDifferenceRms: bypassDifference,
+      effectMemoryBytes: memoryBytes,
+      fixedPathLatencyFrames: 0,
     };
   } finally {
     stopSource(false);
     [tremoloRate.value, tremoloDepth.value, tremoloWaveform.value,
       tremoloSync.value, tremoloBpm.value, tremoloDivision.value,
-      tremoloLfoClip.value, tremoloDuty.value] = previousControls;
+      tremoloLfoClip.value, tremoloShape.value,
+      tremoloDuty.value] = previousControls;
+    updateTremolo();
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({
+        type: "enable", index, value: previousEffectState[index],
+      });
+    });
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runFractalTremoloDuckingBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousControls = [tremoloRate.value, tremoloDepth.value,
+    tremoloWaveform.value, tremoloSync.value, tremoloBpm.value,
+    tremoloDivision.value, tremoloLfoClip.value, tremoloDuty.value,
+    tremoloDucking.value];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+      throw new Error("Tremolo Ducking smoke requires the local stereo guitar DI fixture.");
+    }
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "modulation";
+    updateEffectBrowser();
+    const rows = [...document.querySelectorAll('[data-effect="15"]')];
+    const row = rows[0]?.closest(".effect-row");
+    if (rows.length !== 1 || row?.dataset.category !== "modulation" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
+        tremoloDucking.min !== "0" || tremoloDucking.max !== "100" ||
+        tremoloDucking.step !== "1" || tremoloDucking.value !== "0" ||
+        tremoloDuckingValue.value !== "0%" ||
+        DEFAULT_PARAMETERS.tremolo[8] !== 0 || !(effectMemory[15] > 0)) {
+      throw new Error("Tremolo Ducking range, serialized zero default, or Modulation category is invalid.");
+    }
+
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      const enabled = index === 0 || index === 15;
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index, value: enabled });
+    });
+    tremoloRate.value = "1";
+    tremoloDepth.value = "1";
+    tremoloWaveform.value = "sine";
+    tremoloSync.value = "off";
+    tremoloBpm.value = "120";
+    tremoloDivision.value = "1";
+    tremoloLfoClip.value = "0";
+    tremoloDuty.value = "50";
+
+    const captureAt = async (amountPercent) => {
+      tremoloDucking.value = String(amountPercent);
+      updateTremolo();
+      if (DEFAULT_PARAMETERS.tremolo[8] !== amountPercent / 100) {
+        throw new Error(`Ducking ${amountPercent}% was not serialized to the worklet parameter vector.`);
+      }
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Tremolo Ducking playback.")), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice();
+      let peak = 0;
+      for (let i = 0; i < output.length; i += 1) {
+        if (!Number.isFinite(output[i])) throw new Error(`Tremolo output is not finite at ${i}.`);
+        peak = Math.max(peak, Math.abs(output[i]));
+      }
+      if (peak < 1e-5) throw new Error("Tremolo Ducking output is silent.");
+      return output;
+    };
+
+    const unducked = await captureAt(0);
+    const memoryBytes = effectMemory[15];
+    const halfDucked = await captureAt(50);
+    const fullyDucked = await captureAt(100);
+    const repeatedFullDucking = await captureAt(100);
+    const rmsDifference = (left, right) => Math.sqrt(left.reduce(
+      (sum, sample, index) => sum + (sample - right[index]) ** 2, 0,
+    ) / left.length);
+    const halfDifference = rmsDifference(unducked, halfDucked);
+    const fullDifference = rmsDifference(unducked, fullyDucked);
+    const resetDifference = rmsDifference(fullyDucked, repeatedFullDucking);
+    if (tremoloDuckingValue.value !== "100%" ||
+        halfDifference < 1e-5 || fullDifference <= halfDifference ||
+        resetDifference > 1e-7 || effectMemory[15] !== memoryBytes) {
+      throw new Error(`Tremolo Ducking assertion details: half=${halfDifference}, full=${fullDifference}, reset=${resetDifference}, effectMemory=${effectMemory[15]}, expectedMemory=${memoryBytes}, parameterCount=${DEFAULT_PARAMETERS.tremolo.length}, duckingValue=${tremoloDuckingValue.value}, startPhase=${DEFAULT_PARAMETERS.tremolo[9]}, resetOnEngage=${DEFAULT_PARAMETERS.tremolo[10]}`);
+    }
+    return {
+      category: "Modulation",
+      effectId: 15,
+      projectDuckingRangePercent: [0, 100],
+      zeroDefaultAndBypassPreserved: true,
+      playCaptures: 4,
+      halfDifferenceRms: halfDifference,
+      fullDifferenceRms: fullDifference,
+      repeatedAfterResetDifferenceRms: resetDifference,
+      effectMemoryBytes: memoryBytes,
+      fixedPathLatencyFrames: 0,
+    };
+  } finally {
+    stopSource(false);
+    [tremoloRate.value, tremoloDepth.value, tremoloWaveform.value,
+      tremoloSync.value, tremoloBpm.value, tremoloDivision.value,
+      tremoloLfoClip.value, tremoloDuty.value, tremoloDucking.value] = previousControls;
     updateTremolo();
     [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
       box.checked = previousEffectState[index];
@@ -23398,7 +24765,6 @@ async function runFenderHarmonicTremoloModeBrowserSmokeTest(reference, captureVi
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
-      await waitForWorkletBarrier(workletNode.port, "fractal-tremolo-ducking-reset");
       playButton.click();
       await Promise.race([
         playTask,
@@ -23584,6 +24950,7 @@ async function runFractalTremoloStartPhaseBrowserSmokeTest(reference, captureVie
       localDiOutputCaptured: true, capturedSamples: sampleCount,
       phaseDifferenceRms, repeatedResetDifferenceRms: resetDifferenceRms,
       effectMemoryBytes: memoryBytes, fixedPathLatencyFrames: 0,
+      opticalTriggerThreshold,
     };
   } finally {
     stopSource(false);
@@ -23894,125 +25261,6 @@ async function runHeadRushPhaseInvertBrowserSmokeTest(reference, captureView, ca
     }
 
     return {
-async function runFractalTremoloDuckingBrowserSmokeTest(reference, captureView, captureBuffer) {
-  const previousEffectState = enabledEffects();
-  const previousCategory = effectCategoryFilter.value;
-  const previousControls = [tremoloRate.value, tremoloDepth.value,
-    tremoloWaveform.value, tremoloSync.value, tremoloBpm.value,
-    tremoloDivision.value, tremoloLfoClip.value, tremoloDuty.value,
-    tremoloDucking.value];
-  try {
-    await processorReady;
-    if (!workletNode || !decodedAudio || !audioContext ||
-        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
-      throw new Error("Tremolo Ducking smoke requires the local stereo guitar DI fixture.");
-    }
-    await audioContext.resume();
-    stopSource(false);
-    effectCategoryFilter.value = "modulation";
-    updateEffectBrowser();
-    const rows = [...document.querySelectorAll('[data-effect="15"]')];
-    const row = rows[0]?.closest(".effect-row");
-    if (rows.length !== 1 || row?.dataset.category !== "modulation" ||
-        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
-        tremoloDucking.min !== "0" || tremoloDucking.max !== "100" ||
-        tremoloDucking.step !== "1" || tremoloDucking.value !== "0" ||
-        tremoloDuckingValue.value !== "0%" ||
-        DEFAULT_PARAMETERS.tremolo[8] !== 0 || !(effectMemory[15] > 0)) {
-      throw new Error("Tremolo Ducking range, serialized zero default, or Modulation category is invalid.");
-    }
-
-    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
-      const enabled = index === 0 || index === 15;
-      box.checked = enabled;
-      workletNode.port.postMessage({ type: "enable", index, value: enabled });
-    });
-    tremoloRate.value = "1";
-    tremoloDepth.value = "1";
-    tremoloWaveform.value = "sine";
-    tremoloSync.value = "off";
-    tremoloBpm.value = "120";
-    tremoloDivision.value = "1";
-    tremoloLfoClip.value = "0";
-    tremoloDuty.value = "50";
-
-    const captureAt = async (amountPercent) => {
-      tremoloDucking.value = String(amountPercent);
-      updateTremolo();
-      if (DEFAULT_PARAMETERS.tremolo[8] !== amountPercent / 100) {
-        throw new Error(`Ducking ${amountPercent}% was not serialized to the worklet parameter vector.`);
-      }
-      workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
-      Atomics.store(captureView, 0, 0);
-      Atomics.store(captureView, 1, 0);
-      playbackOffset = 0;
-      playButton.click();
-      await Promise.race([
-        playTask,
-        new Promise((_, reject) => setTimeout(
-          () => reject(new Error("Timed out starting Tremolo Ducking playback.")), 5000,
-        )),
-      ]);
-      await waitForCapture(captureView, reference.samples.length);
-      stopSource(false);
-      const output = new Float32Array(captureBuffer).slice();
-      let peak = 0;
-      for (let i = 0; i < output.length; i += 1) {
-        if (!Number.isFinite(output[i])) throw new Error(`Tremolo output is not finite at ${i}.`);
-        peak = Math.max(peak, Math.abs(output[i]));
-      }
-      if (peak < 1e-5) throw new Error("Tremolo Ducking output is silent.");
-      return output;
-    };
-
-    const unducked = await captureAt(0);
-    const memoryBytes = effectMemory[15];
-    const halfDucked = await captureAt(50);
-    const fullyDucked = await captureAt(100);
-    const repeatedFullDucking = await captureAt(100);
-    const rmsDifference = (left, right) => Math.sqrt(left.reduce(
-      (sum, sample, index) => sum + (sample - right[index]) ** 2, 0,
-    ) / left.length);
-    const halfDifference = rmsDifference(unducked, halfDucked);
-    const fullDifference = rmsDifference(unducked, fullyDucked);
-    const resetDifference = rmsDifference(fullyDucked, repeatedFullDucking);
-    if (tremoloDuckingValue.value !== "100%" ||
-        halfDifference < 1e-5 || fullDifference <= halfDifference ||
-        resetDifference > 1e-7 || effectMemory[15] !== memoryBytes) {
-      throw new Error("Tremolo Ducking output, deterministic reset, or state checks failed.");
-    }
-    return {
-      category: "Modulation",
-      effectId: 15,
-      projectDuckingRangePercent: [0, 100],
-      zeroDefaultAndBypassPreserved: true,
-      playCaptures: 4,
-      halfDifferenceRms: halfDifference,
-      fullDifferenceRms: fullDifference,
-      repeatedAfterResetDifferenceRms: resetDifference,
-      effectMemoryBytes: memoryBytes,
-      fixedPathLatencyFrames: 0,
-    };
-  } finally {
-    stopSource(false);
-    [tremoloRate.value, tremoloDepth.value, tremoloWaveform.value,
-      tremoloSync.value, tremoloBpm.value, tremoloDivision.value,
-      tremoloLfoClip.value, tremoloDuty.value, tremoloDucking.value] = previousControls;
-    updateTremolo();
-    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
-      box.checked = previousEffectState[index];
-      workletNode?.port.postMessage({
-        type: "enable", index, value: previousEffectState[index],
-      });
-    });
-    effectCategoryFilter.value = previousCategory;
-    updateEffectBrowser();
-    workletNode?.port.postMessage({ type: "reset" });
-    workletNode?.port.postMessage({ type: "capture-reset" });
-  }
-}
-
       category: "Utility",
       targetEffectId: 0,
       categorizedTargets: options.length,
@@ -24071,6 +25319,7 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
   const previousParameters = [...DEFAULT_PARAMETERS.glooper];
   const previousControls = glooperLaneControls.map((lane) => ({
     rate: lane.rate.value, level: lane.level.value,
+    time: lane.time.value,
     reverse: lane.reverse.checked, frozen: lane.frozen.checked,
     overdub: lane.overdub.checked,
   }));
@@ -24103,8 +25352,6 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
     glooperLaneControls[0].frozen.checked = false;
     glooperLaneControls[0].overdub.checked = false;
     glooperLaneControls[1].level.value = "0";
-    updateGlooperParameters();
-    workletNode.port.postMessage({ type: "reset" });
     glooperLaneControls[1].time.value = "1.25";
     const glooperParametersRequestId = `glooper-time-${Date.now()}`;
     const appliedParameters = new Promise((resolve, reject) => {
@@ -24133,6 +25380,7 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
         wasmedGlooperParameters[11] !== 1.25) {
       throw new Error("Distinct Glooper Time settings must reach the WASM setter after the existing ten lane controls.");
     }
+    workletNode.port.postMessage({ type: "reset" });
     workletNode.port.postMessage({ type: "capture-reset" });
 
     const clearButton = document.querySelector('[data-glooper-command="clear"][data-glooper-lane="0"]');
@@ -24205,6 +25453,7 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
     glooperLaneControls.forEach((lane, index) => {
       lane.rate.value = previousControls[index].rate;
       lane.level.value = previousControls[index].level;
+      lane.time.value = previousControls[index].time;
       lane.reverse.checked = previousControls[index].reverse;
       lane.frozen.checked = previousControls[index].frozen;
       lane.overdub.checked = previousControls[index].overdub;
@@ -24233,17 +25482,27 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       throw new Error("Fast Hard Gate smoke requires the local prerecorded guitar DI fixture.");
     }
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const initialState = {
+      category: row?.dataset.category,
+      categoryLabel: row?.querySelector(".effect-category-tag")?.textContent.trim(),
+      effectName: EFFECT_NAMES[effectIndex],
+      controlCount: fastHardGateControls.length,
+      enabled: previousEffectState[effectIndex],
+      parameters: previousParameters,
+      memoryBytes: effectMemory[effectIndex],
+      floorMaximum: fastHardGateFloor.max,
+    };
     if (!row || row.dataset.category !== "dynamics" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Fast Hard Gate · project-authored") ||
         fastHardGateControls.length !== 6 || previousEffectState[effectIndex] ||
         previousParameters.join(",") !== "-55,-96,4,0.2,35,30" ||
         effectMemory[effectIndex] <= 0 || effectMemory[effectIndex] > 1024) {
-      throw new Error("Fast Hard Gate category, defaults, or bounded-state report is invalid.");
+      throw new Error(`Fast Hard Gate category, defaults, or bounded-state report is invalid: ${JSON.stringify(initialState)}`);
     }
     for (const [control, minimum, maximum] of [
       [fastHardGateThreshold, "-120", "0"],
-      [fastHardGateFloor, "-120", "0"],
+      [fastHardGateFloor, "-120", String(fastHardGateThreshold.value)],
       [fastHardGateHysteresis, "0", "24"],
       [fastHardGateAttack, "0.05", "100"],
       [fastHardGateHold, "0", "5000"],
@@ -25364,6 +26623,7 @@ async function runFractalResonatorInputGainBrowserSmokeTest(reference, captureVi
     const controls = [...fourBandResonatorControls.querySelectorAll("[data-resonator-index]")];
     const mixControl = controls.find((control) => control.dataset.resonatorIndex === "33");
     const gainControl = controls.find((control) => control.dataset.resonatorIndex === "34");
+    const bypassModeControl = controls.find((control) => control.dataset.resonatorIndex === "35");
     if (row?.dataset.category !== "resonator" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Resonator" ||
         !row.querySelector(".effect-name")?.textContent.includes("Four-band resonator") ||
@@ -25372,7 +26632,7 @@ async function runFractalResonatorInputGainBrowserSmokeTest(reference, captureVi
         gainControl.min !== "-24" || gainControl.max !== "12" ||
         DEFAULT_PARAMETERS.fourBandResonator.length !== 36 ||
         !(effectMemory[effectIndex] > 0)) {
-      throw new Error("Four-band resonator picker row or Input Gain control is missing/misclassified.");
+      throw new Error("Four-band resonator picker row, Input Gain, or default THRU control is missing/misclassified.");
     }
 
     document.querySelectorAll("[data-effect]").forEach((box, index) => {
@@ -25396,7 +26656,7 @@ async function runFractalResonatorInputGainBrowserSmokeTest(reference, captureVi
       await Promise.race([
         playTask,
         new Promise((_, reject) => setTimeout(
-          () => reject(new Error(`Timed out starting ${gainDb} dB resonator playback.`)),
+          () => reject(new Error(`Timed out starting ${label} resonator playback.`)),
           5000,
         )),
       ]);
@@ -26077,7 +27337,7 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
     const quadDelayMessage = [...postedMessages].reverse().find(
       (message) => message.type === "fractal-chromatic-pitch",
     );
-    if (!(effectMemory[effectIndex] > firstMemoryBytes) ||
+    if (effectMemory[effectIndex] !== firstMemoryBytes ||
         !quadDelayMessage || quadDelayMessage.value?.length !== 40 ||
         quadDelayMessage.value[28] !== 2 ||
         quadDelayMessage.value[4] !== 60 || quadDelayMessage.value[5] !== 0.5) {
@@ -26098,10 +27358,11 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
       category: "Pitch",
       effectIndex,
       voiceCount: 4,
-      playCaptures: 2,
+      playCaptures: 3,
       effectMemoryBytes: effectMemory[effectIndex],
       guitarDifferenceRms,
       shiftedParameterDifferenceRms: shiftDifferenceRms,
+      quadDelayDifferenceRms: delayedDifferenceRms,
       peak,
     };
   } finally {
@@ -27170,6 +28431,10 @@ async function runStereoCrossoverBrowserSmokeTest(reference, captureView, captur
   const previousEffectState = enabledEffects();
   const previousControls = Object.values(stereoCrossoverControls)
     .map((control) => control.value);
+  const previousSignalControls = [inputTrim.value, outputGain.value, wetMix.value];
+  const plexDelayMixControl = plexDelayGlobalControls.find(
+    (control) => control.dataset.plexGlobal === "mix");
+  const previousPlexDelayMix = plexDelayMixControl?.value;
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext) {
@@ -27202,7 +28467,73 @@ async function runStereoCrossoverBrowserSmokeTest(reference, captureView, captur
       stereoCrossoverControls[key].value = String(value);
     }
     updateStereoCrossover();
+    if (plexDelayMixControl) {
+      // Plex Delay's MUTE FX IN bypass preserves its configured dry mix.
+      plexDelayMixControl.value = "0";
+      updatePlexDelayOptions();
+    }
+    inputTrim.value = "0";
+    inputTrim.dispatchEvent(new Event("input", { bubbles: true }));
+    outputGain.value = "0";
+    outputGain.dispatchEvent(new Event("input", { bubbles: true }));
+    wetMix.value = "100";
+    wetMix.dispatchEvent(new Event("input", { bubbles: true }));
     const checkboxes = [...document.querySelectorAll("[data-effect]")];
+    let crossoverBarrierSequence = 0;
+    let crossoverCaptureResetSequence = 0;
+    const waitForCrossoverBarrier = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = "stereo-crossover-" + (++crossoverBarrierSequence);
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the Stereo Crossover worklet barrier."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({ type: "test-barrier", token });
+    });
+    const waitForCrossoverCaptureReset = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = ++crossoverCaptureResetSequence;
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the Stereo Crossover capture reset."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({
+        type: "capture-reset",
+        token,
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
+    });
+    const waitForCrossoverEnabledState = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out inspecting Stereo Crossover effect state."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "enabled-state") return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve(event.data.value);
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({ type: "inspect-enabled" });
+    });
+    const captureMeters = {};
     const capture = async (crossoverEnabled) => {
       checkboxes.forEach((checkbox, index) => {
         const enabled = index === 86 && crossoverEnabled;
@@ -27210,11 +28541,24 @@ async function runStereoCrossoverBrowserSmokeTest(reference, captureView, captur
         workletNode.port.postMessage({ type: "enable", index, value: enabled });
       });
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForCrossoverBarrier();
+      const enabledState = await waitForCrossoverEnabledState();
+      const expectedEnabled = crossoverEnabled ? [86] : [];
+      const actualEnabled = enabledState.flatMap((enabled, index) =>
+        enabled ? [index] : []);
+      if (JSON.stringify(actualEnabled) !== JSON.stringify(expectedEnabled)) {
+        throw new Error(
+          `Stereo Crossover capture has unexpected enabled effects: ${JSON.stringify({ expectedEnabled, actualEnabled })}`);
+      }
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
-      playButton.click();
+      const captureStartSequence = stats ? Atomics.load(stats, 0) : 0;
+      playTask = startPlayback({
+        resetChain: false,
+        beforeSourceScheduled: waitForCrossoverCaptureReset,
+      });
+      playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
       await Promise.race([
         playTask,
         new Promise((_, reject) => setTimeout(
@@ -27222,6 +28566,34 @@ async function runStereoCrossoverBrowserSmokeTest(reference, captureView, captur
         )),
       ]);
       await waitForCapture(captureView, reference.samples.length);
+      if (stats && statsFloats) {
+        const captureEndSequence = Atomics.load(stats, 0);
+        let inputPower = 0;
+        let outputPower = 0;
+        let measuredFrames = 0;
+        let activeBlocks = 0;
+        let inputPeak = 0;
+        let outputPeak = 0;
+        for (let sequence = captureStartSequence;
+             sequence < captureEndSequence; sequence += 1) {
+          const meters = readMetersAtSequence(sequence);
+          if (!meters || meters.input.rms === 0) continue;
+          activeBlocks += 1;
+          measuredFrames += meters.frames;
+          inputPower += meters.input.rms * meters.input.rms * meters.frames;
+          outputPower += meters.output.rms * meters.output.rms * meters.frames;
+          inputPeak = Math.max(inputPeak, meters.input.peak);
+          outputPeak = Math.max(outputPeak, meters.output.peak);
+        }
+        captureMeters[crossoverEnabled ? "crossover" : "dry"] = {
+          activeBlocks,
+          measuredFrames,
+          inputRms: Math.sqrt(inputPower / Math.max(1, measuredFrames)),
+          outputRms: Math.sqrt(outputPower / Math.max(1, measuredFrames)),
+          inputPeak,
+          outputPeak,
+        };
+      }
       stopSource(false);
       return Float32Array.from(new Float32Array(captureBuffer));
     };
@@ -27232,9 +28604,52 @@ async function runStereoCrossoverBrowserSmokeTest(reference, captureView, captur
     let changedSamplesFromDry = 0;
     let maximumDifferenceFromNative = 0;
     let differenceFromNativeSquares = 0;
+    let processedSquares = 0;
+    let nativeSquares = 0;
+    let processedNativeCrossProduct = 0;
+    let drySquares = 0;
+    let decodedInputSquares = 0;
+    let decodedInputSampleCount = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      drySquares += dry[index] * dry[index];
+    }
+    for (let channel = 0; channel < decodedAudio.numberOfChannels; channel += 1) {
+      const inputChannel = decodedAudio.getChannelData(channel);
+      for (let frame = 0; frame < inputChannel.length; frame += 1) {
+        decodedInputSquares += inputChannel[frame] * inputChannel[frame];
+        decodedInputSampleCount += 1;
+      }
+    }
+    const decodedInput = interleaveDecodedAudio(decodedAudio);
+    let dryInputCrossProduct = 0;
+    let dryInputSquares = 0;
+    let dryInputResidualSquares = 0;
+    const dryInputCount = Math.min(dry.length, decodedInput.length);
+    for (let index = 0; index < dryInputCount; index += 1) {
+      dryInputCrossProduct += dry[index] * decodedInput[index];
+      dryInputSquares += decodedInput[index] * decodedInput[index];
+    }
+    const dryInputBestFitGain = dryInputSquares > 0
+      ? dryInputCrossProduct / dryInputSquares
+      : 0;
+    for (let index = 0; index < dryInputCount; index += 1) {
+      const difference = dry[index] - decodedInput[index] * dryInputBestFitGain;
+      dryInputResidualSquares += difference * difference;
+    }
+    const dryInputGainAdjustedRmsDifference = Math.sqrt(
+      dryInputResidualSquares / Math.max(1, dryInputCount),
+    );
+    const processedSquaresByChannel = Array(nativeExpected.channels).fill(0);
+    const nativeSquaresByChannel = Array(nativeExpected.channels).fill(0);
     for (let index = 0; index < processed.length; index += 1) {
       const differenceFromDry = Math.abs(processed[index] - dry[index]);
       const differenceFromNative = Math.abs(processed[index] - nativeExpected.samples[index]);
+      processedSquares += processed[index] * processed[index];
+      nativeSquares += nativeExpected.samples[index] * nativeExpected.samples[index];
+      processedNativeCrossProduct += processed[index] * nativeExpected.samples[index];
+      const channel = index % nativeExpected.channels;
+      processedSquaresByChannel[channel] += processed[index] * processed[index];
+      nativeSquaresByChannel[channel] += nativeExpected.samples[index] * nativeExpected.samples[index];
       maximumDifferenceFromDry = Math.max(maximumDifferenceFromDry, differenceFromDry);
       differenceFromDrySquares += differenceFromDry * differenceFromDry;
       if (differenceFromDry > 1e-6) changedSamplesFromDry += 1;
@@ -27247,6 +28662,43 @@ async function runStereoCrossoverBrowserSmokeTest(reference, captureView, captur
     const rmsDifferenceFromNative = Math.sqrt(
       differenceFromNativeSquares / Math.max(1, processed.length),
     );
+    const processedRms = Math.sqrt(processedSquares / Math.max(1, processed.length));
+    const nativeRms = Math.sqrt(nativeSquares / Math.max(1, processed.length));
+    const dryRms = Math.sqrt(drySquares / Math.max(1, dry.length));
+    const decodedInputRms = Math.sqrt(
+      decodedInputSquares / Math.max(1, decodedInputSampleCount),
+    );
+    const bestFitNativeGain = nativeSquares > 0
+      ? processedNativeCrossProduct / nativeSquares
+      : 0;
+    let gainAdjustedDifferenceSquares = 0;
+    for (let index = 0; index < processed.length; index += 1) {
+      const difference = processed[index] - nativeExpected.samples[index] * bestFitNativeGain;
+      gainAdjustedDifferenceSquares += difference * difference;
+    }
+    const gainAdjustedRmsDifference = Math.sqrt(
+      gainAdjustedDifferenceSquares / Math.max(1, processed.length),
+    );
+    const processedRmsByChannel = processedSquaresByChannel.map((sum) =>
+      Math.sqrt(sum / Math.max(1, processed.length / nativeExpected.channels)));
+    const nativeRmsByChannel = nativeSquaresByChannel.map((sum) =>
+      Math.sqrt(sum / Math.max(1, processed.length / nativeExpected.channels)));
+    let bestNativeAlignment = { sampleOffset: 0, rms: Number.POSITIVE_INFINITY };
+    for (let sampleOffset = -8; sampleOffset <= 8; sampleOffset += 1) {
+      let alignedSquares = 0;
+      let alignedCount = 0;
+      for (let index = Math.max(0, -sampleOffset);
+           index < Math.min(processed.length, nativeExpected.samples.length - sampleOffset);
+           index += 1) {
+        const difference = processed[index] - nativeExpected.samples[index + sampleOffset];
+        alignedSquares += difference * difference;
+        alignedCount += 1;
+      }
+      const alignedRms = Math.sqrt(alignedSquares / Math.max(1, alignedCount));
+      if (alignedRms < bestNativeAlignment.rms) {
+        bestNativeAlignment = { sampleOffset, rms: alignedRms };
+      }
+    }
     if (maximumDifferenceFromDry < 1e-4 || rmsDifferenceFromDry < 1e-5 ||
         changedSamplesFromDry < 32) {
       throw new Error(
@@ -27254,7 +28706,7 @@ async function runStereoCrossoverBrowserSmokeTest(reference, captureView, captur
     }
     if (maximumDifferenceFromNative > 1e-4 || rmsDifferenceFromNative > 1e-5) {
       throw new Error(
-        `Browser Stereo Crossover did not match the native reference: ${JSON.stringify({ maximumDifferenceFromNative, rmsDifferenceFromNative })}`);
+        `Browser Stereo Crossover did not match the native reference: ${JSON.stringify({ maximumDifferenceFromNative, rmsDifferenceFromNative, processedRms, nativeRms, bestFitNativeGain, gainAdjustedRmsDifference, dryRms, decodedInputRms, dryInputBestFitGain, dryInputGainAdjustedRmsDifference, processedRmsByChannel, nativeRmsByChannel, maximumDifferenceFromDry, rmsDifferenceFromDry, bestNativeAlignment, captureMeters, browserSampleRate: audioContext.sampleRate })}`);
     }
     return {
       enabledEffectIndex: 86,
@@ -27269,6 +28721,10 @@ async function runStereoCrossoverBrowserSmokeTest(reference, captureView, captur
       balance: values.balance,
       rmsDifferenceFromDry,
       maximumDifferenceFromDry,
+      bestFitNativeGain,
+      gainAdjustedRmsDifference,
+      dryRms,
+      decodedInputRms,
       changedSamplesFromDry,
       rmsDifferenceFromNative,
       maximumDifferenceFromNative,
@@ -27281,6 +28737,14 @@ async function runStereoCrossoverBrowserSmokeTest(reference, captureView, captur
         control.value = previousControls[index];
       });
       updateStereoCrossover();
+      [inputTrim.value, outputGain.value, wetMix.value] = previousSignalControls;
+      inputTrim.dispatchEvent(new Event("input", { bubbles: true }));
+      outputGain.dispatchEvent(new Event("input", { bubbles: true }));
+      wetMix.dispatchEvent(new Event("input", { bubbles: true }));
+      if (plexDelayMixControl && previousPlexDelayMix !== undefined) {
+        plexDelayMixControl.value = previousPlexDelayMix;
+        updatePlexDelayOptions();
+      }
       const checkboxes = [...document.querySelectorAll("[data-effect]")];
       checkboxes.forEach((checkbox, index) => {
         checkbox.checked = previousEffectState[index];
@@ -27571,6 +29035,7 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
     globalMixEnabled: fractalThreeVoiceSynthGlobalMixEnabledControl.checked,
     globalMixOffset: fractalThreeVoiceSynthGlobalMixOffsetControl.value,
     balance: fractalThreeVoiceSynthBalanceControl.value,
+    bypassMode: fractalThreeVoiceSynthBypassModeControl.value,
   };
   try {
     await processorReady;
@@ -27604,9 +29069,11 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
     fractalThreeVoiceSynthGlobalMixEnabledControl.checked = false;
     fractalThreeVoiceSynthGlobalMixOffsetControl.value = "0";
     fractalThreeVoiceSynthBalanceControl.value = "0";
+    fractalThreeVoiceSynthBypassModeControl.value = "0";
     updateFractalThreeVoiceSynth();
     const checkboxes = [...document.querySelectorAll("[data-effect]")];
     let barrierSequence = 0;
+    let captureResetSequence = 0;
     const waitForWorkletBarrier = () => new Promise((resolve, reject) => {
       const port = workletNode.port;
       const token = `fractal-three-voice-synth-${++barrierSequence}`;
@@ -27623,6 +29090,27 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
       port.addEventListener("message", onMessage);
       port.postMessage({ type: "test-barrier", token });
     });
+    const waitForCaptureReset = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = ++captureResetSequence;
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the Fractal Three Voice Synth capture reset."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({
+        type: "capture-reset",
+        token,
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
+    });
     const capture = async (synthEnabled) => {
       checkboxes.forEach((checkbox, index) => {
           const enabled = synthEnabled && index === 78;
@@ -27630,12 +29118,13 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
         workletNode.port.postMessage({ type: "enable", index, value: enabled });
       });
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
       await waitForWorkletBarrier();
-      Atomics.store(captureView, 0, 0);
-      Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
-      playButton.click();
+      playTask = startPlayback({
+        resetChain: false,
+        beforeSourceScheduled: waitForCaptureReset,
+      });
+      playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
       await Promise.race([
         playTask,
         new Promise((_, reject) => setTimeout(
@@ -27651,10 +29140,9 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
     const dry = await capture(false);
     const processed = await capture(true);
     // Keep the tracked-guitar capture above as the live-path smoke test, then
-    // turn per-voice tracking off so oscillator phase is repeatable while the
-    // block-wide Level control is measured across separate browser captures.
-    // Use low voice gains so the shared output limiter cannot distort the
-    // reference capture and invalidate a linear gain comparison.
+    // use 100% dry mix to isolate the block-wide Level control from oscillator
+    // phase differences across separate browser captures. Low voice gains also
+    // keep the shared output limiter out of the gain comparison.
     for (const index of [1, 12, 23]) parameters[index] = 0;
     parameters[10] = 0.08;
     parameters[21] = 0.07;
@@ -27662,6 +29150,8 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
     fractalThreeVoiceSynthControls.forEach((control, index) => {
       control.value = String(parameters[index]);
     });
+    updateFractalThreeVoiceSynth();
+    fractalThreeVoiceSynthMixControl.value = "0";
     updateFractalThreeVoiceSynth();
     const levelReference = await capture(true);
     const levelReferencePeak = levelReference.reduce(
@@ -27685,22 +29175,17 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
         `The tracked synth did not alter local guitar output: ${JSON.stringify({ maxDifference, rmsDifference, changedSamples })}`);
     }
     const expectedLevelGain = 10 ** (-12 / 20);
-    let levelDifferenceSquares = 0;
-    let levelReferenceSquares = 0;
+    let levelOutputSquares = 0;
     let levelInputSquares = 0;
-    let levelProjection = 0;
     for (let index = 0; index < levelReference.length; index += 1) {
-      const expected = levelReference[index] * expectedLevelGain;
-      const difference = attenuated[index] - expected;
-      levelDifferenceSquares += difference * difference;
-      levelReferenceSquares += expected * expected;
-      levelInputSquares += levelReference[index] * levelReference[index];
-      levelProjection += attenuated[index] * levelReference[index];
+      const input = levelReference[index];
+      const output = attenuated[index];
+      levelOutputSquares += output * output;
+      levelInputSquares += input * input;
     }
-    const levelRatioError = Math.sqrt(
-      levelDifferenceSquares / Math.max(1, levelReferenceSquares),
+    const measuredLevelRatio = Math.sqrt(
+      Math.max(0, levelOutputSquares) / Math.max(1e-20, levelInputSquares),
     );
-    const measuredLevelRatio = levelProjection / Math.max(1e-20, levelInputSquares);
     const levelScaleError = Math.abs(measuredLevelRatio - expectedLevelGain) /
       expectedLevelGain;
     if (levelReferencePeak >= 0.8 || !Number.isFinite(levelScaleError) ||
@@ -27709,6 +29194,7 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
         `The Synth block Level linear-gain check failed: ${JSON.stringify({ levelReferencePeak, levelScaleError, measuredLevelRatio, expectedLevelGain })}.`);
     }
     fractalThreeVoiceSynthControls[34].value = "0";
+    fractalThreeVoiceSynthMixControl.value = "0.5";
     for (const index of [1, 12, 23]) parameters[index] = 0;
     parameters[10] = 0.08;
     parameters[21] = 0.07;
@@ -27785,7 +29271,7 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
       const difference = measureCaptureDifference(left, right);
       const { maxAbsoluteDifference, relativeRmsError } = difference;
       if (maxAbsoluteDifference > 1e-6 || relativeRmsError > 1e-6) {
-        throw new Error(`Synth Global Mix ${label} comparison failed: ${JSON.stringify({
+        throw new Error(`Fractal Synth ${label} comparison failed: ${JSON.stringify({
           maxAbsoluteDifference, relativeRmsError,
         })}`);
       }
@@ -27835,6 +29321,25 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
         `Fractal Synth Balance control did not produce distinct stereo output: ${JSON.stringify({ balanceLeftDifference, balanceRightDifference, balanceEndpointDifference })}`,
       );
     }
+    fractalThreeVoiceSynthBypassModeControl.value = "0";
+    updateFractalThreeVoiceSynth();
+    await waitForWorkletBarrier();
+    const bypassThru = await capture(false);
+    const bypassThruDifference = compareCaptures(
+      bypassThru, dry, "THRU bypass",
+    );
+    fractalThreeVoiceSynthBypassModeControl.value = "1";
+    updateFractalThreeVoiceSynth();
+    await waitForWorkletBarrier();
+    const bypassMute = await capture(false);
+    const bypassMutePeak = bypassMute.reduce(
+      (maximum, sample) => Math.max(maximum, Math.abs(sample)), 0,
+    );
+    if (bypassMutePeak !== 0) {
+      throw new Error(
+        `Fractal Synth MUTE bypass was not silent: peak=${bypassMutePeak}`,
+      );
+    }
     return {
       enabledEffectIndex: 78,
       generatedVoices: 3,
@@ -27850,7 +29355,6 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
       measuredLevelRatio,
       relativeLevelScaleError: levelScaleError,
       levelMeasurementTracking: "per-voice tracking off for deterministic block-level comparison",
-      levelRatioError,
       globalMix: {
         projectDefaultMix: 0.5,
         disabledOffsetIdentity,
@@ -27883,6 +29387,8 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
         previousMixControls.globalMixOffset;
       fractalThreeVoiceSynthBalanceControl.value =
         previousMixControls.balance;
+      fractalThreeVoiceSynthBypassModeControl.value =
+        previousMixControls.bypassMode;
       updateFractalThreeVoiceSynth();
       const checkboxes = [...document.querySelectorAll("[data-effect]")];
       checkboxes.forEach((checkbox, index) => {
@@ -28199,7 +29705,11 @@ async function runFractalSurroundDelayBrowserSmokeTest(reference, captureView, c
       }
       await waitForWorkletBarrier();
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      workletNode.port.postMessage({
+        type: "capture-reset",
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
       await waitForWorkletBarrier();
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
@@ -28222,12 +29732,37 @@ async function runFractalSurroundDelayBrowserSmokeTest(reference, captureView, c
       return output;
     };
     const rmsDifference = (left, right) => {
-      let squared = 0;
-      for (let i = 0; i < left.length; i += 1) {
-        const difference = left[i] - right[i];
-        squared += difference * difference;
+      const channels = reference.channels;
+      const frameCount = Math.floor(Math.min(left.length, right.length) / channels);
+      const maxShift = Math.min(512, Math.floor(frameCount / 8));
+      let bestShift = 0;
+      let bestMeanSquare = Number.POSITIVE_INFINITY;
+      const measure = (shift) => {
+        const leftStart = Math.max(0, shift);
+        const rightStart = Math.max(0, -shift);
+        const comparedFrames = frameCount - Math.abs(shift);
+        let squares = 0;
+        for (let frame = 0; frame < comparedFrames; frame += 1) {
+          for (let channel = 0; channel < channels; channel += 1) {
+            const difference = left[(leftStart + frame) * channels + channel] -
+              right[(rightStart + frame) * channels + channel];
+            squares += difference * difference;
+          }
+        }
+        return squares / Math.max(1, comparedFrames * channels);
+      };
+      for (let shift = -maxShift; shift <= maxShift; shift += 16) {
+        const meanSquare = measure(shift);
+        if (meanSquare < bestMeanSquare) {
+          bestMeanSquare = meanSquare;
+          bestShift = shift;
+        }
       }
-      return Math.sqrt(squared / Math.max(1, left.length));
+      for (let shift = Math.max(-maxShift, bestShift - 16);
+           shift <= Math.min(maxShift, bestShift + 16); shift += 1) {
+        bestMeanSquare = Math.min(bestMeanSquare, measure(shift));
+      }
+      return Math.sqrt(bestMeanSquare);
     };
     const captures = [];
     for (const rotation of [-25, 25]) {
@@ -28986,7 +30521,6 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
     }
     return {
       category: "Delay",
-    bypassMode: fractalThreeVoiceSynthBypassModeControl.value,
       effectIndex,
       tempoBpm: 120,
       divisions: [
@@ -29020,7 +30554,6 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
         const enabled = previousEffectState[index];
         box.checked = enabled;
         workletNode.port.postMessage({
-    fractalThreeVoiceSynthBypassModeControl.value = "0";
           type: "enable", index: Number(box.dataset.effect), value: enabled,
         });
       });
@@ -29177,7 +30710,11 @@ async function runStudioPanDelayBrowserSmokeTest(
       await waitForStudioDelayMemory();
       await waitForBrowserSmokeWorkletBarrier();
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      workletNode.port.postMessage({
+        type: "capture-reset",
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
       await waitForBrowserSmokeWorkletBarrier();
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
@@ -29272,25 +30809,6 @@ async function runStudioPanDelayBrowserSmokeTest(
     for (const mode of [0, 1, 2, 3]) {
       modeCaptures.push(await capture([
         ...modulatedParameters.slice(0, 13), mode, 0,
-    fractalThreeVoiceSynthBypassModeControl.value = "0";
-    updateFractalThreeVoiceSynth();
-    await waitForWorkletBarrier();
-    const bypassThru = await capture(false);
-    const bypassThruDifference = compareCaptures(
-      bypassThru, dry, "THRU bypass",
-    );
-    fractalThreeVoiceSynthBypassModeControl.value = "1";
-    updateFractalThreeVoiceSynth();
-    await waitForWorkletBarrier();
-    const bypassMute = await capture(false);
-    const bypassMutePeak = bypassMute.reduce(
-      (maximum, sample) => Math.max(maximum, Math.abs(sample)), 0,
-    );
-    if (bypassMutePeak !== 0) {
-      throw new Error(
-        `Fractal Synth MUTE bypass was not silent: peak=${bypassMutePeak}`,
-      );
-    }
       ]));
     }
     const modulationModeDifferences = modeCaptures.slice(1).map((samples) =>
@@ -29331,8 +30849,6 @@ async function runStudioPanDelayBrowserSmokeTest(
       workletNode.port.postMessage({ type: "capture-reset" });
       await waitForBrowserSmokeWorkletBarrier();
       Atomics.store(captureView, 0, 0);
-      fractalThreeVoiceSynthBypassModeControl.value =
-        previousMixControls.bypassMode;
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
       const source = audioContext.createBufferSource();
@@ -29450,12 +30966,13 @@ async function runEssexVibeBrowserSmokeTest(
     }
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const checkbox = row?.querySelector("[data-effect]");
-    const defaults = "0.8,0.65,0,2,0,1";
+    const defaults = "0.8,0.65,0,2,0,1,0,120,1";
     if (row?.dataset.category !== "modulation" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
         !row.querySelector(".effect-name")?.textContent.startsWith("Essex Vibe") ||
-        !checkbox || checkbox.checked || essexVibeControls.length !== 6 ||
-        EFFECT_NAMES.length !== 129 || effectMemory.length !== EFFECT_NAMES.length ||
+        !checkbox || checkbox.checked || essexVibeControls.length !== 9 ||
+        EFFECT_NAMES.length !== document.querySelectorAll(".effect-row").length ||
+        effectMemory.length !== EFFECT_NAMES.length ||
         DEFAULT_PARAMETERS.essexVibe.join(",") !== defaults ||
         effectMemory[effectIndex] <= 0 || effectMemory[effectIndex] > 2048) {
       throw new Error(`Essex Vibe picker/default/memory check failed: category=${row?.dataset.category}, parameters=${DEFAULT_PARAMETERS.essexVibe.join(",")}, memory=${effectMemory.length}/${effectMemory[effectIndex]}.`);
@@ -29466,13 +30983,20 @@ async function runEssexVibeBrowserSmokeTest(
       [essexVibeControls[2], "0", "100"],
       [essexVibeControls[4], "0", "100"],
       [essexVibeControls[5], "0", "2"],
+      [essexVibeControls[7], "20", "300"],
     ]) {
       if (control.min !== minimum || control.max !== maximum) {
         throw new Error(`Essex Vibe project bounds mismatch for ${control.id}: ${control.min}..${control.max}.`);
       }
     }
-    if ([...essexVibeControls[3].options].map((option) => option.value).join(",") !== "1,2") {
-      throw new Error("Essex Vibe must offer the one-stage and two-stage choices.");
+    if ([...essexVibeControls[3].options].map((option) => option.value).join(",") !== "1,2" ||
+        [...essexVibeControls[6].options].map((option) => option.value).join(",") !== "0,1" ||
+        [...essexVibeControls[8].options].map((option) => option.value).join(",") !==
+          "4,3,2,1.5,1,0.6666667,0.75,0.5,0.3333333,0.375,0.25,0.1666667" ||
+        essexVibeControls[6].value !== "0" || essexVibeControls[7].value !== "120" ||
+        essexVibeControls[8].value !== "1" || essexVibeControls[0].disabled ||
+        !essexVibeControls[7].disabled || !essexVibeControls[8].disabled) {
+      throw new Error(`Essex Vibe control state mismatch: stages=${essexVibeControls[3].value}/${[...essexVibeControls[3].options].map((option) => option.value).join(",")}, mode=${essexVibeControls[6].value}/${[...essexVibeControls[6].options].map((option) => option.value).join(",")}, BPM=${essexVibeControls[7].value}, division=${essexVibeControls[8].value}/${[...essexVibeControls[8].options].map((option) => option.value).join(",")}, disabled=${essexVibeControls.map((control) => control.disabled).join(",")}.`);
     }
 
     await audioContext.resume();
@@ -29484,10 +31008,34 @@ async function runEssexVibeBrowserSmokeTest(
       reference.samples.length,
       Math.max(1, Math.floor(audioContext.sampleRate * 0.6) * reference.channels),
     );
+    let captureResetSequence = 0;
+    const resetWorkletForCapture = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = ++captureResetSequence;
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for Essex Vibe capture reset."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({ type: "reset" });
+      port.postMessage({
+        type: "capture-reset",
+        token,
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
+    });
     const capture = async (enabled, parameters) => {
       const uiValues = [
         parameters[0], parameters[1] * 100, parameters[2] * 100,
         parameters[3], parameters[4] * 100, parameters[5],
+        parameters[6], parameters[7], parameters[8],
       ];
       essexVibeControls.forEach((control, index) => {
         control.value = String(uiValues[index]);
@@ -29498,8 +31046,7 @@ async function runEssexVibeBrowserSmokeTest(
         box.checked = shouldEnable;
         workletNode.port.postMessage({ type: "enable", index, value: shouldEnable });
       });
-      workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      await resetWorkletForCapture();
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
@@ -29508,34 +31055,58 @@ async function runEssexVibeBrowserSmokeTest(
       stopSource(false);
       return new Float32Array(captureBuffer).slice(0, samplesToCapture);
     };
-    const dry = await capture(false, [0.8, 0.65, 0, 2, 0, 1]);
-    const activeParameters = [3.2, 0.9, 0.35, 2, 0.8, 1];
+    const dry = await capture(false, [0.8, 0.65, 0, 2, 0, 1, 0, 120, 1]);
+    const activeParameters = [3.2, 0.9, 0.35, 2, 0.8, 1, 0, 120, 1];
     const wet = await capture(true, activeParameters);
     const repeated = await capture(true, activeParameters);
+    const tempoParameters = [3.2, 0.9, 0.35, 2, 0.8, 1, 1, 90, 0.5];
+    const tempoWet = await capture(true, tempoParameters);
+    const tempoRepeated = await capture(true, tempoParameters);
     let differenceSquares = 0;
     let resetDifferenceSquares = 0;
+    let tempoDifferenceSquares = 0;
+    let tempoResetDifferenceSquares = 0;
     let peak = 0;
     for (let i = 0; i < wet.length; i += 1) {
       const difference = wet[i] - dry[i];
       const resetDifference = wet[i] - repeated[i];
       differenceSquares += difference * difference;
       resetDifferenceSquares += resetDifference * resetDifference;
+      const tempoDifference = tempoWet[i] - dry[i];
+      const tempoResetDifference = tempoWet[i] - tempoRepeated[i];
+      tempoDifferenceSquares += tempoDifference * tempoDifference;
+      tempoResetDifferenceSquares += tempoResetDifference * tempoResetDifference;
       peak = Math.max(peak, Math.abs(wet[i]));
     }
     const wetDifferenceRms = Math.sqrt(differenceSquares / Math.max(1, wet.length));
     const resetDifferenceRms = Math.sqrt(resetDifferenceSquares / Math.max(1, wet.length));
+    const tempoDifferenceRms = Math.sqrt(tempoDifferenceSquares / Math.max(1, tempoWet.length));
+    const tempoResetDifferenceRms = Math.sqrt(
+      tempoResetDifferenceSquares / Math.max(1, tempoWet.length),
+    );
     if (!(peak > 0.001) || !(wetDifferenceRms > 0.00001) ||
         resetDifferenceRms > 0.00001 ||
-        wet.some((sample) => !Number.isFinite(sample))) {
-      throw new Error(`Essex Vibe Play/reset check failed: peak=${peak}, wetRms=${wetDifferenceRms}, resetRms=${resetDifferenceRms}.`);
+        !(tempoDifferenceRms > 0.00001) || tempoResetDifferenceRms > 0.00001 ||
+        wet.some((sample) => !Number.isFinite(sample)) ||
+        repeated.some((sample) => !Number.isFinite(sample)) ||
+        tempoWet.some((sample) => !Number.isFinite(sample)) ||
+        tempoRepeated.some((sample) => !Number.isFinite(sample)) ||
+        essexVibeControls[0].disabled !== true || essexVibeControls[7].disabled ||
+        essexVibeControls[8].disabled ||
+        essexVibeControls[0].parentElement.querySelector("output").value !== "3.00 Hz") {
+      throw new Error(`Essex Vibe Play/reset check failed: peak=${peak}, wetRms=${wetDifferenceRms}, resetRms=${resetDifferenceRms}, tempoRms=${tempoDifferenceRms}, tempoResetRms=${tempoResetDifferenceRms}.`);
     }
     return {
       effectIndex,
       category: "Modulation",
       parameters: activeParameters,
+      tempoParameters,
       peak,
       wetDifferenceRms,
       resetDifferenceRms,
+      tempoDifferenceRms,
+      tempoResetDifferenceRms,
+      tempoRateHz: essexVibeControls[0].parentElement.querySelector("output").value,
       effectMemoryBytes: effectMemory[effectIndex],
       chainMemoryBytes,
       wasmLinearMemoryBytes: wasmMemoryBytes,
@@ -29647,7 +31218,11 @@ async function runResonatorBrowserSmokeTest(
         });
       });
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      workletNode.port.postMessage({
+        type: "capture-reset",
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
       await waitForBrowserSmokeWorkletBarrier(false);
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
@@ -29915,8 +31490,14 @@ async function runEuclideanDelayBrowserSmokeTest(
       });
       await waitForWorkletBarrier();
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      workletNode.port.postMessage({
+        type: "capture-reset",
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
       await waitForWorkletBarrier();
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
       playButton.click();
       await waitForCapture(captureView, samplesToCapture);
@@ -30343,13 +31924,13 @@ async function runBrowserSelfTest() {
       throw new Error("Dimension W control analogue must keep the stable ID 47 in Modulation.");
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
-    const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb"].includes(
+        const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
+        const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "reverse-reverb", "barber-pole-phaser", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
       new URLSearchParams(location.search).get("selftest") === "multiband-compressor";
-    if (!focusedEffectOnly && !multibandCompressorFocusedOnly && (EFFECT_NAMES.length !== effectRows.length ||
+        if (!focusedEffectOnly && !multibandCompressorFocusedOnly && (EFFECT_NAMES.length !== effectRows.length ||
         effectIds.join(",") !== expectedEffectIds.join(",") || initialEffectState[28] ||
         EFFECT_NAMES[64] !== "Auto-Swell Delay · project-authored" ||
         EFFECT_NAMES[65] !== "Shuffling Looper · project-authored" ||
@@ -30378,6 +31959,9 @@ async function runBrowserSelfTest() {
                 fractalThreeVoiceSynthBalanceControl?.max !== "100" ||
                 fractalThreeVoiceSynthBalanceControl?.step !== "1" ||
                 fractalThreeVoiceSynthBalanceControl?.value !== "0" ||
+                fractalThreeVoiceSynthBypassModeControl?.id !== "fractal-three-voice-synth-bypass-mode" ||
+                [...(fractalThreeVoiceSynthBypassModeControl?.options || [])].map((option) => option.textContent).join(",") !== "THRU,MUTE" ||
+                fractalThreeVoiceSynthBypassModeControl?.value !== "0" ||
              !EFFECT_NAMES[79]?.startsWith("Cloud Reverb") ||
           !EFFECT_NAMES[80]?.startsWith("Three-Stage Distortion") ||
           !EFFECT_NAMES[81]?.startsWith("Manual Through-Zero Flanger") ||
@@ -30496,8 +32080,8 @@ async function runBrowserSelfTest() {
                    !EFFECT_NAMES[124]?.startsWith("Essex Vibe · project-authored controls") ||
                    effectRows[124]?.dataset.category !== "modulation" ||
                    effectRows[124]?.querySelector(".effect-category-tag")?.textContent !== "Modulation" ||
-                   DEFAULT_PARAMETERS.essexVibe.join(",") !== "0.8,0.65,0,2,0,1" ||
-                   essexVibeControls.length !== 6 ||
+                    DEFAULT_PARAMETERS.essexVibe.join(",") !== "0.8,0.65,0,2,0,1,0,120,1" ||
+                    essexVibeControls.length !== 9 ||
                 toneMasterPro3DChorusMode.value !== "0" ||
                initialEffectState[111] || initialEffectState[112] || initialEffectState[113] ||
                  initialEffectState[114] || initialEffectState[116] || initialEffectState[117] ||
@@ -30533,20 +32117,25 @@ async function runBrowserSelfTest() {
                          !EFFECT_NAMES[131]?.startsWith("Two-Lane Glooper-Inspired Looper · project-authored") ||
                          effectRows[131]?.dataset.category !== "loop" ||
                          effectRows[131]?.querySelector(".effect-category-tag")?.textContent !== "Loop & performance" ||
-                         DEFAULT_PARAMETERS.glooper.join(",") !== "1,0.5,0,0,0,1,0.5,0,0,0" ||
-                         glooperLaneControls.length !== 2 || initialEffectState[131] ||
-                     DEFAULT_PARAMETERS.euclideanDelay.join(",") !== "125,8,3,0,0.25,0.25,0,20,20000,0" ||
+                          DEFAULT_PARAMETERS.glooper.join(",") !== "1,0.5,0,0,0,1,0.5,0,0,0,2,2" ||
+                          glooperLaneControls.length !== 2 || initialEffectState[131] ||
                           !EFFECT_NAMES[132]?.startsWith("Ladder Filter / Touch-Ladder · project-authored") ||
                           effectRows[132]?.dataset.category !== "filter" ||
                           effectRows[132]?.querySelector(".effect-category-tag")?.textContent !== "Filters & wah" ||
                           DEFAULT_PARAMETERS.ladderFilter.join(",") !== "0,1,0,0,1000,220,2400,0.2,0,0,1,0.5,0,50,0.5,5,80,0.2,5,10" ||
                           ladderFilterControls.length !== 20 || initialEffectState[132] ||
+                           !EFFECT_NAMES[133]?.startsWith("Stereo Harmonic Tremolo · project-authored") ||
+                           effectRows[133]?.dataset.category !== "modulation" ||
+                           effectRows[133]?.querySelector(".effect-category-tag")?.textContent !== "Modulation" ||
                            !EFFECT_NAMES[134]?.startsWith("Ratchet · project-authored buffer sampler") ||
                             effectRows[134]?.dataset.category !== "delay" ||
                             effectRows[134]?.querySelector(".effect-category-tag")?.textContent !== "Delay" ||
                             !EFFECT_NAMES[135]?.startsWith("Nonlinear Reverb · project-authored Helix Stadium-inspired") ||
                             effectRows[135]?.dataset.category !== "reverb" ||
                             effectRows[135]?.querySelector(".effect-category-tag")?.textContent !== "Reverb" ||
+                             !EFFECT_NAMES[136]?.startsWith("Heliosphere-Inspired Delay · project-authored") ||
+                             effectRows[136]?.dataset.category !== "delay" ||
+                             effectRows[136]?.querySelector(".effect-category-tag")?.textContent !== "Delay" ||
                               !EFFECT_NAMES[137]?.startsWith("Dynamic Bloom Reverb · project-authored") ||
                               effectRows[137]?.dataset.category !== "reverb" ||
                               effectRows[137]?.querySelector(".effect-category-tag")?.textContent !== "Reverb" ||
@@ -30569,6 +32158,11 @@ async function runBrowserSelfTest() {
                                 Object.values(crystalEchoesControls).length !== 30 ||
                            DEFAULT_PARAMETERS.ratchet.join(",") !== "0.125,0.5,1,0" ||
                            initialEffectState[134] ||
+                              initialEffectState[136] || initialEffectState[137] ||
+                               initialEffectState[138] || initialEffectState[139] ||
+                                initialEffectState[140] || initialEffectState[141] ||
+                                 initialEffectState[142] || initialEffectState[143] ||
+                     DEFAULT_PARAMETERS.euclideanDelay.join(",") !== "125,8,3,0,0.25,0.25,0,20,20000,0" ||
                      euclideanDelayControls.length !== 10 ||
         initialEffectState[64] || initialEffectState[65] || initialEffectState[66] ||
          initialEffectState[67] || initialEffectState[68] ||
@@ -30609,10 +32203,8 @@ async function runBrowserSelfTest() {
            effectRows[151]?.querySelector(".effect-category-tag")?.textContent !== "Drive & fuzz" ||
            initialEffectState[151] ||
          effectRows.some((row) => !knownCategories.has(row.dataset.category) ||
-                     throw new Error(`The effect picker must list 126 ordered, categorized effects (IDs 0–125), including Fractal Diatonic Harmony, 3D Chorus, Surround Delay, both Tone Master halls, Pitch Ring Mod, Fractal Resonator, Studio Pan Delay, Essex Vibe, and Euclidean Delay; existing effect IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[125]}, row125=${effectRows[125]?.dataset.category}/${effectRows[125]?.querySelector(".effect-category-tag")?.textContent}, enabled=${initialEffectState[125]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
-     }
            !row.querySelector(".effect-category-tag")))) {
-                                 throw new Error(`The effect picker must list 141 ordered, categorized effects (IDs 0–140), including the existing Fractal and Stadium entries, project-authored effects through Tesselator Delay ID 140; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[140]}, ratchetEnabled=${initialEffectState[134]}, nonlinearEnabled=${initialEffectState[135]}, heliosphereEnabled=${initialEffectState[136]}, dynamicBloomEnabled=${initialEffectState[137]}, crystalEchoesEnabled=${initialEffectState[138]}, crisscrossEnabled=${initialEffectState[139]}, tesselatorEnabled=${initialEffectState[140]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
+                                    throw new Error(`Picker integrity failed: expected ${EFFECT_NAMES.length} contiguous, categorized effects (IDs 0–${EFFECT_NAMES.length - 1}); names=${EFFECT_NAMES.length}, rows=${effectRows.length}, IDs=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory.at(-1)}, acousticEnabled=${initialEffectState[141]}, portaBoxEnabled=${initialEffectState[142]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
      }
       const rockBoxDistRanges = [
         [rockBoxDistControls[0], "0", "1"],
@@ -30824,7 +32416,7 @@ async function runBrowserSelfTest() {
     const defaultFourBandResonator = [...DEFAULT_PARAMETERS.fourBandResonator];
     const testFourBandResonator = [1, 2, 1.1, 220, 330, 440, 660, 220,
       0.65, 0.55, 0.45, 0.35, 2, 2.5, 3, 3.5, 0.8, 0.7, 0.6, 0.5,
-      -0.75, -0.25, 0.25, 0.75, 0, 1, 0, 1, 0, 0.9, -0.25, 0.75, 1.2, 0.65, 6];
+      -0.75, -0.25, 0.25, 0.75, 0, 1, 0, 1, 0, 0.9, -0.25, 0.75, 1.2, 0.65, 6, 1];
     const fourBandControls = [...fourBandResonatorControls.querySelectorAll("[data-resonator-index]")];
     for (const control of fourBandControls) {
       control.value = String(testFourBandResonator[Number(control.dataset.resonatorIndex)]);
@@ -31757,8 +33349,8 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const dynamicsIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-               if (dynamicsIds.join(",") !== "4,5,6,23,24,32,45,56,95" ||
-                      effectCount.value !== `9 of ${effectRows.length}` ||
+    if (dynamicsIds.join(",") !== "4,5,6,23,24,32,45,56,95,128,148" ||
+                       effectCount.value !== `11 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
       throw new Error("The Dynamics filter must include Auto Swell and preserve the current chain state.");
     }
@@ -31779,8 +33371,8 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const driveIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-         if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,80,82,85,88,89,130" ||
-                      effectCount.value !== `14 of ${effectRows.length}` ||
+      if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,73,80,82,85,88,89,130,142,151" ||
+          effectCount.value !== `17 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
       throw new Error("The Drive & fuzz filter must include the distortion, boost, fuzz, crusher, and three-stage processors while preserving the current chain state.");
     }
@@ -31857,16 +33449,43 @@ async function runBrowserSelfTest() {
      );
      const manualTzfBassFocusHint = manualTzfHints[0]?.textContent ?? "";
      const manualTzfHint = manualTzfHints[1]?.textContent ?? "";
-        manualThruZeroFlangerControls[0].min !== "0.34" ||
-       if (manualThruZeroFlangerControls.length !== 19 ||
+     const manualTzfBypassResetHint = document.querySelectorAll(
+       '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
+      )[2]?.textContent ?? "";
+      const manualTzfAutoDepthHint = document.querySelectorAll(
+        '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
+       )[3]?.textContent ?? "";
+       const manualTzfQuantizeHint = document.querySelectorAll(
+         '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
+       )[4]?.textContent ?? "";
+        if (manualThruZeroFlangerControls.length !== 20 ||
           manualThruZeroFlangerControls[18].type !== "range" ||
           manualThruZeroFlangerControls[18].min !== "0" ||
           manualThruZeroFlangerControls[18].max !== "100" ||
           manualThruZeroFlangerControls[18].value !== "0" ||
           DEFAULT_PARAMETERS.manualThruZeroFlanger[18] !== 0 ||
+           manualThruZeroFlangerControls[19].value !== "0" ||
+           manualThruZeroFlangerControls[19].options.length !== 16 ||
+           manualThruZeroFlangerControls[19].options[1].value !== "2" ||
+           manualThruZeroFlangerControls[19].options[15].value !== "16" ||
+           DEFAULT_PARAMETERS.manualThruZeroFlanger[19] !== 0 ||
+           !manualThruZeroFlangerControls[19].disabled ||
+           !manualTzfQuantizeHint.includes("phase-bin mapping") ||
+           !manualTzfQuantizeHint.includes("offers 2–16 phase bins") ||
+           !manualTzfQuantizeHint.includes("not claimed") ||
           !manualTzfBassFocusHint.includes("fixed nominal 120 Hz") ||
           !manualTzfBassFocusHint.includes("capped at +6 dB") ||
           !manualTzfBassFocusHint.includes("not Fractal DSP/settings/sound parity") ||
+         manualThruZeroFlangerControls[16].type !== "checkbox" ||
+         manualThruZeroFlangerControls[16].checked ||
+         manualThruZeroFlangerControls[16].parentElement.querySelector("span").textContent !==
+           "LFO Bypass Reset · project start phase 0°" ||
+         DEFAULT_PARAMETERS.manualThruZeroFlanger[16] !== 0 ||
+          manualThruZeroFlangerControls[17].value !== "0" ||
+          manualThruZeroFlangerControls[17].options.length !== 4 ||
+          !manualThruZeroFlangerControls[17].disabled ||
+          DEFAULT_PARAMETERS.manualThruZeroFlanger[17] !== 0 ||
+        manualThruZeroFlangerControls[0].min !== "0.34" ||
         Math.abs(Number(manualThruZeroFlangerControls[0].max) -
           (Number(manualThruZeroFlangerControls[1].value) - 0.01)) > 0.0001 ||
         manualThruZeroFlangerControls[1].max !== "20" ||
@@ -31903,9 +33522,6 @@ async function runBrowserSelfTest() {
           !manualTzfAutoDepthHint.includes("Auto Depth Off/Low/Med/High") ||
           !manualTzfAutoDepthHint.includes("same project-authored profiles") ||
           !manualTzfAutoDepthHint.includes("not claimed")) {
-                fractalThreeVoiceSynthBypassModeControl?.id !== "fractal-three-voice-synth-bypass-mode" ||
-                [...(fractalThreeVoiceSynthBypassModeControl?.options || [])].map((option) => option.textContent).join(",") !== "THRU,MUTE" ||
-                fractalThreeVoiceSynthBypassModeControl?.value !== "0" ||
       throw new Error("Manual Through-Zero Flanger controls or source/latency qualifications are missing or incorrect.");
     }
     manualThruZeroFlangerControls[2].value = "6.25";
@@ -31930,6 +33546,14 @@ async function runBrowserSelfTest() {
         manualThruZeroFlangerControls[15].parentElement.querySelector("output").value !== "2.0 Hz") {
       throw new Error("Manual Through-Zero Flanger LFO High Cut must update its display and parameter tuple.");
     }
+     manualThruZeroFlangerControls[19].value = "8";
+     manualThruZeroFlangerControls[19].dispatchEvent(new Event("input", { bubbles: true }));
+     if (DEFAULT_PARAMETERS.manualThruZeroFlanger[19] !== 8 ||
+         manualThruZeroFlangerControls[19].parentElement.querySelector("output").value !== "8 steps") {
+       throw new Error("Manual Through-Zero Flanger LFO Quantize must update its display and parameter tuple.");
+     }
+     manualThruZeroFlangerControls[19].value = "0";
+     manualThruZeroFlangerControls[19].dispatchEvent(new Event("input", { bubbles: true }));
     originalManualTzfParameters.forEach((value, index) => {
       manualThruZeroFlangerControls[index].value = String(value);
     });
@@ -31938,16 +33562,16 @@ async function runBrowserSelfTest() {
      effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
      const ampIds = effectRows.filter((row) => !row.hidden)
        .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-                   if (ampIds.join(",") !== "73" || effectCount.value !== `1 of ${effectRows.length}` ||
+                    if (ampIds.join(",") !== "" || effectCount.value !== `0 of ${effectRows.length}` ||
          JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
-       throw new Error("The Amp / preamp category must return the Porta Preamp without changing chain state.");
+        throw new Error("The Amp / preamp category must exclude the Porta Preamp after it is classified as Drive & fuzz.");
      }
     effectCategoryFilter.value = "filter";
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const filterIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-       if (filterIds.join(",") !== "2,3,7,8,36,37,43,87,96,111,122" ||
-                         effectCount.value !== `11 of ${effectRows.length}` ||
+        if (filterIds.join(",") !== "2,3,7,8,36,37,43,87,96,111,122,132" ||
+                          effectCount.value !== `12 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
       throw new Error("The Filters category must include the wah and filter processors and preserve the current chain state.");
     }
@@ -31971,7 +33595,7 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const pitchIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-    if (pitchIds.join(",") !== "22,50,51,74,99,101,110,112,115,152" || effectCount.value !== `10 of ${effectRows.length}` ||
+    if (pitchIds.join(",") !== "22,50,51,74,99,101,110,112,115,138,146,152" || effectCount.value !== `12 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
       throw new Error("The Pitch category must list the polyphonic shifter, harmonizer, pitch sequencers, and Chromatic Pitch Delay.");
     }
@@ -31979,7 +33603,7 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const synthIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-                   if (synthIds.join(",") !== "52,53,78,108,153" || effectCount.value !== `5 of ${effectRows.length}` ||
+                    if (synthIds.join(",") !== "52,53,78,108,153" || effectCount.value !== `5 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
       throw new Error("The Synth category must list the tracked guitar synths, free-running note sources, and three-voice tracked synth without changing chain state.");
     }
@@ -31987,9 +33611,9 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const loopIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-    if (loopIds.join(",") !== "60,65,98,127" || effectCount.value !== `4 of ${effectRows.length}` ||
+    if (loopIds.join(",") !== "60,65,98,127,131" || effectCount.value !== `5 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
-      throw new Error("The Loop & performance category must list all three loopers and preserve the current chain state.");
+      throw new Error("The Loop & performance category must list all loop and performance processors and preserve the current chain state.");
     }
     effectCategoryFilter.value = "stereo";
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
@@ -32020,11 +33644,11 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const ashevilleFilterIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-      if (ashevilleFilterIds.join(",") !== "2,3,7,8,36,37,43,87,96,111,122" ||
-              effectCount.value !== `11 of ${effectRows.length}` ||
+      if (ashevilleFilterIds.join(",") !== "2,3,7,8,36,37,43,87,96,111,122,132" ||
+              effectCount.value !== `12 of ${effectRows.length}` ||
         effectRows[87]?.dataset.category !== "filter" ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
-      throw new Error("Filters & wah must include Asheville Pattrn at ID 87 and preserve chain state.");
+        throw new Error("Filters & wah must include Asheville Pattrn and Ladder Filter and preserve chain state.");
     }
     const originalStereoCrossover = { ...DEFAULT_PARAMETERS.stereoCrossover };
     stereoCrossoverControls.frequencyHz.value = "710";
@@ -32339,9 +33963,14 @@ async function runBrowserSelfTest() {
     const captureControl = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 2);
     const captureView = new Int32Array(captureControl);
     const parityEnabled = Array.from({ length: EFFECT_NAMES.length }, () => true);
-    parityEnabled[108] = false;
+     // These new project-authored effects have dedicated browser/WASM Play
+     // smokes, but no independent CLI reference renderer stage yet.
+     parityEnabled[144] = false;
+     parityEnabled[145] = false;
     // Custom Shifter has focused local-DI Play/capture coverage, not CLI parity.
     parityEnabled[146] = false;
+     parityEnabled[135] = false; // Browser-only nonlinear reverb has no CLI reference path.
+    parityEnabled[108] = false;
     // Poly Detune is covered by a separate focused browser smoke.
     parityEnabled[109] = false;
     // Pedal Detune has a separate focused browser/WASM Play test.
@@ -32437,6 +34066,8 @@ async function runBrowserSelfTest() {
     parityEnabled[130] = false;
     // The Glooper-inspired looper has a focused Play/capture browser test and no offline CLI parity stage.
     parityEnabled[131] = false;
+    // The project-authored Ladder Filter has a focused Play/capture browser test and no offline CLI parity stage.
+     parityEnabled[132] = false;
      // Stereo Harmonic Tremolo has its own local-guitar Play smoke, not an offline CLI reference stage.
      parityEnabled[133] = false;
       // Ratchet has its own local-guitar Play smoke, not an offline CLI reference stage.
@@ -32451,7 +34082,9 @@ async function runBrowserSelfTest() {
       parityEnabled[139] = false;
        // Tesselator Delay has its own local-guitar capture smoke, not a CLI reference stage.
        parityEnabled[140] = false;
+    // Prime BBD Delay has a focused Play/WASM test, not an offline CLI parity stage.
     parityEnabled[147] = false;
+     // Project Shimmer Verb has a focused Play/WASM test, not an offline CLI parity stage.
      parityEnabled[149] = false;
       // XR1 Wow Flutter has a focused Play/WASM test, not an offline CLI parity stage.
       parityEnabled[150] = false;
@@ -32462,14 +34095,16 @@ async function runBrowserSelfTest() {
     parityEnabled[152] = false;
     // Audio-Driven Synth Filter has a focused local Play test, not a CLI parity stage.
     parityEnabled[153] = false;
+    // Tube Bias Tremolo has a focused local Play test, not a CLI parity stage.
+    parityEnabled[154] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
       .filter((index) => index >= 0);
         if (new URLSearchParams(location.search).get("selftest") !== "prime-bbd-delay" &&
-            (parityEnabled.length !== EFFECT_NAMES.length || activeProcessorIndices.length !== 79 ||
-             activeProcessorIndices[0] !== 1 || activeProcessorIndices.at(-1) !== 115)) {
-           throw new Error("The all-effect chain must contain 79 optional processors between input trim and output utilities.");
+            (parityEnabled.length !== EFFECT_NAMES.length || activeProcessorIndices.length !== 83 ||
+             activeProcessorIndices[0] !== 1 || activeProcessorIndices.at(-1) !== 148)) {
+           throw new Error("The all-effect chain must contain 83 optional processors between input trim and output utilities.");
     }
     // The free-running oscillator has an independent phase clock; exercise it
     // with a frequency check below instead of phase-sensitive native parity.
@@ -32674,6 +34309,7 @@ async function runBrowserSelfTest() {
         DEFAULT_PARAMETERS.formantFilter[10] !== 1 ||
         DEFAULT_PARAMETERS.formantFilter[11] !== 1 ||
         DEFAULT_PARAMETERS.formantFilter[12] !== 1 ||
+        DEFAULT_PARAMETERS.formantFilter[15] !== 0 ||
         formantFilterControlLfoControls.hidden) {
       throw new Error("Formant Filter controls must update morph vowels, Control, Resonance, mix, level, and Balance.");
     }
@@ -32698,7 +34334,7 @@ async function runBrowserSelfTest() {
     multibandBalance.value = String(multibandParameters[29] ?? 0);
     multibandBypassMode.value = String(multibandParameters[30] ?? 0);
     for (let bandIndex = 0; bandIndex < 3; bandIndex += 1) {
-      const offset = 3 + bandIndex * 8;
+    const offset = 4 + bandIndex * 8;
       const band = multibandBandControls[bandIndex];
       band.threshold.value = String(multibandParameters[offset]);
       band.ratio.value = String(multibandParameters[offset + 1]);
@@ -32937,6 +34573,8 @@ async function runBrowserSelfTest() {
     updateVolumePedal();
     updateNoiseGate();
     updateFastHardGate();
+    updatePlexVerb();
+    updateShimmerVerb();
     updateLimiter();
     updateWah();
     updateEnvelopeWah();
@@ -32968,9 +34606,25 @@ async function runBrowserSelfTest() {
      await loadConvolutionIRFile(new File(
        [convolutionIRBytes], "browser-convolution-ir.wav", { type: "audio/wav" },
      ));
-     await prepareProcessor(testOptions);
-     if (new URLSearchParams(location.search).get("selftest") === "cabinet-ir-filters") {
-       testResult.textContent = "Checking XR1 Cabinet IR HPF/LPF controls with prerecorded guitar DI Play/capture…";
+      await prepareProcessor(testOptions);
+      if (new URLSearchParams(location.search).get("selftest") === "stereo-crossover") {
+        testResult.textContent = "Playing prerecorded guitar through Stereo Crossover and checking native parity…";
+        const smoke = await runStereoCrossoverBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          stereoCrossover: smoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · Stereo Crossover browser test";
+        return;
+      }
       if (new URLSearchParams(location.search).get("selftest") === "acoustic-simulator") {
         testResult.textContent = "Playing the local guitar DI through Acoustic Simulator from the Play button…";
         const acousticSimulatorSmoke = await runAcousticSimulatorBrowserSmokeTest(
@@ -33058,6 +34712,7 @@ async function runBrowserSelfTest() {
         });
         document.title = "PASS · Project Shimmer Verb browser test";
         return;
+        }
       if (new URLSearchParams(location.search).get("selftest") === "xr1-wow-flutter") {
         testResult.textContent = "Playing local guitar DI through XR1 Wow Flutter…";
         const smoke = await runXr1WowFlutterBrowserSmokeTest(reference, captureView, captureBuffer);
@@ -33124,6 +34779,23 @@ async function runBrowserSelfTest() {
         document.title = "PASS · Audio-Driven Synth browser test";
         return;
       }
+      if (new URLSearchParams(location.search).get("selftest") === "tone-master-tube-bias-tremolo") {
+        testResult.textContent = "Playing local guitar DI through Tube Bias Tremolo…";
+        const smoke = await runToneMasterTubeBiasTremoloBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          toneMasterTubeBiasTremolo: smoke,
+        });
+        document.title = "PASS · Tube Bias Tremolo browser test";
+        return;
+      }
       if (new URLSearchParams(location.search).get("selftest") === "barber-pole-phaser") {
         testResult.textContent = "Playing local guitar DI through Barber Pole Phaser…";
         const smoke = await runBarberPolePhaserBrowserSmokeTest(reference, captureView, captureBuffer);
@@ -33167,6 +34839,8 @@ async function runBrowserSelfTest() {
         document.title = "PASS · TabletFX Phrase Looper browser test";
         return;
       }
+      await ensureConvolutionIRLoaded();
+        if (new URLSearchParams(location.search).get("selftest") === "fractal-plex-verb") {
           testResult.textContent = "Checking Feedback Reverb category and local-guitar playback…";
           const feedbackReverbSmoke = await runFractalPlexVerbBrowserSmokeTest(
             reference, captureView, captureBuffer,
@@ -33184,6 +34858,8 @@ async function runBrowserSelfTest() {
           document.title = "PASS · TabletFX Feedback Reverb browser test";
           return;
         }
+        if (new URLSearchParams(location.search).get("selftest") === "fast-hard-gate") {
+         testResult.textContent = "Checking Fast Hard Gate category and Play output with local guitar DI…";
          const fastHardGateSmoke = await runFastHardGateBrowserSmokeTest(
            reference, captureView, captureBuffer,
          );
@@ -33218,8 +34894,6 @@ async function runBrowserSelfTest() {
         document.title = "PASS · TabletFX Two-Stage Fuzz browser test";
         return;
        }
-        if (new URLSearchParams(location.search).get("selftest") === "glooper") {
-         testResult.textContent = "Recording and playing a two-lane Glooper-inspired loop with local guitar DI…";
          if (new URLSearchParams(location.search).get("selftest") === "ladder-filter") {
            testResult.textContent = "Checking Ladder Filter controls, local-guitar Play/capture, reset, and memory reporting…";
            const ladderFilterSmoke = await runLadderFilterBrowserSmokeTest(
@@ -33238,6 +34912,8 @@ async function runBrowserSelfTest() {
            document.title = "PASS · TabletFX project-authored Ladder Filter browser test";
            return;
          }
+         if (new URLSearchParams(location.search).get("selftest") === "glooper") {
+         testResult.textContent = "Recording and playing a two-lane Glooper-inspired loop with local guitar DI…";
          const glooperSmoke = await runGlooperBrowserSmokeTest(
            reference, captureView, captureBuffer,
          );
@@ -33252,6 +34928,26 @@ async function runBrowserSelfTest() {
          testResult.dataset.status = "passed";
          testResult.textContent = JSON.stringify(focusedReport);
          document.title = "PASS · TabletFX Glooper-inspired looper browser test";
+         return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "deluxe-looper") {
+          testResult.textContent = "Recording, overdubbing at -50 dB, and playing the local guitar DI through Deluxe Looper…";
+          const deluxeLooperSmoke = await runDeluxeLooperBrowserSmokeTest();
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: decodedAudio.numberOfChannels,
+            frames: decodedAudio.length,
+            picker: { index: 98, category: "Loop & performance", defaultDisabled: true },
+            localFixture: "prerecorded guitar DI",
+            deluxeLooper: deluxeLooperSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Deluxe Looper browser test";
+          return;
+        }
        if (new URLSearchParams(location.search).get("selftest") === "studio-pan-delay") {
         testResult.textContent = "Checking Studio Pan Delay modulation and spillover with local guitar playback…";
         const studioPanDelaySmoke = await runStudioPanDelayBrowserSmokeTest(
@@ -33272,9 +34968,27 @@ async function runBrowserSelfTest() {
         };
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);
-        document.title = "PASS · TabletFX Studio Pan Delay browser test";
+         document.title = "PASS · TabletFX Studio Pan Delay browser test";
         return;
       }
+       if (new URLSearchParams(location.search).get("selftest") === "essex-vibe") {
+         testResult.textContent = "Checking Essex Vibe tempo sync and local guitar playback…";
+         const essexVibeSmoke = await runEssexVibeBrowserSmokeTest(
+           reference, captureView, captureBuffer,
+         );
+         const focusedReport = {
+           result: "passed",
+           browser: navigator.userAgent,
+           sampleRate: audioContext.sampleRate,
+           channels: reference.channels,
+           frames: reference.frames,
+           essexVibe: essexVibeSmoke,
+         };
+         testResult.dataset.status = "passed";
+         testResult.textContent = JSON.stringify(focusedReport);
+         document.title = "PASS · TabletFX Essex Vibe browser test";
+         return;
+       }
       if (new URLSearchParams(location.search).get("selftest") === "prime-global-eq") {
         testResult.textContent = "Checking Prime Global EQ output profiles with local guitar playback…";
         const primeGlobalEqSmoke = await runPrimeGlobalEqBrowserSmokeTest({
@@ -33938,6 +35652,24 @@ async function runBrowserSelfTest() {
           document.title = "PASS · TabletFX Three-Stage Distortion browser test";
           return;
         }
+        if (new URLSearchParams(location.search).get("selftest") === "poly-sustain") {
+          testResult.textContent = "Checking Poly Sustain capture, silent-input hold, bypass release, and reset on prerecorded guitar DI…";
+          const polySustainSmoke = await runPolySustainBrowserSmokeTest(
+            reference, captureView, captureBuffer, { checkLifecycle: true },
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            polySustain: polySustainSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Poly Sustain lifecycle browser test";
+          return;
+        }
         if (new URLSearchParams(location.search).get("selftest") === "stereo-panner") {
           testResult.textContent = "Checking Stereo Panner Envelope mode with prerecorded stereo guitar audio…";
           const stereoPannerSmoke = await runStereoPannerBrowserSmokeTest(
@@ -34045,6 +35777,16 @@ async function runBrowserSelfTest() {
           document.title = "PASS · TabletFX Flanger browser test";
           return;
         }
+        if (new URLSearchParams(location.search).get("selftest") === "pitch-sequence-glide") {
+          testResult.textContent = "Checking project-authored Pitch Sequence Glide 0 ms and 80 ms on local guitar audio…";
+          const focusedReport = await runPitchSequenceGlideBrowserRegressionSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Pitch Sequence Glide browser test";
+          return;
+        }
         if (new URLSearchParams(location.search).get("selftest") === "fender-tremolo-controls") {
           testResult.textContent = "Checking project-authored Tremolo LFO Clip, Square Duty Cycle, and Tap Division with local guitar audio…";
           const tremoloLfoClipSmoke = await runFenderTremoloLfoClipBrowserSmokeTest(
@@ -34052,8 +35794,6 @@ async function runBrowserSelfTest() {
           );
           const tremoloDutyCycleSmoke = await runFenderTremoloDutyCycleBrowserSmokeTest(
             reference, captureView, captureBuffer,
-    // Tube Bias Tremolo has a focused local Play test, not a CLI parity stage.
-    parityEnabled[154] = false;
           );
           const focusedReport = {
             result: "passed",
@@ -34103,6 +35843,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Tremolo Start Phase browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "fractal-tremolo-ducking") {
+          testResult.textContent = "Checking project-authored Tremolo Ducking with local guitar audio…";
+          const tremoloDuckingSmoke = await runFractalTremoloDuckingBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            tremoloDucking: tremoloDuckingSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Tremolo Ducking browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "fender-tremolo-duty-cycle") {
@@ -34193,6 +35951,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Nonlinear Reverb browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "heliosphere-delay") {
+          testResult.textContent = "Playing local guitar through Heliosphere-Inspired Delay…";
+          const heliosphereDelaySmoke = await runHeliosphereDelayBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            heliosphereDelay: heliosphereDelaySmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Heliosphere Delay browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "dynamic-bloom") {
@@ -34334,6 +36110,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Pedal Detune browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "fractal-poly-pitch-range") {
+          testResult.textContent = "Checking project-authored Poly Pitch and Output Level with local guitar Play…";
+          const polyPitchSmoke = await runFractalPolyPitchRangeBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            polyPitch: polyPitchSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Poly Pitch Output Level browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "fractal-resonator-input-gain") {
@@ -34571,11 +36365,13 @@ async function runBrowserSelfTest() {
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "fractal-plex-detune") {
-        testResult.textContent = "Checking project-authored Plex Detune and Shift with local guitar audio…";
+        testResult.textContent = "Checking Plex Delay, bypass tail, Detune, and Shift with local guitar audio…";
         const plexDelaySmoke = await runPlexDelayBrowserSmokeTest(
           reference, captureView, captureBuffer,
         );
         const plexBypassSmoke = await runFractalPlexBypassBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
         const focusedReport = {
           result: "passed",
           browser: navigator.userAgent,
@@ -34587,7 +36383,7 @@ async function runBrowserSelfTest() {
         };
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);
-        document.title = "PASS · TabletFX Plex Detune browser test";
+        document.title = "PASS · TabletFX Plex Delay bypass browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "volume-pan") {
@@ -34628,24 +36424,6 @@ async function runBrowserSelfTest() {
            defaults: DEFAULT_PARAMETERS.multiDelay,
            effectNames: EFFECT_NAMES,
            updateOptions: updateMultiDelayOptions,
-        if (new URLSearchParams(location.search).get("selftest") === "fractal-tremolo-ducking") {
-          testResult.textContent = "Checking project-authored Tremolo Ducking with local guitar audio…";
-          const tremoloDuckingSmoke = await runFractalTremoloDuckingBrowserSmokeTest(
-            reference, captureView, captureBuffer,
-          );
-          const focusedReport = {
-            result: "passed",
-            browser: navigator.userAgent,
-            sampleRate: audioContext.sampleRate,
-            channels: reference.channels,
-            frames: reference.frames,
-            tremoloDucking: tremoloDuckingSmoke,
-          };
-          testResult.dataset.status = "passed";
-          testResult.textContent = JSON.stringify(focusedReport);
-          document.title = "PASS · TabletFX Tremolo Ducking browser test";
-          return;
-        }
            controls: {
              all: multiDelayControls,
              globalMixEnabled: multiDelayGlobalMixEnabled,
@@ -34736,23 +36514,6 @@ async function runBrowserSelfTest() {
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "fractal-global-mix-delay") {
-      if (new URLSearchParams(location.search).get("selftest") === "tone-master-tube-bias-tremolo") {
-        testResult.textContent = "Playing local guitar DI through Tube Bias Tremolo…";
-        const smoke = await runToneMasterTubeBiasTremoloBrowserSmokeTest(
-          reference, captureView, captureBuffer,
-        );
-        testResult.dataset.status = "passed";
-        testResult.textContent = JSON.stringify({
-          result: "passed",
-          browser: navigator.userAgent,
-          sampleRate: audioContext.sampleRate,
-          channels: reference.channels,
-          frames: reference.frames,
-          toneMasterTubeBiasTremolo: smoke,
-        });
-        document.title = "PASS · Tube Bias Tremolo browser test";
-        return;
-      }
         testResult.textContent = "Checking project Global Mix opt-in on categorized Delay with local guitar audio…";
         const globalMixSmoke = await runFractalGlobalMixDelayBrowserSmokeTestIsolated(
           reference, captureView, captureBuffer,

@@ -1,9 +1,8 @@
 .PHONY: test-euclidean-delay web-test-euclidean-delay bench-euclidean-delay
-
+.PHONY: test-euclidean-delay web-test-euclidean-delay bench-euclidean-delay
 .PHONY: web-test-studio-pan-delay
 web-test-studio-pan-delay: web-build
 	$(PYTHON) scripts/web.py test-studio-pan-delay
-
 test-euclidean-delay:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_euclidean_delay_tests
 
@@ -12,6 +11,10 @@ web-test-euclidean-delay: test-euclidean-delay web-build
 
 bench-euclidean-delay:
 	$(PYTHON) scripts/run_cmake.py bench-euclidean-delay
+
+.PHONY: bench-essex-vibe
+bench-essex-vibe:
+	$(PYTHON) scripts/run_cmake.py bench-essex-vibe
 
 .PHONY: test-synth-texture-reverb web-test-synth-texture-reverb bench-synth-texture-reverb
 
@@ -33,9 +36,11 @@ web-test-prime-drum-machine: test-prime-drum-machine web-build
 
 bench-prime-drum-machine:
 	$(PYTHON) scripts/run_cmake.py bench-prime-drum-machine
+
 .PHONY: bench-fractal-three-voice-synth-bass
 bench-fractal-three-voice-synth-bass:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-three-voice-synth-bass
+
 .PHONY: inspect-fractal-synth-bass-benchmark
 inspect-fractal-synth-bass-benchmark:
 	$(PYTHON) scripts/inspect_fractal_synth_bass_benchmark.py
@@ -45,17 +50,22 @@ inspect-fractal-synth-bass-benchmark:
 bench-step-tremolo:
 	$(PYTHON) scripts/run_cmake.py bench-step-tremolo
 
-.PHONY: bench-fractal-tremolo-ducking
-bench-fractal-tremolo-ducking:
-	$(PYTHON) scripts/run_cmake.py bench-fractal-tremolo-ducking
-.PHONY: bench-prime-global-eq
-bench-prime-global-eq:
 .PHONY: test-tone-master-tube-bias-tremolo bench-tone-master-tube-bias-tremolo
 test-tone-master-tube-bias-tremolo:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_tone_master_tube_bias_tremolo_tests --test-filter '^tabletfx_tone_master_tube_bias_tremolo_tests$$' --verbose
 
 bench-tone-master-tube-bias-tremolo:
 	$(PYTHON) scripts/run_cmake.py bench-tone-master-tube-bias-tremolo
+
+.PHONY: web-test-tone-master-tube-bias-tremolo
+web-test-tone-master-tube-bias-tremolo: test-tone-master-tube-bias-tremolo web-build
+	$(PYTHON) scripts/web.py test-tone-master-tube-bias-tremolo
+
+.PHONY: bench-fractal-tremolo-ducking
+bench-fractal-tremolo-ducking:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-tremolo-ducking
+.PHONY: bench-prime-global-eq
+bench-prime-global-eq:
 	python3 scripts/run_cmake.py bench-prime-global-eq
 .PHONY: web-test-prime-global-eq
 web-test-prime-global-eq: web-build
@@ -68,6 +78,10 @@ test-fast-hard-gate:
 web-test-fast-hard-gate: test-fast-hard-gate web-build
 	$(PYTHON) scripts/web.py test-fast-hard-gate
 
+.PHONY: web-test-fast-hard-gate-cached
+web-test-fast-hard-gate-cached:
+	$(PYTHON) scripts/web.py test-fast-hard-gate
+
 bench-fast-hard-gate:
 	$(PYTHON) scripts/run_cmake.py bench-fast-hard-gate
 
@@ -77,6 +91,10 @@ test-plex-verb:
 
 web-test-fractal-plex-verb: test-plex-verb web-build
 	$(PYTHON) scripts/web.py test-fractal-plex-verb
+
+
+
+
 
 bench-plex-verb:
 	$(PYTHON) scripts/run_cmake.py bench-plex-verb
@@ -94,6 +112,14 @@ bench-fractal-ladder-filter:
 .PHONY: web-test-fender-tremolo-controls
 web-test-fender-tremolo-controls: web-build
 	$(PYTHON) scripts/web.py test-fender-tremolo-controls
+
+.PHONY: web-test-pitch-sequence-glide
+web-test-pitch-sequence-glide: web-build
+	$(PYTHON) scripts/web.py test-pitch-sequence-glide
+
+.PHONY: inspect-pitch-sequencer-glide-context
+inspect-pitch-sequencer-glide-context:
+	$(PYTHON) scripts/inspect_effect_context.py 'web/app.js::get("selftest") === "pitch-sequence-glide"' 'web/app.js::get("selftest") === "fender-tremolo-controls"' 'web/app.js::testResult.dataset.status' 'scripts/web.py::if result.get("status") != "passed"'
 
 .PHONY: inspect-fender-tremolo-control-context
 inspect-fender-tremolo-control-context:
@@ -118,6 +144,7 @@ web-test-ratchet: test-ratchet web-build
 
 bench-ratchet:
 	$(PYTHON) scripts/run_cmake.py bench-ratchet
+
 .PHONY: test-nonlinear-reverb
 test-nonlinear-reverb:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_nonlinear_reverb_tests
@@ -158,6 +185,10 @@ web-smoke-crystal-echoes:
 bench-crystal-echoes:
 	$(PYTHON) scripts/run_cmake.py bench-crystal-echoes
 
+.PHONY: inspect-crystal-wasm-adapter
+inspect-crystal-wasm-adapter:
+	$(PYTHON) scripts/inspect_effect_context.py include/tabletfx/effects/crystal_echoes.hpp::CrystalEchoesParameters include/tabletfx/effects/crystal_echoes.hpp::set_parameters apps/crystal_echoes_bench.cpp::feedback_mode src/web/wasm_chain.cpp::configure_crystal_echoes web/app.js::crystalEchoes
+
 .PHONY: test-crisscross-delay web-test-crisscross-delay web-smoke-crisscross-delay bench-crisscross-delay
 test-crisscross-delay:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_crisscross_delay_tests --test-filter tabletfx_crisscross_delay_tests --verbose
@@ -183,11 +214,15 @@ web-smoke-tesselator-delay:
 
 bench-tesselator-delay:
 	$(PYTHON) scripts/run_cmake.py bench-tesselator-delay
+
 .PHONY: test-acoustic-simulator bench-acoustic-simulator
 test-acoustic-simulator:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_acoustic_simulator_tests --test-filter tabletfx_acoustic_simulator_tests --verbose
+
+
 bench-acoustic-simulator:
 	$(PYTHON) scripts/run_cmake.py bench-acoustic-simulator
+
 .PHONY: test-porta-box424 bench-porta-box424
 test-porta-box424:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_porta_box424_tests --test-filter tabletfx_porta_box424_tests --verbose
@@ -222,8 +257,10 @@ inspect-porta-app-diff:
 .PHONY: web-test-acoustic-simulator web-smoke-acoustic-simulator
 web-test-acoustic-simulator: test-acoustic-simulator web-build
 	$(PYTHON) scripts/web.py test-acoustic-simulator
+
 web-smoke-acoustic-simulator:
 	$(PYTHON) scripts/web.py test-acoustic-simulator
+
 .PHONY: web-test-poly-sustain web-smoke-poly-sustain bench-poly-sustain
 
 web-test-poly-sustain: test-poly-sustain web-build
@@ -234,6 +271,9 @@ web-smoke-poly-sustain:
 
 bench-poly-sustain:
 	$(PYTHON) scripts/run_cmake.py bench-poly-sustain
+
+
+
 .PHONY: test-multiband-compressor web-test-multiband-compressor bench-multiband-compressor test-multiband-publish-selector
 test-multiband-compressor:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_multiband_compressor_tests --test-filter tabletfx_multiband_compressor_tests --verbose
@@ -260,6 +300,13 @@ web-smoke-dynamic-bloom:
 bench-dynamic-bloom:
 	$(PYTHON) scripts/run_cmake.py bench-dynamic-bloom
 
+
+
+.PHONY: inspect-heliosphere-integration-context
+inspect-heliosphere-integration-context:
+	$(PYTHON) scripts/inspect_heliosphere_integration_context.py
+
+
 .PHONY: test-xr1-cabinet-ir test-xr1-cabinet-ir-filters web-test-xr1-cabinet-ir-filters bench-xr1-cabinet-ir-filters
 test-xr1-cabinet-ir:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_cabinet_ir_tests
@@ -278,11 +325,14 @@ test-muff-fuzz:
 
 web-test-muff-fuzz: test-muff-fuzz web-build
 	$(PYTHON) scripts/web.py test-muff-fuzz
+
 .PHONY: test-glooper web-test-glooper bench-glooper
 test-glooper:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_glooper_tests
+
 web-test-glooper: test-glooper web-build
 	$(PYTHON) scripts/web.py test-glooper
+
 bench-glooper:
 	$(PYTHON) scripts/run_cmake.py bench-glooper
 .PHONY: bench-porta-preamp
@@ -349,6 +399,19 @@ web-smoke-barber-pole-phaser:
 bench-barber-pole-phaser:
 	$(PYTHON) scripts/run_cmake.py bench-barber-pole-phaser
 
+.PHONY: test-stereo-crossover web-test-stereo-crossover web-smoke-stereo-crossover
+test-stereo-crossover:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_stereo_crossover_tests
+
+web-test-stereo-crossover:
+	$(PYTHON) scripts/run_cmake.py build
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_stereo_crossover_tests
+	$(PYTHON) scripts/web.py build
+	$(PYTHON) scripts/web.py test-stereo-crossover
+
+web-smoke-stereo-crossover:
+	$(PYTHON) scripts/web.py test-stereo-crossover
+
 .PHONY: test-deluxe-looper web-test-deluxe-looper
 test-deluxe-looper:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_deluxe_looper_tests --test-filter tabletfx_deluxe_looper_tests
@@ -363,13 +426,49 @@ bench-deluxe-looper:
 .PHONY: test-phrase-looper web-test-phrase-looper bench-phrase-looper
 test-phrase-looper:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_looper_tests --test-filter tabletfx_looper_tests --verbose
+
 web-test-phrase-looper: test-phrase-looper web-build
 	$(PYTHON) scripts/web.py test-phrase-looper
+
 bench-phrase-looper:
 	$(PYTHON) scripts/run_cmake.py bench-phrase-looper
+
+
+.PHONY: inspect-xr1-doc-hunks
+inspect-xr1-doc-hunks:
+	$(PYTHON) scripts/inspect_xr1_doc_hunks.py
+
+.PHONY: inspect-xr1-phrase-selectors
+inspect-xr1-phrase-selectors:
+	$(PYTHON) scripts/inspect_xr1_phrase_selectors.py
+
+.PHONY: inspect-xr1-phrase-capture-docs
+inspect-xr1-phrase-capture-docs:
+	$(PYTHON) scripts/inspect_xr1_phrase_capture_docs.py
+
+
+
 .PHONY: test-fractal-custom-shifter
+
+inspect-custom-shifter-implementation:
+	$(PYTHON) scripts/inspect_custom_shifter_implementation.py
+
 test-fractal-custom-shifter:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_fractal_custom_shifter_tests --test-filter tabletfx_fractal_custom_shifter_tests --verbose
+
+.PHONY: inspect-effect-source
+INSPECT_EFFECT ?= fractal-chromatic-feedback
+inspect-effect-source:
+	$(PYTHON) scripts/inspect_effect_source.py --effect $(INSPECT_EFFECT)
+
+.PHONY: inspect-effect-publish-diff-fractal-chromatic-pitch inspect-effect-publish-diff-fractal-custom-shifter
+inspect-effect-publish-diff-fractal-chromatic-pitch:
+	$(PYTHON) scripts/inspect_effect_publish_diff.py fractal-chromatic-pitch
+
+inspect-effect-publish-diff-fractal-custom-shifter:
+	$(PYTHON) scripts/inspect_effect_publish_diff.py fractal-custom-shifter
+
+
 .PHONY: test-fractal-chromatic-pitch web-test-fractal-chromatic-pitch web-smoke-fractal-chromatic-pitch bench-fractal-chromatic-pitch
 test-fractal-chromatic-pitch:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_fractal_chromatic_pitch_tests --test-filter tabletfx_fractal_chromatic_pitch_tests --verbose
@@ -382,6 +481,71 @@ web-smoke-fractal-chromatic-pitch: web-build
 
 bench-fractal-chromatic-pitch:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-chromatic-pitch
+
+.PHONY: inspect-phrase-looper-benchmark
+.PHONY: inspect-xr1-checkpoint-selector
+inspect-xr1-checkpoint-selector:
+	$(PYTHON) scripts/inspect_xr1_checkpoint_selector.py
+
+.PHONY: inspect-xr1-checkpoint-registries
+inspect-xr1-checkpoint-registries:
+	$(PYTHON) scripts/inspect_xr1_checkpoint_registries.py
+
+.PHONY: inspect-xr1-selector-material
+test-xr1-phrase-looper-checkpoint-plans:
+	$(PYTHON) scripts/test_xr1_phrase_looper_checkpoint_plans.py
+
+.PHONY: isolated-xr1-phrase-looper-plan isolated-xr1-phrase-looper-publish test-xr1-phrase-looper-checkpoint
+isolated-xr1-phrase-looper-plan:
+	$(PYTHON) scripts/xr1_phrase_looper_checkpoint.py plan
+
+isolated-xr1-phrase-looper-publish:
+	$(PYTHON) scripts/xr1_phrase_looper_checkpoint.py publish
+
+test-xr1-phrase-looper-checkpoint:
+	$(PYTHON) scripts/test_xr1_phrase_looper_checkpoint.py
+
+probe-xr1-focused-list-independence:
+	$(PYTHON) scripts/probe_xr1_focused_list_independence.py
+
+inspect-xr1-focused-allowlist:
+	$(PYTHON) scripts/inspect_xr1_focused_allowlist.py
+
+inspect-xr1-browser-operations:
+	$(PYTHON) scripts/inspect_xr1_browser_operations.py
+
+inspect-xr1-signature-repr:
+	$(PYTHON) scripts/inspect_xr1_signature_repr.py
+
+inspect-xr1-html-diff:
+	$(PYTHON) scripts/inspect_xr1_html_diff.py
+
+inspect-xr1-selector-schema:
+	$(PYTHON) scripts/inspect_xr1_selector_schema.py
+
+inspect-xr1-selector-material:
+	$(PYTHON) scripts/inspect_xr1_selector_material.py
+
+inspect-phrase-looper-benchmark:
+	python3 scripts/inspect_source_lines.py FLAGSHIP_EFFECT_COMPARISON.md 465 465
+	python3 scripts/inspect_source_lines.py IMPLEMENTATION_CHECKLIST.md 629 629
+	python3 scripts/inspect_source_lines.py IMPLEMENTATION_CHECKLIST.md 646 647
+	python3 scripts/inspect_source_lines.py research-state.json 1338 1340
+	python3 scripts/inspect_source_lines.py scripts/inspect_matching_lines.py 1 180
+	python3 scripts/inspect_source_lines.py scripts/test_xr1_checkpoint_selector.py 1 280
+	python3 scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 1600 1880
+	python3 scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 1858 1990
+	python3 scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 1984 2055
+	python3 scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 2050 2188
+
+.PHONY: update-xr1-phrase-looper-benchmark
+update-xr1-phrase-looper-benchmark:
+	python3 scripts/update_xr1_phrase_looper_benchmark.py
+
+.PHONY: inspect-xr1-flagship-loop-hash
+inspect-xr1-flagship-loop-hash:
+	python3 scripts/inspect_xr1_flagship_loop_hash.py
+
 .PHONY: test-feedbacker web-test-feedbacker bench-feedbacker
 test-feedbacker:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_feedbacker_tests --verbose
@@ -389,27 +553,39 @@ test-feedbacker:
 
 web-test-feedbacker: test-feedbacker web-build
 	$(PYTHON) scripts/web.py test-feedbacker
+
 bench-feedbacker:
 	$(PYTHON) scripts/run_cmake.py bench-feedbacker
+
 .PHONY: test-plex-delay-bypass-metrics
 test-plex-delay-bypass-metrics:
 	$(PYTHON) scripts/run_cmake.py test-plex-delay-bypass-metrics
+
 include $(dir $(lastword $(MAKEFILE_LIST)))shimmer_verb.mk
+
 .PHONY: test-mice-distortion web-test-mice-distortion bench-mice-distortion
 test-mice-distortion:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_mice_distortion_tests --test-filter '^tabletfx_mice_distortion_tests$$' --verbose
+
 web-test-mice-distortion: test-mice-distortion web-build
 	$(PYTHON) scripts/web.py test-mice-distortion
+
 bench-mice-distortion:
 	$(PYTHON) scripts/run_cmake.py bench-mice-distortion
+
 .PHONY: test-twelve-string-doubler web-test-twelve-string-doubler web-smoke-twelve-string-doubler bench-twelve-string-doubler
 test-twelve-string-doubler:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_twelve_string_doubler_tests --test-filter '^tabletfx_twelve_string_doubler_tests$$' --verbose
+
 web-test-twelve-string-doubler: test-twelve-string-doubler web-build
 	$(PYTHON) scripts/web.py test-twelve-string-doubler
+
 web-smoke-twelve-string-doubler:
 	$(PYTHON) scripts/web.py test-twelve-string-doubler
+
 bench-twelve-string-doubler:
 	$(PYTHON) scripts/run_cmake.py bench-twelve-string-doubler
+
 .PHONY: test-audio-driven-synth web-test-audio-driven-synth bench-audio-driven-synth
 test-audio-driven-synth:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_audio_driven_synth_tests --test-filter '^tabletfx_audio_driven_synth_tests$$' --verbose

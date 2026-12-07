@@ -97,6 +97,7 @@ void test_mute_fx_in_bypass_passes_dry_and_spills_tail_without_allocations() {
     require(thru_audio == original,
             "project THRU bypass should preserve input exactly");
 }
+
 void report_mute_fx_in_bypass_callback_cost() {
     constexpr std::size_t measurement_count = 10000U;
     constexpr std::size_t maximum_callback_frames = 128U;
@@ -161,6 +162,7 @@ void report_mute_fx_in_bypass_callback_cost() {
                   << measurement_count << "\n";
     };
     measure_callback_size(64U);
+    measure_callback_size(128U);
 }
 } // namespace
 
@@ -966,6 +968,8 @@ int main() {
         test_plex_detune_only_uses_cents_without_semitone_shift();
         test_plex_detune_granule_length_changes_only_the_projected_voice();
         test_plex_shift_reverse_granules_and_bounds();
+        test_plex_shift_granule_length_default_bounds_and_audio();
+        test_plex_shift_granule_length_updates_on_boundary_without_allocation();
         std::cout << "Plex Delay tests passed\n";
     } catch (const std::exception& error) {
         std::cerr << "Plex Delay test failure: " << error.what() << '\n';

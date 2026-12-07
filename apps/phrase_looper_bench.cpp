@@ -73,21 +73,28 @@ void fill_benchmark_block(
     }
 }
 
-void record_maximum_loop(Looper& looper) {
+void record_loop(Looper& looper, const std::size_t target_frames) {
     std::array<float, kFramesPerCallback * kChannels> block{};
     if (!looper.record()) {
-        throw std::runtime_error("could not start maximum-size loop recording");
+        throw std::runtime_error("could not start benchmark loop recording");
     }
-    for (std::size_t offset = 0U; offset < Looper::maximum_frames();
-         offset += kFramesPerCallback) {
+    for (std::size_t offset = 0U; offset < target_frames;) {
+        const std::size_t frames =
+            std::min(kFramesPerCallback, target_frames - offset);
         fill_benchmark_block(block, offset / kFramesPerCallback);
-        looper.process(block, kChannels);
+        looper.process(std::span<float>(block.data(), frames * kChannels),
+                       kChannels);
+        offset += frames;
     }
     looper.stop();
     if (looper.state() != tabletfx::LooperState::Stopped ||
-        looper.loop_frames() != Looper::maximum_frames()) {
-        throw std::runtime_error("maximum-size loop was not captured");
+        looper.loop_frames() != target_frames) {
+        throw std::runtime_error("benchmark loop was not captured");
     }
+}
+
+void record_maximum_loop(Looper& looper) {
+    record_loop(looper, Looper::maximum_frames());
 }
 
 [[nodiscard]] std::vector<double> measure_process_callbacks(Looper& looper) {

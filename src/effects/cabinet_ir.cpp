@@ -217,6 +217,9 @@ void CabinetIr::reset() noexcept {
     input_block_.fill(0.0F);
     output_block_.fill(0.0F);
     overlap_.fill(0.0F);
+    hpf_previous_input_.fill(0.0F);
+    hpf_previous_output_.fill(0.0F);
+    lpf_previous_output_.fill(0.0F);
     history_write_partition_ = 0;
     frame_cursor_ = 0;
     bypassed_ = false;
@@ -326,7 +329,7 @@ void CabinetIr::process_partition() noexcept {
 
         for (std::size_t frame = 0; frame < kPartitionFrames; ++frame) {
             const std::size_t index = frame * channels_ + channel;
-            output_block_[index] = finite_internal_sample(
+            const float convolved = finite_internal_sample(
                 transform_buffer_[frame].real() + overlap_[index]);
             output_block_[index] = filter_convolved_sample(convolved, channel);
             overlap_[index] = finite_internal_sample(

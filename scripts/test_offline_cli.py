@@ -118,13 +118,18 @@ def check_convolution_reverb(executable: Path) -> None:
         values = struct.unpack("<" + "f" * len(input_samples), output.read_bytes()[44:])
         if not all(math.isfinite(value) for value in values):
             raise AssertionError("Convolution Reverb produced non-finite output")
-        if max(abs(value) for value in values[:partition_frames]) > 2.0e-5:
-            raise AssertionError("Convolution Reverb wet output started before its 1,024-frame latency")
         expected = (32767 / 32768.0) * (16384 / 32768.0)
-        if abs(values[partition_frames] - expected) > 1.0e-4:
+        if abs(values[0] - expected) > 1.0e-4:
             raise AssertionError(
-                f"Unexpected convolution impulse output: {values[partition_frames]} vs {expected}"
+                f"Unexpected zero-latency convolution impulse output: {values[0]} vs {expected}"
             )
+        expected_second = (32767 / 32768.0) * (8192 / 32768.0)
+        if abs(values[1] - expected_second) > 1.0e-4:
+            raise AssertionError(
+                f"Unexpected convolution response tail: {values[1]} vs {expected_second}"
+            )
+        if max(abs(value) for value in values[2:]) > 2.0e-5:
+            raise AssertionError("Convolution Reverb produced samples beyond the supplied IR")
 
 
 def check_room_reverb(executable: Path) -> None:
@@ -3815,6 +3820,7 @@ def main() -> None:
     check_enhancer(args.executable.resolve())
     check_pitch_feedback_delay(args.executable.resolve())
     check_feedback_generator(args.executable.resolve())
+    check_feedbacker(args.executable.resolve())
     check_grain_delay(args.executable.resolve())
     check_plex_delay(args.executable.resolve())
     check_celestial_reverb(args.executable.resolve())
@@ -3839,7 +3845,7 @@ def main() -> None:
     check_malformed_pcm24_rejected(args.executable.resolve())
     check_channel_conversion(args.executable.resolve())
     check_delay_trails_on_bypass(args.executable.resolve())
-    print("Offline render CLI tests passed: PCM16 gain/compressors/gate/clean boost/transparent, mid-focused/high-gain/round fuzz/envelope wah, optical/FET and multiband compressors, three- and five-band parametric, guitar/bass graphic and shelf/tilt EQs, Room/Hall/Plate/Spring/Shimmer/Celestial Reverb, Auto Swell, Rotary Speaker, Ring Modulator, Tape Echo, Octave Fuzz and Octave Divider, Double Take, Rhythmic Slicer, Step Filter, static Notch and Formant Filters, reverse/ducking/modulated/pitch-feedback delay, Feedback Generator, free/tempo-synced/ping-pong/independent dual/multi-tap/tape-head delay, chorus/Dimension Chorus/flanger/manual through-zero flanger/phaser/Tremolo LFO Clip/Duty Cycle/vibrato/pitch shifting, Diatonic Harmonizer, Fractal Diatonic Harmonizer defaults, Pitch Arpeggiator, Mono Guitar Synth, free-running Note Generator, Grain Delay, mono/stereo conversion, padded PCM24 input, and malformed alignment rejection.")
+    print("Offline render CLI tests passed: PCM16 gain/compressors/gate/clean boost/transparent, mid-focused/high-gain/round fuzz/envelope wah, optical/FET and multiband compressors, three- and five-band parametric, guitar/bass graphic and shelf/tilt EQs, Room/Hall/Plate/Spring/Shimmer/Celestial Reverb, Auto Swell, Rotary Speaker, Ring Modulator, Tape Echo, Octave Fuzz and Octave Divider, Double Take, Rhythmic Slicer, Step Filter, static Notch and Formant Filters, reverse/ducking/modulated/pitch-feedback delay, Feedback Generator, free/tempo-synced/ping-pong/independent dual/multi-tap/tape-head delay, chorus/Dimension Chorus/flanger/manual through-zero flanger/phaser/Tremolo LFO Clip/Duty Cycle/vibrato/pitch shifting, Diatonic Harmonizer, Fractal Diatonic Harmonizer defaults, Fractal Chromatic Pitch Dual/Quad/Quad Chromatic Delay modes, Pitch Arpeggiator, Mono Guitar Synth, free-running Note Generator, Grain Delay, mono/stereo conversion, padded PCM24 input, and malformed alignment rejection.")
 
 
 if __name__ == "__main__":

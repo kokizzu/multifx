@@ -59,6 +59,11 @@ void run_profile(const Profile& profile, const Block& input) {
         checksum += static_cast<double>(block[callback % block.size()]);
     }
 
+    const std::size_t deadline_misses = static_cast<std::size_t>(
+        std::count_if(timings.begin(), timings.end(), [](double duration) {
+            return duration > kCallbackDeadlineNs;
+        }));
+
     std::cout << profile.label
               << " memory_bytes=" << effect.memory_bytes()
               << " fixed_latency_samples=0"
@@ -68,7 +73,9 @@ void run_profile(const Profile& profile, const Block& input) {
               << "% p99.9=" << percent_of_deadline(percentile(timings, 0.999))
               << "% max=" << percent_of_deadline(
                      *std::max_element(timings.begin(), timings.end()))
-              << "% of 2.6667 ms callback; checksum=" << checksum << '\n';
+              << "% of 2.6667 ms callback; deadline_misses="
+              << deadline_misses << '/' << kMeasuredCallbacks
+              << "; checksum=" << checksum << '\n';
 }
 
 } // namespace

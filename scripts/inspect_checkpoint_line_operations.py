@@ -83,6 +83,8 @@ def hunks(lines: list[str]) -> list[tuple[str, list[str]]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--path", action="append", default=[],
+                        help="Limit displayed shared hunks to an allowed staged path")
     args = parser.parse_args()
     registry = checkpoint_registry()
     try:
@@ -91,6 +93,9 @@ def main() -> int:
         parser.error(f"unknown checkpoint: {args.checkpoint}")
     partial_markers = registry.PARTIAL_CHECKPOINT_HUNKS.get(args.checkpoint, {})
     allowed = set(allowed_paths)
+    unknown_review_paths = sorted(set(args.path) - allowed)
+    if unknown_review_paths:
+        parser.error("review path is outside the checkpoint allowlist: " + ", ".join(unknown_review_paths))
     staged = set(filter(None, git("diff", "--cached", "--name-only").splitlines()))
     unexpected = sorted(staged - allowed)
     if unexpected:
@@ -101,12 +106,17 @@ def main() -> int:
     if any(path.startswith(".github/workflows/") for path in staged):
         print("FAIL: a GitHub Actions workflow is staged")
         return 1
+    missing_review_paths = sorted(set(args.path) - staged)
+    if missing_review_paths:
+        parser.error("review path is not staged: " + ", ".join(missing_review_paths))
 
     diff = git("diff", "--cached", "--no-ext-diff", "--unified=0", "--", *sorted(staged))
     staged_sections = sections(diff)
     errors: list[str] = []
-    wasm_lines: list[str] = []
-    count_seen = False
+    changes = {path: changed_lines(lines) for path, lines in staged_sections}
+    if {path for path, _lines in staged_sections} != staged:
+        errors.append("staged diff paths do not match the staged name-only inventory")
+
     for path, lines in staged_sections:
         for index, (_header, body) in enumerate(hunks(lines), start=1):
             markers = partial_markers.get(path, ())
@@ -173,29 +183,27 @@ def main() -> int:
     print(f"Index-only staged paths: {len(staged)}")
     for path in sorted(staged):
         print(f"  {path}")
-    print("Focused staged WASM hunks:")
-    wasm_section = next(
-        (lines for path, lines in staged_sections if path == "src/web/wasm_chain.cpp"), []
-    )
-    for header, body in hunks(wasm_section):
-        print(f"  {header}")
-        for line in changed_lines(body):
-            print(f"    {line}")
-    context = git(
-        "diff", "--cached", "--no-ext-diff", "--unified=5", "--", "src/web/wasm_chain.cpp"
-    )
-    for _path, lines in sections(context):
-        for _header, body in hunks(lines):
-            if any("effects_.size() + 45" in line for line in body):
-                print("Count hunk context from staged index:")
-                for line in body:
-                    print(f"  {line}")
+    review_paths = set(args.path) or {
+        "CMakeLists.txt", "EFFECTS_MATRIX.md", "FLAGSHIP_EFFECT_COMPARISON.md",
+        "IMPLEMENTATION_CHECKLIST.md", "LATENCY_AND_QUALITY.md", "RESEARCH.md",
+        "research-state.json", "make/effects.mk", "make/publish.mk",
+        "scripts/publish_checkpoint.py", "scripts/run_cmake.py", "scripts/web.py",
+        "src/web/wasm_chain.cpp", "web/app.js", "web/audio-worklet.js", "web/index.html",
+    }
+    print("Index-only shared-file hunks:")
+    for path, lines in staged_sections:
+        if path not in review_paths:
+            continue
+        for header, body in hunks(lines):
+            print(f"  {path} {header}")
+            for line in changed_lines(body):
+                print(f"    {line}")
     if errors:
         print("FAIL:")
         for error in errors:
             print(f"  {error}")
         return 1
-    print("PASS: allowlisted index; Crystal count and routes only; no workflow/Multiband hunks.")
+    print("PASS: index-only allowlist, Crisscross shared hunks, web-only CLI parity, no workflows/Multiband changes.")
     return 0
 
 

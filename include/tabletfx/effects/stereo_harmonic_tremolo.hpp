@@ -1,7 +1,9 @@
 #pragma once
 
 #include "tabletfx/effect.hpp"
+#include "tabletfx/effect_descriptor.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -143,5 +145,10 @@ inline constexpr EffectDescriptor kStereoHarmonicTremoloDescriptor{
 stereo_harmonic_tremolo_descriptor() noexcept {
     return kStereoHarmonicTremoloDescriptor;
 }
+
+static_assert(kStereoHarmonicTremoloParameterDescriptors[2].maximum_rule ==
+              EffectParameterMaximumRule::minimum_of_fixed_and_sample_rate_fraction);
+static_assert(kStereoHarmonicTremoloParameterDescriptors[2].sample_rate_maximum_fraction ==
+              0.45F);
 
 } // namespace tabletfx

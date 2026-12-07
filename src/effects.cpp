@@ -143,6 +143,15 @@ void NoiseGate::configure(float sample_rate, NoiseGateParameters parameters) noe
     const float release_ms = std::isfinite(parameters.release_ms)
                                  ? std::clamp(parameters.release_ms, 0.0F, 5000.0F)
                                  : 80.0F;
+    switch (parameters.detector_source) {
+    case NoiseGateDetectorSource::BlockInput:
+    case NoiseGateDetectorSource::PreEffectDry:
+        detector_source_ = parameters.detector_source;
+        break;
+    default:
+        detector_source_ = NoiseGateDetectorSource::BlockInput;
+        break;
+    }
 
     threshold_ = decibels_to_linear(threshold_db);
     close_threshold_ = decibels_to_linear(threshold_db - hysteresis_db);
@@ -156,15 +165,28 @@ void NoiseGate::configure(float sample_rate, NoiseGateParameters parameters) noe
 }
 
 void NoiseGate::process(std::span<float> interleaved, std::uint16_t channels) noexcept {
+    const std::span<const float> block_input(interleaved.data(), interleaved.size());
+    process_with_detector(interleaved, block_input, channels);
+}
+
+void NoiseGate::process_with_detector(std::span<float> interleaved,
+                                      std::span<const float> detector,
+                                      std::uint16_t channels) noexcept {
     if (channels == 0) {
         return;
     }
-    const std::size_t frames = interleaved.size() / channels;
+    const std::span<const float> block_input(interleaved.data(), interleaved.size());
+    const std::span<const float> selected_detector =
+        detector_source_ == NoiseGateDetectorSource::PreEffectDry
+            ? detector
+            : block_input;
+    const std::size_t frames = std::min(interleaved.size() / channels,
+                                        selected_detector.size() / channels);
     for (std::size_t frame = 0; frame < frames; ++frame) {
         float peak = 0.0F;
         const std::size_t offset = frame * channels;
         for (std::uint16_t channel = 0; channel < channels; ++channel) {
-            const float sample = interleaved[offset + channel];
+            const float sample = selected_detector[offset + channel];
             if (std::isfinite(sample)) {
                 peak = std::max(peak, std::abs(sample));
             }

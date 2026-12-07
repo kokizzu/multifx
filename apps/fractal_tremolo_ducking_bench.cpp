@@ -39,6 +39,7 @@ std::uint64_t percentile(const std::vector<std::uint64_t>& sorted,
 }
 
 void run_profile(std::string_view name, float ducking_amount,
+                 bool start_phase_on_engage = false,
                  tabletfx::TremoloWaveform waveform =
                      tabletfx::TremoloWaveform::Sine,
                  float lfo_clip_percent = 0.0F,
@@ -53,7 +54,10 @@ void run_profile(std::string_view name, float ducking_amount,
     parameters.lfo_clip_percent = lfo_clip_percent;
     parameters.duty_cycle_percent = duty_cycle_percent;
     parameters.shape_percent = shape_percent;
+    parameters.start_phase_degrees = 180.0F;
+    parameters.start_phase_on_engage = start_phase_on_engage;
     tabletfx::Tremolo tremolo(kSampleRate, parameters);
+    tremolo.engage();
     Block block{};
 
     for (std::size_t callback = 0; callback < kWarmupCallbacks; ++callback) {
@@ -104,19 +108,20 @@ int main() {
               << " B; fixed path latency=0 frames\n";
     run_profile("Off", 0.0F);
     run_profile("Full", 1.0F);
-    run_profile("Sine LFO Clip 0%", 0.0F,
+    run_profile("Start Phase", 0.0F, true);
+    run_profile("Sine LFO Clip 0%", 0.0F, false,
                 tabletfx::TremoloWaveform::Sine, 0.0F);
-    run_profile("LFO Clip 100%", 0.0F,
+    run_profile("LFO Clip 100%", 0.0F, false,
                  tabletfx::TremoloWaveform::Sine, 100.0F);
-    run_profile("Square Duty Cycle 50%", 0.0F,
+    run_profile("Square Duty Cycle 50%", 0.0F, false,
                 tabletfx::TremoloWaveform::Square, 0.0F, 50.0F);
-    run_profile("Square Duty Cycle 95%", 0.0F,
+    run_profile("Square Duty Cycle 95%", 0.0F, false,
                  tabletfx::TremoloWaveform::Square, 0.0F, 95.0F);
-    run_profile("Sine Shape 50%", 0.0F,
+    run_profile("Sine Shape 50%", 0.0F, false,
                  tabletfx::TremoloWaveform::Sine, 0.0F, 50.0F, 50.0F);
-    run_profile("Sine Shape 0%", 0.0F,
+    run_profile("Sine Shape 0%", 0.0F, false,
                  tabletfx::TremoloWaveform::Sine, 0.0F, 50.0F, 0.0F);
-    run_profile("Sine Shape 100%", 0.0F,
+    run_profile("Sine Shape 100%", 0.0F, false,
                  tabletfx::TremoloWaveform::Sine, 0.0F, 50.0F, 100.0F);
     return 0;
 }

@@ -264,6 +264,68 @@ void test_square_duty_cycle_and_other_waveforms_unaffected() {
         require(unchanged_audio == different_duty_audio,
                 "square duty setting changed a non-square tremolo waveform");
     }
+
+    tabletfx::TremoloParameters reset_parameters;
+    reset_parameters.rate_hz = 1.0F;
+    reset_parameters.depth = 1.0F;
+    reset_parameters.waveform = tabletfx::TremoloWaveform::Square;
+    reset_parameters.duty_cycle_percent = 20.0F;
+    reset_parameters.depth_smoothing_ms = 0.0F;
+    tabletfx::Tremolo reset_square(8000.0F, reset_parameters);
+    std::array<float, 4000> half_period{};
+    half_period.fill(1.0F);
+    std::array<float, 1> after_half_period{1.0F};
+    std::array<float, 1> after_phase_reset{1.0F};
+    const auto allocations_before = allocation_count.load();
+    reset_square.process(half_period, 1);
+    reset_square.process(after_half_period, 1);
+    reset_square.reset_modulation_phase();
+    reset_square.process(after_phase_reset, 1);
+    const auto allocations_after = allocation_count.load();
+    require(half_period[0] == 1.0F && after_half_period[0] == 0.0F &&
+                after_phase_reset[0] == 1.0F &&
+                reset_square.current_duty_cycle_percent() == 20.0F,
+            "phase reset did not restore the configured square duty timing");
+    require(allocations_after == allocations_before,
+            "square duty processing or phase reset allocated memory");
+
+    tabletfx::TremoloParameters bounded_parameters;
+    bounded_parameters.duty_cycle_percent = 200.0F;
+    bounded_parameters.lfo_clip_percent = -20.0F;
+    tabletfx::Tremolo bounded_controls(8000.0F, bounded_parameters);
+    require(bounded_controls.parameters().duty_cycle_percent == 95.0F &&
+                bounded_controls.parameters().lfo_clip_percent == 0.0F,
+            "Tremolo constructor did not clamp duty cycle and LFO clip");
+    bounded_controls.set_duty_cycle_percent(-20.0F);
+    bounded_controls.set_lfo_clip_percent(120.0F);
+    require(bounded_controls.parameters().duty_cycle_percent == 5.0F &&
+                bounded_controls.parameters().lfo_clip_percent == 100.0F,
+            "Tremolo setters did not clamp duty cycle and LFO clip");
+
+    tabletfx::TremoloParameters unclipped_parameters;
+    unclipped_parameters.rate_hz = 1.0F;
+    unclipped_parameters.depth = 1.0F;
+    unclipped_parameters.waveform = tabletfx::TremoloWaveform::Sine;
+    unclipped_parameters.depth_smoothing_ms = 0.0F;
+    tabletfx::TremoloParameters clipped_parameters = unclipped_parameters;
+    clipped_parameters.lfo_clip_percent = 100.0F;
+    tabletfx::Tremolo unclipped(8000.0F, unclipped_parameters);
+    tabletfx::Tremolo clipped(8000.0F, clipped_parameters);
+    std::array<float, 8000> unclipped_audio{};
+    std::array<float, 8000> clipped_audio{};
+    unclipped_audio.fill(1.0F);
+    clipped_audio.fill(1.0F);
+    unclipped.process(unclipped_audio, 1);
+    clipped.process(clipped_audio, 1);
+    bool clip_changed_waveform = false;
+    for (std::size_t i = 0; i < unclipped_audio.size(); ++i) {
+        if (std::abs(unclipped_audio[i] - clipped_audio[i]) > 1.0e-4F) {
+            clip_changed_waveform = true;
+            break;
+        }
+    }
+    require(clip_changed_waveform,
+            "nonzero Tremolo LFO clip did not change the waveform");
 }
 
 void test_tempo_sync_conversion_and_bounds() {

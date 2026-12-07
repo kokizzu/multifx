@@ -35,6 +35,10 @@ PUBLISH_CHECKPOINTS += phaser-stage-controls
 .PHONY: inspect-stadium-delay-trails
 inspect-stadium-delay-trails:
 	$(PYTHON) scripts/inspect_delay_trails.py
+
+.PHONY: git-sync-preflight
+git-sync-preflight:
+	$(PYTHON) scripts/git_sync_preflight.py
 PUBLISH_CHECKPOINTS += stadium-delay-trails
 
 .PHONY: test-delay-unit
@@ -131,6 +135,24 @@ fractal-tremolo-start-phase-stage:
 fractal-tremolo-start-phase-publish:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-tremolo-start-phase
 
+# Safe Fractal Tremolo Start Phase index recovery. The complete cached patch is printed with a
+# SHA-256 preflight; apply reverses only that reviewed patch and never resets the worktree.
+.PHONY: unstage-fractal-tremolo-start-phase-plan
+unstage-fractal-tremolo-start-phase-plan:
+	$(PYTHON) scripts/unstage_checkpoint_index.py plan fractal-tremolo-start-phase
+
+.PHONY: unstage-fractal-tremolo-start-phase-apply
+unstage-fractal-tremolo-start-phase-apply:
+	$(PYTHON) scripts/unstage_checkpoint_index.py apply fractal-tremolo-start-phase
+
+.PHONY: repair-fractal-tremolo-start-phase-native
+repair-fractal-tremolo-start-phase-native:
+	$(PYTHON) scripts/repair_tremolo_start_phase_native.py
+
+.PHONY: inspect-tremolo-phase-repair
+inspect-tremolo-phase-repair:
+	$(PYTHON) scripts/inspect_effect_context.py 'src/effects/tremolo.cpp::void Tremolo::configure' 'src/effects/tremolo.cpp::void Tremolo::set_duty_cycle_percent' 'src/effects/tremolo.cpp::void Tremolo::set_ducking_amount' 'src/effects/tremolo.cpp::void Tremolo::process' 'src/effects/tremolo.cpp::const std::size_t frames' 'src/effects/tremolo.cpp::if (ducking_enabled)' 'src/effects/tremolo.cpp::float waveform_value' 'src/effects/tremolo.cpp::const float effective_depth' 'src/effects/tremolo.cpp::const float gain' 'src/effects/tremolo.cpp::void Tremolo::reset()' 'src/effects/tremolo.cpp::float Tremolo::bounded' 'src/effects/tremolo.cpp::void Tremolo::reset_modulation_phase' 'src/effects/tremolo.cpp::void Tremolo::set_lfo_clip_percent'
+
 .PHONY: tremolo-ducking-header-fix-plan tremolo-ducking-header-fix-stage tremolo-ducking-header-fix-publish
 tremolo-ducking-header-fix-plan:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint tremolo-ducking-header-fix
@@ -140,7 +162,6 @@ tremolo-ducking-header-fix-stage:
 
 tremolo-ducking-header-fix-publish:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint tremolo-ducking-header-fix
-
 
 .PHONY: test-fractal-tzf-auto web-test-fractal-tzf-auto
 test-fractal-tzf-auto:
@@ -168,12 +189,29 @@ bench-fractal-flanger-vco:
 bench-fractal-tzf-bass-focus:
 	/usr/bin/cmake --build build/native --target tabletfx_fractal_tzf_bass_focus_bench
 	build/native/tabletfx_fractal_tzf_bass_focus_bench
+
 .PHONY: isolated-fractal-tzf-bass-focus-publish
 isolated-fractal-tzf-bass-focus-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-tzf-bass-focus
+
 .PHONY: publish-plan publish-checkpoint
 PUBLISH_CHECKPOINTS += volume-pan
 PUBLISH_CHECKPOINTS += stereo-filter
+
+.PHONY: inspect-ratchet-context
+inspect-ratchet-context:
+	$(PYTHON) scripts/inspect_ratchet_context.py
+
+.PHONY: inspect-ratchet-docs
+inspect-ratchet-docs:
+	$(PYTHON) scripts/inspect_effect_context.py \
+		'EFFECTS_MATRIX.md::browser picker contains 134 effects' \
+		'FLAGSHIP_EFFECT_COMPARISON.md::| Delay |' \
+		'IMPLEMENTATION_CHECKLIST.md::Stadium Ratchet' \
+		'LATENCY_AND_QUALITY.md::Stereo Harmonic Tremolo' \
+		'RESEARCH.md::Helix 3.15 Release Notes' \
+		'research-state.json::"feature": "Stereo Harmonic Tremolo'
+
 PUBLISH_CHECKPOINTS += step-tremolo
 PUBLISH_CHECKPOINTS += fractal-ring-mod-tracking
 PUBLISH_CHECKPOINTS += fractal-peq-types-solo
@@ -198,6 +236,7 @@ PUBLISH_CHECKPOINTS += fractal-touch-wah-mix
 PUBLISH_CHECKPOINTS += flagship-control-routing
 PUBLISH_CHECKPOINTS += stadium-mutant-filter
 PUBLISH_CHECKPOINTS += fractal-chromatic-harmonizer
+PUBLISH_CHECKPOINTS += fractal-chromatic-pitch
 PUBLISH_CHECKPOINTS += fractal-diatonic-harmonizer
 PUBLISH_CHECKPOINTS += feedback-generator-modes
 PUBLISH_CHECKPOINTS += line6-stadium-3osc-research
@@ -208,6 +247,8 @@ PUBLISH_CHECKPOINTS += fractal-global-mix-chorus
 PUBLISH_CHECKPOINTS += fractal-global-mix-flanger
 PUBLISH_CHECKPOINTS += fractal-flanger-auto-depth
 PUBLISH_CHECKPOINTS += fractal-synth-bass-latency
+PUBLISH_CHECKPOINTS += glooper
+PUBLISH_CHECKPOINTS += fractal-source-audit
 PUBLISH_CHECKPOINTS += fractal-tremolo-ducking
 PUBLISH_CHECKPOINTS += fractal-tremolo-start-phase
 PUBLISH_CHECKPOINTS += tremolo-ducking-header-fix
@@ -223,6 +264,13 @@ fender-studio-delay-modulation-stage:
 fender-studio-delay-modulation-publish:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fender-studio-delay-modulation
 
+.PHONY: isolated-fender-prismatic-evidence-plan test-fender-prismatic-evidence-selector
+isolated-fender-prismatic-evidence-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fender-prismatic-evidence
+
+test-fender-prismatic-evidence-selector:
+	$(PYTHON) scripts/test_checkpoint_line_selectors.py FenderPrismaticEvidenceSelectorTests
+
 inspect-fender-studio-delay-modulation-diff:
 	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint fender-studio-delay-modulation --match studio --match studio_pan_delay --match studioPanDelay --match "Studio Pan Delay" --match fender-studio-delay --match modulation --match Modulation --match mod_rate --match mod_depth --match mod_mode --match "Mod Rate" --match "Mod Depth" --match "Mod Mode" --match spillover --match Spillover
 
@@ -237,6 +285,14 @@ inspect-studio-delay-modulation-tooling-diff:
 
 inspect-studio-delay-modulation-docs-diff:
 	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint fender-studio-delay-modulation --path EFFECTS_MATRIX.md --path FLAGSHIP_EFFECT_COMPARISON.md --path IMPLEMENTATION_CHECKLIST.md --path LATENCY_AND_QUALITY.md --path research-state.json --match studio-pan-delay --match "Studio Pan Delay" --match "Studio Delay" --match fender-studio-delay --match spillover
+
+.PHONY: isolated-fender-studio-delay-modulation-plan isolated-fender-studio-delay-modulation-publish test-fender-studio-delay-modulation-selector
+isolated-fender-studio-delay-modulation-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fender-studio-delay-modulation
+isolated-fender-studio-delay-modulation-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fender-studio-delay-modulation
+test-fender-studio-delay-modulation-selector:
+	$(PYTHON) scripts/test_checkpoint_line_selectors.py StudioDelayModulationSelectorTests
 
 
 .PHONY: test-fractal-chorus-tempo web-test-fractal-chorus-tempo bench-fractal-chorus-tempo
@@ -276,30 +332,6 @@ bench-fractal-global-mix-flanger:
 publish-plan-fractal-global-mix-flanger:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-global-mix-flanger
 
-.PHONY: fractal-synth-bass-latency-plan fractal-synth-bass-latency-stage fractal-synth-bass-latency-publish
-fractal-synth-bass-latency-plan:
-	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-synth-bass-latency
-fractal-synth-bass-latency-stage:
-	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fractal-synth-bass-latency
-fractal-synth-bass-latency-publish:
-	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-synth-bass-latency
-.PHONY: publish-plan-fractal-global-mix-chorus
-publish-plan-fractal-global-mix-chorus:
-	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-global-mix-chorus
-
-.PHONY: publish-volume-pan-plan publish-volume-pan
-
-.PHONY: inspect-effect-api
-inspect-effect-api:
-	python3 scripts/inspect_effect_api.py
-
-.PHONY: inspect-web-effect-path
-inspect-web-effect-path:
-	python3 scripts/inspect_web_effect_path.py
-.PHONY: test-convolution-reverb
-.PHONY: test-fender-pedal-detune web-test-fender-pedal-detune
-test-fender-pedal-detune:
-	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_pedal_detune_tests
 .PHONY: fractal-flanger-auto-depth-plan fractal-flanger-auto-depth-stage fractal-flanger-auto-depth-publish
 fractal-flanger-auto-depth-plan:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-flanger-auto-depth
@@ -310,6 +342,59 @@ fractal-flanger-auto-depth-stage:
 fractal-flanger-auto-depth-publish:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-flanger-auto-depth
 
+.PHONY: fractal-source-audit-plan fractal-source-audit-stage fractal-source-audit-publish
+fractal-source-audit-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-source-audit
+
+fractal-source-audit-stage:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fractal-source-audit
+
+fractal-source-audit-publish:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-source-audit
+
+.PHONY: fractal-synth-bass-latency-plan fractal-synth-bass-latency-stage fractal-synth-bass-latency-publish
+fractal-synth-bass-latency-plan:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-synth-bass-latency
+
+fractal-synth-bass-latency-stage:
+	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fractal-synth-bass-latency
+
+fractal-synth-bass-latency-publish:
+	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-synth-bass-latency
+
+.PHONY: inspect-cached-selector-changes
+inspect-cached-selector-changes:
+	$(PYTHON) scripts/inspect_cached_selector_changes.py
+
+.PHONY: inspect-fractal-source-audit-diff
+inspect-fractal-source-audit-diff:
+	$(PYTHON) scripts/inspect_fractal_source_audit_diff.py
+
+.PHONY: inspect-active-builds
+inspect-active-builds:
+	$(PYTHON) scripts/inspect_active_builds.py
+
+
+
+.PHONY: publish-plan-fractal-global-mix-chorus
+publish-plan-fractal-global-mix-chorus:
+	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-global-mix-chorus
+
+.PHONY: publish-volume-pan-plan publish-volume-pan
+
+.PHONY: inspect-effect-api
+inspect-effect-api:
+	python3 scripts/inspect_effect_api.py
+
+
+
+.PHONY: inspect-web-effect-path
+inspect-web-effect-path:
+	python3 scripts/inspect_web_effect_path.py
+.PHONY: test-convolution-reverb
+.PHONY: test-fender-pedal-detune web-test-fender-pedal-detune
+test-fender-pedal-detune:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_pedal_detune_tests
 
 web-test-fender-pedal-detune: web-build
 	$(PYTHON) scripts/web.py test-fender-pedal-detune
@@ -371,11 +456,18 @@ web-test-fractal-three-voice-synth-mix: test-fractal-three-voice-synth-mix web-b
 bench-fractal-three-voice-synth-mix:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-three-voice-synth-mix
 
+
 .PHONY: isolated-browser-test-stability-plan isolated-browser-test-stability-publish
 isolated-browser-test-stability-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan browser-test-stability
 
 isolated-browser-test-stability-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish browser-test-stability
+
+.PHONY: inspect-browser-test-stability-state-diff
+inspect-browser-test-stability-state-diff:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint fractal-tzf-auto --path IMPLEMENTATION_CHECKLIST.md --path make/publish.mk --path research-state.json --match "Two consecutive complete make web-test runs passed" --match "Post-optimization" --match "browser-test-stability" --match "current_checkpoint" --match "Full make web-test must be rerun" --match "complete browser suite is not green"
+
 .PHONY: test-step-tremolo web-test-step-tremolo inspect-web-build-path inspect-web-smoke-path
 .PHONY: test-optical-tremolo test-fractal-bias-trem web-test-fractal-bias-trem
 .PHONY: test-vibe test-vibratone test-note-generator web-test-fender-vibratone web-test-fender-universe-vibe web-test-line6-four-osc-generator test-poly-detune web-test-line6-poly-detune web-test-fractal-poly-pitch-range web-test-fender-pedal-shifter web-test-fractal-diatonic-custom-scale test-fender-pedal-shifter
@@ -481,6 +573,8 @@ PUBLISH_CHECKPOINTS += tone-master-small-hall
 PUBLISH_CHECKPOINTS += fractal-plex-shift
 PUBLISH_CHECKPOINTS += fractal-plex-detune
 PUBLISH_CHECKPOINTS += fractal-plex-bypass
+
+
 PUBLISH_CHECKPOINTS += pitch-ring-mod
 PUBLISH_CHECKPOINTS += headrush-phaser-stereo
 PUBLISH_CHECKPOINTS += headrush-phase-invert
@@ -496,16 +590,38 @@ PUBLISH_CHECKPOINTS += synth-texture-reverb
 PUBLISH_CHECKPOINTS += prime-drum-machine
 PUBLISH_CHECKPOINTS += make-optional-inspect
 PUBLISH_CHECKPOINTS += fractal-plex-verb
+PUBLISH_CHECKPOINTS += feedbacker-effect
 
 .PHONY: test-publish-checkpoint-line-selector
 test-publish-checkpoint-line-selector:
 	python3 scripts/test_checkpoint_line_selectors.py
 	python3 scripts/test_checkpoint_line_replacements.py
+
 	python3 scripts/test_checkpoint_patch_rebase.py
+	python3 scripts/test_glooper_research_state_merge.py
+
+.PHONY: test-glooper-research-state-merge
+inspect-glooper-doc-diffs:
+	python3 scripts/inspect_glooper_doc_diffs.py
+
+test-glooper-research-state-merge:
+	python3 scripts/test_glooper_research_state_merge.py
 
 .PHONY: inspect-publish-checkpoint-line-selector
 inspect-publish-checkpoint-line-selector:
 	python3 scripts/inspect_checkpoint_line_selectors.py
+
+.PHONY: inspect-glooper-selector-source
+inspect-glooper-selector-source:
+	python3 scripts/inspect_glooper_selector_source.py
+
+.PHONY: inspect-glooper-selector-regions
+inspect-glooper-selector-regions:
+	python3 scripts/inspect_glooper_selector_regions.py
+
+.PHONY: inspect-glooper-merge-context
+inspect-glooper-merge-context:
+	python3 scripts/inspect_glooper_merge_context.py
 
 .PHONY: inspect-checkpoint-line-operations
 inspect-checkpoint-line-operations:
@@ -520,7 +636,23 @@ inspect-synth-selector-ranges:
 PUBLISH_CHECKPOINTS += prime-global-eq
 PUBLISH_CHECKPOINTS += cached-index-verify
 PUBLISH_CHECKPOINTS += fractal-tremolo-start-phase-core-fix
+.PHONY: inspect-web-build-rules
+inspect-web-build-rules:
+	$(PYTHON) scripts/inspect_web_build_rules.py
+
 .PHONY: $(foreach checkpoint,$(PUBLISH_CHECKPOINTS),publish-$(checkpoint)-plan stage-$(checkpoint) publish-$(checkpoint))
+
+publish-glooper-isolated-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan glooper
+
+inspect-glooper-flagship-selector:
+	$(PYTHON) scripts/inspect_glooper_flagship_selector.py
+
+repair-glooper-flagship-selector:
+	$(PYTHON) scripts/repair_glooper_flagship_selector.py
+
+inspect-glooper-time-diff:
+	$(PYTHON) scripts/inspect_glooper_time_diff.py
 
 publish-plan:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint "$(CHECKPOINT)"
@@ -555,6 +687,59 @@ publish-$(1):
 endef
 
 $(foreach checkpoint,$(PUBLISH_CHECKPOINTS),$(eval $(call publish-checkpoint-rules,$(checkpoint))))
+
+.PHONY: inspect-multiband-compressor-staged-index inspect-multiband-compressor-app-js-diff test-checkpoint-index-inspector
+
+inspect-multiband-compressor-staged-index:
+	$(PYTHON) scripts/inspect_checkpoint_index.py multiband-compressor
+
+inspect-multiband-compressor-app-js-diff:
+	$(PYTHON) scripts/inspect_checkpoint_index.py multiband-compressor --compare-path web/app.js
+
+inspect-mbc-selector-repair-context:
+	python3 scripts/inspect_mbc_selector_repair_context.py
+
+inspect-multiband-compressor-app-selector-context:
+	$(PYTHON) scripts/inspect_multiband_app_selector.py
+
+inspect-multiband-selector-matcher:
+	$(PYTHON) scripts/inspect_multiband_app_selector.py --matcher
+
+test-multiband-compressor-app-selector:
+	$(PYTHON) scripts/test_multiband_checkpoint_selector.py MultibandCheckpointSelectorTest.test_app_js_selector_adds_only_mbc_and_applies_to_head
+
+test-checkpoint-index-inspector:
+	$(PYTHON) scripts/test_checkpoint_index_inspector.py
+
+.PHONY: inspect-effect-integration inspect-effect-integration-ui inspect-effect-integration-docs inspect-effect-integration-registry inspect-effect-integration-wasm inspect-effect-integration-webscript inspect-effect-integration-app inspect-effect-integration-worklet inspect-effect-integration-html inspect-effect-integration-crystal inspect-effect-drafts inspect-crystal-browser-context inspect-crystal-html-context inspect-crystal-kernel-context
+inspect-effect-integration:
+	$(PYTHON) scripts/inspect_effect_integration.py
+inspect-effect-integration-ui:
+	$(PYTHON) scripts/inspect_effect_integration.py app
+inspect-effect-integration-docs:
+	$(PYTHON) scripts/inspect_effect_integration.py docs
+inspect-effect-integration-registry:
+	$(PYTHON) scripts/inspect_effect_integration.py registry
+inspect-effect-integration-wasm:
+	$(PYTHON) scripts/inspect_effect_integration.py wasm
+inspect-effect-integration-webscript:
+	$(PYTHON) scripts/inspect_effect_integration.py webscript
+inspect-effect-integration-app:
+	$(PYTHON) scripts/inspect_effect_integration.py app
+inspect-crystal-browser-context:
+	$(PYTHON) scripts/inspect_effect_integration.py app-dynamic
+inspect-effect-integration-worklet:
+	$(PYTHON) scripts/inspect_effect_integration.py worklet
+inspect-effect-integration-html:
+	$(PYTHON) scripts/inspect_effect_integration.py html
+inspect-crystal-html-context:
+	$(PYTHON) scripts/inspect_effect_integration.py html-control
+inspect-effect-integration-crystal:
+	$(PYTHON) scripts/inspect_effect_integration.py crystal
+inspect-crystal-kernel-context:
+	$(PYTHON) scripts/inspect_effect_integration.py crystal-kernel
+inspect-effect-drafts:
+	$(PYTHON) scripts/inspect_effect_integration.py other-drafts
 .PHONY: publish-%-apply
 publish-%-apply:
 	python3 scripts/publish_checkpoint.py publish --checkpoint "$*"
@@ -789,6 +974,7 @@ inspect-flagship-checklist:
 inspect-main-goal-prompt:
 	python3 scripts/inspect_main_goal_prompt.py
 
+
 .PHONY: inspect-resonator-web-layout
 inspect-resonator-web-layout:
 	python3 scripts/inspect_effect_context.py web/app.js::EFFECT_NAMES web/app.js::EFFECT_CATEGORIES web/app.js::pitchRingMod: web/app.js::runPitchRingModBrowserSmokeTest web/app.js::expectedEffectIds web/index.html::Pitch\ Ring\ Mod\ controls scripts/web.py::pitch_ring_mod.cpp scripts/run_cmake.py::def\ bench_resonator make/publish.mk::bench-resonator
@@ -819,17 +1005,23 @@ stage-fractal-resonator-effect:
 publish-fractal-resonator-effect:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint "fractal-resonator-effect"
 
-.PHONY: bench-essex-vibe
-bench-essex-vibe:
-	$(PYTHON) scripts/run_cmake.py bench-essex-vibe
+.PHONY: inspect-tremolo-ducking-browser
+inspect-tremolo-ducking-browser:
+	@python3 scripts/inspect_effect_context.py 'web/app.js::runFractalTremoloDuckingBrowserSmokeTest' 'web/app.js::const waitForWorkletBarrier' 'web/app.js::updateTremolo' 'web/app.js::effectMemoryBytes' 'web/app.js::tremoloDucking' 'web/audio-worklet.js::message.type === "test-barrier"' 'web/audio-worklet.js::capture-reset' 'web/audio-worklet.js::type === "reset"' 'src/web/wasm_chain.cpp::configure_tremolo' 'src/effects/tremolo.cpp::void Tremolo::engage'
+
 PUBLISH_CHECKPOINTS += fast-hard-gate
 .PHONY: publish-fast-hard-gate-plan stage-fast-hard-gate publish-fast-hard-gate
 publish-fast-hard-gate-plan:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint "fast-hard-gate"
+
 stage-fast-hard-gate:
 	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint "fast-hard-gate"
+
 publish-fast-hard-gate:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint "fast-hard-gate"
+
+.PHONY: inspect-fast-hard-gate-diff
+inspect-fast-hard-gate-diff:
 	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint "fast-hard-gate" --path web/app.js --match fastHardGate --match "Fast Hard Gate" --match "length !== 129" --match "length: 129" --match "length, 129" --match "parityEnabled[128] = false"
 	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint "fast-hard-gate" --path research-state.json --match "Line 6 Helix Stadium XL Hard Gate audit"
 
@@ -849,10 +1041,13 @@ publish-fractal-ladder-filter-effect:
 .PHONY: publish-porta-box424-classification-plan stage-porta-box424-classification publish-porta-box424-classification
 publish-porta-box424-classification-plan:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint "porta-box424-classification"
+
 stage-porta-box424-classification:
 	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint "porta-box424-classification"
+
 publish-porta-box424-classification:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint "porta-box424-classification"
+
 .PHONY: publish-muff-fuzz-plan stage-muff-fuzz publish-muff-fuzz
 publish-muff-fuzz-plan:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint "muff-fuzz"
@@ -875,20 +1070,56 @@ fractal-tremolo-trigger-threshold-browser-unstage:
 
 fractal-tremolo-trigger-threshold-browser-publish:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-tremolo-trigger-threshold-browser
+
+.PHONY: inspect-muff-fuzz-scope
+inspect-muff-fuzz-selectors:
+	python3 scripts/inspect_effect_context.py 'scripts/publish_checkpoint.py::EFFECT_NAMES[130]' 'scripts/publish_checkpoint.py::runMuffFuzzBrowserSmokeTestModule' 'scripts/checkpoint_line_selectors.py::scripts/web.py'
+
+inspect-muff-fuzz-latency:
+	python3 scripts/publish_checkpoint.py diff --checkpoint muff-fuzz --path LATENCY_AND_QUALITY.md --match "0.0368" --match "0.0589" --match "0.8577"
+
+inspect-muff-fuzz-scope:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint muff-fuzz --path EFFECTS_MATRIX.md --match muff-fuzz --match "Two-Stage Fuzz"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint muff-fuzz --path FLAGSHIP_EFFECT_COMPARISON.md --match "Big Green / Big Horn Fuzz"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint muff-fuzz --path IMPLEMENTATION_CHECKLIST.md --match "Big Green / Big Horn Fuzz" --match DRV-13
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint muff-fuzz --path LATENCY_AND_QUALITY.md --match "Big Green / Big Horn Fuzz"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint muff-fuzz --path RESEARCH.md --match "Big Green / Big Horn Fuzz"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint muff-fuzz --path research-state.json --match "Big Green / Big Horn Fuzz"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint muff-fuzz --path src/web/wasm_chain.cpp --match muff_fuzz
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint muff-fuzz --path web/app.js --match runMuffFuzzBrowserSmokeTestModule --match muffFuzz
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint muff-fuzz --path web/audio-worklet.js --match muff-fuzz --match muffFuzz
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint muff-fuzz --path web/index.html --match muff-fuzz --match "Two-Stage Fuzz"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint muff-fuzz --path scripts/web.py --match muff_fuzz --match muff-fuzz
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint muff-fuzz --path make/effects.mk --match muff-fuzz
+	python3 scripts/inspect_effect_context.py 'make/effects.mk::test-muff-fuzz' 'make/effects.mk::web-test-muff-fuzz' 'make/effects.mk::bench-muff-fuzz'
+	python3 scripts/inspect_effect_context.py 'Makefile::bench-muff-fuzz'
+	python3 scripts/inspect_effect_context.py 'EFFECTS_MATRIX.md::muff-fuzz' 'FLAGSHIP_EFFECT_COMPARISON.md::Big Green / Big Horn Fuzz' 'IMPLEMENTATION_CHECKLIST.md::DRV-13' 'LATENCY_AND_QUALITY.md::Two-Stage Fuzz' 'LATENCY_AND_QUALITY.md::fuzz' 'research-state.json::Big Green / Big Horn Fuzz'
+	python3 scripts/inspect_effect_context.py 'research-state.json::"current_checkpoint"' 'research-state.json::"next_model"' 'research-state.json::"queued_research"' 'research-state.json::"next"' 'scripts/publish_checkpoint.py::MUFF_FUZZ_CHECKPOINT_PATHS' 'scripts/publish_checkpoint.py::MUFF_FUZZ_CHECKPOINT_HUNKS' 'scripts/checkpoint_line_selectors.py::PARTIAL_CHECKPOINT_LINE_SELECTORS["muff-fuzz"]' 'scripts/publish_checkpoint.py::stage_muff_fuzz_research_state'
+
+.PHONY: inspect-research-queue
+inspect-research-queue:
+	python3 scripts/inspect_effect_context.py 'research-state.json::"queue"' 'research-state.json::"queued"' 'research-state.json::"pending"' 'research-state.json::"todo"'
+
 .PHONY: publish-fender-stereo-harmonic-tremolo-plan stage-fender-stereo-harmonic-tremolo publish-fender-stereo-harmonic-tremolo
 publish-fender-stereo-harmonic-tremolo-plan:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fender-stereo-harmonic-tremolo
+
 stage-fender-stereo-harmonic-tremolo:
 	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fender-stereo-harmonic-tremolo
+
 publish-fender-stereo-harmonic-tremolo:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fender-stereo-harmonic-tremolo
+
 .PHONY: publish-stadium-ratchet-plan stage-stadium-ratchet publish-stadium-ratchet
 publish-stadium-ratchet-plan:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint stadium-ratchet
+
 stage-stadium-ratchet:
 	$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint stadium-ratchet
+
 publish-stadium-ratchet:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint stadium-ratchet
+
 PUBLISH_CHECKPOINTS += stadium-nonlinear-reverb
 .PHONY: publish-stadium-nonlinear-reverb-plan stage-stadium-nonlinear-reverb publish-stadium-nonlinear-reverb
 publish-stadium-nonlinear-reverb-plan:
@@ -899,6 +1130,7 @@ stage-stadium-nonlinear-reverb:
 
 publish-stadium-nonlinear-reverb:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint stadium-nonlinear-reverb
+
 PUBLISH_CHECKPOINTS += stadium-heliosphere-delay
 .PHONY: publish-stadium-heliosphere-delay-plan stage-stadium-heliosphere-delay publish-stadium-heliosphere-delay
 publish-stadium-heliosphere-delay-plan:
@@ -909,6 +1141,20 @@ stage-stadium-heliosphere-delay:
 
 publish-stadium-heliosphere-delay:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint stadium-heliosphere-delay
+
+.PHONY: isolated-stadium-heliosphere-delay-plan isolated-stadium-heliosphere-delay-publish
+isolated-stadium-heliosphere-delay-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan stadium-heliosphere-delay
+
+isolated-stadium-heliosphere-delay-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish stadium-heliosphere-delay
+
+
+
+.PHONY: inspect-stadium-heliosphere-cached-diff
+inspect-stadium-heliosphere-cached-diff:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint stadium-heliosphere-delay
+
 PUBLISH_CHECKPOINTS += stadium-dynamic-bloom
 .PHONY: publish-stadium-dynamic-bloom-plan stage-stadium-dynamic-bloom publish-stadium-dynamic-bloom
 publish-stadium-dynamic-bloom-plan:
@@ -931,6 +1177,8 @@ stage-fractal-crystal-echoes:
 publish-fractal-crystal-echoes:
 	$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-crystal-echoes
 
+
+
 PUBLISH_CHECKPOINTS += crisscross-delay
 .PHONY: publish-crisscross-delay-plan stage-crisscross-delay unstage-crisscross-delay publish-crisscross-delay inspect-crisscross-delay-staged-index
 publish-crisscross-delay-plan:
@@ -948,36 +1196,307 @@ publish-crisscross-delay:
 inspect-crisscross-delay-staged-index:
 	$(PYTHON) scripts/inspect_checkpoint_line_operations.py --checkpoint crisscross-delay $(INSPECT_PATHS)
 
+.PHONY: inspect-multiband-draft-context inspect-multiband-web-context inspect-acoustic-draft-context
+inspect-multiband-draft-context:
+	$(PYTHON) scripts/inspect_project_effect_draft.py --effect multiband-compressor --section core
+
+inspect-multiband-web-context:
+	$(PYTHON) scripts/inspect_project_effect_draft.py --effect multiband-compressor --section web
+
+
+
+inspect-acoustic-draft-context:
+	$(PYTHON) scripts/inspect_project_effect_draft.py --effect acoustic-simulator --section core
+
 inspect-fractal-crystal-echoes-staged-index:
 	$(PYTHON) scripts/inspect_checkpoint_line_operations.py --checkpoint fractal-crystal-echoes
-PUBLISH_CHECKPOINTS += tesselator-delay
-.PHONY: isolated-tesselator-delay-plan isolated-tesselator-delay-publish
-isolated-tesselator-delay-plan:
-	$(PYTHON) scripts/publish_isolated_checkpoint.py plan tesselator-delay
 
-isolated-tesselator-delay-publish:
-	$(PYTHON) scripts/publish_isolated_checkpoint.py publish tesselator-delay
+.PHONY: inspect-crisscross-delay-draft
+inspect-crisscross-delay-draft:
+	$(PYTHON) scripts/inspect_crisscross_delay_draft.py
+
+PUBLISH_CHECKPOINTS += tesselator-delay
+
+
+.PHONY: isolated-fractal-flanger-auto-depth-plan isolated-fractal-flanger-auto-depth-publish
+isolated-fractal-flanger-auto-depth-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-flanger-auto-depth
+
+isolated-fractal-flanger-auto-depth-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-flanger-auto-depth
+
+.PHONY: inspect-fractal-auto-depth-publish-config
+inspect-fractal-auto-depth-publish-config:
+	$(PYTHON) scripts/inspect_effect_context.py scripts/publish_checkpoint.py::FRACTAL_FLANGER_AUTO_DEPTH_CHECKPOINT_PATHS scripts/publish_checkpoint.py::fractal-flanger-auto-depth scripts/checkpoint_line_selectors.py::fractal-flanger-auto-depth make/publish.mk::fractal-flanger-auto-depth
+
+.PHONY: inspect-custom-shifter-publisher
+inspect-custom-shifter-publisher:
+	$(PYTHON) scripts/inspect_custom_shifter_publisher.py
+
+.PHONY: inspect-checkpoint-line-operation-api
+inspect-checkpoint-line-operation-api:
+	$(PYTHON) scripts/inspect_effect_context.py 'scripts/checkpoint_line_selectors.py::select_exact_line_operations' 'scripts/checkpoint_line_selectors.py::select_span'
+
+.PHONY: inspect-custom-shifter-registry
+inspect-custom-shifter-registry:
+	$(PYTHON) scripts/inspect_custom_shifter_registry.py
+
+.PHONY: inspect-custom-shifter-worklet-selector
+inspect-custom-shifter-worklet-selector:
+	$(PYTHON) scripts/inspect_custom_shifter_publisher.py web/audio-worklet.js
+
+.PHONY: inspect-custom-shifter-path
+inspect-custom-shifter-path:
+	$(PYTHON) scripts/inspect_custom_shifter_publisher.py $(PATH)
+
+.PHONY: inspect-custom-shifter-research-state
+inspect-custom-shifter-research-state:
+	$(PYTHON) scripts/inspect_custom_shifter_publisher.py research-state.json
+
+.PHONY: inspect-custom-shifter-app inspect-custom-shifter-wasm-chain inspect-custom-shifter-build inspect-custom-shifter-docs
+inspect-custom-shifter-app:
+	$(PYTHON) scripts/inspect_custom_shifter_publisher.py web/app.js
+inspect-custom-shifter-wasm-chain:
+	$(PYTHON) scripts/inspect_custom_shifter_publisher.py src/web/wasm_chain.cpp
+inspect-custom-shifter-build:
+	$(PYTHON) scripts/inspect_custom_shifter_publisher.py CMakeLists.txt
+inspect-custom-shifter-docs:
+	$(PYTHON) scripts/inspect_custom_shifter_publisher.py brand/FRACTAL.md FLAGSHIP_EFFECT_COMPARISON.md IMPLEMENTATION_CHECKLIST.md LATENCY_AND_QUALITY.md RESEARCH.md
+
+.PHONY: test-fractal-custom-shifter-publish-selector
+test-fractal-custom-shifter-publish-selector:
+	$(PYTHON) scripts/test_fractal_custom_shifter_publish_selector.py
+
+.PHONY: inspect-effect-docs
+inspect-effect-docs:
+	$(PYTHON) scripts/inspect_effect_docs.py
+
+.PHONY: inspect-flanger-worktree
+inspect-flanger-worktree:
+	$(PYTHON) scripts/inspect_effect_docs.py flanger-diff
+
+.PHONY: inspect-flanger-source
+inspect-flanger-source:
+	$(PYTHON) scripts/inspect_effect_docs.py flanger-source
+
+
 PUBLISH_CHECKPOINTS += fractal-tzf-auto-depth-reset
 .PHONY: isolated-fractal-tzf-auto-depth-reset-plan isolated-fractal-tzf-auto-depth-reset-publish
 isolated-fractal-tzf-auto-depth-reset-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-tzf-auto-depth-reset
 isolated-fractal-tzf-auto-depth-reset-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-tzf-auto-depth-reset
+
+.PHONY: isolated-acoustic-simulator-plan
+isolated-acoustic-simulator-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan acoustic-simulator
+
+.PHONY: isolated-acoustic-simulator-publish
+isolated-acoustic-simulator-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish acoustic-simulator
+
 .PHONY: isolated-porta-box424-effect-plan isolated-porta-box424-effect-publish
 isolated-porta-box424-effect-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan porta-box424-effect
 isolated-porta-box424-effect-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish porta-box424-effect
+
 .PHONY: isolated-feedbacker-effect-plan isolated-feedbacker-effect-publish
 isolated-feedbacker-effect-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan feedbacker-effect
 isolated-feedbacker-effect-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish feedbacker-effect
+
 .PHONY: isolated-fractal-multitap-ring-mod-plan isolated-fractal-multitap-ring-mod-publish
 isolated-fractal-multitap-ring-mod-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-multitap-ring-mod
 isolated-fractal-multitap-ring-mod-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-multitap-ring-mod
+
+.PHONY: isolated-fractal-multitap-chorus-plan isolated-fractal-multitap-chorus-publish test-fractal-multitap-chorus-publisher
+isolated-fractal-multitap-chorus-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-multitap-chorus
+isolated-fractal-multitap-chorus-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-multitap-chorus
+test-fractal-multitap-chorus-publisher: isolated-fractal-multitap-chorus-plan
+
+.PHONY: inspect-fractal-multitap-chorus-publisher
+inspect-fractal-multitap-chorus-publisher:
+	$(PYTHON) scripts/inspect_fractal_multitap_chorus_publisher.py
+
+.PHONY: inspect-fractal-multitap-chorus-diff
+inspect-fractal-multitap-chorus-diff:
+	$(PYTHON) scripts/inspect_fractal_multitap_chorus_diff.py
+
+# Publish an explicit, reviewed path set through a private temporary index.
+# PATHS is a comma-separated (or space-separated) list of repository-relative
+# file paths. MESSAGE is optional and quoted as one shell argument.
+isolated_paths_empty :=
+isolated_paths_space := $(isolated_paths_empty) $(isolated_paths_empty)
+isolated_paths_comma := ,
+isolated_paths_words = $(subst $(isolated_paths_comma),$(isolated_paths_space),$(PATHS))
+isolated_path_shell_quote = '$(subst ','"'"',$(1))'
+isolated_path_args = $(foreach path,$(isolated_paths_words),--path $(call isolated_path_shell_quote,$(path)))
+isolated_path_message_arg = $(if $(strip $(MESSAGE)),--message $(call isolated_path_shell_quote,$(MESSAGE)),)
+
+.PHONY: isolated-paths-plan isolated-paths-verify isolated-paths-publish
+isolated-paths-plan:
+	$(PYTHON) scripts/publish_isolated_paths.py plan $(isolated_path_args) $(isolated_path_message_arg)
+
+isolated-paths-verify:
+	$(PYTHON) scripts/publish_isolated_paths.py verify $(isolated_path_args) $(isolated_path_message_arg)
+
+isolated-paths-publish:
+	$(PYTHON) scripts/publish_isolated_paths.py publish $(isolated_path_args) $(isolated_path_message_arg)
+
+.PHONY: feedback-generator-docs-plan feedback-generator-docs-publish
+feedback-generator-docs-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan feedback-generator-benchmark-20261203
+
+feedback-generator-docs-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish feedback-generator-benchmark-20261203
+
+.PHONY: test-feedback-generator-docs-selectors
+test-feedback-generator-docs-selectors:
+	$(PYTHON) scripts/test_feedback_generator_docs_selectors.py
+
+.PHONY: inspect-feedback-generator-benchmark-plan
+inspect-feedback-generator-benchmark-plan:
+	$(PYTHON) scripts/inspect_feedback_generator_benchmark_plan.py
+
+.PHONY: inspect-feedback-generator-docs-diff
+inspect-feedback-generator-docs-diff:
+	$(PYTHON) scripts/inspect_feedback_generator_docs_diff.py
+
+.PHONY: inspect-feedback-generator-selector-api
+inspect-feedback-generator-selector-api:
+	$(PYTHON) scripts/inspect_effect_context.py scripts/checkpoint_line_selectors.py::token scripts/checkpoint_line_selectors.py::replace scripts/publish_isolated_checkpoint.py::token scripts/publish_checkpoint.py::token
+
+.PHONY: inspect-acoustic-selector-details
+inspect-acoustic-selector-details:
+	$(PYTHON) scripts/inspect_effect_context.py CMakeLists.txt::acoustic_simulator scripts/run_cmake.py::acoustic_simulator scripts/web.py::acoustic_simulator src/web/wasm_chain.cpp::acoustic_simulator_ web/app.js::acousticSimulator web/app.js::expectedEffectIds web/audio-worklet.js::acoustic-simulator 'web/index.html::Acoustic Simulator'
+
+.PHONY: inspect-fractal-custom-shifter-ui-fix
+inspect-fractal-custom-shifter-ui-fix:
+	$(PYTHON) scripts/inspect_custom_shifter_ui_fix.py
+
+.PHONY: inspect-prime-bbd-merge
+inspect-prime-bbd-merge:
+	$(PYTHON) scripts/inspect_prime_bbd_merge.py
+
+.PHONY: plan-fractal-custom-shifter-ui-fix
+plan-fractal-custom-shifter-ui-fix:
+	$(PYTHON) scripts/publish_custom_shifter_ui_checkpoint.py inspect
+
+.PHONY: test-custom-shifter-ui-publisher commit-fractal-custom-shifter-ui-fix push-fractal-custom-shifter-ui-fix
+test-custom-shifter-ui-publisher:
+	$(PYTHON) scripts/test_custom_shifter_ui_checkpoint.py
+
+commit-fractal-custom-shifter-ui-fix:
+	$(PYTHON) scripts/publish_custom_shifter_ui_checkpoint.py commit
+
+push-fractal-custom-shifter-ui-fix:
+	$(PYTHON) scripts/publish_custom_shifter_ui_checkpoint.py push
+
+.PHONY: inspect-acoustic-doc-selectors
+inspect-acoustic-doc-selectors:
+	$(PYTHON) scripts/inspect_effect_context.py EFFECTS_MATRIX.md::acoustic-simulator 'FLAGSHIP_EFFECT_COMPARISON.md::Acoustic Simulator' 'IMPLEMENTATION_CHECKLIST.md::Acoustic Simulator' 'LATENCY_AND_QUALITY.md::Acoustic Simulator' 'RESEARCH.md::Acoustic Simulator' 'research-state.json::HeadRush Prime Acoustic Sim'
+
+.PHONY: inspect-acoustic-app-diff inspect-acoustic-wasm-diff
+inspect-acoustic-app-diff:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path web/app.js
+inspect-acoustic-wasm-diff:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path src/web/wasm_chain.cpp
+
+.PHONY: inspect-porta-effect-make-diff
+inspect-porta-effect-make-diff:
+	$(PYTHON) scripts/inspect_porta_effect_diff.py make/effects.mk make/publish.mk
+
+.PHONY: inspect-acoustic-publish-context
+inspect-acoustic-publish-context:
+	$(PYTHON) scripts/inspect_effect_context.py scripts/publish_isolated_checkpoint.py::_prepare scripts/publish_isolated_checkpoint.py::_stage_acoustic_research_state scripts/publish_isolated_checkpoint.py::array_match scripts/publish_isolated_checkpoint.py::array_content scripts/publish_isolated_checkpoint.py::entry_text scripts/publish_isolated_checkpoint.py::expected scripts/publish_isolated_checkpoint.py::staged_path scripts/publish_isolated_checkpoint.py::stadium-heliosphere-delay scripts/publish_isolated_checkpoint.py::publisher.plan scripts/publish_checkpoint.py::--check scripts/checkpoint_line_selectors.py::select_exact_line_operations make/effects.mk::acoustic-simulator
+
+.PHONY: inspect-acoustic-checkpoint-diff
+inspect-acoustic-checkpoint-diff:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator $(foreach path,$(DIFF_PATHS),--path $(path))
+.PHONY: inspect-porta-effect-diff
+inspect-porta-effect-diff:
+	$(PYTHON) scripts/inspect_porta_effect_diff.py $(DIFF_PATHS)
+.PHONY: inspect-porta-effect-wasm-diff
+inspect-porta-effect-wasm-diff:
+	$(PYTHON) scripts/inspect_porta_effect_diff.py src/web/wasm_chain.cpp
+.PHONY: inspect-porta-effect-app-diff
+inspect-porta-effect-app-diff:
+	$(PYTHON) scripts/inspect_porta_effect_diff.py web/app.js acoustic-simulator
+
+.PHONY: inspect-porta-flagship-diff
+inspect-porta-flagship-diff:
+	$(PYTHON) scripts/inspect_porta_effect_diff.py FLAGSHIP_EFFECT_COMPARISON.md porta-box424
+
+.PHONY: inspect-porta-wasm-diff
+inspect-porta-wasm-diff:
+	$(PYTHON) scripts/inspect_porta_effect_diff.py src/web/wasm_chain.cpp porta-box424
+
+.PHONY: inspect-porta-effect-isolated-publisher-diff
+inspect-porta-effect-isolated-publisher-diff:
+	$(PYTHON) scripts/inspect_porta_effect_diff.py scripts/publish_isolated_checkpoint.py
+
+.PHONY: inspect-fractal-pitch-core
+inspect-fractal-pitch-core:
+	$(PYTHON) scripts/inspect_fractal_chromatic_pitch.py
+
+.PHONY: inspect-recent-flagship-sections
+
+.PHONY: inspect-flagship-doc-snippets
+inspect-flagship-doc-snippets:
+	python3 scripts/inspect_flagship_doc_snippets.py
+
+inspect-recent-flagship-sections:
+	$(PYTHON) scripts/inspect_recent_flagship_sections.py
+
+.PHONY: inspect-porta-checkpoint-wiring
+inspect-porta-checkpoint-wiring:
+
+.PHONY: inspect-current-selector-config
+inspect-current-selector-config:
+	$(PYTHON) scripts/inspect_effect_context.py scripts/publish_isolated_checkpoint.py::hunk_header scripts/publish_isolated_checkpoint.py::def\ select
+
+.PHONY: inspect-acoustic-source-lines
+inspect-acoustic-source-lines:
+	$(PYTHON) scripts/inspect_effect_context.py 'src/web/wasm_chain.cpp::configure_acoustic_simulator' 'src/web/wasm_chain.cpp::acoustic_simulator_parameters_' 'src/web/wasm_chain.cpp::tf_chain_set_acoustic_simulator' 'web/audio-worklet.js::acoustic-simulator' 'web/audio-worklet.js::acousticSimulator' 'web/app.js::if (!focusedEffectOnly' 'web/app.js::expectedEffectIds'
+
+.PHONY: inspect-primary-picker-diff
+inspect-primary-picker-diff:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path web/index.html --match "Tesselator Delay"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path web/app.js --match "Acoustic Simulator" --match "expectedEffectIds" --match "effect picker must list 141"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path src/web/wasm_chain.cpp --match "effects_.size()"
+
+.PHONY: inspect-acoustic-doc-diff
+inspect-acoustic-doc-diff:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path EFFECTS_MATRIX.md --match "Current picker additions"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path FLAGSHIP_EFFECT_COMPARISON.md --match "current picker has 142 entries"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path IMPLEMENTATION_CHECKLIST.md --match "INS-01"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path LATENCY_AND_QUALITY.md --match "HeadRush Prime Acoustic Sim role"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path research-state.json --match "HeadRush Prime Acoustic Sim"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path CMakeLists.txt --match "acoustic_simulator"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path src/web/wasm_chain.cpp --match "acoustic_simulator"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path web/audio-worklet.js --match "acoustic-simulator"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path web/index.html --match "acoustic-simulator"
+
+.PHONY: inspect-poly-sustain-publish-selection
+inspect-poly-sustain-publish-selection:
+	$(PYTHON) scripts/inspect_effect_context.py 'EFFECTS_MATRIX.md::Poly Sustain'
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint poly-sustain --path CMakeLists.txt --match "poly_sustain"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint poly-sustain --path include/tabletfx/effects/poly_sustain.hpp --match "PolySustain" --match "scratch"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint poly-sustain --path tests/test_poly_sustain.cpp --match "PolySustain" --match "chunk"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint poly-sustain --path apps/poly_sustain_bench.cpp --match "Poly Sustain" --match "release"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint poly-sustain --path make/effects.mk --match "poly-sustain"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint poly-sustain --path scripts/run_cmake.py --match "poly_sustain"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint poly-sustain --path FLAGSHIP_EFFECT_COMPARISON.md --match "Poly Sustain" --match "Sustain / freeze"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint poly-sustain --path IMPLEMENTATION_CHECKLIST.md --match "Poly Sustain"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path LATENCY_AND_QUALITY.md --match "Poly Sustain"
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint poly-sustain --path research-state.json --match "Poly Sustain"
+
 .PHONY: isolated-poly-sustain-plan isolated-poly-sustain-publish test-poly-sustain-isolated-publisher
 isolated-poly-sustain-plan:
 	$(PYTHON) scripts/poly_sustain_isolated.py plan
@@ -987,13 +1506,108 @@ isolated-poly-sustain-publish:
 
 test-poly-sustain-isolated-publisher:
 	$(PYTHON) scripts/test_poly_sustain_isolated.py
+
 PUBLISH_CHECKPOINTS += fractal-custom-shifter
+PUBLISH_CHECKPOINTS += prime-bbd-delay
+
+
+
 PUBLISH_CHECKPOINTS += effect-runtime-142-145
+
 .PHONY: isolated-effect-runtime-142-145-plan isolated-effect-runtime-142-145-publish
 isolated-effect-runtime-142-145-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan effect-runtime-142-145
+
 isolated-effect-runtime-142-145-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish effect-runtime-142-145
+
+
+.PHONY: inspect-custom-shifter-makefile
+inspect-custom-shifter-makefile:
+	$(PYTHON) scripts/inspect_custom_shifter_publisher.py $(if $(INSPECT_PATH),$(INSPECT_PATH),scripts/checkpoint_line_selectors.py)
+
+.PHONY: inspect-custom-shifter-web
+inspect-custom-shifter-web:
+	$(PYTHON) scripts/inspect_custom_shifter_publisher.py scripts/publish_checkpoint.py
+
+.PHONY: inspect-custom-shifter-path-diff
+inspect-custom-shifter-path-diff:
+	$(PYTHON) scripts/inspect_custom_shifter_path_diff.py
+
+.PHONY: inspect-custom-shifter-new-file
+inspect-custom-shifter-new-file:
+	$(PYTHON) scripts/inspect_fractal_custom_shifter_new_file.py tests/test_fractal_custom_shifter.cpp
+
+.PHONY: isolated-tesselator-delay-plan isolated-tesselator-delay-publish
+isolated-tesselator-delay-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan tesselator-delay
+
+isolated-tesselator-delay-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish tesselator-delay
+
+.PHONY: inspect-acoustic-state-diff
+inspect-acoustic-state-diff:
+	$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint acoustic-simulator --path scripts/web.py --match "acoustic_simulator_only"
+# Acoustic selector diagnostic: prints only relevant selector/diff and index metadata.
+.PHONY: inspect-xr1-wow-flutter-publish-context
+inspect-xr1-wow-flutter-publish-context:
+	$(PYTHON) scripts/inspect_xr1_publish_markers.py
+
+.PHONY: isolated-xr1-wow-flutter-plan isolated-xr1-wow-flutter-publish
+isolated-xr1-wow-flutter-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan xr1-wow-flutter
+
+isolated-xr1-wow-flutter-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish xr1-wow-flutter
+
+.PHONY: inspect-acoustic-wasm-selector
+inspect-acoustic-wasm-selector:
+	python3 scripts/inspect_acoustic_wasm_selector.py
+
+.PHONY: test-fractal-chromatic-pitch-selector publish-fractal-chromatic-pitch-safe-plan
+test-fractal-chromatic-pitch-selector:
+	$(PYTHON) scripts/test_checkpoint_line_selectors.py FractalChromaticPitchSelectorTests
+	$(PYTHON) scripts/test_fractal_chromatic_pitch_publish_guard.py
+
+publish-fractal-chromatic-pitch-safe-plan:
+	$(PYTHON) scripts/plan_fractal_chromatic_pitch_temp_index.py
+
+
+.PHONY: inspect-checkpoint-publisher-surface
+inspect-checkpoint-publisher-surface:
+	$(PYTHON) scripts/inspect_checkpoint_publisher_surface.py
+
+.PHONY: test-publish-isolated-checkpoint
+test-publish-isolated-checkpoint:
+	$(PYTHON) scripts/test_publish_isolated_checkpoint.py
+
+.PHONY: inspect-isolated-publication-selectors
+inspect-isolated-publication-selectors:
+	$(PYTHON) scripts/inspect_isolated_publication_selectors.py
+
+.PHONY: isolated-glooper-plan isolated-glooper-publish
+isolated-glooper-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan glooper
+
+test-glooper-time-selectors:
+	$(PYTHON) scripts/test_checkpoint_line_selectors.py GlooperCheckpointSelectorTests
+
+test-glooper-time-research-state:
+	$(PYTHON) scripts/test_glooper_time_research_state.py
+
+isolated-glooper-time-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan glooper-time
+
+isolated-glooper-time-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish glooper-time
+
+.PHONY: inspect-glooper-time-publisher
+inspect-glooper-time-publisher:
+	$(PYTHON) scripts/inspect_glooper_time_publisher.py
+
+isolated-glooper-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish glooper
+
 .PHONY: test-sweep-delay-goose-selectors isolated-sweep-delay-goose-plan isolated-sweep-delay-goose-verify isolated-sweep-delay-goose-publish
 PUBLISH_CHECKPOINTS += sweep-delay-goose
 test-sweep-delay-goose-selectors:
@@ -1003,24 +1617,130 @@ isolated-sweep-delay-goose-plan:
 isolated-sweep-delay-goose-verify: test-sweep-delay-goose-selectors isolated-sweep-delay-goose-plan
 isolated-sweep-delay-goose-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish sweep-delay-goose
+
+.PHONY: inspect-wasm-chain-effect-registry
+inspect-wasm-chain-effect-registry:
+	$(PYTHON) scripts/inspect_source_lines.py src/web/wasm_chain.cpp 400 1600
+
+.PHONY: inspect-web-cverb-zero-latency
+inspect-web-cverb-zero-latency:
+	$(PYTHON) scripts/inspect_source_lines.py scripts/web.py 1 200
+	$(PYTHON) scripts/inspect_source_lines.py scripts/web.py 200 600
+	$(PYTHON) scripts/inspect_source_lines.py scripts/web.py 600 920
+	$(PYTHON) scripts/inspect_source_lines.py scripts/web.py 760 920
+	$(PYTHON) scripts/inspect_source_lines.py scripts/web.py 920 990
+	$(PYTHON) scripts/inspect_source_lines.py scripts/web.py 1640 1710
+	$(PYTHON) scripts/inspect_source_lines.py scripts/web.py 1000 1400
+	$(PYTHON) scripts/inspect_source_lines.py scripts/web.py 1800 1880
+
+.PHONY: inspect-custom-shifter-browser-route
+inspect-custom-shifter-browser-route:
+	$(PYTHON) scripts/inspect_source_lines.py Makefile 95 115
+	$(PYTHON) scripts/inspect_source_lines.py make/effects.mk 380 430
+	$(PYTHON) scripts/inspect_source_lines.py scripts/web.py 870 990
+	$(PYTHON) scripts/inspect_source_lines.py scripts/web.py 1640 1710
+	$(PYTHON) scripts/inspect_source_lines.py scripts/web.py 2035 2280
+
+.PHONY: inspect-convolution-reverb-wasm-core
+inspect-convolution-reverb-wasm-core:
+	$(PYTHON) scripts/inspect_source_lines.py src/effects/convolution_reverb.cpp 1 800
+	$(PYTHON) scripts/inspect_source_lines.py src/web/wasm_chain.cpp 3980 4160
+
+.PHONY: inspect-tesselator-isolated-context
+inspect-tesselator-isolated-context:
+	$(PYTHON) scripts/inspect_effect_context.py 'scripts/publish_checkpoint.py::TESSELATOR_DELAY_CHECKPOINT_PATHS' 'scripts/publish_checkpoint.py::tesselator-delay' 'scripts/checkpoint_line_selectors.py::tesselator-delay'
+	$(PYTHON) scripts/inspect_effect_context.py 'scripts/checkpoint_line_selectors.py::span start marker must occur once' 'scripts/checkpoint_line_selectors.py::def select_checkpoint_line_patch' 'scripts/publish_checkpoint.py::def stage_checkpoint_paths'
+	$(PYTHON) scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 1660 1728
+	$(PYTHON) scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 4338 4368
+	$(PYTHON) scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 4368 4395
+	$(PYTHON) scripts/inspect_source_lines.py brand/LINE6.md 19 65
+	$(PYTHON) scripts/inspect_source_lines.py brand/HEADRUSH.md 95 145
+	$(PYTHON) scripts/inspect_source_lines.py scripts/test_publish_isolated_checkpoint.py 1 260
+
 .PHONY: isolated-fractal-plex-detune-plan isolated-fractal-plex-detune-publish
 isolated-fractal-plex-detune-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-plex-detune
 
 isolated-fractal-plex-detune-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-plex-detune
+
 .PHONY: isolated-fractal-plex-bypass-plan isolated-fractal-plex-bypass-publish
 isolated-fractal-plex-bypass-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-plex-bypass
 
 isolated-fractal-plex-bypass-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-plex-bypass
+
 .PHONY: test-fractal-plex-bypass-selector
 test-fractal-plex-bypass-selector:
 	$(PYTHON) scripts/test_checkpoint_line_selectors.py FractalPlexBypassSelectorTests
+
 .PHONY: test-fractal-plex-bypass-isolated
 test-fractal-plex-bypass-isolated:
 	$(PYTHON) scripts/test_publish_isolated_checkpoint.py IsolatedCheckpointTests.test_fractal_plex_bypass_plan_uses_narrow_paths_and_preserves_real_index
+
+.PHONY: inspect-fractal-custom-shifter-selector-diagnostics
+inspect-fractal-custom-shifter-selector-diagnostics:
+	$(PYTHON) scripts/inspect_fractal_custom_shifter_selector.py
+
+.PHONY: isolated-fractal-custom-shifter-plan isolated-fractal-custom-shifter-publish
+isolated-fractal-custom-shifter-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-custom-shifter
+
+isolated-fractal-custom-shifter-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-custom-shifter
+
+.PHONY: isolated-prime-bbd-delay-plan isolated-prime-bbd-delay-publish
+isolated-prime-bbd-delay-plan:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py plan prime-bbd-delay
+
+isolated-prime-bbd-delay-publish:
+	$(PYTHON) scripts/publish_isolated_checkpoint.py publish prime-bbd-delay
+
+.PHONY: test-prime-bbd-isolated-merge
+test-prime-bbd-isolated-merge:
+	$(PYTHON) scripts/test_prime_bbd_isolated_merge.py
+
+.PHONY: inspect-prime-bbd-isolated-config
+inspect-prime-bbd-isolated-config:
+	$(PYTHON) scripts/inspect_prime_bbd_isolated_config.py
+
+.PHONY: isolated-fractal-chromatic-pitch-plan isolated-fractal-chromatic-pitch-publish
+isolated-fractal-chromatic-pitch-plan:
+	$(PYTHON) scripts/publish_fractal_chromatic_pitch_checkpoint.py plan
+isolated-fractal-chromatic-pitch-publish:
+	$(PYTHON) scripts/publish_fractal_chromatic_pitch_checkpoint.py publish
+
+.PHONY: inspect-fractal-custom-shifter-publication-context-current-turn
+inspect-fractal-custom-shifter-publication-context-current-turn:
+	$(PYTHON) scripts/inspect_custom_shifter_publish_context.py
+
+.PHONY: inspect-isolated-custom-selector-20261203-1750
+inspect-isolated-custom-selector-20261203-1750:
+	$(PYTHON) scripts/inspect_custom_shifter_publish_context.py
+	$(PYTHON) scripts/inspect_source_lines.py scripts/inspect_custom_shifter_publish_context.py 1 140
+	$(PYTHON) scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 3180 3205
+	$(PYTHON) scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 1600 1660
+	$(PYTHON) scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 3160 3185
+	$(PYTHON) scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 3117 3158
+	$(PYTHON) scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 3158 3230
+	$(PYTHON) scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 1770 1835
+	$(PYTHON) scripts/inspect_source_lines.py scripts/publish_checkpoint.py 3290 3405
+
+.PHONY: inspect-multifx-publish-make-end-20261203-01
+inspect-multifx-publish-make-end-20261203-01:
+	$(PYTHON) scripts/inspect_source_lines.py make/publish.mk 1460 1540
+	$(PYTHON) scripts/inspect_source_lines.py scripts/test_publish_isolated_checkpoint.py 243 380
+	$(PYTHON) scripts/inspect_source_lines.py scripts/test_publish_isolated_checkpoint.py 303 328
+	$(PYTHON) scripts/inspect_source_lines.py scripts/publish_isolated_checkpoint.py 115 300
+	$(PYTHON) scripts/inspect_source_lines.py scripts/publish_isolated_checkpoint.py 300 430
+	$(PYTHON) scripts/inspect_source_lines.py scripts/publish_isolated_checkpoint.py 430 600
+	$(PYTHON) scripts/inspect_source_lines.py make/publish.mk 1335 1365
+	$(PYTHON) scripts/inspect_source_lines.py scripts/inspect_glooper_doc_diffs.py 1 180
+ .PHONY: test-xr1-checkpoint-selector
+test-xr1-checkpoint-selector:
+	python3 scripts/test_xr1_checkpoint_selector.py
+
 .PHONY: isolated-wasapi-period-plan isolated-wasapi-period-publish
 isolated-wasapi-period-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan wasapi-period
@@ -1041,21 +1761,35 @@ windows-wasapi-live-host-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan windows-wasapi-live-host
 windows-wasapi-live-host-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish windows-wasapi-live-host
+.PHONY: publish-fender-prismatic-evidence
+publish-fender-prismatic-evidence:
+	python3 scripts/publish_isolated_checkpoint.py publish fender-prismatic-evidence
+
 PUBLISH_CHECKPOINTS += standard-delay-tempo-divisions
 .PHONY: isolated-standard-delay-tempo-divisions-plan isolated-standard-delay-tempo-divisions-publish
 isolated-standard-delay-tempo-divisions-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan standard-delay-tempo-divisions
 isolated-standard-delay-tempo-divisions-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish standard-delay-tempo-divisions
+
 PUBLISH_CHECKPOINTS += fractal-notes-chords-tracking-audit
 .PHONY: isolated-fractal-notes-chords-tracking-audit-plan isolated-fractal-notes-chords-tracking-audit-publish
 isolated-fractal-notes-chords-tracking-audit-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-notes-chords-tracking-audit
 isolated-fractal-notes-chords-tracking-audit-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-notes-chords-tracking-audit
+
 .PHONY: isolated-audio-driven-synth-filter-plan isolated-audio-driven-synth-filter-publish
 isolated-audio-driven-synth-filter-plan:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py plan audio-driven-synth-filter
 
 isolated-audio-driven-synth-filter-publish:
 	$(PYTHON) scripts/publish_isolated_checkpoint.py publish audio-driven-synth-filter
+
+.PHONY: isolated-fractal-synth-bypass-mode-plan isolated-fractal-synth-bypass-mode-publish
+SYNTH_BYPASS_PATCH ?= /tmp/multifx-synth-bypass-checkpoint-20261207/checkpoint.patch
+isolated-fractal-synth-bypass-mode-plan:
+	MULTIFX_SYNTH_BYPASS_PATCH='$(SYNTH_BYPASS_PATCH)' MULTIFX_SYNTH_BYPASS_STATE='/tmp/multifx-synth-bypass-checkpoint-20261207/research-state.candidate.json' $(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-synth-bypass-mode
+isolated-fractal-synth-bypass-mode-publish:
+	MULTIFX_SYNTH_BYPASS_PATCH='$(SYNTH_BYPASS_PATCH)' MULTIFX_SYNTH_BYPASS_STATE='/tmp/multifx-synth-bypass-checkpoint-20261207/research-state.candidate.json' $(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-synth-bypass-mode
+.PHONY: inspect-cathode-publish-selection

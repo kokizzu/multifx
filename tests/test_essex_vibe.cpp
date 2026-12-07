@@ -54,7 +54,10 @@ void test_defaults_bounds_and_memory() {
     require(effect.id() == "essex-vibe", "effect ID changed");
     require(parameters.rate_hz == 0.8F && parameters.depth == 0.65F &&
                 parameters.trem == 0.0F && parameters.stages == 2U &&
-                parameters.spread == 0.0F && parameters.level == 1.0F,
+                parameters.spread == 0.0F && parameters.level == 1.0F &&
+                !parameters.tempo_sync && parameters.tempo_bpm == 120.0F &&
+                parameters.beats_per_cycle == 1.0F &&
+                effect.effective_rate_hz() == parameters.rate_hz,
             "project-authored default controls changed unexpectedly");
     require(effect.memory_bytes() == sizeof(effect),
             "effect memory report is inaccurate");
@@ -233,6 +236,7 @@ void test_stereo_spread_and_independent_filter_states() {
 
 void test_process_has_no_heap_allocation() {
     tabletfx::EssexVibe effect;
+    effect.set_tempo_sync(true, 90.0F, 0.5F);
     auto samples = make_tone();
     allocation_count.store(0U, std::memory_order_relaxed);
     count_allocations.store(true, std::memory_order_relaxed);
@@ -240,6 +244,79 @@ void test_process_has_no_heap_allocation() {
     count_allocations.store(false, std::memory_order_relaxed);
     require(allocation_count.load(std::memory_order_relaxed) == 0U,
             "process() allocated memory");
+}
+
+void test_shared_tempo_sync_mapping_bounds_partition_and_reset() {
+    tabletfx::EssexVibe effect;
+    effect.set_tempo_sync(true, 90.0F, 1.0F);
+    require(std::abs(effect.effective_rate_hz() - 1.5F) < 1.0e-6F,
+            "quarter-note sync did not map 90 BPM to 1.5 Hz");
+    effect.set_tempo_sync(true, 90.0F, 0.5F);
+    require(std::abs(effect.effective_rate_hz() - 3.0F) < 1.0e-6F,
+            "eighth-note sync did not map 90 BPM to 3 Hz");
+    effect.set_tempo_sync(true, 90.0F, 1.0F / 6.0F);
+    require(std::abs(effect.effective_rate_hz() - 9.0F) < 1.0e-6F,
+            "sixteenth-triplet sync did not map 90 BPM to 9 Hz");
+
+    effect.set_tempo_sync(true, 20.0F, 4.0F);
+    require(std::abs(effect.effective_rate_hz() - (1.0F / 12.0F)) < 1.0e-6F,
+            "lowest project BPM and whole-note period mapped incorrectly");
+    effect.set_tempo_sync(true, 300.0F, 1.0F / 6.0F);
+    require(effect.effective_rate_hz() == 30.0F,
+            "upper project BPM and sixteenth-triplet rate must be bounded");
+
+    effect.set_tempo_sync(true, 10000.0F, 0.01F);
+    const auto upper_bounded = effect.parameters();
+    require(upper_bounded.tempo_bpm == 300.0F &&
+                upper_bounded.beats_per_cycle == 1.0F / 6.0F &&
+                effect.effective_rate_hz() == 30.0F,
+            "tempo and period controls must clamp to project bounds");
+    effect.set_tempo_sync(true, std::numeric_limits<float>::quiet_NaN(),
+                          std::numeric_limits<float>::quiet_NaN());
+    require(effect.parameters().tempo_bpm == 300.0F &&
+                effect.parameters().beats_per_cycle == 1.0F / 6.0F,
+            "non-finite shared tempo must preserve the last valid values");
+    effect.set_tempo_sync(false, 90.0F, 0.5F);
+    require(!effect.parameters().tempo_sync &&
+                effect.effective_rate_hz() == 0.8F,
+            "disabling sync must restore the default free rate");
+
+    tabletfx::EssexVibeParameters sync_parameters;
+    sync_parameters.tempo_sync = true;
+    sync_parameters.tempo_bpm = 90.0F;
+    sync_parameters.beats_per_cycle = 0.5F;
+    tabletfx::EssexVibe synced(48000.0F, sync_parameters);
+    tabletfx::EssexVibeParameters free_parameters;
+    free_parameters.rate_hz = 3.0F;
+    tabletfx::EssexVibe free_rate(48000.0F, free_parameters);
+    auto synced_audio = make_tone();
+    auto free_audio = synced_audio;
+    synced.process(synced_audio, 1U);
+    free_rate.process(free_audio, 1U);
+    for (std::size_t index = 0U; index < synced_audio.size(); ++index) {
+        require(std::abs(synced_audio[index] - free_audio[index]) < 1.0e-6F,
+                "synced eighth-note audio must match its equivalent free rate");
+    }
+
+    tabletfx::EssexVibe whole_effect(48000.0F, sync_parameters);
+    tabletfx::EssexVibe split_effect(48000.0F, sync_parameters);
+    auto whole = make_tone();
+    auto split = whole;
+    whole_effect.process(whole, 1U);
+    std::size_t offset = 0U;
+    while (offset < split.size()) {
+        const std::size_t count = std::min<std::size_t>(127U,
+                                                        split.size() - offset);
+        split_effect.process(std::span<float>(split.data() + offset, count), 1U);
+        offset += count;
+    }
+    require(whole == split,
+            "tempo-synced oscillator output changed with callback partitioning");
+    whole_effect.reset();
+    auto replay = make_tone();
+    whole_effect.process(replay, 1U);
+    require(replay == whole,
+            "tempo-synced reset must reproduce the same output");
 }
 
 } // namespace
@@ -272,6 +349,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_memory();
+        test_shared_tempo_sync_mapping_bounds_partition_and_reset();
         test_silence_finite_output_and_channel_guards();
         test_stage_rate_depth_and_trem_controls();
         test_level_and_zero_latency_response();

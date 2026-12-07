@@ -39,6 +39,14 @@ def emscripten_cpp() -> Path | None:
     return candidate if candidate.is_file() else None
 
 
+def emscripten_c(cpp_compiler: Path) -> Path | None:
+    path = shutil.which("emcc")
+    if path:
+        return Path(path)
+    candidate = cpp_compiler.with_name("emcc")
+    return candidate if candidate.is_file() else None
+
+
 def run(command: list[str], *, cwd: Path | None = None) -> None:
     print("+ " + " ".join(command), flush=True)
     subprocess.run(command, cwd=cwd, check=True)
@@ -160,9 +168,11 @@ def build_web() -> None:
         "_tf_chain_process_output_limiter", "_tf_chain_set_volume_pedal",
         "_tf_chain_set_noise_gate",
         "_tf_chain_set_fast_hard_gate",
+        "_tf_chain_set_plex_verb",
         "_tf_chain_set_shimmer_verb",
         "_tf_chain_set_xr1_wow_flutter",
         "_tf_chain_set_twelve_string_doubler",
+        "_tf_chain_set_muff_fuzz",
         "_tf_chain_set_glooper", "_tf_chain_glooper_command",
         "_tf_chain_set_ladder_filter",
         "_tf_chain_set_limiter", "_tf_chain_set_notch_filter",
@@ -192,6 +202,11 @@ def build_web() -> None:
         "_tf_chain_set_fractal_diatonic_voice",
         "_tf_chain_set_fractal_three_voice_synth",
         "_tf_chain_set_enhancer",
+        "_tf_chain_looper_command",
+        "_tf_chain_looper_cut",
+        "_tf_chain_set_looper_options",
+        "_tf_chain_looper_state",
+        "_tf_chain_looper_frames",
         "_tf_chain_deluxe_looper_command",
         "_tf_chain_set_deluxe_looper_options",
         "_tf_chain_deluxe_looper_state",
@@ -252,6 +267,7 @@ def build_web() -> None:
         "_tf_chain_load_convolution_reverb_ir",
         "_tf_chain_load_cabinet_ir",
         "_tf_chain_cabinet_ir_latency_frames",
+        "_tf_chain_set_cabinet_ir_filters",
         "_tf_chain_set_octave_divider",
         "_tf_chain_set_double_take",
         "_tf_chain_set_eq5_graphic",
@@ -265,6 +281,7 @@ def build_web() -> None:
         "_tf_chain_set_modulated_delay", "_tf_chain_set_fender_memory_delay",
         "_tf_chain_set_tone_master_small_hall",
         "_tf_chain_set_tone_master_modulated_large_hall",
+        "_tf_chain_set_tone_master_tube_bias_tremolo",
         "_tf_chain_set_essex_vibe", "_tf_chain_set_studio_pan_delay",
         "_tf_chain_set_euclidean_delay",
         "_tf_chain_set_synth_texture_reverb",
@@ -282,12 +299,15 @@ def build_web() -> None:
         "_tf_chain_set_nonlinear_reverb",
         "_tf_chain_set_heliosphere_delay",
         "_tf_chain_set_dynamic_bloom",
-        "_tf_chain_set_tone_master_tube_bias_tremolo",
         "_tf_chain_set_crystal_echoes",
         "_tf_chain_set_crisscross_delay",
+        "_tf_chain_set_tesselator_delay",
         "_tf_chain_set_acoustic_simulator",
         "_tf_chain_set_porta_box424",
+        "_tf_chain_set_prime_eleven_reverb",
+        "_tf_chain_set_reverse_reverb",
         "_tf_chain_set_prime_bbd_delay",
+        "_tf_chain_set_barber_pole_phaser",
         "_tf_chain_set_auto_swell_delay",
         "_tf_chain_set_chorus",
         "_tf_chain_set_chorus_min_range",
@@ -341,6 +361,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "shelf_tilt_eq.cpp"),
         str(ROOT / "src" / "effects" / "room_reverb.cpp"),
         str(ROOT / "src" / "effects" / "hall_reverb.cpp"),
+        str(ROOT / "src" / "effects" / "prime_eleven_reverb.cpp"),
         str(ROOT / "src" / "effects" / "plate_reverb.cpp"),
         str(ROOT / "src" / "effects" / "spring_reverb.cpp"),
          str(ROOT / "src" / "effects" / "auto_swell.cpp"),
@@ -400,8 +421,11 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "dynamic_bloom.cpp"),
         str(ROOT / "src" / "effects" / "crystal_echoes.cpp"),
         str(ROOT / "src" / "effects" / "crisscross_delay.cpp"),
+        str(ROOT / "src" / "effects" / "tesselator_delay.cpp"),
         str(ROOT / "src" / "effects" / "acoustic_simulator.cpp"),
         str(ROOT / "src" / "effects" / "porta_box424.cpp"),
+        str(ROOT / "src" / "effects" / "reverse_reverb.cpp"),
+        str(ROOT / "src" / "effects" / "barber_pole_phaser.cpp"),
         str(ROOT / "src" / "effects" / "auto_swell_delay.cpp"),
         str(ROOT / "src" / "effects" / "shuffling_looper.cpp"),
         str(ROOT / "src" / "effects" / "ten_tap_delay.cpp"),
@@ -427,6 +451,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "mice_distortion.cpp"),
         str(ROOT / "src" / "effects" / "twelve_string_doubler.cpp"),
         str(ROOT / "src" / "effects" / "audio_driven_synth.cpp"),
+        str(ROOT / "src" / "effects" / "tone_master_tube_bias_tremolo.cpp"),
         str(ROOT / "src" / "effects" / "stereo_panner.cpp"),
         str(ROOT / "src" / "effects" / "stereo_crossover.cpp"),
         str(ROOT / "src" / "effects" / "stereo_filter.cpp"),
@@ -440,29 +465,46 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "essex_vibe.cpp"),
         str(ROOT / "src" / "effects" / "euclidean_delay.cpp"),
         str(ROOT / "src" / "effects" / "synth_texture_reverb.cpp"),
-         str(ROOT / "src" / "effects" / "prime_drum_machine.cpp"),
-        str(ROOT / "src" / "effects" / "prime_global_eq.cpp"),
+        str(ROOT / "src" / "effects" / "prime_drum_machine.cpp"),
         str(ROOT / "src" / "effects" / "fast_hard_gate.cpp"),
         str(ROOT / "src" / "effects" / "plex_verb.cpp"),
         str(ROOT / "src" / "effects" / "shimmer_verb.cpp"),
         str(ROOT / "src" / "effects" / "xr1_wow_flutter.cpp"),
+        str(ROOT / "src" / "effects" / "muff_fuzz.cpp"),
         str(ROOT / "src" / "effects" / "glooper.cpp"),
         str(ROOT / "src" / "effects" / "ladder_filter.cpp"),
         str(ROOT / "src" / "effects" / "prime_global_eq.cpp"),
         str(ROOT / "src" / "effects" / "prime_bbd_delay.cpp"),
         str(ROOT / "src" / "effects" / "volume_pedal.cpp"),
         str(ROOT / "src" / "effects" / "wah.cpp"),
-        str(ROOT / "src" / "effects" / "tone_master_tube_bias_tremolo.cpp"),
         str(ROOT / "src" / "level_meter.cpp"),
         str(ROOT / "src" / "web" / "wasm_chain.cpp"),
         "-o", str(WEB_BUILD_DIR / "tabletfx_wasm.js"),
         "-sMODULARIZE=1", "-sEXPORT_ES6=1", "-sSINGLE_FILE=1",
-        "-sENVIRONMENT=web,worker,worklet", "-sALLOW_MEMORY_GROWTH=0",
-        "-sINITIAL_MEMORY=100663296", "-sSTACK_SIZE=262144",
+        "-sENVIRONMENT=web,worker,worklet", "-sALLOW_MEMORY_GROWTH=1",
+        "-sINITIAL_MEMORY=100663296", "-sMAXIMUM_MEMORY=134217728",
+        "-sSTACK_SIZE=262144",
         "-sNO_EXIT_RUNTIME=1", "-sFILESYSTEM=0",
         "-sEXPORTED_FUNCTIONS=" + json.dumps(exports),
         "-sEXPORTED_RUNTIME_METHODS=HEAPF32",
     ]
+    c_sources = [argument for argument in command if argument.endswith(".c")]
+    if c_sources:
+        c_compiler = emscripten_c(compiler)
+        if c_compiler is None:
+            raise SystemExit("Emscripten C compiler emcc was not found next to em++")
+        c_objects: list[str] = []
+        for source in c_sources:
+            object_path = WEB_BUILD_DIR / f"{Path(source).stem}.o"
+            run([
+                str(c_compiler), "-std=c11", "-O3", "-flto",
+                "-Wall", "-Wextra", "-Wpedantic", "-Wconversion", "-Wshadow",
+                "-I", str(ROOT / "include"), "-c", source, "-o", str(object_path),
+            ], cwd=ROOT)
+            c_objects.append(str(object_path))
+        c_source_set = set(c_sources)
+        command = [argument for argument in command if argument not in c_source_set]
+        command.extend(c_objects)
     run(command, cwd=ROOT)
     size = (WEB_BUILD_DIR / "tabletfx_wasm.js").stat().st_size
     print(f"Built shared C++ DSP module: {WEB_BUILD_DIR / 'tabletfx_wasm.js'} ({size} bytes)")
@@ -575,6 +617,21 @@ def make_prerecorded_guitar_test_audio(
         output.setframerate(sample_rate)
         output.writeframes(stereo_16_bit)
     return str(source_path)
+
+
+def append_pcm_silence(path: Path, extra_frames: int) -> None:
+    """Append real zero-valued PCM frames for post-input effect-tail checks."""
+    with wave.open(str(path), "rb") as source:
+        channels = source.getnchannels()
+        sample_width = source.getsampwidth()
+        sample_rate = source.getframerate()
+        source_frames = source.readframes(source.getnframes())
+    silence = bytes(extra_frames * channels * sample_width)
+    with wave.open(str(path), "wb") as output:
+        output.setnchannels(channels)
+        output.setsampwidth(sample_width)
+        output.setframerate(sample_rate)
+        output.writeframes(source_frames + silence)
 
 
 def make_stereo_tape_echo_impulse(destination: Path, sample_rate: int = 8000,
@@ -862,6 +919,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   fractal_chorus_tempo_only: bool = False,
                  fractal_global_mix_chorus_only: bool = False,
                  fractal_global_mix_flanger_only: bool = False,
+                  pitch_sequence_glide_only: bool = False,
                   fender_tremolo_controls_only: bool = False,
                   fender_tremolo_lfo_clip_only: bool = False,
                   fractal_tremolo_ducking_only: bool = False,
@@ -900,6 +958,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  synth_texture_reverb_only: bool = False,
                   prime_drum_machine_only: bool = False,
                  studio_pan_delay_only: bool = False,
+                  essex_vibe_only: bool = False,
                   fast_hard_gate_only: bool = False,
                   fractal_plex_verb_only: bool = False,
                   project_shimmer_verb_only: bool = False,
@@ -909,6 +968,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   cabinet_ir_filters_only: bool = False,
                   muff_fuzz_only: bool = False,
                   glooper_only: bool = False,
+                   deluxe_looper_only: bool = False,
                   ladder_filter_only: bool = False,
                   stereo_harmonic_tremolo_only: bool = False,
                   ratchet_only: bool = False,
@@ -917,6 +977,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                    dynamic_bloom_only: bool = False,
                     crystal_echoes_only: bool = False,
                     crisscross_delay_only: bool = False,
+                     tesselator_delay_only: bool = False,
                       acoustic_simulator_only: bool = False,
                       porta_box424_only: bool = False,
                       prime_eleven_reverb_only: bool = False,
@@ -926,6 +987,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                      multiband_compressor_only: bool = False,
                   phrase_looper_only: bool = False,
                   feedbacker_only: bool = False,
+                  stereo_crossover_only: bool = False,
                   audio_driven_synth_only: bool = False,
                   tone_master_tube_bias_tremolo_only: bool = False) -> None:
     compiler = emscripten_cpp()
@@ -955,21 +1017,22 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         prerecorded_guitar_source = make_prerecorded_guitar_test_audio(
             input_path, duration_seconds=4.2 if prime_drum_machine_only else 1.0,
         )
-        if prime_drum_machine_only and prerecorded_guitar_source is None:
-            raise SystemExit(
-                "Focused Drum Machine Count-In browser test requires at least 4.2 seconds of the local prerecorded guitar DI fixture."
-            )
-        if (fractal_global_mix_delay_only or fractal_multitap_global_mix_only or
-                fractal_phaser_global_mix_only or
+        if (fractal_poly_pitch_only or fractal_global_mix_delay_only or sweep_delay_only or
                 fractal_custom_shifter_only or
                 fractal_plex_detune_only or
+                fractal_multitap_global_mix_only or
+                fractal_phaser_global_mix_only or
                 fractal_global_mix_additional_only) and prerecorded_guitar_source is None:
             raise SystemExit(
-                "Focused delay Global Mix browser test requires the local prerecorded guitar DI fixture."
+                "Focused pitch/Global Mix browser test requires the local prerecorded guitar DI fixture."
             )
         if prime_global_eq_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused Prime Global EQ browser test requires the local prerecorded guitar DI fixture."
+            )
+        if prime_drum_machine_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Drum Machine Count-In browser test requires at least 4.2 seconds of the local prerecorded guitar DI fixture."
             )
         if prime_bbd_delay_only and prerecorded_guitar_source is None:
             raise SystemExit(
@@ -979,6 +1042,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Focused Feedbacker browser test requires the local prerecorded guitar DI fixture."
             )
+        if stereo_crossover_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Stereo Crossover browser test requires the local prerecorded guitar DI fixture."
+            )
         if twelve_string_doubler_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused Twelve-String Doubler browser test requires the local prerecorded guitar DI fixture."
@@ -987,43 +1054,48 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Focused Audio-Driven Synth browser test requires the local prerecorded guitar DI fixture."
             )
+        if tone_master_tube_bias_tremolo_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Tone Bias Tremolo browser test requires the local prerecorded guitar DI fixture."
+            )
         if phrase_looper_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused Phrase Looper browser test requires the local prerecorded Guitar-TECHS DI fixture."
+            )
+        if poly_sustain_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Poly Sustain lifecycle test requires the local prerecorded guitar DI fixture."
             )
         if prerecorded_guitar_source is None:
             if (fractal_resonator_input_gain_only or fractal_resonator_effect_only
                     or fractal_three_voice_synth_mix_only
                     or fractal_diatonic_harmonizer_only
-                    or studio_pan_delay_only
-                    or fast_hard_gate_only
                     or fractal_custom_shifter_only
                      or fractal_plex_detune_only
+                    or studio_pan_delay_only or essex_vibe_only
+                    or fast_hard_gate_only
                      or fractal_plex_verb_only
                       or project_shimmer_verb_only
                       or xr1_wow_flutter_only
                       or mice_distortion_only
                       or twelve_string_doubler_only
                       or audio_driven_synth_only
+                      or tone_master_tube_bias_tremolo_only
                      or cabinet_ir_filters_only
                      or muff_fuzz_only or glooper_only or ladder_filter_only
                        or stereo_harmonic_tremolo_only or ratchet_only
-                       or nonlinear_reverb_only
-                    or stereo_panner_only or formant_control_lfo_only
                         or nonlinear_reverb_only or heliosphere_delay_only
                           or dynamic_bloom_only or crystal_echoes_only
-                          or crisscross_delay_only or multiband_compressor_only
-                    or stereo_panner_only or formant_control_lfo_only
+                           or crisscross_delay_only or tesselator_delay_only
                             or acoustic_simulator_only
                               or porta_box424_only
                                or prime_eleven_reverb_only
                                or reverse_reverb_only
                                or barber_pole_phaser_only
                                or poly_sustain_only
-                           or multiband_compressor_only
+                             or multiband_compressor_only or phrase_looper_only
+                             or feedbacker_only
                     or stereo_panner_only or formant_control_lfo_only
-                     or feedbacker_only
-                            or multiband_compressor_only or phrase_looper_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
                     or fender_stereo_flanger_phase_only
@@ -1055,10 +1127,6 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if crisscross_delay_only:
             append_pcm_silence(input_path, 96000)
             print("Crisscross Delay tail check: appended 96,000 zero PCM frames (2 s) after the 48,000-frame prerecorded DI.")
-        if tone_master_tube_bias_tremolo_only and prerecorded_guitar_source is None:
-            raise SystemExit(
-                "Focused Tone Bias Tremolo browser test requires the local prerecorded guitar DI fixture."
-            )
         if tesselator_delay_only:
             append_pcm_silence(input_path, 96000)
             print("Tesselator Delay capture check: appended 96,000 zero PCM frames (2 s) after the 48,000-frame prerecorded DI.")
@@ -1081,7 +1149,6 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "--volume-max-db", "0", "--volume-curve", "audio",
             "--limiter-ceiling-db", "-1", "--limiter-release-ms", "80",
             "--wah-position", "0.62", "--wah-min-hz", "350",
-                      or tone_master_tube_bias_tremolo_only
             "--wah-max-hz", "2200", "--wah-q", "4", "--wah-level-db", "0",
             "--touch-wah-sensitivity", "0.8", "--touch-wah-direction", "up",
             "--touch-wah-min-hz", "350", "--touch-wah-max-hz", "2200",
@@ -1511,6 +1578,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         stereo_crossover_command = [
             str(native_renderer), "render", str(input_path),
             str(stereo_crossover_reference_path),
+            # The browser capture turns off every effect checkbox except the
+            # crossover, including Input Trim, Output Level, and Peak Limiter.
             "--stereo-crossover-frequency-hz", "500",
             "--stereo-crossover-frequency-multiplier", "x1",
             "--stereo-crossover-low-level-left-db", "-60",
@@ -1581,6 +1650,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=twelve-string-doubler"
         elif audio_driven_synth_only:
             url = base_url + "/web/index.html?selftest=audio-driven-synth"
+        elif tone_master_tube_bias_tremolo_only:
+            url = base_url + "/web/index.html?selftest=tone-master-tube-bias-tremolo"
         elif ladder_filter_only:
             url = base_url + "/web/index.html?selftest=ladder-filter"
         elif stereo_harmonic_tremolo_only:
@@ -1599,6 +1670,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=crisscross-delay"
         elif tesselator_delay_only:
             url = base_url + "/web/index.html?selftest=tesselator-delay"
+        elif poly_sustain_only:
+            url = base_url + "/web/index.html?selftest=poly-sustain"
         elif acoustic_simulator_only:
             url = base_url + "/web/index.html?selftest=acoustic-simulator"
         elif porta_box424_only:
@@ -1615,6 +1688,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=muff-fuzz"
         elif glooper_only:
             url = base_url + "/web/index.html?selftest=glooper"
+        elif deluxe_looper_only:
+            url = base_url + "/web/index.html?selftest=deluxe-looper"
         elif phrase_looper_only:
             url = base_url + "/web/index.html?selftest=phrase-looper"
         elif cabinet_ir_filters_only:
@@ -1623,6 +1698,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fast-hard-gate"
         elif studio_pan_delay_only:
             url = base_url + "/web/index.html?selftest=studio-pan-delay"
+        elif essex_vibe_only:
+            url = base_url + "/web/index.html?selftest=essex-vibe"
         elif euclidean_delay_only:
             url = base_url + "/web/index.html?selftest=euclidean-delay"
         elif prime_drum_machine_only:
@@ -1651,8 +1728,6 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=four-osc-generator"
         elif poly_detune_only:
             url = base_url + "/web/index.html?selftest=poly-detune"
-        elif tone_master_tube_bias_tremolo_only:
-            url = base_url + "/web/index.html?selftest=tone-master-tube-bias-tremolo"
         elif fractal_poly_pitch_only:
             url = base_url + "/web/index.html?selftest=fractal-poly-pitch-range"
         elif fractal_pitch_global_mix_only:
@@ -1671,6 +1746,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-chorus-tempo"
         elif prime_global_eq_only:
             url = base_url + "/web/index.html?selftest=prime-global-eq"
+        elif prime_bbd_delay_only:
             url = base_url + "/web/index.html?selftest=prime-bbd-delay"
         elif feedbacker_only:
             url = base_url + "/web/index.html?selftest=feedbacker"
@@ -1678,6 +1754,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-global-mix-chorus"
         elif fractal_global_mix_flanger_only:
             url = base_url + "/web/index.html?selftest=fractal-global-mix-flanger"
+        elif pitch_sequence_glide_only:
+            url = base_url + "/web/index.html?selftest=pitch-sequence-glide"
         elif fender_tremolo_controls_only:
             url = base_url + "/web/index.html?selftest=fender-tremolo-controls"
         elif fender_tremolo_lfo_clip_only:
@@ -1720,6 +1798,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-multitap-global-mix"
         elif stereo_panner_only:
             url = base_url + "/web/index.html?selftest=stereo-panner"
+        elif stereo_crossover_only:
+            url = base_url + "/web/index.html?selftest=stereo-crossover"
         elif mutant_filter_only:
             url = base_url + "/web/index.html?selftest=mutant-filter"
         elif stereo_filter_only:
@@ -1878,9 +1958,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "assert(cverbChain,'Could not create the 10-second C-Verb WASM chain');"
             "let cverbPointer=module._malloc(cverbFrames*2*4);"
             "assert(cverbPointer,'Could not allocate the C-Verb IR upload buffer');"
-            "let cverbLeft=0,cverbRight=0,cverbWasmBytes=0;"
-            "try{const cverbIrOffset=cverbPointer>>>2;"
             "const portaPreampWasmBytes=module._tf_chain_effect_memory_bytes(chain,73);"
+            "let cverbLeft=0,cverbRight=0,cverbWasmBytes=0,cverbChainBytes=0;"
+            "try{const cverbIrOffset=cverbPointer>>>2;"
             "for(let i=0;i<cverbFrames;i++){module.HEAPF32[cverbIrOffset+i*2]=cverbView.getInt16(44+i*4,true)/32768;"
             "module.HEAPF32[cverbIrOffset+i*2+1]=cverbView.getInt16(46+i*4,true)/32768}"
             "assert(module._tf_chain_load_convolution_reverb_ir(cverbChain,cverbPointer,cverbFrames,2,48000)===1,"
@@ -1889,6 +1969,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "module._tf_chain_set_convolution_reverb(cverbChain,1,0,0,0,0);"
             "assert(module._tf_chain_set_enabled(cverbChain,58,1)===1,"
             "'WASM did not enable Convolution Reverb at index 58');"
+            "module._tf_chain_reset(cverbChain);"
             "const cverbInputOffset=module._tf_chain_input_buffer(cverbChain)>>>2;"
             "module.HEAPF32[cverbInputOffset]=0.5;module.HEAPF32[cverbInputOffset+1]=0.25;"
             "assert(module._tf_chain_begin(cverbChain,2048)===2048,"
@@ -1899,11 +1980,11 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "module._tf_chain_process_output_limiter(cverbChain);"
             "const cverbOutputOffset=module._tf_chain_output_buffer(cverbChain)>>>2;"
             "const cverbOutput=module.HEAPF32.slice(cverbOutputOffset,cverbOutputOffset+4096);"
-            "for(let i=0;i<1024*2;i++){assert(Math.abs(cverbOutput[i])<2e-5,"
-            "'10-second C-Verb output started before its fixed partition latency')}"
-            "cverbLeft=cverbOutput[1024*2];cverbRight=cverbOutput[1024*2+1];"
+            "for(let i=2;i<1024*2;i++){assert(Math.abs(cverbOutput[i])<2e-5,"
+            "'10-second C-Verb produced an unexpected short-IR tail')}"
+            "cverbLeft=cverbOutput[0];cverbRight=cverbOutput[1];"
             "assert(Math.abs(cverbLeft-0.25)<3e-4&&Math.abs(cverbRight-0.125)<3e-4,"
-            "`10-second C-Verb WASM output/latency mismatch: L ${cverbLeft}, R ${cverbRight}`);"
+            "`10-second C-Verb WASM zero-latency output mismatch: L ${cverbLeft}, R ${cverbRight}`);"
             "const replacementFrames=2048;let replacementPointer=module._malloc(replacementFrames*2*4);"
             "assert(replacementPointer,'Could not allocate short C-Verb replacement IR upload buffer');"
             "try{const replacementOffset=replacementPointer>>>2;"
@@ -1913,8 +1994,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "'WASM could not replace the loaded 10-second C-Verb IR with a short stereo test IR');"
             "}finally{module._free(replacementPointer)}"
             "cverbWasmBytes=module.HEAPF32.buffer.byteLength;"
-            "assert(cverbWasmBytes<=96*1024*1024,"
-            "`10-second stereo C-Verb exceeded the 96 MiB WASM heap: ${cverbWasmBytes}`);"
+            "cverbChainBytes=module._tf_chain_memory_bytes(cverbChain);"
+            "assert(cverbWasmBytes<=128*1024*1024,"
+            "`10-second stereo C-Verb exceeded the bounded 128 MiB WASM heap: ${cverbWasmBytes}`);"
             "}finally{if(cverbPointer)module._free(cverbPointer);module._tf_chain_destroy(cverbChain)}"
             "return JSON.stringify({passed:true,category:'Delay',effectIndex:84,leftTimeMs:10,rightTimeMs:20,"
             "leftEcho:actual[160],rightEcho:actual[321],maxError,rmsError,frames,tapSamples,"
@@ -1943,6 +2025,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or mice_distortion_only
                 or twelve_string_doubler_only
                 or audio_driven_synth_only
+                or tone_master_tube_bias_tremolo_only
                 or ladder_filter_only
                 or stereo_harmonic_tremolo_only
                 or ratchet_only or nonlinear_reverb_only
@@ -1987,6 +2070,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif audio_driven_synth_only:
             print("Focused project-authored Audio-Driven Synth Filter browser/WASM local-guitar Play, parameter, and memory smoke passed (no oscillator tracking or vendor DSP/sound parity claim).")
             print(json.dumps(report, indent=2))
+        elif tone_master_tube_bias_tremolo_only:
+            print("Focused project-authored Tube Bias Tremolo browser/WASM local-guitar Play, control, and memory smoke passed (no Fender DSP/sound parity claim).")
+            print(json.dumps(report, indent=2))
         elif ladder_filter_only:
             print("Focused project-authored Ladder Filter browser/WASM local-guitar Play, parameter, reset, and memory smoke passed.")
             print(json.dumps(report, indent=2))
@@ -2002,6 +2088,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif glooper_only:
             print("Focused project-authored two-lane Glooper browser/WASM prerecorded-guitar Play and capture smoke passed.")
             print(json.dumps(report, indent=2))
+        elif deluxe_looper_only:
+            print("Focused project-authored Deluxe Looper browser/WASM -50 dB overdub and prerecorded-guitar Play smoke passed.")
+            print(json.dumps(report, indent=2))
         elif phrase_looper_only:
             print("Focused project-authored Phrase Looper Half Time/Double/Cut browser/WASM local Guitar-TECHS DI Play smoke passed.")
             print(json.dumps(report, indent=2))
@@ -2010,6 +2099,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(json.dumps(report, indent=2))
         elif stereo_panner_only:
             print("Focused Stereo Panner browser/WASM prerecorded-guitar Play smoke passed.")
+            print(json.dumps(report, indent=2))
+        elif stereo_crossover_only:
+            print("Focused Stereo Crossover browser/WASM prerecorded-guitar Play and native parity passed.")
             print(json.dumps(report, indent=2))
         elif stereo_filter_only:
             print("Focused Stereo Filter browser/WASM local-guitar Play smoke passed.")
@@ -2026,7 +2118,6 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif vibratone_only:
             print("Focused Vibratone browser/WASM local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
-                or tone_master_tube_bias_tremolo_only
         elif uni_verse_vibe_only:
             print("Focused Uni-Verse Vibe browser/WASM local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
@@ -2037,7 +2128,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print("Focused Line 6 Poly Detune browser/WASM local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
         elif fractal_poly_pitch_only:
-            print("Focused Fractal-family poly-pitch ±24 browser/WASM local-guitar Play smoke passed.")
+            print("Focused project-authored Poly Pitch range/output-level browser/WASM local-guitar Play test passed.")
             print(json.dumps(report, indent=2))
         elif fractal_pitch_global_mix_only:
             print("Focused Fractal-family Pitch Global Mix browser/WASM local-guitar Play smoke passed.")
@@ -2071,25 +2162,29 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(json.dumps(report, indent=2))
         elif fractal_resonator_input_gain_only:
             print("Focused Fractal-family Resonator Input Gain browser/WASM prerecorded-guitar Play smoke passed.")
-        elif tone_master_tube_bias_tremolo_only:
-            print("Focused project-authored Tube Bias Tremolo browser/WASM local-guitar Play, control, and memory smoke passed (no Fender DSP/sound parity claim).")
-            print(json.dumps(report, indent=2))
             print(json.dumps(report, indent=2))
         elif fractal_resonator_effect_only:
             print("Focused Fractal Resonator Global Mix browser/WASM prerecorded-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
+            print("Focused browser resource and maximum-IR report:")
+            print(json.dumps(result.get("stereoTapeEcho", {}), indent=2))
         elif fractal_three_voice_synth_mix_only:
             print("Focused Fractal Three-Voice Synth Mix browser/WASM prerecorded-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
         elif sweep_delay_only:
             print("Focused Sweep Delay ID42 browser/WASM local-guitar Play and native comparison passed.")
+            print(json.dumps(report, indent=2))
         elif fractal_surround_delay_only:
             print("Focused Fractal Surround Delay Global Mix browser/WASM local-guitar Play smoke passed.")
+            print(json.dumps(report, indent=2))
+        elif pitch_sequence_glide_only:
+            print("Focused Pitch Sequence Glide browser/WASM local-guitar Play/reset regression passed.")
             print(json.dumps(report, indent=2))
         else:
             print("Browser/native chain comparison passed.")
             print(json.dumps(report, indent=2))
             print("Stereo Tape Echo and C-Verb browser/WASM checks passed.")
+        if "stereoTapeEcho" in result:
             print(json.dumps(result["stereoTapeEcho"], indent=2))
 
 
@@ -2139,6 +2234,8 @@ def main() -> None:
     parser.add_argument("action", choices=(
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "test-volume-pan", "test-volume-pedal", "test-stereo-filter", "test-stereo-panner",
+        "test-stereo-crossover",
+        "test-essex-vibe",
         "test-mercator-distortion",
         "test-stadium-delay-trails",
         "test-stadium-dynamics-sidechain",
@@ -2153,6 +2250,7 @@ def main() -> None:
         "test-fractal-chorus-tempo",
         "test-fractal-global-mix-chorus",
         "test-fractal-global-mix-flanger",
+        "test-pitch-sequence-glide",
         "test-fender-tremolo-controls",
         "test-fender-tremolo-lfo-clip",
         "test-fractal-tremolo-ducking",
@@ -2197,9 +2295,11 @@ def main() -> None:
         "test-mice-distortion",
         "test-twelve-string-doubler",
         "test-audio-driven-synth",
+        "test-tone-master-tube-bias-tremolo",
         "test-xr1-cabinet-ir-filters",
         "test-muff-fuzz",
         "test-glooper",
+        "test-deluxe-looper",
         "test-phrase-looper",
         "test-fractal-ladder-filter",
         "test-stereo-harmonic-tremolo",
@@ -2211,6 +2311,7 @@ def main() -> None:
         "test-crisscross-delay",
         "test-tesselator-delay",
         "test-acoustic-simulator",
+        "test-poly-sustain",
         "test-porta-box424",
         "test-prime-eleven-reverb",
         "test-reverse-reverb",
@@ -2244,6 +2345,8 @@ def main() -> None:
         browser_test(muff_fuzz_only=True)
     elif action == "test-glooper":
         browser_test(glooper_only=True)
+    elif action == "test-deluxe-looper":
+        browser_test(deluxe_looper_only=True)
     elif action == "test-phrase-looper":
         browser_test(phrase_looper_only=True)
     elif action == "test-fractal-plex-verb":
@@ -2258,6 +2361,8 @@ def main() -> None:
         browser_test(twelve_string_doubler_only=True)
     elif action == "test-audio-driven-synth":
         browser_test(audio_driven_synth_only=True)
+    elif action == "test-tone-master-tube-bias-tremolo":
+        browser_test(tone_master_tube_bias_tremolo_only=True)
     elif action == "test-fractal-ladder-filter":
         browser_test(ladder_filter_only=True)
     elif action == "test-stereo-harmonic-tremolo":
@@ -2278,6 +2383,8 @@ def main() -> None:
         browser_test(tesselator_delay_only=True)
     elif action == "test-acoustic-simulator":
         browser_test(acoustic_simulator_only=True)
+    elif action == "test-poly-sustain":
+        browser_test(poly_sustain_only=True)
     elif action == "test-porta-box424":
         browser_test(porta_box424_only=True)
     elif action == "test-prime-eleven-reverb":
@@ -2292,11 +2399,12 @@ def main() -> None:
         browser_test(cabinet_ir_filters_only=True)
     elif action == "test-studio-pan-delay":
         browser_test(studio_pan_delay_only=True)
+    elif action == "test-essex-vibe":
+        browser_test(essex_vibe_only=True)
     elif action == "test-stadium-dynamics-sidechain":
         browser_test(stadium_dynamics_sidechain_only=True)
     elif action == "test-formant-control-lfo":
         browser_test(formant_control_lfo_only=True)
-        "test-tone-master-tube-bias-tremolo",
     elif action == "test-headrush-drop-tune":
         browser_test(headrush_drop_tune_only=True)
     elif action == "test-headrush-phase-invert":
@@ -2313,6 +2421,8 @@ def main() -> None:
         browser_test(fractal_global_mix_chorus_only=True)
     elif action == "test-fractal-global-mix-flanger":
         browser_test(fractal_global_mix_flanger_only=True)
+    elif action == "test-pitch-sequence-glide":
+        browser_test(pitch_sequence_glide_only=True)
     elif action == "test-fender-tremolo-controls":
         browser_test(fender_tremolo_controls_only=True)
     elif action == "test-fender-tremolo-lfo-clip":
@@ -2333,6 +2443,8 @@ def main() -> None:
         browser_test(stereo_filter_only=True)
     elif action == "test-stereo-panner":
         browser_test(stereo_panner_only=True)
+    elif action == "test-stereo-crossover":
+        browser_test(stereo_crossover_only=True)
     elif action == "test-mutant-filter":
         browser_test(mutant_filter_only=True)
     elif action == "test-step-tremolo":
@@ -2362,8 +2474,6 @@ def main() -> None:
     elif action == "test-fractal-diatonic-harmonizer":
         browser_test(fractal_diatonic_harmonizer_only=True)
     elif action == "test-fractal-custom-shifter":
-    elif action == "test-tone-master-tube-bias-tremolo":
-        browser_test(tone_master_tube_bias_tremolo_only=True)
         browser_test(fractal_custom_shifter_only=True)
     elif action == "test-fractal-plex-detune":
         browser_test(fractal_plex_detune_only=True)

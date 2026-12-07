@@ -19,7 +19,7 @@ inline constexpr std::size_t plex_shift_history_storage_limit_bytes =
     256U * 1024U;
 inline constexpr float plex_shift_min_granule_length_ms = 1.0F;
 inline constexpr float plex_shift_max_granule_length_ms = 20.0F;
-inline constexpr float plex_shift_default_granule_length_ms = 5.333F;
+inline constexpr float plex_shift_default_granule_length_ms = 5.3333333F;
 
 enum class PlexDelayStackMode : std::uint8_t {
     off,
@@ -61,6 +61,7 @@ enum class PlexDelayBypassMode : std::uint8_t {
     thru,
     mute_fx_in,
 };
+
 struct PlexDelayParameters {
     std::uint8_t active_lines = 8U;
     PlexDelayBypassMode bypass_mode = PlexDelayBypassMode::mute_fx_in;
@@ -158,8 +159,9 @@ struct PlexDelayParameters {
  * Shift are separate algorithms. This picker row also offers an optional,
  * project-authored Plex Shift subset using the existing delay-line history,
  * per-line granular transposition and detune, independent master scales, and
- * forward/reverse grain direction. It is not Fractal's pitch-shifting
- * algorithm or a note-tracking synth.
+ * forward/reverse grain direction. The separate Detune mode fixes all
+ * semitone shifts to zero. Neither mode is Fractal's algorithm or a
+ * note-tracking synth.
  * The guide
  * names FM9 without distinguishing the Mark II Turbo hardware revision; the
  * FM9 downloads page currently lists v12.0 for Original/Turbo without a

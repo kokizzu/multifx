@@ -52,6 +52,8 @@ void test_defaults_bounds_and_stage_choices() {
                 defaults.smoothing_ms == 10.0F && defaults.stereo &&
                 !defaults.global_mix_enabled && defaults.global_mix_offset == 0.0F,
             "sane phaser defaults changed");
+    require(phaser.effective_rate_hz() == defaults.rate_hz,
+            "Sync-off default did not retain the free-running LFO rate");
     require(phaser.memory_bytes() == sizeof(phaser),
             "phaser fixed-state memory estimate is inaccurate");
 
@@ -256,11 +258,37 @@ void test_tempo_sync_divisions() {
                 "Phaser Tap Division does not map to the expected 120 BPM rate");
     }
 
-    parameters.tempo_bpm = 300.0F;
+    tabletfx::PhaserParameters free_parameters;
+    free_parameters.rate_hz = 1.7F;
+    tabletfx::Phaser free_rate(48000.0F, 1, free_parameters);
+    auto stored_sync_values = free_parameters;
+    stored_sync_values.tempo_bpm = 300.0F;
+    stored_sync_values.tap_division = tabletfx::DelayDivision::sixty_fourth;
+    tabletfx::Phaser free_with_stored_sync(48000.0F, 1, stored_sync_values);
+    require(!free_with_stored_sync.parameters().tempo_sync &&
+                free_with_stored_sync.effective_rate_hz() ==
+                    free_rate.effective_rate_hz(),
+            "stored BPM/division changed the Phaser rate while Sync was off");
+    auto free_input = make_tone(330.0F, 4096U);
+    auto stored_input = free_input;
+    free_rate.process(free_input, 1U);
+    free_with_stored_sync.process(stored_input, 1U);
+    require(free_input == stored_input,
+            "stored BPM/division changed audio while Sync was off");
+
+    parameters.tempo_bpm = 1.0F;
+    parameters.tap_division = tabletfx::DelayDivision::quarter;
+    phaser.set_parameters(parameters);
+    require(phaser.parameters().tempo_bpm == 20.0F &&
+                std::abs(phaser.effective_rate_hz() - (1.0F / 3.0F)) < 1.0e-5F,
+            "tempo sync did not clamp to the project-authored minimum BPM");
+
+    parameters.tempo_bpm = 1000.0F;
     parameters.tap_division = tabletfx::DelayDivision::sixty_fourth;
     phaser.set_parameters(parameters);
-    require(phaser.effective_rate_hz() == 80.0F,
-            "Phaser tempo-synced LFO exceeded its project safety cap");
+    require(phaser.parameters().tempo_bpm == 300.0F &&
+                phaser.effective_rate_hz() == 80.0F,
+            "tempo sync did not clamp BPM and the project rate ceiling");
 
     parameters.tempo_bpm = std::numeric_limits<float>::quiet_NaN();
     parameters.tap_division = static_cast<tabletfx::DelayDivision>(255);
@@ -275,6 +303,125 @@ void test_tempo_sync_divisions() {
     phaser.set_parameters(parameters);
     require(phaser.effective_rate_hz() == 0.5F,
             "Phaser free-rate mode changed when tempo sync is disabled");
+}
+
+void test_tempo_sync_stereo_reset_and_finite_recovery() {
+    tabletfx::PhaserParameters parameters;
+    parameters.tempo_sync = true;
+    parameters.tempo_bpm = 120.0F;
+    parameters.tap_division = tabletfx::DelayDivision::eighth;
+    parameters.minimum_hz = 250.0F;
+    parameters.maximum_hz = 1600.0F;
+    parameters.smoothing_ms = 0.0F;
+
+    tabletfx::Phaser stereo(48000.0F, 2U, parameters);
+    std::array<float, 4096> stereo_input{};
+    for (std::size_t frame = 0; frame < stereo_input.size() / 2U; ++frame) {
+        const float sample = 0.4F * std::sin(
+            2.0F * 3.14159265358979323846F * 437.0F *
+            static_cast<float>(frame) / 48000.0F);
+        stereo_input[frame * 2U] = sample;
+        stereo_input[frame * 2U + 1U] = sample;
+    }
+    stereo.process(stereo_input, 2U);
+    bool stereo_channels_differ = false;
+    for (std::size_t frame = 0; frame < stereo_input.size() / 2U; ++frame) {
+        stereo_channels_differ = stereo_channels_differ ||
+            std::abs(stereo_input[frame * 2U] - stereo_input[frame * 2U + 1U]) > 1.0e-5F;
+    }
+    require(stereo_channels_differ,
+            "tempo sync disabled the opposing stereo LFO phases");
+
+    parameters.stereo = false;
+    tabletfx::Phaser linked(48000.0F, 2U, parameters);
+    auto linked_input = std::array<float, 4096>{};
+    for (std::size_t frame = 0; frame < linked_input.size() / 2U; ++frame) {
+        const float sample = 0.4F * std::sin(
+            2.0F * 3.14159265358979323846F * 437.0F *
+            static_cast<float>(frame) / 48000.0F);
+        linked_input[frame * 2U] = sample;
+        linked_input[frame * 2U + 1U] = sample;
+    }
+    linked.process(linked_input, 2U);
+    for (std::size_t frame = 0; frame < linked_input.size() / 2U; ++frame) {
+        require(linked_input[frame * 2U] == linked_input[frame * 2U + 1U],
+                "tempo sync broke linked stereo behavior when Stereo was off");
+    }
+
+    parameters.stereo = true;
+    std::array<float, 512> impulse{};
+    impulse[0] = 1.0F;
+    auto reset_output = impulse;
+    stereo.reset();
+    tabletfx::Phaser fresh(48000.0F, 2U, parameters);
+    auto fresh_output = impulse;
+    stereo.process(reset_output, 2U);
+    fresh.process(fresh_output, 2U);
+    require(reset_output == fresh_output,
+            "tempo-synced phaser reset did not match a fresh instance");
+
+    tabletfx::Phaser recovery(48000.0F, 2U, parameters);
+    std::array<float, 8> invalid{
+        std::numeric_limits<float>::quiet_NaN(),
+        std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity(), 0.2F,
+        std::numeric_limits<float>::quiet_NaN(), 0.1F,
+        std::numeric_limits<float>::infinity(), -0.1F};
+    recovery.process(invalid, 2U);
+    require(std::all_of(invalid.begin(), invalid.end(),
+                        [](float sample) { return std::isfinite(sample); }),
+            "tempo-synced phaser emitted non-finite output during recovery");
+    require(invalid[0] == 0.0F && invalid[1] == 0.0F && invalid[2] == 0.0F,
+            "tempo-synced phaser did not silence non-finite input samples");
+}
+
+void test_modulation_phase_reset_preserves_filter_history() {
+    tabletfx::PhaserParameters parameters;
+    parameters.rate_hz = 8.0F;
+    parameters.minimum_hz = 250.0F;
+    parameters.maximum_hz = 1600.0F;
+    parameters.feedback = 0.4F;
+    parameters.mix = 1.0F;
+    parameters.smoothing_ms = 0.0F;
+
+    tabletfx::Phaser seeded(48000.0F, 1U, parameters);
+    std::array<float, 256> prefix{};
+    prefix[0] = 1.0F;
+    seeded.process(prefix, 1U);
+
+    auto phase_reset = seeded;
+    auto uninterrupted = seeded;
+    phase_reset.reset_modulation_phase();
+    std::array<float, 256> probe{};
+    for (std::size_t frame = 0; frame < probe.size(); ++frame) {
+        probe[frame] = 0.4F * std::sin(
+            2.0F * 3.14159265358979323846F * 437.0F *
+            static_cast<float>(frame + prefix.size()) / 48000.0F);
+    }
+    auto reset_probe = probe;
+    uninterrupted.process(probe, 1U);
+    phase_reset.process(reset_probe, 1U);
+    require(probe != reset_probe,
+            "phase-only reset did not restart the Phaser LFO sweep");
+
+    auto retained_history = seeded;
+    auto full_reset = seeded;
+    retained_history.reset_modulation_phase();
+    full_reset.reset();
+    std::array<float, 256> silence{};
+    auto retained_tail = silence;
+    auto cleared_tail = silence;
+    retained_history.process(retained_tail, 1U);
+    full_reset.process(cleared_tail, 1U);
+    require(rms(retained_tail) > 1.0e-6F,
+            "phase-only reset discarded the existing all-pass/feedback tail");
+    require(std::all_of(cleared_tail.begin(), cleared_tail.end(),
+                        [](float sample) { return sample == 0.0F; }),
+            "full Phaser reset no longer clears filter and feedback history");
+    require(retained_history.parameters().rate_hz == parameters.rate_hz &&
+                retained_history.parameters().stages == parameters.stages &&
+                retained_history.parameters().stereo == parameters.stereo,
+            "phase-only reset changed Phaser controls");
 }
 
 void test_notch_and_selectable_stages() {
@@ -457,10 +604,17 @@ void test_no_allocations_invalid_samples_and_layout() {
     tabletfx::PhaserParameters linked_parameters;
     linked_parameters.stereo = false;
     tabletfx::Phaser linked(48000.0F, 2, linked_parameters);
+    tabletfx::PhaserParameters synced_parameters;
+    synced_parameters.tempo_sync = true;
+    synced_parameters.tempo_bpm = 300.0F;
+    synced_parameters.tap_division = tabletfx::DelayDivision::sixty_fourth;
+    tabletfx::Phaser synced(48000.0F, 2, synced_parameters);
     const std::size_t before_allocations = allocation_count.load(std::memory_order_relaxed);
     for (int iteration = 0; iteration < 100; ++iteration) {
         stereo.process(block, 2);
         linked.process(block, 2);
+        synced.process(block, 2);
+        synced.reset_modulation_phase();
     }
     const std::size_t after_allocations = allocation_count.load(std::memory_order_relaxed);
     require(before_allocations == after_allocations, "phaser allocated during process()");
@@ -503,6 +657,8 @@ int main() {
         test_defaults_bounds_and_stage_choices();
         test_project_global_mix_is_opt_in_and_preserves_base_mix();
         test_tempo_sync_divisions();
+        test_tempo_sync_stereo_reset_and_finite_recovery();
+        test_modulation_phase_reset_preserves_filter_history();
         test_stereo_toggle_and_default_compatibility();
         test_notch_and_selectable_stages();
         test_dry_mix_stereo_and_modulation();

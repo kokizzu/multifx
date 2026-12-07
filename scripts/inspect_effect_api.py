@@ -87,3 +87,119 @@ if _worklet_source.is_file():
         print("===== web/audio-worklet.js (filter/output processing order) =====")
         for _line_index in range(max(0, _index - 4), min(len(_worklet_lines), _index + 24)):
             print(f"{_line_index + 1:4}: {_worklet_lines[_line_index]}")
+from pathlib import Path as _MultiDelayPath
+import re as _multi_delay_re
+
+
+def _emit_multi_delay_api_context() -> None:
+    """Print bounded exact Multi-Delay symbols and their call-site context."""
+    for _source_name, _start, _end in (
+        ("include/tabletfx/effects/multi_delay.hpp", 1, 280),
+        ("src/effects/multi_delay.cpp", 125, 290),
+    ):
+        _source_path = _MultiDelayPath(_source_name)
+        if _source_path.is_file():
+            print(f"===== {_source_name} lines {_start}–{_end} =====")
+            for _line_number, _source_line in enumerate(
+                _source_path.read_text(encoding="utf-8").splitlines(), 1
+            ):
+                if _start <= _line_number <= _end:
+                    print(f"{_line_number:4}: {_source_line}")
+    _make_target_re = _multi_delay_re.compile(r"^([A-Za-z0-9_.-]+):(?:\s|$)")
+    _makefiles = [_MultiDelayPath("Makefile"), *_MultiDelayPath("make").glob("*.mk")]
+    print("===== Existing Make targets =====")
+    for _makefile in _makefiles:
+        if not _makefile.is_file():
+            continue
+        for _source_line in _makefile.read_text(encoding="utf-8").splitlines():
+            _target_match = _make_target_re.match(_source_line)
+            if _target_match:
+                print(f"{_makefile}:{_target_match.group(1)}")
+    roots = tuple(
+        _MultiDelayPath(name)
+        for name in ("include", "src", "web", "vendor", "third_party", "apps", "scripts", "tests")
+    )
+    exact = _multi_delay_re.compile(
+        r"multi_delay|multi-delay|MultiDelay|MultiTapDelay|time_lfo|low_cut|tf_chain_set_multi_delay",
+        _multi_delay_re.IGNORECASE,
+    )
+    suffixes = {
+        ".h", ".hh", ".hpp", ".hxx", ".c", ".cc", ".cpp", ".cxx", ".inc", ".ipp",
+        ".tpp", ".rs", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html",
+        ".json", ".xml", ".cmake", ".txt", ".in", ".def",
+    }
+    ignored = {
+        ".git", "node_modules", "vendor-cache", "build", "build-web", "dist", "target",
+        "cmake-build-debug", "cmake-build-release", "web-build", "out", ".cache",
+    }
+    candidates = []
+    visited = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob("*")):
+            if path in visited or path.suffix.lower() not in suffixes:
+                continue
+            visited.add(path)
+            if any(part in ignored for part in path.parts):
+                continue
+            try:
+                lines = path.read_text(encoding="utf-8").splitlines()
+            except (OSError, UnicodeError):
+                continue
+            matches = [(i, line) for i, line in enumerate(lines) if exact.search(line)]
+            if matches:
+                candidates.append((path, lines, matches))
+
+    print("===== Multi-Delay exact-symbol scan (bounded) =====")
+    if not candidates:
+        print("No exact Multi-Delay tokens found in scanned source/resource roots.")
+        return
+    for path, lines, matches in candidates:
+        print(f"--- {path}: {len(matches)} matching lines ---")
+        # Show the whole small public header; retain every native ABI/test match
+        # with tight context, while keeping large UI files to a small sample.
+        selected = set()
+        if path.suffix.lower() in {".h", ".hh", ".hpp", ".hxx"} and len(lines) <= 300:
+            selected.update(range(len(lines)))
+        else:
+            limit = 50 if path.name in {"multi_delay.cpp", "wasm_chain.cpp", "test_multi_delay.cpp"} else 8
+            before, after = (4, 7) if limit == 50 else (3, 4)
+            for index, _ in matches[:limit]:
+                selected.update(range(max(0, index - before), min(len(lines), index + after)))
+        ordered = sorted(selected)[:220]
+        previous = -2
+        for index in ordered:
+            if index > previous + 1:
+                print("  …")
+            print(f"  {index + 1:4}: {lines[index]}")
+            previous = index
+
+    timing_path = _MultiDelayPath("include/tabletfx/effects/delay_timing.hpp")
+    if timing_path.is_file():
+        timing_lines = timing_path.read_text(encoding="utf-8").splitlines()
+        print("===== Multi-Delay tempo division enum/mapping =====")
+        for index, line in enumerate(timing_lines):
+            print(f"  {index + 1:4}: {line}")
+
+    core_path = _MultiDelayPath("src/effects/multi_delay.cpp")
+    if core_path.is_file():
+        core_lines = core_path.read_text(encoding="utf-8").splitlines()
+        print("===== Multi-Delay processing/read-head methods =====")
+        method_windows = (
+            (r"^void MultiDelay::process\b", 180),
+            (r"^void MultiDelay::update_line_times\b", 55),
+            (r"^float MultiDelay::read_interpolated\b", 24),
+        )
+        for expression, limit in method_windows:
+            matcher = _multi_delay_re.compile(expression)
+            for index, line in enumerate(core_lines):
+                if matcher.search(line):
+                    end = min(len(core_lines), index + limit)
+                    print(f"--- {core_path}:{index + 1}-{end} ---")
+                    for line_index in range(index, end):
+                        print(f"  {line_index + 1:4}: {core_lines[line_index]}")
+                    break
+
+
+_emit_multi_delay_api_context()

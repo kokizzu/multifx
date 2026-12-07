@@ -2999,6 +2999,161 @@
       "feature": "Source audit for Pitch Sequencer plus automated validation of the existing project-authored Glide control"
     },
     {
+      "name": "XRecer XR1 Single IR - Cab HPF/LPF control roles",
+      "date": "2026-11-30",
+      "status": "Verified project-authored HPF/LPF controls for the existing mono Cabinet IR Loader after checking XR1 User Manual V1.1.0. Native, local prerecorded-guitar browser/WASM, MinGW cross-build, and desktop benchmark passed. XR1 does not publish numeric filter bounds/defaults, slope, placement, DSP, or latency; no parity is claimed.",
+      "picker_index": 100,
+      "category": "IR Loader",
+      "official_source": {
+        "title": "XRecer XR1 User Manual V1.1.0 — Single IR - Cab and Effects List",
+        "revision": "V1.1.0, November 2026; this is manual revision evidence, not confirmation of installed firmware.",
+        "urls": [
+          "https://wiki.xrecer.com/docs/intro/index.html",
+          "https://wiki.xrecer.com/docs/effect-list/index.html",
+          "https://www.xrecer.com/pages/faq"
+        ],
+        "qualification": "The manual names HPF and LPF but publishes no numerical ranges/defaults, slopes, placement, DSP, or latency. The FAQ gives the cabinet IR file shape but does not establish channel count or the meaning of single/dual loader variants."
+      },
+      "project_controls": "Existing Cabinet IR Loader, picker ID 100: HPF and LPF each Off by default; project cutoffs 80 Hz (20–2,000 Hz) and 12 kHz (1,000–20,000 Hz); first-order 6 dB/octave after convolution; frequency ceiling below 0.45×sample rate. Project choices only. Filters add 48 B fixed native state, no dynamic storage, process allocation, or extra latency.",
+      "verification": {
+        "native": "make test-xr1-cabinet-ir passed defaults, bounds, response, invalid-value, stereo, reset, and zero-allocation checks.",
+        "browser": "make web-test-xr1-cabinet-ir-filters passed with the existing local Guitar-TECHS stereo DI in HeadlessChrome 151. Filter-on output changed; explicit Off reproduced the default-Off capture exactly; IR latency remained 64 frames. Browser effect state 54,248 B; processor 81,752,784 B; WASM heap 100,663,296 B.",
+        "benchmark": "make bench-xr1-cabinet-ir-filters on Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warm-up/10,000 measured: Off 1.2657/1.4959/1.6932/2.0160/5.0409%; HPF 1.2792/1.4963/1.7430/2.0393/3.9320%; LPF 1.1592/1.4393/1.4910/2.0022/3.1730%; both 1.2780/1.4610/1.7262/2.1083/4.8369% p50/p95/p99/p99.9/max; each 0/10,000 deadline misses. An earlier LPF profile had one >deadline sample; this repeat did not.",
+        "windows": "make windows-cross-build passed MinGW shared core and offline renderer; native Windows UI/runtime remains untested."
+      },
+      "remaining": [
+        "Human listening and physical XR1 comparison",
+        "Installed device firmware",
+        "XR1 single/dual loader channel behavior",
+        "Native Windows runtime/UI",
+        "Android/Linux/Windows target-device timing",
+        "XR1 filter DSP, settings, slope, and sound parity are not established"
+      ]
+    },
+    {
+      "name": "Line 6 Helix Stadium PortaBox 424 Inspired project-authored distortion",
+      "date": "2026-12-02",
+      "category": "Drive & fuzz",
+      "picker_index": 142,
+      "display_number": 143,
+      "official_source": {
+        "title": "Line 6 Helix Stadium v1.4 Effects release notes",
+        "revision": "The v1.4 notes identify PortaBox 424 as a Mono/Stereo Distortion based on the JHS Pedals 424 Gain Stage; hardware notes checked through v1.4.2 dated 2026-10-27. Installed firmware is unknown.",
+        "urls": [
+          "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        ],
+        "qualification": "Line 6 publishes control names (Gain 1, Gain 2, Bass, Treble, Level) but no numeric ranges/defaults, circuit details, DSP, or latency. The new entry is a separate project-authored distortion; it does not claim Line 6/JHS circuit, algorithm, DSP, parameter, or sound parity. Existing Porta Preamp ID 73 remains unchanged as prior control-role coverage."
+      },
+      "documented_controls": "Gain 1, Gain 2, Bass, Treble, and Level. Numeric bounds/defaults and DSP/latency were not published in the checked release notes.",
+      "project_controls": "Two project-authored soft-clipping stages with Gain 1/2 0–36 dB (defaults 8/4 dB), Bass/Treble −12…+12 dB (0 dB), and Level −24…+12 dB (0 dB). The 220 Hz / 3 kHz tone shelves are project choices. Categorized Drive & fuzz picker ID 142/display 143, disabled by default.",
+      "status": "Focused native and local prerecorded-guitar browser/WASM Play, control-update, reset-repeat, bypass, category, memory, and Windows MinGW checks pass. Ryzen 9 5950X isolated benchmark results are host-specific. Human listening, physical comparison, installed firmware, and target-device timing remain; no vendor parity is claimed.",
+      "verification": {
+        "native": "make web-test-porta-box424 passed the focused CTest case (1/1); the native test covers parameter bounds, mono/stereo state isolation, deterministic reset, finite output, memory reporting, and process-time allocation-free behavior.",
+        "browser": "make web-test-porta-box424 passed HeadlessChrome using local prerecorded stereo guitar DI and visible Play/capture. PortaBox is disabled by default at ID 142/display 143 in Drive & fuzz; enabled processing and changed controls alter audio, reset repeat matches exactly, disabled bypass max error is 0, per-effect WASM storage is 136 B, total chain storage is 82,872,112 B in the fresh browser run, and fixed latency is 0 frames. Worklet reset acknowledgement prevents playback/capture ordering races.",
+        "benchmark": "make bench-porta-box424 measures 48 kHz stereo/128-frame callbacks (2.66667 ms budget), 20,000 callbacks/profile in 400 batches of 50 with a matched copy-only baseline. Historical Ryzen 9 5950X Release p50/p95/p99/p99.9/max callback-budget share: clean 0.08845/0.13782/0.14077/0.14655/0.14655%; default 0.08846/0.11683/0.13700/0.16736/0.16736%; high_gain_tone 0.05489/0.06089/0.08858/0.10951/0.10951%; maximum_bounds 0.04657/0.05816/0.06766/0.09552/0.09552%. Fresh 2026-12-01 run: clean 0.09802/0.10557/0.11373/0.13007/0.13007%; default 0.10057/0.10457/0.10549/0.11522/0.11522%; high_gain_tone 0.06264/0.06617/0.06732/0.07376/0.07376%; maximum_bounds 0.05324/0.05702/0.08563/0.09008/0.09008%. Each profile had 0/20,000 conservative batch-bound misses; individual callback time is not measured. The native test, not this benchmark, verifies no process allocation. Native state is 144 B; active WASM effect memory is 136 B; added fixed latency is zero. These are host-only measurements, not target-device predictions.",
+        "windows": "make windows-cross-build passed the MinGW shared-core and offline-renderer build; native Windows application/UI runtime remains untested."
+      },
+      "remaining": [
+        "Human listening and physical Line 6/JHS comparison",
+        "Installed Stadium firmware",
+        "Native Windows UI/runtime and Android/Linux/Windows target-device timing",
+        "Line 6/JHS circuit, DSP, numeric settings, and sound parity are not established",
+        "The existing all-effects browser-chain memory remains a separate optimization concern"
+      ]
+    },
+    {
+      "name": "HeadRush Prime BBD Delay — standalone project-authored stage",
+      "date": "2026-12-03",
+      "category": "Delay",
+      "picker_index": 147,
+      "display_number": 148,
+      "official_sources": [
+        {
+          "title": "HeadRush Prime product page",
+          "url": "https://www.headrushfx.com/products/prime/",
+          "revision": "Live product listing checked 2026-12-03; lists BBD Delay and describes it as inspired by the EHX Deluxe Memory Man. No controls, bounds, defaults, circuit, or DSP details are published."
+        },
+        {
+          "title": "HeadRush Prime firmware update instructions",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "v5.2.0, released October 2026; cumulative notes include v5.1.0 BBD Delay Classic/Mod notes and no later BBD change. Installed firmware is unknown."
+        },
+        {
+          "title": "HeadRush Prime downloads",
+          "url": "https://www.headrushfx.com/downloads",
+          "revision": "Live downloads page checked 2026-12-03; lists v5.2.0 firmware and User Guide. The v5.2 guide could not be text-inspected in this pass."
+        }
+      ],
+      "documented_controls": "Prime firmware v5.1 introduced BBD Delay Mode. CLASSIC retains v5.0-and-earlier behavior; MOD is described qualitatively as improving engaged/bypassed level consistency, repeat-to-repeat level, and Feedback linearity/usable range. The notes publish no numeric ranges/defaults, feedback mapping, exact algorithm, latency, or DSP use. Prime's product page says the delay is inspired by the EHX Deluxe Memory Man, which is not evidence of circuit or sound parity.",
+      "project_controls": "New disabled-by-default project-authored effect at Delay picker ID 147/display 148. Controls are project choices: Mode Classic/Mod, Delay 350 ms (1–2,000 ms), Feedback 0.35 (0–1), and Mix 0.25 (0–1). This standalone stage is separate from existing generic Delay ID 21's Classic/Mod mode and claims no Prime/EHX settings, DSP, circuit, or sound parity.",
+      "status": "Automated project implementation complete; source-backed controls and settings remain qualitative, and manufacturer parity is not claimed.",
+      "verification": {
+        "native": "make test-prime-bbd-delay passed the focused native CTest coverage, including mode/control bounds, mono/stereo processing, immediate dry path, reset, partition continuity, finite recovery, and no processing allocations.",
+        "browser": "make web-test-prime-bbd-delay passed native tests, the WASM build, browser/native comparison, and the categorized local Guitar-TECHS DI Play route. The effect is disabled by default at Delay ID 147/display 148. Mix 0 was bit-identical to the isolated dry capture; active Play output changed by maximum 0.1281829774 and RMS 0.0446982201. Active effect memory was 768,076 B.",
+        "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer build with the new BBD stage. This does not verify native Windows UI or audio-device runtime.",
+        "benchmark": "make bench-prime-bbd-delay on AMD Ryzen 9 5950X, Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms deadline), and 30,000 measured callbacks: p50/p95/p99/p99.9/max used 0.024/0.043125/0.047625/0.06825/0.593662% of the callback budget, with zero deadline misses.",
+        "latency_memory": "Fixed dry-path latency is zero frames. Project delay range is 1–2,000 ms; this is wet delay, not dry latency. Native state is 768,120 B and active WASM effect state is 768,076 B at 48 kHz stereo. Processing makes no allocations; disable/reset is constant-time."
+      },
+      "remaining": [
+        "Prime control bounds/defaults, BBD algorithm details, Feedback mapping, and installed firmware remain unknown.",
+        "Manual listening and physical Prime comparison remain open; no HeadRush or EHX sound/circuit/DSP parity is claimed.",
+        "Measure Android, Linux, and Windows target-device CPU and latency; the Windows MinGW result is compile-only."
+      ]
+    },
+    {
+      "name": "Line 6 Helix Stadium Feedbacker — separate project-authored oscillator",
+      "device": "Line 6 Helix Stadium XL",
+      "feature": "Dynamics Feedbacker control-role coverage, distinct from the earlier Feedback Generator",
+      "date": "2026-12-04",
+      "picker_index": 148,
+      "display_number": 149,
+      "category": "Dynamics",
+      "official_sources": [
+        {
+          "title": "Helix Stadium model catalogue",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Live catalogue checked 2026-12-03; lists Feedbacker as mono Line 6 Original, first appearing in firmware 1.0. Installed hardware firmware is unknown."
+        },
+        {
+          "title": "Helix Stadium Owner's Manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live",
+          "revision": "Live landing page checked 2026-12-03; identifies Rev. E / firmware v1.4.1. The manual has no Feedbacker-specific parameter table."
+        },
+        {
+          "title": "Helix Stadium Dynamic DSP",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/dynamic-dsp",
+          "revision": "Live page checked 2026-12-03; groups Feedbacker with Poly/high-DSP effects, at most two per preset and one per primary path. No numeric DSP cost is published."
+        },
+        {
+          "title": "Line 6 Helix software effect reference",
+          "url": "https://line6.com/software/index.html?hardware=Helix&os=All&submit_form=set",
+          "revision": "Live Helix-family description checked 2026-12-03; lists 12 modes and control names, without numeric bounds/defaults or proof of exact Stadium XL parity."
+        },
+        {
+          "title": "Helix Stadium hardware v1.4 release notes",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "revision": "Notes list hardware v1.4.2 dated 2026-10-27; installed device firmware is unknown."
+        }
+      ],
+      "documented_controls": "The Helix-family source lists −Octave, Unison, +Octave, Oct +5th, +2 Octaves, 2 Oct+3rd, 2 Oct+5th, 2 Oct+7th, Mid to Low, High to Low, Rndm Onset, and Rndm Trigger; Fdbk Gain, Attack, Release, Dry Kill Off/On/Always, Dry Level, Reference Lowest/Loudest, Silence/Onset/Offset thresholds, Retrigger, and Trails. It says the block loads bypassed, works best early in the chain, and can overwhelm the dry guitar at high gain. The Onset Thr text inconsistently refers to Rndm Offset. Stadium-specific numeric ranges/defaults and installed firmware are unknown.",
+      "project_controls": "Separate disabled-by-default project-authored Dynamics stage at ID 148/display 149. Modes use one monophonic positive-going crossing tracker (55–1,600 Hz) and one sine oscillator; there is no chord analysis or Lowest/Loudest selection. Project defaults: Unison, level 0.18, Attack 35 ms, Release 750 ms, Dry Kill Off, Dry Level 0.85, Silence −54 dBFS, Onset −32 dBFS, Offset 12 dB, Trails Off. Numeric ranges, tracker, oscillator, descent, thresholds, retrigger and bypass behavior are project choices, not Line 6 settings or algorithm parity.",
+      "status": "Automated project implementation complete. Manufacturer control, DSP, tracking and sound parity are not claimed.",
+      "verification": {
+        "native": "make test-feedbacker passed focused native CTest 1/1, including mode mapping, bounds, mono/stereo, reset, finite output, and no process allocations.",
+        "offline_cli": "make test-feedbacker runs scripts/test_offline_cli.py; Feedbacker octave-up pitch, finite bounded output, and invalid-mode rejection passed.",
+        "browser": "make web-test-feedbacker passed HeadlessChrome 151 with the existing local Guitar-TECHS stereo DI, the categorized 149-row picker, disabled HTML default, actual Play capture, and browser/native shared-chain comparison. Active output changed (max delta 0.8228754, RMS delta 0.4645827, peak 0.6500028); active WASM effect memory was 168 B.",
+        "windows": "make windows-cross-build passed the MinGW shared-core/offline-renderer/benchmark build; native Windows UI and audio-device runtime are not covered.",
+        "benchmark": "make bench-feedbacker on Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 1,000 warm-up and 20,000 measured callbacks/profile. Four profile p50 values were 0.0563–0.0597%; p95 0.0915–0.1054%; p99 0.1118–0.1504%; p99.9 0.3986–0.4369%; maxima 1.0549–4.6187% of the 2.6667 ms callback budget; each profile had 0/20,000 deadline misses. Native state 200 B.",
+        "latency_memory": "Fixed dry-path latency is zero samples; native/WASM state is 200/168 B; process-time allocations are zero. Measured generated-tone onset was 9.1458 ms at 440 Hz Random Onset, 14.0625 ms at 220 Hz Mid to Low, 14.3958 ms at 220 Hz Unison, and 28.8333 ms for low-E High to Low. This is project desktop measurement, not device latency."
+      },
+      "remaining": [
+        "Human listening and physical Stadium comparison remain open.",
+        "Confirm installed Stadium firmware; available public material does not establish exact model-specific control ranges/defaults.",
+        "Android/Linux/Windows target-device timing remains unmeasured.",
+        "No Line 6 algorithm, chord tracking/reference selection, settings, DSP percentage, latency, or sound parity is claimed."
+      ]
+    },
+    {
       "name": "Fender Tone Master Pro Prismatic Delay source audit",
       "date": "2026-12-07",
       "category": "Delay",

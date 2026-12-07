@@ -59,6 +59,7 @@ void test_defaults_bounds_and_fixed_memory() {
             "both lanes should start empty and silent");
     require(looper.parameters(0U).time_seconds == 2.0F &&
                 looper.parameters(1U).time_seconds == 2.0F,
+            "both per-lane capture times should preserve the two-second default");
     require(looper.parameters(0U).playback_rate == 1.0F &&
                 looper.parameters(1U).playback_rate == 1.0F,
             "both project-authored playback rates should default to unity");
@@ -82,7 +83,8 @@ void test_defaults_bounds_and_fixed_memory() {
     looper.set_time_seconds(0U, std::numeric_limits<float>::quiet_NaN());
     looper.set_playback_rate(0U, std::numeric_limits<float>::quiet_NaN());
     looper.set_level(1U, std::numeric_limits<float>::infinity());
-    require(looper.parameters(0U).playback_rate == Glooper::kMinimumPlaybackRate &&
+    require(looper.parameters(0U).time_seconds == Glooper::kMinimumTimeSeconds &&
+                looper.parameters(0U).playback_rate == Glooper::kMinimumPlaybackRate &&
                 looper.parameters(1U).level == 1.0F,
             "nonfinite control updates should preserve the prior value");
 }
@@ -403,6 +405,8 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_fixed_memory();
+        test_time_control_shortens_capture_without_resizing_storage();
+        test_time_change_shortens_an_active_capture();
         test_simultaneous_independent_lanes_with_different_rates();
         test_reverse_plays_from_end_and_wraps();
         test_freeze_finalizes_capture_and_prevents_overdub_mutation();

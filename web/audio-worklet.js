@@ -317,6 +317,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.captureStartOnInput = false;
     this.captureStarted = true;
     this.resetChainAtCaptureStart = false;
+    this.testScheduledEffectEnable = null;
     this.tunerGeneration = 0;
     this.tunerReading = { valid: false, midiNote: -1, frequencyHz: 0, cents: 0, confidence: 0 };
     this.enabled = config.enabled || Array.from(
@@ -508,6 +509,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         module._tf_chain_set_pitch(this.chain, parameters.pitchSemitones ?? 0);
       }
       module._tf_chain_set_pitch_mix(this.chain, parameters.pitchMix ?? 1);
+      module._tf_chain_set_pitch_level(this.chain, parameters.pitchLevelDb ?? 0);
       const pitchGlobalMix = parameters.pitchGlobalMix || [0, 0];
       module._tf_chain_set_pitch_global_mix(
         this.chain,
@@ -524,6 +526,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_fast_hard_gate(this.chain, ...fastHardGate);
       const plexVerb = parameters.plexVerb || [0.5, 3, 25];
       module._tf_chain_set_plex_verb(this.chain, ...plexVerb);
+       const shimmerVerb = parameters.shimmerVerb || [1, 3, 3, 0, 0];
+       module._tf_chain_set_shimmer_verb(this.chain, ...shimmerVerb);
         const xr1WowFlutter = parameters.xr1WowFlutter || [0.31, 0.25, 6.2, 0.10, 25];
         module._tf_chain_set_xr1_wow_flutter(this.chain, ...xr1WowFlutter);
       const muffFuzz = parameters.muffFuzz || [0.65, 0, 0.5, 0, 0.5];
@@ -593,6 +597,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const vibe = parameters.vibe || [1.5, 0.7, 0.2, 2, 0.5, 1, 0, 4, 120];
       module._tf_chain_set_vibe(this.chain, ...vibe);
       configureMultiDelay(module, this.chain, parameters.multiDelay);
+      configurePrimeBbdDelay(
+        module, this.chain, parameters.primeBbdDelay || [0, 350, 0.35, 0.25],
+      );
       const portaPreamp = parameters.portaPreamp || [6, 3, 0, 0, 0];
       module._tf_chain_set_porta_preamp(this.chain, ...portaPreamp);
       this.configurePitchSequence(parameters.pitchSequence || [
@@ -613,7 +620,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureMercatorDistortion(parameters.mercatorDistortion ||
         [0.45, 0.45, 0, 0, 0, 0, 0, 0]);
       this.configureManualThruZeroFlanger(parameters.manualThruZeroFlanger ||
-        [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1]);
+        [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1, 50, 0, 0, 0, 0]);
       this.configureOctobot(parameters.octobot || [0.65, 0.2, 0.25]);
       this.configureAmRingMod(parameters.amRingMod || [440, 0.5, 1, 0]);
       this.configureTapeEcho(parameters.tapeEcho ||
@@ -664,6 +671,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         [0, 12, 0.5, 0.4]);
       this.configureAudioDrivenSynth(parameters.audioDrivenSynth ||
         [5, 1.5, 180, 180, 8000, 1.5, 9, 0.25, 10]);
+      this.configureToneMasterTubeBiasTremolo(
+        parameters.toneMasterTubeBiasTremolo || [4, 0.55, 0, 0, 120, 4]);
       this.configurePolySustain(parameters.polySustain || [0, 222, 2000, 1, 0, 0]);
       const chorus = parameters.chorus || [0.8, 15, 7, 0.3, 0, 120, 1];
       const chorusTone = parameters.chorusTone || [0, 0, 1];
@@ -732,7 +741,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureFractalThreeVoiceSynth(parameters.fractalThreeVoiceSynth ||
         [3, 2, 440, 0, 0, 0.5, 0, 12000, 0.707, 5, 0.25,
           3, 2, 440, 12, 0, 0.5, -0.35, 12000, 0.707, 10, 0.2,
-          3, 2, 440, -12, 0, 0.5, 0.35, 12000, 0.707, 20, 0.2, 0, 0, 0.5, 0, 0, 0]);
+          3, 2, 440, -12, 0, 0.5, 0.35, 12000, 0.707, 20, 0.2, 0, 0, 0.5, 0, 0, 0, 0]);
       this.configureEnhancer(parameters.enhancer ||
         [0, 1, 0.25, 120, 12000, 7, 0, 0, 1, 0, 1]);
       this.configureResonantDelay(parameters.resonantDelay ||
@@ -791,7 +800,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const multiband = parameters.multibandCompressor || [250, 2500, 1, 0,
         -24, 2, 6, 10, 100, 0, 1, 0,
         -24, 2, 6, 10, 100, 0, 1, 0,
-        -24, 2, 6, 10, 100, 0, 1, 0];
+        -24, 2, 6, 10, 100, 0, 1, 0, 0, 0, 0];
       this.configureMultiband(multiband);
       const bitCrusher = parameters.bitCrusher || [16, 1, 1];
       module._tf_chain_set_bit_crusher(this.chain, ...bitCrusher);
@@ -823,7 +832,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         parameters.studioPanDelay || [350, 0.25, 0.25, 0.5, 0.75, 0, 0, 0, 0, 120, 4, 0.8, 0, 0, 0],
       );
       this.configureEssexVibe(
-        parameters.essexVibe || [0.8, 0.65, 0, 2, 0, 1],
+        parameters.essexVibe || [0.8, 0.65, 0, 2, 0, 1, 0, 120, 1],
       );
       this.configureEuclideanDelay(
         parameters.euclideanDelay ||
@@ -862,7 +871,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.chain, values[0], values[1], values[2], values[3],
       values[28], values[29], values[30]);
     for (let band = 0; band < 3; band += 1) {
-      const offset = 3 + band * 8;
+      const offset = 4 + band * 8;
       this.module._tf_chain_set_multiband_band(
         this.chain, band,
         values[offset], values[offset + 1], values[offset + 2],
@@ -1140,15 +1149,6 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     );
   }
 
-  configureTapeEcho(values) {
-    if (!this.module || !this.chain || !Array.isArray(values)) {
-      return;
-    }
-    const extendedValues = values.length === 11
-      ? [...values, 0, values[1], values[1], values[3], values[3]]
-      : values;
-    if (extendedValues.length !== 16) return;
-    this.module._tf_chain_set_tape_echo(this.chain, ...extendedValues);
   configureToneMasterTubeBiasTremolo(values) {
     if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 6) {
       return;
@@ -1158,6 +1158,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     );
   }
 
+  configureTapeEcho(values) {
+    if (!this.module || !this.chain || !Array.isArray(values)) {
+      return;
+    }
+    const extendedValues = values.length === 11
+      ? [...values, 0, values[1], values[1], values[3], values[3]]
+      : values;
+    if (extendedValues.length !== 16) return;
+    this.module._tf_chain_set_tape_echo(this.chain, ...extendedValues);
   }
 
   configureStereoCrossover(parameters) {
@@ -1554,19 +1563,22 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   configureStudioPanDelay(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
-        (values.length !== 6 && values.length !== 8 && values.length !== 11)) {
+        (values.length !== 6 && values.length !== 8 &&
+         values.length !== 11 && values.length !== 15)) {
       return;
     }
     this.module._tf_chain_set_studio_pan_delay(
       this.chain, ...values.slice(0, 6), Number(values[6] || 0),
       Number(values[7] || 0), Number(values[8] || 0),
       Number(values[9] ?? 120), Number(values[10] ?? 4),
+      Number(values[11] ?? 0.8), Number(values[12] ?? 0),
+      Number(values[13] ?? 0), Number(values[14] ?? 0),
     );
   }
 
   configureEssexVibe(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
-        values.length !== 6) {
+        values.length !== 9) {
       return;
     }
     this.module._tf_chain_set_essex_vibe(this.chain, ...values);
@@ -1655,6 +1667,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     }
     if (message.type === "active") {
       this.active = Boolean(message.value);
+      if (Number.isSafeInteger(message.token)) {
+        this.port.postMessage({
+          type: "active-ack",
+          token: message.token,
+          active: this.active,
+        });
+      }
     } else if (message.type === "inspect-enabled" && this.ready) {
       this.port.postMessage({ type: "enabled-state", value: this.enabled.slice() });
     } else if (message.type === "capture-reset") {
@@ -1664,9 +1683,38 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.captureStarted = !this.captureStartOnInput;
       this.resetChainAtCaptureStart =
         this.captureStartOnInput && Boolean(message.resetChainAtInput);
+      this.testScheduledEffectEnable = null;
       if (this.captureControl) {
         Atomics.store(this.captureControl, 0, 0);
         Atomics.store(this.captureControl, 1, 0);
+      }
+      if (Number.isSafeInteger(message.token)) {
+        this.port.postMessage({ type: "capture-reset-applied", token: message.token });
+      }
+    } else if (message.type === "test-enable-at-capture-sample" && this.ready) {
+      const index = message.index | 0;
+      const sampleCount = Math.max(0, message.sampleCount | 0);
+      if (index >= 0 && index < EFFECTS.length && this.capture &&
+          this.captureControl && sampleCount >= this.captureOffset) {
+        this.testScheduledEffectEnable = {
+          index,
+          value: Boolean(message.value),
+          sampleCount,
+        };
+        this.port.postMessage({
+          type: "test-effect-enable-scheduled",
+          index,
+          value: Boolean(message.value),
+          sampleCount,
+          captureSampleCount: this.captureOffset,
+        });
+      } else {
+        this.port.postMessage({
+          type: "test-effect-enable-schedule-error",
+          index,
+          sampleCount,
+          captureSampleCount: this.captureOffset,
+        });
       }
     } else if (message.type === "enable" && this.ready) {
       const index = message.index | 0;
@@ -1683,10 +1731,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             type: "delay-enabled-state", index, value: this.enabled[index],
           });
         } else if (index === EFFECTS.indexOf("fractal-chromatic-harmonizer") ||
-          const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
-                   index === EFFECTS.indexOf("fractal-diatonic-harmonizer") ||
                    index === EFFECTS.indexOf("fractal-chromatic-pitch") ||
+                   index === EFFECTS.indexOf("fractal-diatonic-harmonizer") ||
                    index === EFFECTS.indexOf("fractal-custom-shifter")) {
+          const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
             this.chain, index,
           );
           this.port.postMessage({
@@ -1838,6 +1886,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_pitch(this.chain, Number(message.value));
     } else if (message.type === "pitch-mix" && this.ready) {
       this.module._tf_chain_set_pitch_mix(this.chain, Number(message.value));
+    } else if (message.type === "pitch-level-db" && this.ready) {
+      this.module._tf_chain_set_pitch_level(this.chain, Number(message.value));
     } else if (message.type === "pitch-global-mix" && this.ready) {
       this.module._tf_chain_set_pitch_global_mix(
         this.chain,
@@ -1875,6 +1925,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
         sampleRate: globalThis.sampleRate || 48000,
       });
+    } else if (message.type === "looper-status-request" && this.ready) {
+      this.port.postMessage({
+        type: "looper-status",
+        accepted: true,
+        state: this.module._tf_chain_looper_state(this.chain),
+        frames: this.module._tf_chain_looper_frames(this.chain),
+        effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
+        sampleRate: globalThis.sampleRate || 48000,
+      });
     } else if (message.type === "looper-cut" && this.ready) {
       const accepted = this.module._tf_chain_looper_cut(
         this.chain, Number(message.keepPercent) | 0,
@@ -1892,6 +1951,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.chain, message.reverse ? 1 : 0, message.halfSpeed ? 1 : 0,
         Number(message.overdubLevel), message.autoRecord ? 1 : 0,
         Number(message.autoRecordThresholdDb),
+        message.quantizationEnabled ? 1 : 0,
+        Number(message.quantizationBpm ?? 120),
+        Number(message.quantizationSubdivision ?? 0),
+        Number(message.sampleRateHz ?? globalThis.sampleRate ?? 48000),
       );
     } else if (message.type === "deluxe-looper-command" && this.ready) {
       const accepted = this.module._tf_chain_deluxe_looper_command(
@@ -2234,16 +2297,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configurePedalDetune(message.value);
     } else if (message.type === "mutant-filter" && this.ready) {
       this.configureMutantFilter(message.value);
-      this.configureFractalChromaticHarmonizer(message.value);
-    } else if (message.type === "fractal-diatonic-harmonizer" && this.ready) {
     } else if (message.type === "fractal-chromatic-pitch" && this.ready) {
       this.configureFractalChromaticPitch(message.value);
+    } else if (message.type === "fractal-diatonic-harmonizer" && this.ready) {
       this.configureFractalDiatonicHarmonizer(message.value);
     } else if (message.type === "fractal-custom-shifter" && this.ready) {
       const values = message.value;
-      if (!Array.isArray(values) || values.length !== 36 ||
+      if (!Array.isArray(values) || values.length !== 38 ||
           values.some((value) => !Number.isFinite(value))) {
-        throw new Error("Custom Shifter expects 36 finite control values.");
+        throw new Error("Custom Shifter expects 38 finite control values.");
       }
       const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
       if (!pointer) throw new Error("Custom Shifter WASM parameter allocation failed.");
@@ -2301,6 +2363,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureTwelveStringDoubler(message.value);
     } else if (message.type === "audio-driven-synth" && this.ready) {
       this.configureAudioDrivenSynth(message.value);
+    } else if (message.type === "tone-master-tube-bias-tremolo" && this.ready) {
+      this.configureToneMasterTubeBiasTremolo(message.value);
     } else if (message.type === "stereo-crossover" && this.ready) {
       this.configureStereoCrossover(message.value);
     } else if (message.type === "convolution-reverb" && this.ready) {
@@ -2309,6 +2373,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.loadConvolutionIR(message);
     } else if (message.type === "cabinet-ir" && this.ready) {
       this.loadCabinetIR(message);
+    } else if (message.type === "cabinet-ir-filters" && this.ready) {
+      this.module._tf_chain_set_cabinet_ir_filters(this.chain, ...message.value);
     } else if (message.type === "octave-divider" && this.ready) {
       this.module._tf_chain_set_octave_divider(this.chain, ...message.value);
     } else if (message.type === "double-take" && this.ready) {
@@ -2363,8 +2429,6 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.chain, tap, taps[offset], taps[offset + 1], taps[offset + 2]);
       }
       this.module._tf_chain_set_delay_multitap(this.chain, 1, feedback, mix);
-    } else if (message.type === "tone-master-tube-bias-tremolo" && this.ready) {
-      this.configureToneMasterTubeBiasTremolo(message.value);
     } else if (message.type === "delay-tape-heads" && this.ready) {
       const { enabled, spacingMs, selectedHeads } = message.value;
       this.module._tf_chain_set_delay_tape_heads(
@@ -2700,6 +2764,25 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         }
         this.captureStarted = true;
       }
+    }
+
+    if (this.testScheduledEffectEnable &&
+        this.captureOffset >= this.testScheduledEffectEnable.sampleCount) {
+      const scheduled = this.testScheduledEffectEnable;
+      this.enabled[scheduled.index] = scheduled.value;
+      const accepted = this.module._tf_chain_set_enabled(
+        this.chain, scheduled.index, this.enabled[scheduled.index] ? 1 : 0,
+      );
+      if (!accepted) this.enabled[scheduled.index] = false;
+      this.testScheduledEffectEnable = null;
+      this.port.postMessage({
+        type: "test-effect-enable-applied",
+        index: scheduled.index,
+        enabled: this.enabled[scheduled.index],
+        accepted: Boolean(accepted),
+        captureSampleCount: this.captureOffset,
+        scheduledSampleCount: scheduled.sampleCount,
+      });
     }
 
     for (let frame = 0; frame < frames; frame += 1) {

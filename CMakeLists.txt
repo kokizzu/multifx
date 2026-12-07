@@ -205,6 +205,7 @@ target_link_libraries(tabletfx_xr1_global_eq_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_prime_global_eq_bench apps/prime_global_eq_bench.cpp)
 target_link_libraries(tabletfx_prime_global_eq_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_fender_virtual_capo_mix_bench
     apps/fender_virtual_capo_mix_bench.cpp)
 target_link_libraries(tabletfx_fender_virtual_capo_mix_bench PRIVATE tabletfx_core)
@@ -217,12 +218,12 @@ add_executable(tabletfx_fractal_three_voice_synth_mix_bench
     apps/fractal_three_voice_synth_mix_bench.cpp)
 target_link_libraries(tabletfx_fractal_three_voice_synth_mix_bench PRIVATE tabletfx_core)
 
-add_executable(tabletfx_euclidean_delay_bench apps/euclidean_delay_bench.cpp)
 add_executable(tabletfx_fractal_three_voice_synth_bass_latency_bench
     apps/fractal_three_voice_synth_bass_latency_bench.cpp)
 target_link_libraries(tabletfx_fractal_three_voice_synth_bass_latency_bench
     PRIVATE tabletfx_core)
 
+add_executable(tabletfx_euclidean_delay_bench apps/euclidean_delay_bench.cpp)
 target_link_libraries(tabletfx_euclidean_delay_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_synth_texture_reverb_bench
@@ -235,6 +236,7 @@ target_link_libraries(tabletfx_feedback_generator_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_feedbacker_bench apps/feedbacker_bench.cpp)
 target_link_libraries(tabletfx_feedbacker_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_prime_drum_machine_bench
     apps/prime_drum_machine_bench.cpp)
 target_link_libraries(tabletfx_prime_drum_machine_bench PRIVATE tabletfx_core)
@@ -287,6 +289,7 @@ target_link_libraries(tabletfx_stereo_harmonic_tremolo_bench PRIVATE tabletfx_co
 
 add_executable(tabletfx_ratchet_bench apps/ratchet_bench.cpp)
 target_link_libraries(tabletfx_ratchet_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_nonlinear_reverb_bench apps/nonlinear_reverb_bench.cpp)
 target_link_libraries(tabletfx_nonlinear_reverb_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_prime_eleven_reverb_bench apps/prime_eleven_reverb_bench.cpp)
@@ -314,9 +317,11 @@ target_link_libraries(tabletfx_acoustic_simulator_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_porta_box424_bench apps/porta_box424_bench.cpp)
 target_link_libraries(tabletfx_porta_box424_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_cabinet_ir_filter_bench
     apps/cabinet_ir_filter_bench.cpp)
 target_link_libraries(tabletfx_cabinet_ir_filter_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_tone_master_pro_3d_chorus_bench
     apps/tone_master_pro_3d_chorus_bench.cpp)
 target_link_libraries(tabletfx_tone_master_pro_3d_chorus_bench PRIVATE tabletfx_core)
@@ -362,6 +367,7 @@ target_link_libraries(tabletfx_fractal_flanger_vco_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_fractal_tzf_bass_focus_bench
     apps/fractal_tzf_bass_focus_bench.cpp)
 target_link_libraries(tabletfx_fractal_tzf_bass_focus_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_fender_harmonic_tremolo_mode_bench
     apps/fender_harmonic_tremolo_mode_bench.cpp)
 target_link_libraries(tabletfx_fender_harmonic_tremolo_mode_bench PRIVATE tabletfx_core)
@@ -369,18 +375,20 @@ target_link_libraries(tabletfx_fender_harmonic_tremolo_mode_bench PRIVATE tablet
 add_executable(tabletfx_step_tremolo_bench apps/step_tremolo_bench.cpp)
 target_link_libraries(tabletfx_step_tremolo_bench PRIVATE tabletfx_core)
 
-add_executable(tabletfx_muff_fuzz_bench apps/muff_fuzz_bench.cpp)
-target_link_libraries(tabletfx_muff_fuzz_bench PRIVATE tabletfx_core)
-add_executable(tabletfx_mice_distortion_bench apps/mice_distortion_bench.cpp)
-target_link_libraries(tabletfx_mice_distortion_bench PRIVATE tabletfx_core)
-add_executable(tabletfx_twelve_string_doubler_bench apps/twelve_string_doubler_bench.cpp)
-target_link_libraries(tabletfx_twelve_string_doubler_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_tone_master_tube_bias_tremolo_bench
     benchmarks/tone_master_tube_bias_tremolo.cpp)
 target_link_libraries(tabletfx_tone_master_tube_bias_tremolo_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_muff_fuzz_bench apps/muff_fuzz_bench.cpp)
+target_link_libraries(tabletfx_muff_fuzz_bench PRIVATE tabletfx_core)
+
+add_executable(tabletfx_mice_distortion_bench apps/mice_distortion_bench.cpp)
+target_link_libraries(tabletfx_mice_distortion_bench PRIVATE tabletfx_core)
+add_executable(tabletfx_twelve_string_doubler_bench apps/twelve_string_doubler_bench.cpp)
+target_link_libraries(tabletfx_twelve_string_doubler_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_audio_driven_synth_bench apps/audio_driven_synth_bench.cpp)
 target_link_libraries(tabletfx_audio_driven_synth_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_fractal_tremolo_ducking_bench
     apps/fractal_tremolo_ducking_bench.cpp)
 target_link_libraries(tabletfx_fractal_tremolo_ducking_bench PRIVATE tabletfx_core)
@@ -388,8 +396,12 @@ target_link_libraries(tabletfx_fractal_tremolo_ducking_bench PRIVATE tabletfx_co
 add_executable(tabletfx_glooper_bench apps/glooper_bench.cpp)
 target_link_libraries(tabletfx_glooper_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_deluxe_looper_bench apps/deluxe_looper_bench.cpp)
+target_link_libraries(tabletfx_deluxe_looper_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_phrase_looper_bench apps/phrase_looper_bench.cpp)
 target_link_libraries(tabletfx_phrase_looper_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_porta_preamp_bench apps/porta_preamp_bench.cpp)
 target_link_libraries(tabletfx_porta_preamp_bench PRIVATE tabletfx_core)
 
@@ -407,15 +419,19 @@ if(BUILD_TESTING)
     add_executable(tabletfx_xr1_wow_flutter_tests tests/test_xr1_wow_flutter.cpp)
     target_link_libraries(tabletfx_xr1_wow_flutter_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_xr1_wow_flutter_tests COMMAND tabletfx_xr1_wow_flutter_tests)
+
     add_executable(tabletfx_mice_distortion_tests tests/test_mice_distortion.cpp)
     target_link_libraries(tabletfx_mice_distortion_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_mice_distortion_tests COMMAND tabletfx_mice_distortion_tests)
+
     add_executable(tabletfx_twelve_string_doubler_tests tests/test_twelve_string_doubler.cpp)
     target_link_libraries(tabletfx_twelve_string_doubler_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_twelve_string_doubler_tests COMMAND tabletfx_twelve_string_doubler_tests)
+
     add_executable(tabletfx_audio_driven_synth_tests tests/test_audio_driven_synth.cpp)
     target_link_libraries(tabletfx_audio_driven_synth_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_audio_driven_synth_tests COMMAND tabletfx_audio_driven_synth_tests)
+
     add_executable(tabletfx_phase_invert_tests tests/test_phase_invert.cpp)
     target_link_libraries(tabletfx_phase_invert_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_phase_invert_tests COMMAND tabletfx_phase_invert_tests)
@@ -445,6 +461,7 @@ if(BUILD_TESTING)
 add_executable(tabletfx_prime_global_eq_tests tests/test_prime_global_eq.cpp)
 target_link_libraries(tabletfx_prime_global_eq_tests PRIVATE tabletfx_core)
 add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_tests)
+
     add_executable(tabletfx_filter_tests tests/test_filters.cpp)
     target_link_libraries(tabletfx_filter_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_filter_tests COMMAND tabletfx_filter_tests)
@@ -536,6 +553,7 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_ratchet_tests tests/test_ratchet.cpp)
     target_link_libraries(tabletfx_ratchet_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_ratchet_tests COMMAND tabletfx_ratchet_tests)
+
     add_executable(tabletfx_nonlinear_reverb_tests
         tests/test_nonlinear_reverb.cpp)
     target_link_libraries(tabletfx_nonlinear_reverb_tests PRIVATE tabletfx_core)
@@ -558,6 +576,12 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_tesselator_delay_tests tests/test_tesselator_delay.cpp)
     target_link_libraries(tabletfx_tesselator_delay_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_tesselator_delay_tests COMMAND tabletfx_tesselator_delay_tests)
+    add_executable(tabletfx_reverse_reverb_tests tests/test_reverse_reverb.cpp)
+    target_link_libraries(tabletfx_reverse_reverb_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_reverse_reverb_tests COMMAND tabletfx_reverse_reverb_tests)
+    add_executable(tabletfx_barber_pole_phaser_tests tests/test_barber_pole_phaser.cpp)
+    target_link_libraries(tabletfx_barber_pole_phaser_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_barber_pole_phaser_tests COMMAND tabletfx_barber_pole_phaser_tests)
     add_executable(tabletfx_acoustic_simulator_tests tests/test_acoustic_simulator.cpp)
     target_link_libraries(tabletfx_acoustic_simulator_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_acoustic_simulator_tests COMMAND tabletfx_acoustic_simulator_tests)
@@ -565,6 +589,7 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_porta_box424_tests tests/test_porta_box424.cpp)
     target_link_libraries(tabletfx_porta_box424_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_porta_box424_tests COMMAND tabletfx_porta_box424_tests)
+
     add_executable(tabletfx_studio_pan_delay_tests tests/test_studio_pan_delay.cpp)
     target_link_libraries(tabletfx_studio_pan_delay_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_studio_pan_delay_tests COMMAND tabletfx_studio_pan_delay_tests)
@@ -626,6 +651,7 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_glooper_tests tests/test_glooper.cpp)
     target_link_libraries(tabletfx_glooper_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_glooper_tests COMMAND tabletfx_glooper_tests)
+
     add_executable(tabletfx_loop_quantizer_tests tests/test_loop_quantizer.cpp)
     target_link_libraries(tabletfx_loop_quantizer_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_loop_quantizer_tests COMMAND tabletfx_loop_quantizer_tests)
@@ -645,6 +671,7 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_feedbacker_tests tests/test_feedbacker.cpp)
     target_link_libraries(tabletfx_feedbacker_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_feedbacker_tests COMMAND tabletfx_feedbacker_tests)
+
     add_executable(tabletfx_shimmer_reverb_tests tests/test_shimmer_reverb.cpp)
     target_link_libraries(tabletfx_shimmer_reverb_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_shimmer_reverb_tests COMMAND tabletfx_shimmer_reverb_tests)
@@ -652,6 +679,7 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_shimmer_verb_tests tests/test_shimmer_verb.cpp)
     target_link_libraries(tabletfx_shimmer_verb_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_shimmer_verb_tests COMMAND tabletfx_shimmer_verb_tests)
+
     add_executable(tabletfx_convolution_reverb_tests tests/test_convolution_reverb.cpp)
     target_link_libraries(tabletfx_convolution_reverb_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_convolution_reverb_tests COMMAND tabletfx_convolution_reverb_tests)
@@ -765,6 +793,7 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
         $<$<CXX_COMPILER_ID:MSVC>:/UNDEBUG>)
     add_test(NAME tabletfx_fractal_chromatic_pitch_tests
         COMMAND tabletfx_fractal_chromatic_pitch_tests)
+
     add_executable(tabletfx_fractal_diatonic_harmonizer_tests
         tests/test_fractal_diatonic_harmonizer.cpp)
     target_link_libraries(tabletfx_fractal_diatonic_harmonizer_tests PRIVATE tabletfx_core)
@@ -809,6 +838,12 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     target_link_libraries(tabletfx_step_tremolo_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_step_tremolo_tests COMMAND tabletfx_step_tremolo_tests)
 
+    add_executable(tabletfx_tone_master_tube_bias_tremolo_tests
+        tests/test_tone_master_tube_bias_tremolo.cpp)
+    target_link_libraries(tabletfx_tone_master_tube_bias_tremolo_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_tone_master_tube_bias_tremolo_tests
+        COMMAND tabletfx_tone_master_tube_bias_tremolo_tests)
+
     add_executable(tabletfx_harmonic_tremolo_tests tests/test_harmonic_tremolo.cpp)
     target_link_libraries(tabletfx_harmonic_tremolo_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_harmonic_tremolo_tests COMMAND tabletfx_harmonic_tremolo_tests)
@@ -838,12 +873,6 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_test(NAME tabletfx_de_esser_tests COMMAND tabletfx_de_esser_tests)
 
     add_executable(tabletfx_pugilist_tests tests/test_pugilist.cpp)
-    add_executable(tabletfx_tone_master_tube_bias_tremolo_tests
-        tests/test_tone_master_tube_bias_tremolo.cpp)
-    target_link_libraries(tabletfx_tone_master_tube_bias_tremolo_tests PRIVATE tabletfx_core)
-    add_test(NAME tabletfx_tone_master_tube_bias_tremolo_tests
-        COMMAND tabletfx_tone_master_tube_bias_tremolo_tests)
-
     target_link_libraries(tabletfx_pugilist_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_pugilist_tests COMMAND tabletfx_pugilist_tests)
 
@@ -904,6 +933,7 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_round_fuzz_tests tests/test_round_fuzz.cpp)
     target_link_libraries(tabletfx_round_fuzz_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_round_fuzz_tests COMMAND tabletfx_round_fuzz_tests)
+
     add_executable(tabletfx_muff_fuzz_tests tests/test_muff_fuzz.cpp)
     target_link_libraries(tabletfx_muff_fuzz_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_muff_fuzz_tests COMMAND tabletfx_muff_fuzz_tests)
@@ -1047,6 +1077,7 @@ target_include_directories(tabletfx_sweep_delay_goose_parity_tests PRIVATE tests
 target_link_libraries(tabletfx_sweep_delay_goose_parity_tests PRIVATE tabletfx_core)
 add_test(NAME tabletfx_sweep_delay_goose_parity_tests
  COMMAND tabletfx_sweep_delay_goose_parity_tests)
+
     add_executable(tabletfx_wasapi_period_selection_tests
         tests/test_wasapi_period_selection.cpp)
     target_include_directories(tabletfx_wasapi_period_selection_tests PRIVATE include)
@@ -1075,7 +1106,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
 endif()
 
 if(WIN32)
-    add_library(tabletfx_wasapi STATIC src/audio/wasapi_backend.cpp)
+    add_library(tabletfx_wasapi STATIC
+        src/audio/wasapi_backend.cpp)
     target_include_directories(tabletfx_wasapi PUBLIC include)
     if(MSVC)
         target_compile_options(tabletfx_wasapi PRIVATE /W4 /permissive-)
@@ -1105,8 +1137,10 @@ target_link_libraries(tabletfx_fractal_phaser_global_mix_bench PRIVATE tabletfx_
 add_executable(tabletfx_fractal_chromatic_pitch_bench
     apps/fractal_chromatic_pitch_bench.cpp)
 target_link_libraries(tabletfx_fractal_chromatic_pitch_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_fractal_global_mix_additional_bench
     apps/fractal_global_mix_additional_bench.cpp)
 target_link_libraries(tabletfx_fractal_global_mix_additional_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_poly_sustain_bench apps/poly_sustain_bench.cpp)
 target_link_libraries(tabletfx_poly_sustain_bench PRIVATE tabletfx_core)

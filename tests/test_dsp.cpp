@@ -1,6 +1,8 @@
 #include "tabletfx/effects.hpp"
+#include "tabletfx/audio/realtime_effect_chain.hpp"
 #include "tabletfx/wav.hpp"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -18,6 +20,36 @@
 namespace {
 
 std::atomic<std::size_t> allocation_count{0};
+
+class TestChainEffect final : public tabletfx::Effect {
+public:
+    explicit TestChainEffect(float gain) noexcept : gain_(gain) {}
+
+    [[nodiscard]] std::string_view id() const noexcept override { return "test-chain"; }
+    [[nodiscard]] std::size_t memory_bytes() const noexcept override { return sizeof(*this); }
+
+    void process(std::span<float> samples, std::uint16_t) noexcept override {
+        ++process_calls;
+        for (float& sample : samples) {
+            sample *= gain_;
+        }
+    }
+
+    void process_bypassed(std::span<float>, std::uint16_t) noexcept override {
+        ++bypassed_calls;
+    }
+
+    void reset() noexcept override { ++reset_calls; }
+    void reset_modulation_phase() noexcept override { ++phase_reset_calls; }
+
+    std::size_t process_calls = 0U;
+    std::size_t bypassed_calls = 0U;
+    std::size_t reset_calls = 0U;
+    std::size_t phase_reset_calls = 0U;
+
+private:
+    float gain_;
+};
 
 void require(bool condition, const std::string& message) {
     if (!condition) {
@@ -91,6 +123,87 @@ void test_wav_float_round_trip() {
     }
 }
 
+void test_realtime_effect_chain_defaults_and_bypass() {
+    tabletfx::audio::RealtimeEffectChain chain;
+    TestChainEffect first(2.0F);
+    TestChainEffect second(0.5F);
+    require(chain.size() == 0U, "new real-time chain must start empty");
+    require(chain.add(first), "real-time chain rejected its first stage");
+    require(chain.add(second, true), "real-time chain rejected its second stage");
+    require(!chain.enabled(0U) && chain.enabled(1U),
+            "new stages must be bypassed unless explicitly enabled");
+    require(chain.effect_id(0U) == "test-chain" && chain.effect_id(2U).empty(),
+            "real-time chain stage lookup is incorrect");
+    require(chain.storage_bytes() == sizeof(chain),
+            "real-time chain storage estimate must include its fixed stage array");
+    require(chain.processor_bytes() == first.memory_bytes() + second.memory_bytes(),
+            "real-time chain processor memory estimate is incorrect");
+
+    std::array<float, 4U> samples{0.25F, -0.5F, 0.75F, -1.0F};
+    require(chain.process(samples, 2U), "real-time chain rejected stereo audio");
+    require(samples == std::array<float, 4U>{0.125F, -0.25F, 0.375F, -0.5F},
+            "default bypass changed the signal or active stages ran out of order");
+    require(first.process_calls == 0U && first.bypassed_calls == 1U &&
+                second.process_calls == 1U,
+            "real-time chain did not dispatch active and bypassed stages correctly");
+
+    require(chain.set_enabled(0U, true), "real-time chain could not enable a stage");
+    require(chain.set_enabled(1U, false), "real-time chain could not bypass a stage");
+    require(!chain.set_enabled(8U, true), "real-time chain accepted an invalid stage index");
+    require(chain.enabled(0U) && !chain.enabled(1U),
+            "real-time chain enable state did not update");
+    require(chain.process(samples, 1U), "real-time chain rejected mono audio");
+    require(samples == std::array<float, 4U>{0.25F, -0.5F, 0.75F, -1.0F},
+            "real-time chain did not apply the selected stage");
+    chain.reset();
+    chain.reset_modulation_phase();
+    require(first.reset_calls == 1U && second.reset_calls == 1U &&
+                first.phase_reset_calls == 1U && second.phase_reset_calls == 1U,
+            "real-time chain reset was not forwarded to every stage");
+}
+
+void test_realtime_effect_chain_rejects_invalid_layout_without_mutation() {
+    tabletfx::audio::RealtimeEffectChain chain;
+    TestChainEffect effect(2.0F);
+    require(chain.add(effect, true), "real-time chain rejected test stage");
+    std::array<float, 3U> samples{0.25F, -0.5F, 0.75F};
+    const auto original = samples;
+    require(!chain.process(samples, 0U), "real-time chain accepted zero channels");
+    require(!chain.process(samples, 3U), "real-time chain accepted more than stereo");
+    require(!chain.process(samples, 2U), "real-time chain accepted a partial frame");
+    require(samples == original && effect.process_calls == 0U,
+            "invalid real-time layout changed samples or dispatched an effect");
+
+    std::array<TestChainEffect, tabletfx::audio::RealtimeEffectChain::kMaxStages + 1U> effects{
+        TestChainEffect(1.0F), TestChainEffect(1.0F), TestChainEffect(1.0F),
+        TestChainEffect(1.0F), TestChainEffect(1.0F), TestChainEffect(1.0F),
+        TestChainEffect(1.0F), TestChainEffect(1.0F), TestChainEffect(1.0F)};
+    tabletfx::audio::RealtimeEffectChain bounded;
+    for (std::size_t index = 0U; index < tabletfx::audio::RealtimeEffectChain::kMaxStages;
+         ++index) {
+        require(bounded.add(effects[index]), "real-time chain rejected a stage below capacity");
+    }
+    require(!bounded.add(effects.back()), "real-time chain exceeded its fixed stage capacity");
+}
+
+void test_realtime_effect_chain_processing_allocates_nothing() {
+    tabletfx::audio::RealtimeEffectChain chain;
+    TestChainEffect first(1.01F);
+    TestChainEffect second(0.99F);
+    require(chain.add(first, true) && chain.add(second, true),
+            "real-time chain setup failed");
+    std::array<float, 256U> samples{};
+    samples.fill(0.1F);
+    const auto before = allocation_count.load(std::memory_order_relaxed);
+    bool processed = true;
+    for (std::size_t block = 0U; block < 500U; ++block) {
+        processed = chain.process(samples, 2U) && processed;
+    }
+    const auto after = allocation_count.load(std::memory_order_relaxed);
+    require(processed, "real-time chain rejected a fixed stereo block");
+    require(after == before, "real-time effect chain allocated while processing");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -121,6 +234,9 @@ int main() {
         test_delay_impulse_position();
         test_effect_processing_allocates_nothing();
         test_wav_float_round_trip();
+        test_realtime_effect_chain_defaults_and_bypass();
+        test_realtime_effect_chain_rejects_invalid_layout_without_mutation();
+        test_realtime_effect_chain_processing_allocates_nothing();
         std::cout << "All TabletFX offline DSP tests passed.\n";
         return 0;
     } catch (const std::exception& error) {

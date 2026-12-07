@@ -100,6 +100,7 @@ bool Glooper::clear(const std::size_t lane) noexcept {
     }
     auto& current = lanes_[lane];
     current.loop_frames = 0U;
+    current.recording_limit_frames = 0U;
     current.playhead = 0.0;
     current.state = GlooperLaneState::Empty;
     current.parameters.frozen = false;
@@ -171,6 +172,7 @@ void Glooper::reset() noexcept {
         auto& current = lanes_[lane];
         current.state = GlooperLaneState::Empty;
         current.loop_frames = 0U;
+        current.recording_limit_frames = 0U;
         current.playhead = 0.0;
         current.parameters.frozen = false;
         current.parameters.overdub = false;
@@ -200,6 +202,10 @@ void Glooper::process(std::span<float> interleaved,
         for (std::size_t lane = 0U; lane < kLaneCount; ++lane) {
             auto& current = lanes_[lane];
             if (current.state == GlooperLaneState::Recording) {
+                if (current.loop_frames >= current.recording_limit_frames) {
+                    finish_recording(lane);
+                    continue;
+                }
                 float* const data = lane_samples(lane);
                 const std::size_t sample_offset =
                     current.loop_frames * static_cast<std::size_t>(channels_);
@@ -207,7 +213,7 @@ void Glooper::process(std::span<float> interleaved,
                     data[sample_offset + channel] = dry[channel];
                 }
                 ++current.loop_frames;
-                if (current.loop_frames >= capacity_frames_) {
+                if (current.loop_frames >= current.recording_limit_frames) {
                     finish_recording(lane);
                 }
                 continue;

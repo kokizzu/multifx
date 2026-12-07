@@ -34,10 +34,12 @@ struct GlooperLaneParameters {
  * A project-authored, two-lane looping processor inspired by the high-level
  * Fender Tone Master Pro Glooper description. Fender describes multiple loops
  * at different speeds that can be adjusted, pitch-shifted, frozen, and
- * reversed, but publishes no exact control table, lane count, loop duration,
- * numeric bounds/defaults, DSP, or latency. Two lanes, two seconds per lane,
- * the controls below, and their behavior are project choices; this class does
- * not claim Fender settings, algorithm, DSP, or sound parity.
+ * reversed. A non-official mirror of the v1.4 / Rev E Model Guide lists Time;
+ * the current official Guide H PDF body could not be inspected. Fender does
+ * not publish numeric bounds/defaults, DSP, or latency. Two lanes, two seconds
+ * of backing storage per lane, the 0.25–2.0 s Time range, and the controls
+ * below are project choices; this class does not claim Fender settings,
+ * algorithm, DSP, or sound parity.
  *
  * At 48 kHz stereo, the two fixed loop buffers own 1,536,000 bytes in total.
  * All storage is allocated once in the constructor. process() performs no
@@ -62,6 +64,8 @@ public:
     static constexpr float kMinimumSampleRate = 8000.0F;
     static constexpr float kMaximumSampleRate = 96000.0F;
     static constexpr float kLaneDurationSeconds = 2.0F;
+    static constexpr float kMinimumTimeSeconds = 0.25F;
+    static constexpr float kMaximumTimeSeconds = kLaneDurationSeconds;
     static constexpr float kMinimumPlaybackRate = 0.25F;
     static constexpr float kMaximumPlaybackRate = 4.0F;
     static constexpr float kMinimumLevel = 0.0F;
@@ -141,6 +145,7 @@ private:
         GlooperLaneParameters parameters{};
         GlooperLaneState state = GlooperLaneState::Empty;
         std::size_t loop_frames = 0U;
+        std::size_t recording_limit_frames = 0U;
         double playhead = 0.0;
     };
 

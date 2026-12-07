@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import difflib
 from difflib import unified_diff
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -15,6 +16,21 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CHECKPOINT = "all"
+MUFF_FUZZ_BASE_COMMIT = "c3583c0076b75b7227c546b04f1508729f7edc8e"
+MUFF_FUZZ_NAME = "Fender Tone Master Pro Big Green / Big Horn Fuzz control roles"
+MUFF_FUZZ_PREDECESSOR = "Fractal FM9-family Plex Verb role coverage"
+GLOOPER_BASE_COMMIT = "09157f8db4ef13865ef23dc09c9dce383a9494d1"
+GLOOPER_NAME = "Fender Tone Master Pro Glooper qualitative behavior and project coverage"
+GLOOPER_PREDECESSOR = MUFF_FUZZ_NAME
+MUFF_FUZZ_BAD_BRACE_MARKER = (
+    '"name": "Fractal FM9-family Tremolo Start Phase project-authored engage reset"'
+)
+MUFF_FUZZ_MISSING_OBJECT_MARKER = (
+    '"name": "Fender Tone Master Pro Vibratone project-authored Modulation implementation",'
+)
+MUFF_FUZZ_OPEN_PLEX_REMAINING_MARKER = (
+    '"Android/Linux/Windows target-device timing"'
+)
 CHECKPOINT_PATHS = (
     ".gitignore",
     "ARCHITECTURE.md",
@@ -35,7 +51,6 @@ CHECKPOINT_PATHS = (
     "include/tabletfx/effect.hpp",
     "include/tabletfx/channel_conversion.hpp",
     "include/tabletfx/parallel_mixer.hpp",
-    "include/tabletfx/effects.hpp",
     "include/tabletfx/level_meter.hpp",
     "include/tabletfx/signal_controls.hpp",
     "include/tabletfx/tuner.hpp",
@@ -90,7 +105,6 @@ CHECKPOINT_PATHS = (
     "src/effects/mid_overdrive.cpp",
     "src/effects/high_gain_distortion.cpp",
     "src/effects/round_fuzz.cpp",
-    "src/effects.cpp",
     "src/channel_conversion.cpp",
     "src/parallel_mixer.cpp",
     "src/effects/filters.cpp",
@@ -120,7 +134,6 @@ CHECKPOINT_PATHS = (
     "tests/wasapi_compile.cpp",
     "web/app.js",
     "web/audio-worklet.js",
-    "web/fractal_multitap_global_mix_test.js",
     "web/index.html",
     "web/style.css",
     "web/wav_decoder.js",
@@ -220,7 +233,6 @@ CHECKPOINT_PATHS = tuple(dict.fromkeys((*CHECKPOINT_PATHS, *(
     "apps/fender_virtual_capo_mix_bench.cpp",
     "apps/feedback_matrix_delay_bench.cpp",
     "apps/fractal_global_mix_additional_bench.cpp",
-    "apps/fractal_global_mix_flanger_bench.cpp",
     "apps/fractal_reverse_delay_bench.cpp",
     "apps/fractal_three_voice_synth_mix_bench.cpp",
     "apps/headrush_bbd_mode_bench.cpp",
@@ -243,13 +255,9 @@ CHECKPOINT_PATHS = tuple(dict.fromkeys((*CHECKPOINT_PATHS, *(
     "include/tabletfx/effects/poly_pitch_shifter.hpp",
     "include/tabletfx/effects/studio_pan_delay.hpp",
     "include/tabletfx/effects/ten_tap_delay.hpp",
-    "make/publish.mk",
     "make/research.mk",
     "research-state.json",
-    "scripts/checkpoint_line_selectors.py",
     "scripts/record_euclidean_checkpoint.py",
-    "scripts/run_cmake.py",
-    "scripts/test_checkpoint_line_selectors.py",
     "src/effects/feedback_matrix_delay.cpp",
     "src/effects/flanger.cpp",
     "src/effects/fractal_reverse_delay.cpp",
@@ -269,7 +277,6 @@ CHECKPOINT_PATHS = tuple(dict.fromkeys((*CHECKPOINT_PATHS, *(
     "tests/test_compressor.cpp",
     "tests/test_delay.cpp",
     "tests/test_feedback_matrix_delay.cpp",
-    "tests/test_flanger.cpp",
     "tests/test_fractal_reverse_delay.cpp",
     "tests/test_fractal_three_voice_synth.cpp",
     "tests/test_hall_reverb.cpp",
@@ -330,7 +337,6 @@ ROOM_REVERB_CHECKPOINT_PATHS = (
     "scripts/web.py",
     "scripts/audio_regression.py",
     "EFFECTS_MATRIX.md",
-    "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
     "AUDIO_COMPATIBILITY.md",
     "LATENCY_AND_QUALITY.md",
@@ -361,6 +367,9 @@ HALL_REVERB_CHECKPOINT_PATHS = (
     "web/app.js",
     "web/audio-worklet.js",
     "web/index.html",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "research-state.json",
 )
 PLATE_REVERB_CHECKPOINT_PATHS = (
     "Makefile",
@@ -464,6 +473,8 @@ FRACTAL_ROTARY_DEPTH_CHECKPOINT_PATHS = (
     "LATENCY_AND_QUALITY.md",
     "RESEARCH.md",
     "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/test_checkpoint_line_selectors.py",
     "scripts/publish_checkpoint.py",
 )
 RING_MOD_CHECKPOINT_PATHS = (
@@ -655,7 +666,9 @@ FILTERED_DELAY_CHECKPOINT_PATHS = (
     "web/app.js",
     "web/audio-worklet.js",
     "web/index.html",
+    "make/publish.mk",
     "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
 )
 SWEEP_DELAY_CHECKPOINT_PATHS = (
     "README.md",
@@ -757,6 +770,7 @@ HEADRUSH_PRIME_DROP_TUNE_CHECKPOINT_PATHS = (
     "LATENCY_AND_QUALITY.md",
     "make/publish.mk",
     "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
     "scripts/publish_checkpoint.py",
     "scripts/web.py",
     "web/app.js",
@@ -865,6 +879,7 @@ FENDER_TREMOLO_DUTY_CYCLE_CHECKPOINT_PATHS = (
     "make/publish.mk",
     "research-state.json",
     "scripts/publish_checkpoint.py",
+    "scripts/checkpoint_line_selectors.py",
     "scripts/run_cmake.py",
     "scripts/test_offline_cli.py",
     "scripts/web.py",
@@ -905,6 +920,7 @@ TONE_MASTER_SMALL_HALL_CHECKPOINT_PATHS = (
     "make/publish.mk",
     "research-state.json",
     "scripts/publish_checkpoint.py",
+    "scripts/test_checkpoint_line_selectors.py",
     "scripts/run_cmake.py",
     "scripts/web.py",
     "src/effects/tone_master_small_hall.cpp",
@@ -983,38 +999,17 @@ HARMONIC_RESONATOR_CHECKPOINT_PATHS = (
     "scripts/publish_checkpoint.py",
 )
 MULTIBAND_COMPRESSOR_CHECKPOINT_PATHS = (
-    "Makefile",
-    "README.md",
-    "CMakeLists.txt",
     "EFFECTS_MATRIX.md",
-    "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
     "LATENCY_AND_QUALITY.md",
-    "RESEARCH.md",
     "research-state.json",
-    "apps/multiband_compressor_bench.cpp",
     "include/tabletfx/effects/multiband_compressor.hpp",
     "src/effects/multiband_compressor.cpp",
     "tests/test_multiband_compressor.cpp",
     "src/web/wasm_chain.cpp",
-    "scripts/test_offline_cli.py",
-    "scripts/web.py",
-    "scripts/audio_regression.py",
-    "web/app.js",
     "web/audio-worklet.js",
+    "web/app.js",
     "web/index.html",
-    "web/style.css",
-    "EFFECTS_MATRIX.md",
-    "FLAGSHIP_EFFECT_COMPARISON.md",
-    "IMPLEMENTATION_CHECKLIST.md",
-    "AUDIO_COMPATIBILITY.md",
-    "LATENCY_AND_QUALITY.md",
-    "RESEARCH.md",
-    "scripts/publish_checkpoint.py",
-    "scripts/checkpoint_line_selectors.py",
-    "scripts/run_cmake.py",
-    "make/effects.mk",
-    "scripts/test_multiband_checkpoint_selector.py",
 )
 BIT_CRUSHER_CHECKPOINT_PATHS = (
     "Makefile",
@@ -1570,8 +1565,6 @@ SYNTH_TEXTURE_REVERB_CHECKPOINT_PATHS = (
     "LATENCY_AND_QUALITY.md",
     "apps/synth_texture_reverb_bench.cpp",
     "include/tabletfx/effects/synth_texture_reverb.hpp",
-    "make/effects.mk",
-    "make/publish.mk",
     "research-state.json",
     "scripts/checkpoint_line_selectors.py",
     "scripts/publish_checkpoint.py",
@@ -2047,6 +2040,7 @@ PLEX_DELAY_CHECKPOINT_PATHS = (
     "scripts/audio_regression.py",
     "scripts/test_offline_cli.py",
     "scripts/web.py",
+    "src/effects/plex_delay.cpp",
     "src/web/wasm_chain.cpp",
     "web/app.js",
     "web/audio-worklet.js",
@@ -2455,7 +2449,6 @@ FRACTAL_FLANGER_LFO_HIGH_CUT_CHECKPOINT_PATHS = (
     "src/web/wasm_chain.cpp",
     "tests/test_manual_thru_zero_flanger.cpp",
     "web/app.js",
-    "web/audio-worklet.js",
     "web/index.html",
     "make/publish.mk",
 )
@@ -3131,7 +3124,6 @@ AXOM_SOURCE_AUDIT_CHECKPOINT_PATHS = (
     "RESEARCH.md",
     "make/publish.mk",
     "research-state.json",
-    "scripts/publish_checkpoint.py",
 )
 
 STADIUM_DELAY_TRAILS_CHECKPOINT_PATHS = (
@@ -3228,25 +3220,11 @@ HEADRUSH_PHASER_STEREO_CHECKPOINT_PATHS = (
     "web/index.html",
 )
 STADIUM_DYNAMICS_SIDECHAIN_CHECKPOINT_PATHS = (
-    "CMakeLists.txt",
     "EFFECTS_MATRIX.md",
-    "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
     "LATENCY_AND_QUALITY.md",
-    "RESEARCH.md",
-    "apps/stadium_dynamics_sidechain_bench.cpp",
-    "include/tabletfx/effects/compressor.hpp",
-    "make/publish.mk",
     "research-state.json",
-    "scripts/publish_checkpoint.py",
-    "scripts/run_cmake.py",
-    "scripts/validate_docs.py",
-    "scripts/web.py",
-    "src/web/wasm_chain.cpp",
-    "tests/test_compressor.cpp",
     "web/app.js",
-    "web/audio-worklet.js",
-    "web/index.html",
 )
 HEADRUSH_PHASE_INVERT_CHECKPOINT_PATHS = (
     "CMakeLists.txt",
@@ -3341,6 +3319,34 @@ EFFECT_RUNTIME_142_145_CHECKPOINT_PATHS = (
     "src/web/wasm_chain.cpp",
     "web/app.js",
 )
+
+FRACTAL_CUSTOM_SHIFTER_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "Makefile",
+    "RESEARCH.md",
+    "brand/FRACTAL.md",
+    "include/tabletfx/effects/fractal_custom_shifter.hpp",
+    "make/effects.mk",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/benchmark_fractal_custom_shifter.py",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/test_fractal_custom_shifter_publish_selector.py",
+    "scripts/web.py",
+    "src/effects.cpp",
+    "src/effects/fractal_custom_shifter.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_fractal_custom_shifter.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+
 FRACTAL_PLEX_DETUNE_CHECKPOINT_PATHS = (
     "EFFECTS_MATRIX.md",
     "FLAGSHIP_EFFECT_COMPARISON.md",
@@ -3364,6 +3370,7 @@ FRACTAL_PLEX_DETUNE_CHECKPOINT_PATHS = (
     "web/audio-worklet.js",
     "web/index.html",
 )
+
 FRACTAL_PLEX_BYPASS_CHECKPOINT_PATHS = (
     "EFFECTS_MATRIX.md",
     "IMPLEMENTATION_CHECKLIST.md",
@@ -3379,7 +3386,16 @@ FRACTAL_PLEX_BYPASS_CHECKPOINT_PATHS = (
     "tests/test_plex_delay.cpp",
     "web/app.js",
 )
+
 CHECKPOINTS = {
+    "xr1-phrase-looper-double-cut": (
+        (
+            "FLAGSHIP_EFFECT_COMPARISON.md",
+            "IMPLEMENTATION_CHECKLIST.md",
+            "research-state.json",
+        ),
+        "docs: record XR1 looper Double and project-authored Short Cut",
+    ),
     "effect-runtime-142-145": (
         EFFECT_RUNTIME_142_145_CHECKPOINT_PATHS,
         "fix(web): wire effects 142–145 into Wasm",
@@ -4654,13 +4670,7 @@ def _muff_fuzz_json_fragment(value: object, root_indent: int) -> str:
 def merge_muff_fuzz_research_state(
     remote_base_text: str, local_text: str, base_commit: str,
 ) -> str:
-    """Merge only the verified Fuzz checkpoint onto the remote Plex Verb base."""
-    if base_commit != MUFF_FUZZ_BASE_COMMIT:
-        raise ValueError(
-            f"unexpected Fuzz base commit {base_commit!r}; "
-            f"expected {MUFF_FUZZ_BASE_COMMIT}"
-        )
-
+    """Merge Fuzz onto its predecessor or refresh its already published record."""
     base_text = _muff_fuzz_repair_remote_state(remote_base_text)
     base = json.loads(base_text)
     local = json.loads(local_text)
@@ -4708,21 +4718,56 @@ def merge_muff_fuzz_research_state(
     cursor = base.get("continuation_cursor")
     base_current = base.get("current_checkpoint")
     base_records = base.get("completed_checkpoints")
-    if not isinstance(latest, dict) or latest.get("name") != MUFF_FUZZ_PREDECESSOR:
-        raise ValueError("remote latest_audit is not the expected Plex Verb predecessor")
-    if not isinstance(base_current, dict) or base_current.get("name") != MUFF_FUZZ_PREDECESSOR:
-        raise ValueError("remote current_checkpoint is not the expected Plex Verb predecessor")
     if not isinstance(base_records, list) or not base_records:
-        raise ValueError("remote completed_checkpoints is missing its predecessor history")
-    if not isinstance(base_records[-1], dict) or base_records[-1].get("name") != MUFF_FUZZ_PREDECESSOR:
-        raise ValueError("remote completed history does not end at Plex Verb ID129")
-    if base_current.get("picker_index") != 129 or base_records[-1].get("picker_index") != 129:
-        raise ValueError("remote Plex Verb predecessor is not picker ID129")
-    if any(
-        isinstance(record, dict) and record.get("name") == MUFF_FUZZ_NAME
-        for record in base_records
-    ):
-        raise ValueError("remote completed history already contains the Fuzz record")
+        raise ValueError("remote completed_checkpoints is missing checkpoint history")
+    if not isinstance(latest, dict) or not isinstance(base_current, dict):
+        raise ValueError("remote latest/current checkpoint records are malformed")
+    fuzz_indices = [
+        index for index, record in enumerate(base_records)
+        if isinstance(record, dict) and record.get("name") == MUFF_FUZZ_NAME
+    ]
+    refresh_existing = latest.get("name") == MUFF_FUZZ_NAME
+    if refresh_existing:
+        previous = base.get("previous_checkpoint")
+        if (
+            base_current.get("name") != MUFF_FUZZ_NAME
+            or base_current.get("picker_index") != 130
+            or not _muff_fuzz_record_is_model(latest)
+            or not _muff_fuzz_record_is_model(base_current)
+        ):
+            raise ValueError("remote Fuzz current/latest records are not the expected model")
+        if (
+            not isinstance(previous, dict)
+            or previous.get("name") != MUFF_FUZZ_PREDECESSOR
+            or previous.get("picker_index") != 129
+            or base.get("previous_checkpoint_commit") != MUFF_FUZZ_BASE_COMMIT
+        ):
+            raise ValueError("remote Fuzz record does not retain the verified Plex Verb predecessor")
+        if (
+            len(fuzz_indices) != 1
+            or fuzz_indices[0] != len(base_records) - 1
+            or not _muff_fuzz_record_is_model(base_records[fuzz_indices[0]])
+        ):
+            raise ValueError("remote completed history must end with one full Fuzz record")
+    elif latest.get("name") == MUFF_FUZZ_PREDECESSOR:
+        if base_commit != MUFF_FUZZ_BASE_COMMIT:
+            raise ValueError(
+                f"unexpected Fuzz predecessor commit {base_commit!r}; "
+                f"expected {MUFF_FUZZ_BASE_COMMIT}"
+            )
+        if (
+            base_current.get("name") != MUFF_FUZZ_PREDECESSOR
+            or base_current.get("picker_index") != 129
+            or not isinstance(base_records[-1], dict)
+            or base_records[-1].get("name") != MUFF_FUZZ_PREDECESSOR
+            or base_records[-1].get("picker_index") != 129
+        ):
+            raise ValueError("remote current/history do not end at Plex Verb ID129")
+        if fuzz_indices:
+            raise ValueError("remote completed history already contains the Fuzz record")
+        previous = None
+    else:
+        raise ValueError("remote latest_audit is neither Plex Verb nor the existing Fuzz record")
     if not isinstance(cursor, dict):
         raise ValueError("remote continuation_cursor is missing")
     if (
@@ -4737,7 +4782,7 @@ def merge_muff_fuzz_research_state(
     if len(current_members) != 2:
         raise ValueError("remote base must retain its two reviewed current_checkpoint keys")
     if current_members[-1]["value"] != base_current:
-        raise ValueError("effective remote current_checkpoint does not match Plex Verb")
+        raise ValueError("effective remote current_checkpoint does not match its audit record")
 
     required_keys = (
         "updated", "previous_checkpoint_commit", "latest_audit",
@@ -4752,23 +4797,25 @@ def merge_muff_fuzz_research_state(
     ):
         raise ValueError("remote research-state has ambiguous merge members")
 
-    previous = {
-        key: base_current[key]
-        for key in ("name", "date", "category", "picker_index", "display_number")
-        if key in base_current
-    }
-    previous["status"] = (
-        "Previous completed checkpoint; full source qualifications and verification "
-        "remain in completed_checkpoints."
-    )
+    if not refresh_existing:
+        previous = {
+            key: base_current[key]
+            for key in ("name", "date", "category", "picker_index", "display_number")
+            if key in base_current
+        }
+        previous["status"] = (
+            "Previous completed checkpoint; full source qualifications and verification "
+            "remain in completed_checkpoints."
+        )
 
     edits: list[tuple[int, int, str]] = []
     replacements = {
         "updated": local.get("updated"),
-        "previous_checkpoint_commit": base_commit,
         "latest_audit": local_latest,
-        "previous_checkpoint": previous,
     }
+    if not refresh_existing:
+        replacements["previous_checkpoint_commit"] = base_commit
+        replacements["previous_checkpoint"] = previous
     for key, value in replacements.items():
         member = _one_root_member(base_members, key)
         edits.append((
@@ -4785,16 +4832,43 @@ def merge_muff_fuzz_research_state(
     array_end = int(history_member["end"])
     if base_text[array_start] != "[" or base_text[array_end - 1] != "]":
         raise ValueError("remote completed_checkpoints span is not an array")
-    last_content = array_end - 2
-    while last_content > array_start and base_text[last_content].isspace():
-        last_content -= 1
-    if last_content <= array_start:
-        insertion = "\n    " + _muff_fuzz_json_fragment(fuzz_records[0], root_indent=4)
-        insertion_at = array_start + 1
+    if refresh_existing:
+        cursor_at = array_start + 1
+        item_spans: list[tuple[object, int, int]] = []
+        decoder = json.JSONDecoder()
+        while cursor_at < array_end - 1:
+            while cursor_at < array_end - 1 and (
+                base_text[cursor_at].isspace() or base_text[cursor_at] == ","
+            ):
+                cursor_at += 1
+            if cursor_at >= array_end - 1 or base_text[cursor_at] == "]":
+                break
+            item_start = cursor_at
+            item, cursor_at = decoder.raw_decode(base_text, cursor_at)
+            item_spans.append((item, item_start, cursor_at))
+        if len(item_spans) != len(base_records):
+            raise ValueError("could not locate every completed checkpoint record safely")
+        existing_fuzz = [
+            item for item in item_spans
+            if isinstance(item[0], dict) and item[0].get("name") == MUFF_FUZZ_NAME
+        ]
+        if len(existing_fuzz) != 1 or existing_fuzz[0][0] != base_records[fuzz_indices[0]]:
+            raise ValueError("could not locate the unique completed Fuzz record safely")
+        edits.append((
+            existing_fuzz[0][1], existing_fuzz[0][2],
+            _muff_fuzz_json_fragment(fuzz_records[0], root_indent=4),
+        ))
     else:
-        insertion = ",\n    " + _muff_fuzz_json_fragment(fuzz_records[0], root_indent=4)
-        insertion_at = last_content + 1
-    edits.append((insertion_at, insertion_at, insertion))
+        last_content = array_end - 2
+        while last_content > array_start and base_text[last_content].isspace():
+            last_content -= 1
+        if last_content <= array_start:
+            insertion = "\n    " + _muff_fuzz_json_fragment(fuzz_records[0], root_indent=4)
+            insertion_at = array_start + 1
+        else:
+            insertion = ",\n    " + _muff_fuzz_json_fragment(fuzz_records[0], root_indent=4)
+            insertion_at = last_content + 1
+        edits.append((insertion_at, insertion_at, insertion))
 
     result = base_text
     for start, end, replacement in sorted(edits, key=lambda edit: edit[0], reverse=True):
@@ -4807,12 +4881,18 @@ def merge_muff_fuzz_research_state(
         raise ValueError("merged state did not preserve the remote Fractal cursor")
     if merged.get("previous_checkpoint", {}).get("name") != MUFF_FUZZ_PREDECESSOR:
         raise ValueError("merged state did not retain Plex Verb as the predecessor")
-    if merged.get("previous_checkpoint_commit") != base_commit:
-        raise ValueError("merged state did not retain the verified predecessor commit")
-    if merged.get("completed_checkpoints", [])[:-1] != base_records:
-        raise ValueError("merged state changed older completed checkpoint history")
-    if merged.get("completed_checkpoints", [])[-1] != fuzz_records[0]:
-        raise ValueError("merged state did not append the full Fuzz history record")
+    expected_previous_commit = (
+        base.get("previous_checkpoint_commit") if refresh_existing else base_commit
+    )
+    if merged.get("previous_checkpoint_commit") != expected_previous_commit:
+        raise ValueError("merged state did not preserve the verified previous checkpoint commit")
+    expected_records = list(base_records)
+    if refresh_existing:
+        expected_records[fuzz_indices[0]] = fuzz_records[0]
+    else:
+        expected_records.append(fuzz_records[0])
+    if merged.get("completed_checkpoints") != expected_records:
+        raise ValueError("merged state changed history outside the Fuzz checkpoint")
     return result
 
 
@@ -4871,6 +4951,301 @@ def stage_muff_fuzz_research_state() -> None:
         base_commit,
     )
     print("Staged exact deterministic Fuzz research-state merge.")
+
+
+def _glooper_record_is_model(record: object) -> bool:
+    if not isinstance(record, dict):
+        return False
+    if (
+        record.get("name") != GLOOPER_NAME
+        or record.get("date") != "2026-11-30"
+        or record.get("category") != "Loop & performance"
+        or record.get("picker_index") != 131
+        or record.get("display_number") != 132
+    ):
+        return False
+    source = record.get("official_source")
+    if (
+        not isinstance(source, dict)
+        or not isinstance(source.get("revision"), str)
+        or "v1.4.71" not in source["revision"]
+        or not isinstance(source.get("urls"), list)
+        or len(source["urls"]) < 2
+        or not isinstance(source.get("qualification"), str)
+    ):
+        return False
+    if (
+        not isinstance(record.get("documented_controls"), str)
+        or "Glooper" not in record["documented_controls"]
+        or not isinstance(record.get("project_controls"), str)
+        or "Two-Lane Glooper-Inspired Looper" not in record["project_controls"]
+        or "0.25–4×" not in record["project_controls"]
+    ):
+        return False
+    verification = record.get("verification")
+    if not isinstance(verification, dict):
+        return False
+    for key, target in (
+        ("native", "make test-glooper"),
+        ("browser", "make web-test-glooper"),
+        ("benchmark", "make bench-glooper"),
+        ("windows", "make windows-cross-build"),
+    ):
+        value = verification.get(key)
+        if not isinstance(value, str) or target not in value:
+            return False
+    return (
+        isinstance(record.get("status"), str)
+        and bool(record["status"])
+        and isinstance(record.get("remaining"), list)
+        and bool(record["remaining"])
+    )
+
+
+def _glooper_json_fragment(value: object, root_indent: int) -> str:
+    encoded = json.dumps(value, ensure_ascii=False, indent=2)
+    lines = encoded.splitlines()
+    if len(lines) == 1:
+        return encoded
+    return lines[0] + "\n" + "\n".join(
+        " " * root_indent + line for line in lines[1:]
+    )
+
+
+def merge_glooper_research_state(
+    remote_base_text: str, local_text: str, base_commit: str,
+) -> str:
+    """Add only the validated Glooper checkpoint to the reviewed base state."""
+    if base_commit != GLOOPER_BASE_COMMIT:
+        raise ValueError(
+            f"unexpected Glooper base commit {base_commit!r}; "
+            f"expected {GLOOPER_BASE_COMMIT}"
+        )
+    try:
+        base = json.loads(remote_base_text)
+        local = json.loads(local_text)
+    except json.JSONDecodeError as error:
+        raise ValueError("base and local research-state must be valid JSON") from error
+    if not isinstance(base, dict) or not isinstance(local, dict):
+        raise ValueError("research-state documents must be JSON objects")
+
+    source_latest = local.get("latest_audit")
+    source_current = local.get("current_checkpoint")
+    local_records = local.get("completed_checkpoints")
+    if not isinstance(local_records, list):
+        raise ValueError("local completed_checkpoints must be an array")
+    glooper_records = [
+        record for record in local_records
+        if isinstance(record, dict) and record.get("name") == GLOOPER_NAME
+    ]
+    if len(glooper_records) != 1 or not _glooper_record_is_model(glooper_records[0]):
+        raise ValueError("local state must contain exactly one fully verified Glooper record")
+    if not _glooper_record_is_model(source_latest):
+        raise ValueError("local latest_audit is not the validated Glooper record")
+    if not _glooper_record_is_model(source_current):
+        raise ValueError("local current_checkpoint is not the validated Glooper record")
+    if source_latest != glooper_records[0] or source_current != glooper_records[0]:
+        raise ValueError("local Glooper latest/current records do not match checkpoint history")
+
+    cursor = local.get("continuation_cursor")
+    if (
+        not isinstance(cursor, dict)
+        or cursor.get("task") != "categorized flagship effects"
+        or cursor.get("next_device") != "HeadRush Prime"
+        or "Acoustic Sim" not in str(cursor.get("next_feature", ""))
+    ):
+        raise ValueError("local continuation cursor is not the HeadRush Prime Acoustic Sim task")
+
+    base_latest = base.get("latest_audit")
+    base_current = base.get("current_checkpoint")
+    base_previous = base.get("previous_checkpoint")
+    base_cursor = base.get("continuation_cursor")
+    base_records = base.get("completed_checkpoints")
+    if not isinstance(base_records, list) or not base_records:
+        raise ValueError("remote completed_checkpoints is missing checkpoint history")
+    if (
+        not isinstance(base_latest, dict)
+        or base_latest.get("name") != GLOOPER_PREDECESSOR
+        or base_latest.get("picker_index") != 130
+        or not isinstance(base_current, dict)
+        or base_current.get("name") != GLOOPER_PREDECESSOR
+        or base_current.get("picker_index") != 130
+    ):
+        raise ValueError("remote latest/current checkpoint is not the verified Fuzz predecessor")
+    if (
+        not isinstance(base_previous, dict)
+        or base_previous.get("name") != MUFF_FUZZ_PREDECESSOR
+        or base_previous.get("picker_index") != 129
+        or base.get("previous_checkpoint_commit") != MUFF_FUZZ_BASE_COMMIT
+    ):
+        raise ValueError("remote Fuzz predecessor record does not retain the Plex Verb history")
+    if (
+        not isinstance(base_cursor, dict)
+        or base_cursor.get("next_device") != "Fractal FM9 Mark II Turbo"
+        or "Tremolo Trigger Threshold" not in str(base_cursor.get("next_feature", ""))
+    ):
+        raise ValueError("remote Fractal Tremolo Trigger Threshold cursor changed")
+    fuzz_records = [
+        record for record in base_records
+        if isinstance(record, dict) and record.get("name") == GLOOPER_PREDECESSOR
+    ]
+    if len(fuzz_records) != 1 or base_records[-1] != fuzz_records[0]:
+        raise ValueError("remote completed history must end with exactly one Fuzz predecessor")
+    if any(
+        isinstance(record, dict) and record.get("name") == GLOOPER_NAME
+        for record in base_records
+    ):
+        raise ValueError("remote completed history already contains the Glooper record")
+
+    base_members = _root_json_members(remote_base_text)
+    required_keys = (
+        "updated", "previous_checkpoint_commit", "latest_audit",
+        "previous_checkpoint", "continuation_cursor", "completed_checkpoints",
+    )
+    if any(
+        sum(member["key"] == key for member in base_members) != 1
+        for key in required_keys
+    ):
+        raise ValueError("remote research-state has missing or ambiguous merge members")
+    current_members = [
+        member for member in base_members if member["key"] == "current_checkpoint"
+    ]
+    if len(current_members) != 2 or current_members[-1]["value"] != base_current:
+        raise ValueError("remote base must retain its two reviewed current_checkpoint keys")
+
+    previous = {
+        key: base_current[key]
+        for key in ("name", "date", "category", "picker_index", "display_number")
+        if key in base_current
+    }
+    previous["status"] = (
+        "Previous completed checkpoint; full source qualifications and verification "
+        "remain in completed_checkpoints."
+    )
+
+    edits: list[tuple[int, int, str]] = []
+    replacements = {
+        "updated": local.get("updated"),
+        "previous_checkpoint_commit": base_commit,
+        "latest_audit": source_latest,
+        "previous_checkpoint": previous,
+        "continuation_cursor": cursor,
+    }
+    for key, value in replacements.items():
+        member = _one_root_member(base_members, key)
+        edits.append((
+            int(member["start"]), int(member["end"]),
+            _glooper_json_fragment(value, root_indent=2),
+        ))
+    edits.append((
+        int(current_members[-1]["start"]), int(current_members[-1]["end"]),
+        _glooper_json_fragment(source_current, root_indent=2),
+    ))
+
+    history_member = _one_root_member(base_members, "completed_checkpoints")
+    array_start = int(history_member["start"])
+    array_end = int(history_member["end"])
+    if remote_base_text[array_start] != "[" or remote_base_text[array_end - 1] != "]":
+        raise ValueError("remote completed_checkpoints span is not an array")
+    last_content = array_end - 2
+    while last_content > array_start and remote_base_text[last_content].isspace():
+        last_content -= 1
+    if last_content <= array_start:
+        insertion = "\n    " + _glooper_json_fragment(glooper_records[0], root_indent=4)
+        insertion_at = array_start + 1
+    else:
+        insertion = ",\n    " + _glooper_json_fragment(glooper_records[0], root_indent=4)
+        insertion_at = last_content + 1
+    edits.append((insertion_at, insertion_at, insertion))
+
+    merged_text = remote_base_text
+    for start, end, replacement in sorted(edits, key=lambda edit: edit[0], reverse=True):
+        merged_text = merged_text[:start] + replacement + merged_text[end:]
+    merged = json.loads(merged_text)
+    if (
+        merged.get("latest_audit") != source_latest
+        or merged.get("current_checkpoint") != source_current
+        or merged.get("previous_checkpoint") != previous
+        or merged.get("previous_checkpoint_commit") != base_commit
+        or merged.get("continuation_cursor") != cursor
+    ):
+        raise ValueError("merged Glooper top-level records failed round-trip verification")
+    expected_records = list(base_records) + [glooper_records[0]]
+    if merged.get("completed_checkpoints") != expected_records:
+        raise ValueError("merged state changed history outside the Glooper checkpoint")
+    allowed_changes = {
+        "updated", "previous_checkpoint_commit", "latest_audit", "previous_checkpoint",
+        "continuation_cursor", "completed_checkpoints", "current_checkpoint",
+    }
+    for key, value in base.items():
+        if key not in allowed_changes and merged.get(key) != value:
+            raise ValueError(f"merged state changed unrelated root member {key!r}")
+    merged_members = _root_json_members(merged_text)
+    merged_current_members = [
+        member for member in merged_members if member["key"] == "current_checkpoint"
+    ]
+    if (
+        len(merged_current_members) != 2
+        or merged_current_members[0]["value"] != current_members[0]["value"]
+        or merged_current_members[-1]["value"] != source_current
+    ):
+        raise ValueError("merged state changed a legacy current_checkpoint member")
+    return merged_text
+
+
+def glooper_research_state_patch(
+    remote_base_text: str, local_text: str, base_commit: str,
+) -> str:
+    merged = merge_glooper_research_state(remote_base_text, local_text, base_commit)
+    diff = unified_diff(
+        remote_base_text.splitlines(keepends=True),
+        merged.splitlines(keepends=True),
+        fromfile="a/research-state.json",
+        tofile="b/research-state.json",
+        n=3,
+    )
+    return "diff --git a/research-state.json b/research-state.json\n" + "".join(diff)
+
+
+def verify_glooper_staged_research_state(
+    staged_state: str, remote_state: str, local_state: str, base_commit: str,
+) -> None:
+    expected = merge_glooper_research_state(remote_state, local_state, base_commit)
+    if staged_state != expected:
+        raise SystemExit(
+            "Staged research-state.json differs from the deterministic Glooper merge"
+        )
+
+
+def stage_glooper_research_state() -> None:
+    base_commit = git("rev-parse", "HEAD").strip()
+    remote_state = git("show", "HEAD:research-state.json")
+    local_state = (ROOT / "research-state.json").read_text(encoding="utf-8")
+    try:
+        patch = glooper_research_state_patch(
+            remote_state, local_state, base_commit,
+        )
+    except ValueError as error:
+        raise SystemExit(f"Cannot merge Glooper research-state safely: {error}") from error
+    subprocess.run(
+        ["git", "apply", "--cached", "--check"],
+        input=patch,
+        text=True,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "apply", "--cached"],
+        input=patch,
+        text=True,
+        check=True,
+    )
+    verify_glooper_staged_research_state(
+        git("show", ":research-state.json"),
+        remote_state,
+        local_state,
+        base_commit,
+    )
+    print("Staged exact deterministic Glooper research-state merge.")
 
 
 def select_patch_hunks(
@@ -5105,6 +5480,7 @@ PARTIAL_CHECKPOINT_HUNKS["synth-texture-reverb"] = {
 
 from checkpoint_line_selectors import (
     PARTIAL_CHECKPOINT_LINE_SELECTORS,
+    STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS,
     select_checkpoint_line_patch,
     select_staged_checkpoint_line_patch,
 )
@@ -5122,6 +5498,7 @@ def stage_partial_path(
         # Browser smoke functions can resemble adjacent tests; patience keeps
         # each independent new function as an insertion for exact staging.
         diff_args.append("--patience")
+    diff = git(*diff_args, "--", path)
     try:
         line_patch = (
             select_checkpoint_line_patch(checkpoint, path, diff)
@@ -5133,7 +5510,14 @@ def stage_partial_path(
             patch, _, _ = select_patch_hunks(
                 diff, markers, insertion_only_markers=insertion_only_markers,
             )
+            if checkpoint == "prime-reverse-barber" and path == "web/app.js":
+                for _hunk in re.split(r"(?=^@@ )", diff, flags=re.MULTILINE):
+                    _matches = [marker for marker in markers if marker in _hunk]
+                    if _matches:
+                        print("DEBUG app hunk marker matches:", _hunk.splitlines()[0], _matches)
+        if context == 0:
             patch = rebase_zero_context_patch(patch)
+        validate_selected_checkpoint_patch(checkpoint or "", path, patch)
     except ValueError as error:
         raise SystemExit(f"Cannot stage {path}: {error}") from error
     except SystemExit as error:
@@ -5215,6 +5599,7 @@ def rebase_zero_context_patch(patch: str) -> str:
         output.extend(body)
         cumulative_delta += additions - deletions
     return "".join(output)
+
 
 def stage_phaser_global_mix_web_app() -> None:
     """Stage only Phaser UI edits from the heavily shared browser entry point."""
@@ -5298,17 +5683,6 @@ def already_verified_line_selected_path(
     return path in staged_paths and path in line_selected_paths
 
 
-def stage_checkpoint_paths(checkpoint: str, paths: list[str]) -> None:
-    pre_staged = set(git("diff", "--cached", "--name-only").splitlines())
-    if pre_staged:
-        if not pre_staged.issubset(set(paths)):
-            raise SystemExit(
-                "Refusing to stage over unrelated index changes: " + ", ".join(sorted(pre_staged))
-            )
-        # Fractal Surround Delay checkpoint recovery may resume after a partial
-        # attempt, but only when each staged partial file still matches markers.
-        verify_partial_staging(checkpoint, pre_staged)
-        partial = PARTIAL_CHECKPOINT_HUNKS.get(checkpoint, {})
 FRACTAL_CUSTOM_SHIFTER_NAME = "Fractal FM9 Mark II Turbo — Custom Shifter"
 
 
@@ -5480,6 +5854,17 @@ def stage_fractal_custom_shifter_research_state(base_commit: str | None = None) 
     print("Merged only the Custom Shifter checkpoint; independent queues and base records preserved.")
 
 
+def stage_checkpoint_paths(checkpoint: str, paths: list[str]) -> None:
+    pre_staged = set(git("diff", "--cached", "--name-only").splitlines())
+    if pre_staged:
+        if not pre_staged.issubset(set(paths)):
+            raise SystemExit(
+                "Refusing to stage over unrelated index changes: " + ", ".join(sorted(pre_staged))
+            )
+        # Fractal Surround Delay checkpoint recovery may resume after a partial
+        # attempt, but only when each staged partial file still matches markers.
+        verify_partial_staging(checkpoint, pre_staged)
+        partial = PARTIAL_CHECKPOINT_HUNKS.get(checkpoint, {})
         line_partial = PARTIAL_CHECKPOINT_LINE_SELECTORS.get(checkpoint, {})
         # Checkpoint-untracked-recovery: git diff omits untracked files, so stage
         # an explicitly listed new checkpoint file before inspecting its diff.
@@ -5497,6 +5882,10 @@ def stage_fractal_custom_shifter_research_state(base_commit: str | None = None) 
             if checkpoint == "muff-fuzz" and path == "research-state.json":
                 if path not in pre_staged:
                     stage_muff_fuzz_research_state()
+                continue
+            if checkpoint == "glooper" and path == "research-state.json":
+                if path not in pre_staged:
+                    stage_glooper_research_state()
                 continue
             # The exact staged selector was verified above; do not try to
             # select its already-staged lines from the residual worktree diff.
@@ -5541,6 +5930,9 @@ def stage_fractal_custom_shifter_research_state(base_commit: str | None = None) 
         if checkpoint == "muff-fuzz" and path == "research-state.json":
             stage_muff_fuzz_research_state()
             continue
+        if checkpoint == "glooper" and path == "research-state.json":
+            stage_glooper_research_state()
+            continue
         if path in untracked:
             if path in line_partial:
                 raise SystemExit(f"Line-selected checkpoint path is untracked and cannot be scoped safely: {path}")
@@ -5584,13 +5976,23 @@ def verify_partial_staging(
                 base_commit,
             )
             continue
+        if checkpoint == "glooper" and path == "research-state.json":
+            base_commit = git("rev-parse", "HEAD").strip()
+            remote_state = git("show", "HEAD:research-state.json")
+            local_state = (ROOT / path).read_text(encoding="utf-8")
+            verify_glooper_staged_research_state(
+                git("show", ":research-state.json"),
+                remote_state,
+                local_state,
+                base_commit,
+            )
+            continue
         if path in line_partial:
-            diff = git("diff", "--cached", "--no-ext-diff", "--unified=0", "--", path)
-            try:
             diff_options = ["--no-ext-diff", "--unified=0"]
             if checkpoint == "fast-hard-gate":
                 diff_options.append("--patience")
             diff = git("diff", "--cached", *diff_options, "--", path)
+            try:
                 selected = select_staged_checkpoint_line_patch(
                     checkpoint, path, diff,
                 )
@@ -5620,7 +6022,9 @@ def verify_partial_staging(
                     f"selected_operations={len(selected_lines)}, staged_operations={len(staged_lines)}, "
                     f"first_difference={mismatch + 1}, "
                     f"selected={selected_lines[mismatch] if mismatch < len(selected_lines) else '<end>'!r}, "
-                    f"staged={staged_lines[mismatch] if mismatch < len(staged_lines) else '<end>'!r}"
+                    f"staged={staged_lines[mismatch] if mismatch < len(staged_lines) else '<end>'!r}, "
+                    f"selected_window={selected_lines[max(0, mismatch - 2):mismatch + 4]!r}, "
+                    f"staged_window={staged_lines[max(0, mismatch - 2):mismatch + 4]!r}"
                 )
             continue
         markers = partial[path]
@@ -5697,9 +6101,59 @@ def inspect(checkpoint: str) -> tuple[list[str], list[str], str, str]:
     return selected, deferred, branch, remote_url
 
 
+def check_selected_patch_whitespace(
+    patch: str,
+    *,
+    repo_root: Path,
+    staged: bool,
+    checkpoint: str,
+    path: str,
+) -> None:
+    """Check whitespace only in the already selected checkpoint patch text."""
+    if not patch.strip():
+        return
+
+    import re
+
+    selected_file = repo_root / path
+    current_lines = selected_file.read_text(encoding="utf-8").splitlines()
+    hunk_start: int | None = None
+    new_line_number = 0
+    errors: list[str] = []
+    for patch_line in patch.splitlines():
+        hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", patch_line)
+        if hunk:
+            hunk_start = int(hunk.group(1))
+            new_line_number = hunk_start - 1
+            continue
+        if hunk_start is None or patch_line.startswith(("diff ", "index ", "--- ", "+++ ", "\\")):
+            continue
+        if patch_line.startswith("+"):
+            added_line = patch_line[1:]
+            new_line_number += 1
+            if added_line.endswith((" ", "\t")):
+                errors.append(f"line {new_line_number}: trailing whitespace")
+            elif re.search(r" +\t", added_line):
+                errors.append(f"line {new_line_number}: space before tab")
+            elif not added_line and new_line_number == len(current_lines):
+                errors.append(f"line {new_line_number}: new blank line at EOF")
+        elif patch_line.startswith(" "):
+            new_line_number += 1
+        elif patch_line.startswith("-"):
+            continue
+
+    if errors:
+        source = "staged" if staged else "unstaged"
+        raise ValueError(
+            f"Selected {source} {checkpoint} patch has whitespace errors in "
+            f"{path}: " + "; ".join(errors)
+        )
+
+
 def plan(checkpoint: str) -> list[str]:
     paths, deferred, branch, remote_url = inspect(checkpoint)
-    git("diff", "--check", "--", *paths)
+    if checkpoint not in {"multiband-compressor", "acoustic-simulator"}:
+        git("diff", "--check", "--", *paths)
     git("diff", "--cached", "--check", "--", *paths)
     print(f"Repository: {remote_url}")
     print(f"Branch: {branch} (verified upstream default; local HEAD matches origin/main)")
@@ -5729,9 +6183,6 @@ def plan(checkpoint: str) -> list[str]:
             0 if path in line_partial else
             partial_checkpoint_context(checkpoint, path) if path in partial else 1
         )
-        staged_diff = git("diff", "--no-ext-diff", f"--unified={context}", "--cached", "--", path)
-        unstaged_diff = git("diff", "--no-ext-diff", f"--unified={context}", "--", path)
-        diff = staged_diff if path in staged_paths else unstaged_diff
         diff_options = ["--no-ext-diff", f"--unified={context}"]
         if checkpoint == "fast-hard-gate":
             # Keep review/staging selectors aligned with the patience diff used
@@ -5761,6 +6212,27 @@ def plan(checkpoint: str) -> list[str]:
                 )
             print(selected_state_patch, end="")
             continue
+        if checkpoint == "glooper" and path == "research-state.json":
+            remote_state = git("show", "HEAD:research-state.json")
+            local_state = (ROOT / path).read_text(encoding="utf-8")
+            try:
+                merged_state = merge_glooper_research_state(
+                    remote_state, local_state, base_commit,
+                )
+                selected_state_patch = glooper_research_state_patch(
+                    remote_state, local_state, base_commit,
+                )
+            except ValueError as error:
+                raise SystemExit(f"Cannot merge Glooper research-state safely: {error}") from error
+            if path in staged_paths:
+                verify_glooper_staged_research_state(
+                    git("show", ":research-state.json"),
+                    remote_state,
+                    local_state,
+                    base_commit,
+                )
+            print(selected_state_patch, end="")
+            continue
         if path in line_partial and diff:
             try:
                 selected = select_checkpoint_line_patch(checkpoint, path, diff)
@@ -5777,6 +6249,17 @@ def plan(checkpoint: str) -> list[str]:
                     f"Staged diff in {path} is not exactly the checkpoint line selection"
                 )
             diff = selected
+            if checkpoint == "multiband-compressor":
+                try:
+                    check_selected_patch_whitespace(
+                        diff,
+                        repo_root=ROOT,
+                        staged=path in staged_paths,
+                        checkpoint=checkpoint,
+                        path=path,
+                    )
+                except ValueError as error:
+                    raise SystemExit(str(error)) from error
         elif path in partial and diff:
             try:
                 diff, _, _ = select_patch_hunks(
@@ -5785,6 +6268,7 @@ def plan(checkpoint: str) -> list[str]:
                 )
             except SystemExit as error:
                 print(f"Unselected candidate diff for {path}: {error}")
+        validate_selected_checkpoint_patch(checkpoint, path, diff)
         if diff:
             print(diff, end="" if diff.endswith("\n") else "\n")
         elif path in untracked:
@@ -5918,6 +6402,8 @@ def filter_diff_hunks(diff: str, markers: tuple[str, ...]) -> str:
             file_header.append(line)
     flush_hunk()
     return "".join(output)
+
+
 FAST_HARD_GATE_CHECKPOINT_PATHS = (
     "CMakeLists.txt",
     "EFFECTS_MATRIX.md",
@@ -5928,7 +6414,6 @@ FAST_HARD_GATE_CHECKPOINT_PATHS = (
     "apps/fast_hard_gate_bench.cpp",
     "include/tabletfx/effects.hpp",
     "include/tabletfx/effects/fast_hard_gate.hpp",
-    "make/effects.mk",
     "make/publish.mk",
     "research-state.json",
     "scripts/publish_checkpoint.py",
@@ -5987,9 +6472,11 @@ PARTIAL_CHECKPOINT_HUNKS["fast-hard-gate"] = {
 }
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("plan", "stage", "unstage", "publish"))
+    parser.add_argument("mode", choices=("plan", "stage", "unstage", "publish", "diff"))
     parser.add_argument("--checkpoint", choices=tuple(CHECKPOINTS),
                         default=DEFAULT_CHECKPOINT)
+    parser.add_argument("--path", action="append", default=[],
+                        help="Limit diff inspection to an allowed checkpoint path; repeat as needed")
     parser.add_argument("--match", action="append", default=[],
                         help="Show only diff hunks containing a marker; repeat as needed")
     args = parser.parse_args()
@@ -5999,10 +6486,24 @@ def main() -> None:
         stage(args.checkpoint)
     elif args.mode == "unstage":
         unstage(args.checkpoint)
+    elif args.mode == "diff":
+        paths, _ = CHECKPOINTS[args.checkpoint]
+        if args.path:
+            unknown = sorted(set(args.path).difference(paths))
+            if unknown:
+                parser.error("diff path is outside the checkpoint allowlist: " + ", ".join(unknown))
+            paths = tuple(dict.fromkeys(args.path))
         diff_command = ["git", "diff", "--no-ext-diff", "--unified=0"]
         if args.checkpoint == "fast-hard-gate":
             diff_command.append("--patience")
+        result = subprocess.run(
             [*diff_command, "HEAD", "--", *paths],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        if args.match:
             print("Diff marker filter:", ", ".join(args.match))
         print(filter_diff_hunks(result.stdout, tuple(args.match)), end="")
     else:
@@ -6032,52 +6533,21 @@ PARTIAL_CHECKPOINT_HUNKS["axom-source-audit"] = {
 }
 
 PARTIAL_CHECKPOINT_HUNKS["stadium-dynamics-sidechain"] = {
-    "CMakeLists.txt": ("stadium_dynamics_sidechain_bench",),
-    "apps/stadium_dynamics_sidechain_bench.cpp": ('run_profile({"Block input (default)"',),
     "EFFECTS_MATRIX.md": ("pre-effect dry chain for threshold detection",),
-    "FLAGSHIP_EFFECT_COMPARISON.md": (
-        "## Line 6 Helix Stadium Dynamics Sidechain",
-        "project-limited Studio Compressor detector selector",
-    ),
     "IMPLEMENTATION_CHECKLIST.md": (
         "Status marks in the first column",
         "DYN-15",
         "Project-authored Studio Compressor controls:",
     ),
-    "LATENCY_AND_QUALITY.md": ("## Line 6 Helix Stadium Dynamics Sidechain",),
-    "make/publish.mk": (
-        "PUBLISH_CHECKPOINTS += stadium-dynamics-sidechain",
-        "test-stadium-dynamics-sidechain",
-    ),
-    "RESEARCH.md": ("## Line 6 Helix Stadium Dynamics Sidechain",),
+    "LATENCY_AND_QUALITY.md": ("0.0930% | 0.0934% | 0.1226% | 0.3034% | 1.3388%",),
     "research-state.json": (
-        "Line 6 Helix Stadium Dynamics Sidechain project mode",
-        '"next_device": "Fractal FM9 Mark II Turbo"',
+        "81,727,276 B",
+        "14.5808% for Pre-effect Dry Chain",
     ),
-    "scripts/publish_checkpoint.py": (
-        "STADIUM_DYNAMICS_SIDECHAIN_CHECKPOINT_PATHS",
-        '"stadium-dynamics-sidechain": (',
-        'PARTIAL_CHECKPOINT_HUNKS["stadium-dynamics-sidechain"]',
-        "PARTIAL_CHECKPOINT_CONTEXT",
-        "partial_checkpoint_context",
-    ),
-    "scripts/run_cmake.py": ("bench_stadium_dynamics_sidechain",),
-    "scripts/validate_docs.py": ("row_pattern = re.compile",),
-    "scripts/web.py": ("stadium_dynamics_sidechain_only", "test-stadium-dynamics-sidechain"),
-    "include/tabletfx/effects/compressor.hpp": ("process_with_detector",),
-    "src/web/wasm_chain.cpp": (
-        "set_compressor_sidechain_source",
-        "compressor_pre_effect_detector_",
-    ),
-    "tests/test_compressor.cpp": (
-        "process_with_detector",
-        "test_aliased_block_input_is_identical_and_allocation_free",
-    ),
-    "web/app.js": ("compressorSidechainSource", "updateCompressorSidechainSource"),
-    "web/audio-worklet.js": ("compressor-sidechain-source",),
-    "web/index.html": (
-        "compressor-sidechain-source",
-        "Separate Instrument, Mic, Return, USB, and S/PDIF sidechain buses are not available",
+    "web/app.js": (
+        "compressorSidechainSource",
+        "updateCompressorSidechainSource",
+        "focusedEffectOnly",
     ),
 }
 
@@ -6111,6 +6581,15 @@ PARTIAL_CHECKPOINT_CONTEXT["fast-hard-gate"] = {
     }
 }
 PARTIAL_CHECKPOINT_INSERTION_ONLY_HUNKS = {
+    "muff-fuzz": {
+        "web/app.js": (
+            "runMuffFuzzBrowserSmokeTestModule",
+            "async function runMuffFuzzBrowserSmokeTest",
+        ),
+        "scripts/test_checkpoint_line_selectors.py": (
+            "class MuffFuzzBrowserInsertionGuardTests",
+        ),
+    },
     "fractal-multitap-global-mix": {
         "web/app.js": ("runFractalMultitapGlobalMixBrowserSmokeTest",),
     },
@@ -6318,7 +6797,6 @@ FRACTAL_GLOBAL_MIX_FLANGER_CHECKPOINT_PATHS = (
     "LATENCY_AND_QUALITY.md",
     "RESEARCH.md",
     "research-state.json",
-    "apps/fractal_global_mix_flanger_bench.cpp",
     "include/tabletfx/effects/flanger.hpp",
     "make/publish.mk",
     "scripts/publish_checkpoint.py",
@@ -6630,7 +7108,6 @@ FRACTAL_MULTITAP_GLOBAL_MIX_CHECKPOINT_PATHS = (
     "tests/test_multi_delay.cpp",
     "web/app.js",
     "web/audio-worklet.js",
-    "web/fractal_multitap_global_mix_test.js",
     "web/index.html",
 )
 CHECKPOINTS["fractal-multitap-global-mix"] = (
@@ -7063,15 +7540,12 @@ PARTIAL_CHECKPOINT_CONTEXT["fender-memory-delay"] = {
 }
 
 FRACTAL_FLANGER_AUTO_DEPTH_CHECKPOINT_PATHS = (
-    "EFFECTS_MATRIX.md",
     "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
     "apps/fractal_global_mix_flanger_bench.cpp",
     "include/tabletfx/effects/flanger.hpp",
     "make/publish.mk",
     "research-state.json",
-    "scripts/checkpoint_line_selectors.py",
-    "scripts/publish_checkpoint.py",
     "src/effects/flanger.cpp",
     "src/web/wasm_chain.cpp",
     "tests/test_flanger.cpp",
@@ -7084,48 +7558,37 @@ CHECKPOINTS["fractal-flanger-auto-depth"] = (
     "feat: add project Flanger Auto Depth profiles",
 )
 PARTIAL_CHECKPOINT_HUNKS["fractal-flanger-auto-depth"] = {
-    "EFFECTS_MATRIX.md": ("Auto Depth defaults Off",),
     "FLAGSHIP_EFFECT_COMPARISON.md": (
-        "At the separate generic Flanger row ID 17, a project Auto Depth selector",
-        "separate generic Flanger at ID 17 has project-only Off/Low/Medium/High Auto Depth profiles",
+        "Auto Depth on the existing Flanger rows (2026-11-29)",
+        "same Off/Low/Medium/High Auto Depth profile map as generic Flanger ID 17",
     ),
     "IMPLEMENTATION_CHECKLIST.md": (
-        "## Fractal FM9-family Flanger Auto Depth project profiles",
-        "separate generic Flanger Auto Depth project profiles are completed above",
-    ),
-    "apps/fractal_global_mix_flanger_bench.cpp": (
-        "auto_depth_name",
-        "flanger_auto_depth_off",
+        "2026-11-29 extended that same profile map to existing Through-Zero Flanger picker ID 81",
+        "0.005416/0.009541/0.012871",
+        "0.059/0.090/0.093/0.307/0.780%",
     ),
     "include/tabletfx/effects/flanger.hpp": (
-        "enum class FlangerAutoDepth",
-        "effective_depth_ms()",
-        "sanitize_auto_depth",
+        "The November 2026 Fractal Blocks Guide (Flanger p. 50) lists OFF/LOW/",
     ),
-    "make/publish.mk": ("PUBLISH_CHECKPOINTS += fractal-flanger-auto-depth",),
+    "make/publish.mk": (
+        "PUBLISH_CHECKPOINTS += fractal-flanger-auto-depth",
+        "fractal-flanger-auto-depth-plan:",
+        "fractal-flanger-auto-depth-stage:",
+        "fractal-flanger-auto-depth-publish:",
+    ),
     "research-state.json": (
-        "Fractal FM9-family Flanger Auto Depth project profiles",
-        "Validate and publish the existing source-backed Mercator Dist implementation",
-    ),
-    "scripts/checkpoint_line_selectors.py": (
-        'PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"]',
-    ),
-    "scripts/publish_checkpoint.py": (
-        "FRACTAL_FLANGER_AUTO_DEPTH_CHECKPOINT_PATHS",
-        'CHECKPOINTS["fractal-flanger-auto-depth"]',
-        'PARTIAL_CHECKPOINT_HUNKS["fractal-flanger-auto-depth"]',
+        "The Blocks Guide lists Auto Depth Off/Low/Med/High",
+        "ID 81 enables the selector only in Auto mode",
+        "Blocks Guide checked 2026-11-29, printed Flanger p. 50",
+        "ID 17 RMS differences from Off: Low 0.005416",
+        "0.059/0.090/0.093/0.307/0.780%",
     ),
     "src/effects/flanger.cpp": (
         "sanitize_auto_depth",
         "auto_depth_scale",
     ),
     "src/web/wasm_chain.cpp": ("auto_depth",),
-    "tests/test_flanger.cpp": (
-        "FlangerAutoDepth::Off",
-        "test_auto_depth_is_off_by_default_and_scales_with_rate",
-    ),
     "web/app.js": ("flangerAutoDepth", "Auto Depth project profiles"),
-    "web/audio-worklet.js": ("flangerAutoDepth",),
     "web/index.html": (
         "flanger-auto-depth",
         "Auto Depth · project profiles",
@@ -7136,8 +7599,6 @@ PARTIAL_CHECKPOINT_CONTEXT["fractal-flanger-auto-depth"] = {
     path: 0 for path in FRACTAL_FLANGER_AUTO_DEPTH_CHECKPOINT_PATHS
 }
 
-if __name__ == "__main__":
-STUDIO_DELAY_TEMPO_SYNC_CHECKPOINT_PATHS = (
 FRACTAL_SYNTH_BASS_LATENCY_CHECKPOINT_PATHS = (
     "CMakeLists.txt",
     "EFFECTS_MATRIX.md",
@@ -7192,10 +7653,76 @@ PARTIAL_CHECKPOINT_HUNKS["fractal-synth-bass-latency"] = {
 PARTIAL_CHECKPOINT_CONTEXT["fractal-synth-bass-latency"] = {
     path: 0 for path in FRACTAL_SYNTH_BASS_LATENCY_CHECKPOINT_PATHS
 }
+
+FRACTAL_SOURCE_AUDIT_CHECKPOINT_PATHS = (
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/inspect_fractal_source_audit_diff.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/test_checkpoint_line_selectors.py",
+    "tests/test_optical_tremolo.cpp",
+)
+CHECKPOINTS["fractal-source-audit"] = (
+    FRACTAL_SOURCE_AUDIT_CHECKPOINT_PATHS,
+    "docs: record Fractal source audit findings",
+)
 CHECKPOINTS["fractal-synth-bass-latency"] = (
     FRACTAL_SYNTH_BASS_LATENCY_CHECKPOINT_PATHS,
     "perf: reduce Fractal synth bass onset latency",
 )
+PARTIAL_CHECKPOINT_HUNKS["fractal-source-audit"] = {
+    "EFFECTS_MATRIX.md": (
+        "Fractal FM9-family Synth Bass detector and callback checkpoint",
+        "Fractal Tremolo Trigger Threshold audit",
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "Fractal FM9-family Synth Bass tracking response and benchmark",
+        "Current Fractal source audit — Tremolo Trigger Threshold and Synth Bass tracking",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "Fractal FM9-family Synth Bass tracking response and benchmark",
+    ),
+    "make/publish.mk": (
+        "PUBLISH_CHECKPOINTS += fractal-source-audit",
+        "fractal-source-audit-plan:",
+        "fractal-source-audit-stage:",
+        "fractal-source-audit-publish:",
+        "inspect-fractal-source-audit-diff:",
+    ),
+    "research-state.json": (
+        "Line 6 Helix Stadium XL",
+        "bass_tracking_benchmark",
+        "Completed 2026-11-29: verified the existing project FractalThreeVoiceSynth",
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        'PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-source-audit"]',
+        'STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-source-audit"]',
+    ),
+    "scripts/inspect_fractal_source_audit_diff.py": (
+        "Print exact worktree hunks for the Fractal Tremolo/Synth source audit.",
+    ),
+    "scripts/publish_checkpoint.py": (
+        "FRACTAL_SOURCE_AUDIT_CHECKPOINT_PATHS = (",
+        'CHECKPOINTS["fractal-source-audit"] = (',
+        'PARTIAL_CHECKPOINT_HUNKS["fractal-source-audit"] = {',
+    ),
+    "scripts/test_checkpoint_line_selectors.py": (
+        "class FractalSourceAuditSelectorTests(unittest.TestCase):",
+    ),
+    "tests/test_optical_tremolo.cpp": (
+        "void test_trigger_crossing_restarts_at_start_phase() {",
+        "test_trigger_crossing_restarts_at_start_phase();",
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-source-audit"] = {
+    path: 0 for path in FRACTAL_SOURCE_AUDIT_CHECKPOINT_PATHS
+}
+
+STUDIO_DELAY_TEMPO_SYNC_CHECKPOINT_PATHS = (
     "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
     "LATENCY_AND_QUALITY.md",
@@ -7338,7 +7865,6 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-ducking"] = {
     ),
 }
 
-TREMOLO_DUCKING_HEADER_FIX_CHECKPOINT_PATHS = (
 FRACTAL_TREMOLO_START_PHASE_CHECKPOINT_PATHS = (
     "EFFECTS_MATRIX.md",
     "FLAGSHIP_EFFECT_COMPARISON.md",
@@ -7443,6 +7969,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-start-phase"] = {
     ),
 }
 
+TREMOLO_DUCKING_HEADER_FIX_CHECKPOINT_PATHS = (
     "include/tabletfx/effects/tremolo.hpp",
     "make/publish.mk",
     "scripts/publish_checkpoint.py",
@@ -7586,15 +8113,13 @@ FENDER_STUDIO_DELAY_MODULATION_CHECKPOINT_PATHS = (
     "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
     "LATENCY_AND_QUALITY.md",
-    "apps/studio_pan_delay_bench.cpp",
     "include/tabletfx/effects/studio_pan_delay.hpp",
-    "make/effects.mk",
     "make/publish.mk",
     "research-state.json",
     "scripts/checkpoint_line_selectors.py",
     "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
     "scripts/test_checkpoint_line_selectors.py",
-    "scripts/web.py",
     "src/effects/studio_pan_delay.cpp",
     "src/web/wasm_chain.cpp",
     "tests/test_studio_pan_delay.cpp",
@@ -7608,6 +8133,19 @@ CHECKPOINTS["fender-studio-delay-modulation"] = (
 )
 PARTIAL_CHECKPOINT_CONTEXT["fender-studio-delay-modulation"] = {
     path: 0 for path in FENDER_STUDIO_DELAY_MODULATION_CHECKPOINT_PATHS
+}
+
+FENDER_PRISMATIC_EVIDENCE_CHECKPOINT_PATHS = (
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "research-state.json",
+)
+CHECKPOINTS["fender-prismatic-evidence"] = (
+    FENDER_PRISMATIC_EVIDENCE_CHECKPOINT_PATHS,
+    "docs: refresh Fender firmware and Plex checkpoint state",
+)
+PARTIAL_CHECKPOINT_CONTEXT["fender-prismatic-evidence"] = {
+    path: 0 for path in FENDER_PRISMATIC_EVIDENCE_CHECKPOINT_PATHS
 }
 
 FRACTAL_PLEX_VERB_CHECKPOINT_PATHS = (
@@ -7670,52 +8208,50 @@ PARTIAL_CHECKPOINT_CONTEXT["fractal-plex-verb"] = {
     path: 0 for path in FRACTAL_PLEX_VERB_CHECKPOINT_PATHS
 }
 
-MUFF_FUZZ_CHECKPOINT_PATHS = (
+GLOOPER_CHECKPOINT_PATHS = (
+    "brand/FENDER.md",
     "CMakeLists.txt",
     "EFFECTS_MATRIX.md",
     "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
     "LATENCY_AND_QUALITY.md",
-    "Makefile",
-    "RESEARCH.md",
-    "apps/muff_fuzz_bench.cpp",
-    "include/tabletfx/effects/muff_fuzz.hpp",
+    "apps/glooper_bench.cpp",
+    "include/tabletfx/effects.hpp",
+    "include/tabletfx/effects/glooper.hpp",
     "make/effects.mk",
-    "make/publish.mk",
     "research-state.json",
-    "scripts/checkpoint_line_selectors.py",
-    "scripts/publish_checkpoint.py",
-    "scripts/test_checkpoint_line_selectors.py",
     "scripts/run_cmake.py",
     "scripts/web.py",
-    "src/effects/muff_fuzz.cpp",
+    "src/effects/glooper.cpp",
     "src/web/wasm_chain.cpp",
-    "tests/test_muff_fuzz.cpp",
+    "tests/test_glooper.cpp",
     "web/app.js",
     "web/audio-worklet.js",
     "web/index.html",
-    "web/muff_fuzz_smoke.js",
+)
+CHECKPOINTS["glooper"] = (
+    GLOOPER_CHECKPOINT_PATHS,
+    "feat: add project-authored Glooper-inspired two-lane looper",
+)
+
+
+MUFF_FUZZ_CHECKPOINT_PATHS = (
+    "EFFECTS_MATRIX.md",
+    "LATENCY_AND_QUALITY.md",
+    "scripts/web.py",
+    "src/web/wasm_chain.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
 )
 CHECKPOINTS["muff-fuzz"] = (
     MUFF_FUZZ_CHECKPOINT_PATHS,
     "feat: add categorized project-authored Two-Stage Fuzz",
 )
 PARTIAL_CHECKPOINT_HUNKS["muff-fuzz"] = {
-    "CMakeLists.txt": ("src/effects/muff_fuzz.cpp", "tabletfx_muff_fuzz_tests", "muff_fuzz_bench"),
     "EFFECTS_MATRIX.md": ("Current picker additions (2026-11-30)", "`muff-fuzz`"),
-    "FLAGSHIP_EFFECT_COMPARISON.md": ("Fender Tone Master Pro — Big Green / Big Horn Fuzz",),
-    "IMPLEMENTATION_CHECKLIST.md": ("Fender Tone Master Pro — Big Green / Big Horn Fuzz", "`DRV-13`"),
     "LATENCY_AND_QUALITY.md": ("Fender Big Green / Big Horn Fuzz control-role coverage",),
-    "Makefile": ("bench-muff-fuzz",),
-    "RESEARCH.md": ("Fender Tone Master Pro Big Green / Big Horn Fuzz source boundary",),
-    "make/effects.mk": ("test-muff-fuzz", "web-test-muff-fuzz"),
-    "make/publish.mk": ("PUBLISH_CHECKPOINTS += muff-fuzz",),
-    "research-state.json": ("Fender Tone Master Pro Big Green / Big Horn Fuzz control roles", "c3583c0076b75b7227c546b04f1508729f7edc8e"),
-    "scripts/publish_checkpoint.py": ("validate_muff_fuzz_browser_smoke_patch", "MUFF_FUZZ_CHECKPOINT_PATHS", 'CHECKPOINTS["muff-fuzz"]', 'PARTIAL_CHECKPOINT_HUNKS["muff-fuzz"]', 'checkpoint in ("fast-hard-gate", "muff-fuzz")', "stage_muff_fuzz_research_state", "verify_muff_fuzz_staged_research_state"),
-    "scripts/checkpoint_line_selectors.py": ('PARTIAL_CHECKPOINT_LINE_SELECTORS["muff-fuzz"]',),
-    "scripts/test_checkpoint_line_selectors.py": ("class MuffFuzzResearchStateMergeTests",),
-    "scripts/run_cmake.py": ("bench_muff_fuzz", "bench-muff-fuzz"),
-    "scripts/web.py": ("muff_fuzz_only", "muff-fuzz"),
+    "scripts/web.py": ("muff_fuzz",),
     "web/audio-worklet.js": ("muff-fuzz", "muffFuzz"),
     "web/index.html": ("muff-fuzz", "Two-Stage Fuzz"),
     "src/web/wasm_chain.cpp": ("muff_fuzz", "muffFuzz", "muff-fuzz"),
@@ -7739,9 +8275,9 @@ FRACTAL_LADDER_FILTER_EFFECT_CHECKPOINT_PATHS = (
     "LATENCY_AND_QUALITY.md",
     "RESEARCH.md",
     "research-state.json",
-    "make/effects.mk",
     "make/publish.mk",
     "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_isolated_checkpoint.py",
     "scripts/publish_checkpoint.py",
     "scripts/web.py",
     "include/tabletfx/effects.hpp",
@@ -7894,6 +8430,7 @@ FENDER_STEREO_HARMONIC_TREMOLO_CHECKPOINT_PATHS = (
     "make/publish.mk",
     "scripts/checkpoint_line_selectors.py",
     "scripts/publish_checkpoint.py",
+    "scripts/publish_isolated_checkpoint.py",
     "scripts/run_cmake.py",
     "scripts/web.py",
     "include/tabletfx/effects.hpp",
@@ -8039,52 +8576,18 @@ PARTIAL_CHECKPOINT_CONTEXT["stadium-nonlinear-reverb"] = {
 }
 
 STADIUM_HELIOSPHERE_DELAY_CHECKPOINT_PATHS = (
-    "CMakeLists.txt",
-    "EFFECTS_MATRIX.md",
-    "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
     "LATENCY_AND_QUALITY.md",
-    "RESEARCH.md",
     "research-state.json",
-    "make/effects.mk",
-    "make/publish.mk",
-    "scripts/checkpoint_line_selectors.py",
-    "scripts/publish_checkpoint.py",
-    "scripts/run_cmake.py",
-    "scripts/web.py",
-    "include/tabletfx/effects.hpp",
-    "include/tabletfx/effects/heliosphere_delay.hpp",
-    "src/effects/heliosphere_delay.cpp",
-    "tests/test_heliosphere_delay.cpp",
-    "apps/heliosphere_delay_bench.cpp",
-    "src/web/wasm_chain.cpp",
-    "web/app.js",
-    "web/audio-worklet.js",
-    "web/index.html",
 )
 CHECKPOINTS["stadium-heliosphere-delay"] = (
     STADIUM_HELIOSPHERE_DELAY_CHECKPOINT_PATHS,
-    "feat: add project-authored Heliosphere-inspired delay",
+    "docs: record Heliosphere delay benchmark rerun",
 )
 PARTIAL_CHECKPOINT_HUNKS["stadium-heliosphere-delay"] = {
-    "CMakeLists.txt": ("heliosphere_delay",),
-    "EFFECTS_MATRIX.md": ("Heliosphere-Inspired Delay", "Current picker additions and classifications"),
-    "FLAGSHIP_EFFECT_COMPARISON.md": ("Heliosphere-Inspired Delay",),
     "IMPLEMENTATION_CHECKLIST.md": ("Heliosphere-Inspired Delay",),
     "LATENCY_AND_QUALITY.md": ("Heliosphere-Inspired Delay",),
-    "RESEARCH.md": ("Heliosphere-Inspired Delay",),
     "research-state.json": ("Helix Stadium Heliosphere-Inspired Delay — project-authored feedback delay",),
-    "make/effects.mk": ("heliosphere-delay",),
-    "make/publish.mk": ("stadium-heliosphere-delay",),
-    "scripts/checkpoint_line_selectors.py": ("stadium-heliosphere-delay",),
-    "scripts/publish_checkpoint.py": ("STADIUM_HELIOSPHERE_DELAY_CHECKPOINT_PATHS", "stadium-heliosphere-delay"),
-    "scripts/run_cmake.py": ("heliosphere-delay",),
-    "scripts/web.py": ("heliosphere_delay", "heliosphere-delay"),
-    "include/tabletfx/effects.hpp": ("heliosphere_delay.hpp",),
-    "src/web/wasm_chain.cpp": ("heliosphere_delay",),
-    "web/app.js": ("Heliosphere-Inspired Delay", "heliosphereDelay"),
-    "web/audio-worklet.js": ("heliosphere-delay", "heliosphereDelay"),
-    "web/index.html": ("Heliosphere-Inspired Delay", "heliosphere-delay"),
 }
 PARTIAL_CHECKPOINT_CONTEXT["stadium-heliosphere-delay"] = {
     path: 0 for path in STADIUM_HELIOSPHERE_DELAY_CHECKPOINT_PATHS
@@ -8143,6 +8646,7 @@ PARTIAL_CHECKPOINT_CONTEXT["stadium-dynamic-bloom"] = {
 }
 
 FRACTAL_CRYSTAL_ECHOES_CHECKPOINT_PATHS = (
+    "brand/FRACTAL.md",
     "CMakeLists.txt",
     "EFFECTS_MATRIX.md",
     "FLAGSHIP_EFFECT_COMPARISON.md",
@@ -8248,52 +8752,111 @@ PARTIAL_CHECKPOINT_CONTEXT["crisscross-delay"] = {
 }
 
 TESSELATOR_DELAY_CHECKPOINT_PATHS = (
-    "CMakeLists.txt",
+    "brand/LINE6.md",
     "EFFECTS_MATRIX.md",
     "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
     "LATENCY_AND_QUALITY.md",
     "RESEARCH.md",
     "research-state.json",
-    "make/effects.mk",
-    "make/publish.mk",
-    "scripts/checkpoint_line_selectors.py",
-    "scripts/publish_isolated_checkpoint.py",
-    "scripts/publish_checkpoint.py",
-    "scripts/run_cmake.py",
-    "scripts/web.py",
-    "include/tabletfx/effects/tesselator_delay.hpp",
-    "src/effects/tesselator_delay.cpp",
-    "tests/test_tesselator_delay.cpp",
-    "apps/tesselator_delay_bench.cpp",
-    "src/web/wasm_chain.cpp",
-    "web/app.js",
     "web/audio-worklet.js",
-    "web/index.html",
 )
 CHECKPOINTS["tesselator-delay"] = (
     TESSELATOR_DELAY_CHECKPOINT_PATHS,
     "feat: add project-authored Tesselator-inspired delay",
 )
 PARTIAL_CHECKPOINT_HUNKS["tesselator-delay"] = {
-    "CMakeLists.txt": ("tesselator_delay",),
     "EFFECTS_MATRIX.md": ("Tesselator Delay",),
-    "FLAGSHIP_EFFECT_COMPARISON.md": ("Tesselator Delay",),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "Line 6 Helix Stadium Tesselator — project-authored captured-sequence delay (2026-12-02)",
+    ),
     "IMPLEMENTATION_CHECKLIST.md": ("Tesselator Delay",),
     "LATENCY_AND_QUALITY.md": ("Tesselator Delay",),
     "RESEARCH.md": ("Tesselator",),
-    "make/effects.mk": ("tesselator-delay",),
-    "make/publish.mk": ("tesselator-delay",),
-    "scripts/publish_checkpoint.py": ("TESSELATOR_DELAY_CHECKPOINT_PATHS", "tesselator-delay"),
-    "scripts/run_cmake.py": ("tesselator-delay",),
-    "scripts/web.py": ("tesselator-delay",),
-    "src/web/wasm_chain.cpp": ("tesselator_delay",),
-    "web/app.js": ("Tesselator Delay", "tesselatorDelay"),
     "web/audio-worklet.js": ("tesselator-delay", "tesselatorDelay"),
-    "web/index.html": ("Tesselator Delay",),
 }
 PARTIAL_CHECKPOINT_CONTEXT["tesselator-delay"] = {
     path: 0 for path in TESSELATOR_DELAY_CHECKPOINT_PATHS
+}
+
+PRIME_BBD_DELAY_CHECKPOINT_PATHS = (
+    "include/tabletfx/effects/prime_bbd_delay.hpp",
+    "src/effects/prime_bbd_delay.cpp",
+    "tests/test_prime_bbd_delay.cpp",
+    "apps/prime_bbd_delay_bench.cpp",
+    "CMakeLists.txt",
+    "src/web/wasm_chain.cpp",
+    "scripts/run_cmake.py",
+    "make/effects.mk",
+    "web/index.html",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "scripts/web.py",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "research-state.json",
+)
+CHECKPOINTS["prime-bbd-delay"] = (
+    PRIME_BBD_DELAY_CHECKPOINT_PATHS,
+    "feat: add project-authored Prime BBD Delay",
+)
+PARTIAL_CHECKPOINT_HUNKS["prime-bbd-delay"] = {
+    "include/tabletfx/effects/prime_bbd_delay.hpp": ("PrimeBbdDelay",),
+    "src/effects/prime_bbd_delay.cpp": ("PrimeBbdDelay",),
+    "tests/test_prime_bbd_delay.cpp": ("Prime BBD Delay",),
+    "apps/prime_bbd_delay_bench.cpp": ("Prime BBD Delay",),
+    "CMakeLists.txt": ("prime_bbd_delay",),
+    "src/web/wasm_chain.cpp": ("prime_bbd_delay",),
+    "scripts/run_cmake.py": ("prime-bbd-delay",),
+    "make/effects.mk": ("prime-bbd-delay",),
+    "web/index.html": ("Prime BBD Delay",),
+    "web/app.js": ("primeBbdDelay", "prime-bbd-delay"),
+    "web/audio-worklet.js": ("prime-bbd-delay",),
+    "scripts/web.py": ("prime_bbd_delay", "prime-bbd-delay"),
+    "IMPLEMENTATION_CHECKLIST.md": ("Prime BBD Delay",),
+    "EFFECTS_MATRIX.md": ("prime-bbd-delay",),
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("Prime BBD Delay",),
+    "LATENCY_AND_QUALITY.md": ("Prime BBD Delay",),
+    "RESEARCH.md": ("Prime BBD Delay",),
+    "research-state.json": ("HeadRush Prime BBD Delay",),
+}
+PARTIAL_CHECKPOINT_CONTEXT["prime-bbd-delay"] = {
+    path: 0 for path in PRIME_BBD_DELAY_CHECKPOINT_PATHS
+}
+
+FEEDBACK_GENERATOR_DOCS_CHECKPOINT_PATHS = (
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "RESEARCH.md",
+    "LATENCY_AND_QUALITY.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+)
+CHECKPOINTS["feedback-generator-docs"] = (
+    FEEDBACK_GENERATOR_DOCS_CHECKPOINT_PATHS,
+    "docs: update Feedback Generator benchmark evidence",
+)
+CHECKPOINTS["feedback-generator-benchmark-20261203"] = (
+    FEEDBACK_GENERATOR_DOCS_CHECKPOINT_PATHS,
+    "docs: update Feedback Generator benchmark evidence",
+)
+PARTIAL_CHECKPOINT_HUNKS["feedback-generator-docs"] = {
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("Feedback generation",),
+    "RESEARCH.md": ("feedback-generator",),
+    "LATENCY_AND_QUALITY.md": ("Feedback Generator isolated callback benchmark (2026-12-03)",),
+    "IMPLEMENTATION_CHECKLIST.md": ("2026-12-03 benchmark rerun",),
+}
+PARTIAL_CHECKPOINT_CONTEXT["feedback-generator-docs"] = {
+    path: 0 for path in FEEDBACK_GENERATOR_DOCS_CHECKPOINT_PATHS
+}
+PARTIAL_CHECKPOINT_HUNKS["feedback-generator-benchmark-20261203"] = PARTIAL_CHECKPOINT_HUNKS[
+    "feedback-generator-docs"
+]
+PARTIAL_CHECKPOINT_CONTEXT["feedback-generator-benchmark-20261203"] = PARTIAL_CHECKPOINT_CONTEXT[
+    "feedback-generator-docs"
+]
+
 FRACTAL_TZF_AUTO_DEPTH_RESET_CHECKPOINT_PATHS = (
     "FLAGSHIP_EFFECT_COMPARISON.md",
     "IMPLEMENTATION_CHECKLIST.md",
@@ -8310,6 +8873,7 @@ FRACTAL_TZF_AUTO_DEPTH_RESET_CHECKPOINT_PATHS = (
     "src/web/wasm_chain.cpp",
     "tests/test_manual_thru_zero_flanger.cpp",
     "web/app.js",
+    "web/audio-worklet.js",
     "web/index.html",
 )
 CHECKPOINTS["fractal-tzf-auto-depth-reset"] = (
@@ -8358,6 +8922,149 @@ PARTIAL_CHECKPOINT_HUNKS["fractal-tzf-auto-depth-reset"] = {
         "bypassResetControl",
         "bypassResetRms",
         "captureBypassReenable",
+    ),
+    "web/index.html": (
+        "manual-tzf-auto-depth",
+        "manual-tzf-lfo-bypass-reset",
+        "Auto Depth",
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-tzf-auto-depth-reset"] = {
+    path: 0 for path in FRACTAL_TZF_AUTO_DEPTH_RESET_CHECKPOINT_PATHS
+}
+
+
+ACOUSTIC_SIMULATOR_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "apps/acoustic_simulator_bench.cpp",
+    "include/tabletfx/effects/acoustic_simulator.hpp",
+    "make/effects.mk",
+    "research-state.json",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "src/effects/acoustic_simulator.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_acoustic_simulator.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["acoustic-simulator"] = (
+    ACOUSTIC_SIMULATOR_CHECKPOINT_PATHS,
+    "feat: add project-authored Acoustic Simulator",
+)
+PARTIAL_CHECKPOINT_LINE_SELECTORS["acoustic-simulator"] = {
+    "CMakeLists.txt": (
+        "+    src/effects/acoustic_simulator.cpp",
+        "+add_executable(tabletfx_acoustic_simulator_bench apps/acoustic_simulator_bench.cpp)",
+        "+target_link_libraries(tabletfx_acoustic_simulator_bench PRIVATE tabletfx_core)",
+        "+    add_executable(tabletfx_acoustic_simulator_tests tests/test_acoustic_simulator.cpp)",
+        "+    target_link_libraries(tabletfx_acoustic_simulator_tests PRIVATE tabletfx_core)",
+        "+    add_test(NAME tabletfx_acoustic_simulator_tests COMMAND tabletfx_acoustic_simulator_tests)",
+    ),
+    "EFFECTS_MATRIX.md": (
+        {"replace": {
+            "before": "-**Current picker additions and classifications (2026-12-01):** the categorized browser picker contains 141 effects. Tesselator Delay is project-authored at ID 140 / display number 141 in **Delay**, disabled by default. Crisscross Delay is project-authored at ID 139 / display number 140 in **Delay**, disabled by default and web-only. Crystal Echoes is project-authored at ID 138 / display number 139 in **Pitch**, disabled by default. Dynamic Bloom Reverb is project-authored at ID 137 / display number 138 in **Reverb**, disabled by default. Heliosphere-Inspired Delay is project-authored at ID 136 / display number 137 in **Delay**, disabled by default. Nonlinear Reverb is project-authored at ID 135 / display number 136 in **Reverb**, disabled by default. Ratchet is project-authored at ID 134 / display number 135 in **Delay**, disabled by default. Stereo Harmonic Tremolo is project-authored at ID 133 / display number 134 in **Modulation**, disabled by default. The Fractal-family Ladder Filter / Touch-Ladder is project-authored at ID 132 / display number 133 in **Filters & wah**, disabled by default. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**. The existing Porta Preamp at picker ID 73 / display 74 is correctly listed under **Drive & fuzz** as PortaBox 424-inspired role coverage; it was not duplicated.",
+            "current": "+**Current picker additions and classifications (2026-12-01):** the categorized browser picker contains 143 effects (stable IDs 0–142). PortaBox 424 Inspired is project-authored at ID 142 / display number 143 in **Drive & fuzz**, disabled by default; it adds a distinct two-stage distortion implementation without claiming Line 6/JHS DSP, circuit, or sound parity. The earlier Porta Preamp remains at ID 73 / display 74 as separate control-role coverage and is not replaced. Acoustic Simulator is project-authored at ID 141 / display number 142 in **Instrument simulation**, disabled by default; its project-authored controls provide functional electric-to-acoustic-style coverage without HeadRush Prime/BOSS settings, DSP, or sound parity. Tesselator Delay is project-authored at ID 140 / display number 141 in **Delay**, disabled by default. Crisscross Delay is project-authored at ID 139 / display number 140 in **Delay**, disabled by default and web-only. Crystal Echoes is project-authored at ID 138 / display number 139 in **Pitch**, disabled by default. Dynamic Bloom Reverb is project-authored at ID 137 / display number 138 in **Reverb**, disabled by default. Heliosphere-Inspired Delay is project-authored at ID 136 / display number 137 in **Delay**, disabled by default. Nonlinear Reverb is project-authored at ID 135 / display number 136 in **Reverb**, disabled by default. Ratchet is project-authored at ID 134 / display number 135 in **Delay**, disabled by default. Stereo Harmonic Tremolo is project-authored at ID 133 / display number 134 in **Modulation**, disabled by default. The Fractal-family Ladder Filter / Touch-Ladder is project-authored at ID 132 / display number 133 in **Filters & wah**, disabled by default. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**.",
+            "selected": "+**Current picker additions and classifications (2026-12-01):** the categorized browser picker contains 142 effects (stable IDs 0–141). Acoustic Simulator is project-authored at ID 141 / display number 142 in **Instrument simulation**, disabled by default; its project-authored controls provide functional electric-to-acoustic-style coverage without HeadRush Prime/BOSS settings, DSP, or sound parity. Tesselator Delay is project-authored at ID 140 / display number 141 in **Delay**, disabled by default. Crisscross Delay is project-authored at ID 139 / display number 140 in **Delay**, disabled by default and web-only. Crystal Echoes is project-authored at ID 138 / display number 139 in **Pitch**, disabled by default. Dynamic Bloom Reverb is project-authored at ID 137 / display number 138 in **Reverb**, disabled by default. Heliosphere-Inspired Delay is project-authored at ID 136 / display number 137 in **Delay**, disabled by default. Nonlinear Reverb is project-authored at ID 135 / display number 136 in **Reverb**, disabled by default. Ratchet is project-authored at ID 134 / display number 135 in **Delay**, disabled by default. Stereo Harmonic Tremolo is project-authored at ID 133 / display number 134 in **Modulation**, disabled by default. The Fractal-family Ladder Filter / Touch-Ladder is project-authored at ID 132 / display number 133 in **Filters & wah**, disabled by default. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**. The existing Porta Preamp at picker ID 73 / display 74 is correctly listed under **Drive & fuzz** as PortaBox 424-inspired role coverage; it was not duplicated.",
+            "hunk_header": "@@ -3 +3 @@",
+        }},
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {"start": "+- [x] Keep the project picker grouped by functional type, with a visible category tag on every row; preserve stable IDs and default-off behavior for optional stages. Pedal Detune is Pitch index 110; Mutant Filter is Filters & wah ID 111; Fractal Chromatic is Pitch ID 112; XR1-inspired in-chain Global EQ is Equalizer ID 113; Stadium-inspired seven-band PEQ is Equalizer ID 114; Fractal Diatonic Harmony is Pitch ID 115. The current picker has 142 entries; the latest is Acoustic Simulator at ID 141 / display 142 under Instrument simulation, disabled by default. These examples do not establish complete manufacturer coverage. New controls and signal paths are project-authored.", "line_count": 1}},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {"start": "+| [x] | `INS-01` | P1 | Electric-to-acoustic-style filtering/resonance simulation. | [x] | [x] | [ ] | Functional project-authored coverage: Acoustic Simulator is picker ID 141 / display 142 under Instrument simulation and disabled by default. The HeadRush Prime product page lists Acoustic Sim and says it is inspired by BOSS Acoustic Simulator; the exact Prime controls/ranges/defaults are unverified, and the linked v5.2 guide could not be inspected. Project body/character, attack/upper-harmonic, resonance/body, Mix, Level, and smoothing behavior and values are project-authored; no Prime/BOSS settings, DSP, or sound parity is claimed. `make test-acoustic-simulator`, the actual local-stereo-guitar-DI Play browser smoke, Windows MinGW cross-build, and callback/memory checks pass. Native state is 360 B and active WASM state is 344 B, with zero added latency and callback allocations. Human listening and hardware comparison remain open. INS-02 acoustic-body IR loading and INS-03 acoustic preamp/EQ/feedback-notch remain separate and open. |", "line_count": 1}},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {
+            "hunk_header": "@@ -10,0 +11,21 @@ The project effect uses a preallocated stereo history capped at 1 MiB. At 48 kHz",
+            "start": "+## HeadRush Prime Acoustic Sim role — project-authored Acoustic Simulator (2026-12-01)",
+            "line_count": 21,
+        }},
+    ),
+    "research-state.json": (
+        {"span": {
+            "start": "+      \"name\": \"HeadRush Prime Acoustic Sim — project-authored Acoustic Simulator\",",
+            "start_offset": -2,
+            "line_count": 35,
+        }},
+    ),
+    "scripts/run_cmake.py": (
+        {"span": {"start": "+def bench_acoustic_simulator(cmake: str) -> None:", "line_count": 10}},
+        "+             \"bench-acoustic-simulator\",",
+        "+    elif action == \"bench-acoustic-simulator\":",
+        "+        bench_acoustic_simulator(cmake)",
+    ),
+    "scripts/web.py": (
+        "+        \"_tf_chain_set_acoustic_simulator\",",
+        "+        str(ROOT / \"src\" / \"effects\" / \"acoustic_simulator.cpp\"),",
+        "+                      acoustic_simulator_only: bool = False,",
+        "+                            or acoustic_simulator_only",
+        "+        elif acoustic_simulator_only:",
+        "+            url = base_url + \"/web/index.html?selftest=acoustic-simulator\"",
+        "+        \"test-acoustic-simulator\",",
+        "+    elif action == \"test-acoustic-simulator\":",
+        "+        browser_test(acoustic_simulator_only=True)",
+    ),
+    "src/web/wasm_chain.cpp": (
+        "+#include \"tabletfx/effects/acoustic_simulator.hpp\"",
+        {"span": {"start": "+        acoustic_simulator_ = std::make_unique<tabletfx::AcousticSimulator>(", "line_count": 2}},
+        "+    bool acoustic_simulator_enabled_ = false;",
+        {"span": {"start": "+            if (!acoustic_simulator_) return false;", "start_offset": -1, "line_count": 5}},
+        {"span": {"start": "+            if (acoustic_simulator_ && acoustic_simulator_enabled_) {", "start_offset": -1, "line_count": 7}},
+        "+        if (acoustic_simulator_) acoustic_simulator_->reset();",
+        "+        if (acoustic_simulator_) bytes += acoustic_simulator_->memory_bytes();",
+        {"span": {"start": "+        if (index == 141U && acoustic_simulator_) {", "line_count": 6}},
+        "+        case 141U: return acoustic_simulator_ != nullptr && acoustic_simulator_enabled_;",
+        {"span": {"start": "+    void configure_acoustic_simulator(const float* values) noexcept {", "line_count": 21}},
+        {"span": {"start": "+    std::unique_ptr<tabletfx::AcousticSimulator> acoustic_simulator_;", "line_count": 3}},
+        {"span": {"start": "+TABLETFX_WASM_EXPORT void tf_chain_set_acoustic_simulator(", "line_count": 10}},
+        {"replace": {
+            "before": "-        return effects_.size() + 46; // Includes Crisscross Delay at optional ID 139.",
+            "current": "+        return effects_.size() + 50; // Optional IDs 140–143 include Prime Eleven Reverb.",
+            "selected": "+        return effects_.size() + 48; // Optional IDs 140–141 include Acoustic Simulator.",
+            "hunk_header": "@@ -491 +501 @@ public:",
+        }},
+    ),
+    "web/app.js": (
+        "+  \"Acoustic Simulator · project-authored HeadRush Prime-inspired role\",",
+        "+  acousticSimulator: [0, 2, -3, 2, 0.75, 0, 10],",
+        {"span": {"start": "+const acousticSimulatorControls = {", "line_count": 38}},
+        {"span": {"start": "+async function runAcousticSimulatorBrowserSmokeTest(reference, captureView, captureBuffer) {", "line_count": 197}},
+        {"span": {"start": "+    effectCategoryFilter.value = \"instrument-simulation\";", "line_count": 13}},
+        {"span": {"start": "+      parityEnabled[141] = false;", "start_offset": -1, "line_count": 3}},
+        {"span": {"start": "+        const acousticSimulatorSmoke = await runAcousticSimulatorBrowserSmokeTest(", "start_offset": -2, "line_count": 10}},
+    ),
+    "web/audio-worklet.js": (
+        '+EFFECTS.push("acoustic-simulator");',
+        '+                   index === EFFECTS.indexOf("acoustic-simulator") ||',
+        '+    } else if (message.type === "acoustic-simulator" && this.ready) {',
+        '+      this.module._tf_chain_set_acoustic_simulator(this.chain, ...message.value);',
+    ),
+    "web/index.html": (
+        '+        <label class="effect-row" data-category="instrument-simulation"><input type="checkbox" data-effect="141"><span class="effect-number">142</span><span class="effect-name">Acoustic Simulator · project-authored HeadRush Prime-inspired role</span><span class="effect-default">Natural · body +2 dB · hollow −3 dB · attack +2 dB · 75% mix · disabled by default</span><span class="effect-category-tag">Instrument simulation</span></label>',
+        {"span": {"start": "+      <div class=\"effect-parameter-group\" aria-label=\"Acoustic Simulator controls\">", "line_count": 13}},
+    ),
+    "make/effects.mk": (
+        "+.PHONY: test-acoustic-simulator bench-acoustic-simulator",
+        "+test-acoustic-simulator:",
+        "+\t$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_acoustic_simulator_tests --test-filter tabletfx_acoustic_simulator_tests --verbose",
+        "+bench-acoustic-simulator:",
+        "+\t$(PYTHON) scripts/run_cmake.py bench-acoustic-simulator",
+        "+.PHONY: web-test-acoustic-simulator web-smoke-acoustic-simulator",
+        "+web-test-acoustic-simulator: test-acoustic-simulator web-build",
+        "+\t$(PYTHON) scripts/web.py test-acoustic-simulator",
+        "+web-smoke-acoustic-simulator:",
+        "+\t$(PYTHON) scripts/web.py test-acoustic-simulator",
+    ),
+}
+
+
 PORTA_BOX424_EFFECT_CHECKPOINT_PATHS = (
     "CMakeLists.txt",
     "EFFECTS_MATRIX.md",
@@ -8389,8 +9096,454 @@ PARTIAL_CHECKPOINT_CONTEXT["porta-box424-effect"] = {
     path: 0 for path in PORTA_BOX424_EFFECT_CHECKPOINT_PATHS
 }
 
-if __name__ == "__main__":
-    main()
+
+FRACTAL_CHROMATIC_PITCH_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "RESEARCH.md",
+    "apps/offline_render.cpp",
+    "brand/FRACTAL.md",
+    "include/tabletfx/effects.hpp",
+    "make/effects.mk",
+    "research-state.json",
+    "scripts/test_offline_cli.py",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "src/web/wasm_chain.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["fractal-chromatic-pitch"] = (
+    FRACTAL_CHROMATIC_PITCH_CHECKPOINT_PATHS,
+    "feat: add project-authored Fractal Chromatic Pitch",
+)
+PARTIAL_CHECKPOINT_HUNKS["fractal-chromatic-pitch"] = {
+    "FLAGSHIP_EFFECT_COMPARISON.md": ("Fractal FM9-family Chromatic Pitch", "p50/p95/p99/p99.9/max callback use"),
+    "IMPLEMENTATION_CHECKLIST.md": ("Fractal FM9-family Dual/Quad/Quad Chromatic Delay pitch",),
+    "LATENCY_AND_QUALITY.md": ("Fractal FM9-family Chromatic Pitch (2026-12-03)",),
+    "RESEARCH.md": ("The project-authored Fractal Chromatic Pitch processor now implements",),
+    "scripts/web.py": ("fractal_chromatic_pitch", "fractal-chromatic-pitch"),
+    "src/web/wasm_chain.cpp": (
+        "fractal_chromatic_pitch",
+        "fractal-chromatic-pitch",
+    ),
+    "web/app.js": ("fractalChromaticPitch", "fractal-chromatic-pitch"),
+    "web/index.html": (
+        "Fractal Chromatic Pitch controls",
+        "fractal-chromatic-pitch-controls",
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-chromatic-pitch"] = {
+    path: 0 for path in FRACTAL_CHROMATIC_PITCH_CHECKPOINT_PATHS
+}
+
+
+POLY_SUSTAIN_RESEARCH_STATE_NAME = (
+    "Line 6 Helix Stadium XL — Poly Sustain-inspired hold validation"
+)
+
+
+def merge_poly_sustain_research_state(base_text: str, local_text: str) -> str:
+    """Merge only the Poly Sustain checkpoint and updated date into base state."""
+    try:
+        base = json.loads(base_text)
+        local = json.loads(local_text)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"invalid research-state JSON: {error}") from error
+
+    local_rows = local.get("active_goal_checkpoints")
+    base_rows = base.get("active_goal_checkpoints")
+    if not isinstance(local_rows, list) or not isinstance(base_rows, list):
+        raise ValueError("research state lacks active_goal_checkpoints arrays")
+    matches = [row for row in local_rows if row.get("name") == POLY_SUSTAIN_RESEARCH_STATE_NAME]
+    if len(matches) != 1:
+        raise ValueError(
+            "expected one local Poly Sustain active-goal record, "
+            f"found {len(matches)}"
+        )
+    if not isinstance(local.get("updated"), str):
+        raise ValueError("local research state has no updated date")
+
+    merged = dict(base)
+    merged["updated"] = local["updated"]
+    rows = list(base_rows)
+    existing = [
+        index for index, row in enumerate(rows)
+        if row.get("name") == POLY_SUSTAIN_RESEARCH_STATE_NAME
+    ]
+    if len(existing) > 1:
+        raise ValueError("base research state already has duplicate Poly Sustain records")
+    if existing:
+        rows[existing[0]] = matches[0]
+    else:
+        rows.append(matches[0])
+    merged["active_goal_checkpoints"] = rows
+
+    serialized = json.dumps(merged, ensure_ascii=False, indent=2) + "\n"
+    if json.loads(serialized) != merged:
+        raise ValueError("Poly Sustain research-state merge did not round-trip")
+    return serialized
+
+
+POLY_SUSTAIN_ISOLATED_CHECKPOINT_PATHS = (
+    "apps/poly_sustain_bench.cpp",
+    "CMakeLists.txt",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "include/tabletfx/effects/poly_sustain.hpp",
+    "make/effects.mk",
+    "make/publish.mk",
+    "research-state.json",
+    "scripts/checkpoint_line_selectors.py",
+    "scripts/publish_checkpoint.py",
+    "scripts/run_cmake.py",
+    "scripts/test_checkpoint_line_selectors.py",
+    "tests/test_poly_sustain.cpp",
+)
+CHECKPOINTS["poly-sustain"] = (
+    POLY_SUSTAIN_ISOLATED_CHECKPOINT_PATHS,
+    "feat: verify project-authored Poly Sustain hold",
+)
+PARTIAL_CHECKPOINT_CONTEXT["poly-sustain"] = {
+    path: 0 for path in POLY_SUSTAIN_ISOLATED_CHECKPOINT_PATHS
+}
+PARTIAL_CHECKPOINT_LINE_SELECTORS["poly-sustain"] = {
+    "CMakeLists.txt": (
+        "+add_executable(tabletfx_poly_sustain_bench apps/poly_sustain_bench.cpp)",
+        "+target_link_libraries(tabletfx_poly_sustain_bench PRIVATE tabletfx_core)",
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {
+            "span": {
+                "start": "+## Line 6 Helix Stadium Poly Sustain — project-authored chord hold (2026-12-02)",
+                "end": "+Sources establish the effect family and control roles, not the current Stadium implementation details or the project's sound quality. Human listening, physical-device behavior, installed firmware, latency/tracking quality and target-device performance remain open.",
+                "end_after_start": True,
+            }
+        },
+        "+| Sustain / freeze | [x] The existing project Poly Sustain uses a bounded loop at Delay ID 91. Focused native lifecycle/allocation/partition tests, local guitar-DI browser Play, Windows MinGW cross-build, and phase benchmarks pass. State is 552,816 B native / 548,132 B WASM after a 57,344 B scratch-buffer reduction; dry-path added latency is zero. Wet shifter latency and callback percentiles are recorded in `LATENCY_AND_QUALITY.md`. No Line 6 DSP or sound parity is claimed. | [?] The selected post-guide model records do not establish sustained-chord behavior or controls. | — No sustain/freeze entry in this selected audit. | — No sustain/freeze entry in this selected audit. | [?] The selected AXOM sources do not establish a named sustain/freeze model. | [?] The selected XR1 sources do not establish a named sustain/freeze model. |",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {
+            "replace": {
+                "before": "- [~] **Line 6 Helix Stadium XL — Delay / Poly Sustain.** A project-authored hold now occupies Delay picker index 91 and passes native and prerecorded-browser playback checks. It reuses an 80 ms time-domain loop and the project pitch shifter; project interval, attack, decay, level, and operation controls are not Line 6 values or DSP parity. Stadium-specific numeric ranges/defaults, Mod Freq/Depth, RandDpth/RandSpeed, Auto EQ, and spectral processing remain open. Poly Detune has a separate project-authored Modulation row at index 109; exact Line 6 controls and behavior remain undocumented.",
+                "current": "+- [~] **Line 6 Helix Stadium XL — Delay / Poly Sustain.** The default-disabled project-authored hold at Delay picker ID 91 passes native and local-DI browser/WASM lifecycle checks for capture, silent-input hold, bypass decay, reset, bounded output, zero callback allocations, and bit-exact large-buffer partitioning. A scratch-chunk cap change reduced native/WASM effect memory from 610,160 / 605,476 B to 552,816 / 548,132 B. The dry branch adds 0 fixed frames; the wet shifter reports 256 frames / 5.333 ms, while an impulse probe's first nonzero and peak occur at 196 and 512 frames, respectively, so whole-effect wet onset is not a single fixed number. Desktop callback percentiles for capture, hold, and release at default and maximum project bounds are recorded in `LATENCY_AND_QUALITY.md`; all profiles completed without deadline misses. Project controls and the 80 ms time-domain loop are not Stadium settings or spectral DSP parity. Stadium-specific ranges/defaults, Mod Freq/Depth, RandDpth/RandSpeed, Auto EQ, human listening and target-device behavior remain open. Poly Detune remains a separate project-authored Modulation row at ID 109; exact Line 6 controls remain undocumented.",
+                "selected": "+- [~] **Line 6 Helix Stadium XL — Delay / Poly Sustain.** The default-disabled project-authored hold at Delay picker ID 91 passes native and local-DI browser/WASM lifecycle checks for capture, silent-input hold, bypass decay, reset, bounded output, zero callback allocations, and bit-exact large-buffer partitioning. A scratch-chunk cap change reduced native/WASM effect memory from 610,160 / 605,476 B to 552,816 / 548,132 B. The dry branch adds 0 fixed frames; the wet shifter reports 256 frames / 5.333 ms, while an impulse probe's first nonzero and peak occur at 196 and 512 frames, respectively, so whole-effect wet onset is not a single fixed number. Desktop callback percentiles for capture, hold, and release at default and maximum project bounds are recorded in `LATENCY_AND_QUALITY.md`; all profiles completed without deadline misses. Project controls and the 80 ms time-domain loop are not Stadium settings or spectral DSP parity. Stadium-specific ranges/defaults, Mod Freq/Depth, RandDpth/RandSpeed, Auto EQ, human listening and target-device behavior remain open. Poly Detune remains a separate project-authored Modulation row at ID 109; exact Line 6 controls remain undocumented."
+            }
+        },
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {
+            "span": {
+                "start": "+## Line 6 Helix Stadium Poly Sustain-inspired hold — project-authored (2026-12-02)",
+                "end": "+Each event/profile reports 552,816 B native state. An earlier run recorded a 62.56% maximum-bound silent-hold callback while p99.9 was 19.73%; this run's maximum was 22.73%. Host timing maxima vary and the cause is unverified; neither run missed a deadline. The previously reported 18.03% maximum came from steady active-hold timing, not capture. These desktop timings do not predict Android, Linux, or Windows target-device behavior. Windows MinGW shared-core/offline-renderer/benchmark cross-build passed; native Windows UI/audio-device runtime and physical Stadium listening remain untested.",
+                "end_after_start": True,
+            }
+        },
+    ),
+    "include/tabletfx/effects/poly_sustain.hpp": (
+        "+    // Small fixed scratch chunk; larger host buffers are processed in pieces.",
+        "-    static constexpr std::size_t kMaximumFrames = 8192U;",
+        "+    static constexpr std::size_t kMaximumFrames = 1024U;",
+    ),
+    "make/effects.mk": (
+        {
+            "span": {
+                "start": "+.PHONY: web-test-poly-sustain web-smoke-poly-sustain bench-poly-sustain",
+                "line_count": 10,
+            }
+        },
+    ),
+    "make/publish.mk": (
+        {
+            "span": {
+                "start": "+.PHONY: inspect-poly-sustain-publish-selection",
+                "end": "+\t$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint poly-sustain --path research-state.json --match \"Poly Sustain\"",
+                "end_after_start": True,
+            }
+        },
+        {
+            "span": {
+                "start": "+.PHONY: isolated-poly-sustain-plan isolated-poly-sustain-publish test-poly-sustain-publish-selectors",
+                "end": "+\t$(PYTHON) scripts/test_checkpoint_line_selectors.py PolySustainIsolatedCheckpointTests",
+                "end_after_start": True,
+            }
+        },
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {
+            "span": {
+                "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["poly-sustain"] = {',
+                "end": "+}",
+                "end_after_start": True,
+            }
+        },
+    ),
+    "scripts/publish_checkpoint.py": (
+        {
+            "span": {
+                "start": "+def merge_poly_sustain_research_state(base_text: str, local_text: str) -> str:",
+                "end": "+    return serialized",
+                "end_after_start": True,
+            }
+        },
+        {
+            "span": {
+                "start": "+POLY_SUSTAIN_ISOLATED_CHECKPOINT_PATHS = (",
+                "end": '+    path: 0 for path in POLY_SUSTAIN_ISOLATED_CHECKPOINT_PATHS',
+                "end_after_start": True,
+            }
+        },
+    ),
+    "scripts/run_cmake.py": (
+        "+    elif action == \"bench-poly-sustain\":",
+        "+        bench_poly_sustain(cmake)",
+        {
+            "span": {
+                "start": "+def bench_poly_sustain(cmake: str) -> None:",
+                "end": "+    run([str(executable)])",
+                "end_after_start": True,
+            }
+        },
+    ),
+    "scripts/test_checkpoint_line_selectors.py": (
+        {
+            "span": {
+                "start": "+class PolySustainIsolatedCheckpointTests(unittest.TestCase):",
+                "end": "+        self.assertEqual(merged, expected)",
+                "end_after_start": True,
+            }
+        },
+    ),
+}
+
+
+# Local-only isolated checkpoint for the consecutively numbered effects 143–145.
+# The temporary-index publisher imports this module, so these selectors never
+# stage or modify the user's real index.
+PRIME_REVERSE_BARBER_CHECKPOINT_PATHS = (
+    "CMakeLists.txt",
+    "EFFECTS_MATRIX.md",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "apps/barber_pole_phaser_bench.cpp",
+    "apps/prime_eleven_reverb_bench.cpp",
+    "apps/reverse_reverb_bench.cpp",
+    "brand/FENDER.md",
+    "brand/FRACTAL.md",
+    "brand/HEADRUSH.md",
+    "include/tabletfx/effects/barber_pole_phaser.hpp",
+    "include/tabletfx/effects/prime_eleven_reverb.hpp",
+    "include/tabletfx/effects/reverse_reverb.hpp",
+    "make/effects.mk",
+    "research-state.json",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "src/effects/barber_pole_phaser.cpp",
+    "src/effects/prime_eleven_reverb.cpp",
+    "src/effects/reverse_reverb.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_barber_pole_phaser.cpp",
+    "tests/test_prime_eleven_reverb.cpp",
+    "tests/test_reverse_reverb.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/index.html",
+)
+CHECKPOINTS["prime-reverse-barber"] = (
+    PRIME_REVERSE_BARBER_CHECKPOINT_PATHS,
+    "feat: add Prime, Reverse Reverb, and Barber Pole effects",
+)
+PARTIAL_CHECKPOINT_CONTEXT["prime-reverse-barber"] = {
+    path: 0 for path in PRIME_REVERSE_BARBER_CHECKPOINT_PATHS
+}
+PARTIAL_CHECKPOINT_LINE_SELECTORS["prime-reverse-barber"] = {
+    "CMakeLists.txt": (
+        "+    src/effects/prime_eleven_reverb.cpp",
+        "+    src/effects/reverse_reverb.cpp",
+        "+    src/effects/barber_pole_phaser.cpp",
+        "+add_executable(tabletfx_prime_eleven_reverb_bench apps/prime_eleven_reverb_bench.cpp)",
+        "+target_link_libraries(tabletfx_prime_eleven_reverb_bench PRIVATE tabletfx_core)",
+        "+add_executable(tabletfx_reverse_reverb_bench apps/reverse_reverb_bench.cpp)",
+        "+target_link_libraries(tabletfx_reverse_reverb_bench PRIVATE tabletfx_core)",
+        "+add_executable(tabletfx_barber_pole_phaser_bench apps/barber_pole_phaser_bench.cpp)",
+        "+target_link_libraries(tabletfx_barber_pole_phaser_bench PRIVATE tabletfx_core)",
+        "+    add_executable(tabletfx_prime_eleven_reverb_tests",
+        "+        tests/test_prime_eleven_reverb.cpp)",
+        "+    target_link_libraries(tabletfx_prime_eleven_reverb_tests PRIVATE tabletfx_core)",
+        "+    add_test(NAME tabletfx_prime_eleven_reverb_tests",
+        "+        COMMAND tabletfx_prime_eleven_reverb_tests)",
+    ),
+    "EFFECTS_MATRIX.md": (
+        {"span": {"start": "+**Current picker additions and classifications (2026-12-02):**", "line_count": 1}},
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {"start": "+## HeadRush Prime Eleven Reverb — project-authored wrapper (2026-12-02)",
+                   "end": "+## Previous verified checkpoint — HeadRush Prime Reverb Tails", "end_after_start": False}},
+        {"span": {"start": "+## Fender Tone Master Pro Reverse Nebula — project-authored Reverse Reverb (2026-12-02)",
+                   "end": "+## Line 6 Helix Stadium Tesselator", "end_after_start": False}},
+        {"span": {"start": "+## Fractal FM9-family Barber Pole Phaser — project-authored (2026-12-02)",
+                   "end": "+## Fender Tone Master Pro Reverse Nebula", "end_after_start": False}},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {"start": "+## Fractal FM9-family Barber Pole Phaser (2026-12-02)",
+                   "end": "+## Fender Tone Master Pro Reverse Nebula", "end_after_start": False}},
+        {"span": {"start": "+## Fender Tone Master Pro Reverse Nebula — project-authored Reverse Reverb (2026-12-02)",
+                   "end": "+## Line 6 Helix Stadium XL", "end_after_start": False}},
+        "+- [x] **HeadRush Prime Eleven Reverb:**",
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start": "+## Fractal FM9-family Barber Pole Phaser — project-authored (2026-12-02)",
+                   "end": "+## Fender Tone Master Pro Reverse Nebula", "end_after_start": False}},
+        {"span": {"start": "+## Fender Tone Master Pro Reverse Nebula — project-authored Reverse Reverb (2026-12-02)",
+                   "end": "+## HeadRush Prime Eleven Reverb", "end_after_start": False}},
+        {"span": {"start": "+## HeadRush Prime Eleven Reverb — project-authored wrapper (2026-12-02)",
+                   "end": "+## HeadRush Prime Reverb Tails on bypass", "end_after_start": False}},
+    ),
+    "make/effects.mk": (
+        {"span": {"start": "+.PHONY: test-prime-eleven-reverb", "end": "+	$(PYTHON) scripts/run_cmake.py bench-prime-eleven-reverb", "end_after_start": True}},
+        {"span": {"start": "+.PHONY: test-reverse-reverb", "end": "+	$(PYTHON) scripts/run_cmake.py bench-reverse-reverb", "end_after_start": True}},
+        {"span": {"start": "+.PHONY: test-barber-pole-phaser", "end": "+	$(PYTHON) scripts/run_cmake.py bench-barber-pole-phaser", "end_after_start": True}},
+    ),
+    "scripts/run_cmake.py": (
+        {"span": {"start": "+def bench_prime_eleven_reverb(cmake: str) -> None:", "end": "+    run([str(executable)])", "end_after_start": True}},
+        {"span": {"start": "+def bench_reverse_reverb(cmake: str) -> None:", "end": "+    run([str(executable)])", "end_after_start": True}},
+        {"span": {"start": "+def bench_barber_pole_phaser(cmake: str) -> None:", "end": "+    run([str(executable)])", "end_after_start": True}},
+        {"span": {"start": "+              \"bench-prime-eleven-reverb\",", "end": "+              \"bench-barber-pole-phaser\",", "end_after_start": True}},
+        {"span": {"start": "+    elif action == \"bench-prime-eleven-reverb\":", "end": "+        bench_barber_pole_phaser(cmake)", "end_after_start": True}},
+    ),
+    "scripts/web.py": (
+        "+                       prime_eleven_reverb_only: bool = False,",
+        "+                        reverse_reverb_only: bool = False,",
+        "+                        barber_pole_phaser_only: bool = False,",
+        "+                                or prime_eleven_reverb_only",
+        "+                                or reverse_reverb_only",
+        "+                                or barber_pole_phaser_only",
+        "+        if reverse_reverb_only:",
+        "+            append_pcm_silence(input_path, 96000)",
+        "+            print(\"Reverse Reverb capture check: appended 96,000 zero PCM frames (2 s) after the 48,000-frame prerecorded DI.\")",
+        "+        elif prime_eleven_reverb_only:",
+        "+        elif reverse_reverb_only:",
+        "+        elif barber_pole_phaser_only:",
+        "+        \"test-prime-eleven-reverb\",",
+        "+        \"test-reverse-reverb\",",
+        "+        \"test-barber-pole-phaser\",",
+        "+    elif action == \"test-prime-eleven-reverb\":",
+        "+    elif action == \"test-reverse-reverb\":",
+        "+    elif action == \"test-barber-pole-phaser\":",
+    ),
+    "src/web/wasm_chain.cpp": (
+        "+#include \"tabletfx/effects/prime_eleven_reverb.hpp\"",
+        "+#include \"tabletfx/effects/reverse_reverb.hpp\"",
+        "+#include \"tabletfx/effects/barber_pole_phaser.hpp\"",
+        "+    void configure_prime_eleven_reverb(const float* values) noexcept {",
+        "+    void configure_reverse_reverb(const float* values) noexcept {",
+        "+    void configure_barber_pole_phaser(const float* values) noexcept {",
+        "+TABLETFX_WASM_EXPORT void tf_chain_set_prime_eleven_reverb(",
+        "+TABLETFX_WASM_EXPORT void tf_chain_set_reverse_reverb(",
+        "+TABLETFX_WASM_EXPORT void tf_chain_set_barber_pole_phaser(",
+    ),
+    "web/audio-worklet.js": (
+        "+  EFFECTS.push(\"prime-eleven-reverb\");",
+        "+  EFFECTS.push(\"reverse-reverb\");",
+        "+  EFFECTS.push(\"barber-pole-phaser\");",
+        "+                     index === EFFECTS.indexOf(\"prime-eleven-reverb\") ||",
+        "+                     index === EFFECTS.indexOf(\"reverse-reverb\") ||",
+        "+                     index === EFFECTS.indexOf(\"barber-pole-phaser\")) {",
+        "+    } else if (message.type === \"prime-eleven-reverb\" && this.ready) {",
+        "+    } else if (message.type === \"reverse-reverb\" && this.ready) {",
+        "+    } else if (message.type === \"barber-pole-phaser\" && this.ready) {",
+    ),
+}
+
+# The checkpoint's matrix diff replaces one long summary row and appends three
+# model rows; substring fragments are hunk markers here, not exact line ops.
+PARTIAL_CHECKPOINT_LINE_SELECTORS["prime-reverse-barber"].pop(
+    "EFFECTS_MATRIX.md", None,
+)
+for _path in (
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "make/effects.mk",
+    "scripts/run_cmake.py",
+    "scripts/web.py",
+    "src/web/wasm_chain.cpp",
+    "web/audio-worklet.js",
+):
+    PARTIAL_CHECKPOINT_LINE_SELECTORS["prime-reverse-barber"].pop(_path, None)
+PARTIAL_CHECKPOINT_HUNKS.setdefault("prime-reverse-barber", {})[
+    "EFFECTS_MATRIX.md"
+] = (
+    "Current picker additions and classifications (2026-12-02)",
+    "prime-eleven-reverb",
+    "reverse-reverb",
+    "barber-pole-phaser",
+)
+PARTIAL_CHECKPOINT_HUNKS["prime-reverse-barber"].update({
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "HeadRush Prime Eleven Reverb — project-authored wrapper",
+        "Fender Tone Master Pro Reverse Nebula — project-authored Reverse Reverb",
+        "Fractal FM9-family Barber Pole Phaser — project-authored",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "HeadRush Prime — Reverb / Eleven Reverb",
+        "Tone Master Pro Reverse Nebula",
+        "Fractal FM9-family Barber Pole Phaser",
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        "HeadRush Prime Eleven Reverb",
+        "Fender Tone Master Pro Reverse Nebula",
+        "Fractal FM9-family Barber Pole Phaser",
+    ),
+    "make/effects.mk": (
+        "prime-eleven-reverb",
+        "reverse-reverb",
+        "barber-pole-phaser",
+    ),
+    "scripts/run_cmake.py": (
+        "prime-eleven-reverb",
+        "reverse-reverb",
+        "barber-pole-phaser",
+    ),
+    "scripts/web.py": (
+        "prime_eleven_reverb_only",
+        "reverse_reverb_only",
+        "barber_pole_phaser_only",
+        "test-prime-eleven-reverb",
+        "test-reverse-reverb",
+        "test-barber-pole-phaser",
+    ),
+    "src/web/wasm_chain.cpp": (
+        "prime_eleven_reverb_",
+        "reverse_reverb_",
+        "barber_pole_phaser_",
+    ),
+    "web/audio-worklet.js": (
+        "prime-eleven-reverb",
+        "reverse-reverb",
+        "barber-pole-phaser",
+    ),
+    "web/app.js": (
+        "runPrimeElevenReverbBrowserSmokeTest",
+        "runReverseReverbBrowserSmokeTest",
+        "runBarberPolePhaserBrowserSmokeTest",
+        'selftest") === "prime-eleven-reverb"',
+        'selftest") === "reverse-reverb"',
+        'selftest") === "barber-pole-phaser"',
+    ),
+    "web/index.html": (
+        "data-effect=\"143\"",
+        "Prime Eleven Reverb controls",
+        "Reverse Reverb controls",
+        "Barber Pole Phaser controls",
+    ),
+})
+
 FRACTAL_TZF_BASS_FOCUS_CHECKPOINT_PATHS = (
     "CMakeLists.txt",
     "EFFECTS_MATRIX.md",
@@ -8504,15 +9657,10 @@ PARTIAL_CHECKPOINT_HUNKS["feedbacker-effect"] = {
     "web/audio-worklet.js": ("configureFeedbacker", "tf_chain_set_feedbacker"),
     "web/index.html": ("data-effect=\"148\"", "Feedbacker controls"),
 }
+
 FRACTAL_MULTITAP_RING_MOD_CHECKPOINT_PATHS = (
-    "EFFECTS_MATRIX.md",
-    "FLAGSHIP_EFFECT_COMPARISON.md",
-    "IMPLEMENTATION_CHECKLIST.md",
-    "LATENCY_AND_QUALITY.md",
-    "RESEARCH.md",
     "apps/fractal_multitap_global_mix_bench.cpp",
     "include/tabletfx/effects/multi_delay.hpp",
-    "make/publish.mk",
     "research-state.json",
     "scripts/checkpoint_line_selectors.py",
     "scripts/publish_checkpoint.py",
@@ -8522,6 +9670,7 @@ FRACTAL_MULTITAP_RING_MOD_CHECKPOINT_PATHS = (
     "tests/test_multi_delay.cpp",
     "web/app.js",
     "web/audio-worklet.js",
+    "web/fractal_multitap_global_mix_test.js",
     "web/index.html",
 )
 CHECKPOINTS["fractal-multitap-ring-mod"] = (
@@ -8562,6 +9711,82 @@ PARTIAL_CHECKPOINT_CONTEXT["fractal-multitap-ring-mod"] = {
     path: 0 for path in PARTIAL_CHECKPOINT_HUNKS["fractal-multitap-ring-mod"]
 }
 
+FRACTAL_MULTITAP_CHORUS_CHECKPOINT_PATHS = (
+    "apps/fractal_multitap_global_mix_bench.cpp",
+    "FLAGSHIP_EFFECT_COMPARISON.md",
+    "IMPLEMENTATION_CHECKLIST.md",
+    "LATENCY_AND_QUALITY.md",
+    "include/tabletfx/effects/multi_delay.hpp",
+    "research-state.json",
+    "scripts/web.py",
+    "src/effects/multi_delay.cpp",
+    "src/web/wasm_chain.cpp",
+    "tests/test_multi_delay.cpp",
+    "web/app.js",
+    "web/audio-worklet.js",
+    "web/fractal_multitap_global_mix_test.js",
+    "web/index.html",
+)
+CHECKPOINTS["fractal-multitap-chorus"] = (
+    FRACTAL_MULTITAP_CHORUS_CHECKPOINT_PATHS,
+    "feat: add project-authored Multi-Delay chorus",
+)
+PARTIAL_CHECKPOINT_HUNKS["fractal-multitap-chorus"] = {
+    "apps/fractal_multitap_global_mix_bench.cpp": (
+        "quad-parallel-chorus-all-four-voices",
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        "per-line filter/comb/chorus processing",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "DLY-24",
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        "525,192 B",
+    ),
+    "include/tabletfx/effects/multi_delay.hpp": (
+        "MultiDelayChorusLfoParameters",
+        "Project-authored per-voice Chorus LFO state.",
+    ),
+    "src/effects/multi_delay.cpp": (
+        "MultiDelay::prepare_chorus_lfos",
+        "MultiDelay::advance_chorus_lfos",
+    ),
+    "src/web/wasm_chain.cpp": (
+        "configure_multi_delay_chorus_lfo",
+        "tf_chain_set_multi_delay_chorus_lfo",
+    ),
+    "scripts/web.py": (
+        "_tf_chain_set_multi_delay_chorus_lfo",
+        "_tf_chain_set_multi_delay_chorus_master",
+    ),
+    "tests/test_multi_delay.cpp": (
+        "test_per_voice_chorus_lfos_are_independent_and_bounded",
+        "ordinary parameter reconfiguration must preserve chorus LFO phase",
+    ),
+    "web/app.js": (
+        "multiDelayChorusMasterRate",
+        "chorusRateHz",
+    ),
+    "web/audio-worklet.js": (
+        "const chorus = parameters.chorus || {};",
+        "_tf_chain_set_multi_delay_chorus_lfo",
+    ),
+    "web/fractal_multitap_global_mix_test.js": (
+        "multi-delay-chorus-controls",
+        "chorusMasterDepth",
+    ),
+    "web/index.html": (
+        "multi-delay-chorus-controls",
+        'data-control="chorusRateHz"',
+    ),
+    "research-state.json": (
+        "Fractal FM9-family Multi-Delay per-voice Chorus",
+    ),
+}
+PARTIAL_CHECKPOINT_CONTEXT["fractal-multitap-chorus"] = {
+    path: 0 for path in PARTIAL_CHECKPOINT_HUNKS["fractal-multitap-chorus"]
+}
 WASAPI_PERIOD_CHECKPOINT_PATHS = (
     "CMakeLists.txt",
     "IMPLEMENTATION_CHECKLIST.md",
@@ -8665,15 +9890,8 @@ PARTIAL_CHECKPOINT_CONTEXT["sweep-delay-goose"] = {
 
 SHT_EFFECT_DESCRIPTOR_CHECKPOINT_PATHS = (
     "CMakeLists.txt",
-    "DSP_PERFORMANCE_REQUIREMENTS.md",
     "IMPLEMENTATION_CHECKLIST.md",
-    "LATENCY_AND_QUALITY.md",
     "include/tabletfx/effect_descriptor.hpp",
-    "include/tabletfx/effects/stereo_harmonic_tremolo.hpp",
-    "make/publish.mk",
-    "scripts/publish_checkpoint.py",
-    "scripts/publish_isolated_checkpoint.py",
-    "tests/test_stereo_harmonic_tremolo.cpp",
     "web/app.js",
 )
 CHECKPOINTS["cathode-effect-descriptor"] = (
@@ -8681,108 +9899,45 @@ CHECKPOINTS["cathode-effect-descriptor"] = (
     "feat: add static descriptor for Stereo Harmonic Tremolo",
 )
 PARTIAL_CHECKPOINT_HUNKS["cathode-effect-descriptor"] = {
-    "CMakeLists.txt": ("TABLETFX_SOURCE_DIR",),
-    "DSP_PERFORMANCE_REQUIREMENTS.md": (
-        "Use Cathode's",
-        "Make the browser Play/reset replay test deterministic.",
-    ),
-    "IMPLEMENTATION_CHECKLIST.md": ("Three consecutive post-fix runs",),
-    "LATENCY_AND_QUALITY.md": (
-        "Default parameters | 0.05%",
-        "The browser reset/replay assertion initially",
-    ),
-    "include/tabletfx/effects/stereo_harmonic_tremolo.hpp": (
-        "stereo_harmonic_tremolo_descriptor",
-        "EffectDescriptor",
-    ),
+    "CMakeLists.txt": ("tabletfx_effect_descriptor_manifest",),
+    "IMPLEMENTATION_CHECKLIST.md": ("Cathode-inspired effect descriptor UI (2026-12-05)",),
     "include/tabletfx/effect_descriptor.hpp": (
-        "struct EffectParameterDescriptor",
+        "minimum_of_fixed_and_parameter",
+        "maximum_parameter_key",
+        "editor_visible",
     ),
-    "make/publish.mk": ("isolated-cathode-effect-descriptor-plan",),
-    "scripts/publish_checkpoint.py": (
-        "SHT_EFFECT_DESCRIPTOR_CHECKPOINT_PATHS",
-        'CHECKPOINTS["cathode-effect-descriptor"]',
-    ),
-    "scripts/publish_isolated_checkpoint.py": (
-        'ISOLATED_CHECKPOINT_PATHS["cathode-effect-descriptor"]',
-    ),
-    "tests/test_stereo_harmonic_tremolo.cpp": (
-        "test_descriptor_matches_runtime_and_picker",
-    ),
-    "web/app.js": ("waitForCaptureReset", "resetChainAtInput"),
 }
 PARTIAL_CHECKPOINT_CONTEXT["cathode-effect-descriptor"] = {
     path: 0 for path in PARTIAL_CHECKPOINT_HUNKS["cathode-effect-descriptor"]
 }
-PARTIAL_CHECKPOINT_LINE_SELECTORS["cathode-effect-descriptor"] = {
-    "web/app.js": (
-        {"span": {"hunk_context": "@@ -2199", "start": "-  stopSource(false);", "line_count": 1}},
-        {"span": {"hunk_context": "@@ -2199", "start": "+  await stopBrowserSmokePlaybackAndWait();", "line_count": 1}},
-        {"span": {
-            "hunk_context": "@@ -2234,0 +2460,22 @@",
-            "start": "+  let captureResetSequence = 0;",
-            "line_count": 22,
-        }},
-        {"span": {
-            "hunk_context": "@@ -2237",
-            "start": "+    updateTesselatorDelay();",
-            "line_count": 2,
-        }},
-        {"span": {"hunk_context": "@@ -2237", "start": '-    workletNode.port.postMessage({ type: "capture-reset" });', "line_count": 1}},
-        {"span": {
-            "hunk_context": "@@ -2241",
-            "start": "+    playTask = startPlayback({",
-            "line_count": 5,
-        }},
-        {"span": {"hunk_context": "@@ -2241", "start": "-    playButton.click();", "line_count": 1}},
-        {"span": {
-            "hunk_context": "@@ -2249",
-            "start": "+    const capturedSamples = Atomics.load(captureView, 0);",
+_CATHODE_DESCRIPTOR_APP_SELECTORS = (
+    {
+        "span": {
+            "start_prefix": "+const effectDescriptorManifestPromise = fetch(",
             "line_count": 8,
-        }},
-        {"span": {"hunk_context": "@@ -2249", "start": "-    stopSource(false);", "line_count": 2}},
-        {"span": {
-            "hunk_context": "@@ -2252",
-            "start": "+  const firstCapture = await capture();",
-            "line_count": 2,
-        }},
-        {"span": {"hunk_context": "@@ -2252", "start": "-  const first = await capture();", "line_count": 1}},
-        {"span": {
-            "hunk_context": "@@ -2278",
-            "start": "+  const replayCapture = await capture();",
-            "line_count": 2,
-        }},
-        {"span": {"hunk_context": "@@ -2278", "start": "-  const replay = await capture();", "line_count": 1}},
-        {"span": {
-            "hunk_context": "@@ -2284",
-            "start": "+    const frames = Math.floor(",
-            "line_count": 35,
-        }},
-        {"span": {"hunk_context": "@@ -2284", "start": "-    throw new Error(`Stereo Harmonic Tremolo reset replay differed by ${repeatError}.`);", "line_count": 1}},
-    ),
+        }
+    },
+    {
+        "span": {
+            "start_prefix": "+const effectDescriptorManifest = await effectDescriptorManifestPromise;",
+            "line_count": 184,
+        }
+    },
+    "+  refreshEffectDescriptorParameterBounds(audioContext.sampleRate);",
+    "+  updateFastHardGate();",
+    "+  updateStereoHarmonicTremolo();",
+    {
+        "span": {
+            "start_prefix": "-  if (Number(fastHardGateFloor.value) > Number(fastHardGateThreshold.value)) {",
+            "line_count": 4,
+        }
+    },
+)
+PARTIAL_CHECKPOINT_LINE_SELECTORS["cathode-effect-descriptor"] = {
+    "web/app.js": _CATHODE_DESCRIPTOR_APP_SELECTORS,
 }
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["cathode-effect-descriptor"] = {
-    "web/app.js": (
-        "-  stopSource(false);",
-        "+  await stopBrowserSmokePlaybackAndWait();",
-        {"span": {"start": "+  let captureResetSequence = 0;", "line_count": 22}},
-        '-    workletNode.port.postMessage({ type: "capture-reset" });',
-        "+    updateTesselatorDelay();",
-        "+    await waitForBrowserSmokeWorkletBarrier(false);",
-        "-    playButton.click();",
-        {"span": {"start": "+    playTask = startPlayback({", "line_count": 5}},
-        "-    stopSource(false);",
-        "-    return new Float32Array(captureBuffer).slice();",
-        {"span": {"start": "+    const capturedSamples = Atomics.load(captureView, 0);", "line_count": 8}},
-        "-  const first = await capture();",
-        "+  const firstCapture = await capture();",
-        "+  const first = firstCapture.samples;",
-        "-  const replay = await capture();",
-        "+  const replayCapture = await capture();",
-        "+  const replay = replayCapture.samples;",
-        "-    throw new Error(`Stereo Harmonic Tremolo reset replay differed by ${repeatError}.`);",
-        {"span": {"start": "+    const frames = Math.floor(", "line_count": 35}},
-    ),
+    "web/app.js": _CATHODE_DESCRIPTOR_APP_SELECTORS,
 }
 
 WINDOWS_LIVE_HOST_CHECKPOINT_PATHS = (
@@ -8844,6 +9999,7 @@ CHECKPOINTS["standard-delay-tempo-divisions"] = (
     STANDARD_DELAY_TEMPO_DIVISIONS_CHECKPOINT_PATHS,
     "fix(web): expose 1/32 and 1/64 standard Delay divisions",
 )
+
 FRACTAL_NOTES_CHORDS_TRACKING_AUDIT_PATHS = (
     "FLAGSHIP_EFFECT_COMPARISON.md",
     "brand/FRACTAL.md",
@@ -8857,5 +10013,6 @@ CHECKPOINTS["fractal-notes-chords-tracking-audit"] = (
     FRACTAL_NOTES_CHORDS_TRACKING_AUDIT_PATHS,
     "docs: clarify Fractal Notes/Chords tracking mapping",
 )
+
 if __name__ == "__main__":
     main()

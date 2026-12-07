@@ -33,7 +33,6 @@ deadline misses, and native/browser output checks. Human listening, physical
 processor comparisons, and timing on target devices remain explicit manual
 checks after the automated gates pass.
 
-
 ## Runtime requirements
 
 - Audio processing must use bounded, preallocated buffers and state. No memory
@@ -329,7 +328,6 @@ Windows shared-core cross-build. Mark the implementation checkbox complete
 only after these results are recorded; list unavailable device and listening
 checks separately. This applies Cathode's descriptor and conformance discipline
 to this project's existing architecture rather than copying its stack.
-*** End of File
 
 ## Verified matched-mode benchmark example
 
@@ -342,3 +340,4 @@ to this project's existing architecture rather than copying its stack.
   The measured mean and p99 deltas are within desktop timing noise and do not
   establish a CPU winner or HeadRush DSP parity. Manual listening and target-
   device measurements remain open.
+*** End of File

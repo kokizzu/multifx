@@ -69,11 +69,18 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     const firstRightFrame = Math.max(-bestOffset, 0);
     const comparedFrames = frameCount - Math.abs(bestOffset);
     let squared = 0;
-    for (let i = 0; i < left.length; i += 1) {
-      const difference = left[i] - right[i];
-      squared += difference * difference;
+    for (let frame = 0; frame < comparedFrames; frame += 1) {
+      for (let channel = 0; channel < channels; channel += 1) {
+        const leftSample = left[(firstLeftFrame + frame) * channels + channel];
+        const rightSample = right[(firstRightFrame + frame) * channels + channel];
+        const difference = leftSample - rightSample;
+        squared += difference * difference;
+      }
     }
-    return Math.sqrt(squared / Math.max(1, left.length));
+    return {
+      rms: Math.sqrt(squared / Math.max(1, comparedFrames * channels)),
+      offsetFrames: bestOffset,
+    };
   };
   try {
     await processorReady;
@@ -183,7 +190,9 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       controls.chorusMasterRate.value = "1";
       controls.chorusMasterDepth.value = "1";
     };
-    const captureAt = async (enabled, offsetPoints) => {
+    const captureAt = async (
+      enabled, offsetPoints, ringModEnabled = false, chorusEnabled = false,
+    ) => {
       setControls();
       controls.globalMixEnabled.checked = enabled;
       controls.globalMixOffset.value = String(offsetPoints);
@@ -230,10 +239,22 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     const baseline = await captureAt(false, 0);
     const storedDisabled = await captureAt(false, 20);
     const enabled = await captureAt(true, 20);
-    const disabledRms = rmsDifference(baseline, storedDisabled);
-    const enabledRms = rmsDifference(baseline, enabled);
-    if (disabledRms > 1.0e-7 || enabledRms < 1.0e-5) {
-      throw new Error(`Multitap Global Mix failed: disabled RMS ${disabledRms}, enabled RMS ${enabledRms}.`);
+    const ringModEnabled = await captureAt(false, 0, true);
+    const chorusEnabled = await captureAt(false, 0, false, true);
+    const disabledRms = rmsDifference(baseline, storedDisabled, reference.channels);
+    const enabledRms = rmsDifference(baseline, enabled, reference.channels);
+    const ringModRms = rmsDifference(baseline, ringModEnabled, reference.channels);
+    const chorusRms = rmsDifference(baseline, chorusEnabled, reference.channels);
+    if (disabledRms.rms > 1.0e-7 || disabledRms.offsetFrames !== 0 ||
+        enabledRms.rms < 1.0e-5 ||
+        ringModRms.rms < 1.0e-5 || chorusRms.rms < 1.0e-5) {
+      throw new Error(
+        `Multi-Delay controls failed: disabled Global Mix RMS ${disabledRms.rms} ` +
+        `(offset ${disabledRms.offsetFrames} frames), enabled Global Mix RMS ` +
+        `${enabledRms.rms} (offset ${enabledRms.offsetFrames} frames), Ring Mod ` +
+        `RMS ${ringModRms.rms} (offset ${ringModRms.offsetFrames} frames), Chorus ` +
+        `RMS ${chorusRms.rms} (offset ${chorusRms.offsetFrames} frames).`,
+      );
     }
     return {
       category: "Delay",

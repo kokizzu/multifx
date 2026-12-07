@@ -22,10 +22,12 @@ constexpr std::size_t kProcessFrames = 128;
 constexpr std::size_t kOverlap = 2;
 constexpr std::size_t kAnalysisHop = kProcessFrames / kOverlap;
 constexpr std::size_t kProcessorBufferSamples = kAnalysisSamples + kProcessFrames;
+constexpr std::size_t kOutputQueueFrames = 2 * kProcessFrames;
+constexpr float kMinimumLevelDb = -24.0F;
+constexpr float kMaximumLevelDb = 12.0F;
 constexpr float kMinimumFormantShiftSemitones = -12.0F;
 constexpr float kMaximumFormantShiftSemitones = 12.0F;
 constexpr double kFormantCorrectionQuefrencySeconds = 0.001;
-constexpr std::size_t kOutputQueueFrames = 2 * kProcessFrames;
 
 float checked_sample_rate(float sample_rate) {
     if (!std::isfinite(sample_rate) || sample_rate < 8000.0F ||
@@ -286,6 +288,15 @@ void PolyPitchShifter::set_mix(float mix) noexcept {
     update_effective_mix();
 }
 
+void PolyPitchShifter::set_level_db(float level_db) noexcept {
+    if (!std::isfinite(level_db)) return;
+    level_db_ = std::clamp(level_db, kMinimumLevelDb, kMaximumLevelDb);
+    // Preserve the old processing path bit-for-bit at the neutral default.
+    level_gain_ = level_db_ == 0.0F
+        ? 1.0F
+        : std::pow(10.0F, level_db_ / 20.0F);
+}
+
 void PolyPitchShifter::set_formant_controls(
     bool correction_enabled, float formant_shift_semitones) noexcept {
     const float sanitized_shift = std::clamp(
@@ -350,6 +361,9 @@ void PolyPitchShifter::process(std::span<float> interleaved,
             } else {
                 interleaved[sample_index] = effective_mix_ * wet +
                     (1.0F - effective_mix_) * dry;
+            }
+            if (level_db_ != 0.0F) {
+                interleaved[sample_index] *= level_gain_;
             }
         }
         ++impl_->input_count;

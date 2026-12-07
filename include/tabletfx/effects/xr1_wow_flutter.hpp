@@ -124,7 +124,8 @@ inline constexpr std::array<EffectParameterDescriptor, 6>
          EffectParameterKind::continuous, 10.0F, 0.0F, 1000.0F, 0.1F,
          EffectParameterSmoothing::immediate,
          EffectParameterMaximumRule::fixed, 0.0F,
-         "Advanced host control; omitted from the current browser sliders."},
+          "Advanced host control; omitted from the current browser sliders.",
+          {}, false},
     }};
 
 inline constexpr EffectDescriptor kXr1WowFlutterDescriptor{
@@ -147,5 +148,7 @@ inline constexpr EffectDescriptor kXr1WowFlutterDescriptor{
 xr1_wow_flutter_descriptor() noexcept {
     return kXr1WowFlutterDescriptor;
 }
+
+static_assert(!kXr1WowFlutterParameterDescriptors[5].editor_visible);
 
 }  // namespace tabletfx

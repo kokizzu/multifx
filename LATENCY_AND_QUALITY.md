@@ -62,6 +62,7 @@ At 48 kHz stereo the native object and bounded delay/pitch state use 164,056 B; 
 On a Ryzen 9 5950X Release build, 128-frame callbacks provide a 2.6667 ms budget. The latest 20,000-callback `default-mix-active` profile measured p50/p95/p99/p99.9/max of 0.358496/0.637530/0.834781/1.422418/2.952413% of budget. Maximum Size/Decay/Shimmer with Reverse measured 0.356246/0.637923/0.789741/1.225527/2.544043%. These are isolated synthetic processor-call measurements, not a full-chain or live-device guarantee.
 
 `make test-project-shimmer-verb` verifies descriptor and parameter bounds, transparent Mix-zero identity, zero dry latency, wet onset, parameter influence, deterministic reset/partitioning, bounded memory, bypass/tail, and no process allocation. `make bench-project-shimmer-verb` reports the 164,056 B native memory and callback-budget percentiles above. `make test` passes 13 fixture checks and 156/156 CTests. Both `make web-browser-test` and `make web-test-project-shimmer-verb` pass: the focused test builds WASM and exercises local prerecorded 48 kHz stereo guitar DI in Headless Chrome at Reverb ID 149; input-only, disabled, Mix-zero, wet, and replay captures are finite, and the wet capture is nonzero. Browser captures are not asserted sample-aligned across separate Play windows. `make windows-cross-build` compiles the shared core and offline renderer with MinGW; the target doesn't exercise native Windows audio devices or UI. No Android device, human listening, or commercial-hardware comparison was tested.
+
 ## Line 6 Helix Stadium Feedbacker-inspired project stage (2026-12-04)
 
 The separate project-authored Dynamics stage adds no fixed dry-path latency or processing allocations. It owns 200 B in the native build and 168 B in WASM. The monophonic pitch estimate and generated-tone onset are separate from the immediate dry path. On the existing synthetic test signals, a tone begins 14.3958 ms after a 220 Hz input begins (Unison), 14.0625 ms for 220 Hz Mid to Low, 28.8333 ms for low-E High to Low, and 9.1458 ms for 440 Hz Random Onset. These project measurements are not line-input, listening, or target-device latency guarantees.
@@ -107,7 +108,6 @@ On an AMD Ryzen 9 5950X Linux Release build, 2,048 warm-up callbacks preceded 30
 | Mod | 0.858862 / 0.730 / 1.430 / 1.760 / 8.171 / 58.842 | 0.032207 / 0.027375 / 0.053625 / 0.066000 / 0.306413 / 2.206575 | 0/30,000 | 768,120 B |
 
 Mod minus Classic was −0.001004 µs mean and −0.040 µs p99, equivalent to −0.000038 and −0.001500 percentage points of the deadline. Both modes use the same ring and state; the measured incremental memory is 0 B. This single desktop run is within timing noise and does not demonstrate a CPU advantage or vendor DSP parity. Existing tests establish zero callback allocations and zero fixed dry-path latency; manual listening and device measurements remain open.
-
 
 ## Fractal FM9-family Barber Pole Phaser — project-authored (2026-12-02)
 
@@ -159,6 +159,7 @@ On an AMD Ryzen 9 5950X, `make bench-poly-sustain` used 48 kHz stereo, 128-frame
 | Release tail | 4,000 | 0.022 / 10.003 / 10.540 / 12.902 / 21.088% | 11.007 / 11.470 / 12.418 / 14.921 / 16.034% |
 
 Each event/profile reports 552,816 B native state. An earlier run recorded a 62.56% maximum-bound silent-hold callback while p99.9 was 19.73%; this run's maximum was 22.73%. Host timing maxima vary and the cause is unverified; neither run missed a deadline. The previously reported 18.03% maximum came from steady active-hold timing, not capture. These desktop timings do not predict Android, Linux, or Windows target-device behavior. Windows MinGW shared-core/offline-renderer/benchmark cross-build passed; native Windows UI/audio-device runtime and physical Stadium listening remain untested.
+
 ## HeadRush Prime Acoustic Sim role — project-authored Acoustic Simulator (2026-12-01)
 
 The current [HeadRush Prime product page](https://www.headrushfx.com/products/prime/) lists Acoustic Sim under EQ and its model card says “Inspired by Boss® Acoustic Simulator”; it lists Acoustic Pre separately as HeadRush Original. The page provides no Acoustic Sim control table, ranges, or defaults. The v5.2 guide is listed but could not be inspected in this pass; the readable v5.0 guide does not provide an Acoustic Sim parameter table. The project controls, ranges, defaults, and signal processing are authored for this project and do not claim Prime/BOSS settings, DSP, or sound parity.
@@ -179,6 +180,19 @@ Run 1 of `make bench-acoustic-simulator` on AMD Ryzen 9 5950X Release, 48 kHz st
 | Maximum profile | 0.074% | 2.103% | 0/20,000 |
 
 Run 2 p50 values span 0.073–0.074%, and its maxima span 0.377–2.103% of the 2.6667 ms callback budget; all profiles had 0/20,000 deadline misses. It reported 360 B native state, zero fixed-added-latency frames, and zero process allocations in every profile.
+
+Fresh Run 3 of `make bench-acoustic-simulator`, on AMD Ryzen 9 5950X Release at 48 kHz stereo with 128-frame callbacks (2.6667 ms budget), measured 20,000 callbacks per profile:
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Neutral | 0.092% | 0.133% | 0.142% | 0.308% | 0.827% | 0/20,000 |
+| Default | 0.075% | 0.075% | 0.104% | 0.260% | 0.717% | 0/20,000 |
+| Full body | 0.075% | 0.075% | 0.076% | 0.275% | 0.881% | 0/20,000 |
+| Attack | 0.075% | 0.076% | 0.076% | 0.276% | 2.368% | 0/20,000 |
+| Piezo-like | 0.075% | 0.114% | 0.117% | 0.317% | 0.832% | 0/20,000 |
+| Maximum profile | 0.075% | 0.076% | 0.112% | 0.315% | 0.529% | 0/20,000 |
+
+Fresh Run 3 p50 values span 0.075–0.092%, and maxima span 0.529–2.368% of the callback budget. All profiles had 0/20,000 deadline misses; the run reported 360 B native state, 344 B active WASM state, zero fixed latency, and zero process allocations. All three runs are host-only desktop measurements; they do not predict device CPU/audio behavior or establish a cause for the different maxima. Human listening and physical HeadRush/BOSS hardware comparison remain open.
 
 ## Fender Tone Master Pro Stereo Harmonic Tremolo — project-authored (2026-11-30)
 
@@ -254,12 +268,10 @@ For this fresh run, each raw batch completed below one callback budget; the zero
 
 ## Fender Tone Master Pro Glooper-inspired two-lane looper (2026-11-30)
 
-Fender's [feature article](https://www.fender.com/articles/instruments/tone-master-pro-firmware-update) describes Glooper as multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed; its [firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates) records v1.4.71. The exact number/capacity of loops, controls, numeric ranges/defaults, algorithm, DSP, and latency are unpublished. The U.S. firmware page lists v1.8.87 dated 2026-11-23; the Australian page lists v1.8.85 dated 2026-11-18. Installed firmware is unknown. TabletFX's two lanes, two-second capacity, controls, and defaults are project-authored. Rate changes use linear resampling and change pitch; they do not implement pitch-preserving shifting.
-
 Fender's [feature article](https://www.fender.com/articles/instruments/tone-master-pro-firmware-update) describes Glooper as multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed; the official [firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates) records its introduction in v1.4.71. The current official Model Guide-H PDF is [linked](https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf), but its body could not be inspected. A secondary [v1.4 / Rev-E mirror](https://www.scribd.com/document/830997091/OM-2274900000-Tone-Master-Pro-Model-Guide-EN) (PN7729032000, printed p.61) lists Time and other controls; it does not establish current Guide-H applicability. Numeric ranges/defaults, simultaneous loop count/capacity, algorithm, DSP, and latency remain unverified. Firmware pages checked 2026-12-05 differ by region: en-US v1.8.85 (2026-11-18); en-GB/en-AU v1.8.87 (2026-11-23). Installed firmware is unknown. TabletFX's two lanes, fixed two-second buffers, Time cap, controls, and defaults are project-authored. Rate changes use linear resampling and change pitch; they do not implement pitch-preserving shifting.
-The standalone native Glooper state is 1,536,096 B at 48 kHz stereo, including 1,536,000 B of preallocated stereo loop samples. `process()` performs no allocations and adds zero fixed latency; input passes through in the current frame. At different playback rates, interpolation can skip/repeat source positions, particularly above 1×. The browser's 81,907,896 B `chainMemoryBytes` report is the entire chain, and its fixed WebAssembly heap is 100,663,296 B; these are not the standalone Glooper allocation.
 
 The standalone native Glooper state is 1,536,128 B at 48 kHz stereo, including 1,536,000 B of preallocated stereo loop samples; the new Time state adds 32 B versus the prior 1,536,096 B baseline. `process()` performs no allocations and adds zero fixed latency; input passes through in the current frame. At different playback rates, interpolation can skip/repeat source positions, particularly above 1×. The browser's 85,352,288 B `chainMemoryBytes` report is the entire chain, and its fixed WebAssembly heap is 100,663,296 B; these are not the standalone Glooper allocation. The fixed two-second buffers are not resized by the project-authored Time capture cap.
+
 The isolated desktop benchmark used an AMD Ryzen 9 5950X 16-Core Processor, Release build, 48 kHz stereo, 128-frame callbacks (2.6667 ms deadline), 1,000 warm-up callbacks, and 5,000 measured callbacks per profile. Values are p50/p95/p99/p99.9/max as percent of one callback deadline; each profile had 0/5,000 deadline misses:
 
 | Profile | p50 | p95 | p99 | p99.9 | Max | Misses |
@@ -353,7 +365,7 @@ not predict Windows, Android, or tablet performance.
 
 The live [Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) selector lists v1.4 Rev D / v1.3 Rev B / v1.2. It describes Sidechain for all Dynamics models except Feedbacker, defaulting Off/block input, with examples of Instrument, Mic, Return, USB, and S/PDIF source levels. The complete source list and selector ranges are not published. [Hardware v1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes) list v1.4.2 dated 2026-10-27 but do not mention Sidechain; installed hardware firmware is unknown. TabletFX exposes only the project-authored Studio Compressor's Block Input default or Pre-effect Dry Chain detector source. No external buses, sidechain filter, extra audio buffer, fixed latency, or processing allocation is added. Native effect state is 64 B; browser effect state is 60 B. The browser test reports 81,694,296 B for the entire chain, not incremental sidechain storage.
 
-HeadlessChrome 151 played the local prerecorded Guitar-TECHS stereo DI through Dynamics picker ID 6. Switching detector source produced relative output-difference RMS 0.777148; no new audio buffer was added. On an AMD Ryzen 9 5950X Release build at 48 kHz stereo/128-frame callbacks (2.6667 ms), after 3,000 warm-up callbacks and 20,000 measured callbacks:
+HeadlessChrome 151 played the local prerecorded Guitar-TECHS stereo DI through Dynamics picker ID 6. Switching detector source produced relative output-difference RMS 0.777148; no new audio buffer was added. The focused test reports 81,727,276 B for the entire current 128-effect worktree chain, not the incremental feature state. On an AMD Ryzen 9 5950X Release build at 48 kHz stereo/128-frame callbacks (2.6667 ms), after 3,000 warm-up callbacks and 20,000 measured callbacks:
 
 | Detector mode | p50 | p95 | p99 | p99.9 | Max | Fixed state | Allocations | Deadline misses |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -768,13 +780,14 @@ The November 2026 FM9-family Blocks Guide (printed p. 98) says setting Hi Depth 
 
 `make bench` on an AMD Ryzen 9 5950X, Release build, 48 kHz stereo, 128-frame blocks (2.667 ms deadline), 2,000 warm-up and 5,000 measured blocks reports p50/p95/p99/p99.9/max 0.4819/0.4917/0.6994/1.0369/1.5627% of the callback deadline. Owned state is 1,208 B; there is no fixed algorithmic latency, and `process()` does not allocate. This is a desktop processor-call estimate. FM9-family v12.0 download listings name FM9 Original and Turbo but not Mark II Turbo; installed firmware and device performance are unknown. [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) · [FM9 downloads](https://www.fractalaudio.com/fm9-downloads/)
 
-## XRecer Cabinet IR loader (2026-11-24)
+## XRecer Cabinet IR loader and HPF/LPF filters (2026-11-30)
 
-The project-authored IR Loader at picker ID 100 uses a user-supplied mono 24-bit/48 kHz PCM WAV with exactly 2,048 frames, matching the file shape stated in the XR1 FAQ. The FAQ does not state channel count or explain its “dual” variant; the project accepts one mono IR and applies it separately to mono/stereo host channels. A 64-frame uniform FFT partition adds 1.333 ms at 48 kHz, with no allocation in process(); measured owned stereo state is 54,248 B. Import, validation, resampling, and kernel setup occur off the audio callback.
+The project-authored IR Loader at picker ID 100 uses a user-supplied mono 24-bit/48 kHz PCM WAV with exactly 2,048 frames, matching the file shape stated in the XR1 FAQ. The FAQ does not state channel count or explain its dual variant; the project accepts one mono IR and applies it separately to mono/stereo host channels. The exact-model XR1 User Manual V1.1.0 “Single IR - Cab” page names HPF and LPF but provides no numerical filter bounds/defaults, slope, placement, processing cost, or latency.
 
-make bench on an AMD Ryzen 9 5950X, Release, 48 kHz stereo/128-frame blocks (2.667 ms deadline), 2,000 warm-up and 5,000 measured blocks reports p50/p95/p99/p99.9/max 1.1652/1.4802/2.2793/3.1640/4.4071% of the deadline. This desktop processor-call estimate is not a live-device guarantee or a measurement of XR1 DSP. The project path passes native tests, browser/WASM local guitar-DI loading/playback checks, and a Windows MinGW core cross-build. Manual listening and hardware checks remain open. [XR1 FAQ](https://www.xrecer.com/pages/faq)
+The project implements HPF Off / 80 Hz (range 20–2,000 Hz) and LPF Off / 12 kHz (range 1,000–20,000 Hz), first-order 6 dB/octave, after convolution. Values, slopes, and placement are project-authored. Both filters default off. The native stereo object is 54,296 B, including 48 B fixed filter state; browser filter effect state is 54,248 B. No dynamic filter storage or process() allocation is added. A 64-frame uniform FFT partition adds 1.333 ms at 48 kHz; these filters add no additional latency. Browser processor memory is 81,752,784 B and the fixed WASM heap is 100,663,296 B.
 
 make bench-xr1-cabinet-ir-filters on an AMD Ryzen 9 5950X, Release, 48 kHz stereo/128-frame blocks (2.667 ms deadline), 2,000 warm-up and 10,000 measured callbacks reports p50/p95/p99/p99.9/max as a percent of the deadline: filters off 1.2657/1.4959/1.6932/2.0160/5.0409; HPF only 1.2792/1.4963/1.7430/2.0393/3.9320; LPF only 1.1592/1.4393/1.4910/2.0022/3.1730; both 1.2780/1.4610/1.7262/2.1083/4.8369. Each repeat had 0/10,000 deadline misses. One earlier LPF-only sample had a single >deadline callback, absent from this rerun; desktop maxima are host-sensitive and should be checked on target hardware. The focused HeadlessChrome 151 test uses the existing local Guitar-TECHS stereo DI: filtering changes captured audio, explicit Off exactly reproduces the default-Off capture, and the convolver retains 64-frame latency. Native tests cover bounds, response, invalid values, stereo, reset, and zero allocation; the Windows MinGW core cross-build passes. This is not an XR1 latency/DSP or real-device guarantee. Manual listening, physical hardware, installed firmware, and target-device timing remain open. [XR1 User Manual V1.1.0](https://wiki.xrecer.com/docs/intro/index.html) · [XR1 Effects List](https://wiki.xrecer.com/docs/effect-list/index.html) · [XR1 FAQ](https://www.xrecer.com/pages/faq)
+
 ## XRecer Global EQ in-chain approximation (2026-11-25)
 
 The project-authored Equalizer effect at picker ID 113 reuses the fixed five-band biquad core. It offers Stereo/Left/Right assignment, Peak/High-pass/Low-pass/High-shelf/Low-shelf types, per-band gain, frequency, Q, and bypass, plus master bypass/reset. The XR1 User Manual V1.1.0 names these control roles but publishes no numeric ranges/defaults or filter topology. Project choices are ±12 dB, 20–20,000 Hz capped at 0.45 × sample rate, Q 0.25–10, with neutral peaking defaults at 80/250/750/2,200/6,600 Hz. It is one signal-chain slot; selected-output routing across presets and the XR1 dry-DI bypass are outside its scope.
@@ -817,6 +830,7 @@ state bytes.
 This benchmark does not emit an explicit deadline-miss counter. Every measured
 maximum was below 2,666.67 µs, so no over-deadline callback was observed. These
 are isolated desktop-host measurements and do not predict tablet DSP use.
+
 ## Fractal Chromatic Pitch delay-routing correction (2026-12-04)
 
 The November 2026 Blocks Guide's Pitch table labels Dual Chromatic feedback
@@ -856,6 +870,7 @@ guarantees. Wet shifter read ages remain 0.021–20.021 ms before the configured
 post-shifter delay; dry remains immediate. Human listening, hardware comparison,
 exact FM9 Mark II Turbo applicability, installed firmware, and target-device
 timing remain open.
+
 ## Fractal Chromatic Pitch STFT correction (2026-12-06)
 
 The Release assertion suite exposed that the prototype two-tap shifter failed
@@ -895,6 +910,7 @@ Percentiles were similar across runs, while maxima varied with host scheduling.
 The benchmark emits no separate miss counter. These isolated desktop-host
 measurements do not predict Android/tablet load, device scheduling, or
 whole-chain cost.
+
 ## Chromatic Pitch Delay and extended Arpeggiator range (2026-11-24)
 
 The project-authored Chromatic Pitch Delay was measured in a Release build on an AMD Ryzen 9 5950X at 48 kHz stereo/128-frame callbacks (2.667 ms deadline; 2,000 warm-up and 5,000 measured blocks). Its processor-call p50/p95/p99/p99.9/max was 10.4013/14.0888/16.7569/22.0945/26.3696% of one callback, with 1,262,216 B directly owned state. A wet pitch repeat has 256 samples (5.333 ms) of pitch-engine latency; dry remains immediate. `process()` allocates no memory. These are one desktop benchmark run and do not predict Android tablet load or end-to-end route latency.
@@ -1088,22 +1104,6 @@ On Ryzen 9 5950X/GCC 13.3 Release, 48 kHz stereo/128-frame blocks (2.667 ms dead
 
 The browser smoke now plays the local prerecorded Guitar-TECHS DI through three active voices (Sine/Triangle/Square), Pitch + envelope tracking and Bass range at picker ID 78. It changed 95,596 samples with RMS difference 0.44038 versus dry input. `make web-test` also passed the wider native/WASM chain comparison. These establish operation and numeric parity, not useful musical levels, note accuracy, listening quality or performance on hardware. Real-bass input and human listening remain outstanding.
 
-### Previous Mono Guitar Synth and 56-stage chain (2026-11-22)
-
-The project-authored monophonic guitar oscillator was integrated in the Synth category alongside the existing tracked effects in Pitch. Its 1,024-sample pitch-analysis frame is about 21.3 ms at 48 kHz; this is not an end-to-end response or note-accuracy measurement. The effect offers sine/triangle/saw/fixed-square waveforms, Mix, Level, Gate Threshold, Attack, Release, and Portamento, but no variable pulse width, chord tracking, sampled tones, or flagship sound parity. On a Ryzen 9 5950X / GCC 13.3.0 Release build at 48 kHz stereo/128-frame blocks (2,000 warm-up and 5,000 measured calls), isolated Synth CPU was 11.8248% p50 / 15.4065% p95 / 18.9369% p99 / 23.8271% p99.9 / 26.4458% maximum of the 2.667 ms callback deadline; owned memory was 1,024,760 B. This synthetic processor benchmark does not establish live tracking quality or device suitability.
-
-The full stress chain plus signal controls/meters measured 34.6378% p50 / 43.8957% p95 / 49.9198% p99 / 70.7078% p99.9 / 99.4793% maximum and owned 7,563,736 B. The standalone processor and stress chain use synthetic pseudorandom benchmark buffers; these are processor-call measurements, not a device route or guitar-quality measurement. The 56-stage browser/native Play capture passed on HeadlessChrome 151 with maximum absolute error 0.0000250265 and RMS error 0.00000515164; local file decoding and processed Play output capture both passed. `make audio-regression` also passed all five pickup positions and stereo DI at `processors=56`, with finite output under the limiter. However, the full stress chain output RMS was only 1.46e-5 on the bridge pickup and 1.16e-5 on stereo DI; this does not validate musical level or the synth's real-guitar tracking. Device performance, real-guitar tracking quality, listening, and actual round-trip latency remain open.
-
-### Previous Grain Delay / 54-stage build (2026-11-22)
-
-The project-authored Grain Delay owns 895,156 B in its 48 kHz stereo configuration. It has no fixed dry-path latency; wet grains are delayed and windowed. The previous Ryzen 9 5950X / GCC 13.3.0 Release benchmark at 48 kHz stereo/128-frame blocks recorded isolated Grain Delay p50/p95/p99/p99.9/max of 0.3079/0.3600/0.4976/0.8160/1.9407% of the 2.667 ms callback deadline. The earlier 54-stage browser/audio measurements remain historical. Processor-call measurements do not establish live-device load, musical output level, or listening quality.
-
-### Previous 52-stage aggregate benchmark (2026-11-22)
-
-The project-authored four-band feedback-delay Resonator adds no fixed dry-path latency and owns 31,136 B at 48 kHz stereo. The isolated Linux benchmark measured 0.3432% p50 / 0.5318% p95 / 0.6319% p99 / 1.9103% p99.9 / 2.0985% maximum of the 2.667 ms callback deadline. The full 52-effect chain plus signal controls/meters measured 18.1929% p50 / 23.6661% p95 / 27.9240% p99 / 33.2338% p99.9 / 38.1689% maximum and owns 6,538,848 B. This remains the 52-stage run; do not read those aggregate figures as the current 53-stage chain cost.
-
-## Earlier DSP verification (Triple-Double Chorus and 51-stage browser/audio chain, 2026-11-22)
-
 ## Fractal FM9-family Synth Bypass Mode subset (2026-12-07)
 
 The November 2026 Blocks Guide, printed pp. 4 and 102, lists Synth Bypass Mode
@@ -1132,13 +1132,31 @@ result. An isolated bypass-mode percentage and target-device timing remain
 unverified; human listening, real-bass tracking, and exact Mark II Turbo
 firmware applicability remain manual.
 
+### Previous Mono Guitar Synth and 56-stage chain (2026-11-22)
+
+The project-authored monophonic guitar oscillator was integrated in the Synth category alongside the existing tracked effects in Pitch. Its 1,024-sample pitch-analysis frame is about 21.3 ms at 48 kHz; this is not an end-to-end response or note-accuracy measurement. The effect offers sine/triangle/saw/fixed-square waveforms, Mix, Level, Gate Threshold, Attack, Release, and Portamento, but no variable pulse width, chord tracking, sampled tones, or flagship sound parity. On a Ryzen 9 5950X / GCC 13.3.0 Release build at 48 kHz stereo/128-frame blocks (2,000 warm-up and 5,000 measured calls), isolated Synth CPU was 11.8248% p50 / 15.4065% p95 / 18.9369% p99 / 23.8271% p99.9 / 26.4458% maximum of the 2.667 ms callback deadline; owned memory was 1,024,760 B. This synthetic processor benchmark does not establish live tracking quality or device suitability.
+
+The full stress chain plus signal controls/meters measured 34.6378% p50 / 43.8957% p95 / 49.9198% p99 / 70.7078% p99.9 / 99.4793% maximum and owned 7,563,736 B. The standalone processor and stress chain use synthetic pseudorandom benchmark buffers; these are processor-call measurements, not a device route or guitar-quality measurement. The 56-stage browser/native Play capture passed on HeadlessChrome 151 with maximum absolute error 0.0000250265 and RMS error 0.00000515164; local file decoding and processed Play output capture both passed. `make audio-regression` also passed all five pickup positions and stereo DI at `processors=56`, with finite output under the limiter. However, the full stress chain output RMS was only 1.46e-5 on the bridge pickup and 1.16e-5 on stereo DI; this does not validate musical level or the synth's real-guitar tracking. Device performance, real-guitar tracking quality, listening, and actual round-trip latency remain open.
+
+### Previous Grain Delay / 54-stage build (2026-11-22)
+
+The project-authored Grain Delay owns 895,156 B in its 48 kHz stereo configuration. It has no fixed dry-path latency; wet grains are delayed and windowed. The previous Ryzen 9 5950X / GCC 13.3.0 Release benchmark at 48 kHz stereo/128-frame blocks recorded isolated Grain Delay p50/p95/p99/p99.9/max of 0.3079/0.3600/0.4976/0.8160/1.9407% of the 2.667 ms callback deadline. The earlier 54-stage browser/audio measurements remain historical. Processor-call measurements do not establish live-device load, musical output level, or listening quality.
+
+### Previous 52-stage aggregate benchmark (2026-11-22)
+
+The project-authored four-band feedback-delay Resonator adds no fixed dry-path latency and owns 31,136 B at 48 kHz stereo. The isolated Linux benchmark measured 0.3432% p50 / 0.5318% p95 / 0.6319% p99 / 1.9103% p99.9 / 2.0985% maximum of the 2.667 ms callback deadline. The full 52-effect chain plus signal controls/meters measured 18.1929% p50 / 23.6661% p95 / 27.9240% p99 / 33.2338% p99.9 / 38.1689% maximum and owns 6,538,848 B. This remains the 52-stage run; do not read those aggregate figures as the current 53-stage chain cost.
+
+## Earlier DSP verification (Triple-Double Chorus and 51-stage browser/audio chain, 2026-11-22)
+
 Triple-Double Chorus has no fixed dry-path latency and owns 98,448 B at 48 kHz stereo. Its isolated Linux benchmark measured 0.4631% p50 / 0.4733% p95 / 0.6630% p99 / 1.1963% p99.9 / 1.7423% maximum of the 2.667 ms callback deadline. The 51-effect full chain plus signal controls/meters measured 17.5224% p50 / 19.0832% p95 / 22.5944% p99 / 25.3751% p99.9 / 26.5578% maximum and owns 6,507,712 B. The run used the Release build, Ryzen 9 5950X, GCC 13.3.0, 48 kHz stereo, 128-frame blocks, 2,000 warm-up blocks and 5,000 measured blocks. These are processor-call estimates, not live-device load. The HeadlessChrome 151 Play/native comparison passed with 51 stages, maximum absolute error 0.00000403326703235507 and RMS error 0.0000003046496675773319; browser chain state was 3,898,796 B plus 10,364 B tuner state in the fixed 16 MiB WASM heap. `playOutputCaptured=true`; the browser's 1 ms timer fallback makes per-effect CPU percentages coarse. Offline prerecorded guitar regression also passed for five pickup positions and the stereo Guitar-TECHS DI fixture.
 
 ## Current Multiband Compressor verification (2026-12-02)
 
-The project-authored three-band compressor has zero fixed audio-path latency, 1,728 B native state, and no allocation in `process()`. The browser/WASM effect reports 1,720 B. The local Guitar Techs stereo DI smoke verifies the Dynamics picker row at ID 45/display 46, all-muted RMS/peak of 0, and distinct Low/Mid/High solo output. Native focused tests, this browser/WASM test, and the MinGW cross-build pass.
+The project-authored three-band compressor has zero fixed audio-path latency, 1,736 B native state, 1,732 B active browser/WASM effect memory, and no allocation in `process()`. The November 2026 Fractal FM9-family Blocks Guide, p. 60, documents the MBC crossovers/slope and per-band controls, Auto A/R direction, and block-level Level, Balance, and Bypass Mode. It publishes no MBC Knee Type choice list, numeric per-band ranges/defaults, or block-level ranges/defaults. The project's numeric Knee Width and block-level ranges/defaults/behavior are project-authored; they do not claim Fractal settings or DSP parity. Exact Mark II Turbo firmware applicability and installed firmware are unknown.
 
-`make bench-multiband-compressor` measured 20,000 callbacks after 3,000 warm-up callbacks on an AMD Ryzen 9 5950X, Linux Release, 48 kHz stereo, 128 frames (2.6667 ms deadline). At the project-authored 2,500 Hz Mid/High default, manual-default callback budget share p50/p95/p99/p99.9/max was 0.3352/0.3387/0.5993/0.8580/1.7505%; Auto-transient stress was 0.6724/0.8412/1.0046/1.2623/3.5360%. Both profiles had zero deadline misses and zero process allocations. These host measurements do not predict target device performance. The 2,500 Hz crossover default, ranges, transient law, and DSP are project choices; the November 2026 Fractal guide publishes no numeric MBC defaults or transient-adaptation law. Human listening and target-device checks remain open.
+`make test-multiband-compressor` passes native checks for transparent defaults, project bounds, +6 dB output gain, stereo balance endpoints, Thru/Mute bypass behavior, crossover/mute behavior, and existing DSP coverage. `make web-test-multiband-compressor` passes on the local Guitar Techs stereo DI: ID45/Dynamics/display46, all-muted RMS/peak 0, Low/Mid/High solo RMS 0.0430037/0.00862635/0.000624969, +6 dB RMS ratio 1.99526238, project Balance endpoint mapping, bypass Thru RMS 0.04702685 and Mute RMS 0, and active effect memory 1,732 B. `make windows-cross-build` passes the MinGW shared-core/offline-renderer and configured benchmark builds.
+
+`make bench-multiband-compressor` measured 20,000 callbacks after 3,000 warm-up callbacks on an AMD Ryzen 9 5950X, Linux Release, 48 kHz stereo, 128 frames (2.6667 ms deadline). Manual-default callback budget share p50/p95/p99/p99.9/max was 0.3409/0.3424/0.5655/0.6139/1.6564%; Auto-transient stress was 0.6514/0.6574/0.8111/0.9769/2.1867%. Both profiles had zero deadline misses and zero process allocations. These host measurements do not predict target-device performance. Crossover defaults/ranges/constraints, output Level −24…+12 dB, Balance L100…R100, Thru/Mute bypass choices, Auto law, 10 ms RMS window, Knee Width, coefficients, and signal behavior are project-authored. Human listening and target-device checks remain open.
 
 ## Earlier DSP verification (Dimension Chorus, Bit Crusher, Multiband Compressor, and 50-stage browser/audio chain, 2026-11-22)
 
@@ -1368,6 +1386,27 @@ The benchmark measures 100% clip on a sine LFO at the default 5 Hz/50% depth, 48
 
 The unmodified tremolo benchmark in the same run measured p50/p95/p99/p99.9/max 0.0645/0.0803/0.0806/0.5798/1.8045%, also with 96 B state. `make test-fender-tremolo-lfo-clip`, `make web-test-fender-tremolo-lfo-clip`, `make windows-cross-build`, and `make bench` pass. Browser Play uses local prerecorded stereo guitar DI. These isolated desktop timings do not predict Android/tablet load. Manual listening and target-device timing remain open; the project curve is not Fender DSP parity.
 
+## Fender Tone Master Pro Standard Tremolo control coverage (2026-12-02)
+
+Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 34, names Rate, Intensity, Tap Division, Duty Cycle, Shape, and LFO Clip. The guide publishes no numeric bounds/defaults, waveform curves, clip law, or control interactions. TabletFX exposes the corresponding project-authored controls on Modulation Tremolo ID 15: Shape 0–100% (50% neutral; Sine/Triangle only), Duty 5–95% (50% default; Square only), 11 beat divisions (quarter-note default), and LFO Clip 0–100% (0% default). Shape bends a normalized LFO curve; clipping moves a symmetric threshold from full peak to half peak and renormalizes. These choices are not Fender control or sound parity. Step Tremolo is a separate effect at ID 97.
+
+`make web-test-fender-tremolo-controls` passes native checks and Headless Chrome Play using the local prerecorded stereo guitar-DI fixture. It verifies the categorized Modulation row, neutral defaults, rate/tap mapping, distinct Shape/Clip/Duty output, reset repeatability, exact bypass, 136 B active browser effect storage, and 0 added fixed frames. Native `make test` and `make windows-cross-build` also pass; the native allocation test confirms no process-time allocation. The native object is 160 B.
+
+`make bench-fractal-tremolo-ducking` on AMD Ryzen 9 5950X Release used 48 kHz stereo, 128-frame callbacks, and a 2.6667 ms deadline. Values are isolated processor-call time as a percentage of that deadline:
+
+| Profile | p50 | p95 | p99 | p99.9 | Max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Off | 0.0626% | 0.0705% | 0.0709% | 0.2689% | 1.5964% |
+| Sine LFO Clip 0% | 0.0623% | 0.0627% | 0.0754% | 0.2737% | 0.8209% |
+| LFO Clip 100% | 0.0675% | 0.0679% | 0.0780% | 0.3060% | 0.8798% |
+| Square Duty Cycle 50% | 0.0161% | 0.0169% | 0.0173% | 0.0379% | 0.3716% |
+| Square Duty Cycle 95% | 0.0165% | 0.0165% | 0.0169% | 0.0401% | 0.8749% |
+| Sine Shape 50% | 0.0623% | 0.0626% | 0.0627% | 0.2707% | 0.8352% |
+| Sine Shape 0% | 0.0855% | 0.0859% | 0.0863% | 0.3079% | 0.7733% |
+| Sine Shape 100% | 0.0855% | 0.0859% | 0.0863% | 0.2925% | 0.8130% |
+
+The highest measured maximum was 1.5964% of the desktop callback deadline. These are processor-call measurements on one desktop CPU, not Android/Linux/Windows target-device predictions. Human listening, hardware comparison, installed firmware, and target-device timing remain open.
+
 ## Fractal FM9-family Surround Delay (2026-11-26)
 
 The isolated benchmark uses an AMD Ryzen 9 5950X Release build, 48 kHz, stereo, 128-frame callbacks (2.667 ms deadline), 3,000 warm-up callbacks and 20,000 measured callbacks. The processor grows delay history only during parameter updates, not in `process()`. Default stereo owns 144,168 B natively; the browser/WASM smoke reports 144,124 B. The project caps each selected delay at four seconds; maximum-time stereo owns 1,536,168 B at 48 kHz. Dry audio has no fixed algorithmic latency; wet echoes follow their selected time.
@@ -1567,7 +1606,7 @@ The active processor uses a fixed 2-second stereo ring. Native memory is 768,288
 On AMD Ryzen 9 5950X Release at 48 kHz stereo with 128-frame callbacks (2.667 ms), repeat-run callback load was:
 
 | Pan mode | p50 | p95 | p99 | p99.9 | max |
-|---|---:|---:|---:|---:|---:|
+|---|---|---:|---:|---:|---:|---:|
 | Sine | 0.0979% | 0.1223% | 0.1526% | 0.3761% | 2.5156% |
 | Triangle | 0.0979% | 0.0990% | 0.1511% | 0.3296% | 0.7181% |
 | Envelope | 0.0979% | 0.0990% | 0.1005% | 0.3068% | 0.4448% |
@@ -1733,6 +1772,7 @@ These are isolated processor-call measurements on one desktop host, not complete
 | High | 0.182% | 0.187% | 0.284% | 0.424% | 1.562% |
 
 These are isolated desktop measurements, not tablet or full-chain performance. Human listening, device timing, exact FM9 Mark II Turbo applicability, and installed firmware remain unverified; no Fractal profile values, settings, DSP, or sound parity are claimed.
+
 ### Through-Zero Flanger LFO Quantize browser/WASM bridge (2026-12-04)
 
 The project-authored selector now passes Off or 2–16 phase bins from the categorized browser UI through the WebAssembly setter to the existing native `lfo_quantize_steps` implementation. It is Off by default and disabled outside Auto mode. The November 2026 Fractal Blocks Guide (printed Flanger p. 50) describes stepped LFO behavior similar to sample-and-hold but publishes no step range, default, or phase-bin algorithm. The selector does not claim Fractal setting, DSP, or sound parity. The existing processor already owns the per-channel bin state; exposing the control adds no DSP state, delay storage, or fixed latency. Native tests cover allocation-free processing and mode/reset behavior.
@@ -1767,16 +1807,16 @@ The new state is held in the existing processor object and uses the existing two
 
 The active profiles show no consistent modulation cost difference at these percentiles; host timing varies between runs. A 20.3034% maximum occurred in one Random profile but remained below the 2.6667 ms callback deadline; its cause is unknown. Bypass-tail drain continues reading the existing ring. The bypass profiles use a primed delay tail and feed no new input while measuring. Desktop timings do not establish Android, Windows-device, or Fender DSP performance.
 
-## Fender Big Green / Big Horn Fuzz control-role coverage — project-authored Two-Stage Fuzz (2026-11-30)
+## Fender Big Green / Big Horn Fuzz control-role coverage — project-authored Two-Stage Fuzz (remeasured 2026-11-30)
 
-The Tone Master Pro Model Guide v1.1.100 / Rev A names Sustain, Level, Tone, Blend, and Mids for Big Green and Big Horn Fuzz. Numeric ranges/defaults and circuit DSP are unpublished. TabletFX's Sustain 0–1 (0.65), Level −24…+12 dB (0 dB), Tone 0–1 (0.5), Clean signal Blend 0–1 (0), and Mids 0–1 (0.5) are project-authored. Clean signal Blend is 0=fuzz only and 1=clean only; this direction is not represented as Big Horn's fully-clockwise-full-effect convention. Firmware history was checked through v1.8.85 (2026-11-18); installed unit firmware is unknown.
+The Tone Master Pro Model Guide v1.1.100 / Rev A names Sustain, Level, Tone, Blend, and Mids for Big Green and Big Horn Fuzz. Numeric ranges/defaults and circuit DSP are unpublished. TabletFX's Sustain 0–1 (0.65), Level −24…+12 dB (0 dB), Tone 0–1 (0.5), Clean signal Blend 0–1 (0), and Mids 0–1 (0.5) are project-authored. Clean signal Blend is 0=fuzz only and 1=clean only; this direction is not represented as Big Horn's fully-clockwise-full-effect convention. Firmware history was checked through v1.8.87 (2026-11-23); installed unit firmware is unknown.
 
 On AMD Ryzen 9 5950X Release at 48 kHz stereo/128-frame callbacks (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks, default and high-Sustain profiles each missed 0/20,000 deadlines, allocated 0 times in processing, and used 152 B of native effect state. Values below are whole-processor callback budget percentages, not an isolated effect-only CPU delta:
 
 | Profile | p50 | p95 | p99 | p99.9 | max | Misses |
 |---|---:|---:|---:|---:|---:|---:|
-| Default controls | 0.0368% | 0.0461% | 0.0626% | 0.1980% | 1.4513% | 0/20,000 |
-| High Sustain | 0.0356% | 0.0360% | 0.0608% | 0.1789% | 1.2867% | 0/20,000 |
+| Default controls | 0.0368% | 0.0589% | 0.0638% | 0.2126% | 0.6431% | 0/20,000 |
+| High Sustain | 0.0360% | 0.0559% | 0.0626% | 0.2153% | 0.8577% | 0/20,000 |
 
 The focused HeadlessChrome 151 test played the existing local Guitar-TECHS stereo DI through Drive & fuzz ID 130 at 48 kHz. Dry RMS was 0.0592033 and fuzz RMS was 0.8684967; the capture confirms an output difference, not subjective quality or a Fender match. A 100% clean-signal Blend capture matched the dry output to approximately 2.66×10⁻¹⁶ RMS error after the control ramp. Active effect state was 140 B; the latest whole-chain measurement was 81,703,016 B and the fixed WASM heap was 100,663,296 B. The effect adds zero fixed latency. Native automated tests and the Windows MinGW shared-core/offline-renderer cross-build pass; native Windows runtime, device timing, and human listening remain untested.
 ## Line 6 Helix Stadium XL Nonlinear Reverb (2026-12-01)
@@ -1786,6 +1826,7 @@ The project-authored Reverb picker ID 135 / display 136 uses a fixed, preallocat
 `make bench-nonlinear-reverb` on an AMD Ryzen 9 5950X Release build measured 48 kHz stereo/128-frame callbacks against a 2.667 ms deadline. Native state was 163,000 B in both profiles. Callback time as a percentage of that deadline, p50/p95/p99/p99.9/max: default 0.3795/0.534412/0.639750/1.295290/5.928530%; maximum decay/predelay 0.382912/0.518663/0.633413/0.994538/2.295080%. These are isolated host measurements and do not predict tablet or other target-device load.
 
 `make web-test-nonlinear-reverb` used the existing local stereo Guitar-TECHS DI, 48 kHz, 48,000 input frames, and 24,000 silent tail frames. In tail frames 48,000–71,999, Gaussian wet-vs-dry difference RMS was 0.0001256441 and Full-vs-Gaussian difference RMS was 0.0010776971. With bypass applied at frame 48,000, Trails On retained a 0.0003589833 difference from dry in that window; Trails Off residual was 0. The test-only worklet scheduler acknowledged the exact boundary at 96,000 interleaved samples. Active effect memory was 162,800 B. These are test-fixture output differences, not perceptual or device comparisons. Manual listening and physical-device/target-hardware checks remain open.
+
 ## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)
 
 The project-authored Delay ID136 / display137 has fixed 2-second stereo ring storage: native effect state is 830,688 B and active browser/WASM effect memory is 830,472 B. It adds zero fixed input latency. Storage is allocated outside the audio callback and remains bounded across parameter settings; processing performs no heap allocation.
@@ -1796,15 +1837,19 @@ A subsequent `make bench-heliosphere-delay` run on 2026-12-01, using the same ma
 
 `make web-test-heliosphere-delay` passed Headless Chrome 151 using the existing stereo Guitar-TECHS DI at 48 kHz, with 48,000 input frames followed by 96,000 silent frames. The picker reported Delay ID136/display137. Against the same-browser dry capture, the default processed output difference RMS was 0.0115951754 and the post-input tail-window difference RMS was 0.0049190668. Trails On retained that tail difference; Trails Off residual was 0. The active browser effect memory report was 830,472 B. These fixture comparisons establish code-path behavior only, not subjective quality or a Line 6 match. Manual listening, physical-device comparison, installed firmware, and Android/Linux/Windows target-device timing remain open.
 
-## Fractal FM9-family Crystal Echoes — project-authored granular pitch delay (2026-12-01)
+On 2026-12-04, the browser smoke test added note-time UI assertions: dotted eighth at 90 BPM resolves to 500 ms, whole-note sync at 20 BPM caps at 2,000 ms, and switching back restores the 380 ms manual value. The test uses the fixture's appended zero-PCM window to check that Trails On emits a tail and Trails Off emits none; a same-browser dry capture was not used for this tail assertion because its sample alignment sometimes included DI signal in that window. The UI sends the resolved milliseconds through the existing 11-value message, so the update adds 0% audio DSP work, 0 B to native/WASM processor state, and zero fixed latency. This reports processor/callback cost only; DOM controls use a small amount of main-thread/UI memory.
 
-The project-authored Pitch effect at picker ID 138 / display 139 uses two independent granular pitch-delay voices with bounded, preallocated histories. Native state is 1,142,296 B; active browser/WASM effect memory is 1,142,104 B. Processing makes no heap allocations and the dry path has zero fixed latency; wet output is delayed by the selected delay/splice windows. It does not track input notes or claim Fractal DSP/settings/sound parity. The November 2026 Fractal Audio Blocks Guide, printed p. 84, documents two pitch voices, reverse snippets, splice/delay timing, feedback routing, diffusion, and crossfade; it gives Shift ±24 semitones, Detune ±50 cents without LFO, and Delay 0–2,000 ms. Other exact bounds/defaults and FM9 Mark II Turbo firmware applicability remain unknown.
+The 2026-12-04 `make bench-heliosphere-delay` run used an AMD Ryzen 9 5950X Release build, 48 kHz stereo, 128-frame callbacks, a 2.66667 ms deadline, 2,000 warmups, and 20,000 measured callbacks/profile. Native state remained 830,688 B, fixed latency was 0 frames, and there were no deadline misses. Callback-budget percentages p50/p95/p99/p99.9/max were default 0.28837/0.38175/0.47213/1.03204/8.60122% and maximum controls 0.29325/0.44138/0.49991/0.76691/36.73972%. The maximum-controls profile had a high isolated maximum; its cause is unknown. This UI-only update adds no callback operations, and these desktop measurements do not predict target-device timing.
 
-`make test-crystal-echoes` passed its focused CTest (1/1), including independent voices, reverse snippet order, splice seam/crossfade continuity, DUAL/BOTH/PING-PONG feedback routing, bounded feedback decay/no sustained clipping, stereo, block invariance, reset, finite output, and no process allocation. `make windows-cross-build` passed the MinGW C++ core/offline renderer and Crystal benchmark compilation.
+## Fractal FM9-family Crystal Echoes — project-authored granular pitch delay (2026-12-02)
 
-`make bench-crystal-echoes` on AMD Ryzen 9 5950X Release used 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 1,000 warm-up and 10,000 measured callbacks per profile. Native effect state was 1,142,296 B. Callback time as a share of the deadline, p50/p95/p99/p99.9/max: default 0.5914/0.7946/0.9075/1.2038/1.6448%; maximum project settings 0.6761/0.8415/1.0628/1.3219/2.3779%. These isolated host measurements do not predict target-device performance.
+The project-authored Pitch effect at picker ID 138 / display 139 uses two independent granular pitch-delay voices with bounded, preallocated histories. Native state is 2,139,832 B; active browser/WASM effect memory is 2,139,744 B. Processing makes no heap allocations and the dry path has zero fixed latency. Wet grains read backward through bounded history by up to 120 ms at 48 kHz; this is source look-back, not dry-path latency, and is separate from user-set delay. It does not track input notes or claim Fractal DSP/settings/sound parity. The November 2026 Fractal Audio Blocks Guide, printed p. 84, documents two pitch voices, reverse snippets, splice/delay timing, feedback routing, diffusion, and crossfade. That Crystal-specific section publishes no numeric ranges/defaults. Do not transfer limits from other Fractal pitch types. Exact FM9 Mark II Turbo applicability remains unknown.
 
-`make web-test-crystal-echoes` passed the focused Headless Chrome browser/WASM Play check with the local stereo Guitar Techs direct-input fixture: 48,000 guitar frames followed by 96,000 silent frames at 48 kHz. The categorized Pitch row, ID 138/display 139, was disabled by default and exposed all 30 project controls. Wet-vs-dry output difference RMS during the guitar input was 0.0387643 (peak 0.1278400); the post-input 2 s tail-window difference RMS was 0.0126658. Active effect memory was 1,142,104 B (stage-only, not whole-chain memory). The offline CLI has no Crystal reference stage, so this web-only effect is excluded from the 79-stage native CLI parity count. Fixture measurements establish code-path behavior, not audible quality. Human listening, physical Fractal comparison, exact model/firmware matching, and target-device timing remain open.
+`make test-crystal-echoes` passed its focused CTest (1/1), including independent voices, reverse snippet order, splice seam/crossfade continuity, DUAL/BOTH/PING-PONG feedback routing, bounded feedback decay/no sustained clipping, stereo, block invariance, reset, finite output, and no process allocation. `make windows-cross-build` passed the MinGW core/offline-renderer build with Crystal Echoes.
+
+`make bench-crystal-echoes` on AMD Ryzen 9 5950X Release used 48 kHz stereo, 128-frame callbacks (2.6667 ms budget). Callback time as a share of the deadline, p50/p95/p99/p99.9/max: default 0.3019/0.3761/0.4879/0.7950/20.9293%; maximum project settings 0.4320/0.5393/0.6563/0.8423/3.2817%. Both observed maxima were below one callback budget. These isolated host measurements do not predict target-device performance.
+
+`make web-test-crystal-echoes` passed the focused Headless Chrome browser/WASM Play check with the existing local stereo Guitar-TECHS direct-input fixture: 48,000 guitar frames followed by 96,000 silent frames at 48 kHz. The categorized Pitch row, ID 138/display 139, was disabled by default and exposed all 30 project controls. Wet-vs-dry output difference RMS during the guitar input was 0.0389442 (peak 0.1440469); the post-input 2 s tail-window difference RMS was 0.0122780. Active effect memory was 2,139,744 B (stage-only, not whole-chain memory). The offline CLI has no Crystal reference stage, so this web-only effect is excluded from CLI parity counts. Fixture measurements establish code-path behavior, not audible quality. Human listening, physical Fractal comparison, exact model/firmware matching, and target-device timing remain open.
 
 ## Line 6 Helix Stadium XL Dynamic Bloom Reverb (2026-12-01)
 
@@ -1821,12 +1866,6 @@ At 48 kHz stereo, the native effect reports 1,536,376 B of state and the prepare
 `make bench-crisscross-delay` on AMD Ryzen 9 5950X Release used 48 kHz stereo, 128-frame callbacks (2.66667 ms budget), and 20,000 measured callbacks per profile. Callback time as a share of the deadline, p50/p95/p99/p99.9/max: default project settings 0.1815/0.1852/0.3101/0.4665/1.6410%; maximum project settings 0.1485/0.1545/0.1643/0.3623/1.8210%. These isolated desktop processor-call measurements do not establish target-device performance.
 
 `make web-test-crisscross-delay` passed the focused Headless Chrome browser/WASM Play check using the existing local Guitar Techs stereo direct-input fixture: 48,000 guitar frames followed by 96,000 silent frames at 48 kHz. The picker reports Delay ID 139/display 140. Wet-vs-dry RMS difference over the captured output was 0.0586819419, wet peak was 0.3362829685, and natural post-input tail RMS was 0.0275221074. A sample-count scheduled bypass at the end of the 48,000 stereo input frames was acknowledged at 96,000 interleaved samples; Trails On tail RMS was 0.0279309626 and Trails Off residual was 0. Active effect memory was 1,536,328 B (not whole-chain WASM memory). The web-only effect is not part of the 79-stage native CLI parity set. Human listening, physical-device comparison, and target-device timing remain open.
-
-## Fender Tone Master Pro Standard Tremolo control coverage (2026-12-02)
-
-Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 34, names Rate, Intensity, Tap Division, Duty Cycle, Shape, and LFO Clip. The guide publishes no numeric bounds/defaults, waveform curves, clip law, or control interactions. TabletFX exposes the corresponding project-authored controls on Modulation Tremolo ID 15: Shape 0–100% (50% neutral; Sine/Triangle only), Duty 5–95% (50% default; Square only), 11 beat divisions (quarter-note default), and LFO Clip 0–100% (0% default). Shape bends a normalized LFO curve; clipping moves a symmetric threshold from full peak to half peak and renormalizes. These choices are not Fender control or sound parity. Step Tremolo is a separate effect at ID 97.
-
-`make web-test-fender-tremolo-controls` passes native checks and Headless Chrome Play using the local prerecorded stereo guitar-DI fixture. It verifies the categorized Modulation row, neutral defaults, rate/tap mapping, distinct Shape/Clip/Duty output, reset repeatability, exact bypass, 136 B active browser effect storage, and 0 added fixed frames. Native `make test` and `make windows-cross-build` also pass; the native allocation test confirms no process-time allocation. The native object is 160 B.
 
 ## Fractal FM9 Mark II Turbo Custom Shifter — project-authored (2026-12-02)
 
@@ -1854,6 +1893,7 @@ On AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo with 128-frame ca
 | 8 voices, 15 ms granule | 0.6968% | 1.7314% | 2.6596% | 3.5753% | 6.6531% | 0/20,000 |
 
 The large isolated maxima are scheduler/host outliers; no profile missed its callback deadline. These are processor-call timings on this desktop, not whole-chain load or a prediction for mobile hardware. One, four, and eight voices run respectively at 0.397%, 0.993%, and 1.814% p95 of the callback budget in this test. `make test` and the focused local-guitar `make web-test-fractal-plex-detune` pass; `make windows-cross-build` passes the Windows MinGW core/offline-renderer build. A separate full `make web-browser-test` run still fails in its unrelated existing Through-Zero Flanger smoke; the focused Detune test passes. Human listening, Windows runtime/UI, Android/Linux/Windows device timing, exact FM9 Mark II Turbo applicability, and installed firmware remain unverified. No Fractal DSP/settings/latency/sound parity is claimed.
+
 ## Fractal Plex MUTE FX IN series bypass — 2026-12-05
 
 `make test-plex-delay-bypass-metrics` ran the focused Plex Delay test in the Linux CMake Release build. The benchmark warmed the same 48 kHz stereo Plex processor for 16 active callbacks, then timed 10,000 `process_bypassed()` calls per block size with the project MUTE FX IN default. The CTest harness does not print the CPU model; percentages are isolated processor-call wall time divided by each callback deadline, not whole-chain CPU or a device prediction.
@@ -1866,6 +1906,7 @@ The processor reports 1,312,400 B of allocated state before and after both profi
 | 128 | 2.667 ms | 0.332288% | 0.446625% | 0.586875% | 1.34704% | 3.50411% | 1,312,400 B | 0 B | 1,024 B | 0/10,000 |
 
 The benchmark reports callback-cost fractions as percentages of the deadline, not as an absolute DSP hardware utilization measure. `make test-plex-delay-bypass-metrics` also passed the full 157-test native CTest suite, 13 fixture-safety tests, and docs validation; its verbose focused CTest output prints these measurements. The local prerecorded Guitar-TECHS DI browser Play smoke captured Mix-scaled dry output with relative RMS error 0 and an existing delay tail that decayed from 0.0185010 early RMS to 0.0130918 late RMS over the capture. `make windows-cross-build` compiled the MinGW shared core and offline renderer. Browser/native runtime on Windows, device CPU, and human listening remain unverified.
+
 ## Phrase Looper Double / Short Cut — 2026-12-03
 
 On AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, the Phrase Looper was benchmarked with a maximum 192,000-frame (4 s) stereo loop and fixed effect memory of 3,072,152 B (3,072,000 B sample storage). Each profile used 256 warm-up and 30,000 measured 128-frame callbacks at 48 kHz; the callback budget is 2.666667 ms. Timed regions contain only `process()`: loop recording, Play/overdub setup and snapshots, and deterministic input-block regeneration are outside the timing. Values are percentages of that callback budget, not whole-chain or hardware CPU load.
@@ -1881,9 +1922,13 @@ The stopped profile measures the current dry pass-through path; the project has 
 The focused HeadlessChrome 151 browser/WASM smoke used local prerecorded Guitar-TECHS DI. Two passing time-gated captures produced 9,216 recorded → 18,432 doubled → 9,216 kept → 3,686 recut frames with Play RMS 0.08894536, and 11,264 → 22,528 → 11,264 → 4,505 frames with Play RMS 0.0819448273. The capture frame count and output RMS vary between runs because the smoke drives record/stop controls on a browser clock; the reported WASM effect memory remained 3,072,112 B in both runs. These are functional smoke captures, not repeatable timing or audio-quality measurements.
 
 ## Phrase Looper replacement Short Cut playback — 2026-12-06
+
 The project-authored **Replace from playhead** command adds a two-tap replacement take to the existing Phrase Looper. The first tap pauses forward, full-speed cyclic playback and records a new suffix beginning at the current playback frame; the second tap ends capture, stops the transport, and makes playback start from the beginning of the edited phrase. Reverse, half-speed, one-shot, and pending-quantized states are rejected. This is a project interpretation of the XR1 manual's replacement-recording gesture, not a claim about XR1 behavior or DSP. Existing **Keep Prefix** remains a separate prefix-trim command.
+
 At 48 kHz stereo, fixed native effect state is 3,072,216 B, including the same 3,072,000 B sample storage as before and 56 B additional object state. Browser/WASM effect state is 3,072,152 B. Replacement uses the existing two fixed sample buffers, adds no sample storage or fixed latency, and `process()` performs no allocation. Capture length remains bounded by the existing 192,000-frame loop capacity.
+
 On AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, the latest benchmark run used 48 kHz stereo, a 128-frame callback (2.666667 ms budget), a two-second loop, 256 warm-up callbacks, and 30,000 measured callbacks per profile. Timed regions contain `process()` only; recording setup and deterministic input regeneration are outside timing. The contiguous-playback comparison measured p50/p95/p99/p99.9/max at 0.048000/0.067125/0.069750/0.512663/5.137650% of the callback budget. Split playback during the replacement-suffix splice measured 0.054750/0.085125/0.089250/0.469125/4.581488%, a p95 increase of 0.018 percentage points for the split path in this run. Both profiles had 0/30,000 deadline misses; neither approached the callback deadline. Desktop maximums varied substantially between runs, so interpret those as host-scheduling outliers. These are isolated processor timings, not full-chain CPU, target-device performance, or a glitch-free guarantee.
+
 ## Fractal Multi-Delay per-tap Ring Mod — processor-call benchmark (2026-12-04)
 
 Latest make bench-fractal-multitap-global-mix run on an AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks. All four per-tap modulators used 713/887/1,109/1,427 Hz, per-line Mix 100%, Master Frequency 1.25×, Master Mix 100%. Ring Mod uses a sine/cosine recurrence and normalizes every 1,024 samples; it adds no sample buffer, fixed latency, or process-time allocation. The benchmark reports MultiDelay::memory_bytes(), which includes the full effect object and existing delay storage (525,048 B), not an isolated Ring Mod allocation.
@@ -1893,6 +1938,8 @@ Latest make bench-fractal-multitap-global-mix run on an AMD Ryzen 9 5950X, GCC 1
 | Default stereo Multi-Delay | 0.1219 / 0.1973 / 0.2543 / 0.5734 / 6.7603% | 0/20,000 |
 | Quad Parallel, all four Ring Mods active | 0.3836 / 0.4725 / 0.5989 / 0.9027 / 2.4042% | 0/20,000 |
 | Quad Series, all four Ring Mods active | 0.1635 / 0.4328 / 0.5224 / 0.9068 / 1.8413% | 0/20,000 |
+
+These measurements are isolated processor-call costs on this desktop CPU, not full-chain load, tablet/phone performance, or Fractal hardware DSP utilization. The native tests verify no allocations; local prerecorded stereo DI browser/WASM Play confirms changed output. Listening, hardware comparison, exact device firmware, and target-device timing remain open.
 ## Sweep Delay Goose kernel checkpoint (2026-12-04)
 
 The production Sweep Delay wrapper now calls the generated Goose kernel. At 48 kHz, stereo, 128 frames per callback (2.66667 ms budget), isolated measurements are:
@@ -1908,10 +1955,14 @@ The production object plus stereo ring used 768,312 B at defaults and 2,304,312 
 
 Native tests and 48 kHz browser/WASM playback of 48,000 stereo frames from the local prerecorded guitar DI passed. Headless Chrome capture matched the isolated native ID42 render with maximum absolute error 2.98e-8 and RMS error 1.06e-9. Windows MinGW cross-build passed; Windows runtime, Android NDK/device execution, and human listening remain unverified. The current default control vector is 350 ms, 25% feedback, 25% mix, 250–6,000 Hz sweep, Q 1.2, 0.5 Hz sine, 90-degree phase, Bandpass, with the remaining controls at their existing defaults.
 *** End of File
+
 ## Phrase Looper Half Time capture — 2026-12-05
+
 **Project Phrase Looper Play Once (2026-12-05).** This is a transport command on the existing project-authored four-second, single-layer looper, not a separate effect. From Stopped it plays one recorded pass and stops at the wrap; when requested during playback it finishes the current pass then stops. Ordinary Play remains cyclic. Native tests cover one-shot completion and first-pass-recording/overdub transitions. Four HeadlessChrome 151 browser runs using prerecorded Guitar-TECHS DI passed: three implementer runs captured 65,536 full-speed / 32,768 Half Time frames (0.5 ratio), and the independent root run captured 66,560 / 32,768 (0.4923077) because browser polling advanced by one 1,024-frame quantum, within the 2% assertion. Play Once output RMS was 0.0924477, with stopped state 0 and post-wrap RMS 0; ordinary Play remained state 2 after two passes. Native processor memory was 3,072,160 B (3,072,000 B sample storage); the browser reported 3,072,120 B effect memory. Play Once adds no sample buffer, callback allocation, or fixed latency. The native 1,024-callback full-speed profile measured p50/p95/p99/p99.9/max 0.021000/0.094500/0.141000/0.243375/0.292125% of the 2.666667 ms budget; Half Time measured 0.014250/0.026625/0.033750/0.036000/0.974288%, with zero deadline misses. These are the existing full-speed and Half Time profiles, not a separate one-shot CPU measurement. `make windows-cross-build` passed. Manual listening and device timing remain open.
 The XR1 User Manual V1.1.0 says Half Time plays back and records at half speed; it does not publish the capture method, model-specific range/default, DSP, or latency. TabletFX implements a default-off project mode that stores every other input frame (including the final odd endpoint when necessary) and uses the existing half-speed playback. Five input frames produce three stored frames. This is a project interpretation, not an XR1 algorithm claim.
+
 On AMD Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz stereo with 128-frame callbacks (2.666667 ms budget), the latest diagnostic measured 1,024 callbacks per profile after warmup. Full-speed capture used 3,072,160 B total fixed memory and measured p50/p95/p99/p99.9/max at 0.034163/0.233625/0.301875/0.442163/1.583288% of the callback budget, with 0/1,024 deadline misses. Half Time used the same 3,072,160 B and measured 0.025875/0.039000/0.064125/0.093000/0.366375%, also with 0/1,024 misses. The prior build used 3,072,152 B, so the mode adds 8 B and no sample buffer. Native instrumentation found no `process()` allocations. These are short, isolated desktop diagnostics; run-to-run scheduler outliers vary, and the results are not whole-chain, tablet, or XR1 DSP guarantees.
+
 The focused HeadlessChrome 151 browser/WASM test with local prerecorded Guitar-TECHS DI passed replacement capture and nonzero playback checks. Its latest time-gated run recorded 11,264 full-speed frames and 4,096 Half Time frames (ratio 0.364, playback RMS 0.05711); browser-clock timing makes those counts variable. The mode adds no fixed audio latency. Windows MinGW cross-build and focused native boundary tests passed. Real-device timing and human listening remain unverified.
 
 ## Fractal FM9-family Multi-Delay per-voice Chorus — callback benchmark (2026-12-05)
@@ -1929,7 +1980,12 @@ The active profile adds 0.4436 / 0.4976 / 0.6068 / 0.6331 percentage points at p
 An independent same-day rerun using the same parameters and callback counts measured baseline p50/p95/p99/p99.9/max at 0.1391/0.2209/0.2591/0.4999/0.9882% and four-voice Chorus at 0.5802/0.6780/0.8948/1.1940/2.2426%, with 0/20,000 misses in each profile. The active p95 delta was 0.4571 percentage points. State remained 525,192 B; processing remained allocation-free with zero added fixed latency. This spread across same-day runs is retained as host-timing variation, not a change in effect quality or target-device DSP.
 ## XR1 Wow Flutter descriptor-control rerun (2026-12-05)
 
-After moving XR1 control-path default/range sanitation to its static parameter descriptor, `make bench-xr1-wow-flutter` passed. The audio processing loop was unchanged; this rerun confirms the effect's current callback budget and memory cost, not a claim that descriptor access adds measurable DSP work. Percentages are callback processing time divided by that block's deadline. Each profile ran 20,000 isolated processor callbacks with no deadline misses.
+After moving XR1 control-path default/range sanitation to its static parameter
+descriptor, `make bench-xr1-wow-flutter` passed. The audio processing loop was
+unchanged; this rerun confirms the effect's current callback budget and memory
+cost, not a claim that descriptor access adds measurable DSP work. Percentages
+are callback processing time divided by that block's deadline. Each profile ran
+20,000 isolated processor callbacks with no deadline misses.
 
 | Sample rate / channels | Frames / deadline | Effect state | p50 / p95 / p99 / p99.9 / max of deadline | Misses |
 | --- | ---: | ---: | --- | ---: |
@@ -1968,6 +2024,7 @@ descriptors; `make web-build` produced a 1,235,283-byte module; the full
 browser/native comparisons; and `make windows-cross-build` compiled all 87
 MinGW targets. Listening and physical device checks remain manual. No Line 6 or
 Z.Vex algorithm, settings, or sound parity is claimed.
+
 ## XRecer XR1 Mice Distortion — project-authored effect (2026-12-06)
 
 The XR1 User Manual V1.1.0 (November 2026) Effects List puts Mice Distortion
@@ -2009,15 +2066,16 @@ met the deadline. These are Linux desktop processor-call measurements, not
 whole-chain CPU, Android/Windows device timing, or a hardware DSP-meter reading.
 Human listening, physical XR1/RAT comparison, installed XR1 firmware, and
 target-device runtime/timing remain manual or unknown.
+
 ## XR1-inspired Phrase Looper Single Play transport — 2026-12-06
+
 The official XR1 User Manual V1.1.0 Looper page (checked 2026-12-05) documents Single Play as a state-dependent transport: from stopped, play once; while playing, finish the current pass and stop; during first-pass recording, finish/save then play once; during overdub, finish/save and stop at the pass end. This is a manual revision, not installed-firmware evidence, and applicability to Simple Looper remains unknown. The FAQ does not identify the Quantize block variant or publish subdivisions/defaults or tempo-change behavior. [XR1 Looper manual](https://wiki.xrecer.com/docs/looper/index.html) · [XR1 FAQ](https://www.xrecer.com/pages/faq)
+
 **Correction to the 2026-12-05 Play Once note above:** the project command starts a one-shot from the loop beginning (or end in reverse); invoking it while already playing restarts that one-shot. It does not finish the current pass. The new project-authored **Single Play** control implements the four XR1-documented transport cases above while retaining Play Once's existing restart behavior. This is functional inspiration only, not XR1 UI, DSP, firmware, or sound parity.
+
 Single Play's active-playback diagnostic on AMD Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz stereo, 128-frame callbacks and a 2.666667 ms deadline measured 1,024 callbacks (192,000-frame loop, after warmup) at p50/p95/p99/p99.9/max 0.025125/0.025500/0.026625/0.040500/0.043125% of the callback budget, with 0/1,024 deadline misses. This is an isolated `process()` measurement, not total-chain or target-device DSP use. Current native state is 3,072,216 B (3,072,000 B sample storage) and browser/WASM effect memory is 3,072,152 B; Single Play adds no measured state bytes, sample storage, process-time allocation, or fixed audio latency.
+
 The Single Play focused HeadlessChrome 151 smoke on local prerecorded Guitar-TECHS DI completed the current 26,214-frame pass in 227.835 ms, with active playback RMS 0.044411 and post-wrap RMS 0; browser/WASM effect memory was 3,072,152 B. Native tests cover stopped, active cyclic playback, first-pass recording, overdub, quantized stop, restart distinction, fixed memory, and zero callback allocations. `make windows-cross-build` verifies compilation only; Windows runtime, listening, target-device timing, and XR1 hardware comparison remain manual.
-
-## XR1 Quantize coverage on the existing Phrase Looper (2026-12-06)
-
-The optional project grid scheduler is part of the existing Phrase Looper, not a new effect. Its fixed-size `LoopQuantizer` state adds no audio buffer, fixed algorithmic latency, or processing-time allocation; native stereo state remains 3,072,216 B and active WASM state 3,072,152 B. Quantization is Off by default. On AMD Ryzen 9 5950X Release, 48 kHz stereo, a maximum 192,000-frame loop, and 128-frame callbacks, `make bench-phrase-looper` measured whole-processor playback p50/p95/p99/p99.9/max at 0.025500/0.025875/0.044625/0.071625/20.084813% of a 2.667 ms callback deadline; overdub measured 0.028500/0.047250/0.054000/0.202500/1.125000%, with zero misses in 30,000 steady callbacks per profile. This benchmark does not isolate quantizer-enabled versus disabled cost. This documentation checkpoint adds no DSP; no incremental CPU percentage is claimed.
 
 ## Project-authored Step Tremolo benchmark (2026-12-06)
 

@@ -75,6 +75,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-bypass"] = {
         "+          plexBypass: plexBypassSmoke,",
     ),
 }
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {
     "CMakeLists.txt": (
         "+add_executable(tabletfx_multiband_compressor_bench apps/multiband_compressor_bench.cpp)",
@@ -82,38 +83,26 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {
     ),
     "EFFECTS_MATRIX.md": (
         {"range": {
-            "hunk_header": "@@ -240 +250 @@ The current categorized browser picker has 116 entries, including Stereo Filter",
+            "hunk_header": "@@ -242 +255 @@ The current categorized browser picker has 116 entries, including Stereo Filter",
             "start_index": 0,
             "end_index": 2,
-            "sha256": "a427c6b10a4aad63dfa53420b67cc531768399f0348608eda40679a8e9128682",
-        }},
-    ),
-    "FLAGSHIP_EFFECT_COMPARISON.md": (
-        {"range": {
-            "hunk_header": "@@ -718 +709 @@ The guide's “Types” column counts variations inside a block. The instance co",
-            "start_index": 0,
-            "end_index": 2,
-            "sha256": "5546e6f6abfd52d045193f8b3242a766f7a03fd61f1e530814d315240f275e36",
+            "sha256": "d2379532c56c5004964635ffbec50c5de67f607850ce900112a1df66edf6eedb",
         }},
     ),
     "IMPLEMENTATION_CHECKLIST.md": (
         {"range": {
-            "hunk_header": "@@ -661 +666 @@ Latest integrated verification (2026-11-22) covers the 67-entry categorized brow",
+            "hunk_header": "@@ -688 +699 @@ Latest integrated verification (2026-11-22) covers the 67-entry categorized brow",
             "start_index": 0,
             "end_index": 2,
-            "sha256": "565347de4844dc88d48b533d0fa936f01277cb3ad299aa1ed702cfe9d1277c32",
-        }},
-        {"range": {
-            "hunk_header": "@@ -979 +984 @@ Latest integrated verification (2026-11-22) covers the 67-entry categorized brow",
-            "start_index": 0,
-            "end_index": 2,
-            "sha256": "d2217e272ae204d5f69da8f7a6c768b867951685bf0219cf7d7f72cc0a848f02",
+            "sha256": "cc85c29e88c52fa7542deeede473ad16246e9fa4a58e40a5f30ae2530c1dedb8",
         }},
     ),
     "LATENCY_AND_QUALITY.md": (
-        {"span": {
-            "start": "+## Current Multiband Compressor verification (2026-12-01)",
-            "line_count": 6,
+        {"range": {
+            "hunk_header": "@@ -777 +800 @@ Triple-Double Chorus has no fixed dry-path latency and owns 98,448 B at 48 kHz s",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "2c0415c9139addfc6c306dc88a6369943a2a898050f48c64bdf1156e27319510",
         }},
     ),
     "RESEARCH.md": (
@@ -123,13 +112,15 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {
         }},
     ),
     "research-state.json": (
-        {
-            "span": {
-                "start": '+      "name": "Fractal FM9 Mark II Turbo — Multiband Compressor",',
-                "start_offset": -1,
-                "line_count": 33,
-            }
-        },
+        '-      "documented_controls": "Three Low/Mid/High bands; Low/Mid crossover 50–5,000 Hz, Mid/High 100–10,000 Hz, 12/24 dB/oct; per-band Threshold, Ratio, Attack, Release, Level, Peak/RMS Detector, Mute, Knee Type, and Auto A/R. The guide says faster transients use faster times but publishes no numeric per-band ranges/defaults or exact Auto law.",',
+        '+      "documented_controls": "November 2026 FM9-family Blocks Guide p. 60: three Low/Mid/High bands; Low/Mid crossover 50–5,000 Hz, Mid/High 100–10,000 Hz, 12/24 dB/oct; per-band Threshold, Ratio, Attack, Release, Level, Peak/RMS Detector, Mute, Knee Type, Auto A/R direction; block-level Level, Balance, and Bypass Mode. The guide says faster transients use faster times but publishes no numeric MBC per-band or block-level ranges/defaults, Knee Type choice list, or exact Auto law.",',
+        '-      "project_controls": "Picker Dynamics ID 45/display 46. Project-authored 2,500 Hz Mid/High default, numeric ranges, crossover constraints, detector/filter design, stereo-linked gain reduction, and Auto transient law (off by default; 20% minimum time scale). No Fractal DSP/settings/sound parity claim.",',
+        '+      "project_controls": "Picker Dynamics ID 45/display 46. Project-authored 2,500 Hz Mid/High default, numeric ranges, crossover constraints, detector/filter design, stereo-linked gain reduction, and Auto transient law (off by default; 20% minimum time scale). Project block choices: Output Level −24…+12 dB (0 default), Balance L100…R100 (center), and bypass Thru/Mute (Thru default). Numeric Knee Width is a separate project-only control, not an asserted Fractal Knee Type equivalent. No Fractal algorithm/DSP/settings/control/sound parity claim.",',
+        '-        "browser": "make web-test-multiband-compressor passed local Guitar Techs stereo-DI Play; all-muted RMS/peak 0, distinct Low/Mid/High solo bands, active effect state 1,720 B.",',
+        '+        "browser": "make web-test-multiband-compressor passed local Guitar Techs stereo-DI Play; ID45/Dynamics/display46, all-muted RMS/peak 0, Low/Mid/High solo RMS 0.0430037/0.00862635/0.000624969, +6 dB Level RMS ratio 1.99526238, Balance endpoint mapping, bypass Thru RMS 0.04702685/Mute RMS 0, and active effect state 1,732 B.",',
+        '-        "benchmark": "make bench-multiband-compressor passed on Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks. Native state 1,728 B; zero fixed latency, allocations, and deadline misses. Manual p50/p95/p99/p99.9/max 0.3352/0.3387/0.5993/0.8580/1.7505%; Auto stress 0.6724/0.8412/1.0046/1.2623/3.5360%. Host measurement only."',
+        '+        "benchmark": "make bench-multiband-compressor passed on Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks. Native state 1,736 B; zero fixed latency, process allocations, and deadline misses. Manual p50/p95/p99/p99.9/max 0.3409/0.3424/0.5655/0.6139/1.6564%; Auto stress 0.6514/0.6574/0.8111/0.9769/2.1867%. Host measurement only."',
+        '+        "Fractal documents block-level Level, Balance, and Bypass Mode roles but not their numeric ranges/defaults or bypass choices; MBC Knee Type choices are not listed. The project\'s controls are not claimed as Fractal equivalents.",',
     ),
     "scripts/publish_checkpoint.py": (
         {"range": {
@@ -184,12 +175,12 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {
         }},
     ),
     "src/web/wasm_chain.cpp": (
-        {"range": {
-            "hunk_header": "@@ -331 +331,2 @@ public:",
-            "start_index": 0,
-            "end_index": 3,
-            "sha256": "4ada0c1fa9fbe720b7a6dc3c8d14078ea19b10bee3b1de8e28ddb46262758a4e",
-        }},
+        {"range": {"hunk_header": "@@ -4333 +4418,5 @@ public:", "start_index": 0, "end_index": 6, "sha256": "aca55a70b64d55ccd4b69843514fdc03cfe0938603b360765a0306a17a517519"}},
+        {"range": {"hunk_header": "@@ -4337,0 +4427,5 @@ public:", "start_index": 0, "end_index": 5, "sha256": "5eec550c7e286091258372394433ce6b85421d68d9d4f1116d04043150554ba4"}},
+        {"range": {"hunk_header": "@@ -4340,0 +4435 @@ public:", "start_index": 0, "end_index": 1, "sha256": "fc5d1796876becd75d70407602700d0e8a929c70c4c3b5f3f8493234152cde15"}},
+        {"range": {"hunk_header": "@@ -4364 +4459 @@ public:", "start_index": 0, "end_index": 2, "sha256": "79acf758d3c8ef072db08eb54191eb4ac4f6d52967d42e0124190721a671a55e"}},
+        {"range": {"hunk_header": "@@ -6624,6 +6771,9 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multiband_crossover(", "start_index": 0, "end_index": 4, "sha256": "6a94a0437d59f2dcc7e004f57ee5fea2c36c0c6bc37fd885ca4105a540078378"}},
+        {"range": {"hunk_header": "@@ -6627 +6776,2 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multiband_crossover(", "start_index": 0, "end_index": 3, "sha256": "3d6821c33f28403bb63a84670868c465e7678d16b50cbe94fde388b7005f54e5"}},
     ),
     "web/app.js": (
         {"range": {
@@ -257,10 +248,16 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {
     ),
     "web/audio-worklet.js": (
         {"range": {
-            "hunk_header": "@@ -715 +716 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            "hunk_header": "@@ -788 +793 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
             "start_index": 0,
             "end_index": 2,
-            "sha256": "9dfd3b7a70c9428c30dd4632b0e635a85aa80e75d31e586643eea62f9d1c7a31",
+            "sha256": "1fc589f68a9dde44f7ae90a0b8905966e7205965fc6d2704ff3a69c0bc3cf69e",
+        }},
+        {"range": {
+            "hunk_header": "@@ -790 +795,2 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            "start_index": 0,
+            "end_index": 3,
+            "sha256": "6ade67b29c780dd08f55e36365a8be08843b8ab9a0d37654595845bbc5978715",
         }},
     ),
     "web/index.html": (
@@ -320,19 +317,19 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {
         }},
     ),
 }
+
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["browser-test-stability"] = {
     "IMPLEMENTATION_CHECKLIST.md": (
-        "-- [~] Later full-suite reruns are not stable: one failed in the existing Fractal Resonator Play capture and another in Through-Zero Flanger. The focused `make web-test-fractal-resonator` passed once after adding the Porta WASM-memory probe, then failed on a nonmatching reset replay in a later run. The category change and bounded C-Verb test passed in the successful full run; these unrelated browser capture regressions still need isolation before the entire browser suite can be marked reliably green.",
-        "+- [x] Two consecutive full `make web-test` runs passed on 2026-12-04 after aligning repeated Play captures within one 128-frame Web Audio render quantum; the full-resolution residual thresholds remain unchanged. The outer suite deadline is 360 seconds, while per-capture deadlines remain unchanged. Both runs covered documentation/audio-fixture checks, 153 native CTests, the categorized picker, HeadlessChrome 151 with local prerecorded Guitar-TECHS guitar DI, playback/looper checks, Studio Pan Delay, and browser/native chain comparison.",
-        "-- [ ] **Browser/WASM audition:** The browser can load local prerecorded guitar audio, play it through the selected effect chain, and let the user compare processed output. Verify the actual categorized picker and playback path with local guitar audio; do not download dependency packages or audio fixtures without explicit need and approval.",
-        "+- [x] **Browser/WASM audition:** Verified twice with local prerecorded guitar audio in full `make web-test` on 2026-12-04, including selected-chain playback and browser/native comparison. No dependency packages or audio fixtures were downloaded.",
-        "-- [ ] **Categorized picker:** Keep effect choices organized by effect type and preserve distinct effect families; do not turn a broad product capability name into an unsupported effect model.",
-        "+- [x] **Categorized picker:** Full browser verification passed with effect choices organized by type and picker entries checked against their effect categories.",
+        "-- [ ] Run one clean complete `make web-test` after the separately assigned Three-Stage Distortion Play/reset failure is resolved; the current full run stopped at that unrelated assertion before reaching the Through-Zero Flanger route.",
+        "+- [x] Two consecutive complete `make web-test` runs passed on 2026-12-04, including the Through-Zero Flanger Bass Focus route, after the browser capture-alignment fix. The earlier Three-Stage Distortion Play/reset assertion no longer blocks the full suite.",
+        "-- [ ] The earlier browser/WASM Play/reset smoke passed at Modulation ID 124 (RMS difference 0.1674; replay/reset difference 0; 1,124 B effect state; fixed 100,663,296 B heap). A post-optimization focused browser/memory rerun is pending; the latest full `make web-test` stopped on a separate Fractal Surround Delay Global Mix capture assertion.",
+        "+- [x] Post-optimization `make web-test-essex-vibe` passed on 2026-12-04 in HeadlessChrome 151 with local prerecorded Guitar-TECHS DI. Wet/dry RMS difference 0.03911394; reset replay 0; tempo difference RMS 0.03918494; tempo reset 0. Active effect state is 1,128 B, chain storage 85,352,616 B, and WASM linear memory 100,663,296 B. Browser/native chain comparison passed.",
     ),
     "make/publish.mk": (
         {"span": {
-            "start": "+.PHONY: isolated-browser-test-stability-plan isolated-browser-test-stability-publish",
-            "line_count": 5,
+            "start": "+.PHONY: inspect-browser-test-stability-state-diff",
+            "line_count": 3,
         }},
     ),
     "scripts/checkpoint_line_selectors.py": (
@@ -344,7 +341,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["browser-test-stability"] = {
     "scripts/publish_isolated_checkpoint.py": (
         {"span": {
             "start": '+    "browser-test-stability": (',
-            "line_count": 8,
+            "line_count": 9,
         }},
         '+        "browser-test-stability",',
         {"span": {
@@ -358,6 +355,15 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["browser-test-stability"] = {
         "+            # end-to-end sequence to finish before the outer browser deadline.",
         "-            deadline = time.monotonic() + 180",
         "+            deadline = time.monotonic() + 360",
+    ),
+    "research-state.json": (
+        '-    "status": "Focused project implementation verified by native tests, local prerecorded guitar-DI browser/WASM Play, and Windows MinGW cross-build. The complete browser suite is not green: the latest make web-test run stopped before the TZF route at a separately assigned Three-Stage Distortion Play/reset assertion.",',
+        '+    "status": "Focused Through-Zero Flanger Bass Focus implementation remains verified by native tests, local prerecorded guitar-DI browser/WASM Play, Windows MinGW cross-build, and desktop callback benchmarks. Two consecutive complete make web-test runs passed on 2026-12-04 after test-only capture alignment within one 128-frame Web Audio render quantum; full-resolution residual thresholds and per-capture timeouts are unchanged. This closes the browser-suite blocker. Exact FM9 Mark II Turbo applicability, installed firmware, hardware behavior, target-device timing, and listening remain open.",',
+        '-      "full_suite": "make web-test exited 2 at Three-Stage Distortion Play/reset (peak 0.8765967, 48,000 active samples, wet RMS 0.6282219, reset RMS 0.0035202) before reaching the TZF route; this unrelated failure is tracked separately."',
+        '+      "full_suite": "Two consecutive complete make web-test runs passed on 2026-12-04, including all 153 native CTests, categorized local prerecorded Guitar-TECHS DI browser/WASM checks, the Through-Zero Flanger route, looper checks, Studio Pan Delay, and browser/native comparison. Capture comparisons align repeated AudioBufferSourceNode starts by at most 128 frames and retain full-resolution residual thresholds; the outer suite deadline is 360 seconds and per-capture timeouts are unchanged. The 2026-12-03 stop before this route remains recorded in the dated completed-checkpoint history."',
+        '-      "Full make web-test must be rerun after the separate Three-Stage Distortion reset failure is resolved.",',
+        '-    "status": "Focused project implementation verified by native tests, local prerecorded guitar-DI browser/WASM Play, and Windows MinGW cross-build. The complete browser suite is not green: the latest make web-test run stopped before the TZF route at a separately assigned Three-Stage Distortion Play/reset assertion."',
+        '+    "status": "Focused project implementation is verified by native tests, local prerecorded guitar-DI browser/WASM Play, Windows MinGW cross-build, and desktop callback benchmarks. Two consecutive complete make web-test runs passed on 2026-12-04 after bounded test-capture alignment; the browser-suite blocker is closed. Full-resolution residual thresholds and per-capture timeouts are unchanged. Exact FM9 Mark II Turbo applicability, installed firmware, hardware behavior, target-device timing, and listening remain open."',
     ),
     "web/app.js": (
         {"span": {
@@ -382,6 +388,420 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["browser-test-stability"] = {
         }},
     ),
 }
+PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {
+    "EFFECTS_MATRIX.md": ({"range": {
+        "hunk_header": "@@ -242 +255 @@ The current categorized browser picker has 116 entries, including Stereo Filter",
+        "start_index": 0, "end_index": 2,
+        "sha256": "d2379532c56c5004964635ffbec50c5de67f607850ce900112a1df66edf6eedb",
+    }},),
+    "IMPLEMENTATION_CHECKLIST.md": ({"range": {
+        "hunk_header": "@@ -688 +699 @@ Latest integrated verification (2026-11-22) covers the 67-entry categorized brow",
+        "start_index": 0, "end_index": 2,
+        "sha256": "cc85c29e88c52fa7542deeede473ad16246e9fa4a58e40a5f30ae2530c1dedb8",
+    }},),
+    "LATENCY_AND_QUALITY.md": ({"range": {
+        "hunk_header": "@@ -777 +800 @@ Triple-Double Chorus has no fixed dry-path latency and owns 98,448 B at 48 kHz s",
+        "start_index": 0, "end_index": 2,
+        "sha256": "2c0415c9139addfc6c306dc88a6369943a2a898050f48c64bdf1156e27319510",
+    }},),
+    "research-state.json": (
+        {"range": {"hunk_header": "@@ -3224,2 +3288,2 @@", "start_index": 0, "end_index": 4,
+                    "sha256": "4b74bc7505e933d15a14903b7b74aa77da452ac7a90684448741d20d9647a001"}},
+        {"range": {"hunk_header": "@@ -3228 +3292 @@", "start_index": 0, "end_index": 2,
+                    "sha256": "7b56ff789506f39fb60804e4a92b11799d79356ac5fed25a4bcb14dd7b3bae1a"}},
+        {"range": {"hunk_header": "@@ -3230 +3294 @@", "start_index": 0, "end_index": 2,
+                    "sha256": "d9ab8a2395fb0dae39e9391f3d62d0b1fb327d012558b7c8d8c7d4f521b0ea18"}},
+        {"range": {"hunk_header": "@@ -3232,0 +3297 @@", "start_index": 0, "end_index": 1,
+                    "sha256": "6866216c058b54435c98661a5ae0f1c562f655e9a303c7e55bc0486763bff73a"}},
+    ),
+    "src/web/wasm_chain.cpp": (
+        {"range": {"hunk_header": "@@ -4333 +4418,5 @@ public:", "start_index": 0, "end_index": 6,
+                    "sha256": "aca55a70b64d55ccd4b69843514fdc03cfe0938603b360765a0306a17a517519"}},
+        {"range": {"hunk_header": "@@ -4337,0 +4427,5 @@ public:", "start_index": 0, "end_index": 5,
+                    "sha256": "5eec550c7e286091258372394433ce6b85421d68d9d4f1116d04043150554ba4"}},
+        {"range": {"hunk_header": "@@ -4340,0 +4435 @@ public:", "start_index": 0, "end_index": 1,
+                    "sha256": "fc5d1796876becd75d70407602700d0e8a929c70c4c3b5f3f8493234152cde15"}},
+        {"range": {"hunk_header": "@@ -4364 +4459 @@ public:", "start_index": 0, "end_index": 2,
+                    "sha256": "79acf758d3c8ef072db08eb54191eb4ac4f6d52967d42e0124190721a671a55e"}},
+        {"range": {"hunk_header": "@@ -6624,0 +6771,3 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multiband_crossover(",
+                    "start_index": 0, "end_index": 4,
+                    "sha256": "6a94a0437d59f2dcc7e004f57ee5fea2c36c0c6bc37fd885ca4105a540078378"}},
+        {"range": {"hunk_header": "@@ -6627 +6776,2 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multiband_crossover(",
+                    "start_index": 0, "end_index": 3,
+                    "sha256": "3d6821c33f28403bb63a84670868c465e7678d16b50cbe94fde388b7005f54e5"}},
+    ),
+    "web/audio-worklet.js": (
+        {"range": {"hunk_header": "@@ -788 +793 @@ class TabletFxProcessor extends AudioWorkletProcessor {", "start_index": 0, "end_index": 2,
+                    "sha256": "1fc589f68a9dde44f7ae90a0b8905966e7205965fc6d2704ff3a69c0bc3cf69e"}},
+        {"range": {"hunk_header": "@@ -790 +795,2 @@ class TabletFxProcessor extends AudioWorkletProcessor {", "start_index": 0, "end_index": 3,
+                    "sha256": "6ade67b29c780dd08f55e36365a8be08843b8ab9a0d37654595845bbc5978715"}},
+    ),
+    "web/app.js": (
+        {"range": {"hunk_header": "@@ -2777 +3076,6 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca", "start_index": 0, "end_index": 7,
+                    "sha256": "959fefaf7d51442f86b08c77229ab08a4dcee8b0666d2b71df3caf435e441713"}},
+        {"range": {"hunk_header": "@@ -2883,0 +3188,47 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca", "start_index": 0, "end_index": 47,
+                    "sha256": "0bb7433e035fd4fb8db4ca944a95073eb01566929d5bba18c0eadc8fb2f8d1e6"}},
+        {"range": {"hunk_header": "@@ -2893,0 +3245,3 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca", "start_index": 0, "end_index": 3,
+                    "sha256": "80fc0c3c14a40c57b922f94ca8a39fc4cae5380a9ba003abc5f1aa3f0b581d85"}},
+        {"range": {"hunk_header": "@@ -4566,0 +5219,5 @@ const multibandAutoAttackRelease = document.querySelector(\"#multiband-auto-attac", "start_index": 0, "end_index": 5,
+                    "sha256": "c16a74ec7dad640342cc330f16f16066d1f31009a4c0607ec4130974aa134aef"}},
+        {"range": {"hunk_header": "@@ -7787,0 +8456,3 @@ for (const control of [", "start_index": 0, "end_index": 3,
+                    "sha256": "eaf8471c290f21fa332f56c0bb6687493f5983ca5881f0f12a6395a5233e0ca7"}},
+        {"range": {"hunk_header": "@@ -11007,0 +11759,6 @@ function updateMultibandCompressor() {", "start_index": 0, "end_index": 6,
+                    "sha256": "5515a86218ba577fa33d47938e41002caf0677828415518b90b489010d6fa02f"}},
+        {"range": {"hunk_header": "@@ -27408,0 +28959,3 @@ async function runBrowserSelfTest() {", "start_index": 0, "end_index": 3,
+                    "sha256": "0449e02e679ec8582d7e74714918b4adefac20f849e423b4e620d5bdbb1acc46"}},
+        {"range": {"hunk_header": "@@ -27421,0 +28975,6 @@ async function runBrowserSelfTest() {", "start_index": 0, "end_index": 6,
+                    "sha256": "8233622b4de5dcbfe22c9adf7fe38f4fabdfa64715aa7808db525c4d603aa75c"}},
+    ),
+    "web/index.html": (
+        {"range": {"hunk_header": "@@ -564,0 +586,3 @@", "start_index": 0, "end_index": 3,
+                    "sha256": "defa0743a2e36b549af7cef5aaa22415a48a0f80d66114c66f5bdd64bbf1dd3e"}},
+        {"range": {"hunk_header": "@@ -570 +594 @@", "start_index": 0, "end_index": 2,
+                    "sha256": "7b656d2e2e907cbdbe7cdd820609d0886ca13d6f50c84e52938f30c984742071"}},
+        {"range": {"hunk_header": "@@ -580 +604 @@", "start_index": 0, "end_index": 2,
+                    "sha256": "f55ee5e65c3cabf5402d264e092ee95029283a7dc2613bc11b15b4a83c33e151"}},
+        {"range": {"hunk_header": "@@ -590 +614 @@", "start_index": 0, "end_index": 2,
+                    "sha256": "402c0626c3be09169678a79bf8f2bc69"}},
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {}
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["feedback-generator-benchmark-20261203"] = {
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {
+            "start_prefix": "-| Feedback generation | Helix Stadium lists a mono Feedbacker;",
+            "line_count": 2,
+        }},
+    ),
+    "RESEARCH.md": (
+        {"span": {
+            "start_prefix": "-The project now includes feedback-generator as a separately labeled, project-authored Dynamics stage.",
+            "line_count": 2,
+        }},
+        {"span": {
+            "start_prefix": "-TabletFX already has a Dynamics-category `feedback-generator` using one monophonic guitar tracker.",
+            "line_count": 2,
+        }},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {
+            "start_prefix": "+### Feedback Generator isolated callback benchmark (2026-12-03)",
+            "line_count": 19,
+        }},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {
+            "start_prefix": "+- [x] **2026-12-03 benchmark rerun:**",
+            "line_count": 1,
+        }},
+    ),
+}
+
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["feedback-generator-benchmark-20261203"] = {}
+
+# Prime BBD shares several long UI/WASM hunks with later uncommitted effects.
+# Select only BBD operations; the focused-only list token is merged separately
+# into a disposable index from the exact HEAD line.
+PARTIAL_CHECKPOINT_LINE_SELECTORS["prime-bbd-delay"] = {
+    "web/app.js": (
+        '+  "Prime BBD Delay · project-authored",',
+        '+  primeBbdDelay: [0, 350, 0.35, 0.25],',
+        {"span": {"start": '+const primeBbdDelayMode = document.querySelector("#prime-bbd-delay-mode");', "line_count": 7}},
+        {"span": {"start": "+function updatePrimeBbdDelay() {", "line_count": 26}},
+        {"span": {"start": "+async function runPrimeBbdDelayBrowserSmokeTest(reference, captureView, captureBuffer) {", "line_count": 191}},
+        {
+            "replace": {
+                "before": "-    const expectedEffectIds = Array.from({ length: 135 }, (_, index) => index);",
+                "current": "+        const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);",
+                "selected": "+    const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);",
+                "hunk_header": "@@ -26410,2 +27776,2 @@ async function runBrowserSelfTest() {",
+                "allow_intervening_changes": True,
+                "allow_cross_hunk_staged": True,
+            }
+        },
+        {
+            "span": {
+                "start": '-    if (delayIds.join(",") !== "21,38,39,40,41,42,54,55,62,64,66,68,72,75,76,84,91,92,117,118,123,125,134,136" || effectCount.value !== `24 of ${effectRows.length}` ||',
+                "line_count": 2,
+            }
+        },
+        {
+            "span": {
+                "start": '-      throw new Error(`Delay category check failed: expected 26 IDs including Ratchet 134, Heliosphere-Inspired Delay 136, Crisscross Delay 139, and Tesselator Delay 140; actual=${delayIds.join(",")}, count=${effectCount.value}; the chain state must remain unchanged.`);',
+                "line_count": 2,
+            }
+        },
+        '+    // Prime BBD Delay has a focused Play/WASM test, not an offline CLI parity stage.',
+        '+    parityEnabled[147] = false;',
+        '+        if (new URLSearchParams(location.search).get("selftest") !== "prime-bbd-delay" &&',
+        {
+            "replace": {
+                "before": '-     if (parityEnabled.length !== EFFECT_NAMES.length || activeProcessorIndices.length !== 79 ||',
+                "current": '+            (parityEnabled.length !== EFFECT_NAMES.length || activeProcessorIndices.length !== 82 ||',
+                "selected": '+            (parityEnabled.length !== EFFECT_NAMES.length || activeProcessorIndices.length !== 79 ||',
+                "hunk_header": "@@ -28491,3 +29891,4 @@ async function runBrowserSelfTest() {",
+                "allow_intervening_changes": True,
+                "allow_cross_hunk_staged": True,
+            }
+        },
+        {
+            "replace": {
+                "before": '-             activeProcessorIndices[0] !== 1 || activeProcessorIndices.at(-1) !== 115) {',
+                "current": '+             activeProcessorIndices[0] !== 1 || activeProcessorIndices.at(-1) !== 143)) {',
+                "selected": '+             activeProcessorIndices[0] !== 1 || activeProcessorIndices.at(-1) !== 115)) {',
+                "hunk_header": "@@ -28491,3 +29891,4 @@ async function runBrowserSelfTest() {",
+                "allow_intervening_changes": True,
+                "allow_cross_hunk_staged": True,
+            }
+        },
+        {
+            "replace": {
+                "before": '-               throw new Error("The all-effect chain must contain 79 optional processors between input trim and output utilities.");',
+                "current": '+           throw new Error("The all-effect chain must contain 82 optional processors between input trim and output utilities.");',
+                "selected": '+           throw new Error("The all-effect chain must contain 79 optional processors between input trim and output utilities.");',
+                "hunk_header": "@@ -28491,3 +29891,4 @@ async function runBrowserSelfTest() {",
+                "allow_intervening_changes": True,
+                "allow_cross_hunk_staged": True,
+            }
+        },
+        {"span": {"start": '+      if (new URLSearchParams(location.search).get("selftest") === "prime-bbd-delay") {', "line_count": 17}},
+    ),
+    "src/web/wasm_chain.cpp": (
+        '+#include "tabletfx/effects/prime_bbd_delay.hpp"',
+        {"span": {"start": "+        prime_bbd_delay_ = std::make_unique<tabletfx::PrimeBbdDelay>(", "line_count": 2}},
+        "+    bool prime_bbd_delay_enabled_ = false;",
+        {
+            "line": {
+                "operation": "+        if (index == 147U) {",
+                "hunk_context": "public:",
+                "expected_count": 2,
+            }
+        },
+        {"span": {"start": "+            if (!prime_bbd_delay_) return false;", "line_count": 7}},
+        {"span": {"start": "+            if (prime_bbd_delay_ && prime_bbd_delay_enabled_) {", "line_count": 6}},
+        "+        if (prime_bbd_delay_) prime_bbd_delay_->reset();",
+        "+        if (prime_bbd_delay_) bytes += prime_bbd_delay_->memory_bytes();",
+        {"span": {"start": "+        if (index == 147U && prime_bbd_delay_) {", "line_count": 6}},
+        "+        case 147U: return prime_bbd_delay_ != nullptr && prime_bbd_delay_enabled_;",
+        {"span": {"start": "+    void configure_prime_bbd_delay(const float* values) noexcept {", "line_count": 12}},
+        "+    std::unique_ptr<tabletfx::PrimeBbdDelay> prime_bbd_delay_;",
+        {"span": {"start": "+TABLETFX_WASM_EXPORT void tf_chain_set_prime_bbd_delay(", "line_count": 8}},
+    ),
+    "scripts/web.py": (
+        '+        "_tf_chain_set_prime_bbd_delay",',
+        '+        str(ROOT / "src" / "effects" / "prime_bbd_delay.cpp"),',
+        '+                  prime_bbd_delay_only: bool = False,',
+        {"span": {"start": "+        if prime_bbd_delay_only and prerecorded_guitar_source is None:", "line_count": 4}},
+        '+            url = base_url + "/web/index.html?selftest=prime-bbd-delay"',
+        '+        "test-prime-bbd-delay",',
+        '+    elif action == "test-prime-bbd-delay":',
+        '+        browser_test(prime_bbd_delay_only=True)',
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["prime-bbd-delay"] = {
+    # In the filtered index this guard becomes a four-line hunk; the original
+    # mixed-file hunk header is unstable after earlier BBD-only inserts are removed.
+    "web/app.js": (
+        *(
+            operation
+            for operation in PARTIAL_CHECKPOINT_LINE_SELECTORS["prime-bbd-delay"]["web/app.js"]
+            if not (
+                isinstance(operation, dict)
+                and "replace" in operation
+                and "expectedEffectIds" in operation["replace"].get("current", "")
+            )
+        ),
+        {"span": {
+            "start": '-    const expectedEffectIds = Array.from({ length: 135 }, (_, index) => index);',
+            "line_count": 4,
+        }},
+    ),
+    "scripts/web.py": (
+        '+        "_tf_chain_set_prime_bbd_delay",',
+        '+        str(ROOT / "src" / "effects" / "prime_bbd_delay.cpp"),',
+        '+                  prime_bbd_delay_only: bool = False,',
+        {"span": {"start": "+        if prime_bbd_delay_only and prerecorded_guitar_source is None:", "line_count": 4}},
+        '+            url = base_url + "/web/index.html?selftest=prime-bbd-delay"',
+        '+        "test-prime-bbd-delay",',
+        '+    elif action == "test-prime-bbd-delay":',
+        '+        browser_test(prime_bbd_delay_only=True)',
+    ),
+    "src/web/wasm_chain.cpp": (
+        '+#include "tabletfx/effects/prime_bbd_delay.hpp"',
+        {"span": {"start": "+        prime_bbd_delay_ = std::make_unique<tabletfx::PrimeBbdDelay>(", "line_count": 2}},
+        "+    bool prime_bbd_delay_enabled_ = false;",
+        {
+            "line": {
+                "operation": "+        if (index == 147U) {",
+                "hunk_context": "public:",
+                "expected_count": 2,
+            }
+        },
+        {"span": {"start": "+            if (!prime_bbd_delay_) return false;", "line_count": 7}},
+        {"span": {"start": "+            if (prime_bbd_delay_ && prime_bbd_delay_enabled_) {", "line_count": 6}},
+        "+        if (prime_bbd_delay_) prime_bbd_delay_->reset();",
+        "+        if (prime_bbd_delay_) bytes += prime_bbd_delay_->memory_bytes();",
+        {"span": {"start": "+        if (index == 147U && prime_bbd_delay_) {", "line_count": 6}},
+        "+        case 147U: return prime_bbd_delay_ != nullptr && prime_bbd_delay_enabled_;",
+        {"span": {"start": "+    void configure_prime_bbd_delay(const float* values) noexcept {", "line_count": 12}},
+        "+    std::unique_ptr<tabletfx::PrimeBbdDelay> prime_bbd_delay_;",
+        {"span": {"start": "+TABLETFX_WASM_EXPORT void tf_chain_set_prime_bbd_delay(", "line_count": 8}},
+    ),
+}
+
+# Keep the MBC publication limited to the current MBC hunks in mixed files.
+# Dedicated MBC implementation files are governed by the publisher allowlist;
+# every mixed file uses a hunk-local digest so unrelated pending work fails closed.
+PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {
+    "EFFECTS_MATRIX.md": (
+        {"range": {
+            "hunk_header": "@@ -242 +255 @@ The current categorized browser picker has 116 entries, including Stereo Filter",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "d2379532c56c5004964635ffbec50c5de67f607850ce900112a1df66edf6eedb",
+        }},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"range": {
+            "hunk_header": "@@ -688 +699 @@ Latest integrated verification (2026-11-22) covers the 67-entry categorized brow",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "cc85c29e88c52fa7542deeede473ad16246e9fa4a58e40a5f30ae2530c1dedb8",
+        }},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"range": {
+            "hunk_header": "@@ -777 +800 @@ Triple-Double Chorus has no fixed dry-path latency and owns 98,448 B at 48 kHz s",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "2c0415c9139addfc6c306dc88a6369943a2a898050f48c64bdf1156e27319510",
+        }},
+    ),
+    "research-state.json": (
+        {"range": {
+            "hunk_header": "@@ -3224,2 +3288,2 @@",
+            "start_index": 0,
+            "end_index": 4,
+            "sha256": "4b74bc7505e933d15a14903b7b74aa77da452ac7a90684448741d20d9647a001",
+        }},
+        {"range": {
+            "hunk_header": "@@ -3228 +3292 @@",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "7b56ff789506f39fb60804e4a92b11799d79356ac5fed25a4bcb14dd7b3bae1a",
+        }},
+        {"range": {
+            "hunk_header": "@@ -3230 +3294 @@",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "d9ab8a2395fb0dae39e9391f3d62d0b1fb327d012558b7c8d8c7d4f521b0ea18",
+        }},
+        {"range": {
+            "hunk_header": "@@ -3232,0 +3297 @@",
+            "start_index": 0,
+            "end_index": 1,
+            "sha256": "6866216c058b54435c98661a5ae0f1c562f655e9a303c7e55bc0486763bff73a",
+        }},
+    ),
+    "src/web/wasm_chain.cpp": (
+        {"range": {"hunk_header": "@@ -4333 +4418,5 @@ public:", "start_index": 0, "end_index": 6, "sha256": "aca55a70b64d55ccd4b69843514fdc03cfe0938603b360765a0306a17a517519"}},
+        {"range": {"hunk_header": "@@ -4337,0 +4427,5 @@ public:", "start_index": 0, "end_index": 5, "sha256": "5eec550c7e286091258372394433ce6b85421d68d9d4f1116d04043150554ba4"}},
+        {"range": {"hunk_header": "@@ -4340,0 +4435 @@ public:", "start_index": 0, "end_index": 1, "sha256": "fc5d1796876becd75d70407602700d0e8a929c70c4c3b5f3f8493234152cde15"}},
+        {"range": {"hunk_header": "@@ -4364 +4459 @@ public:", "start_index": 0, "end_index": 2, "sha256": "79acf758d3c8ef072db08eb54191eb4ac4f6d52967d42e0124190721a671a55e"}},
+        {"range": {"hunk_header": "@@ -6624,0 +6771,3 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multiband_crossover(", "start_index": 0, "end_index": 4, "sha256": "6a94a0437d59f2dcc7e004f57ee5fea2c36c0c6bc37fd885ca4105a540078378"}},
+        {"range": {"hunk_header": "@@ -6627 +6776,2 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multiband_crossover(", "start_index": 0, "end_index": 3, "sha256": "3d6821c33f28403bb63a84670868c465e7678d16b50cbe94fde388b7005f54e5"}},
+    ),
+    "web/audio-worklet.js": (
+        {"range": {
+            "hunk_header": "@@ -788 +793 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            "start_index": 0,
+            "end_index": 2,
+            "sha256": "1fc589f68a9dde44f7ae90a0b8905966e7205965fc6d2704ff3a69c0bc3cf69e",
+        }},
+        {"range": {
+            "hunk_header": "@@ -790 +795,2 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            "start_index": 0,
+            "end_index": 3,
+            "sha256": "6ade67b29c780dd08f55e36365a8be08843b8ab9a0d37654595845bbc5978715",
+        }},
+    ),
+    "web/app.js": (
+        {"range": {"hunk_header": "@@ -2777 +3076,6 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca", "start_index": 0, "end_index": 7, "sha256": "959fefaf7d51442f86b08c77229ab08a4dcee8b0666d2b71df3caf435e441713"}},
+        {"range": {"hunk_header": "@@ -2883,0 +3188,47 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca", "start_index": 0, "end_index": 47, "sha256": "0bb7433e035fd4fb8db4ca944a95073eb01566929d5bba18c0eadc8fb2f8d1e6"}},
+        "+    blockLevelPlusSixRmsRatio: plusSix.rms / centerMetrics.rms,",
+        "+    balanceValues: { right: rightBalanceValue, left: leftBalanceValue },",
+        "+    bypassModes: { thruRms: thruBypass.rms, muteRms: muteBypass.rms },",
+        {"range": {"hunk_header": "@@ -4566,0 +5219,5 @@ const multibandAutoAttackRelease = document.querySelector(\"#multiband-auto-attac", "start_index": 0, "end_index": 5, "sha256": "c16a74ec7dad640342cc330f16f16066d1f31009a4c0607ec4130974aa134aef"}},
+        {"range": {"hunk_header": "@@ -7787,0 +8456,3 @@ for (const control of [", "start_index": 0, "end_index": 3, "sha256": "eaf8471c290f21fa332f56c0bb6687493f5983ca5881f0f12a6395a5233e0ca7"}},
+        {"range": {"hunk_header": "@@ -11007,0 +11759,6 @@ function updateMultibandCompressor() {", "start_index": 0, "end_index": 6, "sha256": "5515a86218ba577fa33d47938e41002caf0677828415518b90b489010d6fa02f"}},
+        {"range": {"hunk_header": "@@ -27408,0 +28959,3 @@ async function runBrowserSelfTest() {", "start_index": 0, "end_index": 3, "sha256": "0449e02e679ec8582d7e74714918b4adefac20f849e423b4e620d5bdbb1acc46"}},
+        {"range": {"hunk_header": "@@ -27421,0 +28975,6 @@ async function runBrowserSelfTest() {", "start_index": 0, "end_index": 6, "sha256": "8233622b4de5dcbfe22c9adf7fe38f4fabdfa64715aa7808db525c4d603aa75c"}},
+    ),
+    "web/index.html": (
+        '+        <p class="hint">The guide also lists block-level Level, Balance, and Bypass Mode, without numeric ranges, defaults, or bypass choices. The controls below are project-authored. Fractal calls the band control “Knee Type”; its choice list and scope are unresolved here, so the numeric Knee Width is explicitly project-only and is not presented as the same setting.</p>',
+        '-            <label class="mix-control" for="multiband-low-knee"><span>Knee</span><output id="multiband-low-knee-value" for="multiband-low-knee">6 dB</output><input id="multiband-low-knee" type="range" min="0" max="18" step="0.1" value="6"></label>',
+        '+            <label class="mix-control" for="multiband-low-knee"><span>Knee Width · project-only</span><output id="multiband-low-knee-value" for="multiband-low-knee">6 dB</output><input id="multiband-low-knee" type="range" min="0" max="18" step="0.1" value="6"></label>',
+        '-            <label class="mix-control" for="multiband-mid-knee"><span>Knee</span><output id="multiband-mid-knee-value" for="multiband-mid-knee">6 dB</output><input id="multiband-mid-knee" type="range" min="0" max="18" step="0.1" value="6"></label>',
+        '+            <label class="mix-control" for="multiband-mid-knee"><span>Knee Width · project-only</span><output id="multiband-mid-knee-value" for="multiband-mid-knee">6 dB</output><input id="multiband-mid-knee" type="range" min="0" max="18" step="0.1" value="6"></label>',
+        '-            <label class="mix-control" for="multiband-high-knee"><span>Knee</span><output id="multiband-high-knee-value" for="multiband-high-knee">6 dB</output><input id="multiband-high-knee" type="range" min="0" max="18" step="0.1" value="6"></label>',
+        '+            <label class="mix-control" for="multiband-high-knee"><span>Knee Width · project-only</span><output id="multiband-high-knee-value" for="multiband-high-knee">6 dB</output><input id="multiband-high-knee" type="range" min="0" max="18" step="0.1" value="6"></label>',
+        '+          <label class="mix-control" for="multiband-output-level"><span>Block output level · project −24…+12 dB</span><output id="multiband-output-level-value" for="multiband-output-level">0 dB</output><input id="multiband-output-level" type="range" min="-24" max="12" step="0.1" value="0"></label>',
+        '+          <label class="mix-control" for="multiband-balance"><span>Block balance · project L100…R100</span><output id="multiband-balance-value" for="multiband-balance">Center</output><input id="multiband-balance" type="range" min="-100" max="100" step="1" value="0"></label>',
+        '+          <label class="mix-control" for="multiband-bypass-mode"><span>Bypass Mode · project choices</span><select id="multiband-bypass-mode"><option value="0" selected>Thru</option><option value="1">Mute</option></select></label>',
+    ),
+}
+
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {
+    "web/index.html": (
+        {"range": {"hunk_header": "@@ -559,0 +560 @@",
+                    "start_index": 0, "end_index": 1,
+                    "sha256": "b0b895fa1defa7fcb8fab4a4a1c5e84842a5780ff1187c8741a9a3358b86242d"}},
+        {"range": {"hunk_header": "@@ -568 +569 @@",
+                    "start_index": 0, "end_index": 2,
+                    "sha256": "4ba8594b44085ca0750a33429e61ef46461ca4138cf2a1463ca6bb12184ac9a7"}},
+        {"range": {"hunk_header": "@@ -578 +579 @@",
+                    "start_index": 0, "end_index": 2,
+                    "sha256": "02b84d393b54fb15fd78cf2c810f9fae809adb7fe7b85cb2bcf71e15963bcd40"}},
+        {"range": {"hunk_header": "@@ -588 +589 @@",
+                    "start_index": 0, "end_index": 2,
+                    "sha256": "ff4035b80a6073e6cde14f3eaefac0cfb4272679c3a5e9bd9a40b98797ecdb86"}},
+    ),
+    "web/app.js": (
+        {"range": {"hunk_header": "@@ -541 +541 @@ const DEFAULT_PARAMETERS = {",
+                    "start_index": 0, "end_index": 2,
+                    "sha256": "56eda4d93143a0343ec1bdcb25e09b03356a6602aadfb9f1c74905f9fd626e6c"}},
+        {"span": {"hunk_header": "@@ -2643,0 +2644,136 @@ async function runCrystalEchoesBrowserSmokeTest(reference, captureView, captureB",
+                   "start": "+async function runMultibandCompressorBrowserSmokeTest(reference, captureView, captureBuffer) {",
+                   "line_count": 136}},
+        {"range": {"hunk_header": "@@ -3813,0 +3950 @@ const multibandSlope = document.querySelector(\"#multiband-crossover-slope\");",
+                    "start_index": 0, "end_index": 1,
+                    "sha256": "e798b64d259fe8a570d138f3e6b06a523a84679ea7142c9ed72e0b7ba77b9720"}},
+        {"range": {"hunk_header": "@@ -7033,0 +7171 @@ for (const control of [",
+                    "start_index": 0, "end_index": 1,
+                    "sha256": "4c24c3c97576a219fc69f94ca8a39fc4cae5380a9ba003abc5f1aa3f0b581d85"}},
+        {"range": {"hunk_header": "@@ -10233,0 +10372 @@ function updateMultibandCompressor() {",
+                    "start_index": 0, "end_index": 1,
+                    "sha256": "113bc600a218d8ad0aadd86349b2d1c756203a185b08c2e5f06832c5189e750d"}},
+        "+    const multibandCompressorFocusedOnly =",
+        '+      new URLSearchParams(location.search).get("selftest") === "multiband-compressor";',
+        "-    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 135 || effectRows.length !== 135 ||",
+        "+    if (!focusedEffectOnly && !multibandCompressorFocusedOnly && (EFFECT_NAMES.length !== 135 || effectRows.length !== 135 ||",
+        {"range": {"hunk_header": "@@ -26468 +26609 @@ async function runBrowserSelfTest() {",
+                    "start_index": 0, "end_index": 2,
+                    "sha256": "ba7cc232eac3d8f8ec7f522acb7f6817dcf29f9489771338e65aa274d1f61f89"}},
+        {"range": {"hunk_header": "@@ -26599,0 +26741 @@ async function runBrowserSelfTest() {",
+                    "start_index": 0, "end_index": 1,
+                    "sha256": "764cfb1bc0a329326fc85c369b5d20f7c5232a07be531d32cd99c86461deaf6d"}},
+        {"range": {"hunk_header": "@@ -26619,2 +26761,4 @@ async function runBrowserSelfTest() {",
+                    "start_index": 0, "end_index": 6,
+                    "sha256": "ef53e0e9c7403afcf7123e6dac76564813832fcf2e64b8d8667c2c77f8e35e04"}},
+        {"range": {"hunk_header": "@@ -27867,0 +28012,10 @@ async function runBrowserSelfTest() {",
+                    "start_index": 0, "end_index": 10,
+                    "sha256": "34bd839e62406084fdfb6b110dd43753a4bbcf29d3f9945bb9ef437c5b8e6bba"}},
+    ),
+}
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-resonator-effect"] = {
     "CMakeLists.txt": (
         "+    src/effects/resonator.cpp",
@@ -999,6 +1419,29 @@ class LineSelectionError(ValueError):
 _HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$")
 
 
+def hunk_header_matches(actual: str, expected: str | None) -> bool:
+    """Match a diff hunk by stable context while tolerating coordinate drift."""
+    if expected is None:
+        return False
+    actual_header = actual.rstrip("\n")
+    expected_header = expected.rstrip("\n")
+    if actual_header == expected_header:
+        return True
+
+    def context(header: str) -> str | None:
+        if not header.startswith("@@"):
+            return None
+        pieces = header.split("@@", 2)
+        if len(pieces) != 3:
+            return None
+        suffix = pieces[2].strip()
+        return suffix or None
+
+    actual_context = context(actual_header)
+    expected_context = context(expected_header)
+    return actual_context is not None and actual_context == expected_context
+
+
 def select_exact_line_operations(
     diff: str, operations: tuple[LineSelectorOperation, ...]
 ) -> str:
@@ -1046,8 +1489,14 @@ def select_exact_line_operations(
     for span in spans:
         if not isinstance(span, dict):
             raise LineSelectionError("span selector must be an object")
-        if not isinstance(span.get("start"), str) or not span["start"].startswith(("+", "-")):
-            raise LineSelectionError("span selectors require an exact added/deleted start line")
+        start_marker = span.get("start")
+        start_prefix = span.get("start_prefix")
+        if (
+            (start_marker is None) == (start_prefix is None)
+            or not isinstance(start_marker if start_prefix is None else start_prefix, str)
+            or not (start_marker if start_prefix is None else start_prefix).startswith(("+", "-"))
+        ):
+            raise LineSelectionError("span selectors require exactly one added/deleted start marker or prefix")
         start_occurrence = span.get("start_occurrence", 1)
         expected_start_count = span.get("expected_start_count")
         if not isinstance(start_occurrence, int) or start_occurrence < 1:
@@ -1120,6 +1569,13 @@ def select_exact_line_operations(
             not isinstance(expected_count, int) or expected_count < 1
         ):
             raise LineSelectionError("span expected_line_count must be a positive integer")
+        expected_sha256 = span.get("sha256")
+        if expected_sha256 is not None and (
+            not isinstance(expected_sha256, str)
+            or len(expected_sha256) != 64
+            or any(ch not in "0123456789abcdef" for ch in expected_sha256)
+        ):
+            raise LineSelectionError("span sha256 must be a lowercase 64-character hex digest")
         if "end_exclusive" in span and not isinstance(span["end_exclusive"], bool):
             raise LineSelectionError("span end_exclusive must be boolean")
         if span.get("hunk_header") is not None and not isinstance(span["hunk_header"], str):
@@ -1334,8 +1790,8 @@ def select_exact_line_operations(
                 for header_line, body in hunks
                 if (
                     (scoped_header is None and not scoped_headers)
-                    or header_line.rstrip("\n") == scoped_header
-                    or header_line.rstrip("\n") in scoped_headers
+                    or hunk_header_matches(header_line, scoped_header)
+                    or any(hunk_header_matches(header_line, expected) for expected in scoped_headers)
                 )
                 for line in body
             )
@@ -1350,8 +1806,8 @@ def select_exact_line_operations(
                         for hunk_index, (header_line, body) in enumerate(hunks)
                         if (
                             (scoped_header is None and not scoped_headers)
-                            or header_line.rstrip("\n") == scoped_header
-                            or header_line.rstrip("\n") in scoped_headers
+                            or hunk_header_matches(header_line, scoped_header)
+                            or any(hunk_header_matches(header_line, expected) for expected in scoped_headers)
                         )
                         for line_index, line in enumerate(body)
                         if line.rstrip("\n") == marker
@@ -1384,8 +1840,8 @@ def select_exact_line_operations(
             for hunk_index, (header_line, body) in enumerate(hunks)
             if (
                 (scoped_header is None and not scoped_headers)
-                or header_line.rstrip("\n") == scoped_header
-                or header_line.rstrip("\n") in scoped_headers
+                or hunk_header_matches(header_line, scoped_header)
+                or any(hunk_header_matches(header_line, expected) for expected in scoped_headers)
             )
             for line_index, line in enumerate(body)
             if line.rstrip("\n") == replacement["current"]
@@ -1403,8 +1859,8 @@ def select_exact_line_operations(
                 for hunk_index, (header_line, body) in enumerate(hunks)
                 if allow_cross_hunk_staged
                 or (scoped_header is None and not scoped_headers)
-                or header_line.rstrip("\n") == scoped_header
-                or header_line.rstrip("\n") in scoped_headers
+                or hunk_header_matches(header_line, scoped_header)
+                or any(hunk_header_matches(header_line, expected) for expected in scoped_headers)
                 for line_index, line in enumerate(body)
                 if line.rstrip("\n") == replacement["selected"]
                 and in_replacement_scope(hunk_index, line_index)
@@ -1432,8 +1888,8 @@ def select_exact_line_operations(
                         for hunk_index, (header_line, body) in enumerate(hunks)
                         if allow_cross_hunk_staged
                         or (scoped_header is None and not scoped_headers)
-                        or header_line.rstrip("\n") == scoped_header
-                        or header_line.rstrip("\n") in scoped_headers
+                        or hunk_header_matches(header_line, scoped_header)
+                        or any(hunk_header_matches(header_line, expected) for expected in scoped_headers)
                         for line_index, line in enumerate(body)
                         if line.rstrip("\n") == replacement["before"]
                     ]
@@ -1490,8 +1946,8 @@ def select_exact_line_operations(
                 for hunk_index, (header_line, body) in enumerate(hunks)
                 if (
                     (scoped_header is None and not scoped_headers)
-                    or header_line.rstrip("\n") == scoped_header
-                    or header_line.rstrip("\n") in scoped_headers
+                    or hunk_header_matches(header_line, scoped_header)
+                    or any(hunk_header_matches(header_line, expected) for expected in scoped_headers)
                 )
                 for line_index, line in enumerate(body)
                 if line.rstrip("\n") == replacement["before"]
@@ -1504,10 +1960,15 @@ def select_exact_line_operations(
             same_hunk = before_coordinate[0] == current_coordinate[0]
             adjacent = abs(before_coordinate[1] - current_coordinate[1]) == 1
             if not same_hunk:
-                raise LineSelectionError(
-                    "replacement lines must be in the same diff hunk"
-                )
-            if not adjacent:
+                if not replacement.get("allow_cross_hunk_staged", False):
+                    raise LineSelectionError(
+                        "replacement lines must be in the same diff hunk"
+                    )
+                if current_coordinate[0] != before_coordinate[0] + 1:
+                    raise LineSelectionError(
+                        "cross-hunk staged replacement must use adjacent hunks"
+                    )
+            elif not adjacent:
                 allow_added_only = replacement.get("allow_intervening_added_lines", False)
                 allow_any_changes = replacement.get("allow_intervening_changes", False)
                 if not allow_added_only and not allow_any_changes:
@@ -1531,7 +1992,7 @@ def select_exact_line_operations(
         replacement_coordinates.add(current_coordinate)
 
     for span in spans:
-        start_marker = span["start"]
+        start_marker = span.get("start")
         eligible_hunks = [
             (hunk_index, header_line, body)
             for hunk_index, (header_line, body) in enumerate(hunks)
@@ -1540,24 +2001,51 @@ def select_exact_line_operations(
                 and span.get("hunk_headers") is None
                 and span.get("hunk_context") is None
             )
-            or header_line.rstrip("\n") == span.get("hunk_header")
-            or header_line.rstrip("\n") in span.get("hunk_headers", ())
+            or hunk_header_matches(header_line, span.get("hunk_header"))
+            or any(
+                hunk_header_matches(header_line, expected)
+                for expected in span.get("hunk_headers", ())
+            )
             or (
                 span.get("hunk_context") is not None
                 and header_line.rstrip("\n").startswith(span["hunk_context"])
             )
         ]
-        if (
+        has_hunk_scope = (
             span.get("hunk_header") is not None
             or span.get("hunk_headers") is not None
             or span.get("hunk_context") is not None
-        ) and len(eligible_hunks) != 1:
+        )
+        if has_hunk_scope and len(eligible_hunks) > 1:
+            marker = span.get("start")
+            prefix = span.get("start_prefix")
+            if (marker is None) != (prefix is None):
+                marker_hunks = [
+                    hunk
+                    for hunk in eligible_hunks
+                    if any(
+                        line.rstrip("\n") == marker
+                        if prefix is None
+                        else line.rstrip("\n").startswith(prefix)
+                        for line in hunk[2]
+                    )
+                ]
+                if len(marker_hunks) == 1:
+                    eligible_hunks = marker_hunks
+        if has_hunk_scope and len(eligible_hunks) != 1:
             raise LineSelectionError(f"span hunk header must occur once; found={len(eligible_hunks)}")
+        start_prefix = span.get("start_prefix")
+        if (start_marker is None) == (start_prefix is None):
+            raise LineSelectionError("span must specify exactly one of start or start_prefix")
         start_matches = [
             (hunk_index, line_index)
             for hunk_index, _, body in eligible_hunks
             for line_index, line in enumerate(body)
-            if line.rstrip("\n") == start_marker
+            if (
+                line.rstrip("\n") == start_marker
+                if start_prefix is None
+                else line.rstrip("\n").startswith(start_prefix)
+            )
         ]
         expected_start_count = span.get("expected_start_count")
         expected_start_counts = (
@@ -1575,7 +2063,10 @@ def select_exact_line_operations(
             start_occurrence == 1 and expected_start_count is None and len(start_matches) != 1
         ):
             raise LineSelectionError(f"span start marker must occur once; found={len(start_matches)}")
-        start_hunk, start_index = start_matches[start_occurrence - 1]
+        start_hunk, marker_index = start_matches[start_occurrence - 1]
+        start_index = marker_index + span.get("start_offset", 0)
+        if start_index < 0 or start_index >= len(hunks[start_hunk][1]):
+            raise LineSelectionError("span start offset leaves its zero-context hunk")
         line_count = span.get("line_count")
         if line_count is None and "line_count_by_header" in span:
             if len(eligible_hunks) != 1:
@@ -1592,8 +2083,12 @@ def select_exact_line_operations(
             end_hunk = start_hunk
             end_index = start_index + line_count - 1
             if end_index >= len(hunks[start_hunk][1]):
+                offending_header = hunks[start_hunk][0].rstrip("\n")
                 raise LineSelectionError(
-                    "line-count span extends beyond its zero-context hunk"
+                    "line-count span extends beyond its zero-context hunk: "
+                    f"start={span.get('start', span.get('start_prefix'))!r}, requested_count={line_count}, "
+                    f"start_index={start_index}, hunk_operations={len(hunks[start_hunk][1])}, "
+                    f"hunk={offending_header!r}"
                 )
         else:
             end_marker = span["end"]
@@ -1640,24 +2135,36 @@ def select_exact_line_operations(
                 f"span length changed; expected={expected_count}, found={selected_end - start_index}"
             )
         body = hunks[start_hunk][1]
+        expected_sha256 = span.get("sha256")
+        if expected_sha256 is not None:
+            actual_sha256 = hashlib.sha256(
+                "".join(body[start_index:selected_end]).encode("utf-8")
+            ).hexdigest()
+            if actual_sha256 != expected_sha256:
+                raise LineSelectionError("span contents do not match their SHA-256 whitelist")
         for line_index in range(start_index, selected_end):
             line = body[line_index]
             if not line.startswith(("+", "-")) or line.startswith(("+++", "---")):
                 raise LineSelectionError("span includes a non-change diff line")
             coordinate = (start_hunk, line_index)
             if coordinate in selected_coordinates:
-                raise LineSelectionError("selector operations overlap")
+                raise LineSelectionError(
+                    "selector operations overlap: "
+                    f"start={span.get('start', span.get('start_prefix'))!r}, "
+                    f"hunk={hunks[start_hunk][0].rstrip()!r}, "
+                    f"operation_index={line_index}"
+                )
             selected_coordinates.add(coordinate)
 
     for selected_range in ranges:
         matching_hunks = [
             (hunk_index, body)
             for hunk_index, (header_line, body) in enumerate(hunks)
-            if header_line.rstrip("\n") == selected_range["hunk_header"]
+            if hunk_header_matches(header_line, selected_range["hunk_header"])
         ]
         if len(matching_hunks) != 1:
             raise LineSelectionError(
-                f"range hunk header must occur once; found={len(matching_hunks)}"
+                f"range hunk header must match once; found={len(matching_hunks)}"
             )
         hunk_index, body = matching_hunks[0]
         start_index = selected_range["start_index"]
@@ -1835,6 +2342,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-resonator-effect"].update({
 })
 
 
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["essex-vibe"] = {
     "FLAGSHIP_EFFECT_COMPARISON.md": (
         {"span": {"start": "+## Line 6 Helix Stadium XL — Essex Vibe implementation checkpoint (2026-11-27)", "line_count": 5}},
@@ -2001,7 +2509,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["euclidean-delay"] = {
             "span": {
                 "hunk_context": "@@ -24,",
                 "start": '-      "native": "make test-fractal-megatap-global-mix passes focused defaults, disabled identity, offset, clamps, storage, and zero-process-allocation coverage; make test passes all 123 CTest cases.",',
-                "end": '+    }',
+                "end": '+    },',
                 "end_after_start": True,
             }
         },
@@ -2647,92 +3155,61 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-memory-delay"] = {
 
 
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {
-    "scripts/publish_checkpoint.py": (
-        "+    select_staged_checkpoint_line_patch,",
-        {
-            "span": {
-                "hunk_context": "@@ -4413",
-                "start": "+        if path in line_partial:",
-                "line_count": 36,
-            }
-        },
-        {
-            "span": {
-                "hunk_context": "@@ -5419",
-                "start": "+FRACTAL_FLANGER_AUTO_DEPTH_CHECKPOINT_PATHS = (",
-                "line_count": 73,
-            }
-        },
-    ),
-    "scripts/checkpoint_line_selectors.py": (
-        "+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS: dict[",
-        "+    str, dict[str, tuple[LineSelectorOperation, ...]]",
-        "+] = {}",
-        {
-            "span": {
-                "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {',
-                "end": "+}",
-                "end_after_start": True,
-                "expected_line_count": 91,
-            }
-        },
-        {
-            "span": {
-                "start": '+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {',
-                "end": "+}",
-                "end_after_start": True,
-                "expected_line_count": 46,
-            }
-        },
-        {
-            "span": {
-                "start": "+def select_staged_checkpoint_line_patch(",
-                "end": "+    return select_exact_line_operations(diff, operations)",
-                "end_after_start": True,
-                "expected_line_count": 8,
-            }
-        },
-    ),
     "web/app.js": (
         {
             "span": {
-                "hunk_context": "@@ -1916",
-                "start": '+const flangerGlobalMixEnabled = document.querySelector("#flanger-global-mix-enabled");',
-                "line_count": 3,
+                "hunk_context": "@@ -23192 +23572,8 @@",
+                "start": "-        !manualTzfHint.includes(\"384 frames of path latency at 48 kHz\")) {",
+                "line_count": 9,
             }
         },
         {
             "span": {
-                "hunk_context": "@@ -7273",
-                "start": "+  const globalMixEnabled = flangerGlobalMixEnabled.checked;",
-                "line_count": 3,
+                "hunk_context": "@@ -16401,0 +16741 @@",
+                "start": "+      await waitForWorkletBarrier();",
+                "line_count": 1,
             }
         },
         {
             "span": {
-                "hunk_context": "@@ -7318",
-                "start": "-  flangerGlobalMixEnabled, flangerGlobalMixOffset]) {",
-                "line_count": 2,
+                "hunk_context": "@@ -16399,0 +16738 @@",
+                "start": "+      await waitForWorkletBarrier();",
+                "line_count": 1,
             }
         },
         {
             "span": {
-                "hunk_context": "@@ -15360",
-                "start": "-  const previousControls = [flangerMix.value, flangerGlobalMixEnabled.checked,",
-                "line_count": 4,
+                "hunk_context": "@@ -16383,0 +16704,18 @@",
+                "start": "+    let barrierSequence = 0;",
+                "line_count": 18,
             }
         },
         {
             "span": {
-                "start": "-      effectId: 15,",
-                "line_count": 60,
-            }
-        },
-        {
-            "span": {
-                "hunk_context": "@@ -22218",
-                "start": '-        if (new URLSearchParams(location.search).get("selftest") === "fractal-chorus-tempo") {',
+                "hunk_context": "@@ -12583,0 +12834,6 @@",
+                "start": "+    if (!autoDepthControl.disabled) {",
                 "line_count": 6,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -12582,0 +12830,3 @@",
+                "start": "+    if (!autoDepthControl.disabled) {",
+                "line_count": 3,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -12581,0 +12826,3 @@",
+                "start": "+    if (autoDepthControl.disabled) {",
+                "line_count": 3,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -12488,0 +12712,18 @@",
+                "start": "+    const bypassResetControl = manualThruZeroFlangerControls[16];",
+                "line_count": 18,
             }
         },
     ),
@@ -2745,7 +3222,14 @@ STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-start-phase"] = {
     ),
 }
 
-STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-start-phase"] = {
+    "web/index.html": (
+        {"span": {"hunk_header": "@@ -1689,0 +1690,8 @@", "start": "+        <label class=\"mix-control\" for=\"tremolo-start-phase-degrees\">", "line_count": 8}},
+        {"span": {"hunk_header": "@@ -1690,0 +1699 @@", "start": "+      <p class=\"hint\">Fractal Audio’s November 2026 Blocks Guide, printed p. 106, says Start Phase fixes the LFO cycle point when the effect is engaged; it publishes no numeric range, default, or implementation details. The 0–360° control is project-authored, and its engage reset defaults off to preserve free-running behavior. Trigger Threshold is a separate feature and is not implemented here.</p>", "line_count": 1}},
+    ),
+}
+
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-global-mix-flanger"] = {
     "web/app.js": (
         {
             "span": {
@@ -2792,65 +3276,233 @@ STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {
     ),
 }
 
-
-def select_checkpoint_line_patch(
-    checkpoint: str, path: str, diff: str,
-) -> str | None:
-    """Apply a checkpoint/path exact-line selector, or return None if absent."""
-    operations = PARTIAL_CHECKPOINT_LINE_SELECTORS.get(checkpoint, {}).get(path)
-    if operations is None:
-        return None
-    return select_exact_line_operations(diff, operations)
-
-
-def select_staged_checkpoint_line_patch(
-    checkpoint: str, path: str, diff: str,
-) -> str | None:
-    """Validate a staged exact-line patch, using staged-specific hunks if needed."""
-    operations = STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS.get(checkpoint, {}).get(path)
-    if operations is None:
-        return select_checkpoint_line_patch(checkpoint, path, diff)
-    return select_exact_line_operations(diff, operations)
-PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-effect"] = {
-    "CMakeLists.txt": (
-        "+    src/effects/porta_box424.cpp",
-        {"span": {"start": "+add_executable(tabletfx_porta_box424_bench apps/porta_box424_bench.cpp)", "line_count": 2}},
-        {"span": {"start": "+    add_executable(tabletfx_porta_box424_tests tests/test_porta_box424.cpp)", "line_count": 3}},
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-flanger-auto-depth"] = {
+    "web/app.js": (
+        {
+            "span": {
+                "hunk_context": "@@ -12488,0 +12489,18 @@",
+                "start": "+    const bypassResetControl = manualThruZeroFlangerControls[16];",
+                "line_count": 18,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -12581,0 +12600,3 @@",
+                "start": "+    if (autoDepthControl.disabled) {",
+                "line_count": 3,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -12582,0 +12604,3 @@",
+                "start": "+    if (!autoDepthControl.disabled) {",
+                "line_count": 3,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -12583,0 +12608,6 @@",
+                "start": "+    if (!autoDepthControl.disabled) {",
+                "line_count": 6,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -16383,0 +16414,18 @@",
+                "start": "+    let barrierSequence = 0;",
+                "line_count": 18,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -16399,0 +16448 @@",
+                "start": "+      await waitForWorkletBarrier();",
+                "line_count": 1,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -16401,0 +16451 @@",
+                "start": "+      await waitForWorkletBarrier();",
+                "line_count": 1,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -23192 +23242,8 @@",
+                "start": "-        !manualTzfHint.includes(\"384 frames of path latency at 48 kHz\")) {",
+                "line_count": 9,
+            }
+        },
     ),
-    "EFFECTS_MATRIX.md": (
-        "+**Current picker additions and classifications (2026-12-01):** the categorized browser picker contains 143 effects (stable IDs 0–142). PortaBox 424 Inspired is project-authored at ID 142 / display number 143 in **Drive & fuzz**, disabled by default; it adds a distinct two-stage distortion implementation without claiming Line 6/JHS DSP, circuit, or sound parity. The earlier Porta Preamp remains at ID 73 / display 74 as separate control-role coverage and is not replaced. Acoustic Simulator is project-authored at ID 141 / display number 142 in **Instrument simulation**, disabled by default; its project-authored controls provide functional electric-to-acoustic-style coverage without HeadRush Prime/BOSS settings, DSP, or sound parity. Tesselator Delay is project-authored at ID 140 / display number 141 in **Delay**, disabled by default. Crisscross Delay is project-authored at ID 139 / display number 140 in **Delay**, disabled by default and web-only. Crystal Echoes is project-authored at ID 138 / display number 139 in **Pitch**, disabled by default. Dynamic Bloom Reverb is project-authored at ID 137 / display number 138 in **Reverb**, disabled by default. Heliosphere-Inspired Delay is project-authored at ID 136 / display number 137 in **Delay**, disabled by default. Nonlinear Reverb is project-authored at ID 135 / display number 136 in **Reverb**, disabled by default. Ratchet is project-authored at ID 134 / display number 135 in **Delay**, disabled by default. Stereo Harmonic Tremolo is project-authored at ID 133 / display number 134 in **Modulation**, disabled by default. The Fractal-family Ladder Filter / Touch-Ladder is project-authored at ID 132 / display number 133 in **Filters & wah**, disabled by default. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**.",
-        "+| `porta-box424-inspired` | Drive & fuzz | Line 6 Stadium v1.4 lists PortaBox 424 as a Mono/Stereo Distortion based on the JHS Pedals 424 Gain Stage; it names Gain 1, Gain 2, Bass, Treble, and Level, but publishes no numeric ranges/defaults, DSP, or latency. Project-authored second implementation at picker ID 142 / display 143, disabled by default: Gain 1/2 0–36 dB (defaults 8/4 dB), Bass/Treble −12…+12 dB (0 dB), Level −24…+12 dB (0 dB). Two soft-clipping stages and 220 Hz / 3 kHz tone shelves are project choices, not a modeled JHS circuit. Existing Porta Preamp ID 73 remains unchanged as separate control-role coverage. Native state 144 B, browser/WASM effect storage 136 B, zero added fixed latency; native allocation test, local DI browser Play/reset/bypass, Windows MinGW build, and isolated CPU benchmark are documented in `LATENCY_AND_QUALITY.md`. |",
+}
+
+
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-chromatic-pitch"] = {
+    "web/app.js": (
+        "-updateFractalChromaticHarmonizer();",
+        "+updateFractalChromaticPitch();",
+        "-async function runFractalChromaticHarmonizerBrowserSmokeTest(reference, captureView, captureBuffer) {",
+        "+async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, captureBuffer) {",
     ),
-    "FLAGSHIP_EFFECT_COMPARISON.md": (
-        {"span": {"start": "+## Six-model effect audit and implementation checklist (2026-12-01)", "line_count": 40}},
+    "web/audio-worklet.js": (
+        '-EFFECTS.push("fractal-chromatic-harmonizer");',
+        '+EFFECTS.push("fractal-chromatic-pitch");',
+        '-  configureFractalChromaticHarmonizer(values) {',
+        '+  configureFractalChromaticPitch(values) {',
+        '-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 24) {',
+        '+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 40) {',
+        '-    this.module._tf_chain_set_fractal_chromatic_harmonizer(',
+        '+    this.module._tf_chain_set_fractal_chromatic_pitch(',
+        {
+            "span": {
+                "start": '+    const index = EFFECTS.indexOf("fractal-chromatic-pitch");',
+                "line_count": 10,
+            }
+        },
+        "+                   index === EFFECTS.indexOf(\"fractal-chromatic-pitch\") ||",
+        '-    } else if (message.type === "fractal-chromatic-harmonizer" && this.ready) {',
+        '+    } else if (message.type === "fractal-chromatic-pitch" && this.ready) {',
+        '+      this.configureFractalChromaticPitch(message.value);',
     ),
     "IMPLEMENTATION_CHECKLIST.md": (
-        "+- [x] **Line 6 Stadium PortaBox 424:** record manufacturer controls and absent numeric specifications; keep the existing Porta Preamp ID 73 unchanged and register the separate project-authored two-stage variant at Drive & fuzz ID 142. Focused native tests, local prerecorded-DI browser Play/reset/bypass test, Windows MinGW build, memory reporting, and CPU benchmark pass. Hardware listening and target-device timing remain.",
-        {"span": {"start": "+## Line 6 Helix Stadium XL — PortaBox 424 Inspired (2026-12-01)", "line_count": 6}},
+        {
+            "span": {
+                "start": "+- [x] **Fractal FM9-family Dual/Quad/Quad Chromatic Delay pitch:** project-authored fixed-interval modes are integrated at Pitch picker ID 112. Each voice has Shift, Detune, Level, Pan, Delay, Feedback, and a project-authored tempo-division menu. Dual feedback is pre-shifter and cross-fed; plain Quad has no feedback; Quad Chromatic Delay has separate post-shifter feedback lines per active voice. Native tests verify cumulative Dual pitch repeats, Quad's lack of feedback, tempo/manual-time equivalence, bounds, and no `process()` allocations. The focused HeadlessChrome/WASM test verifies the categorized picker and actual Play output using local prerecorded guitar DI. `make windows-cross-build` passes. At 48 kHz stereo/128-frame callbacks on Ryzen 9 5950X, p50/p95/p99/p99.9/max CPU use is Dual 0.20/0.39/0.52/0.85/2.92%, Quad 0.34/0.59/0.72/0.97/2.24%, and 60 ms/four-voice Quad Chromatic Delay 0.46/0.69/0.94/1.38/12.44% of the 2.667 ms callback; no deadline misses were observed. Native memory is 822,384 B (four 60 ms lines), and focused browser memory is 787,692 B (one 60 ms line). FM9-family guide applicability remains unconfirmed: the official FM9 Downloads page says the Blocks Guide covers Axe-Fx III/FM3, and firmware downloads name Original/Turbo but not Mark II Turbo; installed firmware is unknown. Manual listening, physical-unit comparison, verified input-note tracking, Detector Source, Formant Correction/Shift, Pitch Mix-page controls, and exact model/firmware applicability remain open. No Fractal DSP, control-law, or sound parity is claimed.",
+                "line_count": 1,
+            }
+        },
     ),
-    "LATENCY_AND_QUALITY.md": (
-        {"span": {"start": "+## Line 6 Helix Stadium XL — PortaBox 424 Inspired (2026-12-01)", "line_count": 26}},
+    "CMakeLists.txt": (
+        "+    src/effects/fractal_chromatic_pitch.cpp",
+        "+    add_executable(tabletfx_fractal_chromatic_pitch_tests",
+        "+        tests/test_fractal_chromatic_pitch.cpp)",
+        "+    target_link_libraries(tabletfx_fractal_chromatic_pitch_tests PRIVATE tabletfx_core)",
+        "+    add_test(NAME tabletfx_fractal_chromatic_pitch_tests",
+        "+        COMMAND tabletfx_fractal_chromatic_pitch_tests)",
+        "+add_executable(tabletfx_fractal_chromatic_pitch_bench",
+        "+    apps/fractal_chromatic_pitch_bench.cpp)",
+        "+target_link_libraries(tabletfx_fractal_chromatic_pitch_bench PRIVATE tabletfx_core)",
     ),
-    "RESEARCH.md": (
-        {"span": {"start": "+## Line 6 Helix Stadium XL — PortaBox 424 Inspired (2026-12-01)", "line_count": 7}},
+    "include/tabletfx/effects.hpp": (
+        '+#include "tabletfx/effects/fractal_chromatic_pitch.hpp"',
     ),
-    "make/effects.mk": (
-        {"span": {"start": "+.PHONY: test-porta-box424 bench-porta-box424", "line_count": 13}},
-    ),
-    "make/publish.mk": (
-        {"span": {"start": "+.PHONY: isolated-porta-box424-effect-plan isolated-porta-box424-effect-publish", "line_count": 5}},
+    "research-state.json": (
+        {"span": {
+            "start": '+      "name": "Fractal FM9 Mark II Turbo — Chromatic Pitch",',
+            "start_offset": -1,
+            "end": "+    },",
+            "end_after_start": True,
+        }},
     ),
     "scripts/checkpoint_line_selectors.py": (
-        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-effect"] = {', "end": "+}", "end_after_start": True}},
+        {
+            "span": {
+                "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-chromatic-pitch"] = {',
+                "end": "+}",
+                "end_after_start": True,
+            }
+        },
     ),
     "scripts/publish_checkpoint.py": (
-        {"span": {"start": "+PORTA_BOX424_EFFECT_CHECKPOINT_PATHS = (", "line_count": 23}},
-        {"span": {"start": '+CHECKPOINTS["porta-box424-effect"] = (', "line_count": 4}},
-        {"span": {"start": '+PARTIAL_CHECKPOINT_CONTEXT["porta-box424-effect"] = {', "line_count": 3}},
+        {"span": {
+            "start": "+FRACTAL_CHROMATIC_PITCH_CHECKPOINT_PATHS = (",
+            "line_count": 49,
+        }},
+    ),
+    "scripts/test_checkpoint_line_selectors.py": (
+        {"span": {
+            "start": "+class FractalChromaticPitchSelectorTests(unittest.TestCase):",
+            "end": '+        self.assertNotIn("fractal-flanger-auto-depth", selected)',
+            "end_after_start": True,
+        }},
     ),
     "scripts/run_cmake.py": (
-        {"span": {"start": "+def bench_porta_box424(cmake: str) -> None:", "line_count": 11}},
-        '+             "bench-porta-box424",',
+        '+              "bench-fractal-chromatic-pitch",',
+        '+    elif action == "bench-fractal-chromatic-pitch":',
+        "+        bench_fractal_chromatic_pitch(cmake)",
+        {"span": {
+            "start": "+def bench_fractal_chromatic_pitch(cmake: str) -> None:",
+            "end": "+    run([str(executable)])",
+            "end_after_start": True,
+        }},
+    ),
+    "apps/offline_render.cpp": (
+        "+    bool fractal_chromatic_pitch_enabled = false;",
+        "+    tabletfx::FractalChromaticPitchParameters fractal_chromatic_pitch{};",
+        '+        if (key == "--fractal-chromatic-pitch") {',
+        "+            options.fractal_chromatic_pitch_enabled = true;",
+        "+            continue;",
+        "+        }",
+        '+        if (key == "--fractal-chromatic-pitch-mode") {',
+        "+            if (i + 1 >= argc) {",
+        "+                throw std::invalid_argument(\"Missing value for \" + std::string(key));",
+        "+            }",
+        "+            const std::string_view value(argv[++i]);",
+        '+            if (value == "dual") {',
+        "+                options.fractal_chromatic_pitch.mode =",
+        "+                    tabletfx::FractalChromaticPitchMode::Dual;",
+        '+            } else if (value == "quad") {',
+        "+                options.fractal_chromatic_pitch.mode =",
+        "+                    tabletfx::FractalChromaticPitchMode::Quad;",
+        '+            } else if (value == "quad-delay") {',
+        "+                options.fractal_chromatic_pitch.mode =",
+        "+                    tabletfx::FractalChromaticPitchMode::QuadDelay;",
+        "+            } else {",
+        "+                throw std::invalid_argument(",
+        '+                    "Fractal Chromatic Pitch mode must be dual, quad, or quad-delay");',
+        "+            }",
+        "+            options.fractal_chromatic_pitch_enabled = true;",
+        "+            continue;",
+        "+        }",
+        "+    if (options.fractal_chromatic_pitch_enabled) {",
+        "+        effects.push_back(std::make_unique<tabletfx::FractalChromaticPitch>(",
+        "+            static_cast<float>(sample_rate), options.fractal_chromatic_pitch));",
+        "+    }",
+        '+                   " [--fractal-chromatic-pitch (project-authored pitch shifter)]"',
+        '+                   " [--fractal-chromatic-pitch-mode dual|quad|quad-delay]"',
+    ),
+    "brand/FRACTAL.md": (
+        "-Tracking choices, Formant Correction, or the distinct Quad Chromatic Delay",
+        "-feedback-after-shift topology. Per-voice delay controls do not establish that",
+        "-missing Quad Chromatic Delay behavior. Tracking quality and formant behavior",
+        "-remain unverified.",
+        "+Tracking choices, or Formant Correction. The existing",
+        "+`FractalChromaticHarmonizer` implements Quad Chromatic Delay's feedback-after-",
+        "+shift topology, with a separate post-shift feedback path per voice. The new",
+        "+`FractalChromaticPitch` implementation adds Dual mode's cross-coupled",
+        "+pre-shifter feedback path. Native tests exercise both project-authored feedback",
+        "+behaviors. They do not establish Fractal DSP, settings, tracking quality, or",
+        "+sound parity. Formant behavior and tracking quality remain unverified.",
+    ),
+    "make/effects.mk": (
+        {"span": {
+            "start": "+.PHONY: test-fractal-chromatic-pitch web-test-fractal-chromatic-pitch web-smoke-fractal-chromatic-pitch bench-fractal-chromatic-pitch",
+            "line_count": 12,
+        }},
+    ),
+    "make/publish.mk": (
+        "+PUBLISH_CHECKPOINTS += fractal-chromatic-pitch",
+        {"span": {
+            "start": "+.PHONY: test-fractal-chromatic-pitch-selector publish-fractal-chromatic-pitch-safe-plan",
+            "line_count": 4,
+        }},
+        {"span": {
+            "start": "+.PHONY: isolated-fractal-chromatic-pitch-plan isolated-fractal-chromatic-pitch-publish",
+            "line_count": 5,
+        }},
+    ),
+    "scripts/test_offline_cli.py": (
+        {"span": {
+            "start": "+def check_fractal_chromatic_pitch(executable: Path) -> None:",
+            "line_count": 84,
+        }},
+        "+    check_fractal_chromatic_pitch(args.executable.resolve())",
+    ),
+}
+
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["effect-runtime-142-145"] = {
     "src/web/wasm_chain.cpp": (
         {"span": {"start": '+#include "tabletfx/effects/prime_eleven_reverb.hpp"', "line_count": 3}},
@@ -2888,6 +3540,23 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["effect-runtime-142-145"] = {
         {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["effect-runtime-142-145"] = {', "line_count": 37}},
     ),
     "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+EFFECT_RUNTIME_142_145_CHECKPOINT_PATHS = (", "end": "+)", "end_after_start": True}},
+        {"span": {"start": '+    "effect-runtime-142-145": (', "end": "+    ),", "end_after_start": True}},
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        {"span": {"start": '+    "effect-runtime-142-145": (', "end": "+    ),", "end_after_start": True}},
+        '+    "effect-runtime-142-145",',
+    ),
+    "make/publish.mk": (
+        "+PUBLISH_CHECKPOINTS += effect-runtime-142-145",
+        "+.PHONY: isolated-effect-runtime-142-145-plan isolated-effect-runtime-142-145-publish",
+        "+isolated-effect-runtime-142-145-plan:",
+        "+\t$(PYTHON) scripts/publish_isolated_checkpoint.py plan effect-runtime-142-145",
+        "+isolated-effect-runtime-142-145-publish:",
+        "+\t$(PYTHON) scripts/publish_isolated_checkpoint.py publish effect-runtime-142-145",
+    ),
+}
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-custom-shifter"] = {
     "web/index.html": (
         {"range": {"hunk_header": "@@ -271,0 +273 @@", "start_index": 0, "end_index": 1, "sha256": "08fc2eb69d2ddc28769454a7e00331a9c86ef60d1887e01331b9d5d8d1c4c61f"}},
@@ -3089,6 +3758,44 @@ def select_staged_checkpoint_line_patch(
     return select_exact_line_operations(diff, operations)
 PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-effect"] = {
     "CMakeLists.txt": (
+        "+    src/effects/porta_box424.cpp",
+        {"span": {"start": "+add_executable(tabletfx_porta_box424_bench apps/porta_box424_bench.cpp)", "line_count": 2}},
+        {"span": {"start": "+    add_executable(tabletfx_porta_box424_tests tests/test_porta_box424.cpp)", "line_count": 3}},
+    ),
+    "EFFECTS_MATRIX.md": (
+        "+**Current picker additions and classifications (2026-12-01):** the categorized browser picker contains 143 effects (stable IDs 0–142). PortaBox 424 Inspired is project-authored at ID 142 / display number 143 in **Drive & fuzz**, disabled by default; it adds a distinct two-stage distortion implementation without claiming Line 6/JHS DSP, circuit, or sound parity. The earlier Porta Preamp remains at ID 73 / display 74 as separate control-role coverage and is not replaced. Acoustic Simulator is project-authored at ID 141 / display number 142 in **Instrument simulation**, disabled by default; its project-authored controls provide functional electric-to-acoustic-style coverage without HeadRush Prime/BOSS settings, DSP, or sound parity. Tesselator Delay is project-authored at ID 140 / display number 141 in **Delay**, disabled by default. Crisscross Delay is project-authored at ID 139 / display number 140 in **Delay**, disabled by default and web-only. Crystal Echoes is project-authored at ID 138 / display number 139 in **Pitch**, disabled by default. Dynamic Bloom Reverb is project-authored at ID 137 / display number 138 in **Reverb**, disabled by default. Heliosphere-Inspired Delay is project-authored at ID 136 / display number 137 in **Delay**, disabled by default. Nonlinear Reverb is project-authored at ID 135 / display number 136 in **Reverb**, disabled by default. Ratchet is project-authored at ID 134 / display number 135 in **Delay**, disabled by default. Stereo Harmonic Tremolo is project-authored at ID 133 / display number 134 in **Modulation**, disabled by default. The Fractal-family Ladder Filter / Touch-Ladder is project-authored at ID 132 / display number 133 in **Filters & wah**, disabled by default. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**.",
+        "+| `porta-box424-inspired` | Drive & fuzz | Line 6 Stadium v1.4 lists PortaBox 424 as a Mono/Stereo Distortion based on the JHS Pedals 424 Gain Stage; it names Gain 1, Gain 2, Bass, Treble, and Level, but publishes no numeric ranges/defaults, DSP, or latency. Project-authored second implementation at picker ID 142 / display 143, disabled by default: Gain 1/2 0–36 dB (defaults 8/4 dB), Bass/Treble −12…+12 dB (0 dB), Level −24…+12 dB (0 dB). Two soft-clipping stages and 220 Hz / 3 kHz tone shelves are project choices, not a modeled JHS circuit. Existing Porta Preamp ID 73 remains unchanged as separate control-role coverage. Native state 144 B, browser/WASM effect storage 136 B, zero added fixed latency; native allocation test, local DI browser Play/reset/bypass, Windows MinGW build, and isolated CPU benchmark are documented in `LATENCY_AND_QUALITY.md`. |",
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {"start": "+## Six-model effect audit and implementation checklist (2026-12-01)", "line_count": 40}},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "+- [x] **Line 6 Stadium PortaBox 424:** record manufacturer controls and absent numeric specifications; keep the existing Porta Preamp ID 73 unchanged and register the separate project-authored two-stage variant at Drive & fuzz ID 142. Focused native tests, local prerecorded-DI browser Play/reset/bypass test, Windows MinGW build, memory reporting, and CPU benchmark pass. Hardware listening and target-device timing remain.",
+        {"span": {"start": "+## Line 6 Helix Stadium XL — PortaBox 424 Inspired (2026-12-01)", "line_count": 6}},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium XL — PortaBox 424 Inspired (2026-12-01)", "line_count": 26}},
+    ),
+    "RESEARCH.md": (
+        {"span": {"start": "+## Line 6 Helix Stadium XL — PortaBox 424 Inspired (2026-12-01)", "line_count": 7}},
+    ),
+    "make/effects.mk": (
+        {"span": {"start": "+.PHONY: test-porta-box424 bench-porta-box424", "line_count": 13}},
+    ),
+    "make/publish.mk": (
+        {"span": {"start": "+.PHONY: isolated-porta-box424-effect-plan isolated-porta-box424-effect-publish", "line_count": 5}},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-effect"] = {', "end": "+}", "end_after_start": True}},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+PORTA_BOX424_EFFECT_CHECKPOINT_PATHS = (", "line_count": 23}},
+        {"span": {"start": '+CHECKPOINTS["porta-box424-effect"] = (', "line_count": 4}},
+        {"span": {"start": '+PARTIAL_CHECKPOINT_CONTEXT["porta-box424-effect"] = {', "line_count": 3}},
+    ),
+    "scripts/run_cmake.py": (
+        {"span": {"start": "+def bench_porta_box424(cmake: str) -> None:", "line_count": 11}},
+        '+             "bench-porta-box424",',
         {"span": {"start": '+    elif action == "bench-porta-box424":', "line_count": 2}},
     ),
     "scripts/web.py": (
@@ -3132,6 +3839,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-effect"] = {
         {"span": {"start": '+      <div class="effect-parameter-group" aria-label="PortaBox 424 controls">', "line_count": 11}},
     ),
 }
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-synth-bass-latency"] = {
     "make/effects.mk": (
         "+.PHONY: bench-fractal-three-voice-synth-bass",
@@ -3269,6 +3977,53 @@ STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-synth-bass-latency"] = {
         },
     ),
 }
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-source-audit"] = {
+    "make/publish.mk": (
+        "+PUBLISH_CHECKPOINTS += fractal-source-audit",
+        "+.PHONY: fractal-source-audit-plan fractal-source-audit-stage fractal-source-audit-publish",
+        "+fractal-source-audit-plan:",
+        "+\t$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-source-audit",
+        "+fractal-source-audit-stage:",
+        "+\t$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fractal-source-audit",
+        "+fractal-source-audit-publish:",
+        "+\t$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-source-audit",
+        "+.PHONY: inspect-fractal-source-audit-diff",
+        "+inspect-fractal-source-audit-diff:",
+        "+\t$(PYTHON) scripts/inspect_fractal_source_audit_diff.py",
+    ),
+    "scripts/publish_checkpoint.py": (
+        {
+            "span": {
+                "start": "+FRACTAL_SOURCE_AUDIT_CHECKPOINT_PATHS = (",
+                "end": "+    path: 0 for path in FRACTAL_SOURCE_AUDIT_CHECKPOINT_PATHS",
+                "end_after_start": True,
+            }
+        },
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {
+            "span": {
+                "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-source-audit"] = {',
+                "end": "+}",
+                "end_after_start": True,
+            }
+        },
+        '+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-source-audit"] = PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-source-audit"]',
+    ),
+    "scripts/test_checkpoint_line_selectors.py": (
+        {
+            "span": {
+                "start": "+class FractalSourceAuditSelectorTests(unittest.TestCase):",
+                "end": '+        self.assertNotIn("unrelated-note", selected)',
+                "end_after_start": True,
+            }
+        },
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-source-audit"] = PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-source-audit"]
+
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["prime-global-eq"] = {
     "make/effects.mk": (
         {"span": {"start": "+.PHONY: bench-prime-global-eq", "line_count": 3}},
@@ -3304,7 +4059,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["prime-global-eq"] = {
         {"span": {"start": "+    elif action == \"test-prime-global-eq\":", "line_count": 2}},
     ),
     "scripts/run_cmake.py": (
-        {"span": {"hunk_context": "@@ -235,0 +236,22 @@ def bench_fractal_flanger_vco(cmake: str) -> None:", "start": "+def bench_prime_global_eq(cmake: str) -> None:", "line_count": 9}},
+        {"span": {"hunk_context": "@@ -235,0 +236,9 @@ def bench_fractal_flanger_vco(cmake: str) -> None:", "start": "+def bench_prime_global_eq(cmake: str) -> None:", "line_count": 9}},
         '-                   "bench-fractal-flanger-vco",',
         '+                  "bench-fractal-flanger-vco", "bench-prime-global-eq",',
         "+    elif action == \"bench-prime-global-eq\":",
@@ -3351,132 +4106,127 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["prime-global-eq"] = {
     "research-state.json": (
         '-    "next_device": "Line 6 Helix Stadium XL",',
         '+    "next_device": "Fractal FM9 Mark II Turbo",',
+        '-    "next_feature": "Continue with the Fractal FM9 Mark II Turbo three-oscillator Synth comparison and verify the existing project implementation against current manufacturer documentation. Then select the next exact-source gap that can add useful, accurately qualified model-specific controls.",',
+        '+    "next_feature": "Finish the documented Tremolo Ducking control at the existing Modulation ID 15 by wiring its tested native implementation to the categorized browser/WASM control and validating Windows; then continue the exact-source gap audit. Do not duplicate the already-covered four-voice chromatic pitch function.",',
+        {"span": {"hunk_context": "@@ -40,0 +41,5 @@", "start": "+    {", "line_count": 5}},
+    ),
+}
+
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-studio-delay-modulation"] = {
     "EFFECTS_MATRIX.md": (
-        {"span": {"hunk_context": "@@ -412", "start": "-| `studio-pan-delay` | Project-authored fixed-time stereo delay with panned repeats. Project controls: Time 30–2,000 ms (350), Feedback 0–0.9 (0.25), Mix 0–100% (25), Pan Rate 0.05–20 Hz (0.5), Pan Depth 0–100% (75), and Sine/Triangle/Envelope mode. Tone Master Pro Model Guide v1.1.100 / Rev. A p. 50 documents Time, Tap Division, Feedback, Mix, Low/High Cut, Mod Rate/Depth/Mode, Pan Rate/Depth/Mode, and Spillover; firmware v1.6.34 gives Time 30–2,000 ms. Later v1.8.87 notes (2026-11-23) list no Studio Delay changes. Other project ranges/defaults and Envelope behavior are project choices; no Fender settings/DSP/sound parity is claimed. | Stereo; two-second delay ring allocated only at activation. Native memory 768,288 B; WASM reports 208 B disabled/unprepared and 768,224 B active, including the 768,016 B ring. Zero fixed algorithmic latency; wet repeats use the Time setting. `process()` allocates nothing. | `make test` passed 13 fixture checks and 129/129 CTests. Full `make web-test` passed browser/WASM Play on local stereo prerecorded Guitar-TECHS DI, deterministic reset replay (zero RMS difference), wet/dry RMS difference 0.227378, and browser/native comparison; active state 768,224 B in a fixed 100,663,296 B WASM heap. `make windows-cross-build` passed the MinGW core/offline renderer, not Windows UI/runtime. Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms), 0/20,000 deadline misses: Sine p50/p95/p99/p99.9/max 0.0979/0.1223/0.1526/0.3761/2.5156%; Triangle 0.0979/0.0990/0.1511/0.3296/0.7181%; Envelope 0.0979/0.0990/0.1005/0.3068/0.4448%. These desktop measurements do not predict target-device timing. |", "line_count": 2}},
+        {"span": {"start_prefix": "-| `studio-pan-delay` | Project-authored fixed-time stereo delay with panned repeats.", "line_count": 2}},
     ),
     "FLAGSHIP_EFFECT_COMPARISON.md": (
-        {"span": {"hunk_context": "@@ -47", "start": "-TabletFX adds a project-authored Studio Pan Delay in the Delay category at picker ID 123. It implements a fixed-time stereo delay with panned repeats and Sine/Triangle/Envelope pan modes. Low Cut and High Cut apply optional one-pole filters to the repeat path only; both default to Off (0 Hz), with a project-authored active range of 20 Hz to `min(20 kHz, 0.45 × sample rate)`. Tap Division tempo sync is now exposed in the browser UI and reuses the existing native sync path. Fender's guide only says Tap Division selects a subdivision of the current tempo; it publishes no BPM range, division list, or defaults. The UI's 20–300 BPM range, 16 divisions, 120 BPM/Quarter defaults, and manual-time retention behavior are project choices. The 350 ms manual default stays available while sync is on and returns when sync is turned off. No audio DSP was added and the change adds no audio latency. Delay-time modulation and Spillover remain unimplemented; the Envelope mode is a project interpretation. Fender does not publish other numeric defaults/ranges or the filter topology, so no Fender DSP/settings/sound parity is claimed.", "line_count": 2}},
-        {"span": {"hunk_context": "@@ -49", "start": "-Its fixed 2-second stereo ring is allocated only when enabled: the bypassed browser/WASM instance reports 260 B; active reports 768,276 B including the 768,016 B ring. Native active memory is 768,336 B. `process()` is allocation-free and fixed latency is zero. Full native and browser/WASM tests pass; local stereo Guitar-TECHS DI Play produced a wet/dry RMS difference of 0.227378 and reset replay difference of 0. The 2026-11-29 browser smoke also verified 0 RMS/peak difference between the 11-value default and legacy 8-value configuration, a changed output for 120 BPM/Eighth versus a retained 650 ms manual setting (RMS 0.165005, peak 0.512588), and exact output restoration when sync was turned off. The UI change adds no effect buffer or DSP. Callback profiles for pan modes, repeat cuts, and free/synced timing are recorded in [`LATENCY_AND_QUALITY.md`](LATENCY_AND_QUALITY.md); they measure the existing processor path, not incremental UI cost. These desktop results do not establish target-device timing or Fender parity.", "line_count": 2}},
+        {"span": {"start_prefix": "-Its fixed 2-second stereo ring is allocated only when enabled:", "line_count": 2}},
     ),
     "IMPLEMENTATION_CHECKLIST.md": (
-        {"span": {"hunk_context": "@@ -1130", "start": "-- [ ] **Fender Tone Master Pro — remaining Studio Delay controls.** Mod Rate/Depth/Mode and Spillover remain unimplemented; exact Envelope behavior and numeric defaults/ranges remain undocumented. Installed firmware is unknown.", "line_count": 2}},
+        {"span": {"start_prefix": "-- [x] **Fender Tone Master Pro — Studio Delay Mod Rate/Depth/Mode and Spillover (project-authored, picker ID 123).**", "line_count": 2}},
     ),
     "LATENCY_AND_QUALITY.md": (
-        {"span": {"hunk_header": "@@ -1186,0 +1187,18 @@ The p50 difference was 0.230 µs, about 0.009 percentage points of the 2.667 ms", "start": "+", "start_occurrence": 1, "expected_start_count": 5, "line_count": 1}},
-        {"span": {"hunk_context": "@@ -1186", "start": "+## Fender Tone Master Pro Studio Pan Delay Modulation and Spillover — 2026-11-29", "line_count": 17}},
-    ),
-    "apps/studio_pan_delay_bench.cpp": (
-        {"span": {"hunk_context": "@@ -33", "start": "+const char* mod_mode_name(tabletfx::StudioDelayModMode mode) noexcept {", "line_count": 10}},
-        {"span": {"hunk_context": "@@ -122", "start": "+void benchmark_modulation(tabletfx::StudioDelayModMode mode,", "line_count": 66}},
-        {"span": {"hunk_context": "@@ -140", "start": "+    std::cout << \"Modulation profiles compare the same active-delay path at a \"", "line_count": 15}},
+        {"span": {"start": "-## Fender Tone Master Pro Studio Pan Delay Modulation and Spillover — 2026-11-29", "line_count": 1}},
+        {"span": {"start_prefix": "-The older Model Guide v1.1.100 / Rev. A, printed p. 50, names Mod Rate, Mod Depth, Mod Mode, and Spillover;", "line_count": 2}},
+        {"span": {"start_prefix": "-The new state is held in the existing processor object and uses the existing two-second stereo ring.", "line_count": 4}},
+        {"span": {"start_prefix": "-| Sine, depth 0 ms (baseline) |", "line_count": 7}},
+        {"span": {"start_prefix": "+| Sine, depth 0 ms (baseline) |", "line_count": 9}},
+        {"span": {"start_prefix": "-The active processor profiles show no clear modulation CPU increase above host timing variability at these percentiles;", "line_count": 1}},
     ),
     "include/tabletfx/effects/studio_pan_delay.hpp": (
-        {"span": {"hunk_context": "@@ -18,0 +19,9", "start": "+// Project-authored modulation choices; Fender names Mod Mode but does not", "line_count": 9}},
-        {"span": {"hunk_context": "@@ -55,", "start": "+    // Fender documents Mod Rate, Mod Depth, and Mod Mode but publishes no", "line_count": 10}},
-        {"span": {"hunk_context": "@@ -78", "start": "- * The implemented subset is a stereo feedback delay with wet-repeat panning,", "line_count": 13}},
-        {"span": {"hunk_context": "@@ -80,", "start": "- * and optional tempo sync. The cut controls default off and use one-pole", "line_count": 5}},
-        {"span": {"hunk_context": "@@ -84,", "start": "- * are project choices because the guide does not publish them. The project does", "line_count": 5}},
-        {"span": {"hunk_context": "@@ -139,", "start": "+    void set_mod_rate_hz(float rate_hz) noexcept;", "line_count": 4}},
-        {"span": {"hunk_context": "@@ -157,", "start": "+    static constexpr float kMinimumModRateHz = 0.05F;", "line_count": 7}},
-        {"span": {"hunk_context": "@@ -180,", "start": "+    [[nodiscard]] static StudioDelayModMode sanitize_mod_mode(", "line_count": 2}},
-        {"span": {"hunk_context": "@@ -183,", "start": "+    [[nodiscard]] static std::array<float, 4U> mod_mode_weights(", "line_count": 2}},
-        {"span": {"hunk_context": "@@ -184,", "start": "+    [[nodiscard]] float modulation_value() const noexcept;", "line_count": 1}},
-        {"span": {"hunk_context": "@@ -195,", "start": "+    void prepare_mod_oscillator() noexcept;", "line_count": 1}},
-        {"span": {"hunk_context": "@@ -200,", "start": "+    void start_mod_depth_ramp(float target) noexcept;", "line_count": 2}},
-        {"span": {"hunk_context": "@@ -202,", "start": "+    void advance_modulation() noexcept;", "line_count": 2}},
-        {"span": {"hunk_context": "@@ -229,", "start": "+    float mod_phase_increment_ = 0.0F;", "line_count": 22}},
-    ),
-    "make/effects.mk": (
-        {"span": {"hunk_context": "@@ -2", "start": "+.PHONY: web-test-studio-pan-delay", "line_count": 4}},
-    ),
-    "make/publish.mk": (
-        {"span": {"hunk_context": "@@ -206", "start": "+PUBLISH_CHECKPOINTS += fender-studio-delay-modulation", "line_count": 26}},
+        {"span": {"start_prefix": "- * range, or defaults. Triggered mode restarts its modulation phase on an input", "line_count": 6}},
+        {"span": {"start_prefix": "-    float triggered_mod_sine_phase_ = 0.0F;", "line_count": 2}},
     ),
     "research-state.json": (
-        {"span": {"hunk_context": "@@ -2579", "start": "+    },", "line_count": 38}},
-    ),
-    "scripts/checkpoint_line_selectors.py": (
-        {"span": {"start": "+PARTIAL_CHECKPOINT_LINE_SELECTORS[\"fender-studio-delay-modulation\"] = {", "end": "+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS[\"fender-studio-delay-modulation\"] = PARTIAL_CHECKPOINT_LINE_SELECTORS[\"fender-studio-delay-modulation\"]", "end_after_start": True}},
-    ),
-    "scripts/publish_checkpoint.py": (
-        {"span": {"hunk_context": "@@ -6607", "start": "+FENDER_STUDIO_DELAY_MODULATION_CHECKPOINT_PATHS = (", "line_count": 29}},
-    ),
-    "scripts/test_checkpoint_line_selectors.py": (
-        {"span": {"start": "+class StudioDelayModulationSelectorTests(unittest.TestCase):", "end": "+        self.assertNotIn(\"sidechain\", selected.lower())", "end_after_start": True}},
-    ),
-    "scripts/web.py": (
-        {"span": {"hunk_context": "@@ -843", "start": "-                 prime_drum_machine_only: bool = False) -> None:", "line_count": 3}},
-        {"span": {"hunk_context": "@@ -882", "start": "+                    or studio_pan_delay_only", "line_count": 1}},
-        {"span": {"hunk_context": "@@ -1383", "start": "-        if euclidean_delay_only:", "line_count": 4}},
-        {"span": {"hunk_context": "@@ -1700", "start": "-        if volume_pan_only:", "line_count": 5}},
-        {"span": {"hunk_context": "@@ -1864", "start": "+        \"test-studio-pan-delay\",", "line_count": 1}},
-        {"span": {"hunk_context": "@@ -1888", "start": "+    elif action == \"test-studio-pan-delay\":", "line_count": 2}},
+        {"span": {"hunk_context": "@@ -3463", "start_prefix": "-      \"project_controls\": \"Existing Delay picker ID 123 adds project-authored", "line_count": 2}},
+        {"span": {"hunk_context": "@@ -3465", "start_prefix": "-        \"native\": \"make test passed", "line_count": 4}},
+        {"span": {"hunk_context": "@@ -3468", "start_prefix": "-        \"benchmark\": \"Fresh make bench-studio-pan-delay", "line_count": 2}},
     ),
     "src/effects/studio_pan_delay.cpp": (
-        {"span": {"hunk_context": "@@ -106", "start": "+    parameters.mod_rate_hz = bounded(parameters.mod_rate_hz, 0.8F,", "line_count": 6}},
-        {"span": {"hunk_context": "@@ -112", "start": "+    prepare_mod_oscillator();", "line_count": 1}},
-        {"span": {"hunk_context": "@@ -140", "start": "+        current_mod_depth_ms_ = parameters_.mod_depth_ms;", "line_count": 4}},
-        {"span": {"hunk_context": "@@ -149", "start": "+    start_mod_depth_ramp(parameters_.mod_depth_ms);", "line_count": 2}},
-        {"span": {"hunk_context": "@@ -240", "start": "+void StudioPanDelay::set_mod_rate_hz(float rate_hz) noexcept {", "line_count": 23}},
-        {"span": {"hunk_context": "@@ -278", "start": "-        const float delayed_left = filter_repeat_sample(", "line_count": 5}},
-        {"span": {"hunk_context": "@@ -285", "start": "+        if (detector <= kModTriggerRearmThreshold) {", "line_count": 21}},
-        {"span": {"hunk_context": "@@ -313", "start": "-            interleaved[offset] = dry_left;", "line_count": 8}},
-        {"span": {"hunk_context": "@@ -333", "start": "+        advance_modulation();", "line_count": 1}},
-        {"span": {"hunk_context": "@@ -371", "start": "+    prepare_mod_oscillator();", "line_count": 19}},
-        {"span": {"hunk_context": "@@ -399", "start": "+StudioDelayModMode StudioPanDelay::sanitize_mod_mode(", "line_count": 12}},
-        {"span": {"hunk_context": "@@ -417", "start": "+std::array<float, 4U> StudioPanDelay::mod_mode_weights(", "line_count": 15}},
-        {"span": {"hunk_context": "@@ -424", "start": "+float StudioPanDelay::modulation_value() const noexcept {", "line_count": 10}},
-        {"span": {"hunk_context": "@@ -534", "start": "+void StudioPanDelay::prepare_mod_oscillator() noexcept {", "line_count": 9}},
-        {"span": {"hunk_context": "@@ -577", "start": "+void StudioPanDelay::start_mod_depth_ramp(float target) noexcept {", "line_count": 20}},
-        {"span": {"hunk_context": "@@ -615", "start": "+    if (mod_depth_ramp_remaining_ > 0U) {", "line_count": 16}},
-        {"span": {"hunk_context": "@@ -642", "start": "+void StudioPanDelay::advance_modulation() noexcept {", "line_count": 52}},
-    ),
-    "src/web/wasm_chain.cpp": (
-        {"span": {"hunk_context": "@@ -4196", "start": "-                                    std::uint32_t tap_division) noexcept {", "line_count": 6}},
-        {"span": {"hunk_context": "@@ -4210", "start": "+        parameters.mod_rate_hz = mod_rate_hz;", "line_count": 5}},
-        {"span": {"hunk_context": "@@ -6929", "start": "-    float tempo_bpm, std::uint32_t tap_division) noexcept {", "line_count": 4}},
-        {"span": {"hunk_context": "@@ -6933", "start": "-            low_cut_hz, high_cut_hz, tempo_sync, tempo_bpm, tap_division);", "line_count": 3}},
+        {"span": {"start_prefix": "-            triggered_mod_sine_phase_ = 0.0F;", "line_count": 2}},
+        {"span": {"start_prefix": "-    triggered_mod_sine_phase_ = 0.0F;", "line_count": 2}},
+        {"span": {"start_prefix": "-           mod_mode_weights_[3U] * triggered_mod_sine_phase_;", "line_count": 2}},
+        {"span": {"start_prefix": "-    const float next_triggered_sine =", "line_count": 8}},
+        {"span": {"start_prefix": "-        normalize(triggered_mod_sine_phase_, triggered_mod_cosine_phase_);", "line_count": 1}},
     ),
     "tests/test_studio_pan_delay.cpp": (
-        {"span": {"hunk_context": "@@ -48", "start": "+std::vector<float> modulated_delay_input() {", "line_count": 9}},
-        {"span": {"hunk_context": "@@ -50", "start": "+    using tabletfx::StudioDelayModMode;", "line_count": 1}},
-        {"span": {"hunk_context": "@@ -62", "start": "+                defaults.mod_rate_hz == 0.8F &&", "line_count": 4}},
-        {"span": {"hunk_context": "@@ -134", "start": "+    delay.set_mod_rate_hz(0.0F);", "line_count": 25}},
-        {"span": {"hunk_context": "@@ -461", "start": "+void test_mod_modes_change_wet_delay_and_reset_deterministically() {", "line_count": 90}},
-        {"span": {"hunk_context": "@@ -513", "start": "+    parameters.mod_depth_ms = 4.0F;", "line_count": 3}},
-        {"span": {"hunk_context": "@@ -587", "start": "+        test_mod_modes_change_wet_delay_and_reset_deterministically();", "line_count": 2}},
+        {"span": {"hunk_context": "@@ -538", "start_prefix": "+    const auto first_echo_frame = [](StudioDelayModMode mode) {", "line_count": 25}},
     ),
     "web/app.js": (
-        {"span": {"hunk_context": "@@ -539", "start": "-  studioPanDelay: [350, 0.25, 0.25, 0.5, 0.75, 0, 0, 0, 0, 120, 4],", "line_count": 2}},
-        {"span": {"hunk_context": "@@ -2608", "start": "+const studioPanDelayModControls = [", "line_count": 6}},
-        {"span": {"hunk_context": "@@ -9000", "start": "+    Number(studioPanDelayModControls[0].value),", "line_count": 4}},
-        {"span": {"hunk_context": "@@ -9015", "start": "+  const modRateOutput = studioPanDelayModControls[0].parentElement.querySelector(\"output\");", "line_count": 4}},
-        {"span": {"hunk_context": "@@ -9468", "start": "-  studioPanDelayTapDivision]) {", "line_count": 6}},
-        {"span": {"hunk_context": "@@ -20652", "start": "+  const previousModValues = studioPanDelayModControls.map((control) => control.value);", "line_count": 2}},
-        {"span": {"hunk_context": "@@ -20671", "start": "+        studioPanDelayModControls.length !== 3 || studioPanDelaySpillover.checked ||", "line_count": 1}},
-        {"span": {"hunk_context": "@@ -20673", "start": "-        DEFAULT_PARAMETERS.studioPanDelay.join(\",\") !== \"350,0.25,0.25,0.5,0.75,0,0,0,0,120,4\" ||", "line_count": 2}},
-        {"span": {"hunk_context": "@@ -20684", "start": "+      [studioPanDelayModControls[0], \"0.05\", \"10\"],", "line_count": 2}},
-        {"span": {"hunk_context": "@@ -20693", "start": "+    if (studioPanDelayModControls[2].options.length !== 4 ||", "line_count": 8}},
-        {"span": {"hunk_context": "@@ -20748", "start": "+        parameters[11] ?? 0.8, parameters[12] ?? 0,", "line_count": 2}},
-        {"span": {"hunk_context": "@@ -20752", "start": "+      studioPanDelayModControls.forEach((control, index) => {", "line_count": 4}},
-        {"span": {"hunk_context": "@@ -20824", "start": "+    const modulatedParameters = [80, 0.3, 0.65, 1.5, 1, 1, 0, 0, 0, 120, 4, 0.8, 10, 0, 0];", "line_count": 11}},
-        {"span": {"hunk_context": "@@ -20830", "start": "+        !(modulationDifference.rms > 0.000001) ||", "line_count": 2}},
-        {"span": {"hunk_context": "@@ -20832", "start": "-      throw new Error(`Studio Delay Play/filter/reset check failed: peak=${peak}, wetRms=${wetDifference.rms}, wetPeak=${wetDifference.peak}, lowCutRms=${lowCutDifference.rms}, highCutRms=${highCutDifference.rms}, resetRms=${resetDifference.rms}, resetPeak=${resetDifference.peak}.`);", "line_count": 61}},
-        {"span": {"hunk_context": "@@ -20845", "start": "+      modRateHz: modulatedParameters[11],", "line_count": 7}},
-        {"span": {"hunk_context": "@@ -20868", "start": "+    studioPanDelayModControls.forEach((control, index) => {", "line_count": 4}},
-        {"span": {"hunk_context": "@@ -21792", "start": "-    if (EFFECT_NAMES.length !== 128 || effectRows.length !== 128 ||", "line_count": 3}},
-        {"span": {"hunk_context": "@@ -24237", "start": "+      if (new URLSearchParams(location.search).get(\"selftest\") === \"studio-pan-delay\") {", "line_count": 18}},
-    ),
-    "web/audio-worklet.js": (
-        {"span": {"hunk_context": "@@ -717", "start": "-        parameters.studioPanDelay || [350, 0.25, 0.25, 0.5, 0.75, 0, 0, 0, 0, 120, 4],", "line_count": 2}},
-    ),
-    "web/index.html": (
-        {"span": {"hunk_context": "@@ -703", "start": "+          <label class=\"mix-control\" for=\"studio-pan-delay-mod-rate\"><span>Mod Rate</span><output id=\"studio-pan-delay-mod-rate-value\" for=\"studio-pan-delay-mod-rate\">0.80 Hz</output><input id=\"studio-pan-delay-mod-rate\" type=\"range\" min=\"0.05\" max=\"10\" step=\"0.01\" value=\"0.8\"></label>", "line_count": 4}},
-        {"span": {"hunk_context": "@@ -715", "start": "-        <p class=\"hint\">Fender’s Tone Master Pro Model Guide v1.1.100 / Rev A, p. 50, lists Studio Delay Tap Division and repeat Low Cut and High Cut, but publishes no tempo range, divisions, numeric limits, defaults, or filter response. Tempo sync uses project choices of 20–300 BPM (default 120) and these 16 divisions (default Quarter). The 350 ms manual default stays available while sync is on and returns when sync is turned off. Off is the repeat-filter project default; its sliders use project-authored one-pole filters from 20 Hz to the sample-rate safety limit (0.45 × sample rate). The remaining ranges and filter response are project choices and do not claim Fender DSP or sound parity.</p>", "line_count": 2}},
+        {"span": {"start_prefix": "-                     DEFAULT_PARAMETERS.studioPanDelay.join(\",\") !==", "line_count": 2}},
+        {"span": {"start_prefix": "+       if (new URLSearchParams(location.search).get(\"selftest\") === \"studio-pan-delay\") {", "line_count": 2}},
     ),
 }
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-studio-delay-modulation"] = PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-studio-delay-modulation"]
+
+# Re-diffing the selected latency-table changes can express the removed blank
+# separator as a deletion. Accept that exact blank line only in the staged
+# verification view; it is absent from the worktree selection pass.
+_studio_delay_staged_selectors = dict(
+    PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-studio-delay-modulation"]
+)
+_studio_delay_staged_latency = list(
+    _studio_delay_staged_selectors["LATENCY_AND_QUALITY.md"]
+)
+_studio_delay_staged_latency.append(
+    {"span": {"hunk_context": "@@ -1755", "start": "-", "line_count": 1}}
+)
+_studio_delay_staged_latency.append(
+    {
+        "span": {
+            "hunk_header": "@@ -1755,9 +1756,10 @@ The new state is held in the existing processor object and uses the existing two",
+            "start": "+",
+            "start_occurrence": 2,
+            "expected_start_count": 2,
+            "line_count": 1,
+        }
+    }
+)
+_studio_delay_staged_selectors["LATENCY_AND_QUALITY.md"] = tuple(
+    _studio_delay_staged_latency
+)
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS[
+    "fender-studio-delay-modulation"
+] = _studio_delay_staged_selectors
+
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-prismatic-evidence"] = {
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {"start_prefix": "-- [x] **Fender Tone Master Pro — Filter / Step Filter and Delay / Step Filter Delay.**", "line_count": 1}},
+        {"span": {"start_prefix": "+- [x] **Fender Tone Master Pro — Filter / Step Filter and Delay / Step Filter Delay.**", "line_count": 1}},
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {"start_prefix": "-| [ ] | Delay / pitch / reverb | Tone Master Pro v1.8.45 Prismatic Delay, Cirrostratus Synthverb, and Spectral Reverb; current listed firmware v1.8.85", "line_count": 1}},
+        {"span": {"start_prefix": "+| [ ] | Delay / pitch / reverb | Tone Master Pro v1.8.45 Prismatic Delay, Cirrostratus Synthverb, and Spectral Reverb; current listed firmware v1.8.87 (2026-11-23)", "line_count": 1}},
+    ),
+    "make/publish.mk": (
+        {"span": {"start_prefix": "+.PHONY: isolated-fender-prismatic-evidence-plan test-fender-prismatic-evidence-selector", "end": "+\t$(PYTHON) scripts/test_checkpoint_line_selectors.py FenderPrismaticEvidenceSelectorTests", "end_after_start": True}},
+    ),
+    "research-state.json": (
+        {"span": {"start_prefix": '-  "updated": "', "line_count": 1}},
+        {"span": {"start_prefix": '+  "updated": "', "line_count": 1}},
+        {
+            "span": {
+                "hunk_header": "@@ -48,0 +49,34 @@",
+                "start_prefix": "+    {",
+                "end": "+    },",
+                "end_after_start": True,
+            }
+        },
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start_prefix": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-prismatic-evidence"] = {', "end": "+}", "end_after_start": True}},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start_prefix": "+FENDER_PRISMATIC_EVIDENCE_CHECKPOINT_PATHS = (", "end": "+}", "end_after_start": True}},
+    ),
+    "scripts/publish_isolated_checkpoint.py": (
+        {"span": {"start_prefix": '+    "fender-prismatic-evidence": (', "end": "+    ),", "end_after_start": True}},
+    ),
+    "scripts/test_checkpoint_line_selectors.py": (
+        {"span": {"start_prefix": "+class FenderPrismaticEvidenceSelectorTests(unittest.TestCase):", "end": '+        self.assertEqual(state_patch.count("+    {"), 1)', "end_after_start": True}},
+    ),
+}
+
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fast-hard-gate"] = {
     "CMakeLists.txt": (
         "+    src/effects/fast_hard_gate.cpp",
@@ -3682,11 +4432,13 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fast-hard-gate"] = {
         {"span": {"start": '+      <div class="gain-controls">', "line_count": 27}},
     ),
 }
+
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fast-hard-gate"] = {
     "research-state.json": (
         {"span": {"hunk_header": "@@ -2039,0 +2040,36 @@", "start": "+    {", "line_count": 36}},
     ),
 }
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-verb"] = {
     "make/publish.mk": (
         "+\tpython3 scripts/test_checkpoint_patch_rebase.py",
@@ -3705,6 +4457,20 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-verb"] = {
             "span": {
                 "start": "+FRACTAL_PLEX_VERB_CHECKPOINT_PATHS = (",
                 "line_count": 60,
+            }
+        },
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {
+            "span": {
+                "start": "- | [~] | Modulation / Flanger | Fractal FM9-family Manual Thru-Zero Flanger; November 2026 Blocks Guide pp. 44, 48–50 and 111. The FM9 Downloads page links the guide but describes its scope as Axe-Fx III/FM3; v12.0 is listed for Original/Turbo, not Mark II Turbo separately; installed firmware is unknown. | The existing Modulation row at index 81 implements project-authored Off/Auto/Manual and a sine/triangle Auto LFO, plus Manual position, Dry Delay midpoint, feedback, phase reverse, and project VCO Response curves. Auto mode exposes the same project-authored Off/Low/Medium/High Auto Depth mapping as generic Flanger ID 17, default Off; the setting is inactive outside Auto. The map is calculated on parameter changes only, with no per-sample Auto Depth work, extra audio buffer/state, or added fixed latency. The guide describes Auto Depth's Rate/Depth role but publishes neither Flanger values nor the equation; the project profile names/mapping are not Fractal settings. Off uses immediate dry on the Through-Zero row; Auto/Manual buffer both paths. Manual 0–10 is a position, not milliseconds. LFO High Cut, Quantize, Bypass Reset, Tempo sync, low/high cut, Bass Focus, Drive, and other Fractal Flanger types remain gaps; numeric limits and per-type seeds remain unverified. No Fractal DSP or sound parity is claimed.",
+                "line_count": 2,
+            }
+        },
+        {
+            "span": {
+                "start": "- | Flanger | 31 | 2 | Generic Flanger and project-authored Through-Zero Flanger are categorized under Modulation. Through-Zero Off/Auto/Manual, basic Auto LFO, and project VCO Response curves are implemented at ID 81; its Auto mode shares generic Flanger ID 17's project-only Off/Low/Medium/High Auto Depth map, default Off. The control is inactive outside Auto, evaluated only on changes, and adds no per-sample work, audio buffer/state, or fixed latency. The current Blocks Guide describes Auto Depth scaling Depth with Rate but gives no Flanger values or curve; exact FM9 Mark II Turbo applicability remains unknown. LFO filtering/quantize/reset, Tempo, tone controls, and remaining Fractal types stay open. |",
+                "line_count": 2,
             }
         },
     ),
@@ -3752,6 +4518,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-verb"] = {
         {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-verb"] = {', "end": "+}", "end_after_start": True}},
     ),
 }
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["muff-fuzz"] = {
     "CMakeLists.txt": (
         "+    src/effects/muff_fuzz.cpp",
@@ -3762,16 +4529,12 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["muff-fuzz"] = {
         "+    add_test(NAME tabletfx_muff_fuzz_tests COMMAND tabletfx_muff_fuzz_tests)",
     ),
     "src/web/wasm_chain.cpp": (
-        {"span": {"start": '+#include "tabletfx/effects/muff_fuzz.hpp"', "line_count": 1}},
-        {"span": {"start": "+            if (enabled && !muff_fuzz_) {", "line_count": 1}},
-        {"span": {"start": "+            if (muff_fuzz_enabled_ && muff_fuzz_) {", "line_count": 1}},
-        {"span": {"start": "+        if (muff_fuzz_) muff_fuzz_->reset();", "line_count": 1}},
-        {"span": {"start": "+    void configure_muff_fuzz(float sustain, float level_db, float tone,", "line_count": 1}},
-        {"span": {"start": "+        if (index == 130U && muff_fuzz_) {", "line_count": 1}},
-        {"span": {"start": "+        case 130U: return muff_fuzz_enabled_ && muff_fuzz_ != nullptr;", "line_count": 1}},
-        {"span": {"start": "+    std::unique_ptr<tabletfx::MuffFuzz> muff_fuzz_;", "line_count": 1}},
-        {"span": {"start": "+    tabletfx::MuffFuzzParameters muff_fuzz_parameters_{};", "line_count": 1}},
-        {"span": {"start": "+TABLETFX_WASM_EXPORT void tf_chain_set_muff_fuzz(", "line_count": 1}},
+        {"span": {"start": "+                muff_fuzz_ = std::make_unique<tabletfx::MuffFuzz>(", "line_count": 7}},
+        {"span": {"start": "+                muff_fuzz_->process(", "line_count": 5}},
+        {"span": {"start": "+                             float clean_blend, float mids) noexcept {", "line_count": 9}},
+        {"span": {"start": "+            const std::size_t bytes = muff_fuzz_->memory_bytes();", "line_count": 5}},
+        {"span": {"start": "+    bool muff_fuzz_enabled_ = false;", "line_count": 1}},
+        {"span": {"start": "+    void* opaque, float sustain, float level_db, float tone,", "line_count": 8}},
     ),
     "research-state.json": (
         {"span": {"start": '-  "previous_checkpoint_commit": "e26214f2baaa482b483f95fe316baa30e87ef586",', "line_count": 2}},
@@ -3786,7 +4549,8 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["muff-fuzz"] = {
         }},
     ),
     "LATENCY_AND_QUALITY.md": (
-        {"span": {"start": "+## Fender Big Green / Big Horn Fuzz control-role coverage — project-authored Two-Stage Fuzz (2026-11-30)", "line_count": 12}},
+        {"line": {"operation": "+## Fender Big Green / Big Horn Fuzz control-role coverage — project-authored Two-Stage Fuzz (remeasured 2026-11-30)", "hunk_context": "The new state is held in the existing processor object and uses the existing two", "expected_count": 1}},
+        {"span": {"start": "-| Default controls | 0.0368% | 0.0461% | 0.0626% | 0.1980% | 1.4513% | 0/20,000 |", "line_count": 4}},
     ),
     "web/audio-worklet.js": (
         "+EFFECTS.push(\"muff-fuzz\");",
@@ -3828,6 +4592,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["muff-fuzz"] = {
         {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["muff-fuzz"] = {', "end": "+}", "end_after_start": True}},
     ),
 }
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"] = {
     "CMakeLists.txt": (
         "+add_executable(tabletfx_cabinet_ir_filter_bench",
@@ -4008,6 +4773,35 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"] = {
 }
 
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"] = PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"]
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["tesselator-delay"] = {
+    "brand/LINE6.md": (
+        {
+            "span": {
+                "start": "+### Tesselator — Delay",
+                "line_count": 47,
+            }
+        },
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["tesselator-delay"] = (
+    PARTIAL_CHECKPOINT_LINE_SELECTORS["tesselator-delay"]
+)
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-crystal-echoes"] = {
+    "brand/FRACTAL.md": (
+        {
+            "span": {
+                "start": "+## FM9 Mark II Turbo — Crystal Echoes source audit (2026-12-02)",
+                "line_count": 15,
+            }
+        },
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-crystal-echoes"] = (
+    PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-crystal-echoes"]
+)
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-detune"] = {
     "EFFECTS_MATRIX.md": (
         {"span": {"start": "+**Plex Detune subset addendum (2026-12-03):** The same Delay ID 76 now offers a project-authored Detune mode alongside separately selectable Plex Delay and Plex Shift modes. It fixes semitone shifts at zero and exposes per-line cents, Master Detune, and project Granule Length using project bounds/defaults. Native, local prerecorded-guitar browser/WASM, Windows MinGW, and CPU/memory checks pass. This updates effect coverage only; no picker row is added, and Fractal algorithm parity remains unverified.", "line_count": 2}},
@@ -4111,6 +4905,460 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-detune"] = {
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-detune"] = (
     PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-plex-detune"]
 )
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["glooper"] = {
+    "CMakeLists.txt": (
+        "+    src/effects/glooper.cpp",
+        "+add_executable(tabletfx_glooper_bench apps/glooper_bench.cpp)",
+        "+target_link_libraries(tabletfx_glooper_bench PRIVATE tabletfx_core)",
+        "+    add_executable(tabletfx_glooper_tests tests/test_glooper.cpp)",
+        "+    target_link_libraries(tabletfx_glooper_tests PRIVATE tabletfx_core)",
+        "+    add_test(NAME tabletfx_glooper_tests COMMAND tabletfx_glooper_tests)",
+    ),
+    "include/tabletfx/effects.hpp": (
+        '+#include "tabletfx/effects/glooper.hpp"',
+    ),
+    "make/effects.mk": (
+        {"span": {"start": "+.PHONY: test-glooper web-test-glooper bench-glooper", "line_count": 1}},
+        {"span": {"start": "+test-glooper:", "line_count": 2}},
+        {"span": {"start": "+web-test-glooper: test-glooper web-build", "line_count": 2}},
+        {"span": {"start": "+bench-glooper:", "line_count": 2}},
+    ),
+    "make/publish.mk": (
+        "+PUBLISH_CHECKPOINTS += glooper",
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {
+            "span": {
+                "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["glooper"] = {',
+                "end": "+}",
+                "end_after_start": True,
+            }
+        },
+        '+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["glooper"] = PARTIAL_CHECKPOINT_LINE_SELECTORS["glooper"]',
+    ),
+        "scripts/publish_checkpoint.py": (
+            '+GLOOPER_CHECKPOINT_PATHS = (',
+            '+    "CMakeLists.txt",',
+            '+    "apps/glooper_bench.cpp",',
+            '+    "include/tabletfx/effects.hpp",',
+            '+    "include/tabletfx/effects/glooper.hpp",',
+            '+    "make/effects.mk",',
+            '+    "make/publish.mk",',
+            '+    "scripts/checkpoint_line_selectors.py",',
+            '+    "scripts/publish_checkpoint.py",',
+            '+    "scripts/run_cmake.py",',
+            '+    "scripts/test_checkpoint_line_selectors.py",',
+            '+    "scripts/web.py",',
+            '+    "src/effects/glooper.cpp",',
+            '+    "src/web/wasm_chain.cpp",',
+            '+    "tests/test_glooper.cpp",',
+            '+    "web/app.js",',
+            '+    "web/audio-worklet.js",',
+            '+    "web/index.html",',
+            '+)',
+            '+CHECKPOINTS["glooper"] = (',
+            '+    GLOOPER_CHECKPOINT_PATHS,',
+            '+    "feat: add project-authored Glooper-inspired two-lane looper",',
+            '+)',
+        ),
+    "scripts/run_cmake.py": (
+        '+            "bench-glooper",',
+        {"span": {"start": "+def bench_glooper(cmake: str) -> None:", "line_count": 12}},
+        '+    elif action == "bench-glooper":',
+        "+        bench_glooper(cmake)",
+    ),
+    "scripts/test_checkpoint_line_selectors.py": (
+        {
+            "span": {
+                "start": "+class GlooperCheckpointSelectorTests(unittest.TestCase):",
+                "end": '+        self.assertNotIn("unrelatedGlooperRow", selected)',
+                "end_after_start": True,
+            }
+        },
+    ),
+    "scripts/web.py": (
+        '+        "_tf_chain_set_glooper", "_tf_chain_glooper_command",',
+        '+        str(ROOT / "src" / "effects" / "glooper.cpp"),',
+        '-                  muff_fuzz_only: bool = False) -> None:',
+        '+                  muff_fuzz_only: bool = False,',
+        '+                  glooper_only: bool = False) -> None:',
+        '-                    or muff_fuzz_only',
+        '+                    or muff_fuzz_only or glooper_only',
+        {"span": {"hunk_context": "@@ -1399,0 +1407,2 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start": "+        elif glooper_only:", "line_count": 2}},
+        '+                or glooper_only',
+        {"span": {"hunk_context": "@@ -1735,0 +1749,3 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start": "+        elif glooper_only:", "line_count": 3}},
+        '+        "test-glooper",',
+        '+    elif action == "test-glooper":',
+        '+        browser_test(glooper_only=True)',
+    ),
+    "src/web/wasm_chain.cpp": (
+        '+#include "tabletfx/effects/glooper.hpp"',
+        {
+            "span": {
+                "hunk_context": "@@ -748,0 +751,22 @@ public:",
+                "start": "+        if (index == 131U) {",
+                "line_count": 15,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -1173,0 +1199,12 @@ public:",
+                "start": "+        if (index == 131U) {",
+                "line_count": 7,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -4910,0 +4965,11 @@ public:",
+                "start": "+        if (index == 131U && glooper_) {",
+                "line_count": 6,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -4966,0 +5032,35 @@ private:",
+                "start": "+        case 131U: return glooper_enabled_ && glooper_ != nullptr;",
+                "line_count": 35,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -5032,0 +5134,6 @@ private:",
+                "start": "+    std::unique_ptr<tabletfx::effects::Glooper> glooper_;",
+                "line_count": 5,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -5645,0 +5753,31 @@ TABLETFX_WASM_EXPORT void tf_chain_set_muff_fuzz(",
+                "start": "+TABLETFX_WASM_EXPORT void tf_chain_set_glooper(",
+                "line_count": 22,
+            }
+        },
+    ),
+    "web/app.js": (
+        '+  "Two-Lane Glooper-Inspired Looper · project-authored",',
+        '+  glooper: [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0],',
+        {
+            "span": {
+                "hunk_context": "@@ -1462,0 +1499,10 @@ const muffFuzzMidsValue = document.querySelector(\"#muff-fuzz-mids-value\");",
+                "start": "+const glooperLaneControls = [0, 1].map((lane) => ({",
+                "line_count": 10,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -7070,0 +7133,47 @@ for (const control of muffFuzzControls) {",
+                "start": "+function updateGlooperParameters() {",
+                "line_count": 47,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -17723,0 +18083,121 @@ async function runMuffFuzzBrowserSmokeTest(reference, captureView, captureBuffer",
+                "start": "+async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer) {",
+                "line_count": 121,
+            }
+        },
+        '-    const expectedEffectIds = Array.from({ length: 131 }, (_, index) => index);',
+        '+    const expectedEffectIds = Array.from({ length: 132 }, (_, index) => index);',
+        '-    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "fractal-tremolo-start-phase"].includes(',
+        '+    const focusedEffectOnly = ["studio-pan-delay", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "fractal-tremolo-start-phase"].includes(',
+        '-    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 131 || effectRows.length !== 131 ||',
+        '+    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 132 || effectRows.length !== 132 ||',
+        '+                         !EFFECT_NAMES[131]?.startsWith("Two-Lane Glooper-Inspired Looper · project-authored") ||',
+        '+                         effectRows[131]?.dataset.category !== "loop" ||',
+        '+                         effectRows[131]?.querySelector(".effect-category-tag")?.textContent !== "Loop & performance" ||',
+        '+                         DEFAULT_PARAMETERS.glooper.join(",") !== "1,0.5,0,0,0,1,0.5,0,0,0" ||',
+        '+                         glooperLaneControls.length !== 2 || initialEffectState[131] ||',
+        '-          !row.querySelector(".effect-category-tag"))) {',
+        '+           !row.querySelector(".effect-category-tag")))) {',
+        '+    // The Glooper-inspired looper has a focused Play/capture browser test and no offline CLI parity stage.',
+        '+    parityEnabled[131] = false;',
+        {
+            "line": {
+                "operation": "+       }",
+                "hunk_context": "@@ -25206,0 +25733,21 @@ async function runBrowserSelfTest() {",
+                "expected_count": 1,
+            }
+        },
+        {
+            "span": {
+                "hunk_context": "@@ -25206,0 +25733,21 @@ async function runBrowserSelfTest() {",
+                "start": '+        if (new URLSearchParams(location.search).get("selftest") === "glooper") {',
+                "end": '+         document.title = "PASS · TabletFX Glooper-inspired looper browser test";',
+                "end_after_start": True,
+            }
+        },
+    ),
+    "web/audio-worklet.js": (
+        '+EFFECTS.push("glooper");',
+        '+      const glooper = parameters.glooper || [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0];',
+        '+      module._tf_chain_set_glooper(this.chain, ...glooper);',
+        {
+            "span": {
+                "hunk_context": "@@ -1867,0 +1878,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+                "start": '+    } else if (message.type === "glooper-parameters" && this.ready) {',
+                "line_count": 12,
+            }
+        },
+    ),
+    "web/index.html": (
+        '+        <label class="effect-row" data-category="loop"><input type="checkbox" data-effect="131"><span class="effect-number">132</span><span class="effect-name">Two-Lane Glooper-Inspired Looper · project-authored</span><span class="effect-default">2 s per lane · 0.25–4× playback · disabled by default</span><span class="effect-category-tag">Loop &amp; performance</span></label>',
+        {
+            "span": {
+                "hunk_context": "@@ -1725,0 +1728,45 @@",
+                "start": "+      <p class=\"hint\">Two-Lane Glooper-Inspired Looper is a project-authored design. Fender's Tone Master Pro firmware v1.4.71 announcement says Glooper can use multiple loops at different speeds, adjust, pitch-shift, freeze, and reverse; Fender does not publish its lane count, controls, numeric ranges, defaults, loop limits, or DSP. This implementation chooses two independent lanes, up to two seconds per lane, playback rate 0.25–4×, and zero fixed latency. Variable-rate playback changes pitch; it does not preserve pitch while changing speed. These are not Fender settings or parity claims.</p>",
+                "line_count": 45,
+            }
+        },
+    ),
+    "EFFECTS_MATRIX.md": (
+        {
+            "replace": {
+                "before": "-**Current picker additions (2026-11-30):** the categorized browser picker contains 131 effects. The older counts in the snapshot paragraphs below predate later additions. Project-authored Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**, disabled by default; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**.",
+                "current": "+**Current picker additions (2026-11-30):** the categorized browser picker contains 132 effects. The older counts in the snapshot paragraphs below predate later additions. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**.",
+                "selected": "+**Current picker additions (2026-11-30):** the categorized browser picker contains 132 effects. The older counts in the snapshot paragraphs below predate later additions. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Project-authored Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**, disabled by default; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**.",
+                "hunk_header": "@@ -3 +3 @@",
+            }
+        },
+        {
+            "span": {
+                "start": "+| `glooper` | Loop & performance | Two-Lane Glooper-Inspired Looper · project-authored; not Fender control, algorithm, DSP, or sound parity. Each lane has a 2-second buffer, Playback Rate 0.25–4× (1× default), Level 0–1 (0.5 default), Reverse/Freeze/Overdub Off by default. Rate changes use linear resampling and therefore change pitch; this is not pitch-preserving shifting. Disabled by default. At 48 kHz stereo native state is 1,536,096 B; processing adds zero fixed latency and performs no allocations. Focused native/browser UI Play-capture and Windows MinGW builds pass. Ryzen 9 5950X benchmark profiles all had 0/5,000 callback misses; detailed measurements are in `LATENCY_AND_QUALITY.md`. Browser memory report is for the whole 81,907,896 B chain, not the standalone effect. Human listening, physical-device comparison, and target-device timing remain open. Fender's feature article describes multiple loops at different speeds, adjustable, pitch-shifted, frozen, and reversed, but publishes no control table or loop limit. |",
+                "line_count": 1,
+            }
+        },
+        {
+            "span": {
+                "start": "+### Fender Tone Master Pro Glooper-inspired two-lane looper (2026-11-30)",
+                "line_count": 8,
+            }
+        },
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {
+            "span": {
+                "start_prefix": "+| Looper / performance | — | [~] Glooper was introduced in v1.4.71; Fender's feature article describes multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed. The current official Model Guide-H PDF is linked but its body could not be inspected.",
+                "line_count": 1,
+                "line_count": 1,
+            }
+        },
+    ),
+    "brand/FENDER.md": (
+        {
+            "span": {
+                "start": "+## Glooper — source audit (2026-12-02)",
+                "line_count": 10,
+            }
+        },
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {
+            "span": {
+                "start": "+## Fender Tone Master Pro Glooper-inspired two-lane looper (2026-11-30)",
+                "line_count": 19,
+            }
+        },
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {
+            "span": {
+                "start": "+## Fender Tone Master Pro Glooper-inspired two-lane looper (2026-11-30)",
+                "line_count": 19,
+            }
+        },
+    ),
+}
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["glooper-time"] = {
+    "include/tabletfx/effects/glooper.hpp": (
+        "-    // Project-authored controls. Fender does not publish Glooper control",
+        "-    // names, numeric ranges, defaults, or buffer limits.",
+        "+    // Project-authored controls. A v1.4 / Rev E guide mirror lists Time, but",
+        "+    // Fender's current Guide H PDF could not be inspected to confirm this.",
+        "+    // Fender publishes no numeric range, default, or buffer limit here.",
+        "+    float time_seconds = 2.0F;  // [0.25, 2.0], max capture duration per take.",
+        "-    // Non-finite rates/levels retain their previous value; finite values clamp",
+        "-    // to the project-authored bounds.",
+        "+    // Time controls the maximum capture length for the next take. During an",
+        "+    // active take, changing it updates the cap immediately; shortening below",
+        "+    // the already-recorded frame count finalizes that take. Existing loops are",
+        "+    // not truncated by later Time edits. All bounds/defaults are project",
+        "+    // choices; selected Time does not resize the fixed two-second buffers.",
+        "+    void set_time_seconds(std::size_t lane, float seconds) noexcept;",
+        "+    // Non-finite values retain their previous setting; finite values clamp to",
+        "+    // the project-authored bounds.",
+        "+    [[nodiscard]] std::size_t time_limit_frames(float seconds) const noexcept;",
+    ),
+    "src/effects/glooper.cpp": (
+        {"span": {"start_prefix": "+    current.recording_limit_frames =", "line_count": 2}},
+        {"span": {"start_prefix": "+void Glooper::set_time_seconds(const std::size_t lane,", "line_count": 15}},
+        {"span": {"start_prefix": "+std::size_t Glooper::time_limit_frames(const float seconds)", "line_count": 10}},
+    ),
+    "tests/test_glooper.cpp": (
+        {"span": {"start_prefix": "+void test_time_control_shortens_capture_without_resizing_storage()", "line_count": 50}},
+        "+    require(looper.parameters(0U).time_seconds == 2.0F &&",
+        "+                looper.parameters(1U).time_seconds == 2.0F,",
+        "+    looper.set_time_seconds(0U, 0.1F);",
+        "+    looper.set_time_seconds(1U, 5.0F);",
+        "+    require(looper.parameters(0U).time_seconds == Glooper::kMinimumTimeSeconds &&",
+        "+                looper.parameters(1U).time_seconds == Glooper::kMaximumTimeSeconds,",
+    ),
+    "src/web/wasm_chain.cpp": (
+        "+            glooper_->set_time_seconds(lane, values[10U + lane]);",
+        "-    std::array<float, 10> glooper_parameters_{",
+        "+    std::array<float, 12> glooper_parameters_{",
+        "-    float lane1_frozen, float lane1_overdub) noexcept {",
+        "+    float lane1_frozen, float lane1_overdub,",
+        "+    float lane0_time_seconds, float lane1_time_seconds) noexcept {",
+        "-            lane1_frozen, lane1_overdub};",
+        "+            lane1_frozen, lane1_overdub,",
+        "+            lane0_time_seconds, lane1_time_seconds};",
+    ),
+    "web/app.js": (
+        "-  glooper: [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0],",
+        "+  glooper: [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0, 2, 2],",
+        {"span": {"start_prefix": "+  time: document.querySelector(`#glooper-lane-${lane}-time`),", "line_count": 1}},
+        {"span": {"start_prefix": "+  timeValue: document.querySelector(`#glooper-lane-${lane}-time-value`),", "line_count": 1}},
+        "-function updateGlooperParameters() {",
+        "+function updateGlooperParameters(requestId = undefined) {",
+        "+  values.push(...glooperLaneControls.map((lane) => Number(lane.time.value)));",
+        "-    workletNode.port.postMessage({ type: \"glooper-parameters\", value: values });",
+        "+    workletNode.port.postMessage({",
+        "+      type: \"glooper-parameters\", value: values, requestId,",
+        "+    });",
+        "-        document.querySelectorAll(\".effect-row\").length !== 132 || EFFECT_NAMES[131] !== \"Two-Lane Glooper-Inspired Looper · project-authored\" ||",
+        "+        document.querySelectorAll(\".effect-row\").length !== EFFECT_NAMES.length || EFFECT_NAMES[131] !== \"Two-Lane Glooper-Inspired Looper · project-authored\" ||",
+        "-        DEFAULT_PARAMETERS.glooper.join(\",\") !== \"1,0.5,0,0,0,1,0.5,0,0,0\") {",
+        "+        DEFAULT_PARAMETERS.glooper.join(\",\") !== \"1,0.5,0,0,0,1,0.5,0,0,0,2,2\" ||",
+        "+        glooperLaneControls.some((lane) =>",
+        "+          lane.time.min !== \"0.25\" || lane.time.max !== \"2\" || lane.time.value !== \"2\")) {",
+        "-      throw new Error(\"Glooper browser test requires the categorized 132-effect picker and local prerecorded stereo guitar DI.\");",
+        "+        throw new Error(\"Glooper browser test requires the current categorized picker and local prerecorded stereo guitar DI.\");",
+        {"span": {"start_prefix": "+    glooperLaneControls[0].time.value = \"0.25\";", "line_count": 1}},
+        {"span": {"start_prefix": "+    glooperLaneControls[1].time.value = \"1.25\";", "line_count": 28}},
+        {"span": {"start_prefix": "+      timeBounds: glooperLaneControls.map((lane) => [", "line_count": 5}},
+    ),
+    "web/audio-worklet.js": (
+        "-      const glooper = parameters.glooper || [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0];",
+        "+      const glooper = parameters.glooper || [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0, 2, 2];",
+        "-      this.module._tf_chain_set_glooper(this.chain, ...message.value);",
+        "+      const values = message.value;",
+        "+      this.module._tf_chain_set_glooper(this.chain, ...values);",
+        "+      if (message.requestId !== undefined) {",
+        "+        this.port.postMessage({",
+        "+          type: \"glooper-parameters-applied\",",
+        "+          requestId: message.requestId,",
+        "+          values,",
+        "+        });",
+        "+      }",
+    ),
+    "web/index.html": (
+        {"span": {"start_prefix": "+        <label class=\"mix-control\" for=\"glooper-lane-0-time\">", "line_count": 4}},
+        {"span": {"start_prefix": "+        <label class=\"mix-control\" for=\"glooper-lane-1-time\">", "line_count": 4}},
+    ),
+    "EFFECTS_MATRIX.md": (
+        {"span": {"start_prefix": "+| `glooper` | Loop & performance |", "line_count": 1}},
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {"start_prefix": "+| Looper / performance | — | [~] Glooper was introduced in v1.4.71; Fender's feature article describes multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed.", "line_count": 1}},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start_prefix": "+Fender's [feature article](https://www.fender.com/articles/instruments/tone-master-pro-firmware-update) describes Glooper as multiple loops at different speeds", "line_count": 1}},
+        {"span": {"start_prefix": "+The standalone native Glooper state is 1,536,128 B", "line_count": 1}},
+        {"span": {"start_prefix": "+### Time cap follow-up (2026-12-05)", "line_count": 19}},
+    ),
+}
+
+def _glooper_staged_spans(
+    path: str,
+    headers: tuple[str, ...],
+    *,
+    line_headers: tuple[str, ...] = (),
+) -> tuple[object, ...]:
+    selectors = list(PARTIAL_CHECKPOINT_LINE_SELECTORS["glooper"][path])
+    span_indices = [
+        index for index, selector in enumerate(selectors)
+        if isinstance(selector, dict) and "span" in selector
+    ]
+    if len(span_indices) != len(headers):
+        raise RuntimeError(f"staged Glooper span count changed for {path}")
+    for index, header in zip(span_indices, headers):
+        span = dict(selectors[index]["span"])
+        span["hunk_context"] = header
+        selectors[index] = {"span": span}
+    line_indices = [
+        index for index, selector in enumerate(selectors)
+        if isinstance(selector, dict) and "line" in selector
+    ]
+    if len(line_indices) != len(line_headers):
+        raise RuntimeError(f"staged Glooper line-selector count changed for {path}")
+    for index, header in zip(line_indices, line_headers):
+        line = dict(selectors[index]["line"])
+        line["hunk_context"] = header
+        selectors[index] = {"line": line}
+    return tuple(selectors)
+
+
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["glooper"] = {
+    **PARTIAL_CHECKPOINT_LINE_SELECTORS["glooper"],
+    "EFFECTS_MATRIX.md": (
+        {
+            "replace": {
+                "before": "-**Current picker additions (2026-11-30):** the categorized browser picker contains 131 effects. The older counts in the snapshot paragraphs below predate later additions. Project-authored Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**, disabled by default; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**.",
+                "current": "+**Current picker additions (2026-11-30):** the categorized browser picker contains 132 effects. The older counts in the snapshot paragraphs below predate later additions. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Project-authored Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**, disabled by default; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**.",
+                "selected": "+**Current picker additions (2026-11-30):** the categorized browser picker contains 132 effects. The older counts in the snapshot paragraphs below predate later additions. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Project-authored Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**, disabled by default; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**.",
+                "hunk_header": "@@ -3 +3 @@",
+            }
+        },
+        *PARTIAL_CHECKPOINT_LINE_SELECTORS["glooper"]["EFFECTS_MATRIX.md"][1:],
+    ),
+    "scripts/web.py": _glooper_staged_spans(
+        "scripts/web.py",
+        (
+            "@@ -1399,0 +1403,2 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa",
+            "@@ -1735,0 +1742,3 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa",
+        ),
+    ),
+    "src/web/wasm_chain.cpp": _glooper_staged_spans(
+        "src/web/wasm_chain.cpp",
+        (
+            "@@ -748,0 +750,15 @@ public:",
+            "@@ -1173,0 +1190,7 @@ public:",
+            "@@ -4910,0 +4934,6 @@ public:",
+            "@@ -4966,0 +4996,35 @@ private:",
+            "@@ -5032,0 +5097,5 @@ private:",
+            "@@ -5645,0 +5715,22 @@ TABLETFX_WASM_EXPORT void tf_chain_set_muff_fuzz(",
+        ),
+    ),
+    "web/app.js": _glooper_staged_spans(
+        "web/app.js",
+        (
+            "@@ -1462,0 +1465,10 @@ const muffFuzzMidsValue = document.querySelector(\"#muff-fuzz-mids-value\");",
+            "@@ -7070,0 +7083,47 @@ for (const control of muffFuzzControls) {",
+            "@@ -17723,0 +17783,121 @@ async function runMuffFuzzBrowserSmokeTest(reference, captureView, captureBuffer",
+            "@@ -25206,0 +25394,17 @@ async function runBrowserSelfTest() {",
+        ),
+        line_headers=(
+            "@@ -25206,0 +25394,17 @@ async function runBrowserSelfTest() {",
+        ),
+    ),
+    "web/audio-worklet.js": _glooper_staged_spans(
+        "web/audio-worklet.js",
+        (
+            "@@ -1867,0 +1871,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+        ),
+    ),
+    "web/index.html": _glooper_staged_spans(
+        "web/index.html",
+        (
+            "@@ -1725,0 +1727,45 @@",
+        ),
+    ),
+}
+
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-browser"] = {
     "research-state.json": (
         {"span": {
@@ -4133,6 +5381,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-browser"] =
         {"span": {"start": '+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-browser"] = {', "end": "+}", "end_after_start": True}},
     ),
 }
+
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-browser"] = {
     "scripts/checkpoint_line_selectors.py": (
         {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tremolo-trigger-threshold-browser"] = {', "end": "+}", "end_after_start": True}},
@@ -4153,7 +5402,10 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-ladder-filter-effect"] = {
     "research-state.json": (
         {
             "span": {
-                "hunk_header": "@@ -2822,0 +2839,33 @@",
+                "hunk_headers": [
+                    "@@ -2822,0 +2839,33 @@",
+                    "@@ -2822,0 +2823,33 @@",
+                ],
                 "start": "+    },",
                 "start_occurrence": 1,
                 "expected_start_count": [1],
@@ -4362,6 +5614,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-stereo-harmonic-tremolo"] = {
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-stereo-harmonic-tremolo"] = PARTIAL_CHECKPOINT_LINE_SELECTORS[
     "fender-stereo-harmonic-tremolo"
 ]
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-ratchet"] = {
     "CMakeLists.txt": (
         "+    src/effects/ratchet.cpp",
@@ -4480,6 +5733,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-ratchet"] = {
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-ratchet"] = PARTIAL_CHECKPOINT_LINE_SELECTORS[
     "stadium-ratchet"
 ]
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-nonlinear-reverb"] = {
     "CMakeLists.txt": (
         "+    src/effects/nonlinear_reverb.cpp",
@@ -4509,10 +5763,10 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-nonlinear-reverb"] = {
         {"span": {"hunk_header": "@@ -926,0 +927,10 @@ TabletFX implements its own opt-in ±50 percentage-point offset on existing Pitc", "start": "+", "start_occurrence": 1, "expected_start_count": [5], "line_count": 10}},
     ),
     "research-state.json": (
-        {"span": {"hunk_header": "@@ -2258,0 +2291,45 @@", "start": "+    },", "line_count": 45}},
+        {"span": {"hunk_header": "@@ -2258,0 +2259,45 @@", "start": "+    },", "line_count": 45}},
     ),
     "make/effects.mk": (
-        {"span": {"hunk_header": "@@ -100,0 +112,15 @@ bench-ratchet:", "start": "+.PHONY: test-nonlinear-reverb", "line_count": 14}},
+        {"span": {"start": "+.PHONY: test-nonlinear-reverb", "line_count": 14}},
     ),
     "make/publish.mk": (
         {"span": {"start": "+PUBLISH_CHECKPOINTS += stadium-nonlinear-reverb", "line_count": 10}},
@@ -4552,79 +5806,61 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-nonlinear-reverb"] = {
         '+#include "tabletfx/effects/nonlinear_reverb.hpp"',
     ),
     "src/web/wasm_chain.cpp": (
-PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"] = {
-    "CMakeLists.txt": (
-        "+    src/effects/heliosphere_delay.cpp",
-        "+add_executable(tabletfx_heliosphere_delay_bench apps/heliosphere_delay_bench.cpp)",
-        "+target_link_libraries(tabletfx_heliosphere_delay_bench PRIVATE tabletfx_core)",
-        "+    add_executable(tabletfx_heliosphere_delay_tests",
-        "+        tests/test_heliosphere_delay.cpp)",
-        "+    target_link_libraries(tabletfx_heliosphere_delay_tests PRIVATE tabletfx_core)",
-        "+    add_test(NAME tabletfx_heliosphere_delay_tests",
-        "+        COMMAND tabletfx_heliosphere_delay_tests)",
-    ),
-    "EFFECTS_MATRIX.md": (
-        "-**Current picker additions and classifications (2026-12-01):** the categorized browser picker contains 136 effects. Nonlinear Reverb is project-authored at ID 135 / display number 136 in **Reverb**, disabled by default. Ratchet is project-authored at ID 134 / display number 135 in **Delay**, disabled by default. Stereo Harmonic Tremolo is project-authored at ID 133 / display number 134 in **Modulation**, disabled by default. The Fractal-family Ladder Filter / Touch-Ladder is project-authored at ID 132 / display number 133 in **Filters & wah**, disabled by default. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**. The existing Porta Preamp at picker ID 73 / display 74 is correctly listed under **Drive & fuzz** as PortaBox 424-inspired role coverage; it was not duplicated.",
-        "+**Current picker additions and classifications (2026-12-01):** the categorized browser picker contains 137 effects. Heliosphere-Inspired Delay is project-authored at ID 136 / display number 137 in **Delay**, disabled by default. Nonlinear Reverb is project-authored at ID 135 / display number 136 in **Reverb**, disabled by default. Ratchet is project-authored at ID 134 / display number 135 in **Delay**, disabled by default. Stereo Harmonic Tremolo is project-authored at ID 133 / display number 134 in **Modulation**, disabled by default. The Fractal-family Ladder Filter / Touch-Ladder is project-authored at ID 132 / display number 133 in **Filters & wah**, disabled by default. The project-authored Two-Lane Glooper-Inspired Looper is ID 131 / display number 132 in **Loop & performance**, disabled by default; Two-Stage Fuzz is ID 130 / display number 131 in **Drive & fuzz**; Fractal-inspired Plex Verb is ID 129 / display number 130 in **Reverb**. The existing Porta Preamp at picker ID 73 / display 74 is correctly listed under **Drive & fuzz** as PortaBox 424-inspired role coverage; it was not duplicated.",
-        {"span": {"start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 5}},
-    ),
-    "FLAGSHIP_EFFECT_COMPARISON.md": ({"span": {"hunk_header": "@@ -1111,0 +1118,8 @@ Focused native and categorized browser Play/capture tests, an isolated desktop c", "start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 7}},),
-    "IMPLEMENTATION_CHECKLIST.md": ({"span": {"hunk_header": "@@ -1223,0 +1229,7 @@ Total source requirements: 327; approved additions: 12.", "start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 6}},),
-    "LATENCY_AND_QUALITY.md": ({"span": {"hunk_header": "@@ -1305,0 +1308,8 @@ The project-authored Reverb picker ID 135 / display 136 uses a fixed, preallocat", "start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 7}},),
-    "RESEARCH.md": ({"span": {"hunk_header": "@@ -936,0 +937,8 @@ TabletFX adds a project-authored eight-shape wet-tail reverb at Reverb picker ID", "start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 7}},),
-    "research-state.json": ({"span": {"hunk_header": "@@ -2303,0 +2336,41 @@", "start": "+    },", "line_count": 41}},),
-    "make/effects.mk": ({"span": {"start": "+.PHONY: test-heliosphere-delay web-test-heliosphere-delay web-smoke-heliosphere-delay", "line_count": 14}},),
-    "make/publish.mk": ({"span": {"hunk_header": "@@ -887,0 +1025,11 @@ publish-stadium-nonlinear-reverb:", "start": "+PUBLISH_CHECKPOINTS += stadium-heliosphere-delay", "line_count": 10}},),
-    "scripts/checkpoint_line_selectors.py": ({"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"] = {', "line_count": 100}},),
-    "scripts/publish_checkpoint.py": ({"span": {"start": "+STADIUM_HELIOSPHERE_DELAY_CHECKPOINT_PATHS = (", "line_count": 52}},),
-    "scripts/run_cmake.py": (
-        '+             "bench-heliosphere-delay",',
-        '+    elif action == "bench-heliosphere-delay":',
-        '+        bench_heliosphere_delay(cmake)',
-    ),
-    "scripts/web.py": (
-        '+        "_tf_chain_set_heliosphere_delay",',
-        '+        str(ROOT / "src" / "effects" / "heliosphere_delay.cpp"),',
-        {"line": {"hunk_context": "def browser_test(", "operation": "+                  heliosphere_delay_only: bool = False) -> None:", "expected_count": 1}},
-        {"line": {"hunk_context": "def browser_test(", "operation": "+                        or nonlinear_reverb_only or heliosphere_delay_only", "expected_count": 1}},
-        {"span": {"hunk_header": "@@ -933,0 +956,3 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start": "+        if heliosphere_delay_only:", "line_count": 3}},
-        {"span": {"hunk_header": "@@ -1426,0 +1452,2 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa", "start": "+        elif heliosphere_delay_only:", "line_count": 2}},
-        '+        "test-heliosphere-delay",',
-        '+    elif action == "test-heliosphere-delay":',
-        '+        browser_test(heliosphere_delay_only=True)',
-    ),
-    "include/tabletfx/effects.hpp": ('+#include "tabletfx/effects/heliosphere_delay.hpp"',),
-    "src/web/wasm_chain.cpp": (
-        {"span": {"hunk_header": "@@ -829,0 +838,16 @@ public:", "start": "+        if (index == 136U) {", "line_count": 16}},
-        {"span": {"hunk_header": "@@ -1294,0 +1325,11 @@ public:", "start": "+        if (index == 136U) {", "line_count": 11}},
-        {"span": {"hunk_header": "@@ -1396,0 +1438 @@ public:", "start": "+        if (heliosphere_delay_) heliosphere_delay_->reset();", "line_count": 1}},
-        {"span": {"hunk_header": "@@ -4807,0 +4867 @@ public:", "start": "+        if (heliosphere_delay_) bytes += heliosphere_delay_->memory_bytes();", "line_count": 1}},
-        {"span": {"hunk_header": "@@ -5076,0 +5142,6 @@ public:", "start": "+        if (index == 136U && heliosphere_delay_) {", "line_count": 6}},
-        {"span": {"hunk_header": "@@ -5138,0 +5210 @@ private:", "start": "+        case 136U: return heliosphere_delay_enabled_ && heliosphere_delay_ != nullptr;", "line_count": 1}},
-        {"span": {"hunk_header": "@@ -5256,0 +5329,20 @@ public:", "start": "+    void configure_heliosphere_delay(const float* values) noexcept {", "line_count": 20}},
-        {"span": {"hunk_header": "@@ -5359,0 +5454,5 @@ public:", "start": "+    std::unique_ptr<tabletfx::effects::HeliosphereDelay> heliosphere_delay_;", "line_count": 5}},
-        {"span": {"hunk_header": "@@ -6039,0 +6147,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_nonlinear_reverb(", "start": "+TABLETFX_WASM_EXPORT void tf_chain_set_heliosphere_delay(", "line_count": 13}},
-    ),
-    "web/app.js": (
-        '+  "Heliosphere-Inspired Delay · project-authored",',
-        '+  heliosphereDelay: [380, 0.35, 0.5, 1, 0.25, 0, 0.7, 0.3, 2.4, 0, 1],',
-        {"span": {"hunk_header": "@@ -1666,0 +1705,45 @@ for (const control of Object.values(nonlinearReverbControls)) {", "start": "+const heliosphereDelayControls = {", "line_count": 45}},
-        {"span": {"hunk_header": "@@ -2151,0 +2236,161 @@ async function runNonlinearReverbBrowserSmokeTest(", "start": "+async function runHeliosphereDelayBrowserSmokeTest(", "line_count": 161}},
-        {"span": {"hunk_header": "@@ -23888,0 +24425,3 @@ async function runBrowserSelfTest() {", "start": "+      const expectedEffectIds = Array.from({ length: 137 }, (_, index) => index);", "line_count": 3}},
-        {"span": {"hunk_header": "@@ -23930 +24469 @@ async function runBrowserSelfTest() {", "start": '+      throw new Error(`Delay category check failed: expected 24 IDs including Heliosphere ID 136; actual=${delayIds.join(",")}, count=${effectCount.value}; the chain state must remain unchanged.`);', "line_count": 1}},
-        {"span": {"hunk_header": "@@ -23930 +24469 @@ async function runBrowserSelfTest() {", "start": "+", "line_count": 1}},
-        {"span": {"hunk_header": "@@ -25341 +25895 @@ async function runBrowserSelfTest() {", "start": "+        effect_count.value = String(effectRows.length);", "line_count": 1}},
-        {"span": {"hunk_header": "@@ -25716,0 +26274,2 @@ async function runBrowserSelfTest() {", "start": "+        parityEnabled[136] = false;", "line_count": 2}},
-        {"span": {"hunk_header": "@@ -27160,0 +27741,18 @@ async function runBrowserSelfTest() {", "start": '+        if (new URLSearchParams(location.search).get("selftest") === "heliosphere-delay") {', "line_count": 18}},
+        {"span": {"hunk_header": "@@ -813,0 +814,16 @@ public:", "start": "+        if (index == 135U) {", "line_count": 16}},
+        {"span": {"hunk_header": "@@ -1267,0 +1284,11 @@ public:", "start": "+        if (index == 135U) {", "line_count": 11}},
+        {"span": {"hunk_header": "@@ -1368,0 +1396 @@ public:", "start": "+        if (nonlinear_reverb_) nonlinear_reverb_->reset();", "line_count": 1}},
+        {"span": {"hunk_header": "@@ -4778,0 +4807 @@ public:", "start": "+        if (nonlinear_reverb_) bytes += nonlinear_reverb_->memory_bytes();", "line_count": 1}},
+        {"span": {"hunk_header": "@@ -5041,0 +5071,6 @@ public:", "start": "+        if (index == 135U && nonlinear_reverb_) {", "line_count": 6}},
+        {"span": {"hunk_header": "@@ -5102,0 +5138 @@ private:", "start": "+        case 135U: return nonlinear_reverb_enabled_ && nonlinear_reverb_ != nullptr;", "line_count": 1}},
+        {"span": {"hunk_header": "@@ -5193,0 +5230,27 @@ public:", "start": "+    void configure_nonlinear_reverb(const float* values) noexcept {", "line_count": 27}},
+        {"span": {"hunk_header": "@@ -5291,0 +5355,5 @@ public:", "start": "+    std::unique_ptr<tabletfx::effects::NonlinearReverb> nonlinear_reverb_;", "line_count": 5}},
+        {"span": {"hunk_header": "@@ -5958,0 +6027,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_ratchet(", "start": "+TABLETFX_WASM_EXPORT void tf_chain_set_nonlinear_reverb(", "line_count": 13}},
     ),
     "web/audio-worklet.js": (
-        '+EFFECTS.push("heliosphere-delay");',
-        {"span": {"hunk_header": "@@ -1615,0 +1647,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {", "start": '+        } else if (index === EFFECTS.indexOf("heliosphere-delay")) {', "line_count": 10}},
-        {"span": {"hunk_header": "@@ -1956,0 +2002,2 @@ class TabletFxProcessor extends AudioWorkletProcessor {", "start": '+    } else if (message.type === "heliosphere-delay" && this.ready) {', "line_count": 2}},
+        '+EFFECTS.push("nonlinear-reverb");',
+        {"span": {"start": '+        } else if (index === EFFECTS.indexOf("nonlinear-reverb")) {', "line_count": 10}},
+        {"span": {"start": '+    } else if (message.type === "nonlinear-reverb" && this.ready) {', "line_count": 2}},
+    ),
+    "web/app.js": (
+        '+  "Nonlinear Reverb · project-authored Helix Stadium-inspired",',
+        "+  nonlinearReverb: [1.2, 15, 3, 0, 0.35, 0, 0.55, 80, 12000, 0.15, 0.5, 0.7, 1],",
+        {"span": {"start": "+const nonlinearReverbControls = {", "line_count": 62}},
+        {"span": {"start": "+async function runNonlinearReverbBrowserSmokeTest(", "line_count": 240}},
+        "-                           effectRows[134]?.dataset.category !== \"delay\" ||",
+        "-                           effectRows[134]?.querySelector(\".effect-category-tag\")?.textContent !== \"Delay\" ||",
+        "+                            effectRows[134]?.dataset.category !== \"delay\" ||",
+        "+                            effectRows[134]?.querySelector(\".effect-category-tag\")?.textContent !== \"Delay\" ||",
+        "+                            !EFFECT_NAMES[135]?.startsWith(\"Nonlinear Reverb · project-authored Helix Stadium-inspired\") ||",
+        "+                            effectRows[135]?.dataset.category !== \"reverb\" ||",
+        "+                            effectRows[135]?.querySelector(\".effect-category-tag\")?.textContent !== \"Reverb\" ||",
+        "-                           throw new Error(`The effect picker must list 135 ordered, categorized effects (IDs 0–134), including the existing Fractal and Stadium entries, project-authored effects through Ladder Filter, Stereo Harmonic Tremolo ID 133, and Ratchet ID 134; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[134]}, enabled=${initialEffectState[134]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);",
+        "+                            throw new Error(`The effect picker must list 136 ordered, categorized effects (IDs 0–135), including the existing Fractal and Stadium entries, project-authored effects through Ladder Filter, Stereo Harmonic Tremolo ID 133, Ratchet ID 134, and Nonlinear Reverb ID 135; existing IDs and optional-disabled defaults must stay stable. names=${EFFECT_NAMES.length}, rows=${effectRows.length}, ids=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory[135]}, ratchetEnabled=${initialEffectState[134]}, enabled=${initialEffectState[135]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);",
+        {"span": {"hunk_header": "@@ -26835,0 +27143,18 @@ async function runBrowserSelfTest() {", "start": "+        if (new URLSearchParams(location.search).get(\"selftest\") === \"nonlinear-reverb\") {", "line_count": 18}},
     ),
     "web/index.html": (
-        '+        <label class="effect-row" data-category="delay"><input type="checkbox" data-effect="136"><span class="effect-number">137</span><span class="effect-name">Heliosphere-Inspired Delay · project-authored</span><span class="effect-default">380 ms · 35% feedback · 30% feedback-loop reverb · disabled by default</span><span class="effect-category-tag">Delay</span></label>',
-        {"span": {"hunk_header": "@@ -1957,0 +1965,17 @@", "start": '+      <div class="effect-parameter-group" aria-label="Heliosphere-Inspired Delay controls">', "line_count": 17}},
+        '+        <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="135"><span class="effect-number">136</span><span class="effect-name">Nonlinear Reverb · project-authored Helix Stadium-inspired</span><span class="effect-default">1.2 s · Gaussian · 35% mix · disabled by default</span><span class="effect-category-tag">Reverb</span></label>',
+        {"span": {"start": '+      <div class="effect-parameter-group" aria-label="Nonlinear Reverb controls">', "line_count": 19}},
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-nonlinear-reverb"] = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+    "stadium-nonlinear-reverb"
+]
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"] = {
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {"start": "+- [x] A subsequent `make bench-heliosphere-delay` run on 2026-12-01 again measured 830,688 B native state, zero fixed latency, and zero deadline misses. p50/p95/p99/p99.9/max percentages of the 2.66667 ms callback budget: default 0.26925/0.27379/0.41400/0.56363/1.04029%; maximum controls 0.27075/0.38250/0.41550/0.59250/86.47211%. The maximum-controls profile had one high maximum in this run; its cause is unknown. These isolated desktop numbers do not predict target-device timing.", "line_count": 1}},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {"start": "+A subsequent `make bench-heliosphere-delay` run on 2026-12-01, using the same machine and callback setup, again reported 830,688 B native state, zero fixed latency, and zero deadline misses. Callback-budget percentages were: default p50/p95/p99/p99.9/max 0.26925/0.27379/0.41400/0.56363/1.04029%; maximum controls 0.27075/0.38250/0.41550/0.59250/86.47211%. The maximum-controls profile had one high maximum in this run; no cause is inferred. These isolated desktop measurements do not predict target-device timing.", "line_count": 2}},
+    ),
+    "research-state.json": (
+        {"span": {"start": '+        "benchmark_rerun_2026_12_01": "Subsequent make bench-heliosphere-delay run on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warmups and 20,000 callbacks/profile, 2.66667 ms deadline. Native memory 830,688 B, fixed latency 0, zero deadline misses. Default p50/p95/p99/p99.9/max callback-budget percentages 0.26925/0.27379/0.41400/0.56363/1.04029%; maximum controls 0.27075/0.38250/0.41550/0.59250/86.47211%. One high maximum occurred in the maximum-controls profile; cause is unknown. Desktop host timing does not predict target-device performance.",', "line_count": 1}},
+    ),
+    "make/publish.mk": (
+        {"span": {"start": "+.PHONY: isolated-stadium-heliosphere-delay-plan isolated-stadium-heliosphere-delay-publish", "end": "+\t$(PYTHON) scripts/publish_isolated_checkpoint.py publish stadium-heliosphere-delay"}},
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"] = {', "end": "+}", "end_after_start": True}},
     ),
 }
 PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["web/app.js"] = (
@@ -4652,6 +5888,31 @@ STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["LATENCY_A
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["RESEARCH.md"] = ({"span": {"hunk_context": "@@ -936,0 +937,7 @@ TabletFX adds a project-authored eight-shape wet-tail reverb at Reverb picker ID", "start": "+## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)", "line_count": 7}},)
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["make/publish.mk"] = ({"span": {"hunk_context": "@@ -887,0 +888,10 @@ publish-stadium-nonlinear-reverb:", "start": "+PUBLISH_CHECKPOINTS += stadium-heliosphere-delay", "line_count": 10}},)
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-heliosphere-delay"]["research-state.json"] = ({"span": {"hunk_header": "@@ -2303,0 +2304,41 @@", "start": "+    },", "line_count": 41}},)
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-chromatic-pitch"]["web/audio-worklet.js"] = (
+    "-      this.configureFractalChromaticHarmonizer(",
+    "-        parameters.fractalChromaticHarmonizer || [",
+    "-          -12, 0, 0.20, -0.65, 0, 0,",
+    "-          7, 0, 0.20, -0.20, 0, 0,",
+    "-          12, 0, 0.20, 0.20, 0, 0,",
+    "-          -5, 0, 0.20, 0.65, 0, 0,",
+    "+       this.configureFractalChromaticPitch(",
+    "+         parameters.fractalChromaticPitch || [",
+    "+           -12, 0, 0.20, -0.65, 0, 0, 0,",
+    "+           7, 0, 0.20, -0.20, 0, 0, 0,",
+    "+           12, 0, 0.20, 0.20, 0, 0, 0,",
+    "+           -5, 0, 0.20, 0.65, 0, 0, 0,",
+    "+           1, 0, 0.35, 0, 0.5, 120, 0, 0,",
+    "+            1, 1, 1, 1,",
+)
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-chromatic-pitch"]["LATENCY_AND_QUALITY.md"] = (
+    {"span": {
+        "start": "+Repeat benchmark (2026-12-03, AMD Ryzen 9 5950X, Release; 48 kHz stereo,",
+        "end": "+are isolated desktop-host measurements and do not predict tablet DSP use.",
+    }},
+)
+
 DYNAMIC_BLOOM_LINE_SELECTORS = {
     "CMakeLists.txt": (
         "+    src/effects/dynamic_bloom.cpp",
@@ -4766,17 +6027,7 @@ STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["stadium-dynamic-bloom"] = {
         '+        bench_dynamic_bloom(cmake)',
     ),
 }
-PARTIAL_CHECKPOINT_LINE_SELECTORS["tesselator-delay"] = {
-    "CMakeLists.txt": (
-        "+    src/effects/tesselator_delay.cpp",
-        "+add_executable(tabletfx_tesselator_delay_bench apps/tesselator_delay_bench.cpp)",
-        "+target_link_libraries(tabletfx_tesselator_delay_bench PRIVATE tabletfx_core)",
-        "+    add_executable(tabletfx_tesselator_delay_tests tests/test_tesselator_delay.cpp)",
-        "+    target_link_libraries(tabletfx_tesselator_delay_tests PRIVATE tabletfx_core)",
-        "+    add_test(NAME tabletfx_tesselator_delay_tests COMMAND tabletfx_tesselator_delay_tests)",
-    ),
-    "make/effects.mk": (
-        {"span": {"start": "+.PHONY: test-tesselator-delay web-test-tesselator-delay web-smoke-tesselator-delay bench-tesselator-delay", "line_count": 12}},
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-auto-depth-reset"] = {
     "make/publish.mk": (
         {
@@ -4829,6 +6080,289 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-auto-depth-reset"] = {
         },
     ),
 }
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["poly-sustain"] = {
+    "CMakeLists.txt": (
+        "+add_executable(tabletfx_poly_sustain_bench apps/poly_sustain_bench.cpp)",
+        "+target_link_libraries(tabletfx_poly_sustain_bench PRIVATE tabletfx_core)",
+    ),
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {
+            "span": {
+                "start": "+## Line 6 Helix Stadium Poly Sustain — project-authored chord hold (2026-12-02)",
+                "end": "+Sources establish the effect family and control roles, not the current Stadium implementation details or the project's sound quality. Human listening, physical-device behavior, installed firmware, latency/tracking quality and target-device performance remain open.",
+                "end_after_start": True,
+            }
+        },
+        "+| Sustain / freeze | [x] The existing project Poly Sustain uses a bounded loop at Delay ID 91. Focused native lifecycle/allocation/partition tests, local guitar-DI browser Play, Windows MinGW cross-build, and phase benchmarks pass. State is 552,816 B native / 548,132 B WASM after a 57,344 B scratch-buffer reduction; dry-path added latency is zero. Wet shifter latency and callback percentiles are recorded in `LATENCY_AND_QUALITY.md`. No Line 6 DSP or sound parity is claimed. | [?] The selected post-guide model records do not establish sustained-chord behavior or controls. | — No sustain/freeze entry in this selected audit. | — No sustain/freeze entry in this selected audit. | [?] The selected AXOM sources do not establish a named sustain/freeze model. | [?] The selected XR1 sources do not establish a named sustain/freeze model. |",
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {
+            "replace": {
+                "before": "-- [~] **Line 6 Helix Stadium XL — Delay / Poly Sustain.** A project-authored hold now occupies Delay picker index 91 and passes native and prerecorded-browser playback checks. It reuses an 80 ms time-domain loop and the project pitch shifter; project interval, attack, decay, level, and operation controls are not Line 6 values or DSP parity. Stadium-specific numeric ranges/defaults, Mod Freq/Depth, RandDpth/RandSpeed, Auto EQ, and spectral processing remain open. Poly Detune has a separate project-authored Modulation row at index 109; exact Line 6 controls and behavior remain undocumented.",
+                "current": "+- [~] **Line 6 Helix Stadium XL — Delay / Poly Sustain.** The default-disabled project-authored hold at Delay picker ID 91 passes native and local-DI browser/WASM lifecycle checks for capture, silent-input hold, bypass decay, reset, bounded output, zero callback allocations, and bit-exact large-buffer partitioning. A scratch-chunk cap change reduced native/WASM effect memory from 610,160 / 605,476 B to 552,816 / 548,132 B. The dry branch adds 0 fixed frames; the wet shifter reports 256 frames / 5.333 ms, while an impulse probe's first nonzero and peak occur at 196 and 512 frames, respectively, so whole-effect wet onset is not a single fixed number. Desktop callback percentiles for capture, hold, and release at default and maximum project bounds are recorded in `LATENCY_AND_QUALITY.md`; all profiles completed without deadline misses. Project controls and the 80 ms time-domain loop are not Stadium settings or spectral DSP parity. Stadium-specific ranges/defaults, Mod Freq/Depth, RandDpth/RandSpeed, Auto EQ, human listening and target-device behavior remain open. Poly Detune remains a separate project-authored Modulation row at ID 109; exact Line 6 controls remain undocumented.",
+                "selected": "+- [~] **Line 6 Helix Stadium XL — Delay / Poly Sustain.** The default-disabled project-authored hold at Delay picker ID 91 passes native and local-DI browser/WASM lifecycle checks for capture, silent-input hold, bypass decay, reset, bounded output, zero callback allocations, and bit-exact large-buffer partitioning. A scratch-chunk cap change reduced native/WASM effect memory from 610,160 / 605,476 B to 552,816 / 548,132 B. The dry branch adds 0 fixed frames; the wet shifter reports 256 frames / 5.333 ms, while an impulse probe's first nonzero and peak occur at 196 and 512 frames, respectively, so whole-effect wet onset is not a single fixed number. Desktop callback percentiles for capture, hold, and release at default and maximum project bounds are recorded in `LATENCY_AND_QUALITY.md`; all profiles completed without deadline misses. Project controls and the 80 ms time-domain loop are not Stadium settings or spectral DSP parity. Stadium-specific ranges/defaults, Mod Freq/Depth, RandDpth/RandSpeed, Auto EQ, human listening and target-device behavior remain open. Poly Detune remains a separate project-authored Modulation row at ID 109; exact Line 6 controls remain undocumented."
+            }
+        },
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {
+            "span": {
+                "start": "+## Line 6 Helix Stadium Poly Sustain-inspired hold — project-authored (2026-12-02)",
+                "end": "+Each event/profile reports 552,816 B native state. An earlier run recorded a 62.56% maximum-bound silent-hold callback while p99.9 was 19.73%; this run's maximum was 22.73%. Host timing maxima vary and the cause is unverified; neither run missed a deadline. The previously reported 18.03% maximum came from steady active-hold timing, not capture. These desktop timings do not predict Android, Linux, or Windows target-device behavior. Windows MinGW shared-core/offline-renderer/benchmark cross-build passed; native Windows UI/audio-device runtime and physical Stadium listening remain untested.",
+                "end_after_start": True,
+            }
+        },
+    ),
+    "include/tabletfx/effects/poly_sustain.hpp": (
+        "+    // Small fixed scratch chunk; larger host buffers are processed in pieces.",
+        "-    static constexpr std::size_t kMaximumFrames = 8192U;",
+        "+    static constexpr std::size_t kMaximumFrames = 1024U;",
+    ),
+    "make/effects.mk": (
+        {
+            "span": {
+                "start": "+.PHONY: web-test-poly-sustain web-smoke-poly-sustain bench-poly-sustain",
+                "line_count": 10,
+            }
+        },
+    ),
+    "make/publish.mk": (
+        {
+            "span": {
+                "start": "+.PHONY: inspect-poly-sustain-publish-selection",
+                "end": "+\t$(PYTHON) scripts/publish_checkpoint.py diff --checkpoint poly-sustain --path research-state.json --match \"Poly Sustain\"",
+                "end_after_start": True,
+            }
+        },
+        {
+            "span": {
+                "start": "+.PHONY: isolated-poly-sustain-plan isolated-poly-sustain-publish test-poly-sustain-publish-selectors",
+                "end": "+\t$(PYTHON) scripts/test_checkpoint_line_selectors.py PolySustainIsolatedCheckpointTests",
+                "end_after_start": True,
+            }
+        },
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {
+            "span": {
+                "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["poly-sustain"] = {',
+                "end": "+}",
+                "end_after_start": True,
+            }
+        },
+    ),
+    "scripts/publish_checkpoint.py": (
+        {
+            "span": {
+                "start": "+def merge_poly_sustain_research_state(base_text: str, local_text: str) -> str:",
+                "end": "+    return serialized",
+                "end_after_start": True,
+            }
+        },
+        {
+            "span": {
+                "start": "+POLY_SUSTAIN_ISOLATED_CHECKPOINT_PATHS = (",
+                "end": '+    path: 0 for path in POLY_SUSTAIN_ISOLATED_CHECKPOINT_PATHS',
+                "end_after_start": True,
+            }
+        },
+    ),
+    "scripts/run_cmake.py": (
+        "+    elif action == \"bench-poly-sustain\":",
+        "+        bench_poly_sustain(cmake)",
+        {
+            "span": {
+                "start": "+def bench_poly_sustain(cmake: str) -> None:",
+                "end": "+    run([str(executable)])",
+                "end_after_start": True,
+            }
+        },
+    ),
+    "scripts/test_checkpoint_line_selectors.py": (
+        {
+            "span": {
+                "start": "+class PolySustainIsolatedCheckpointTests(unittest.TestCase):",
+                "end": "+        self.assertEqual(merged, expected)",
+                "end_after_start": True,
+            }
+        },
+    ),
+}
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {}
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["feedback-generator-docs"] = {
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"range": {
+            "hunk_header": "@@ -597 +636 @@ This checklist summarizes the six source-backed model sections above; it does no",
+            "start_index": 0,
+            "end_index": 2,
+        }},
+    ),
+    "RESEARCH.md": (
+        {"range": {
+            "hunk_header": "@@ -392 +414 @@ The current [Helix Stadium model catalogue](https://line6.com/helix-stadium-models/)",
+            "start_index": 0,
+            "end_index": 2,
+        }},
+        {"range": {
+            "hunk_header": "@@ -879 +903 @@ The older [Helix 3.80 owner manual](https://line6.com/data/6/0a00051afdbe673cc8bdcf2d/application/pdf/Helix%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf) says Feedbacker uses polyphonic pitch shifting and may consume up to half of a Helix path's DSP.",
+            "start_index": 0,
+            "end_index": 2,
+        }},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {
+            "start": "+### Feedback Generator isolated callback benchmark (2026-12-03)",
+            "line_count": 19,
+        }},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "+- [x] **2026-12-03 benchmark rerun:** the 10-profile isolated benchmark on Ryzen 9 5950X Release measured p50/p95/p99/p99.9/maximum ranges of 11.184–11.505% / 16.718–19.991% / 23.013–25.784% / 27.603–41.564% / 32.156–71.272% of the 2.667 ms callback deadline, with 0/3,000 misses per profile and 1,028,992 B native stereo state. The tracker response remains 21.333 ms. Full profile values and test limits are in `LATENCY_AND_QUALITY.md`; measurements are isolated desktop processor-call timing, not full-chain or device performance.",
+    ),
+}
+
+STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["feedback-generator-docs"] = {
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"range": {
+            "hunk_header": "@@ -597 +597 @@ This checklist summarizes the six source-backed model sections above; it does no",
+            "start_index": 0,
+            "end_index": 2,
+        }},
+    ),
+    "RESEARCH.md": (
+        {"range": {
+            "hunk_header": "@@ -392 +392 @@ The current [Helix Stadium model catalogue](https://line6.com/helix-stadium-models/)",
+            "start_index": 0,
+            "end_index": 2,
+        }},
+        {"range": {
+            "hunk_header": "@@ -879 +879 @@ The older [Helix 3.80 owner manual](https://line6.com/data/6/0a00051afdbe673cc8bdcf2d/application/pdf/Helix%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf) says Feedbacker uses polyphonic pitch shifting and may consume up to half of a Helix path's DSP.",
+            "start_index": 0,
+            "end_index": 2,
+        }},
+    ),
+    "LATENCY_AND_QUALITY.md": (
+        {"span": {
+            "start": "+### Feedback Generator isolated callback benchmark (2026-12-03)",
+            "line_count": 19,
+        }},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        "+- [x] **2026-12-03 benchmark rerun:** the 10-profile isolated benchmark on Ryzen 9 5950X Release measured p50/p95/p99/p99.9/maximum ranges of 11.184–11.505% / 16.718–19.991% / 23.013–25.784% / 27.603–41.564% / 32.156–71.272% of the 2.667 ms callback deadline, with 0/3,000 misses per profile and 1,028,992 B native stereo state. The tracker response remains 21.333 ms. Full profile values and test limits are in `LATENCY_AND_QUALITY.md`; measurements are isolated desktop processor-call timing, not full-chain or device performance.",
+    ),
+}
+
+# The isolated index rewrites the research-state hunks to zero-context patches.
+# Select their exact changed lines so verification is stable before and after staging.
+PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"] = {
+    **PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"],
+    "research-state.json": (
+        '-      "documented_controls": "Three Low/Mid/High bands; Low/Mid crossover 50–5,000 Hz, Mid/High 100–10,000 Hz, 12/24 dB/oct; per-band Threshold, Ratio, Attack, Release, Level, Peak/RMS Detector, Mute, Knee Type, and Auto A/R. The guide says faster transients use faster times but publishes no numeric per-band ranges/defaults or exact Auto law.",',
+        '+      "documented_controls": "November 2026 FM9-family Blocks Guide p. 60: three Low/Mid/High bands; Low/Mid crossover 50–5,000 Hz, Mid/High 100–10,000 Hz, 12/24 dB/oct; per-band Threshold, Ratio, Attack, Release, Level, Peak/RMS Detector, Mute, Knee Type, Auto A/R direction; block-level Level, Balance, and Bypass Mode. The guide says faster transients use faster times but publishes no numeric MBC per-band or block-level ranges/defaults, Knee Type choice list, or exact Auto law.",',
+        '-      "project_controls": "Picker Dynamics ID 45/display 46. Project-authored 2,500 Hz Mid/High default, numeric ranges, crossover constraints, detector/filter design, stereo-linked gain reduction, and Auto transient law (off by default; 20% minimum time scale). No Fractal DSP/settings/sound parity claim.",',
+        '+      "project_controls": "Picker Dynamics ID 45/display 46. Project-authored 2,500 Hz Mid/High default, numeric ranges, crossover constraints, detector/filter design, stereo-linked gain reduction, and Auto transient law (off by default; 20% minimum time scale). Project block choices: Output Level −24…+12 dB (0 default), Balance L100…R100 (center), and bypass Thru/Mute (Thru default). Numeric Knee Width is a separate project-only control, not an asserted Fractal Knee Type equivalent. No Fractal algorithm/DSP/settings/control/sound parity claim.",',
+        '-        "browser": "make web-test-multiband-compressor passed local Guitar Techs stereo-DI Play; all-muted RMS/peak 0, distinct Low/Mid/High solo bands, active effect state 1,720 B.",',
+        '+        "browser": "make web-test-multiband-compressor passed local Guitar Techs stereo-DI Play; ID45/Dynamics/display46, all-muted RMS/peak 0, Low/Mid/High solo RMS 0.0430037/0.00862635/0.000624969, +6 dB Level RMS ratio 1.99526238, Balance endpoint mapping, bypass Thru RMS 0.04702685/Mute RMS 0, and active effect state 1,732 B.",',
+        '-        "benchmark": "make bench-multiband-compressor passed on Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks. Native state 1,728 B; zero fixed latency, allocations, and deadline misses. Manual p50/p95/p99/p99.9/max 0.3352/0.3387/0.5993/0.8580/1.7505%; Auto stress 0.6724/0.8412/1.0046/1.2623/3.5360%. Host measurement only."',
+        '+        "benchmark": "make bench-multiband-compressor passed on Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks. Native state 1,736 B; zero fixed latency, process allocations, and deadline misses. Manual p50/p95/p99/p99.9/max 0.3409/0.3424/0.5655/0.6139/1.6564%; Auto stress 0.6514/0.6574/0.8111/0.9769/2.1867%. Host measurement only."',
+        '+        "Fractal documents block-level Level, Balance, and Bypass Mode roles but not their numeric ranges/defaults or bypass choices; MBC Knee Type choices are not listed. The project\'s controls are not claimed as Fractal equivalents.",',
+    ),
+}
+XR1_PHRASE_LOOPER_DOUBLE_CUT_SELECTORS = {
+    "FLAGSHIP_EFFECT_COMPARISON.md": (
+        {"span": {
+            "start_prefix": "-| **Loop & performance / routing**",
+            "line_count": 1,
+        }},
+        {"span": {
+            "start_prefix": "+| **Loop & performance / routing**",
+            "line_count": 1,
+        }},
+        {"span": {
+            "start_prefix": "-**Evidence:** XRecer's official product page, FAQ, November 2026 founder letter",
+            "line_count": 1,
+        }},
+        {"span": {
+            "start_prefix": "+**Evidence:** XRecer's official product page, FAQ, November 2026 founder letter",
+            "line_count": 1,
+        }},
+        {"span": {
+            "start_prefix": "-- [ ] Do not infer named XR1 algorithms or controls from category counts",
+            "line_count": 1,
+        }},
+        {"span": {
+            "start_prefix": "+- [x] **Looper / documented transport controls.**",
+            "line_count": 1,
+        }},
+        {"span": {
+            "start_prefix": "+- [ ] Do not infer remaining XR1 algorithms or controls from aggregate category counts",
+            "line_count": 1,
+        }},
+    ),
+    "IMPLEMENTATION_CHECKLIST.md": (
+        {"span": {
+            "start_prefix": "-| **Loop & performance / routing**",
+            "line_count": 1,
+        }},
+        {"span": {
+            "start_prefix": "+| **Loop & performance / routing**",
+            "line_count": 1,
+        }},
+        {"span": {
+            "start_prefix": "-- [x] **XRecer XR1 — Looper / Double, quantized boundaries, and project-authored Short Cut.**",
+            "line_count": 1,
+        }},
+        {"span": {
+            "start_prefix": "+- [x] **XRecer XR1 — Looper / Double, transport gestures, and project-authored Short Cut.**",
+            "line_count": 1,
+        }},
+        {"span": {
+            "start_prefix": "-| [ ] | `PRC-07`",
+            "line_count": 1,
+        }},
+        {"span": {
+            "start_prefix": "+| [ ] | `PRC-07`",
+            "line_count": 1,
+        }},
+    ),
+    "research-state.json": (
+        {"span": {
+            "start_prefix": '-      "status": "project implementation, automated native/browser/Windows checks',
+            "line_count": 2,
+            "sha256": "752fd8974e40d6dbdeb81a35dd9c8b50bfaf0c268b65793528982e3b3ac4c634",
+        }},
+        {"span": {
+            "start_prefix": '-        "title": "XRecer XR1 official FAQ",',
+            "line_count": 4,
+            "sha256": "c459dcc6bb70228e013291bdfa927d5cbcc5924c12dfb1b9c4a1a5f5f337e65f",
+        }},
+        {"span": {
+            "start_prefix": '-        "qualification": "FAQ confirms Quantize aligns recording start/end',
+            "line_count": 2,
+            "sha256": "32c71ec5b73ef0a18fd0f8d781c8b1a2cc055447350ca3f92ed5e355d092400e",
+        }},
+        {"span": {
+            "start_prefix": '-      "documented_controls": "Quantize and selected beat for record start/end',
+            "line_count": 4,
+            "sha256": "e7d38809c64f8de9e29097ca4f9fda8a1dd26eb78bbe6ea0bea4db6931c2a04a",
+        }},
+        {"span": {
+            "start_prefix": '-        "native": "make test passed documentation validation, 11/11 fixture checks',
+            "line_count": 8,
+            "sha256": "8bc43b9d571b9c5dfb978de79311fb418d2dbddb6f3702713ac913114aa8ae99",
+        }},
+        {"span": {
+            "start_prefix": '-      "remaining": "Human listening, live-device timing, and physical footswitch mapping',
+            "line_count": 2,
+            "sha256": "b5da62ba9614293d515879dcb77943d497637739642dc0608d4cbb14f6305e9e",
+        }},
+    ),
+}
+PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-phrase-looper-double-cut"] = (
+    XR1_PHRASE_LOOPER_DOUBLE_CUT_SELECTORS
+)
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-bass-focus"] = {
     "CMakeLists.txt": (
         {"span": {
@@ -4943,17 +6477,12 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-bass-focus"] = {
         }},
     ),
 }
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-bass-focus"].update({
     "scripts/checkpoint_line_selectors.py": (
         {"span": {
             "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-bass-focus"] = {',
-            "end": "+}",
-            "end_after_start": True,
-        }},
-        {"span": {
-            "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-bass-focus"].update({',
-            "end": "+})",
-            "end_after_start": True,
+            "line_count": 26,
         }},
     ),
     "scripts/publish_checkpoint.py": (
@@ -4970,7 +6499,8 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-bass-focus"].update({
         }},
         {"span": {
             "start": '+ISOLATED_CHECKPOINT_PATHS["fractal-tzf-bass-focus"] = (',
-            "line_count": 26,
+            "end": "+)",
+            "end_after_start": True,
         }},
         {"span": {
             "start": '+                    plan["research_state_repair"] = (',
@@ -5005,6 +6535,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-tzf-bass-focus"].update({
     ),
 })
 
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["feedbacker-effect"] = {
     "CMakeLists.txt": (
         "+    src/effects/feedbacker.cpp",
@@ -5027,42 +6558,33 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["feedbacker-effect"] = {
         {"span": {"start": "+def _stage_feedbacker_research_state(publisher, base_commit: str) -> None:", "line_count": 52}},
     ),
 }
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-ring-mod"] = {
-    "EFFECTS_MATRIX.md": (
-        {"span": {"start_prefix": "-| `multi-delay` | Four project-authored delay lines", "line_count": 2}},
+    "apps/fractal_multitap_global_mix_bench.cpp": (
+        {"span": {"hunk_header": "@@ -70,0 +71,3 @@ void run_profile(std::string_view label,", "start": '+              << " ring_mod_master_mix=" << parameters.master_ring_mod_mix', "line_count": 3}},
+        {"span": {"hunk_header": "@@ -85 +88 @@ int main() {", "start": '-              << "Project-authored Multitap Delay Global Mix benchmark; 48 kHz, "', "line_count": 2}},
     ),
-    "FLAGSHIP_EFFECT_COMPARISON.md": (
-        {"span": {"start_prefix": "-| [~] | Delay | FM9 Multi-Delay", "line_count": 2}},
-    ),
-    "IMPLEMENTATION_CHECKLIST.md": (
-        {"span": {"start_prefix": "-| [ ] | `DLY-24`", "line_count": 2}},
-        {"span": {"start": "+## Fractal FM9-family Multi-Delay per-tap Ring Mod (2026-12-04)", "start_offset": -1, "line_count": 9}},
-    ),
-    "LATENCY_AND_QUALITY.md": (
-        {"span": {"start": "+## Fractal Multi-Delay per-tap Ring Mod — processor-call benchmark (2026-12-04)", "start_offset": -1, "line_count": 10}},
-    ),
-    "RESEARCH.md": (
-        {"span": {"start": "+## Fractal FM9-family Multi-Delay per-tap Ring Mod audit (2026-12-04)", "start_offset": -1, "line_count": 6}},
-    ),
-    "make/publish.mk": (
-        {"span": {"start": "+.PHONY: isolated-fractal-multitap-ring-mod-plan isolated-fractal-multitap-ring-mod-publish", "line_count": 5}},
+    "include/tabletfx/effects/multi_delay.hpp": (
+        {"span": {"hunk_context": "@@ -207,0 +208,3 @@ private:", "start": "+    static constexpr float kMinimumRingModFrequencyHz = 20.0F;", "line_count": 3}},
+        {"span": {"hunk_context": "@@ -278,0 +282,8 @@ private:", "start": "+    std::array<float, multi_delay_line_count> ring_mod_sine_{};", "line_count": 8}},
     ),
     "scripts/checkpoint_line_selectors.py": (
-        {"span": {
-            "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-ring-mod"] = {',
-            "end": "+}",
-            "end_after_start": True,
-        }},
+        {"span": {"hunk_context": '@@ -4972,2 +6390,3 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-ring-mod"] = {', "start": '-    "EFFECTS_MATRIX.md": (', "line_count": 5}},
+        {"span": {"hunk_context": '@@ -4975,15 +6394,3 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-ring-mod"] = {', "start": '-    "FLAGSHIP_EFFECT_COMPARISON.md": (', "line_count": 18}},
+        {"span": {"hunk_context": '@@ -4992,5 +6399,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-ring-mod"] = {', "start": '-        {"span": {', "line_count": 12}},
+        {"span": {"hunk_context": '@@ -4999,4 +6408,3 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-ring-mod"] = {', "start": '-        {"span": {"start": "+FRACTAL_MULTITAP_RING_MOD_CHECKPOINT_PATHS = (", "line_count": 20}},', "line_count": 7}},
+        {"span": {"hunk_context": '@@ -5006 +6414 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-ring-mod"] = {', "start": '-        {"span": {"start": \'+ISOLATED_CHECKPOINT_PATHS["fractal-multitap-ring-mod"] = (\', "line_count": 20}},', "line_count": 2}},
+        {"span": {"hunk_context": '@@ -5025,0 +6434,12 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-ring-mod"] = {', "start": '+    "web/fractal_multitap_global_mix_test.js": (', "line_count": 12}},
+        {"span": {"hunk_context": '@@ -5026,0 +6447 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-ring-mod"] = {', "start_prefix": "+", "line_count": 1}},
     ),
     "scripts/publish_checkpoint.py": (
-        {"span": {"start": "+FRACTAL_MULTITAP_RING_MOD_CHECKPOINT_PATHS = (", "line_count": 20}},
-        {"span": {"start": '+CHECKPOINTS["fractal-multitap-ring-mod"] = (', "line_count": 4}},
-        {"span": {"start": '+PARTIAL_CHECKPOINT_HUNKS["fractal-multitap-ring-mod"] = {', "line_count": 30}},
-        {"span": {"start": '+PARTIAL_CHECKPOINT_CONTEXT["fractal-multitap-ring-mod"] = {', "line_count": 2}},
+        {"span": {"hunk_context": "@@ -8489,5 +9629,0 @@ FRACTAL_MULTITAP_RING_MOD_CHECKPOINT_PATHS = (", "start": '-    "EFFECTS_MATRIX.md",', "line_count": 5}},
+        {"span": {"hunk_context": "@@ -8496 +9631,0 @@ FRACTAL_MULTITAP_RING_MOD_CHECKPOINT_PATHS = (", "start": '-    "make/publish.mk",', "line_count": 1}},
+        {"span": {"hunk_context": "@@ -8505,0 +9641 @@ FRACTAL_MULTITAP_RING_MOD_CHECKPOINT_PATHS = (", "start": '+    "web/fractal_multitap_global_mix_test.js",', "line_count": 1}},
     ),
     "scripts/publish_isolated_checkpoint.py": (
         {"span": {"start": '+    elif checkpoint == "fractal-multitap-ring-mod":', "line_count": 4}},
-        {"span": {"start": '+ISOLATED_CHECKPOINT_PATHS["fractal-multitap-ring-mod"] = (', "line_count": 20}},
+        {"span": {"start": '+ISOLATED_CHECKPOINT_PATHS["fractal-multitap-ring-mod"] = (', "line_count": 15}},
         {"span": {
             "start": '+    ISOLATED_PLAN_CHECKPOINTS | {"fractal-multitap-ring-mod"}',
             "start_offset": -1,
@@ -5082,7 +6604,20 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-ring-mod"] = {
         '+            <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>',
         '+            <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>',
     ),
+    "web/fractal_multitap_global_mix_test.js": (
+        {"span": {"hunk_context": "@@ -42 +42,29 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {", "start": "-  const rmsDifference = (left, right) => {", "line_count": 30}},
+        {"span": {"hunk_context": "@@ -44,3 +72,7 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {", "start": "-    for (let i = 0; i < left.length; i += 1) {", "line_count": 10}},
+        {"span": {"hunk_context": "@@ -48 +80,4 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {", "start": "-    return Math.sqrt(squared / Math.max(1, left.length));", "line_count": 5}},
+        {"span": {"hunk_context": "@@ -66,2 +101,20 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {", "start": "-        defaults.globalMixEnabled !== false || defaults.globalMixOffset !== 0) {", "line_count": 22}},
+        {"span": {"hunk_context": "@@ -86,0 +140,2 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {", "start": "+        line.ringModFrequencyHz.value = \"440\";", "line_count": 2}},
+        {"span": {"hunk_context": "@@ -108,0 +164,2 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {", "start": "+      controls.ringModMasterFrequency.value = \"1\";", "line_count": 2}},
+        {"span": {"hunk_context": "@@ -110 +167 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {", "start": "-    const captureAt = async (enabled, offsetPoints) => {", "line_count": 2}},
+        {"span": {"hunk_context": "@@ -113,0 +171,6 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {", "start": "+      if (ringModEnabled) {", "line_count": 6}},
+        {"span": {"hunk_context": "@@ -142,4 +205,12 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {", "start": "-    const disabledRms = rmsDifference(baseline, storedDisabled);", "line_count": 16}},
+        {"span": {"hunk_context": "@@ -152,2 +223,6 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {", "start": "-      disabledOffsetRms: disabledRms,", "line_count": 8}},
+    ),
 }
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"] = {
     "CMakeLists.txt": (
         "-project(TabletFX VERSION 0.1.0 LANGUAGES CXX)",
@@ -5188,6 +6723,39 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"] = {
 STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"] = (
     PARTIAL_CHECKPOINT_LINE_SELECTORS["sweep-delay-goose"]
 )
+
+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-chorus"] = {
+    "make/publish.mk": (
+        "+.PHONY: isolated-fractal-multitap-chorus-plan isolated-fractal-multitap-chorus-publish test-fractal-multitap-chorus-publisher",
+        "+isolated-fractal-multitap-chorus-plan:",
+        "+\t$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-multitap-chorus",
+        "+isolated-fractal-multitap-chorus-publish:",
+        "+\t$(PYTHON) scripts/publish_isolated_checkpoint.py publish fractal-multitap-chorus",
+        "+test-fractal-multitap-chorus-publisher: isolated-fractal-multitap-chorus-plan",
+    ),
+    "scripts/checkpoint_line_selectors.py": (
+        {"span": {
+            "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-multitap-chorus"] = {',
+            "end": "+}",
+            "end_after_start": True,
+        }},
+    ),
+    "scripts/publish_checkpoint.py": (
+        {"span": {"start": "+FRACTAL_MULTITAP_CHORUS_CHECKPOINT_PATHS = (", "end": "+)", "end_after_start": True}},
+        {"span": {"start": '+CHECKPOINTS["fractal-multitap-chorus"] = (', "line_count": 4}},
+        {"span": {
+            "start": '+PARTIAL_CHECKPOINT_HUNKS["fractal-multitap-chorus"] = {',
+            "end": "+}",
+            "end_after_start": True,
+        }},
+        {"span": {
+            "start": '+PARTIAL_CHECKPOINT_CONTEXT["fractal-multitap-chorus"] = {',
+            "end": "+}",
+            "end_after_start": True,
+        }},
+    ),
+}
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["standard-delay-tempo-divisions"] = {
     "IMPLEMENTATION_CHECKLIST.md": (
         {"span": {"start_prefix": "-| [ ] | `DLY-01`", "line_count": 2}},
@@ -5251,6 +6819,7 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["standard-delay-tempo-divisions"] = {
         }},
     ),
 }
+
 PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-notes-chords-tracking-audit"] = {
     "FLAGSHIP_EFFECT_COMPARISON.md": (
         {"span": {

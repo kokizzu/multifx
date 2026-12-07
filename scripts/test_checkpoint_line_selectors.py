@@ -1,10 +1,16 @@
 import hashlib
+import json
+import re
 import unittest
+from pathlib import Path
 
 from checkpoint_line_selectors import (
     LineSelectionError,
     PARTIAL_CHECKPOINT_LINE_SELECTORS,
+    STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS,
     select_exact_line_operations,
+    select_checkpoint_line_patch,
+    select_staged_checkpoint_line_patch,
 )
 
 
@@ -40,6 +46,8 @@ class FractalPlexBypassSelectorTests(unittest.TestCase):
         )
         self.assertIn("Plex Delay series bypass checkpoint", selected)
         self.assertNotIn("unrelated future note", selected)
+
+
 class ExactLineSelectorTests(unittest.TestCase):
     def test_replacement_can_select_unique_lines_across_other_hunk_changes(self):
         diff = """diff --git a/example.js b/example.js
@@ -73,7 +81,6 @@ index 1234567..7654321 100644
         self.assertNotIn("obsolete", selected)
         self.assertNotIn("unrelatedFutureGuard", selected)
         self.assertNotIn("anotherFutureGuard", selected)
-
 
 class SynthTextureReverbSelectorTests(unittest.TestCase):
     def test_cmake_selector_excludes_the_adjacent_fractal_benchmark(self):
@@ -715,11 +722,34 @@ class BoundedSpanSelectorTests(unittest.TestCase):
             "+feature heading\n"
             "+feature evidence\n"
         )
-        with self.assertRaisesRegex(LineSelectionError, "extends beyond"):
+        with self.assertRaises(LineSelectionError) as raised:
             select_exact_line_operations(
                 diff,
                 ({"span": {"start": "+feature heading", "line_count": 3}},),
             )
+        self.assertEqual(
+            str(raised.exception),
+            "line-count span extends beyond its zero-context hunk: "
+            "start='+feature heading', requested_count=3, "
+            "start_index=0, hunk_operations=2, "
+            "hunk='@@ -4,0 +5,2 @@'",
+        )
+
+    def test_start_prefix_relative_line_count_reports_the_prefix(self) -> None:
+        diff = (
+            "diff --git a/FLAGSHIP_EFFECT_COMPARISON.md b/FLAGSHIP_EFFECT_COMPARISON.md\n"
+            "--- a/FLAGSHIP_EFFECT_COMPARISON.md\n"
+            "+++ b/FLAGSHIP_EFFECT_COMPARISON.md\n"
+            "@@ -4,0 +5,2 @@\n"
+            "+feature heading\n"
+            "+feature evidence\n"
+        )
+        with self.assertRaises(LineSelectionError) as raised:
+            select_exact_line_operations(
+                diff,
+                ({"span": {"start_prefix": "+feature heading", "line_count": 3}},),
+            )
+        self.assertIn("start='+feature heading'", str(raised.exception))
 
     def test_start_relative_line_count_accepts_exact_hunk_header_variants(self):
         diff = (
@@ -891,7 +921,9 @@ class AppCheckpointSelectorTests(unittest.TestCase):
     def test_resonator_checklist_selector_excludes_trailing_blank_line(self):
         from checkpoint_line_selectors import (
             PARTIAL_CHECKPOINT_LINE_SELECTORS,
+    STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS,
             select_checkpoint_line_patch,
+    select_staged_checkpoint_line_patch,
         )
 
         span = PARTIAL_CHECKPOINT_LINE_SELECTORS[
@@ -908,7 +940,7 @@ class AppCheckpointSelectorTests(unittest.TestCase):
             f"@@ -1,0 +1,{len(changed)} @@\n"
             + "".join(line + "\n" for line in changed)
         )
-        selected = select_checkpoint_line_patch(
+        selected = select_staged_checkpoint_line_patch(
             "fractal-resonator-effect", "IMPLEMENTATION_CHECKLIST.md", diff
         )
         self.assertIn(span["end"], selected)
@@ -1432,7 +1464,7 @@ class EuclideanDelaySelectorTests(unittest.TestCase):
             "@@ -24,6 +28,13 @@",
             '-      "native": "make test-fractal-megatap-global-mix passes focused defaults, disabled identity, offset, clamps, storage, and zero-process-allocation coverage; make test passes all 123 CTest cases.",',
             '+      "native": "make test-euclidean-delay passed focused defaults and bounds.",',
-            '+    }',
+            '+    },',
             "@@ -33,6 +44,6 @@",
             '-    "next_device": "Fractal FM9 Mark II Turbo",',
             '-    "qualification": "Preserve exact-model and firmware qualifications, source URLs, categorized picker placement, project-authored control semantics, and no-parity claims. Keep browser/WASM and Windows cross-build checks separate from native Windows UI/runtime; hardware listening and target-device timing remain open. Do not touch expression-volume, footswitch-display, or general-research cursors.",',
@@ -1498,6 +1530,595 @@ class EuclideanDelaySelectorTests(unittest.TestCase):
         self.assertNotIn("HeadRush Prime current catalog", selected)
 
 
+class CachedFractalFlangerSelectorTests(unittest.TestCase):
+    def test_global_mix_and_auto_depth_cached_maps_are_independent(self):
+        self.assertIn(
+            "fractal-global-mix-flanger",
+            STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS,
+        )
+        self.assertIn(
+            "fractal-flanger-auto-depth",
+            STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS,
+        )
+
+        def synthetic_diff(checkpoint):
+            operations = STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS[checkpoint]["web/app.js"]
+            blocks = [
+                "diff --git a/web/app.js b/web/app.js",
+                "--- a/web/app.js",
+                "+++ b/web/app.js",
+            ]
+            for operation in operations:
+                span = operation["span"]
+                context = span["hunk_context"]
+                marker = span["start"]
+                line_count = span["line_count"]
+                full_header = re.match(
+                    r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@$",
+                    context,
+                )
+                if full_header:
+                    old_count = int(full_header.group(2) or 1)
+                    new_count = int(full_header.group(4) or 1)
+                    self.assertEqual(old_count + new_count, line_count)
+                    header = context + " fixture"
+                else:
+                    position_match = re.match(r"^@@ -(\d+)", context)
+                    self.assertIsNotNone(position_match)
+                    old_start = int(position_match.group(1))
+                    if marker.startswith("+"):
+                        old_count, new_count = 0, line_count
+                        new_start = old_start + 1
+                    else:
+                        old_count, new_count = line_count, 0
+                        new_start = old_start
+                    header = f"@@ -{old_start},{old_count} +{new_start},{new_count} @@ fixture"
+
+                blocks.append(header)
+                if full_header:
+                    deletions = old_count - int(marker.startswith("-"))
+                    additions = new_count - int(marker.startswith("+"))
+                    blocks.append(marker)
+                    blocks.extend("-fixture-delete" for _ in range(deletions))
+                    blocks.extend("+fixture-add" for _ in range(additions))
+                else:
+                    blocks.append(marker)
+                    sign = marker[0]
+                    blocks.extend(sign + "fixture-line" for _ in range(line_count - 1))
+            return "\n".join(blocks) + "\n"
+
+        for checkpoint in (
+            "fractal-global-mix-flanger",
+            "fractal-flanger-auto-depth",
+        ):
+            diff = synthetic_diff(checkpoint)
+            selected = select_staged_checkpoint_line_patch(
+                checkpoint, "web/app.js", diff,
+            )
+            expected_count = sum(
+                operation["span"]["line_count"]
+                for operation in STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS[checkpoint]["web/app.js"]
+            )
+            selected_changes = [
+                line for line in selected.splitlines()
+                if line.startswith(("+", "-")) and not line.startswith(("+++", "---"))
+            ]
+            self.assertEqual(expected_count, len(selected_changes), checkpoint)
+
+
+class FractalSynthBassLatencySelectorTests(unittest.TestCase):
+    def test_make_effects_selects_only_the_synth_bass_benchmark_targets(self):
+        diff = """diff --git a/make/effects.mk b/make/effects.mk
+index 0000000..1111111 100644
+--- a/make/effects.mk
++++ b/make/effects.mk
+@@ -31,0 +32,14 @@ bench-prime-drum-machine:
++
++.PHONY: bench-fractal-three-voice-synth-bass
++bench-fractal-three-voice-synth-bass:
++\t$(PYTHON) scripts/run_cmake.py bench-fractal-three-voice-synth-bass
++
++.PHONY: inspect-fractal-synth-bass-benchmark
++inspect-fractal-synth-bass-benchmark:
++\t$(PYTHON) scripts/inspect_fractal_synth_bass_benchmark.py
++
++.PHONY: bench-step-tremolo
++bench-step-tremolo:
++\t$(PYTHON) scripts/run_cmake.py bench-step-tremolo
+"""
+        selected = select_staged_checkpoint_line_patch(
+            "fractal-synth-bass-latency", "make/effects.mk", diff,
+        )
+        self.assertIsNotNone(selected)
+        self.assertIn("bench-fractal-three-voice-synth-bass", selected)
+        self.assertIn("inspect-fractal-synth-bass-benchmark", selected)
+        self.assertNotIn("step-tremolo", selected)
+
+    def test_make_publish_selects_only_the_synth_bass_registration(self):
+        diff = """diff --git a/make/publish.mk b/make/publish.mk
+index 0000000..1111111 100644
+--- a/make/publish.mk
++++ b/make/publish.mk
+@@ -219,0 +220,9 @@
++PUBLISH_CHECKPOINTS += fractal-synth-bass-latency
++PUBLISH_CHECKPOINTS += fractal-source-audit
++.PHONY: fractal-synth-bass-latency-plan fractal-synth-bass-latency-stage fractal-synth-bass-latency-publish
++fractal-synth-bass-latency-plan:
++\t$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-synth-bass-latency
++fractal-synth-bass-latency-stage:
++\t$(PYTHON) scripts/publish_checkpoint.py stage --checkpoint fractal-synth-bass-latency
++fractal-synth-bass-latency-publish:
++\t$(PYTHON) scripts/publish_checkpoint.py publish --checkpoint fractal-synth-bass-latency
+"""
+        selected = select_staged_checkpoint_line_patch(
+            "fractal-synth-bass-latency", "make/publish.mk", diff,
+        )
+        self.assertIsNotNone(selected)
+        self.assertIn("fractal-synth-bass-latency-plan", selected)
+        self.assertNotIn("fractal-source-audit", selected)
+
+
+class FractalSynthBassSourcePatchSelectionTests(unittest.TestCase):
+    def test_count_update_and_first_window_replacement_apply_together(self):
+        import subprocess
+        import tempfile
+        from pathlib import Path
+
+        relative_path = "src/effects/fractal_three_voice_synth.cpp"
+        selectors = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "fractal-synth-bass-latency"
+        ][relative_path]
+        baseline = "\n".join(
+            [
+                "namespace {",
+                "void process_bass_detector() {",
+                "    bass_detector_count_ = std::min(",
+                "        bass_detector_count_ + 1U, kBassDetectorFrame);",
+                "",
+                "    if (bass_detector_count_ < kBassDetectorFrame) {",
+                "        return;",
+                "    }",
+                "    ++bass_detector_hop_count_;",
+                "}",
+                "}",
+                "",
+            ]
+        )
+        expected = "\n".join(
+            [
+                "namespace {",
+                "void process_bass_detector() {",
+                "",
+                "    if (bass_detector_count_ < kBassDetectorFrame) {",
+                "        ++bass_detector_count_;",
+                "        if (bass_detector_count_ < kBassDetectorFrame) {",
+                "            return;",
+                "        }",
+                "        // Use the first complete window immediately. Waiting for an additional",
+                "        // hop before the first estimate adds avoidable onset latency, especially",
+                "        // for the lowest bass notes. Later estimates still follow the same hop.",
+                "        bass_detector_hop_count_ = 0U;",
+                "        bass_detected_frequency_hz_ = detect_bass_pitch();",
+                "        return;",
+                "    }",
+                "    ++bass_detector_hop_count_;",
+                "}",
+                "}",
+                "",
+            ]
+        )
+        source_diff = "\n".join(
+            [
+                f"diff --git a/{relative_path} b/{relative_path}",
+                "index 1234567..89abcde 100644",
+                f"--- a/{relative_path}",
+                f"+++ b/{relative_path}",
+                "@@ -3,2 +3,0 @@ void FractalThreeVoiceSynth::process_bass_detector(",
+                "-    bass_detector_count_ = std::min(",
+                "-        bass_detector_count_ + 1U, kBassDetectorFrame);",
+                "@@ -6,0 +4,9 @@ void FractalThreeVoiceSynth::process_bass_detector(",
+                "+        ++bass_detector_count_;",
+                "+        if (bass_detector_count_ < kBassDetectorFrame) {",
+                "+            return;",
+                "+        }",
+                "+        // Use the first complete window immediately. Waiting for an additional",
+                "+        // hop before the first estimate adds avoidable onset latency, especially",
+                "+        // for the lowest bass notes. Later estimates still follow the same hop.",
+                "+        bass_detector_hop_count_ = 0U;",
+                "+        bass_detected_frequency_hz_ = detect_bass_pitch();",
+                "+        return;",
+                "+    }",
+            ]
+        )
+        selected = select_checkpoint_line_patch(
+            "fractal-synth-bass-latency",
+            relative_path,
+            source_diff,
+        )
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            target = Path(temporary_directory) / relative_path
+            target.parent.mkdir(parents=True)
+            target.write_text(baseline, encoding="utf-8")
+            applied = subprocess.run(
+                ["git", "apply", "--unidiff-zero", "-"],
+                cwd=temporary_directory,
+                input=selected,
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(applied.returncode, 0, applied.stderr)
+            self.maxDiff = None
+            self.assertEqual(target.read_text(encoding="utf-8"), expected)
+
+
+class FractalSourceAuditSelectorTests(unittest.TestCase):
+    def test_mapping_selects_only_source_audit_registrations(self):
+        expected_paths = {
+            "make/publish.mk",
+            "scripts/publish_checkpoint.py",
+            "scripts/checkpoint_line_selectors.py",
+            "scripts/test_checkpoint_line_selectors.py",
+        }
+        self.assertEqual(
+            set(PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-source-audit"]),
+            expected_paths,
+        )
+        self.assertEqual(
+            set(STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-source-audit"]),
+            expected_paths,
+        )
+        operations = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "fractal-source-audit"
+        ]["make/publish.mk"]
+        diff = "\n".join((
+            "diff --git a/make/publish.mk b/make/publish.mk",
+            "index 1234567..7654321 100644",
+            "--- a/make/publish.mk",
+            "+++ b/make/publish.mk",
+            f"@@ -1,0 +1,{len(operations) + 1} @@ fixture",
+            *operations,
+            "+unrelated-note: keep this out",
+            "",
+        ))
+        selected = select_staged_checkpoint_line_patch(
+            "fractal-source-audit", "make/publish.mk", diff,
+        )
+        self.assertIn("PUBLISH_CHECKPOINTS += fractal-source-audit", selected)
+        self.assertIn("fractal-source-audit-plan:", selected)
+        self.assertNotIn("unrelated-note", selected)
+
+class FractalSynthBassLatencySelectorMappingTests(unittest.TestCase):
+    def test_mapping_registers_only_synth_bass_targets(self):
+        selectors = PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-synth-bass-latency"]
+        expected_paths = {
+            "make/effects.mk",
+            "make/publish.mk",
+            "scripts/checkpoint_line_selectors.py",
+            "scripts/publish_checkpoint.py",
+            "scripts/run_cmake.py",
+            "src/effects/fractal_three_voice_synth.cpp",
+        }
+        self.assertEqual(set(selectors), expected_paths)
+        self.assertTrue(
+            {"+bench-fractal-three-voice-synth-bass:", "+fractal-synth-bass-latency-plan:"}
+            .issubset(set(selectors["make/effects.mk"]) | set(selectors["make/publish.mk"]))
+        )
+
+    def test_run_cmake_selects_one_synth_benchmark_registration(self):
+        from pathlib import Path
+
+        path = "scripts/run_cmake.py"
+        source = (Path(__file__).parent / "run_cmake.py").read_text(encoding="utf-8")
+        expected_markers = (
+            '                 "bench-fractal-three-voice-synth-bass",',
+            '    elif action == "bench-fractal-three-voice-synth-bass":',
+            "def bench_fractal_three_voice_synth_bass(cmake: str) -> None:",
+        )
+        for marker in expected_markers:
+            matching_lines = [line for line in source.splitlines() if line == marker]
+            self.assertEqual(matching_lines, [marker], marker)
+        staged_selectors = STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "fractal-synth-bass-latency"
+        ]
+        self.assertEqual(set(staged_selectors), {path})
+
+        function_lines = [
+            "+def bench_fractal_three_voice_synth_bass(cmake: str) -> None:",
+            "+    configure(cmake)",
+            '+    run([cmake, "--build", str(BUILD_DIR), "--target",',
+            '+         "tabletfx_fractal_three_voice_synth_bass_latency_bench", "--parallel",',
+            "+         str(min(4, os.cpu_count() or 1))])",
+            '+    print(f"CPU: {cpu_name()}")',
+            "+    executable = BUILD_DIR / (",
+            '+        "tabletfx_fractal_three_voice_synth_bass_latency_bench.exe"',
+            '+        if os.name == "nt"',
+            '+        else "tabletfx_fractal_three_voice_synth_bass_latency_bench"',
+            "+    )",
+            "+    run([str(executable)])",
+            "+",
+            "+",
+        ]
+        worktree_diff = "\n".join(
+            [
+                "diff --git a/scripts/run_cmake.py b/scripts/run_cmake.py",
+                "index 1234567..89abcde 100644",
+                "--- a/scripts/run_cmake.py",
+                "+++ b/scripts/run_cmake.py",
+                "@@ -325,0 +339 @@ def main() -> None:",
+                "+                 \"bench-fractal-three-voice-synth-bass\",",
+                "@@ -325,0 +340 @@ unrelated parser WIP:",
+                "+                 \"bench-fractal-three-voice-synth-bass\",",
+                "@@ -481,0 +499,2 @@ def main() -> None:",
+                '+    elif action == "bench-fractal-three-voice-synth-bass":',
+                "+        bench_fractal_three_voice_synth_bass(cmake)",
+                "@@ -481,0 +501,2 @@ unrelated dispatcher WIP:",
+                '+    elif action == "bench-fractal-three-voice-synth-bass":',
+                "+        bench_fractal_three_voice_synth_bass(cmake)",
+                "@@ -615,0 +635,14 @@ def bench_fractal_three_voice_synth_mix(cmake: str) -> None:",
+                *function_lines,
+                "@@ -615,0 +650,3 @@ def bench_headrush_bbd_mode(cmake: str) -> None:",
+                "+def bench_headrush_bbd_mode(cmake: str) -> None:",
+                "+    configure(cmake)",
+                "+    # Keep this neighboring HeadRush benchmark outside the Synth selector.",
+            ]
+        )
+
+        staged_diff = worktree_diff.replace(
+            "@@ -325,0 +339 @@", "@@ -325,0 +326,1 @@"
+        ).replace(
+            "@@ -325,0 +340 @@ unrelated parser WIP:",
+            "@@ -325,0 +327,1 @@ unrelated parser WIP:",
+        ).replace(
+            "@@ -481,0 +499,2 @@", "@@ -481,0 +483,2 @@"
+        ).replace(
+            "@@ -481,0 +501,2 @@ unrelated dispatcher WIP:",
+            "@@ -481,0 +485,2 @@ unrelated dispatcher WIP:",
+        ).replace(
+            "@@ -615,0 +635,14 @@", "@@ -615,0 +619,14 @@"
+        ).replace(
+            "@@ -615,0 +650,3 @@", "@@ -615,0 +633,3 @@"
+        )
+
+        cases = (
+            (select_checkpoint_line_patch, worktree_diff),
+            (select_checkpoint_line_patch, staged_diff),
+            (select_staged_checkpoint_line_patch, staged_diff),
+        )
+        for selector, diff in cases:
+            selected = selector("fractal-synth-bass-latency", path, diff)
+            self.assertIsNotNone(selected)
+            assert selected is not None
+            self.assertEqual(selected.count(expected_markers[0]), 1)
+            self.assertEqual(selected.count(expected_markers[1]), 1)
+            self.assertEqual(selected.count(expected_markers[2]), 1)
+            self.assertNotIn("headrush", selected.lower())
+            self.assertNotIn("bbd", selected.lower())
+
+        from checkpoint_line_selectors import select_exact_line_operations
+
+        operations = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "fractal-synth-bass-latency"
+        ][path]
+        with self.assertRaises(ValueError):
+            select_exact_line_operations(worktree_diff, (operations[0], operations[0]))
+    def test_publisher_spans_exclude_adjacent_source_audit(self):
+        selectors = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "fractal-synth-bass-latency"
+        ]["scripts/publish_checkpoint.py"]
+        self.assertEqual(
+            [operation["span"]["line_count"] for operation in selectors],
+            [18, 36, 4],
+        )
+        blocks = [
+            "diff --git a/scripts/publish_checkpoint.py b/scripts/publish_checkpoint.py",
+            "index 0000000..1111111 100644",
+            "--- a/scripts/publish_checkpoint.py",
+            "+++ b/scripts/publish_checkpoint.py",
+        ]
+        selected_count = 0
+        for index, operation in enumerate(selectors):
+            span = operation["span"]
+            count = span["line_count"]
+            selected_count += count
+            hunk_count = count + (1 if index == 1 else 0)
+            blocks.append(f"@@ -{100 + index},0 +{101 + index},{hunk_count} @@ fixture")
+            blocks.append(span["start"])
+            blocks.extend(
+                f"+fixture-{index}-{line}" for line in range(count - 1)
+            )
+            if index == 1:
+                blocks.append("+FRACTAL_SOURCE_AUDIT_CHECKPOINT_PATHS = (")
+        selected = select_checkpoint_line_patch(
+            "fractal-synth-bass-latency",
+            "scripts/publish_checkpoint.py",
+            "\n".join(blocks) + "\n",
+        )
+        self.assertNotIn("FRACTAL_SOURCE_AUDIT_CHECKPOINT_PATHS", selected)
+    # End of the Fractal Synth selector mapping regression block.
+        selected_lines = [
+            line for line in selected.splitlines()
+            if line.startswith("+") and not line.startswith("+++")
+        ]
+        self.assertEqual(selected_count, len(selected_lines))
+
+
+    def _assert_publish_plan_app_diff_is_limited_to_id129_repair_and_fuzz(self):
+        import subprocess
+        from pathlib import Path
+
+        repo = Path(__file__).resolve().parents[1]
+        plan = subprocess.run(
+            ["python3", "scripts/publish_checkpoint.py", "plan", "--checkpoint", "muff-fuzz"],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(plan.returncode, 0, plan.stdout + plan.stderr)
+        output = plan.stdout + plan.stderr
+        start = output.rfind("diff --git a/web/app.js b/web/app.js\n")
+        self.assertGreaterEqual(start, 0, output[-2000:])
+        end = output.find("\ndiff --git ", start + 1)
+        app_patch = output[start:end if end >= 0 else None]
+        changed = [
+            line for line in app_patch.splitlines()
+            if (line.startswith("+") and not line.startswith("+++"))
+            or (line.startswith("-") and not line.startswith("---"))
+        ]
+        changed_text = "\n".join(changed)
+
+        required = (
+            '"Four-Line Feedback Reverb · project-authored"',
+            '"Two-Stage Fuzz · project-authored"',
+            "muffFuzz: [0.65, 0, 0.5, 0, 0.5]",
+            "function updateMuffFuzz()",
+            "async function runMuffFuzzBrowserSmokeTest(",
+            "EFFECT_NAMES[130]?.startsWith(\"Two-Stage Fuzz · project-authored\")",
+            'driveIds.join(",") !== "9,10,11,12,13,14,46,70,80,82,85,88,89,130"',
+            'reverbIds.join(",") !== "28,29,30,31,57,58,77,79,119,120,126,129"',
+            "parityEnabled[130] = false",
+            'get("selftest") === "muff-fuzz"',
+        )
+        for signature in required:
+            self.assertIn(signature, changed_text)
+
+        allowed_fragments = (
+            "Four-Line Feedback Reverb · project-authored",
+            "Two-Stage Fuzz",
+            "MuffFuzz",
+            "muffFuzz",
+            "muff-fuzz",
+            "expectedEffectIds",
+            "focusedEffectOnly",
+            "EFFECT_NAMES.length",
+            "effectRows.length",
+            "effectRows[130]",
+            "driveIds.join",
+            "effectCount.value",
+            "reverbIds.join",
+            "The Reverb filter must include Room, Hall, Plate, Spring, Shimmer, Convolution, Celestial, Cloud Reverb",
+            "The Reverb filter must include all existing Reverb processors and Four-Line Feedback Reverb",
+            "parityEnabled[130]",
+            "];",
+        )
+        in_fuzz_function = False
+        for line in changed:
+            content = line[1:]
+            if content == "":
+                continue
+            lowered = content.lower()
+            self.assertNotIn("tremolo", lowered, line)
+            self.assertNotIn("looper", lowered, line)
+            self.assertNotIn("phaseinvert", lowered, line)
+            self.assertNotIn("phase-invert", lowered, line)
+            self.assertFalse(
+                "BrowserSmokeTest" in content and "runMuffFuzzBrowserSmokeTest" not in content,
+                f"Unexpected adjacent browser smoke selected: {line}",
+            )
+            if (
+                content.startswith("function updateMuffFuzz() {")
+                or content.startswith("for (const control of muffFuzzControls) {")
+                or content.startswith("async function runMuffFuzzBrowserSmokeTest(")
+                or content.lstrip().startswith(
+                    'if (new URLSearchParams(location.search).get("selftest") === "muff-fuzz") {'
+                )
+            ):
+                in_fuzz_function = True
+            if in_fuzz_function:
+                if content.strip() == "}":
+                    in_fuzz_function = False
+                continue
+            self.assertTrue(
+                any(fragment in content for fragment in allowed_fragments),
+                f"Unexpected selected web/app.js operation: {line}",
+            )
+
+
+class FenderPrismaticEvidenceSelectorTests(unittest.TestCase):
+    def test_selects_only_reviewed_firmware_rows_and_plex_state_object(self):
+        from checkpoint_line_selectors import (
+            PARTIAL_CHECKPOINT_LINE_SELECTORS,
+            select_checkpoint_line_patch,
+        )
+
+        expected_paths = {
+            "FLAGSHIP_EFFECT_COMPARISON.md",
+            "IMPLEMENTATION_CHECKLIST.md",
+            "make/publish.mk",
+            "research-state.json",
+            "scripts/checkpoint_line_selectors.py",
+            "scripts/publish_checkpoint.py",
+            "scripts/publish_isolated_checkpoint.py",
+            "scripts/test_checkpoint_line_selectors.py",
+        }
+        selectors = PARTIAL_CHECKPOINT_LINE_SELECTORS["fender-prismatic-evidence"]
+        self.assertEqual(set(selectors), expected_paths)
+
+        checklist_patch = select_checkpoint_line_patch(
+            "fender-prismatic-evidence",
+            "IMPLEMENTATION_CHECKLIST.md",
+            "\n".join((
+                "diff --git a/IMPLEMENTATION_CHECKLIST.md b/IMPLEMENTATION_CHECKLIST.md",
+                "@@ -681,1 +681,1 @@",
+                "-- [x] **Fender Tone Master Pro — Filter / Step Filter and Delay / Step Filter Delay.** Firmware v1.8.45; current v1.8.85.",
+                "+- [x] **Fender Tone Master Pro — Filter / Step Filter and Delay / Step Filter Delay.** Firmware v1.8.45; current v1.8.87.",
+                "@@ -700,1 +700,1 @@",
+                "- unrelated historical text",
+                "+ unrelated future text",
+            )),
+        )
+        self.assertIn("current v1.8.85", checklist_patch)
+        self.assertIn("current v1.8.87", checklist_patch)
+        self.assertNotIn("unrelated", checklist_patch)
+
+        flagship_patch = select_checkpoint_line_patch(
+            "fender-prismatic-evidence",
+            "FLAGSHIP_EFFECT_COMPARISON.md",
+            "\n".join((
+                "diff --git a/FLAGSHIP_EFFECT_COMPARISON.md b/FLAGSHIP_EFFECT_COMPARISON.md",
+                "@@ -690,1 +690,1 @@",
+                "-| [ ] | Delay / pitch / reverb | Tone Master Pro v1.8.45 Prismatic Delay, Cirrostratus Synthverb, and Spectral Reverb; current listed firmware v1.8.85 | ...",
+                "+| [ ] | Delay / pitch / reverb | Tone Master Pro v1.8.45 Prismatic Delay, Cirrostratus Synthverb, and Spectral Reverb; current listed firmware v1.8.87 (2026-11-23) | ...",
+                "@@ -700,1 +700,1 @@",
+                "- unrelated historical row",
+                "+ unrelated future row",
+            )),
+        )
+        self.assertIn("current listed firmware v1.8.85", flagship_patch)
+        self.assertIn("current listed firmware v1.8.87", flagship_patch)
+        self.assertNotIn("unrelated", flagship_patch)
+
+        state_patch = select_checkpoint_line_patch(
+            "fender-prismatic-evidence",
+            "research-state.json",
+            "\n".join((
+                "diff --git a/research-state.json b/research-state.json",
+                "@@ -3 +3 @@",
+                '-  "updated": "2026-11-30",',
+                '+  "updated": "2026-12-05",',
+                "@@ -48,0 +49,34 @@",
+                '+    {',
+                '+      "name": "Fractal FM9-family Plex Delay MUTE FX IN bypass",',
+                '+      "date": "2026-12-05",',
+                '+    },',
+                "@@ -100,0 +135,3 @@",
+                '+    {',
+                '+      "name": "unrelated later checkpoint",',
+                '+    },',
+                "@@ -200,0 +238,3 @@",
+                '+    {',
+                '+      "name": "another unrelated checkpoint",',
+                '+    },',
+                '   "continuation_cursor": {',
+            )),
+        )
+        self.assertIn('"updated": "2026-12-05"', state_patch)
+        self.assertIn("Fractal FM9-family Plex Delay MUTE FX IN bypass", state_patch)
+        self.assertNotIn("unrelated", state_patch)
+        self.assertEqual(state_patch.count("+    {"), 1)
+
+
 class StudioDelayModulationSelectorTests(unittest.TestCase):
     def test_mapping_is_exact_and_excludes_unrelated_sidechain_hunks(self):
         expected_paths = {
@@ -1505,26 +2126,22 @@ class StudioDelayModulationSelectorTests(unittest.TestCase):
             "FLAGSHIP_EFFECT_COMPARISON.md",
             "IMPLEMENTATION_CHECKLIST.md",
             "LATENCY_AND_QUALITY.md",
-            "apps/studio_pan_delay_bench.cpp",
             "include/tabletfx/effects/studio_pan_delay.hpp",
-            "make/effects.mk",
-            "make/publish.mk",
             "research-state.json",
-            "scripts/checkpoint_line_selectors.py",
-            "scripts/publish_checkpoint.py",
-            "scripts/test_checkpoint_line_selectors.py",
-            "scripts/web.py",
             "src/effects/studio_pan_delay.cpp",
-            "src/web/wasm_chain.cpp",
             "tests/test_studio_pan_delay.cpp",
             "web/app.js",
-            "web/audio-worklet.js",
-            "web/index.html",
         }
         selectors = PARTIAL_CHECKPOINT_LINE_SELECTORS[
             "fender-studio-delay-modulation"
         ]
         self.assertEqual(set(selectors), expected_paths)
+        state_spans = selectors["research-state.json"]
+        self.assertEqual(len(state_spans), 3)
+        self.assertEqual(
+            [operation["span"]["hunk_context"] for operation in state_spans],
+            ["@@ -3463", "@@ -3465", "@@ -3468"],
+        )
         app_spans = selectors["web/app.js"]
         self.assertTrue(all("span" in operation for operation in app_spans))
         self.assertFalse(
@@ -1538,10 +2155,10 @@ class StudioDelayModulationSelectorTests(unittest.TestCase):
             "+++ b/web/app.js",
         ]
         expected_operations = 0
-        for span_operation in app_spans:
+        for index, span_operation in enumerate(app_spans):
             span = span_operation["span"]
-            old_start = int(span["hunk_context"].split()[1].split(",")[0][1:])
-            start = span["start"]
+            old_start = 100 + index
+            start = span.get("start", span.get("start_prefix"))
             count = span["line_count"]
             old_count = 1 if start.startswith("-") else 0
             new_count = count - old_count
@@ -1570,21 +2187,814 @@ class StudioDelayModulationSelectorTests(unittest.TestCase):
         ]
         self.assertEqual(len(selected_operations), expected_operations)
         self.assertNotIn("sidechain", selected.lower())
+
+    def test_browser_selector_targets_only_the_current_studio_followup(self):
+        selectors = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "fender-studio-delay-modulation"
+        ]
+        app_operations = selectors["web/app.js"]
+        self.assertEqual(len(app_operations), 2)
+        self.assertEqual(
+            [operation["span"]["start_prefix"] for operation in app_operations],
+            [
+                '-                     DEFAULT_PARAMETERS.studioPanDelay.join(",") !==',
+                '+       if (new URLSearchParams(location.search).get("selftest") === "studio-pan-delay") {',
+            ],
+        )
+        self.assertEqual(
+            app_operations[1]["span"]["line_count"],
+            2,
+        )
+        self.assertFalse(
+            {"src/web/wasm_chain.cpp", "web/audio-worklet.js", "web/index.html"}
+            & set(selectors)
+        )
+
+
+class FractalPlexVerbSelectorTests(unittest.TestCase):
+    def test_web_editor_selector_excludes_adjacent_unrelated_changes(self):
+        selector = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "fractal-plex-verb"
+        ]["web/app.js"][2]
+        diff = """diff --git a/web/app.js b/web/app.js
+index 1234567..7654321 100644
+--- a/web/app.js
++++ b/web/app.js
+@@ -10,0 +11,15 @@ for (const control of fastHardGateControls) {
++function updatePlexVerb() {
++  const values = [Number(plexVerbSize.value), Number(plexVerbDecay.value),
++    Number(plexVerbMix.value)];
++  DEFAULT_PARAMETERS.plexVerb = values;
++  plexVerbSizeValue.value = Number(plexVerbSize.value).toFixed(2);
++  plexVerbDecayValue.value = `${Number(plexVerbDecay.value).toFixed(1)} s`;
++  plexVerbMixValue.value = `${plexVerbMix.value}%`;
++  if (workletNode) workletNode.port.postMessage({ type: "plex-verb", value: values });
++}
++
++for (const control of plexVerbControls) {
++  control.addEventListener("input", updatePlexVerb);
++  control.addEventListener("change", updatePlexVerb);
++}
++
+@@ -900,0 +916,1 @@ unrelated preset editor
++const unrelatedControl = true;
+"""
+        selected = select_exact_line_operations(diff, (selector,))
+        self.assertIn("+function updatePlexVerb() {", selected)
+        self.assertEqual(
+            len([
+                line for line in selected.splitlines()
+                if line.startswith("+") and not line.startswith("+++")
+            ]),
+            15,
+        )
+        self.assertNotIn("unrelatedControl", selected)
+
+
+    def test_xr1_cabinet_ir_selector_scopes_processor_changes(self):
+        selectors = PARTIAL_CHECKPOINT_LINE_SELECTORS["xr1-cabinet-ir"]
+        diff = """diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1234567..7654321 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -229,0 +232,4 @@ target_link_libraries(tabletfx_plex_verb_bench PRIVATE tabletfx_core)
++add_executable(tabletfx_cabinet_ir_filter_bench
++    apps/cabinet_ir_filter_bench.cpp)
++target_link_libraries(tabletfx_cabinet_ir_filter_bench PRIVATE tabletfx_core)
++unrelatedFutureGuard = true
+"""
+        selected = select_exact_line_operations(diff, selectors["CMakeLists.txt"])
+        self.assertIn("tabletfx_cabinet_ir_filter_bench", selected)
+        self.assertNotIn("unrelatedFutureGuard", selected)
+        matrix = selectors["EFFECTS_MATRIX.md"][0]["replace"]
+        matrix_diff = (
+            "diff --git a/EFFECTS_MATRIX.md b/EFFECTS_MATRIX.md\n"
+            "--- a/EFFECTS_MATRIX.md\n+++ b/EFFECTS_MATRIX.md\n"
+            "@@ -187,2 +196,2 @@ The current categorized browser picker has 116 entries, including Stereo Filter\n"
+            + matrix["before"] + "\n" + matrix["current"] + "\n"
+        )
+        selected_matrix = select_exact_line_operations(
+            matrix_diff, selectors["EFFECTS_MATRIX.md"],
+        )
+        self.assertIn("HPF Off / 80 Hz", selected_matrix)
+        state_selectors = selectors["research-state.json"]
+        self.assertTrue(any(
+            operation.get("span", {}).get("hunk_header") == "@@ -51,0 +48,65 @@"
+            for operation in state_selectors
+            if isinstance(operation, dict)
+        ))
+
+
+class GlooperCheckpointSelectorTests(unittest.TestCase):
+    def test_glooper_time_wasm_selector_excludes_adjacent_effect_changes(self):
+        from checkpoint_line_selectors import (
+            PARTIAL_CHECKPOINT_LINE_SELECTORS,
+            select_exact_line_operations,
+        )
+
+        operations = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "glooper-time"
+        ]["src/web/wasm_chain.cpp"]
+        diff_lines = [
+            "diff --git a/src/web/wasm_chain.cpp b/src/web/wasm_chain.cpp",
+            "--- a/src/web/wasm_chain.cpp",
+            "+++ b/src/web/wasm_chain.cpp",
+            "@@ -1,0 +1,4 @@ unrelated effect setter",
+            "+            glooper_->set_time_seconds(lane, values[10U + lane]);",
+            "+            unrelated_effect_->set_mix(values[0]);",
+            "@@ -10,1 +11,2 @@ Glooper parameter storage",
+            "-    std::array<float, 10> glooper_parameters_{",
+            "+    std::array<float, 12> glooper_parameters_{",
+            "+    std::array<float, 8> unrelated_parameters_{",
+            "@@ -20,1 +22,2 @@ Glooper exported setter",
+            "-    float lane1_frozen, float lane1_overdub) noexcept {",
+            "+    float lane1_frozen, float lane1_overdub,",
+            "+    float lane0_time_seconds, float lane1_time_seconds) noexcept {",
+            "@@ -30,1 +33,2 @@ Glooper setter values",
+            "-            lane1_frozen, lane1_overdub};",
+            "+            lane1_frozen, lane1_overdub,",
+            "+            lane0_time_seconds, lane1_time_seconds};",
+            "+            unrelated_effect_->set_mix(values[1]);",
+        ]
+        selected = select_exact_line_operations(
+            "\n".join(diff_lines) + "\n", operations,
+        )
+        self.assertIn("set_time_seconds(lane, values[10U + lane])", selected)
+        self.assertIn("std::array<float, 12> glooper_parameters_", selected)
+        self.assertIn("lane0_time_seconds, float lane1_time_seconds", selected)
+        self.assertNotIn("unrelated_effect_", selected)
+        self.assertNotIn("unrelated_parameters_", selected)
+
+    def test_cmake_registration_excludes_neighboring_effect_targets(self):
+        from checkpoint_line_selectors import (
+            PARTIAL_CHECKPOINT_LINE_SELECTORS,
+            select_exact_line_operations,
+        )
+
+        operations = PARTIAL_CHECKPOINT_LINE_SELECTORS["glooper"]["CMakeLists.txt"]
+        diff_lines = [
+            "diff --git a/CMakeLists.txt b/CMakeLists.txt",
+            "--- a/CMakeLists.txt",
+            "+++ b/CMakeLists.txt",
+            "@@ -1,0 +1,7 @@ add_library(tabletfx_core",
+            *operations,
+            "+add_executable(tabletfx_unrelated_bench apps/unrelated_bench.cpp)",
+        ]
+        selected = select_exact_line_operations("\n".join(diff_lines) + "\n", operations)
+        self.assertIn("src/effects/glooper.cpp", selected)
+        self.assertIn("tabletfx_glooper_tests", selected)
+        self.assertNotIn("tabletfx_unrelated_bench", selected)
+
+    def test_wasm_state_span_excludes_neighboring_effect_state(self):
+        from checkpoint_line_selectors import (
+            PARTIAL_CHECKPOINT_LINE_SELECTORS,
+            select_exact_line_operations,
+        )
+
+        operations = PARTIAL_CHECKPOINT_LINE_SELECTORS["glooper"]["src/web/wasm_chain.cpp"]
+        state_span = next(
+            operation["span"]
+            for operation in operations
+            if isinstance(operation, dict)
+            and operation.get("span", {}).get("start")
+            == "+    std::unique_ptr<tabletfx::effects::Glooper> glooper_;"
+        )
+        diff_lines = [
+            "diff --git a/src/web/wasm_chain.cpp b/src/web/wasm_chain.cpp",
+            "--- a/src/web/wasm_chain.cpp",
+            "+++ b/src/web/wasm_chain.cpp",
+            state_span["hunk_context"],
+            "+    bool unrelated_effect_enabled_ = false;",
+            "+    std::unique_ptr<tabletfx::effects::Glooper> glooper_;",
+            "+    bool glooper_enabled_ = false;",
+            "+    std::array<float, 10> glooper_parameters_{",
+            "+        1.0F, 0.5F, 0.0F, 0.0F, 0.0F,",
+            "+        1.0F, 0.5F, 0.0F, 0.0F, 0.0F};",
+        ]
+        selected = select_exact_line_operations(
+            "\n".join(diff_lines) + "\n",
+            (next(operation for operation in operations if isinstance(operation, dict)
+                 and operation.get("span") == state_span),),
+        )
+        self.assertIn("glooper_parameters_", selected)
+        self.assertNotIn("unrelated_effect_enabled_", selected)
+
+    def test_app_controls_span_excludes_neighboring_effect_controls(self):
+        from checkpoint_line_selectors import (
+            PARTIAL_CHECKPOINT_LINE_SELECTORS,
+            select_exact_line_operations,
+        )
+
+        operations = PARTIAL_CHECKPOINT_LINE_SELECTORS["glooper"]["web/app.js"]
+        controls_span = next(
+            operation["span"]
+            for operation in operations
+            if isinstance(operation, dict)
+            and operation.get("span", {}).get("start")
+            == "+const glooperLaneControls = [0, 1].map((lane) => ({"
+        )
+        diff_lines = [
+            "diff --git a/web/app.js b/web/app.js",
+            "--- a/web/app.js",
+            "+++ b/web/app.js",
+            controls_span["hunk_context"],
+            "+const glooperLaneControls = [0, 1].map((lane) => ({",
+            "+  rate: document.querySelector(`#glooper-lane-${lane}-rate`),",
+            "+  level: document.querySelector(`#glooper-lane-${lane}-level`),",
+            "+  reverse: document.querySelector(`#glooper-lane-${lane}-reverse`),",
+            "+  frozen: document.querySelector(`#glooper-lane-${lane}-frozen`),",
+            "+  overdub: document.querySelector(`#glooper-lane-${lane}-overdub`),",
+            "+  status: document.querySelector(`#glooper-lane-${lane}-status`),",
+            "+  rateValue: document.querySelector(`#glooper-lane-${lane}-rate-value`),",
+            "+  levelValue: document.querySelector(`#glooper-lane-${lane}-level-value`),",
+            "+}));",
+            "@@ -9000,0 +9000,1 @@ unrelated control insertion",
+            "+const unrelatedEffectControls = [];",
+        ]
+        selected = select_exact_line_operations(
+            "\n".join(diff_lines) + "\n",
+            (next(operation for operation in operations if isinstance(operation, dict)
+                 and operation.get("span") == controls_span),),
+        )
+        self.assertIn("glooperLaneControls", selected)
+        self.assertNotIn("unrelatedEffectControls", selected)
+
+    def test_flagship_comparison_span_selects_current_glooper_row_only(self):
+        from checkpoint_line_selectors import (
+            PARTIAL_CHECKPOINT_LINE_SELECTORS,
+            select_exact_line_operations,
+        )
+
+        selector = PARTIAL_CHECKPOINT_LINE_SELECTORS["glooper"]["FLAGSHIP_EFFECT_COMPARISON.md"][0]
+        current_row = (
+            "+| Looper / performance | — | [~] Glooper was introduced in v1.4.71; Fender's feature article "
+            "describes multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed. "
+            "The current official Model Guide-H PDF is linked but its body could not be inspected. Rev-E mirror claims "
+            "are qualified. Project Capture Time 0.25–2.00 s. | other table cells |"
+        )
+        neighbor_row = "+| Neighbor category | unrelatedGlooperRow |"
+        diff_lines = [
+            "diff --git a/FLAGSHIP_EFFECT_COMPARISON.md b/FLAGSHIP_EFFECT_COMPARISON.md",
+            "--- a/FLAGSHIP_EFFECT_COMPARISON.md",
+            "+++ b/FLAGSHIP_EFFECT_COMPARISON.md",
+            "@@ -100,0 +101,2 @@ comparison table",
+            current_row,
+            neighbor_row,
+        ]
+        selected = select_exact_line_operations("\n".join(diff_lines) + "\n", (selector,))
+        self.assertIn("Capture Time 0.25–2.00 s", selected)
+        self.assertNotIn("unrelatedGlooperRow", selected)
+
+
+
+
+
+class FractalChromaticPitchSelectorTests(unittest.TestCase):
+    def test_worklet_selector_keeps_only_chromatic_pitch_defaults(self):
+        from checkpoint_line_selectors import select_checkpoint_line_patch
+
+        diff = "\n".join((
+            "diff --git a/web/audio-worklet.js b/web/audio-worklet.js",
+            "index 1111111..2222222 100644",
+            "--- a/web/audio-worklet.js",
+            "+++ b/web/audio-worklet.js",
+            "@@ -36 +36 @@ EFFECTS.push(\"mutant-filter\");",
+            "-EFFECTS.push(\"fractal-chromatic-harmonizer\");",
+            "+EFFECTS.push(\"fractal-chromatic-pitch\");",
+            "@@ -1315,2 +1319,2 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            "-  configureFractalChromaticHarmonizer(values) {",
+            "+  configureFractalChromaticPitch(values) {",
+            "-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 24) {",
+            "+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 40) {",
+            "@@ -1322 +1326 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            "-    this.module._tf_chain_set_fractal_chromatic_harmonizer(",
+            "+    this.module._tf_chain_set_fractal_chromatic_pitch(",
+            "@@ -1325,0 +1330,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            '+    const index = EFFECTS.indexOf("fractal-chromatic-pitch");',
+            "+    const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(",
+            "+      this.chain, index,",
+            "+    );",
+            "+    this.port.postMessage({",
+            '+      type: "effect-memory",',
+            "+      index,",
+            "+      effectMemoryBytes,",
+            "+      memoryBytes: this.module._tf_chain_memory_bytes(this.chain),",
+            "+    });",
+            "@@ -1550 +1596 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            "+                   index === EFFECTS.indexOf(\"fractal-chromatic-pitch\") ||",
+            "@@ -649,6 +664,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            "-      this.configureFractalChromaticHarmonizer(",
+            "-        parameters.fractalChromaticHarmonizer || [",
+            "-          -12, 0, 0.20, -0.65, 0, 0,",
+            "-          7, 0, 0.20, -0.20, 0, 0,",
+            "-          12, 0, 0.20, 0.20, 0, 0,",
+            "-          -5, 0, 0.20, 0.65, 0, 0,",
+            "+       this.configureFractalChromaticPitch(",
+            "+         parameters.fractalChromaticPitch || [",
+            "+           -12, 0, 0.20, -0.65, 0, 0, 0,",
+            "+           7, 0, 0.20, -0.20, 0, 0, 0,",
+            "+           12, 0, 0.20, 0.20, 0, 0, 0,",
+            "+           -5, 0, 0.20, 0.65, 0, 0, 0,",
+            "+           1, 0, 0.35, 0, 0.5, 120, 0, 0,",
+            "+            1, 1, 1, 1,",
+            "@@ -2065,2 +2118,2 @@ class TabletFxProcessor extends AudioWorkletProcessor {",
+            '-    } else if (message.type === "fractal-chromatic-harmonizer" && this.ready) {',
+            '+    } else if (message.type === "fractal-chromatic-pitch" && this.ready) {',
+            "+      this.configureFractalChromaticPitch(message.value);",
+        )) + "\n"
+        selected = select_checkpoint_line_patch(
+            "fractal-chromatic-pitch", "web/audio-worklet.js", diff,
+        )
+
+        self.assertIsNotNone(selected)
+        self.assertIn('parameters.fractalChromaticPitch || [', selected)
+        self.assertIn('1, 0, 0.35, 0, 0.5, 120, 0, 0,', selected)
+        self.assertNotIn("fractal-custom-shifter", selected)
+
+    def test_research_state_span_selects_only_the_qcd_record(self):
+        from checkpoint_line_selectors import (
+            PARTIAL_CHECKPOINT_LINE_SELECTORS,
+            select_checkpoint_line_patch,
+        )
+
+        diff = "\n".join((
+            "diff --git a/research-state.json b/research-state.json",
+            "--- a/research-state.json",
+            "+++ b/research-state.json",
+            "@@ -100,0 +101,13 @@",
+            '+      "name": "PortaBox 424",',
+            '+    },',
+            '+    {',
+            '+      "name": "Fractal FM9 Mark II Turbo — Chromatic Pitch",',
+            '+      "picker_index": 112,',
+            '+      "remaining": [',
+            '+        "firmware check"',
+            '+      ]',
+            '+    },',
+            '+    {',
+            '+      "name": "Fractal FM9 Mark II Turbo — Custom Shifter",',
+            '+    },',
+        ))
+        selected = select_checkpoint_line_patch(
+            "fractal-chromatic-pitch", "research-state.json", diff,
+        )
+        self.assertIn('"Fractal FM9 Mark II Turbo — Chromatic Pitch"', selected)
+        self.assertIn('"picker_index": 112', selected)
+        self.assertNotIn('"PortaBox 424"', selected)
+        self.assertNotIn('"Fractal FM9 Mark II Turbo — Custom Shifter"', selected)
+        paths = PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-chromatic-pitch"]
+        self.assertEqual(set(paths), {
+            "apps/offline_render.cpp",
+            "brand/FRACTAL.md",
+            "web/app.js",
+            "web/audio-worklet.js",
+            "LATENCY_AND_QUALITY.md",
+            "IMPLEMENTATION_CHECKLIST.md",
+            "CMakeLists.txt",
+            "include/tabletfx/effects.hpp",
+            "make/effects.mk",
+            "make/publish.mk",
+            "research-state.json",
+            "scripts/checkpoint_line_selectors.py",
+            "scripts/publish_checkpoint.py",
+            "scripts/run_cmake.py",
+            "scripts/test_offline_cli.py",
+            "scripts/test_checkpoint_line_selectors.py",
+        })
+        self.assertNotIn("FLAGSHIP_EFFECT_COMPARISON.md", paths)
+        self.assertIn("IMPLEMENTATION_CHECKLIST.md", paths)
+
+    def test_checklist_selector_keeps_only_the_fractal_completion(self):
+        from checkpoint_line_selectors import (
+            PARTIAL_CHECKPOINT_LINE_SELECTORS,
+            select_checkpoint_line_patch,
+        )
+
+        operations = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "fractal-chromatic-pitch"
+        ]["IMPLEMENTATION_CHECKLIST.md"]
+        marker = operations[0]["span"]["start"]
+        diff = "\n".join((
+            "diff --git a/IMPLEMENTATION_CHECKLIST.md b/IMPLEMENTATION_CHECKLIST.md",
+            "--- a/IMPLEMENTATION_CHECKLIST.md",
+            "+++ b/IMPLEMENTATION_CHECKLIST.md",
+            "@@ -1309,0 +1331,3 @@",
+            "+- [x] **Unrelated model completion:** keep out of this checkpoint.",
+            marker,
+            "+- [x] **Another unrelated model:** keep out of this checkpoint.",
+        )) + "\n"
+        selected = select_checkpoint_line_patch(
+            "fractal-chromatic-pitch", "IMPLEMENTATION_CHECKLIST.md", diff,
+        )
+
+        self.assertIn(marker, selected)
+        self.assertNotIn("Unrelated model completion", selected)
+        self.assertNotIn("Another unrelated model", selected)
+
+    def _legacy_selector_registration_exact_lines_ignore_neighbor_deletions(self):
+        diff = '''diff --git a/scripts/checkpoint_line_selectors.py b/scripts/checkpoint_line_selectors.py
+index 74e07fe..b3bad82 100644
+--- a/scripts/checkpoint_line_selectors.py
++++ b/scripts/checkpoint_line_selectors.py
+@@ -2685,9 +2985 @@ def select_checkpoint_line_patch(
+-def select_staged_checkpoint_line_patch(
+-    checkpoint: str, path: str, diff: str,
+-) -> str | None:
+-    """Validate a staged exact-line patch, using staged-specific hunks if needed."""
+-    operations = STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS.get(checkpoint, {}).get(path)
+-    if operations is None:
+-        return select_checkpoint_line_patch(checkpoint, path, diff)
+-    return select_exact_line_operations(diff, operations)
++PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-chromatic-pitch"] = {
+@@ -2723 +3017,5 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-effect"] = {
+-        {"span": {"start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-effect"] = {', "end": "+}", "end_after_start": True}},
++        {"span": {
++            "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-chromatic-pitch"] = {',
++            "end": "+}",
++            "end_after_start": True,
++        }},
+'''
+        selected = select_checkpoint_line_patch(
+            "fractal-chromatic-pitch",
+            "scripts/checkpoint_line_selectors.py",
+            diff,
+        )
+        self.assertIn(
+            '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-chromatic-pitch"] = {',
+            selected,
+        )
+        self.assertIn(
+            """-        {\"span\": {\"start\": '+PARTIAL_CHECKPOINT_LINE_SELECTORS[\"porta-box424-effect\"] = {', \"end\": \"+}\", \"end_after_start\": True}},""",
+            selected,
+        )
+        self.assertIn('+            "end_after_start": True,', selected)
+        self.assertNotIn("-def select_staged_checkpoint_line_patch(", selected)
+
+    def test_selector_registration_span_excludes_neighbor_blocks(self):
+        diff = '''diff --git a/scripts/checkpoint_line_selectors.py b/scripts/checkpoint_line_selectors.py
+index 74e07fe..07fcef8 100644
+--- a/scripts/checkpoint_line_selectors.py
++++ b/scripts/checkpoint_line_selectors.py
+@@ -2705,0 +2706,9 @@ PARTIAL_CHECKPOINT_LINE_SELECTORS["porta-box424-effect"] = {
++PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-chromatic-pitch"] = {
++    "scripts/checkpoint_line_selectors.py": (
++        {
++            "span": {
++                "start": '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-chromatic-pitch"] = {',
++                "end": "+}",
++                "end_after_start": True,
++            }
++        },
++}
++PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-custom-shifter"] = {
++}
+'''
+        selected = select_checkpoint_line_patch(
+            "fractal-chromatic-pitch",
+            "scripts/checkpoint_line_selectors.py",
+            diff,
+        )
+        self.assertIn(
+            '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-chromatic-pitch"] = {',
+            selected,
+        )
+        self.assertIn('"scripts/checkpoint_line_selectors.py"', selected)
+        self.assertIn('"end_after_start": True', selected)
+        self.assertNotIn("fractal-custom-shifter", selected)
+        self.assertNotIn("-def select_staged_checkpoint_line_patch(", selected)
+
+    def _legacy_selector_registration_span_is_bounded_to_fractal_map(self):
+        from checkpoint_line_selectors import select_checkpoint_line_patch
+
+        diff = "\n".join((
+            "diff --git a/scripts/checkpoint_line_selectors.py b/scripts/checkpoint_line_selectors.py",
+            "--- a/scripts/checkpoint_line_selectors.py",
+            "+++ b/scripts/checkpoint_line_selectors.py",
+            "@@ -1,0 +1,5 @@",
+            '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-chromatic-pitch"] = {',
+            '+    "CMakeLists.txt": (),',
+            "+}",
+            '+PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-custom-shifter"] = {',
+            "+}",
+        ))
+        selected = select_checkpoint_line_patch(
+            "fractal-chromatic-pitch", "scripts/checkpoint_line_selectors.py", diff,
+        )
+        self.assertIn('PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-chromatic-pitch"]', selected)
+        self.assertIn('"CMakeLists.txt"', selected)
+        self.assertNotIn("fractal-custom-shifter", selected)
+
+    def test_selector_test_class_span_excludes_trailing_blank_and_neighbor(self):
+        from checkpoint_line_selectors import select_checkpoint_line_patch
+
+        diff = "\n".join((
+            "diff --git a/scripts/test_checkpoint_line_selectors.py b/scripts/test_checkpoint_line_selectors.py",
+            "--- a/scripts/test_checkpoint_line_selectors.py",
+            "+++ b/scripts/test_checkpoint_line_selectors.py",
+            "@@ -1,0 +2,5 @@",
+            "+class FractalChromaticPitchSelectorTests(unittest.TestCase):",
+            "+    def test_scope(self):",
+            '+        self.assertIn("IMPLEMENTATION_CHECKLIST.md", paths)',
+            '+        self.assertNotIn("fractal-flanger-auto-depth", selected)',
+            "+",
+            "+class FractalLadderFilterSelectorTests(unittest.TestCase):",
+        ))
+        selected = select_checkpoint_line_patch(
+            "fractal-chromatic-pitch", "scripts/test_checkpoint_line_selectors.py", diff,
+        )
+        self.assertNotIn("FractalLadderFilterSelectorTests", selected)
+        self.assertNotIn("\n+\n", selected)
+
+    def test_make_effects_effect_targets_are_in_checkpoint(self):
+        from checkpoint_line_selectors import PARTIAL_CHECKPOINT_LINE_SELECTORS
+        from publish_checkpoint import FRACTAL_CHROMATIC_PITCH_CHECKPOINT_PATHS
+
+        self.assertIn("make/effects.mk", FRACTAL_CHROMATIC_PITCH_CHECKPOINT_PATHS)
+        self.assertIn(
+            "make/effects.mk",
+            PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-chromatic-pitch"],
+        )
+
+    def _legacy_effects_make_span_excludes_neighbor_targets(self):
+        from checkpoint_line_selectors import select_checkpoint_line_patch
+
+        diff = "\n".join((
+            "diff --git a/make/effects.mk b/make/effects.mk",
+            "--- a/make/effects.mk",
+            "+++ b/make/effects.mk",
+            "@@ -318,1 +318,16 @@",
+            "+.PHONY: test-fractal-chromatic-pitch web-test-fractal-chromatic-pitch web-smoke-fractal-chromatic-pitch bench-fractal-chromatic-pitch",
+            "+test-fractal-chromatic-pitch:",
+            "+\t$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_fractal_chromatic_pitch_tests --test-filter tabletfx_fractal_chromatic_pitch_tests --verbose",
+            "+",
+            "+web-test-fractal-chromatic-pitch: test-fractal-chromatic-pitch web-build",
+            "+\t$(PYTHON) scripts/web.py test-fractal-chromatic-pitch",
+            "+",
+            "+web-smoke-fractal-chromatic-pitch: web-build",
+            "+\t$(PYTHON) scripts/web.py test-fractal-chromatic-pitch",
+            "+",
+            "+bench-fractal-chromatic-pitch:",
+            "+\t$(PYTHON) scripts/run_cmake.py bench-fractal-chromatic-pitch",
+            "+.PHONY: bench-tesselator-delay",
+            "+bench-tesselator-delay:",
+        ))
+        selected = select_checkpoint_line_patch(
+            "fractal-chromatic-pitch", "make/effects.mk", diff,
+        )
+        self.assertEqual(
+            sum(line.startswith("+") and not line.startswith("+++")
+                for line in selected.splitlines()),
+            12,
+        )
+        self.assertNotIn("bench-tesselator-delay", selected)
+
+    def test_run_cmake_selector_keeps_only_pitch_dispatch_and_bench(self):
+        from checkpoint_line_selectors import select_checkpoint_line_patch
+
+        diff = "\n".join((
+            "diff --git a/scripts/run_cmake.py b/scripts/run_cmake.py",
+            "--- a/scripts/run_cmake.py",
+            "+++ b/scripts/run_cmake.py",
+            "@@ -10,1 +10,2 @@",
+            '+              "bench-fractal-chromatic-pitch",',
+            '+              "bench-tesselator-delay",',
+            "@@ -20,1 +21,3 @@",
+            '+    elif action == "bench-fractal-chromatic-pitch":',
+            "+        bench_fractal_chromatic_pitch(cmake)",
+            '+    elif action == "bench-tesselator-delay":',
+            "@@ -30,1 +34,6 @@",
+            "+def bench_fractal_chromatic_pitch(cmake: str) -> None:",
+            "+    build(cmake)",
+            '+    print(f"CPU: {cpu_name()}")',
+            "+    executable = BUILD_DIR / \"tabletfx_fractal_chromatic_pitch_bench\"",
+            "+    run([str(executable)])",
+        ))
+        selected = select_checkpoint_line_patch(
+            "fractal-chromatic-pitch", "scripts/run_cmake.py", diff,
+        )
+        self.assertIn("bench_fractal_chromatic_pitch", selected)
+        self.assertNotIn("bench-tesselator-delay", selected)
+
+    def test_offline_renderer_selector_keeps_only_chromatic_pitch_lines(self):
+        from checkpoint_line_selectors import (
+            PARTIAL_CHECKPOINT_LINE_SELECTORS,
+            select_checkpoint_line_patch,
+        )
+
+        operations = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "fractal-chromatic-pitch"
+        ]["apps/offline_render.cpp"]
+        diff = "\n".join((
+            "diff --git a/apps/offline_render.cpp b/apps/offline_render.cpp",
+            "--- a/apps/offline_render.cpp",
+            "+++ b/apps/offline_render.cpp",
+            "@@ -1,0 +2,40 @@",
+            "+    parameters.multiband_crossover = true;",
+            *operations,
+        )) + "\n"
+        selected = select_checkpoint_line_patch(
+            "fractal-chromatic-pitch", "apps/offline_render.cpp", diff,
+        )
+
+        self.assertIn("--fractal-chromatic-pitch-mode", selected)
+        self.assertIn("FractalChromaticPitch", selected)
+        self.assertNotIn("multiband_crossover", selected)
+
+    def test_brand_selector_excludes_adjacent_fractal_records(self):
+        from checkpoint_line_selectors import (
+            PARTIAL_CHECKPOINT_LINE_SELECTORS,
+            select_checkpoint_line_patch,
+        )
+
+        operations = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "fractal-chromatic-pitch"
+        ]["brand/FRACTAL.md"]
+        diff = "\n".join((
+            "diff --git a/brand/FRACTAL.md b/brand/FRACTAL.md",
+            "--- a/brand/FRACTAL.md",
+            "+++ b/brand/FRACTAL.md",
+            "@@ -61,6 +61,9 @@",
+            *operations,
+            "+## FM9 Mark II Turbo — Crystal Echoes source audit",
+            "+Unrelated following brand record.",
+        )) + "\n"
+        selected = select_checkpoint_line_patch(
+            "fractal-chromatic-pitch", "brand/FRACTAL.md", diff,
+        )
+
+        self.assertIn("Dual mode's cross-coupled", selected)
+        self.assertNotIn("Crystal Echoes", selected)
+        self.assertNotIn("Plex Detune", selected)
+
+    def test_offline_cli_selector_excludes_convolution_edits(self):
+        from checkpoint_line_selectors import (
+            PARTIAL_CHECKPOINT_LINE_SELECTORS,
+            select_checkpoint_line_patch,
+        )
+
+        operations = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "fractal-chromatic-pitch"
+        ]["scripts/test_offline_cli.py"]
+        span = operations[0]["span"]
+        additions = [span["start"]]
+        additions.extend(
+            f"+    # chromatic regression body {index}"
+            for index in range(span["line_count"] - 1)
+        )
+        diff = "\n".join((
+            "diff --git a/scripts/test_offline_cli.py b/scripts/test_offline_cli.py",
+            "--- a/scripts/test_offline_cli.py",
+            "+++ b/scripts/test_offline_cli.py",
+            "@@ -120,0 +121,90 @@",
+            "+        raise AssertionError(\"unrelated convolution edit\")",
+            *additions,
+            operations[1],
+        )) + "\n"
+        selected = select_checkpoint_line_patch(
+            "fractal-chromatic-pitch", "scripts/test_offline_cli.py", diff,
+        )
+
+        self.assertIn("check_fractal_chromatic_pitch", selected)
+        self.assertNotIn("unrelated convolution", selected)
+
+    def test_make_publish_selector_keeps_isolated_fractal_wrapper_targets(self):
+        from checkpoint_line_selectors import (
+            PARTIAL_CHECKPOINT_LINE_SELECTORS,
+            select_checkpoint_line_patch,
+        )
+
+        operations = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "fractal-chromatic-pitch"
+        ]["make/publish.mk"]
+        diff = "\n".join((
+            "diff --git a/make/publish.mk b/make/publish.mk",
+            "--- a/make/publish.mk",
+            "+++ b/make/publish.mk",
+            "@@ -200,0 +201,12 @@",
+            operations[0],
+            operations[1]["span"]["start"],
+            "+test-fractal-chromatic-pitch-selector:",
+            "+\t$(PYTHON) scripts/test_checkpoint_line_selectors.py FractalChromaticPitchSelectorTests",
+            "+\t$(PYTHON) scripts/test_fractal_chromatic_pitch_publish_guard.py",
+            operations[2]["span"]["start"],
+            "+isolated-fractal-chromatic-pitch-plan:",
+            "+\t$(PYTHON) scripts/publish_fractal_chromatic_pitch_checkpoint.py plan",
+            "+isolated-fractal-chromatic-pitch-publish:",
+            "+\t$(PYTHON) scripts/publish_fractal_chromatic_pitch_checkpoint.py publish",
+            "+isolated-fractal-flanger-auto-depth-plan:",
+            "+\t$(PYTHON) scripts/publish_isolated_checkpoint.py plan fractal-flanger-auto-depth",
+        )) + "\n"
+        selected = select_checkpoint_line_patch(
+            "fractal-chromatic-pitch", "make/publish.mk", diff,
+        )
+
+        self.assertIn("publish_fractal_chromatic_pitch_checkpoint.py plan", selected)
+        self.assertIn("publish_fractal_chromatic_pitch_checkpoint.py publish", selected)
+        self.assertNotIn("fractal-flanger-auto-depth", selected)
+
+
+class FractalLadderFilterSelectorTests(unittest.TestCase):
+    def test_web_app_selector_excludes_adjacent_glooper_changes(self):
+        from checkpoint_line_selectors import select_exact_line_operations
+        from publish_checkpoint import PARTIAL_CHECKPOINT_LINE_SELECTORS
+
+        app_selectors = PARTIAL_CHECKPOINT_LINE_SELECTORS[
+            "fractal-ladder-filter-effect"
+        ]["web/app.js"]
+        guard_selector = next(
+            operation
+            for operation in app_selectors
+            if isinstance(operation, dict)
+            and operation.get("span", {}).get("start", "").startswith(
+                '+                          !EFFECT_NAMES[132]'
+            )
+        )
+        route_selector = next(
+            operation
+            for operation in app_selectors
+            if isinstance(operation, dict)
+            and operation.get("span", {}).get("start", "").startswith(
+                '+         if (new URLSearchParams(location.search).get("selftest") === "ladder-filter")'
+            )
+        )
+        patch = "\n".join(
+            (
+                "diff --git a/web/app.js b/web/app.js",
+                "--- a/web/app.js",
+                "+++ b/web/app.js",
+                "@@ -1,2 +1,7 @@",
+                "-                         DEFAULT_PARAMETERS.glooper.join(\",\") !== \"1,0.5,0,0,0,1,0.5,0,0,0\" ||",
+                "+                          DEFAULT_PARAMETERS.glooper.join(\",\") !== \"1,0.5,0,0,0,1,0.5,0,0,0\" ||",
+                "+                          glooperLaneControls.length !== 2 || initialEffectState[131] ||",
+                '+                          !EFFECT_NAMES[132]?.startsWith("Ladder Filter / Touch-Ladder · project-authored") ||',
+                '+                          effectRows[132]?.dataset.category !== "filter" ||',
+                '+                          effectRows[132]?.querySelector(".effect-category-tag")?.textContent !== "Filters & wah" ||',
+                '+                          DEFAULT_PARAMETERS.ladderFilter.join(",") !== "0,1,0,0,1000,220,2400,0.2,0,0,1,0.5,0,50,0.5,5,80,0.2,5,10" ||',
+                "+                          ladderFilterControls.length !== 20 || initialEffectState[132] ||",
+                "@@ -10,1 +15,19 @@ async function runBrowserSelfTest() {",
+                '-        if (new URLSearchParams(location.search).get("selftest") === "glooper") {',
+                '+         if (new URLSearchParams(location.search).get("selftest") === "ladder-filter") {',
+                '+           testResult.textContent = "Checking Ladder Filter controls, local-guitar Play/capture, reset, and memory reporting…";',
+                "+           const ladderFilterSmoke = await runLadderFilterBrowserSmokeTest(",
+                "+             reference, captureView, captureBuffer,",
+                "+           );",
+                "+           const focusedReport = {",
+                '+             result: "passed",',
+                "+             browser: navigator.userAgent,",
+                "+             sampleRate: audioContext.sampleRate,",
+                "+             channels: reference.channels,",
+                "+             frames: reference.frames,",
+                "+             ladderFilter: ladderFilterSmoke,",
+                "+           };",
+                '+           testResult.dataset.status = "passed";',
+                "+           testResult.textContent = JSON.stringify(focusedReport);",
+                '+           document.title = "PASS · TabletFX project-authored Ladder Filter browser test";',
+                "+           return;",
+                "+         }",
+                '+         if (new URLSearchParams(location.search).get("selftest") === "glooper") {',
+            )
+        )
+        selected = select_exact_line_operations(
+            patch, (guard_selector, route_selector)
+        )
+
+        self.assertIn('+                          !EFFECT_NAMES[132]', selected)
+        self.assertIn('get("selftest") === "ladder-filter"', selected)
+        self.assertNotIn("DEFAULT_PARAMETERS.glooper", selected)
+        self.assertNotIn('get("selftest") === "glooper"', selected)
+
+
 class MuffFuzzResearchStateMergeTests(unittest.TestCase):
+    @staticmethod
+    def local_fuzz_state_text():
+        from publish_checkpoint import MUFF_FUZZ_NAME, ROOT
+
+        local = json.loads((ROOT / "research-state.json").read_text(encoding="utf-8"))
+        history = next(
+            record for record in local["completed_checkpoints"]
+            if record.get("name") == MUFF_FUZZ_NAME
+        )
+        local["latest_audit"] = dict(history)
+        local["current_checkpoint"] = dict(history)
+        return json.dumps(local, ensure_ascii=False, indent=2)
+
     def test_remote_base_merge_preserves_cursor_history_and_full_fuzz_records(self):
         from publish_checkpoint import (
             MUFF_FUZZ_BASE_COMMIT,
             MUFF_FUZZ_NAME,
             MUFF_FUZZ_PREDECESSOR,
-            ROOT,
             _muff_fuzz_repair_remote_state,
             _root_json_members,
             git,
             merge_muff_fuzz_research_state,
         )
 
-        remote_text = git("show", "HEAD:research-state.json")
-        local_text = (ROOT / "research-state.json").read_text(encoding="utf-8")
+        remote_text = git(
+            "show", f"{MUFF_FUZZ_BASE_COMMIT}:research-state.json",
+        )
+        # The live state has advanced since Fuzz; present the completed Fuzz
+        # history as the current audit while preserving the later cursor/history.
+        local_text = self.local_fuzz_state_text()
         remote = json.loads(_muff_fuzz_repair_remote_state(remote_text))
         merged_text = merge_muff_fuzz_research_state(
             remote_text, local_text, MUFF_FUZZ_BASE_COMMIT,
@@ -1605,10 +3015,11 @@ class MuffFuzzResearchStateMergeTests(unittest.TestCase):
         self.assertEqual(merged["current_checkpoint"], expected_current)
         self.assertEqual(merged["continuation_cursor"], remote["continuation_cursor"])
         self.assertEqual(merged["previous_checkpoint"]["name"], MUFF_FUZZ_PREDECESSOR)
-        self.assertEqual(merged["previous_checkpoint_commit"], MUFF_FUZZ_BASE_COMMIT)
         self.assertEqual(
-            merged["completed_checkpoints"][:-1], remote["completed_checkpoints"],
+            merged["previous_checkpoint_commit"], MUFF_FUZZ_BASE_COMMIT,
         )
+        expected_history = [*remote["completed_checkpoints"], local_fuzz_history]
+        self.assertEqual(merged["completed_checkpoints"], expected_history)
         self.assertEqual(
             len(merged["completed_checkpoints"]),
             len(remote["completed_checkpoints"]) + 1,
@@ -1630,20 +3041,29 @@ class MuffFuzzResearchStateMergeTests(unittest.TestCase):
         from publish_checkpoint import (
             MUFF_FUZZ_BAD_BRACE_MARKER,
             MUFF_FUZZ_BASE_COMMIT,
-            ROOT,
+            MUFF_FUZZ_NAME,
+            _muff_fuzz_repair_remote_state,
             git,
             merge_muff_fuzz_research_state,
         )
 
-        remote_text = git("show", "HEAD:research-state.json")
-        local_text = (ROOT / "research-state.json").read_text(encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "unexpected Fuzz base commit"):
-            merge_muff_fuzz_research_state(remote_text, local_text, "0" * 40)
+        remote_text = git(
+            "show", f"{MUFF_FUZZ_BASE_COMMIT}:research-state.json",
+        )
+        remote = json.loads(_muff_fuzz_repair_remote_state(remote_text))
+        local_text = self.local_fuzz_state_text()
+        with self.assertRaisesRegex(ValueError, "unexpected Fuzz predecessor commit"):
+            merge_muff_fuzz_research_state(
+                remote_text, local_text, "0" * 40,
+            )
         malformed = remote_text.replace(
-            MUFF_FUZZ_BAD_BRACE_MARKER,
-            '"name": "Unrecognized malformed checkpoint opener"',
+            f'    {{\n    {{\n      {MUFF_FUZZ_BAD_BRACE_MARKER}',
+            '    {\n    {\n      "name": "Unrecognized malformed checkpoint opener",',
             1,
         )
+        self.assertNotEqual(malformed, remote_text)
+        with self.assertRaises(json.JSONDecodeError):
+            json.loads(malformed)
         with self.assertRaisesRegex(ValueError, "does not contain exactly one known duplicate"):
             merge_muff_fuzz_research_state(
                 malformed,
@@ -1661,9 +3081,12 @@ class MuffFuzzResearchStateMergeTests(unittest.TestCase):
             merge_muff_fuzz_research_state,
             verify_partial_staging,
         )
+        from pathlib import Path
 
-        remote_text = git("show", "HEAD:research-state.json")
-        local_text = (ROOT / "research-state.json").read_text(encoding="utf-8")
+        remote_text = git(
+            "show", f"{MUFF_FUZZ_BASE_COMMIT}:research-state.json",
+        )
+        local_text = self.local_fuzz_state_text()
         merged_text = merge_muff_fuzz_research_state(
             remote_text, local_text, MUFF_FUZZ_BASE_COMMIT,
         )
@@ -1679,14 +3102,92 @@ class MuffFuzzResearchStateMergeTests(unittest.TestCase):
                     raise AssertionError(f"Unexpected git query in staged-state regression: {args!r}")
                 return responses[args]
 
-            with patch("publish_checkpoint.git", side_effect=fake_git):
-                if should_fail:
-                    with self.assertRaisesRegex(
-                        SystemExit, "Staged research-state.json differs from the deterministic Fuzz merge",
-                    ):
+            original_read_text = Path.read_text
+
+            def fake_read_text(path, *args, **kwargs):
+                if path == ROOT / "research-state.json":
+                    return local_text
+                return original_read_text(path, *args, **kwargs)
+
+            with patch.object(Path, "read_text", fake_read_text):
+                with patch("publish_checkpoint.git", side_effect=fake_git):
+                    if should_fail:
+                        with self.assertRaisesRegex(
+                            SystemExit, "Staged research-state.json differs from the deterministic Fuzz merge",
+                        ):
+                            verify_partial_staging("muff-fuzz", {"research-state.json"})
+                    else:
                         verify_partial_staging("muff-fuzz", {"research-state.json"})
-                else:
-                    verify_partial_staging("muff-fuzz", {"research-state.json"})
+
+
+class MuffFuzzBrowserInsertionGuardTests(unittest.TestCase):
+    def test_old_fuzz_browser_lines_are_already_published(self):
+        from publish_checkpoint import ROOT, git
+
+        base_app = git("show", "HEAD:web/app.js")
+        local_app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        app_diff = git("diff", "--no-ext-diff", "--unified=0", "--", "web/app.js")
+        added_lines = [
+            line[1:] for line in app_diff.splitlines()
+            if line.startswith("+") and not line.startswith("+++")
+        ]
+        expected_markers = (
+            '"Four-Line Feedback Reverb · project-authored"',
+            '"Two-Stage Fuzz · project-authored"',
+            "muffFuzz: [0.65, 0, 0.5, 0, 0.5],",
+        )
+        for marker in expected_markers:
+            with self.subTest(marker=marker):
+                self.assertIn(marker, base_app)
+                self.assertIn(marker, local_app)
+                self.assertFalse(any(marker in line for line in added_lines))
+
+    def setUp(self):
+        from publish_checkpoint import validate_muff_fuzz_browser_smoke_patch
+
+        self.validate = validate_muff_fuzz_browser_smoke_patch
+        self.base = "const earlier = true;\nasync function runFastHardGateBrowserSmokeTest() {}\n"
+
+    def test_accepts_smoke_wrapper_at_stable_insertion_anchor(self):
+        patch = """diff --git a/web/app.js b/web/app.js
+--- a/web/app.js
++++ b/web/app.js
+@@ -1,0 +2 @@
++async function runMuffFuzzBrowserSmokeTest() {}
+"""
+        self.validate(patch, self.base)
+
+    def test_rejects_wrapper_inserted_at_an_unrelated_anchor(self):
+        patch = """diff --git a/web/app.js b/web/app.js
+--- a/web/app.js
++++ b/web/app.js
+@@ -0,0 +1 @@
++async function runMuffFuzzBrowserSmokeTest() {}
+"""
+        with self.assertRaisesRegex(SystemExit, "immediately before"):
+            self.validate(patch, self.base)
+
+    def test_rejects_replacement_hunk_even_at_expected_anchor(self):
+        patch = """diff --git a/web/app.js b/web/app.js
+--- a/web/app.js
++++ b/web/app.js
+@@ -1,1 +1,2 @@
+-async function runFractalTremoloDuckingBrowserSmokeTest() {}
++async function runMuffFuzzBrowserSmokeTest() {}
+"""
+        with self.assertRaisesRegex(SystemExit, "immediately before"):
+            self.validate(patch, self.base)
+
+    def test_rejects_patch_with_another_file_header(self):
+        patch = """diff --git a/src/web/wasm_chain.cpp b/src/web/wasm_chain.cpp
+--- a/src/web/wasm_chain.cpp
++++ b/src/web/wasm_chain.cpp
+@@ -1,0 +2 @@
++async function runMuffFuzzBrowserSmokeTest() {}
+"""
+        with self.assertRaisesRegex(SystemExit, "scoped to web/app.js"):
+            self.validate(patch, self.base)
+
 
 class SweepDelayGooseSelectorTests(unittest.TestCase):
     def test_allowlist_is_complete_and_excludes_parallel_work(self):
@@ -1773,6 +3274,7 @@ class SweepDelayGooseSelectorTests(unittest.TestCase):
         )
         self.assertEqual(len(selectors["IMPLEMENTATION_CHECKLIST.md"]), 2)
         self.assertEqual(len(selectors["DSP_PERFORMANCE_REQUIREMENTS.md"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

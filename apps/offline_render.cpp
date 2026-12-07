@@ -1956,10 +1956,10 @@ Options parse_options(int argc, char** argv, int first) {
             if (key == "--multiband-slope") {
                 if (value == "db12") {
                     parameters.crossover_slope =
-                        tabletfx::MultibandCrossoverSlope::Db12;
+                        tabletfx::MultibandCrossoverSlope::TwelveDbPerOctave;
                 } else if (value == "db24") {
                     parameters.crossover_slope =
-                        tabletfx::MultibandCrossoverSlope::Db24;
+                        tabletfx::MultibandCrossoverSlope::TwentyFourDbPerOctave;
                 } else {
                     throw std::invalid_argument(
                         "Multiband slope must be db12 or db24");
@@ -1981,9 +1981,9 @@ Options parse_options(int argc, char** argv, int first) {
                             "Multiband detector must be peak or rms");
                     }
                 } else if (value == "on") {
-                    band_parameters.mute = true;
+                    band_parameters.muted = true;
                 } else if (value == "off") {
-                    band_parameters.mute = false;
+                    band_parameters.muted = false;
                 } else {
                     throw std::invalid_argument(
                         "Multiband mute must be on or off");
@@ -4434,7 +4434,8 @@ std::vector<std::unique_ptr<tabletfx::Effect>> make_effects(const Options& optio
     }
     if (options.multiband_compressor_enabled) {
         effects.push_back(std::make_unique<tabletfx::MultibandCompressor>(
-            static_cast<float>(sample_rate), options.multiband_compressor));
+            static_cast<float>(sample_rate), channels,
+            options.multiband_compressor));
     }
     if (options.bit_crusher_enabled) {
         effects.push_back(std::make_unique<tabletfx::BitCrusher>(
@@ -6341,6 +6342,10 @@ void print_usage() {
                   " [--feedback-generator-gain 0..1] [--feedback-generator-attack-ms 0..2000]"
                   " [--feedback-generator-release-ms 0..5000] [--feedback-generator-dry-kill off|on]"
                   " [--feedback-generator-dry-level 0..1] [--feedback-generator-silence-threshold-db -90..0]"
+                   " [--feedbacker] [--feedbacker-type octave-down|unison|octave-up|octave-and-fifth|two-octaves|two-octaves-and-third|two-octaves-and-fifth|two-octaves-and-seventh|mid-to-low|high-to-low|random-onset|random-trigger]"
+                   " [--feedbacker-gain 0..1] [--feedbacker-attack-ms 0..2000] [--feedbacker-release-ms 0..5000]"
+                   " [--feedbacker-dry-kill off|on|always] [--feedbacker-dry-level 0..1] [--feedbacker-trails off|on]"
+                   " [--feedbacker-silence-threshold-db -90..0] [--feedbacker-onset-threshold-db -72..-6] [--feedbacker-offset-threshold-db 0..36]"
                    " [--shimmer-reverb] [--shimmer-reverb-decay-seconds 0.2..12]"
                    " [--shimmer-reverb-damping-hz 200..18000] [--shimmer-reverb-diffusion 0..1]"
                    " [--shimmer-reverb-feedback 0..0.65] [--shimmer-reverb-high-pass-hz 20..1500]"

@@ -11,6 +11,7 @@
 #include <iostream>
 #include <limits>
 #include <new>
+#include <numbers>
 #include <span>
 #include <vector>
 
@@ -320,6 +321,7 @@ void process_is_block_invariant_finite_and_allocation_free() {
               chunked.load_impulse_response(ir, 1, 48000, 24),
           "test IR should load before block-invariance check");
     const tabletfx::CabinetIrFilterParameters filters{
+        true, 250.0F, true, 14000.0F};
     single.configure_filters(filters);
     chunked.configure_filters(filters);
 

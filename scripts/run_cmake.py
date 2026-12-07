@@ -193,8 +193,16 @@ def bench_mice_distortion(cmake: str) -> None:
 
 
 def bench_twelve_string_doubler(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
         "tabletfx_twelve_string_doubler_bench.exe"
+        if os.name == "nt"
         else "tabletfx_twelve_string_doubler_bench"
+    )
+    run([str(executable)])
+
+
 def bench_audio_driven_synth(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -204,6 +212,7 @@ def bench_audio_driven_synth(cmake: str) -> None:
         else "tabletfx_audio_driven_synth_bench"
     )
     run([str(executable)])
+
 
 def bench_shuffling_looper(cmake: str) -> None:
     build(cmake)
@@ -282,11 +291,23 @@ def bench_fast_hard_gate(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_plex_verb(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_plex_verb_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_plex_verb_bench"
+    )
+    run([str(executable)])
+
+
 def bench_stereo_harmonic_tremolo(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
     executable = BUILD_DIR / ("tabletfx_stereo_harmonic_tremolo_bench.exe" if os.name == "nt" else "tabletfx_stereo_harmonic_tremolo_bench")
     run([str(executable)])
+
 
 def bench_ratchet(cmake: str) -> None:
     build(cmake)
@@ -297,6 +318,41 @@ def bench_ratchet(cmake: str) -> None:
         else "tabletfx_ratchet_bench"
     )
     run([str(executable)])
+
+
+def bench_nonlinear_reverb(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_nonlinear_reverb_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_nonlinear_reverb_bench"
+    )
+    run([str(executable)])
+
+
+def bench_prime_eleven_reverb(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_prime_eleven_reverb_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_prime_eleven_reverb_bench"
+    )
+    run([str(executable)])
+
+
+def bench_heliosphere_delay(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_heliosphere_delay_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_heliosphere_delay_bench"
+    )
+    run([str(executable)])
+
+
 def bench_dynamic_bloom(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -318,6 +374,18 @@ def bench_crystal_echoes(cmake: str) -> None:
     )
     run([str(executable)])
 
+
+def bench_crisscross_delay(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_crisscross_delay_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_crisscross_delay_bench"
+    )
+    run([str(executable)])
+
+
 def bench_tesselator_delay(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -325,6 +393,28 @@ def bench_tesselator_delay(cmake: str) -> None:
         "tabletfx_tesselator_delay_bench.exe"
         if os.name == "nt"
         else "tabletfx_tesselator_delay_bench"
+    )
+    run([str(executable)])
+
+
+def bench_reverse_reverb(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_reverse_reverb_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_reverse_reverb_bench"
+    )
+    run([str(executable)])
+
+
+def bench_barber_pole_phaser(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_barber_pole_phaser_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_barber_pole_phaser_bench"
     )
     run([str(executable)])
 
@@ -339,6 +429,7 @@ def bench_acoustic_simulator(cmake: str) -> None:
     )
     run([str(executable)])
 
+
 def bench_porta_box424(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -346,6 +437,17 @@ def bench_porta_box424(cmake: str) -> None:
         "tabletfx_porta_box424_bench.exe"
         if os.name == "nt"
         else "tabletfx_porta_box424_bench"
+    )
+    run([str(executable)])
+
+
+def bench_prime_eleven_reverb(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_prime_eleven_reverb_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_prime_eleven_reverb_bench"
     )
     run([str(executable)])
 
@@ -359,6 +461,7 @@ def bench_multiband_compressor(cmake: str) -> None:
         else "tabletfx_multiband_compressor_bench"
     )
     run([str(executable)])
+
 
 def bench_fractal_ladder_filter(cmake: str) -> None:
     build(cmake)
@@ -435,6 +538,8 @@ def bench_prime_global_eq(cmake: str) -> None:
         else "tabletfx_prime_global_eq_bench"
     )
     run([str(executable)])
+
+
 def bench_fender_harmonic_tremolo_mode(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -453,6 +558,20 @@ def bench_step_tremolo(cmake: str) -> None:
         "tabletfx_step_tremolo_bench.exe"
         if os.name == "nt"
         else "tabletfx_step_tremolo_bench"
+    )
+    run([str(executable)])
+
+
+def bench_tone_master_tube_bias_tremolo(cmake: str) -> None:
+    configure(cmake)
+    run([cmake, "--build", str(BUILD_DIR), "--target",
+         "tabletfx_tone_master_tube_bias_tremolo_bench", "--parallel",
+         str(min(4, os.cpu_count() or 1))])
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_tone_master_tube_bias_tremolo_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_tone_master_tube_bias_tremolo_bench"
     )
     run([str(executable)])
 
@@ -526,6 +645,7 @@ def main() -> None:
                   "bench-stadium-dynamics-sidechain",
             "bench-fast-hard-gate",
             "bench-plex-verb",
+            "bench-fractal-ladder-filter",
             "bench-stereo-harmonic-tremolo",
              "bench-ratchet",
              "bench-nonlinear-reverb",
@@ -549,14 +669,19 @@ def main() -> None:
                   "bench-fractal-flanger-vco", "bench-prime-global-eq",
                  "bench-fender-harmonic-tremolo-mode",
                  "bench-step-tremolo",
+                 "bench-tone-master-tube-bias-tremolo",
                   "bench-fractal-tremolo-ducking",
                    "bench-mercator-distortion",
                    "bench-muff-fuzz",
-             "bench-glooper", "bench-porta-preamp",
-                  "windows-build"),
             "bench-mice-distortion",
             "bench-twelve-string-doubler",
             "bench-audio-driven-synth",
+            "bench-glooper",
+            "bench-deluxe-looper",
+            "bench-phrase-looper",
+            "bench-porta-preamp",
+            "bench-poly-sustain",
+                  "windows-build"),
     )
     parser.add_argument("--test-filter", default="")
     parser.add_argument("--build-target", default="")
@@ -572,20 +697,6 @@ def main() -> None:
     elif action == "test":
         test(cmake, ctest or "ctest", args.test_filter, args.verbose)
     elif action == "test-delay-unit":
-def bench_tone_master_tube_bias_tremolo(cmake: str) -> None:
-    configure(cmake)
-    run([cmake, "--build", str(BUILD_DIR), "--target",
-         "tabletfx_tone_master_tube_bias_tremolo_bench", "--parallel",
-         str(min(4, os.cpu_count() or 1))])
-    print(f"CPU: {cpu_name()}")
-    executable = BUILD_DIR / (
-        "tabletfx_tone_master_tube_bias_tremolo_bench.exe"
-        if os.name == "nt"
-        else "tabletfx_tone_master_tube_bias_tremolo_bench"
-    )
-    run([str(executable)])
-
-
         test_delay_unit(cmake, ctest or "ctest")
     elif action == "test-target":
         test_target(cmake, ctest or "ctest", args.build_target,
@@ -679,10 +790,11 @@ def bench_tone_master_tube_bias_tremolo(cmake: str) -> None:
     elif action == "bench-twelve-string-doubler":
         bench_twelve_string_doubler(cmake)
     elif action == "bench-audio-driven-synth":
-                 "bench-tone-master-tube-bias-tremolo",
         bench_audio_driven_synth(cmake)
     elif action == "bench-glooper":
         bench_glooper(cmake)
+    elif action == "bench-deluxe-looper":
+        bench_deluxe_looper(cmake)
     elif action == "bench-phrase-looper":
         bench_phrase_looper(cmake)
     elif action == "bench-poly-sustain":
@@ -709,6 +821,8 @@ def bench_tone_master_tube_bias_tremolo(cmake: str) -> None:
         bench_fast_hard_gate(cmake)
     elif action == "bench-plex-verb":
         bench_plex_verb(cmake)
+    elif action == "bench-fractal-ladder-filter":
+        bench_fractal_ladder_filter(cmake)
     elif action == "bench-stereo-harmonic-tremolo":
         bench_stereo_harmonic_tremolo(cmake)
     elif action == "bench-ratchet":
@@ -760,6 +874,8 @@ def bench_tone_master_tube_bias_tremolo(cmake: str) -> None:
         bench_fender_harmonic_tremolo_mode(cmake)
     elif action == "bench-step-tremolo":
         bench_step_tremolo(cmake)
+    elif action == "bench-tone-master-tube-bias-tremolo":
+        bench_tone_master_tube_bias_tremolo(cmake)
     elif action == "bench-fractal-tremolo-ducking":
         bench_fractal_tremolo_ducking(cmake)
     elif action == "windows-build":
@@ -884,8 +1000,6 @@ def bench_resonator(cmake: str) -> None:
     executable = BUILD_DIR / (
         "tabletfx_resonator_bench.exe" if os.name == "nt" else "tabletfx_resonator_bench"
     )
-    elif action == "bench-tone-master-tube-bias-tremolo":
-        bench_tone_master_tube_bias_tremolo(cmake)
     run([str(executable)])
 
 
@@ -965,6 +1079,8 @@ def bench_fractal_chromatic_pitch(cmake: str) -> None:
         else "tabletfx_fractal_chromatic_pitch_bench"
     )
     run([str(executable)])
+
+
 def bench_euclidean_delay(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -1002,6 +1118,20 @@ def bench_glooper(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_deluxe_looper(cmake: str) -> None:
+    configure(cmake)
+    run([cmake, "--build", str(BUILD_DIR), "--target",
+         "tabletfx_deluxe_looper_bench", "--parallel",
+         str(min(4, os.cpu_count() or 1))])
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_deluxe_looper_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_deluxe_looper_bench"
+    )
+    run([str(executable)])
+
+
 def bench_phrase_looper(cmake: str) -> None:
     configure(cmake)
     run([cmake, "--build", str(BUILD_DIR), "--target",
@@ -1014,6 +1144,8 @@ def bench_phrase_looper(cmake: str) -> None:
         else "tabletfx_phrase_looper_bench"
     )
     run([str(executable)])
+
+
 def bench_poly_sustain(cmake: str) -> None:
     configure(cmake)
     run([cmake, "--build", str(BUILD_DIR), "--target",
@@ -1026,5 +1158,7 @@ def bench_poly_sustain(cmake: str) -> None:
         else "tabletfx_poly_sustain_bench"
     )
     run([str(executable)])
+
+
 if __name__ == "__main__":
     main()

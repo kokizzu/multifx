@@ -1,5 +1,7 @@
 #pragma once
 
+#include "tabletfx/effects/flanger.hpp"
+
 #include "tabletfx/effect.hpp"
 
 #include <array>
@@ -187,6 +189,8 @@ private:
     std::array<float, 2U> lfo_high_cut_state_{};
     std::array<float, 2U> bass_focus_wet_low_state_{};
     std::array<float, 2U> bass_focus_dry_low_state_{};
+    std::array<int, 2U> lfo_quantize_bins_{{-1, -1}};
+    std::array<float, 2U> lfo_quantize_values_{};
     float lfo_high_cut_alpha_ = 1.0F;
     float bass_focus_lowpass_alpha_ = 0.0F;
     bool was_bypassed_ = false;

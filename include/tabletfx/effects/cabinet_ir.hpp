@@ -42,6 +42,10 @@ public:
     static constexpr std::size_t kMaximumPartitions =
         kMaximumResampledFrames / kPartitionFrames;
     static constexpr std::size_t kLatencyFrames = kPartitionFrames;
+    static constexpr float kMinimumHpfHz = 20.0F;
+    static constexpr float kMaximumHpfHz = 2000.0F;
+    static constexpr float kMinimumLpfHz = 1000.0F;
+    static constexpr float kMaximumLpfHz = 20000.0F;
 
     explicit CabinetIr(float sample_rate = 48000.0F,
                        std::uint16_t channels = 2);

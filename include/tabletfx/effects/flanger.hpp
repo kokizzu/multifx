@@ -107,8 +107,6 @@ private:
     [[nodiscard]] static FlangerMode sanitize_mode(FlangerMode mode) noexcept;
     [[nodiscard]] static FlangerAutoDepth sanitize_auto_depth(
         FlangerAutoDepth auto_depth) noexcept;
-    [[nodiscard]] static float auto_depth_scale(FlangerAutoDepth auto_depth,
-                                                float rate_hz) noexcept;
     [[nodiscard]] static float filter_delay_ms(float rate_setting) noexcept;
     [[nodiscard]] static float beats_for_tap_division(DelayDivision division) noexcept;
     void prepare_rate() noexcept;

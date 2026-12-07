@@ -519,7 +519,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 60; // Optional IDs through 153 are exposed here.
+        return effects_.size() + 61; // Optional IDs through 154 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -796,7 +796,15 @@ public:
             if (!enabled && plex_verb_) plex_verb_->reset();
             return true;
         }
+        if (index == 130U) {
             if (enabled && !muff_fuzz_) {
+                muff_fuzz_ = std::make_unique<tabletfx::MuffFuzz>(
+                    static_cast<float>(sample_rate_), muff_fuzz_parameters_);
+            }
+            muff_fuzz_enabled_ = enabled;
+            if (!enabled && muff_fuzz_) muff_fuzz_->reset();
+            return true;
+        }
         if (index == 131U) {
             if (enabled && !glooper_) {
                 try {
@@ -1044,14 +1052,6 @@ public:
             if (!enabled && audio_driven_synth_) audio_driven_synth_->reset();
             return true;
         }
-        if (index >= effects_.size()) {
-            return false;
-        }
-        if ((index >= 28U && index <= 31U) && effects_[index].enabled && !enabled) {
-            bool spillover = false;
-            switch (index) {
-            case 28U:
-                spillover = static_cast<tabletfx::RoomReverb*>(
         if (index == 154U) {
             if (enabled && !tone_master_tube_bias_tremolo_) {
                 try {
@@ -1070,6 +1070,14 @@ public:
             }
             return true;
         }
+        if (index >= effects_.size()) {
+            return false;
+        }
+        if ((index >= 28U && index <= 31U) && effects_[index].enabled && !enabled) {
+            bool spillover = false;
+            switch (index) {
+            case 28U:
+                spillover = static_cast<tabletfx::RoomReverb*>(
                     effects_[index].effect.get())->parameters().spillover;
                 break;
             case 29U:
@@ -1485,7 +1493,13 @@ public:
             }
             return;
         }
+        if (index == 130U) {
             if (muff_fuzz_enabled_ && muff_fuzz_) {
+                muff_fuzz_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index == 131U) {
             if (glooper_enabled_ && glooper_) {
                 glooper_->process(
@@ -1676,6 +1690,14 @@ public:
             }
             return;
         }
+        if (index == 154U) {
+            if (tone_master_tube_bias_tremolo_enabled_ &&
+                tone_master_tube_bias_tremolo_) {
+                tone_master_tube_bias_tremolo_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1690,14 +1712,6 @@ public:
     void set_mix(float mix) noexcept {
         signal_controls_.set_mix(mix);
     }
-        if (index == 154U) {
-            if (tone_master_tube_bias_tremolo_enabled_ &&
-                tone_master_tube_bias_tremolo_) {
-                tone_master_tube_bias_tremolo_->process(
-                    std::span<float>(output_.data(), samples), channels_);
-            }
-            return;
-        }
 
     void set_global_bypass(bool bypassed) noexcept {
         signal_controls_.set_global_bypassed(bypassed);
@@ -1801,6 +1815,9 @@ public:
         if (mice_distortion_) mice_distortion_->reset();
         if (twelve_string_doubler_) twelve_string_doubler_->reset();
         if (audio_driven_synth_) audio_driven_synth_->reset();
+        if (tone_master_tube_bias_tremolo_) {
+            tone_master_tube_bias_tremolo_->reset();
+        }
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -1815,9 +1832,6 @@ public:
         deluxe_looper_->reset();
         chromatic_pitch_delay_->reset();
         cabinet_ir_.reset();
-        if (tone_master_tube_bias_tremolo_) {
-            tone_master_tube_bias_tremolo_->reset();
-        }
         octave_divider_.reset();
         double_take_.reset();
         xr1_global_eq_.reset();
@@ -2058,13 +2072,22 @@ public:
 
     void configure_looper(bool reverse, bool half_speed, float overdub_level,
                           bool auto_record_enabled,
-                          float auto_record_threshold_db) noexcept {
+                          float auto_record_threshold_db,
+                          bool quantization_enabled, double quantization_bpm,
+                          std::uint32_t quantization_subdivision,
+                          double quantization_sample_rate_hz) noexcept {
         auto* looper = static_cast<tabletfx::Looper*>(effects_[60].effect.get());
         looper->set_reverse(reverse);
         looper->set_half_speed(half_speed);
         looper->set_overdub_level(overdub_level);
         looper->set_auto_record_enabled(auto_record_enabled);
         looper->set_auto_record_threshold_db(auto_record_threshold_db);
+        looper->set_quantization_sample_rate(quantization_sample_rate_hz);
+        looper->set_quantization_bpm(quantization_bpm);
+        looper->set_quantization_subdivision(
+            static_cast<tabletfx::effects::LoopBeatSubdivision>(
+                quantization_subdivision));
+        looper->set_quantization_enabled(quantization_enabled);
     }
 
     [[nodiscard]] std::uint32_t looper_state() const noexcept {
@@ -2390,7 +2413,8 @@ public:
 
     void configure_plex_shift(std::uint32_t enabled, float master_pitch,
                               float master_detune,
-                              std::uint32_t direction) noexcept {
+                              std::uint32_t direction,
+                              float granule_length_ms) noexcept {
         auto* delay = static_cast<tabletfx::PlexDelay*>(
             effects_[76].effect.get());
         auto parameters = delay->parameters();
@@ -3008,6 +3032,11 @@ public:
             ->set_mix(mix);
     }
 
+    void configure_pitch_level(float level_db) noexcept {
+        static_cast<tabletfx::PolyPitchShifter*>(effects_[22].effect.get())
+            ->set_level_db(level_db);
+    }
+
     void configure_pitch_global_mix(std::uint32_t enabled,
                                     float offset_percentage_points) noexcept {
         auto* shifter =
@@ -3259,6 +3288,9 @@ public:
         tremolo->set_lfo_clip_percent(lfo_clip_percent);
         tremolo->set_shape_percent(shape_percent);
         tremolo->set_duty_cycle_percent(duty_cycle_percent);
+        tremolo->set_ducking_amount(ducking_amount);
+        tremolo->set_start_phase_degrees(start_phase_degrees);
+        tremolo->set_start_phase_on_engage(start_phase_on_engage != 0U);
         switch (waveform) {
         case 1:
             tremolo->set_waveform(tabletfx::TremoloWaveform::Triangle);
@@ -3268,10 +3300,6 @@ public:
             break;
         default:
             tremolo->set_waveform(tabletfx::TremoloWaveform::Sine);
-        tremolo->set_ducking_amount(ducking_amount);
-        tremolo->set_start_phase_degrees(start_phase_degrees);
-        tremolo->set_start_phase_on_engage(start_phase_on_engage != 0U);
-        tremolo->set_ducking_amount(ducking_amount);
             break;
         }
         tremolo->set_tempo_sync(tempo_sync != 0, tempo_bpm, beats_per_cycle);
@@ -3447,8 +3475,10 @@ public:
 
     void configure_four_band_resonator(const float* values,
                                        std::uint32_t value_count) noexcept {
-        constexpr std::uint32_t kParameterCount = 35U;
-        if (values == nullptr || value_count != kParameterCount) {
+        constexpr std::uint32_t kLegacyParameterCount = 35U;
+        constexpr std::uint32_t kParameterCount = 36U;
+        if (values == nullptr ||
+            (value_count != kLegacyParameterCount && value_count != kParameterCount)) {
             return;
         }
         const auto selector = [](float value, std::uint32_t maximum) noexcept {
@@ -3732,7 +3762,7 @@ public:
 
     void configure_fractal_chromatic_pitch(
         const float* values, std::uint32_t value_count) noexcept {
-        constexpr std::uint32_t kParameterCount = 24U;
+        constexpr std::uint32_t kParameterCount = 40U;
         if (values == nullptr || value_count != kParameterCount) return;
         std::copy_n(values, kParameterCount,
                     fractal_chromatic_pitch_parameters_.begin());
@@ -3803,9 +3833,6 @@ public:
         }
     }
 
-    [[nodiscard]] bool ensure_fractal_chromatic_harmonizer() noexcept {
-        if (fractal_chromatic_harmonizer_) return true;
-        try {
     void configure_fractal_custom_shifter(
         const float* values, std::uint32_t value_count) noexcept {
         constexpr std::uint32_t kParameterCount = 38U;
@@ -3848,9 +3875,13 @@ public:
 
     [[nodiscard]] bool ensure_fractal_custom_shifter() noexcept {
         if (fractal_custom_shifter_) return true;
+        try {
             fractal_custom_shifter_ =
                 std::make_unique<tabletfx::effects::FractalCustomShifter>(
                     static_cast<float>(sample_rate_), channels_);
+        } catch (...) {
+            return false;
+        }
         return fractal_custom_shifter_->configure(
             fractal_custom_shifter_config_);
     }
@@ -3864,7 +3895,6 @@ public:
         } catch (...) {
             return false;
         }
-        apply_fractal_chromatic_pitch_parameters();
         return true;
     }
 
@@ -3940,6 +3970,7 @@ public:
         constexpr std::uint32_t kParameterCount = 35U;
         constexpr std::uint32_t kMixParameterCount = 38U;
         constexpr std::uint32_t kBalanceParameterCount = 39U;
+        constexpr std::uint32_t kBypassModeParameterCount = 40U;
         if (values == nullptr ||
             (value_count != kLegacyParameterCount &&
              value_count != kParameterCount &&
@@ -3963,6 +3994,7 @@ public:
         config.output_level_db = value_count == kParameterCount
             || value_count == kMixParameterCount
             || value_count == kBalanceParameterCount
+            || value_count == kBypassModeParameterCount
             ? values[34U]
             : 0.0F;
         if (value_count == kMixParameterCount ||
@@ -3972,10 +4004,14 @@ public:
             config.global_mix_enabled = std::isfinite(values[36U]) && values[36U] >= 0.5F;
             config.global_mix_offset_percentage_points = values[37U];
         }
-        constexpr std::uint32_t kBypassModeParameterCount = 40U;
         if (value_count == kBalanceParameterCount ||
             value_count == kBypassModeParameterCount) {
             config.balance = values[38U];
+        }
+        if (value_count == kBypassModeParameterCount) {
+            config.bypass_mode = static_cast<
+                tabletfx::effects::FractalSynthBypassMode>(
+                    selector(values[39U], 1U));
         }
         config.tracking_mode =
             static_cast<tabletfx::effects::FractalSynthTrackingMode>(
@@ -3996,7 +4032,6 @@ public:
             parameters.duty_cycle = values[offset + 5U];
             parameters.pan = values[offset + 6U];
             parameters.filter_frequency_hz = values[offset + 7U];
-            || value_count == kBypassModeParameterCount
             parameters.filter_q = values[offset + 8U];
             parameters.attack_ms = values[offset + 9U];
             parameters.level = values[offset + 10U];
@@ -4008,11 +4043,6 @@ public:
     void configure_enhancer(const float* values,
                             std::uint32_t value_count) noexcept {
         constexpr std::uint32_t kParameterCount = 11U;
-        if (value_count == kBypassModeParameterCount) {
-            config.bypass_mode = static_cast<
-                tabletfx::effects::FractalSynthBypassMode>(
-                    selector(values[39U], 1U));
-        }
         if (values == nullptr || value_count != kParameterCount) return;
         const auto integer = [](float value, int minimum, int maximum,
                                 int fallback) noexcept {
@@ -4240,12 +4270,6 @@ public:
         if (values == nullptr) return;
         tabletfx::effects::OctobotParameters parameters;
         parameters.direct = values[0];
-        const auto auto_depth = static_cast<int>(values[17]);
-        parameters.auto_depth = auto_depth == 1
-            ? tabletfx::FlangerAutoDepth::Low
-            : auto_depth == 2 ? tabletfx::FlangerAutoDepth::Medium
-            : auto_depth == 3 ? tabletfx::FlangerAutoDepth::High
-                              : tabletfx::FlangerAutoDepth::Off;
         parameters.down = values[1];
         parameters.sizzle = values[2];
         static_cast<tabletfx::effects::Octobot*>(effects_[82].effect.get())
@@ -4384,6 +4408,27 @@ public:
         }
     }
 
+    void configure_tone_master_tube_bias_tremolo(
+        float speed_hz, float intensity, float level_db, float tempo_sync,
+        float tempo_bpm, float division) noexcept {
+        const auto division_index =
+            std::isfinite(division) && division >= 0.0F && division <= 13.0F
+                ? static_cast<std::uint8_t>(division)
+                : static_cast<std::uint8_t>(tabletfx::DelayDivision::quarter);
+        tone_master_tube_bias_tremolo_parameters_.speed_hz = speed_hz;
+        tone_master_tube_bias_tremolo_parameters_.intensity = intensity;
+        tone_master_tube_bias_tremolo_parameters_.level_db = level_db;
+        tone_master_tube_bias_tremolo_parameters_.tempo_sync =
+            std::isfinite(tempo_sync) && tempo_sync >= 0.5F;
+        tone_master_tube_bias_tremolo_parameters_.tempo_bpm = tempo_bpm;
+        tone_master_tube_bias_tremolo_parameters_.tap_division =
+            static_cast<tabletfx::DelayDivision>(division_index);
+        if (tone_master_tube_bias_tremolo_) {
+            tone_master_tube_bias_tremolo_->set_parameters(
+                tone_master_tube_bias_tremolo_parameters_);
+        }
+    }
+
     void configure_stereo_panner(
         float rate_hz, float width_percent, std::uint32_t waveform,
         std::uint32_t tempo_sync, float tempo_bpm, std::uint32_t division,
@@ -4408,27 +4453,6 @@ public:
         static_cast<tabletfx::StereoPanner*>(effects_[90U].effect.get())
             ->set_parameters(parameters);
     }
-    void configure_tone_master_tube_bias_tremolo(
-        float speed_hz, float intensity, float level_db, float tempo_sync,
-        float tempo_bpm, float division) noexcept {
-        const auto division_index =
-            std::isfinite(division) && division >= 0.0F && division <= 13.0F
-                ? static_cast<std::uint8_t>(division)
-                : static_cast<std::uint8_t>(tabletfx::DelayDivision::quarter);
-        tone_master_tube_bias_tremolo_parameters_.speed_hz = speed_hz;
-        tone_master_tube_bias_tremolo_parameters_.intensity = intensity;
-        tone_master_tube_bias_tremolo_parameters_.level_db = level_db;
-        tone_master_tube_bias_tremolo_parameters_.tempo_sync =
-            std::isfinite(tempo_sync) && tempo_sync >= 0.5F;
-        tone_master_tube_bias_tremolo_parameters_.tempo_bpm = tempo_bpm;
-        tone_master_tube_bias_tremolo_parameters_.tap_division =
-            static_cast<tabletfx::DelayDivision>(division_index);
-        if (tone_master_tube_bias_tremolo_) {
-            tone_master_tube_bias_tremolo_->set_parameters(
-                tone_master_tube_bias_tremolo_parameters_);
-        }
-    }
-
 
     void configure_stereo_crossover(const float* values) noexcept {
         if (values == nullptr) return;
@@ -5211,9 +5235,14 @@ public:
 
     void configure_essex_vibe(float rate_hz, float depth, float trem,
                               std::uint32_t stages, float spread,
-                              float level) noexcept {
+                              float level, std::uint32_t tempo_sync,
+                              float tempo_bpm,
+                              float beats_per_cycle) noexcept {
         tabletfx::EssexVibeParameters parameters;
         parameters.rate_hz = rate_hz;
+        parameters.tempo_sync = tempo_sync != 0U;
+        parameters.tempo_bpm = tempo_bpm;
+        parameters.beats_per_cycle = beats_per_cycle;
         parameters.depth = depth;
         parameters.trem = trem;
         parameters.stages = static_cast<std::uint8_t>(stages == 1U ? 1U : 2U);
@@ -5613,6 +5642,9 @@ public:
         if (audio_driven_synth_) {
             bytes += audio_driven_synth_->memory_bytes();
         }
+        if (tone_master_tube_bias_tremolo_) {
+            bytes += tone_master_tube_bias_tremolo_->memory_bytes();
+        }
         if (reverse_reverb_) bytes += reverse_reverb_->memory_bytes();
         if (barber_pole_phaser_) bytes += barber_pole_phaser_->memory_bytes();
         if (fractal_custom_shifter_) bytes += fractal_custom_shifter_->memory_bytes();
@@ -5641,9 +5673,6 @@ public:
         bytes += pedal_detune_.memory_bytes();
         if (fractal_chromatic_pitch_) {
             bytes += fractal_chromatic_pitch_->memory_bytes();
-        }
-        if (tone_master_tube_bias_tremolo_) {
-            bytes += tone_master_tube_bias_tremolo_->memory_bytes();
         }
         if (fractal_diatonic_harmonizer_) {
             bytes += fractal_diatonic_harmonizer_->memory_bytes();
@@ -5857,6 +5886,11 @@ public:
                        : static_cast<std::uint32_t>(bytes);
         }
         if (index == 130U && muff_fuzz_) {
+            const std::size_t bytes = muff_fuzz_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index == 131U && glooper_) {
             const std::size_t bytes = glooper_->memory_bytes();
             return bytes > std::numeric_limits<std::uint32_t>::max()
@@ -5996,6 +6030,13 @@ public:
                           ? std::numeric_limits<std::uint32_t>::max()
                           : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 154U && tone_master_tube_bias_tremolo_) {
+            const std::size_t bytes =
+                tone_master_tube_bias_tremolo_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                          ? std::numeric_limits<std::uint32_t>::max()
+                          : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -6030,13 +6071,6 @@ private:
         case 106U: return vibratone_enabled_;
         case 107U: return uni_verse_vibe_enabled_;
         case 108U: return four_osc_generator_enabled_;
-        if (index == 154U && tone_master_tube_bias_tremolo_) {
-            const std::size_t bytes =
-                tone_master_tube_bias_tremolo_->memory_bytes();
-            return bytes > std::numeric_limits<std::uint32_t>::max()
-                          ? std::numeric_limits<std::uint32_t>::max()
-                          : static_cast<std::uint32_t>(bytes);
-        }
         case 109U: return poly_detune_enabled_;
         case 110U: return pedal_detune_enabled_;
         case 111U: return mutant_filter_enabled_;
@@ -6086,6 +6120,8 @@ private:
                           twelve_string_doubler_enabled_;
         case 153U: return audio_driven_synth_ != nullptr &&
                           audio_driven_synth_enabled_;
+        case 154U: return tone_master_tube_bias_tremolo_ != nullptr &&
+                          tone_master_tube_bias_tremolo_enabled_;
         default: return false;
         }
     }
@@ -6120,8 +6156,6 @@ public:
         tabletfx::LadderFilterParameters parameters;
         parameters.mode = choice(values[0], 1) == 0
                               ? tabletfx::LadderFilterMode::LowPass
-        case 154U: return tone_master_tube_bias_tremolo_ != nullptr &&
-                          tone_master_tube_bias_tremolo_enabled_;
                               : tabletfx::LadderFilterMode::BandPass;
         parameters.order = choice(values[1], 1) == 0
                                ? tabletfx::LadderFilterOrder::TwoPole
@@ -6453,6 +6487,7 @@ public:
         }
     }
 
+private:
     std::uint32_t sample_rate_;
     std::uint16_t channels_;
     std::uint32_t max_frames_;
@@ -6515,11 +6550,12 @@ public:
     tabletfx::PlexVerbParameters plex_verb_parameters_{};
     bool plex_verb_enabled_ = false;
     tabletfx::MuffFuzzParameters muff_fuzz_parameters_{};
+    bool muff_fuzz_enabled_ = false;
     std::unique_ptr<tabletfx::effects::Glooper> glooper_;
     bool glooper_enabled_ = false;
     std::array<float, 12> glooper_parameters_{
         1.0F, 0.5F, 0.0F, 0.0F, 0.0F,
-        1.0F, 0.5F, 0.0F, 0.0F, 0.0F};
+        1.0F, 0.5F, 0.0F, 0.0F, 0.0F, 2.0F, 2.0F};
     std::unique_ptr<tabletfx::LadderFilter> ladder_filter_;
     bool ladder_filter_enabled_ = false;
     tabletfx::LadderFilterParameters ladder_filter_current_parameters_{};
@@ -6575,6 +6611,11 @@ public:
     std::unique_ptr<tabletfx::AudioDrivenSynth> audio_driven_synth_;
     tabletfx::AudioDrivenSynthParameters audio_driven_synth_parameters_{};
     bool audio_driven_synth_enabled_ = false;
+    std::unique_ptr<tabletfx::ToneMasterTubeBiasTremolo>
+        tone_master_tube_bias_tremolo_;
+    tabletfx::ToneMasterTubeBiasTremoloParameters
+        tone_master_tube_bias_tremolo_parameters_{};
+    bool tone_master_tube_bias_tremolo_enabled_ = false;
     std::unique_ptr<tabletfx::effects::ReverseReverb> reverse_reverb_;
     std::unique_ptr<tabletfx::BarberPolePhaser> barber_pole_phaser_;
     std::array<float, 5> prime_eleven_reverb_parameters_{
@@ -6597,9 +6638,6 @@ public:
         fractal_diatonic_harmonizer_;
     tabletfx::effects::FractalDiatonicHarmonizerConfig
         fractal_diatonic_harmonizer_config_{};
-    std::array<float, 24> fractal_chromatic_harmonizer_parameters_{};
-    bool fractal_chromatic_harmonizer_parameters_valid_ = false;
-    bool output_gain_enabled_ = true;
     std::unique_ptr<tabletfx::effects::FractalCustomShifter>
         fractal_custom_shifter_;
     tabletfx::effects::FractalCustomShifterConfig
@@ -6611,11 +6649,6 @@ public:
     std::uint32_t prime_global_eq_output_bus_ = 1U;
     bool stereo_filter_enabled_ = false;
     bool step_tremolo_enabled_ = false;
-    std::unique_ptr<tabletfx::ToneMasterTubeBiasTremolo>
-        tone_master_tube_bias_tremolo_;
-    tabletfx::ToneMasterTubeBiasTremoloParameters
-        tone_master_tube_bias_tremolo_parameters_{};
-    bool tone_master_tube_bias_tremolo_enabled_ = false;
     bool deluxe_looper_enabled_ = false;
     bool chromatic_pitch_delay_enabled_ = false;
     bool tone_master_modulated_large_hall_enabled_ = false;
@@ -7223,6 +7256,7 @@ TABLETFX_WASM_EXPORT void tf_chain_set_shimmer_verb(
             size, decay_seconds, intensity, direction, mix_percent);
     }
 }
+
 TABLETFX_WASM_EXPORT void tf_chain_set_xr1_wow_flutter(
     void* opaque, float wow_rate_hz, float wow_depth_ms,
     float flutter_rate_hz, float flutter_depth_ms,
@@ -7251,7 +7285,7 @@ TABLETFX_WASM_EXPORT void tf_chain_set_glooper(
     float lane1_frozen, float lane1_overdub,
     float lane0_time_seconds, float lane1_time_seconds) noexcept {
     if (opaque != nullptr) {
-        const std::array<float, 10> values{
+        const std::array<float, 12> values{
             lane0_rate, lane0_level, lane0_reverse, lane0_frozen,
             lane0_overdub, lane1_rate, lane1_level, lane1_reverse,
             lane1_frozen, lane1_overdub,
@@ -7410,6 +7444,7 @@ TABLETFX_WASM_EXPORT void tf_chain_set_acoustic_simulator(
         as_chain(opaque)->configure_acoustic_simulator(values.data());
     }
 }
+
 TABLETFX_WASM_EXPORT void tf_chain_set_porta_box424(
     void* opaque, float gain1_db, float gain2_db, float bass_db,
     float treble_db, float level_db) {
@@ -7419,6 +7454,7 @@ TABLETFX_WASM_EXPORT void tf_chain_set_porta_box424(
         as_chain(opaque)->configure_porta_box424(values.data());
     }
 }
+
 TABLETFX_WASM_EXPORT void tf_chain_set_prime_eleven_reverb(
     void* opaque, float decay_seconds, float tone, float pre_delay_ms,
     float mix, float tails) {
@@ -7428,6 +7464,7 @@ TABLETFX_WASM_EXPORT void tf_chain_set_prime_eleven_reverb(
         as_chain(opaque)->configure_prime_eleven_reverb(values.data());
     }
 }
+
 TABLETFX_WASM_EXPORT void tf_chain_set_prime_bbd_delay(
     void* opaque, float mode, float delay_ms, float feedback, float mix) {
     if (opaque != nullptr) {
@@ -7448,6 +7485,7 @@ TABLETFX_WASM_EXPORT void tf_chain_set_reverse_reverb(
         as_chain(opaque)->configure_reverse_reverb(values.data());
     }
 }
+
 TABLETFX_WASM_EXPORT void tf_chain_set_barber_pole_phaser(
     void* opaque, float rate_hz, float tempo_sync, float tempo_bpm,
     float depth, float feedback, float manual, float filter_q,
@@ -7459,6 +7497,7 @@ TABLETFX_WASM_EXPORT void tf_chain_set_barber_pole_phaser(
         as_chain(opaque)->configure_barber_pole_phaser(values.data());
     }
 }
+
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_glooper_command(
     void* opaque, std::uint32_t lane, std::uint32_t command) noexcept {
     return opaque != nullptr &&
@@ -7466,6 +7505,7 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_glooper_command(
                ? 1U
                : 0U;
 }
+
 TABLETFX_WASM_EXPORT void tf_chain_set_volume_pedal(
     void* opaque, float position, float minimum_db, float maximum_db,
     std::uint32_t taper) noexcept {
@@ -8092,6 +8132,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_audio_driven_synth(
     }
 }
 
+TABLETFX_WASM_EXPORT void tf_chain_set_tone_master_tube_bias_tremolo(
+    void* opaque, float speed_hz, float intensity, float level_db,
+    float tempo_sync, float tempo_bpm, float division) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_tone_master_tube_bias_tremolo(
+            speed_hz, intensity, level_db, tempo_sync, tempo_bpm, division);
+    }
+}
+
 TABLETFX_WASM_EXPORT void tf_chain_set_stereo_panner(
     void* opaque, float rate_hz, float width_percent, std::uint32_t waveform,
     std::uint32_t tempo_sync, float tempo_bpm, std::uint32_t division,
@@ -8132,15 +8181,6 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_load_convolution_reverb_ir(
         ? 1U
         : 0U;
 }
-TABLETFX_WASM_EXPORT void tf_chain_set_tone_master_tube_bias_tremolo(
-    void* opaque, float speed_hz, float intensity, float level_db,
-    float tempo_sync, float tempo_bpm, float division) noexcept {
-    if (opaque != nullptr) {
-        as_chain(opaque)->configure_tone_master_tube_bias_tremolo(
-            speed_hz, intensity, level_db, tempo_sync, tempo_bpm, division);
-    }
-}
-
 
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_load_cabinet_ir(
     void* opaque, const float* samples, std::uint32_t frames,
@@ -8370,12 +8410,18 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_cut(
 TABLETFX_WASM_EXPORT void tf_chain_set_looper_options(
     void* opaque, std::uint32_t reverse, std::uint32_t half_speed,
     float overdub_level, std::uint32_t auto_record_enabled,
-    float auto_record_threshold_db) noexcept {
+    float auto_record_threshold_db, std::uint32_t quantization_enabled,
+    double quantization_bpm, std::uint32_t quantization_subdivision,
+    double quantization_sample_rate_hz) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_looper(reverse != 0U, half_speed != 0U,
                                            overdub_level,
                                            auto_record_enabled != 0U,
-                                           auto_record_threshold_db);
+                                           auto_record_threshold_db,
+                                           quantization_enabled != 0U,
+                                           quantization_bpm,
+                                           quantization_subdivision,
+                                           quantization_sample_rate_hz);
     }
 }
 
@@ -8573,10 +8619,12 @@ TABLETFX_WASM_EXPORT void tf_chain_set_plex_delay_line(
 
 TABLETFX_WASM_EXPORT void tf_chain_set_plex_shift(
     void* opaque, std::uint32_t enabled, float master_pitch,
-    float master_detune, std::uint32_t direction) noexcept {
+    float master_detune, std::uint32_t direction,
+    float granule_length_ms) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_plex_shift(
-            enabled, master_pitch, master_detune, direction);
+            enabled, master_pitch, master_detune, direction,
+            granule_length_ms);
     }
 }
 
@@ -8927,6 +8975,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_pitch_mix(void* opaque, float mix) noexce
     }
 }
 
+TABLETFX_WASM_EXPORT void tf_chain_set_pitch_level(
+    void* opaque, float level_db) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_pitch_level(level_db);
+    }
+}
+
 TABLETFX_WASM_EXPORT void tf_chain_set_pitch_global_mix(
     void* opaque, std::uint32_t enabled, float offset_percentage_points) noexcept {
     if (opaque != nullptr) {
@@ -9008,10 +9063,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_studio_pan_delay(
 }
 TABLETFX_WASM_EXPORT void tf_chain_set_essex_vibe(
     void* opaque, float rate_hz, float depth, float trem,
-    std::uint32_t stages, float spread, float level) noexcept {
+    std::uint32_t stages, float spread, float level,
+    std::uint32_t tempo_sync, float tempo_bpm,
+    float beats_per_cycle) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_essex_vibe(
-            rate_hz, depth, trem, stages, spread, level);
+            rate_hz, depth, trem, stages, spread, level, tempo_sync,
+            tempo_bpm, beats_per_cycle);
     }
 }
 

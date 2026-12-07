@@ -87,7 +87,6 @@ windows-cross-build:
 test-windows-host:
 	$(PYTHON) scripts/run_cmake.py test --test-filter ^tabletfx_wasapi_live_effect_processor_tests$
 
-
 web-toolchain-bootstrap:
 	$(PYTHON) scripts/web.py bootstrap-toolchain
 
@@ -101,6 +100,7 @@ effect-descriptor-manifest-update:
 
 effect-descriptor-manifest-verify:
 	$(PYTHON) scripts/effect_descriptor_manifest.py verify
+
 web-build: effect-descriptor-manifest-verify
 	$(PYTHON) scripts/web.py build
 
@@ -115,6 +115,10 @@ web-browser-test:
 
 web-test-mercator-distortion: test web-build
 	$(PYTHON) scripts/web.py test-mercator-distortion
+
+.PHONY: web-test-essex-vibe
+web-test-essex-vibe: test web-build
+	$(PYTHON) scripts/web.py test-essex-vibe
 
 .PHONY: web-test-fractal-custom-shifter
 web-test-fractal-custom-shifter: test-fractal-custom-shifter web-build
@@ -138,13 +142,10 @@ web-serve: web-build
 diff-check:
 	$(PYTHON) scripts/check_repo_diff.py
 
-
 include make/effects.mk
 include make/research.mk
 include make/publish.mk
 
-# Local-only diagnostics are optional and absent from published checkouts.
--include make/inspect.mk
 include make/performance.mk
 include make/xr1_wow_flutter.mk
 include make/xr1_wow_flutter_browser.mk

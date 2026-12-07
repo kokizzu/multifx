@@ -33,6 +33,11 @@ void EssexVibe::configure(float sample_rate,
 
     parameters.rate_hz = bounded(parameters.rate_hz, 0.8F,
                                  kMinimumRateHz, kMaximumRateHz);
+    parameters.tempo_bpm = bounded(parameters.tempo_bpm, 120.0F,
+                                   kMinimumTempoBpm, kMaximumTempoBpm);
+    parameters.beats_per_cycle = bounded(
+        parameters.beats_per_cycle, 1.0F,
+        kMinimumBeatsPerCycle, kMaximumBeatsPerCycle);
     parameters.depth = bounded(parameters.depth, 0.65F, 0.0F, 1.0F);
     parameters.trem = bounded(parameters.trem, 0.0F, 0.0F, 1.0F);
     parameters.stages = parameters.stages == 1U ? 1U : 2U;
@@ -47,6 +52,26 @@ void EssexVibe::configure(float sample_rate,
     spread_sine_ = std::sin(spread_radians);
     spread_cosine_ = std::cos(spread_radians);
     reset();
+}
+
+void EssexVibe::set_tempo_sync(bool enabled, float bpm,
+                               float beats_per_cycle) noexcept {
+    parameters_.tempo_sync = enabled;
+    parameters_.tempo_bpm = bounded(bpm, parameters_.tempo_bpm,
+                                    kMinimumTempoBpm, kMaximumTempoBpm);
+    parameters_.beats_per_cycle = bounded(
+        beats_per_cycle, parameters_.beats_per_cycle,
+        kMinimumBeatsPerCycle, kMaximumBeatsPerCycle);
+    prepare_oscillator();
+}
+
+float EssexVibe::effective_rate_hz() const noexcept {
+    if (!parameters_.tempo_sync) {
+        return parameters_.rate_hz;
+    }
+    const float rate_hz = parameters_.tempo_bpm /
+                          (60.0F * parameters_.beats_per_cycle);
+    return std::clamp(rate_hz, kMinimumTempoRateHz, kMaximumTempoRateHz);
 }
 
 void EssexVibe::prepare_coefficients() noexcept {
@@ -66,7 +91,7 @@ void EssexVibe::prepare_coefficients() noexcept {
 }
 
 void EssexVibe::prepare_oscillator() noexcept {
-    const float radians = kTwoPi * parameters_.rate_hz / sample_rate_;
+    const float radians = kTwoPi * effective_rate_hz() / sample_rate_;
     sine_increment_ = std::sin(radians);
     cosine_increment_ = std::cos(radians);
 }

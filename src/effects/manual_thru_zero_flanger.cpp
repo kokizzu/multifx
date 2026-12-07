@@ -87,6 +87,16 @@ void ManualThruZeroFlanger::set_parameters(
         parameters.vco_response = FlangerVcoResponse::Linear;
         break;
     }
+    switch (parameters.auto_depth) {
+    case FlangerAutoDepth::Off:
+    case FlangerAutoDepth::Low:
+    case FlangerAutoDepth::Medium:
+    case FlangerAutoDepth::High:
+        break;
+    default:
+        parameters.auto_depth = FlangerAutoDepth::Off;
+        break;
+    }
     parameters.lfo_rate_hz = bounded(parameters.lfo_rate_hz, 0.25F, 0.05F, 8.0F);
     parameters.lfo_depth = bounded(parameters.lfo_depth, 5.0F, 0.0F, 10.0F);
     if (parameters.lfo_quantize_steps == 1U) {
@@ -158,13 +168,12 @@ float ManualThruZeroFlanger::current_wet_time_ms() const noexcept {
     const float manual_position =
         std::clamp(current_manual_ / 10.0F, 0.0F, 1.0F);
     const float depth = std::clamp(current_lfo_depth_ / 10.0F, 0.0F, 1.0F);
-    float lfo_sample = lfo_value(parameters_.lfo_waveform, lfo_phase_cycles_);
-    if (lfo_high_cut_alpha_ < 1.0F) {
     float lfo_sample = parameters_.lfo_quantize_steps == 0U
                            ? lfo_value(parameters_.lfo_waveform, lfo_phase_cycles_)
                            : quantized_lfo_value(parameters_.lfo_waveform,
                                                  lfo_phase_cycles_,
                                                  parameters_.lfo_quantize_steps);
+    if (lfo_high_cut_alpha_ < 1.0F) {
         lfo_sample = lfo_high_cut_state_[0] + lfo_high_cut_alpha_ *
                      (lfo_sample - lfo_high_cut_state_[0]);
     }
@@ -202,14 +211,16 @@ std::size_t ManualThruZeroFlanger::maximum_path_latency_frames() const noexcept 
 
 void ManualThruZeroFlanger::process(std::span<float> interleaved,
                                     std::uint16_t channels) noexcept {
-    if (channels != channels_ || channels == 0) {
+    if (channels != channels_ || channels == 0 || interleaved.empty()) {
         return;
     }
 
     if (was_bypassed_) {
         if (parameters_.lfo_bypass_reset) {
             reset_modulation_phase();
+            reset_lfo_quantize_state();
         }
+        reset_bass_focus_state();
         was_bypassed_ = false;
     }
 
@@ -249,14 +260,12 @@ void ManualThruZeroFlanger::process(std::span<float> interleaved,
             }
             float wet_position = manual_position;
             if (current_lfo_mix_ > 0.0F && depth > 0.0F) {
-                const float raw_lfo =
-                    lfo_value(parameters_.lfo_waveform, phase_cycles);
-                float filtered_lfo = raw_lfo;
                 const float raw_lfo = parameters_.lfo_quantize_steps == 0U
                                           ? lfo_value(parameters_.lfo_waveform,
                                                       phase_cycles)
                                           : cached_quantized_lfo_value(channel,
                                                                        phase_cycles);
+                float filtered_lfo = raw_lfo;
                 if (lfo_high_cut_alpha_ < 1.0F) {
                     float& state = lfo_high_cut_state_[channel];
                     state += lfo_high_cut_alpha_ * (raw_lfo - state);
@@ -385,6 +394,7 @@ void ManualThruZeroFlanger::process_bypassed(
 }
 
 void ManualThruZeroFlanger::reset_modulation_phase() noexcept {
+    reset_lfo_quantize_state();
     lfo_phase_cycles_ = kLfoBypassResetPhaseDegrees / 360.0F;
     reset_lfo_high_cut_state();
 }
@@ -396,6 +406,10 @@ void ManualThruZeroFlanger::reset() noexcept {
     was_bypassed_ = false;
     retarget(true);
     reset_modulation_phase();
+    reset_lfo_quantize_state();
+    reset_bass_focus_state();
+}
+
 void ManualThruZeroFlanger::reset_bass_focus_state() noexcept {
     bass_focus_wet_low_state_.fill(0.0F);
     bass_focus_dry_low_state_.fill(0.0F);
@@ -447,6 +461,11 @@ void ManualThruZeroFlanger::reset_lfo_high_cut_state() noexcept {
         lfo_high_cut_state_[channel] =
             lfo_value(parameters_.lfo_waveform, phase_cycles);
     }
+}
+
+void ManualThruZeroFlanger::reset_lfo_quantize_state() noexcept {
+    lfo_quantize_bins_.fill(-1);
+    lfo_quantize_values_.fill(0.0F);
 }
 
 void ManualThruZeroFlanger::advance_lfo_phase() noexcept {

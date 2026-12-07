@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <cstdint>
 #include <iostream>
 #include <limits>
 #include <new>
@@ -92,6 +94,117 @@ double peak_frequency_near(const std::vector<float>& samples,
         }
     }
     return peak_frequency;
+}
+
+bool same_float_bits(float left, float right) {
+    return std::bit_cast<std::uint32_t>(left) ==
+           std::bit_cast<std::uint32_t>(right);
+}
+
+void test_post_mix_level_default_identity_and_sanitization() {
+    tabletfx::PolyPitchShifter baseline(kSampleRate, 1);
+    tabletfx::PolyPitchShifter level_control(kSampleRate, 1);
+    require(level_control.level_db() == 0.0F,
+            "project-authored post-mix Level must default to 0 dB");
+
+    const auto baseline_samples = render_tones(baseline, {220.0}, 1, 0.5);
+    level_control.set_level_db(0.0F);
+    const auto neutral_samples = render_tones(level_control, {220.0}, 1, 0.5);
+    require(baseline_samples.size() == neutral_samples.size(),
+            "neutral Level comparison produced different output lengths");
+    for (std::size_t sample = 0; sample < baseline_samples.size(); ++sample) {
+        require(same_float_bits(baseline_samples[sample], neutral_samples[sample]),
+                "0 dB Level must preserve the previous output bit-for-bit");
+    }
+
+    const float latency_before = level_control.algorithmic_latency_ms();
+    const std::size_t memory_before = level_control.memory_bytes();
+    level_control.set_level_db(100.0F);
+    require(level_control.level_db() == 12.0F,
+            "post-mix Level should clamp to its +12 dB project maximum");
+    level_control.set_level_db(-100.0F);
+    require(level_control.level_db() == -24.0F,
+            "post-mix Level should clamp to its -24 dB project minimum");
+    level_control.set_level_db(std::numeric_limits<float>::quiet_NaN());
+    level_control.set_level_db(std::numeric_limits<float>::infinity());
+    level_control.set_level_db(-std::numeric_limits<float>::infinity());
+    require(level_control.level_db() == -24.0F,
+            "non-finite Level updates must preserve the last valid setting");
+    require(level_control.algorithmic_latency_ms() == latency_before,
+            "post-mix Level must not change algorithmic latency");
+    require(level_control.memory_bytes() == memory_before,
+            "post-mix Level updates must not add processor storage");
+}
+
+void test_post_mix_level_positive_and_negative_gain() {
+    tabletfx::PolyPitchShifter unity(kSampleRate, 1);
+    tabletfx::PolyPitchShifter positive(kSampleRate, 1);
+    tabletfx::PolyPitchShifter negative(kSampleRate, 1);
+    unity.set_mix(0.0F);
+    positive.set_mix(0.0F);
+    negative.set_mix(0.0F);
+    positive.set_level_db(6.0F);
+    negative.set_level_db(-6.0F);
+
+    const auto unity_samples = render_tones(unity, {220.0}, 1, 1.5);
+    const auto positive_samples = render_tones(positive, {220.0}, 1, 1.5);
+    const auto negative_samples = render_tones(negative, {220.0}, 1, 1.5);
+    const double unity_amplitude = amplitude_near(unity_samples, 220.0);
+    const double positive_ratio =
+        amplitude_near(positive_samples, 220.0) / unity_amplitude;
+    const double negative_ratio =
+        amplitude_near(negative_samples, 220.0) / unity_amplitude;
+    const double expected_positive = std::pow(10.0, 6.0 / 20.0);
+    const double expected_negative = std::pow(10.0, -6.0 / 20.0);
+    require(std::abs(positive_ratio / expected_positive - 1.0) < 1.0e-4,
+            "positive post-mix Level should apply its dB gain");
+    require(std::abs(negative_ratio / expected_negative - 1.0) < 1.0e-4,
+            "negative post-mix Level should apply its dB attenuation");
+}
+
+void test_post_mix_level_partition_continuity() {
+    constexpr std::size_t frames = 1024;
+    constexpr std::uint16_t channels = 2;
+    std::array<float, frames * channels> whole{};
+    std::array<float, frames * channels> partitioned{};
+    for (std::size_t frame = 0; frame < frames; ++frame) {
+        const float left = static_cast<float>(0.2 * std::sin(
+            2.0 * kPi * 220.0 * static_cast<double>(frame) / kSampleRate));
+        const float right = static_cast<float>(0.15 * std::sin(
+            2.0 * kPi * 330.0 * static_cast<double>(frame) / kSampleRate));
+        whole[frame * channels] = left;
+        whole[frame * channels + 1] = right;
+        partitioned[frame * channels] = left;
+        partitioned[frame * channels + 1] = right;
+    }
+
+    tabletfx::PolyPitchShifter one_call(kSampleRate, channels);
+    tabletfx::PolyPitchShifter many_calls(kSampleRate, channels);
+    one_call.set_pitch_semitones(7.0F);
+    one_call.set_mix(0.35F);
+    one_call.set_level_db(-7.5F);
+    many_calls.set_pitch_semitones(7.0F);
+    many_calls.set_mix(0.35F);
+    many_calls.set_level_db(-7.5F);
+    one_call.process(whole, channels);
+
+    constexpr std::array<std::size_t, 8> frame_counts{1, 7, 63, 2, 128, 31, 255, 5};
+    std::size_t offset = 0;
+    std::size_t partition = 0;
+    while (offset < frames) {
+        const std::size_t count = std::min(
+            frame_counts[partition % frame_counts.size()], frames - offset);
+        many_calls.process(
+            std::span<float>(partitioned).subspan(offset * channels,
+                                                   count * channels),
+            channels);
+        offset += count;
+        ++partition;
+    }
+    for (std::size_t sample = 0; sample < whole.size(); ++sample) {
+        require(same_float_bits(whole[sample], partitioned[sample]),
+                "post-mix Level must be continuous across callback partitions");
+    }
 }
 
 void test_neutral_default_latency_and_memory() {
@@ -346,6 +459,7 @@ void test_chord_components_and_stereo_independence() {
 void test_process_does_not_allocate() {
     tabletfx::PolyPitchShifter shifter(kSampleRate, 2);
     shifter.set_pitch_semitones(-5.0F);
+    shifter.set_level_db(-6.0F);
     std::array<float, kBlockFrames * 2> block{};
     for (std::size_t i = 0; i < block.size(); ++i) {
         block[i] = static_cast<float>(0.2 * std::sin(0.13 * static_cast<double>(i)));
@@ -630,6 +744,9 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_neutral_default_latency_and_memory();
+        test_post_mix_level_default_identity_and_sanitization();
+        test_post_mix_level_positive_and_negative_gain();
+        test_post_mix_level_partition_continuity();
         test_wider_pitch_range_is_opt_in_and_per_instance();
         test_expression_position_mapping();
         test_pedal_sweep_matches_static_pitch_without_extra_state();

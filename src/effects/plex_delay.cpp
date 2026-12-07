@@ -75,11 +75,11 @@ PlexDelay::PlexDelay(float sample_rate, float max_delay_ms,
     constexpr std::size_t maximum_pitch_history_frames =
         plex_shift_history_storage_limit_bytes /
         (plex_delay_line_count * sizeof(float));
-    const double target_granule_frames = std::round(
+    const double maximum_granule_frames = std::round(
         static_cast<double>(sample_rate_) *
         static_cast<double>(plex_shift_max_granule_length_ms) / 1000.0);
     const std::size_t maximum_granule_frame_count =
-        static_cast<std::size_t>(std::max(1.0, target_granule_frames));
+        static_cast<std::size_t>(std::max(1.0, maximum_granule_frames));
     const std::size_t frames_per_granule =
         kPitchHistoryFramesPerGranule;
     const std::size_t requested_pitch_history_frames =

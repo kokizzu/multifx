@@ -16,6 +16,11 @@
 
 namespace {
 
+static_assert(static_cast<unsigned int>(tabletfx::FlangerAutoDepth::Off) == 0U);
+static_assert(static_cast<unsigned int>(tabletfx::FlangerAutoDepth::Low) == 1U);
+static_assert(static_cast<unsigned int>(tabletfx::FlangerAutoDepth::Medium) == 2U);
+static_assert(static_cast<unsigned int>(tabletfx::FlangerAutoDepth::High) == 3U);
+
 std::atomic<std::size_t> allocation_count{0};
 
 void require(bool condition, const std::string& message) {
@@ -147,12 +152,15 @@ void test_documented_controls_and_project_bounds() {
                 defaults.mode == tabletfx::ThruZeroMode::Manual &&
                 defaults.lfo_rate_hz == 0.25F && defaults.lfo_depth == 5.0F &&
                 defaults.lfo_quantize_steps == 0U &&
+                defaults.auto_depth == tabletfx::FlangerAutoDepth::Off &&
                 defaults.lfo_waveform == tabletfx::ThruZeroLfoWaveform::Sine &&
                 defaults.lfo_high_cut_hz == 50.0F &&
+                !defaults.lfo_bypass_reset &&
                 defaults.lfo_phase_degrees == 180.0F &&
                 defaults.vco_response == tabletfx::FlangerVcoResponse::Linear &&
                 defaults.vco_exponent == 1.0F &&
-                defaults.mix == 0.5F && defaults.smoothing_ms == 10.0F,
+                defaults.mix == 0.5F && defaults.smoothing_ms == 10.0F &&
+                defaults.bass_focus_amount == 0.0F,
             "project-authored through-zero defaults changed");
     require(flanger.current_wet_time_ms() == flanger.current_dry_time_ms(),
             "default Manual and Dry Delay positions should meet at the zero point");
@@ -173,9 +181,11 @@ void test_documented_controls_and_project_bounds() {
     parameters.lfo_high_cut_hz = 99.0F;
     parameters.lfo_phase_degrees = 400.0F;
     parameters.vco_response = static_cast<tabletfx::FlangerVcoResponse>(99);
+    parameters.auto_depth = static_cast<tabletfx::FlangerAutoDepth>(99);
     parameters.vco_exponent = 99.0F;
     parameters.mix = -1.0F;
     parameters.smoothing_ms = 2000.0F;
+    parameters.bass_focus_amount = 2.0F;
     flanger.set_parameters(parameters);
     const auto bounded = flanger.parameters();
     require(bounded.minimum_time_ms == 0.34F && bounded.maximum_time_ms == 20.0F &&
@@ -188,8 +198,10 @@ void test_documented_controls_and_project_bounds() {
                 bounded.lfo_high_cut_hz == 50.0F &&
                 bounded.lfo_phase_degrees == 360.0F &&
                 bounded.vco_response == tabletfx::FlangerVcoResponse::Linear &&
+                bounded.auto_depth == tabletfx::FlangerAutoDepth::Off &&
                 bounded.vco_exponent == 4.0F &&
-                bounded.mix == 0.0F && bounded.smoothing_ms == 1000.0F,
+                bounded.mix == 0.0F && bounded.smoothing_ms == 1000.0F &&
+                bounded.bass_focus_amount == 1.0F,
             "through-zero parameter bounds or invalid enum fallback changed");
 
     parameters = {};
@@ -208,6 +220,7 @@ void test_documented_controls_and_project_bounds() {
     parameters.vco_exponent = std::numeric_limits<float>::quiet_NaN();
     parameters.mix = std::numeric_limits<float>::quiet_NaN();
     parameters.smoothing_ms = std::numeric_limits<float>::quiet_NaN();
+    parameters.bass_focus_amount = std::numeric_limits<float>::quiet_NaN();
     flanger.set_parameters(parameters);
     const auto finite = flanger.parameters();
     require(finite.minimum_time_ms == 19.99F && finite.maximum_time_ms == 20.0F &&
@@ -219,8 +232,10 @@ void test_documented_controls_and_project_bounds() {
                 finite.lfo_high_cut_hz == 50.0F &&
                 finite.lfo_phase_degrees == 180.0F && finite.mix == 0.5F &&
                 finite.vco_response == tabletfx::FlangerVcoResponse::Exponential &&
+                finite.auto_depth == tabletfx::FlangerAutoDepth::Off &&
                 finite.vco_exponent == 1.0F &&
-                finite.smoothing_ms == 10.0F,
+                finite.smoothing_ms == 10.0F &&
+                finite.bass_focus_amount == 0.0F,
             "invalid through-zero parameters did not fall back to bounded values");
 
     parameters.vco_exponent = 0.0F;
@@ -1020,6 +1035,7 @@ void test_finite_recovery_layout_and_no_process_allocations() {
     auto_parameters.lfo_high_cut_hz = 1.0F;
     auto_parameters.vco_response = tabletfx::FlangerVcoResponse::Exponential;
     auto_parameters.vco_exponent = 2.0F;
+    auto_parameters.bass_focus_amount = 1.0F;
     tabletfx::ManualThruZeroFlanger auto_flanger(48000.0F, 1, auto_parameters);
     const std::size_t before_allocations = allocation_count.load(std::memory_order_relaxed);
     for (int iteration = 0; iteration < 100; ++iteration) {

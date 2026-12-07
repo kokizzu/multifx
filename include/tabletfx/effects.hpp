@@ -121,6 +121,14 @@ private:
     std::size_t ramp_remaining_ = 0;
 };
 
+// This is a project-authored source choice, not an assertion of Helix Stadium
+// source-list or DSP parity. PreEffectDry is usable when the caller supplies
+// the already-available pre-effect chain buffer to process_with_detector().
+enum class NoiseGateDetectorSource : std::uint8_t {
+    BlockInput,
+    PreEffectDry,
+};
+
 struct NoiseGateParameters {
     float threshold_db = -60.0F;
     float attenuation_db = -72.0F;
@@ -128,6 +136,7 @@ struct NoiseGateParameters {
     float attack_ms = 2.0F;
     float hold_ms = 20.0F;
     float release_ms = 80.0F;
+    NoiseGateDetectorSource detector_source = NoiseGateDetectorSource::BlockInput;
 };
 
 class NoiseGate final : public Effect {
@@ -142,10 +151,20 @@ public:
                    float attack_ms, float release_ms) noexcept;
     void configure(float sample_rate, NoiseGateParameters parameters) noexcept;
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
+    // Uses the selected detector source while applying gain only to program
+    // audio. In BlockInput mode the detector argument is ignored. In
+    // PreEffectDry mode callers must supply a pre-effect dry-chain span. The
+    // spans may alias; only their shared complete frames are processed, with
+    // detector samples read before the corresponding program frame is changed.
+    // No scratch memory or allocations are used.
+    void process_with_detector(std::span<float> interleaved,
+                               std::span<const float> detector,
+                               std::uint16_t channels) noexcept;
     void reset() noexcept override;
 
 private:
     float sample_rate_;
+    NoiseGateDetectorSource detector_source_ = NoiseGateDetectorSource::BlockInput;
     float threshold_;
     float close_threshold_;
     float closed_gain_;

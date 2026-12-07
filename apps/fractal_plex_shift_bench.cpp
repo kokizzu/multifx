@@ -34,7 +34,8 @@ double percent_of_deadline(double nanoseconds) {
 }
 
 void run_profile(std::string_view label, std::uint8_t voices,
-                 tabletfx::PlexPitchDirection direction) {
+                 tabletfx::PlexPitchDirection direction,
+                 float granule_length_ms, bool detune_only = false) {
     tabletfx::PlexDelayParameters parameters;
     parameters.active_lines = voices;
     parameters.pitch_shift_enabled = voices != 0U;
@@ -44,10 +45,13 @@ void run_profile(std::string_view label, std::uint8_t voices,
     parameters.diffusion = 0.2F;
     constexpr std::array<float, tabletfx::plex_delay_line_count> shifts{
         12.0F, 7.0F, -12.0F, -5.0F, 19.0F, 5.0F, -19.0F, 2.0F};
+    constexpr std::array<float, tabletfx::plex_delay_line_count> detune_only_cents{
+        25.0F, -25.0F, 12.0F, -12.0F, 8.0F, -8.0F, 4.0F, -4.0F};
     constexpr std::array<float, tabletfx::plex_delay_line_count> detunes{
         0.0F, -8.0F, 12.0F, 0.0F, -4.0F, 16.0F, 8.0F, -12.0F};
-    parameters.pitch_shift_semitones = shifts;
-    parameters.pitch_detune_cents = detunes;
+    constexpr std::array<float, tabletfx::plex_delay_line_count> no_shifts{};
+    parameters.pitch_shift_semitones = detune_only ? no_shifts : shifts;
+    parameters.pitch_detune_cents = detune_only ? detune_only_cents : detunes;
     tabletfx::PlexDelay delay(kSampleRate, 1000.0F, parameters);
 
     std::array<float, kFramesPerCallback * kChannels> block{};
@@ -96,17 +100,39 @@ void run_profile(std::string_view label, std::uint8_t voices,
 
 int main() {
     std::cout << std::fixed << std::setprecision(4)
-              << "Project-authored Plex Shift granule benchmark; 48 kHz, "
+              << "Project-authored Plex pitch-mode benchmark; 48 kHz, "
               << "stereo 128-frame callbacks (2.6667 ms deadline), "
               << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
               << " measured callbacks. Percentages are isolated processor-call "
-              << "cost, not total-chain or device latency.\n";
+              << "cost, not total-chain or device latency. Project granule range "
+              << tabletfx::plex_shift_min_granule_length_ms << "–"
+              << tabletfx::plex_shift_max_granule_length_ms
+              << " ms at this 48 kHz sample rate.\n";
     run_profile("matrix-no-pitch", 0U,
-                tabletfx::PlexPitchDirection::forward);
-    run_profile("one-voice", 1U, tabletfx::PlexPitchDirection::forward);
-    run_profile("four-voice", 4U, tabletfx::PlexPitchDirection::forward);
-    run_profile("eight-voice", 8U, tabletfx::PlexPitchDirection::forward);
+                tabletfx::PlexPitchDirection::forward,
+                tabletfx::plex_shift_default_granule_length_ms);
+    run_profile("one-voice", 1U, tabletfx::PlexPitchDirection::forward,
+                tabletfx::plex_shift_default_granule_length_ms);
+    run_profile("four-voice", 4U, tabletfx::PlexPitchDirection::forward,
+                tabletfx::plex_shift_default_granule_length_ms);
+    run_profile("eight-voice", 8U, tabletfx::PlexPitchDirection::forward,
+                tabletfx::plex_shift_default_granule_length_ms);
     run_profile("eight-voice-reverse", 8U,
-                tabletfx::PlexPitchDirection::reverse);
+                tabletfx::PlexPitchDirection::reverse,
+                tabletfx::plex_shift_default_granule_length_ms);
+    run_profile("eight-voice-short-granule", 8U,
+                tabletfx::PlexPitchDirection::forward,
+                tabletfx::plex_shift_min_granule_length_ms);
+    run_profile("eight-voice-long-granule", 8U,
+                tabletfx::PlexPitchDirection::forward,
+                tabletfx::plex_shift_max_granule_length_ms);
+    run_profile("detune-one-voice", 1U,
+                tabletfx::PlexPitchDirection::forward, 2.0F, true);
+    run_profile("detune-four-voices", 4U,
+                tabletfx::PlexPitchDirection::forward, 2.0F, true);
+    run_profile("detune-eight-voices", 8U,
+                tabletfx::PlexPitchDirection::forward, 2.0F, true);
+    run_profile("detune-eight-voices-long-granule", 8U,
+                tabletfx::PlexPitchDirection::forward, 15.0F, true);
     return 0;
 }

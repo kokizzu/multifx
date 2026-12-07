@@ -171,10 +171,14 @@ void Phaser::process(std::span<float> interleaved,
 void Phaser::reset() noexcept {
     state_ = {};
     previous_wet_ = {};
+    reset_modulation_phase();
+    retarget(true);
+}
+
+void Phaser::reset_modulation_phase() noexcept {
     sine_phase_ = 0.0F;
     cosine_phase_ = 1.0F;
     normalization_counter_ = 0;
-    retarget(true);
 }
 
 float Phaser::bounded(float value, float fallback,

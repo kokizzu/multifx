@@ -11,6 +11,8 @@ namespace tabletfx {
 
 struct PhaserParameters {
     float rate_hz = 0.5F;
+    // Project-authored tempo mapping. Prime documents a Sync On/Off control,
+    // but not BPM limits or the available sync divisions.
     bool tempo_sync = false;
     float tempo_bpm = 120.0F;
     DelayDivision tap_division = DelayDivision::quarter;
@@ -45,6 +47,8 @@ public:
     [[nodiscard]] float effective_rate_hz() const noexcept;
 
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
+    // Restart only the LFO phase for the global TAP action; preserve filter history.
+    void reset_modulation_phase() noexcept override;
     void reset() noexcept override;
 
 private:

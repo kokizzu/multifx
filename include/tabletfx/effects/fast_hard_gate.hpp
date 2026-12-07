@@ -68,8 +68,8 @@ inline constexpr std::array<EffectParameterDescriptor, 6>
         {"floor_db", "Closed floor", "dB", EffectParameterKind::continuous,
          -96.0F, -120.0F, 0.0F, 0.1F,
          EffectParameterSmoothing::effect_controlled,
-         EffectParameterMaximumRule::fixed, 0.0F,
-         "Effective maximum is the Threshold value."},
+         EffectParameterMaximumRule::minimum_of_fixed_and_parameter, 0.0F,
+         "Effective maximum is the Threshold value.", "threshold_db"},
         {"hysteresis_db", "Hysteresis", "dB",
          EffectParameterKind::continuous, 4.0F, 0.0F, 24.0F, 0.1F,
          EffectParameterSmoothing::immediate},
@@ -110,6 +110,10 @@ static_assert(kFastHardGateDescriptor.state_bytes == sizeof(FastHardGate));
 static_assert(kFastHardGateDescriptor.fixed_latency_frames == 0U);
 static_assert(!kFastHardGateDescriptor.process_allocates);
 static_assert(!kFastHardGateDescriptor.process_uses_locks);
+static_assert(kFastHardGateParameterDescriptors[1].maximum_rule ==
+              EffectParameterMaximumRule::minimum_of_fixed_and_parameter);
+static_assert(kFastHardGateParameterDescriptors[1].maximum_parameter_key ==
+              "threshold_db");
 static_assert(kFastHardGateParameterDescriptors[0].default_value ==
               FastHardGateParameters{}.threshold_db);
 static_assert(kFastHardGateParameterDescriptors[1].default_value ==

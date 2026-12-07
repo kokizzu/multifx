@@ -58,23 +58,18 @@ The Guide lists these controls and distinctions:
 | Input Mode | Mono sums inputs before processing. Stereo routes L to voices 1/3 and R to voices 2/4 for Quad types; Dual routes L/R to voices 1/2. |
 | LFO | Shared Rate, Tempo, and Depth modulate detune. The Guide describes 90-degree phase offsets among voices. |
 | Master and Mix | Master Level, Pan, Feedback, Pitch, Delay, and Mix. |
-| Detector Source | For types that use the detector, selects Block In or physical Input 1/2/3/4. Block In analyzes at the Pitch-block input, including Pitch-block feedback, and can follow delay/effect tails; a physical Input source is independent of preceding preset effects and may help single-note tracking. Detune and Crystal types do not use the detector. |
-| Pitch Tracking | Chromatic types can optimize shifting for single NOTES or CHORDS. This is distinct from the separate Tracking control on Whammy and Virtual Capo, which fine-tunes pitch-shifter splice length; neither setting establishes note handling for other types. The guide gives no detector algorithm, quality, or latency measurements. |
-| Tracking (Whammy / Virtual Capo) | Fine-tunes pitch-shifter splice length; for large shifts, adjustment may improve shifted-note quality. This is not the Chromatic NOTES/CHORDS optimization mode. |
-| Formant Correction | ON/OFF for Chromatic, Diatonic, Arpeggiator, and Custom Shifter. It compensates for large shifts moving natural guitar/cab resonances along with pitch; the guide does not detail its algorithm. |
-| Formant Shift | Moves resonances by ±12 semitones without changing note pitch; it adjusts the perceived body size/timbre and works with Formant Correction. |
+| Detector Source | Block In or physical Input 1/2/3/4 supplies pitch information. Block In can follow delay/effect tails and Pitch-block feedback; a physical input is independent of preceding preset effects. Detune and Crystal types do not use the detector. |
+| Pitch Tracking | Chromatic types can optimize shifting for single NOTES or CHORDS; the guide gives no algorithm, quality, or latency measurements. |
+| Formant Correction | ON/OFF for Chromatic, Diatonic, Arpeggiator, and Custom Shifter; intended to retain natural guitar/cab resonances during larger shifts. |
+| Formant Shift | ±12 semitones for the resonances without changing pitch; works together with Formant Correction. |
 
-**Pitch-control applicability audit (2026-12-07):** the November 2026
-Blocks Guide cover and comparison table include FM9 and say feature availability
-varies by product. Its printed pp. 76–78 distinguish Detector Source, Chromatic
-Pitch Tracking (NOTES/CHORDS), Whammy/Virtual Capo Tracking (splice length),
-Formant Correction, and Formant Shift. The live [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/)
-describes the guide as covering Axe-Fx III/FM3 only and lists firmware v12.0
-for FM9 Original/Turbo, not Mark II Turbo by name. The [official product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit)
-confirms the Mark II Turbo SKU but does not identify its control/firmware
-applicability. Exact Mark II Turbo behavior and installed firmware therefore
-remain unverified. The guide does not publish the detector/formant algorithms,
-most defaults, DSP cost, or latency.
+**Pitch-control applicability audit (2026-12-06):** the current Blocks Guide PDF
+names FM9 in its introduction and says some features vary by product, while the
+live FM9 Downloads page describes the guide as covering Axe-Fx III/FM3 only.
+Firmware v12.0 is listed for FM9 Original/Turbo, not Mark II Turbo by name. The
+exact Mark II Turbo controls and installed firmware therefore remain unverified.
+The guide does not provide tracking or formant algorithms, defaults (except
+Formant Shift's ±12-semitone span), DSP cost, or latency for these controls.
 
 **Notes/Chords tracking audit:** The Guide describes this as a tracking mode for
 the Chromatic pitch shifter; it does not specify the detector algorithm or

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "tabletfx/effect_descriptor.hpp"
 #include "tabletfx/effect.hpp"
 
 #include <array>

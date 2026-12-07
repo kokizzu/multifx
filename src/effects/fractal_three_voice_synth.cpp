@@ -263,7 +263,6 @@ void FractalThreeVoiceSynth::process_bass_detector(
         : 0.0F;
     bass_detector_write_ =
         (bass_detector_write_ + 1U) % kBassDetectorFrame;
-
     if (bass_detector_count_ < kBassDetectorFrame) {
         ++bass_detector_count_;
         if (bass_detector_count_ < kBassDetectorFrame) {
@@ -730,6 +729,7 @@ void FractalThreeVoiceSynth::process(
         }
     }
 }
+
 void FractalThreeVoiceSynth::process_bypassed(
     std::span<float> interleaved, const std::uint16_t channels) noexcept {
     if (config_.bypass_mode != FractalSynthBypassMode::Mute ||
@@ -738,6 +738,5 @@ void FractalThreeVoiceSynth::process_bypassed(
     }
     std::fill(interleaved.begin(), interleaved.end(), 0.0F);
 }
-
 
 }  // namespace tabletfx::effects

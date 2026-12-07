@@ -24,6 +24,13 @@ struct EssexVibeParameters {
     float spread = 0.0F;
     // Project-authored linear output gain; 1.0 is unity.
     float level = 1.0F;
+    // Shared system tempo input. Disabled by default so existing free-rate
+    // presets retain their current sound. BPM and beat-period limits are
+    // project choices, not Line 6 Essex Vibe specifications.
+    bool tempo_sync = false;
+    float tempo_bpm = 120.0F;
+    // Quarter-note beats per LFO cycle: 1 = quarter, 0.5 = eighth, 4 = whole.
+    float beats_per_cycle = 1.0F;
 };
 
 class EssexVibe final : public Effect {
@@ -42,11 +49,16 @@ public:
     // small filter history. Invoke before audio processing or at a safe block
     // boundary; process() itself performs no allocation.
     void configure(float sample_rate, EssexVibeParameters parameters) noexcept;
+    // Updates the shared quarter-note BPM and selected note period. The
+    // oscillator increments are prepared here, outside process().
+    void set_tempo_sync(bool enabled, float bpm,
+                        float beats_per_cycle) noexcept;
 
     [[nodiscard]] EssexVibeParameters parameters() const noexcept {
         return parameters_;
     }
     [[nodiscard]] float sample_rate() const noexcept { return sample_rate_; }
+    [[nodiscard]] float effective_rate_hz() const noexcept;
 
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
@@ -71,6 +83,12 @@ private:
     [[nodiscard]] static float bounded(float value, float fallback,
                                        float minimum, float maximum) noexcept;
     [[nodiscard]] float coefficient_for(float lfo_value) const noexcept;
+    static constexpr float kMinimumTempoBpm = 20.0F;
+    static constexpr float kMaximumTempoBpm = 300.0F;
+    static constexpr float kMinimumBeatsPerCycle = 1.0F / 6.0F;
+    static constexpr float kMaximumBeatsPerCycle = 4.0F;
+    static constexpr float kMinimumTempoRateHz = 0.05F;
+    static constexpr float kMaximumTempoRateHz = 30.0F;
     void prepare_coefficients() noexcept;
     void prepare_oscillator() noexcept;
 

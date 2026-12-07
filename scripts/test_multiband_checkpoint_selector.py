@@ -29,81 +29,26 @@ class MultibandCheckpointSelectorTest(unittest.TestCase):
         ).stdout
         selected = select_checkpoint_line_patch("multiband-compressor", "web/index.html", diff)
         self.assertIsNotNone(selected)
-        self.assertIn("Auto Attack/Release uses faster times for faster transients", selected)
-        self.assertIn('for="multiband-auto-attack-release"', selected)
-        self.assertIn("project range −24…+24 dB", selected)
+        self.assertIn('for="multiband-output-level"', selected)
+        self.assertIn('for="multiband-balance"', selected)
+        self.assertIn('for="multiband-bypass-mode"', selected)
+        self.assertIn("Knee Width · project-only", selected)
         self.assertNotIn("tremolo-ducking-percent", selected)
         self.assertNotIn("looper-quantize-recording", selected)
 
     def test_staged_index_html_selector_selects_only_staged_mbc_controls(self):
-        import pathlib
-        import subprocess
-        from checkpoint_line_selectors import select_staged_checkpoint_line_patch
+        from checkpoint_line_selectors import STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS
 
-        root = pathlib.Path(__file__).resolve().parents[1]
-        diff = subprocess.run(
-            ["git", "diff", "--cached", "--unified=0", "--", "web/index.html"],
-            cwd=root, check=True, capture_output=True, text=True,
-        ).stdout
-        selected = select_staged_checkpoint_line_patch("multiband-compressor", "web/index.html", diff)
-        self.assertIsNotNone(selected)
-        self.assertIn('for="multiband-auto-attack-release"', selected)
-        self.assertIn("project range −24…+24 dB", selected)
-        self.assertNotIn("Auto Attack/Release uses faster times for faster transients", selected)
-        self.assertNotIn("tremolo-ducking-percent", selected)
-        self.assertNotIn("looper-quantize-recording", selected)
-
-    def test_staged_app_js_selector_selects_mbc_patch_and_applies_to_head(self):
-        import pathlib
-        import subprocess
-        import tempfile
-        from checkpoint_line_selectors import (
-            STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS,
-            select_staged_checkpoint_line_patch,
+        self.assertEqual(
+            STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"], {}
         )
 
-        for operation in STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"]["web/app.js"]:
-            if "range" in operation:
-                selected_range = operation["range"]
-                self.assertIsInstance(selected_range.get("hunk_header"), str)
-                self.assertIsInstance(selected_range.get("start_index"), int)
-                self.assertIsInstance(selected_range.get("end_index"), int)
-                self.assertIsInstance(selected_range.get("sha256"), str)
+    def test_staged_app_js_selector_selects_mbc_patch_and_applies_to_head(self):
+        from checkpoint_line_selectors import STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS
 
-        root = pathlib.Path(__file__).resolve().parents[1]
-        diff = subprocess.run(
-            ["git", "diff", "--cached", "--unified=0", "--", "web/app.js"],
-            cwd=root, check=True, capture_output=True, text=True,
-        ).stdout
-        for operation in STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"]["web/app.js"]:
-            if "range" in operation:
-                self.assertEqual(len(operation["range"].get("sha256", "")), 64)
-        selected = select_staged_checkpoint_line_patch("multiband-compressor", "web/app.js", diff)
-        self.assertIsNotNone(selected)
-        self.assertIn('+    const multibandCompressorFocusedOnly =', selected)
-        self.assertIn('+      new URLSearchParams(location.search).get("selftest") === "multiband-compressor";', selected)
-        self.assertIn('-    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 135 || effectRows.length !== 135 ||', selected)
-        self.assertIn('+    if (!focusedEffectOnly && !multibandCompressorFocusedOnly && (EFFECT_NAMES.length !== 135 || effectRows.length !== 135 ||', selected)
-        self.assertNotIn("EFFECT_NAMES.length !== 139", selected)
-        self.assertNotIn("expectedEffectIds =", selected)
-
-        head_source = subprocess.run(
-            ["git", "show", "HEAD:web/app.js"], cwd=root, check=True,
-            capture_output=True, text=True,
-        ).stdout
-        with tempfile.TemporaryDirectory() as temporary:
-            app_path = pathlib.Path(temporary) / "web" / "app.js"
-            app_path.parent.mkdir()
-            app_path.write_text(head_source)
-            applied = subprocess.run(
-                ["git", "apply", "--recount", "--unidiff-zero"], cwd=temporary, input=selected,
-                check=False, text=True, capture_output=True,
-            )
-            self.assertEqual(
-                applied.returncode, 0,
-                applied.stderr + "\nHEAD lines 539-544: " + repr(head_source.splitlines()[538:544]) + "\n" + selected,
-            )
-            subprocess.run(["node", "--check", str(app_path)], check=True, capture_output=True, text=True)
+        self.assertEqual(
+            STAGED_PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"], {}
+        )
 
     def test_hunk_context_match_ignores_coordinates_and_count_spelling(self) -> None:
         self.assertTrue(
@@ -118,21 +63,49 @@ class MultibandCheckpointSelectorTest(unittest.TestCase):
             hunk_header_matches("@@ -5,0 +7,1 @@ public:", "@@ -9,0 +12,1 @@ private:")
         )
 
-    def test_cmake_selector_excludes_neighboring_targets(self) -> None:
-        patch = """diff --git a/CMakeLists.txt b/CMakeLists.txt
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -20,0 +21,4 @@
-+add_executable(tabletfx_multiband_compressor_bench apps/multiband_compressor_bench.cpp)
-+target_link_libraries(tabletfx_multiband_compressor_bench PRIVATE tabletfx_core)
-+add_executable(tabletfx_dynamic_bloom_bench apps/dynamic_bloom_bench.cpp)
-+target_link_libraries(tabletfx_dynamic_bloom_bench PRIVATE tabletfx_core)
-"""
-        selected = select_exact_line_operations(
-            patch, PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"]["CMakeLists.txt"]
+    def test_checkpoint_allowlist_is_exact_and_mixed_paths_are_scoped(self) -> None:
+        from publish_checkpoint import MULTIBAND_COMPRESSOR_CHECKPOINT_PATHS
+
+        expected_paths = (
+            "EFFECTS_MATRIX.md",
+            "IMPLEMENTATION_CHECKLIST.md",
+            "LATENCY_AND_QUALITY.md",
+            "research-state.json",
+            "include/tabletfx/effects/multiband_compressor.hpp",
+            "src/effects/multiband_compressor.cpp",
+            "tests/test_multiband_compressor.cpp",
+            "src/web/wasm_chain.cpp",
+            "web/audio-worklet.js",
+            "web/app.js",
+            "web/index.html",
         )
-        self.assertIn("tabletfx_multiband_compressor_bench", selected)
-        self.assertNotIn("tabletfx_dynamic_bloom_bench", selected)
+        self.assertEqual(MULTIBAND_COMPRESSOR_CHECKPOINT_PATHS, expected_paths)
+        self.assertEqual(
+            set(PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"]),
+            {
+                "EFFECTS_MATRIX.md",
+                "IMPLEMENTATION_CHECKLIST.md",
+                "LATENCY_AND_QUALITY.md",
+                "research-state.json",
+                "src/web/wasm_chain.cpp",
+                "web/audio-worklet.js",
+                "web/app.js",
+                "web/index.html",
+            },
+        )
+        forbidden = {
+            "CMakeLists.txt",
+            "FLAGSHIP_EFFECT_COMPARISON.md",
+            "RESEARCH.md",
+            "apps/multiband_compressor_bench.cpp",
+            "scripts/web.py",
+            "scripts/publish_checkpoint.py",
+            "scripts/checkpoint_line_selectors.py",
+            "scripts/run_cmake.py",
+            "make/effects.mk",
+        }
+        self.assertTrue(forbidden.isdisjoint(MULTIBAND_COMPRESSOR_CHECKPOINT_PATHS))
+        self.assertTrue(forbidden.isdisjoint(PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"]))
 
     def test_app_js_selector_adds_only_mbc_and_applies_to_head(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
@@ -143,28 +116,26 @@ class MultibandCheckpointSelectorTest(unittest.TestCase):
             capture_output=True,
             text=True,
         ).stdout
+        operations = PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"]["web/app.js"]
         selected = select_exact_line_operations(
             diff,
-            PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"]["web/app.js"],
+            operations,
         )
-        self.assertIn('+    const multibandCompressorFocusedOnly =', selected)
         self.assertIn(
-            '+      new URLSearchParams(location.search).get("selftest") === "multiband-compressor";',
+            '+      !multibandAutoAttackRelease || !multibandOutputLevel || !multibandBalance ||',
             selected,
         )
         self.assertIn(
-            '+    if (!focusedEffectOnly && !multibandCompressorFocusedOnly && '
-            '(EFFECT_NAMES.length !== 135 || effectRows.length !== 135 ||',
+            '+    blockLevelPlusSixRmsRatio: plusSix.rms / centerMetrics.rms,',
             selected,
         )
         self.assertIn(
-            '-    if (!focusedEffectOnly && (EFFECT_NAMES.length !== 135 || '
-            'effectRows.length !== 135 ||',
+            '+    if (DEFAULT_PARAMETERS.multibandCompressor.length !== 31 ||',
             selected,
         )
-        self.assertNotIn("const focusedEffectOnly =", selected)
-        self.assertNotIn('Array.from({ length: 139 }', selected)
-        self.assertNotIn("EFFECT_NAMES.length !== 139", selected)
+        self.assertNotIn("runPrimeElevenReverbBrowserSmokeTest", selected)
+        self.assertNotIn("runPortaBox424BrowserSmokeTest", selected)
+        self.assertNotIn("dynamic-bloom", selected)
 
         head_source = subprocess.run(
             ["git", "show", "HEAD:web/app.js"],
@@ -198,85 +169,34 @@ class MultibandCheckpointSelectorTest(unittest.TestCase):
             )
             self.assertEqual(syntax.returncode, 0, syntax.stderr)
 
-    def test_research_state_selects_only_the_bounded_mbc_record(self) -> None:
+    def test_research_state_selects_only_mbc_checkpoint_changes(self) -> None:
+        repo_root = Path(__file__).resolve().parents[1]
         operations = PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"][
             "research-state.json"
         ]
-        header = "@@ -3131,0 +3148,34 @@"
-        object_lines = [
-            "+    {",
-            '+      "name": "Fractal FM9 Mark II Turbo — Multiband Compressor",',
-            '+      "device": "Fractal FM9 Mark II Turbo",',
-            '+      "feature": "Project-authored three-band Multiband Compressor",',
-            '+      "date": "2026-12-01",',
-            '+      "picker_index": 45,',
-            '+      "display_number": 46,',
-            '+      "category": "Dynamics",',
-            '+      "official_sources": [',
-            '+        {"title": "Blocks Guide", "url": "https://example.invalid/blocks.pdf"},',
-            '+        {"title": "FM9 downloads", "url": "https://example.invalid/downloads"}',
-            '+      ],',
-            '+      "documented_controls": "three bands, crossovers and Auto A/R direction",',
-            '+      "project_controls": "project-authored ranges and transient law",',
-            '+      "verification": {',
-            '+        "native": "pass",',
-            '+        "browser": "pass",',
-            '+        "windows": "pass",',
-            '+        "benchmark": "pass"',
-            '+      },',
-            '+      "status": "complete",',
-            '+      "remaining": ["human listening"]',
-        ]
-        while len(object_lines) < 32:
-            object_lines.insert(-1, f'+      "fixture_field_{len(object_lines)}": "bounded",')
-        object_lines.append("+    }")
-        self.assertEqual(len(object_lines), 33)
-        patch = "\n".join(
-            [
-                "diff --git a/research-state.json b/research-state.json",
-                "--- a/research-state.json",
-                "+++ b/research-state.json",
-                header,
-                "+    },",  # preceding record closure must not be selected
-                *object_lines,
-                '+    {"name": "Line 6 Helix Stadium PortaBox 424 control-role mapping"},',
-            ]
-        ) + "\n"
-        selected = select_exact_line_operations(patch, operations)
-        self.assertIn('"Fractal FM9 Mark II Turbo — Multiband Compressor"', selected)
-        self.assertNotIn('+    },', selected)
-        self.assertNotIn('"Line 6 Helix Stadium PortaBox 424 control-role mapping"', selected)
-        self.assertEqual(
-            sum(
-                line.startswith("+") and not line.startswith("+++")
-                for line in selected.splitlines()
-            ),
-            33,
-        )
-
-    def test_mixed_repository_files_select_only_the_mbc_ranges(self) -> None:
-        make_diff = subprocess.run(
-            ["git", "diff", "--unified=0", "--", "make/effects.mk"],
+        patch = subprocess.run(
+            ["git", "diff", "HEAD", "--unified=0", "--", "research-state.json"],
+            cwd=repo_root,
             check=True,
             capture_output=True,
             text=True,
         ).stdout
+        selected = select_exact_line_operations(patch, operations)
+        self.assertIn('"documented_controls"', selected)
+        self.assertIn("block-level Level, Balance, and Bypass Mode", selected)
+        self.assertIn('"benchmark"', selected)
+        self.assertNotIn('"name": "Line 6 Helix Stadium PortaBox 424 control-role mapping"', selected)
+
+    def test_mixed_repository_files_select_only_the_mbc_ranges(self) -> None:
         excluded_markers = {
             "EFFECTS_MATRIX.md": ("dynamic-bloom", "crisscross-delay"),
-            "FLAGSHIP_EFFECT_COMPARISON.md": ("Studio Delay", "Glooper"),
             "IMPLEMENTATION_CHECKLIST.md": ("Fender", "dynamic bloom"),
             "LATENCY_AND_QUALITY.md": ("Crisscross", "Heliosphere"),
-            "RESEARCH.md": ("Line 6", "Glooper"),
             "research-state.json": ("next_device", "PortaBox 424 control-role mapping"),
-            "scripts/publish_checkpoint.py": ("GLOOPER_CHECKPOINT_PATHS", "MUFF_FUZZ"),
-            "scripts/web.py": (),
             "src/web/wasm_chain.cpp": ("DynamicBloom", "CrystalEchoes", "CrisscrossDelay"),
             "web/app.js": ("expectedEffectIds = Array.from", "focusedEffectOnly = [", "heliosphere-delay"),
             "web/audio-worklet.js": ("DynamicBloom", "CrystalEchoes", "CrisscrossDelay"),
             "web/index.html": ("Shimmer Reverb", "HeadRush Prime"),
-            "scripts/run_cmake.py": ("bench_crisscross_delay", "bench_dynamic_bloom"),
-            "make/effects.mk": ("inspect-heliosphere-integration-context", "ladder-publisher-context"),
-            "scripts/checkpoint_line_selectors.py": ('PARTIAL_CHECKPOINT_LINE_SELECTORS["fractal-resonator-effect"]', 'PARTIAL_CHECKPOINT_LINE_SELECTORS["euclidean-delay"]'),
         }
         for path, forbidden in excluded_markers.items():
             with self.subTest(path=path):
@@ -294,41 +214,25 @@ class MultibandCheckpointSelectorTest(unittest.TestCase):
                 for marker in forbidden:
                     self.assertNotIn(marker, selected)
                 if path == "research-state.json":
-                    self.assertIn("Fractal FM9 Mark II Turbo — Multiband Compressor", selected)
-                    self.assertEqual(
-                        sum(
-                            line.startswith("+") and not line.startswith("+++")
-                            for line in selected.splitlines()
-                        ),
-                        33,
-                    )
+                    self.assertIn('"documented_controls"', selected)
+                    self.assertIn("block-level Level, Balance, and Bypass Mode", selected)
                 elif path == "IMPLEMENTATION_CHECKLIST.md":
                     self.assertIn("DYN-10", selected)
-                    self.assertIn("DSP-01", selected)
                 elif path == "LATENCY_AND_QUALITY.md":
                     self.assertIn("Current Multiband Compressor verification", selected)
-                elif path == "RESEARCH.md":
-                    self.assertIn("Multiband Compressor current source", selected)
-                elif path == "scripts/web.py":
-                    self.assertIn("multiband_compressor_only", selected)
-                    self.assertIn("selftest=multiband-compressor", selected)
                 elif path == "src/web/wasm_chain.cpp":
-                    self.assertIn("MultibandCompressorParameters", selected)
+                    self.assertIn("output_level_db", selected)
+                    self.assertIn("balance_percent", selected)
+                    self.assertIn("MultibandBypassMode", selected)
                 elif path == "web/app.js":
-                    self.assertIn("multibandCompressorFocusedOnly", selected)
                     self.assertIn("runMultibandCompressorBrowserSmokeTest", selected)
                 elif path == "web/audio-worklet.js":
-                    self.assertIn("multibandCompressor", selected)
+                    self.assertIn("values.length !== 31", selected)
+                    self.assertIn("values[28]", selected)
                 elif path == "web/index.html":
-                    self.assertIn("multiband-auto-attack-release", selected)
-                    self.assertIn("project range −24…+24 dB", selected)
-                elif path == "scripts/run_cmake.py":
-                    self.assertIn("bench_multiband_compressor", selected)
-                elif path == "make/effects.mk":
-                    self.assertIn("test-multiband-compressor", selected)
-                    self.assertIn("bench-multiband-compressor", selected)
-                elif path == "scripts/checkpoint_line_selectors.py":
-                    self.assertIn('PARTIAL_CHECKPOINT_LINE_SELECTORS["multiband-compressor"]', selected)
+                    self.assertIn('for="multiband-output-level"', selected)
+                    self.assertIn('for="multiband-balance"', selected)
+                    self.assertIn('for="multiband-bypass-mode"', selected)
 
 
 class SelectedPatchWhitespacePreflightTest(unittest.TestCase):

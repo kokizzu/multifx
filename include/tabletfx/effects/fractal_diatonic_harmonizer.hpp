@@ -10,6 +10,8 @@
 
 namespace tabletfx::effects {
 
+class FractalCustomShifter;
+
 struct FractalDiatonicVoiceParameters {
     // Project mapping: 0 is unison; positive/negative values move by that many
     // scale steps relative to the detected input note. This intentionally
@@ -117,6 +119,8 @@ public:
                  std::uint16_t channels) noexcept override;
 
 private:
+    friend class FractalCustomShifter;
+
     class PitchTracker {
     public:
         explicit PitchTracker(float sample_rate) noexcept;

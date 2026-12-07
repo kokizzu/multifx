@@ -254,9 +254,9 @@ private:
     void prepare_time_lfos() noexcept;
     void reset_time_lfos() noexcept;
     void prepare_chorus_lfos() noexcept;
+    void advance_chorus_lfos() noexcept;
     [[nodiscard]] float chorus_lfo_offset_frames(
         std::size_t line) const noexcept;
-    void advance_chorus_lfos() noexcept;
     [[nodiscard]] float time_lfo_waveform_value(std::size_t lfo,
                                                 std::size_t line) const noexcept;
     [[nodiscard]] float time_lfo_offset_frames(std::size_t line) const noexcept;
@@ -314,10 +314,10 @@ private:
     std::uint32_t ring_mod_normalization_counter_ = 0U;
     bool ring_mod_active_ = false;
     std::array<float, multi_delay_line_count> chorus_lfo_depth_frames_{};
-    std::array<float, multi_delay_line_count> chorus_lfo_sine_increment_{};
-    std::array<float, multi_delay_line_count> chorus_lfo_cosine_increment_{};
     std::array<float, multi_delay_line_count> chorus_lfo_sine_{};
     std::array<float, multi_delay_line_count> chorus_lfo_cosine_{};
+    std::array<float, multi_delay_line_count> chorus_lfo_sine_increment_{};
+    std::array<float, multi_delay_line_count> chorus_lfo_cosine_increment_{};
     std::array<std::uint32_t, multi_delay_line_count>
         chorus_lfo_normalization_counter_{};
     bool chorus_lfo_initialized_ = false;

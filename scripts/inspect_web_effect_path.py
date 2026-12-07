@@ -53,8 +53,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
-if __name__ == "__main__":
     from pathlib import Path as _Path
 
     _app_path = _Path(__file__).resolve().parents[1] / "web" / "app.js"
@@ -109,11 +107,89 @@ if __name__ == "__main__":
     for _index in _count_matches:
         print(f"{_index + 1:4}: {_app_lines[_index]}")
 from pathlib import Path as _EffectPath
+import re as _effect_re
 
-_effect_app = _EffectPath(__file__).resolve().parents[1] / "web" / "app.js"
-_effect_lines = _effect_app.read_text(encoding="utf-8").splitlines()
-for _effect_index, _effect_line in enumerate(_effect_lines):
-    if "The all-effect chain must contain" in _effect_line:
-        print("===== all-effect chain assertion context =====")
-        for _effect_context_index in range(max(0, _effect_index - 40), min(len(_effect_lines), _effect_index + 26)):
-            print(f"{_effect_context_index + 1}: {_effect_lines[_effect_context_index]}")
+_effect_root = _EffectPath(__file__).resolve().parents[1]
+
+
+def _show_effect_path_context(label, relative_path, markers, before=3, after=6, limit=12, tail=False):
+    path = _effect_root / relative_path
+    lines = path.read_text(encoding="utf-8").splitlines()
+    matches = []
+    for line_index, line in enumerate(lines):
+        if any(_effect_re.search(marker, line, _effect_re.IGNORECASE) for marker in markers):
+            matches.append(line_index)
+    print(f"===== {label} ({relative_path}; {len(matches)} matches) =====")
+    if not matches:
+        return
+    selected = matches[-limit:] if tail else matches[:limit]
+    for line_index in selected:
+        start = max(0, line_index - before)
+        end = min(len(lines), line_index + after + 1)
+        print(f"--- {line_index + 1} ---")
+        for context_index in range(start, end):
+            print(f"{context_index + 1}: {lines[context_index]}")
+    if len(matches) > limit:
+        print(f"... {len(matches) - limit} more matching lines omitted")
+
+
+_multi_delay_html = (_effect_root / "web" / "index.html").read_text(encoding="utf-8")
+print("===== Multi-Delay picker row and controls (web/index.html) =====")
+for _row_match in _effect_re.finditer(r"<label\b[^>]*class=\"effect-row\"[^>]*>.*?</label>", _multi_delay_html, _effect_re.DOTALL):
+    if 'data-effect="72"' in _row_match.group(0):
+        _row_line = _multi_delay_html.count("\n", 0, _row_match.start()) + 1
+        print(f"picker row at line {_row_line}: {_row_match.group(0).replace(chr(10), ' ')}")
+for _control_match in _effect_re.finditer(r"<(?:input|select|textarea)\b[^>]*\bid=\"[^\"]*multi[-_]?delay[^\"]*\"[^>]*>", _multi_delay_html, _effect_re.IGNORECASE | _effect_re.DOTALL):
+    _control_line = _multi_delay_html.count("\n", 0, _control_match.start()) + 1
+    print(f"control at line {_control_line}: {_control_match.group(0).replace(chr(10), ' ')}")
+_show_effect_path_context(
+    "Multi-Delay per-line control rows",
+    "web/index.html",
+    [r"data-multi-delay-line"],
+    before=2,
+    after=14,
+    limit=8,
+)
+
+_show_effect_path_context(
+    "Multi-Delay app defaults and control declarations",
+    "web/app.js",
+    [r"multiDelay\s*:", r"const\s+multiDelayLineControls", r"const\s+multiDelayControls"],
+    before=2,
+    after=16,
+    limit=6,
+)
+_show_effect_path_context(
+    "Multi-Delay update payload and browser selftests",
+    "web/app.js",
+    [r"function\s+updateMultiDelayOptions", r'type:\s*[\"\']multi-delay', r"const multiDelayDefaults", r"async function runMultiDelayBrowserSmokeTest", r"multiDelaySmoke\s*=\s*await"],
+    before=2,
+    after=45,
+    limit=8,
+)
+_show_effect_path_context(
+    "Multi-Delay Worklet message and WASM setter",
+    "web/audio-worklet.js",
+    [r"multi-delay", r"multi_delay", r"MultiDelay"],
+    before=3,
+    after=7,
+    limit=24,
+)
+_show_effect_path_context(
+    "Multi-Delay browser/audio test wiring",
+    "scripts/web.py",
+    [r"multi-delay", r"multi_delay", r"multiDelay"],
+    before=3,
+    after=6,
+    limit=20,
+)
+_show_effect_path_context(
+    "Multi-Delay shared Worklet smoke harness references",
+    "web/worklet-smoke.js",
+    [r"multi-delay", r"multi_delay", r"MultiDelay"],
+    before=2,
+    after=5,
+    limit=12,
+)
+if __name__ == "__main__":
+    main()

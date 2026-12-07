@@ -80,6 +80,7 @@
             <option value="delay">Delay</option>
             <option value="pitch">Pitch</option>
             <option value="synth">Synth</option>
+            <option value="instrument-simulation">Instrument simulation</option>
             <option value="loop">Loop &amp; performance</option>
             <option value="resonator">Resonator</option>
             <option value="reverb">Reverb</option>
@@ -277,8 +278,8 @@
         <label class="effect-row" data-category="drive" data-effect-descriptor="mice-distortion"><input type="checkbox" data-effect="151"><span class="effect-number">152</span><span class="effect-name">Mice Distortion · project-authored soft clipper</span><span class="effect-default">35% drive · 25% filter · 0 dB · 100% mix · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
         <label class="effect-row" data-category="pitch"><input type="checkbox" data-effect="152"><span class="effect-number">153</span><span class="effect-name">Twelve-String Doubler · project-authored short modulated-delay partner voice</span><span class="effect-default">0% wet · 12 ms · 0.50 ms depth · 0.40 Hz · disabled by default</span><span class="effect-category-tag">Pitch</span></label>
         <label class="effect-row" data-category="synth" data-effect-descriptor="audio-driven-synth"><input type="checkbox" data-effect="153"><span class="effect-number">154</span><span class="effect-name">Audio-Driven Synth Filter · project-authored envelope filter and waveshaper</span><span class="effect-default">5 sensitivity · 180 Hz–8 kHz sweep · 9 dB drive · 25% mix · disabled by default</span><span class="effect-category-tag">Synth</span></label>
-      </div>
         <label class="effect-row" data-category="modulation" data-effect-descriptor="tone-master-tube-bias-tremolo"><input type="checkbox" data-effect="154"><span class="effect-number">155</span><span class="effect-name">Tube Bias Tremolo · project-authored sine tremolo from Fender control roles</span><span class="effect-default">4 Hz · Quarter · 55% intensity · 0 dB · disabled by default</span><span class="effect-category-tag">Modulation</span></label>
+      </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
         <label class="mix-control" for="pitch-mode">
@@ -296,6 +297,10 @@
         <label class="mix-control" for="pitch-mix">
           <span>Pitch Mix · shifted / original</span><output id="pitch-mix-value" for="pitch-mix">100% shifted / 0% original</output>
           <input id="pitch-mix" type="range" min="0" max="100" step="1" value="100">
+        </label>
+        <label class="mix-control" for="pitch-level-db">
+          <span>Pitch · Poly Pitch Output Level · project-authored</span><output id="pitch-level-db-value" for="pitch-level-db">0.0 dB</output>
+          <input id="pitch-level-db" type="range" min="-24" max="12" step="0.1" value="0">
         </label>
         <label class="mix-control" for="pitch-global-mix-enabled">
           <span>Project Global Mix · opt-in</span>
@@ -367,7 +372,7 @@
         <h3>Custom Shifter · project-authored</h3>
         <p class="hint">The FM9 Blocks Guide identifies Custom Shifter as Dual Diatonic with custom scales and documents Key, Glide Time, two voices, Detune (−50…+50 cents), Delay (0…2000 ms), Level, and Pan. The two editable maps below are a project UX; Fractal stores 32 global 12-note scales. Input-note polyphony is unverified. This project reuses a monophonic tracker and reports tracker response separately from the immediate dry path; it does not claim Fractal DSP parity.</p>
         <div id="fractal-custom-shifter-controls" class="gain-controls"></div>
-        <p class="hint">Map shifts are project-authored ±24 semitones per pitch class. Glide, Mix, Level, per-voice Level/Pan ranges, and spectral-envelope Formant Correction/Shift are project choices. Formant Correction is off by default; Formant Shift is available only while it is enabled. These controls use the project's STFT pitch engine and do not claim Fractal DSP, settings, or sound parity. Fractal documentation describes Formant as a separate block and does not establish whether it applies to Custom Shifter. No Feedback or LFO controls are documented for this effect.</p>
+        <p class="hint">Map shifts are project-authored ±24 semitones per pitch class. Glide, Mix, Level, per-voice Level/Pan ranges, and spectral-envelope Formant Correction/Shift are project choices. Formant Correction is off by default; Formant Shift is available only while it is enabled. These controls use the project's STFT pitch engine and do not claim Fractal DSP, settings, or sound parity. No Feedback or LFO controls are documented for this effect.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Studio compressor controls">
         <h3>Studio compressor · project controls</h3>
@@ -568,11 +573,6 @@
         </div>
         <p class="hint" data-audio-driven-synth-note>Project-authored envelope-controlled resonant filter and soft waveshaper with no fixed delay. It processes the incoming guitar waveform directly: it does not track pitch, synthesize an independent oscillator, or produce polyphonic note tracking. This is an audio-driven synth-filter texture, not a substitute for a tracked synthesizer or a vendor model.</p>
       </div>
-      <div class="effect-parameter-group" aria-label="Notch Filter controls">
-        <h3>Notch Filter · project-authored</h3>
-        <div class="gain-controls">
-          <label class="mix-control" for="notch-filter-frequency-hz"><span>Center frequency</span><output id="notch-filter-frequency-hz-value" for="notch-filter-frequency-hz">1000 Hz</output><input id="notch-filter-frequency-hz" type="range" min="20" max="18000" step="1" value="1000"></label>
-          <label class="mix-control" for="notch-filter-q"><span>Q</span><output id="notch-filter-q-value" for="notch-filter-q">4.00</output><input id="notch-filter-q" type="range" min="0.5" max="12" step="0.01" value="4"></label>
       <div class="effect-parameter-group" aria-label="Tube Bias Tremolo project-authored controls">
         <h3>Tube Bias Tremolo · project-authored</h3>
         <div class="gain-controls">
@@ -585,13 +585,18 @@
         </div>
         <p class="hint" data-tone-master-tube-bias-tremolo-note>Fender's <a href="https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide</a> lists Speed, Tap Division, Intensity, and Level for Tube Bias Tremolo. Tempo Sync and BPM are project-added controls. Numeric ranges/defaults and this smooth sine tremolo implementation are project-authored; this does not reproduce Fender DSP or claim sound parity.</p>
       </div>
+      <div class="effect-parameter-group" aria-label="Notch Filter controls">
+        <h3>Notch Filter · project-authored</h3>
+        <div class="gain-controls">
+          <label class="mix-control" for="notch-filter-frequency-hz"><span>Center frequency</span><output id="notch-filter-frequency-hz-value" for="notch-filter-frequency-hz">1000 Hz</output><input id="notch-filter-frequency-hz" type="range" min="20" max="18000" step="1" value="1000"></label>
+          <label class="mix-control" for="notch-filter-q"><span>Q</span><output id="notch-filter-q-value" for="notch-filter-q">4.00</output><input id="notch-filter-q" type="range" min="0.5" max="12" step="0.01" value="4"></label>
           <label class="mix-control" for="notch-filter-mix"><span>Wet mix</span><output id="notch-filter-mix-value" for="notch-filter-mix">100%</output><input id="notch-filter-mix" type="range" min="0" max="100" step="1" value="100"></label>
         </div>
         <p class="hint">A stationary narrow cut, separate from Step Filter’s moving Notch response. Frequency, Q, mix, defaults, and smoothing are project-authored; they are not copied from Fender or Fractal controls.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Formant Filter controls">
         <h3>Formant Filter · project-authored FM9 controls</h3>
-        <p class="hint">The November 2026 Fractal Audio Blocks Guide (pp. 3, 51) documents a stereo Formant block with Start, Middle, and End vowels, Resonance, Control, and common Mix, Level, Balance, Bypass, and Bypass Mode controls. Its ten vowel names are listed below. The guide does not publish filter-profile data, numeric ranges, or defaults. The three-vowel mode uses project-authored profiles; Control can be set manually or driven by the project LFO. The FM9 v3.x Owner's Manual (2022-08-17) describes controller LFO Type, Rate or tempo sync, Depth, Duty, Run, output phase, and Quantize, but does not publish bounds used here. LFO bounds and waveform choices below are project choices. No Fractal DSP/settings parity is claimed. Exact Mark II Turbo firmware applicability and installed firmware are unknown. <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide, November 2026, pp. 3, 51</a> · <a href="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" target="_blank" rel="noreferrer">FM9 Owner's Manual, v3.x, 2022-08-17, p. 67</a>.</p>
+        <p class="hint">The November 2026 Fractal Audio Blocks Guide (pp. 3, 51) documents a stereo Formant block with Start, Middle, and End vowels, Resonance, Control, and common Mix, Level, Balance, Bypass, and Bypass Mode controls. Its ten vowel names are listed below. The guide does not publish filter-profile data, numeric ranges, defaults, or which bypass modes this block exposes. The three-vowel mode uses project-authored profiles; Control can be set manually or driven by the project LFO. The FM9 v3.x Owner's Manual (2022-08-17) describes controller LFO Type, Rate or tempo sync, Depth, Duty, Run, output phase, and Quantize, but does not publish bounds used here. LFO bounds and waveform choices below are project choices. The Mute/Thru menu is a project-authored subset of common bypass behavior, not a claim about Formant's hardware mode list. No Fractal DSP/settings parity is claimed. Exact Mark II Turbo firmware applicability and installed firmware are unknown. <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide, November 2026, pp. 3, 51</a> · <a href="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" target="_blank" rel="noreferrer">FM9 Owner's Manual, v3.x, 2022-08-17, p. 67</a>.</p>
         <div class="gain-controls">
           <label class="mix-control" for="formant-filter-vowel-position"><span>Vowel position</span><output id="formant-filter-vowel-position-value" for="formant-filter-vowel-position">A</output><input id="formant-filter-vowel-position" type="range" min="0" max="4" step="0.01" value="0"></label>
           <label class="mix-control" for="formant-filter-mode"><span>Morph mode</span><select id="formant-filter-mode"><option value="0" selected>Five-profile sweep · project-authored</option><option value="1">Three-vowel morph · project-authored</option></select></label>
@@ -892,13 +897,16 @@
         <h3>Essex Vibe · project-authored control mapping</h3>
         <div class="gain-controls">
           <label class="mix-control" for="essex-vibe-rate"><span>Rate</span><output id="essex-vibe-rate-value" for="essex-vibe-rate">0.80 Hz</output><input id="essex-vibe-rate" type="range" min="0.05" max="12" step="0.01" value="0.8"></label>
+          <label class="mix-control" for="essex-vibe-rate-mode"><span>Rate Mode</span><output for="essex-vibe-rate-mode">Free Hz</output><select id="essex-vibe-rate-mode"><option value="0" selected>Free Hz</option><option value="1">Tempo note</option></select></label>
+          <label class="mix-control" for="essex-vibe-rate-division"><span>Note Division</span><output for="essex-vibe-rate-division">Quarter</output><select id="essex-vibe-rate-division"><option value="4">Whole</option><option value="3">Dotted half</option><option value="2">Half</option><option value="1.5">Dotted quarter</option><option value="1" selected>Quarter</option><option value="0.6666667">Quarter triplet</option><option value="0.75">Dotted eighth</option><option value="0.5">Eighth</option><option value="0.3333333">Eighth triplet</option><option value="0.375">Dotted sixteenth</option><option value="0.25">Sixteenth</option><option value="0.1666667">Sixteenth triplet</option></select></label>
+          <label class="mix-control" for="essex-vibe-tempo-bpm"><span>Per-effect Project BPM</span><output for="essex-vibe-tempo-bpm">120 BPM</output><input id="essex-vibe-tempo-bpm" type="range" min="20" max="300" step="1" value="120"></label>
           <label class="mix-control" for="essex-vibe-depth"><span>Depth</span><output id="essex-vibe-depth-value" for="essex-vibe-depth">65%</output><input id="essex-vibe-depth" type="range" min="0" max="100" step="1" value="65"></label>
           <label class="mix-control" for="essex-vibe-trem"><span>Trem</span><output id="essex-vibe-trem-value" for="essex-vibe-trem">0%</output><input id="essex-vibe-trem" type="range" min="0" max="100" step="1" value="0"></label>
           <label class="mix-control" for="essex-vibe-stages"><span>Stages</span><select id="essex-vibe-stages"><option value="1">1</option><option value="2" selected>2</option></select></label>
           <label class="mix-control" for="essex-vibe-spread"><span>Stereo Spread</span><output id="essex-vibe-spread-value" for="essex-vibe-spread">0%</output><input id="essex-vibe-spread" type="range" min="0" max="100" step="1" value="0"></label>
           <label class="mix-control" for="essex-vibe-level"><span>Level</span><output id="essex-vibe-level-value" for="essex-vibe-level">1.00×</output><input id="essex-vibe-level" type="range" min="0" max="2" step="0.01" value="1"></label>
         </div>
-        <p class="hint">Line 6’s Helix Stadium release notes list Rate, Depth, Trem, Stages (1 or 2), stereo-only Spread, and Level, but do not publish numeric bounds, defaults, or DSP topology. The ranges and defaults here are project choices. Spread only affects stereo input. This project uses a modulated all-pass network and makes no Line 6 sound or DSP parity claim.</p>
+        <p class="hint">Line 6’s Helix Stadium release notes list Rate, Depth, Trem, Stages (1 or 2), stereo-only Spread, and Level, but do not publish numeric bounds, defaults, divisions, or DSP topology. The ranges and defaults here are project choices. Tempo-note mode uses the per-effect Project BPM field above; it is not connected to a shared tap/song/MIDI clock. These tempo controls currently apply to the browser/WASM chain; native desktop controls are not connected. Spread only affects stereo input. This project uses a modulated all-pass network and makes no Line 6 sound or DSP parity claim.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Pitch Ring Mod controls">
         <h3>Pitch Ring Mod · project-authored monophonic tracker</h3>
@@ -2053,6 +2061,10 @@
           <output id="tremolo-duty-value" for="tremolo-duty-percent">50%</output>
           <input id="tremolo-duty-percent" type="range" min="5" max="95" step="1" value="50" disabled>
         </label>
+        <label class="mix-control" for="tremolo-ducking-percent">
+          <span>Input ducking · project mapping</span><output id="tremolo-ducking-value" for="tremolo-ducking-percent">0%</output>
+          <input id="tremolo-ducking-percent" type="range" min="0" max="100" step="1" value="0">
+        </label>
         <label class="mix-control" for="tremolo-start-phase-degrees">
           <span>Start phase · project mapping</span><output id="tremolo-start-phase-value" for="tremolo-start-phase-degrees">0°</output>
           <input id="tremolo-start-phase-degrees" type="range" min="0" max="360" step="1" value="0">
@@ -2062,6 +2074,7 @@
           <span>Reset LFO to Start Phase when engaged</span>
         </label>
       </div>
+      <p class="hint">Fractal Audio’s November 2026 Blocks Guide, printed p. 107, describes Ducking as reducing tremolo depth as input level rises and says zero turns it off; it gives no numeric range or threshold. This project-authored 0–100% control maps to a normalized amount with a full-scale envelope reference and 5 ms attack / 100 ms release. These values are implementation choices, not Fractal settings or sound parity. It adds no fixed path delay or processing allocation.</p>
       <p class="hint">Fractal Audio’s November 2026 Blocks Guide, printed p. 106, says Start Phase fixes the LFO cycle point when the effect is engaged; it publishes no numeric range, default, or implementation details. The 0–360° control is project-authored, and its engage reset defaults off to preserve free-running behavior. Trigger Threshold is a separate feature and is not implemented here.</p>
       <div class="effect-parameter-group" aria-label="Stereo Harmonic Tremolo controls">
         <h3>Stereo Harmonic Tremolo · project-authored</h3>
@@ -2106,9 +2119,13 @@
       </div>
       <div class="effect-parameter-group" aria-label="Heliosphere-Inspired Delay controls">
         <h3>Heliosphere-Inspired Delay · project-authored</h3>
-        <p class="hint">Line 6’s current effects reference describes Heliosphere (Mono/Stereo) as a Line 6 Original delay with reverb injected into the feedback loop, and names Time, Feedback, Rate, Depth, Mix, Level, stereo Scale, Rev Mix, Rev Decay, Headroom, and Trails. The Time control can toggle between milliseconds/seconds and note values in Line 6’s UI; this project currently implements milliseconds only. Official pages do not publish parameter ranges/defaults or the algorithm topology beyond reverb in the feedback loop. Every value, range, modulation shape, reverb network, and sound here is project-authored; no Line 6 DSP or sound parity is claimed. <a href="https://line6.com/software/index.html">Line 6 effects reference</a> · <a href="https://line6.com/helix-stadium-models/">Stadium model list</a>.</p>
+        <p class="hint">Line 6’s current effects reference describes Heliosphere (Mono/Stereo) as a Line 6 Original delay with reverb injected into the feedback loop, and names Time, Feedback, Rate, Depth, Mix, Level, stereo Scale, Rev Mix, Rev Decay, Headroom, and Trails. Line 6 documents switching Time between milliseconds/seconds and note values. This project provides milliseconds and project-authored note sync; it does not claim Line 6 settings or sound parity. Official pages do not publish parameter ranges/defaults or the algorithm topology beyond reverb in the feedback loop. Every value, range, modulation shape, reverb network, and sound here is project-authored. <a href="https://line6.com/software/index.html">Line 6 effects reference</a> · <a href="https://line6.com/helix-stadium-models/">Stadium model list</a>.</p>
         <div class="gain-controls">
-          <label class="mix-control" for="heliosphere-delay-time-ms"><span>Time · project range 1–2,000 ms (note-value mode not implemented)</span><output for="heliosphere-delay-time-ms">380 ms</output><input id="heliosphere-delay-time-ms" type="range" min="1" max="2000" step="1" value="380"></label>
+          <label class="mix-control" for="heliosphere-delay-time-mode"><span>Time mode · project choice</span><select id="heliosphere-delay-time-mode"><option value="0" selected>Milliseconds</option><option value="1">Note value</option></select></label>
+          <label class="mix-control" for="heliosphere-delay-time-ms"><span>Manual Time · project range 1–2,000 ms</span><output for="heliosphere-delay-time-ms">380 ms</output><input id="heliosphere-delay-time-ms" type="range" min="1" max="2000" step="1" value="380"></label>
+          <label class="mix-control" for="heliosphere-delay-tempo-bpm"><span>Tempo · project range 20–300 BPM</span><output for="heliosphere-delay-tempo-bpm">120 BPM</output><input id="heliosphere-delay-tempo-bpm" type="range" min="20" max="300" step="1" value="120" disabled></label>
+          <label class="mix-control" for="heliosphere-delay-division"><span>Tap division · project choices</span><select id="heliosphere-delay-division" disabled><option value="0">Whole</option><option value="1">Dotted half</option><option value="2">Half</option><option value="3">Dotted quarter</option><option value="4" selected>Quarter</option><option value="5">Quarter triplet</option><option value="6">Dotted eighth</option><option value="7">Eighth</option><option value="8">Eighth triplet</option><option value="9">Dotted sixteenth</option><option value="10">Sixteenth</option><option value="11">Sixteenth triplet</option><option value="12">Thirty-second</option><option value="13">Sixty-fourth</option></select></label>
+          <p class="hint">Effective Time sent to the processor: <output id="heliosphere-delay-effective-time">380 ms</output>. Note mode uses the selected project BPM/division and is capped at 2,000 ms, the project delay-time limit.</p>
           <label class="mix-control" for="heliosphere-delay-feedback"><span>Feedback · project range 0–95%</span><output for="heliosphere-delay-feedback">35%</output><input id="heliosphere-delay-feedback" type="range" min="0" max="95" step="1" value="35"></label>
           <label class="mix-control" for="heliosphere-delay-rate-hz"><span>Rate · project range 0.05–8 Hz</span><output for="heliosphere-delay-rate-hz">0.50 Hz</output><input id="heliosphere-delay-rate-hz" type="range" min="0.05" max="8" step="0.01" value="0.5"></label>
           <label class="mix-control" for="heliosphere-delay-depth-ms"><span>Depth · project range 0–5 ms</span><output for="heliosphere-delay-depth-ms">1.00 ms</output><input id="heliosphere-delay-depth-ms" type="range" min="0" max="5" step="0.05" value="1"></label>
@@ -2296,10 +2313,6 @@
         <h3>Harmonic Tremolo · project-authored</h3>
         <p class="hint">A complementary low/high frequency split uses opposing amplitude modulation; optional stereo alternation swaps the band assignment in the right channel. Fender’s Tone Master Pro Model Guide v1.1.100 / Rev. A (printed p. 33) lists Speed, Intensity, Shape, Tap Division, and a switch between the 1960 6G4 and 1963 6G4A versions, but does not describe their circuit differences or numeric values. This project keeps its existing output as 6G4; 6G4A applies a project-authored 1.25× crossover shift, bounded by the project maximum. The mapping is an audible project choice, not a Fender circuit model, setting, or sound match. The guide’s table is for Harmonic Tremolo; it does not establish the Stereo Harmonic Tremolo added in firmware 1.4.71.</p>
         <div class="gain-controls">
-        <label class="mix-control" for="tremolo-ducking-percent">
-          <span>Input ducking · project mapping</span><output id="tremolo-ducking-value" for="tremolo-ducking-percent">0%</output>
-          <input id="tremolo-ducking-percent" type="range" min="0" max="100" step="1" value="0">
-        </label>
           <label class="mix-control" for="harmonic-tremolo-rate-hz"><span>Rate</span><output for="harmonic-tremolo-rate-hz">3.00 Hz</output><input id="harmonic-tremolo-rate-hz" type="range" min="0.05" max="20" step="0.01" value="3"></label>
           <label class="mix-control" for="harmonic-tremolo-depth"><span>Depth</span><output for="harmonic-tremolo-depth">65%</output><input id="harmonic-tremolo-depth" type="range" min="0" max="1" step="0.01" value="0.65"></label>
           <label class="mix-control" for="harmonic-tremolo-crossover-hz"><span>Low/high crossover</span><output for="harmonic-tremolo-crossover-hz">700 Hz</output><input id="harmonic-tremolo-crossover-hz" type="range" min="80" max="8000" step="1" value="700"></label>
@@ -2438,7 +2451,7 @@
       <div class="effect-parameter-group" aria-label="Four-band resonator controls">
         <h3>Four-band resonator · project-authored DSP</h3>
         <div id="four-band-resonator-controls" class="gain-controls"></div>
-        <p class="hint">Fractal’s June 2023 Blocks Guide describes a four-path feedback resonator with Manual and Chord modes, per-band Frequency, Feedback, Filter Location, Filter Q, Level and Pan, plus Master Freq, Level, Pan, Feedback and Q. It also documents Input Gain as changing the signal fed to the effect processor without changing dry signal; the guide does not specify its numeric range or default. This project uses 0 dB default and project-authored −24 to +12 dB bounds, scales the wet resonator input before band routing, and leaves dry audio and the feedback return unchanged. The guide gives 100–10,000 Hz for Manual frequencies and 50–5,000 Hz for Chord-mode Frequency; other ranges and this implementation’s DSP are project-authored. Mono sums stereo input to all bands; Stereo routes left to bands 1–2 and right to bands 3–4. No Fractal sound or setting parity is claimed.</p>
+        <p class="hint">Fractal’s November 2026 Blocks Guide (printed pp. 91–92) describes a four-path feedback resonator with Manual and Chordal modes, per-band Frequency, Feedback, Filter Location, Filter Q, Level and Pan, plus Master Frequency, Level, Pan, Feedback and Q. It lists Mix, Level, Balance, Bypass, Bypass Mode, Input Gain and Global Mix, but gives no Input Gain numeric range or default. This project uses a 0 dB default and project-authored −24 to +12 dB bounds, scales the wet resonator input before band routing, and leaves dry audio and the feedback return unchanged. The common Mix/Level section (printed p. 4) defines THRU and MUTE and says available bypass modes vary by block; the guide does not enumerate the Resonator's exact mode choices. This project's Bypass Mode defaults to THRU and offers MUTE, which silences the signal at this stage while bypassed. The guide gives 100–10,000 Hz for Manual frequencies and 50–5,000 Hz for Chordal root Frequency; other ranges and this implementation’s DSP are project-authored. Mono sums stereo input to all bands; Stereo routes left to bands 1–2 and right to bands 3–4. No Fractal sound or setting parity is claimed.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Diatonic Harmonizer controls">
         <h3>Diatonic Harmonizer · project-authored monophonic tracker</h3>
@@ -2673,7 +2686,7 @@
           <label><input id="deluxe-looper-reverse" type="checkbox"> Reverse playback</label>
           <label><input id="deluxe-looper-half-speed" type="checkbox"> Half-speed playback</label>
           <label class="mix-control" for="deluxe-looper-playback"><span>Playback</span><output for="deluxe-looper-playback">100%</output><input id="deluxe-looper-playback" type="range" min="0" max="100" step="1" value="100"></label>
-          <label class="mix-control" for="deluxe-looper-overdub-decay"><span>Overdub decay per loop</span><output for="deluxe-looper-overdub-decay">0 dB</output><input id="deluxe-looper-overdub-decay" type="range" min="-24" max="0" step="1" value="0"></label>
+          <label class="mix-control" for="deluxe-looper-overdub-decay"><span>Overdub decay per loop</span><output for="deluxe-looper-overdub-decay">0 dB</output><input id="deluxe-looper-overdub-decay" type="range" min="-50" max="0" step="1" value="0"></label>
           <label class="mix-control" for="deluxe-looper-low-cut-hz"><span>Low cut</span><output for="deluxe-looper-low-cut-hz">Off</output><input id="deluxe-looper-low-cut-hz" type="range" min="0" max="20000" step="1" value="0"></label>
           <label class="mix-control" for="deluxe-looper-high-cut-hz"><span>High cut</span><output for="deluxe-looper-high-cut-hz">Off</output><input id="deluxe-looper-high-cut-hz" type="range" min="0" max="20000" step="1" value="0"></label>
         </div>
@@ -3053,6 +3066,7 @@
           </div>
         </details>
         <p id="multi-delay-time-limit" class="hint">Effective time ceiling: checking browser sample rate… (512 KiB fixed ring storage)</p>
+        <p class="hint">The November 2026 Fractal Blocks Guide (pp. 65–66) describes four independent Chorus LFOs and excludes Quad Tape. It suggests 2–20 ms delay times for chorus; numeric ranges and defaults are unpublished. Project controls use 0.05–10 Hz and a 0–5 ms modulation span, with depth off by default.</p>
         <details class="multi-delay-tap" data-multi-delay-line="0">
           <summary>Line 1</summary>
           <div class="gain-controls">

@@ -9,6 +9,11 @@ record-prime-drum-machine-checkpoint:
 .PHONY: research-verify
 research-verify:
 	$(PYTHON) scripts/validate_research_state.py
+.PHONY: inspect-fractal-dual-chromatic-context
+inspect-fractal-dual-chromatic-context:
+	$(PYTHON) scripts/inspect_source_lines.py include/tabletfx/effects/fractal_chromatic_pitch.hpp 1 180
+	$(PYTHON) scripts/inspect_source_lines.py src/effects/fractal_chromatic_pitch.cpp 1 480
+	$(PYTHON) scripts/inspect_source_lines.py tests/test_fractal_chromatic_pitch.cpp 1 420
 ## Verify, preview, and apply byte-preserving research-state queue updates.
 .PHONY: plan-tremolo-research-queue apply-tremolo-research-queue test-research-queue-item
 plan-tremolo-research-queue:
@@ -20,7 +25,13 @@ apply-tremolo-research-queue:
 test-research-queue-item:
 	$(PYTHON) scripts/test_research_queue_item.py
 
-.PHONY: plan-fender-tremolo-controls publish-fender-tremolo-controls test-fender-tremolo-isolated-publisher
+.PHONY: inspect-fender-tremolo-isolated-inputs inspect-fender-tremolo-metrics plan-fender-tremolo-controls publish-fender-tremolo-controls test-fender-tremolo-isolated-publisher
+inspect-fender-tremolo-isolated-inputs:
+	$(PYTHON) scripts/fender_tremolo_isolated.py inspect
+
+inspect-fender-tremolo-metrics:
+	$(PYTHON) scripts/fender_tremolo_isolated.py metrics
+
 plan-fender-tremolo-controls:
 	$(PYTHON) scripts/fender_tremolo_isolated.py plan
 
@@ -29,3 +40,187 @@ publish-fender-tremolo-controls:
 
 test-fender-tremolo-isolated-publisher:
 	$(PYTHON) scripts/test_fender_tremolo_isolated.py
+# Read-only identity/status inspection before repository research checkpoints.
+.PHONY: inspect-research-worktree
+inspect-research-worktree:
+	python3 scripts/inspect_research_worktree.py
+
+.PHONY: research-fetch-primary
+research-fetch-primary:
+	python3 scripts/fetch_research_primary.py
+
+.PHONY: inspect-isolated-publisher
+inspect-isolated-publisher:
+	python3 scripts/inspect_source_lines.py make/publish.mk 1 180
+	python3 scripts/inspect_source_lines.py scripts/publish_isolated_checkpoint.py 1 240
+	python3 scripts/inspect_source_lines.py scripts/publish_checkpoint.py 1 230
+	python3 scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 1 250
+
+.PHONY: inspect-fractal-chromatic-publish-scope
+inspect-fractal-chromatic-publish-scope:
+	python3 scripts/inspect_fractal_chromatic_publish_scope.py
+
+# Temporary narrow inspection target for the Fractal Dual Chromatic checkpoint.
+.PHONY: inspect-fractal-dual-core
+inspect-fractal-dual-core:
+	python3 scripts/inspect_source_lines.py brand/FRACTAL.md 61 105
+	python3 scripts/inspect_source_lines.py RESEARCH.md 1018 1038
+	python3 scripts/inspect_source_lines.py IMPLEMENTATION_CHECKLIST.md 15 23
+	python3 scripts/inspect_source_lines.py research-state.json 1 80
+	python3 scripts/inspect_source_lines.py research-state.json 3570 3710
+
+.PHONY: inspect-fractal-chromatic-doc-context
+inspect-fractal-chromatic-doc-context:
+	python3 scripts/inspect_effect_context.py 'LATENCY_AND_QUALITY.md::Chromatic Pitch' 'FLAGSHIP_EFFECT_COMPARISON.md::Fractal FM9-family Chromatic Pitch' 'EFFECTS_MATRIX.md::Chromatic Pitch'
+
+.PHONY: inspect-fractal-chromatic-publisher-config
+inspect-fractal-chromatic-publisher-config:
+	python3 scripts/inspect_effect_context.py 'scripts/publish_checkpoint.py::FRACTAL_CHROMATIC_PITCH' 'scripts/checkpoint_line_selectors.py::fractal-chromatic-pitch' 'scripts/publish_isolated_checkpoint.py::fractal-chromatic-pitch' 'make/publish.mk::fractal-chromatic-pitch' 'make/effects.mk::fractal-chromatic-pitch'
+
+.PHONY: inspect-prime-v52-manual
+inspect-prime-v52-manual:
+	$(PYTHON) scripts/inspect_prime_v52_manual.py
+inspect-prime-docs:
+	python3 scripts/inspect_prime_docs.py $(INSPECT_FILES)
+
+.PHONY: inspect-prime-docs
+
+inspect-prime-brand:
+	python3 scripts/inspect_prime_docs.py brand/HEADRUSH.md
+
+.PHONY: inspect-prime-brand
+
+inspect-prime-brand-all:
+	python3 scripts/inspect_prime_docs.py --all brand/HEADRUSH.md
+
+.PHONY: inspect-prime-brand-all
+
+inspect-prime-comparison-all:
+	python3 scripts/inspect_prime_docs.py --all FLAGSHIP_EFFECT_COMPARISON.md
+
+.PHONY: inspect-prime-comparison-all
+
+inspect-prime-state-all:
+	python3 scripts/inspect_prime_docs.py --all research-state.json
+
+.PHONY: inspect-prime-state-all
+
+inspect-prime-checklist:
+	python3 scripts/inspect_prime_docs.py IMPLEMENTATION_CHECKLIST.md
+
+.PHONY: inspect-prime-checklist
+
+inspect-prime-checklist-all:
+	python3 scripts/inspect_prime_docs.py --all IMPLEMENTATION_CHECKLIST.md
+
+.PHONY: inspect-prime-checklist-all
+
+inspect-prime-helper:
+	python3 scripts/inspect_source_lines.py scripts/inspect_prime_docs.py 1 120
+
+.PHONY: inspect-prime-helper
+
+inspect-publisher-registration:
+	python3 scripts/inspect_prime_docs.py --publisher
+
+.PHONY: inspect-publisher-registration
+
+inspect-publisher-doc-flow:
+	python3 scripts/inspect_source_lines.py scripts/publish_isolated_checkpoint.py 560 650
+
+.PHONY: inspect-publisher-doc-flow
+
+inspect-publisher-prepare:
+	python3 scripts/inspect_source_lines.py scripts/publish_isolated_checkpoint.py 265 315
+
+.PHONY: inspect-publisher-prepare
+
+inspect-publisher-doc-flow-end:
+	python3 scripts/inspect_source_lines.py scripts/publish_isolated_checkpoint.py 647 780
+
+.PHONY: inspect-publisher-doc-flow-end
+
+inspect-publish-targets:
+	python3 scripts/inspect_source_lines.py make/publish.mk 430 560
+
+.PHONY: inspect-publish-targets
+
+inspect-publish-rule-names:
+	python3 scripts/inspect_prime_docs.py --publish-make
+
+.PHONY: inspect-publish-rule-names
+
+inspect-publish-generic-rules:
+	python3 scripts/inspect_source_lines.py make/publish.mk 185 205
+
+.PHONY: inspect-publish-generic-rules
+
+inspect-publish-selector-core:
+	python3 scripts/inspect_prime_docs.py --selector-core
+
+.PHONY: inspect-publish-selector-core
+
+inspect-line-selector-module:
+	python3 scripts/inspect_prime_docs.py --line-selector-module
+
+.PHONY: inspect-line-selector-module
+
+inspect-line-selector-operations:
+	python3 scripts/inspect_source_lines.py scripts/checkpoint_line_selectors.py 1385 1485
+
+.PHONY: inspect-line-selector-operations
+
+
+record-prime-v52-manual-audit:
+	python3 scripts/record_prime_v52_manual_audit.py
+
+.PHONY: record-prime-v52-manual-audit
+
+inspect-prime-diff-lines:
+	python3 scripts/inspect_prime_diff_lines.py
+
+.PHONY: inspect-prime-diff-lines
+
+inspect-prime-diff-lines-narrow:
+	python3 scripts/inspect_prime_diff_lines_narrow.py
+
+.PHONY: inspect-prime-diff-lines-narrow
+
+inspect-prime-diff-script:
+	python3 scripts/inspect_source_lines.py scripts/inspect_prime_diff_lines.py 1 80
+
+.PHONY: inspect-prime-diff-script
+
+isolated-headrush-v52-manual-audit-plan:
+	python3 scripts/publish_isolated_checkpoint.py plan headrush-v52-manual-audit
+
+.PHONY: isolated-headrush-v52-manual-audit-plan
+
+isolated-headrush-v52-manual-audit-publish:
+	python3 scripts/publish_isolated_checkpoint.py publish headrush-v52-manual-audit
+
+.PHONY: isolated-headrush-v52-manual-audit-publish
+
+isolated-fractal-tzf-quantize-revalidation-plan:
+	python3 scripts/publish_isolated_checkpoint.py plan fractal-tzf-quantize-revalidation
+
+.PHONY: isolated-fractal-tzf-quantize-revalidation-plan
+
+isolated-fractal-tzf-quantize-revalidation-publish:
+	python3 scripts/publish_isolated_checkpoint.py publish fractal-tzf-quantize-revalidation
+
+.PHONY: isolated-fractal-tzf-quantize-revalidation-publish
+
+inspect-xr1-looper:
+	python3 scripts/inspect_xr1_checkpoint.py
+
+.PHONY: apply-xr1-half-time-docs
+apply-xr1-half-time-docs:
+	python3 scripts/apply_xr1_half_time_docs.py
+
+.PHONY: inspect-xr1-looper
+
+update-prime-v52-docs:
+	python3 scripts/update_prime_v52_docs.py
+
+.PHONY: update-prime-v52-docs

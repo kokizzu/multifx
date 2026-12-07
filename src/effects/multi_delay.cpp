@@ -240,6 +240,25 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
             kMaximumTimeLfoDepthMs);
     }
 
+    for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
+        auto& chorus = parameters.chorus_lfo[line];
+        const auto& previous = parameters_.chorus_lfo[line];
+        chorus.rate_hz = bounded(
+            chorus.rate_hz, previous.rate_hz,
+            kMinimumChorusLfoRateHz, kMaximumChorusLfoRateHz);
+        chorus.depth_ms = bounded(
+            chorus.depth_ms, previous.depth_ms,
+            0.0F, kMaximumChorusLfoDepthMs);
+    }
+    parameters.master_chorus_rate_scale = bounded(
+        parameters.master_chorus_rate_scale,
+        parameters_.master_chorus_rate_scale,
+        kMinimumMasterChorusRateScale, kMaximumMasterChorusRateScale);
+    parameters.master_chorus_depth_scale = bounded(
+        parameters.master_chorus_depth_scale,
+        parameters_.master_chorus_depth_scale,
+        0.0F, kMaximumMasterChorusDepthScale);
+
     const float maximum_filter_hz = std::max(
         20.0F, std::min(20000.0F, sample_rate_ * 0.45F));
     const float maximum_ring_mod_frequency_hz = std::max(
@@ -846,6 +865,10 @@ void MultiDelay::reset() noexcept {
     low_cut_input_.fill(0.0F);
     low_cut_output_.fill(0.0F);
     high_cut_output_.fill(0.0F);
+    ring_mod_sine_.fill(0.0F);
+    ring_mod_cosine_.fill(1.0F);
+    ring_mod_normalization_counter_ = 0U;
+    chorus_lfo_initialized_ = false;
     for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
         read_delay_frames_[line] = static_cast<float>(delay_frames_[line]);
     }

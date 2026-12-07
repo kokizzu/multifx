@@ -1005,6 +1005,7 @@ int main() {
     test_balance_center_hard_edges_mono_and_bounds();
     test_balance_affects_wet_stereo_and_partition_reset_continuity();
     test_process_does_not_allocate();
+    test_bypass_mode_thru_and_mute();
     std::fprintf(stdout, "All TabletFX three-voice synth tests passed.\n");
     return 0;
 }

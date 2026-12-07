@@ -90,7 +90,9 @@ using WasapiProcessCallback = void (*)(void* context,
                                        std::uint16_t output_channels,
                                        std::uint32_t frames) noexcept;
 
-// Initial Windows backend: default capture/render endpoints in shared mode.
+// Windows backend: default capture/render endpoints in shared mode. On Windows
+// 10+, it requests the valid IAudioClient3 shared-engine period closest to 128
+// frames when available, then falls back to the system-selected event period.
 // It accepts the endpoint mix formats when both use the same sample rate and
 // converts supported PCM/float samples to/from float32. Device selection,
 // sample-rate conversion, exclusive mode, and real-device latency measurement

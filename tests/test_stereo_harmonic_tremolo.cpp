@@ -6,11 +6,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -174,6 +176,15 @@ std::vector<float> render_tone(float frequency_hz,
 void test_defaults_bounds_and_memory() {
     tabletfx::StereoHarmonicTremolo effect;
     const auto defaults = effect.parameters();
+    const auto& descriptor = tabletfx::stereo_harmonic_tremolo_descriptor();
+    const auto& rate_descriptor = parameter_descriptor(descriptor, "rate_hz");
+    const auto& depth_descriptor = parameter_descriptor(descriptor, "depth");
+    const auto& crossover_descriptor =
+        parameter_descriptor(descriptor, "crossover_hz");
+    const auto& width_descriptor = parameter_descriptor(descriptor, "stereo_width");
+    const auto& mix_descriptor = parameter_descriptor(descriptor, "mix");
+    const auto& smoothing_descriptor =
+        parameter_descriptor(descriptor, "smoothing_ms");
     require(effect.id() == "stereo-harmonic-tremolo",
             "stable effect ID changed");
     require(defaults.rate_hz == 3.0F && defaults.depth == 0.55F &&
@@ -193,10 +204,47 @@ void test_defaults_bounds_and_memory() {
     extreme.smoothing_ms = 1000.0F;
     effect.configure(48000.0F, extreme);
     const auto bounded = effect.parameters();
-    require(bounded.rate_hz == 15.0F && bounded.depth == 0.0F &&
-                bounded.crossover_hz == 80.0F && bounded.stereo_width == 1.0F &&
-                bounded.mix == 1.0F && bounded.smoothing_ms == 100.0F,
+    require(bounded.rate_hz == rate_descriptor.maximum &&
+                bounded.depth == depth_descriptor.minimum &&
+                bounded.crossover_hz == crossover_descriptor.minimum &&
+                bounded.stereo_width == width_descriptor.maximum &&
+                bounded.mix == mix_descriptor.maximum &&
+                bounded.smoothing_ms == smoothing_descriptor.maximum,
             "controls were not clamped to project-authored bounds");
+
+    tabletfx::StereoHarmonicTremoloParameters below_minimum;
+    below_minimum.rate_hz = -1000.0F;
+    below_minimum.depth = -1000.0F;
+    below_minimum.crossover_hz = -1000.0F;
+    below_minimum.stereo_width = -1000.0F;
+    below_minimum.mix = -1000.0F;
+    below_minimum.smoothing_ms = -1000.0F;
+    effect.configure(48000.0F, below_minimum);
+    const auto lower = effect.parameters();
+    require(lower.rate_hz == rate_descriptor.minimum &&
+                lower.depth == depth_descriptor.minimum &&
+                lower.crossover_hz == crossover_descriptor.minimum &&
+                lower.stereo_width == width_descriptor.minimum &&
+                lower.mix == mix_descriptor.minimum &&
+                lower.smoothing_ms == smoothing_descriptor.minimum,
+            "controls did not clamp to the descriptor minimums");
+
+    tabletfx::StereoHarmonicTremoloParameters above_maximum;
+    above_maximum.rate_hz = 1000.0F;
+    above_maximum.depth = 1000.0F;
+    above_maximum.crossover_hz = 10000.0F;
+    above_maximum.stereo_width = 1000.0F;
+    above_maximum.mix = 1000.0F;
+    above_maximum.smoothing_ms = 1000.0F;
+    effect.configure(48000.0F, above_maximum);
+    const auto upper = effect.parameters();
+    require(upper.rate_hz == rate_descriptor.maximum &&
+                upper.depth == depth_descriptor.maximum &&
+                upper.crossover_hz == crossover_descriptor.maximum &&
+                upper.stereo_width == width_descriptor.maximum &&
+                upper.mix == mix_descriptor.maximum &&
+                upper.smoothing_ms == smoothing_descriptor.maximum,
+            "controls did not clamp to the descriptor maximums");
 
     tabletfx::StereoHarmonicTremoloParameters invalid;
     invalid.rate_hz = std::numeric_limits<float>::quiet_NaN();

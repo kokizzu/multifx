@@ -15,8 +15,11 @@
 namespace tabletfx {
 
 // Project-authored Deluxe Looper core inspired by the Helix Stadium workflow.
-// Cutoff, level, and overdub ranges below are project choices; Line 6 does not
+// Playback-level and cutoff ranges below are project choices; Line 6 does not
 // publish numeric ranges/defaults for those controls in its Looper manual.
+// XRecer XR1 Looper manual V1.1.0 documents a -50..0 dB Doubler Level and
+// attenuation of earlier layers. This project's corresponding prior-layer
+// attenuation remains project-authored processing, not XR1 DSP parity.
 class DeluxeLooper final : public Effect {
 public:
     enum class State : std::uint8_t {
@@ -33,8 +36,11 @@ public:
         static_cast<std::size_t>(kReferenceSampleRate) * 60U;
     static constexpr float kPlaybackLevelMin = 0.0F;
     static constexpr float kPlaybackLevelMax = 1.0F;
-    static constexpr float kOverdubDecayMinDb = -24.0F;
+    static constexpr float kOverdubDecayMinDb = -50.0F;
     static constexpr float kOverdubDecayMaxDb = 0.0F;
+    // Keep the normalized sample buffer bounded after repeated overdubs. At
+    // this floor, previously captured layers are already effectively silent.
+    static constexpr float kMinimumLoopGain = 1.0e-12F;
     static constexpr float kCutoffMinHz = 0.0F;
     static constexpr float kCutoffAbsoluteMaxHz = 20'000.0F;
 
@@ -64,7 +70,10 @@ public:
         clear();
         playback_position_ = 0.0;
         overdub_gain_ = 1.0F;
+        overdub_input_scale_ = 1.0F;
         undo_gain_ = 1.0F;
+        overdub_needs_next_layer_ = false;
+        undo_needs_next_layer_ = false;
         clear_filter_state();
     }
 
@@ -104,6 +113,8 @@ public:
         undo_available_ = false;
         redo_available_ = false;
         overdub_gain_ = 1.0F;
+        overdub_input_scale_ = 1.0F;
+        overdub_needs_next_layer_ = false;
         clear_filter_state();
         return true;
     }
@@ -118,8 +129,8 @@ public:
         }
         state_ = State::Playing;
         one_shot_ = false;
+        overdub_needs_next_layer_ = false;
         position_at_start();
-        overdub_gain_ = 1.0F;
         clear_filter_state();
         return true;
     }
@@ -135,8 +146,8 @@ public:
         }
         state_ = State::Playing;
         one_shot_ = true;
+        overdub_needs_next_layer_ = false;
         position_at_start();
-        overdub_gain_ = 1.0F;
         clear_filter_state();
         return true;
     }
@@ -155,8 +166,13 @@ public:
         }
         std::copy_n(loop_.get(), loop_frames_ * channels_, undo_buffer_.get());
         undo_gain_ = overdub_gain_;
+        undo_needs_next_layer_ = overdub_needs_next_layer_;
         undo_available_ = true;
         redo_available_ = false;
+        overdub_gain_ = std::max(
+            kMinimumLoopGain, overdub_gain_ * overdub_decay_gain_);
+        overdub_input_scale_ = 1.0F / overdub_gain_;
+        overdub_needs_next_layer_ = false;
         state_ = State::Overdubbing;
         one_shot_ = false;
         return true;
@@ -177,6 +193,7 @@ public:
         if (state_ == State::Overdubbing) {
             state_ = State::Playing;
             one_shot_ = false;
+            overdub_needs_next_layer_ = false;
             return;
         }
         if (state_ == State::Playing) {
@@ -191,6 +208,8 @@ public:
         }
         loop_.swap(undo_buffer_);
         std::swap(overdub_gain_, undo_gain_);
+        std::swap(overdub_needs_next_layer_, undo_needs_next_layer_);
+        overdub_input_scale_ = 1.0F / overdub_gain_;
         undo_available_ = false;
         redo_available_ = true;
         return true;
@@ -202,6 +221,8 @@ public:
         }
         loop_.swap(undo_buffer_);
         std::swap(overdub_gain_, undo_gain_);
+        std::swap(overdub_needs_next_layer_, undo_needs_next_layer_);
+        overdub_input_scale_ = 1.0F / overdub_gain_;
         redo_available_ = false;
         undo_available_ = true;
         return true;
@@ -213,10 +234,13 @@ public:
         write_frame_ = 0U;
         playback_position_ = 0.0;
         overdub_gain_ = 1.0F;
+        overdub_input_scale_ = 1.0F;
         undo_gain_ = 1.0F;
         undo_available_ = false;
         redo_available_ = false;
         one_shot_ = false;
+        overdub_needs_next_layer_ = false;
+        undo_needs_next_layer_ = false;
         clear_filter_state();
     }
 
@@ -257,6 +281,12 @@ public:
 
         const std::size_t frames = samples.size() / channels_;
         for (std::size_t frame = 0; frame < frames; ++frame) {
+            if (state_ == State::Overdubbing && overdub_needs_next_layer_) {
+                overdub_gain_ = std::max(
+                    kMinimumLoopGain, overdub_gain_ * overdub_decay_gain_);
+                overdub_input_scale_ = 1.0F / overdub_gain_;
+                overdub_needs_next_layer_ = false;
+            }
             const std::size_t input_offset = frame * channels_;
             if (state_ == State::Recording) {
                 capture_frame(samples.data() + input_offset);
@@ -280,7 +310,12 @@ public:
                 const float wet_output = playback * playback_level_ * overdub_gain_;
                 samples[input_offset + channel] = dry_input + wet_output;
                 if (state_ == State::Overdubbing) {
-                    loop_[first_offset + channel] += dry_input;
+                    // Store the new layer in the normalized loop domain. The
+                    // cumulative gain was reduced once when overdub() began,
+                    // so this layer remains at full effective level while all
+                    // previously recorded material is attenuated.
+                    loop_[first_offset + channel] +=
+                        dry_input * overdub_input_scale_;
                 }
             }
             advance_playback();
@@ -339,6 +374,7 @@ private:
         state_ = loop_frames_ == 0U ? State::Stopped : State::Playing;
         position_at_start();
         overdub_gain_ = 1.0F;
+        overdub_input_scale_ = 1.0F;
         clear_filter_state();
     }
 
@@ -373,7 +409,10 @@ private:
             wrapped = true;
         }
         if (wrapped && state_ == State::Overdubbing) {
-            overdub_gain_ *= overdub_decay_gain_;
+            // Defer advancing the normalization gain until the next input
+            // frame. If the looper stops exactly at the boundary, the latest
+            // completed layer keeps its full level.
+            overdub_needs_next_layer_ = true;
         }
         if (wrapped && one_shot_) {
             state_ = State::Stopped;
@@ -442,7 +481,10 @@ private:
     float overdub_decay_db_{0.0F};
     float overdub_decay_gain_{1.0F};
     float overdub_gain_{1.0F};
+    float overdub_input_scale_{1.0F};
     float undo_gain_{1.0F};
+    bool overdub_needs_next_layer_{false};
+    bool undo_needs_next_layer_{false};
     float low_cut_hz_{0.0F};
     float high_cut_hz_{0.0F};
     float high_pass_alpha_{1.0F};

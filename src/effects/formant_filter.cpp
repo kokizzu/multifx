@@ -125,6 +125,9 @@ void FormantFilter::set_parameters(FormantFilterParameters parameters) noexcept 
         parameters.control_lfo_min_percent, 0.0F, 0.0F, 100.0F);
     parameters.control_lfo_max_percent = bounded(
         parameters.control_lfo_max_percent, 100.0F, 0.0F, 100.0F);
+    if (parameters.bypass_mode != FormantBypassMode::mute) {
+        parameters.bypass_mode = FormantBypassMode::thru;
+    }
     parameters_ = parameters;
     control_lfo_phase_step_ = parameters_.control_lfo_rate_hz / sample_rate_;
 
