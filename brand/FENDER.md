@@ -55,6 +55,14 @@ Treat these as confirmed effect identities and limited qualitative behaviors, **
 - [Tone Master Pro v1.7 firmware feature article](https://www.fender.com/articles/parts-and-accessories/tone-master-pros-latest-firmware-update-is-one) — Fender's description of three polyphonic guitar synthesizers and qualitative latency claim.
 - [Tone Master Pro v1.8 firmware feature article](https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here) — Fender's qualitative descriptions of Pitch Sequencer, Prismatic Delay, Spectral Reverb, Cirrostratus Reverb, and Cirrostratus Synthverb.
 
+## Spectral Reverb — source-limited project implementation (2026-12-08)
+
+Fender's firmware history lists Spectral Reverb as a v1.8.45 addition (3 June 2026); the current listed firmware is v1.8.87 (23 November 2026). Fender's v1.8 article calls it pitch-shifted and cavernous. The current official Model Guide H PDF is linked below, but its Spectral Reverb table could not be inspected with the available document reader during this audit. Exact vendor controls, numeric ranges/defaults, topology, routing limits, DSP use, and latency therefore remain unverified. Installed Tone Master Pro firmware is unknown.
+
+TabletFX adds a disabled-by-default, project-authored Spectral Reverb at Reverb picker ID 155 / display row 156. Project controls are Decay 4 s (0.2–12), wet Tone 8.5 kHz (500–20,000 Hz, sample-rate limited), Mix 25%, Spectrum 35%, Pitch +12 semitones (+1…+12), and Spillover On. Its implementation is a plate network feeding a dual-head pitch-delay stage; this is an independent project design, not Fender's topology, parameter mapping, DSP, or sound. At 48 kHz stereo the measured native state is 156,624 B and browser/WASM active state is 156,248 B (disabled state 0 B). Fixed dry latency is zero frames and processing does not allocate. Two 20,000-callback desktop benchmark runs had zero deadline misses; callback-budget percentiles are recorded in `LATENCY_AND_QUALITY.md`. Focused native, local prerecorded-guitar browser/WASM Play, and Windows MinGW cross-build checks pass. Manual listening and Android/Linux/Windows target-device timing remain open.
+
+Sources: [Fender firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates) · [Fender v1.8 feature article](https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here) · [Tone Master Pro Model Guide H, English](https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf) (control table not readable in this audit).
+
 ## Reverse Nebula Reverb — source audit (2026-12-02)
 
 The Tone Master Pro Model Guide v1.1.100 / Rev. A names **Reverse Nebula Reverb** and documents these control roles:

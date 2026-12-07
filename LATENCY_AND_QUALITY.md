@@ -1,5 +1,22 @@
 # Latency, quality, and DSP-load protocol
 
+## Fender Tone Master Pro Spectral Reverb — project-authored (2026-12-08)
+
+The categorized, disabled-by-default Reverb ID 155 is a project-authored plate network feeding a dual-head pitch-delay stage. It is inspired by Fender's qualitative “pitch-shifted and cavernous” Spectral Reverb description, but does not claim its controls, topology, DSP, or sound. The official firmware history dates the effect to v1.8.45 and currently lists v1.8.87 (2026-11-23); the linked Guide H Spectral Reverb table could not be inspected in this audit, so exact vendor controls/ranges/defaults are unverified. Project defaults are Decay 4 s, Tone 8.5 kHz, Mix 25%, Spectrum 35%, Pitch +12 semitones, and Spillover On.
+
+At 48 kHz stereo, native object state is 156,624 B; browser/WASM reports 156,248 B active and 0 B while disabled. Native tests verify parameter bounds/fallbacks, sample-rate/channel constraints, exact dry at zero mix, control response, finite processing, spillover, reset, and no process allocations. The focused HeadlessChrome 151 test played the existing local prerecorded 48 kHz stereo Guitar-TECHS DI for 48,000 frames, verified the Reverb picker/defaults/control bounds, finite changed output, and lazy memory, and measured zero fixed dry latency. Active effect memory was 156,248 B; disabled memory was 0 B. Browser callback CPU is not exposed by this smoke test.
+
+Two Linux Release runs on an AMD Ryzen 9 5950X used 3,000 warm-up and 20,000 measured 128-frame stereo callbacks per profile. Percentages are isolated processor time relative to one 2.6667 ms callback; both runs had 0/20,000 deadline misses.
+
+| Run / profile | Native state | Fixed dry latency | p50 / p95 / p99 / p99.9 / max | Misses |
+|---|---:|---:|---:|---:|
+| 1 · project defaults | 156,624 B | 0 frames | 0.6732 / 1.0703 / 1.3632 / 3.1291 / 8.5255% | 0 / 20,000 |
+| 1 · dense pitch / long decay | 156,624 B | 0 frames | 0.6488 / 1.0658 / 1.3497 / 2.5651 / 23.7220% | 0 / 20,000 |
+| 2 · project defaults | 156,624 B | 0 frames | 0.7545 / 1.0193 / 1.1674 / 2.4889 / 7.0217% | 0 / 20,000 |
+| 2 · dense pitch / long decay | 156,624 B | 0 frames | 0.6173 / 0.8742 / 1.1333 / 1.9647 / 6.8931% | 0 / 20,000 |
+
+These are desktop processor-call measurements, not total app CPU or target Android/Linux/Windows guarantees. The focused native and browser/WASM tests and `make windows-cross-build` pass; the cross-build checks compilation, not native Windows audio-device playback. Manual listening, physical Fender comparison, installed firmware, and target-device timing remain open.
+
 ## Fender Tone Master Pro Tube Bias Tremolo — native module checkpoint (2026-12-07)
 
 The portable native module and categorized browser/WASM stage are project-authored sine-amplitude tremolo using the shared Tremolo kernel and a project-authored Level gain. The effect is Modulation ID 154 / display 155 and is disabled by default. Defaults are 4 Hz, 55% Intensity, tempo sync off, quarter-note division at 120 BPM, and Level 0 dB. Tempo Sync/BPM and all numeric bounds/defaults are project-added because Fender does not publish them. Native object state is 216 B; active browser/WASM effect state is 180 B and disabled state is 0 B. Fixed latency is 0 frames; `process()` allocates no memory. No Fender DSP or sample parity is claimed.

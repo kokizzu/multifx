@@ -27,6 +27,19 @@ web-test-synth-texture-reverb: test-synth-texture-reverb web-build
 bench-synth-texture-reverb:
 	$(PYTHON) scripts/run_cmake.py bench-synth-texture-reverb
 
+.PHONY: test-spectral-reverb web-test-spectral-reverb web-smoke-spectral-reverb bench-spectral-reverb
+test-spectral-reverb:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_spectral_reverb_tests --test-filter '^tabletfx_spectral_reverb_tests$$'
+
+web-test-spectral-reverb: test-spectral-reverb web-build
+	$(PYTHON) scripts/web.py test-spectral-reverb
+
+web-smoke-spectral-reverb:
+	$(PYTHON) scripts/web.py test-spectral-reverb
+
+bench-spectral-reverb:
+	$(PYTHON) scripts/run_cmake.py bench-spectral-reverb
+
 .PHONY: test-prime-drum-machine web-test-prime-drum-machine bench-prime-drum-machine
 test-prime-drum-machine:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_prime_drum_machine_tests

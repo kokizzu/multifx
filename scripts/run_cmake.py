@@ -627,6 +627,7 @@ def main() -> None:
             "bench-studio-pan-delay",
             "bench-essex-vibe",
             "bench-synth-texture-reverb",
+            "bench-spectral-reverb",
             "bench-prime-drum-machine",
             "test-delay-unit",
             "test-target",
@@ -902,6 +903,8 @@ def main() -> None:
         bench_essex_vibe(cmake)
     elif action == "bench-synth-texture-reverb":
         bench_synth_texture_reverb(cmake)
+    elif action == "bench-spectral-reverb":
+        bench_spectral_reverb(cmake)
     elif action == "bench-prime-drum-machine":
         bench_prime_drum_machine(cmake)
     elif action == "bench-fractal-three-voice-synth-mix":
@@ -1030,6 +1033,17 @@ def bench_synth_texture_reverb(cmake: str) -> None:
         "tabletfx_synth_texture_reverb_bench.exe"
         if os.name == "nt"
         else "tabletfx_synth_texture_reverb_bench"
+    )
+    run([str(executable)])
+
+
+def bench_spectral_reverb(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_spectral_reverb_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_spectral_reverb_bench"
     )
     run([str(executable)])
 

@@ -279,6 +279,7 @@
         <label class="effect-row" data-category="pitch"><input type="checkbox" data-effect="152"><span class="effect-number">153</span><span class="effect-name">Twelve-String Doubler · project-authored short modulated-delay partner voice</span><span class="effect-default">0% wet · 12 ms · 0.50 ms depth · 0.40 Hz · disabled by default</span><span class="effect-category-tag">Pitch</span></label>
         <label class="effect-row" data-category="synth" data-effect-descriptor="audio-driven-synth"><input type="checkbox" data-effect="153"><span class="effect-number">154</span><span class="effect-name">Audio-Driven Synth Filter · project-authored envelope filter and waveshaper</span><span class="effect-default">5 sensitivity · 180 Hz–8 kHz sweep · 9 dB drive · 25% mix · disabled by default</span><span class="effect-category-tag">Synth</span></label>
         <label class="effect-row" data-category="modulation" data-effect-descriptor="tone-master-tube-bias-tremolo"><input type="checkbox" data-effect="154"><span class="effect-number">155</span><span class="effect-name">Tube Bias Tremolo · project-authored sine tremolo from Fender control roles</span><span class="effect-default">4 Hz · Quarter · 55% intensity · 0 dB · disabled by default</span><span class="effect-category-tag">Modulation</span></label>
+        <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="155"><span class="effect-number">156</span><span class="effect-name">Spectral Reverb · project-authored pitched-reflection plate</span><span class="effect-default">4.0 s · 8.5 kHz · 25% mix · +12 st · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -593,6 +594,18 @@
           <label class="mix-control" for="notch-filter-mix"><span>Wet mix</span><output id="notch-filter-mix-value" for="notch-filter-mix">100%</output><input id="notch-filter-mix" type="range" min="0" max="100" step="1" value="100"></label>
         </div>
         <p class="hint">A stationary narrow cut, separate from Step Filter’s moving Notch response. Frequency, Q, mix, defaults, and smoothing are project-authored; they are not copied from Fender or Fractal controls.</p>
+      </div>
+      <div class="effect-parameter-group" aria-label="Spectral Reverb project-authored controls">
+        <h3>Spectral Reverb · project-authored</h3>
+        <div class="gain-controls">
+          <label class="mix-control" for="spectral-reverb-decay-seconds"><span>Decay · project range 0.2–12 s</span><output for="spectral-reverb-decay-seconds">4.00 s</output><input id="spectral-reverb-decay-seconds" type="range" min="0.2" max="12" step="0.05" value="4"></label>
+          <label class="mix-control" for="spectral-reverb-tone-hz"><span>Tone · wet low-pass, project range 500–20,000 Hz</span><output for="spectral-reverb-tone-hz">8500 Hz</output><input id="spectral-reverb-tone-hz" type="range" min="500" max="20000" step="10" value="8500"></label>
+          <label class="mix-control" for="spectral-reverb-mix-percent"><span>Mix · project range 0–100%</span><output for="spectral-reverb-mix-percent">25%</output><input id="spectral-reverb-mix-percent" type="range" min="0" max="100" step="1" value="25"></label>
+          <label class="mix-control" for="spectral-reverb-spectrum-percent"><span>Spectrum · pitched-reflection blend, project range 0–100%</span><output for="spectral-reverb-spectrum-percent">35%</output><input id="spectral-reverb-spectrum-percent" type="range" min="0" max="100" step="1" value="35"></label>
+          <label class="mix-control" for="spectral-reverb-pitch-semitones"><span>Pitch · project range +1 to +12 semitones</span><output for="spectral-reverb-pitch-semitones">+12.0 st</output><input id="spectral-reverb-pitch-semitones" type="range" min="1" max="12" step="0.1" value="12"></label>
+          <label class="mix-control" for="spectral-reverb-spillover"><span>Spillover · project tail behavior</span><output for="spectral-reverb-spillover">On</output><input id="spectral-reverb-spillover" type="checkbox" checked></label>
+        </div>
+        <p class="hint" data-spectral-reverb-note>Fender added Spectral Reverb in v1.8.45 and describes it as pitch-shifted and cavernous. Its firmware history currently lists v1.8.87 (23 Nov 2026); installed device firmware is unknown. The <a href="https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide H</a> PDF is linked, but its Spectral Reverb control table could not be text-checked in this research pass. These project controls (Decay, Tone, Mix, Spectrum, Pitch, Spillover), ranges, defaults, dual-head transposer, and plate network are not claimed to match Fender. The dry path adds zero fixed latency.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Formant Filter controls">
         <h3>Formant Filter · project-authored FM9 controls</h3>

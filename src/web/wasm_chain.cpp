@@ -2,6 +2,7 @@
 #include "tabletfx/channel_conversion.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/euclidean_delay.hpp"
+#include "tabletfx/effects/spectral_reverb.hpp"
 #include "tabletfx/effects/synth_texture_reverb.hpp"
 #include "tabletfx/effects/prime_drum_machine.hpp"
 #include "tabletfx/effects/prime_global_eq.hpp"
@@ -519,7 +520,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 61; // Optional IDs through 154 are exposed here.
+        return effects_.size() + 62; // Optional IDs through 155 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -1067,6 +1068,26 @@ public:
             tone_master_tube_bias_tremolo_enabled_ = enabled;
             if (!enabled && tone_master_tube_bias_tremolo_) {
                 tone_master_tube_bias_tremolo_->reset();
+            }
+            return true;
+        }
+        if (index == 155U) {
+            if (enabled && !spectral_reverb_) {
+                try {
+                    spectral_reverb_ = std::make_unique<
+                        tabletfx::effects::SpectralReverb>(
+                            static_cast<float>(sample_rate_), channels_,
+                            spectral_reverb_parameters_);
+                } catch (...) {
+                    spectral_reverb_enabled_ = false;
+                    return false;
+                }
+            }
+            spectral_reverb_enabled_ = enabled;
+            if (!enabled && spectral_reverb_ &&
+                !spectral_reverb_parameters_.spillover) {
+                spectral_reverb_->reset();
+                spectral_reverb_.reset();
             }
             return true;
         }
@@ -1698,6 +1719,17 @@ public:
             }
             return;
         }
+        if (index == 155U) {
+            if (spectral_reverb_) {
+                const std::span<float> block(output_.data(), samples);
+                if (spectral_reverb_enabled_) {
+                    spectral_reverb_->process(block, channels_);
+                } else {
+                    spectral_reverb_->process_bypassed(block, channels_);
+                }
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1818,6 +1850,7 @@ public:
         if (tone_master_tube_bias_tremolo_) {
             tone_master_tube_bias_tremolo_->reset();
         }
+        if (spectral_reverb_) spectral_reverb_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -4429,6 +4462,22 @@ public:
         }
     }
 
+    void configure_spectral_reverb(float decay_seconds, float tone_hz,
+                                   float mix, float spectrum,
+                                   float pitch_semitones,
+                                   std::uint32_t spillover) noexcept {
+        spectral_reverb_parameters_.decay_seconds = decay_seconds;
+        spectral_reverb_parameters_.tone_hz = tone_hz;
+        spectral_reverb_parameters_.mix = mix;
+        spectral_reverb_parameters_.spectrum = spectrum;
+        spectral_reverb_parameters_.pitch_semitones = pitch_semitones;
+        spectral_reverb_parameters_.spillover = spillover != 0U;
+        if (spectral_reverb_) {
+            spectral_reverb_->configure(spectral_reverb_parameters_);
+            spectral_reverb_parameters_ = spectral_reverb_->parameters();
+        }
+    }
+
     void configure_stereo_panner(
         float rate_hz, float width_percent, std::uint32_t waveform,
         std::uint32_t tempo_sync, float tempo_bpm, std::uint32_t division,
@@ -5645,6 +5694,7 @@ public:
         if (tone_master_tube_bias_tremolo_) {
             bytes += tone_master_tube_bias_tremolo_->memory_bytes();
         }
+        if (spectral_reverb_) bytes += spectral_reverb_->memory_bytes();
         if (reverse_reverb_) bytes += reverse_reverb_->memory_bytes();
         if (barber_pole_phaser_) bytes += barber_pole_phaser_->memory_bytes();
         if (fractal_custom_shifter_) bytes += fractal_custom_shifter_->memory_bytes();
@@ -6037,6 +6087,12 @@ public:
                           ? std::numeric_limits<std::uint32_t>::max()
                           : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 155U && spectral_reverb_) {
+            const std::size_t bytes = spectral_reverb_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -6122,6 +6178,7 @@ private:
                           audio_driven_synth_enabled_;
         case 154U: return tone_master_tube_bias_tremolo_ != nullptr &&
                           tone_master_tube_bias_tremolo_enabled_;
+        case 155U: return spectral_reverb_ != nullptr && spectral_reverb_enabled_;
         default: return false;
         }
     }
@@ -6616,6 +6673,9 @@ private:
     tabletfx::ToneMasterTubeBiasTremoloParameters
         tone_master_tube_bias_tremolo_parameters_{};
     bool tone_master_tube_bias_tremolo_enabled_ = false;
+    std::unique_ptr<tabletfx::effects::SpectralReverb> spectral_reverb_;
+    tabletfx::effects::SpectralReverbParameters spectral_reverb_parameters_{};
+    bool spectral_reverb_enabled_ = false;
     std::unique_ptr<tabletfx::effects::ReverseReverb> reverse_reverb_;
     std::unique_ptr<tabletfx::BarberPolePhaser> barber_pole_phaser_;
     std::array<float, 5> prime_eleven_reverb_parameters_{
@@ -8138,6 +8198,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_tone_master_tube_bias_tremolo(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_tone_master_tube_bias_tremolo(
             speed_hz, intensity, level_db, tempo_sync, tempo_bpm, division);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_spectral_reverb(
+    void* opaque, float decay_seconds, float tone_hz, float mix,
+    float spectrum, float pitch_semitones, std::uint32_t spillover) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_spectral_reverb(
+            decay_seconds, tone_hz, mix, spectrum, pitch_semitones, spillover);
     }
 }
 

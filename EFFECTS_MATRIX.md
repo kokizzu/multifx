@@ -208,6 +208,12 @@ For each implemented processor, record: stable ID/version; category and exact fu
 
 ## Implemented project-authored processors
 
+### Fender Tone Master Pro Spectral Reverb — project-authored implementation (2026-12-08)
+
+Fender's v1.8.45 firmware history names Spectral Reverb and the official v1.8 article describes it as pitch-shifted and cavernous. Fender's current listed firmware is v1.8.87 (2026-11-23), not evidence of installed-device firmware. The linked Model Guide H PDF could not be inspected for its Spectral Reverb control table in this audit; exact vendor controls, bounds/defaults, topology, routing, DSP, and latency remain unverified.
+
+TabletFX's disabled-by-default Reverb ID 155 is a project-authored plate network with a dual-head pitch-delay stage. Project defaults are Decay 4 s, wet Tone 8.5 kHz, Mix 25%, Spectrum 35%, Pitch +12 semitones, and Spillover On; all ranges/defaults and algorithm details are local design choices. At 48 kHz stereo, effect-owned state is 156,624 B native and 156,248 B active in browser/WASM (0 B while disabled); fixed dry latency is zero and `process()` allocates no memory. Focused native, local-guitar Play/WASM, and Windows MinGW build checks pass. Two Ryzen 9 5950X benchmark runs at 48 kHz stereo/128 frames missed no 2.6667 ms deadlines; detailed percentiles are in `LATENCY_AND_QUALITY.md`. Desktop measurements do not predict target-device load. No Fender controls, settings, topology, DSP, latency, or sound parity is claimed.
+
 ### Fender Tone Master Pro Glooper-inspired two-lane looper (2026-11-30)
 
 Fender's official update history records Glooper in firmware v1.4.71. Fender's feature article describes multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed. Neither source provides model-specific control names, numeric ranges/defaults, loop count/capacity, DSP, or latency. The public U.S. history currently lists v1.8.87 (2026-11-23), while the Australian page lists v1.8.85 (2026-11-18); the firmware installed on any device is unknown.

@@ -1,54 +1,54 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-07",
+  "updated": "2026-12-08",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "b0ad79d6eb019fcd5dee24afc5ae3b625b75210e",
   "latest_audit": {
-    "name": "Fender Tone Master Pro Cirrostratus Synthverb control-role implementation",
-    "date": "2026-12-07",
+    "name": "Fender Tone Master Pro Spectral Reverb project-authored implementation",
+    "date": "2026-12-08",
     "category": "Reverb",
-    "picker_index": 126,
-    "display_number": 127,
+    "picker_index": 155,
+    "display_number": 156,
     "official_sources": [
       {
         "title": "Tone Master Pro Firmware and Pro Control App Updates",
         "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "revision": "Live official page checked 2026-12-07. Latest listed firmware is v1.8.87 dated 2026-11-23. Cirrostratus Synthverb was added in v1.8.45 dated 2026-06-03. Installed device firmware is unknown."
+        "revision": "Live official page checked 2026-12-08. Latest listed firmware is v1.8.87 dated 2026-11-23. Spectral Reverb appears in the v1.8.45 release (2026-06-03). Installed device firmware is unknown."
       },
       {
         "title": "The Latest Tone Master Pro Update Is Here",
         "url": "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
-        "revision": "Official v1.8 feature article checked 2026-12-07; gives qualitative role information but no model-specific numeric parameter table."
+        "revision": "Official v1.8 feature article checked 2026-12-08; describes Spectral Reverb as pitch-shifted and cavernous, without a model-specific numeric parameter table."
       },
       {
         "title": "Tone Master Pro Model Guide H, English",
         "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
-        "revision": "Official PDF listed on Fender product/downloads page; inspected 2026-12-07. Printed page 103 lists Cirrostratus Synthverb control names and qualitative roles. No firmware revision or installed-device applicability is stated in the inspected guide."
+        "revision": "Official PDF is linked from Fender's product/downloads page, but the Spectral Reverb table could not be text-inspected in this audit. Firmware revision and installed-device applicability remain unknown."
       }
     ],
-    "documented_controls": "Model Guide H printed p. 103 lists Decay, Synthesis, Mix, Waveform, Cutoff, Attack, Pitch, Modulation, Damping, Gate, High Cut, Low Cut, and Spillover with qualitative roles. It supplies no numeric ranges/defaults, waveform choices, modulation target/rate, input-note tracking/polyphony, routing or instance limits, DSP use, or measured latency.",
-    "project_controls": "Project-authored Reverb ID 126/display row 127, disabled by default. Fixed four-oscillator palette, optional transposition, envelope response but no input-note tracking. Project defaults/ranges: Mix 0.25 (0–1), Synthesis 0.45 (0–1), Decay 4.5 s (0.2–12 s), Damping 7.2 kHz (500 Hz to Nyquist-aware ceiling), Waveform Sine (Sine/Triangle/Saw/Square), Cutoff 20 kHz (100 Hz to Nyquist-aware ceiling), Attack 3 ms (0–2,000 ms), Pitch 0 semitones (−24…+24), Modulation 0 (0–1; fixed project 0.25 Hz amplitude modulation), Gate 0 (0–1), Low Cut Off (0–1,000 Hz), High Cut Off (0–20 kHz), Level 0 dB (−24…+12 dB), Envelope Release 240 ms (20–2,000 ms), Spillover Off. Numeric values, waveform choices, oscillator transposition, modulation, gate, and filter behavior are project choices, not Fender settings or parity.",
-    "status": "Automated project implementation complete. This remains a project-authored effect and does not claim Fender parameter, algorithm, synth-tracking, DSP, latency, or sound parity.",
+    "documented_controls": "Fender's official sources confirm the Spectral Reverb identity and describe it qualitatively as pitch-shifted and cavernous. The linked Model Guide H table could not be inspected; exact vendor controls, ranges/defaults, topology, routing or instance limits, DSP use, and measured latency remain unverified.",
+    "project_controls": "Project-authored disabled-by-default Reverb ID 155/display row 156. Defaults: Decay 4 s (0.2–12), wet Tone 8.5 kHz (500–20,000 Hz with sample-rate ceiling), Mix 0.25, Spectrum 0.35, Pitch +12 semitones (+1…+12), Spillover On. The implementation uses a plate network, 20 ms pitch history, and a dual-head pitch-delay stage. Numeric controls, ranges, topology, feedback, and DSP are project choices, not Fender settings or parity.",
+    "status": "Automated project implementation complete. This remains a project-authored effect and does not claim Fender control, topology, algorithm, DSP, latency, or sound parity.",
     "verification": {
-      "documentation": "make test-docs passed: 332 source requirements and 347 tracked rows verified. make research-verify passed on the integrated local ledger (120 completed checkpoints, 18 queued). The isolated candidate research-state was separately validated from fetched main. comparison-verify and brand-sort-test are not defined Make targets. The reviewed 14-path candidate passed git diff --cached --check.",
-      "native": "make test-synth-texture-reverb passed 1/1 focused CTest on 2026-12-07.",
-      "browser": "make web-test-synth-texture-reverb passed in HeadlessChrome 151 with the existing local prerecorded stereo Guitar-TECHS DI and the 155-row integrated-worktree picker. Browser/native chain comparison passed. At 48 kHz, active WASM memory was 43,216 B and disabled memory 0 B. Zero-mix and disabled-again identity max error was 4.413136522884997e-15 (RMS 2.3248746507805022e-17); changed-control profile max difference was 0.038236833177506924 (RMS 0.009309506844308015).",
-      "windows": "make windows-cross-build exited successfully; Ninja reported no work to do because the MinGW targets were already current. This checks compilation only, not native Windows audio runtime.",
-      "performance": "make bench-synth-texture-reverb passed on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 callbacks/profile. Native state was 43,344 B, fixed latency 0 samples, and processing performed no allocations or locks. Default p50/p95/p99/p99.9/max was 0.2869/0.4691/0.5059/0.9806/11.1314% of the 2.6667 ms callback; dense saw/pitch/modulation/gate/filter was 0.3011/0.4444/0.5003/1.0137/21.0460%. Both had 0/20,000 deadline misses. These isolated desktop measurements do not predict whole-chain or target-device load."
+      "documentation": "make test passed the documentation validator (332 source requirements, 347 tracked rows); make research-verify passed after the checkpoint update.",
+      "native": "make test-spectral-reverb passed its focused CTest; repository-wide make test passed 13 fixture safety tests, 6 descriptor tests, and 163/163 CTests.",
+      "browser": "make web-test-spectral-reverb passed in HeadlessChrome 151 with local prerecorded 48 kHz stereo Guitar-TECHS DI. It verified category/default/control bounds, audible processed Play output, finite samples, active WASM memory 156,248 B, disabled state 0 B, and 0 fixed dry-latency frames. The focused browser test does not report callback CPU.",
+      "windows": "make windows-cross-build passed and compiled the Spectral Reverb source into the MinGW shared core. This checks compilation only, not native Windows audio-device playback.",
+      "performance": "Two Linux Release runs on AMD Ryzen 9 5950X, 48 kHz stereo/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 callbacks/profile. Native state was 156,624 B; fixed dry latency was 0 frames; no process allocations. Run 1 default p50/p95/p99/p99.9/max: 0.6732/1.0703/1.3632/3.1291/8.5255%; dense pitch/long decay: 0.6488/1.0658/1.3497/2.5651/23.7220%. Run 2 default: 0.7545/1.0193/1.1674/2.4889/7.0217%; dense: 0.6173/0.8742/1.1333/1.9647/6.8931%. All four profiles had 0/20,000 deadline misses. These are isolated desktop measurements, not target-device guarantees."
     },
     "remaining": [
       "Human listening, physical Fender comparison, installed hardware firmware, and Android/Linux/Windows target-device DSP/latency remain unverified.",
-      "Fender numeric settings, algorithm, tracking/polyphony, DSP, latency, and sound parity remain unpublished or unverified; no parity claim is made."
+      "The Model Guide H Spectral Reverb control table could not be inspected; exact Fender controls, ranges/defaults, topology, DSP, latency, and sound parity remain unverified."
     ],
     "device": "Fender Tone Master Pro; v1.8.87 is latest listed firmware, not installed-device evidence",
-    "feature": "Implement the documented Cirrostratus Synthverb control roles in the existing project-authored Reverb picker row."
+    "feature": "Implement and validate a separately identified, project-authored Spectral Reverb in the categorized Reverb picker."
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Fender Tone Master Pro — Spectral Reverb",
-    "next_feature": "Check the current exact-model official Model Guide H and firmware history for Spectral Reverb controls, topology, ranges/defaults, routing, DSP, and latency. Keep it separate from Cirrostratus Reverb/Synthverb; if no control table is published, document the specific gap and continue to the next queued flagship effect.",
+    "next_device": "HeadRush Prime — remaining named effect gaps after Drop Tune",
+    "next_feature": "Continue the exact-model source audit for Up Tune, Spring Guru, Kill Seq/Splicer, synths, and arpeggiator behavior. Keep generic/project-authored coverage separate from Prime control, DSP, or sound parity, and implement the next effect only when its documented function can be mapped to a categorized picker entry.",
     "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Prismatic Delay audit complete as documentation-limited: Fender describes only a pitched delay and publishes no control, routing, DSP, or latency table; project Pitch Feedback Delay ID 55 is not established as equivalent. Continue with Fender Tone Master Pro Cirrostratus Synthverb. Preserve independent expression-volume and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -3231,6 +3231,46 @@
       ],
       "device": "Fender Tone Master Pro; v1.8.87 is latest listed firmware, not installed-device evidence",
       "feature": "Implement the documented Cirrostratus Synthverb control roles in the existing project-authored Reverb picker row."
+    },
+    {
+      "name": "Fender Tone Master Pro Spectral Reverb project-authored implementation",
+      "date": "2026-12-08",
+      "category": "Reverb",
+      "picker_index": 155,
+      "display_number": 156,
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Firmware and Pro Control App Updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Live official page checked 2026-12-08. Latest listed firmware is v1.8.87 dated 2026-11-23. Spectral Reverb appears in the v1.8.45 release (2026-06-03). Installed device firmware is unknown."
+        },
+        {
+          "title": "The Latest Tone Master Pro Update Is Here",
+          "url": "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
+          "revision": "Official v1.8 feature article checked 2026-12-08; describes Spectral Reverb as pitch-shifted and cavernous, without a model-specific numeric parameter table."
+        },
+        {
+          "title": "Tone Master Pro Model Guide H, English",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "revision": "Official PDF is linked from Fender's product/downloads page, but the Spectral Reverb table could not be text-inspected in this audit. Firmware revision and installed-device applicability remain unknown."
+        }
+      ],
+      "documented_controls": "Fender's official sources confirm the Spectral Reverb identity and describe it qualitatively as pitch-shifted and cavernous. The linked Model Guide H table could not be inspected; exact vendor controls, ranges/defaults, topology, routing or instance limits, DSP use, and measured latency remain unverified.",
+      "project_controls": "Project-authored disabled-by-default Reverb ID 155/display row 156. Defaults: Decay 4 s (0.2–12), wet Tone 8.5 kHz (500–20,000 Hz with sample-rate ceiling), Mix 0.25, Spectrum 0.35, Pitch +12 semitones (+1…+12), Spillover On. The implementation uses a plate network, 20 ms pitch history, and a dual-head pitch-delay stage. Numeric controls, ranges, topology, feedback, and DSP are project choices, not Fender settings or parity.",
+      "status": "Automated project implementation complete. This remains a project-authored effect and does not claim Fender control, topology, algorithm, DSP, latency, or sound parity.",
+      "verification": {
+        "documentation": "make test passed the documentation validator (332 source requirements, 347 tracked rows); make research-verify passed after the checkpoint update.",
+        "native": "make test-spectral-reverb passed its focused CTest; repository-wide make test passed 13 fixture safety tests, 6 descriptor tests, and 163/163 CTests.",
+        "browser": "make web-test-spectral-reverb passed in HeadlessChrome 151 with local prerecorded 48 kHz stereo Guitar-TECHS DI. It verified category/default/control bounds, audible processed Play output, finite samples, active WASM memory 156,248 B, disabled state 0 B, and 0 fixed dry-latency frames. The focused browser test does not report callback CPU.",
+        "windows": "make windows-cross-build passed and compiled the Spectral Reverb source into the MinGW shared core. This checks compilation only, not native Windows audio-device playback.",
+        "performance": "Two Linux Release runs on AMD Ryzen 9 5950X, 48 kHz stereo/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 callbacks/profile. Native state was 156,624 B; fixed dry latency was 0 frames; no process allocations. Run 1 default p50/p95/p99/p99.9/max: 0.6732/1.0703/1.3632/3.1291/8.5255%; dense pitch/long decay: 0.6488/1.0658/1.3497/2.5651/23.7220%. Run 2 default: 0.7545/1.0193/1.1674/2.4889/7.0217%; dense: 0.6173/0.8742/1.1333/1.9647/6.8931%. All four profiles had 0/20,000 deadline misses. These are isolated desktop measurements, not target-device guarantees."
+      },
+      "remaining": [
+        "Human listening, physical Fender comparison, installed hardware firmware, and Android/Linux/Windows target-device DSP/latency remain unverified.",
+        "The Model Guide H Spectral Reverb control table could not be inspected; exact Fender controls, ranges/defaults, topology, DSP, latency, and sound parity remain unverified."
+      ],
+      "device": "Fender Tone Master Pro; v1.8.87 is latest listed firmware, not installed-device evidence",
+      "feature": "Implement and validate a separately identified, project-authored Spectral Reverb in the categorized Reverb picker."
     }
   ],
   "previous_checkpoint": {
@@ -3240,10 +3280,10 @@
     "status": "Documentation audit complete as a source-limited result. Firmware history and the v1.8 article confirm the effect identity and qualitative pitched-delay behavior; the available v1.1.100 guide predates the addition, and the current v1.8.87 notes publish no parameter table. No safe exact-model control mapping is available, so no implementation or parity claim is justified."
   },
   "current_checkpoint": {
-    "name": "Fender Tone Master Pro Cirrostratus Synthverb control-role implementation",
-    "date": "2026-12-07",
+    "name": "Fender Tone Master Pro Spectral Reverb project-authored implementation",
+    "date": "2026-12-08",
     "category": "Reverb",
-    "status": "Automated project implementation complete. This remains a project-authored effect and does not claim Fender parameter, algorithm, synth-tracking, DSP, latency, or sound parity."
+    "status": "Automated project implementation complete. This remains a project-authored effect and does not claim Fender control, topology, algorithm, DSP, latency, or sound parity."
   },
   "next_research": [
     {

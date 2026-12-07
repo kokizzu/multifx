@@ -39,6 +39,7 @@ add_library(tabletfx_core
     src/effects/feedback_generator.cpp
     src/effects/feedbacker.cpp
     src/effects/shimmer_reverb.cpp
+    src/effects/spectral_reverb.cpp
     src/effects/shimmer_verb.cpp
     src/effects/convolution_reverb.cpp
     src/effects/cabinet_ir.cpp
@@ -229,6 +230,9 @@ target_link_libraries(tabletfx_euclidean_delay_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_synth_texture_reverb_bench
     apps/synth_texture_reverb_bench.cpp)
 target_link_libraries(tabletfx_synth_texture_reverb_bench PRIVATE tabletfx_core)
+
+add_executable(tabletfx_spectral_reverb_bench apps/spectral_reverb_bench.cpp)
+target_link_libraries(tabletfx_spectral_reverb_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_feedback_generator_bench
     apps/feedback_generator_bench.cpp)
@@ -633,6 +637,11 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     target_link_libraries(tabletfx_synth_texture_reverb_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_synth_texture_reverb_tests
         COMMAND tabletfx_synth_texture_reverb_tests)
+
+    add_executable(tabletfx_spectral_reverb_tests tests/test_spectral_reverb.cpp)
+    target_link_libraries(tabletfx_spectral_reverb_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_spectral_reverb_tests
+        COMMAND tabletfx_spectral_reverb_tests)
 
     add_executable(tabletfx_prime_drum_machine_tests
         tests/test_prime_drum_machine.cpp)
