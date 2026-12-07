@@ -318,6 +318,16 @@ def bench_crystal_echoes(cmake: str) -> None:
     )
     run([str(executable)])
 
+def bench_tesselator_delay(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_tesselator_delay_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_tesselator_delay_bench"
+    )
+    run([str(executable)])
+
 
 def bench_acoustic_simulator(cmake: str) -> None:
     build(cmake)
