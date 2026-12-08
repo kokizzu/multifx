@@ -81,6 +81,7 @@ bool parse_wasapi_live_host_options(
     WasapiLiveHostOptions parsed;
     bool master_bypass_explicit = false;
     bool has_active_band = false;
+    bool arpeggiator_option_seen = false;
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
         const std::string_view option = arguments[argument++];
@@ -91,6 +92,17 @@ bool parse_wasapi_live_host_options(
                 error = "--effect requires a supported effect ID";
                 return false;
             }
+            continue;
+        }
+        if (option == "--mono-guitar-synth-arpeggiator") {
+            bool enabled = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = "--mono-guitar-synth-arpeggiator requires on or off";
+                return false;
+            }
+            parsed.mono_guitar_synth.arpeggiator_enabled = enabled;
+            arpeggiator_option_seen = true;
             continue;
         }
         if (option == "--output-eq-bypass") {
@@ -147,6 +159,11 @@ bool parse_wasapi_live_host_options(
 
     if (has_active_band && !master_bypass_explicit) {
         parsed.output_eq.bypass = false;
+    }
+    if (arpeggiator_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::mono_guitar_synth) {
+        error = "--mono-guitar-synth-arpeggiator requires --effect mono-guitar-synth";
+        return false;
     }
     options = parsed;
     error.clear();

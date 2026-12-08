@@ -3744,7 +3744,7 @@ public:
 
     void configure_mono_guitar_synth(const float* values,
                                      std::uint32_t value_count) noexcept {
-        constexpr std::uint32_t kParameterCount = 7U;
+        constexpr std::uint32_t kParameterCount = 30U;
         if (values == nullptr || value_count != kParameterCount) {
             return;
         }
@@ -3764,6 +3764,26 @@ public:
         config.attack_ms = values[4];
         config.release_ms = values[5];
         config.portamento_ms = values[6];
+        config.arpeggiator_enabled = std::isfinite(values[7]) &&
+                                     values[7] >= 0.5F;
+        config.arpeggiator_steps = static_cast<std::uint8_t>(
+            selector(values[8], 16U));
+        config.arpeggiator_division =
+            static_cast<tabletfx::effects::MonoGuitarSynthDivision>(
+                selector(values[9], static_cast<std::uint32_t>(
+                    tabletfx::effects::MonoGuitarSynthDivision::ThirtySecond)));
+        config.arpeggiator_tempo_bpm = values[10];
+        config.arpeggiator_gate_percent = values[11];
+        config.arpeggiator_release_ms = values[12];
+        config.arpeggiator_free_step_ms = values[13];
+        for (std::size_t step = 0U;
+             step < config.arpeggiator_semitone_steps.size(); ++step) {
+            const float requested = values[14U + step];
+            config.arpeggiator_semitone_steps[step] = std::isfinite(requested)
+                ? static_cast<int>(std::lround(
+                      std::clamp(requested, -24.0F, 24.0F)))
+                : 0;
+        }
         static_cast<tabletfx::effects::MonoGuitarSynth*>(effects_[52].effect.get())
             ->configure(config);
     }

@@ -214,6 +214,17 @@ def bench_audio_driven_synth(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_mono_guitar_synth_arpeggiator(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_mono_guitar_synth_arpeggiator_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_mono_guitar_synth_arpeggiator_bench"
+    )
+    run([str(executable)])
+
+
 def bench_shuffling_looper(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -733,6 +744,7 @@ def main() -> None:
             "bench-mice-distortion",
             "bench-twelve-string-doubler",
             "bench-audio-driven-synth",
+            "bench-mono-guitar-synth-arpeggiator",
             "bench-glooper",
             "bench-deluxe-looper",
             "bench-phrase-looper",
@@ -848,6 +860,8 @@ def main() -> None:
         bench_twelve_string_doubler(cmake)
     elif action == "bench-audio-driven-synth":
         bench_audio_driven_synth(cmake)
+    elif action == "bench-mono-guitar-synth-arpeggiator":
+        bench_mono_guitar_synth_arpeggiator(cmake)
     elif action == "bench-glooper":
         bench_glooper(cmake)
     elif action == "bench-deluxe-looper":

@@ -413,6 +413,11 @@ target_link_libraries(tabletfx_twelve_string_doubler_bench PRIVATE tabletfx_core
 add_executable(tabletfx_audio_driven_synth_bench apps/audio_driven_synth_bench.cpp)
 target_link_libraries(tabletfx_audio_driven_synth_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_mono_guitar_synth_arpeggiator_bench
+    apps/mono_guitar_synth_arpeggiator_bench.cpp)
+target_link_libraries(tabletfx_mono_guitar_synth_arpeggiator_bench
+    PRIVATE tabletfx_core)
+
 add_executable(tabletfx_fractal_tremolo_ducking_bench
     apps/fractal_tremolo_ducking_bench.cpp)
 target_link_libraries(tabletfx_fractal_tremolo_ducking_bench PRIVATE tabletfx_core)

@@ -674,7 +674,8 @@ const DEFAULT_PARAMETERS = {
   diatonicHarmonizerCustomScale: [7, 0, 2, 4, 5, 7, 9, 11, 0],
   pitchArpeggiator: [1, 1, 1, 0, 0, 4, 0, 7, 120, 250, 0, 0, 0, 0,
     0, 2, 4, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -90],
-  monoGuitarSynth: [2, 0.75, 0.6, -54, 8, 180, 8],
+  monoGuitarSynth: [2, 0.75, 0.6, -54, 8, 180, 8, 0, 4, 7, 120, 80, 5, 250,
+    0, 4, 7, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   noteGenerator: [3, 0, 40, 0, 0.45, 1, 47, 1, 0.3, 2, 52, 0, 0.25, 0.6],
   fourOscGenerator: [0, 48, 0, 0.15, 0, 55, 0, 0.15,
     0, 60, 0, 0.15, 0, 64, 0, 0.15, 0.35],
@@ -1067,6 +1068,15 @@ const monoGuitarSynthControls = [
   document.querySelector("#mono-guitar-synth-attack-ms"),
   document.querySelector("#mono-guitar-synth-release-ms"),
   document.querySelector("#mono-guitar-synth-portamento-ms"),
+  document.querySelector("#mono-guitar-synth-arp-enabled"),
+  document.querySelector("#mono-guitar-synth-arp-steps"),
+  document.querySelector("#mono-guitar-synth-arp-division"),
+  document.querySelector("#mono-guitar-synth-arp-tempo-bpm"),
+  document.querySelector("#mono-guitar-synth-arp-gate-percent"),
+  document.querySelector("#mono-guitar-synth-arp-release-ms"),
+  document.querySelector("#mono-guitar-synth-arp-free-step-ms"),
+  ...Array.from({ length: 16 }, (_, index) =>
+    document.querySelector("#mono-guitar-synth-arp-step-" + (index + 1))),
 ];
 const noteGeneratorControls = [
   document.querySelector("#note-generator-voice-count"),
@@ -12726,9 +12736,15 @@ for (const control of pitchArpeggiatorControls) {
 updatePitchArpeggiator();
 
 function updateMonoGuitarSynth() {
-  const values = monoGuitarSynthControls.map((control) => Number(control.value));
+  const values = monoGuitarSynthControls.map((control) =>
+    control.type === "checkbox" ? Number(control.checked) : Number(control.value));
   DEFAULT_PARAMETERS.monoGuitarSynth = values;
   const waveformNames = ["Sine", "Triangle", "Saw", "Square"];
+  const divisionNames = [
+    "Free", "Whole", "Half", "Dotted half", "Quarter", "Dotted quarter",
+    "Quarter triplet", "Eighth", "Dotted eighth", "Eighth triplet", "Sixteenth",
+    "Dotted sixteenth", "Sixteenth triplet", "Thirty-second",
+  ];
   monoGuitarSynthControls[0].parentElement.querySelector("output").value =
     waveformNames[values[0]] || "Saw";
   monoGuitarSynthControls[1].parentElement.querySelector("output").value =
@@ -12743,6 +12759,27 @@ function updateMonoGuitarSynth() {
     `${Math.round(values[5])} ms`;
   monoGuitarSynthControls[6].parentElement.querySelector("output").value =
     `${Math.round(values[6])} ms`;
+  monoGuitarSynthControls[7].parentElement.querySelector("output").value =
+    values[7] !== 0 ? "On" : "Off";
+  monoGuitarSynthControls[8].parentElement.querySelector("output").value =
+    `${Math.round(values[8])} steps`;
+  monoGuitarSynthControls[9].parentElement.querySelector("output").value =
+    divisionNames[values[9]] || "Eighth";
+  monoGuitarSynthControls[10].parentElement.querySelector("output").value =
+    `${Math.round(values[10])} BPM`;
+  monoGuitarSynthControls[11].parentElement.querySelector("output").value =
+    `${Math.round(values[11])}%`;
+  monoGuitarSynthControls[12].parentElement.querySelector("output").value =
+    `${Math.round(values[12])} ms`;
+  monoGuitarSynthControls[13].parentElement.querySelector("output").value =
+    `${Math.round(values[13])} ms`;
+  monoGuitarSynthControls[10].disabled = values[9] === 0;
+  monoGuitarSynthControls[13].disabled = values[9] !== 0;
+  for (let step = 0; step < 16; step += 1) {
+    const semitones = Math.round(values[14 + step]);
+    monoGuitarSynthControls[14 + step].parentElement.querySelector("output").value =
+      `${semitones > 0 ? "+" : ""}${semitones} semitones`;
+  }
   if (workletNode) {
     workletNode.port.postMessage({ type: "mono-guitar-synth", value: values });
   }
@@ -36080,23 +36117,78 @@ async function runBrowserSelfTest() {
     });
     updatePitchArpeggiator();
     const defaultMonoGuitarSynth = [...DEFAULT_PARAMETERS.monoGuitarSynth];
-    monoGuitarSynthControls[0].value = "3";
-    monoGuitarSynthControls[1].value = "0.4";
-    monoGuitarSynthControls[3].value = "-36";
-    monoGuitarSynthControls[6].value = "24";
-    monoGuitarSynthControls[6].dispatchEvent(new Event("input", { bubbles: true }));
-    if (DEFAULT_PARAMETERS.monoGuitarSynth[0] !== 3 ||
-        DEFAULT_PARAMETERS.monoGuitarSynth[1] !== 0.4 ||
-        DEFAULT_PARAMETERS.monoGuitarSynth[3] !== -36 ||
-        DEFAULT_PARAMETERS.monoGuitarSynth[6] !== 24 ||
-        monoGuitarSynthControls[0].parentElement.querySelector("output").value !== "Square" ||
-        monoGuitarSynthControls[6].parentElement.querySelector("output").value !== "24 ms") {
-      throw new Error("Mono Guitar Synth controls must update waveform, mix, gate, portamento, and displayed values.");
+    const expectedMonoGuitarSynthDefaults = [2, 0.75, 0.6, -54, 8, 180, 8,
+      0, 4, 7, 120, 80, 5, 250, 0, 4, 7, 12,
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    if (defaultMonoGuitarSynth.length !== 30 ||
+        JSON.stringify(defaultMonoGuitarSynth) !==
+          JSON.stringify(expectedMonoGuitarSynthDefaults) ||
+        monoGuitarSynthControls.length !== 30 ||
+        monoGuitarSynthControls[7].checked ||
+        monoGuitarSynthControls[8].value !== "4" ||
+        monoGuitarSynthControls[9].value !== "7" ||
+        [...monoGuitarSynthControls[9].options].map((option) => option.value).join(",") !==
+          "0,1,2,3,4,5,6,7,8,9,10,11,12,13" ||
+        monoGuitarSynthControls[10].value !== "120" ||
+        monoGuitarSynthControls[11].value !== "80" ||
+        monoGuitarSynthControls[12].value !== "5" ||
+        monoGuitarSynthControls[13].value !== "250" ||
+        monoGuitarSynthControls[10].disabled ||
+        !monoGuitarSynthControls[13].disabled) {
+      throw new Error("Mono Guitar Synth arpeggiator must start disabled with the exact project defaults and 30-value contract.");
     }
-    defaultMonoGuitarSynth.forEach((value, index) => {
-      monoGuitarSynthControls[index].value = String(value);
-    });
-    updateMonoGuitarSynth();
+    const originalMonoGuitarSynthWorklet = workletNode;
+    const monoGuitarSynthMessages = [];
+    try {
+      workletNode = { port: { postMessage: (message) => monoGuitarSynthMessages.push(message) } };
+      monoGuitarSynthControls[0].value = "3";
+      monoGuitarSynthControls[1].value = "0.4";
+      monoGuitarSynthControls[3].value = "-36";
+      monoGuitarSynthControls[6].value = "24";
+      monoGuitarSynthControls[7].checked = true;
+      monoGuitarSynthControls[8].value = "5";
+      monoGuitarSynthControls[9].value = "0";
+      monoGuitarSynthControls[10].value = "300";
+      monoGuitarSynthControls[11].value = "55";
+      monoGuitarSynthControls[12].value = "12";
+      monoGuitarSynthControls[13].value = "700";
+      monoGuitarSynthControls[14].value = "-3";
+      monoGuitarSynthControls[15].value = "5";
+      monoGuitarSynthControls[16].value = "11";
+      monoGuitarSynthControls[17].value = "12";
+      monoGuitarSynthControls[29].value = "24";
+      monoGuitarSynthControls[29].dispatchEvent(new Event("input", { bubbles: true }));
+      const update = monoGuitarSynthMessages.at(-1);
+      const expectedMonoGuitarSynth = [3, 0.4, 0.6, -36, 8, 180, 24,
+        1, 5, 0, 300, 55, 12, 700, -3, 5, 11, 12,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24];
+      if (DEFAULT_PARAMETERS.monoGuitarSynth.length !== 30 ||
+          JSON.stringify(DEFAULT_PARAMETERS.monoGuitarSynth) !==
+            JSON.stringify(expectedMonoGuitarSynth) ||
+          update?.type !== "mono-guitar-synth" ||
+          JSON.stringify(update.value) !== JSON.stringify(expectedMonoGuitarSynth) ||
+          monoGuitarSynthControls[0].parentElement.querySelector("output").value !== "Square" ||
+          monoGuitarSynthControls[6].parentElement.querySelector("output").value !== "24 ms" ||
+          monoGuitarSynthControls[7].parentElement.querySelector("output").value !== "On" ||
+          monoGuitarSynthControls[9].parentElement.querySelector("output").value !== "Free" ||
+          !monoGuitarSynthControls[10].disabled ||
+          monoGuitarSynthControls[13].disabled ||
+          monoGuitarSynthControls[13].parentElement.querySelector("output").value !== "700 ms" ||
+          monoGuitarSynthControls[14].parentElement.querySelector("output").value !== "-3 semitones" ||
+          monoGuitarSynthControls[17].parentElement.querySelector("output").value !== "+12 semitones") {
+        throw new Error("Mono Guitar Synth controls must expose and send the exact 30-value arpeggiator configuration in worklet order.");
+      }
+    } finally {
+      workletNode = originalMonoGuitarSynthWorklet;
+      defaultMonoGuitarSynth.forEach((value, index) => {
+        if (monoGuitarSynthControls[index].type === "checkbox") {
+          monoGuitarSynthControls[index].checked = Boolean(value);
+        } else {
+          monoGuitarSynthControls[index].value = String(value);
+        }
+      });
+      updateMonoGuitarSynth();
+    }
     const defaultNoteGenerator = [...DEFAULT_PARAMETERS.noteGenerator];
     noteGeneratorControls[0].value = "2";
     noteGeneratorControls[1].value = "3";

@@ -129,6 +129,13 @@ public:
                  float* output_right,
                  std::size_t frames) noexcept;
 
+    // Feed the same mono/stereo pitch detector used by process(), without
+    // running the pitch shifter, delay, tone filter, or output mix. A null
+    // input_right selects mono. This does not modify the input buffers.
+    void process_detector_only(const float* input_left,
+                               const float* input_right,
+                               std::size_t frames) noexcept;
+
     // Interleaved, in-place Effect API. Per-frame scratch keeps processing
     // allocation-free and safe when the caller's input/output buffers alias.
     void process(std::span<float> interleaved,
@@ -167,7 +174,9 @@ private:
     static constexpr std::size_t kDryDelaySize = kPitchLatencySamples + 1;
     static constexpr std::size_t kDelaySize = 65536;
 
-    void detect_pitch() noexcept;
+    [[nodiscard]] bool process_detector_sample(float left, float right,
+                                               bool update_harmony) noexcept;
+    void detect_pitch(bool update_harmony) noexcept;
     void pitch_ratio_bounds(float input_frequency_hz,
                             float& minimum,
                             float& maximum) const noexcept;

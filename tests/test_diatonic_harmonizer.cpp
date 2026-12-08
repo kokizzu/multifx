@@ -51,6 +51,8 @@ DiatonicHarmonizer wide_pitch_check(48000.0F, 24);
 DiatonicHarmonizer custom_scale_check(48000.0F);
 DiatonicHarmonizer adapter_reference(48000.0F);
 DiatonicHarmonizer adapter_in_place(48000.0F);
+DiatonicHarmonizer detector_only_check(48000.0F);
+DiatonicHarmonizer detector_audio_check(48000.0F);
 
 float estimate_tone_hz(const float* samples, std::size_t count,
                        float sample_rate) {
@@ -465,6 +467,93 @@ void test_detected_input_frequency_api() {
     assert(pitch_check.detected_input_frequency_hz() == 0.0F);
 }
 
+void test_detector_only_matches_audio_processing() {
+    constexpr std::size_t kFrames = 12000U;
+    constexpr float kSampleRate = 48000.0F;
+    constexpr std::array<std::size_t, 6> checkpoints{
+        512U, 2048U, 4096U, 6144U, 8192U, kFrames};
+    constexpr std::array<std::size_t, 5> tracker_chunks{
+        17U, 251U, 64U, 3U, 128U};
+    constexpr std::array<std::size_t, 5> audio_chunks{
+        127U, 11U, 83U, 1U, 256U};
+
+    std::array<float, kFrames> left{};
+    std::array<float, kFrames> right{};
+    for (std::size_t frame = 0; frame < kFrames; ++frame) {
+        const float frequency = frame < 6000U ? 220.0F : 440.0F;
+        const float phase = 2.0F * 3.14159265358979323846F * frequency *
+                            static_cast<float>(frame) / kSampleRate;
+        left[frame] = 0.2F * std::sin(phase);
+        right[frame] = 0.1F * std::sin(phase + 0.37F);
+    }
+    left[7103U] = std::numeric_limits<float>::quiet_NaN();
+    right[8017U] = std::numeric_limits<float>::infinity();
+
+    std::array<float, 256> output_left{};
+    std::array<float, 256> output_right{};
+    DiatonicHarmonizerConfig config;
+    config.pitch_interval = 3;
+    config.key = 7;
+    config.scale = DiatonicScale::Mixolydian;
+    config.delay_ms = 173.0F;
+    config.feedback = 0.7F;
+
+    for (const bool stereo : std::array<bool, 2>{false, true}) {
+        detector_only_check.configure(config);
+        detector_audio_check.configure(config);
+        detector_only_check.reset();
+        detector_audio_check.reset();
+        assert(detector_only_check.detected_input_frequency_hz() == 0.0F);
+
+        std::size_t tracker_offset = 0U;
+        std::size_t audio_offset = 0U;
+        std::size_t tracker_chunk_index = 0U;
+        std::size_t audio_chunk_index = 0U;
+        allocation_count.store(0U, std::memory_order_relaxed);
+        track_allocations.store(true, std::memory_order_relaxed);
+        for (const std::size_t checkpoint : checkpoints) {
+            while (tracker_offset < checkpoint) {
+                const std::size_t count = std::min(
+                    tracker_chunks[tracker_chunk_index++ % tracker_chunks.size()],
+                    checkpoint - tracker_offset);
+                detector_only_check.process_detector_only(
+                    left.data() + tracker_offset,
+                    stereo ? right.data() + tracker_offset : nullptr, count);
+                tracker_offset += count;
+            }
+            while (audio_offset < checkpoint) {
+                const std::size_t count = std::min(
+                    audio_chunks[audio_chunk_index++ % audio_chunks.size()],
+                    checkpoint - audio_offset);
+                detector_audio_check.process(
+                    left.data() + audio_offset,
+                    stereo ? right.data() + audio_offset : nullptr,
+                    output_left.data(), stereo ? output_right.data() : nullptr,
+                    count);
+                audio_offset += count;
+            }
+
+            const float tracker_hz =
+                detector_only_check.detected_input_frequency_hz();
+            const float audio_hz =
+                detector_audio_check.detected_input_frequency_hz();
+            assert(std::isfinite(tracker_hz));
+            assert(std::isfinite(audio_hz));
+            assert(tracker_hz == audio_hz);
+            assert(tracker_hz == 0.0F ||
+                   (tracker_hz >= 55.0F && tracker_hz <= 1100.0F));
+            if (checkpoint == 4096U) {
+                assert(std::abs(tracker_hz - 220.0F) < 2.0F);
+            }
+            if (checkpoint == kFrames) {
+                assert(std::abs(tracker_hz - 440.0F) < 2.0F);
+            }
+        }
+        track_allocations.store(false, std::memory_order_relaxed);
+        assert(allocation_count.load(std::memory_order_relaxed) == 0U);
+    }
+}
+
 void test_generated_pitch_and_out_of_scale_correction() {
     constexpr std::size_t kFrames = 12000;
     constexpr std::size_t kMeasureStart = 2500;
@@ -561,6 +650,7 @@ int main() {
     test_block_partition_and_finite_recovery();
     test_stereo_link_and_reset();
     test_detected_input_frequency_api();
+    test_detector_only_matches_audio_processing();
     test_generated_pitch_and_out_of_scale_correction();
     test_in_place_effect_api();
     return 0;

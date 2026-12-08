@@ -285,6 +285,34 @@ void DiatonicHarmonizer::reset() noexcept {
     had_valid_pitch_ = false;
 }
 
+bool DiatonicHarmonizer::process_detector_sample(
+    float left, float right, bool update_harmony) noexcept {
+    decimation_sum_[0] += left;
+    decimation_sum_[1] += right;
+    ++decimation_count_;
+    if (decimation_count_ < decimation_) {
+        return false;
+    }
+
+    const float divisor = static_cast<float>(decimation_);
+    detector_frame_[0][detector_write_] = decimation_sum_[0] / divisor;
+    detector_frame_[1][detector_write_] = decimation_sum_[1] / divisor;
+    decimation_sum_[0] = 0.0F;
+    decimation_sum_[1] = 0.0F;
+    decimation_count_ = 0;
+    detector_write_ = (detector_write_ + 1) % kDetectorFrame;
+    detector_count_ = std::min(detector_count_ + 1, kDetectorFrame);
+    ++detector_hop_count_;
+    if (detector_count_ != kDetectorFrame ||
+        detector_hop_count_ < kDetectorHop) {
+        return false;
+    }
+
+    detect_pitch(update_harmony);
+    detector_hop_count_ = 0;
+    return true;
+}
+
 void DiatonicHarmonizer::process(const float* input_left,
                                 const float* input_right,
                                 float* output_left,
@@ -310,27 +338,8 @@ void DiatonicHarmonizer::process(const float* input_left,
             right = 0.0F;
         }
 
-        bool pitch_measurement = false;
-        decimation_sum_[0] += left;
-        decimation_sum_[1] += right;
-        ++decimation_count_;
-        if (decimation_count_ >= decimation_) {
-            const float divisor = static_cast<float>(decimation_);
-            detector_frame_[0][detector_write_] = decimation_sum_[0] / divisor;
-            detector_frame_[1][detector_write_] = decimation_sum_[1] / divisor;
-            decimation_sum_[0] = 0.0F;
-            decimation_sum_[1] = 0.0F;
-            decimation_count_ = 0;
-            detector_write_ = (detector_write_ + 1) % kDetectorFrame;
-            detector_count_ = std::min(detector_count_ + 1, kDetectorFrame);
-            ++detector_hop_count_;
-            if (detector_count_ == kDetectorFrame &&
-                detector_hop_count_ >= kDetectorHop) {
-                detect_pitch();
-                detector_hop_count_ = 0;
-                pitch_measurement = true;
-            }
-        }
+        const bool pitch_measurement =
+            process_detector_sample(left, right, true);
 
         if (pitch_measurement) {
             smoothed_ratio_ += pitch_update_smoothing *
@@ -403,6 +412,23 @@ void DiatonicHarmonizer::process(const float* input_left,
 
         dry_write_ = (dry_write_ + 1) % kDryDelaySize;
         delay_write_ = (delay_write_ + 1) % kDelaySize;
+    }
+}
+
+void DiatonicHarmonizer::process_detector_only(
+    const float* input_left, const float* input_right,
+    std::size_t frames) noexcept {
+    const bool stereo = input_right != nullptr;
+    for (std::size_t frame = 0; frame < frames; ++frame) {
+        float left = input_left == nullptr ? 0.0F : input_left[frame];
+        float right = stereo ? input_right[frame] : 0.0F;
+        if (!std::isfinite(left)) {
+            left = 0.0F;
+        }
+        if (!std::isfinite(right)) {
+            right = 0.0F;
+        }
+        static_cast<void>(process_detector_sample(left, right, false));
     }
 }
 
@@ -537,7 +563,7 @@ const char* DiatonicHarmonizer::scale_name(DiatonicScale scale) noexcept {
     return "Major";
 }
 
-void DiatonicHarmonizer::detect_pitch() noexcept {
+void DiatonicHarmonizer::detect_pitch(bool update_harmony) noexcept {
     if (detector_count_ < kDetectorFrame) {
         return;
     }
@@ -569,7 +595,9 @@ void DiatonicHarmonizer::detect_pitch() noexcept {
         lost_pitch_samples_ += kDetectorHop * decimation_;
         if (had_valid_pitch_ &&
             lost_pitch_samples_ > static_cast<std::size_t>(sample_rate_ * 0.10F)) {
-            target_ratio_ = 1.0F;
+            if (update_harmony) {
+                target_ratio_ = 1.0F;
+            }
             had_valid_pitch_ = false;
         }
         return;
@@ -627,7 +655,9 @@ void DiatonicHarmonizer::detect_pitch() noexcept {
         lost_pitch_samples_ += kDetectorHop * decimation_;
         if (had_valid_pitch_ &&
             lost_pitch_samples_ > static_cast<std::size_t>(sample_rate_ * 0.10F)) {
-            target_ratio_ = 1.0F;
+            if (update_harmony) {
+                target_ratio_ = 1.0F;
+            }
             had_valid_pitch_ = false;
         }
         return;
@@ -651,6 +681,14 @@ void DiatonicHarmonizer::detect_pitch() noexcept {
     const float frequency = detector_rate_ / refined_lag;
     if (!(frequency >= kMinTrackedHz && frequency <= kMaxTrackedHz)) {
         confidence_ = 0.0F;
+        return;
+    }
+
+    if (!update_harmony) {
+        confidence_ = 1.0F - best_cmnd;
+        detected_input_frequency_hz_ = frequency;
+        lost_pitch_samples_ = 0;
+        had_valid_pitch_ = true;
         return;
     }
 

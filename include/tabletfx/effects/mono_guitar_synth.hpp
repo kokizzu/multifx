@@ -3,6 +3,7 @@
 #include "tabletfx/effect.hpp"
 #include "tabletfx/effects/diatonic_harmonizer.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -16,6 +17,23 @@ enum class MonoGuitarSynthWaveform : std::uint8_t {
     Square,
 };
 
+enum class MonoGuitarSynthDivision : std::uint8_t {
+    Free,
+    Whole,
+    Half,
+    DottedHalf,
+    Quarter,
+    DottedQuarter,
+    QuarterTriplet,
+    Eighth,
+    DottedEighth,
+    EighthTriplet,
+    Sixteenth,
+    DottedSixteenth,
+    SixteenthTriplet,
+    ThirtySecond,
+};
+
 // Project-authored controls and bounds. They are not settings copied from a
 // Fractal Audio or Fender synthesizer model.
 struct MonoGuitarSynthConfig {
@@ -26,6 +44,16 @@ struct MonoGuitarSynthConfig {
     float attack_ms = 8.0F;            // Synth gate attack, [0, 2000] ms.
     float release_ms = 180.0F;         // Synth gate release, [0, 5000] ms.
     float portamento_ms = 8.0F;        // Pitch smoothing, [0, 250] ms.
+    bool arpeggiator_enabled = false;  // Off preserves existing synth behavior.
+    std::uint8_t arpeggiator_steps = 4; // Active note steps, [1, 16].
+    std::array<int, 16> arpeggiator_semitone_steps{
+        0, 4, 7, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    MonoGuitarSynthDivision arpeggiator_division =
+        MonoGuitarSynthDivision::Eighth;
+    float arpeggiator_tempo_bpm = 120.0F; // Project bounds: [30, 300] BPM.
+    float arpeggiator_gate_percent = 80.0F; // Project bounds: [5, 100]%.
+    float arpeggiator_release_ms = 5.0F; // Step note-off release, [1, 100] ms.
+    float arpeggiator_free_step_ms = 250.0F; // Free-time step, [10, 2000] ms.
 };
 
 // Project-authored, one-oscillator guitar synth. The input detector is strictly
@@ -42,8 +70,9 @@ struct MonoGuitarSynthConfig {
 // quality is claimed, especially for the brighter waveforms.
 // The input gate uses a linked channel-peak follower with fixed 1 ms attack,
 // 25 ms release, and 6 dB hysteresis; synth attack/release are separate.
-// The tracker must process the input to update its estimate; its audio output
-// is discarded, so this currently retains the tracker's extra DSP cost/state.
+// The tracker uses its detector-only entry point, so the pitch shifter, delay,
+// and output mixer do not run. The current tracker type still retains their
+// fixed state in memory; no claim of reduced tracker memory is made.
 class MonoGuitarSynth final : public tabletfx::Effect {
 public:
     explicit MonoGuitarSynth(
@@ -75,6 +104,15 @@ public:
         return tracker_.detected_input_frequency_hz();
     }
     [[nodiscard]] float envelope() const noexcept { return synth_envelope_; }
+    [[nodiscard]] bool arpeggiator_running() const noexcept {
+        return arpeggiator_running_;
+    }
+    [[nodiscard]] std::uint8_t arpeggiator_step() const noexcept {
+        return arpeggiator_step_;
+    }
+    [[nodiscard]] bool arpeggiator_note_gate_open() const noexcept {
+        return arpeggiator_note_gate_open_;
+    }
 
     // Clears detector, gate, oscillator phase, and envelope state while
     // retaining configured controls.
@@ -92,6 +130,10 @@ private:
         MonoGuitarSynthWaveform waveform) noexcept;
     [[nodiscard]] float time_coefficient(float milliseconds) const noexcept;
     [[nodiscard]] float oscillator_sample() noexcept;
+    [[nodiscard]] static bool valid_division(
+        MonoGuitarSynthDivision division) noexcept;
+    [[nodiscard]] static double division_multiplier(
+        MonoGuitarSynthDivision division) noexcept;
     [[nodiscard]] static float poly_blep(float phase,
                                          float phase_increment) noexcept;
     [[nodiscard]] static float finite_output(double sample) noexcept;
@@ -109,8 +151,18 @@ private:
     float synth_attack_coefficient_ = 0.0F;
     float synth_release_coefficient_ = 0.0F;
     float portamento_coefficient_ = 1.0F;
+    std::array<float, 16> arpeggiator_ratios_{
+        1.0F, 1.25992105F, 1.49830708F, 2.0F, 1.0F, 1.0F, 1.0F, 1.0F,
+        1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F};
+    double arpeggiator_step_samples_ = 12000.0;
+    double arpeggiator_elapsed_samples_ = 0.0;
+    float arpeggiator_release_coefficient_ = 0.0184F;
+    float arpeggiator_envelope_ = 1.0F;
     double phase_ = 0.0;
+    std::uint8_t arpeggiator_step_ = 0;
     bool gate_open_ = false;
+    bool arpeggiator_running_ = false;
+    bool arpeggiator_note_gate_open_ = false;
 };
 
 }  // namespace tabletfx::effects

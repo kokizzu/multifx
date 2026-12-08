@@ -25,7 +25,9 @@ void request_stop(int) noexcept {
 void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
               << " [--effect clean-boost|peak-limiter|audio-driven-synth|"
-                 "prime-drum-machine|prime-drum-machine-count-in]"
+                 "prime-drum-machine|prime-drum-machine-count-in|"
+                 "mono-guitar-synth]"
+                 " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--output-eq-bypass on|off]"
                  " [--output-eq-band 1-5 <type> <assignment> <gain-db>"
                  " <frequency-hz> <q> <bypassed|active>]...\n"
@@ -35,6 +37,10 @@ void print_usage(const char* executable) {
               << "audio-driven-synth uses the default envelope filter/waveshaper, followed by the limiter.\n"
               << "prime-drum-machine adds the project-authored 120 BPM rhythm; "
                  "prime-drum-machine-count-in plays one bar before the pattern.\n"
+              << "mono-guitar-synth tracks a monophonic guitar input and adds a "
+                 "generated synth voice; its arpeggiator defaults off.\n"
+              << "Example: --effect mono-guitar-synth "
+                 "--mono-guitar-synth-arpeggiator on\n"
               << "Output EQ is separate from the selected effect and defaults bypassed. "
                  "Band types: peak, high-pass, low-pass, high-shelf, low-shelf; "
                  "assignments: stereo, left, right. Gain: -12..12 dB, frequency: "
@@ -71,7 +77,8 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    WasapiLiveEffectProcessor processor(options.selected_effect);
+    WasapiLiveEffectProcessor processor(options.selected_effect,
+                                        options.mono_guitar_synth);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
@@ -99,9 +106,10 @@ int main(int argc, char** argv) {
     const auto runtime = backend.runtime_info();
     if (!processor.configure_runtime(runtime)) {
         backend.stop();
-        std::cerr << "Unsupported WASAPI route. This host requires an 8–192 kHz "
-                     "sample rate, mono or stereo endpoints, and callback blocks "
-                     "of at most 128 frames.\n";
+        std::cerr << "Unsupported WASAPI route or effect sample rate. The host "
+                     "supports 8–192 kHz, mono or stereo endpoints, and callback "
+                     "blocks up to 128 frames; mono-guitar-synth supports at most "
+                     "96 kHz.\n";
         return 1;
     }
 
@@ -112,8 +120,15 @@ int main(int argc, char** argv) {
               << " ch, output=" << runtime.output_channels
               << " ch, block-cap=" << runtime.max_block_frames
               << " frames, output_eq="
-              << (options.output_eq.bypass ? "bypassed" : "active")
-              << ". Press Ctrl+C to stop.\n";
+              << (options.output_eq.bypass ? "bypassed" : "active");
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::mono_guitar_synth) {
+        std::cout << ", arpeggiator="
+                  << (options.mono_guitar_synth.arpeggiator_enabled
+                          ? "on"
+                          : "off");
+    }
+    std::cout << ". Press Ctrl+C to stop.\n";
 
     while (stop_requested == 0 && backend.running() &&
            !processor.callback_failed()) {

@@ -10,6 +10,7 @@ namespace tabletfx::audio {
 
 struct WasapiLiveHostOptions {
     WasapiLiveEffectId selected_effect = WasapiLiveEffectId::peak_limiter;
+    effects::MonoGuitarSynthConfig mono_guitar_synth{};
     XR1GlobalEQParameters output_eq{};
 
     WasapiLiveHostOptions() noexcept { output_eq.bypass = true; }

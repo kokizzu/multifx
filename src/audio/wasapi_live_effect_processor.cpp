@@ -43,6 +43,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::prime_drum_machine_count_in;
         return true;
     }
+    if (text == "mono-guitar-synth") {
+        effect = WasapiLiveEffectId::mono_guitar_synth;
+        return true;
+    }
     return false;
 }
 
@@ -58,14 +62,18 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "prime-drum-machine";
     case WasapiLiveEffectId::prime_drum_machine_count_in:
         return "prime-drum-machine-count-in";
+    case WasapiLiveEffectId::mono_guitar_synth:
+        return "mono-guitar-synth";
     }
     return {};
 }
 
 WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
-    WasapiLiveEffectId effect) noexcept
+    WasapiLiveEffectId effect,
+    effects::MonoGuitarSynthConfig mono_guitar_synth_config) noexcept
     : clean_boost_(0.0F, 48000.0F, 10.0F),
       audio_driven_synth_(48000.0F),
+      mono_guitar_synth_config_(mono_guitar_synth_config),
       peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs),
       selected_effect_(effect) {
     global_output_eq_parameters_.bypass = true;
@@ -116,6 +124,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     if (!supported_ || ready_.load(std::memory_order_acquire) ||
         runtime.sample_rate_hz < kMinimumSampleRate ||
         runtime.sample_rate_hz > kMaximumSampleRate ||
+        (selected_effect_ == WasapiLiveEffectId::mono_guitar_synth &&
+         runtime.sample_rate_hz > 96000U) ||
         runtime.max_block_frames == 0U ||
         runtime.max_block_frames > kMaxCallbackFrames ||
         !supported_processor_channels(runtime.input_channels) ||
@@ -136,13 +146,24 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     }
 
     std::unique_ptr<XR1GlobalEQ> prepared_output_eq;
+    std::unique_ptr<effects::MonoGuitarSynth> prepared_mono_guitar_synth;
     try {
         prepared_output_eq = std::make_unique<XR1GlobalEQ>(
             sample_rate, processing_channels);
+        if (selected_effect_ == WasapiLiveEffectId::mono_guitar_synth) {
+            prepared_mono_guitar_synth =
+                std::make_unique<effects::MonoGuitarSynth>(
+                    sample_rate, mono_guitar_synth_config_);
+        }
     } catch (...) {
         return false;
     }
     prepared_output_eq->configure(global_output_eq_parameters_);
+
+    if (prepared_mono_guitar_synth &&
+        !chain_.add(*prepared_mono_guitar_synth, true)) {
+        return false;
+    }
 
     if (selected_effect_ == WasapiLiveEffectId::audio_driven_synth) {
         audio_driven_synth_.configure(sample_rate,
@@ -153,6 +174,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     peak_limiter_.configure(sample_rate, kLimiterCeilingDb,
                             kLimiterReleaseMs);
     global_output_eq_ = std::move(prepared_output_eq);
+    mono_guitar_synth_ = std::move(prepared_mono_guitar_synth);
     chain_.reset();
     global_output_eq_->reset();
     peak_limiter_.reset();

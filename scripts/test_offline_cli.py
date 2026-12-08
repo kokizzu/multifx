@@ -1692,6 +1692,7 @@ def check_mono_guitar_synth(executable: Path) -> None:
         source = root / "single-note.wav"
         disabled_output = root / "disabled.wav"
         output = root / "synth.wav"
+        arpeggiated_output = root / "arpeggiated-synth.wav"
         write_pcm16(source, sample_rate, source_samples)
 
         # Controls alone do not enable the optional synth stage.
@@ -1743,6 +1744,47 @@ def check_mono_guitar_synth(executable: Path) -> None:
         rms = math.sqrt(sum(value * value for value in stable) / len(stable))
         if not 0.45 < rms < 0.68:
             raise AssertionError(f"Mono Guitar Synth mix/level controls produced RMS {rms:.4f}")
+
+        arpeggiated = subprocess.run(
+            [str(executable), "render", str(source), str(arpeggiated_output),
+             "--mono-guitar-synth", "--mono-guitar-synth-waveform", "sine",
+             "--mono-guitar-synth-mix", "1", "--mono-guitar-synth-level", "0.8",
+             "--mono-guitar-synth-gate-threshold-db", "-50",
+             "--mono-guitar-synth-attack-ms", "0",
+             "--mono-guitar-synth-release-ms", "100",
+             "--mono-guitar-synth-portamento-ms", "0",
+             "--mono-guitar-synth-arpeggiator", "on",
+             "--mono-guitar-synth-arpeggiator-steps", "2",
+             "--mono-guitar-synth-arpeggiator-division", "free",
+             "--mono-guitar-synth-arpeggiator-free-step-ms", "250",
+             "--mono-guitar-synth-arpeggiator-gate-percent", "100",
+             "--mono-guitar-synth-arpeggiator-shifts",
+             "0,12,7,5,0,0,0,0,0,0,0,0,0,0,0,0"],
+            capture_output=True, text=True, check=True,
+        )
+        if "processors=1" not in arpeggiated.stdout:
+            raise AssertionError("Mono Guitar Synth arpeggiator did not enable one processor")
+        arpeggiated_samples = struct.unpack(
+            f"<{frame_count}f", arpeggiated_output.read_bytes()[44:])
+        if not all(math.isfinite(value) for value in arpeggiated_samples):
+            raise AssertionError("Mono Guitar Synth arpeggiator produced non-finite output")
+        for start, end, expected_hz in ((4096, 10000, 220.0),
+                                        (15000, 24000, 440.0)):
+            crossings = []
+            for frame in range(start + 1, end):
+                before = arpeggiated_samples[frame - 1]
+                after = arpeggiated_samples[frame]
+                if before <= 0.0 < after:
+                    fraction = -before / (after - before)
+                    crossings.append(frame - 1 + fraction)
+            if len(crossings) < 2:
+                raise AssertionError("Mono Guitar Synth arpeggiator produced too few note cycles")
+            measured_hz = (len(crossings) - 1) * sample_rate / (
+                crossings[-1] - crossings[0])
+            if abs(measured_hz - expected_hz) > 5.0:
+                raise AssertionError(
+                    f"Mono Guitar Synth arpeggiator expected {expected_hz:.0f} Hz, "
+                    f"measured {measured_hz:.2f} Hz")
 
         invalid = subprocess.run(
             [str(executable), "render", str(source), str(root / "invalid.wav"),

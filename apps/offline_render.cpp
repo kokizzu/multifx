@@ -460,6 +460,27 @@ tabletfx::RhythmicDivision parse_rhythmic_division(std::string_view value) {
     throw std::invalid_argument("Unsupported rhythmic subdivision");
 }
 
+tabletfx::effects::MonoGuitarSynthDivision parse_mono_guitar_synth_division(
+    std::string_view value) {
+    using Division = tabletfx::effects::MonoGuitarSynthDivision;
+    if (value == "free") return Division::Free;
+    if (value == "whole") return Division::Whole;
+    if (value == "half") return Division::Half;
+    if (value == "dotted-half") return Division::DottedHalf;
+    if (value == "quarter") return Division::Quarter;
+    if (value == "dotted-quarter") return Division::DottedQuarter;
+    if (value == "quarter-triplet") return Division::QuarterTriplet;
+    if (value == "eighth") return Division::Eighth;
+    if (value == "dotted-eighth") return Division::DottedEighth;
+    if (value == "eighth-triplet") return Division::EighthTriplet;
+    if (value == "sixteenth") return Division::Sixteenth;
+    if (value == "dotted-sixteenth") return Division::DottedSixteenth;
+    if (value == "sixteenth-triplet") return Division::SixteenthTriplet;
+    if (value == "thirty-second") return Division::ThirtySecond;
+    throw std::invalid_argument(
+        "Unsupported mono guitar synth arpeggiator division");
+}
+
 tabletfx::StepFilterMode parse_step_filter_mode(std::string_view value) {
     using tabletfx::StepFilterMode;
     if (value == "lowpass") return StepFilterMode::LowPass;
@@ -1416,6 +1437,27 @@ Options parse_options(int argc, char** argv, int first) {
                 else if (value == "square") parameters.waveform = Waveform::Square;
                 else throw std::invalid_argument(
                     "Mono guitar synth waveform must be sine, triangle, sawtooth, or square");
+            } else if (setting == "arpeggiator") {
+                if (value == "on" || value == "true" || value == "1") {
+                    parameters.arpeggiator_enabled = true;
+                } else if (value == "off" || value == "false" || value == "0") {
+                    parameters.arpeggiator_enabled = false;
+                } else {
+                    throw std::invalid_argument(
+                        "Mono guitar synth arpeggiator must be on or off");
+                }
+            } else if (setting == "arpeggiator-division") {
+                parameters.arpeggiator_division =
+                    parse_mono_guitar_synth_division(value);
+                parameters.arpeggiator_enabled = true;
+            } else if (setting == "arpeggiator-shifts") {
+                const auto shifts = parse_step_pattern(value);
+                for (std::size_t step = 0U; step < shifts.size(); ++step) {
+                    parameters.arpeggiator_semitone_steps[step] =
+                        static_cast<int>(std::lround(std::clamp(
+                            shifts[step], -24.0F, 24.0F)));
+                }
+                parameters.arpeggiator_enabled = true;
             } else {
                 const float number = parse_float(key, argv[i]);
                 if (setting == "mix") parameters.mix = number;
@@ -1425,6 +1467,23 @@ Options parse_options(int argc, char** argv, int first) {
                 } else if (setting == "attack-ms") parameters.attack_ms = number;
                 else if (setting == "release-ms") parameters.release_ms = number;
                 else if (setting == "portamento-ms") parameters.portamento_ms = number;
+                else if (setting == "arpeggiator-steps") {
+                    parameters.arpeggiator_steps = static_cast<std::uint8_t>(
+                        std::clamp(std::lround(number), 1L, 16L));
+                    parameters.arpeggiator_enabled = true;
+                } else if (setting == "arpeggiator-tempo-bpm") {
+                    parameters.arpeggiator_tempo_bpm = number;
+                    parameters.arpeggiator_enabled = true;
+                } else if (setting == "arpeggiator-gate-percent") {
+                    parameters.arpeggiator_gate_percent = number;
+                    parameters.arpeggiator_enabled = true;
+                } else if (setting == "arpeggiator-release-ms") {
+                    parameters.arpeggiator_release_ms = number;
+                    parameters.arpeggiator_enabled = true;
+                } else if (setting == "arpeggiator-free-step-ms") {
+                    parameters.arpeggiator_free_step_ms = number;
+                    parameters.arpeggiator_enabled = true;
+                }
                 else throw std::invalid_argument("Unknown option: " + std::string(key));
             }
             continue;
@@ -6376,6 +6435,14 @@ void print_usage() {
                   " [--mono-guitar-synth-gate-threshold-db -90..0]"
                   " [--mono-guitar-synth-attack-ms 0..2000] [--mono-guitar-synth-release-ms 0..5000]"
                   " [--mono-guitar-synth-portamento-ms 0..250]"
+                  " [--mono-guitar-synth-arpeggiator on|off]"
+                  " [--mono-guitar-synth-arpeggiator-steps 1..16]"
+                  " [--mono-guitar-synth-arpeggiator-division free|whole|half|dotted-half|quarter|dotted-quarter|quarter-triplet|eighth|dotted-eighth|eighth-triplet|sixteenth|dotted-sixteenth|sixteenth-triplet|thirty-second]"
+                  " [--mono-guitar-synth-arpeggiator-tempo-bpm 30..300]"
+                  " [--mono-guitar-synth-arpeggiator-gate-percent 5..100]"
+                  " [--mono-guitar-synth-arpeggiator-release-ms 1..100]"
+                  " [--mono-guitar-synth-arpeggiator-free-step-ms 10..2000]"
+                  " [--mono-guitar-synth-arpeggiator-shifts 16 comma-separated semitone offsets (-24..24)]"
                    " [--fractal-three-voice-synth]"
                    " [--fractal-three-voice-synth-voice-1..3-waveform sine|triangle|square|sawtooth|random|white-noise|pink-noise|off]"
                    " [--fractal-three-voice-synth-voice-1..3-tracking off|envelope-only|pitch-envelope|quantize]"

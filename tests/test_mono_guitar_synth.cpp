@@ -330,6 +330,15 @@ void test_configuration_bounds() {
     config.attack_ms = -5.0F;
     config.release_ms = 9000.0F;
     config.portamento_ms = std::numeric_limits<float>::quiet_NaN();
+    config.arpeggiator_enabled = true;
+    config.arpeggiator_steps = 0U;
+    config.arpeggiator_division =
+        static_cast<tabletfx::effects::MonoGuitarSynthDivision>(255U);
+    config.arpeggiator_tempo_bpm = 500.0F;
+    config.arpeggiator_gate_percent = 0.0F;
+    config.arpeggiator_release_ms = 0.0F;
+    config.arpeggiator_free_step_ms = 4000.0F;
+    config.arpeggiator_semitone_steps[0] = 100;
     oscillator_test.configure(config);
 
     const auto& safe = oscillator_test.config();
@@ -340,7 +349,117 @@ void test_configuration_bounds() {
     assert(safe.attack_ms == 0.0F);
     assert(safe.release_ms == 5000.0F);
     assert(safe.portamento_ms == 8.0F);
+    assert(safe.arpeggiator_enabled);
+    assert(safe.arpeggiator_steps == 1U);
+    assert(safe.arpeggiator_division ==
+           tabletfx::effects::MonoGuitarSynthDivision::Eighth);
+    assert(safe.arpeggiator_tempo_bpm == 300.0F);
+    assert(safe.arpeggiator_gate_percent == 5.0F);
+    assert(safe.arpeggiator_release_ms == 1.0F);
+    assert(safe.arpeggiator_free_step_ms == 2000.0F);
+    assert(safe.arpeggiator_semitone_steps[0] == 24);
     assert(oscillator_test.memory_bytes() >= sizeof(oscillator_test));
+}
+
+void test_arpeggiator_pitch_steps_tempo_gate_and_note_off() {
+    constexpr std::size_t kFrames = 20000U;
+    constexpr std::size_t kSilenceFrames = 65536U;
+    constexpr std::size_t kToneWindow = 5000U;
+    std::array<float, kFrames> audio{};
+    std::array<float, kSilenceFrames> silence{};
+    fill_sine(audio, 220.0F, 0.25F);
+
+    auto config = clean_synth_config();
+    config.arpeggiator_enabled = true;
+    config.arpeggiator_steps = 4U;
+    config.arpeggiator_semitone_steps = {
+        0, 12, 7, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    config.arpeggiator_division =
+        tabletfx::effects::MonoGuitarSynthDivision::Free;
+    config.arpeggiator_free_step_ms = 250.0F;
+    config.arpeggiator_gate_percent = 80.0F;
+    config.arpeggiator_release_ms = 5.0F;
+    config.attack_ms = 0.0F;
+    config.release_ms = 180.0F;
+    oscillator_test.configure(config);
+    oscillator_test.reset();
+    oscillator_test.process(audio, 1U);
+    require_finite(audio);
+
+    const float root_hz = estimate_positive_crossing_hz(
+        std::span<const float>(audio.data() + 3000U, kToneWindow),
+        kSampleRate);
+    const float octave_hz = estimate_positive_crossing_hz(
+        std::span<const float>(audio.data() + 14000U, kToneWindow),
+        kSampleRate);
+    assert(root_hz > 0.0F && std::abs(root_hz - 220.0F) < 4.0F);
+    assert(octave_hz > 0.0F && std::abs(octave_hz - 440.0F) < 5.0F);
+    assert(oscillator_test.arpeggiator_running());
+    assert(oscillator_test.arpeggiator_step() == 1U);
+    assert(oscillator_test.arpeggiator_note_gate_open());
+
+    const WaveStats step_off = wave_stats(
+        std::span<const float>(audio.data() + 12000U, 1000U));
+    assert(step_off.rms < 0.002F);
+
+    oscillator_test.process(silence, 1U);
+    require_finite(silence);
+    assert(!oscillator_test.arpeggiator_running());
+    assert(!oscillator_test.arpeggiator_note_gate_open());
+    assert(oscillator_test.arpeggiator_step() == 0U);
+    assert(oscillator_test.envelope() < 0.001F);
+    const WaveStats released = wave_stats(
+        std::span<const float>(silence.data() + silence.size() - 8192U,
+                               8192U));
+    assert(released.rms < 0.001F);
+}
+
+void test_arpeggiator_block_partition_and_no_allocation() {
+    constexpr std::size_t kFrames = 32768U;
+    constexpr std::array<std::size_t, 8> chunks{
+        1U, 17U, 127U, 3U, 256U, 61U, 5U, 1024U};
+    std::array<float, kFrames> input{};
+    std::array<float, kFrames> whole{};
+    std::array<float, kFrames> split{};
+    fill_sine(input, 146.832F, 0.2F);
+
+    auto config = clean_synth_config();
+    config.arpeggiator_enabled = true;
+    config.arpeggiator_steps = 5U;
+    config.arpeggiator_semitone_steps = {
+        0, 3, 7, 10, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    config.arpeggiator_division =
+        tabletfx::effects::MonoGuitarSynthDivision::Sixteenth;
+    config.arpeggiator_tempo_bpm = 137.0F;
+    whole_block.configure(config);
+    split_blocks.configure(config);
+    whole_block.reset();
+    split_blocks.reset();
+    whole = input;
+    split = input;
+
+    allocation_count.store(0U, std::memory_order_relaxed);
+    whole_block.process(whole, 1U);
+    std::size_t offset = 0U;
+    std::size_t chunk_index = 0U;
+    while (offset < split.size()) {
+        const std::size_t count = std::min(
+            chunks[chunk_index++ % chunks.size()], split.size() - offset);
+        split_blocks.process(
+            std::span<float>(split.data() + offset, count), 1U);
+        offset += count;
+    }
+    assert(allocation_count.load(std::memory_order_relaxed) == 0U);
+    require_finite(whole);
+    require_finite(split);
+    for (std::size_t index = 0U; index < whole.size(); ++index) {
+        assert(std::abs(whole[index] - split[index]) < 1.0e-6F);
+    }
+    assert(whole_block.arpeggiator_step() == split_blocks.arpeggiator_step());
+    assert(whole_block.arpeggiator_running() ==
+           split_blocks.arpeggiator_running());
+    assert(whole_block.arpeggiator_note_gate_open() ==
+           split_blocks.arpeggiator_note_gate_open());
 }
 
 void test_process_does_not_allocate() {
@@ -385,6 +504,8 @@ int main() {
     test_block_partition_invariance();
     test_stereo_linked_pitch_and_invalid_channel_counts();
     test_configuration_bounds();
+    test_arpeggiator_pitch_steps_tempo_gate_and_note_off();
+    test_arpeggiator_block_partition_and_no_allocation();
     test_process_does_not_allocate();
     return 0;
 }

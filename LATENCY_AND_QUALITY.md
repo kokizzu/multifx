@@ -2497,3 +2497,31 @@ profile had 0/20,000 deadline misses. These are whole-processor desktop
 measurements; they do not isolate the incremental cost of any one control,
 predict target-device load, or establish Fender DSP use. The manufacturer guide
 does not specify whether Studio Delay panning affects only wet repeats.
+
+## Mono Guitar Synth arpeggiator — SYN-17 (2026-12-09)
+
+This project-authored arpeggiator is an optional mode of the existing Mono
+Guitar Synth at picker ID 52; it is Off by default and adds no picker entry.
+Three Release runs used an AMD Ryzen 9 5950X at 48 kHz stereo with 128-frame
+callbacks (2.6667 ms deadline), 3,000 warm-up callbacks and 20,000 measured
+callbacks per profile. The arpeggiator reuses the existing tracked oscillator
+and adds no audio buffer or fixed audio latency. The pitch detector analyzes a
+1,024-sample window (~21.333 ms); this affects pitch-control response and is
+not a fixed delay in the audio path.
+
+| Profile | Median CPU mean / p50 / p95 / p99 / p99.9 (% of callback budget) | Maximum across three runs | Deadline misses | State |
+|---|---:|---:|---:|---:|
+| Existing synth, arpeggiator Off | 2.4538 / 2.9250 / 5.7000 / 8.5500 / 11.7750 | 16.8750–20.1375% | 0/20,000 each run | 1,027,032 B |
+| Four steps, project default `[0,+4,+7,+12]` | 2.4952 / 4.0875 / 5.7000 / 8.4375 / 11.8875 | 14.0250–46.9125% | 0/20,000 each run | 1,027,032 B |
+| Sixteen-step stress pattern | 2.4696 / 2.7375 / 5.6625 / 8.3250 / 11.8125 | 14.4000–26.0250% | 0/20,000 each run | 1,027,032 B |
+
+The arpeggiator adds 2,272 B to the earlier 1,024,760 B synth-state record
+(about 0.22%) and allocates nothing in `process()`. Detector-only processing
+skips the unused pitch-shifter, delay, and output mixer, but the detector still
+owns their prior fixed state. Per-callback maxima vary with host scheduling;
+all measured callbacks stayed below one deadline. Percentages describe the
+whole Mono Guitar Synth processor, not an isolated arpeggiator increment, a
+full-chain workload, the six flagship devices' DSP meters, or target-device
+performance. Windows WASAPI processor tests and MinGW cross-build pass, but
+physical Windows playback, Android/Linux/Windows target-device timing, and
+human listening remain manual.

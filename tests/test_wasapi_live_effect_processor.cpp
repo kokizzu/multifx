@@ -34,8 +34,48 @@ bool test_live_host_option_parser() {
 
     WasapiLiveHostOptions options;
     std::string error;
-    if (!expect(options.output_eq.bypass,
+    if (!expect(options.output_eq.bypass &&
+                    !options.mono_guitar_synth.arpeggiator_enabled,
                 "Windows output EQ starts master-bypassed")) return false;
+
+    constexpr std::array<std::string_view, 2U> mono_synth_args{
+        "--effect", "mono-guitar-synth"};
+    if (!expect(parse_wasapi_live_host_options(mono_synth_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::mono_guitar_synth &&
+                    !options.mono_guitar_synth.arpeggiator_enabled,
+                "mono guitar synth selects with arpeggiator off by default")) return false;
+
+    constexpr std::array<std::string_view, 4U> mono_synth_arpeggiator_on_args{
+        "--effect", "mono-guitar-synth",
+        "--mono-guitar-synth-arpeggiator", "on"};
+    if (!expect(parse_wasapi_live_host_options(
+                    mono_synth_arpeggiator_on_args, options, error) &&
+                    options.mono_guitar_synth.arpeggiator_enabled,
+                "enable mono guitar synth arpeggiator from CLI")) return false;
+
+    constexpr std::array<std::string_view, 4U> mono_synth_arpeggiator_off_args{
+        "--effect", "mono-guitar-synth",
+        "--mono-guitar-synth-arpeggiator", "off"};
+    if (!expect(parse_wasapi_live_host_options(
+                    mono_synth_arpeggiator_off_args, options, error) &&
+                    !options.mono_guitar_synth.arpeggiator_enabled,
+                "disable mono guitar synth arpeggiator from CLI")) return false;
+
+    constexpr std::array<std::string_view, 2U> arpeggiator_without_effect_args{
+        "--mono-guitar-synth-arpeggiator", "on"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    arpeggiator_without_effect_args, options, error) &&
+                    error.find("requires --effect mono-guitar-synth") !=
+                        std::string::npos,
+                "reject arpeggiator option unless synth effect is selected")) return false;
+
+    constexpr std::array<std::string_view, 4U> invalid_arpeggiator_args{
+        "--effect", "mono-guitar-synth",
+        "--mono-guitar-synth-arpeggiator", "sometimes"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    invalid_arpeggiator_args, options, error),
+                "reject invalid arpeggiator toggle")) return false;
 
     constexpr std::array<std::string_view, 10U> active_band_args{
         "--effect", "clean-boost", "--output-eq-band", "3", "peak",
@@ -186,6 +226,73 @@ bool measure_output_eq_callback_budget() {
     return !bypassed.callback_failed() && !active.callback_failed();
 }
 
+bool test_mono_guitar_synth_callback() {
+    using tabletfx::effects::MonoGuitarSynthConfig;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    MonoGuitarSynthConfig plain_config;
+    MonoGuitarSynthConfig arpeggiator_config = plain_config;
+    arpeggiator_config.arpeggiator_enabled = true;
+    WasapiLiveEffectProcessor plain(
+        WasapiLiveEffectId::mono_guitar_synth, plain_config);
+    WasapiLiveEffectProcessor arpeggiated(
+        WasapiLiveEffectId::mono_guitar_synth, arpeggiator_config);
+    constexpr WasapiRuntimeInfo runtime{44100U, 128U, 2U, 2U};
+    if (!expect(plain.supported() && arpeggiated.supported() &&
+                    plain.configure_runtime(runtime) &&
+                    arpeggiated.configure_runtime(runtime),
+                "prepare mono guitar synth processors at negotiated 44.1 kHz")) return false;
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> plain_output{};
+    std::array<float, 256U> arpeggiated_output{};
+    constexpr std::size_t kCallbacks = 220U;
+    double plain_processed_energy = 0.0;
+    double arpeggiated_processed_energy = 0.0;
+    double arpeggiator_difference_energy = 0.0;
+    const auto allocations_before = allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const std::size_t absolute_frame = callback * 128U + frame;
+            const float sample = 0.25F * std::sin(
+                6.28318530717958647692F * 220.0F *
+                static_cast<float>(absolute_frame) / 44100.0F);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &plain, input.data(), 2U, plain_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &arpeggiated, input.data(), 2U, arpeggiated_output.data(), 2U,
+            128U);
+        if (callback >= 80U) {
+            for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+                const double plain_difference =
+                    static_cast<double>(plain_output[sample]) - input[sample];
+                const double arp_difference =
+                    static_cast<double>(arpeggiated_output[sample]) - input[sample];
+                const double arp_mode_difference =
+                    static_cast<double>(arpeggiated_output[sample]) -
+                    plain_output[sample];
+                plain_processed_energy += plain_difference * plain_difference;
+                arpeggiated_processed_energy += arp_difference * arp_difference;
+                arpeggiator_difference_energy +=
+                    arp_mode_difference * arp_mode_difference;
+            }
+        }
+    }
+    const auto allocations_after = allocation_count.load(std::memory_order_relaxed);
+    return expect(plain.ready() && arpeggiated.ready() &&
+                      plain_processed_energy > 1.0e-4 &&
+                      arpeggiated_processed_energy > 1.0e-4 &&
+                      arpeggiator_difference_energy > 1.0e-4 &&
+                      allocations_before == allocations_after &&
+                      !plain.callback_failed() && !arpeggiated.callback_failed(),
+                  "mono guitar synth and arpeggiator change audio without callback allocation");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -234,6 +341,10 @@ int main() {
                     selected == WasapiLiveEffectId::prime_drum_machine_count_in &&
                     wasapi_live_effect_id(selected) == "prime-drum-machine-count-in",
                 "stable Drum Machine Count-In ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("mono-guitar-synth", selected) &&
+                    selected == WasapiLiveEffectId::mono_guitar_synth &&
+                    wasapi_live_effect_id(selected) == "mono-guitar-synth",
+                "stable mono guitar synth ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
 
@@ -461,6 +572,14 @@ int main() {
     }
 
     {
+        WasapiLiveEffectProcessor processor(WasapiLiveEffectId::mono_guitar_synth);
+        if (!expect(!processor.configure_runtime(
+                        WasapiRuntimeInfo{192000U, 128U, 2U, 2U}) &&
+                        !processor.ready(),
+                    "reject mono guitar synth sample rate above its 96 kHz limit")) return 1;
+    }
+
+    {
         WasapiLiveEffectProcessor processor;
         if (!expect(processor.configure_runtime(
                         WasapiRuntimeInfo{48000U, 128U, 2U, 2U}),
@@ -480,6 +599,7 @@ int main() {
 
     if (!expect(measure_output_eq_callback_budget(),
                 "measure active output EQ callback budget")) return 1;
+    if (!test_mono_guitar_synth_callback()) return 1;
     std::puts("WASAPI live host processor tests passed");
     return 0;
 }

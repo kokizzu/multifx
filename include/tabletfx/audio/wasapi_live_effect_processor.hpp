@@ -11,6 +11,7 @@
 
 #include "tabletfx/effects/clean_boost.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
+#include "tabletfx/effects/mono_guitar_synth.hpp"
 #include "tabletfx/effects/prime_drum_machine.hpp"
 #include "tabletfx/effects/peak_limiter.hpp"
 #include "tabletfx/effects/xr1_global_eq.hpp"
@@ -24,6 +25,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     audio_driven_synth,
     prime_drum_machine,
     prime_drum_machine_count_in,
+    mono_guitar_synth,
 };
 
 [[nodiscard]] bool parse_wasapi_live_effect_id(
@@ -39,7 +41,8 @@ public:
     static constexpr std::uint32_t kMaxCallbackFrames = 128U;
 
     explicit WasapiLiveEffectProcessor(
-        WasapiLiveEffectId effect = WasapiLiveEffectId::peak_limiter) noexcept;
+        WasapiLiveEffectId effect = WasapiLiveEffectId::peak_limiter,
+        effects::MonoGuitarSynthConfig mono_guitar_synth_config = {}) noexcept;
 
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
@@ -71,6 +74,8 @@ private:
 
     CleanBoost clean_boost_;
     AudioDrivenSynth audio_driven_synth_;
+    std::unique_ptr<effects::MonoGuitarSynth> mono_guitar_synth_;
+    effects::MonoGuitarSynthConfig mono_guitar_synth_config_{};
     std::unique_ptr<effects::DrumMachine> drum_machine_;
     std::unique_ptr<XR1GlobalEQ> global_output_eq_;
     XR1GlobalEQParameters global_output_eq_parameters_{};

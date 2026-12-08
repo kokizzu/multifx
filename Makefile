@@ -5,7 +5,8 @@ PYTHON ?= python3
 	audio-fixtures-plan audio-fixtures-fetch audio-fixtures-verify audio-fixtures-inspect \
 	test-audio-fixtures windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
 	test-windows-host \
-	web-build web-browser-test web-test web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
+	web-build web-browser-test web-test web-test-mono-guitar-synth-arpeggiator \
+	web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
 	bench-mercator-distortion bench-muff-fuzz
 
 DATA_DIR ?= auto
@@ -112,6 +113,10 @@ test-sweep-delay-browser: test web-build
 
 web-browser-test:
 	$(PYTHON) scripts/web.py test
+
+.PHONY: web-test-mono-guitar-synth-arpeggiator
+web-test-mono-guitar-synth-arpeggiator: test web-build
+	$(PYTHON) scripts/web.py test-mono-guitar-synth-arpeggiator
 
 web-test-mercator-distortion: test web-build
 	$(PYTHON) scripts/web.py test-mercator-distortion

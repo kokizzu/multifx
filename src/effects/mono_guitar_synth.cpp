@@ -56,6 +56,33 @@ bool MonoGuitarSynth::valid_waveform(
            static_cast<unsigned>(MonoGuitarSynthWaveform::Square);
 }
 
+bool MonoGuitarSynth::valid_division(
+    MonoGuitarSynthDivision division) noexcept {
+    return static_cast<unsigned>(division) <=
+           static_cast<unsigned>(MonoGuitarSynthDivision::ThirtySecond);
+}
+
+double MonoGuitarSynth::division_multiplier(
+    MonoGuitarSynthDivision division) noexcept {
+    switch (division) {
+        case MonoGuitarSynthDivision::Free: return 0.0;
+        case MonoGuitarSynthDivision::Whole: return 4.0;
+        case MonoGuitarSynthDivision::Half: return 2.0;
+        case MonoGuitarSynthDivision::DottedHalf: return 3.0;
+        case MonoGuitarSynthDivision::Quarter: return 1.0;
+        case MonoGuitarSynthDivision::DottedQuarter: return 1.5;
+        case MonoGuitarSynthDivision::QuarterTriplet: return 2.0 / 3.0;
+        case MonoGuitarSynthDivision::Eighth: return 0.5;
+        case MonoGuitarSynthDivision::DottedEighth: return 0.75;
+        case MonoGuitarSynthDivision::EighthTriplet: return 1.0 / 3.0;
+        case MonoGuitarSynthDivision::Sixteenth: return 0.25;
+        case MonoGuitarSynthDivision::DottedSixteenth: return 0.375;
+        case MonoGuitarSynthDivision::SixteenthTriplet: return 1.0 / 6.0;
+        case MonoGuitarSynthDivision::ThirtySecond: return 0.125;
+    }
+    return 0.5;
+}
+
 float MonoGuitarSynth::time_coefficient(float milliseconds) const noexcept {
     if (!(milliseconds > 0.0F)) {
         return 1.0F;
@@ -66,6 +93,11 @@ float MonoGuitarSynth::time_coefficient(float milliseconds) const noexcept {
 
 void MonoGuitarSynth::configure(
     const MonoGuitarSynthConfig& requested) noexcept {
+    const MonoGuitarSynthConfig previous = config_;
+    const double old_step_samples = arpeggiator_step_samples_;
+    const double old_phase = old_step_samples > 0.0
+        ? arpeggiator_elapsed_samples_ / old_step_samples
+        : 0.0;
     config_ = requested;
     if (!valid_waveform(config_.waveform)) {
         config_.waveform = MonoGuitarSynthWaveform::Sawtooth;
@@ -78,6 +110,27 @@ void MonoGuitarSynth::configure(
     config_.release_ms = bounded(config_.release_ms, 180.0F, 0.0F, 5000.0F);
     config_.portamento_ms = bounded(
         config_.portamento_ms, 8.0F, 0.0F, 250.0F);
+    config_.arpeggiator_steps = std::clamp<std::uint8_t>(
+        config_.arpeggiator_steps, 1U, 16U);
+    if (!valid_division(config_.arpeggiator_division)) {
+        config_.arpeggiator_division = MonoGuitarSynthDivision::Eighth;
+    }
+    config_.arpeggiator_tempo_bpm = bounded(
+        config_.arpeggiator_tempo_bpm, 120.0F, 30.0F, 300.0F);
+    config_.arpeggiator_gate_percent = bounded(
+        config_.arpeggiator_gate_percent, 80.0F, 5.0F, 100.0F);
+    config_.arpeggiator_release_ms = bounded(
+        config_.arpeggiator_release_ms, 5.0F, 1.0F, 100.0F);
+    config_.arpeggiator_free_step_ms = bounded(
+        config_.arpeggiator_free_step_ms, 250.0F, 10.0F, 2000.0F);
+    for (std::size_t step = 0U;
+         step < config_.arpeggiator_semitone_steps.size(); ++step) {
+        const int semitones = std::clamp(
+            config_.arpeggiator_semitone_steps[step], -24, 24);
+        config_.arpeggiator_semitone_steps[step] = semitones;
+        arpeggiator_ratios_[step] = std::pow(
+            2.0F, static_cast<float>(semitones) / 12.0F);
+    }
 
     gate_open_threshold_ = std::pow(
         10.0F, config_.gate_threshold_db / 20.0F);
@@ -85,6 +138,37 @@ void MonoGuitarSynth::configure(
     synth_attack_coefficient_ = time_coefficient(config_.attack_ms);
     synth_release_coefficient_ = time_coefficient(config_.release_ms);
     portamento_coefficient_ = time_coefficient(config_.portamento_ms);
+    arpeggiator_release_coefficient_ =
+        time_coefficient(config_.arpeggiator_release_ms);
+
+    const double multiplier =
+        division_multiplier(config_.arpeggiator_division);
+    arpeggiator_step_samples_ = multiplier > 0.0
+        ? static_cast<double>(sample_rate_) *
+              (60000.0 / static_cast<double>(config_.arpeggiator_tempo_bpm)) *
+              multiplier / 1000.0
+        : static_cast<double>(sample_rate_) *
+              static_cast<double>(config_.arpeggiator_free_step_ms) / 1000.0;
+    arpeggiator_step_samples_ = std::max(1.0, arpeggiator_step_samples_);
+    if (arpeggiator_running_ && config_.arpeggiator_enabled &&
+        previous.arpeggiator_enabled) {
+        arpeggiator_elapsed_samples_ = std::clamp(old_phase, 0.0, 0.999999) *
+                                       arpeggiator_step_samples_;
+        arpeggiator_step_ = static_cast<std::uint8_t>(
+            arpeggiator_step_ % config_.arpeggiator_steps);
+    } else if (!config_.arpeggiator_enabled) {
+        arpeggiator_running_ = false;
+        arpeggiator_elapsed_samples_ = 0.0;
+        arpeggiator_step_ = 0U;
+        arpeggiator_note_gate_open_ = false;
+        arpeggiator_envelope_ = 1.0F;
+    } else if (!previous.arpeggiator_enabled) {
+        arpeggiator_running_ = false;
+        arpeggiator_elapsed_samples_ = 0.0;
+        arpeggiator_step_ = 0U;
+        arpeggiator_note_gate_open_ = false;
+        arpeggiator_envelope_ = 0.0F;
+    }
 }
 
 float MonoGuitarSynth::pitch_response_latency_ms() const noexcept {
@@ -96,9 +180,14 @@ void MonoGuitarSynth::reset() noexcept {
     tracker_.reset();
     input_level_ = 0.0F;
     synth_envelope_ = 0.0F;
+    arpeggiator_envelope_ = config_.arpeggiator_enabled ? 0.0F : 1.0F;
     current_frequency_hz_ = 0.0F;
     phase_ = 0.0;
+    arpeggiator_step_ = 0U;
+    arpeggiator_elapsed_samples_ = 0.0;
     gate_open_ = false;
+    arpeggiator_running_ = false;
+    arpeggiator_note_gate_open_ = false;
 }
 
 float MonoGuitarSynth::poly_blep(float phase,
@@ -124,8 +213,14 @@ float MonoGuitarSynth::oscillator_sample() noexcept {
     }
 
     const float phase = static_cast<float>(phase_);
-    const float increment = std::clamp(
-        current_frequency_hz_ / sample_rate_, 0.0F, 0.49F);
+    float increment = current_frequency_hz_ / sample_rate_;
+    if (config_.arpeggiator_enabled) {
+        const float stepped_frequency = std::clamp(
+            current_frequency_hz_ * arpeggiator_ratios_[arpeggiator_step_],
+            20.0F, sample_rate_ * 0.45F);
+        increment = std::clamp(
+            stepped_frequency / sample_rate_, 0.0F, 0.45F);
+    }
     float sample = 0.0F;
     switch (config_.waveform) {
         case MonoGuitarSynthWaveform::Sine:
@@ -197,20 +292,13 @@ void MonoGuitarSynth::process(std::span<float> interleaved,
         }
         input_level_ = std::clamp(input_level_, 0.0F, 1.0e6F);
 
-        // Feed the original guitar sample to the monophonic detector. Its
-        // processed audio is intentionally discarded; only its raw frequency
-        // estimate controls this oscillator. One-frame calls keep estimator
-        // timing independent of the host's arbitrary block partitioning.
-        float discarded_left = 0.0F;
-        float discarded_right = 0.0F;
+        // Feed the original guitar sample to the monophonic detector only.
+        // This skips the unused pitch-shifter, delay, and output path. One-frame
+        // calls keep estimator timing independent of host block partitioning.
         const float* tracker_input_right = channels == 2U
             ? &input_right
             : nullptr;
-        float* tracker_output_right = channels == 2U
-            ? &discarded_right
-            : nullptr;
-        tracker_.process(&input_left, tracker_input_right,
-                         &discarded_left, tracker_output_right, 1U);
+        tracker_.process_detector_only(&input_left, tracker_input_right, 1U);
 
         float detected_hz = tracker_.detected_input_frequency_hz();
         if (!std::isfinite(detected_hz) || detected_hz < 0.0F) {
@@ -239,6 +327,38 @@ void MonoGuitarSynth::process(std::span<float> interleaved,
             gate_open_ = true;
         }
 
+        bool arpeggiator_step_gate = false;
+        if (config_.arpeggiator_enabled) {
+            if (gate_open_ && has_pitch) {
+                if (!arpeggiator_running_) {
+                    arpeggiator_running_ = true;
+                    arpeggiator_step_ = 0U;
+                    arpeggiator_elapsed_samples_ = 0.0;
+                }
+                const double gate_samples = arpeggiator_step_samples_ *
+                    static_cast<double>(config_.arpeggiator_gate_percent) /
+                    100.0;
+                arpeggiator_step_gate =
+                    arpeggiator_elapsed_samples_ < gate_samples;
+            } else {
+                arpeggiator_running_ = false;
+                arpeggiator_step_ = 0U;
+                arpeggiator_elapsed_samples_ = 0.0;
+            }
+            arpeggiator_note_gate_open_ = arpeggiator_step_gate;
+            const float step_target = arpeggiator_step_gate ? 1.0F : 0.0F;
+            const float step_coefficient = step_target > arpeggiator_envelope_
+                ? synth_attack_coefficient_
+                : arpeggiator_release_coefficient_;
+            arpeggiator_envelope_ += step_coefficient *
+                                     (step_target - arpeggiator_envelope_);
+            if (!std::isfinite(arpeggiator_envelope_)) {
+                arpeggiator_envelope_ = 0.0F;
+            }
+            arpeggiator_envelope_ = std::clamp(
+                arpeggiator_envelope_, 0.0F, 1.0F);
+        }
+
         const float envelope_target = gate_open_ && has_pitch ? 1.0F : 0.0F;
         const float envelope_coefficient = envelope_target > synth_envelope_
             ? synth_attack_coefficient_
@@ -251,14 +371,27 @@ void MonoGuitarSynth::process(std::span<float> interleaved,
         synth_envelope_ = std::clamp(synth_envelope_, 0.0F, 1.0F);
 
         const float oscillator = oscillator_sample();
+        float synth_envelope = synth_envelope_;
+        if (config_.arpeggiator_enabled) {
+            synth_envelope *= arpeggiator_envelope_;
+        }
         const double synth = static_cast<double>(oscillator) *
-                             synth_envelope_ * config_.level * config_.mix;
+                             synth_envelope * config_.level * config_.mix;
         const double dry_gain = 1.0 - static_cast<double>(config_.mix);
         interleaved[offset] = finite_output(
             static_cast<double>(input_left) * dry_gain + synth);
         if (channels == 2U) {
             interleaved[offset + 1U] = finite_output(
                 static_cast<double>(input_right) * dry_gain + synth);
+        }
+
+        if (arpeggiator_running_) {
+            arpeggiator_elapsed_samples_ += 1.0;
+            if (arpeggiator_elapsed_samples_ >= arpeggiator_step_samples_) {
+                arpeggiator_elapsed_samples_ -= arpeggiator_step_samples_;
+                arpeggiator_step_ = static_cast<std::uint8_t>(
+                    (arpeggiator_step_ + 1U) % config_.arpeggiator_steps);
+            }
         }
     }
 }

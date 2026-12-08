@@ -1413,7 +1413,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureMonoGuitarSynth(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 7) {
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 30) {
       return;
     }
     const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);

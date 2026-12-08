@@ -683,3 +683,10 @@ web-test-audio-driven-synth: test-audio-driven-synth web-build
 
 bench-audio-driven-synth:
 	$(PYTHON) scripts/run_cmake.py bench-audio-driven-synth
+
+.PHONY: test-mono-guitar-synth-arpeggiator bench-mono-guitar-synth-arpeggiator
+test-mono-guitar-synth-arpeggiator:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_mono_guitar_synth_tests --test-filter '^tabletfx_mono_guitar_synth_tests$$' --verbose
+
+bench-mono-guitar-synth-arpeggiator:
+	$(PYTHON) scripts/run_cmake.py bench-mono-guitar-synth-arpeggiator

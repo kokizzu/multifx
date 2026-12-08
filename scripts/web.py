@@ -777,7 +777,8 @@ def cdp_call(sock: socket.socket, stream, command_id: int,
 def run_chrome_page(chrome: str, profile: Path, url: str,
                     stderr_path: Path,
                     post_test_expression: str | None = None,
-                    timeout_seconds: float = 360) -> tuple[dict, str]:
+                    timeout_seconds: float = 360,
+                    post_test_report_key: str = "stereoTapeEcho") -> tuple[dict, str]:
     command = [
         chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
         "--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required",
@@ -897,13 +898,13 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     )
                 if not value:
                     raise RuntimeError("Stereo Tape Echo browser verification returned no result")
-                stereo_report = json.loads(value)
-                if not stereo_report.get("passed"):
+                post_test_report = json.loads(value)
+                if not post_test_report.get("passed"):
                     raise RuntimeError(
-                        "Stereo Tape Echo browser verification failed: "
-                        + json.dumps(stereo_report)
+                        "Post-test browser verification failed: "
+                        + json.dumps(post_test_report)
                     )
-                result["stereoTapeEcho"] = stereo_report
+                result[post_test_report_key] = post_test_report
             sock.close()
             if not result:
                 raise RuntimeError("Chrome page did not expose its browser-test status")
@@ -1010,6 +1011,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   feedbacker_only: bool = False,
                   stereo_crossover_only: bool = False,
                   audio_driven_synth_only: bool = False,
+                 mono_guitar_synth_arpeggiator_only: bool = False,
                   tone_master_tube_bias_tremolo_only: bool = False,
                   spectral_reverb_only: bool = False,
                   chamber_reverb_only: bool = False) -> None:
@@ -1038,7 +1040,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         cabinet_ir_path = temp_dir / "cabinet-ir-pcm24.wav"
         long_convolution_ir_path = temp_dir / "convolution-ir-10s.wav"
         prerecorded_guitar_source = make_prerecorded_guitar_test_audio(
-            input_path, duration_seconds=4.2 if prime_drum_machine_only else 1.0,
+            input_path, duration_seconds=(
+                4.2 if prime_drum_machine_only else
+                3.0 if mono_guitar_synth_arpeggiator_only else 1.0
+            ),
         )
         if (fractal_poly_pitch_only or fractal_global_mix_delay_only or sweep_delay_only or
                 fractal_custom_shifter_only or
@@ -1084,6 +1089,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if audio_driven_synth_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused Audio-Driven Synth browser test requires the local prerecorded guitar DI fixture."
+            )
+        if mono_guitar_synth_arpeggiator_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Mono Guitar Synth arpeggiator Play test requires the local prerecorded guitar DI fixture."
             )
         if tone_master_tube_bias_tremolo_only and prerecorded_guitar_source is None:
             raise SystemExit(
@@ -1699,6 +1708,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=mice-distortion"
         elif twelve_string_doubler_only:
             url = base_url + "/web/index.html?selftest=twelve-string-doubler"
+        elif mono_guitar_synth_arpeggiator_only:
+            url = base_url + "/web/index.html?selftest=audio-driven-synth"
         elif audio_driven_synth_only:
             url = base_url + "/web/index.html?selftest=audio-driven-synth"
         elif tone_master_tube_bias_tremolo_only:
@@ -2073,9 +2084,83 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "wasmBytes:cverbWasmBytes,chainMemoryBytes:cverbChainBytes}});"
             "}finally{if(chain)module._tf_chain_destroy(chain)}})()"
         )
+        mono_guitar_synth_arpeggiator_expression = (
+            "(async()=>{"
+            "const assert=(condition,message)=>{if(!condition)throw new Error(message)};"
+            "const effectIndex=52;"
+            "const row=document.querySelector('[data-effect=\"52\"]')?.closest('.effect-row');"
+            "assert(row?.dataset.category==='synth'&&"
+            "row.querySelector('.effect-category-tag')?.textContent.trim()==='Synth',"
+            "'Mono Guitar Synth is missing from the Synth picker category');"
+            "const expected=[2,1,0.8,-72,8,180,8,1,4,0,120,100,5,180,"
+            "0,4,7,12,0,0,0,0,0,0,0,0,0,0,0,0];"
+            "const configControls=["
+            "'#mono-guitar-synth-waveform','#mono-guitar-synth-mix',"
+            "'#mono-guitar-synth-level','#mono-guitar-synth-gate-threshold-db',"
+            "'#mono-guitar-synth-attack-ms','#mono-guitar-synth-release-ms',"
+            "'#mono-guitar-synth-portamento-ms','#mono-guitar-synth-arp-enabled',"
+            "'#mono-guitar-synth-arp-steps','#mono-guitar-synth-arp-division',"
+            "'#mono-guitar-synth-arp-tempo-bpm','#mono-guitar-synth-arp-gate-percent',"
+            "'#mono-guitar-synth-arp-release-ms','#mono-guitar-synth-arp-free-step-ms',"
+            "...Array.from({length:16},(_,index)=>'#mono-guitar-synth-arp-step-'+(index+1))"
+            "].map(selector=>document.querySelector(selector));"
+            "assert(configControls.length===30&&configControls.every(Boolean),"
+            "'Mono Guitar Synth arpeggiator controls are incomplete');"
+            "const portPrototype=MessagePort.prototype,originalPost=portPrototype.postMessage;"
+            "let postedConfig=null;"
+            "portPrototype.postMessage=function(message,...transfer){"
+            "if(message?.type==='mono-guitar-synth')postedConfig=Array.from(message.value||[]);"
+            "return originalPost.call(this,message,...transfer)};"
+            "try{for(const box of document.querySelectorAll('[data-effect]')){"
+            "box.checked=Number(box.dataset.effect)===effectIndex;"
+            "box.dispatchEvent(new Event('change',{bubbles:true}))}"
+            "for(let index=0;index<configControls.length;index++){"
+            "const control=configControls[index],value=expected[index];"
+            "if(control.type==='checkbox')control.checked=Boolean(value);"
+            "else control.value=String(value);"
+            "control.dispatchEvent(new Event('input',{bubbles:true}));"
+            "control.dispatchEvent(new Event('change',{bubbles:true}))}"
+            "}finally{portPrototype.postMessage=originalPost}"
+            "assert(JSON.stringify(postedConfig)===JSON.stringify(expected),"
+            "'The Play test did not send the expected arpeggiator-enabled 30-value config to the AudioWorklet');"
+            "assert(configControls[7].checked&&configControls[9].value==='0'&&"
+            "configControls[13].value==='180','Arpeggiator mode is not enabled with the intended step rate');"
+            "const play=document.querySelector('#play-button'),stop=document.querySelector('#stop-button');"
+            "const audioStatus=document.querySelector('#audio-status');"
+            "const inputBar=document.querySelector('#input-peak-bar'),outputBar=document.querySelector('#output-peak-bar');"
+            "assert(play&&!play.disabled&&stop&&audioStatus&&inputBar&&outputBar,"
+            "'The local guitar fixture or Play/meter controls are not ready');"
+            "await new Promise(resolve=>setTimeout(resolve,250));"
+            "play.click();const startedAt=performance.now();let started=false,finished=false;"
+            "let inputPeak=0,outputPeak=0,outputRmsDb=-120,observations=0;"
+            "while(performance.now()-startedAt<6500){"
+            "const elapsed=performance.now()-startedAt;"
+            "if(audioStatus.textContent.trim()==='Playing processed chain')started=true;"
+            "if(started&&elapsed>450){inputPeak=Math.max(inputPeak,inputBar.value);"
+            "outputPeak=Math.max(outputPeak,outputBar.value);"
+            "const rmsText=document.querySelector('#output-rms-value')?.textContent??'';"
+            "const rmsValue=Number.parseFloat(rmsText.replace(/[^0-9.+-]/g,''));"
+            "if(Number.isFinite(rmsValue))outputRmsDb=Math.max(outputRmsDb,rmsValue);"
+            "observations++}"
+            "if(started&&audioStatus.textContent.trim()==='Playback finished'){finished=true;break}"
+            "await new Promise(resolve=>setTimeout(resolve,50))}"
+            "assert(started&&finished,'The normal Play path did not finish the prerecorded guitar fixture');"
+            "assert(inputPeak>0.001,'The prerecorded guitar DI produced no measurable Play input');"
+            "assert(outputPeak>0.001,`Mono Guitar Synth produced no audible metered output with arp enabled (peak ${outputPeak})`);"
+            "assert(outputRmsDb>-45,`Mono Guitar Synth Play output remained too quiet (best sampled RMS ${outputRmsDb} dBFS)`);"
+            "return JSON.stringify({passed:true,effect:'Mono Guitar Synth',effectIndex,"
+            "category:'Synth',playPath:'normal browser Play button',input:'linked prerecorded stereo guitar DI',"
+            "arpeggiator:{enabled:true,steps:4,division:'Free',freeStepMs:180,"
+            "gatePercent:100,semitones:[0,4,7,12]},framesSeconds:3,"
+            "inputPeak,outputPeak,outputRmsDb,"
+            "meterObservations:observations,playbackStatus:audioStatus.textContent.trim()})"
+            "})()"
+        )
         try:
             result, stderr = run_chrome_page(
                 chrome, user_data, url, temp_dir / "chrome-stderr.log",
+                mono_guitar_synth_arpeggiator_expression
+                if mono_guitar_synth_arpeggiator_only else
                 None if volume_pan_only or stereo_filter_only or stereo_panner_only or
                 step_tremolo_only or
                 fractal_bias_trem_only or vibratone_only or uni_verse_vibe_only
@@ -2101,6 +2186,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or crisscross_delay_only or multiband_compressor_only
                 else stereo_tape_echo_expression,
                 timeout_seconds=60 if shuffling_looper_only else 360,
+                post_test_report_key=(
+                    "monoGuitarSynthArpeggiator"
+                    if mono_guitar_synth_arpeggiator_only else "stereoTapeEcho"
+                ),
             )
         finally:
             server.shutdown()
@@ -2117,6 +2206,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 + ("\n" + stderr if stderr else "")
             )
         report = json.loads(result.get("text", "{}"))
+        if mono_guitar_synth_arpeggiator_only:
+            report["monoGuitarSynthArpeggiator"] = result.get(
+                "monoGuitarSynthArpeggiator"
+            )
         if studio_pan_delay_only:
             print("Focused Studio Pan Delay browser/WASM local-guitar modulation and spillover smoke passed.")
             print(json.dumps(report, indent=2))
@@ -2140,6 +2233,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(json.dumps(report, indent=2))
         elif twelve_string_doubler_only:
             print("Focused project-authored Twelve-String Doubler browser/WASM local-guitar Play, control, and memory smoke passed (no Line 6 DSP/sound parity claim).")
+            print(json.dumps(report, indent=2))
+        elif mono_guitar_synth_arpeggiator_only:
+            print("Focused Mono Guitar Synth arpeggiator browser/WASM Play output test passed with the linked prerecorded guitar DI.")
             print(json.dumps(report, indent=2))
         elif audio_driven_synth_only:
             print("Focused project-authored Audio-Driven Synth Filter browser/WASM local-guitar Play, parameter, and memory smoke passed (no oscillator tracking or vendor DSP/sound parity claim).")
@@ -2380,6 +2476,7 @@ def main() -> None:
         "test-mice-distortion",
         "test-twelve-string-doubler",
         "test-audio-driven-synth",
+        "test-mono-guitar-synth-arpeggiator",
         "test-tone-master-tube-bias-tremolo",
         "test-spectral-reverb",
         "test-chamber-reverb",
@@ -2457,6 +2554,8 @@ def main() -> None:
         browser_test(twelve_string_doubler_only=True)
     elif action == "test-audio-driven-synth":
         browser_test(audio_driven_synth_only=True)
+    elif action == "test-mono-guitar-synth-arpeggiator":
+        browser_test(mono_guitar_synth_arpeggiator_only=True)
     elif action == "test-tone-master-tube-bias-tremolo":
         browser_test(tone_master_tube_bias_tremolo_only=True)
     elif action == "test-spectral-reverb":
