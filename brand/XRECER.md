@@ -13,6 +13,58 @@ shared labels to every named reverb without inspecting its controls.
 
 ## XR1
 
+### Effect model inventory and IR Loader (checked 2026-12-09)
+
+The exact-model [User Manual V1.1.0](https://wiki.xrecer.com/docs/intro/index.html)
+and its [Effects List](https://wiki.xrecer.com/docs/effect-list/index.html) are
+currently accessible. The list names models and reference products, but it
+does not give per-model parameter tables, numeric bounds/defaults, DSP, or
+latency. It says Mono and Stereo versions share an original; do not treat
+variants as unique algorithms or inherit settings from the referenced gear.
+
+| Category in the manual | Listed model names |
+|---|---|
+| EQ | 5 Band EQ; Simple EQ; XEQ; XEQ Pro |
+| Filter | Envelope Filter; Envelope Sweep |
+| Delay | Analog Carbon; Analog Delay; Analog Modern; BBD Delay; Digital Delay; Digital Modern; Digital Vintage; Drive Delay; Dual Delay; Ducking Delay; Ping Pong Delay; Reverse Delay; Tape Delay; Tape Delay Vintage; Tape Delay Modern; Ambience Delay |
+| Reverb | Room; Hall; Plate Pro; VintageVerb; Holy Verb; Hall Pro; Room Pro; Spring Pro; Spring Pro-Stereo; StudioVerb; ShimmerVerb; MassiveVerb; HyperVerb; SpaceVerb |
+| Pitch | Whammy; Octaver; Pitch Shifter; Drop Tuner |
+| Modulation | Big Stone; Japanese Dual Chorus; Auto Filter; Chorus Engine; Chorus; Down Bit Chorus; Ez Flanger; Flanger; Harmonic Tremolo; Modern Flanger; Modern Phaser; Modern Tremolo; Phaser SS; Pitched Vibrato; Rock Phaser; Rotary; Tremolo; Unison; Vibrato MD; Vintage Vibrato; Wow Flutter |
+| Dynamics | Comp 1176; LA-2A; EZ Comp; All Comp; Compressor Pro; ExFET Comp; Opt Comp; Noise Gate Pro; Noise Gate; Noise Reduction; Simple Gate |
+| Parametric Overdrive | 1891 Drive; Golden Ray; Master OD1; Big Muff; Tone Scream 88; Blues Builder; OC Drive; Pure Booster; Shred Distortion; Blonde Drive; Horseman Drive |
+| Advance Overdrive | BBreaker Pro; BluesDrive 2; Cab Drive; Grey 250; Myth Drive; OverDrive 1+; Plex Pro; Screamer 9; SuperDrive 1; Texas Ranger; X-AC Boos; Diode Grunge; Distortion Plus; Fire Box; Fuzz Bender; Master DS1; Metal Tone; Mice Distortion; Race Drive; X-BB Pre |
+| Wah | Cry Baby Wah; Baby Wah; UK Wah; Fassel Wah; Auto Wah |
+| Volume | Pan; Volume pedal; Gain |
+| IR Loader | Single IR - Cab |
+| FX Loop | FX LOOP 1; FX LOOP 2; FX LOOP 1/2; SEND 1; SEND 2; SEND 1/2; RETURN 1; RETURN 2; RETURN 1/2 |
+
+The model list identifies Big Stone as based on Electro-Harmonix Small Stone,
+Japanese Dual Chorus on Roland Juno-6, several named drive references, and
+several BigSky-derived reverbs. These are reference names only, not evidence of
+the XR1 implementations matching those products. The FAQ's aggregate count of
+111 effect-model entries plus four IR Loader and nine FX Loop entries includes
+mono/stereo/dual variants; it is not a count of unique algorithms.
+
+The [IR Loader page](https://wiki.xrecer.com/docs/ir-loader/index.html) says
+imported `.wav` IR length is truncated to 2,048 samples and names Bypass, IR
+File, LPF, and HPF. It publishes no channel layout, cutoff ranges/defaults,
+filter slopes, or DSP/latency. The [FAQ](https://www.xrecer.com/pages/faq)
+specifies third-party 24-bit/48 kHz WAV IRs of 2,048 samples and says Cabinet
+and Reverb IR loaders each come in single and dual versions. The Effects List
+names `Single IR - Cab`, but does not explain the dual variant's routing or
+blend semantics; do not infer that it is stereo or a pair of independent
+convolvers. TabletFX's existing Cabinet IR at IR Loader ID 100 is a
+project-authored single-mono local WAV loader with project-authored HPF/LPF
+controls, 64 frames (1.333 ms at 48 kHz) of processor latency, and no claim of
+XR1 DSP or dual-loader parity.
+
+As checked on 2026-12-09, XRecer's Download Center lists the Windows ASIO driver
+v6.16.0 dated 2026-09-01 and no visible firmware package. The FAQ says XR1
+firmware updates arrive over Wi-Fi and the installed version is shown under
+Settings > System. The launch announcement planned firmware 1.1 for the
+shipping date, but the public pages do not verify that it has shipped or is
+installed on any particular unit.
+
 ### Spring reverb models (2026-12-08)
 
 The official XR1 User Manual V1.1.0 (November 2026) Effects List names
