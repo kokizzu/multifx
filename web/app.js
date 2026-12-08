@@ -463,6 +463,7 @@ const EFFECT_NAMES = [
   "Tube Bias Tremolo · project-authored sine tremolo from Fender control roles",
   "Spectral Reverb · project-authored pitched-reflection plate; no Fender parity",
   "Chamber Reverb · project-authored four-line chamber; no vendor parity",
+  "Lightspeed · project-authored, no Greer/Fender DSP or sound parity",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -611,6 +612,7 @@ const DEFAULT_PARAMETERS = {
   spectralReverb: [4, 8500, 0.25, 0.35, 12, 1],
   chamberReverb: [0.22, 1.35, 8, 0.75, 0.72, 0.40, 8000, 80, 0, 0,
     1, 0, 0, 2, 0, 0],
+  greerLightspeed: [0.25, 0.5, 0, 10],
   stereoCrossover: {
     frequencyHz: 500,
     frequencyMultiplier: "x1",
@@ -1267,6 +1269,12 @@ const miceDistortionControls = [
   document.querySelector("#mice-distortion-volume-db"),
   document.querySelector("#mice-distortion-mix-percent"),
   document.querySelector("#mice-distortion-smoothing-ms"),
+];
+const greerLightspeedControls = [
+  document.querySelector("#greer-lightspeed-drive"),
+  document.querySelector("#greer-lightspeed-freq"),
+  document.querySelector("#greer-lightspeed-loudness-db"),
+  document.querySelector("#greer-lightspeed-smoothing-ms"),
 ];
 const twelveStringDoublerControls = [
   document.querySelector("#twelve-string-doubler-wet-percent"),
@@ -6926,7 +6934,7 @@ function verifyEffectDescriptorEditorMetadata() {
       }
     }
   }
-  if (visibleCount !== 38) throw new Error(`Expected 38 visible descriptor controls; found ${visibleCount}.`);
+  if (visibleCount !== 42) throw new Error(`Expected 42 visible descriptor controls; found ${visibleCount}.`);
 
   const tremolo = effectDescriptorsById.get("stereo-harmonic-tremolo");
   const crossover = tremolo.parameters.find((parameter) => parameter.key === "crossover_hz");
@@ -11895,6 +11903,28 @@ for (const control of miceDistortionControls) {
   control.addEventListener("change", updateMiceDistortion);
 }
 updateMiceDistortion();
+
+function updateGreerLightspeed() {
+  const values = greerLightspeedControls.map((control) => Number(control.value));
+  DEFAULT_PARAMETERS.greerLightspeed = values;
+  greerLightspeedControls[0].parentElement.querySelector("output").value =
+    `${Math.round(values[0] * 100)}%`;
+  greerLightspeedControls[1].parentElement.querySelector("output").value =
+    `${Math.round(values[1] * 100)}%${Math.abs(values[1] - 0.5) < 0.005 ? " · near flat" : values[1] < 0.5 ? " · darker" : " · brighter"}`;
+  greerLightspeedControls[2].parentElement.querySelector("output").value =
+    `${values[2].toFixed(1)} dB`;
+  greerLightspeedControls[3].parentElement.querySelector("output").value =
+    `${values[3].toFixed(1)} ms`;
+  if (workletNode) {
+    workletNode.port.postMessage({ type: "greer-lightspeed", value: values });
+  }
+}
+
+for (const control of greerLightspeedControls) {
+  control.addEventListener("input", updateGreerLightspeed);
+  control.addEventListener("change", updateGreerLightspeed);
+}
+updateGreerLightspeed();
 
 function updateTwelveStringDoubler() {
   const values = [
@@ -21242,6 +21272,181 @@ async function runMiceDistortionBrowserSmokeTest(reference, captureView, capture
   }
 }
 
+async function runGreerLightspeedBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 157;
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = greerLightspeedControls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.greerLightspeed];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.sampleRate !== 48000) {
+      throw new Error("Lightspeed smoke requires local stereo guitar DI at 48 kHz.");
+    }
+    const rows = [...effectsList.querySelectorAll(".effect-row")];
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const checkbox = row?.querySelector("[data-effect]");
+    const ids = rows.map((effectRow) =>
+      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+    const descriptor = effectDescriptorsById.get("greer-lightspeed-project-authored");
+    const note = document.querySelector("[data-greer-lightspeed-note]")?.textContent ?? "";
+    if (EFFECT_NAMES.length !== 158 || rows.length !== 158 ||
+        effectMemory.length !== 158 || ids.some((id, index) => id !== index) ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Lightspeed · project-authored") ||
+        row?.dataset.category !== "drive" ||
+        row?.dataset.effectDescriptor !== "greer-lightspeed-project-authored" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "158" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Drive & fuzz" ||
+        checkbox?.checked || checkbox?.defaultChecked || previousEffectState[effectIndex] ||
+        greerLightspeedControls.length !== 4 || effectMemory[effectIndex] !== 0 ||
+        previousParameters.join(",") !== "0.25,0.5,0,10" ||
+        descriptor?.categoryKey !== "drive" || descriptor?.fixedLatencyFrames !== 0 ||
+        descriptor?.processAllocates !== false || descriptor?.processUsesLocks !== false ||
+        !note.includes("no Greer or Fender DSP or sound parity") ||
+        !note.includes("does not specify these numeric ranges")) {
+      throw new Error(`Lightspeed picker, descriptor, source qualification, or disabled defaults failed: ${JSON.stringify({
+        names: EFFECT_NAMES.length, rows: rows.length, memories: effectMemory.length,
+        maxId: ids.at(-1), category: row?.dataset.category, number: row?.querySelector(".effect-number")?.textContent.trim(),
+        defaults: previousParameters, enabled: previousEffectState[effectIndex], memory: effectMemory[effectIndex],
+      })}`);
+    }
+    for (const [control, minimum, maximum, step] of [
+      [greerLightspeedControls[0], "0", "1", "0.01"],
+      [greerLightspeedControls[1], "0", "1", "0.01"],
+      [greerLightspeedControls[2], "-12", "12", "0.1"],
+      [greerLightspeedControls[3], "0", "100", "0.1"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum || control.step !== step) {
+        throw new Error(`Lightspeed control bounds mismatch for ${control.id}.`);
+      }
+    }
+    if (greerLightspeedControls.map((control) => control.value).join(",") !==
+        "0.25,0.5,0,10") {
+      throw new Error("Lightspeed browser controls do not match their project-authored defaults.");
+    }
+
+    effectCategoryFilter.value = "drive";
+    effectSearch.value = "lightspeed";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Drive & fuzz picker cannot find Lightspeed.");
+    await audioContext.resume();
+    stopSource(false);
+    let barrierSequence = 0;
+    const capture = async (enabled) => {
+      updateGreerLightspeed();
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = index === 0 || (enabled && index === effectIndex);
+        workletNode.port.postMessage({ type: "enable", index, value: box.checked });
+      });
+      await waitForWorkletBarrier(
+        workletNode.port, `greer-lightspeed-config-${++barrierSequence}`,
+      );
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForWorkletBarrier(
+        workletNode.port, `greer-lightspeed-reset-${barrierSequence}`,
+      );
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting local Lightspeed playback.")),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice();
+      if (output.length !== reference.samples.length ||
+          output.some((sample) => !Number.isFinite(sample))) {
+        throw new Error("Lightspeed Play capture has invalid length or non-finite audio.");
+      }
+      return output;
+    };
+    const dry = await capture(false);
+    greerLightspeedControls[0].value = "0.72";
+    greerLightspeedControls[1].value = "0.68";
+    greerLightspeedControls[2].value = "-2.5";
+    greerLightspeedControls[3].value = "0";
+    updateGreerLightspeed();
+    const wet = await capture(true);
+    let drySquares = 0;
+    let wetSquares = 0;
+    let differenceSquares = 0;
+    let peak = 0;
+    let activeSamples = 0;
+    for (let index = 0; index < wet.length; index += 1) {
+      const drySample = dry[index];
+      const wetSample = wet[index];
+      if (!Number.isFinite(drySample) || !Number.isFinite(wetSample)) {
+        throw new Error("Lightspeed Play produced a non-finite sample.");
+      }
+      drySquares += drySample * drySample;
+      wetSquares += wetSample * wetSample;
+      const difference = wetSample - drySample;
+      differenceSquares += difference * difference;
+      peak = Math.max(peak, Math.abs(wetSample));
+      if (Math.abs(wetSample) > 1e-6) activeSamples += 1;
+    }
+    const dryRms = Math.sqrt(drySquares / Math.max(1, wet.length));
+    const wetRms = Math.sqrt(wetSquares / Math.max(1, wet.length));
+    const differenceRms = Math.sqrt(differenceSquares / Math.max(1, wet.length));
+    const activeEffectStateBytes = await new Promise((resolve, reject) => {
+      const token = `greer-lightspeed-memory-${Date.now()}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading active Lightspeed memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
+    });
+    if (dryRms <= 1e-6 || wetRms <= 1e-6 || peak <= 1e-5 || activeSamples < 32 ||
+        differenceRms <= 1e-6 || !(activeEffectStateBytes > 0 && activeEffectStateBytes <= 1024) ||
+        DEFAULT_PARAMETERS.greerLightspeed.join(",") !== "0.72,0.68,-2.5,0") {
+      throw new Error(`Lightspeed Play, parameter update, or active memory failed (dryRms=${dryRms}, wetRms=${wetRms}, peak=${peak}, activeSamples=${activeSamples}, differenceRms=${differenceRms}, memory=${activeEffectStateBytes}, controls=${DEFAULT_PARAMETERS.greerLightspeed}).`);
+    }
+    return {
+      effectIndex,
+      category: "Drive & fuzz",
+      defaults: [0.25, 0.5, 0, 10],
+      enabledParameters: DEFAULT_PARAMETERS.greerLightspeed,
+      fixedLatencyFrames: descriptor.fixedLatencyFrames,
+      activeEffectStateBytes,
+      captureMetrics: { dryRms, wetRms, peak, activeSamples, differenceRms },
+      greerOrFenderDspOrSoundParity: false,
+    };
+  } finally {
+    stopSource(false);
+    greerLightspeedControls.forEach((control, index) => {
+      control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.greerLightspeed = previousParameters;
+    updateGreerLightspeed();
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
 async function runTwelveStringDoublerBrowserSmokeTest(reference, captureView, captureBuffer) {
   const effectIndex = 152;
   const previousEffectState = enabledEffects();
@@ -21612,8 +21817,8 @@ async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureVi
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 156 || rows.length !== 156 ||
-        effectMemory.length !== 156 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 158 || rows.length !== 158 ||
+        effectMemory.length !== 158 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Tube Bias Tremolo") ||
         row?.dataset.category !== "modulation" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "155" ||
@@ -21828,8 +22033,8 @@ async function runSpectralReverbBrowserSmokeTest(reference, captureView, capture
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 156 || rows.length !== 156 ||
-        effectMemory.length !== 156 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 158 || rows.length !== 158 ||
+        effectMemory.length !== 158 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Spectral Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "156" ||
@@ -22012,8 +22217,8 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 157 || rows.length !== 157 ||
-        effectMemory.length !== 157 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 158 || rows.length !== 158 ||
+        effectMemory.length !== 158 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Chamber Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "157" ||
@@ -35844,8 +36049,8 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const driveIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-      if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,73,80,82,85,88,89,130,142,151" ||
-          effectCount.value !== `17 of ${effectRows.length}` ||
+      if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,73,80,82,85,88,89,130,142,151,157" ||
+          effectCount.value !== `18 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
       throw new Error("The Drive & fuzz filter must include the distortion, boost, fuzz, crusher, and three-stage processors while preserving the current chain state.");
     }
@@ -36630,6 +36835,8 @@ async function runBrowserSelfTest() {
     // Spectral Reverb has a focused local Play/WASM test, not a CLI parity stage.
     parityEnabled[155] = false;
     parityEnabled[156] = false;
+    // Lightspeed has focused local Play/WASM coverage, not an offline CLI stage.
+    parityEnabled[157] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -37339,6 +37546,23 @@ async function runBrowserSelfTest() {
           miceDistortion: smoke,
         });
         document.title = "PASS · Mice Distortion browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "greer-lightspeed") {
+        testResult.textContent = "Playing local guitar DI through project-authored Lightspeed…";
+        const smoke = await runGreerLightspeedBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          greerLightspeed: smoke,
+        });
+        document.title = "PASS · Lightspeed browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "twelve-string-doubler") {

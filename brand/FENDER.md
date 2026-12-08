@@ -25,6 +25,36 @@ switch. No Fender control ranges, DSP, latency, or defaults are inferred.
 
 ## Tone Master Pro
 
+### Greer Amps Lightspeed overdrive role (DRV-24, 2026-12-09)
+
+Fender's official firmware history says v1.8.85 (2026-11-18) officially
+rebranded the existing Lightyear Overdrive as **Greer Amps Lightspeed**. The
+same page currently lists v1.8.87 (2026-11-23), with no later Lightspeed
+behavior change in its notes. This identifies an effect in Tone Master Pro
+firmware; it does not establish the installed firmware on any unit.
+
+Greer Amps' 2026 Lightspeed Owner's Manual, page 4, gives the control roles:
+Loudness sets overall effect output volume; Drive sets gain/overdrive; Freq
+sets the overall frequency range, with center close to flat and clockwise
+brighter; the footswitch toggles the effect. Greer's product page describes
+touch-sensitive response and smooth clipping. Neither source gives numeric
+control ranges/defaults, DSP use, latency, model topology, or a digital
+algorithm. No Tone Master Pro control table for the renamed model was verified
+in this pass.
+
+TabletFX adds a separate project-authored Drive & fuzz effect using a bounded
+rational soft clipper, complementary first-order tone tilt, and output gain.
+Drive 25%, Freq 50%, Loudness 0 dB, and 10 ms smoothing are project defaults;
+its values, processing, CPU cost, and sound are not Greer/Fender settings or
+parity. It is disabled in a new chain, adds zero fixed sample latency, uses
+fixed state, and performs no processing-time allocations. Isolated desktop
+callback measurements are in `LATENCY_AND_QUALITY.md`; they are not Fender DSP
+percentages or target-device guarantees.
+
+Sources: [Tone Master Pro firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates)
+(v1.8.85 rebrand; current listed v1.8.87) · [Greer Lightspeed Owner's Manual](https://cdn.shopify.com/s/files/1/0267/1537/files/LIGHTSPEED-MANUAL-mid.pdf?v=1767410264)
+(©2026, p. 4) · [Greer Lightspeed product page](https://www.greeramps.com/products/lightspeed).
+
 ### Shimmer, Celestial, and Spectral pitch roles (REV-10, 2026-12-08)
 
 The reviewed Tone Master Pro Model Guide v1.1.100 / Rev. A describes Shimmer

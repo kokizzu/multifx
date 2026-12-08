@@ -104,6 +104,7 @@
 #include "tabletfx/effects/xr1_wow_flutter.hpp"
 #include "tabletfx/effects/octave_fuzz.hpp"
 #include "tabletfx/effects/rock_box_dist.hpp"
+#include "tabletfx/effects/greer_lightspeed.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/twelve_string_doubler.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
@@ -526,7 +527,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 63; // Optional IDs through 156 are exposed here.
+        return effects_.size() + 64; // Optional IDs through 157 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -1120,6 +1121,22 @@ public:
                 chamber_reverb_->reset();
                 chamber_reverb_.reset();
             }
+            return true;
+        }
+        if (index == 157U) {
+            if (enabled && !greer_lightspeed_) {
+                try {
+                    greer_lightspeed_ = std::make_unique<
+                        tabletfx::GreerLightspeed>(
+                            static_cast<float>(sample_rate_),
+                            greer_lightspeed_parameters_);
+                } catch (...) {
+                    greer_lightspeed_enabled_ = false;
+                    return false;
+                }
+            }
+            greer_lightspeed_enabled_ = enabled;
+            if (!enabled && greer_lightspeed_) greer_lightspeed_->reset();
             return true;
         }
         if (index >= effects_.size()) {
@@ -1784,6 +1801,13 @@ public:
             }
             return;
         }
+        if (index == 157U) {
+            if (greer_lightspeed_enabled_ && greer_lightspeed_) {
+                greer_lightspeed_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1913,6 +1937,7 @@ public:
         }
         if (spectral_reverb_) spectral_reverb_->reset();
         if (chamber_reverb_) chamber_reverb_->reset();
+        if (greer_lightspeed_) greer_lightspeed_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -4520,6 +4545,19 @@ public:
         }
     }
 
+    void configure_greer_lightspeed(float drive, float freq,
+                                    float loudness_db,
+                                    float smoothing_ms) noexcept {
+        greer_lightspeed_parameters_.drive = drive;
+        greer_lightspeed_parameters_.freq = freq;
+        greer_lightspeed_parameters_.loudness_db = loudness_db;
+        greer_lightspeed_parameters_.smoothing_ms = smoothing_ms;
+        if (greer_lightspeed_) {
+            greer_lightspeed_->set_parameters(greer_lightspeed_parameters_);
+            greer_lightspeed_parameters_ = greer_lightspeed_->parameters();
+        }
+    }
+
     void configure_twelve_string_doubler(float wet_level, float delay_ms,
                                          float detune_depth_ms,
                                          float rate_hz) noexcept {
@@ -5937,6 +5975,7 @@ public:
         }
         if (spectral_reverb_) bytes += spectral_reverb_->memory_bytes();
         if (chamber_reverb_) bytes += chamber_reverb_->memory_bytes();
+        if (greer_lightspeed_) bytes += greer_lightspeed_->memory_bytes();
         if (reverse_reverb_) bytes += reverse_reverb_->memory_bytes();
         if (barber_pole_phaser_) bytes += barber_pole_phaser_->memory_bytes();
         if (fractal_custom_shifter_) bytes += fractal_custom_shifter_->memory_bytes();
@@ -6342,6 +6381,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 157U && greer_lightspeed_) {
+            const std::size_t bytes = greer_lightspeed_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -6429,6 +6474,7 @@ private:
                           tone_master_tube_bias_tremolo_enabled_;
         case 155U: return spectral_reverb_ != nullptr && spectral_reverb_enabled_;
         case 156U: return chamber_reverb_ != nullptr && chamber_reverb_enabled_;
+        case 157U: return greer_lightspeed_ != nullptr && greer_lightspeed_enabled_;
         default: return false;
         }
     }
@@ -6930,6 +6976,9 @@ private:
     std::unique_ptr<tabletfx::ChamberReverb> chamber_reverb_;
     tabletfx::ChamberReverbParameters chamber_reverb_parameters_{};
     bool chamber_reverb_enabled_ = false;
+    std::unique_ptr<tabletfx::GreerLightspeed> greer_lightspeed_;
+    tabletfx::GreerLightspeedParameters greer_lightspeed_parameters_{};
+    bool greer_lightspeed_enabled_ = false;
     std::unique_ptr<tabletfx::effects::ReverseReverb> reverse_reverb_;
     std::unique_ptr<tabletfx::BarberPolePhaser> barber_pole_phaser_;
     std::array<float, 5> prime_eleven_reverb_parameters_{
@@ -8450,6 +8499,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_mice_distortion(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_mice_distortion(
             distortion, filter, volume_db, mix, smoothing_ms);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_greer_lightspeed(
+    void* opaque, float drive, float freq, float loudness_db,
+    float smoothing_ms) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_greer_lightspeed(
+            drive, freq, loudness_db, smoothing_ms);
     }
 }
 

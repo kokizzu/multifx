@@ -24,3 +24,7 @@ bench-sweep-delay-goose:
 .PHONY: generate-sweep-delay-goose
 generate-sweep-delay-goose: ## Generate the checked-in C output for the Goose SweepDelay kernel.
 	$(PYTHON) scripts/generate_sweep_delay_goose.py
+
+.PHONY: generate-greer-lightspeed-goose
+generate-greer-lightspeed-goose:
+	$(PYTHON) scripts/generate_greer_lightspeed_goose.py

@@ -57,6 +57,7 @@ add_library(tabletfx_core
     src/effects/octobot.cpp
     src/effects/octave_fuzz.cpp
     src/effects/rock_box_dist.cpp
+    src/effects/greer_lightspeed.cpp
     src/effects/mice_distortion.cpp
     src/effects/twelve_string_doubler.cpp
     src/effects/rock_box_boost.cpp
@@ -171,6 +172,26 @@ if(MSVC)
 else()
     target_compile_options(tabletfx_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
 endif()
+
+# Keep the generated Goose kernel out of the shipping core until its measured
+# callback cost justifies adopting it; tests and the language benchmark compare
+# it with the production C++ implementation.
+add_library(tabletfx_greer_lightspeed_goose_reference STATIC
+    src/effects/generated/greer_lightspeed_goose.c)
+target_include_directories(tabletfx_greer_lightspeed_goose_reference
+    PUBLIC src/effects/generated)
+target_compile_definitions(tabletfx_greer_lightspeed_goose_reference PRIVATE
+    goose_init=tfx_greer_lightspeed_goose_init
+    goose_exit=tfx_greer_lightspeed_goose_exit)
+if(MSVC)
+    target_compile_options(tabletfx_greer_lightspeed_goose_reference PRIVATE /W0)
+else()
+    target_compile_options(tabletfx_greer_lightspeed_goose_reference PRIVATE -w)
+endif()
+
+add_executable(tabletfx_greer_lightspeed_bench apps/greer_lightspeed_bench.cpp)
+target_link_libraries(tabletfx_greer_lightspeed_bench
+    PRIVATE tabletfx_core tabletfx_greer_lightspeed_goose_reference)
 
 add_executable(tabletfx_fractal_global_mix_delay_bench
     apps/fractal_global_mix_delay_bench.cpp)
@@ -767,6 +788,12 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_rock_box_dist_tests tests/test_rock_box_dist.cpp)
     target_link_libraries(tabletfx_rock_box_dist_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_rock_box_dist_tests COMMAND tabletfx_rock_box_dist_tests)
+
+    add_executable(tabletfx_greer_lightspeed_tests tests/test_greer_lightspeed.cpp)
+    target_link_libraries(tabletfx_greer_lightspeed_tests
+        PRIVATE tabletfx_core tabletfx_greer_lightspeed_goose_reference)
+    add_test(NAME tabletfx_greer_lightspeed_tests
+        COMMAND tabletfx_greer_lightspeed_tests)
 
     add_executable(tabletfx_rock_box_boost_tests tests/test_rock_box_boost.cpp)
     target_link_libraries(tabletfx_rock_box_boost_tests PRIVATE tabletfx_core)

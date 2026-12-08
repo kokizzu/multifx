@@ -2,6 +2,8 @@
 
 An offline guitar multi-effects application for Android, Linux, and Windows, with a browser/WASM guitar-audio test page. The C++20 DSP core is shared across native builds and the browser AudioWorklet; native audio backends are Oboe, JACK/PipeWire, and WASAPI.
 
+Drive & fuzz also includes **Lightspeed · project-authored**, a light overdrive using bounded soft clipping, tone tilt, and output gain. It follows the control roles in the Greer Lightspeed manual and the Tone Master Pro v1.8.85 firmware rebrand; controls, numeric values, and DSP are project choices, with no Greer/Fender algorithm or sound-parity claim. Its disabled-by-default native, browser/WASM, and Windows-host paths are covered by automated tests; desktop callback-budget and state measurements are in `LATENCY_AND_QUALITY.md`.
+
 The categorized Reverb picker includes a project-authored pitched-reflection reverb inspired by the Fender Tone Master Pro Spectral Reverb. Its controls and DSP are project choices; no Fender algorithm, settings, latency, or sound parity is claimed.
 
 The categorized Delay picker includes a project-authored Filtered Delay with free millisecond timing or tempo sync at 20–300 BPM, including 1/32 and 1/64 divisions. The timing mode does not change the existing repeat Low/High Cut processing or direct dry path; these controls are project-authored and do not claim Axom Max model/DSP parity.

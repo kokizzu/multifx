@@ -4,50 +4,49 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "8715ffe788e843eb839bcb74bb9c843ca3a5f230",
+  "previous_checkpoint_commit": "3a0f877023225776ea0c2ae156e318113b0210c5",
   "latest_audit": {
-    "name": "Fractal-family-inspired Guitar Graphic EQ outer shelves — EQF-17",
-    "device": "Fractal Audio Blocks Guide, November 2026, printed p.53; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Added optional project-authored RBJ low/high shelves on the first/last active bands of the existing Guitar Graphic EQ picker ID 25, preserving the legacy all-peaking default.",
+    "name": "Greer Lightspeed control-role overdrive — DRV-24",
+    "device": "Greer Lightspeed as named by Fender Tone Master Pro firmware v1.8.85; official firmware history checked through v1.8.87 (2026-11-23); installed Tone Master firmware unknown.",
+    "feature": "Added disabled-by-default project-authored overdrive at Drive & fuzz picker ID 157 / display row 158, using documented Drive, Freq, Loudness, and bypass roles without vendor DSP or sound parity.",
     "date": "2026-12-09",
-    "category": "Equalizer",
+    "category": "Drive & fuzz",
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026, Graphic EQ subsection printed p.53. Documents 5/7/8/10-band layouts, Constant/Variable Q, ±12 dB band gain, shelving outer bands, and Master Q."
+        "title": "Tone Master Pro firmware and Pro Control App updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "Checked 2026-12-09; v1.8.85 dated 2026-11-18 rebrands Lightyear Overdrive as Greer Amps Lightspeed; v1.8.87 dated 2026-11-23 is the latest listed update and has no later Lightspeed note."
       },
       {
-        "title": "Fractal FM9 Downloads",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-09; describes the Blocks Guide as Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo by name."
+        "title": "Greer Lightspeed Owner's Manual",
+        "url": "https://cdn.shopify.com/s/files/1/0267/1537/files/LIGHTSPEED-MANUAL-mid.pdf?v=1767410264",
+        "revision": "©2026, p. 4; Drive, Freq, Loudness, and footswitch roles; no numeric bounds/defaults, topology, DSP, or latency."
       },
       {
-        "title": "Fractal FM9 Mark II Turbo product page",
-        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
-        "revision": "Product variant checked 2026-12-09; product listing does not establish Blocks Guide applicability or installed firmware."
+        "title": "Greer Lightspeed product page",
+        "url": "https://www.greeramps.com/products/lightspeed",
+        "revision": "Checked 2026-12-09; qualitative touch-sensitive response and smooth clipping, not an implementation specification."
       }
     ],
-    "documented_controls": "Graphic EQ lists 5/7/8/10-band types; Constant/Variable Q for those layouts; individual gains through ±12 dB; shelving outer bands; and Master Q (1.0 typical one-octave width, lower Q wider and higher Q narrower). The guide introduction names FM9 among its original products, but exact Mark II Turbo applicability remains unresolved.",
-    "project_controls": "Existing Guitar Graphic EQ ID 25 offers 5/7/10 bands at 100/250/630/1600/4000 Hz, 100/200/400/800/1600/3200/6400 Hz, and 31.5/63/125/250/500/1000/2000/4000/8000/16000 Hz. Default remains 7-band Constant Q, Master Q 1.0, and all-peaking outer bands. Optional shelf mode applies low/high RBJ shelves to the first/last active bands. Gain is ±12 dB, Master Q is 0.25–4, and the project-authored Variable-Q mapping scales shelf slope with gain. These are project choices, not exact Fractal settings/DSP/sound parity.",
-    "status": "Native CTest, offline CLI, browser/WASM local prerecorded guitar Play/native comparison, Linux-hosted WASAPI processor tests, and MinGW cross-build pass. Native state is 432 B (424 B in WASM), fixed algorithm latency is zero, and process() allocates nothing. Physical listening and target-device timing remain manual.",
+    "documented_controls": "The Greer manual identifies Loudness as output volume, Drive as gain/overdrive, Freq as the overall frequency range (center close to flat and clockwise brighter), and a footswitch that toggles the effect. It provides no numeric ranges/defaults, DSP cost, latency, topology, or digital algorithm. Fender v1.8.85 names the Lightspeed in Tone Master Pro; installed firmware is unknown.",
+    "project_controls": "The project-authored effect uses Drive 0…1 (0.25 default), Freq 0…1 (0.5), Loudness −12…+12 dB (0 dB default), and 10 ms parameter smoothing. A bounded rational soft clipper, complementary first-order tone tilt, and output gain are project choices. It is disabled by default in the picker; numeric settings and processing do not claim Greer/Fender behavior or parity.",
+    "status": "Native full suite (165/165 CTests), focused local-guitar browser/WASM Play and memory smoke, Windows WASAPI processor tests, and MinGW cross-build pass. Native/active-WASM effect state is 72/68 B, added latency is zero, and process() allocates nothing. Human listening and physical device timing remain manual.",
     "verification": {
-      "native": "make -s test passes documentation validation, 13 fixture checks, six descriptor checks, and 164/164 CTests, including focused Guitar Graphic EQ, WASAPI processor, and offline CLI tests.",
-      "browser": "make -s web-test-guitar-graphic-eq passes HeadlessChrome 151 with local Guitar-TECHS DI, categorized Equalizer picker ID 25, normal Play/capture, and browser/native comparison. Captured peak is 0.2275, shelf-vs-dry difference RMS 0.05338, effect memory 424 B, added latency 0 frames. The fixed WASM heap is 100663296 B; incremental heap use was not isolated.",
-      "windows": "make -s test-windows-host passes 1/1 focused WASAPI processor tests; make -s windows-cross-build passes the MinGW build. These do not establish physical Windows playback or Windows device timing.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms), 2000 warm-up and 5000 measured callbacks in one repository-wide benchmark run. Seven-band all-peaking vs outer-shelf p50/p95/p99/p99.9/max: 0.3893/0.6117/0.6885/5.0000/39.1278% vs 0.3983/0.6030/0.7024/5.4002/16.9808%. Ten-band Variable-Q (Master Q 1.5) all-peaking vs outer-shelf: 0.2149/0.4170/0.4834/0.7511/8.3421% vs 0.3101/0.4515/0.5787/0.7883/0.9604%. All profiles use 432 B native state; high tails include host scheduling effects.",
-      "documentation": "make test-docs passed (331 source requirements, 348 tracked rows); make research-verify passed (138 completed checkpoints, 18 queued items); jq empty research-state.json, make diff-check, and git diff --check passed. No workflow files changed."
+      "native": "make -s test passes documentation checks (331 source requirements, 349 tracked rows), 13 audio-fixture safety tests, six descriptor tests, and 165/165 CTests, including the focused Lightspeed core and WASAPI processor coverage.",
+      "browser": "make -s web-smoke-greer-lightspeed passes on HeadlessChrome 151 using the existing local Guitar-TECHS DI at 48 kHz stereo/48,000 frames. Picker ID 157 is categorized as Drive & fuzz, default parameters are 0.25/0.5/0 dB/10 ms, active state is 68 B, and fixed latency is 0 frames. The changed-control Play capture has dry/wet RMS 0.04440/0.19374, peak 0.55575, 87,550 active samples, and difference RMS 0.21188. No Greer/Fender DSP or sound parity is claimed; the fixed WASM heap is not an incremental-memory measure.",
+      "windows": "make -s test-windows-host passes the focused WASAPI processor/parser test; make -s windows-cross-build builds all 104 MinGW targets, including the live host and processor tests. No physical Windows playback or device-timing claim.",
+      "performance": "Five alternating-order runs, each 2,000 warm-up plus 20,000 measured callbacks, AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.667 ms). Five-run median p50/p95/p99/p99.9/max callback-budget percent: default C++ 0.0435/0.0443/0.0747/0.2790/1.1280; Goose-generated C 0.0435/0.0439/0.0743/0.2693/0.9900. High Drive/bright Freq/−2 dB: C++ 0.0383/0.0405/0.0641/0.2378/1.2773; Goose-generated C 0.0371/0.0578/0.0675/0.2175/0.6795. No deadline misses in 100,000 callbacks/profile. Per-instance state is 72 B C++ / 44 B Goose-generated C; the process-wide Goose runtime allocation is excluded. There is no consistent timing winner; these are isolated process() times, not device guarantees.",
+      "documentation": "make test-docs passed (331 source requirements, 349 tracked rows); make research-verify passed (139 completed checkpoints, 18 queued items); jq empty research-state.json and git diff --check passed. No workflow files changed."
     },
     "remaining": [
-      "Physical Windows playback, Android/Linux/Windows device timing, and human listening remain manual.",
-      "Exact FM9 Mark II Turbo guide/firmware applicability and installed unit firmware remain unknown.",
-      "Exact vendor-to-project shelf slope/Q mapping and sound parity are not established."
+      "Human listening, physical pedal/Tone Master Pro comparison, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual.",
+      "Installed Tone Master Pro firmware is unknown; Greer/Fender algorithm, circuit, numeric settings, latency, DSP usage, and sound parity are not established."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Select the next source-backed P0/P1 effect from the six-model active checklist after EQF-17 publication.",
-    "next_feature": "Review the remaining unchecked implementation rows and current source notes for Axom Max, Tone Master Pro, Helix Stadium XL, FM9 Mark II Turbo, HeadRush Prime, and XR1. Choose one independently testable effect whose exact-model source publishes actionable control/behavior evidence; preserve documentation-limited Prime unknowns, implement it as a project-authored processor with a sane disabled default, native/browser/WASM/Windows coverage, fixed-memory/allocation checks, and callback-budget measurements, then update comparison/checklist/state and publish. Do not switch to expression-volume, footswitch-display, general research, or capability-audit queues.",
+    "next_device": "HeadRush Prime",
+    "next_feature": "Investigate the source-documented Prime Vocal Harmony path as a separate vocal-input effect controlled by guitar chord detection. Verify whether the project can capture and automate both required inputs without downloading audio or adding dependencies. If the current guitar-only signal path cannot support it safely, record that blocker and proceed to the next independently testable source-backed guitar-instrument effect from the Axom Max, Tone Master Pro, Helix Stadium XL, FM9 Mark II Turbo, HeadRush Prime, or XR1 checklist. Keep native/browser/WASM/Windows coverage, disabled defaults, memory/allocation checks, callback-budget measurements, docs, and primary-branch publication. Preserve the independent expression-volume, footswitch-display, and general research cursors.",
     "qualification": "Do not claim XR1 routing/DSP/sound parity. The Line 6 12 String role at Pitch ID 152 is a project-authored modulated-delay doubler, not note-aware course/string emulation or Line 6 parity. Fender Glooper and Big Green/Big Horn-inspired projects remain project-authored, not Fender settings or circuit/sound parity. Preserve documentation-limited source unknowns and independent general-research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -3897,19 +3896,57 @@
         "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
         "Exact vendor-to-project shelf slope/Q mapping and sound parity are not established."
       ]
+    },
+    {
+      "name": "Greer Lightspeed control-role overdrive — DRV-24",
+      "device": "Greer Lightspeed as named by Fender Tone Master Pro firmware v1.8.85; official firmware history checked through v1.8.87 (2026-11-23); installed Tone Master firmware unknown.",
+      "feature": "Project-authored disabled-by-default Drive & fuzz effect at picker ID 157 / display row 158, based on the manual's Drive, Freq, Loudness, and bypass roles; no Greer/Fender DSP, circuit, or sound parity.",
+      "date": "2026-12-09",
+      "picker_index": 157,
+      "category": "Drive & fuzz",
+      "official_sources": [
+        {
+          "title": "Tone Master Pro firmware and Pro Control App updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-09; v1.8.85 dated 2026-11-18 rebrands Lightyear Overdrive as Greer Amps Lightspeed; current listed v1.8.87 dated 2026-11-23 has no later Lightspeed note."
+        },
+        {
+          "title": "Greer Lightspeed Owner's Manual",
+          "url": "https://cdn.shopify.com/s/files/1/0267/1537/files/LIGHTSPEED-MANUAL-mid.pdf?v=1767410264",
+          "revision": "©2026, p. 4; control roles but no numeric bounds/defaults, digital topology, DSP, or latency."
+        },
+        {
+          "title": "Greer Lightspeed product page",
+          "url": "https://www.greeramps.com/products/lightspeed",
+          "revision": "Checked 2026-12-09; qualitative response/clipping descriptions only."
+        }
+      ],
+      "documented_controls": "Loudness is output volume; Drive is gain/overdrive; Freq is overall range, center close to flat with clockwise brighter; a footswitch toggles effect on/off. Numeric values, DSP, latency, topology, and digital algorithm are unpublished.",
+      "project_controls": "Drive 0…1 (0.25), Freq 0…1 (0.5), Loudness −12…+12 dB (0 dB), 10 ms smoothing. Bounded rational soft clipping, complementary first-order tone tilt, and output gain are project-authored; unchecked by default.",
+      "verification": {
+        "native": "make -s test passed: documentation validation, 13 fixture safety tests, six descriptor tests, and 165/165 CTests, including the focused Lightspeed core and WASAPI processor coverage.",
+        "browser": "make -s web-smoke-greer-lightspeed passed on HeadlessChrome 151 with local 48 kHz stereo Guitar-TECHS DI; picker ID 157/category Drive & fuzz, active state 68 B, zero fixed latency. Changed-control capture: dry/wet RMS 0.04440/0.19374, peak 0.55575, difference RMS 0.21188.",
+        "windows": "make -s test-windows-host passed the focused WASAPI processor/parser test; make -s windows-cross-build built all 104 MinGW targets including the host and tests.",
+        "performance": "Five alternating-order rounds at 48 kHz stereo/128 frames, 2,000 warm-up and 20,000 measured callbacks per run on Ryzen 9 5950X. Median p50/p95/p99/p99.9/max percentages: default C++ 0.0435/0.0443/0.0747/0.2790/1.1280; Goose-generated C 0.0435/0.0439/0.0743/0.2693/0.9900. High Drive/bright Freq/−2 dB: C++ 0.0383/0.0405/0.0641/0.2378/1.2773; Goose-generated C 0.0371/0.0578/0.0675/0.2175/0.6795. No deadline misses in 100,000 callbacks/profile. Per-instance state is 72 B C++ / 44 B Goose-generated C; process-wide Goose runtime allocation is excluded. No consistent winner.",
+        "documentation": "make test-docs passed (331 source requirements, 349 tracked rows); make research-verify passed (139 completed checkpoints, 18 queued items); jq empty research-state.json and git diff --check passed. No workflow files changed."
+      },
+      "remaining": [
+        "Human listening, physical pedal/Tone Master Pro comparison, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual.",
+        "Installed Tone Master firmware is unknown; Greer/Fender algorithm, circuit, numeric settings, DSP usage, latency, and sound parity are not established."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal-family-inspired Guitar Graphic EQ expansion — EQF-03",
-    "date": "2026-12-09",
-    "category": "Equalizer",
-    "status": "Published checkpoint: selectable 10-band Guitar Graphic EQ, Constant/Variable Q, Master Q, and preserved 5/7-band defaults; source applicability qualification remains in the audit."
-  },
-  "current_checkpoint": {
     "name": "Fractal-family-inspired Guitar Graphic EQ outer shelves — EQF-17",
     "date": "2026-12-09",
     "category": "Equalizer",
-    "status": "Native, CLI, browser/WASM guitar Play, Windows WASAPI tests, MinGW cross-build, and performance checks pass; 432 B native / 424 B WASM state, zero fixed latency and processing allocations. Human listening/device timing and exact FM9 Mark II Turbo applicability remain open."
+    "status": "Published at 3a0f877023225776ea0c2ae156e318113b0210c5: optional project-authored outer shelves, preserving the all-peaking default; exact model applicability remains qualified."
+  },
+  "current_checkpoint": {
+    "name": "Greer Lightspeed control-role overdrive — DRV-24",
+    "date": "2026-12-09",
+    "category": "Drive & fuzz",
+    "status": "Native 165/165 CTests, local guitar-DI browser/WASM Play and 68 B memory check, Windows processor tests, MinGW cross-build, and C++/Goose-generated C benchmark pass. 72 B native state, zero added latency/processing allocations. Human listening and physical-device checks remain open; no Greer/Fender parity is claimed."
   },
   "next_research": [
     {
@@ -5406,6 +5443,36 @@
         "benchmark": "Single full-suite Release run, Ryzen 9 5950X, 48 kHz stereo/128 frames, 2000 warm-up and 5000 callbacks: 7-band peak/shelf p95 0.6117/0.6030%; 10-band Variable-Q peak/shelf 0.4170/0.4515%; state 432 B."
       },
       "remaining": "Human listening, physical device playback, Android/Linux/Windows target timing, exact model applicability, and exact vendor-to-project shelf mapping remain manual or unknown."
+    },
+    {
+      "name": "Greer Lightspeed control-role overdrive — DRV-24",
+      "device": "Greer Lightspeed as named by Fender Tone Master Pro firmware v1.8.85; official firmware history checked through v1.8.87 (2026-11-23); installed Tone Master firmware unknown",
+      "feature": "Project-authored disabled-by-default overdrive at Drive & fuzz picker ID 157 / display row 158 with documented Drive, Freq, Loudness, and bypass roles; no Greer/Fender DSP, circuit, or sound parity.",
+      "date": "2026-12-09",
+      "picker_index": 157,
+      "category": "Drive & fuzz",
+      "official_sources": [
+        {
+          "title": "Tone Master Pro firmware history",
+          "revision": "Checked 2026-12-09; v1.8.85 rebrand and current listed v1.8.87.",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        },
+        {
+          "title": "Greer Lightspeed Owner's Manual",
+          "revision": "©2026, p. 4.",
+          "url": "https://cdn.shopify.com/s/files/1/0267/1537/files/LIGHTSPEED-MANUAL-mid.pdf?v=1767410264"
+        }
+      ],
+      "documented_controls": "Loudness is output volume; Drive is gain/overdrive; Freq is overall range, center close to flat with clockwise brighter; footswitch toggles effect. Numeric bounds/defaults, DSP, topology, digital algorithm, and latency are unpublished.",
+      "project_controls": "Drive 0…1 (0.25), Freq 0…1 (0.5), Loudness −12…+12 dB (0), and 10 ms smoothing; bounded rational soft clipping, complementary first-order tone tilt, and output gain are project-authored. Effect is disabled by default.",
+      "verification": {
+        "native": "make -s test: 165/165 CTests plus documentation, fixture, descriptor, focused core and WASAPI coverage.",
+        "browser": "make -s web-smoke-greer-lightspeed: HeadlessChrome 151 and local prerecorded guitar DI; 68 B active effect state, 0 added fixed frames, valid changed Play capture.",
+        "windows": "make -s test-windows-host and make -s windows-cross-build passed (104 MinGW targets).",
+        "performance": "Five-round C++/Goose-generated C comparison measured p95 at 0.0443%/0.0439% default and 0.0405%/0.0578% high Drive; no callback-budget misses or consistent timing winner. Per-instance state is 72 B C++ / 44 B Goose-generated C, excluding the shared Goose runtime.",
+        "documentation": "Native tests, browser/WASM smoke, and Windows test/build pass; physical listening and device timing remain manual."
+      },
+      "remaining": "Human listening, physical device checks, and Android/Linux/Windows target timing remain manual; installed Tone Master firmware and all vendor-parity questions remain unknown."
     }
   ],
   "constraints": [

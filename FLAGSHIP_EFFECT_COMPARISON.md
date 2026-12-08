@@ -1,5 +1,36 @@
 # Flagship effects comparison and implementation checklist
 
+## Fender Tone Master Pro / Greer Lightspeed overdrive — DRV-24 (2026-12-09)
+
+Fender's official update history says firmware **v1.8.85** (2026-11-18)
+officially rebranded Lightyear Overdrive as Greer Amps Lightspeed. The same
+history currently lists **v1.8.87** (2026-11-23); its notes do not describe a
+later Lightspeed change. Installed hardware firmware is unknown. Greer's
+2026 Owner's Manual, page 4, names Loudness (overall output volume), Drive
+(gain/overdrive), Freq (overall frequency range; center close to flat,
+clockwise brighter), and an on/off footswitch. The manual does not publish
+numeric bounds/defaults, DSP, latency, topology, or a digital implementation.
+Greer's product page describes touch-sensitive response and smooth clipping;
+these are qualitative descriptions, not an implementation specification.
+
+TabletFX adds Drive & fuzz ID 157 / display row 158, disabled by default.
+Drive 25%, Freq 50%, Loudness 0 dB, and 10 ms parameter smoothing are
+project-authored. The bounded rational soft clipper, complementary first-order
+tone tilt, and output gain provide related control-role coverage only; they do
+not reproduce Greer or Fender DSP, circuit behavior, settings, latency, or
+sound. Native and browser use the portable C++ core. Windows' shared-core
+WASAPI processor accepts `--effect greer-lightspeed` and validates the same
+project control bounds before opening the stream.
+
+The host benchmark compares the production C++ processor with its equivalent
+Goose-generated C kernel. Five-round medians show no consistent timing winner:
+Goose has slightly lower default p95; C++ has lower high-Drive p95. The timed
+run had no callback-budget misses. Goose uses 44 B of per-instance state versus
+72 B for C++, excluding the separate process-wide Goose runtime allocation.
+These are local processor timings, not Fender DSP percentages. See
+`LATENCY_AND_QUALITY.md` for full percentiles and caveats. Exact source links
+and the canonical Fender entry are in `brand/FENDER.md`.
+
 ## Chamber and large-space ambience — REV-06 (2026-12-08)
 
 - [x] **Source audit.** The November 2026 Fractal Blocks Guide groups Reverb types under Chamber, but gives no Chamber-specific control table, DSP percentage, or latency. Guide/firmware scope is not resolved for FM9 Mark II Turbo. Line 6's current Stadium catalogue lists legacy Chamber; its live Effects manual documents Reverb families and shared parameters but no Chamber-specific control table. The older M5/M9/M13 Rev. B guide lists Chamber Decay, Pre-Delay, Tone, and Mix, with a 20–200 ms M9/M13 Pre-Delay; those legacy settings are not Stadium specifications. Fender's accessible Tone Master Pro v1.1.100 / Rev. A guide lists Large Room separately, with Mix, Pre-Delay, Decay, Damping, Diffuse, Room Size, High/Low EQ, Dispersion, and Spillover. It is a large-room role, not proof of Chamber equivalence. Current Fender firmware is v1.8.87 (2026-11-23); installed firmware is unknown.

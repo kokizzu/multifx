@@ -668,6 +668,20 @@ web-test-mice-distortion: test-mice-distortion web-build
 bench-mice-distortion:
 	$(PYTHON) scripts/run_cmake.py bench-mice-distortion
 
+.PHONY: test-greer-lightspeed web-test-greer-lightspeed web-smoke-greer-lightspeed
+test-greer-lightspeed:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_greer_lightspeed_tests --test-filter '^tabletfx_greer_lightspeed_tests$$' --verbose
+
+web-test-greer-lightspeed: test-greer-lightspeed web-build
+	$(PYTHON) scripts/web.py test-greer-lightspeed
+
+web-smoke-greer-lightspeed:
+	$(PYTHON) scripts/web.py test-greer-lightspeed
+
+.PHONY: bench-greer-lightspeed
+bench-greer-lightspeed:
+	$(PYTHON) scripts/run_cmake.py bench-greer-lightspeed
+
 .PHONY: test-twelve-string-doubler web-test-twelve-string-doubler web-smoke-twelve-string-doubler bench-twelve-string-doubler
 test-twelve-string-doubler:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_twelve_string_doubler_tests --test-filter '^tabletfx_twelve_string_doubler_tests$$' --verbose

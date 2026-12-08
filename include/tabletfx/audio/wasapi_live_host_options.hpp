@@ -12,6 +12,7 @@ struct WasapiLiveHostOptions {
     WasapiLiveEffectId selected_effect = WasapiLiveEffectId::peak_limiter;
     effects::MonoGuitarSynthConfig mono_guitar_synth{};
     WasapiGuitarGraphicEQConfig guitar_graphic_eq{};
+    GreerLightspeedParameters greer_lightspeed{};
     XR1GlobalEQParameters output_eq{};
 
     WasapiLiveHostOptions() noexcept { output_eq.bypass = true; }

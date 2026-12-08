@@ -130,6 +130,7 @@ bool parse_wasapi_live_host_options(
     bool has_active_band = false;
     bool arpeggiator_option_seen = false;
     bool guitar_eq_option_seen = false;
+    bool greer_lightspeed_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -152,6 +153,39 @@ bool parse_wasapi_live_host_options(
             }
             parsed.mono_guitar_synth.arpeggiator_enabled = enabled;
             arpeggiator_option_seen = true;
+            continue;
+        }
+        if (option == "--lightspeed-drive" ||
+            option == "--lightspeed-freq" ||
+            option == "--lightspeed-loudness-db" ||
+            option == "--lightspeed-smoothing-ms") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            const EffectParameterDescriptor* descriptor = nullptr;
+            float* target = nullptr;
+            if (option == "--lightspeed-drive") {
+                descriptor = &kGreerLightspeedParameterDescriptors[0U];
+                target = &parsed.greer_lightspeed.drive;
+            } else if (option == "--lightspeed-freq") {
+                descriptor = &kGreerLightspeedParameterDescriptors[1U];
+                target = &parsed.greer_lightspeed.freq;
+            } else if (option == "--lightspeed-loudness-db") {
+                descriptor = &kGreerLightspeedParameterDescriptors[2U];
+                target = &parsed.greer_lightspeed.loudness_db;
+            } else {
+                descriptor = &kGreerLightspeedParameterDescriptors[3U];
+                target = &parsed.greer_lightspeed.smoothing_ms;
+            }
+            if (value < descriptor->minimum || value > descriptor->maximum) {
+                error = std::string(option) + " is outside its project-authored range";
+                return false;
+            }
+            *target = value;
+            greer_lightspeed_option_seen = true;
             continue;
         }
         if (option == "--guitar-eq-layout") {
@@ -282,6 +316,11 @@ bool parse_wasapi_live_host_options(
     if (guitar_eq_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::guitar_graphic_eq) {
         error = "guitar EQ options require --effect guitar-graphic-eq";
+        return false;
+    }
+    if (greer_lightspeed_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::greer_lightspeed) {
+        error = "Lightspeed options require --effect greer-lightspeed";
         return false;
     }
     const std::size_t guitar_eq_band_count =

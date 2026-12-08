@@ -38,7 +38,10 @@ bool test_live_host_option_parser() {
     WasapiLiveHostOptions options;
     std::string error;
     if (!expect(options.output_eq.bypass &&
-                    !options.mono_guitar_synth.arpeggiator_enabled,
+                    !options.mono_guitar_synth.arpeggiator_enabled &&
+                    options.greer_lightspeed.drive == 0.25F &&
+                    options.greer_lightspeed.freq == 0.5F &&
+                    options.greer_lightspeed.loudness_db == 0.0F,
                 "Windows output EQ starts master-bypassed")) return false;
 
     constexpr std::array<std::string_view, 2U> mono_synth_args{
@@ -137,6 +140,54 @@ bool test_live_host_option_parser() {
     if (!expect(!parse_wasapi_live_host_options(
                     invalid_arpeggiator_args, options, error),
                 "reject invalid arpeggiator toggle")) return false;
+
+    constexpr std::array<std::string_view, 10U> greer_lightspeed_args{
+        "--effect", "greer-lightspeed",
+        "--lightspeed-drive", "0.7",
+        "--lightspeed-freq", "0.3",
+        "--lightspeed-loudness-db", "3",
+        "--lightspeed-smoothing-ms", "8.5"};
+    if (!expect(parse_wasapi_live_host_options(
+                    greer_lightspeed_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::greer_lightspeed &&
+                    options.greer_lightspeed.drive == 0.7F &&
+                    options.greer_lightspeed.freq == 0.3F &&
+                    options.greer_lightspeed.loudness_db == 3.0F &&
+                    options.greer_lightspeed.smoothing_ms == 8.5F,
+                "parse project-authored Lightspeed controls from the CLI")) return false;
+
+    constexpr std::array<std::string_view, 2U> greer_option_without_effect{
+        "--lightspeed-drive", "0.5"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    greer_option_without_effect, options, error) &&
+                    error.find("require --effect greer-lightspeed") !=
+                        std::string::npos,
+                "require the Lightspeed effect when its controls are supplied")) return false;
+
+    constexpr std::array<std::string_view, 4U> greer_option_wrong_effect{
+        "--effect", "peak-limiter", "--lightspeed-freq", "0.5"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    greer_option_wrong_effect, options, error),
+                "reject Lightspeed controls for another selected effect")) return false;
+
+    constexpr std::array<std::string_view, 4U> greer_drive_out_of_range{
+        "--effect", "greer-lightspeed", "--lightspeed-drive", "1.01"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    greer_drive_out_of_range, options, error),
+                "reject out-of-range Lightspeed Drive")) return false;
+
+    constexpr std::array<std::string_view, 4U> greer_loudness_out_of_range{
+        "--effect", "greer-lightspeed", "--lightspeed-loudness-db", "-12.1"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    greer_loudness_out_of_range, options, error),
+                "reject out-of-range Lightspeed Loudness")) return false;
+
+    constexpr std::array<std::string_view, 4U> greer_freq_not_finite{
+        "--effect", "greer-lightspeed", "--lightspeed-freq", "nan"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    greer_freq_not_finite, options, error),
+                "reject non-finite Lightspeed control values")) return false;
 
     constexpr std::array<std::string_view, 10U> active_band_args{
         "--effect", "clean-boost", "--output-eq-band", "3", "peak",
@@ -410,6 +461,10 @@ int main() {
                     selected == WasapiLiveEffectId::guitar_graphic_eq &&
                     wasapi_live_effect_id(selected) == "guitar-graphic-eq",
                 "stable Guitar Graphic EQ ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("greer-lightspeed", selected) &&
+                    selected == WasapiLiveEffectId::greer_lightspeed &&
+                    wasapi_live_effect_id(selected) == "greer-lightspeed",
+                "stable Greer Lightspeed project-authored ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
 
@@ -474,6 +529,51 @@ int main() {
                         options.guitar_graphic_eq.outer_band_mode ==
                             GuitarGraphicEQOuterBandMode::Shelving,
                     "ten-band Variable-Q shelving EQ changes audio with zero callback allocations")) return 1;
+    }
+
+    {
+        tabletfx::GreerLightspeedParameters parameters;
+        parameters.drive = 0.8F;
+        parameters.freq = 0.7F;
+        parameters.loudness_db = -1.0F;
+        parameters.smoothing_ms = 0.0F;
+        WasapiLiveEffectProcessor processor(
+            WasapiLiveEffectId::greer_lightspeed, {}, {}, parameters);
+        constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+        if (!expect(processor.supported() && processor.configure_runtime(runtime),
+                    "configure project-authored Greer Lightspeed WASAPI stage")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const float sample = 0.2F * std::sin(
+                6.28318530717958647692F * 440.0F *
+                static_cast<float>(frame) / 48000.0F);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = -0.7F * sample;
+        }
+        double difference_energy = 0.0;
+        bool finite_output = true;
+        const auto allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 512U; ++callback) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+            if (callback >= 16U) {
+                for (std::size_t index = 0U; index < output.size(); ++index) {
+                    finite_output = finite_output && std::isfinite(output[index]);
+                    const double difference =
+                        static_cast<double>(output[index]) - input[index];
+                    difference_energy += difference * difference;
+                }
+            }
+        }
+        const auto allocations_after =
+            allocation_count.load(std::memory_order_relaxed);
+        if (!expect(finite_output && difference_energy > 1.0e-4 &&
+                        allocations_before == allocations_after &&
+                        processor.ready() && !processor.callback_failed(),
+                    "Greer Lightspeed changes stereo callback audio without allocation")) return 1;
     }
 
     {

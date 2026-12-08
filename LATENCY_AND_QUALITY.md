@@ -2542,6 +2542,41 @@ The all-active 7-band row has one run because the earlier 7-band benchmark activ
 
 Native tests verify no allocation in `process()`; the EQ adds no delay line or fixed algorithmic latency. The 10-band native state remains 432 B, unchanged from the existing 7-band object. A focused WASAPI processor harness reports 0.3298% active p95 and 0.2852% incremental p95 at the same callback size, with 1,680 B EQ memory in that wrapper; it runs under the Linux test harness and is not a physical Windows timing claim. Browser/WASM Play/native parity passes on the local prerecorded Guitar-TECHS guitar DI; the browser uses the existing fixed 96 MiB linear memory (100,663,296 B), so this run does not measure per-effect incremental WASM memory. Physical Windows playback, Android/Linux/Windows device timing, exact installed firmware, and human listening remain manual.
 
+## Greer Lightspeed control-role overdrive — DRV-24 (2026-12-09)
+
+Greer publishes the Lightspeed control roles but not a digital topology, numeric
+settings, DSP usage, or latency. The project-authored processor uses a bounded
+rational soft clipper, complementary first-order tone tilt, and output gain.
+It adds zero fixed algorithmic latency, uses 72 B native state / 68 B active
+WASM effect state, and allocates nothing in `process()`. The benchmark compares
+the production C++ processor with the equivalent Goose-generated C kernel;
+both produce matching output energy. Percentages are measured callback time as
+a share of one 2.667 ms budget on an AMD Ryzen 9 5950X, not total application
+CPU, device timing, or a Fender DSP meter.
+
+Each profile used 48 kHz stereo, 128-frame callbacks, 2,000 warm-up and 20,000
+measured callbacks per run, five alternating-order runs per implementation.
+The table reports medians of the five per-run percentiles. The callback timer
+covers only `process()`; setup, signal creation, copying, and statistics are
+outside the timed region. C++ state is its 72 B effect object. Goose state is
+the 44 B per-instance host control/target/filter state; the separate shared
+Goose runtime allocation is excluded, so this is not a total binary/runtime
+memory comparison.
+
+| Profile / implementation | p50 / p95 / p99 / p99.9 / max callback budget (%) | Deadline misses / 100,000 callbacks | Per-instance state |
+|---|---:|---:|---:|
+| Default, C++ production | 0.0435 / 0.0443 / 0.0747 / 0.2790 / 1.1280 | 0 | 72 B |
+| Default, Goose-generated C | 0.0435 / 0.0439 / 0.0743 / 0.2693 / 0.9900 | 0 | 44 B |
+| High Drive / bright Freq / −2 dB, C++ production | 0.0383 / 0.0405 / 0.0641 / 0.2378 / 1.2773 | 0 | 72 B |
+| High Drive / bright Freq / −2 dB, Goose-generated C | 0.0371 / 0.0578 / 0.0675 / 0.2175 / 0.6795 | 0 | 44 B |
+
+There is no consistent timing winner: Goose-generated C has slightly lower
+default p95, while C++ has lower high-Drive p95 and p99. No callback-budget
+misses occurred in this run, but desktop timing does not guarantee device
+deadlines. C++ remains the production implementation because it is the shared
+native/WASM core; the generated Goose kernel stays a benchmark reference.
+Human listening and physical device checks remain manual.
+
 ## Guitar Graphic EQ outer shelves — EQF-17 (2026-12-09)
 
 The November 2026 Fractal Audio Blocks Guide, printed p.53, lists shelving outer bands for its Graphic EQ. The existing project-authored Guitar Graphic EQ at picker ID 25 now offers optional RBJ low/high shelves on the first/last active band in its 5/7/10-band layouts. The legacy all-peaking response remains the default, preserving saved presets. Project Master Q maps to the RBJ shelf slope and Variable Q scales that slope with gain; this mapping is project-authored and does not claim Fractal parameter, DSP, or sound parity. The guide names FM9 in its introduction, but exact applicability to FM9 Mark II Turbo and the installed firmware remain unknown.

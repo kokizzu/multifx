@@ -78,6 +78,7 @@ EFFECTS.push("audio-driven-synth");
 EFFECTS.push("tone-master-tube-bias-tremolo");
 EFFECTS.push("spectral-reverb");
 EFFECTS.push("chamber-reverb");
+EFFECTS.push("greer-lightspeed");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -1154,6 +1155,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.module._tf_chain_set_mice_distortion(
       this.chain, Number(values[0]), Number(values[1]), Number(values[2]),
       Number(values[3]), Number(values[4]),
+    );
+  }
+
+  configureGreerLightspeed(values) {
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 4) {
+      return;
+    }
+    this.module._tf_chain_set_greer_lightspeed(
+      this.chain, Number(values[0]), Number(values[1]),
+      Number(values[2]), Number(values[3]),
     );
   }
 
@@ -2398,6 +2409,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_spectral_reverb(this.chain, ...message.value);
     } else if (message.type === "chamber-reverb" && this.ready) {
       this.module._tf_chain_set_chamber_reverb(this.chain, ...message.value);
+    } else if (message.type === "greer-lightspeed" && this.ready) {
+      this.configureGreerLightspeed(message.value);
     } else if (message.type === "stereo-crossover" && this.ready) {
       this.configureStereoCrossover(message.value);
     } else if (message.type === "convolution-reverb" && this.ready) {

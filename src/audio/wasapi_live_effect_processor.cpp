@@ -59,6 +59,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::guitar_graphic_eq;
         return true;
     }
+    if (text == "greer-lightspeed") {
+        effect = WasapiLiveEffectId::greer_lightspeed;
+        return true;
+    }
     return false;
 }
 
@@ -78,6 +82,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "mono-guitar-synth";
     case WasapiLiveEffectId::guitar_graphic_eq:
         return "guitar-graphic-eq";
+    case WasapiLiveEffectId::greer_lightspeed:
+        return "greer-lightspeed";
     }
     return {};
 }
@@ -85,11 +91,13 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
 WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     WasapiLiveEffectId effect,
     effects::MonoGuitarSynthConfig mono_guitar_synth_config,
-    WasapiGuitarGraphicEQConfig guitar_graphic_eq_config) noexcept
+    WasapiGuitarGraphicEQConfig guitar_graphic_eq_config,
+    GreerLightspeedParameters greer_lightspeed_config) noexcept
     : clean_boost_(0.0F, 48000.0F, 10.0F),
       audio_driven_synth_(48000.0F),
       mono_guitar_synth_config_(mono_guitar_synth_config),
       guitar_graphic_eq_config_(guitar_graphic_eq_config),
+      greer_lightspeed_config_(greer_lightspeed_config),
       peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs),
       selected_effect_(effect) {
     global_output_eq_parameters_.bypass = true;
@@ -179,6 +187,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<XR1GlobalEQ> prepared_output_eq;
     std::unique_ptr<effects::MonoGuitarSynth> prepared_mono_guitar_synth;
     std::unique_ptr<GuitarGraphicEQ> prepared_guitar_graphic_eq;
+    std::unique_ptr<GreerLightspeed> prepared_greer_lightspeed;
     bool guitar_graphic_eq_active = false;
     try {
         prepared_output_eq = std::make_unique<XR1GlobalEQ>(
@@ -208,6 +217,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                     prepared_guitar_graphic_eq->band_gain_db(band) != 0.0F;
             }
         }
+        if (selected_effect_ == WasapiLiveEffectId::greer_lightspeed) {
+            prepared_greer_lightspeed = std::make_unique<GreerLightspeed>(
+                sample_rate, greer_lightspeed_config_);
+        }
     } catch (...) {
         return false;
     }
@@ -219,6 +232,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     }
     if (prepared_guitar_graphic_eq &&
         !chain_.add(*prepared_guitar_graphic_eq, guitar_graphic_eq_active)) {
+        return false;
+    }
+    if (prepared_greer_lightspeed &&
+        !chain_.add(*prepared_greer_lightspeed, true)) {
         return false;
     }
 
@@ -233,6 +250,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     global_output_eq_ = std::move(prepared_output_eq);
     mono_guitar_synth_ = std::move(prepared_mono_guitar_synth);
     guitar_graphic_eq_ = std::move(prepared_guitar_graphic_eq);
+    greer_lightspeed_ = std::move(prepared_greer_lightspeed);
     chain_.reset();
     global_output_eq_->reset();
     peak_limiter_.reset();

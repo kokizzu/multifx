@@ -1,5 +1,6 @@
 #include "tabletfx/effects/fast_hard_gate.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
+#include "tabletfx/effects/greer_lightspeed.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/rock_box_boost.hpp"
 #include "tabletfx/effects/rock_box_dist.hpp"
@@ -151,6 +152,7 @@ int main() {
     constexpr std::array descriptors{
         &tabletfx::kFastHardGateDescriptor,
         &tabletfx::kAudioDrivenSynthDescriptor,
+        &tabletfx::kGreerLightspeedDescriptor,
         &tabletfx::kMiceDistortionDescriptor,
         &tabletfx::kRockBoxBoostDescriptor,
         &tabletfx::kRockBoxDistortionDescriptor,
