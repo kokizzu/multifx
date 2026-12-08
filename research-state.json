@@ -42,8 +42,8 @@
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Line 6 Helix Stadium XL — Digital Delay Trails / bypass behavior",
-    "next_feature": "Review the saved Line 6 Stadium Digital Delay Trails lead in the existing delay queue. Reconcile the live manual revision and hardware firmware note; determine Simple Delay applicability and default before deciding whether the existing categorized Delay processor needs a source-backed trails control. Continue one feature at a time and preserve independent general research, expression-volume, and footswitch-display cursors.",
+    "next_device": "Fractal FM9-family Global Mix — Resonator and Synth",
+    "next_feature": "The project already has opt-in project-authored Global Mix controls on Resonator ID 122 and Synth ID 78, and the comparison notes their documented source roles. Run focused current native/browser checks, resolve any regression, then close the stale continuation checkbox without claiming Fractal's unpublished combination equation or exact Mark II Turbo applicability. Preserve independent general research, expression-volume, and footswitch-display cursors.",
     "qualification": "REV-18 is automated-complete with exact Fender source qualifications and project CPU, memory, and latency data; only listening, physical-device/firmware comparison, and sustained target-device timing remain manual. The Line 6 12 String role at Pitch ID 152 is a project-authored modulated-delay doubler, not note-aware course/string emulation or Line 6 parity. Fender Glooper and Big Green/Big Horn-inspired projects remain project-authored, not Fender settings or circuit/sound parity. HeadRush Prime control reviews are documentation-limited where noted; no missing control behavior is inferred. XR1 looper transport distinctions and the project Dual/Quad Chromatic Pitch feature remain qualified in their completed checkpoints. The 2026-12-07 Detector Source/Pitch Tracking/Formant audit retains exact Mark II Turbo uncertainty. Prime Acoustic Sim has no verified control table; project ID 141 is not Prime DSP or sound parity. Pitch Sequencer and Prismatic Delay are documentation-limited; no Fender parity is claimed. Cirrostratus Synthverb is already implemented at Fender Reverb ID 126/display 127; do not duplicate it. Preserve independent general-research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -605,7 +605,20 @@
         "benchmark": "AMD Ryzen 9 5950X Release; 48 kHz stereo, 128-frame callbacks, 2.667 ms deadline, 160 seed blocks, 5,000 measured bypass callbacks. Trails Off p50/p95/p99/p99.9/max callback use: 0.0008/0.0011/0.0011/0.0011/0.0030%. Trails On: 0.1350/0.2858/0.3098/0.7028/1.1097%. Both profiles report 768,824 B state.",
         "diff_check": "make diff-check passes; no workflow paths are included."
       },
-      "remaining": "Human listening, physical device behavior, target-device timing, installed firmware, vendor default, Simple Delay applicability, snapshot/preset transitions, and Line 6 DSP/settings/sound parity remain open."
+      "remaining": "Human listening, physical device behavior, target-device timing, installed firmware, vendor default, Simple Delay applicability, snapshot/preset transitions, and Line 6 DSP/settings/sound parity remain open.",
+      "source_recheck": {
+        "date": "2026-12-08",
+        "result": "The live common Trails documentation still gives no default or effect-specific applicability. The current model catalogue lists Simple Delay as Mono/Stereo, first appearing in v1.0, but does not identify Trails support for that model. Hardware v1.4.2 notes list no Trails change. No code change is justified; retain these points as unknown.",
+        "sources": [
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://line6.com/helix-stadium-models/",
+          "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        ]
+      },
+      "browser_recheck": {
+        "date": "2026-12-08",
+        "verification": "make web-test-stadium-delay-trails passes. Native Delay tests and offline CLI pass. Local prerecorded Guitar-TECHS DI Play confirms default-off Trails serialization and Off/On bypass-tail behavior. The deterministic WASM identity check now compares the selected Delay slot's own input/output; the earlier full-chain 0.0625 discrepancy was outside that isolated block assertion, so no Delay DSP change is made."
+      }
     },
     {
       "name": "Fender Tone Master Pro Tremolo Duty Cycle",

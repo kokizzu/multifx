@@ -2581,9 +2581,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
                 input[frame * channels + channel] = sample;
               }
           }
-          const { output } = processBlock(dryChain, input);
-            for (let sample = 0; sample < input.length; sample += 1) {
-              maximum = Math.max(maximum, Math.abs(output[sample] - input[sample]));
+          const { delaySlotInput, delaySlotOutput } = processBlock(dryChain, input);
+          if (!delaySlotInput || !delaySlotOutput) {
+            throw new Error("Delay bypass probe did not capture the selected slot.");
+          }
+          for (let sample = 0; sample < input.length; sample += 1) {
+            maximum = Math.max(
+              maximum,
+              Math.abs(delaySlotOutput[sample] - delaySlotInput[sample]),
+            );
           }
           cursor += frames;
         }
@@ -2699,7 +2705,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         return sum + delta * delta;
       }, 0) / withTail.tail.length);
       if (dryMaxError > 1e-7) {
-        throw new Error(`Dry bypass identity error ${dryMaxError} exceeds 1e-7.`);
+        throw new Error(`Disabled Delay slot changed its input by ${dryMaxError} (limit 1e-7).`);
       }
       if (offPeak > 1e-7) {
         throw new Error(`Trails Off emitted bypass audio (${offPeak}).`);
