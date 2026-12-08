@@ -2828,10 +2828,12 @@ def check_new_effect_modules(executable: Path) -> None:
             "--fet-compressor", "--fet-compressor-threshold-db", "-30",
             "--fet-compressor-ratio", "8", "--fet-compressor-knee-db", "0",
         ]),
-        ("guitar graphic EQ", 800.0, [
+        ("guitar graphic EQ with outer shelves", 800.0, [
             "--guitar-graphic-eq", "--guitar-eq-layout", "ten",
             "--guitar-eq-q-mode", "variable",
+            "--guitar-eq-outer-bands", "shelf",
             "--guitar-eq-master-q", "1.5",
+            "--guitar-eq-band1-gain-db", "3",
             "--guitar-eq-band4-gain-db", "6",
             "--guitar-eq-band8-gain-db", "-3",
             "--guitar-eq-band10-gain-db", "2",
@@ -2896,6 +2898,54 @@ def check_new_effect_modules(executable: Path) -> None:
             raise AssertionError(
                 "Guitar EQ should reject Master Q outside its project range; "
                 f"status={invalid_master_q.returncode}, stderr={invalid_master_q.stderr!r}"
+            )
+
+        shelf_source = root / "low-tone.wav"
+        shelf_frames = 12000
+        shelf_samples = [
+            round(12000 * math.sin(2.0 * math.pi * 50.0 * frame / sample_rate))
+            for frame in range(shelf_frames)
+        ]
+        write_pcm16(shelf_source, sample_rate, shelf_samples)
+        peak_output = root / "outer-peak.wav"
+        shelf_output = root / "outer-shelf.wav"
+        common_eq = [
+            "--guitar-graphic-eq", "--guitar-eq-layout", "seven",
+            "--guitar-eq-band1-gain-db", "6",
+        ]
+        subprocess.run(
+            [str(executable), "render", str(shelf_source), str(peak_output), *common_eq],
+            capture_output=True, text=True, check=True,
+        )
+        subprocess.run(
+            [str(executable), "render", str(shelf_source), str(shelf_output),
+             *common_eq, "--guitar-eq-outer-bands", "shelf"],
+            capture_output=True, text=True, check=True,
+        )
+        peak_samples = struct.unpack(
+            "<" + "f" * shelf_frames, peak_output.read_bytes()[44:]
+        )
+        shelf_values = struct.unpack(
+            "<" + "f" * shelf_frames, shelf_output.read_bytes()[44:]
+        )
+        peak_rms = math.sqrt(sum(value * value for value in peak_samples) / shelf_frames)
+        shelf_rms = math.sqrt(sum(value * value for value in shelf_values) / shelf_frames)
+        if shelf_rms <= peak_rms * 1.5:
+            raise AssertionError(
+                "Outer shelf mode did not produce a broader low-frequency response; "
+                f"peak RMS={peak_rms}, shelf RMS={shelf_rms}"
+            )
+
+        invalid_outer_bands = subprocess.run(
+            [str(executable), "render", str(shelf_source),
+             str(root / "invalid-outer-bands.wav"), *common_eq,
+             "--guitar-eq-outer-bands", "resonant"],
+            capture_output=True, text=True, check=False,
+        )
+        if invalid_outer_bands.returncode == 0 or "outer bands must be peak or shelf" not in invalid_outer_bands.stderr:
+            raise AssertionError(
+                "Guitar EQ should reject unsupported outer-band modes; "
+                f"status={invalid_outer_bands.returncode}, stderr={invalid_outer_bands.stderr!r}"
             )
 
 

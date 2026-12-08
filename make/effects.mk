@@ -118,6 +118,13 @@ web-test-xr1-global-output-eq-cached:
 bench-xr1-global-output-eq:
 	$(PYTHON) scripts/run_cmake.py bench-xr1-global-output-eq
 
+.PHONY: test-guitar-graphic-eq web-test-guitar-graphic-eq
+test-guitar-graphic-eq:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_guitar_graphic_eq_tests --test-filter '^tabletfx_guitar_graphic_eq_tests$$' --verbose
+
+web-test-guitar-graphic-eq: test-guitar-graphic-eq web-build
+	$(PYTHON) scripts/web.py test-guitar-graphic-eq
+
 .PHONY: test-fast-hard-gate web-test-fast-hard-gate bench-fast-hard-gate
 test-fast-hard-gate:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_fast_hard_gate_tests

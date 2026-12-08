@@ -810,7 +810,7 @@ const DEFAULT_PARAMETERS = {
   compressorSidechainSource: 0,
   opticalCompressor: [-24, 3, 6, 10, 80, 600, 10, 0],
   fetCompressor: [-24, 8, 2, 0.1, 50, 0],
-  guitarGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+  guitarGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
   bassGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0],
   shelfTiltEQ: [0, 1000, 0],
   roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20],
@@ -6069,6 +6069,7 @@ const fetCompressorControls = [
 ].map((id) => ({ input: document.querySelector(`#${id}`), output: document.querySelector(`#${id}-value`) }));
 const guitarGraphicLayout = document.querySelector("#guitar-eq-layout");
 const guitarGraphicQMode = document.querySelector("#guitar-eq-q-mode");
+const guitarGraphicOuterBandMode = document.querySelector("#guitar-eq-outer-band-mode");
 const guitarGraphicMasterQ = document.querySelector("#guitar-eq-master-q");
 const guitarGraphicMasterQValue = document.querySelector("#guitar-eq-master-q-value");
 const guitarGraphicBands = Array.from({ length: 10 }, (_, index) => {
@@ -13706,8 +13707,9 @@ function updateGraphicEQ(layoutInput, bands, parameterKey, messageType, kind) {
   if (kind === "guitar") {
     const qMode = Number(guitarGraphicQMode.value);
     const masterQ = Number(guitarGraphicMasterQ.value);
+    const outerBandMode = Number(guitarGraphicOuterBandMode.value);
     guitarGraphicMasterQValue.value = masterQ.toFixed(2);
-    values = [...values, qMode, masterQ];
+    values = [...values, qMode, masterQ, outerBandMode];
   }
   DEFAULT_PARAMETERS[parameterKey] = values;
   if (workletNode) workletNode.port.postMessage({ type: messageType, value: values });
@@ -14858,7 +14860,8 @@ for (const controls of [studioCompressorControls, opticalCompressorControls,
 }
 compressorSidechainSourceControl.addEventListener("change", updateCompressorSidechainSource);
 guitarGraphicLayout.addEventListener("change", updateGuitarGraphicEQ);
-for (const input of [guitarGraphicQMode, guitarGraphicMasterQ]) {
+for (const input of [guitarGraphicQMode, guitarGraphicOuterBandMode,
+                     guitarGraphicMasterQ]) {
   input.addEventListener("input", updateGuitarGraphicEQ);
   input.addEventListener("change", updateGuitarGraphicEQ);
 }
@@ -24443,6 +24446,123 @@ async function runEQ5GraphicBrowserSmokeTest(reference, captureView, captureBuff
         control.value = previousControls[index];
       });
       updateEQ5GraphicOptions();
+      const checkboxes = [...document.querySelectorAll("[data-effect]")];
+      checkboxes.forEach((box, index) => {
+        box.checked = previousEffectState[index];
+        workletNode.port.postMessage({
+          type: "enable", index, value: previousEffectState[index],
+        });
+      });
+      effectCategoryFilter.value = previousCategory;
+      updateEffectBrowser();
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+  }
+}
+
+async function runGuitarGraphicEQBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const previousEffectState = enabledEffects();
+  const previousControls = {
+    layout: guitarGraphicLayout.value,
+    qMode: guitarGraphicQMode.value,
+    outerBandMode: guitarGraphicOuterBandMode.value,
+    masterQ: guitarGraphicMasterQ.value,
+    gains: guitarGraphicBands.map(({ input }) => input.value),
+  };
+  const previousCategory = effectCategoryFilter.value;
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels !== reference.channels) {
+      throw new Error("Guitar Graphic EQ shelf smoke requires the local guitar fixture.");
+    }
+    await audioContext.resume();
+    stopSource(false);
+    guitarGraphicLayout.value = "seven";
+    guitarGraphicQMode.value = "0";
+    guitarGraphicOuterBandMode.value = "1";
+    guitarGraphicMasterQ.value = "1";
+    guitarGraphicBands.forEach(({ input }, index) => {
+      input.value = index === 0 ? "6" : index === 6 ? "-6" : "0";
+    });
+    updateGuitarGraphicEQ();
+    effectCategoryFilter.value = "eq";
+    updateEffectBrowser();
+
+    const row = document.querySelector('[data-effect="25"]')?.closest(".effect-row");
+    const checkbox = row?.querySelector("[data-effect]");
+    const parameters = DEFAULT_PARAMETERS.guitarGraphicEQ;
+    if (row?.dataset.category !== "eq" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Equalizer" ||
+        !checkbox || guitarGraphicBands.length !== 10 ||
+        effectMemory.length !== EFFECT_NAMES.length || !(effectMemory[25] > 0) ||
+        parameters[0] !== 1 || parameters[1] !== 6 || parameters[7] !== -6 ||
+        parameters[13] !== 1) {
+      throw new Error("Guitar Graphic EQ is missing its categorized shelf mode or control wiring.");
+    }
+
+    const checkboxes = [...document.querySelectorAll("[data-effect]")];
+    checkboxes.forEach((box, index) => {
+      const enabled = index === 0 || index === 25;
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index, value: enabled });
+    });
+    if (!checkbox.checked) checkbox.click();
+    if (!checkbox.checked) {
+      throw new Error("Guitar Graphic EQ picker row did not enable from its click handler.");
+    }
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting Guitar Graphic EQ shelf playback.")), 5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    const actual = new Float32Array(captureBuffer);
+    let peak = 0;
+    let activeSamples = 0;
+    let differenceSquares = 0;
+    const sampleCount = Math.min(actual.length, reference.samples.length);
+    for (let index = 0; index < sampleCount; index += 1) {
+      const magnitude = Math.abs(actual[index]);
+      peak = Math.max(peak, magnitude);
+      if (magnitude > 1e-6) activeSamples += 1;
+      const difference = actual[index] - reference.samples[index];
+      differenceSquares += difference * difference;
+    }
+    const differenceRms = sampleCount > 0
+      ? Math.sqrt(differenceSquares / sampleCount)
+      : 0;
+    if (peak < 1e-5 || activeSamples < 32 || differenceRms < 1e-4) {
+      throw new Error(`Guitar Graphic EQ shelves produced no measurable guitar output (peak ${peak}, difference RMS ${differenceRms}).`);
+    }
+    return {
+      category: "Equalizer", enabledEffectIndex: 25,
+      layout: "7 bands", outerBands: "shelving",
+      lowShelfGainDb: 6, highShelfGainDb: -6, masterQ: 1,
+      playOutputCaptured: true, peak, activeSamples, differenceRms,
+      effectMemoryBytes: effectMemory[25], fixedLatencyFrames: 0,
+    };
+  } finally {
+    stopSource(false);
+    if (workletNode) {
+      workletNode.port.postMessage({ type: "active", value: false });
+      guitarGraphicLayout.value = previousControls.layout;
+      guitarGraphicQMode.value = previousControls.qMode;
+      guitarGraphicOuterBandMode.value = previousControls.outerBandMode;
+      guitarGraphicMasterQ.value = previousControls.masterQ;
+      guitarGraphicBands.forEach(({ input }, index) => {
+        input.value = previousControls.gains[index];
+      });
+      updateGuitarGraphicEQ();
       const checkboxes = [...document.querySelectorAll("[data-effect]")];
       checkboxes.forEach((box, index) => {
         box.checked = previousEffectState[index];
@@ -36591,7 +36711,7 @@ async function runBrowserSelfTest() {
         compressorSidechainSource: 0,
         opticalCompressor: [-24, 3, 6, 10, 80, 600, 10, 0],
         fetCompressor: [-30, 5, 2, 0.1, 50, 0],
-        guitarGraphicEQ: [2, 1.5, -1, 0, 1, 0.5, -0.5, 1, -1.5, 0.75, -0.5, 1, 1.5],
+        guitarGraphicEQ: [2, 1.5, -1, 0, 1, 0.5, -0.5, 1, -1.5, 0.75, -0.5, 1, 1.5, 0],
         bassGraphicEQ: [1, -1, 0.5, 2, -2, 0.5, 1, -0.5],
         shelfTiltEQ: [2, 1200, 2],
         roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20],
@@ -36893,6 +37013,7 @@ async function runBrowserSelfTest() {
     });
     guitarGraphicQMode.value = String(testOptions.parameters.guitarGraphicEQ[11]);
     guitarGraphicMasterQ.value = String(testOptions.parameters.guitarGraphicEQ[12]);
+    guitarGraphicOuterBandMode.value = String(testOptions.parameters.guitarGraphicEQ[13] ?? 0);
     updateGuitarGraphicEQ();
     bassGraphicLayout.value = "seven";
     bassGraphicBands.forEach(({ input }, index) => {
@@ -38826,6 +38947,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Vibratone browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "guitar-graphic-eq") {
+          testResult.textContent = "Checking Guitar Graphic EQ outer shelves with local guitar playback…";
+          const guitarGraphicEQSmoke = await runGuitarGraphicEQBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            guitarGraphicEQ: guitarGraphicEQSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Guitar Graphic EQ browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "step-tremolo") {

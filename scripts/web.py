@@ -921,6 +921,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
 
 def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = False,
                  volume_pedal_only: bool = False,
+                 guitar_graphic_eq_only: bool = False,
                  mercator_distortion_only: bool = False,
                  formant_control_lfo_only: bool = False,
                  headrush_drop_tune_only: bool = False,
@@ -1702,6 +1703,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         LocalWebHandler.request_paths = []
         if fractal_plex_verb_only:
             url = base_url + "/web/index.html?selftest=fractal-plex-verb"
+        elif guitar_graphic_eq_only:
+            url = base_url + "/web/index.html?selftest=guitar-graphic-eq"
         elif project_shimmer_verb_only:
             url = base_url + "/web/index.html?selftest=project-shimmer-verb"
         elif celestial_reverb_only:
@@ -2416,6 +2419,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=(
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
+        "test-guitar-graphic-eq",
         "test-volume-pan", "test-volume-pedal", "test-stereo-filter", "test-stereo-panner",
         "test-stereo-crossover",
         "test-essex-vibe",
@@ -2520,6 +2524,8 @@ def main() -> None:
         serve_web()
     elif action == "test":
         browser_test()
+    elif action == "test-guitar-graphic-eq":
+        browser_test(guitar_graphic_eq_only=True)
     elif action == "test-volume-pedal":
         browser_test(volume_pedal_only=True)
     elif action == "test-mercator-distortion":

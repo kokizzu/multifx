@@ -1111,10 +1111,11 @@
       </div>
       <div class="effect-parameter-group" aria-label="Guitar graphic equalizer controls">
         <h3>Guitar graphic EQ</h3>
-        <p class="hint">The November 2026 Fractal Blocks Guide documents 5/7/10-band Graphic EQ types, Constant/Variable Q, Master Q, and bands up to ±12 dB, but does not list numeric centers or a complete Q range. This project uses its own 31.5/63/125/250/500/1,000/2,000/4,000/8,000/16,000 Hz centers, Master Q 0.25–4, and a linear Variable-Q mapping. These are project choices, not Fractal settings or DSP/sound parity.</p>
+        <p class="hint">The November 2026 Fractal Blocks Guide documents 5/7/8/10-band types, Constant/Variable Q, Master Q, ±12 dB band gain, and shelving outer bands. This project uses its own frequency centers and Q mapping. Outer-band shelves are optional; the legacy all-peaking mode remains the default. In shelf mode, project Master Q and Variable Q shape the RBJ shelf slope. These are project choices, not Fractal settings or DSP/sound parity.</p>
         <div class="gain-controls">
           <label class="mix-control" for="guitar-eq-layout"><span>Band layout</span><select id="guitar-eq-layout"><option value="five">5 bands</option><option value="seven" selected>7 bands</option><option value="ten">10 bands</option></select></label>
           <label class="mix-control" for="guitar-eq-q-mode"><span>Bandwidth</span><select id="guitar-eq-q-mode"><option value="0" selected>Constant Q</option><option value="1">Variable Q</option></select></label>
+          <label class="mix-control" for="guitar-eq-outer-band-mode"><span>Outer bands</span><select id="guitar-eq-outer-band-mode"><option value="0" selected>Peaking · legacy</option><option value="1">Low/high shelves</option></select></label>
           <label class="mix-control" for="guitar-eq-master-q"><span>Master Q</span><output id="guitar-eq-master-q-value" for="guitar-eq-master-q">1.00</output><input id="guitar-eq-master-q" type="range" min="0.25" max="4" step="0.05" value="1"></label>
           <label class="mix-control" for="guitar-eq-band-1"><span>Band 1</span><output id="guitar-eq-band-1-value" for="guitar-eq-band-1">100 Hz · 0.0 dB</output><input id="guitar-eq-band-1" type="range" min="-12" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="guitar-eq-band-2"><span>Band 2</span><output id="guitar-eq-band-2-value" for="guitar-eq-band-2">200 Hz · 0.0 dB</output><input id="guitar-eq-band-2" type="range" min="-12" max="12" step="0.5" value="0"></label>

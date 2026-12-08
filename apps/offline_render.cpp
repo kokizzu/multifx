@@ -248,6 +248,8 @@ struct Options {
         tabletfx::GuitarGraphicEQLayout::SevenBand;
     tabletfx::GuitarGraphicEQBandwidthMode guitar_graphic_eq_bandwidth_mode =
         tabletfx::GuitarGraphicEQBandwidthMode::ConstantQ;
+    tabletfx::GuitarGraphicEQOuterBandMode guitar_graphic_eq_outer_band_mode =
+        tabletfx::GuitarGraphicEQOuterBandMode::Peaking;
     float guitar_graphic_eq_master_q = 1.0F;
     std::array<float, tabletfx::GuitarGraphicEQ::kMaximumBands> guitar_graphic_eq_gains{};
     bool bass_graphic_eq_enabled = false;
@@ -2478,6 +2480,21 @@ Options parse_options(int argc, char** argv, int first) {
             options.guitar_graphic_eq_enabled = true;
             continue;
         }
+        if (key == "--guitar-eq-outer-bands") {
+            const std::string_view value(argv[++i]);
+            if (value == "peak" || value == "peaking") {
+                options.guitar_graphic_eq_outer_band_mode =
+                    tabletfx::GuitarGraphicEQOuterBandMode::Peaking;
+            } else if (value == "shelf" || value == "shelving") {
+                options.guitar_graphic_eq_outer_band_mode =
+                    tabletfx::GuitarGraphicEQOuterBandMode::Shelving;
+            } else {
+                throw std::invalid_argument(
+                    "Guitar EQ outer bands must be peak or shelf");
+            }
+            options.guitar_graphic_eq_enabled = true;
+            continue;
+        }
         if (key == "--guitar-eq-master-q") {
             options.guitar_graphic_eq_master_q =
                 parse_float(key, argv[++i]);
@@ -4440,6 +4457,7 @@ std::vector<std::unique_ptr<tabletfx::Effect>> make_effects(const Options& optio
         auto eq = std::make_unique<tabletfx::GuitarGraphicEQ>(
             static_cast<float>(sample_rate), channels, options.guitar_graphic_eq_layout);
         eq->set_bandwidth_mode(options.guitar_graphic_eq_bandwidth_mode);
+        eq->set_outer_band_mode(options.guitar_graphic_eq_outer_band_mode);
         eq->set_master_q(options.guitar_graphic_eq_master_q);
         for (std::size_t band = 0; band < options.guitar_graphic_eq_gains.size(); ++band) {
             const float gain_db = options.guitar_graphic_eq_gains[band];
@@ -6235,6 +6253,18 @@ void run_bench() {
         }
         return effect;
     }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("guitar-graphic-eq-seven-band-outer-shelves", [=] {
+        auto effect = std::make_unique<tabletfx::GuitarGraphicEQ>(
+            static_cast<float>(sample_rate), channels,
+            tabletfx::GuitarGraphicEQLayout::SevenBand);
+        effect->set_outer_band_mode(
+            tabletfx::GuitarGraphicEQOuterBandMode::Shelving);
+        for (std::size_t band = 0; band < effect->band_count(); ++band) {
+            const float gain_db = band % 2U == 0U ? 3.0F : -3.0F;
+            static_cast<void>(effect->set_band_gain_db(band, gain_db));
+        }
+        return effect;
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
     benchmark_one("guitar-graphic-eq-ten-band-constant-q", [=] {
         auto effect = std::make_unique<tabletfx::GuitarGraphicEQ>(
             static_cast<float>(sample_rate), channels,
@@ -6251,6 +6281,21 @@ void run_bench() {
             tabletfx::GuitarGraphicEQLayout::TenBand);
         effect->set_bandwidth_mode(
             tabletfx::GuitarGraphicEQBandwidthMode::VariableQ);
+        effect->set_master_q(1.5F);
+        for (std::size_t band = 0; band < effect->band_count(); ++band) {
+            const float gain_db = band % 2U == 0U ? 3.0F : -3.0F;
+            static_cast<void>(effect->set_band_gain_db(band, gain_db));
+        }
+        return effect;
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("guitar-graphic-eq-ten-band-variable-q-outer-shelves", [=] {
+        auto effect = std::make_unique<tabletfx::GuitarGraphicEQ>(
+            static_cast<float>(sample_rate), channels,
+            tabletfx::GuitarGraphicEQLayout::TenBand);
+        effect->set_bandwidth_mode(
+            tabletfx::GuitarGraphicEQBandwidthMode::VariableQ);
+        effect->set_outer_band_mode(
+            tabletfx::GuitarGraphicEQOuterBandMode::Shelving);
         effect->set_master_q(1.5F);
         for (std::size_t band = 0; band < effect->band_count(); ++band) {
             const float gain_db = band % 2U == 0U ? 3.0F : -3.0F;
@@ -6654,7 +6699,8 @@ void print_usage() {
                << "                 [--five-band-eq-bandN-frequency-hz Hz] [--five-band-eq-bandN-gain-db dB] [--five-band-eq-bandN-q Q] (N=1..5)\n"
               << "                 [--guitar-graphic-eq] [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-bandN-gain-db dB] (N=1..10)"
-                 " [--guitar-eq-q-mode constant|variable] [--guitar-eq-master-q 0.25..4]\n"
+                 " [--guitar-eq-q-mode constant|variable] [--guitar-eq-master-q 0.25..4]"
+                 " [--guitar-eq-outer-bands peak|shelf]\n"
               << "                 [--bass-graphic-eq] [--bass-eq-layout 4|7] [--bass-eq-bandN-gain-db dB] (N=1..7)\n"
               << "                 [--shelf-tilt-eq] [--shelf-tilt-mode low-shelf|high-shelf|tilt]"
                  " [--shelf-tilt-frequency-hz Hz] [--shelf-tilt-gain-db dB]\n"

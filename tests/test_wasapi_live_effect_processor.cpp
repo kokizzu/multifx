@@ -28,6 +28,7 @@ bool expect(bool condition, const char* label) {
 bool test_live_host_option_parser() {
     using tabletfx::GuitarGraphicEQBandwidthMode;
     using tabletfx::GuitarGraphicEQLayout;
+    using tabletfx::GuitarGraphicEQOuterBandMode;
     using tabletfx::XR1GlobalEQAssign;
     using tabletfx::XR1GlobalEQType;
     using tabletfx::audio::WasapiLiveEffectId;
@@ -64,10 +65,11 @@ bool test_live_host_option_parser() {
                     !options.mono_guitar_synth.arpeggiator_enabled,
                 "disable mono guitar synth arpeggiator from CLI")) return false;
 
-    constexpr std::array<std::string_view, 14U> guitar_eq_args{
+    constexpr std::array<std::string_view, 16U> guitar_eq_args{
         "--effect", "guitar-graphic-eq",
         "--guitar-eq-layout", "10",
         "--guitar-eq-q-mode", "variable",
+        "--guitar-eq-outer-bands", "shelf",
         "--guitar-eq-master-q", "1.5",
         "--guitar-eq-band", "5", "6",
         "--guitar-eq-band", "10", "-2"};
@@ -76,6 +78,8 @@ bool test_live_host_option_parser() {
                     options.guitar_graphic_eq.layout == GuitarGraphicEQLayout::TenBand &&
                     options.guitar_graphic_eq.bandwidth_mode ==
                         GuitarGraphicEQBandwidthMode::VariableQ &&
+                    options.guitar_graphic_eq.outer_band_mode ==
+                        GuitarGraphicEQOuterBandMode::Shelving &&
                     options.guitar_graphic_eq.master_q == 1.5F &&
                     options.guitar_graphic_eq.band_gains_db[4U] == 6.0F &&
                     options.guitar_graphic_eq.band_gains_db[9U] == -2.0F,
@@ -412,14 +416,17 @@ int main() {
     {
         using tabletfx::GuitarGraphicEQBandwidthMode;
         using tabletfx::GuitarGraphicEQLayout;
+        using tabletfx::GuitarGraphicEQOuterBandMode;
         using tabletfx::audio::WasapiLiveHostOptions;
         using tabletfx::audio::parse_wasapi_live_host_options;
 
-        constexpr std::array<std::string_view, 11U> guitar_eq_args{
+        constexpr std::array<std::string_view, 16U> guitar_eq_args{
             "--effect", "guitar-graphic-eq",
             "--guitar-eq-layout", "10",
             "--guitar-eq-q-mode", "variable",
+            "--guitar-eq-outer-bands", "shelf",
             "--guitar-eq-master-q", "1.25",
+            "--guitar-eq-band", "1", "3",
             "--guitar-eq-band", "5", "6"};
         WasapiLiveHostOptions options;
         std::string error;
@@ -463,8 +470,10 @@ int main() {
                         options.guitar_graphic_eq.layout ==
                             GuitarGraphicEQLayout::TenBand &&
                         options.guitar_graphic_eq.bandwidth_mode ==
-                            GuitarGraphicEQBandwidthMode::VariableQ,
-                    "ten-band Variable-Q EQ changes audio with zero callback allocations")) return 1;
+                            GuitarGraphicEQBandwidthMode::VariableQ &&
+                        options.guitar_graphic_eq.outer_band_mode ==
+                            GuitarGraphicEQOuterBandMode::Shelving,
+                    "ten-band Variable-Q shelving EQ changes audio with zero callback allocations")) return 1;
     }
 
     {

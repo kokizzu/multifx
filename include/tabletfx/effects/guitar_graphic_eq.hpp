@@ -20,7 +20,13 @@ enum class GuitarGraphicEQBandwidthMode : std::uint8_t {
     VariableQ,
 };
 
-// A project-authored guitar graphic EQ with fixed-frequency peaking bands.
+enum class GuitarGraphicEQOuterBandMode : std::uint8_t {
+    Peaking,
+    Shelving,
+};
+
+// A project-authored guitar graphic EQ with fixed-frequency bands. Optional
+// shelving applies low/high shelf filters to the first/last active bands.
 // Select the layout and set gains while the effect is not being processed;
 // coefficient generation and state reset happen outside the audio callback.
 // Sample rates outside [16 kHz, 384 kHz] fall back to 48 kHz; channel counts
@@ -44,6 +50,7 @@ public:
     [[nodiscard]] std::uint16_t channels() const noexcept;
     [[nodiscard]] GuitarGraphicEQLayout layout() const noexcept;
     [[nodiscard]] GuitarGraphicEQBandwidthMode bandwidth_mode() const noexcept;
+    [[nodiscard]] GuitarGraphicEQOuterBandMode outer_band_mode() const noexcept;
     [[nodiscard]] float master_q() const noexcept;
     [[nodiscard]] std::size_t band_count() const noexcept;
     [[nodiscard]] float band_frequency_hz(std::size_t band) const noexcept;
@@ -62,6 +69,10 @@ public:
     // zero boost/cut toward 100% at the +/-12 dB limit. Changes rebuild
     // coefficients and clear filter history, so call outside process().
     void set_bandwidth_mode(GuitarGraphicEQBandwidthMode mode) noexcept;
+    // Shelving is an optional project-authored mode. In shelf mode, Master Q
+    // maps to the RBJ shelf-slope parameter; Variable Q scales that slope with
+    // gain. The project default remains all-peaking for existing presets.
+    void set_outer_band_mode(GuitarGraphicEQOuterBandMode mode) noexcept;
     void set_master_q(float q) noexcept;
 
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
@@ -88,6 +99,7 @@ private:
     [[nodiscard]] static float center_frequency_hz(GuitarGraphicEQLayout layout,
                                                     std::size_t band) noexcept;
     [[nodiscard]] float q_for_band(std::size_t band) const noexcept;
+    [[nodiscard]] float shelf_slope_for_band(std::size_t band) const noexcept;
     [[nodiscard]] static std::size_t band_count_for_layout(
         GuitarGraphicEQLayout layout) noexcept;
     [[nodiscard]] static GuitarGraphicEQLayout valid_layout(
@@ -96,6 +108,11 @@ private:
                                                 float gain_db,
                                                 float q,
                                                 float sample_rate) noexcept;
+    [[nodiscard]] static Coefficients make_shelf(float frequency_hz,
+                                                 float gain_db,
+                                                 float slope,
+                                                 float sample_rate,
+                                                 bool low_shelf) noexcept;
     [[nodiscard]] static bool process_section(float& sample,
                                              const Coefficients& coefficients,
                                              SectionState& state) noexcept;
@@ -108,6 +125,8 @@ private:
     GuitarGraphicEQLayout layout_ = GuitarGraphicEQLayout::SevenBand;
     GuitarGraphicEQBandwidthMode bandwidth_mode_ =
         GuitarGraphicEQBandwidthMode::ConstantQ;
+    GuitarGraphicEQOuterBandMode outer_band_mode_ =
+        GuitarGraphicEQOuterBandMode::Peaking;
     float master_q_ = 1.0F;
     std::size_t band_count_ = 7;
     std::array<float, kMaximumBands> gains_db_{};

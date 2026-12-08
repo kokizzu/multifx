@@ -111,6 +111,10 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
               GuitarGraphicEQBandwidthMode::ConstantQ &&
           guitar_graphic_eq_config_.bandwidth_mode !=
               GuitarGraphicEQBandwidthMode::VariableQ) ||
+         (guitar_graphic_eq_config_.outer_band_mode !=
+              GuitarGraphicEQOuterBandMode::Peaking &&
+          guitar_graphic_eq_config_.outer_band_mode !=
+              GuitarGraphicEQOuterBandMode::Shelving) ||
          !std::isfinite(guitar_graphic_eq_config_.master_q) ||
          guitar_graphic_eq_config_.master_q < GuitarGraphicEQ::kMinimumMasterQ ||
          guitar_graphic_eq_config_.master_q > GuitarGraphicEQ::kMaximumMasterQ)) {
@@ -190,6 +194,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                 guitar_graphic_eq_config_.layout);
             prepared_guitar_graphic_eq->set_bandwidth_mode(
                 guitar_graphic_eq_config_.bandwidth_mode);
+            prepared_guitar_graphic_eq->set_outer_band_mode(
+                guitar_graphic_eq_config_.outer_band_mode);
             prepared_guitar_graphic_eq->set_master_q(
                 guitar_graphic_eq_config_.master_q);
             for (std::size_t band = 0U;

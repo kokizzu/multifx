@@ -147,6 +147,74 @@ void test_ten_band_response_and_q_controls() {
             "10-band upper-frequency boost did not affect its center");
 }
 
+float shelf_gain_ratio(float frequency_hz,
+                       tabletfx::GuitarGraphicEQLayout layout,
+                       std::size_t band,
+                       float gain_db,
+                       float master_q = 1.0F) {
+    constexpr float kSampleRate = 48000.0F;
+    constexpr std::size_t kFrames = 48000;
+    tabletfx::GuitarGraphicEQ eq(kSampleRate, 1, layout);
+    eq.set_outer_band_mode(tabletfx::GuitarGraphicEQOuterBandMode::Shelving);
+    eq.set_master_q(master_q);
+    require(eq.set_band_gain_db(band, gain_db),
+            "outer shelf gain setup failed");
+    auto samples = make_sine(kSampleRate, frequency_hz, kFrames);
+    const float input_rms = rms(samples, 1, 0);
+    eq.process(samples, 1);
+    return rms(samples, 1, 0) / input_rms;
+}
+
+void test_outer_shelf_frequency_response_and_q() {
+    using tabletfx::GuitarGraphicEQ;
+    using tabletfx::GuitarGraphicEQLayout;
+    using tabletfx::GuitarGraphicEQOuterBandMode;
+
+    GuitarGraphicEQ eq;
+    require(eq.outer_band_mode() == GuitarGraphicEQOuterBandMode::Peaking,
+            "outer-band mode should default to the legacy peaking response");
+    eq.set_outer_band_mode(GuitarGraphicEQOuterBandMode::Shelving);
+    require(eq.outer_band_mode() == GuitarGraphicEQOuterBandMode::Shelving,
+            "outer-band shelf mode was not retained");
+
+    const float low_shelf_bass = shelf_gain_ratio(
+        25.0F, GuitarGraphicEQLayout::SevenBand, 0U, 6.0F);
+    const float low_shelf_flat = shelf_gain_ratio(
+        800.0F, GuitarGraphicEQLayout::SevenBand, 0U, 6.0F);
+    require(low_shelf_bass > 1.85F && low_shelf_bass < 2.2F,
+            "low outer shelf did not approach its +6 dB low-frequency gain");
+    require(low_shelf_flat > 0.97F && low_shelf_flat < 1.03F,
+            "low outer shelf changed the upper passband");
+    const float low_shelf_cut = shelf_gain_ratio(
+        25.0F, GuitarGraphicEQLayout::SevenBand, 0U, -6.0F);
+    require(low_shelf_cut > 0.47F && low_shelf_cut < 0.54F,
+            "low outer shelf did not approach its -6 dB low-frequency cut");
+
+    const float high_shelf_treble = shelf_gain_ratio(
+        12000.0F, GuitarGraphicEQLayout::SevenBand, 6U, 6.0F);
+    const float high_shelf_flat = shelf_gain_ratio(
+        500.0F, GuitarGraphicEQLayout::SevenBand, 6U, 6.0F);
+    require(high_shelf_treble > 1.75F && high_shelf_treble < 2.2F,
+            "high outer shelf did not approach its +6 dB high-frequency gain");
+    require(high_shelf_flat > 0.97F && high_shelf_flat < 1.03F,
+            "high outer shelf changed the lower passband");
+    const float high_shelf_cut = shelf_gain_ratio(
+        12000.0F, GuitarGraphicEQLayout::SevenBand, 6U, -6.0F);
+    require(high_shelf_cut > 0.45F && high_shelf_cut < 0.60F,
+            "high outer shelf did not approach its -6 dB high-frequency cut");
+
+    const float broad_shelf = shelf_gain_ratio(
+        200.0F, GuitarGraphicEQLayout::SevenBand, 0U, 6.0F, 0.25F);
+    const float narrow_shelf = shelf_gain_ratio(
+        200.0F, GuitarGraphicEQLayout::SevenBand, 0U, 6.0F, 4.0F);
+    require(broad_shelf > narrow_shelf * 1.05F,
+            "lower Master Q should make the project shelf transition broader");
+
+    eq.set_outer_band_mode(static_cast<GuitarGraphicEQOuterBandMode>(99));
+    require(eq.outer_band_mode() == GuitarGraphicEQOuterBandMode::Peaking,
+            "unknown outer-band mode did not fall back to peaking");
+}
+
 void test_center_response_for_both_layouts() {
     constexpr float kSampleRate = 48000.0F;
     constexpr std::size_t kFrames = 24000;
@@ -279,6 +347,7 @@ void test_process_allocates_nothing() {
     tabletfx::GuitarGraphicEQ eq(48000.0F, 2,
                                 tabletfx::GuitarGraphicEQLayout::TenBand);
     eq.set_bandwidth_mode(tabletfx::GuitarGraphicEQBandwidthMode::VariableQ);
+    eq.set_outer_band_mode(tabletfx::GuitarGraphicEQOuterBandMode::Shelving);
     eq.set_master_q(1.5F);
     require(eq.set_band_gain_db(1, 3.0F), "allocation-test band 2 setup failed");
     require(eq.set_band_gain_db(3, -2.0F), "allocation-test band 4 setup failed");
@@ -319,6 +388,7 @@ int main() {
     try {
         test_layout_centers_and_switching();
         test_ten_band_response_and_q_controls();
+        test_outer_shelf_frequency_response_and_q();
         test_center_response_for_both_layouts();
         test_gain_bounds_and_nonfinite_control_values();
         test_mono_stereo_and_nonfinite_samples();

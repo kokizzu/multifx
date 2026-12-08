@@ -87,6 +87,19 @@ bool parse_guitar_eq_q_mode(
     return true;
 }
 
+bool parse_guitar_eq_outer_band_mode(
+    std::string_view text,
+    GuitarGraphicEQOuterBandMode& mode) noexcept {
+    if (text == "peak" || text == "peaking") {
+        mode = GuitarGraphicEQOuterBandMode::Peaking;
+    } else if (text == "shelf" || text == "shelving") {
+        mode = GuitarGraphicEQOuterBandMode::Shelving;
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool parse_type(std::string_view text, XR1GlobalEQType& type) noexcept {
     if (text == "peak") type = XR1GlobalEQType::Peak;
     else if (text == "high-pass") type = XR1GlobalEQType::HighPass;
@@ -156,6 +169,17 @@ bool parse_wasapi_live_host_options(
                 !parse_guitar_eq_q_mode(arguments[argument++],
                                         parsed.guitar_graphic_eq.bandwidth_mode)) {
                 error = "--guitar-eq-q-mode requires constant or variable";
+                return false;
+            }
+            guitar_eq_option_seen = true;
+            continue;
+        }
+        if (option == "--guitar-eq-outer-bands") {
+            if (argument >= arguments.size() ||
+                !parse_guitar_eq_outer_band_mode(
+                    arguments[argument++],
+                    parsed.guitar_graphic_eq.outer_band_mode)) {
+                error = "--guitar-eq-outer-bands requires peak or shelf";
                 return false;
             }
             guitar_eq_option_seen = true;

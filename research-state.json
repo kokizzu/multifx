@@ -4,11 +4,11 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "0e9d4e26586dca83eaf183a3317b0e2b22994646",
+  "previous_checkpoint_commit": "8715ffe788e843eb839bcb74bb9c843ca3a5f230",
   "latest_audit": {
-    "name": "Fractal-family-inspired Guitar Graphic EQ expansion — EQF-03",
+    "name": "Fractal-family-inspired Guitar Graphic EQ outer shelves — EQF-17",
     "device": "Fractal Audio Blocks Guide, November 2026, printed p.53; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Expanded the existing Guitar Graphic EQ picker ID 25 with a project-authored 10-band layout, Constant/Variable Q, and Master Q while preserving the 5/7-band defaults and behavior.",
+    "feature": "Added optional project-authored RBJ low/high shelves on the first/last active bands of the existing Guitar Graphic EQ picker ID 25, preserving the legacy all-peaking default.",
     "date": "2026-12-09",
     "category": "Equalizer",
     "official_sources": [
@@ -29,24 +29,24 @@
       }
     ],
     "documented_controls": "Graphic EQ lists 5/7/8/10-band types; Constant/Variable Q for those layouts; individual gains through ±12 dB; shelving outer bands; and Master Q (1.0 typical one-octave width, lower Q wider and higher Q narrower). The guide introduction names FM9 among its original products, but exact Mark II Turbo applicability remains unresolved.",
-    "project_controls": "Existing Guitar Graphic EQ ID 25 offers 5/7/10 bands at 100/250/630/1600/4000 Hz, 100/200/400/800/1600/3200/6400 Hz, and 31.5/63/125/250/500/1000/2000/4000/8000/16000 Hz. Default remains 7-band Constant Q, Master Q 1.0. Gain is ±12 dB, Master Q is 0.25–4, and project-authored Variable Q widens below full gain. All bands remain peaking filters; no Fractal shelves/settings/DSP/sound parity is claimed.",
-    "status": "Native, CLI, browser/WASM local prerecorded guitar Play/native comparison, Linux-hosted WASAPI processor tests, and MinGW cross-build pass. Native state is 432 B, fixed algorithm latency is zero, and process() allocates nothing. Physical listening and target-device timing remain manual.",
+    "project_controls": "Existing Guitar Graphic EQ ID 25 offers 5/7/10 bands at 100/250/630/1600/4000 Hz, 100/200/400/800/1600/3200/6400 Hz, and 31.5/63/125/250/500/1000/2000/4000/8000/16000 Hz. Default remains 7-band Constant Q, Master Q 1.0, and all-peaking outer bands. Optional shelf mode applies low/high RBJ shelves to the first/last active bands. Gain is ±12 dB, Master Q is 0.25–4, and the project-authored Variable-Q mapping scales shelf slope with gain. These are project choices, not exact Fractal settings/DSP/sound parity.",
+    "status": "Native CTest, offline CLI, browser/WASM local prerecorded guitar Play/native comparison, Linux-hosted WASAPI processor tests, and MinGW cross-build pass. Native state is 432 B (424 B in WASM), fixed algorithm latency is zero, and process() allocates nothing. Physical listening and target-device timing remain manual.",
     "verification": {
-      "native": "make -s test passes documentation validation, 13 fixture checks, six descriptor checks, and 164/164 CTests, including Guitar Graphic EQ and WASAPI processor tests.",
-      "browser": "make -s web-test passes HeadlessChrome 151 with the local Guitar-TECHS DI, categorized EQ controls, normal Play, and browser/native chain comparison. Fixed WASM linear memory is 100663296 B; per-effect incremental WASM memory was not isolated.",
+      "native": "make -s test passes documentation validation, 13 fixture checks, six descriptor checks, and 164/164 CTests, including focused Guitar Graphic EQ, WASAPI processor, and offline CLI tests.",
+      "browser": "make -s web-test-guitar-graphic-eq passes HeadlessChrome 151 with local Guitar-TECHS DI, categorized Equalizer picker ID 25, normal Play/capture, and browser/native comparison. Captured peak is 0.2275, shelf-vs-dry difference RMS 0.05338, effect memory 424 B, added latency 0 frames. The fixed WASM heap is 100663296 B; incremental heap use was not isolated.",
       "windows": "make -s test-windows-host passes 1/1 focused WASAPI processor tests; make -s windows-cross-build passes the MinGW build. These do not establish physical Windows playback or Windows device timing.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms), 2000 warm-up and 5000 measured callbacks. One fully active 7-band profile measured p50/p95/p99/p99.9/max 0.1530/0.3844/0.5565/0.8625/2.5842%. Across four runs, 10-band Constant Q median p50/p95/p99/p99.9 was 0.3353/0.5770/0.8589/2.3081% (max range 3.7947–30.3042%); Variable Q was 0.4701/0.6164/0.8746/3.7805% (max range 1.2908–433.9032%). The largest Variable-Q outlier exceeded one callback deadline and is retained as scheduler-sensitive data.",
-      "documentation": "make test-docs passed (331 source requirements, 347 tracked rows); make research-verify passed (137 completed checkpoints, 18 queued items); jq empty research-state.json and make diff-check passed. No workflow files changed."
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms), 2000 warm-up and 5000 measured callbacks in one repository-wide benchmark run. Seven-band all-peaking vs outer-shelf p50/p95/p99/p99.9/max: 0.3893/0.6117/0.6885/5.0000/39.1278% vs 0.3983/0.6030/0.7024/5.4002/16.9808%. Ten-band Variable-Q (Master Q 1.5) all-peaking vs outer-shelf: 0.2149/0.4170/0.4834/0.7511/8.3421% vs 0.3101/0.4515/0.5787/0.7883/0.9604%. All profiles use 432 B native state; high tails include host scheduling effects.",
+      "documentation": "make test-docs passed (331 source requirements, 348 tracked rows); make research-verify passed (138 completed checkpoints, 18 queued items); jq empty research-state.json, make diff-check, and git diff --check passed. No workflow files changed."
     },
     "remaining": [
       "Physical Windows playback, Android/Linux/Windows device timing, and human listening remain manual.",
       "Exact FM9 Mark II Turbo guide/firmware applicability and installed unit firmware remain unknown.",
-      "Fractal's documented shelving outer bands are not implemented; all project bands remain peaking filters."
+      "Exact vendor-to-project shelf slope/Q mapping and sound parity are not established."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Select the next source-backed P0/P1 effect from the six-model active checklist after EQF-03 publication.",
+    "next_device": "Select the next source-backed P0/P1 effect from the six-model active checklist after EQF-17 publication.",
     "next_feature": "Review the remaining unchecked implementation rows and current source notes for Axom Max, Tone Master Pro, Helix Stadium XL, FM9 Mark II Turbo, HeadRush Prime, and XR1. Choose one independently testable effect whose exact-model source publishes actionable control/behavior evidence; preserve documentation-limited Prime unknowns, implement it as a project-authored processor with a sane disabled default, native/browser/WASM/Windows coverage, fixed-memory/allocation checks, and callback-budget measurements, then update comparison/checklist/state and publish. Do not switch to expression-volume, footswitch-display, general research, or capability-audit queues.",
     "qualification": "Do not claim XR1 routing/DSP/sound parity. The Line 6 12 String role at Pitch ID 152 is a project-authored modulated-delay doubler, not note-aware course/string emulation or Line 6 parity. Fender Glooper and Big Green/Big Horn-inspired projects remain project-authored, not Fender settings or circuit/sound parity. Preserve documentation-limited source unknowns and independent general-research, expression-volume, and footswitch-display queues."
   },
@@ -3865,21 +3865,51 @@
       "remaining": [
         "Physical Windows playback, target-device timing, and human listening remain manual.",
         "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-        "Outer shelving filters are not implemented."
+        "This EQF-03 checkpoint predates the optional outer-shelf implementation recorded in EQF-17."
+      ]
+    },
+    {
+      "name": "Fractal-family-inspired Guitar Graphic EQ outer shelves — EQF-17",
+      "device": "Fractal Audio Blocks Guide, November 2026, printed p.53; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Optional project-authored RBJ low/high shelves on the first/last active bands of Guitar Graphic EQ picker ID 25; legacy all-peaking default and preset behavior are preserved.",
+      "date": "2026-12-09",
+      "category": "Equalizer",
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+        ],
+        "revision": "November 2026 Blocks Guide, printed p.53; FM9 Downloads page checked 2026-12-09."
+      },
+      "documented_controls": "Manufacturer lists shelving outer bands for Graphic EQ. The guide also documents 5/7/8/10-band layouts, Constant/Variable Q, gains through ±12 dB, and Master Q; exact FM9 Mark II Turbo applicability remains unresolved.",
+      "project_controls": "Optional low/high RBJ shelves replace only the first/last active bands in the 5/7/10-band layouts. Default remains seven-band Constant Q, Master Q 1.0, and all-peaking. Project Master Q maps to shelf slope; project Variable Q scales slope with gain. No exact manufacturer mapping or parity is claimed.",
+      "status": "Native CTest, full 164-test suite, offline CLI, browser/WASM guitar-Play capture, Linux-hosted WASAPI processor tests, and MinGW cross-build pass. State is 432 B native / 424 B WASM; fixed latency is zero; processing allocates nothing. Physical device testing and listening remain manual.",
+      "verification": {
+        "native": "make -s test: documentation, audio-fixture, descriptor, 164/164 CTests, and offline CLI passed.",
+        "browser": "make -s web-test-guitar-graphic-eq: HeadlessChrome 151, local Guitar-TECHS DI, Equalizer picker ID 25, normal Play/capture, peak 0.2275, shelf-vs-dry difference RMS 0.05338, 424 B effect memory, 0-frame latency.",
+        "windows": "make -s test-windows-host and make -s windows-cross-build passed; no physical Windows playback claim.",
+        "performance": "One repository-wide Release benchmark run on Ryzen 9 5950X at 48 kHz stereo/128 frames, 2000 warm-up and 5000 measured callbacks. 7-band peak/shelf p95 0.6117/0.6030%; 10-band Variable-Q peak/shelf p95 0.4170/0.4515%; all object-state rows 432 B. Full percentiles and scheduler-sensitive tails are in LATENCY_AND_QUALITY.md.",
+        "documentation": "make test-docs and make research-verify passed after updating comparison/state; jq empty research-state.json and make diff-check passed. No workflow files changed."
+      },
+      "remaining": [
+        "Physical Windows playback, Android/Linux/Windows device timing, and human listening remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Exact vendor-to-project shelf slope/Q mapping and sound parity are not established."
       ]
     }
   ],
   "previous_checkpoint": {
-    "name": "HeadRush Prime-inspired step/arpeggiator mode on Mono Guitar Synth — SYN-17",
-    "date": "2026-12-09",
-    "category": "Synth",
-    "status": "Native, CLI, browser/WASM Play, Windows WASAPI tests, and MinGW build pass. Human listening and target-device timing remain manual; Prime-specific arpeggiator controls are undocumented."
-  },
-  "current_checkpoint": {
     "name": "Fractal-family-inspired Guitar Graphic EQ expansion — EQF-03",
     "date": "2026-12-09",
     "category": "Equalizer",
-    "status": "Native, browser/WASM, and Windows build/host tests pass; 432 B fixed state and zero fixed latency. Manual listening/device timing and exact FM9 Mark II Turbo applicability remain open."
+    "status": "Published checkpoint: selectable 10-band Guitar Graphic EQ, Constant/Variable Q, Master Q, and preserved 5/7-band defaults; source applicability qualification remains in the audit."
+  },
+  "current_checkpoint": {
+    "name": "Fractal-family-inspired Guitar Graphic EQ outer shelves — EQF-17",
+    "date": "2026-12-09",
+    "category": "Equalizer",
+    "status": "Native, CLI, browser/WASM guitar Play, Windows WASAPI tests, MinGW cross-build, and performance checks pass; 432 B native / 424 B WASM state, zero fixed latency and processing allocations. Human listening/device timing and exact FM9 Mark II Turbo applicability remain open."
   },
   "next_research": [
     {
@@ -5353,6 +5383,29 @@
         "Prime model-specific arpeggiator parameters remain unknown; no input-chord tracking or Prime parity is claimed.",
         "Human listening, physical-device comparison if available, installed firmware, and target Android/Linux/Windows timing remain open."
       ]
+    },
+    {
+      "device": "Fractal Audio Blocks Guide, November 2026, printed p.53; exact FM9 Mark II Turbo applicability and installed firmware remain unknown",
+      "feature": "Optional project-authored low/high RBJ shelves on the first/last active bands of Guitar Graphic EQ ID 25; legacy all-peaking default preserved.",
+      "date": "2026-12-09",
+      "picker_index": 25,
+      "category": "Equalizer",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "revision": "November 2026, Graphic EQ subsection printed p.53; exact FM9 Mark II Turbo applicability remains unresolved.",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf"
+        }
+      ],
+      "documented_controls": "Graphic EQ lists shelving outer bands; the guide also describes 5/7/8/10 layouts, Constant/Variable Q, gains through ±12 dB, and Master Q.",
+      "project_controls": "Low/high RBJ shelves optionally replace the first/last active 5/7/10-band filters. Default remains seven-band Constant Q, Master Q 1.0, all-peaking. Master Q maps to project shelf slope; Variable Q scales slope with gain. Project mapping and sound are not Fractal parity.",
+      "verification": {
+        "native": "make -s test passes documentation, fixture, descriptor, offline CLI, and 164/164 CTest checks; focused test covers shelf response and zero allocation.",
+        "browser": "make -s web-test-guitar-graphic-eq passes HeadlessChrome 151 local guitar DI Play/capture and browser/native comparison.",
+        "windows": "make -s test-windows-host and make -s windows-cross-build pass.",
+        "benchmark": "Single full-suite Release run, Ryzen 9 5950X, 48 kHz stereo/128 frames, 2000 warm-up and 5000 callbacks: 7-band peak/shelf p95 0.6117/0.6030%; 10-band Variable-Q peak/shelf 0.4170/0.4515%; state 432 B."
+      },
+      "remaining": "Human listening, physical device playback, Android/Linux/Windows target timing, exact model applicability, and exact vendor-to-project shelf mapping remain manual or unknown."
     }
   ],
   "constraints": [

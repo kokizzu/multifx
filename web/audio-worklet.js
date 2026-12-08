@@ -401,7 +401,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_optical_compressor(this.chain, ...opticalCompressor);
       const fetCompressor = parameters.fetCompressor || [-24, 8, 2, 0.1, 50, 0];
       module._tf_chain_set_fet_compressor(this.chain, ...fetCompressor);
-      const guitarGraphicEQDefaults = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+      const guitarGraphicEQDefaults = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0];
       const guitarGraphicEQInput = parameters.guitarGraphicEQ || [];
       const guitarGraphicEQ = guitarGraphicEQDefaults.map((fallback, index) =>
         Number(guitarGraphicEQInput[index] ?? fallback));

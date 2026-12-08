@@ -4843,7 +4843,8 @@ public:
                                      float gain_6_db, float gain_7_db,
                                      float gain_8_db, float gain_9_db,
                                      float gain_10_db, std::uint32_t q_mode,
-                                     float master_q) noexcept {
+                                     float master_q,
+                                     std::uint32_t outer_band_mode) noexcept {
         auto* eq = static_cast<tabletfx::GuitarGraphicEQ*>(effects_[25].effect.get());
         eq->set_layout(layout == 0U ? tabletfx::GuitarGraphicEQLayout::FiveBand
                         : layout == 2U ? tabletfx::GuitarGraphicEQLayout::TenBand
@@ -4851,6 +4852,9 @@ public:
         eq->set_bandwidth_mode(q_mode == 1U
             ? tabletfx::GuitarGraphicEQBandwidthMode::VariableQ
             : tabletfx::GuitarGraphicEQBandwidthMode::ConstantQ);
+        eq->set_outer_band_mode(outer_band_mode == 1U
+            ? tabletfx::GuitarGraphicEQOuterBandMode::Shelving
+            : tabletfx::GuitarGraphicEQOuterBandMode::Peaking);
         eq->set_master_q(master_q);
         const std::array<float, 10> gains{
             gain_1_db, gain_2_db, gain_3_db, gain_4_db,
@@ -7362,12 +7366,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_guitar_graphic_eq(
     void* opaque, std::uint32_t layout, float gain_1_db, float gain_2_db,
     float gain_3_db, float gain_4_db, float gain_5_db, float gain_6_db,
     float gain_7_db, float gain_8_db, float gain_9_db, float gain_10_db,
-    std::uint32_t q_mode, float master_q) noexcept {
+    std::uint32_t q_mode, float master_q,
+    std::uint32_t outer_band_mode) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_guitar_graphic_eq(
             layout, gain_1_db, gain_2_db, gain_3_db, gain_4_db, gain_5_db,
             gain_6_db, gain_7_db, gain_8_db, gain_9_db, gain_10_db,
-            q_mode, master_q);
+            q_mode, master_q, outer_band_mode);
     }
 }
 

@@ -34,6 +34,8 @@ struct WasapiGuitarGraphicEQConfig {
     GuitarGraphicEQLayout layout = GuitarGraphicEQLayout::SevenBand;
     GuitarGraphicEQBandwidthMode bandwidth_mode =
         GuitarGraphicEQBandwidthMode::ConstantQ;
+    GuitarGraphicEQOuterBandMode outer_band_mode =
+        GuitarGraphicEQOuterBandMode::Peaking;
     float master_q = 1.0F;
     std::array<float, GuitarGraphicEQ::kMaximumBands> band_gains_db{};
 };
