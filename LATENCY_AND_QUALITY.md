@@ -2106,6 +2106,31 @@ The production object plus stereo ring used 768,312 B at defaults and 2,304,312 
 Native tests and 48 kHz browser/WASM playback of 48,000 stereo frames from the local prerecorded guitar DI passed. Headless Chrome capture matched the isolated native ID42 render with maximum absolute error 2.98e-8 and RMS error 1.06e-9. Windows MinGW cross-build passed; Windows runtime, Android NDK/device execution, and human listening remain unverified. The current default control vector is 350 ms, 25% feedback, 25% mix, 250–6,000 Hz sweep, Q 1.2, 0.5 Hz sine, 90-degree phase, Bandpass, with the remaining controls at their existing defaults.
 *** End of File
 
+### Repeated Goose-versus-C++ measurement — 2026-12-09
+
+`make bench-sweep-delay-goose` passed on an AMD Ryzen 9 5950X using the
+48 kHz stereo, 128-frame callback budget (2.66667 ms). The default profile ran
+2,500 timed callbacks; the maximum-bound profile ran 1,250. The host harness
+uses `-O2 -DNDEBUG -fno-fast-math`; the values below are isolated effect-call
+times, not full-chain or hardware DSP utilization.
+
+| Profile | Implementation | Mean (% budget) | p50 / p95 / p99 / p99.9 / max (% budget) | Effect memory | Callback allocations |
+|---|---|---:|---|---:|---:|
+| Default, 2 s delay ceiling | C++ ID42 reference | 0.7191 | 0.6675 / 0.7365 / 2.0517 / 6.7948 / 22.3510 | 769,008 B | 0 |
+| Default, 2 s delay ceiling | Goose production wrapper | 0.5212 | 0.4748 / 0.5393 / 1.7940 / 12.4803 / 24.9168 | 768,312 B | 0 |
+| Maximum, 6 s ring and 2 s tap | C++ ID42 reference | 0.5595 | 0.5667 / 0.8108 / 1.0485 / 2.4743 / 5.4455 | 2,305,008 B | 0 |
+| Maximum, 6 s ring and 2 s tap | Goose production wrapper | 0.4557 | 0.4178 / 0.6169 / 0.8850 / 3.8401 / 13.4370 | 2,304,312 B | 0 |
+
+All measured maxima stayed below one callback budget. Goose had lower mean and
+p99 in both profiles, while C++ had lower p99.9 and maximum times in both
+profiles on this run. The run therefore supports Goose for this Sweep Delay
+kernel's average cost and exact static-profile output, but does not establish
+better worst-case timing or a general language advantage. Static-profile
+renders matched exactly; the 90,441-sample lifecycle/reconfiguration test had
+203 near-zero differences, maximum absolute error 2.98e-8 and RMS error
+7.53e-10. Timing outliers are host-sensitive; Android/Windows device timing
+and listening remain unverified.
+
 ## Phrase Looper Half Time capture — 2026-12-05
 
 **Project Phrase Looper Play Once (2026-12-05).** This is a transport command on the existing project-authored four-second, single-layer looper, not a separate effect. From Stopped it plays one recorded pass and stops at the wrap; when requested during playback it finishes the current pass then stops. Ordinary Play remains cyclic. Native tests cover one-shot completion and first-pass-recording/overdub transitions. Four HeadlessChrome 151 browser runs using prerecorded Guitar-TECHS DI passed: three implementer runs captured 65,536 full-speed / 32,768 Half Time frames (0.5 ratio), and the independent root run captured 66,560 / 32,768 (0.4923077) because browser polling advanced by one 1,024-frame quantum, within the 2% assertion. Play Once output RMS was 0.0924477, with stopped state 0 and post-wrap RMS 0; ordinary Play remained state 2 after two passes. Native processor memory was 3,072,160 B (3,072,000 B sample storage); the browser reported 3,072,120 B effect memory. Play Once adds no sample buffer, callback allocation, or fixed latency. The native 1,024-callback full-speed profile measured p50/p95/p99/p99.9/max 0.021000/0.094500/0.141000/0.243375/0.292125% of the 2.666667 ms budget; Half Time measured 0.014250/0.026625/0.033750/0.036000/0.974288%, with zero deadline misses. These are the existing full-speed and Half Time profiles, not a separate one-shot CPU measurement. `make windows-cross-build` passed. Manual listening and device timing remain open.
