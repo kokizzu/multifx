@@ -45,6 +45,30 @@ Shimmer direction/range questions.
 Sources: [Tone Master Pro Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf);
 [firmware and Pro Control App updates](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates).
 
+### Celestial Reverb zero-pitch behavior and project stability (REV-18, 2026-12-08)
+
+The Model Guide v1.1.100 / Rev. A, printed p. 56, lists Mix, Decay, Pitch 1,
+Pitch 2, Pitch Decay, High Cut, Blend, and Spillover. It gives no numeric
+ranges/defaults, pitch-tracking or polyphony specification, feedback equation,
+DSP cost, or latency. Fender's v1.3.74 release notes (2024-06-03) explicitly
+fixed Celestial Reverb self-oscillation when Pitch 1 or Pitch 2 is set to
+0.00. The current published firmware is v1.8.87 (2026-11-23), whose notes
+mention a Virtual Capo correction and no Celestial change; the installed
+hardware firmware remains unknown.
+
+TabletFX has a separate project-authored feedback design. A native regression
+reproduced output growth at zero pitch and high Pitch Decay. The project now
+fades each voice's feedback contribution across the first semitone and splits
+the return gain to keep coherent feedback bounded. These are project stability
+choices, not an inferred Fender algorithm or proof of matching its fix. The
+near-unison behavior, default-off spillover, values, and topology remain
+project-authored. See `LATENCY_AND_QUALITY.md` for isolated desktop timing and
+memory; no manufacturer DSP figure is published.
+
+Sources: [Tone Master Pro Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf)
+(printed p. 56); [official firmware history](https://support.fender.com/hc/en-gb/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates)
+(v1.3.74 and current v1.8.87).
+
 ### Creative effects and pitch processing
 
 #### Large Room as an adjacent ambience role (2026-12-08)

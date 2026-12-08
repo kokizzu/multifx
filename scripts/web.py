@@ -974,6 +974,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   fast_hard_gate_only: bool = False,
                   fractal_plex_verb_only: bool = False,
                   project_shimmer_verb_only: bool = False,
+                  celestial_reverb_only: bool = False,
                   xr1_wow_flutter_only: bool = False,
                   mice_distortion_only: bool = False,
                   twelve_string_doubler_only: bool = False,
@@ -1110,6 +1111,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     or fast_hard_gate_only
                      or fractal_plex_verb_only
                       or project_shimmer_verb_only
+                      or celestial_reverb_only
                       or xr1_wow_flutter_only
                       or mice_distortion_only
                       or twelve_string_doubler_only
@@ -1681,6 +1683,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-plex-verb"
         elif project_shimmer_verb_only:
             url = base_url + "/web/index.html?selftest=project-shimmer-verb"
+        elif celestial_reverb_only:
+            url = base_url + "/web/index.html?selftest=celestial-reverb"
         elif xr1_wow_flutter_only:
             url = base_url + "/web/index.html?selftest=xr1-wow-flutter"
         elif mice_distortion_only:
@@ -2360,6 +2364,7 @@ def main() -> None:
         "test-fast-hard-gate",
         "test-fractal-plex-verb",
         "test-project-shimmer-verb",
+        "test-celestial-reverb",
         "test-xr1-wow-flutter",
         "test-mice-distortion",
         "test-twelve-string-doubler",
@@ -2431,6 +2436,8 @@ def main() -> None:
         browser_test(fractal_plex_verb_only=True)
     elif action == "test-project-shimmer-verb":
         browser_test(project_shimmer_verb_only=True)
+    elif action == "test-celestial-reverb":
+        browser_test(celestial_reverb_only=True)
     elif action == "test-xr1-wow-flutter":
         browser_test(xr1_wow_flutter_only=True)
     elif action == "test-mice-distortion":

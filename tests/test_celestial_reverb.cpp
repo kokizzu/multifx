@@ -269,6 +269,73 @@ void spillover_setting_controls_bypassed_wet_tail() {
           "Spillover Off should clear its tail and leave bypassed dry audio alone");
 }
 
+void pitch_feedback_does_not_self_oscillate_at_high_decay() {
+    for (const auto pitches : {std::array<float, 2>{0.0F, 12.0F},
+                                std::array<float, 2>{12.0F, 0.0F},
+                                std::array<float, 2>{0.0F, 0.0F},
+                                std::array<float, 2>{0.25F, 12.0F},
+                                std::array<float, 2>{12.0F, 0.25F},
+                                std::array<float, 2>{12.0F, 7.0F}}) {
+        tabletfx::CelestialReverbParameters parameters;
+        parameters.mix = 1.0F;
+        parameters.decay_seconds = 12.0F;
+        parameters.pitch_1_semitones = pitches[0];
+        parameters.pitch_2_semitones = pitches[1];
+        parameters.pitch_decay_seconds = 12.0F;
+        parameters.high_cut_hz = 20000.0F;
+        parameters.blend = 1.0F;
+
+        tabletfx::CelestialReverb effect(48000.0F, 1, parameters);
+        std::array<float, 128> block{};
+        std::size_t frame = 0U;
+        const auto process_frames = [&](std::size_t frames, bool excite) {
+            std::size_t remaining = frames;
+            while (remaining > 0U) {
+                const std::size_t count = std::min(remaining, block.size());
+                for (std::size_t index = 0U; index < count; ++index, ++frame) {
+                    block[index] = excite
+                        ? 0.2F * std::sin(
+                              6.28318530718F * 110.0F *
+                              static_cast<float>(frame) / 48000.0F)
+                        : 0.0F;
+                }
+                effect.process(std::span<float>(block.data(), count), 1U);
+                remaining -= count;
+            }
+        };
+
+        process_frames(48000U, true);
+        std::array<double, 5> tail_energy{};
+        for (double& energy : tail_energy) {
+            for (std::size_t callback = 0U; callback < 48000U / block.size();
+                 ++callback) {
+                block.fill(0.0F);
+                effect.process(block, 1U);
+                for (const float sample : block) {
+                    energy += static_cast<double>(sample) * sample;
+                }
+            }
+            energy /= 48000.0;
+        }
+        const double first_tail_rms = std::sqrt(tail_energy.front());
+        const double final_tail_rms = std::sqrt(tail_energy.back());
+        check(first_tail_rms > 1.0e-6,
+              "zero-pitch test should produce a measurable reverb tail");
+        if (!std::isfinite(final_tail_rms) ||
+            final_tail_rms >= first_tail_rms * 0.9) {
+            std::cerr << "FAIL: feedback should decay at high Pitch Decay "
+                         "(pitch1="
+                      << pitches[0] << ", pitch2=" << pitches[1]
+                      << ", first-tail-rms=" << first_tail_rms
+                      << ", final-tail-rms=" << final_tail_rms << ")\n";
+            ++failures;
+        }
+        check(std::all_of(block.begin(), block.end(), [](float sample) {
+                  return std::isfinite(sample) && std::abs(sample) <= 16.0F;
+              }), "zero-pitch feedback output should remain finite and bounded");
+    }
+}
+
 void processing_does_not_allocate_after_construction() {
     tabletfx::CelestialReverb effect;
     std::array<float, 512> audio{};
@@ -313,6 +380,7 @@ int main() {
     reset_clears_all_reverb_and_pitch_history();
     invalid_audio_samples_are_sanitized();
     spillover_setting_controls_bypassed_wet_tail();
+    pitch_feedback_does_not_self_oscillate_at_high_decay();
     processing_does_not_allocate_after_construction();
     if (failures != 0) return 1;
     std::cout << "CelestialReverb tests passed.\n";

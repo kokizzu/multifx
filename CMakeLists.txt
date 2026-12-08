@@ -235,6 +235,10 @@ target_link_libraries(tabletfx_synth_texture_reverb_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_shimmer_reverb_bench apps/shimmer_reverb_bench.cpp)
 target_link_libraries(tabletfx_shimmer_reverb_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_celestial_reverb_bench
+    apps/celestial_reverb_bench.cpp)
+target_link_libraries(tabletfx_celestial_reverb_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_spectral_reverb_bench apps/spectral_reverb_bench.cpp)
 target_link_libraries(tabletfx_spectral_reverb_bench PRIVATE tabletfx_core)
 

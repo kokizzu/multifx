@@ -94,11 +94,18 @@ void CelestialReverb::configure(CelestialReverbParameters parameters) noexcept {
     pitch_1_.set_pitch_semitones(parameters_.pitch_1_semitones);
     pitch_2_.set_pitch_semitones(parameters_.pitch_2_semitones);
 
-    // A 60 dB return decay over the selected Pitch Decay time is applied at
-    // each 128-frame return. This is a project mapping, not Fender's equation.
+    // A near-unison voice is faded out of the feedback return over the first
+    // semitone. This prevents an unshifted copy from regenerating the plate's
+    // own output when either pitch control is set to zero. The 0.5 split keeps
+    // two coherent returns bounded. These are project stability choices, not
+    // Fender's feedback equation.
     const float round_trip = static_cast<float>(kFeedbackDelayFrames) /
                              (sample_rate_ * parameters_.pitch_decay_seconds);
-    feedback_gain_ = std::pow(kThreeDbDecay, round_trip);
+    feedback_gain_ = 0.5F * std::pow(kThreeDbDecay, round_trip);
+    pitch_1_feedback_scale_ = std::clamp(
+        std::abs(parameters_.pitch_1_semitones), 0.0F, 1.0F);
+    pitch_2_feedback_scale_ = std::clamp(
+        std::abs(parameters_.pitch_2_semitones), 0.0F, 1.0F);
     target_high_cut_alpha_ = std::exp(
         -kTwoPi * parameters_.high_cut_hz / sample_rate_);
 
@@ -200,10 +207,10 @@ void CelestialReverb::process_block(std::span<float> interleaved,
             pitch_2_state = finite_sample(
                 high_cut_gain * shifted_2 + high_cut_alpha_ * pitch_2_state);
 
-            feedback_ring_[ring_frame * 2U + channel] =
-                pitch_1_state * feedback_gain_;
+            feedback_ring_[ring_frame * 2U + channel] = pitch_1_state *
+                feedback_gain_ * pitch_1_feedback_scale_;
             feedback_ring_[(kFeedbackDelayFrames + ring_frame) * 2U + channel] =
-                pitch_2_state * feedback_gain_;
+                pitch_2_state * feedback_gain_ * pitch_2_feedback_scale_;
 
             const float pitched =
                 (pitch_1_state + pitch_2_state) * kInvSqrtTwo;

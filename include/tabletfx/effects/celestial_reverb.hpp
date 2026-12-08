@@ -80,6 +80,8 @@ private:
     std::array<float, 6> high_cut_state_{};
     std::size_t feedback_frame_ = 0;
     float feedback_gain_ = 0.0F;
+    float pitch_1_feedback_scale_ = 1.0F;
+    float pitch_2_feedback_scale_ = 1.0F;
     float high_cut_alpha_ = 0.0F;
     float target_high_cut_alpha_ = 0.0F;
     float high_cut_alpha_step_ = 0.0F;

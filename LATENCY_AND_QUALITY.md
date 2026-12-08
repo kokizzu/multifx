@@ -2381,3 +2381,38 @@ web-test-hall-reverb-ducking` checks tails on bypass for Plex Verb, Shimmer
 Verb, Shimmer Reverb, and the other supported project reverb types. Human
 listening, physical-device comparison, exact installed firmware, and sustained
 Android/Linux/Windows timing remain manual.
+
+## Celestial Reverb — REV-18 (2026-12-08)
+
+This is a project-authored effect, not Fender Celestial DSP or a Fender DSP
+meter reading. The native regression reproduced feedback growth at high Pitch
+Decay when either pitch shift was zero. The fix fades each voice's feedback
+contribution to zero across its first semitone and splits the feedback gain;
+six native parameter combinations cover zero, near-unison, and separated
+voices. This does not claim to reproduce Fender's v1.3.74 fix.
+
+The isolated benchmark used an AMD Ryzen 9 5950X, Release build, 48 kHz stereo,
+128-frame callbacks (2.6667 ms deadline), 3,000 warm-up callbacks and 20,000
+measured callbacks/profile. Each measured call processes a synthesized guitar-
+like signal; the browser acceptance test separately uses local prerecorded
+Guitar-TECHS DI. Reported percentages are individual processor time divided by
+the callback deadline. Celestial holds 1,145,992 B of native processor state
+at all profiles, adds no fixed dry latency, and the wet pitch shifter's
+algorithmic latency is 5.3333 ms. The 128-frame feedback recurrence is 2.667
+ms at 48 kHz. The instrumented `process()` path reported zero `operator new`
+allocations; this is not a count of every possible allocator API.
+
+| Profile | Average / p50 / p95 / p99 / p99.9 / max (% of budget) | Misses | First bypass callback |
+|---|---|---:|---:|
+| Project defaults, active | 25.7731 / 24.5883 / 32.8906 / 39.7484 / 45.5394 / 148.8186 | 2/20,000 | — |
+| Maximum decay/pitch, active | 24.5503 / 23.5368 / 31.4765 / 36.7851 / 47.2636 / 98.2902 | 0/20,000 | — |
+| Maximum tail, bypassed | 24.7784 / 23.4704 / 33.2371 / 38.6257 / 51.9801 / 161.2405 | 1/20,000 | 22.1830% |
+| Default Spillover Off, steady bypass | 0.0009 / 0.0008 / 0.0011 / 0.0015 / 0.0019 / 0.0101 | 0/20,000 | 0.7962% |
+
+These are single-run desktop processor-call measurements; isolated maxima
+overran the callback budget in two profiles, so zero-overrun performance is
+not established. The active averages and tails are not full-chain figures or
+target-device estimates. The browser uses the fixed project WASM heap and the
+native state figure above is not a whole-chain WASM heap size. Re-run on target
+Android/Linux/Windows hardware and listen for wet-path latency, stability, and
+tail behavior before making device-performance or sound-quality claims.

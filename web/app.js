@@ -36457,6 +36457,23 @@ async function runBrowserSelfTest() {
         document.title = "PASS · Project Shimmer Verb browser test";
         return;
         }
+      if (new URLSearchParams(location.search).get("selftest") === "celestial-reverb") {
+        testResult.textContent = "Playing local guitar DI through project-authored Celestial Reverb…";
+        const smoke = await runCelestialReverbBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          celestialReverb: smoke,
+        });
+        document.title = "PASS · Celestial Reverb browser test";
+        return;
+      }
       if (new URLSearchParams(location.search).get("selftest") === "xr1-wow-flutter") {
         testResult.textContent = "Playing local guitar DI through XR1 Wow Flutter…";
         const smoke = await runXr1WowFlutterBrowserSmokeTest(reference, captureView, captureBuffer);
