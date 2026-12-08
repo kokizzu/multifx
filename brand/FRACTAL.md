@@ -39,6 +39,46 @@ latency, or sound parity is claimed.
 
 Sources: [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed pp. 93–96; [FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/) — firmware v12.0 compatibility checked 2026-12-08; [FM9 Owner's Manual](https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf) — August 2022, firmware 3.x, printed pp. 48–49, Original/Turbo; [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit).
 
+### Plex Verb and granular ambience (2026-12-08)
+
+The November 2026 Blocks Guide, printed pp. 87–90, describes Plex Delay as a
+feedback matrix where each delay line feeds itself and the others. It can make
+distinct echoes or smooth reverb-like textures. Its core types are Plex Delay
+(no pitch effects), Plex Detune (eight pitch shifters, ±50 cents per voice),
+Plex Shift (±24 semitones per voice plus per-voice detune), Plex Verb (large,
+spacious reverb), and Shimmer Verb. Plex Verb adds Reverb Size and Decay Time;
+Shimmer Verb adds Shimmer Intensity (0–10) and forward/reverse Direction. The
+guide lists 40 additional variants, including **Granular Echoes**, but gives no
+variant-specific algorithm description or control table. Do not transfer Plex
+Detune's Granule Length or Plex Shift's pitch controls to that variant.
+
+Common controls include Number of Delays (1–8), Decay Time, Diffusion,
+Low/High Cut, Pre-Delay, Stack/Hold, per-line time/tempo, level and pan,
+stereo spread, wet filter/LFO, envelope follower, ducker, modulation, and
+spillover. Except where expressly stated above, this guide does not publish
+numeric ranges/defaults for these parameters. Its product comparison table
+lists up to one Plex Delay and two Reverb blocks for FM9. The FM9 Owner's Manual
+says Plex Delay line count affects CPU; Reverb and Delay use dedicated CPU
+areas that may still strain at extreme settings without appearing on the main
+meter. No numerical device DSP percentage or algorithm latency is published.
+
+The checked guide contains no text entry for “Spectral Reverb”; that does not
+establish absence from every firmware. The FM9 Downloads page's guide summary
+names Axe-Fx III/FM3 and its v12.0 listing names FM9 Original/Turbo, not Mark II
+Turbo separately. The guide cover and introduction do name FM9. The exact Mark
+II Turbo product page describes 10%+ more processing power than the original,
+but does not resolve guide/firmware applicability to that SKU or installed
+firmware.
+
+TabletFX already separates related roles: project-authored Plex Verb at Reverb
+ID 129; Spectral Reverb at Reverb ID 155 is a plate plus dual-head pitch delay,
+not FFT spectral processing; Grain Delay at Delay ID 54; and Crystal Echoes at
+Pitch ID 138. These are category-role coverage, not Fractal algorithms,
+parameters, DSP, latency, or sound parity. No duplicate processor or picker
+row was justified.
+
+Sources: [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed pp. 3 and 87–90; [FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/) — checked 2026-12-08; [FM9 Owner's Manual](https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf) — August 2022, firmware 3.x, printed pp. 48–49; [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit) — checked 2026-12-08.
+
 ### Reverb Stack/Hold and Gated Tail (2026-12-08)
 
 The November 2026 Fractal Audio Blocks Guide, printed pp. 94–95, documents

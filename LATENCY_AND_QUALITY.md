@@ -14,8 +14,10 @@ Two Linux Release runs on an AMD Ryzen 9 5950X used 3,000 warm-up and 20,000 mea
 | 1 · dense pitch / long decay | 156,624 B | 0 frames | 0.6488 / 1.0658 / 1.3497 / 2.5651 / 23.7220% | 0 / 20,000 |
 | 2 · project defaults | 156,624 B | 0 frames | 0.7545 / 1.0193 / 1.1674 / 2.4889 / 7.0217% | 0 / 20,000 |
 | 2 · dense pitch / long decay | 156,624 B | 0 frames | 0.6173 / 0.8742 / 1.1333 / 1.9647 / 6.8931% | 0 / 20,000 |
+| 3 · project defaults | 156,624 B | 0 frames | 0.6484 / 0.7980 / 0.9214 / 1.3395 / 2.3408% | 0 / 20,000 |
+| 3 · dense pitch / long decay | 156,624 B | 0 frames | 0.6053 / 0.7519 / 0.8381 / 1.2311 / 22.7522% | 0 / 20,000 |
 
-These are desktop processor-call measurements, not total app CPU or target Android/Linux/Windows guarantees. The focused native and browser/WASM tests and `make windows-cross-build` pass; the cross-build checks compilation, not native Windows audio-device playback. Manual listening, physical Fender comparison, installed firmware, and target-device timing remain open.
+These are desktop processor-call measurements, not total app CPU or target Android/Linux/Windows guarantees. The latest run is `make bench-spectral-reverb` on an AMD Ryzen 9 5950X Release build, 48 kHz stereo/128-frame callbacks, with 3,000 warm-up and 20,000 measured callbacks per profile. Its largest observed callback took 22.7522% of the 2.6667 ms budget, below the deadline; the benchmark observed 0/20,000 misses. This is an isolated existing project processor and does not estimate Fractal DSP. The focused native and browser/WASM tests and `make windows-cross-build` pass; the cross-build checks compilation, not native Windows audio-device playback. Manual listening, physical Fender comparison, installed firmware, and target-device timing remain open.
 
 ## Fender Tone Master Pro Tube Bias Tremolo — native module checkpoint (2026-12-07)
 
