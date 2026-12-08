@@ -36,8 +36,8 @@
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Line 6 Helix Stadium XL — Mutant Filter envelope modes and control exposure",
-    "next_feature": "Continue the first unresolved source-queue item after the XR1 audit. Recheck exact-model Stadium 1.4 catalogue/release-note controls; the original Mu-Tron III is context only. Stadium lists a Mono/Stereo Mutant Filter modeled on Mu-Tron III, but the checked exact-model sources publish no control table, numeric ranges/defaults, DSP, or latency. Compare existing project filter coverage; implement only controls supported by Stadium-specific evidence. If no such evidence exists, record the documentation limit and continue with another eligible flagship feature.",
+    "next_device": "HeadRush Prime — project-authored categorized step/arpeggiator controls (SYN-17)",
+    "next_feature": "The Prime v4.0 release notes establish that arpeggiator controls exist on Hybrid Synth, Electric Piano, and DB-33 Organ, but the checked v5.2 guide and official release notes publish no pattern, note-order, rate, gate, trigger, or note-off table. Inspect existing project Pitch Arpeggiator and sequencer paths, then implement only a bounded, low-latency project-authored step/arpeggiator behavior with explicit defaults, reliable note-off, automated native/browser/WASM/Windows coverage, memory/allocation checks, and callback-budget percentages. Do not claim Prime settings, DSP, or sound parity.",
     "qualification": "Do not claim XR1 routing/DSP/sound parity. The Line 6 12 String role at Pitch ID 152 is a project-authored modulated-delay doubler, not note-aware course/string emulation or Line 6 parity. Fender Glooper and Big Green/Big Horn-inspired projects remain project-authored, not Fender settings or circuit/sound parity. Preserve documentation-limited source unknowns and independent general-research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -3749,6 +3749,45 @@
         "Windows WASAPI output-stage integration and selectable destination profiles remain unfinished.",
         "Human listening, physical hardware/firmware comparison, and sustained Android/Linux/Windows timing remain manual."
       ]
+    },
+    {
+      "name": "Line 6 Helix Stadium Mutant Filter hardware vs Native sidechain scope recheck",
+      "device": "Helix Stadium hardware v1.4 docs and Helix Stadium Native v1.4 plugin docs; installed hardware firmware unknown",
+      "feature": "Rechecked whether Mutant Filter envelope modes or external Sidechain controls are exposed on Stadium XL hardware. No hardware parameter table or Mutant Filter Sidechain control was found; the separate Native plug-in documents Sidechain On/Off for Mutant Filter, Mystery Filter, and Autofilter.",
+      "date": "2026-12-09",
+      "category": "Filter / wah source audit",
+      "official_sources": [
+        {
+          "title": "Line 6 Helix Stadium model list",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Current model list checked 2026-12-09: Mutant Filter is Mono/Stereo, based on Musitronics Mu-Tron III, first appearing in firmware 1.0."
+        },
+        {
+          "title": "Helix Stadium hardware Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live selector showed v1.4 Rev D / v1.3 Rev B / v1.2. Common Sidechain is for Dynamics except Feedbacker; no filter Sidechain control is stated."
+        },
+        {
+          "title": "Helix Stadium 1.4 Release Notes",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "revision": "Hardware v1.4.2 released 2026-10-27; listed changes are preset/setlist bug fixes, with no Mutant Filter control change."
+        },
+        {
+          "title": "Helix Stadium Native v1.4 Effect Blocks manual",
+          "url": "https://manuals.line6.com/helix-stadium-native/v1.4/effect-blocks",
+          "revision": "Native-only Sidechain On/Off is explicitly named for Mutant Filter, Mystery Filter, and Autofilter, using a DAW audio/aux/bus source. This plug-in behavior is not transferred to hardware."
+        }
+      ],
+      "documented_controls": "Hardware Mutant Filter: model name, Mono/Stereo variants, Mu-Tron III basis, and initial firmware 1.0 only. The hardware manual gives shared Dynamics Sidechain for all Dynamics except Feedbacker; exact filter controls, numeric ranges/defaults, DSP, and latency remain unpublished. Native plug-in filter Sidechain is a separate product capability.",
+      "project_controls": "No DSP or picker change. Existing project-authored Mutant Filter at Filters & wah ID 111 retains its project-selected Low/Band/High and Up/Down controls, defaults, and measured resource profile; none are Line 6 settings or parity.",
+      "status": "Documentation-limited source recheck complete. The Native-only sidechain control is recorded without attributing it to Stadium hardware. No new effect implementation is warranted from this evidence.",
+      "verification": {
+        "documentation": "make test-docs, make research-verify, jq empty research-state.json, and git diff --check pass after this state update. Existing Mutant Filter native/browser/WASM, Windows cross-build, and desktop benchmark results remain recorded in the implementation checklist."
+      },
+      "remaining": [
+        "Exact Stadium hardware Mutant Filter control table, numeric ranges/defaults, DSP, and latency remain unpublished.",
+        "Installed firmware, human listening, physical Stadium checks, and target-device timing remain manual."
+      ]
     }
   ],
   "previous_checkpoint": {
@@ -3917,6 +3956,12 @@
     {
       "device": "Line 6 Helix Stadium XL",
       "feature": "Mutant Filter envelope modes and control exposure",
+      "recheck_2026_12_09": {
+        "status": "Complete as a documentation-limited hardware source audit.",
+        "finding": "Hardware Effects manual covers Sidechain only for Dynamics blocks except Feedbacker. The separate Helix Stadium Native v1.4 manual names Sidechain On/Off for Mutant Filter, Mystery Filter, and Autofilter using a DAW audio/aux/bus source; this control is not documented for Stadium XL hardware.",
+        "release_notes": "Hardware v1.4.2 (released 2026-10-27) contains preset/setlist bug fixes and no Mutant Filter control change.",
+        "decision": "No hardware control or new processor is justified. Keep exact model controls, ranges/defaults, DSP, and latency unknown; existing project controls remain explicitly project-authored."
+      },
       "source": "Stadium v1.4 model catalogue and 1.4 release notes; source-pedal control concepts from Mu-Tron III manufacturer page",
       "source_urls": [
         "https://line6.com/helix-stadium-models/",
