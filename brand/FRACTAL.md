@@ -2,6 +2,29 @@
 
 ## FM9 Mark II Turbo
 
+### Lower-octave ambience and Reverb pitch voices (REV-10, 2026-12-08)
+
+The November 2026 Blocks Guide documents a two-voice pitch shifter inside the
+standard Reverb block: Pitch Mix, Voice 1/2 Shift, Voice Balance, Splice Time,
+Pitch Feedback, Pitch Direction, Pitch Position (Input/Matrix/Feedback), Pitch
+Modulation, and Pitch High Cut (200 Hz–20 kHz). It does not publish the shift
+bounds for those Reverb voices, so the reviewed source does not establish that
+the Reverb block reaches a particular interval such as −12 semitones. Pitch
+High Cut is a high-frequency tone control, not downward transposition. The
+separate Pitch block's documented chromatic/Octave Divider ranges must not be
+transferred to this Reverb shifter.
+
+The guide names FM9, but the live [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/)
+lists v12.0 for Original/Turbo without naming Mark II Turbo; installed firmware
+and exact-SKU applicability remain unresolved. The August 2022 v3.x FM9
+Owner's Manual places Reverb on a dedicated CPU area but gives no comparable
+per-effect DSP percentage or pitch-shifter latency. No numeric CPU estimate or
+latency is available for this Reverb feature.
+
+Sources: [November 2026 Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf),
+printed pp. 93–96; [FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/);
+[FM9 Owner's Manual v3.x](https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf).
+
 ### Reverb early-reflection branch and controls (2026-12-08)
 
 The November 2026 Fractal Audio Blocks Guide names FM9 on its cover and lists

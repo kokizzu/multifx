@@ -25,6 +25,16 @@ ShimmerVerbDirection sanitize_direction(ShimmerVerbDirection direction) noexcept
     return ShimmerVerbDirection::Forward;
 }
 
+ShimmerVerbPitchShift sanitize_pitch_shift(
+    ShimmerVerbPitchShift pitch_shift) noexcept {
+    switch (pitch_shift) {
+    case ShimmerVerbPitchShift::OctaveUp:
+    case ShimmerVerbPitchShift::OctaveDown:
+        return pitch_shift;
+    }
+    return ShimmerVerbPitchShift::OctaveUp;
+}
+
 } // namespace
 
 ShimmerVerb::ShimmerVerb(float sample_rate,
@@ -54,6 +64,7 @@ void ShimmerVerb::configure(ShimmerVerbParameters parameters) noexcept {
                                            10.0F);
     parameters.direction = sanitize_direction(parameters.direction);
     parameters.mix = bounded(parameters.mix, previous.mix, 0.0F, 1.0F);
+    parameters.pitch_shift = sanitize_pitch_shift(parameters.pitch_shift);
     parameters_ = parameters;
 
     const float maximum_delay =
@@ -81,6 +92,9 @@ void ShimmerVerb::configure(ShimmerVerbParameters parameters) noexcept {
     target_intensity_ = parameters_.shimmer_intensity;
     target_direction_mix_ =
         parameters_.direction == ShimmerVerbDirection::Reverse ? 1.0F : 0.0F;
+    target_pitch_shift_mix_ =
+        parameters_.pitch_shift == ShimmerVerbPitchShift::OctaveDown ? 1.0F
+                                                                      : 0.0F;
 
     if (!configured_) {
         line_delay_frames_ = target_line_delay_frames_;
@@ -88,11 +102,13 @@ void ShimmerVerb::configure(ShimmerVerbParameters parameters) noexcept {
         mix_ = target_mix_;
         intensity_ = target_intensity_;
         direction_mix_ = target_direction_mix_;
+        pitch_shift_mix_ = target_pitch_shift_mix_;
         line_delay_step_.fill(0.0F);
         feedback_gain_step_ = 0.0F;
         mix_step_ = 0.0F;
         intensity_step_ = 0.0F;
         direction_mix_step_ = 0.0F;
+        pitch_shift_mix_step_ = 0.0F;
         ramp_remaining_ = 0U;
         mix_ramp_remaining_ = 0U;
         configured_ = true;
@@ -116,6 +132,9 @@ void ShimmerVerb::configure(ShimmerVerbParameters parameters) noexcept {
     direction_mix_step_ =
         (target_direction_mix_ - direction_mix_) /
         static_cast<float>(ramp_remaining_);
+    pitch_shift_mix_step_ =
+        (target_pitch_shift_mix_ - pitch_shift_mix_) /
+        static_cast<float>(ramp_remaining_);
 
     mix_ramp_remaining_ = std::max<std::size_t>(
         1U, static_cast<std::size_t>(std::lround(sample_rate_ * kMixRampSeconds)));
@@ -131,12 +150,14 @@ void ShimmerVerb::advance_controls() noexcept {
         feedback_gain_ += feedback_gain_step_;
         intensity_ += intensity_step_;
         direction_mix_ += direction_mix_step_;
+        pitch_shift_mix_ += pitch_shift_mix_step_;
         --ramp_remaining_;
         if (ramp_remaining_ == 0U) {
             line_delay_frames_ = target_line_delay_frames_;
             feedback_gain_ = target_feedback_gain_;
             intensity_ = target_intensity_;
             direction_mix_ = target_direction_mix_;
+            pitch_shift_mix_ = target_pitch_shift_mix_;
         }
     }
     if (mix_ramp_remaining_ > 0U) {
@@ -183,12 +204,17 @@ float ShimmerVerb::read_shifter(std::size_t channel,
 }
 
 float ShimmerVerb::read_pitch_shift(std::size_t channel, bool reverse,
+                                    bool octave_down,
                                     float phase) const noexcept {
     const float other_phase = phase < 0.5F ? phase + 0.5F : phase - 0.5F;
-    const float delay_span = reverse ? kReverseShifterSpanFrames
-                                     : kForwardShifterSpanFrames;
+    const float delay_span = octave_down
+        ? (reverse ? 0.5F * kReverseShifterSpanFrames
+                   : 0.5F * kForwardShifterSpanFrames)
+        : (reverse ? kReverseShifterSpanFrames
+                   : kForwardShifterSpanFrames);
     const auto read_at_phase = [&](float read_phase) noexcept {
-        const float delay = reverse
+        const bool increasing_delay = reverse || octave_down;
+        const float delay = increasing_delay
             ? kShifterMinimumDelayFrames + read_phase * delay_span
             : kShifterMinimumDelayFrames + (1.0F - read_phase) * delay_span;
         return read_shifter(channel, delay);
@@ -279,10 +305,23 @@ void ShimmerVerb::process_impl(std::span<float> interleaved,
             wet = safe_sample(wet);
             shifter_buffer_[channel][shifter_write_frame_] = wet;
 
-            const float shifted_forward =
-                read_pitch_shift(channel, false, forward_phase_);
-            const float shifted_reverse =
-                read_pitch_shift(channel, true, reverse_phase_);
+            const auto read_direction = [&](bool reverse) noexcept {
+                const float phase = reverse ? reverse_phase_ : forward_phase_;
+                if (pitch_shift_mix_ <= 0.0F) {
+                    return read_pitch_shift(channel, reverse, false, phase);
+                }
+                if (pitch_shift_mix_ >= 1.0F) {
+                    return read_pitch_shift(channel, reverse, true, phase);
+                }
+                const float octave_up =
+                    read_pitch_shift(channel, reverse, false, phase);
+                const float octave_down =
+                    read_pitch_shift(channel, reverse, true, phase);
+                return octave_up * (1.0F - pitch_shift_mix_) +
+                       octave_down * pitch_shift_mix_;
+            };
+            const float shifted_forward = read_direction(false);
+            const float shifted_reverse = read_direction(true);
             const float shifted = safe_sample(
                 shifted_forward * (1.0F - direction_mix_) +
                 shifted_reverse * direction_mix_);
@@ -361,11 +400,13 @@ void ShimmerVerb::reset() noexcept {
     mix_ = target_mix_;
     intensity_ = target_intensity_;
     direction_mix_ = target_direction_mix_;
+    pitch_shift_mix_ = target_pitch_shift_mix_;
     line_delay_step_.fill(0.0F);
     feedback_gain_step_ = 0.0F;
     mix_step_ = 0.0F;
     intensity_step_ = 0.0F;
     direction_mix_step_ = 0.0F;
+    pitch_shift_mix_step_ = 0.0F;
     ramp_remaining_ = 0U;
     mix_ramp_remaining_ = 0U;
 }

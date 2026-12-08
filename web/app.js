@@ -541,7 +541,7 @@ const DEFAULT_PARAMETERS = {
   noiseGate: [-60, -72, 3, 2, 20, 80],
   fastHardGate: [-55, -96, 4, 0.2, 35, 30],
   plexVerb: [0.5, 3, 25],
-  shimmerVerb: [1, 3, 3, 0, 0],
+  shimmerVerb: [1, 3, 3, 0, 0, 0],
   xr1WowFlutter: [0.31, 0.25, 6.2, 0.10, 25],
   cleanBoostDb: 0,
   overdrive: [0.15, -3, 0.35],
@@ -1738,8 +1738,11 @@ const shimmerVerbDirection = document.querySelector("#shimmer-verb-direction");
 const shimmerVerbDirectionValue = document.querySelector("#shimmer-verb-direction-value");
 const shimmerVerbMix = document.querySelector("#shimmer-verb-mix-percent");
 const shimmerVerbMixValue = document.querySelector("#shimmer-verb-mix-value");
+const shimmerVerbPitchShift = document.querySelector("#shimmer-verb-pitch-shift");
+const shimmerVerbPitchShiftValue = document.querySelector("#shimmer-verb-pitch-shift-value");
 const shimmerVerbControls = [shimmerVerbSize, shimmerVerbDecay,
-  shimmerVerbIntensity, shimmerVerbDirection, shimmerVerbMix];
+  shimmerVerbIntensity, shimmerVerbDirection, shimmerVerbMix,
+  shimmerVerbPitchShift];
 const xr1WowRate = document.querySelector("#xr1-wow-rate-hz");
 const xr1WowRateValue = document.querySelector("#xr1-wow-rate-value");
 const xr1WowDepth = document.querySelector("#xr1-wow-depth-ms");
@@ -10733,7 +10736,7 @@ for (const control of plexVerbControls) {
 function updateShimmerVerb() {
   const values = [Number(shimmerVerbSize.value), Number(shimmerVerbDecay.value),
     Number(shimmerVerbIntensity.value), Number(shimmerVerbDirection.value),
-    Number(shimmerVerbMix.value)];
+    Number(shimmerVerbMix.value), Number(shimmerVerbPitchShift.value)];
   DEFAULT_PARAMETERS.shimmerVerb = values;
   shimmerVerbSizeValue.value = `${Number(shimmerVerbSize.value).toFixed(2)}×`;
   shimmerVerbDecayValue.value = `${Number(shimmerVerbDecay.value).toFixed(2)} s`;
@@ -10741,6 +10744,8 @@ function updateShimmerVerb() {
   shimmerVerbDirectionValue.value =
     shimmerVerbDirection.selectedOptions[0]?.textContent ?? "Forward";
   shimmerVerbMixValue.value = `${shimmerVerbMix.value}%`;
+  shimmerVerbPitchShiftValue.value =
+    shimmerVerbPitchShift.selectedOptions[0]?.textContent ?? "Octave up";
   if (workletNode) {
     workletNode.port.postMessage({ type: "shimmer-verb", value: values });
   }
@@ -27178,11 +27183,11 @@ async function runProjectShimmerVerbBrowserSmokeTest(reference, captureView, cap
     if (!row || row.dataset.category !== "reverb" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Shimmer Verb · project-authored") ||
-        shimmerVerbControls.length !== 5 || previousEffectState[effectIndex] ||
-        JSON.stringify(previousParameters) !== "[1,3,3,0,0]" ||
-        JSON.stringify(shimmerVerbControls.map((control) => Number(control.value))) !== "[1,3,3,0,0]" ||
+        shimmerVerbControls.length !== 6 || previousEffectState[effectIndex] ||
+        JSON.stringify(previousParameters) !== "[1,3,3,0,0,0]" ||
+        JSON.stringify(shimmerVerbControls.map((control) => Number(control.value))) !== "[1,3,3,0,0,0]" ||
         effectMemory[effectIndex] !== 0 ||
-        !note.includes("does not claim Fractal algorithm, DSP, or sound parity")) {
+        !note.includes("does not claim Fractal algorithm, DSP, control, or sound parity")) {
       throw new Error("Project Shimmer Verb picker, defaults, disabled state, or non-parity qualification is invalid.");
     }
     for (const [control, minimum, maximum, step] of [
@@ -27200,6 +27205,12 @@ async function runProjectShimmerVerbBrowserSmokeTest(reference, captureView, cap
         shimmerVerbDirection.options[0].textContent.trim() !== "Forward" ||
         shimmerVerbDirection.options[1].textContent.trim() !== "Reverse") {
       throw new Error("Project Shimmer Verb Direction must expose Forward and Reverse choices.");
+    }
+    if (shimmerVerbPitchShift.value !== "0" ||
+        shimmerVerbPitchShift.options.length !== 2 ||
+        shimmerVerbPitchShift.options[0].textContent.trim() !== "Octave up (+12 semitones)" ||
+        shimmerVerbPitchShift.options[1].textContent.trim() !== "Octave down (−12 semitones)") {
+      throw new Error("Project Shimmer Verb Pitch Shift must expose octave-up and octave-down choices.");
     }
 
     effectCategoryFilter.value = "reverb";
@@ -27278,9 +27289,21 @@ async function runProjectShimmerVerbBrowserSmokeTest(reference, captureView, cap
     shimmerVerbIntensity.value = "10";
     shimmerVerbDirection.value = "1";
     shimmerVerbMix.value = "100";
+    shimmerVerbPitchShift.value = "0";
+    updateShimmerVerb();
+    const octaveUp = await capture("shimmer-enabled");
+    shimmerVerbPitchShift.value = "1";
     updateShimmerVerb();
     const wet = await capture("shimmer-enabled");
     const replay = await capture("shimmer-enabled");
+    let pitchChoiceDifferenceSquares = 0;
+    for (let index = 0; index < wet.length; index += 1) {
+      const difference = wet[index] - octaveUp[index];
+      pitchChoiceDifferenceSquares += difference * difference;
+    }
+    const pitchChoiceDifferenceRms = Math.sqrt(
+      pitchChoiceDifferenceSquares / Math.max(1, wet.length),
+    );
     const wetMetrics = measure(wet);
     const replayMetrics = measure(replay);
     const activeEffectStateBytes = await new Promise((resolve, reject) => {
@@ -27300,8 +27323,9 @@ async function runProjectShimmerVerbBrowserSmokeTest(reference, captureView, cap
       workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
     });
     if (wetMetrics.rms <= 1e-6 || replayMetrics.rms <= 1e-6 ||
+        pitchChoiceDifferenceRms <= 1e-5 ||
         !(activeEffectStateBytes > 0 && activeEffectStateBytes <= 1000000)) {
-      throw new Error(`Project Shimmer Verb wet Play/capture or memory failed (wet=${JSON.stringify(wetMetrics)}, replay=${JSON.stringify(replayMetrics)}, memory=${activeEffectStateBytes}).`);
+      throw new Error(`Project Shimmer Verb wet Play/capture, pitch-choice difference, or memory failed (wet=${JSON.stringify(wetMetrics)}, replay=${JSON.stringify(replayMetrics)}, pitchDifferenceRms=${pitchChoiceDifferenceRms}, memory=${activeEffectStateBytes}).`);
     }
     return {
       category: "Reverb",
@@ -27309,12 +27333,17 @@ async function runProjectShimmerVerbBrowserSmokeTest(reference, captureView, cap
       controls: DEFAULT_PARAMETERS.shimmerVerb,
       projectControlRanges: {
         size: [0.5, 2], decaySeconds: [0.2, 12],
-        intensity: [0, 10], direction: ["Forward", "Reverse"], mixPercent: [0, 100],
+        intensity: [0, 10], direction: ["Forward", "Reverse"],
+        mixPercent: [0, 100], pitchShift: ["Octave up", "Octave down"],
       },
       dryLatencyFrames: 0,
       activeEffectStateBytes,
       captureStates: ["input-trim/output-only", "ID149 disabled", "ID149 enabled at Mix=0"],
-      captureMetrics: { directDryMetrics, disabledMetrics, zeroMixMetrics, wetMetrics, replayMetrics },
+      captureMetrics: {
+        directDryMetrics, disabledMetrics, zeroMixMetrics,
+        octaveUpMetrics: measure(octaveUp), wetMetrics, replayMetrics,
+        pitchChoiceDifferenceRms,
+      },
       mixZeroBitExactness: "verified by native focused test; separate Play windows are not compared",
       FractalDspOrSoundParity: false,
     };

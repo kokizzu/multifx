@@ -2,6 +2,26 @@
 
 ## Tone Master Pro
 
+### Shimmer, Celestial, and Spectral pitch roles (REV-10, 2026-12-08)
+
+The reviewed Tone Master Pro Model Guide v1.1.100 / Rev. A describes Shimmer
+Reverb as reverb with a two-octave pitch shift and names Mix, Decay, Damping,
+Diffuse, Feedback, High Pass Filter, and Spillover Switch. It does not say
+whether either pitch voice can be shifted downward, and gives no pitch interval
+controls, numeric bounds/defaults, DSP percentage, or effect latency. Celestial
+has Pitch 1, Pitch 2, Pitch Decay, and Blend roles, but the guide does not
+establish a lower-octave setting from those names alone. The newer Spectral
+Reverb is described in firmware material as pitch-shifted, without a published
+direction or interval table. Damping/high-pass controls remain filtering roles,
+not evidence of downward pitch shifting.
+
+The official update history listed v1.8.87 dated 2026-11-23 when checked
+2026-12-08; this is not evidence of installed firmware and did not resolve the
+Shimmer direction/range questions.
+
+Sources: [Tone Master Pro Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf);
+[firmware and Pro Control App updates](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates).
+
 ### Creative effects and pitch processing
 
 #### Large Room as an adjacent ambience role (2026-12-08)

@@ -11,6 +11,7 @@
 #include <cstring>
 #include <limits>
 #include <new>
+#include <numeric>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -52,6 +53,23 @@ float render_impulse_difference(tabletfx::ShimmerVerbParameters parameters,
     return peak;
 }
 
+double sinusoid_energy(std::span<const float> samples, float frequency_hz,
+                       float sample_rate) {
+    const double omega = 2.0 * 3.14159265358979323846 * frequency_hz /
+                         sample_rate;
+    const double coefficient = 2.0 * std::cos(omega);
+    double previous = 0.0;
+    double previous2 = 0.0;
+    for (const float sample : samples) {
+        const double current = static_cast<double>(sample) +
+                               coefficient * previous - previous2;
+        previous2 = previous;
+        previous = current;
+    }
+    return previous * previous + previous2 * previous2 -
+           coefficient * previous * previous2;
+}
+
 std::vector<float> render_impulse(tabletfx::ShimmerVerbParameters parameters,
                                  std::size_t frame_count) {
     parameters.mix = 1.0F;
@@ -79,8 +97,8 @@ void descriptor_defaults_ranges_and_state_match_the_processor() {
     expect(descriptor.display_name == "Shimmer Verb",
            "descriptor has the display name");
     expect(descriptor.category == "Reverb", "descriptor category is Reverb");
-    expect(descriptor.parameter_count == 5U,
-           "descriptor lists five parameter records");
+    expect(descriptor.parameter_count == 6U,
+           "descriptor lists six parameter records");
     expect(descriptor.parameters ==
                tabletfx::kShimmerVerbParameterMetadata.data(),
            "descriptor references the immutable parameter table");
@@ -95,6 +113,9 @@ void descriptor_defaults_ranges_and_state_match_the_processor() {
     expect(static_cast<float>(defaults.direction) ==
                find_metadata("direction")->default_value,
            "Direction default matches metadata");
+    expect(static_cast<float>(defaults.pitch_shift) ==
+               find_metadata("pitch_shift")->default_value,
+           "Pitch Shift default matches metadata");
     expect(defaults.mix * 100.0F == find_metadata("mix")->default_value,
            "Mix default matches metadata");
     expect(defaults.mix == 0.0F, "default Mix is transparent");
@@ -113,6 +134,7 @@ void descriptor_defaults_ranges_and_state_match_the_processor() {
     const auto* decay = find_metadata("decay_time_seconds");
     const auto* intensity = find_metadata("shimmer_intensity");
     const auto* direction = find_metadata("direction");
+    const auto* pitch_shift = find_metadata("pitch_shift");
     const auto* mix = find_metadata("mix");
     expect(size != nullptr && size->minimum == 0.5F && size->maximum == 2.0F &&
                size->step == 0.01F && size->smoothing_ms == 20.0F,
@@ -130,6 +152,13 @@ void descriptor_defaults_ranges_and_state_match_the_processor() {
                direction->unit == "Forward / Reverse" &&
                direction->smoothing_ms == 20.0F,
            "Direction metadata names the two wet-grain reading choices");
+    expect(pitch_shift != nullptr && pitch_shift->kind ==
+               tabletfx::ShimmerVerbParameterKind::Choice &&
+               pitch_shift->unit == "Octave up / octave down" &&
+               pitch_shift->default_value == 0.0F &&
+               pitch_shift->minimum == 0.0F && pitch_shift->maximum == 1.0F &&
+               pitch_shift->step == 1.0F && pitch_shift->smoothing_ms == 20.0F,
+           "Pitch Shift metadata records the project octave choices");
     expect(mix != nullptr && mix->minimum == 0.0F && mix->maximum == 100.0F &&
                mix->step == 1.0F && mix->smoothing_ms == 10.0F,
            "Mix metadata has project range, step, and smoothing");
@@ -145,6 +174,7 @@ void parameter_clamps_match_metadata() {
     parameters.decay_time_seconds = 200.0F;
     parameters.shimmer_intensity = 100.0F;
     parameters.direction = static_cast<tabletfx::ShimmerVerbDirection>(99U);
+    parameters.pitch_shift = static_cast<tabletfx::ShimmerVerbPitchShift>(99U);
     parameters.mix = -1.0F;
     effect.configure(parameters);
     auto configured = effect.parameters();
@@ -158,6 +188,8 @@ void parameter_clamps_match_metadata() {
            "Shimmer Intensity clamps to metadata maximum");
     expect(configured.direction == tabletfx::ShimmerVerbDirection::Forward,
            "invalid Direction falls back to Forward");
+    expect(configured.pitch_shift == tabletfx::ShimmerVerbPitchShift::OctaveUp,
+           "invalid Pitch Shift falls back to Octave up");
     expect(configured.mix == find_metadata("mix")->minimum / 100.0F,
            "Mix clamps to metadata minimum");
 
@@ -253,6 +285,41 @@ void shimmer_and_direction_change_the_wet_feedback() {
                                      tabletfx::ShimmerVerbDirection::Forward) >
                1.0e-4F,
            "forward shimmer produces a nonzero wet impulse response");
+}
+
+void octave_down_reverb_moves_feedback_energy_lower() {
+    constexpr float kSampleRate = 48000.0F;
+    constexpr std::size_t kFrameCount = 48000U;
+    constexpr std::size_t kInputFrames = 12000U;
+    constexpr std::size_t kAnalysisStart = 18000U;
+    constexpr std::size_t kAnalysisFrames = 24000U;
+    const auto render = [](tabletfx::ShimmerVerbPitchShift pitch_shift) {
+        tabletfx::ShimmerVerbParameters parameters;
+        parameters.shimmer_intensity = 10.0F;
+        parameters.pitch_shift = pitch_shift;
+        parameters.mix = 1.0F;
+        tabletfx::ShimmerVerb effect(kSampleRate, parameters);
+        std::array<float, kFrameCount> samples{};
+        for (std::size_t frame = 0; frame < kInputFrames; ++frame) {
+            samples[frame] = 0.25F * std::sin(
+                2.0F * 3.14159265358979323846F * 220.0F *
+                static_cast<float>(frame) / kSampleRate);
+        }
+        effect.process(samples, 1U);
+        const std::span<const float> tail(samples.data() + kAnalysisStart,
+                                          kAnalysisFrames);
+        return std::array<double, 2>{
+            sinusoid_energy(tail, 110.0F, kSampleRate),
+            sinusoid_energy(tail, 440.0F, kSampleRate)};
+    };
+    const auto octave_up = render(tabletfx::ShimmerVerbPitchShift::OctaveUp);
+    const auto octave_down = render(tabletfx::ShimmerVerbPitchShift::OctaveDown);
+    expect(octave_up[1] > octave_down[1] * 1.05,
+           "Octave up retains more 440 Hz feedback energy than octave down");
+    expect(octave_down[0] > octave_up[0] * 1.05,
+           "Octave down retains more 110 Hz feedback energy than octave up");
+    expect(octave_down[0] > 1.0e-3 && octave_up[1] > 1.0e-3,
+           "both pitch modes produce measurable shifted feedback energy");
 }
 
 void reset_and_partitioning_are_deterministic() {
@@ -364,6 +431,8 @@ void run_tests() {
     std::puts("PASS base_wet_return_has_no_extra_dry_latency");
     shimmer_and_direction_change_the_wet_feedback();
     std::puts("PASS shimmer_and_direction_change_the_wet_feedback");
+    octave_down_reverb_moves_feedback_energy_lower();
+    std::puts("PASS octave_down_reverb_moves_feedback_energy_lower");
     reset_and_partitioning_are_deterministic();
     std::puts("PASS reset_and_partitioning_are_deterministic");
     process_has_no_allocations_and_state_remains_bounded();
@@ -450,6 +519,9 @@ void print_benchmark() {
     maximum_parameters.decay_time_seconds = 12.0F;
     maximum_parameters.shimmer_intensity = 10.0F;
     maximum_parameters.direction = tabletfx::ShimmerVerbDirection::Reverse;
+    auto octave_down_parameters = maximum_parameters;
+    octave_down_parameters.pitch_shift =
+        tabletfx::ShimmerVerbPitchShift::OctaveDown;
 
     const auto print_profile = [&](std::string_view label,
                                    tabletfx::ShimmerVerbParameters parameters) {
@@ -457,21 +529,32 @@ void print_benchmark() {
         const auto percentage = [&](double ns) {
             return 100.0 * ns / kCallbackBudgetNs;
         };
+        const double average_ns = std::accumulate(
+            result.callback_ns.begin(), result.callback_ns.end(), 0.0) /
+            static_cast<double>(result.callback_ns.size());
+        const auto deadline_misses = static_cast<std::size_t>(std::count_if(
+            result.callback_ns.begin(), result.callback_ns.end(),
+            [&](double ns) { return ns >= kCallbackBudgetNs; }));
         std::printf(
             "%.*s callbacks=%zu memory=%zu B state_estimate=%zu B "
-            "p50/p95/p99/p99.9/max=%.6f/%.6f/%.6f/%.6f/%.6f%% budget\n",
+            "avg/p50/p95/p99/p99.9/max=%.6f/%.6f/%.6f/%.6f/%.6f/%.6f%% "
+            "budget deadline_misses=%zu/%zu\n",
             static_cast<int>(label.size()), label.data(), kIterations,
             result.memory_bytes, tabletfx::kShimmerVerbDescriptor.fixed_state_bytes,
+            percentage(average_ns),
             percentage(percentile_ns(result.callback_ns, 0.50)),
             percentage(percentile_ns(result.callback_ns, 0.95)),
             percentage(percentile_ns(result.callback_ns, 0.99)),
             percentage(percentile_ns(result.callback_ns, 0.999)),
-            percentage(result.callback_ns.back()));
+            percentage(result.callback_ns.back()), deadline_misses,
+            result.callback_ns.size());
     };
     std::printf("Benchmark: 48 kHz stereo, 128 frames, %.4f ms budget\n",
                 kCallbackBudgetNs / 1000000.0);
     print_profile("default-mix-active", default_parameters);
     print_profile("maximum-size-decay-shimmer-reverse", maximum_parameters);
+    print_profile("maximum-size-decay-shimmer-reverse-octave-down",
+                  octave_down_parameters);
     std::printf("dry_latency=0 frames wet_onset=%zu frames (%.3f ms)\n",
                 measure_wet_onset_frames(),
                 1000.0 * static_cast<double>(measure_wet_onset_frames()) /

@@ -82,6 +82,33 @@ On a Ryzen 9 5950X Release build, 128-frame callbacks provide a 2.6667 ms budget
 
 `make test-project-shimmer-verb` verifies descriptor and parameter bounds, transparent Mix-zero identity, zero dry latency, wet onset, parameter influence, deterministic reset/partitioning, bounded memory, bypass/tail, and no process allocation. `make bench-project-shimmer-verb` reports the 164,056 B native memory and callback-budget percentiles above. `make test` passes 13 fixture checks and 156/156 CTests. Both `make web-browser-test` and `make web-test-project-shimmer-verb` pass: the focused test builds WASM and exercises local prerecorded 48 kHz stereo guitar DI in Headless Chrome at Reverb ID 149; input-only, disabled, Mix-zero, wet, and replay captures are finite, and the wet capture is nonzero. Browser captures are not asserted sample-aligned across separate Play windows. `make windows-cross-build` compiles the shared core and offline renderer with MinGW; the target doesn't exercise native Windows audio devices or UI. No Android device, human listening, or commercial-hardware comparison was tested.
 
+### REV-10 octave-down extension — 2026-12-08
+
+The existing project-authored Shimmer Verb now selects octave-up or octave-
+down feedback grains. Octave up remains the default, so the prior sound is
+preserved. The extension reuses its existing dual-grain buffers; it adds no
+buffer and no process-time allocation. Native state is 164,064 B (+8 B from
+the previous 164,056 B); browser telemetry reports 164,044 B active (+16 B
+from 164,028 B). Fixed dry latency remains 0 frames, and the default wet onset
+remains 528 frames (11 ms at 48 kHz).
+
+`make bench-project-shimmer-verb` on Ryzen 9 5950X Release, 48 kHz stereo,
+128-frame callbacks (2.6667 ms budget), 20,000 measured calls per profile:
+
+| Profile | Average | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Default Mix, active | 0.416180% | 0.377245% | 0.622117% | 0.784914% | 1.610367% | 4.810552% | 0/20,000 |
+| Maximum Size/Decay/Shimmer, Reverse, octave up | 0.426517% | 0.374658% | 0.628530% | 0.830280% | 1.702520% | 5.475082% | 0/20,000 |
+| Same maximum profile, octave down | 0.415870% | 0.372745% | 0.614244% | 0.901923% | 1.720975% | 2.856789% | 0/20,000 |
+
+Percentages are measured C++ processor-call time divided by the desktop
+2.667 ms callback budget. They are not incremental CPU deltas versus the old
+binary, browser CPU, device timing, or commercial hardware DSP estimates. The
+separate wet pitch-shift return has grain-read delay; fixed dry latency remains
+zero. Automated native, local-guitar browser/WASM, Windows cross-build, and
+full-suite verification are recorded with REV-10 in
+`FLAGSHIP_EFFECT_COMPARISON.md`.
+
 ## Line 6 Helix Stadium Feedbacker-inspired project stage (2026-12-04)
 
 The separate project-authored Dynamics stage adds no fixed dry-path latency or processing allocations. It owns 200 B in the native build and 168 B in WASM. The monophonic pitch estimate and generated-tone onset are separate from the immediate dry path. On the existing synthetic test signals, a tone begins 14.3958 ms after a 220 Hz input begins (Unison), 14.0625 ms for 220 Hz Mid to Low, 28.8333 ms for low-E High to Low, and 9.1458 ms for 440 Hz Random Onset. These project measurements are not line-input, listening, or target-device latency guarantees.

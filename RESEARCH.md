@@ -1,5 +1,39 @@
 # Research and source audit
 
+## Lower-octave and pitch-darkened ambience — REV-10 (2026-12-08)
+
+The November 2026 Fractal Blocks Guide documents Pitch Mix, two Voice Shift
+controls, Voice Balance, Splice Time, Pitch Feedback, Direction,
+Input/Matrix/Feedback placement, modulation, and a 200 Hz–20 kHz Pitch High
+Cut in standard Reverb. It does not give the Reverb voices' numeric shift
+bounds; the separate Pitch-block ranges do not establish an exact Reverb
+octave-down setting. Pitch High Cut and damping are tonal filters, not
+transposition.
+
+Current Helix Stadium sources list Mono/Stereo Shimmer but provide no model-
+specific pitch direction or interval. Legacy Helix/HX 3.15 release notes do
+document Octave Down for Shimmer Pitch, but those settings do not establish
+Stadium XL controls. Fender's reviewed Tone Master Pro v1.1.100 / Rev. A guide
+describes Shimmer as two-octave pitch-shifted reverb but does not identify the
+direction; Celestial/Spectral control-role names likewise do not prove a
+downward interval. Prime's current catalogue lists SHIMMER, but no reviewed
+source provides its pitch direction or control table. Current firmware listing
+is not installed-device evidence.
+
+TabletFX extends the existing project-authored Shimmer Verb at Reverb ID 149
+with octave-up (+12 semitones) and octave-down (−12 semitones) feedback-grain
+choices; octave up remains the default. It adds no picker row or delay storage,
+keeps dry latency at zero, and allocates nothing in processing. This does not
+claim vendor range, algorithm, settings, sound, DSP, or latency parity. Source
+links and per-brand qualifications are in `brand/FRACTAL.md`, `brand/LINE6.md`,
+`brand/FENDER.md`, `brand/HEADRUSH.md`, and `FLAGSHIP_EFFECT_COMPARISON.md`.
+
+`make test-project-shimmer-verb`, `make web-test-project-shimmer-verb`,
+`make test`, `make research-verify`, and `make windows-cross-build` are the
+required automated checks for this checkpoint. Desktop callback measurements
+and remaining listening/device validation are recorded in
+`LATENCY_AND_QUALITY.md`.
+
 ## Chamber and large-space ambience — REV-06 (2026-12-08)
 
 The November 2026 [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf), printed pp. 93–95, groups Chamber among Reverb types and documents shared Reverb controls, but it provides no Chamber-specific control table, numeric Chamber bounds/defaults, DSP percentage, or latency. The guide cover names FM9; the live [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/) summarizes guide scope as Axe-Fx III/FM3 and lists v12.0 for FM9 Original/Turbo without separately naming Mark II Turbo. Exact Mark II Turbo applicability and installed firmware remain unknown.

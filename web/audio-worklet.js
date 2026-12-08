@@ -528,7 +528,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_fast_hard_gate(this.chain, ...fastHardGate);
       const plexVerb = parameters.plexVerb || [0.5, 3, 25];
       module._tf_chain_set_plex_verb(this.chain, ...plexVerb);
-       const shimmerVerb = parameters.shimmerVerb || [1, 3, 3, 0, 0];
+       const shimmerVerb = parameters.shimmerVerb || [1, 3, 3, 0, 0, 0];
        module._tf_chain_set_shimmer_verb(this.chain, ...shimmerVerb);
         const xr1WowFlutter = parameters.xr1WowFlutter || [0.31, 0.25, 6.2, 0.10, 25];
         module._tf_chain_set_xr1_wow_flutter(this.chain, ...xr1WowFlutter);

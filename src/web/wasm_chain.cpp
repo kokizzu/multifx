@@ -3229,7 +3229,7 @@ public:
 
     void configure_project_shimmer_verb(
         float size, float decay_seconds, float intensity, float direction,
-        float mix_percent) noexcept {
+        float mix_percent, float pitch_shift) noexcept {
         if (!std::isfinite(size)) size = shimmer_verb_parameters_.size;
         if (!std::isfinite(decay_seconds)) {
             decay_seconds = shimmer_verb_parameters_.decay_time_seconds;
@@ -3246,6 +3246,12 @@ public:
         if (!std::isfinite(mix_percent)) {
             mix_percent = shimmer_verb_parameters_.mix * 100.0F;
         }
+        if (!std::isfinite(pitch_shift)) {
+            pitch_shift = shimmer_verb_parameters_.pitch_shift ==
+                                  tabletfx::ShimmerVerbPitchShift::OctaveDown
+                              ? 1.0F
+                              : 0.0F;
+        }
         shimmer_verb_parameters_.size = std::clamp(size, 0.5F, 2.0F);
         shimmer_verb_parameters_.decay_time_seconds =
             std::clamp(decay_seconds, 0.2F, 12.0F);
@@ -3256,6 +3262,9 @@ public:
             : tabletfx::ShimmerVerbDirection::Forward;
         shimmer_verb_parameters_.mix =
             std::clamp(mix_percent * 0.01F, 0.0F, 1.0F);
+        shimmer_verb_parameters_.pitch_shift = pitch_shift >= 0.5F
+            ? tabletfx::ShimmerVerbPitchShift::OctaveDown
+            : tabletfx::ShimmerVerbPitchShift::OctaveUp;
         if (shimmer_verb_) shimmer_verb_->configure(shimmer_verb_parameters_);
     }
 
@@ -7440,10 +7449,11 @@ TABLETFX_WASM_EXPORT void tf_chain_set_plex_verb(
 
 TABLETFX_WASM_EXPORT void tf_chain_set_shimmer_verb(
     void* opaque, float size, float decay_seconds, float intensity,
-    float direction, float mix_percent) noexcept {
+    float direction, float mix_percent, float pitch_shift) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_project_shimmer_verb(
-            size, decay_seconds, intensity, direction, mix_percent);
+            size, decay_seconds, intensity, direction, mix_percent,
+            pitch_shift);
     }
 }
 

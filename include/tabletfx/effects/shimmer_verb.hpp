@@ -15,6 +15,11 @@ enum class ShimmerVerbDirection : std::uint8_t {
     Reverse = 1,
 };
 
+enum class ShimmerVerbPitchShift : std::uint8_t {
+    OctaveUp = 0,
+    OctaveDown = 1,
+};
+
 // All numeric settings below are project-authored. Fractal Audio documents the
 // control names and Shimmer Intensity's 0–10 range, but does not publish the
 // other numeric ranges/defaults or the DSP topology reproduced here.
@@ -26,6 +31,9 @@ struct ShimmerVerbParameters {
     // snippets, not the complete reverb tail or the input signal.
     ShimmerVerbDirection direction = ShimmerVerbDirection::Forward;
     float mix = 0.0F;                 // Project wet mix: 0–1; transparent default.
+    // Project-authored feedback transposition. The Fractal manual does not
+    // publish a numeric range for the Reverb block's Voice 1/2 shift controls.
+    ShimmerVerbPitchShift pitch_shift = ShimmerVerbPitchShift::OctaveUp;
 };
 
 enum class ShimmerVerbParameterKind : std::uint8_t {
@@ -58,7 +66,7 @@ struct ShimmerVerbDescriptor {
     std::size_t fixed_state_bytes;
 };
 
-inline constexpr std::array<ShimmerVerbParameterMetadata, 5>
+inline constexpr std::array<ShimmerVerbParameterMetadata, 6>
     kShimmerVerbParameterMetadata{{
         {"size", "Reverb Size", "x", ShimmerVerbParameterKind::Continuous,
          1.0F, 0.5F, 2.0F, 0.01F, 20.0F},
@@ -72,11 +80,13 @@ inline constexpr std::array<ShimmerVerbParameterMetadata, 5>
          ShimmerVerbParameterKind::Choice, 0.0F, 0.0F, 1.0F, 1.0F, 20.0F},
         {"mix", "Mix", "%", ShimmerVerbParameterKind::Continuous,
          0.0F, 0.0F, 100.0F, 1.0F, 10.0F},
+        {"pitch_shift", "Pitch Shift", "Octave up / octave down",
+         ShimmerVerbParameterKind::Choice, 0.0F, 0.0F, 1.0F, 1.0F, 20.0F},
     }};
 
-// Independent project-authored effect informed by Fractal's documented
-// control roles. It is a four-line feedback-delay network with bounded
-// dual-grain octave-up feedback; it does not reproduce Fractal's algorithm,
+// Independent project-authored effect informed by documented reverb control
+// roles. It is a four-line feedback-delay network with bounded dual-grain
+// octave-up or octave-down feedback; it does not reproduce a vendor algorithm,
 // DSP implementation, or sound. All buffers are fixed at construction, and
 // process() performs no allocations, locks, or trigonometric calculations.
 class ShimmerVerb final : public Effect {
@@ -118,6 +128,7 @@ private:
     [[nodiscard]] float read_shifter(std::size_t channel,
                                      float delay_frames) const noexcept;
     [[nodiscard]] float read_pitch_shift(std::size_t channel, bool reverse,
+                                         bool octave_down,
                                          float phase) const noexcept;
     [[nodiscard]] float safe_sample(float sample) const noexcept;
     [[nodiscard]] static float bounded(float value, float fallback,
@@ -155,6 +166,9 @@ private:
     float direction_mix_ = 0.0F;
     float target_direction_mix_ = 0.0F;
     float direction_mix_step_ = 0.0F;
+    float pitch_shift_mix_ = 0.0F;
+    float target_pitch_shift_mix_ = 0.0F;
+    float pitch_shift_mix_step_ = 0.0F;
     std::size_t ramp_remaining_ = 0U;
     std::size_t mix_ramp_remaining_ = 0U;
 };

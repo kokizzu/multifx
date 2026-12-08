@@ -16,6 +16,28 @@ pp. 39–40.
 
 ## Helix Stadium XL
 
+### Shimmer and octave-down pitch evidence (REV-10, 2026-12-08)
+
+The current Helix Stadium catalogue lists Mono and Stereo **Shimmer** models,
+but the live Effects manual provides no Shimmer-specific direction, interval,
+or control table. Its shared Reverb controls are documented only where a
+particular model supports them. The Stadium sources therefore do not establish
+that Stadium Shimmer offers octave-down operation.
+
+The separate legacy Helix/HX 3.15 release notes document a **Shimmer Pitch**
+effect with Pitch 1 and Pitch 2 choices including Octave Down, plus Intensity,
+Feedback, Pitch Blend, Decay, Predelay, Size, Damping, Diffusion, Motion,
+Low/High Cut, Level, and Trails where supported. This is family-level 3.15
+documentation and is not a Stadium XL control specification or proof of the
+same implementation on current firmware. Stadium firmware installed on a
+particular unit remains unknown. No manufacturer DSP or algorithm latency
+figure was found for Shimmer.
+
+Sources: [Helix Stadium model catalogue](https://line6.com/helix-stadium-models/)
+and [Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks),
+checked 2026-12-08; [Helix 3.15 release notes](https://kb.line6.com/helix-3-15-release-notes),
+legacy family evidence only.
+
 ### Dynamic Ambience and early/late reflections (2026-12-08)
 
 The official Helix Stadium model catalogue lists **Dynamic Ambience** as a

@@ -2,6 +2,21 @@
 
 ## Prime
 
+### Shimmer reverb direction and parameters (REV-10, 2026-12-08)
+
+The Prime product catalogue lists **SHIMMER** in the Reverb family. The
+reviewed current v5.2 source set does not expose a Shimmer-specific parameter
+table, pitch direction, interval, defaults, or numeric ranges. Separate Prime
+Pitch entries such as Drop and Octaves do not establish what Shimmer itself
+does. Do not infer octave-down support from the name or assign controls from a
+sibling HeadRush model. Exact installed firmware is unknown; no Prime-specific
+DSP percentage or Shimmer latency figure was found.
+
+Sources: [Prime product page](https://www.headrushfx.com/products/prime/)
+and [HeadRush Downloads](https://www.headrushfx.com/downloads), checked
+2026-12-08. The v5.2 guide is listed there; Shimmer-specific settings were not
+verified in the reviewed materials.
+
 ### Acoustic Sim controls audit (2026-12-07)
 
 - [x] The current Prime model catalogue lists **Acoustic Sim** and labels it
