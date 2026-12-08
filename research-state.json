@@ -4,46 +4,53 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "8fa25a08e08280d22aa23c3e5ee465998d372380",
+  "previous_checkpoint_commit": "219afadf5ad6762cb2e31a6e3c94e9ca72f43b51",
   "latest_audit": {
-    "name": "Line 6 Helix Stadium Shuffling Looper project-authored one-switch browser profile",
+    "name": "Line 6 Helix Stadium XL 3 OSC Synth source audit",
     "date": "2026-12-08",
-    "category": "Loop & performance",
-    "picker_index": 65,
-    "display_number": 66,
+    "category": "Pitch/Synth",
+    "picker_index": null,
+    "display_number": null,
     "official_sources": [
-      {
-        "title": "Helix Stadium online Looper Block manual",
-        "url": "https://manuals.line6.com/en/helix-stadium/live/looper-block",
-        "revision": "The manual selector identifies Rev. E / firmware v1.4.1; this linked page still displays Rev. D. Installed device firmware is unknown."
-      },
       {
         "title": "Helix Stadium model catalogue",
         "url": "https://line6.com/helix-stadium-models/",
-        "revision": "The current catalogue lists Stadium looper models as hardware-only; installed device firmware is unknown."
+        "revision": "Current model list checked 2026-12-08. 3 OSC Synth is Stereo, Line 6 Original, first appearing in v1.0. 3 Note Generator and 4 OSC Generator are separate Mono/Stereo free-running sources that default off. Installed hardware firmware is unknown."
+      },
+      {
+        "title": "Line 6 drone and harmony-bed tutorial",
+        "url": "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/",
+        "revision": "Official article dated 2026-08-17; demonstrates 3 Note Generator Input None, Sine shape, individual oscillator note/octave/level, and snapshot bypass/pitch assignments. The E/B/E voicing is an example, not a complete parameter table."
+      },
+      {
+        "title": "Helix Stadium Effects manual",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "revision": "Live selector checked 2026-12-08: v1.4 Rev D / v1.3 Rev B / v1.2; no 3 OSC Synth model-specific parameter table. Installed hardware firmware is unknown."
+      },
+      {
+        "title": "Helix Stadium 1.4 Release Notes",
+        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+        "revision": "Hardware v1.4.2 dated 2026-10-27; 3 OSC Synth FltPreset lock bug listed without control values or behavior. Installed hardware firmware is unknown."
       }
     ],
-    "device": "Line 6 Helix Stadium XL; installed firmware unknown",
-    "feature": "Project-authored one-switch controller profile on the existing Shuffling Looper; no new effect block.",
-    "documented_controls": "The Stadium Shuffling Looper manual describes recording, sliced playback, sequence randomization, double-press stop, and press-and-hold clear. It does not establish the project's browser timings or hardware footswitch mapping.",
-    "project_controls": "At picker ID 65, a press while stopped starts recording; a press while recording stops and starts sliced playback; while playing, a single tap randomizes after a 280 ms window and a double tap stops; a tap while stopped resumes; a 1 s hold clears. Actions and timings are project-authored. Separate transport buttons remain. The profile reuses the existing processor and loop storage.",
-    "status": "Browser/controller profile automated-verification and Windows MinGW cross-build pass. It adds no DSP processing, processor/audio-buffer memory, or fixed latency (0% incremental DSP, 0 B, 0 frames); JavaScript event-handler CPU is not separately profiled. No Line 6 footswitch mapping, DSP, or sound parity is claimed.",
+    "device": "Line 6 Helix Stadium XL; installed hardware firmware unknown",
+    "feature": "Rechecked 3 OSC Synth evidence and documented the separate 3 Note Generator workflow; determine whether existing project source coverage is sufficient without inventing an undocumented Synth algorithm.",
+    "documented_controls": "The official tutorial describes 3 Note Generator Input None, oscillator shape, per-oscillator note/octave/level, and snapshot assignments for bypass and pitch. It gives an example voicing, not complete ranges/defaults. The separate 3 OSC Synth has no model-specific controls in the checked Stadium manual; release notes mention only an FltPreset lock bug.",
+    "project_controls": "The project free-running Note Generator at ID 53 and separate 4 OSC Generator at ID 108 cover related sound-source roles using project-authored controls; neither is the 3 OSC Synth. No duplicate processor was added. Exact tracking, note behavior, numeric controls, ranges/defaults, DSP, and latency remain unknown.",
+    "status": "Exact-model source comparison is complete as documentation-limited. The existing free-running Note Generator is related role coverage, not a model match. Automated doc/state checks pass after this checkpoint is synchronized. No Line 6 settings, algorithm, DSP, tracking, or sound parity is claimed.",
     "verification": {
-      "documentation": "`make test-docs` verifies 332 source requirements and 347 tracked rows. `jq empty research-state.json` passes; `make research-verify` is rerun after current/latest checkpoint synchronization.",
-      "native": "`make web-test-shuffling-looper` passed 13 audio-fixture safety tests, six effect-descriptor tests, and all 163 native CTest cases.",
-      "browser": "The focused HeadlessChrome 151 browser/WASM test used local prerecorded Guitar-TECHS DI and passed one-switch record, stop-and-play, randomize, double-tap stop, resume, hold-to-clear, recording double-tap stop, silent-input loop output, and beat-quantized output. The 0.34 s loop produced peak 0.18052295 and 95,976 nonzero samples; beat capture was 24,000 frames. The selected 10 s loop allocation used 3.66 MiB. This verifies project browser control flow, not Stadium parity.",
-      "windows": "`make windows-cross-build` passed (incremental MinGW build). The controller is shared browser code; the cross-build validates the native Windows core, not Windows browser runtime or hardware.",
-      "performance": "No DSP stage or callback work was added, so incremental DSP cost is 0% and added processor-state memory is 0 B. The existing loop buffer at the test-selected 10 s capacity uses 3.66 MiB. Added fixed latency is 0 frames. JavaScript event-handler CPU and live-device timing are unmeasured."
+      "official_source_review": "Rechecked the official model catalogue, current v1.4 Effects manual selector, hardware v1.4.2 release notes, and 2026-08-17 Line 6 drone tutorial on 2026-12-08.",
+      "documentation": "`make test-docs`, `make research-verify`, `jq empty research-state.json`, and `git diff --check` pass after the comparison and research state are synchronized."
     },
     "remaining": [
-      "Human listening, physical Stadium footswitch mapping, and target-device timing remain open; installed firmware is unknown.",
-      "No Line 6 hardware mapping, control behavior, DSP, or sound parity is claimed."
+      "Exact 3 OSC Synth tracking, note behavior, controls/ranges/defaults, DSP cost, latency, and current device applicability need a model-specific parameter view or on-device inspection.",
+      "No project or vendor sound comparison is established; physical listening and target-device checks remain open."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Line 6 Helix Stadium XL — remaining synth, reverb, looper, and block behavior",
-    "next_feature": "Continue after the completed Poly Sustain source audit by verifying remaining Stadium effect and routing behavior against current exact-model sources. Implement only a non-duplicative useful control/algorithm; test native behavior, browser/WASM Play with local guitar audio, the Windows shared-core build and host path, memory, callback CPU, latency, and allocations. Preserve source and firmware unknowns, update checklists and state, and publish the checkpoint.",
+    "next_device": "Line 6 Helix Stadium XL — Ducking Reverb / REV-16",
+    "next_feature": "Implement a non-duplicative project-authored wet-output ducking reverb after the official catalogue confirms a Legacy Ducking model and the exact Stadium control table remains unavailable. Treat older Helix family material only as role evidence. Use safe project defaults; test native DSP, categorized browser/WASM Play on local guitar audio, Windows build/host path, memory, callback-budget CPU, latency, and allocations. Update the checklist and comparison, preserve source and firmware unknowns, and publish before taking the next item.",
     "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Prismatic Delay audit complete as documentation-limited: Fender describes only a pitched delay and publishes no control, routing, DSP, or latency table; project Pitch Feedback Delay ID 55 is not established as equivalent. Cirrostratus Synthverb is already implemented and tested at Fender Reverb ID 126 / display 127; do not add a duplicate. Prime Drum Machine control research now covers v5.0.0 control behavior and current v5.2.0 release notes; the v5.2.0 guide's Drum Machine pages were not individually compared. Continue the independent general research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -1305,27 +1312,29 @@
     },
     {
       "name": "Line 6 Helix Stadium XL 3 OSC Synth source audit",
-      "status": "research complete; no model-specific implementation due missing exact control and input-tracking documentation",
+      "status": "research complete; rechecked 2026-12-08; no model-specific implementation due missing exact control and input-tracking documentation",
+      "date": "2026-12-08",
       "picker_index": null,
       "category": "Pitch/Synth",
       "official_source": {
-        "title": "Line 6 Helix Stadium model list, live v1.4 effects manual and 1.4 release notes",
-        "revision": "Checked 2026-11-25. Manual selector v1.4 Rev D / v1.3 Rev B - v1.2; hardware v1.4.2 released 2026-10-27; Native 1.4.1 released 2026-10-29. Installed device firmware unknown.",
+        "title": "Line 6 Helix Stadium model list, official drone tutorial, live v1.4 Effects manual, and hardware 1.4 release notes",
+        "revision": "Rechecked 2026-12-08. Manual selector v1.4 Rev D / v1.3 Rev B - v1.2; hardware v1.4.2 released 2026-10-27; Native 1.4.1 released 2026-10-29. The Line 6 drone tutorial is dated 2026-08-17. Installed device firmware unknown.",
         "urls": [
           "https://line6.com/helix-stadium-models/",
+          "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/",
           "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
           "https://manuals.line6.com/en/helix-stadium/live/input-output-and-mix-blocks",
           "https://kb.line6.com/helix-stadium-1-4-release-notes"
         ],
-        "qualification": "The catalogue lists 3 OSC Synth as Stereo, Line 6 Original, first appearing in v1.0. The no-instrument note applies only to 3 Note Generator and 4 OSC Generator. Release notes mention a FltPreset lock bug but no range or control behavior. Model-specific tracking/polyphony, parameters, DSP and latency remain unknown."
+        "qualification": "The catalogue lists 3 OSC Synth as Stereo, Line 6 Original, first appearing in v1.0. The no-instrument note applies only to the separate 3 Note Generator and 4 OSC Generator. The official drone tutorial demonstrates 3 Note Generator controls but does not specify the separate 3 OSC Synth. Release notes mention a FltPreset lock bug but no range or control behavior. Model-specific tracking/polyphony, parameters, DSP and latency remain unknown."
       },
-      "documented_controls": "Only FltPreset is named in the release notes, as part of a bug description. The current manual does not publish a model-specific control table.",
-      "project_coverage": "The project's tracked three-voice synth and free-running note generators cover related concepts only; neither is claimed as a Stadium 3 OSC Synth match. No picker row added.",
+      "documented_controls": "The 3 Note Generator tutorial demonstrates Input None, oscillator shape, separate note/octave/level settings, and snapshot assignments for bypass and pitch; its voicing is an example, not a complete parameter table. Only FltPreset is named for the separate 3 OSC Synth in release notes, as part of a bug description. The current manual does not publish a model-specific 3 OSC Synth control table.",
+      "project_coverage": "The project free-running Note Generator at ID 53 and separate 4 OSC Generator at ID 108 cover related source roles with project-authored controls. Neither is the 3 OSC Synth or a vendor settings/algorithm match. No new picker row added.",
       "verification": {
-        "official_source_review": "Checked Line 6 model catalogue, current v1.4 manual pages and 1.4 release notes on 2026-11-25.",
-        "automated_docs": "make test-docs passed: 333 source requirements and 346 tracked rows; the validator parsed research-state.json. make diff-check passed with no workflow files included."
+        "official_source_review": "Rechecked the Line 6 model catalogue, official drone tutorial, current v1.4 Effects manual selector and hardware v1.4 release notes on 2026-12-08.",
+        "automated_docs": "make test-docs, make research-verify, jq empty research-state.json, and git diff --check pass after this checkpoint's docs/state update."
       },
-      "remaining": "Exact control settings and whether ordinary pickups drive the synth require an exact-model parameter view or device/app inspection."
+      "remaining": "Exact 3 OSC Synth control settings, input/tracking behavior, polyphony, DSP cost, latency, and model-specific firmware applicability require an exact-model parameter view or device/app inspection."
     },
     {
       "name": "Fractal FM9-family Dual/Quad Diatonic Harmony project effect",
@@ -3372,20 +3381,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "HeadRush Prime Drum Machine Auto Tempo and Auto Fill refinements",
-    "date": "2026-12-08",
-    "category": "Loop & performance",
-    "picker_index": 127,
-    "display_number": 128,
-    "status": "Automated project implementation and verification complete; Prime hardware listening, current manual feature-page confirmation, installed firmware, and target-device timing remain open. No HeadRush settings, content, DSP, or sound parity is claimed."
-  },
-  "current_checkpoint": {
     "name": "Line 6 Helix Stadium Shuffling Looper project-authored one-switch browser profile",
     "date": "2026-12-08",
     "category": "Loop & performance",
     "picker_index": 65,
     "display_number": 66,
     "status": "Automated browser/WASM profile verification and Windows MinGW cross-build complete; manual listening, physical Stadium footswitch mapping, and target-device timing remain open. No Line 6 mapping, DSP, or sound parity is claimed."
+  },
+  "current_checkpoint": {
+    "name": "Line 6 Helix Stadium XL 3 OSC Synth source audit",
+    "date": "2026-12-08",
+    "category": "Pitch/Synth",
+    "picker_index": null,
+    "display_number": null,
+    "status": "Official source audit complete as documentation-limited: 3 Note Generator workflow is documented and overlaps the existing free-running source, but exact 3 OSC Synth controls/tracking/DSP remain unknown. No new processor is justified; physical model inspection/listening remains open."
   },
   "next_research": [
     {
