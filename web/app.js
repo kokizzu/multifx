@@ -10526,7 +10526,6 @@ async function runPrimeGlobalEqBrowserSmokeTest({
     workletNode.port.addEventListener("message", onMessage);
     workletNode.port.postMessage({ type: "test-barrier", token });
   });
-
   const setEffects = async (enabled) => {
     effectRows.forEach((row, index) => {
       const box = row.querySelector("[data-effect]");
@@ -18989,6 +18988,11 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
     roomReverbGateRelease];
   const previousControls = controls.map((control) =>
     control.type === "checkbox" ? control.checked : control.value);
+  const guitarInput = decodedAudio.getChannelData(0);
+  const firstActiveFrame = guitarInput.findIndex((sample) => Math.abs(sample) > 1e-4);
+  if (firstActiveFrame < 0) {
+    throw new Error("The local guitar DI fixture contains no active sample for Room Reverb tail-mode playback.");
+  }
   const enabled = previousEffects.map((_, index) => index === 0 || index === 28);
   const playMode = async (mode) => {
     roomReverbSize.value = "0";
@@ -19011,7 +19015,7 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
     workletNode.port.postMessage({ type: "capture-reset" });
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
-    playbackOffset = 0;
+    playbackOffset = firstActiveFrame / decodedAudio.sampleRate;
     playButton.click();
     await Promise.race([
       playTask,
@@ -19076,7 +19080,22 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
       differenceSquares / Math.max(1, hold.samples.length),
     );
     if (modeDifferenceRms < 1e-5) {
-      throw new Error(`Room Reverb Stack did not respond differently from Hold on local guitar Play (RMS difference ${modeDifferenceRms}).`);
+      const switchFrame = Math.floor(
+        hold.switchedAfterSamples / reference.channels,
+      );
+      const inputStart = Math.min(guitarInput.length, firstActiveFrame + switchFrame);
+      const inputEnd = Math.min(
+        guitarInput.length,
+        inputStart + Math.floor(reference.sampleRate * 0.2),
+      );
+      let inputSquares = 0;
+      for (let frame = inputStart; frame < inputEnd; frame += 1) {
+        inputSquares += guitarInput[frame] * guitarInput[frame];
+      }
+      const inputRmsAfterSwitch = Math.sqrt(
+        inputSquares / Math.max(1, inputEnd - inputStart),
+      );
+      throw new Error(`Room Reverb Stack did not respond differently from Hold on local guitar Play (RMS difference ${modeDifferenceRms}; Hold peak/tail RMS ${hold.peak}/${hold.tailRms}; Stack ${stack.peak}/${stack.tailRms}; local input RMS after switch ${inputRmsAfterSwitch}).`);
     }
     let gatedDifferenceSquares = 0;
     for (let index = 0; index < off.samples.length; index += 1) {
@@ -39359,7 +39378,7 @@ async function runBrowserSelfTest() {
     document.title = "PASS · TabletFX browser audio test";
   } catch (error) {
     testResult.dataset.status = "failed";
-    testResult.textContent = error instanceof Error ? error.message : String(error);
+    testResult.textContent = error instanceof Error ? (error.stack || error.message) : String(error);
     document.title = "FAIL · TabletFX browser audio test";
   }
 }

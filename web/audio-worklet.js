@@ -911,7 +911,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureDiatonicHarmonizer(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 9) {
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 10) {
       return;
     }
     this.module._tf_chain_set_diatonic_harmonizer(this.chain, ...values);
