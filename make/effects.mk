@@ -376,6 +376,13 @@ web-test-prime-eleven-reverb: test-prime-eleven-reverb web-build
 web-smoke-prime-eleven-reverb:
 	$(PYTHON) scripts/web.py test-prime-eleven-reverb
 
+.PHONY: test-hall-reverb web-test-hall-reverb-ducking
+test-hall-reverb:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_hall_reverb_tests --test-filter tabletfx_hall_reverb_tests --verbose
+
+web-test-hall-reverb-ducking: test-hall-reverb web-build
+	$(PYTHON) scripts/web.py test-hall-reverb-ducking
+
 .PHONY: test-prime-bbd-delay bench-prime-bbd-delay web-test-prime-bbd-delay web-smoke-prime-bbd-delay
 test-prime-bbd-delay:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_prime_bbd_delay_tests --test-filter tabletfx_prime_bbd_delay_tests --verbose

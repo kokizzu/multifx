@@ -719,7 +719,7 @@ const DEFAULT_PARAMETERS = {
   bassGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0],
   shelfTiltEQ: [0, 1000, 0],
   roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0],
-  hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0],
+  hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250],
   plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0],
   springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0],
   autoSwell: [-36, 250, 250, 6, 6, 1],
@@ -5788,6 +5788,16 @@ const hallReverbLevel = document.querySelector("#hall-reverb-level-db");
 const hallReverbLevelValue = document.querySelector("#hall-reverb-level-value");
 const hallReverbSpillover = document.querySelector("#hall-reverb-spillover");
 const hallReverbSpilloverValue = document.querySelector("#hall-reverb-spillover-value");
+const hallReverbDuckingEnabled = document.querySelector("#hall-reverb-ducking-enabled");
+const hallReverbDuckingEnabledValue = document.querySelector("#hall-reverb-ducking-enabled-value");
+const hallReverbDuckingThreshold = document.querySelector("#hall-reverb-ducking-threshold-db");
+const hallReverbDuckingThresholdValue = document.querySelector("#hall-reverb-ducking-threshold-value");
+const hallReverbDuckingAmount = document.querySelector("#hall-reverb-ducking-amount-db");
+const hallReverbDuckingAmountValue = document.querySelector("#hall-reverb-ducking-amount-value");
+const hallReverbDuckingAttack = document.querySelector("#hall-reverb-ducking-attack-ms");
+const hallReverbDuckingAttackValue = document.querySelector("#hall-reverb-ducking-attack-value");
+const hallReverbDuckingRelease = document.querySelector("#hall-reverb-ducking-release-ms");
+const hallReverbDuckingReleaseValue = document.querySelector("#hall-reverb-ducking-release-value");
 const plateReverbDecay = document.querySelector("#plate-reverb-decay-seconds");
 const plateReverbDecayValue = document.querySelector("#plate-reverb-decay-value");
 const plateReverbPreDelay = document.querySelector("#plate-reverb-pre-delay-ms");
@@ -13164,6 +13174,11 @@ function updateHallReverb() {
     Number(hallReverbSpillover.checked),
     Number(hallReverbGlobalMixEnabled.checked),
     Number(hallReverbGlobalMixOffset.value),
+    Number(hallReverbDuckingEnabled.checked),
+    Number(hallReverbDuckingThreshold.value),
+    Number(hallReverbDuckingAmount.value),
+    Number(hallReverbDuckingAttack.value),
+    Number(hallReverbDuckingRelease.value),
   ];
   hallReverbDecayValue.value = `${values[0].toFixed(2)} s`;
   hallReverbPreDelayValue.value = `${values[1].toFixed(1)} ms`;
@@ -13173,6 +13188,11 @@ function updateHallReverb() {
   hallReverbGlobalMixOffsetValue.value = `${values[8]} pp`;
   hallReverbLevelValue.value = `${values[5].toFixed(1)} dB`;
   hallReverbSpilloverValue.value = values[6] ? "On" : "Off";
+  hallReverbDuckingEnabledValue.value = values[9] ? "On" : "Off";
+  hallReverbDuckingThresholdValue.value = `${values[10].toFixed(0)} dBFS`;
+  hallReverbDuckingAmountValue.value = `${values[11].toFixed(1)} dB`;
+  hallReverbDuckingAttackValue.value = `${values[12].toFixed(0)} ms`;
+  hallReverbDuckingReleaseValue.value = `${values[13].toFixed(0)} ms`;
   DEFAULT_PARAMETERS.hallReverb = values;
   if (workletNode) {
     workletNode.port.postMessage({ type: "hall-reverb", value: values });
@@ -14207,7 +14227,9 @@ for (const input of [roomReverbSize, roomReverbDecay, roomReverbPreDelay,
 }
 for (const input of [hallReverbDecay, hallReverbPreDelay, hallReverbDamping,
   hallReverbLowCut, hallReverbMix, hallReverbGlobalMixEnabled,
-  hallReverbGlobalMixOffset, hallReverbLevel, hallReverbSpillover]) {
+  hallReverbGlobalMixOffset, hallReverbLevel, hallReverbSpillover,
+  hallReverbDuckingEnabled, hallReverbDuckingThreshold, hallReverbDuckingAmount,
+  hallReverbDuckingAttack, hallReverbDuckingRelease]) {
   input.addEventListener("input", updateHallReverb);
   input.addEventListener("change", updateHallReverb);
 }
@@ -18481,14 +18503,30 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
     ...roomControlIds.map((id) => document.getElementById(id)),
     tailCases[0].control,
   ];
-  if (tailCases.some(({ control }) => !control) || roomControls.some((control) => !control)) {
+  const hallControlIds = [
+    "hall-reverb-decay-seconds", "hall-reverb-pre-delay-ms",
+    "hall-reverb-damping-hz", "hall-reverb-low-cut-hz", "hall-reverb-mix",
+    "hall-reverb-global-mix-enabled", "hall-reverb-global-mix-offset",
+    "hall-reverb-level-db", "hall-reverb-ducking-enabled",
+    "hall-reverb-ducking-threshold-db", "hall-reverb-ducking-amount-db",
+    "hall-reverb-ducking-attack-ms", "hall-reverb-ducking-release-ms",
+  ];
+  const hallControls = [
+    ...hallControlIds.map((id) => document.getElementById(id)),
+    tailCases[1].control,
+  ];
+  if (tailCases.some(({ control }) => !control) || roomControls.some((control) => !control) ||
+      hallControls.some((control) => !control)) {
     throw new Error("All four reverb Tails on bypass controls must be present in the effect picker.");
   }
   const previousTailValues = tailCases.map(({ control }) => control.checked);
   const previousRoomValues = roomControls.map((control) =>
     control.type === "checkbox" ? control.checked : control.value);
+  const previousHallValues = hallControls.map((control) =>
+    control.type === "checkbox" ? control.checked : control.value);
   const previousWorklet = workletNode;
-  const testEnabled = previousEffectState.map((_, index) => index === 0 || index === 28);
+  const testEnabled = previousEffectState.map((_, index) =>
+    index === 0 || index === 28 || index === 29);
   let source = null;
   try {
     const messages = [];
@@ -18501,6 +18539,20 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
         throw new Error(`${message} must serialize Tails at index ${tailIndex} to the WASM worklet; received ${JSON.stringify(latest)}.`);
       }
     }
+    hallReverbDuckingEnabled.checked = true;
+    hallReverbDuckingThreshold.value = "-36";
+    hallReverbDuckingAmount.value = "12";
+    hallReverbDuckingAttack.value = "5";
+    hallReverbDuckingRelease.value = "250";
+    hallReverbMix.value = "75";
+    updateHallReverb();
+    const duckingMessage = messages.at(-1);
+    if (duckingMessage?.type !== "hall-reverb" ||
+        duckingMessage.value[9] !== 1 || duckingMessage.value[10] !== -36 ||
+        duckingMessage.value[11] !== 12 || duckingMessage.value[12] !== 5 ||
+        duckingMessage.value[13] !== 250) {
+      throw new Error(`Hall wet-ducking controls did not serialize through the worklet: ${JSON.stringify(duckingMessage)}.`);
+    }
     workletNode = previousWorklet;
     roomControls[0].value = "0";
     roomControls[1].value = "8";
@@ -18510,6 +18562,7 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
     roomControls[5].value = "0";
     roomControls[6].checked = true;
     updateRoomReverb();
+    updateHallReverb();
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext) {
       throw new Error("Reverb Tails smoke test requires the ready WASM chain and local guitar DI audio.");
@@ -18545,8 +18598,25 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
     try { source.disconnect(); } catch { /* Already disconnected. */ }
     activeSource = null;
 
+    const activeCapturedSamples = Math.min(
+      Atomics.load(captureView, 0), captureBuffer.byteLength / Float32Array.BYTES_PER_ELEMENT,
+    );
+    const activeAudio = new Float32Array(captureBuffer, 0, activeCapturedSamples);
+    let activePeak = 0;
+    let activeSquares = 0;
+    for (const sample of activeAudio) {
+      activePeak = Math.max(activePeak, Math.abs(sample));
+      activeSquares += sample * sample;
+    }
+    const activeRms = Math.sqrt(activeSquares / Math.max(1, activeCapturedSamples));
+    if (activePeak < 1e-5 || activeRms < 1e-7) {
+      throw new Error(`Hall Reverb with wet-output ducking produced no measurable local guitar DI Play output (peak ${activePeak}, rms ${activeRms}).`);
+    }
+
     reverbRows[28].checked = false;
     workletNode.port.postMessage({ type: "enable", index: 28, value: false });
+    reverbRows[29].checked = false;
+    workletNode.port.postMessage({ type: "enable", index: 29, value: false });
     workletNode.port.postMessage({ type: "capture-reset" });
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
@@ -18555,7 +18625,7 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
     const minimumTailSamples = Math.min(captureCapacitySamples, 2048 * reference.channels);
     while (Atomics.load(captureView, 0) < minimumTailSamples) {
       if (performance.now() - captureStartedAt > 2000) {
-        throw new Error("Timed out capturing Room Reverb output after bypass with zero new guitar input.");
+        throw new Error("Timed out capturing reverb output after bypass with zero new guitar input.");
       }
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
@@ -18569,14 +18639,24 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
     }
     const tailRms = Math.sqrt(tailSquares / Math.max(1, capturedSamples));
     if (tailPeak < 1e-6 || tailRms < 1e-8) {
-      throw new Error(`Room Reverb Tails on bypass produced no captured wet drain from local guitar DI (peak ${tailPeak}, rms ${tailRms}).`);
+      throw new Error(`Reverb Tails on bypass produced no captured wet drain from local guitar DI (peak ${tailPeak}, rms ${tailRms}).`);
     }
     return {
       result: "passed",
       localGuitarDi: true,
       playButton: true,
-      uiWasmSerialization: tailCases.map(({ message }) => message),
-      enabledEffectIndex: 28,
+      uiWasmSerialization: [...tailCases.map(({ message }) => message), "hall-reverb-ducking"],
+      enabledEffectIndices: [28, 29],
+      wetDucking: {
+        enabled: true,
+        thresholdDbfs: -36,
+        maximumReductionDb: 12,
+        attackMs: 5,
+        releaseMs: 250,
+      },
+      activeCapturedSamples,
+      activePeak,
+      activeRms,
       tailsOnBypass: true,
       zeroNewInputDuringCapture: activeSource === null,
       capturedSamples,
@@ -18594,6 +18674,10 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
     roomControls.forEach((control, index) => {
       if (control.type === "checkbox") control.checked = previousRoomValues[index];
       else control.value = previousRoomValues[index];
+    });
+    hallControls.forEach((control, index) => {
+      if (control.type === "checkbox") control.checked = previousHallValues[index];
+      else control.value = previousHallValues[index];
     });
     updateRoomReverb();
     updateHallReverb();
@@ -34883,7 +34967,7 @@ async function runBrowserSelfTest() {
         bassGraphicEQ: [1, -1, 0.5, 2, -2, 0.5, 1, -0.5],
         shelfTiltEQ: [2, 1200, 2],
         roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0],
-        hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0],
+        hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250],
         plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0],
         springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0],
         autoSwell: [-90, 100, 150, 6, 0, 0.9],
@@ -35358,6 +35442,16 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(primeElevenReverbSmoke);
         document.title = "PASS · TabletFX Prime Eleven Reverb browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "hall-reverb-ducking") {
+        testResult.textContent = "Playing local guitar DI through Hall Reverb with wet-output ducking…";
+        const smoke = await runReverbBypassTailsBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(smoke);
+        document.title = "PASS · Hall Reverb wet-ducking browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "reverse-reverb") {

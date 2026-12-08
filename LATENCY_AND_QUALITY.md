@@ -2214,3 +2214,14 @@ The benchmark measured only the `StereoFilter::process()` call on an AMD Ryzen 9
 | Feedforward Comb zero delay / max depth | 3 | 0.2400% | 0.3825% | 1.1254% | 9.4049% | 50.2000% | 0/20,000 |
 
 The paired p95 deltas against the Low-pass baseline vary in sign: default Comb +0.0304/−0.0941/+0.1031 percentage points, maximum delay/depth +0.0015/−0.0371/−0.0166, and zero delay/maximum depth +0.1557/−0.0154/−0.0282. These differences do not isolate a reliable incremental CPU cost. Callback maxima are highly host-scheduling-sensitive; baseline had deadline-sized samples in all three runs, and one maximum-delay profile had five in run 3. The processor has 38,968 B state in all profiles; the comb mode adds 0 B, delay storage, and fixed latency. Measurements cover one `StereoFilter::process()` call, not total-chain CPU, and do not predict Android, Windows, or other device performance. The Windows MinGW build verifies compilation only; device timing and human listening remain open.
+
+## Line 6 Helix Stadium Ducking Reverb — Hall wet-output ducker (2026-12-08)
+
+These are isolated native processor-call times on an AMD Ryzen 9 5950X Release build at 48 kHz stereo, 128 frames per callback (2.6667 ms deadline), with 2,000 warm-up and 5,000 measured callbacks per profile. This project-authored option attenuates the Hall wet bus and performs no fixed-latency buffering. The existing Stadium documentation establishes the broad ducking role but not the current model's control values, detector law, or DSP; no product parity is claimed.
+
+| Hall Reverb profile | Native state | Increment over previous Hall record | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Wet ducking Off | 193,804 B | +56 B | 0.1901% | 0.3184% | 0.4530% | 0.7388% | 0.7875% | 0/5,000 |
+| Wet ducking On | 193,804 B | +56 B | 0.2134% | 0.3919% | 0.5978% | 0.8040% | 2.1642% | 0/5,000 |
+
+The median On-minus-Off difference was 0.0233 percentage points, about 0.62 µs per 2.667 ms callback; the higher percentiles vary with host scheduling. Both profiles have the same 193,804 B state, use the existing reverb buffers, add zero fixed latency, and record zero `process()` allocations. The maximum observed callback time remained below the 2.667 ms budget. These are desktop processor-call measurements, not target-device, round-trip, or full-chain guarantees. Full `make test`, browser/WASM, and MinGW build results are in `IMPLEMENTATION_CHECKLIST.md`.

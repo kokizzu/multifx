@@ -4,7 +4,7 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "219afadf5ad6762cb2e31a6e3c94e9ca72f43b51",
+  "previous_checkpoint_commit": "af8fc6abcd5956af4540162da39051a2ef383a82",
   "latest_audit": {
     "name": "Line 6 Helix Stadium XL 3 OSC Synth source audit",
     "date": "2026-12-08",
@@ -49,8 +49,8 @@
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Line 6 Helix Stadium XL — Ducking Reverb / REV-16",
-    "next_feature": "Implement a non-duplicative project-authored wet-output ducking reverb after the official catalogue confirms a Legacy Ducking model and the exact Stadium control table remains unavailable. Treat older Helix family material only as role evidence. Use safe project defaults; test native DSP, categorized browser/WASM Play on local guitar audio, Windows build/host path, memory, callback-budget CPU, latency, and allocations. Update the checklist and comparison, preserve source and firmware unknowns, and publish before taking the next item.",
+    "next_device": "Fractal Audio FM9 family — Reverb Stack/Hold / REV-13",
+    "next_feature": "Verify the November 2026 FM9-family Blocks Guide's Reverb Stack/Hold behavior, controls, and firmware/SKU applicability. Keep Hold (exclude new input and sustain the current tail) distinct from Stack (continue input while retaining the tail); Plex Delay Stack/Hold is not equivalent. If the Hall/Room implementation can add bounded, predictable behavior without uncontrolled memory or latency, build a project-authored reverb control with a safe default, categorized UI/WASM Play, native/browser tests, Windows build, callback-budget CPU, memory, and allocation checks. Preserve source and hardware unknowns, then publish before the next item.",
     "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Prismatic Delay audit complete as documentation-limited: Fender describes only a pitched delay and publishes no control, routing, DSP, or latency table; project Pitch Feedback Delay ID 55 is not established as equivalent. Cirrostratus Synthverb is already implemented and tested at Fender Reverb ID 126 / display 127; do not add a duplicate. Prime Drum Machine control research now covers v5.0.0 control behavior and current v5.2.0 release notes; the v5.2.0 guide's Drum Machine pages were not individually compared. Continue the independent general research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -4754,6 +4754,58 @@
         "Confirm exact FM9 Mark II Turbo applicability and installed device firmware; the current v12.0 page names Original/Turbo only.",
         "Measure sustained CPU/latency on target Android, Linux, and Windows devices; Windows cross-build is not a native device test.",
         "The source does not publish numeric Chorus ranges/defaults, waveform, modulation law, latency, or DSP cost. No Fractal settings, DSP, algorithm, or sound parity is claimed."
+      ]
+    },
+    {
+      "name": "Line 6 Helix Stadium Ducking Reverb wet-output implementation",
+      "device": "Line 6 Helix Stadium XL; installed firmware unknown",
+      "feature": "Optional project-authored wet-bus ducker on the existing Hall Reverb at picker ID 29; no new picker slot.",
+      "date": "2026-12-08",
+      "picker_index": 29,
+      "display_number": 30,
+      "category": "Reverb",
+      "official_sources": [
+        {
+          "title": "Helix Stadium model catalogue",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Current catalogue checked 2026-12-08; lists Ducking as a Legacy Reverb model, Line 6 Original, first appearing in v1.0."
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live selector checked 2026-12-08: v1.4 Rev D, v1.3 Rev B, and v1.2. It does not provide a Ducking-specific control table or numeric ranges. Installed firmware is unknown."
+        },
+        {
+          "title": "Helix Stadium hardware and Native release notes",
+          "urls": [
+            "https://kb.line6.com/helix-stadium-1-4-release-notes",
+            "https://line6.com/software/"
+          ],
+          "revision": "Hardware v1.4.2 notes dated 2026-10-27 and Native v1.4.1 notes dated 2026-10-29 were checked; neither notes a Ducking Reverb change. These releases do not establish installed hardware firmware."
+        },
+        {
+          "title": "M13 Advanced Users Guide Rev C",
+          "url": "https://line6.com/data/l/0a060072cc7048a35c3ac3ebf/application/pdf/M13%20Advanced%20Users%20Guide%20%28Rev%20C%29%20-%20English.pdf#page=65",
+          "revision": "Printed pp. 9-3 and 9-5 describe an older Hall-based Ducking role: reduce the whole wet reverb while playing and rise between phrases; common controls are Decay, Pre-delay, Tone, and Mix. This is family-role evidence, not current Stadium control values or topology."
+        },
+        {
+          "title": "Helix/HX 3.70 and 3.71 release notes",
+          "url": "https://line6.com/support/page/kb/effects-controllers/helix/helixhx-370371-release-notes-r1052/",
+          "revision": "Checked 2026-12-08; distinguishes whole-reverb ducking from Dynamic Bloom's feedback-only ducking."
+        }
+      ],
+      "documented_controls": "The current Stadium manual does not provide model-specific Ducking controls, numeric ranges, defaults, detector law, DSP, or latency. The older M13 guide provides only role evidence for whole-wet ducking and lists shared Hall controls Decay, Pre-delay, Tone, and Mix.",
+      "project_controls": "Default Off. Project controls: stereo-linked input detector; threshold −36 dBFS (−60…0), maximum wet attenuation 12 dB (0…24), attack 5 ms (1…100), and release 250 ms (20…2,000). The envelope attenuates the whole Hall wet bus after the reverb network; direct audio remains immediate. All controls, ranges, defaults, coefficients, and processing are project-authored, not Line 6 settings or parity.",
+      "status": "Native DSP and optional UI controls are integrated on the existing categorized Hall Reverb; automated native, browser/WASM Play/tails, Windows cross-build, and isolated callback-budget checks pass. Only hardware listening/device timing and source limitations remain.",
+      "verification": {
+        "native": "`make test` passes documentation validation, 13 audio-fixture safety checks, six effect-descriptor checks, and 163/163 CTests. Focused tests cover bounds, wet attenuation, immediate dry path, stereo-linked detection, reset, and no process-time allocation.",
+        "browser": "`make web-test-hall-reverb-ducking` passes HeadlessChrome 151 on local prerecorded Guitar-TECHS DI: categorized Reverb picker ID 29, UI-to-WASM settings, Play capture (35,840 samples, peak 0.0649225, RMS 0.0143988), then wet tail on bypass with zero new input (4,096 samples, peak 0.2318645, RMS 0.0841810). Full `make web-test` also passes browser/native output comparison.",
+        "windows": "`make windows-cross-build` passes the MinGW shared core and offline renderer. This is not native Windows UI or device playback.",
+        "performance": "`make bench` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.6667 ms), 2,000 warm-up and 5,000 measured callbacks: Hall Off p50/p95/p99/p99.9/max 0.1901/0.3184/0.4530/0.7388/0.7875%; ducking On 0.2134/0.3919/0.5978/0.8040/2.1642%. Both profiles use 193,804 B, miss 0/5,000 deadlines, add 0 fixed latency, and allocate 0 bytes in `process()`. State is +56 B versus the previously recorded Hall instance; toggling ducking adds no buffer or additional state. The median difference is +0.0233 percentage points (about 0.62 µs per callback). These are isolated desktop processor-call timings, not device/full-chain measurements."
+      },
+      "remaining": [
+        "Human listening, comparison with an actual Stadium, installed firmware applicability, and sustained Android/Linux/Windows device timing remain open.",
+        "The current Stadium manual does not supply exact Ducking controls/ranges/defaults, detector behavior, DSP cost, latency, or algorithm details; no Line 6 settings, DSP, or sound parity is claimed."
       ]
     }
   ],

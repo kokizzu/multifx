@@ -5569,6 +5569,21 @@ void run_bench() {
         return std::make_unique<tabletfx::HallReverb>(
             static_cast<float>(sample_rate), channels, parameters);
     }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("hall-reverb-ducking-active", [=] {
+        tabletfx::HallReverbParameters parameters;
+        parameters.decay_seconds = 3.2F;
+        parameters.pre_delay_ms = 32.0F;
+        parameters.damping_hz = 9000.0F;
+        parameters.low_cut_hz = 100.0F;
+        parameters.mix = 0.25F;
+        parameters.ducking_enabled = true;
+        parameters.ducking_threshold_db = -36.0F;
+        parameters.ducking_amount_db = 12.0F;
+        parameters.ducking_attack_ms = 5.0F;
+        parameters.ducking_release_ms = 250.0F;
+        return std::make_unique<tabletfx::HallReverb>(
+            static_cast<float>(sample_rate), channels, parameters);
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
     benchmark_reverb_tail_drain("hall-reverb-tail-drain", [=] {
         tabletfx::HallReverbParameters parameters;
         parameters.decay_seconds = 3.2F;

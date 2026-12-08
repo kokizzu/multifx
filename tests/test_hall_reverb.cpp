@@ -47,7 +47,11 @@ void test_defaults_bounds_and_owned_memory() {
     require(defaults.decay_seconds == 3.2F && defaults.pre_delay_ms == 32.0F &&
                 defaults.damping_hz == 9000.0F && defaults.low_cut_hz == 100.0F &&
                 defaults.mix == 0.25F && defaults.level_db == 0.0F &&
-                !defaults.global_mix_enabled && defaults.global_mix_offset == 0.0F,
+                !defaults.global_mix_enabled && defaults.global_mix_offset == 0.0F &&
+                !defaults.ducking_enabled && defaults.ducking_threshold_db == -36.0F &&
+                defaults.ducking_amount_db == 12.0F &&
+                defaults.ducking_attack_ms == 5.0F &&
+                defaults.ducking_release_ms == 250.0F,
             "Hall reverb defaults changed unexpectedly");
     require(reverb.id() == "hall-reverb", "Hall reverb id changed unexpectedly");
     require(reverb.memory_bytes() > sizeof(reverb) && reverb.memory_bytes() < 210000,
@@ -61,12 +65,21 @@ void test_defaults_bounds_and_owned_memory() {
     extreme.mix = 3.0F;
     extreme.level_db = 50.0F;
     extreme.global_mix_offset = 100.0F;
+    extreme.ducking_enabled = true;
+    extreme.ducking_threshold_db = 12.0F;
+    extreme.ducking_amount_db = 50.0F;
+    extreme.ducking_attack_ms = 0.0F;
+    extreme.ducking_release_ms = 10000.0F;
     reverb.configure(extreme);
     const auto bounded = reverb.parameters();
     require(bounded.decay_seconds == 12.0F && bounded.pre_delay_ms == 120.0F &&
                 bounded.damping_hz == 18000.0F && bounded.low_cut_hz == 1500.0F &&
                 bounded.mix == 1.0F && bounded.level_db == 12.0F &&
-                bounded.global_mix_offset == 50.0F,
+                bounded.global_mix_offset == 50.0F && bounded.ducking_enabled &&
+                bounded.ducking_threshold_db == 0.0F &&
+                bounded.ducking_amount_db == 24.0F &&
+                bounded.ducking_attack_ms == 1.0F &&
+                bounded.ducking_release_ms == 2000.0F,
             "Hall reverb controls were not clamped to documented safe ranges");
 
     tabletfx::HallReverbParameters invalid;
@@ -76,14 +89,141 @@ void test_defaults_bounds_and_owned_memory() {
     invalid.low_cut_hz = std::numeric_limits<float>::quiet_NaN();
     invalid.mix = std::numeric_limits<float>::quiet_NaN();
     invalid.level_db = std::numeric_limits<float>::infinity();
+    invalid.ducking_threshold_db = std::numeric_limits<float>::quiet_NaN();
+    invalid.ducking_amount_db = std::numeric_limits<float>::infinity();
+    invalid.ducking_attack_ms = std::numeric_limits<float>::quiet_NaN();
+    invalid.ducking_release_ms = std::numeric_limits<float>::infinity();
     invalid.global_mix_offset = std::numeric_limits<float>::quiet_NaN();
     reverb.configure(invalid);
     const auto safe = reverb.parameters();
     require(safe.decay_seconds == 3.2F && safe.pre_delay_ms == 32.0F &&
                 safe.damping_hz == 9000.0F && safe.low_cut_hz == 100.0F &&
                 safe.mix == 0.25F && safe.level_db == 0.0F &&
-                safe.global_mix_offset == 0.0F,
+                safe.global_mix_offset == 0.0F &&
+                safe.ducking_threshold_db == -36.0F &&
+                safe.ducking_amount_db == 12.0F &&
+                safe.ducking_attack_ms == 5.0F &&
+                safe.ducking_release_ms == 250.0F,
             "non-finite Hall reverb controls must fall back to defaults");
+}
+
+void test_wet_ducking_reduces_reverb_and_recovers_after_phrases() {
+    tabletfx::HallReverbParameters plain_parameters;
+    plain_parameters.pre_delay_ms = 0.0F;
+    plain_parameters.mix = 1.0F;
+    plain_parameters.decay_seconds = 3.2F;
+    plain_parameters.ducking_enabled = false;
+    auto ducked_parameters = plain_parameters;
+    ducked_parameters.ducking_enabled = true;
+    ducked_parameters.ducking_threshold_db = -36.0F;
+    ducked_parameters.ducking_amount_db = 18.0F;
+    ducked_parameters.ducking_attack_ms = 2.0F;
+    ducked_parameters.ducking_release_ms = 60.0F;
+
+    tabletfx::HallReverb plain(48000.0F, 1, plain_parameters);
+    tabletfx::HallReverb ducked(48000.0F, 1, ducked_parameters);
+    std::vector<float> plain_audio(32000, 0.0F);
+    for (std::size_t frame = 0; frame < 8000; ++frame) {
+        plain_audio[frame] = 0.25F * std::sin(0.037F * static_cast<float>(frame));
+    }
+    auto ducked_audio = plain_audio;
+    plain.process(plain_audio, 1);
+    ducked.process(ducked_audio, 1);
+
+    const double plain_play_energy = energy(plain_audio, 1, 6000, 8000);
+    const double ducked_play_energy = energy(ducked_audio, 1, 6000, 8000);
+    require(ducked_play_energy < plain_play_energy * 0.1,
+            "ducking must reduce the complete wet reverb while the input is above threshold");
+
+    const double plain_early_tail = energy(plain_audio, 1, 9000, 11000);
+    const double ducked_early_tail = energy(ducked_audio, 1, 9000, 11000);
+    const double plain_late_tail = energy(plain_audio, 1, 20000, 24000);
+    const double ducked_late_tail = energy(ducked_audio, 1, 20000, 24000);
+    require(plain_early_tail > 1.0e-8 && plain_late_tail > 1.0e-8,
+            "reference Hall reverb should retain measurable tail energy");
+    require(ducked_late_tail / plain_late_tail >
+                (ducked_early_tail / plain_early_tail) * 5.0,
+            "the wet reverb should recover as the input envelope releases between phrases");
+}
+
+void test_wet_ducking_is_stereo_linked_and_keeps_dry_path_immediate() {
+    tabletfx::HallReverbParameters parameters;
+    parameters.pre_delay_ms = 0.0F;
+    parameters.mix = 1.0F;
+    parameters.ducking_enabled = true;
+    parameters.ducking_threshold_db = -6.0F;
+    parameters.ducking_amount_db = 18.0F;
+    parameters.ducking_attack_ms = 1.0F;
+    parameters.ducking_release_ms = 100.0F;
+
+    tabletfx::HallReverb left_only(48000.0F, 2, parameters);
+    tabletfx::HallReverb linked(48000.0F, 2, parameters);
+    std::vector<float> quiet_right(12000 * 2, 0.0F);
+    auto loud_right = quiet_right;
+    for (std::size_t frame = 0; frame < 12000; ++frame) {
+        const float wave = std::sin(0.041F * static_cast<float>(frame));
+        quiet_right[frame * 2] = 0.2F * wave;
+        loud_right[frame * 2] = 0.2F * wave;
+        loud_right[frame * 2 + 1] = 0.9F * wave;
+    }
+    left_only.process(quiet_right, 2);
+    linked.process(loud_right, 2);
+    require(energy(loud_right, 2, 2500, 12000, 0) <
+                energy(quiet_right, 2, 2500, 12000, 0) * 0.2,
+            "a loud right channel must duck the shared stereo wet output, including left");
+
+    parameters.mix = 0.35F;
+    tabletfx::HallReverb dry_path(48000.0F, 1, parameters);
+    std::array<float, 8> impulse{};
+    impulse[0] = 0.4F;
+    dry_path.process(impulse, 1);
+    require(std::abs(impulse[0] - 0.4F * (1.0F - parameters.mix)) < 1.0e-6F,
+            "wet ducking must leave the immediate dry signal path without added latency");
+}
+
+void test_ducking_state_clears_on_no_tail_bypass_and_spills_when_enabled() {
+    tabletfx::HallReverbParameters parameters;
+    parameters.pre_delay_ms = 0.0F;
+    parameters.mix = 0.5F;
+    parameters.ducking_enabled = true;
+    parameters.ducking_threshold_db = -36.0F;
+    parameters.ducking_amount_db = 18.0F;
+    parameters.ducking_attack_ms = 2.0F;
+    parameters.ducking_release_ms = 60.0F;
+
+    tabletfx::HallReverb no_tails(48000.0F, 1, parameters);
+    std::array<float, 2048> loud{};
+    for (std::size_t frame = 0; frame < loud.size(); ++frame) {
+        loud[frame] = 0.25F * std::sin(0.05F * static_cast<float>(frame));
+    }
+    no_tails.process(loud, 1);
+    std::array<float, 64> bypass_audio{};
+    bypass_audio.fill(0.125F);
+    const auto dry_copy = bypass_audio;
+    no_tails.process_bypassed(bypass_audio, 1);
+    require(bypass_audio == dry_copy,
+            "disabled spillover must clear the reverb and preserve bypassed dry audio");
+
+    std::array<float, 256> quiet_after_reset{};
+    quiet_after_reset.fill(0.01F);
+    auto fresh_quiet = quiet_after_reset;
+    no_tails.process(quiet_after_reset, 1);
+    tabletfx::HallReverb fresh(48000.0F, 1, parameters);
+    fresh.process(fresh_quiet, 1);
+    require(quiet_after_reset == fresh_quiet,
+            "reset-on-bypass must clear the detector envelope as well as the reverb tail");
+
+    parameters.spillover = true;
+    tabletfx::HallReverb with_tails(48000.0F, 1, parameters);
+    std::array<float, 8192> excitation{};
+    excitation[0] = 0.8F;
+    with_tails.process(excitation, 1);
+    std::array<float, 8192> tail{};
+    with_tails.process_bypassed(tail, 1);
+    require(std::any_of(tail.begin(), tail.end(), [](float sample) {
+                return std::abs(sample) > 1.0e-7F;
+            }),
+            "enabled spillover must preserve a measurable wet tail through ducking");
 }
 
 void test_project_global_mix_offset() {
@@ -323,6 +463,7 @@ void test_block_partition_parameter_smoothing_and_invalid_audio() {
 void test_process_does_not_allocate() {
     tabletfx::HallReverbParameters parameters;
     parameters.spillover = true;
+    parameters.ducking_enabled = true;
     tabletfx::HallReverb reverb(48000.0F, 2, parameters);
     std::array<float, 1024> audio{};
     for (std::size_t frame = 0; frame < audio.size() / 2; ++frame) {
@@ -390,6 +531,9 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_owned_memory();
+        test_wet_ducking_reduces_reverb_and_recovers_after_phrases();
+        test_wet_ducking_is_stereo_linked_and_keeps_dry_path_immediate();
+        test_ducking_state_clears_on_no_tail_bypass_and_spills_when_enabled();
         test_project_global_mix_offset();
         test_dry_path_and_wet_predelay();
         test_decay_and_damping_change_the_tail();

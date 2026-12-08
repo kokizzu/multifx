@@ -19,6 +19,14 @@ struct HallReverbParameters {
     // Mix intact; it is applied when configuring the effect.
     bool global_mix_enabled = false;
     float global_mix_offset = 0.0F;
+    // Project-authored wet-bus ducking. The Legacy Stadium Ducking model is
+    // documented as ducking the complete reverb output, but current Stadium
+    // parameter values and detector behavior are not published.
+    bool ducking_enabled = false;
+    float ducking_threshold_db = -36.0F;
+    float ducking_amount_db = 12.0F;
+    float ducking_attack_ms = 5.0F;
+    float ducking_release_ms = 250.0F;
 };
 
 // Project-authored, algorithmic Hall reverb. The dry path has no added
@@ -71,6 +79,11 @@ private:
     float target_mix_ = 0.25F;
     float level_ = 1.0F;
     float target_level_ = 1.0F;
+    float ducking_threshold_ = 0.015848932F;
+    float ducking_min_gain_ = 0.251188636F;
+    float ducking_attack_coefficient_ = 0.0F;
+    float ducking_release_coefficient_ = 0.0F;
+    float ducking_envelope_ = 0.0F;
     float highpass_step_ = 0.0F;
     float highcut_step_ = 0.0F;
     float predelay_step_ = 0.0F;

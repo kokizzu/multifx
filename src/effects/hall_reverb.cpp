@@ -99,7 +99,16 @@ void HallReverb::configure(HallReverbParameters parameters) noexcept {
     parameters.level_db = std::clamp(finite_or(parameters.level_db, 0.0F), -24.0F, 12.0F);
     parameters.global_mix_offset = std::clamp(
         finite_or(parameters.global_mix_offset, 0.0F), -50.0F, 50.0F);
+    parameters.ducking_threshold_db = std::clamp(
+        finite_or(parameters.ducking_threshold_db, -36.0F), -60.0F, 0.0F);
+    parameters.ducking_amount_db = std::clamp(
+        finite_or(parameters.ducking_amount_db, 12.0F), 0.0F, 24.0F);
+    parameters.ducking_attack_ms = std::clamp(
+        finite_or(parameters.ducking_attack_ms, 5.0F), 1.0F, 100.0F);
+    parameters.ducking_release_ms = std::clamp(
+        finite_or(parameters.ducking_release_ms, 250.0F), 20.0F, 2000.0F);
     parameters_ = parameters;
+    if (!parameters_.ducking_enabled) ducking_envelope_ = 0.0F;
     target_decay_seconds_ = parameters_.decay_seconds;
     update_targets();
 }
@@ -116,6 +125,12 @@ void HallReverb::update_targets() noexcept {
             target_mix_ + parameters_.global_mix_offset * 0.01F, 0.0F, 1.0F);
     }
     target_level_ = std::pow(10.0F, parameters_.level_db / 20.0F);
+    ducking_threshold_ = std::pow(10.0F, parameters_.ducking_threshold_db / 20.0F);
+    ducking_min_gain_ = std::pow(10.0F, -parameters_.ducking_amount_db / 20.0F);
+    ducking_attack_coefficient_ = std::exp(
+        -1.0F / (0.001F * parameters_.ducking_attack_ms * sample_rate_));
+    ducking_release_coefficient_ = std::exp(
+        -1.0F / (0.001F * parameters_.ducking_release_ms * sample_rate_));
 
     for (std::uint16_t channel = 0; channel < channels_; ++channel) {
         for (std::size_t index = 0; index < kHallCombMs.size(); ++index) {
@@ -225,6 +240,28 @@ void HallReverb::process_internal(std::span<float> interleaved,
     for (std::size_t frame = 0; frame < frames; ++frame) {
         advance_parameters();
         const std::size_t frame_offset = frame * channels_;
+        float wet_duck_gain = 1.0F;
+        if (parameters_.ducking_enabled) {
+            float detector = 0.0F;
+            for (std::uint16_t channel = 0; channel < channels_; ++channel) {
+                const float input = interleaved[frame_offset + channel];
+                const float finite_input = std::isfinite(input) ? input : 0.0F;
+                detector = std::max(
+                    detector, std::abs(std::clamp(finite_input, -8.0F, 8.0F)));
+            }
+            const float coefficient = detector > ducking_envelope_
+                                          ? ducking_attack_coefficient_
+                                          : ducking_release_coefficient_;
+            ducking_envelope_ = coefficient * ducking_envelope_ +
+                                (1.0F - coefficient) * detector;
+            if (!std::isfinite(ducking_envelope_)) ducking_envelope_ = 0.0F;
+            const float above_threshold =
+                std::max(0.0F, ducking_envelope_ - ducking_threshold_);
+            const float duck_strength = std::clamp(
+                above_threshold / std::max(ducking_threshold_, 1.0e-6F),
+                0.0F, 1.0F);
+            wet_duck_gain = 1.0F - duck_strength * (1.0F - ducking_min_gain_);
+        }
         for (std::uint16_t channel = 0; channel < channels_; ++channel) {
             const std::size_t sample_index = frame_offset + channel;
             const float passthrough = std::isfinite(interleaved[sample_index])
@@ -248,6 +285,7 @@ void HallReverb::process_internal(std::span<float> interleaved,
                 static_cast<std::size_t>(channel) * kHallDiffuserMs.size();
             wet = process_diffuser(diffusers_[diffuser_offset], wet);
             wet = process_diffuser(diffusers_[diffuser_offset + 1], wet);
+            wet *= wet_duck_gain;
 
             const float output = bypassed ? passthrough + wet * mix_ * level_
                                           : dry * (1.0F - mix_) + wet * mix_ * level_;
@@ -261,6 +299,7 @@ void HallReverb::reset() noexcept {
     predelay_index_.fill(0);
     input_previous_.fill(0.0F);
     highpass_previous_.fill(0.0F);
+    ducking_envelope_ = 0.0F;
     for (auto& line : combs_) {
         line.index = 0;
         line.damping_state = 0.0F;

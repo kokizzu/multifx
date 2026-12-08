@@ -4740,7 +4740,12 @@ public:
                                float damping_hz, float low_cut_hz, float mix,
                                float level_db, std::uint32_t spillover,
                                std::uint32_t global_mix_enabled,
-                               float global_mix_offset) noexcept {
+                               float global_mix_offset,
+                               std::uint32_t ducking_enabled,
+                               float ducking_threshold_db,
+                               float ducking_amount_db,
+                               float ducking_attack_ms,
+                               float ducking_release_ms) noexcept {
         auto* reverb = static_cast<tabletfx::HallReverb*>(effects_[29].effect.get());
         tabletfx::HallReverbParameters parameters;
         parameters.decay_seconds = decay_seconds;
@@ -4752,6 +4757,11 @@ public:
         parameters.spillover = spillover != 0U;
         parameters.global_mix_enabled = global_mix_enabled != 0U;
         parameters.global_mix_offset = global_mix_offset;
+        parameters.ducking_enabled = ducking_enabled != 0U;
+        parameters.ducking_threshold_db = ducking_threshold_db;
+        parameters.ducking_amount_db = ducking_amount_db;
+        parameters.ducking_attack_ms = ducking_attack_ms;
+        parameters.ducking_release_ms = ducking_release_ms;
         reverb->configure(parameters);
     }
 
@@ -7148,11 +7158,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_hall_reverb(
     void* opaque, float decay_seconds, float pre_delay_ms, float damping_hz,
     float low_cut_hz, float mix, float level_db,
     std::uint32_t spillover, std::uint32_t global_mix_enabled,
-    float global_mix_offset) noexcept {
+    float global_mix_offset, std::uint32_t ducking_enabled,
+    float ducking_threshold_db, float ducking_amount_db,
+    float ducking_attack_ms, float ducking_release_ms) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_hall_reverb(
             decay_seconds, pre_delay_ms, damping_hz, low_cut_hz, mix, level_db,
-            spillover, global_mix_enabled, global_mix_offset);
+            spillover, global_mix_enabled, global_mix_offset, ducking_enabled,
+            ducking_threshold_db, ducking_amount_db, ducking_attack_ms,
+            ducking_release_ms);
     }
 }
 

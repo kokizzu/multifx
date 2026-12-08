@@ -992,6 +992,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                       acoustic_simulator_only: bool = False,
                       porta_box424_only: bool = False,
                       prime_eleven_reverb_only: bool = False,
+                      hall_reverb_ducking_only: bool = False,
                        reverse_reverb_only: bool = False,
                        barber_pole_phaser_only: bool = False,
                        poly_sustain_only: bool = False,
@@ -1111,6 +1112,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                             or acoustic_simulator_only
                               or porta_box424_only
                                or prime_eleven_reverb_only
+                               or hall_reverb_ducking_only
                                or reverse_reverb_only
                                or barber_pole_phaser_only
                                or poly_sustain_only
@@ -1702,6 +1704,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=porta-box424"
         elif prime_eleven_reverb_only:
             url = base_url + "/web/index.html?selftest=prime-eleven-reverb"
+        elif hall_reverb_ducking_only:
+            url = base_url + "/web/index.html?selftest=hall-reverb-ducking"
         elif reverse_reverb_only:
             url = base_url + "/web/index.html?selftest=reverse-reverb"
         elif barber_pole_phaser_only:
@@ -2083,6 +2087,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif fractal_plex_verb_only:
             print("Focused project Feedback Reverb browser/WASM local-guitar Play and reset smoke passed.")
             print(json.dumps(report, indent=2))
+        elif hall_reverb_ducking_only:
+            print("Focused Hall Reverb wet-ducking browser/WASM local-guitar Play, control serialization, and tail smoke passed.")
+            print(json.dumps(report, indent=2))
         elif project_shimmer_verb_only:
             print("Focused project Shimmer Verb browser/WASM local-guitar Play, capture, and reset smoke passed (no Fractal DSP/sound parity claim).")
             print(json.dumps(report, indent=2))
@@ -2350,6 +2357,7 @@ def main() -> None:
         "test-poly-sustain",
         "test-porta-box424",
         "test-prime-eleven-reverb",
+        "test-hall-reverb-ducking",
         "test-reverse-reverb",
         "test-barber-pole-phaser",
         "test-multiband-compressor",
@@ -2429,6 +2437,8 @@ def main() -> None:
         browser_test(porta_box424_only=True)
     elif action == "test-prime-eleven-reverb":
         browser_test(prime_eleven_reverb_only=True)
+    elif action == "test-hall-reverb-ducking":
+        browser_test(hall_reverb_ducking_only=True)
     elif action == "test-reverse-reverb":
         browser_test(reverse_reverb_only=True)
     elif action == "test-barber-pole-phaser":
