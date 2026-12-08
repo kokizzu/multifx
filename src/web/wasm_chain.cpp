@@ -4515,7 +4515,11 @@ public:
                                   float diffusion, float early_level,
                                   float damping_hz, float low_cut_hz,
                                   float level_db,
-                                  std::uint32_t spillover) noexcept {
+                                  std::uint32_t spillover, float late_level,
+                                  float early_decay, float early_diffusion,
+                                  float early_diffusion_time_ms,
+                                  float late_input_mix,
+                                  float stereo_spacing_ms) noexcept {
         chamber_reverb_parameters_.mix = mix;
         chamber_reverb_parameters_.decay_seconds = decay_seconds;
         chamber_reverb_parameters_.pre_delay_ms = pre_delay_ms;
@@ -4526,6 +4530,13 @@ public:
         chamber_reverb_parameters_.low_cut_hz = low_cut_hz;
         chamber_reverb_parameters_.level_db = level_db;
         chamber_reverb_parameters_.spillover = spillover != 0U;
+        chamber_reverb_parameters_.late_level = late_level;
+        chamber_reverb_parameters_.early_decay = early_decay;
+        chamber_reverb_parameters_.early_diffusion = early_diffusion;
+        chamber_reverb_parameters_.early_diffusion_time_ms =
+            early_diffusion_time_ms;
+        chamber_reverb_parameters_.late_input_mix = late_input_mix;
+        chamber_reverb_parameters_.stereo_spacing_ms = stereo_spacing_ms;
         if (chamber_reverb_) {
             chamber_reverb_->configure(chamber_reverb_parameters_);
             chamber_reverb_parameters_ = chamber_reverb_->parameters();
@@ -8333,11 +8344,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_chamber_reverb(
     void* opaque, float mix, float decay_seconds, float pre_delay_ms,
     float size, float diffusion, float early_level, float damping_hz,
     float low_cut_hz, float level_db,
-    std::uint32_t spillover) noexcept {
+    std::uint32_t spillover, float late_level, float early_decay,
+    float early_diffusion, float early_diffusion_time_ms,
+    float late_input_mix, float stereo_spacing_ms) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_chamber_reverb(
             mix, decay_seconds, pre_delay_ms, size, diffusion, early_level,
-            damping_hz, low_cut_hz, level_db, spillover);
+            damping_hz, low_cut_hz, level_db, spillover, late_level,
+            early_decay, early_diffusion, early_diffusion_time_ms,
+            late_input_mix, stereo_spacing_ms);
     }
 }
 

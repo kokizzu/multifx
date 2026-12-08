@@ -163,6 +163,12 @@ int main() {
     maximum.size = 1.5F;
     maximum.diffusion = 1.0F;
     maximum.early_level = 1.0F;
+    maximum.late_level = 1.0F;
+    maximum.early_decay = 1.0F;
+    maximum.early_diffusion = 1.0F;
+    maximum.early_diffusion_time_ms = 10.0F;
+    maximum.late_input_mix = 1.0F;
+    maximum.stereo_spacing_ms = 4.0F;
     maximum.damping_hz = 16000.0F;
     maximum.low_cut_hz = 800.0F;
     maximum.mix = 0.35F;

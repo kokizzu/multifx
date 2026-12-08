@@ -2,6 +2,28 @@
 
 ## FM9 Mark II Turbo
 
+### Reverb early-reflection branch and controls (2026-12-08)
+
+The November 2026 Fractal Audio Blocks Guide names FM9 on its cover and lists
+two Reverb blocks in the FM9 column of its product table (printed pp. 1–3).
+Its Reverb diagram (p. 93) shows Early Reflections and Reverb Tail as parallel
+branches inside the Reverb block, not as a separate effect block. The Advanced
+page documents Early Level, Late Level, Early Diffusion, Early Diffusion Time,
+Early Decay, Late Input Mix, and Mic Spacing for early-reflection level,
+character, routing, and stereo width (pp. 94–95). Plate types omit the early
+reflection controls; spring types have their own parameters.
+
+The guide describes Economy/Normal/High/Ultra-High as qualitative reverb
+quality-versus-CPU choices and says Echo Density affects CPU. It gives no
+numeric DSP percentage or algorithm latency. Although the PDF names FM9, the
+[FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/) describes
+the guide as covering Axe-Fx III/FM3 and lists firmware v12.0 (2026-07-07) for
+FM9 Original/Turbo, not FM9 Mark II Turbo by name. Exact applicability to this
+revision and installed firmware remain unresolved; do not infer them from the
+family guide.
+
+Source: [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed pp. 1–3, 93–95; [FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/) — checked 2026-12-08.
+
 ### Chamber and large-space Reverb types (2026-12-08)
 
 The November 2026 Fractal Audio Blocks Guide, printed pp. 93–95, names

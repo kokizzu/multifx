@@ -16,7 +16,7 @@ constexpr std::array<float, 4U> kEarlyTapWeights{0.42F, 0.27F, 0.19F, 0.12F};
 constexpr std::array<float, 4U> kInputSigns{1.0F, -1.0F, 1.0F, -1.0F};
 constexpr float kMaximumSize = 1.5F;
 constexpr float kMaximumPredelayMs = 80.0F;
-constexpr float kMaximumHistoryMs = 120.0F;
+constexpr float kMaximumHistoryMs = 144.0F;
 constexpr float kMaximumParameterRampMs = 20.0F;
 constexpr float kStereoOffsetMs = 0.31F;
 constexpr float kMaxInternalSample = 8.0F;
@@ -109,6 +109,21 @@ void ChamberReverb::configure(ChamberReverbParameters parameters) noexcept {
         finite_or(parameters.diffusion, defaults.diffusion), 0.0F, 1.0F);
     parameters.early_level = std::clamp(
         finite_or(parameters.early_level, defaults.early_level), 0.0F, 1.0F);
+    parameters.late_level = std::clamp(
+        finite_or(parameters.late_level, defaults.late_level), 0.0F, 1.0F);
+    parameters.early_decay = std::clamp(
+        finite_or(parameters.early_decay, defaults.early_decay), 0.0F, 1.0F);
+    parameters.early_diffusion = std::clamp(
+        finite_or(parameters.early_diffusion, defaults.early_diffusion), 0.0F, 1.0F);
+    parameters.early_diffusion_time_ms = std::clamp(
+        finite_or(parameters.early_diffusion_time_ms,
+                  defaults.early_diffusion_time_ms),
+        0.0F, 10.0F);
+    parameters.late_input_mix = std::clamp(
+        finite_or(parameters.late_input_mix, defaults.late_input_mix), 0.0F, 1.0F);
+    parameters.stereo_spacing_ms = std::clamp(
+        finite_or(parameters.stereo_spacing_ms, defaults.stereo_spacing_ms),
+        0.0F, 4.0F);
     parameters.damping_hz = std::clamp(
         finite_or(parameters.damping_hz, defaults.damping_hz), 700.0F,
         std::min(16000.0F, sample_rate_ * 0.45F));
@@ -126,6 +141,14 @@ void ChamberReverb::update_targets() noexcept {
     size_target_ = parameters_.size;
     diffusion_target_ = parameters_.diffusion;
     early_level_target_ = parameters_.early_level;
+    late_level_target_ = parameters_.late_level;
+    early_decay_target_ = parameters_.early_decay;
+    early_diffusion_target_ = parameters_.early_diffusion;
+    early_diffusion_time_target_samples_ =
+        parameters_.early_diffusion_time_ms * sample_rate_ / 1000.0F;
+    late_input_mix_target_ = parameters_.late_input_mix;
+    stereo_spacing_target_samples_ =
+        parameters_.stereo_spacing_ms * sample_rate_ / 1000.0F;
     mix_target_ = parameters_.mix;
     level_target_ = gain_from_db(parameters_.level_db);
     damping_target_alpha_ =
@@ -151,6 +174,17 @@ void ChamberReverb::update_targets() noexcept {
     size_step_ = (size_target_ - size_) / ramp;
     diffusion_step_ = (diffusion_target_ - diffusion_) / ramp;
     early_level_step_ = (early_level_target_ - early_level_) / ramp;
+    late_level_step_ = (late_level_target_ - late_level_) / ramp;
+    early_decay_step_ = (early_decay_target_ - early_decay_) / ramp;
+    early_diffusion_step_ =
+        (early_diffusion_target_ - early_diffusion_) / ramp;
+    early_diffusion_time_step_ =
+        (early_diffusion_time_target_samples_ - early_diffusion_time_samples_) /
+        ramp;
+    late_input_mix_step_ =
+        (late_input_mix_target_ - late_input_mix_) / ramp;
+    stereo_spacing_step_ =
+        (stereo_spacing_target_samples_ - stereo_spacing_samples_) / ramp;
     mix_step_ = (mix_target_ - mix_) / ramp;
     level_step_ = (level_target_ - level_) / ramp;
     damping_alpha_step_ = (damping_target_alpha_ - damping_alpha_) / ramp;
@@ -167,6 +201,12 @@ void ChamberReverb::advance_parameters() noexcept {
     size_ += size_step_;
     diffusion_ += diffusion_step_;
     early_level_ += early_level_step_;
+    late_level_ += late_level_step_;
+    early_decay_ += early_decay_step_;
+    early_diffusion_ += early_diffusion_step_;
+    early_diffusion_time_samples_ += early_diffusion_time_step_;
+    late_input_mix_ += late_input_mix_step_;
+    stereo_spacing_samples_ += stereo_spacing_step_;
     mix_ += mix_step_;
     level_ += level_step_;
     damping_alpha_ += damping_alpha_step_;
@@ -181,6 +221,12 @@ void ChamberReverb::settle_parameters() noexcept {
     size_ = size_target_;
     diffusion_ = diffusion_target_;
     early_level_ = early_level_target_;
+    late_level_ = late_level_target_;
+    early_decay_ = early_decay_target_;
+    early_diffusion_ = early_diffusion_target_;
+    early_diffusion_time_samples_ = early_diffusion_time_target_samples_;
+    late_input_mix_ = late_input_mix_target_;
+    stereo_spacing_samples_ = stereo_spacing_target_samples_;
     mix_ = mix_target_;
     level_ = level_target_;
     damping_alpha_ = damping_target_alpha_;
@@ -234,19 +280,41 @@ float ChamberReverb::process_channel(float input,
     storage_[input_offset + input_index] = safe_sample(input);
 
     float early = 0.0F;
+    float decay_gain = 1.0F;
     for (std::size_t tap = 0U; tap < kEarlyTapMs.size(); ++tap) {
-        const float tap_samples =
-            (predelay_samples_ + kEarlyTapMs[tap] * size_ * sample_rate_ / 1000.0F);
-        early += kEarlyTapWeights[tap] * read_input_history(channel, tap_samples);
+        const float stereo_spacing = channel == 0U
+            ? 0.0F
+            : stereo_spacing_samples_ *
+                  static_cast<float>(tap + 1U) /
+                  static_cast<float>(kEarlyTapMs.size());
+        const float tap_samples = predelay_samples_ +
+            kEarlyTapMs[tap] * size_ * sample_rate_ / 1000.0F + stereo_spacing;
+        const float direct_reflection =
+            read_input_history(channel, tap_samples);
+        float reflection = direct_reflection;
+        if (early_diffusion_ > 0.0F && early_diffusion_time_samples_ > 0.0F) {
+            const float first_scatter = read_input_history(
+                channel, tap_samples + early_diffusion_time_samples_);
+            const float second_scatter = read_input_history(
+                channel, tap_samples + 2.0F * early_diffusion_time_samples_);
+            const float diffused = 0.50F * direct_reflection +
+                                   0.35F * first_scatter +
+                                   0.15F * second_scatter;
+            reflection = (1.0F - early_diffusion_) * direct_reflection +
+                         early_diffusion_ * diffused;
+        }
+        early += kEarlyTapWeights[tap] * decay_gain * reflection;
+        decay_gain *= 1.0F - early_decay_;
     }
     const float delayed_input = read_input_history(channel, predelay_samples_);
     input_history_index_[channel] = input_index + 1U == input_history_capacity_
         ? 0U
         : input_index + 1U;
 
+    const float late_input = delayed_input + late_input_mix_ * early;
     const float first_diffusion = process_diffuser(
         diffusers_[static_cast<std::size_t>(channel) * kDiffusersPerChannel],
-        delayed_input);
+        late_input);
     const float diffused_input = process_diffuser(
         diffusers_[static_cast<std::size_t>(channel) * kDiffusersPerChannel + 1U],
         first_diffusion);
@@ -282,7 +350,7 @@ float ChamberReverb::process_channel(float input,
 
     const float late = kHadamardScale *
                        (delayed[0] + delayed[1] + delayed[2] + delayed[3]);
-    const float wet = early_level_ * early + late;
+    const float wet = early_level_ * early + late_level_ * late;
     const float filtered = low_cut_alpha_ *
         (highpass_output_state_[channel] + wet - highpass_input_state_[channel]);
     highpass_input_state_[channel] = wet;

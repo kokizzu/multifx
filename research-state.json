@@ -4,51 +4,52 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "74eece6d50c63f6cf245390cd83d8aa5e46d544c",
+  "previous_checkpoint_commit": "7a54fcec360bc1d3dc1b2aa07e2338d33c24b5dc",
   "latest_audit": {
-    "name": "Flagship Chamber and large-space ambience audit",
+    "name": "Flagship Early-reflection and ambience control audit",
     "date": "2026-12-08",
     "category": "Reverb",
     "picker_index": 156,
     "display_number": 157,
     "official_sources": [
-      {"title": "Fractal Audio Systems Blocks Guide", "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf", "revision": "November 2026 edition, printed pp. 93–96; checked 2026-12-08. Names Chamber as a Reverb family and documents shared Reverb/spring controls, but no Chamber-specific control table, numeric DSP, or latency."},
+      {"title": "Fractal Audio Systems Blocks Guide", "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf", "revision": "November 2026 edition, checked 2026-12-08. Printed pp. 1–3 list Reverb-block capacity; pp. 93–95 show Early Reflections and Reverb Tail branches and controls Early/Late Level, Early Diffusion/Time/Decay, Late Input Mix, Mic Spacing, plus qualitative quality/CPU choices. No numeric DSP percentage or latency. pp. 93–96 name Chamber as a family but give no Chamber-specific controls."},
       {"title": "FM9 Downloads", "url": "https://www.fractalaudio.com/fm9-downloads/", "revision": "Checked 2026-12-08. v12.0 is listed for FM9 Original/Turbo, not Mark II Turbo by name; guide summary says Axe-Fx III/FM3 while the PDF names FM9. Installed firmware and exact SKU applicability are unknown."},
-      {"title": "Fender Tone Master Pro Model Guide", "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf", "revision": "v1.1.100 / Rev. A; checked 2026-12-08. Printed p. 54 lists Large Room controls; spring rows and convolution limit are separately documented. This older guide does not verify current Model Guide H."},
+      {"title": "Fender Tone Master Pro Model Guide", "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf", "revision": "v1.1.100 / Rev. A; checked 2026-12-08. Printed p. 54 lists Large Room controls and Large Plate Balance for early/late reflections. This older guide does not verify current Model Guide H or installed firmware."},
       {"title": "Fender Tone Master Pro Firmware Updates", "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates", "revision": "Checked 2026-12-08; lists v1.8.87 dated 2026-11-23. Not installed-device evidence."},
-      {"title": "Line 6 Helix Stadium model catalogue", "url": "https://line6.com/helix-stadium-models/", "revision": "Current page checked 2026-12-08; lists legacy Chamber and Mono/Stereo Hot Springs, ’63 Spring, and Spring."},
-      {"title": "Line 6 Helix Stadium Effects manual", "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks", "revision": "Online manual checked 2026-12-08; gives Reverb ambience category-level guidance but no Chamber-specific table; revision labels are inconsistent and installed hardware firmware is unknown."},
+      {"title": "Line 6 Helix Stadium model catalogue", "url": "https://line6.com/helix-stadium-models/", "revision": "Current page checked 2026-12-08; lists legacy Chamber, Dynamic Ambience (Mono/Stereo Line 6 Original; first appearance 1.0), and Mono/Stereo Hot Springs, ’63 Spring, and Spring."},
+      {"title": "Line 6 Helix Stadium Effects manual", "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks", "revision": "Online manual checked 2026-12-08; provides category/shared Reverb controls but no Chamber- or Dynamic Ambience-specific early/late table. Revision labels vary; installed hardware firmware is unknown."},
       {"title": "Line 6 M5/M9/M13 FX Parameters", "url": "https://line6.com/data/6/0a060b316ac34f0593fabe278/application/pdf/M13/M9/M5%20FX%20Parameters%20-%20English%20%28%20Rev%20B%20%29.pdf", "revision": "Rev. B, printed pp. 5-1–5-2; Chamber row lists Decay, Pre-Delay, Tone, and Mix. Shared 20–200 ms Pre-Delay range is M9/M13 evidence only, not Stadium settings."},
       {"title": "HeadRush Prime product page and Downloads", "url": "https://www.headrushfx.com/prime", "revision": "Checked 2026-12-08. Lists Fender-inspired Spring Reverb, HeadRush Original Spring Guru, and v5.2 guide/firmware; reviewed materials did not verify spring controls."},
       {"title": "XRecer XR1 Effects List", "url": "https://wiki.xrecer.com/docs/effect-list/index.html", "revision": "User Manual V1.1.0, November 2026, checked 2026-12-08. Names Spring Pro and Spring Pro-Stereo; no model controls or performance figures."},
       {"title": "Melofty AXOM MAX User Manual", "url": "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf", "revision": "V1.7.4 dated 2026-08-31; checked 2026-12-08. Does not enumerate spring model names or settings."},
-      {"title": "Melofty AXOM MAX Downloads", "url": "https://www.meloftyaudio.com/support/downloads", "revision": "Checked 2026-12-08; lists V1.9.2 without an effect-specific spring changelog."}
+      {"title": "Melofty AXOM MAX Downloads", "url": "https://www.meloftyaudio.com/support/downloads", "revision": "Checked 2026-12-08; lists V1.9.2 without an effect-specific spring changelog."},
+      {"title": "Legacy Line 6 Helix Dynamic Ambience reference", "url": "https://line6.com/software/index.html?hardware=Helix&locale=en_US&name=All&submit_form=set", "revision": "Checked 2026-12-08. Family-level documentation describes Shape blending early/late reflections and Room Size; it does not establish identical controls on Helix Stadium XL."}
     ],
     "secondary_sources": [
       {"title": "Bonedo Melofty AXOM MAX review and demo", "url": "https://www.bonedo.de/artikel/test-melofty-axom-max-konkurrenz-fuer-line-6-neural-kemper-und-co/", "revision": "Checked 2026-12-08. Demo sample label says “Spring Reverb & Tremolo”; this partial secondary lead does not prove the menu model or controls."}
     ],
-    "device": "Fractal FM9 family, Fender Tone Master Pro, and Line 6 Helix Stadium XL for REV-06; broader spring source audit also includes HeadRush Prime, XRecer XR1, and Melofty AXOM MAX. Installed firmware remains unknown.",
-    "feature": "REV-05 spring source audit and project-authored voicing controls, followed by REV-06 Chamber/large-room source audit and separate project-authored Chamber Reverb at ID 156. No named-device emulation or vendor parity is claimed.",
-    "documented_controls": "REV-06: Fractal's November 2026 Blocks Guide names Chamber as a Reverb family and describes shared controls, but gives no Chamber-specific table or numeric DSP/latency. Line 6's current Stadium catalogue lists legacy Chamber; the live manual gives category-level Reverb information only. The old M5/M9/M13 Rev. B table lists Chamber Decay, Pre-Delay, Tone, and Mix; 20–200 ms is shared M9/M13 evidence, not Stadium settings. Fender's older Tone Master Pro v1.1.100 / Rev. A guide lists Large Room with Mix, Pre-Delay, Decay, Damping, Diffuse, Room Size, High/Low EQ, Dispersion, and Spillover; it is a separate large-room role, not Chamber equivalence. REV-05 spring controls and source qualifications remain preserved in the preceding checkpoint.",
-    "project_controls": "Chamber Reverb at Reverb ID 156/display 157, disabled by default. Project defaults: Mix 0.22, Decay 1.35 s, Pre-Delay 8 ms, Size 0.75, Diffusion 0.72, Early Level 0.40, Damping 8 kHz, Low Cut 80 Hz, Level 0 dB, Spillover Off. Four-line short FDN, four early taps, two short diffusers, control ranges, and processing are project-authored. Native state 102,752 B; active/disabled WASM state 102,512/0 B; zero fixed dry latency and process allocations. No vendor topology, settings, DSP, latency, or sound parity.",
-    "status": "REV-06 source audit, categorized project implementation, native/browser/WASM automated tests, MinGW Windows cross-build, and callback benchmark are complete. Human listening, hardware comparison, installed firmware, exact FM9 Mark II Turbo applicability, and sustained target-device timing remain open.",
+    "device": "Fractal FM9 family, Line 6 Helix Stadium XL, and Fender Tone Master Pro. Installed firmware remains unknown.",
+    "feature": "REV-07 source audit of early-reflection/ambience controls and project-authored extension of the existing Chamber Reverb at ID 156. No new picker row or named-device emulation.",
+    "documented_controls": "Fractal's November 2026 Blocks Guide (pp. 1–3, 93–95) shows Early Reflections and Reverb Tail as branches inside one Reverb block; it documents Early/Late Level, Early Diffusion, Early Diffusion Time, Early Decay (higher means faster decay), Late Input Mix, Mic Spacing, and qualitative quality/CPU choices. It gives no numeric DSP percentage or latency. The FM9 PDF/Downloads scope conflict and lack of Mark II Turbo firmware naming remain unresolved. Stadium Dynamic Ambience is listed as a Mono/Stereo Line 6 Original first appearing in firmware 1.0, but current Stadium documentation provides no model-specific early/late controls. Legacy Helix software Shape/Room Size controls are not transferred to Stadium. Fender's older v1.1.100 / Rev. A Large Plate Balance blends early/late reflections; it is not a standalone Early Reflections effect, and current guide applicability is unknown. REV-06 Chamber and REV-05 spring sources/qualifications remain preserved in earlier checkpoints.",
+    "project_controls": "Existing project-authored Chamber Reverb at Reverb ID 156/display 157, disabled by default; no new effect. Its 16 values remain in the same browser/WASM slot. REV-06 defaults are preserved; new defaults: Late Level 1.0, Early Decay 0, Early Diffusion 0, Early Diffusion Time 2 ms (inactive at zero diffusion), Late Input Mix 0, Mic Spacing 0 ms. New project ranges: 0–100%, 0–100%, 0–100%, 0–10 ms, 0–100%, and 0–4 ms. Native state 112,064 B; active/disabled WASM state 111,824/0 B; zero fixed dry latency and process allocations. No vendor topology, settings, DSP, latency, or sound parity.",
+    "status": "REV-07 source audit and project-authored Chamber control extension are automated-complete. Human listening, hardware comparison, firmware applicability, and sustained target-device timing remain open.",
     "verification": {
-      "official_source_review": "Checked the November 2026 Fractal Blocks Guide, FM9 Downloads, current Helix Stadium model catalogue and Effects manual, historical M5/M9/M13 Rev. B FX Parameters guide, Tone Master Pro Model Guide v1.1.100 / Rev. A, and Fender firmware history on 2026-12-08. Exact device firmware remains unknown.",
-      "native": "`make test-chamber-reverb` passed the focused native CTest. `make test` passes documentation validation, 13 audio-fixture checks, six effect-descriptor checks, and 164/164 CTests.",
-      "browser": "`make web-test-chamber-reverb` passes HeadlessChrome 151 using 48,000 frames of local prerecorded stereo Guitar-TECHS DI. It verifies Reverb ID 156, category/defaults/controls, output change, memory 102,512 B enabled/0 B disabled, and zero fixed dry latency. Capture difference RMS is 0.0311361; the harness does not expose isolated browser CPU.",
+      "official_source_review": "Checked the November 2026 Fractal Blocks Guide and FM9 Downloads; Line 6 Stadium model catalogue, live Effects manual, and legacy-family Dynamic Ambience reference; Fender Tone Master Pro Model Guide v1.1.100 / Rev. A and firmware history; plus the historical M5/M9/M13 Rev. B guide retained for REV-06. Exact device firmware remains unknown.",
+      "native": "`make test-chamber-reverb` passes the focused native CTest. `make test` passes documentation validation, 13 audio-fixture checks, six effect-descriptor checks, and 164/164 CTests.",
+      "browser": "`make web-test-chamber-reverb` passes HeadlessChrome 151 using 48,000 frames of local prerecorded stereo Guitar-TECHS DI. It verifies Reverb ID 156, 16 controls/defaults/ranges, changed output (difference RMS 0.0309662635), memory 111,824 B enabled/0 B disabled, and zero fixed dry latency. The harness does not expose isolated browser CPU.",
       "windows": "`make windows-cross-build` passes the MinGW shared-core/offline-renderer build. Native Windows device playback remains untested.",
-      "performance": "`make bench-chamber-reverb` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms deadline), 3,000 warm-up/20,000 measured per profile: default p50/p95/p99/p99.9/max 0.677/0.789/1.089/1.329/2.084%; large-dense 0.674/0.697/0.934/1.130/1.919%. Both have 0/20,000 misses, zero process allocations, and native state 102,752 B. Dry latency is 0 frames. These are isolated desktop effect-call timings, not device, full-chain, or vendor DSP percentages.",
-      "documentation": "REV-06 is synchronized in `brand/FRACTAL.md`, `brand/LINE6.md`, `brand/FENDER.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `RESEARCH.md`, `IMPLEMENTATION_CHECKLIST.md`, `LATENCY_AND_QUALITY.md`, and this ledger."
+      "performance": "`make bench-chamber-reverb` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms deadline), 3,000 warm-up/20,000 measured per profile: default p50/p95/p99/p99.9/max 0.695/0.711/1.058/1.292/1.565%; dense maximum-controls 0.879/1.104/1.429/1.730/37.661%. Both have 0/20,000 misses, zero process allocations, and native state 112,064 B. Dry latency is 0 frames. The dense maximum was a 1.004 ms host timing outlier and remained below deadline. These are isolated desktop effect-call timings, not device, full-chain, or vendor DSP percentages.",
+      "documentation": "REV-07 is synchronized in `brand/FRACTAL.md`, `brand/LINE6.md`, `brand/FENDER.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `RESEARCH.md`, `IMPLEMENTATION_CHECKLIST.md`, `LATENCY_AND_QUALITY.md`, and this ledger."
     },
     "remaining": [
       "Human listening, comparison with owned hardware, installed firmware, and sustained Android/Linux/Windows device timing remain manual; MinGW cross-compilation is not native Windows device testing.",
-      "Exact FM9 Mark II Turbo guide applicability and manufacturer-specific Chamber/large-space ranges/defaults, DSP, latency, and sound remain unknown where not published; no vendor DSP or sound parity is claimed."
+      "Exact FM9 Mark II Turbo guide applicability and manufacturer-specific early/late or Chamber/ambience ranges/defaults, DSP, latency, and sound remain unknown where not published; no vendor DSP or sound parity is claimed."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Fractal Audio FM9 family — early-reflection/ambience processor / REV-07",
-    "next_feature": "Audit current exact-model Fractal and other relevant flagship sources for early reflections and short ambience, distinguishing named models, shared versus per-model controls, preset/routing limits, firmware applicability, DSP, and latency. Reuse an existing role if the evidence shows no distinct gap; otherwise implement a separate project-authored effect with low-latency defaults, bounded memory/CPU, categorized browser/WASM Play on local guitar DI, automated tests, Windows cross-build, and callback-budget CPU/memory measurements. Commit/push REV-07 before proceeding. Keep expression-volume, footswitch-display, and general research cursors independent.",
+    "next_device": "Fractal FM9 family — lower-octave/pitch-darkened ambience / REV-10",
+    "next_feature": "Audit exact-model flagship Reverb sources for lower-octave or pitch-darkened ambience. Separate actual octave-down feedback from ordinary low-pass damping, retain quality/CPU, pitch mode, routing, firmware, DSP, latency, and instance limits, and reuse existing reverb slots when appropriate. If a distinct capability is justified, implement it with a transparent low-latency dry path, sane defaults, bounded memory, zero process allocations, categorized local prerecorded-guitar browser/WASM Play, automated native/browser tests, Windows shared-core build, and 48 kHz stereo/128-frame callback-budget CPU/memory measurements. Publish the REV-10 checkpoint before proceeding to REV-17. Keep expression-volume, footswitch-display, and general research cursors independent.",
     "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Prismatic Delay audit complete as documentation-limited: Fender describes only a pitched delay and publishes no control, routing, DSP, or latency table; project Pitch Feedback Delay ID 55 is not established as equivalent. Cirrostratus Synthverb is already implemented and tested at Fender Reverb ID 126 / display 127; do not add a duplicate. Prime Drum Machine control research now covers v5.0.0 control behavior and current v5.2.0 release notes; the v5.2.0 guide's Drum Machine pages were not individually compared. Continue the independent general research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -3551,23 +3552,59 @@
         "Manual listening and owned-device comparison remain open.",
         "Exact FM9 Mark II Turbo guide applicability, installed firmware, browser CPU percentage, and sustained Android/Linux/Windows device timing remain unknown."
       ]
+    },
+    {
+      "name": "Flagship Early-reflection and ambience control audit",
+      "device": "Fractal FM9 family, Line 6 Helix Stadium XL, and Fender Tone Master Pro; installed firmware unknown",
+      "feature": "REV-07 source audit and project-authored early/late control extension to the existing Chamber Reverb at Reverb ID 156. No separate effect row or vendor parity is claimed.",
+      "date": "2026-12-08",
+      "category": "Reverb",
+      "picker_index": 156,
+      "display_number": 157,
+      "official_source": {
+        "title": "Fractal Audio Blocks Guide, Line 6 Helix Stadium catalogue/manual, Fender Tone Master Pro Model Guide",
+        "revision": "Fractal November 2026 Blocks Guide pp. 1–3 and 93–95; FM9 Downloads v12.0 names Original/Turbo but not Mark II Turbo, and guide scope wording conflicts. Line 6 Stadium catalogue and live Effects manual checked 2026-12-08; legacy Helix Dynamic Ambience reference is family-level only. Fender Tone Master Pro v1.1.100 / Rev. A, printed p. 54; current guide applicability and installed firmware unknown.",
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://line6.com/helix-stadium-models/",
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://line6.com/software/index.html?hardware=Helix&locale=en_US&name=All&submit_form=set",
+          "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        ],
+        "qualification": "Fractal documents an internal early-reflection/tail routing and qualitative CPU quality levels but no numeric DSP or latency. Stadium lists Dynamic Ambience but no model-specific early/late controls; do not inherit legacy Shape/Room Size settings. Fender Large Plate Balance is within a plate effect, not a standalone ER block. Exact device and installed firmware applicability remain unknown."
+      },
+      "documented_controls": "Fractal: Early Level, Late Level, Early Diffusion, Early Diffusion Time, Early Decay, Late Input Mix, Mic Spacing; Economy/Normal/High/Ultra-High quality choices affect CPU qualitatively. Reverb block limit is two on FM9 family guide. Line 6: Dynamic Ambience Mono/Stereo Original, initial appearance 1.0, but no current model-specific early/late controls. Legacy Helix Shape/Room Size is not Stadium evidence. Fender: Large Plate Balance blends early and late reflections. No numeric DSP percentages or algorithm latency published by these reviewed sources.",
+      "project_controls": "Six controls were added to existing Chamber Reverb ID 156: Late Level (default 100%, 0–100%), Early Decay (0%, 0–100%), Early Diffusion (0%, 0–100%), Early Diffusion Time (2 ms, 0–10 ms; inactive at zero diffusion), Late Input Mix (0%, 0–100%), and Mic Spacing (0 ms, 0–4 ms). Defaults preserve the previous REV-06 sound. Native state 112,064 B; active/disabled WASM state 111,824/0 B; zero fixed dry latency and process allocations. All controls/ranges and processing are project-authored.",
+      "status": "Source audit, implementation, and automated checks complete. Human listening, device comparison, firmware applicability, and sustained target-device timing remain open.",
+      "verification": {
+        "native": "`make test-chamber-reverb` and `make test` pass; full suite includes documentation validation, 13 fixture-safety checks, six descriptor checks, and 164/164 CTests.",
+        "browser": "`make web-test-chamber-reverb` passes HeadlessChrome 151 with local prerecorded 48 kHz stereo Guitar-TECHS DI for 48,000 frames. It verifies 16 controls/defaults/ranges, output difference RMS 0.0309662635, 111,824 B active/0 B disabled state, and zero fixed dry latency.",
+        "windows": "`make windows-cross-build` passes the MinGW shared-core/offline-renderer compile; native Windows audio-device playback remains untested.",
+        "performance": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.6667 ms budget, 3,000 warm-up/20,000 measured: default p50/p95/p99/p99.9/max 0.695/0.711/1.058/1.292/1.565%; dense maximum-controls 0.879/1.104/1.429/1.730/37.661%. Both have 0/20,000 deadline misses; zero process allocations; native state 112,064 B. The dense maximum was a 1.004 ms host timing outlier below the deadline. Isolated desktop processor-call timing, not device/full-chain/vendor DSP use."
+      },
+      "remaining": [
+        "Human listening, owned-device comparison, installed firmware, and sustained Android/Linux/Windows device timing remain manual.",
+        "Exact FM9 Mark II Turbo guide applicability, exact model-specific controls/ranges, and browser callback CPU remain unknown."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship spring reverb voicing audit",
-    "date": "2026-12-08",
-    "category": "Reverb",
-    "picker_index": 31,
-    "display_number": 32,
-    "status": "REV-05 source audit and project-authored additional voicing controls are implemented and automated-verification complete. Manual listening and target-device checks remain open."
-  },
-  "current_checkpoint": {
     "name": "Flagship Chamber and large-space ambience audit",
     "date": "2026-12-08",
     "category": "Reverb",
     "picker_index": 156,
     "display_number": 157,
-    "status": "REV-06 source audit, project-authored Reverb implementation, native/browser/WASM automated checks, Windows cross-build, and callback benchmark are complete. Human listening, exact model/firmware applicability, and sustained device timing remain open."
+    "status": "REV-06 source audit, project-authored Reverb implementation, native/browser/WASM checks, Windows cross-build, and callback benchmark are complete. Manual listening, exact applicability, installed firmware, and target-device timing remain open."
+  },
+  "current_checkpoint": {
+    "name": "Flagship Early-reflection and ambience control audit",
+    "date": "2026-12-08",
+    "category": "Reverb",
+    "picker_index": 156,
+    "display_number": 157,
+    "status": "REV-07 source audit, project-authored Chamber control extension, native/browser/WASM tests, Windows cross-build, and callback benchmark are complete. Human listening, exact model/firmware applicability, and sustained device timing remain open."
   },
   "next_research": [
     {

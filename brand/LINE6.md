@@ -16,6 +16,23 @@ pp. 39–40.
 
 ## Helix Stadium XL
 
+### Dynamic Ambience and early/late reflections (2026-12-08)
+
+The official Helix Stadium model catalogue lists **Dynamic Ambience** as a
+Mono/Stereo Line 6 Original with initial appearance 1.0. The current online
+Stadium Effects manual describes the Reverb category and common block-level
+controls, including Decay, Predelay, Mix, Level, and Trails, but gives no
+Dynamic Ambience-specific parameter table or early/late-reflection control.
+No Stadium-specific DSP or latency figure was found.
+
+Legacy Helix-family software documentation describes a Dynamic Ambience
+**Shape** control that blends Early and Late reflections and a Room Size
+selection, but that documentation does not establish the same controls or
+behavior for Helix Stadium XL. Keep those family-level controls unverified for
+Stadium; do not copy them into its specification.
+
+Sources: [Helix Stadium model catalogue](https://line6.com/helix-stadium-models/) — checked 2026-12-08; [Helix Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/rev-d-v1.3/effect-blocks) — checked 2026-12-08; [Helix-family Dynamic Ambience documentation](https://line6.com/software/index.html?hardware=Helix&locale=en_US&name=All&submit_form=set) — legacy-family evidence only.
+
 ### Chamber Reverb availability and source limits (2026-12-08)
 
 The official Helix Stadium model catalogue lists **Chamber** under Reverb as

@@ -19,6 +19,15 @@ Room or Chamber. That does not establish unchanged behavior or the firmware
 on any particular unit. The newer Model Guide H noted below was not accessible
 for a current Large Room control-table check.
 
+The same v1.1.100 / Rev. A guide lists **Large Plate Reverb** on printed p. 54.
+Its Balance control blends early and late reflections; Diffuse controls echo
+density/reflections. Its other listed controls are Mix, Decay, High Damp, Low
+Damp, High Tone, Low Tone, and Spillover. This is an early/late balance within
+a plate reverb, not a standalone Early Reflections effect. The guide does not
+publish numeric bounds/defaults, DSP use, or latency for these controls. The
+guide's applicability to current firmware and the firmware installed on any
+specific unit remain unknown.
+
 TabletFX's Chamber Reverb is an independent project-authored ambience
 processor. It does not claim Tone Master Pro Large Room settings, DSP, latency,
 or sound parity.

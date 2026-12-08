@@ -518,7 +518,8 @@ const DEFAULT_PARAMETERS = {
   audioDrivenSynth: [5, 1.5, 180, 180, 8000, 1.5, 9, 0.25, 10],
   toneMasterTubeBiasTremolo: [4, 0.55, 0, 0, 120, 4],
   spectralReverb: [4, 8500, 0.25, 0.35, 12, 1],
-  chamberReverb: [0.22, 1.35, 8, 0.75, 0.72, 0.40, 8000, 80, 0, 0],
+  chamberReverb: [0.22, 1.35, 8, 0.75, 0.72, 0.40, 8000, 80, 0, 0,
+    1, 0, 0, 2, 0, 0],
   stereoCrossover: {
     frequencyHz: 500,
     frequencyMultiplier: "x1",
@@ -1202,6 +1203,12 @@ const chamberReverbControls = {
   lowCutHz: document.querySelector("#chamber-reverb-low-cut-hz"),
   levelDb: document.querySelector("#chamber-reverb-level-db"),
   spillover: document.querySelector("#chamber-reverb-spillover"),
+  lateLevelPercent: document.querySelector("#chamber-reverb-late-level-percent"),
+  earlyDecayPercent: document.querySelector("#chamber-reverb-early-decay-percent"),
+  earlyDiffusionPercent: document.querySelector("#chamber-reverb-early-diffusion-percent"),
+  earlyDiffusionTimeMs: document.querySelector("#chamber-reverb-early-diffusion-time-ms"),
+  lateInputMixPercent: document.querySelector("#chamber-reverb-late-input-mix-percent"),
+  stereoSpacingMs: document.querySelector("#chamber-reverb-stereo-spacing-ms"),
 };
 const toneMasterTubeBiasTremoloDivisionNames = [
   "Whole", "Dotted half", "Half", "Dotted quarter", "Quarter",
@@ -11715,6 +11722,12 @@ function updateChamberReverb() {
     Number(controls.lowCutHz.value),
     Number(controls.levelDb.value),
     Number(controls.spillover.checked),
+    Number(controls.lateLevelPercent.value) / 100,
+    Number(controls.earlyDecayPercent.value) / 100,
+    Number(controls.earlyDiffusionPercent.value) / 100,
+    Number(controls.earlyDiffusionTimeMs.value),
+    Number(controls.lateInputMixPercent.value) / 100,
+    Number(controls.stereoSpacingMs.value),
   ];
   DEFAULT_PARAMETERS.chamberReverb = values;
   controls.mixPercent.parentElement.querySelector("output").value = `${Math.round(values[0] * 100)}%`;
@@ -11727,6 +11740,12 @@ function updateChamberReverb() {
   controls.lowCutHz.parentElement.querySelector("output").value = `${Math.round(values[7])} Hz`;
   controls.levelDb.parentElement.querySelector("output").value = `${values[8].toFixed(1)} dB`;
   controls.spillover.parentElement.querySelector("output").value = controls.spillover.checked ? "On" : "Off";
+  controls.lateLevelPercent.parentElement.querySelector("output").value = `${Math.round(values[10] * 100)}%`;
+  controls.earlyDecayPercent.parentElement.querySelector("output").value = `${Math.round(values[11] * 100)}%`;
+  controls.earlyDiffusionPercent.parentElement.querySelector("output").value = `${Math.round(values[12] * 100)}%`;
+  controls.earlyDiffusionTimeMs.parentElement.querySelector("output").value = `${values[13].toFixed(1)} ms`;
+  controls.lateInputMixPercent.parentElement.querySelector("output").value = `${Math.round(values[14] * 100)}%`;
+  controls.stereoSpacingMs.parentElement.querySelector("output").value = `${values[15].toFixed(2)} ms`;
   workletNode?.port.postMessage({ type: "chamber-reverb", value: values });
 }
 
@@ -21471,7 +21490,7 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext || !reference ||
         decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
-        decodedAudio.sampleRate !== 48000 || controls.length !== 10) {
+        decodedAudio.sampleRate !== 48000 || controls.length !== 16) {
       throw new Error("Chamber Reverb smoke requires local stereo guitar DI at 48 kHz.");
     }
     const rows = [...effectsList.querySelectorAll(".effect-row")];
@@ -21487,7 +21506,7 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
         checkbox?.checked || checkbox?.defaultChecked || previousEffectState[effectIndex] ||
         effectMemory[effectIndex] !== 0 ||
-        previousParameters.join(",") !== "0.22,1.35,8,0.75,0.72,0.4,8000,80,0,0") {
+        previousParameters.join(",") !== "0.22,1.35,8,0.75,0.72,0.4,8000,80,0,0,1,0,0,2,0,0") {
       throw new Error(`Chamber Reverb picker/default check failed: ${JSON.stringify({
         names: EFFECT_NAMES.length, rows: rows.length, memory: effectMemory.length,
         lastId: ids.at(-1), name: EFFECT_NAMES[effectIndex], category: row?.dataset.category,
@@ -21501,6 +21520,12 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
       [chamberReverbControls.size, "0.5", "1.5"],
       [chamberReverbControls.diffusionPercent, "0", "100"],
       [chamberReverbControls.earlyLevelPercent, "0", "100"],
+      [chamberReverbControls.lateLevelPercent, "0", "100"],
+      [chamberReverbControls.earlyDecayPercent, "0", "100"],
+      [chamberReverbControls.earlyDiffusionPercent, "0", "100"],
+      [chamberReverbControls.earlyDiffusionTimeMs, "0", "10"],
+      [chamberReverbControls.lateInputMixPercent, "0", "100"],
+      [chamberReverbControls.stereoSpacingMs, "0", "4"],
       [chamberReverbControls.dampingHz, "700", "16000"],
       [chamberReverbControls.lowCutHz, "20", "800"],
       [chamberReverbControls.levelDb, "-24", "12"],
@@ -21589,6 +21614,12 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     chamberReverbControls.size.value = "1.05";
     chamberReverbControls.diffusionPercent.value = "85";
     chamberReverbControls.earlyLevelPercent.value = "45";
+    chamberReverbControls.lateLevelPercent.value = "80";
+    chamberReverbControls.earlyDecayPercent.value = "55";
+    chamberReverbControls.earlyDiffusionPercent.value = "70";
+    chamberReverbControls.earlyDiffusionTimeMs.value = "4";
+    chamberReverbControls.lateInputMixPercent.value = "30";
+    chamberReverbControls.stereoSpacingMs.value = "1.5";
     chamberReverbControls.dampingHz.value = "9500";
     chamberReverbControls.lowCutHz.value = "100";
     chamberReverbControls.levelDb.value = "0";
@@ -21620,7 +21651,7 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     const wetDifferenceRms = Math.sqrt(wetDifferenceSquares / Math.max(1, wet.length));
     if (dryRms < 1e-6 || wetDifferenceRms < 1e-4 ||
         !(activeMemory > 0 && activeMemory < 1024 * 1024) ||
-        DEFAULT_PARAMETERS.chamberReverb.join(",") !== "0.8,2.8,15,1.05,0.85,0.45,9500,100,0,0") {
+        DEFAULT_PARAMETERS.chamberReverb.join(",") !== "0.8,2.8,15,1.05,0.85,0.45,9500,100,0,0,0.8,0.55,0.7,4,0.3,1.5") {
       throw new Error(`Chamber Reverb Play, controls, or memory check failed: ${JSON.stringify({
         dryRms, wetDifferenceRms, activeMemory,
       })}`);

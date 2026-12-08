@@ -22,6 +22,12 @@ struct ChamberReverbParameters {
     float low_cut_hz = 80.0F;
     float level_db = 0.0F;
     bool spillover = false;
+    float late_level = 1.0F;
+    float early_decay = 0.0F;
+    float early_diffusion = 0.0F;
+    float early_diffusion_time_ms = 2.0F;
+    float late_input_mix = 0.0F;
+    float stereo_spacing_ms = 0.0F;
 };
 
 // Project-authored compact chamber ambience. It uses independent early
@@ -104,6 +110,18 @@ private:
     float diffusion_target_ = 0.72F;
     float early_level_ = 0.40F;
     float early_level_target_ = 0.40F;
+    float late_level_ = 1.0F;
+    float late_level_target_ = 1.0F;
+    float early_decay_ = 0.0F;
+    float early_decay_target_ = 0.0F;
+    float early_diffusion_ = 0.0F;
+    float early_diffusion_target_ = 0.0F;
+    float early_diffusion_time_samples_ = 96.0F;
+    float early_diffusion_time_target_samples_ = 96.0F;
+    float late_input_mix_ = 0.0F;
+    float late_input_mix_target_ = 0.0F;
+    float stereo_spacing_samples_ = 0.0F;
+    float stereo_spacing_target_samples_ = 0.0F;
     float mix_ = 0.22F;
     float mix_target_ = 0.22F;
     float level_ = 1.0F;
@@ -116,6 +134,12 @@ private:
     float size_step_ = 0.0F;
     float diffusion_step_ = 0.0F;
     float early_level_step_ = 0.0F;
+    float late_level_step_ = 0.0F;
+    float early_decay_step_ = 0.0F;
+    float early_diffusion_step_ = 0.0F;
+    float early_diffusion_time_step_ = 0.0F;
+    float late_input_mix_step_ = 0.0F;
+    float stereo_spacing_step_ = 0.0F;
     float mix_step_ = 0.0F;
     float level_step_ = 0.0F;
     float damping_alpha_step_ = 0.0F;

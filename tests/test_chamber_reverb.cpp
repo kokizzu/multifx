@@ -47,14 +47,19 @@ void test_defaults_bounds_and_memory() {
     require(defaults.mix == 0.22F && defaults.decay_seconds == 1.35F &&
                 defaults.pre_delay_ms == 8.0F && defaults.size == 0.75F &&
                 defaults.diffusion == 0.72F && defaults.early_level == 0.40F &&
+                defaults.late_level == 1.0F && defaults.early_decay == 0.0F &&
+                defaults.early_diffusion == 0.0F &&
+                defaults.early_diffusion_time_ms == 2.0F &&
+                defaults.late_input_mix == 0.0F &&
+                defaults.stereo_spacing_ms == 0.0F &&
                 defaults.damping_hz == 8000.0F && defaults.low_cut_hz == 80.0F &&
                 defaults.level_db == 0.0F && !defaults.spillover,
             "Chamber Reverb defaults changed unexpectedly");
     require(reverb.id() == "chamber-reverb",
             "Chamber Reverb identifier changed unexpectedly");
     require(reverb.memory_bytes() > sizeof(reverb) &&
-                reverb.memory_bytes() < 125000U,
-            "48 kHz stereo Chamber Reverb state must stay below 125 kB");
+                reverb.memory_bytes() < 150000U,
+            "48 kHz stereo Chamber Reverb state must stay below 150 kB");
 
     tabletfx::ChamberReverbParameters extreme;
     extreme.mix = 2.0F;
@@ -63,6 +68,12 @@ void test_defaults_bounds_and_memory() {
     extreme.size = 9.0F;
     extreme.diffusion = -1.0F;
     extreme.early_level = 5.0F;
+    extreme.late_level = 5.0F;
+    extreme.early_decay = 5.0F;
+    extreme.early_diffusion = -1.0F;
+    extreme.early_diffusion_time_ms = 100.0F;
+    extreme.late_input_mix = 5.0F;
+    extreme.stereo_spacing_ms = 100.0F;
     extreme.damping_hz = 100000.0F;
     extreme.low_cut_hz = 100000.0F;
     extreme.level_db = 80.0F;
@@ -71,6 +82,11 @@ void test_defaults_bounds_and_memory() {
     require(bounded.mix == 1.0F && bounded.decay_seconds == 6.0F &&
                 bounded.pre_delay_ms == 80.0F && bounded.size == 1.5F &&
                 bounded.diffusion == 0.0F && bounded.early_level == 1.0F &&
+                bounded.late_level == 1.0F && bounded.early_decay == 1.0F &&
+                bounded.early_diffusion == 0.0F &&
+                bounded.early_diffusion_time_ms == 10.0F &&
+                bounded.late_input_mix == 1.0F &&
+                bounded.stereo_spacing_ms == 4.0F &&
                 bounded.damping_hz == 16000.0F && bounded.low_cut_hz == 800.0F &&
                 bounded.level_db == 12.0F,
             "Chamber Reverb controls did not clamp to project limits");
@@ -82,6 +98,12 @@ void test_defaults_bounds_and_memory() {
     invalid.size = std::numeric_limits<float>::infinity();
     invalid.diffusion = std::numeric_limits<float>::quiet_NaN();
     invalid.early_level = std::numeric_limits<float>::infinity();
+    invalid.late_level = std::numeric_limits<float>::quiet_NaN();
+    invalid.early_decay = std::numeric_limits<float>::infinity();
+    invalid.early_diffusion = std::numeric_limits<float>::quiet_NaN();
+    invalid.early_diffusion_time_ms = std::numeric_limits<float>::infinity();
+    invalid.late_input_mix = std::numeric_limits<float>::quiet_NaN();
+    invalid.stereo_spacing_ms = std::numeric_limits<float>::infinity();
     invalid.damping_hz = std::numeric_limits<float>::quiet_NaN();
     invalid.low_cut_hz = std::numeric_limits<float>::infinity();
     invalid.level_db = std::numeric_limits<float>::quiet_NaN();
@@ -90,6 +112,11 @@ void test_defaults_bounds_and_memory() {
     require(safe.mix == 0.22F && safe.decay_seconds == 1.35F &&
                 safe.pre_delay_ms == 8.0F && safe.size == 0.75F &&
                 safe.diffusion == 0.72F && safe.early_level == 0.40F &&
+                safe.late_level == 1.0F && safe.early_decay == 0.0F &&
+                safe.early_diffusion == 0.0F &&
+                safe.early_diffusion_time_ms == 2.0F &&
+                safe.late_input_mix == 0.0F &&
+                safe.stereo_spacing_ms == 0.0F &&
                 safe.damping_hz == 8000.0F && safe.low_cut_hz == 80.0F &&
                 safe.level_db == 0.0F,
             "non-finite Chamber Reverb controls must fall back to defaults");
@@ -163,6 +190,110 @@ void test_size_diffusion_and_stereo_shape() {
             "size and diffusion should change the chamber response");
     require(stereo_difference > 1.0,
             "stereo chamber channels should have independent delay geometry");
+}
+
+void test_early_and_late_paths_are_independently_controllable() {
+    tabletfx::ChamberReverbParameters early_parameters;
+    early_parameters.mix = 1.0F;
+    early_parameters.pre_delay_ms = 0.0F;
+    early_parameters.size = 1.0F;
+    early_parameters.early_level = 1.0F;
+    early_parameters.late_level = 0.0F;
+    early_parameters.early_decay = 0.0F;
+    early_parameters.early_diffusion = 0.0F;
+    tabletfx::ChamberReverb early(48000.0F, 1U, early_parameters);
+    std::vector<float> early_audio(24000U, 0.0F);
+    early_audio[0] = 0.8F;
+    early.process(early_audio, 1U);
+    const std::size_t early_onset = first_nonzero(early_audio);
+    require(early_onset >= 205U && early_onset <= 225U,
+            "early-only Chamber output should begin at its first reflection");
+    require(energy(early_audio, 1U, 0U, early_audio.size()) > 1.0e-5,
+            "early-only Chamber output should contain measurable reflections");
+
+    auto silent_parameters = early_parameters;
+    silent_parameters.early_level = 0.0F;
+    tabletfx::ChamberReverb silent(48000.0F, 1U, silent_parameters);
+    std::vector<float> silent_audio(24000U, 0.0F);
+    silent_audio[0] = 0.8F;
+    silent.process(silent_audio, 1U);
+    require(std::all_of(silent_audio.begin(), silent_audio.end(),
+                        [](float sample) { return sample == 0.0F; }),
+            "zero early and late levels should isolate both wet paths");
+}
+
+void test_early_diffusion_decay_and_stereo_spacing() {
+    tabletfx::ChamberReverbParameters direct_parameters;
+    direct_parameters.mix = 1.0F;
+    direct_parameters.pre_delay_ms = 0.0F;
+    direct_parameters.early_level = 1.0F;
+    direct_parameters.late_level = 0.0F;
+    direct_parameters.early_decay = 0.0F;
+    direct_parameters.early_diffusion = 0.0F;
+    direct_parameters.stereo_spacing_ms = 0.0F;
+    tabletfx::ChamberReverb direct(48000.0F, 2U, direct_parameters);
+
+    auto shaped_parameters = direct_parameters;
+    shaped_parameters.early_decay = 0.55F;
+    shaped_parameters.early_diffusion = 0.9F;
+    shaped_parameters.early_diffusion_time_ms = 4.0F;
+    shaped_parameters.stereo_spacing_ms = 2.5F;
+    tabletfx::ChamberReverb shaped(48000.0F, 2U, shaped_parameters);
+
+    std::vector<float> direct_audio(96000U, 0.0F);
+    std::vector<float> shaped_audio(96000U, 0.0F);
+    direct_audio[0] = direct_audio[1] = 0.8F;
+    shaped_audio[0] = shaped_audio[1] = 0.8F;
+    direct.process(direct_audio, 2U);
+    shaped.process(shaped_audio, 2U);
+
+    double control_difference = 0.0;
+    double direct_stereo_difference = 0.0;
+    double shaped_stereo_difference = 0.0;
+    for (std::size_t frame = 0U; frame < direct_audio.size() / 2U; ++frame) {
+        control_difference += std::abs(
+            static_cast<double>(direct_audio[frame * 2U]) -
+            static_cast<double>(shaped_audio[frame * 2U]));
+        direct_stereo_difference += std::abs(
+            static_cast<double>(direct_audio[frame * 2U]) -
+            static_cast<double>(direct_audio[frame * 2U + 1U]));
+        shaped_stereo_difference += std::abs(
+            static_cast<double>(shaped_audio[frame * 2U]) -
+            static_cast<double>(shaped_audio[frame * 2U + 1U]));
+    }
+    require(control_difference > 0.1,
+            "early diffusion and decay controls should change reflections");
+    require(direct_stereo_difference == 0.0 && shaped_stereo_difference > 0.01,
+            "mic spacing should widen matching mono input across stereo outputs");
+}
+
+void test_late_input_mix_routes_reflections_to_tail() {
+    tabletfx::ChamberReverbParameters dry_feed_parameters;
+    dry_feed_parameters.mix = 1.0F;
+    dry_feed_parameters.pre_delay_ms = 0.0F;
+    dry_feed_parameters.early_level = 0.0F;
+    dry_feed_parameters.late_level = 1.0F;
+    dry_feed_parameters.late_input_mix = 0.0F;
+    dry_feed_parameters.early_diffusion = 0.0F;
+    tabletfx::ChamberReverb dry_feed(48000.0F, 1U, dry_feed_parameters);
+
+    auto reflection_feed_parameters = dry_feed_parameters;
+    reflection_feed_parameters.late_input_mix = 1.0F;
+    tabletfx::ChamberReverb reflection_feed(48000.0F, 1U,
+                                             reflection_feed_parameters);
+    std::vector<float> dry_feed_audio(96000U, 0.0F);
+    std::vector<float> reflection_feed_audio(96000U, 0.0F);
+    dry_feed_audio[0] = reflection_feed_audio[0] = 0.8F;
+    dry_feed.process(dry_feed_audio, 1U);
+    reflection_feed.process(reflection_feed_audio, 1U);
+
+    double difference = 0.0;
+    for (std::size_t frame = 0U; frame < dry_feed_audio.size(); ++frame) {
+        difference += std::abs(static_cast<double>(dry_feed_audio[frame]) -
+                               static_cast<double>(reflection_feed_audio[frame]));
+    }
+    require(difference > 0.01,
+            "Late Input Mix should route early reflections into the late tail");
 }
 
 void test_decay_partition_reset_and_bypass() {
@@ -274,6 +405,9 @@ int main() {
         test_defaults_bounds_and_memory();
         test_dry_transparency_and_pre_delay_onset();
         test_size_diffusion_and_stereo_shape();
+        test_early_and_late_paths_are_independently_controllable();
+        test_early_diffusion_decay_and_stereo_spacing();
+        test_late_input_mix_routes_reflections_to_tail();
         test_decay_partition_reset_and_bypass();
         test_process_does_not_allocate();
         std::cout << "All Chamber Reverb tests passed.\n";

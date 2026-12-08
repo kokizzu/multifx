@@ -2280,6 +2280,19 @@ comparison. The Parallel output differed from dry at RMS 0.0112805 / peak
 performance or a hardware modeler's DSP meter; device timing and listening
 remain manual.
 
+## Project-authored Chamber Reverb early/late controls (REV-07, 2026-12-08)
+
+REV-07 extends the existing Chamber Reverb at Reverb ID 156 without adding a picker row. The six project-authored controls are Late Level, Early Decay, Early Diffusion, Early Diffusion Time, Late Input Mix, and Mic Spacing. Neutral defaults are 100%, 0%, 0%, 2 ms, 0%, and 0 ms; zero early diffusion leaves Early Diffusion Time inactive. At 48 kHz stereo, the native processor state is 112,064 B and active WASM effect state is 111,824 B (0 B while disabled). The direct dry path has zero fixed latency, and `process()` allocates no memory. No vendor DSP, controls, or sound parity is claimed.
+
+`make bench-chamber-reverb` measured the isolated processor call on an AMD Ryzen 9 5950X Linux Release build, at 48 kHz stereo with 128-frame callbacks (2.6667 ms budget), 3,000 warm-up callbacks, and 20,000 measured callbacks per profile. Percentages divide processor-call time by one callback budget. Both profiles recorded zero deadline misses and zero process-time allocations.
+
+| Profile | Native state | p50 | p95 | p99 | p99.9 | Max | Misses |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Project defaults | 112,064 B | 0.695% | 0.711% | 1.058% | 1.292% | 1.565% | 0/20,000 |
+| Dense maximum controls | 112,064 B | 0.879% | 1.104% | 1.429% | 1.730% | 37.661% | 0/20,000 |
+
+The dense run's maximum was a single 1.004 ms host scheduling/timing outlier; it remained below the 2.667 ms callback deadline. The focused HeadlessChrome 151 test used 48,000 frames of local prerecorded Guitar-TECHS stereo DI and verified all 16 controls, defaults/ranges, a changed capture (difference RMS 0.0309663), 111,824 B while enabled and 0 B while disabled, and input-frame-zero dry onset. Browser callback CPU is not exposed by this smoke harness. The Windows MinGW cross-build checks compilation only; native Windows playback, human listening, and sustained Android/Linux/Windows device measurements remain manual.
+
 ## Project-authored Chamber Reverb (REV-06, 2026-12-08)
 
 `make bench-chamber-reverb` measured the isolated processor call on an AMD
