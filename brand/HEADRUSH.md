@@ -21,6 +21,34 @@ sources do not establish a control matrix for each.
 
 ## Prime
 
+### Vocal Harmony needs separate guitar sidechain (2026-12-09)
+
+HeadRush's current [Prime downloads page](https://www.headrushfx.com/downloads.html)
+lists the v5.2 User Guide and firmware updater. The October 2026 v5.2.0
+release notes say Vocal Harmony received improved pitch tracking and sound
+quality in v5.0.0; v5.2.0 has no Vocal Harmony-specific change. The v5.2 guide
+is listed, but its model-specific Vocal Harmony table could not be inspected
+in this audit. Installed firmware is unknown.
+
+The [guitar-control setup article](https://support.headrushfx.com/en/support/solutions/articles/69000839530-headrush-prime-controlling-the-vocal-harmony-effect-with-your-guitar)
+says to select Auto-Src Guitar, set each voice to Auto mode, and choose among
+Lowest, Lower, Low, Unison, High, Higher, or Highest. The [control overview](https://inmusicsupport.freshdesk.com/en/support/solutions/articles/69000855449-headrush-setup-and-troubleshooting-the-vocal-harmony-effect),
+updated 2025-09-25, names Lead Level, Harmony Level, Humanize, Auto-Src, Scale
+Key/Type, Octave Split, Delay Sync, Stereo, EQ, and four voice pages with
+On/Off, Mode, Pitch, Level, Pan, Gender, Delay, and Smooth. Neither article
+publishes numeric ranges/defaults, tracking latency, exact intervals, input-note
+polyphony, DSP use, or algorithm details. The [signal-path guide](https://support.headrushfx.com/en/support/solutions/articles/69000834956-headrush-prime-what-are-the-new-signal-paths-for-rigs-)
+describes separate guitar and vocal inputs for its guitar-and-vocal path.
+
+TabletFX currently processes one effect-chain stream. The browser worklet has
+one input, the portable effect/chain API is in-place on one stream, and the
+Windows capture path opens one endpoint. These paths expose no independent
+guitar detector input to a vocal processor. This is an input-routing and
+test-fixture prerequisite, not evidence that Vocal Harmony is impossible to
+implement. Keep it deferred until synchronized vocal and guitar inputs can be
+loaded and tested; do not substitute guitar-only playback or infer guitar
+polyphonic pitch support from the Prime effect.
+
 ### Shimmer reverb direction and parameters (REV-10, 2026-12-08)
 
 The Prime product catalogue lists **SHIMMER** in the Reverb family. The
