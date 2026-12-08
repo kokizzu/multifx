@@ -771,7 +771,8 @@ def cdp_call(sock: socket.socket, stream, command_id: int,
 
 def run_chrome_page(chrome: str, profile: Path, url: str,
                     stderr_path: Path,
-                    post_test_expression: str | None = None) -> tuple[dict, str]:
+                    post_test_expression: str | None = None,
+                    timeout_seconds: float = 360) -> tuple[dict, str]:
     command = [
         chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
         "--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required",
@@ -830,12 +831,17 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
             command_id += 1
             expression = (
                 "(()=>{const n=document.querySelector('#browser-test-result');"
-                "return JSON.stringify({status:n?.dataset.status,text:n?.textContent,title:document.title})})()"
+                "const l=document.querySelector('#shuffling-looper-status');"
+                "const s=document.querySelector('#shuffling-looper-one-switch-status');"
+                "const b=document.querySelector('#shuffling-looper-one-switch');"
+                "return JSON.stringify({status:n?.dataset.status,text:n?.textContent,title:document.title,"
+                "shufflingLooper:l?.value||l?.textContent||'',oneSwitch:s?.value||s?.textContent||'',"
+                "oneSwitchButton:b?.textContent||''})})()"
             )
             # The full suite performs many sequential, real-time Web Audio
-            # captures. Keep the per-capture timeouts, but allow the expanded
-            # end-to-end sequence to finish before the outer browser deadline.
-            deadline = time.monotonic() + 360
+            # captures. Focused effects can use a shorter deadline so a stalled
+            # self-test reports its last visible step promptly.
+            deadline = time.monotonic() + timeout_seconds
             result: dict = {}
             while time.monotonic() < deadline:
                 response = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
@@ -854,8 +860,9 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
             if result.get("status") not in ("passed", "failed"):
                 response = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
                     "expression": (
-                        "(()=>import('/web/app.js').then(()=>\"app module resolved\")"
-                        ".catch(error=>error?.stack||String(error)))()"
+                        "(()=>Promise.race([import('/web/app.js').then(()=>\"app module resolved\")"
+                        ".catch(error=>error?.stack||String(error)),"
+                        "new Promise(resolve=>setTimeout(()=>resolve('app module diagnostic timed out'),3000))]))()"
                     ),
                     "returnByValue": True,
                     "awaitPromise": True,
@@ -866,7 +873,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     result = {
                         **result,
                         "text": f"{result.get('text') or 'Browser test did not start'}; "
-                        f"app module diagnostic: {diagnostic}",
+                        f"app module diagnostic: {diagnostic}; "
+                        f"live controls: {json.dumps({key: result.get(key) for key in ('shufflingLooper', 'oneSwitch', 'oneSwitchButton')})}",
                     }
             if result.get("status") == "passed" and post_test_expression:
                 response = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
@@ -971,6 +979,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   muff_fuzz_only: bool = False,
                   glooper_only: bool = False,
                    deluxe_looper_only: bool = False,
+                  shuffling_looper_only: bool = False,
                   ladder_filter_only: bool = False,
                   stereo_harmonic_tremolo_only: bool = False,
                   ratchet_only: bool = False,
@@ -1069,6 +1078,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Focused Phrase Looper browser test requires the local prerecorded Guitar-TECHS DI fixture."
             )
+        if shuffling_looper_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Shuffling Looper browser test requires the local prerecorded guitar DI fixture."
+            )
         if poly_sustain_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused Poly Sustain lifecycle test requires the local prerecorded guitar DI fixture."
@@ -1102,6 +1115,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                                or barber_pole_phaser_only
                                or poly_sustain_only
                              or multiband_compressor_only or phrase_looper_only
+                             or shuffling_looper_only
                              or feedbacker_only
                     or stereo_panner_only or formant_control_lfo_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
@@ -1698,6 +1712,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=muff-fuzz"
         elif glooper_only:
             url = base_url + "/web/index.html?selftest=glooper"
+        elif shuffling_looper_only:
+            url = base_url + "/web/index.html?selftest=shuffling-looper"
         elif deluxe_looper_only:
             url = base_url + "/web/index.html?selftest=deluxe-looper"
         elif phrase_looper_only:
@@ -2040,10 +2056,11 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or ladder_filter_only
                 or stereo_harmonic_tremolo_only
                 or ratchet_only or nonlinear_reverb_only
-                or glooper_only or phrase_looper_only
+                or glooper_only or phrase_looper_only or shuffling_looper_only
                 or cabinet_ir_filters_only
                 or crisscross_delay_only or multiband_compressor_only
                 else stereo_tape_echo_expression,
+                timeout_seconds=60 if shuffling_looper_only else 360,
             )
         finally:
             server.shutdown()
@@ -2101,6 +2118,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(json.dumps(report, indent=2))
         elif glooper_only:
             print("Focused project-authored two-lane Glooper browser/WASM prerecorded-guitar Play and capture smoke passed.")
+            print(json.dumps(report, indent=2))
+        elif shuffling_looper_only:
+            print("Focused project-authored Shuffling Looper one-switch transport browser/WASM local-guitar smoke passed.")
             print(json.dumps(report, indent=2))
         elif deluxe_looper_only:
             print("Focused project-authored Deluxe Looper browser/WASM -50 dB overdub and prerecorded-guitar Play smoke passed.")
@@ -2314,6 +2334,7 @@ def main() -> None:
         "test-xr1-cabinet-ir-filters",
         "test-muff-fuzz",
         "test-glooper",
+        "test-shuffling-looper",
         "test-deluxe-looper",
         "test-phrase-looper",
         "test-fractal-ladder-filter",
@@ -2360,6 +2381,8 @@ def main() -> None:
         browser_test(muff_fuzz_only=True)
     elif action == "test-glooper":
         browser_test(glooper_only=True)
+    elif action == "test-shuffling-looper":
+        browser_test(shuffling_looper_only=True)
     elif action == "test-deluxe-looper":
         browser_test(deluxe_looper_only=True)
     elif action == "test-phrase-looper":

@@ -805,6 +805,10 @@ bench-feedback-generator:
 bench-shuffling-looper:
 	$(PYTHON) scripts/run_cmake.py bench-shuffling-looper
 
+.PHONY: web-test-shuffling-looper
+web-test-shuffling-looper: test web-build
+	$(PYTHON) scripts/web.py test-shuffling-looper
+
 .PHONY: web-test-stereo-panner
 web-test-stereo-panner: test web-build
 	$(PYTHON) scripts/web.py test-stereo-panner

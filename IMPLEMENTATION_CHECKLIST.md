@@ -657,6 +657,12 @@ Status marks in the first column mean: [x] implemented and verified, [~] partial
 - [x] Full `make web-test` verifies recording, playback, overdubbing, undo, redo, stop, clear, and reuse of the Deluxe Looper processor/buffer. Native suite, browser/native comparison, and Windows MinGW core/offline build pass.
 - [ ] Verify hardware footswitch mapping and loop behavior on a Stadium device; no Line 6 UI-control or sound parity is claimed.
 
+## Shuffling Looper — one-switch browser profile (2026-12-08)
+
+- [x] Added an optional controller profile to the existing Shuffling Looper at picker ID 65. A press while stopped starts recording; a press while recording stops and starts sliced playback; while playing, a single tap randomizes after a 280 ms window and a double tap stops; a tap while stopped resumes; a 1 s hold clears. Separate transport buttons remain available. These timings and actions are project-authored.
+- [x] `make web-test-shuffling-looper` passes documentation, fixture-safety, descriptor, 163/163 native CTest, WASM build, and HeadlessChrome 151 local prerecorded guitar-DI checks. The browser test captured 0.34 s of loop audio, verified 95,976 nonzero output samples from silence, recording double-tap stop, hold-to-clear, and 24,000-frame beat-quantized output. At a selected 10 s capacity, the existing loop uses 3.66 MiB. The controller adds 0% DSP work, 0 B of processor/audio-buffer memory, and 0 fixed latency; UI event-handler CPU is not separately profiled.
+- [ ] Verify physical footswitch mapping, listening, and target-device timing manually. This profile does not reproduce Line 6 hardware mappings, DSP, or sound.
+
 ## Fractal FM9-family — Touch-Wah MIX mode (2026-11-24)
 
 - [x] Verified the November 2026 Fractal Audio Blocks Guide, printed p. 46: Touch-Wah Mode lists LOWPASS, BANDPASS, HIGHPASS, and MIX; Touch-Wah follows playing volume through natural note fade. The guide does not define MIX topology, blend amount/range/default, or all other numeric controls. Current FM9 v12.0 listings name Original/Turbo, not Mark II Turbo separately; installed firmware is unknown.

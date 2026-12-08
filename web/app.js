@@ -838,6 +838,12 @@ const deluxeLooperOneSwitchButton = document.querySelector("#deluxe-looper-one-s
 const deluxeLooperOneSwitchStatus = document.querySelector("#deluxe-looper-one-switch-status");
 const deluxeLooperOneSwitchProfile = document.querySelector("#deluxe-looper-one-switch-profile");
 const shufflingLooperStatus = document.querySelector("#shuffling-looper-status");
+const shufflingLooperOneSwitchButton = document.querySelector(
+  "#shuffling-looper-one-switch",
+);
+const shufflingLooperOneSwitchStatus = document.querySelector(
+  "#shuffling-looper-one-switch-status",
+);
 const looperReverse = document.querySelector("#looper-reverse");
 const looperHalfSpeed = document.querySelector("#looper-half-speed");
 const looperOverdubLevel = document.querySelector("#looper-overdub-level");
@@ -6356,6 +6362,16 @@ let cabinetIRUploadedVersion = -1;
 let cabinetIRRequestId = 0;
 let cabinetIRLatencyFrames = 0;
 let shufflingLooperStatusTimeout = 0;
+const shufflingLooperOneSwitchDoublePressMs = 280;
+const shufflingLooperOneSwitchLongPressMs = 1000;
+let shufflingLooperOneSwitchState = 0;
+let shufflingLooperOneSwitchFrames = 0;
+let shufflingLooperOneSwitchTapTimer = 0;
+let shufflingLooperOneSwitchLongPressTimer = 0;
+let shufflingLooperOneSwitchPressActive = false;
+let shufflingLooperOneSwitchSecondPress = false;
+let shufflingLooperOneSwitchLongPressFired = false;
+let shufflingLooperOneSwitchIgnoreKeyboardClickUntil = 0;
 const pendingConvolutionIRLoads = new Map();
 const pendingCabinetIRLoads = new Map();
 
@@ -8516,9 +8532,129 @@ updatePrimeBbdDelay();
 function sendShufflingLooperCommand(command) {
   if (!workletNode) {
     shufflingLooperStatus.value = "Start processed playback before using the looper";
-    return;
+    shufflingLooperOneSwitchStatus.value =
+      "Start processed playback before using the looper";
+    return false;
   }
   workletNode.port.postMessage({ type: "shuffling-looper-command", command });
+  return true;
+}
+
+function sendShufflingLooperOneSwitchTap() {
+  if (!workletNode) {
+    sendShufflingLooperCommand(0);
+    return;
+  }
+  if (shufflingLooperOneSwitchState === 0) {
+    if (shufflingLooperOneSwitchFrames > 0) {
+      sendShufflingLooperCommand(2);
+      shufflingLooperOneSwitchStatus.value = "Starting sliced playback";
+    } else {
+      sendShufflingLooperCommand(0);
+      shufflingLooperOneSwitchStatus.value = "Recording";
+    }
+  } else if (shufflingLooperOneSwitchState === 1) {
+    sendShufflingLooperCommand(1);
+    shufflingLooperOneSwitchStatus.value = "Finishing recording · starting playback";
+  } else if (shufflingLooperOneSwitchState === 2) {
+    sendShufflingLooperCommand(4);
+    shufflingLooperOneSwitchStatus.value = "Randomizing the slice sequence";
+  } else {
+    shufflingLooperOneSwitchStatus.value = "Wait for the quantized boundary";
+  }
+}
+
+function sendShufflingLooperOneSwitchDoublePress() {
+  if (!workletNode) {
+    sendShufflingLooperCommand(3);
+    return;
+  }
+  if (shufflingLooperOneSwitchState === 1) {
+    if (!sendShufflingLooperCommand(1)) return;
+    sendShufflingLooperCommand(3);
+    shufflingLooperOneSwitchStatus.value = "Recording stopped · loop retained";
+  } else if (shufflingLooperOneSwitchState === 2) {
+    sendShufflingLooperCommand(3);
+    shufflingLooperOneSwitchStatus.value = "Playback stopped · loop retained";
+  } else {
+    shufflingLooperOneSwitchStatus.value = "No active recording or playback to stop";
+  }
+}
+
+function sendShufflingLooperOneSwitchLongPress() {
+  if (!workletNode) {
+    sendShufflingLooperCommand(5);
+    return;
+  }
+  if ((shufflingLooperOneSwitchState === 0 ||
+       shufflingLooperOneSwitchState === 2) &&
+      shufflingLooperOneSwitchFrames > 0) {
+    if (!sendShufflingLooperCommand(5)) return;
+    shufflingLooperOneSwitchStatus.value = "Clearing the loop";
+  } else {
+    shufflingLooperOneSwitchStatus.value =
+      "Hold-to-clear is available while stopped or playing with a loop";
+  }
+}
+
+function queueShufflingLooperOneSwitchTap() {
+  if (shufflingLooperOneSwitchTapTimer) {
+    window.clearTimeout(shufflingLooperOneSwitchTapTimer);
+    shufflingLooperOneSwitchTapTimer = 0;
+    sendShufflingLooperOneSwitchDoublePress();
+    return;
+  }
+  shufflingLooperOneSwitchTapTimer = window.setTimeout(() => {
+    shufflingLooperOneSwitchTapTimer = 0;
+    sendShufflingLooperOneSwitchTap();
+  }, shufflingLooperOneSwitchDoublePressMs);
+}
+
+function beginShufflingLooperOneSwitchPress(event) {
+  if (event.button !== undefined && event.button !== 0) return;
+  event.preventDefault();
+  if (shufflingLooperOneSwitchPressActive) return;
+  shufflingLooperOneSwitchPressActive = true;
+  shufflingLooperOneSwitchLongPressFired = false;
+  shufflingLooperOneSwitchSecondPress = Boolean(
+    shufflingLooperOneSwitchTapTimer,
+  );
+  if (shufflingLooperOneSwitchTapTimer) {
+    window.clearTimeout(shufflingLooperOneSwitchTapTimer);
+    shufflingLooperOneSwitchTapTimer = 0;
+  }
+  shufflingLooperOneSwitchLongPressTimer = window.setTimeout(() => {
+    shufflingLooperOneSwitchLongPressFired = true;
+    sendShufflingLooperOneSwitchLongPress();
+  }, shufflingLooperOneSwitchLongPressMs);
+}
+
+function endShufflingLooperOneSwitchPress() {
+  if (!shufflingLooperOneSwitchPressActive) return;
+  shufflingLooperOneSwitchPressActive = false;
+  window.clearTimeout(shufflingLooperOneSwitchLongPressTimer);
+  shufflingLooperOneSwitchLongPressTimer = 0;
+  if (shufflingLooperOneSwitchLongPressFired) {
+    shufflingLooperOneSwitchLongPressFired = false;
+    shufflingLooperOneSwitchSecondPress = false;
+    return;
+  }
+  if (shufflingLooperOneSwitchSecondPress) {
+    shufflingLooperOneSwitchSecondPress = false;
+    sendShufflingLooperOneSwitchDoublePress();
+    return;
+  }
+  queueShufflingLooperOneSwitchTap();
+}
+
+function cancelShufflingLooperOneSwitchPress() {
+  shufflingLooperOneSwitchPressActive = false;
+  shufflingLooperOneSwitchSecondPress = false;
+  shufflingLooperOneSwitchLongPressFired = false;
+  window.clearTimeout(shufflingLooperOneSwitchLongPressTimer);
+  shufflingLooperOneSwitchLongPressTimer = 0;
+  window.clearTimeout(shufflingLooperOneSwitchTapTimer);
+  shufflingLooperOneSwitchTapTimer = 0;
 }
 
 function applyShufflingLooperCapacity() {
@@ -8566,6 +8702,20 @@ function renderShufflingLooperStatus(message) {
   const accepted = message.accepted === false ? " · command unavailable" : "";
   shufflingLooperStatus.dataset.frames = String(frames);
   shufflingLooperStatus.dataset.state = String(message.state);
+  shufflingLooperOneSwitchState = Number(message.state) || 0;
+  shufflingLooperOneSwitchFrames = frames;
+  if (shufflingLooperOneSwitchState === 0) {
+    shufflingLooperOneSwitchButton.textContent = frames > 0
+      ? "Shuffling Looper · Play"
+      : "Shuffling Looper · Record";
+  } else if (shufflingLooperOneSwitchState === 1) {
+    shufflingLooperOneSwitchButton.textContent = "Shuffling Looper · Stop + Play";
+  } else if (shufflingLooperOneSwitchState === 2) {
+    shufflingLooperOneSwitchButton.textContent =
+      "Shuffling Looper · Randomize / Double-tap Stop";
+  } else {
+    shufflingLooperOneSwitchButton.textContent = "Shuffling Looper · Wait for Beat";
+  }
   shufflingLooperStatus.value = `${state} · ${length} · ${steps} steps${accepted}`;
   const actualCapacity = Number(message.capacitySeconds);
   const capacityBytes = Number(message.capacityBytes);
@@ -9405,6 +9555,33 @@ deluxeLooperOneSwitchButton.addEventListener("click", (event) => {
     return;
   }
   queueDeluxeLooperOneSwitchTap();
+});
+
+shufflingLooperOneSwitchButton.addEventListener(
+  "pointerdown", beginShufflingLooperOneSwitchPress,
+);
+window.addEventListener("pointerup", endShufflingLooperOneSwitchPress);
+window.addEventListener("pointercancel", cancelShufflingLooperOneSwitchPress);
+window.addEventListener("blur", cancelShufflingLooperOneSwitchPress);
+shufflingLooperOneSwitchButton.addEventListener("keydown", (event) => {
+  if ((event.key === " " || event.key === "Enter") && !event.repeat) {
+    event.preventDefault();
+    beginShufflingLooperOneSwitchPress(event);
+  }
+});
+shufflingLooperOneSwitchButton.addEventListener("keyup", (event) => {
+  if (event.key === " " || event.key === "Enter") {
+    event.preventDefault();
+    endShufflingLooperOneSwitchPress();
+    shufflingLooperOneSwitchIgnoreKeyboardClickUntil = performance.now() + 100;
+  }
+});
+shufflingLooperOneSwitchButton.addEventListener("click", (event) => {
+  if (event.detail !== 0 ||
+      performance.now() < shufflingLooperOneSwitchIgnoreKeyboardClickUntil) {
+    return;
+  }
+  queueShufflingLooperOneSwitchTap();
 });
 
 for (const button of document.querySelectorAll("[data-shuffling-looper-command]")) {
@@ -15510,7 +15687,21 @@ async function runShufflingLooperBrowserSmokeTest(reference, captureView, captur
   const previousEffectState = enabledEffects();
   const previousControls = shufflingLooperControls.map((control) => control.value);
   const previousCapacity = shufflingLooperCapacity.value;
+  const previousOneSwitchStatus = shufflingLooperOneSwitchStatus.value;
   const testEnabled = previousEffectState.map((_, index) => index === 0 || index === 65);
+  const reportStep = (step) => {
+    testResult.textContent = `Checking Shuffling Looper: ${step}…`;
+  };
+  const awaitWithTimeout = (promise, timeoutMs, description) => {
+    let timeoutId;
+    const timeout = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error(
+        `Timed out waiting for Shuffling Looper ${description}.`,
+      )), timeoutMs);
+    });
+    return Promise.race([Promise.resolve(promise), timeout])
+      .finally(() => clearTimeout(timeoutId));
+  };
   const parseStatus = (value) => {
     const match = /^(Stopped|Recording|Playing|Armed to record|Stop armed) · (no loop|([\d.]+) s) · (\d+) steps/.exec(value);
     if (!match) return null;
@@ -15523,6 +15714,7 @@ async function runShufflingLooperBrowserSmokeTest(reference, captureView, captur
     };
   };
   const waitForCommand = async (command, predicate, description) => {
+    reportStep(description);
     shufflingLooperStatus.value = `Waiting for ${description}`;
     const button = document.querySelector(
       `[data-shuffling-looper-command="${command}"]`,
@@ -15534,16 +15726,60 @@ async function runShufflingLooperBrowserSmokeTest(reference, captureView, captur
       return status !== null && !value.includes("command unavailable") && predicate(status);
     }, description);
   };
+  const waitForOneSwitchStatus = async (predicate, description, timeoutMs = 4000) => {
+    reportStep(description);
+    const started = performance.now();
+    while (!predicate(shufflingLooperOneSwitchStatus.value)) {
+      if (performance.now() - started > timeoutMs) {
+        throw new Error(
+          `Timed out waiting for Shuffling Looper one-switch ${description}: ${shufflingLooperOneSwitchStatus.value}`,
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return shufflingLooperOneSwitchStatus.value;
+  };
+  const tapOneSwitch = async (label) => {
+    reportStep(`${label}: pointer down`);
+    shufflingLooperOneSwitchButton.dispatchEvent(new PointerEvent("pointerdown", {
+      bubbles: true, cancelable: true, pointerId: 73, pointerType: "mouse",
+      isPrimary: true, button: 0,
+    }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    reportStep(`${label}: pointer up`);
+    window.dispatchEvent(new PointerEvent("pointerup", {
+      bubbles: true, cancelable: true, pointerId: 73, pointerType: "mouse",
+      isPrimary: true, button: 0,
+    }));
+    reportStep(`${label}: released`);
+  };
+  const holdOneSwitch = async () => {
+    shufflingLooperOneSwitchButton.dispatchEvent(new PointerEvent("pointerdown", {
+      bubbles: true, cancelable: true, pointerId: 72, pointerType: "mouse",
+      isPrimary: true, button: 0,
+    }));
+    await new Promise((resolve) => setTimeout(
+      resolve, shufflingLooperOneSwitchLongPressMs + 40,
+    ));
+    window.dispatchEvent(new PointerEvent("pointerup", {
+      bubbles: true, cancelable: true, pointerId: 72, pointerType: "mouse",
+      isPrimary: true, button: 0,
+    }));
+  };
   let loopCleared = false;
 
   try {
-    await processorReady;
+    reportStep("waiting for the audio processor");
+    await awaitWithTimeout(processorReady, 15000, "audio processor initialization");
     if (!workletNode || !decodedAudio || !audioContext) {
       throw new Error("Shuffling Looper smoke test requires the ready browser audio chain and guitar fixture.");
     }
-    await audioContext.resume();
+    reportStep("resuming browser audio");
+    await awaitWithTimeout(audioContext.resume(), 4000, "browser audio resume");
+    reportStep("stopping previous playback");
     stopSource(false);
 
+    reportStep("allocating the 10-second loop buffer");
     shufflingLooperCapacity.value = "10";
     applyShufflingLooperCapacity();
     const allocatedCapacity = await waitForShufflingLooperCapacity(
@@ -15574,11 +15810,41 @@ async function runShufflingLooperBrowserSmokeTest(reference, captureView, captur
       });
     });
 
-    const recordingStatus = await waitForCommand(
-      0,
-      (status) => status.state === "Recording",
-      "recording state",
+    reportStep("checking initial transport state");
+    workletNode.port.postMessage({ type: "shuffling-looper-status-request" });
+    await waitForShufflingLooperStatus(
+      (value) => parseStatus(value) !== null,
+      "initial transport status",
     );
+    const initialLooperStatus = parseStatus(shufflingLooperStatus.value);
+    if (initialLooperStatus?.frames > 0 || initialLooperStatus?.state !== "Stopped") {
+      workletNode.port.postMessage({ type: "shuffling-looper-command", command: 5 });
+      await waitForShufflingLooperStatus(
+        (value) => {
+          const status = parseStatus(value);
+          return status?.state === "Stopped" && !status.hasLoop;
+        },
+        "fresh controller-test loop",
+      );
+    }
+
+    reportStep("starting the first recording with one tap");
+    await tapOneSwitch("record");
+    const recordingStatus = await waitForShufflingLooperStatus(
+      (value) => parseStatus(value)?.state === "Recording",
+      "one-switch recording state",
+    );
+    if (!recordingStatus.startsWith("Recording")) {
+      throw new Error(`One-switch tap did not start recording: ${recordingStatus}`);
+    }
+    await waitForOneSwitchStatus(
+      (value) => value === "Recording",
+      "record action",
+    );
+    const recordingState = parseStatus(recordingStatus);
+    if (!recordingState || recordingState.hasLoop) {
+      throw new Error(`One-switch recording should begin with an empty loop: ${recordingStatus}`);
+    }
     const firstActiveFrame = decodedAudio.getChannelData(0)
       .findIndex((sample) => Math.abs(sample) > 1e-4);
     const recordOffset = firstActiveFrame >= 0
@@ -15593,6 +15859,7 @@ async function runShufflingLooperBrowserSmokeTest(reference, captureView, captur
     workletNode.port.postMessage({ type: "active", value: true });
     recordSource.start(0, recordOffset);
 
+    reportStep("capturing prerecorded guitar audio");
     const capturedStatus = await waitForShufflingLooperStatus((value) => {
       const status = parseStatus(value);
       return status?.state === "Recording" && status.seconds >= 0.08;
@@ -15603,25 +15870,51 @@ async function runShufflingLooperBrowserSmokeTest(reference, captureView, captur
     }
     stopSource(false);
 
-    const playbackStatus = await waitForCommand(
-      1,
-      (status) => status.state === "Playing" && status.hasLoop && status.steps > 0,
-      "stop-recording and playback",
+    reportStep("stopping the recording and starting sliced playback");
+    await tapOneSwitch("stop recording and play");
+    const playbackStatus = await waitForShufflingLooperStatus(
+      (value) => {
+        const status = parseStatus(value);
+        return status?.state === "Playing" && status.hasLoop && status.steps > 0;
+      },
+      "one-switch stop-recording and playback",
     );
-    const stoppedStatus = await waitForCommand(
-      3,
-      (status) => status.state === "Stopped" && status.hasLoop && status.steps > 0,
-      "stop with loop retained",
+    const playbackState = parseStatus(playbackStatus);
+    if (!playbackState?.hasLoop || playbackState.steps === 0) {
+      throw new Error(`One-switch recording tap did not start sliced playback: ${playbackStatus}`);
+    }
+
+    reportStep("randomizing playback with one tap");
+    await tapOneSwitch("randomize");
+    const randomizedAction = await waitForOneSwitchStatus(
+      (value) => value === "Randomizing the slice sequence",
+      "single-tap randomize",
     );
-    const resumedStatus = await waitForCommand(
-      2,
-      (status) => status.state === "Playing" && status.hasLoop && status.steps > 0,
-      "playback restart",
+    const randomizedStatus = await waitForShufflingLooperStatus(
+      (value) => {
+        const status = parseStatus(value);
+        return status?.state === "Playing" && status.hasLoop && status.steps > 0;
+      },
+      "randomized sequence playback",
     );
-    const randomizedStatus = await waitForCommand(
-      4,
-      (status) => status.state === "Playing" && status.hasLoop && status.steps > 0,
-      "sequence randomization",
+    reportStep("stopping playback with a double tap");
+    await tapOneSwitch("stop playback first tap");
+    await tapOneSwitch("stop playback second tap");
+    const stoppedStatus = await waitForShufflingLooperStatus(
+      (value) => {
+        const status = parseStatus(value);
+        return status?.state === "Stopped" && status.hasLoop && status.steps > 0;
+      },
+      "one-switch double-tap stop",
+    );
+    reportStep("resuming playback with one tap");
+    await tapOneSwitch("resume playback");
+    const resumedStatus = await waitForShufflingLooperStatus(
+      (value) => {
+        const status = parseStatus(value);
+        return status?.state === "Playing" && status.hasLoop && status.steps > 0;
+      },
+      "one-switch playback restart",
     );
 
     Atomics.store(captureView, 0, 0);
@@ -15641,6 +15934,7 @@ async function runShufflingLooperBrowserSmokeTest(reference, captureView, captur
     playbackStartedAt = audioContext.currentTime;
     workletNode.port.postMessage({ type: "active", value: true });
     silenceSource.start();
+    reportStep("capturing looper output from silent input");
     await waitForCapture(captureView, reference.samples.length);
 
     const loopOutput = new Float32Array(captureBuffer);
@@ -15661,10 +15955,63 @@ async function runShufflingLooperBrowserSmokeTest(reference, captureView, captur
       (status) => status.state === "Stopped" && status.hasLoop && status.steps > 0,
       "stop after playback capture",
     );
-    const clearedStatus = await waitForCommand(
+    reportStep("clearing the loop with a one-second hold");
+    await holdOneSwitch();
+    const clearedStatus = await waitForShufflingLooperStatus(
+      (value) => {
+        const status = parseStatus(value);
+        return status?.state === "Stopped" && !status.hasLoop && status.steps === 0;
+      },
+      "one-switch hold-to-clear",
+    );
+    loopCleared = true;
+
+    loopCleared = false;
+    reportStep("starting the second recording");
+    await tapOneSwitch("record again");
+    const secondRecordingStatus = await waitForShufflingLooperStatus(
+      (value) => parseStatus(value)?.state === "Recording",
+      "one-switch second recording state",
+    );
+    const secondFirstActiveFrame = decodedAudio.getChannelData(0)
+      .findIndex((sample) => Math.abs(sample) > 1e-4);
+    const secondRecordOffset = secondFirstActiveFrame >= 0
+      ? secondFirstActiveFrame / decodedAudio.sampleRate : 0;
+    const secondRecordSource = audioContext.createBufferSource();
+    secondRecordSource.buffer = decodedAudio;
+    secondRecordSource.loop = true;
+    secondRecordSource.connect(workletNode);
+    activeSource = secondRecordSource;
+    playbackOffset = 0;
+    playbackStartedAt = audioContext.currentTime;
+    workletNode.port.postMessage({ type: "active", value: true });
+    secondRecordSource.start(0, secondRecordOffset);
+    const secondCapturedStatus = await waitForShufflingLooperStatus((value) => {
+      const status = parseStatus(value);
+      return status?.state === "Recording" && status.seconds >= 0.08;
+    }, "one-switch second recording frames");
+    if ((parseStatus(secondCapturedStatus)?.seconds || 0) < 0.08) {
+      throw new Error(`One-switch second recording was too short: ${secondCapturedStatus}`);
+    }
+    stopSource(false);
+    reportStep("stopping a recording with a double tap");
+    await tapOneSwitch("stop recording first tap");
+    await tapOneSwitch("stop recording second tap");
+    const recordingDoubleTapStopStatus = await waitForShufflingLooperStatus(
+      (value) => {
+        const status = parseStatus(value);
+        return status?.state === "Stopped" && status.hasLoop && status.steps > 0;
+      },
+      "one-switch double-tap while recording",
+    );
+    await waitForOneSwitchStatus(
+      (value) => value === "Recording stopped · loop retained",
+      "recording double-tap confirmation",
+    );
+    await waitForCommand(
       5,
       (status) => status.state === "Stopped" && !status.hasLoop && status.steps === 0,
-      "clear",
+      "clear double-tap recording fixture",
     );
     loopCleared = true;
 
@@ -15688,21 +16035,25 @@ async function runShufflingLooperBrowserSmokeTest(reference, captureView, captur
     quantizedSource.start(0, quantizedRecordOffset);
     await new Promise((resolve) => setTimeout(resolve, 100));
 
+    reportStep("arming quantized recording");
     const armedStatus = await waitForCommand(
       0,
       (status) => status.state === "Armed to record",
       "quantized record arm",
     );
+    reportStep("waiting for quantized recording to begin");
     const quantizedRecordingStatus = await waitForShufflingLooperStatus(
       (value) => parseStatus(value)?.state === "Recording",
       "quantized beat-aligned recording start",
     );
     await new Promise((resolve) => setTimeout(resolve, 100));
+    reportStep("arming quantized stop");
     const stopArmedStatus = await waitForCommand(
       1,
       (status) => status.state === "Stop armed",
       "quantized stop arm",
     );
+    reportStep("checking quantized playback");
     const quantizedPlayingStatus = await waitForShufflingLooperStatus(
       (value) => parseStatus(value)?.state === "Playing",
       "quantized beat-aligned recording end",
@@ -15733,6 +16084,7 @@ async function runShufflingLooperBrowserSmokeTest(reference, captureView, captur
     playbackStartedAt = audioContext.currentTime;
     workletNode.port.postMessage({ type: "active", value: true });
     quantizedSilenceSource.start();
+    reportStep("capturing quantized loop output");
     await waitForCapture(captureView, reference.samples.length);
     const quantizedOutput = new Float32Array(captureBuffer);
     let quantizedOutputPeak = 0;
@@ -15762,8 +16114,19 @@ async function runShufflingLooperBrowserSmokeTest(reference, captureView, captur
       stopped: stoppedStatus,
       resumed: resumedStatus,
       randomized: randomizedStatus,
+      randomizedAction,
       stoppedAfterCapture: stoppedAfterPlayback,
       cleared: clearedStatus,
+      oneSwitch: {
+        recording: recordingStatus,
+        stopRecordingAndPlay: playbackStatus,
+        randomized: randomizedStatus,
+        stopped: stoppedStatus,
+        resumed: resumedStatus,
+        recordingDoubleTapStop: recordingDoubleTapStopStatus,
+        doublePressWindowMs: shufflingLooperOneSwitchDoublePressMs,
+        holdToClearMs: shufflingLooperOneSwitchLongPressMs,
+      },
       capacity: allocatedCapacity,
       silentInputPeak: 0,
       loopOutputPeak: outputPeak,
@@ -15781,6 +16144,7 @@ async function runShufflingLooperBrowserSmokeTest(reference, captureView, captur
       },
     };
   } finally {
+    cancelShufflingLooperOneSwitchPress();
     stopSource(false);
     if (workletNode) {
       workletNode.port.postMessage({ type: "active", value: false });
@@ -15793,6 +16157,7 @@ async function runShufflingLooperBrowserSmokeTest(reference, captureView, captur
       shufflingLooperCapacity.value = previousCapacity;
       applyShufflingLooperCapacity();
       updateShufflingLooperOptions();
+      shufflingLooperOneSwitchStatus.value = previousOneSwitchStatus;
       const checkboxes = [...document.querySelectorAll("[data-effect]")];
       checkboxes.forEach((checkbox, index) => {
         checkbox.checked = previousEffectState[index];
@@ -32247,7 +32612,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-        const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "reverse-reverb", "barber-pole-phaser", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb"].includes(
+        const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "reverse-reverb", "barber-pole-phaser", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
@@ -32901,6 +33266,12 @@ async function runBrowserSelfTest() {
       const shufflingLooperHint = document.querySelector(
         '.effect-parameter-group[aria-label="Shuffling Looper controls"] .hint',
       ).textContent;
+      const shufflingLooperOneSwitchButton = document.querySelector(
+        "#shuffling-looper-one-switch",
+      );
+      const shufflingLooperOneSwitchHelp = document.querySelector(
+        "#shuffling-looper-one-switch-help",
+      ).textContent;
       const shufflingLooperButtons = [...document.querySelectorAll(
         "[data-shuffling-looper-command]",
       )];
@@ -32908,11 +33279,20 @@ async function runBrowserSelfTest() {
           shufflingLooperRanges.some(([control, minimum, maximum]) =>
             control.min !== minimum || control.max !== maximum) ||
           [...shufflingLooperQuantize.options].map((option) => option.value).join(",") !== "0,1" ||
-          !shufflingLooperHint.includes("manual selector identifies firmware v1.4.1 / Rev. E") ||
-          !shufflingLooperHint.includes("looper page still displays a Rev D header") ||
+          !shufflingLooperHint.includes("manual landing page identifies firmware v1.4.1 / Rev. E") ||
+          !shufflingLooperHint.includes("looper subpage still displays a Rev D header") ||
           !shufflingLooperHint.includes("Numeric bounds/defaults") ||
-          !shufflingLooperHint.includes("does not reproduce the manual’s single-switch") ||
+          !shufflingLooperHint.includes("one-switch profile below uses project-authored tap timings") ||
           !shufflingLooperHint.includes("no Line 6 code, control, or sound parity") ||
+          !shufflingLooperOneSwitchButton?.hasAttribute("aria-describedby") ||
+          shufflingLooperOneSwitchButton.getAttribute("aria-describedby") !==
+            "shuffling-looper-one-switch-help" ||
+          !shufflingLooperOneSwitchHelp.includes("Tap to record") ||
+          !shufflingLooperOneSwitchHelp.includes("double-tap to stop") ||
+          !shufflingLooperOneSwitchHelp.includes("Hold for 1 second") ||
+          !shufflingLooperOneSwitchHelp.includes("waits 280 ms") ||
+          shufflingLooperOneSwitchDoublePressMs !== 280 ||
+          shufflingLooperOneSwitchLongPressMs !== 1000 ||
           shufflingLooperButtons.map((button) => button.dataset.shufflingLooperCommand).join(",") !==
             "0,1,2,3,4,5") {
         throw new Error("Shuffling Looper project ranges, documented-source caveat, and transport commands must be explicit.");
@@ -35178,6 +35558,26 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);
         document.title = "PASS · TabletFX Phrase Looper browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "shuffling-looper") {
+        testResult.textContent = "Checking Shuffling Looper one-switch transport and playback with local guitar DI…";
+        const shufflingLooperSmoke = await runShufflingLooperBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          picker: { index: 65, category: "Loop & performance", defaultDisabled: true },
+          localFixture: "prerecorded guitar DI",
+          shufflingLooper: shufflingLooperSmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Shuffling Looper browser test";
         return;
       }
       await ensureConvolutionIRLoaded();
