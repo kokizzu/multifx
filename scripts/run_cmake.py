@@ -342,6 +342,20 @@ def bench_prime_eleven_reverb(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_room_reverb_freeze(cmake: str) -> None:
+    configure(cmake)
+    run([cmake, "--build", str(BUILD_DIR), "--target",
+         "tabletfx_room_reverb_freeze_bench", "--parallel",
+         str(min(4, os.cpu_count() or 1))])
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_room_reverb_freeze_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_room_reverb_freeze_bench"
+    )
+    run([str(executable)])
+
+
 def bench_heliosphere_delay(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -639,6 +653,7 @@ def main() -> None:
             "bench-essex-vibe",
             "bench-synth-texture-reverb",
             "bench-spectral-reverb",
+            "bench-room-reverb-freeze",
             "bench-prime-drum-machine",
             "test-delay-unit",
             "test-target",
@@ -919,6 +934,8 @@ def main() -> None:
         bench_synth_texture_reverb(cmake)
     elif action == "bench-spectral-reverb":
         bench_spectral_reverb(cmake)
+    elif action == "bench-room-reverb-freeze":
+        bench_room_reverb_freeze(cmake)
     elif action == "bench-prime-drum-machine":
         bench_prime_drum_machine(cmake)
     elif action == "bench-fractal-three-voice-synth-mix":

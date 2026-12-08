@@ -506,6 +506,12 @@ enum class RoomSize : std::uint8_t {
     large,
 };
 
+enum class RoomReverbFreezeMode : std::uint8_t {
+    off,
+    hold,
+    stack,
+};
+
 struct RoomReverbParameters {
     RoomSize size = RoomSize::small;
     float decay_seconds = 0.8F;
@@ -514,6 +520,7 @@ struct RoomReverbParameters {
     float mix = 0.2F;
     float level_db = 0.0F;
     bool spillover = false;
+    RoomReverbFreezeMode freeze_mode = RoomReverbFreezeMode::off;
 };
 
 // Project-authored Schroeder-style room reverb. The dry path has no added
@@ -521,7 +528,11 @@ struct RoomReverbParameters {
 // construction and process() performs no allocation. Call reset() to clear
 // the complete reverb tail while retaining the selected parameters. Changing
 // room size while a tail is active changes the comb-delay geometry immediately;
-// that tail may briefly change texture.
+// that tail may briefly change texture. Hold mutes new wet excitation and
+// circulates the current tank state without damping. Stack keeps excitation
+// open and uses a bounded ±8 internal signal cap to keep its unity-feedback
+// state finite; this safety behavior is project-authored and may color loud
+// input. Both modes preserve the immediate dry path.
 class RoomReverb final : public Effect {
 public:
     RoomReverb(float sample_rate, std::uint16_t channels,

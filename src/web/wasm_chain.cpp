@@ -4722,7 +4722,8 @@ public:
 
     void configure_room_reverb(std::uint32_t size, float decay_seconds,
                                float pre_delay_ms, float damping_hz, float mix,
-                               float level_db, std::uint32_t spillover) noexcept {
+                               float level_db, std::uint32_t spillover,
+                               std::uint32_t freeze_mode) noexcept {
         auto* reverb = static_cast<tabletfx::RoomReverb*>(effects_[28].effect.get());
         tabletfx::RoomReverbParameters parameters;
         parameters.size = size == 0U ? tabletfx::RoomSize::small
@@ -4733,6 +4734,11 @@ public:
         parameters.mix = mix;
         parameters.level_db = level_db;
         parameters.spillover = spillover != 0U;
+        parameters.freeze_mode = freeze_mode == 1U
+                                     ? tabletfx::RoomReverbFreezeMode::hold
+                                     : freeze_mode == 2U
+                                           ? tabletfx::RoomReverbFreezeMode::stack
+                                           : tabletfx::RoomReverbFreezeMode::off;
         reverb->configure(parameters);
     }
 
@@ -7146,11 +7152,11 @@ TABLETFX_WASM_EXPORT void tf_chain_set_shelf_tilt_eq(
 TABLETFX_WASM_EXPORT void tf_chain_set_room_reverb(
     void* opaque, std::uint32_t size, float decay_seconds, float pre_delay_ms,
     float damping_hz, float mix, float level_db,
-    std::uint32_t spillover) noexcept {
+    std::uint32_t spillover, std::uint32_t freeze_mode) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_room_reverb(
             size, decay_seconds, pre_delay_ms, damping_hz, mix, level_db,
-            spillover);
+            spillover, freeze_mode);
     }
 }
 

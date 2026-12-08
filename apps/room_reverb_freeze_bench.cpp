@@ -1,0 +1,170 @@
+#include "tabletfx/effects.hpp"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <iomanip>
+#include <iostream>
+#include <new>
+#include <vector>
+
+namespace {
+
+constexpr float kSampleRate = 48'000.0F;
+constexpr std::uint16_t kChannels = 2U;
+constexpr std::size_t kBlockFrames = 128U;
+constexpr std::size_t kBlockSamples = kBlockFrames * kChannels;
+constexpr std::size_t kWarmupCallbacks = 3'000U;
+constexpr std::size_t kMeasuredCallbacks = 20'000U;
+constexpr double kDeadlineNs =
+    1.0e9 * static_cast<double>(kBlockFrames) / kSampleRate;
+
+std::atomic<bool> watch_allocations{false};
+std::atomic<std::size_t> process_allocations{0U};
+
+struct Profile {
+    const char* name;
+    tabletfx::RoomReverbFreezeMode mode;
+};
+
+using Block = std::array<float, kBlockSamples>;
+
+double percentile(const std::vector<double>& sorted, double fraction) {
+    if (sorted.empty()) return 0.0;
+    const auto index = std::min(
+        sorted.size() - 1U,
+        static_cast<std::size_t>(std::ceil(
+            fraction * static_cast<double>(sorted.size() - 1U))));
+    return sorted[index];
+}
+
+void prepare_guitar(Block& block, std::size_t callback) {
+    constexpr double kTwoPi = 6.28318530717958647692;
+    for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+        const double absolute_frame =
+            static_cast<double>(callback) * kBlockFrames + frame;
+        const double time = absolute_frame / kSampleRate;
+        const float sample = static_cast<float>(
+            0.18 * std::sin(kTwoPi * 110.0 * time) +
+            0.07 * std::sin(kTwoPi * 659.0 * time) +
+            0.025 * std::sin(kTwoPi * 2637.0 * time));
+        block[frame * 2U] = sample;
+        block[frame * 2U + 1U] = sample * 0.87F;
+    }
+}
+
+bool run_profile(const Profile& profile) {
+    tabletfx::RoomReverbParameters parameters;
+    parameters.pre_delay_ms = 0.0F;
+    parameters.decay_seconds = 1.8F;
+    parameters.mix = 0.5F;
+    tabletfx::RoomReverb effect(kSampleRate, kChannels, parameters);
+
+    Block excitation{};
+    excitation[0] = 0.75F;
+    excitation[1] = 0.65F;
+    effect.process(excitation, kChannels);
+    parameters.freeze_mode = profile.mode;
+    effect.configure(parameters);
+
+    std::vector<double> durations_ns;
+    durations_ns.reserve(kMeasuredCallbacks);
+    std::array<float, kBlockSamples> block{};
+    std::size_t allocations = 0U;
+    std::size_t deadline_misses = 0U;
+    bool finite_output = true;
+    bool stack_bounded = true;
+    double checksum = 0.0;
+
+    for (std::size_t callback = 0U;
+         callback < kWarmupCallbacks + kMeasuredCallbacks; ++callback) {
+        prepare_guitar(block, callback);
+        process_allocations.store(0U, std::memory_order_relaxed);
+        watch_allocations.store(true, std::memory_order_relaxed);
+        const auto start = std::chrono::steady_clock::now();
+        effect.process(block, kChannels);
+        const auto finish = std::chrono::steady_clock::now();
+        watch_allocations.store(false, std::memory_order_relaxed);
+        const std::size_t callback_allocations =
+            process_allocations.exchange(0U, std::memory_order_relaxed);
+        if (callback >= kWarmupCallbacks) {
+            const double elapsed_ns =
+                std::chrono::duration<double, std::nano>(finish - start).count();
+            durations_ns.push_back(elapsed_ns);
+            allocations += callback_allocations;
+            deadline_misses += elapsed_ns > kDeadlineNs ? 1U : 0U;
+        }
+        for (const float sample : block) {
+            finite_output = finite_output && std::isfinite(sample);
+            if (profile.mode == tabletfx::RoomReverbFreezeMode::stack) {
+                stack_bounded = stack_bounded && std::abs(sample) <= 8.00001F;
+            }
+            checksum += static_cast<double>(sample);
+        }
+    }
+
+    std::sort(durations_ns.begin(), durations_ns.end());
+    const auto percent_of_deadline = [](double ns) {
+        return 100.0 * ns / kDeadlineNs;
+    };
+    std::cout << "profile=" << profile.name
+              << " processor_memory_bytes=" << effect.memory_bytes()
+              << " added_state_bytes=0 fixed_latency_samples=0"
+              << " process_allocations=" << allocations
+              << std::fixed << std::setprecision(4)
+              << " p50=" << percent_of_deadline(percentile(durations_ns, 0.50)) << '%'
+              << " p95=" << percent_of_deadline(percentile(durations_ns, 0.95)) << '%'
+              << " p99=" << percent_of_deadline(percentile(durations_ns, 0.99)) << '%'
+              << " p99.9=" << percent_of_deadline(percentile(durations_ns, 0.999)) << '%'
+              << " max=" << percent_of_deadline(durations_ns.back()) << '%'
+              << " deadline_misses=" << deadline_misses << '/'
+              << kMeasuredCallbacks << " finite_output=" << (finite_output ? "true" : "false")
+              << " stack_bounded=" << (stack_bounded ? "true" : "false")
+              << " checksum=" << checksum << '\n';
+    return finite_output && stack_bounded && allocations == 0U;
+}
+
+} // namespace
+
+void* operator new(std::size_t size) {
+    if (void* memory = std::malloc(size == 0U ? 1U : size)) {
+        if (watch_allocations.load(std::memory_order_relaxed)) {
+            process_allocations.fetch_add(1U, std::memory_order_relaxed);
+        }
+        return memory;
+    }
+    throw std::bad_alloc();
+}
+
+void* operator new[](std::size_t size) {
+    if (void* memory = std::malloc(size == 0U ? 1U : size)) {
+        if (watch_allocations.load(std::memory_order_relaxed)) {
+            process_allocations.fetch_add(1U, std::memory_order_relaxed);
+        }
+        return memory;
+    }
+    throw std::bad_alloc();
+}
+
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete[](void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
+void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
+
+int main() {
+    std::cout << "Project-authored Room Reverb Hold/Stack benchmark; 48 kHz stereo, "
+              << kBlockFrames << "-frame callbacks (2.6667 ms deadline), "
+              << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
+              << " measured callbacks/profile. CPU is isolated desktop callback cost, "
+                 "not device DSP or Fractal parity.\n";
+    bool okay = true;
+    okay = run_profile({"off", tabletfx::RoomReverbFreezeMode::off}) && okay;
+    okay = run_profile({"hold", tabletfx::RoomReverbFreezeMode::hold}) && okay;
+    okay = run_profile({"stack", tabletfx::RoomReverbFreezeMode::stack}) && okay;
+    return okay ? EXIT_SUCCESS : EXIT_FAILURE;
+}

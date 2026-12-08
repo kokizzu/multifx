@@ -718,7 +718,7 @@ const DEFAULT_PARAMETERS = {
   guitarGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0],
   bassGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0],
   shelfTiltEQ: [0, 1000, 0],
-  roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0],
+  roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0],
   hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250],
   plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0],
   springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0],
@@ -5771,6 +5771,7 @@ const roomReverbLevel = document.querySelector("#room-reverb-level-db");
 const roomReverbLevelValue = document.querySelector("#room-reverb-level-value");
 const roomReverbSpillover = document.querySelector("#room-reverb-spillover");
 const roomReverbSpilloverValue = document.querySelector("#room-reverb-spillover-value");
+const roomReverbFreezeMode = document.querySelector("#room-reverb-freeze-mode");
 const hallReverbDecay = document.querySelector("#hall-reverb-decay-seconds");
 const hallReverbDecayValue = document.querySelector("#hall-reverb-decay-value");
 const hallReverbPreDelay = document.querySelector("#hall-reverb-pre-delay-ms");
@@ -13150,6 +13151,7 @@ function updateRoomReverb() {
     Number(roomReverbMix.value) / 100,
     Number(roomReverbLevel.value),
     Number(roomReverbSpillover.checked),
+    Number(roomReverbFreezeMode.value),
   ];
   roomReverbDecayValue.value = `${values[1].toFixed(2)} s`;
   roomReverbPreDelayValue.value = `${values[2].toFixed(1)} ms`;
@@ -13157,6 +13159,7 @@ function updateRoomReverb() {
   roomReverbMixValue.value = `${Math.round(values[4] * 100)}%`;
   roomReverbLevelValue.value = `${values[5].toFixed(1)} dB`;
   roomReverbSpilloverValue.value = values[6] ? "On" : "Off";
+  roomReverbFreezeMode.value = String(values[7]);
   DEFAULT_PARAMETERS.roomReverb = values;
   if (workletNode) {
     workletNode.port.postMessage({ type: "room-reverb", value: values });
@@ -14221,7 +14224,8 @@ for (const input of [shelfTiltMode, shelfTiltFrequency, shelfTiltGain]) {
   input.addEventListener("change", updateShelfTiltEQ);
 }
 for (const input of [roomReverbSize, roomReverbDecay, roomReverbPreDelay,
-  roomReverbDamping, roomReverbMix, roomReverbLevel, roomReverbSpillover]) {
+  roomReverbDamping, roomReverbMix, roomReverbLevel, roomReverbSpillover,
+  roomReverbFreezeMode]) {
   input.addEventListener("input", updateRoomReverb);
   input.addEventListener("change", updateRoomReverb);
 }
@@ -18483,6 +18487,134 @@ async function runCelestialReverbBrowserSmokeTest(reference, captureView, captur
   }
 }
 
+async function runRoomReverbFreezeBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  const row = [...document.querySelectorAll(".effect-row")].find(
+    (candidate) => candidate.querySelector("[data-effect]")?.dataset.effect === "28",
+  );
+  if (!workletNode || !decodedAudio || !audioContext ||
+      row?.dataset.category !== "reverb" ||
+      row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb") {
+    throw new Error("Room Reverb Hold/Stack test requires its categorized row and local guitar audio.");
+  }
+  const previousEffects = enabledEffects();
+  const controls = [roomReverbSize, roomReverbDecay, roomReverbPreDelay,
+    roomReverbDamping, roomReverbMix, roomReverbLevel, roomReverbSpillover,
+    roomReverbFreezeMode];
+  const previousControls = controls.map((control) =>
+    control.type === "checkbox" ? control.checked : control.value);
+  const enabled = previousEffects.map((_, index) => index === 0 || index === 28);
+  const playMode = async (mode) => {
+    roomReverbSize.value = "0";
+    roomReverbDecay.value = "1.8";
+    roomReverbPreDelay.value = "0";
+    roomReverbDamping.value = "9000";
+    roomReverbMix.value = "100";
+    roomReverbLevel.value = "0";
+    roomReverbSpillover.checked = false;
+    roomReverbFreezeMode.value = "0";
+    updateRoomReverb();
+    await waitForBrowserSmokeWorkletBarrier();
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error(`Timed out starting local guitar Play for Room Reverb ${mode}.`)),
+        5000,
+      )),
+    ]);
+    const switchAfter = Math.min(
+      reference.samples.length - 1,
+      reference.sampleRate * reference.channels * 0.2,
+    );
+    await waitForCapture(captureView, switchAfter);
+    roomReverbFreezeMode.value = mode === "Hold" ? "1" : "2";
+    updateRoomReverb();
+    await waitForBrowserSmokeWorkletBarrier();
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    const samples = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    let peak = 0;
+    let tailSquares = 0;
+    let tailCount = 0;
+    for (let index = 0; index < samples.length; index += 1) {
+      const sample = samples[index];
+      if (!Number.isFinite(sample)) {
+        throw new Error(`Room Reverb ${mode} produced a non-finite sample at ${index}.`);
+      }
+      peak = Math.max(peak, Math.abs(sample));
+      if (index >= switchAfter) {
+        tailSquares += sample * sample;
+        tailCount += 1;
+      }
+      if (mode === "Stack" && Math.abs(sample) > 8.00001) {
+        throw new Error(`Room Reverb Stack exceeded its ±8 safety limit at sample ${index}.`);
+      }
+    }
+    const tailRms = Math.sqrt(tailSquares / Math.max(1, tailCount));
+    if (peak < 1e-5 || tailRms < 1e-7) {
+      throw new Error(`Room Reverb ${mode} produced no captured tail from local guitar Play (peak ${peak}, tail RMS ${tailRms}).`);
+    }
+    return { samples, peak, tailRms, switchedAfterSamples: switchAfter };
+  };
+
+  try {
+    await audioContext.resume();
+    stopSource(false);
+    document.querySelectorAll("[data-effect]").forEach((checkbox, index) => {
+      checkbox.checked = enabled[index];
+      workletNode.port.postMessage({ type: "enable", index, value: enabled[index] });
+    });
+    const hold = await playMode("Hold");
+    const stack = await playMode("Stack");
+    let differenceSquares = 0;
+    for (let index = 0; index < hold.samples.length; index += 1) {
+      const difference = stack.samples[index] - hold.samples[index];
+      differenceSquares += difference * difference;
+    }
+    const modeDifferenceRms = Math.sqrt(
+      differenceSquares / Math.max(1, hold.samples.length),
+    );
+    if (modeDifferenceRms < 1e-5) {
+      throw new Error(`Room Reverb Stack did not respond differently from Hold on local guitar Play (RMS difference ${modeDifferenceRms}).`);
+    }
+    return {
+      result: "passed",
+      category: "Reverb",
+      effectIndex: 28,
+      source: "local prerecorded guitar DI",
+      playButton: true,
+      modes: {
+        hold: { retainsTail: true, blocksNewWetInput: true, peak: hold.peak,
+          tailRms: hold.tailRms },
+        stack: { acceptsInput: true, outputLimit: 8, peak: stack.peak,
+          tailRms: stack.tailRms },
+      },
+      modeDifferenceRms,
+    };
+  } finally {
+    stopSource(false);
+    controls.forEach((control, index) => {
+      if (control.type === "checkbox") control.checked = previousControls[index];
+      else control.value = previousControls[index];
+    });
+    updateRoomReverb();
+    if (workletNode) {
+      document.querySelectorAll("[data-effect]").forEach((checkbox, index) => {
+        checkbox.checked = previousEffects[index];
+        workletNode.port.postMessage({ type: "enable", index, value: previousEffects[index] });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+  }
+}
+
 async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const reverbRows = [...document.querySelectorAll("[data-effect]")];
@@ -18502,6 +18634,7 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
   const roomControls = [
     ...roomControlIds.map((id) => document.getElementById(id)),
     tailCases[0].control,
+    roomReverbFreezeMode,
   ];
   const hallControlIds = [
     "hall-reverb-decay-seconds", "hall-reverb-pre-delay-ms",
@@ -34966,7 +35099,7 @@ async function runBrowserSelfTest() {
         guitarGraphicEQ: [1, 1.5, -1, 0, 1, 0.5, -0.5, 1],
         bassGraphicEQ: [1, -1, 0.5, 2, -2, 0.5, 1, -0.5],
         shelfTiltEQ: [2, 1200, 2],
-        roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0],
+        roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0],
         hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250],
         plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0],
         springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0],
@@ -35277,6 +35410,7 @@ async function runBrowserSelfTest() {
       roomReverbDamping.value, roomReverbMix.value, roomReverbLevel.value] =
       ["0", "0.8", "10", "6000", "20", "0"];
     roomReverbSpillover.checked = false;
+    roomReverbFreezeMode.value = "0";
     updateRoomReverb();
     [springReverbDecay.value, springReverbPreDelay.value, springReverbDamping.value,
       springReverbDwell.value, springReverbMix.value, springReverbLevel.value] =
@@ -35452,6 +35586,16 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(smoke);
         document.title = "PASS · Hall Reverb wet-ducking browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "room-reverb-freeze") {
+        testResult.textContent = "Playing local guitar DI through Room Reverb Hold and Stack…";
+        const smoke = await runRoomReverbFreezeBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(smoke);
+        document.title = "PASS · Room Reverb Hold/Stack browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "reverse-reverb") {

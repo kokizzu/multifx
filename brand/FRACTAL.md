@@ -2,6 +2,37 @@
 
 ## FM9 Mark II Turbo
 
+### Reverb Stack/Hold (2026-12-08)
+
+The November 2026 Fractal Audio Blocks Guide, printed pp. 94–95, documents
+Stack/Hold as a Reverb control. HOLD defeats new input and lets the current tail
+continue indefinitely; STACK retains the tail while leaving input open so new
+material can be layered. The guide gives no numeric settings or DSP cost. Its
+cover and introduction name FM9, but the exact FM9 Mark II Turbo applicability
+is not stated. The [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/)
+lists firmware v12.0 dated 2026-07-07 for FM9 Original and FM9 Turbo, without
+naming Mark II Turbo; the installed device firmware is unknown.
+
+TabletFX adds project-authored Off (default), Hold, and Stack options to the
+existing Room Reverb at Reverb picker ID 28. Hold flushes pending predelay and
+blocks new wet excitation; Stack keeps wet input open. Both use the existing
+comb/diffuser network, preserve the immediate dry path, add no delay buffers or
+fixed latency, and allocate nothing in `process()`. Stack uses an internal
+project-authored ±8 wet-state cap, which can color unusually loud input. These
+controls and DSP do not claim Fractal settings, topology, DSP, or sound parity.
+
+Native tests cover tail sustain and release, new-input blocking/layering,
+predelay flush, spillover/reset, callback partitioning, finite output, bounds,
+and zero allocation. HeadlessChrome 151 browser/WASM Play on the local
+prerecorded Guitar-TECHS DI verifies the categorized Reverb row and distinct
+Hold/Stack captures. The Windows MinGW shared-core/offline-renderer cross-build
+passes; native Windows audio playback remains untested. CPU, memory, and
+callback-budget figures are in `LATENCY_AND_QUALITY.md`. Human listening,
+hardware comparison, exact Mark II Turbo applicability, installed firmware,
+and target-device timing remain open.
+
+Source: [Fractal Audio Systems Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed pp. 94–95; [FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/), checked 2026-12-08.
+
 ### Synth — Bypass Mode (2026-12-07)
 
 The November 2026 Fractal Audio Blocks Guide, printed pp. 4 and 102, lists

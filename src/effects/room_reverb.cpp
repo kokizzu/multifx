@@ -16,6 +16,7 @@ constexpr float kStereoOffsetMs = 0.83F;
 constexpr float kDiffuserCoefficient = 0.68F;
 constexpr float kParameterSmoothingMs = 20.0F;
 constexpr float kMaxInternalSample = 64.0F;
+constexpr float kMaxStackSample = 8.0F;
 
 std::size_t samples_for_ms(float sample_rate, float milliseconds) noexcept {
     const double samples = static_cast<double>(sample_rate) *
@@ -146,7 +147,22 @@ void RoomReverb::configure(RoomReverbParameters parameters) noexcept {
     parameters.mix = std::clamp(finite_or(parameters.mix, 0.2F), 0.0F, 1.0F);
     parameters.level_db = std::clamp(finite_or(parameters.level_db, 0.0F), -24.0F, 12.0F);
     const bool size_changed = parameters.size != parameters_.size;
+    const auto previous_freeze_mode = parameters_.freeze_mode;
+    if (parameters.freeze_mode != RoomReverbFreezeMode::off &&
+        parameters.freeze_mode != RoomReverbFreezeMode::hold &&
+        parameters.freeze_mode != RoomReverbFreezeMode::stack) {
+        parameters.freeze_mode = RoomReverbFreezeMode::off;
+    }
     parameters_ = parameters;
+    if (previous_freeze_mode != RoomReverbFreezeMode::hold &&
+        parameters_.freeze_mode == RoomReverbFreezeMode::hold) {
+        // A held tail must not receive notes that were only waiting in pre-delay.
+        for (std::uint16_t channel = 0; channel < channels_; ++channel) {
+            const auto first = storage_.begin() +
+                               static_cast<std::ptrdiff_t>(predelay_offset_[channel]);
+            std::fill_n(first, predelay_capacity_, 0.0F);
+        }
+    }
     if (size_changed) {
         configure_size(parameters_.size);
     }
@@ -192,11 +208,20 @@ float RoomReverb::read_predelay(std::uint16_t channel, float input) noexcept {
 float RoomReverb::process_comb(DelayLine& line, float input,
                                float damping_alpha) noexcept {
     const float delayed = storage_[line.offset + line.index];
-    line.damping_state = damping_alpha * line.damping_state +
-                         (1.0F - damping_alpha) * delayed;
-    float write = input + line.feedback * line.damping_state;
+    const bool frozen = parameters_.freeze_mode != RoomReverbFreezeMode::off;
+    if (frozen) {
+        line.damping_state = delayed;
+    } else {
+        line.damping_state = damping_alpha * line.damping_state +
+                             (1.0F - damping_alpha) * delayed;
+    }
+    const float feedback = frozen ? 1.0F : line.feedback;
+    float write = input + feedback * line.damping_state;
     if (!std::isfinite(write)) write = 0.0F;
-    write = std::clamp(write, -kMaxInternalSample, kMaxInternalSample);
+    const float maximum = parameters_.freeze_mode == RoomReverbFreezeMode::stack
+                              ? kMaxStackSample
+                              : kMaxInternalSample;
+    write = std::clamp(write, -maximum, maximum);
     storage_[line.offset + line.index] = write;
     line.index = line.index + 1 == line.length ? 0 : line.index + 1;
     return delayed;
@@ -244,7 +269,10 @@ void RoomReverb::process_internal(std::span<float> interleaved,
                                           ? interleaved[sample_index]
                                           : 0.0F;
             const float dry = bypassed ? 0.0F : std::clamp(passthrough, -8.0F, 8.0F);
-            const float input = read_predelay(channel, dry);
+            const float excitation = parameters_.freeze_mode == RoomReverbFreezeMode::hold
+                                         ? 0.0F
+                                         : dry;
+            const float input = read_predelay(channel, excitation);
             float wet = 0.0F;
             const std::size_t comb_offset = static_cast<std::size_t>(channel) * 4;
             for (std::size_t index = 0; index < 4; ++index) {
@@ -254,6 +282,9 @@ void RoomReverb::process_internal(std::span<float> interleaved,
             const std::size_t diffuser_offset = static_cast<std::size_t>(channel) * 2;
             wet = process_diffuser(diffusers_[diffuser_offset], wet);
             wet = process_diffuser(diffusers_[diffuser_offset + 1], wet);
+            if (parameters_.freeze_mode == RoomReverbFreezeMode::stack) {
+                wet = std::clamp(wet, -kMaxStackSample, kMaxStackSample);
+            }
             const float output = bypassed
                                      ? passthrough + wet * wet_mix_ * wet_level_
                                      : dry * (1.0F - wet_mix_) +

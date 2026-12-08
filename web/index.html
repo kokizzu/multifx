@@ -1112,8 +1112,9 @@
           <label class="mix-control" for="room-reverb-mix"><span>Mix</span><output id="room-reverb-mix-value" for="room-reverb-mix">20%</output><input id="room-reverb-mix" type="range" min="0" max="100" step="1" value="20"></label>
           <label class="mix-control" for="room-reverb-level-db"><span>Wet level</span><output id="room-reverb-level-value" for="room-reverb-level-db">0.0 dB</output><input id="room-reverb-level-db" type="range" min="-24" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="room-reverb-spillover"><span>Tails on bypass</span><output id="room-reverb-spillover-value" for="room-reverb-spillover">Off</output><input id="room-reverb-spillover" type="checkbox"></label>
+          <label class="mix-control" for="room-reverb-freeze-mode"><span>Tail mode</span><select id="room-reverb-freeze-mode"><option value="0" selected>Off</option><option value="1">Hold</option><option value="2">Stack</option></select></label>
         </div>
-        <p class="hint">This is a project-authored Schroeder-style room effect, not a specific product emulation. Pre-delay affects only the wet path. Tails on bypass is off by default; when enabled, only stored wet reverb decays after bypass. Changing room size can alter an active tail’s texture.</p>
+        <p class="hint">This is a project-authored Schroeder-style room effect, not a specific product emulation. Pre-delay affects only the wet path. Tail mode defaults Off; Hold sustains the current wet tail and blocks new wet input, while Stack keeps new input open with a bounded ±8 wet safety cap that can color loud passages. Both preserve the direct path. Tails on bypass is off by default; when enabled, stored wet reverb continues after bypass. Changing room size can alter an active tail’s texture.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Hall reverb controls">
         <h3>Hall reverb · project-authored</h3>

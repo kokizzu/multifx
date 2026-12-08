@@ -405,7 +405,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_bass_graphic_eq(this.chain, ...bassGraphicEQ);
       const shelfTiltEQ = parameters.shelfTiltEQ || [0, 1000, 0];
       module._tf_chain_set_shelf_tilt_eq(this.chain, ...shelfTiltEQ);
-       const roomReverb = parameters.roomReverb || [0, 0.8, 10, 6000, 0.2, 0, 0];
+       const roomReverb = parameters.roomReverb || [0, 0.8, 10, 6000, 0.2, 0, 0, 0];
        module._tf_chain_set_room_reverb(this.chain, ...roomReverb);
         const hallReverb = parameters.hallReverb || [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250];
         module._tf_chain_set_hall_reverb(this.chain, ...hallReverb);
