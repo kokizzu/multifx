@@ -493,6 +493,85 @@ function makeDefaultXR1GlobalOutputEqParameters() {
   ];
 }
 
+const XR1_GLOBAL_OUTPUT_EQ_PROFILE_STORAGE_KEY =
+  "tabletfx.global-output-eq-profiles.v1";
+const XR1_GLOBAL_OUTPUT_EQ_PROFILE_DEFINITIONS = [
+  { id: "flat", label: "Flat / no correction" },
+  { id: "guitar-amp", label: "Guitar amp" },
+  { id: "full-range", label: "Full-range / FRFR / PA" },
+];
+
+function makeDefaultXR1GlobalOutputEqProfileState() {
+  return {
+    schemaVersion: 1,
+    activeProfileId: "flat",
+    profiles: Object.fromEntries(
+      XR1_GLOBAL_OUTPUT_EQ_PROFILE_DEFINITIONS.map(({ id }) => [
+        id, makeDefaultXR1GlobalOutputEqParameters(),
+      ]),
+    ),
+  };
+}
+
+function isValidXR1GlobalOutputEqParameters(parameters) {
+  if (!Array.isArray(parameters) || parameters.length !== 31 ||
+      !parameters.every(Number.isFinite)) return false;
+  for (let band = 0; band < 5; band += 1) {
+    const offset = band * 6;
+    if (!Number.isInteger(parameters[offset]) || parameters[offset] < 0 || parameters[offset] > 2 ||
+        !Number.isInteger(parameters[offset + 1]) || parameters[offset + 1] < 0 || parameters[offset + 1] > 4 ||
+        parameters[offset + 2] < -12 || parameters[offset + 2] > 12 ||
+        parameters[offset + 3] < 20 || parameters[offset + 3] > 20000 ||
+        parameters[offset + 4] < 0.25 || parameters[offset + 4] > 10 ||
+        ![0, 1].includes(parameters[offset + 5])) return false;
+  }
+  return [0, 1].includes(parameters[30]);
+}
+
+function readXR1GlobalOutputEqProfileStorage() {
+  try {
+    return {
+      available: true,
+      value: globalThis.localStorage.getItem(XR1_GLOBAL_OUTPUT_EQ_PROFILE_STORAGE_KEY),
+    };
+  } catch {
+    return { available: false, value: null };
+  }
+}
+
+function persistXR1GlobalOutputEqProfileState() {
+  try {
+    globalThis.localStorage.setItem(
+      XR1_GLOBAL_OUTPUT_EQ_PROFILE_STORAGE_KEY,
+      JSON.stringify(DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function loadXR1GlobalOutputEqProfileState() {
+  const defaults = makeDefaultXR1GlobalOutputEqProfileState();
+  const stored = readXR1GlobalOutputEqProfileStorage();
+  if (!stored.available || !stored.value) return defaults;
+  try {
+    const parsed = JSON.parse(stored.value);
+    if (parsed?.schemaVersion !== 1 ||
+        !XR1_GLOBAL_OUTPUT_EQ_PROFILE_DEFINITIONS.some(
+          ({ id }) => id === parsed.activeProfileId,
+        )) return defaults;
+    for (const { id } of XR1_GLOBAL_OUTPUT_EQ_PROFILE_DEFINITIONS) {
+      if (!isValidXR1GlobalOutputEqParameters(parsed.profiles?.[id])) return defaults;
+      defaults.profiles[id] = [...parsed.profiles[id]];
+    }
+    defaults.activeProfileId = parsed.activeProfileId;
+    return defaults;
+  } catch {
+    return defaults;
+  }
+}
+
 const DEFAULT_PARAMETERS = {
   volumePan: [1, -96, 0, 0, 0, 0, -100, 100, 0, 0, 0],
   stereoFilter: [1, 1000, 2, 0.707, 0, 0, 0, -100, 100, 0, 5, 0.5, 0.5, 0, 0, 0, 0, 0.5, 50, 4000, 0, 0, 1, 0, 120, 1, -36, 5, 80, 0, 0.25, 0, 0, 4, 50],
@@ -808,6 +887,12 @@ const DEFAULT_PARAMETERS = {
   filters: [80, 12000],
   pedalCompressor: [0.45, 0.45, 0.25, 0],
 };
+DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState = loadXR1GlobalOutputEqProfileState();
+DEFAULT_PARAMETERS.xr1GlobalOutputEq = [
+  ...DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState.profiles[
+    DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState.activeProfileId
+  ],
+];
 const STATS_HEADER_WORDS = 2;
 const STATS_RING_BLOCKS = 512;
 const STATS_EFFECT_SLOTS = EFFECT_NAMES.length + 17;
@@ -5627,6 +5712,7 @@ const xr1GlobalEQMasterBypass = document.querySelector("#xr1-global-eq-master-by
 const xr1GlobalEQResetButton = document.querySelector("#xr1-global-eq-reset");
 const xr1GlobalEQControls = buildXR1GlobalEQControls();
 const xr1GlobalOutputEQBandContainer = document.querySelector("#xr1-global-output-eq-bands");
+const xr1GlobalOutputEQProfileSelect = document.querySelector("#xr1-global-output-eq-profile");
 const xr1GlobalOutputEQMasterBypass = document.querySelector("#xr1-global-output-eq-master-bypass");
 const xr1GlobalOutputEQResetButton = document.querySelector("#xr1-global-output-eq-reset");
 const xr1GlobalOutputEQControls = buildXR1GlobalOutputEQControls();
@@ -8484,6 +8570,15 @@ function resetXR1GlobalEQOptions() {
 }
 
 function syncXR1GlobalOutputEQControls(parameters = DEFAULT_PARAMETERS.xr1GlobalOutputEq) {
+  const profileState = DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState;
+  if (xr1GlobalOutputEQProfileSelect) {
+    xr1GlobalOutputEQProfileSelect.value = profileState.activeProfileId;
+    const selectedProfile = XR1_GLOBAL_OUTPUT_EQ_PROFILE_DEFINITIONS.find(
+      ({ id }) => id === profileState.activeProfileId,
+    );
+    const output = xr1GlobalOutputEQProfileSelect.parentElement.querySelector("output");
+    if (output) output.value = selectedProfile?.label || "Flat / no correction";
+  }
   xr1GlobalOutputEQControls.forEach((controls, band) => {
     const offset = band * 6;
     controls.assign.control.value = String(parameters[offset]);
@@ -8504,6 +8599,19 @@ function syncXR1GlobalOutputEQControls(parameters = DEFAULT_PARAMETERS.xr1Global
   }
 }
 
+function selectXR1GlobalOutputEQProfile(profileId, sendToWorklet = true) {
+  if (!XR1_GLOBAL_OUTPUT_EQ_PROFILE_DEFINITIONS.some(({ id }) => id === profileId)) {
+    return false;
+  }
+  const profileState = DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState;
+  profileState.activeProfileId = profileId;
+  const parameters = [...profileState.profiles[profileId]];
+  DEFAULT_PARAMETERS.xr1GlobalOutputEq = parameters;
+  syncXR1GlobalOutputEQControls(parameters);
+  updateXR1GlobalOutputEQOptions(sendToWorklet);
+  return true;
+}
+
 function updateXR1GlobalOutputEQOptions(sendToWorklet = true) {
   const values = [];
   for (const controls of xr1GlobalOutputEQControls) {
@@ -8522,7 +8630,10 @@ function updateXR1GlobalOutputEQOptions(sendToWorklet = true) {
     controls.bypass.value.value = bandValues[5] ? "On" : "Off";
   }
   values.push(Number(xr1GlobalOutputEQMasterBypass?.checked ?? true));
-  DEFAULT_PARAMETERS.xr1GlobalOutputEq = values;
+  DEFAULT_PARAMETERS.xr1GlobalOutputEq = [...values];
+  const profileState = DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState;
+  profileState.profiles[profileState.activeProfileId] = [...values];
+  persistXR1GlobalOutputEqProfileState();
   if (sendToWorklet && workletNode) {
     workletNode.port.postMessage({ type: "xr1-global-output-eq", value: values });
   }
@@ -8530,6 +8641,9 @@ function updateXR1GlobalOutputEQOptions(sendToWorklet = true) {
 
 function resetXR1GlobalOutputEQOptions() {
   const defaults = makeDefaultXR1GlobalOutputEqParameters();
+  const profileState = DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState;
+  profileState.profiles[profileState.activeProfileId] = [...defaults];
+  DEFAULT_PARAMETERS.xr1GlobalOutputEq = [...defaults];
   syncXR1GlobalOutputEQControls(defaults);
   updateXR1GlobalOutputEQOptions();
   workletNode?.port.postMessage({ type: "reset" });
@@ -10159,6 +10273,9 @@ for (const controls of xr1GlobalOutputEQControls) {
     control.addEventListener("change", updateXR1GlobalOutputEQOptions);
   }
 }
+xr1GlobalOutputEQProfileSelect?.addEventListener("change", () =>
+  selectXR1GlobalOutputEQProfile(xr1GlobalOutputEQProfileSelect.value),
+);
 xr1GlobalOutputEQMasterBypass?.addEventListener("change", updateXR1GlobalOutputEQOptions);
 xr1GlobalOutputEQResetButton?.addEventListener("click", resetXR1GlobalOutputEQOptions);
 syncXR1GlobalOutputEQControls();
@@ -23879,6 +23996,12 @@ async function runXR1GlobalOutputEQBrowserSmokeTest({
   const previousEffects = enabledEffects();
   const previousPhase = phaseInvertByEffect.slice();
   const previousParameters = [...DEFAULT_PARAMETERS.xr1GlobalOutputEq];
+  const previousProfileState = JSON.parse(JSON.stringify(
+    DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState,
+  ));
+  previousProfileState.profiles[previousProfileState.activeProfileId] =
+    [...previousParameters];
+  const previousProfileStorage = readXR1GlobalOutputEqProfileStorage();
   let barrierSequence = 0;
   let captureResetSequence = 0;
   const samplesToCapture = reference.samples.length;
@@ -23933,6 +24056,13 @@ async function runXR1GlobalOutputEQBrowserSmokeTest({
     updateXR1GlobalOutputEQOptions();
     await waitForWorkletBarrier();
   };
+  const selectProfile = async (profileId) => {
+    xr1GlobalOutputEQProfileSelect.value = profileId;
+    xr1GlobalOutputEQProfileSelect.dispatchEvent(
+      new Event("change", { bubbles: true }),
+    );
+    await waitForWorkletBarrier();
+  };
   const captureCurrent = async (label) => {
     workletNode.port.postMessage({ type: "reset" });
     await waitForWorkletBarrier();
@@ -23975,7 +24105,8 @@ async function runXR1GlobalOutputEQBrowserSmokeTest({
     if (!workletNode || !decodedAudio || !audioContext || reference.channels !== 2 ||
         decodedAudio.numberOfChannels !== 2 || effectRows.length !== EFFECT_NAMES.length ||
         xr1GlobalOutputEQControls.length !== 5 ||
-        !xr1GlobalOutputEQMasterBypass || !xr1GlobalOutputEQResetButton) {
+        !xr1GlobalOutputEQProfileSelect || !xr1GlobalOutputEQMasterBypass ||
+        !xr1GlobalOutputEQResetButton) {
       throw new Error("XR1 Global Output EQ test requires stereo local guitar Play and five output controls.");
     }
     const inChainRow = effectRows[113]?.querySelector(".effect-name")?.textContent || "";
@@ -23987,6 +24118,22 @@ async function runXR1GlobalOutputEQBrowserSmokeTest({
     const defaults = makeDefaultXR1GlobalOutputEqParameters();
     if (defaults.length !== 31 || defaults[30] !== 1) {
       throw new Error("Global Output EQ must start with five neutral bands and master bypass on.");
+    }
+    DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState =
+      makeDefaultXR1GlobalOutputEqProfileState();
+    DEFAULT_PARAMETERS.xr1GlobalOutputEq = [...defaults];
+    syncXR1GlobalOutputEQControls(defaults);
+    updateXR1GlobalOutputEQOptions(false);
+    if (XR1_GLOBAL_OUTPUT_EQ_PROFILE_DEFINITIONS.length !== 3 ||
+        XR1_GLOBAL_OUTPUT_EQ_PROFILE_DEFINITIONS.some(({ id }) =>
+          JSON.stringify(DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState.profiles[id]) !==
+          JSON.stringify(defaults)) ||
+        new Set(XR1_GLOBAL_OUTPUT_EQ_PROFILE_DEFINITIONS.map(({ id }) =>
+          DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState.profiles[id])).size !== 3) {
+      throw new Error("Destination profiles must start neutral and have independent settings.");
+    }
+    if (!persistXR1GlobalOutputEqProfileState()) {
+      throw new Error("Destination profiles could not be saved in this browser's local storage.");
     }
     await audioContext.resume();
     stopSource(false);
@@ -24041,12 +24188,73 @@ async function runXR1GlobalOutputEQBrowserSmokeTest({
         resetDifference.maximum > 2e-5) {
       throw new Error(`Reset did not restore default bypass output (${resetDifference.maximum}).`);
     }
+
+    const setActiveProfileGain = async (gainDb) => {
+      const gain = xr1GlobalOutputEQControls[2].gain.control;
+      gain.value = String(gainDb);
+      gain.dispatchEvent(new Event("input", { bubbles: true }));
+      xr1GlobalOutputEQMasterBypass.checked = false;
+      xr1GlobalOutputEQMasterBypass.dispatchEvent(
+        new Event("change", { bubbles: true }),
+      );
+      await waitForWorkletBarrier();
+    };
+    await selectProfile("guitar-amp");
+    await setActiveProfileGain(8);
+    const guitarAmpOutput = await captureCurrent("Guitar amp output profile");
+    await selectProfile("full-range");
+    await setActiveProfileGain(-8);
+    const fullRangeOutput = await captureCurrent("Full-range output profile");
+    await selectProfile("guitar-amp");
+    const guitarAmpReturnOutput = await captureCurrent("returned Guitar amp output profile");
+    const ampReturnDifference = difference(guitarAmpReturnOutput, guitarAmpOutput);
+    await selectProfile("flat");
+    const flatReturnOutput = await captureCurrent("returned Flat output profile");
+    const flatReturnDifference = difference(flatReturnOutput, bypassed);
+    const ampVersusFullRangeDifference = difference(guitarAmpOutput, fullRangeOutput);
+    const profileState = DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState;
+    const serializedProfiles = JSON.stringify(profileState);
+    const profileStorage = readXR1GlobalOutputEqProfileStorage();
+    const restoredProfiles = loadXR1GlobalOutputEqProfileState();
+    if (ampVersusFullRangeDifference.rms < 1e-4 ||
+        ampReturnDifference.maximum > 2e-5 || flatReturnDifference.maximum > 2e-5 ||
+        profileState.profiles.flat[14] !== 0 ||
+        profileState.profiles["guitar-amp"][14] !== 8 ||
+        profileState.profiles["full-range"][14] !== -8 ||
+        profileState.profiles.flat === profileState.profiles["guitar-amp"] ||
+        profileState.profiles["guitar-amp"] === profileState.profiles["full-range"] ||
+        !profileStorage.available || profileStorage.value !== serializedProfiles ||
+        JSON.stringify(restoredProfiles) !== serializedProfiles) {
+      throw new Error(
+        `Destination profiles did not switch, remain independent, and round-trip ` +
+        `(A/B RMS ${ampVersusFullRangeDifference.rms}, A return max ` +
+        `${ampReturnDifference.maximum}, Flat return max ${flatReturnDifference.maximum}).`,
+      );
+    }
+
+    await selectProfile("guitar-amp");
+    xr1GlobalOutputEQResetButton.click();
+    await waitForWorkletBarrier();
+    const selectedProfileResetOutput = await captureCurrent("reset selected output profile");
+    const selectedProfileResetDifference = difference(selectedProfileResetOutput, bypassed);
+    if (JSON.stringify(profileState.profiles["guitar-amp"]) !== JSON.stringify(defaults) ||
+        profileState.profiles["full-range"][14] !== -8 ||
+        selectedProfileResetDifference.maximum > 2e-5) {
+      throw new Error("Reset must restore only the selected destination profile.");
+    }
     return {
       result: "passed",
       pickerEffectCount: effectRows.length,
       existingInChainEffectIndex: 113,
       outputSettingHasSeparateState: true,
       defaultMasterBypassed: true,
+      destinationProfiles: XR1_GLOBAL_OUTPUT_EQ_PROFILE_DEFINITIONS.map(({ id }) => id),
+      profileStorageSchemaVersion: profileState.schemaVersion,
+      profileStorageRoundTrip: true,
+      profileAtoBOutputDifferenceRms: ampVersusFullRangeDifference.rms,
+      profileAReturnMaximumDifference: ampReturnDifference.maximum,
+      flatReturnMaximumDifference: flatReturnDifference.maximum,
+      resetSelectedProfileMaximumDifference: selectedProfileResetDifference.maximum,
       activeOutputDifferenceRms: activeDifference.rms,
       leftAssignmentDifferenceRms: leftDifference.rms,
       rightAssignmentMaximumDifference: rightDifference.maximum,
@@ -24061,6 +24269,8 @@ async function runXR1GlobalOutputEQBrowserSmokeTest({
   } finally {
     stopSource(false);
     if (workletNode) {
+      DEFAULT_PARAMETERS.xr1GlobalOutputEqProfileState = previousProfileState;
+      DEFAULT_PARAMETERS.xr1GlobalOutputEq = [...previousParameters];
       syncXR1GlobalOutputEQControls(previousParameters);
       updateXR1GlobalOutputEQOptions();
       effectRows.forEach((row, index) => {
@@ -24076,6 +24286,20 @@ async function runXR1GlobalOutputEQBrowserSmokeTest({
       });
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
+    }
+    if (previousProfileStorage.available) {
+      try {
+        if (previousProfileStorage.value === null) {
+          globalThis.localStorage.removeItem(XR1_GLOBAL_OUTPUT_EQ_PROFILE_STORAGE_KEY);
+        } else {
+          globalThis.localStorage.setItem(
+            XR1_GLOBAL_OUTPUT_EQ_PROFILE_STORAGE_KEY,
+            previousProfileStorage.value,
+          );
+        }
+      } catch {
+        // The browser can revoke storage access while the smoke test is running.
+      }
     }
   }
 }

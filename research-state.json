@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-08",
+  "updated": "2026-12-09",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
@@ -8,8 +8,8 @@
   "latest_audit": {
     "name": "XRecer XR1 Global Output EQ — separate project output setting",
     "device": "XRecer XR1; User Manual V1.1.0 checked 2026-12-08; installed firmware unknown.",
-    "feature": "Added a separate five-band project-authored Global Output EQ to the browser/WASM output path. It stays outside the picker and independent from in-chain Equalizer ID 113. No dry-DI bypass, hardware bus routing, or XR1 DSP/sound parity is claimed.",
-    "date": "2026-12-08",
+    "feature": "Added a separate five-band project-authored Global Output EQ to the browser/WASM output path and Windows WASAPI live-effect processor. It stays outside the picker and independent from in-chain Equalizer ID 113. Browser destination profiles have independent saved curves; Windows callback parameters are configurable before runtime readiness. No dry-DI bypass, hardware bus routing, or XR1 DSP/sound parity is claimed.",
+    "date": "2026-12-09",
     "category": "Global output setting (outside picker)",
     "official_sources": [
       {
@@ -19,27 +19,27 @@
       }
     ],
     "documented_controls": "Five bands can be assigned to selected outputs; each has Type (Peak/Hi-Pass/Lo-Pass/Hi-Shelf/Lo-Shelf), Gain, Freq, Q, and Bypass; master Bypass and Reset are provided. The EQ applies to outputs except dry DI. Numeric ranges/defaults, named assignments, and complete routing are not published.",
-    "project_controls": "Five neutral Peak bands at 80/250/750/2,200/6,600 Hz, 0 dB, Q 0.707; master bypass On. Project ranges are ±12 dB, 20–20,000 Hz capped at 0.45×sample rate, and Q 0.25–10. Assignment is Stereo/Left/Right. No picker row is added; ID 113 remains the in-chain EQ. Browser/WASM active EQ state is 1,664 B; native processor state is 1,680 B; zero fixed latency and zero process-time allocations. The app has no dry-DI bus or named hardware assignments.",
-    "status": "Exact-model source review, focused native tests, local prerecorded stereo-guitar browser/WASM Play/control checks, Windows MinGW shared-core build, and three desktop callback benchmark runs pass. Windows WASAPI output-stage integration, interactive Windows controls, selectable destination profiles, listening, and target-device timing remain open.",
+    "project_controls": "Five neutral Peak bands at 80/250/750/2,200/6,600 Hz, 0 dB, Q 0.707; master bypass On. Project ranges are ±12 dB, 20–20,000 Hz capped at 0.45×sample rate, and Q 0.25–10. Assignment is Stereo/Left/Right. No picker row is added; ID 113 remains the in-chain EQ. Browser profiles Flat / no correction, Guitar amp, and Full-range / FRFR / PA store independent curves in browser local storage; each starts neutral and bypassed and shares the same five-band processor. Browser/WASM active EQ state is 1,664 B; native processor state is 1,680 B; zero fixed latency and zero process-time allocations. Windows WASAPI prepares its EQ before callback readiness and processes after the selected effect, before the −1 dBFS limiter. The Windows live-host has no user-facing EQ CLI/UI yet. The app has no dry-DI bus or named hardware assignments.",
+    "status": "Exact-model source review, focused native tests, prerecorded stereo-guitar browser/WASM Play/profile tests, Linux-hosted WASAPI processor callback tests, Windows MinGW cross-build, and desktop callback measurements pass. Browser profiles are selectable and independently saved. Windows device routing and user-facing host controls, listening, and target-device timing remain open.",
     "verification": {
       "source": "The exact V1.1.0 Global EQ control roles and dry-DI exception are recorded in FLAGSHIP_EFFECT_COMPARISON.md. The manual publishes no numeric bounds/defaults or named output buses.",
       "native": "make -s test-xr1-global-output-eq passed 1/1 focused CTests, including control bounds/filter types, assignment isolation, reset/bypass, finite recovery, zero process allocation, and fixed-latency checks.",
       "browser": "make -s web-test-xr1-global-output-eq passed with HeadlessChrome 151 and existing local 48 kHz stereo Guitar-TECHS DI. The 157-entry picker and ID 113 remained unchanged; active EQ RMS difference was 0.0292874, left assignment changed L while R max difference was 0, bypass/reset were bit-transparent, and added fixed latency was zero. Full browser/native chain comparison also passed.",
-      "windows": "make -s windows-cross-build passed the MinGW shared-core/offline-renderer build, including XR1GlobalEQ and its benchmark. The stage is not yet integrated into the Windows WASAPI live-output callback; no native Windows device playback is claimed.",
-      "performance": "Three Release runs on AMD Ryzen 9 5950X at 48 kHz stereo/128 frames (2.6667 ms budget), 5,000 warm-up and 50,000 callbacks/profile. Active five-band average/p50/p95/p99/p99.9/max ranges across runs were 0.116–0.202 / 0.109–0.190 / 0.137–0.325 / 0.208–0.468 / 0.411–2.015 / 19.995–99.503% of the callback budget. All profiles had 0/50,000 measured misses per run; maxima remained below one deadline and are scheduling outliers. Native state 1,680 B, browser output-stage state 1,664 B, zero fixed latency. Isolated processor-call timing, not full-chain or target-device CPU.",
-      "documentation": "Updated the XR1 global-output source boundary, effect matrix, UTL-10 implementation/automated columns, and latency report. make test-docs, make research-verify, and git diff --check are run after the state update."
+      "windows": "make -s test-windows-host passed the WASAPI processor callback tests, including pre-runtime configuration, post-ready edit rejection, output-only channel assignment, limiter ordering, callback allocation checks, and a Linux-hosted synthetic benchmark. Latest 48 kHz stereo/128-frame run: processor object 2,512 B plus 1,680 B heap EQ state; active p95 0.4156% and paired incremental EQ p95 0.3661% of the 2.6667 ms deadline. make -s windows-cross-build passed the MinGW WASAPI host build. This is not physical Windows device playback or Windows CPU measurement; host CLI/UI controls remain absent.",
+      "performance": "Three Release runs on AMD Ryzen 9 5950X at 48 kHz stereo/128 frames (2.6667 ms budget), 5,000 warm-up and 50,000 callbacks/profile. Active five-band average/p50/p95/p99/p99.9/max ranges across runs were 0.116–0.202 / 0.109–0.190 / 0.137–0.325 / 0.208–0.468 / 0.411–2.015 / 19.995–99.503% of the callback budget. All profiles had 0/50,000 measured misses per run; maxima remained below one deadline and are scheduling outliers. Native state 1,680 B, browser output-stage state 1,664 B, zero fixed latency. The latest separate synthetic host processor benchmark measured active p95 0.4156% and incremental EQ p95 0.3661%; it is not target-device CPU.",
+      "documentation": "Updated XR1 Global Output EQ comparison/source notes, effect matrix, UTL-10 implementation and automated-test record, latency report, and research-state.json. make test-docs, make research-verify, focused native/browser/host tests, Windows cross-build, and git diff --check are run after the state update."
     },
     "remaining": [
-      "Finish Windows WASAPI output-stage integration and selectable destination profiles; Windows live-device routing and interactive controls are currently absent.",
-      "Human listening, hardware/firmware comparison, installed XR1 firmware confirmation, and sustained Android/Linux/Windows timing remain manual.",
+      "Add Windows live-host CLI/UI controls for output EQ configuration; the WASAPI processor currently accepts parameter sets through its pre-runtime API only.",
+      "Physical Windows device routing/playback, human listening, hardware/firmware comparison, installed XR1 firmware confirmation, and sustained Android/Linux/Windows timing remain manual.",
       "XR1 numeric ranges/defaults, named outputs, and complete routing remain unpublished; no XR1 DSP, routing, or sound parity is claimed."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "XRecer XR1 — Windows output-stage integration and destination profiles",
-    "next_feature": "The separate browser/WASM five-band Global Output EQ is implemented and automated-tested. Finish an allocation-free Windows WASAPI output-stage route with controllable parameters and selectable destination profiles, preserving the absence of a dry-DI bus and unknown hardware bus identities. Re-run native, local prerecorded-guitar browser, Windows cross-build/host tests, memory, latency, and callback CPU checks before closing UTL-10. Then continue the exact-source flagship queue and preserve independent general-research, expression-volume, and footswitch-display cursors.",
-    "qualification": "The XR1 Global Output EQ checkpoint is partial until native Windows live-output routing and destination profiles are implemented; only manual listening, physical hardware/firmware comparison, and sustained target-device timing should remain when UTL-10 is closed. Do not claim XR1 routing/DSP/sound parity. The Line 6 12 String role at Pitch ID 152 is a project-authored modulated-delay doubler, not note-aware course/string emulation or Line 6 parity. Fender Glooper and Big Green/Big Horn-inspired projects remain project-authored, not Fender settings or circuit/sound parity. Preserve documentation-limited source unknowns and independent general-research, expression-volume, and footswitch-display queues."
+    "next_device": "XRecer XR1 — Windows host controls for Global Output EQ",
+    "next_feature": "Browser/WASM output EQ profiles and the allocation-free Windows WASAPI callback stage are implemented and automated-tested. Add a user-facing configuration path to the Windows live host, then rerun native, prerecorded-guitar browser, Windows callback/cross-build tests, memory, latency, and CPU checks. Preserve the absence of a dry-DI bus and unknown hardware bus identities. After UTL-10 implementation is complete, continue the exact-source flagship queue and preserve independent general-research, expression-volume, and footswitch-display cursors.",
+    "qualification": "The XR1 Global Output EQ checkpoint remains partial while Windows host EQ controls are absent and physical-device/listening checks remain. Do not claim XR1 routing/DSP/sound parity. The Line 6 12 String role at Pitch ID 152 is a project-authored modulated-delay doubler, not note-aware course/string emulation or Line 6 parity. Fender Glooper and Big Green/Big Horn-inspired projects remain project-authored, not Fender settings or circuit/sound parity. Preserve documentation-limited source unknowns and independent general-research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
     {
@@ -3763,7 +3763,7 @@
     "name": "XRecer XR1 Global Output EQ — separate project output setting",
     "date": "2026-12-08",
     "category": "Global output setting (outside picker)",
-    "status": "Browser/WASM and shared C++ core are automated-verified; Windows WASAPI output routing and selectable profiles remain open before manual listening/device checks."
+    "status": "Browser/WASM profiles, shared C++ core, and Windows WASAPI output-stage callback are automated-verified. Windows live-host user controls and physical device/listening checks remain open."
   },
   "next_research": [
     {
@@ -5211,13 +5211,13 @@
     {
       "name": "XRecer XR1 Global Output EQ — separate project output setting",
       "device": "XRecer XR1; exact-model User Manual V1.1.0 checked 2026-12-08; installed firmware unknown",
-      "feature": "Project-authored five-band browser/WASM output EQ, outside the picker and separate from in-chain Global EQ ID 113.",
+      "feature": "Project-authored five-band browser/WASM output EQ with independent saved destination profiles, plus a preconfigured Windows WASAPI callback stage; outside the picker and separate from in-chain Global EQ ID 113.",
       "date": "2026-12-08",
       "category": "Global output setting",
-      "status": "Automated browser/WASM, native processor, Windows shared-core build, and desktop benchmark checks pass. Native WASAPI integration and destination profiles remain open.",
+      "status": "Automated browser/WASM profile, native processor, Linux-hosted WASAPI callback, Windows MinGW cross-build, and desktop benchmark checks pass. Windows live-host controls and physical device/listening checks remain open.",
       "remaining": [
-        "Implement and test controllable Windows WASAPI output-stage routing and selectable destination profiles.",
-        "Keep human listening, physical comparison, installed firmware, and sustained target-device timing as manual checks."
+        "Add and test user-facing Windows live-host controls for the already integrated output EQ processor.",
+        "Keep physical Windows routing/playback, human listening, physical comparison, installed firmware, and sustained target-device timing as manual checks."
       ]
     }
   ],

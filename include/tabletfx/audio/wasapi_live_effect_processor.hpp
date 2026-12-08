@@ -4,6 +4,7 @@
 
 #include <array>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string_view>
@@ -12,6 +13,7 @@
 #include "tabletfx/effects/audio_driven_synth.hpp"
 #include "tabletfx/effects/prime_drum_machine.hpp"
 #include "tabletfx/effects/peak_limiter.hpp"
+#include "tabletfx/effects/xr1_global_eq.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
 namespace tabletfx::audio {
@@ -30,8 +32,8 @@ enum class WasapiLiveEffectId : std::uint8_t {
     WasapiLiveEffectId effect) noexcept;
 
 // Prepared before the WASAPI callback is enabled. The selected stage is followed
-// by a -1 dBFS peak limiter (or is itself the limiter) to bound rendered peaks.
-// Its fixed storage and callback contain no allocation, mutex, or waiting path.
+// by the default-bypassed project output EQ, then a -1 dBFS peak limiter to bound
+// rendered peaks. Its callback contains no allocation, mutex, or waiting path.
 class WasapiLiveEffectProcessor final {
 public:
     static constexpr std::uint32_t kMaxCallbackFrames = 128U;
@@ -42,6 +44,10 @@ public:
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
         const WasapiRuntimeInfo& runtime) noexcept;
+    // Configure before configure_runtime(); live callback mutation is rejected.
+    [[nodiscard]] bool configure_global_output_eq(
+        const XR1GlobalEQParameters& parameters) noexcept;
+    [[nodiscard]] std::size_t global_output_eq_memory_bytes() const noexcept;
     [[nodiscard]] bool ready() const noexcept {
         return ready_.load(std::memory_order_acquire);
     }
@@ -66,6 +72,8 @@ private:
     CleanBoost clean_boost_;
     AudioDrivenSynth audio_driven_synth_;
     std::unique_ptr<effects::DrumMachine> drum_machine_;
+    std::unique_ptr<XR1GlobalEQ> global_output_eq_;
+    XR1GlobalEQParameters global_output_eq_parameters_{};
     PeakLimiter peak_limiter_;
     RealtimeEffectChain chain_;
     WasapiLiveEffectId selected_effect_ = WasapiLiveEffectId::peak_limiter;

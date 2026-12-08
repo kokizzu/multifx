@@ -85,7 +85,7 @@ windows-cross-build:
 	$(PYTHON) scripts/run_cmake.py windows-build
 
 test-windows-host:
-	$(PYTHON) scripts/run_cmake.py test --test-filter ^tabletfx_wasapi_live_effect_processor_tests$
+	$(PYTHON) scripts/run_cmake.py test --test-filter '^tabletfx_wasapi_live_effect_processor_tests$$' --verbose
 
 web-toolchain-bootstrap:
 	$(PYTHON) scripts/web.py bootstrap-toolchain

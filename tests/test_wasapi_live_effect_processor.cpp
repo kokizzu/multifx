@@ -1,7 +1,9 @@
 #include "tabletfx/audio/wasapi_live_effect_processor.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -18,6 +20,106 @@ bool expect(bool condition, const char* label) {
         return false;
     }
     return true;
+}
+
+bool measure_output_eq_callback_budget() {
+    using tabletfx::XR1GlobalEQParameters;
+    using tabletfx::XR1GlobalEQType;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    XR1GlobalEQParameters parameters;
+    parameters.bypass = false;
+    for (std::size_t band = 0U; band < parameters.bands.size(); ++band) {
+        parameters.bands[band].bypass = false;
+        parameters.bands[band].type = XR1GlobalEQType::Peak;
+        parameters.bands[band].gain_db = band % 2U == 0U ? 2.0F : -2.0F;
+    }
+
+    WasapiLiveEffectProcessor bypassed;
+    WasapiLiveEffectProcessor active;
+    if (!active.configure_global_output_eq(parameters)) return false;
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!bypassed.configure_runtime(runtime) ||
+        !active.configure_runtime(runtime)) return false;
+    const std::size_t eq_memory_bytes =
+        active.global_output_eq_memory_bytes();
+    if (eq_memory_bytes == 0U) return false;
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> bypassed_output{};
+    std::array<float, 256U> active_output{};
+    for (std::size_t frame = 0U; frame < 128U; ++frame) {
+        const float phase = 6.28318530717958647692F *
+                            static_cast<float>(frame) / 128.0F;
+        input[frame * 2U] = 0.1F * std::sin(phase * 2.0F);
+        input[frame * 2U + 1U] = 0.1F * std::sin(phase * 5.0F);
+    }
+
+    for (std::size_t call = 0U; call < 512U; ++call) {
+        WasapiLiveEffectProcessor::process_callback(
+            &bypassed, input.data(), 2U, bypassed_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &active, input.data(), 2U, active_output.data(), 2U, 128U);
+    }
+
+    constexpr std::size_t kBatchCount = 64U;
+    constexpr std::size_t kCallsPerBatch = 128U;
+    std::array<double, kBatchCount> bypassed_callback_us{};
+    std::array<double, kBatchCount> active_callback_us{};
+    std::array<double, kBatchCount> incremental_callback_us{};
+    const auto measure_batch = [&](WasapiLiveEffectProcessor& processor,
+                                   std::array<float, 256U>& output) {
+        const auto start = std::chrono::steady_clock::now();
+        for (std::size_t call = 0U; call < kCallsPerBatch; ++call) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+        }
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        return std::chrono::duration<double, std::micro>(elapsed).count() /
+               static_cast<double>(kCallsPerBatch);
+    };
+    for (std::size_t batch = 0U; batch < kBatchCount; ++batch) {
+        if ((batch % 2U) == 0U) {
+            bypassed_callback_us[batch] =
+                measure_batch(bypassed, bypassed_output);
+            active_callback_us[batch] = measure_batch(active, active_output);
+        } else {
+            active_callback_us[batch] = measure_batch(active, active_output);
+            bypassed_callback_us[batch] =
+                measure_batch(bypassed, bypassed_output);
+        }
+        incremental_callback_us[batch] =
+            active_callback_us[batch] - bypassed_callback_us[batch];
+    }
+    std::sort(bypassed_callback_us.begin(), bypassed_callback_us.end());
+    std::sort(active_callback_us.begin(), active_callback_us.end());
+    std::sort(incremental_callback_us.begin(), incremental_callback_us.end());
+    const double deadline_us =
+        static_cast<double>(runtime.max_block_frames) * 1000000.0 /
+        static_cast<double>(runtime.sample_rate_hz);
+    const double p50_bypassed_us = bypassed_callback_us[kBatchCount / 2U];
+    const double p95_bypassed_us = bypassed_callback_us[
+        (kBatchCount * 95U + 99U) / 100U - 1U];
+    const double p50_active_us = active_callback_us[kBatchCount / 2U];
+    const double p95_active_us = active_callback_us[
+        (kBatchCount * 95U + 99U) / 100U - 1U];
+    const double p50_incremental_us = incremental_callback_us[kBatchCount / 2U];
+    const double p95_incremental_us = incremental_callback_us[
+        (kBatchCount * 95U + 99U) / 100U - 1U];
+    std::printf(
+        "WASAPI_LIVE_OUTPUT_EQ_BENCH frames=%u sample_rate=%u deadline_us=%.3f "
+        "processor_object_bytes=%zu eq_memory_bytes=%zu "
+        "bypassed_batchavg_p50_p95_us=%.3f/%.3f "
+        "active_batchavg_p50_p95_us=%.3f/%.3f "
+        "increment_batchavg_p50_p95_us=%.3f/%.3f active_p95_pct=%.4f "
+        "increment_p95_pct=%.4f\n",
+        runtime.max_block_frames, runtime.sample_rate_hz, deadline_us,
+        sizeof(active), eq_memory_bytes, p50_bypassed_us, p95_bypassed_us,
+        p50_active_us, p95_active_us, p50_incremental_us,
+        p95_incremental_us, 100.0 * p95_active_us / deadline_us,
+        100.0 * p95_incremental_us / deadline_us);
+    return !bypassed.callback_failed() && !active.callback_failed();
 }
 
 } // namespace
@@ -80,11 +182,21 @@ int main() {
                     "startup remains silent until runtime is configured")) return 1;
 
         const WasapiRuntimeInfo stereo_runtime{48000U, 128U, 2U, 2U};
+        if (!expect(processor.global_output_eq_memory_bytes() == 0U,
+                    "output EQ storage is prepared outside the constructor")) return 1;
         if (!expect(processor.configure_runtime(stereo_runtime),
                     "configure default stereo runtime")) return 1;
+        if (!expect(processor.global_output_eq_memory_bytes() > 0U,
+                    "runtime prepares fixed output EQ storage")) return 1;
+        if (!expect(processor.global_output_eq_memory_bytes() ==
+                        sizeof(tabletfx::XR1GlobalEQ),
+                    "output EQ memory reports the fixed processor size")) return 1;
         WasapiLiveEffectProcessor::process_callback(
             &processor, input.data(), 2U, output.data(), 2U, 1U);
         if (!expect(output == input, "default limiter leaves safe signal unchanged")) return 1;
+        if (!expect(!processor.configure_global_output_eq(
+                        tabletfx::XR1GlobalEQParameters{}),
+                    "reject output EQ edits after runtime publication")) return 1;
 
         input = {1.0F, -1.0F};
         WasapiLiveEffectProcessor::process_callback(
@@ -166,6 +278,93 @@ int main() {
     }
 
     {
+        using tabletfx::XR1GlobalEQAssign;
+        using tabletfx::XR1GlobalEQParameters;
+        using tabletfx::XR1GlobalEQType;
+
+        WasapiLiveEffectProcessor processor;
+        XR1GlobalEQParameters parameters;
+        parameters.bypass = false;
+        for (auto& band : parameters.bands) band.bypass = true;
+        parameters.bands[0].assign = XR1GlobalEQAssign::Left;
+        parameters.bands[0].type = XR1GlobalEQType::HighPass;
+        parameters.bands[0].frequency_hz = 1000.0F;
+        parameters.bands[0].bypass = false;
+        if (!expect(processor.configure_global_output_eq(parameters),
+                    "configure pre-runtime output EQ")) return 1;
+        const WasapiRuntimeInfo stereo_runtime{44100U, 128U, 2U, 2U};
+        if (!expect(processor.configure_runtime(stereo_runtime),
+                    "configure active output EQ runtime")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            input[frame * 2U] = 0.25F;
+            input[frame * 2U + 1U] = 0.4F;
+        }
+        const auto allocations_before = allocation_count.load(std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 16U; ++callback) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+        }
+        const auto allocations_after = allocation_count.load(std::memory_order_relaxed);
+        double left_energy = 0.0;
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            left_energy += static_cast<double>(output[frame * 2U]) *
+                           output[frame * 2U];
+        }
+        if (!expect(left_energy / 128.0 < 0.0025 &&
+                        std::abs(output[255] - 0.4F) < 1.0e-6F &&
+                        allocations_before == allocations_after &&
+                        !processor.callback_failed(),
+                    "active output EQ filters only its assigned side without callback allocation")) return 1;
+    }
+
+    {
+        using tabletfx::XR1GlobalEQParameters;
+        using tabletfx::XR1GlobalEQType;
+
+        WasapiLiveEffectProcessor processor;
+        XR1GlobalEQParameters parameters;
+        parameters.bypass = false;
+        for (auto& band : parameters.bands) band.bypass = true;
+        parameters.bands[2].type = XR1GlobalEQType::Peak;
+        parameters.bands[2].frequency_hz = 1000.0F;
+        parameters.bands[2].gain_db = 12.0F;
+        parameters.bands[2].q = 0.707F;
+        parameters.bands[2].bypass = false;
+        if (!expect(processor.configure_global_output_eq(parameters),
+                    "configure output EQ ahead of safety limiter")) return 1;
+        const WasapiRuntimeInfo stereo_runtime{48000U, 128U, 2U, 2U};
+        if (!expect(processor.configure_runtime(stereo_runtime),
+                    "configure boosted output EQ runtime")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        double output_peak = 0.0;
+        for (std::size_t callback = 0U; callback < 24U; ++callback) {
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                const double absolute_frame =
+                    static_cast<double>(callback * 128U + frame);
+                const float sample = static_cast<float>(0.5 * std::sin(
+                    6.28318530717958647692 * 1000.0 * absolute_frame /
+                    static_cast<double>(stereo_runtime.sample_rate_hz)));
+                input[frame * 2U] = sample;
+                input[frame * 2U + 1U] = sample;
+            }
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+            for (float sample : output) {
+                output_peak = std::max(output_peak,
+                                       std::abs(static_cast<double>(sample)));
+            }
+        }
+        if (!expect(output_peak > 0.7 && output_peak <= 0.8914 &&
+                        !processor.callback_failed(),
+                    "output EQ boost precedes the final -1 dBFS safety limiter")) return 1;
+    }
+
+    {
         WasapiLiveEffectProcessor processor;
         const WasapiRuntimeInfo stereo_to_mono{48000U, 128U, 2U, 1U};
         if (!expect(processor.configure_runtime(stereo_to_mono),
@@ -213,6 +412,8 @@ int main() {
                     "500 prepared callbacks allocate nothing")) return 1;
     }
 
+    if (!expect(measure_output_eq_callback_budget(),
+                "measure active output EQ callback budget")) return 1;
     std::puts("WASAPI live host processor tests passed");
     return 0;
 }

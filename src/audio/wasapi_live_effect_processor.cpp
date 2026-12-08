@@ -68,6 +68,7 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
       audio_driven_synth_(48000.0F),
       peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs),
       selected_effect_(effect) {
+    global_output_eq_parameters_.bypass = true;
     if (wasapi_live_effect_id(effect).empty()) {
         return;
     }
@@ -90,7 +91,24 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
         }
         if (!chain_.add(*drum_machine_, true)) return;
     }
-    supported_ = chain_.add(peak_limiter_, true);
+    supported_ = true;
+}
+
+bool WasapiLiveEffectProcessor::configure_global_output_eq(
+    const XR1GlobalEQParameters& parameters) noexcept {
+    if (!supported_ || ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    global_output_eq_parameters_ = parameters;
+    if (global_output_eq_) {
+        global_output_eq_->configure(parameters);
+    }
+    return true;
+}
+
+std::size_t WasapiLiveEffectProcessor::global_output_eq_memory_bytes()
+    const noexcept {
+    return global_output_eq_ ? global_output_eq_->memory_bytes() : 0U;
 }
 
 bool WasapiLiveEffectProcessor::configure_runtime(
@@ -109,10 +127,23 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     const bool drum_machine_selected =
         selected_effect_ == WasapiLiveEffectId::prime_drum_machine ||
         selected_effect_ == WasapiLiveEffectId::prime_drum_machine_count_in;
+    const std::uint16_t processing_channels = drum_machine_selected
+        ? static_cast<std::uint16_t>(2U)
+        : std::max(runtime.input_channels, runtime.output_channels);
     if (drum_machine_selected &&
         (!drum_machine_ || !drum_machine_->set_sample_rate(sample_rate))) {
         return false;
     }
+
+    std::unique_ptr<XR1GlobalEQ> prepared_output_eq;
+    try {
+        prepared_output_eq = std::make_unique<XR1GlobalEQ>(
+            sample_rate, processing_channels);
+    } catch (...) {
+        return false;
+    }
+    prepared_output_eq->configure(global_output_eq_parameters_);
+
     if (selected_effect_ == WasapiLiveEffectId::audio_driven_synth) {
         audio_driven_synth_.configure(sample_rate,
                                       audio_driven_synth_.parameters());
@@ -121,7 +152,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     clean_boost_.set_gain_db_immediate(0.0F);
     peak_limiter_.configure(sample_rate, kLimiterCeilingDb,
                             kLimiterReleaseMs);
+    global_output_eq_ = std::move(prepared_output_eq);
     chain_.reset();
+    global_output_eq_->reset();
+    peak_limiter_.reset();
     if (selected_effect_ == WasapiLiveEffectId::prime_drum_machine_count_in) {
         drum_machine_->start_with_count_in();
     } else if (selected_effect_ == WasapiLiveEffectId::prime_drum_machine) {
@@ -195,11 +229,13 @@ void WasapiLiveEffectProcessor::process(
                                               processing_samples);
     const auto converted_input = convert_channels(
         input, input_channels, processing, processing_channels);
-    if (!converted_input.succeeded() ||
+    if (!converted_input.succeeded() || !global_output_eq_ ||
         !chain_.process(processing, processing_channels)) {
         callback_failed_.store(true, std::memory_order_release);
         return;
     }
+    global_output_eq_->process(processing, processing_channels);
+    peak_limiter_.process(processing, processing_channels);
 
     const auto converted_output = convert_channels(
         std::span<const float>(processing_scratch_.data(), processing_samples),

@@ -125,10 +125,19 @@
       </section>
       <section class="effect-parameter-group global-output-setting" aria-labelledby="xr1-global-output-eq-title">
         <h3 id="xr1-global-output-eq-title">XR1-inspired Global EQ · project output setting</h3>
-        <p class="hint">The XR1 User Manual V1.1.0 documents a five-band Global EQ with per-band output assignment, Peak/Hi-Pass/Lo-Pass/Hi-Shelf/Lo-Shelf, Gain/Frequency/Q, band bypass, master bypass, and reset. Numeric ranges/defaults and named output buses are unpublished. This project-authored stage uses Stereo/Left/Right assignment and affects the browser's processed stereo output. The app has no separate dry-DI bus, so XR1 dry-DI bypass and physical-output routing are not reproduced. All bands are neutral and master-bypassed by default.</p>
+        <p class="hint">The XR1 User Manual V1.1.0 documents a five-band Global EQ with per-band output assignment, Peak/Hi-Pass/Lo-Pass/Hi-Shelf/Lo-Shelf, Gain/Frequency/Q, band bypass, master bypass, and reset. Numeric ranges/defaults and named output buses are unpublished. This project-authored stage uses Stereo/Left/Right assignment and affects the browser's processed stereo output. The app has no separate dry-DI bus, so XR1 dry-DI bypass and physical-output routing are not reproduced. Flat, Guitar amp, and Full-range/FRFR/PA are independent project profiles; all start neutral and master-bypassed. Profiles persist in this browser's local storage. Selecting a profile does not route to a physical device or set headphones/monitor outputs.</p>
         <div class="gain-controls">
+          <label class="mix-control" for="xr1-global-output-eq-profile">
+            <span>Destination profile</span>
+            <output for="xr1-global-output-eq-profile">Flat / no correction</output>
+            <select id="xr1-global-output-eq-profile">
+              <option value="flat" selected>Flat / no correction</option>
+              <option value="guitar-amp">Guitar amp</option>
+              <option value="full-range">Full-range / FRFR / PA</option>
+            </select>
+          </label>
           <label class="mix-control" for="xr1-global-output-eq-master-bypass"><span>Master bypass</span><input id="xr1-global-output-eq-master-bypass" type="checkbox" checked></label>
-          <button class="button" id="xr1-global-output-eq-reset" type="button">Reset XR1 Global EQ</button>
+          <button class="button" id="xr1-global-output-eq-reset" type="button">Reset selected profile</button>
         </div>
         <div id="xr1-global-output-eq-bands" class="global-output-eq-profiles"></div>
       </section>
