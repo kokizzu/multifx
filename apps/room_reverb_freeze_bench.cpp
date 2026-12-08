@@ -29,7 +29,7 @@ std::atomic<std::size_t> process_allocations{0U};
 
 struct Profile {
     const char* name;
-    tabletfx::RoomReverbFreezeMode mode;
+    tabletfx::RoomReverbTailMode mode;
 };
 
 using Block = std::array<float, kBlockSamples>;
@@ -69,7 +69,7 @@ bool run_profile(const Profile& profile) {
     excitation[0] = 0.75F;
     excitation[1] = 0.65F;
     effect.process(excitation, kChannels);
-    parameters.freeze_mode = profile.mode;
+    parameters.tail_mode = profile.mode;
     effect.configure(parameters);
 
     std::vector<double> durations_ns;
@@ -101,7 +101,7 @@ bool run_profile(const Profile& profile) {
         }
         for (const float sample : block) {
             finite_output = finite_output && std::isfinite(sample);
-            if (profile.mode == tabletfx::RoomReverbFreezeMode::stack) {
+            if (profile.mode == tabletfx::RoomReverbTailMode::stack) {
                 stack_bounded = stack_bounded && std::abs(sample) <= 8.00001F;
             }
             checksum += static_cast<double>(sample);
@@ -157,14 +157,15 @@ void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
 int main() {
-    std::cout << "Project-authored Room Reverb Hold/Stack benchmark; 48 kHz stereo, "
+    std::cout << "Project-authored Room Reverb tail-mode benchmark; 48 kHz stereo, "
               << kBlockFrames << "-frame callbacks (2.6667 ms deadline), "
               << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
-              << " measured callbacks/profile. CPU is isolated desktop callback cost, "
-                 "not device DSP or Fractal parity.\n";
+              << " measured callbacks/profile. Off/Hold/Stack/Gated are project-authored. "
+                 "CPU is isolated desktop callback cost, not device DSP or Fractal parity.\n";
     bool okay = true;
-    okay = run_profile({"off", tabletfx::RoomReverbFreezeMode::off}) && okay;
-    okay = run_profile({"hold", tabletfx::RoomReverbFreezeMode::hold}) && okay;
-    okay = run_profile({"stack", tabletfx::RoomReverbFreezeMode::stack}) && okay;
+    okay = run_profile({"off", tabletfx::RoomReverbTailMode::off}) && okay;
+    okay = run_profile({"hold", tabletfx::RoomReverbTailMode::hold}) && okay;
+    okay = run_profile({"stack", tabletfx::RoomReverbTailMode::stack}) && okay;
+    okay = run_profile({"gated", tabletfx::RoomReverbTailMode::gated}) && okay;
     return okay ? EXIT_SUCCESS : EXIT_FAILURE;
 }

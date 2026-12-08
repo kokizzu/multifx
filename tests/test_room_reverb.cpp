@@ -49,7 +49,7 @@ void test_defaults_bounds_and_owned_memory() {
                 parameters.decay_seconds == 0.8F && parameters.pre_delay_ms == 10.0F &&
                 parameters.damping_hz == 6000.0F && parameters.mix == 0.2F &&
                 parameters.level_db == 0.0F &&
-                parameters.freeze_mode == tabletfx::RoomReverbFreezeMode::off,
+                parameters.tail_mode == tabletfx::RoomReverbTailMode::off,
             "room reverb defaults changed unexpectedly");
     require(reverb.id() == "room-reverb", "room reverb id changed unexpectedly");
     require(reverb.memory_bytes() > sizeof(reverb) && reverb.memory_bytes() < 200000,
@@ -62,13 +62,25 @@ void test_defaults_bounds_and_owned_memory() {
     extreme.damping_hz = 100000.0F;
     extreme.mix = 4.0F;
     extreme.level_db = 100.0F;
-    extreme.freeze_mode = static_cast<tabletfx::RoomReverbFreezeMode>(255);
+    extreme.tail_mode = static_cast<tabletfx::RoomReverbTailMode>(255);
+    extreme.gate_threshold_db = 20.0F;
+    extreme.gate_attenuation_db = -200.0F;
+    extreme.gate_hysteresis_db = 50.0F;
+    extreme.gate_attack_ms = -1.0F;
+    extreme.gate_hold_ms = 6000.0F;
+    extreme.gate_release_ms = -1.0F;
     reverb.configure(extreme);
     const auto bounded = reverb.parameters();
     require(bounded.size == tabletfx::RoomSize::large && bounded.decay_seconds == 8.0F &&
                 bounded.pre_delay_ms == 80.0F && bounded.damping_hz == 18000.0F &&
                 bounded.mix == 1.0F && bounded.level_db == 12.0F &&
-                bounded.freeze_mode == tabletfx::RoomReverbFreezeMode::off,
+                bounded.tail_mode == tabletfx::RoomReverbTailMode::off &&
+                bounded.gate_threshold_db == 0.0F &&
+                bounded.gate_attenuation_db == -96.0F &&
+                bounded.gate_hysteresis_db == 24.0F &&
+                bounded.gate_attack_ms == 0.0F &&
+                bounded.gate_hold_ms == 5000.0F &&
+                bounded.gate_release_ms == 0.0F,
             "room reverb controls were not clamped to their documented limits");
 
     tabletfx::RoomReverbParameters invalid;
@@ -293,7 +305,7 @@ void test_hold_sustains_tail_and_mutes_new_excitation() {
     held.process(held_excitation, 1);
     ordinary.process(ordinary_excitation, 1);
 
-    parameters.freeze_mode = tabletfx::RoomReverbFreezeMode::hold;
+    parameters.tail_mode = tabletfx::RoomReverbTailMode::hold;
     held.configure(parameters);
     std::vector<float> held_quiet(48000, 0.0F);
     std::vector<float> ordinary_quiet(48000, 0.0F);
@@ -304,7 +316,7 @@ void test_hold_sustains_tail_and_mutes_new_excitation() {
     require(held_energy > std::max(1.0e-7, ordinary_energy * 10.0),
             "Hold must keep the existing room tail audible after its normal decay time");
 
-    parameters.freeze_mode = tabletfx::RoomReverbFreezeMode::off;
+    parameters.tail_mode = tabletfx::RoomReverbTailMode::off;
     tabletfx::RoomReverb held_with_input(48000.0F, 1, parameters);
     tabletfx::RoomReverb held_without_input(48000.0F, 1, parameters);
     std::vector<float> second_excitation(4800, 0.0F);
@@ -313,7 +325,7 @@ void test_hold_sustains_tail_and_mutes_new_excitation() {
     auto zero_excitation = second_excitation;
     held_with_input.process(input_excitation, 1);
     held_without_input.process(zero_excitation, 1);
-    parameters.freeze_mode = tabletfx::RoomReverbFreezeMode::hold;
+    parameters.tail_mode = tabletfx::RoomReverbTailMode::hold;
     held_with_input.configure(parameters);
     held_without_input.configure(parameters);
     std::vector<float> new_material(2048, 0.25F);
@@ -326,7 +338,7 @@ void test_hold_sustains_tail_and_mutes_new_excitation() {
     tabletfx::RoomReverbParameters dry_parameters;
     dry_parameters.pre_delay_ms = 0.0F;
     dry_parameters.mix = 0.5F;
-    dry_parameters.freeze_mode = tabletfx::RoomReverbFreezeMode::hold;
+    dry_parameters.tail_mode = tabletfx::RoomReverbTailMode::hold;
     tabletfx::RoomReverb dry_hold(48000.0F, 1, dry_parameters);
     std::array<float, 1> immediate_dry{0.375F};
     dry_hold.process(immediate_dry, 1);
@@ -343,7 +355,7 @@ void test_hold_flushes_pending_predelay_and_reset_clears_frozen_state() {
     queued_input[0] = 1.0F;
     reverb.process(queued_input, 1);
 
-    parameters.freeze_mode = tabletfx::RoomReverbFreezeMode::hold;
+    parameters.tail_mode = tabletfx::RoomReverbTailMode::hold;
     reverb.configure(parameters);
     std::vector<float> silence(12000, 0.0F);
     reverb.process(silence, 1);
@@ -370,7 +382,7 @@ void test_held_tail_spillover_and_no_spillover_clear() {
     std::vector<float> excitation(4800, 0.0F);
     excitation[0] = 1.0F;
     spillover.process(excitation, 1);
-    parameters.freeze_mode = tabletfx::RoomReverbFreezeMode::hold;
+    parameters.tail_mode = tabletfx::RoomReverbTailMode::hold;
     spillover.configure(parameters);
     std::vector<float> bypassed_tail(4096, 0.0F);
     spillover.process_bypassed(bypassed_tail, 1);
@@ -378,12 +390,12 @@ void test_held_tail_spillover_and_no_spillover_clear() {
             "held reverb tail must continue through bypass when spillover is enabled");
 
     parameters.spillover = false;
-    parameters.freeze_mode = tabletfx::RoomReverbFreezeMode::off;
+    parameters.tail_mode = tabletfx::RoomReverbTailMode::off;
     tabletfx::RoomReverb cleared(48000.0F, 1, parameters);
     std::vector<float> second_excitation(4800, 0.0F);
     second_excitation[0] = 1.0F;
     cleared.process(second_excitation, 1);
-    parameters.freeze_mode = tabletfx::RoomReverbFreezeMode::hold;
+    parameters.tail_mode = tabletfx::RoomReverbTailMode::hold;
     cleared.configure(parameters);
     std::vector<float> cleared_bypass(4096, 0.0F);
     cleared.process_bypassed(cleared_bypass, 1);
@@ -393,7 +405,7 @@ void test_held_tail_spillover_and_no_spillover_clear() {
             "bypass without spillover must clear a frozen reverb state");
 }
 
-void test_freeze_modes_restore_decay_and_block_partition() {
+void test_tail_modes_restore_decay_and_block_partition() {
     tabletfx::RoomReverbParameters parameters;
     parameters.pre_delay_ms = 0.0F;
     parameters.decay_seconds = 0.8F;
@@ -407,14 +419,14 @@ void test_freeze_modes_restore_decay_and_block_partition() {
     auto second_excitation = excitation;
     released.process(first_excitation, 2);
     frozen.process(second_excitation, 2);
-    parameters.freeze_mode = tabletfx::RoomReverbFreezeMode::hold;
+    parameters.tail_mode = tabletfx::RoomReverbTailMode::hold;
     released.configure(parameters);
     frozen.configure(parameters);
     std::vector<float> hold_in(24000, 0.0F);
     std::vector<float> frozen_in = hold_in;
     released.process(hold_in, 2);
     frozen.process(frozen_in, 2);
-    parameters.freeze_mode = tabletfx::RoomReverbFreezeMode::off;
+    parameters.tail_mode = tabletfx::RoomReverbTailMode::off;
     released.configure(parameters);
     std::vector<float> release_audio(48000, 0.0F);
     std::vector<float> held_audio(48000, 0.0F);
@@ -424,9 +436,10 @@ void test_freeze_modes_restore_decay_and_block_partition() {
                 energy(held_audio, 2, 21600, 24000) * 0.1,
             "leaving Hold must restore normal decay and damping");
 
-    for (const auto mode : {tabletfx::RoomReverbFreezeMode::off,
-                            tabletfx::RoomReverbFreezeMode::hold,
-                            tabletfx::RoomReverbFreezeMode::stack}) {
+    for (const auto mode : {tabletfx::RoomReverbTailMode::off,
+                            tabletfx::RoomReverbTailMode::hold,
+                            tabletfx::RoomReverbTailMode::stack,
+                            tabletfx::RoomReverbTailMode::gated}) {
         tabletfx::RoomReverb contiguous(48000.0F, 2);
         tabletfx::RoomReverb partitioned(48000.0F, 2);
         std::vector<float> seed(2048, 0.0F);
@@ -439,7 +452,7 @@ void test_freeze_modes_restore_decay_and_block_partition() {
         tabletfx::RoomReverbParameters frozen_parameters;
         frozen_parameters.pre_delay_ms = 0.0F;
         frozen_parameters.mix = 0.7F;
-        frozen_parameters.freeze_mode = mode;
+        frozen_parameters.tail_mode = mode;
         contiguous.configure(frozen_parameters);
         partitioned.configure(frozen_parameters);
         std::vector<float> whole(8192, 0.0F);
@@ -460,7 +473,7 @@ void test_freeze_modes_restore_decay_and_block_partition() {
         }
         for (std::size_t index = 0; index < whole.size(); ++index) {
             require(std::abs(whole[index] - chunks[index]) < 1.0e-6F,
-                    "Room Reverb freeze modes must be invariant to callback partitioning");
+                    "Room Reverb tail modes must be invariant to callback partitioning");
         }
     }
 }
@@ -479,9 +492,9 @@ void test_stack_layers_input_with_bounded_output_and_no_allocation() {
     stacked.process(stacked_excitation, 1);
     held.process(held_excitation, 1);
 
-    parameters.freeze_mode = tabletfx::RoomReverbFreezeMode::stack;
+    parameters.tail_mode = tabletfx::RoomReverbTailMode::stack;
     stacked.configure(parameters);
-    parameters.freeze_mode = tabletfx::RoomReverbFreezeMode::hold;
+    parameters.tail_mode = tabletfx::RoomReverbTailMode::hold;
     held.configure(parameters);
     std::vector<float> new_material(48000, 0.25F);
     std::vector<float> no_new_material(48000, 0.25F);
@@ -507,6 +520,48 @@ void test_stack_layers_input_with_bounded_output_and_no_allocation() {
     stacked.process(allocation_probe, 1);
     const auto after = allocation_count.load(std::memory_order_relaxed);
     require(after == before, "Stack processing allocated memory");
+}
+
+void test_gated_tail_gates_wet_only_and_releases_after_hold() {
+    tabletfx::RoomReverbParameters gated_parameters;
+    gated_parameters.pre_delay_ms = 0.0F;
+    gated_parameters.decay_seconds = 2.0F;
+    gated_parameters.mix = 0.5F;
+    gated_parameters.tail_mode = tabletfx::RoomReverbTailMode::gated;
+    gated_parameters.gate_threshold_db = -24.0F;
+    gated_parameters.gate_attenuation_db = -96.0F;
+    gated_parameters.gate_hysteresis_db = 0.0F;
+    gated_parameters.gate_attack_ms = 0.0F;
+    gated_parameters.gate_hold_ms = 80.0F;
+    gated_parameters.gate_release_ms = 0.0F;
+    auto natural_parameters = gated_parameters;
+    natural_parameters.tail_mode = tabletfx::RoomReverbTailMode::off;
+
+    tabletfx::RoomReverb gated(48000.0F, 1, gated_parameters);
+    tabletfx::RoomReverb natural(48000.0F, 1, natural_parameters);
+    std::vector<float> input(12000, 0.0F);
+    input[0] = 1.0F;
+    auto gated_audio = input;
+    auto natural_audio = input;
+    gated.process(gated_audio, 1);
+    natural.process(natural_audio, 1);
+
+    require(std::abs(gated_audio[0] - 0.5F) < 1.0e-6F,
+            "Gated tail mode must preserve the immediate dry path");
+    require(energy(gated_audio, 1, 800, 3200) > 1.0e-7,
+            "Gated tail must pass early wet energy while the gate is open");
+    const double gated_late_energy = energy(gated_audio, 1, 6000, 12000);
+    const double natural_late_energy = energy(natural_audio, 1, 6000, 12000);
+    require(natural_late_energy > 1.0e-7 &&
+                gated_late_energy < natural_late_energy * 1.0e-8,
+            "Gated tail must attenuate wet reverb after hold while preserving dry audio");
+
+    gated.reset();
+    std::array<float, 128> allocation_probe{};
+    const auto before = allocation_count.load(std::memory_order_relaxed);
+    gated.process(allocation_probe, 1);
+    const auto after = allocation_count.load(std::memory_order_relaxed);
+    require(after == before, "Gated Room Reverb processing allocated memory");
 }
 
 } // namespace
@@ -538,8 +593,9 @@ int main() {
         test_hold_sustains_tail_and_mutes_new_excitation();
         test_hold_flushes_pending_predelay_and_reset_clears_frozen_state();
         test_held_tail_spillover_and_no_spillover_clear();
-        test_freeze_modes_restore_decay_and_block_partition();
+        test_tail_modes_restore_decay_and_block_partition();
         test_stack_layers_input_with_bounded_output_and_no_allocation();
+        test_gated_tail_gates_wet_only_and_releases_after_hold();
         test_process_does_not_allocate();
         std::cout << "All room reverb tests passed.\n";
         return 0;

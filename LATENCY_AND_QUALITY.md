@@ -2226,24 +2226,26 @@ These are isolated native processor-call times on an AMD Ryzen 9 5950X Release b
 
 The median On-minus-Off difference was 0.0233 percentage points, about 0.62 µs per 2.667 ms callback; the higher percentiles vary with host scheduling. Both profiles have the same 193,804 B state, use the existing reverb buffers, add zero fixed latency, and record zero `process()` allocations. The maximum observed callback time remained below the 2.667 ms budget. These are desktop processor-call measurements, not target-device, round-trip, or full-chain guarantees. Full `make test`, browser/WASM, and MinGW build results are in `IMPLEMENTATION_CHECKLIST.md`.
 
-## Room Reverb Hold/Stack modes (2026-12-08)
+## Room Reverb Hold/Stack/Gated modes (2026-12-08)
 
 Isolated processor-call timings on AMD Ryzen 9 5950X Release, 48 kHz stereo,
 128-frame callbacks (2.6667 ms deadline), with 3,000 warm-up and 20,000 measured
-callbacks per profile. The project-authored modes reuse the existing reverb
+callbacks per profile. All project-authored modes reuse the existing reverb
 network and add no fixed dry latency or process-time allocations.
 
 | Room Reverb mode | Native state | Mode-specific buffers | Fixed dry latency | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Off | 115,696 B | 0 B | 0 samples | 0.1470% | 0.2396% | 0.3338% | 0.8576% | 1.8162% | 0/20,000 |
-| Hold | 115,696 B | 0 B | 0 samples | 0.2344% | 0.3326% | 0.4328% | 0.7298% | 1.5848% | 0/20,000 |
-| Stack | 115,696 B | 0 B | 0 samples | 0.1497% | 0.3008% | 0.3615% | 0.7365% | 2.1072% | 0/20,000 |
+| Off | 115,800 B | 0 B | 0 samples | 0.1961% | 0.3128% | 0.4099% | 0.6686% | 32.0960% | 0/20,000 |
+| Hold | 115,800 B | 0 B | 0 samples | 0.2366% | 0.3274% | 0.4137% | 0.7549% | 1.9103% | 0/20,000 |
+| Stack | 115,800 B | 0 B | 0 samples | 0.1564% | 0.2400% | 0.3308% | 0.6919% | 3.3983% | 0/20,000 |
+| Gated | 115,800 B | 0 B | 0 samples | 0.1992% | 0.3390% | 0.4564% | 0.7534% | 1.7461% | 0/20,000 |
 
-The mode enum increases the Room Reverb object's reported size by 8 B versus
-the prior 115,688 B measurement; all three modes share the same 115,696 B
-current state and delay storage. Processing uses zero heap allocations. Stack
-keeps the existing tank input open and uses a project-authored ±8 internal
-wet-state cap. The cap is a stability bound, not a Fractal setting, and may
-color unusually loud material. Maximum timings are host-scheduling-sensitive;
-these results measure one processor call, not the whole chain, Fractal DSP, or
-Android/Linux/Windows device performance.
+The embedded project-authored NoiseGate increases the reported instance size by
+104 B versus the prior 115,696 B measurement. All four profiles share the same
+115,800 B state and delay storage; Gated adds scalar detector/gain state but no
+ring or buffer. Processing uses zero heap allocations. Stack keeps the existing
+tank input open and uses a project-authored ±8 internal wet-state cap that may
+color unusually loud material. Gated processes the naturally decaying tank and
+attenuates its wet output from the pre-reverb dry-input detector. Maximum timings
+are host-scheduling-sensitive; these results measure one processor call, not the
+whole chain, Fractal DSP, or Android/Linux/Windows device performance.

@@ -718,7 +718,7 @@ const DEFAULT_PARAMETERS = {
   guitarGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0],
   bassGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0],
   shelfTiltEQ: [0, 1000, 0],
-  roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0],
+  roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20],
   hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250],
   plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0],
   springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0],
@@ -5771,7 +5771,19 @@ const roomReverbLevel = document.querySelector("#room-reverb-level-db");
 const roomReverbLevelValue = document.querySelector("#room-reverb-level-value");
 const roomReverbSpillover = document.querySelector("#room-reverb-spillover");
 const roomReverbSpilloverValue = document.querySelector("#room-reverb-spillover-value");
-const roomReverbFreezeMode = document.querySelector("#room-reverb-freeze-mode");
+const roomReverbTailMode = document.querySelector("#room-reverb-tail-mode");
+const roomReverbGateThreshold = document.querySelector("#room-reverb-gate-threshold-db");
+const roomReverbGateThresholdValue = document.querySelector("#room-reverb-gate-threshold-value");
+const roomReverbGateAttenuation = document.querySelector("#room-reverb-gate-attenuation-db");
+const roomReverbGateAttenuationValue = document.querySelector("#room-reverb-gate-attenuation-value");
+const roomReverbGateHysteresis = document.querySelector("#room-reverb-gate-hysteresis-db");
+const roomReverbGateHysteresisValue = document.querySelector("#room-reverb-gate-hysteresis-value");
+const roomReverbGateAttack = document.querySelector("#room-reverb-gate-attack-ms");
+const roomReverbGateAttackValue = document.querySelector("#room-reverb-gate-attack-value");
+const roomReverbGateHold = document.querySelector("#room-reverb-gate-hold-ms");
+const roomReverbGateHoldValue = document.querySelector("#room-reverb-gate-hold-value");
+const roomReverbGateRelease = document.querySelector("#room-reverb-gate-release-ms");
+const roomReverbGateReleaseValue = document.querySelector("#room-reverb-gate-release-value");
 const hallReverbDecay = document.querySelector("#hall-reverb-decay-seconds");
 const hallReverbDecayValue = document.querySelector("#hall-reverb-decay-value");
 const hallReverbPreDelay = document.querySelector("#hall-reverb-pre-delay-ms");
@@ -13151,7 +13163,13 @@ function updateRoomReverb() {
     Number(roomReverbMix.value) / 100,
     Number(roomReverbLevel.value),
     Number(roomReverbSpillover.checked),
-    Number(roomReverbFreezeMode.value),
+    Number(roomReverbTailMode.value),
+    Number(roomReverbGateThreshold.value),
+    Number(roomReverbGateAttenuation.value),
+    Number(roomReverbGateHysteresis.value),
+    Number(roomReverbGateAttack.value),
+    Number(roomReverbGateHold.value),
+    Number(roomReverbGateRelease.value),
   ];
   roomReverbDecayValue.value = `${values[1].toFixed(2)} s`;
   roomReverbPreDelayValue.value = `${values[2].toFixed(1)} ms`;
@@ -13159,7 +13177,13 @@ function updateRoomReverb() {
   roomReverbMixValue.value = `${Math.round(values[4] * 100)}%`;
   roomReverbLevelValue.value = `${values[5].toFixed(1)} dB`;
   roomReverbSpilloverValue.value = values[6] ? "On" : "Off";
-  roomReverbFreezeMode.value = String(values[7]);
+  roomReverbTailMode.value = String(values[7]);
+  roomReverbGateThresholdValue.value = `${values[8].toFixed(1)} dB`;
+  roomReverbGateAttenuationValue.value = `${values[9].toFixed(1)} dB`;
+  roomReverbGateHysteresisValue.value = `${values[10].toFixed(1)} dB`;
+  roomReverbGateAttackValue.value = `${values[11].toFixed(2)} ms`;
+  roomReverbGateHoldValue.value = `${values[12].toFixed(0)} ms`;
+  roomReverbGateReleaseValue.value = `${values[13].toFixed(1)} ms`;
   DEFAULT_PARAMETERS.roomReverb = values;
   if (workletNode) {
     workletNode.port.postMessage({ type: "room-reverb", value: values });
@@ -14225,7 +14249,9 @@ for (const input of [shelfTiltMode, shelfTiltFrequency, shelfTiltGain]) {
 }
 for (const input of [roomReverbSize, roomReverbDecay, roomReverbPreDelay,
   roomReverbDamping, roomReverbMix, roomReverbLevel, roomReverbSpillover,
-  roomReverbFreezeMode]) {
+  roomReverbTailMode, roomReverbGateThreshold, roomReverbGateAttenuation,
+  roomReverbGateHysteresis, roomReverbGateAttack, roomReverbGateHold,
+  roomReverbGateRelease]) {
   input.addEventListener("input", updateRoomReverb);
   input.addEventListener("change", updateRoomReverb);
 }
@@ -18487,7 +18513,7 @@ async function runCelestialReverbBrowserSmokeTest(reference, captureView, captur
   }
 }
 
-async function runRoomReverbFreezeBrowserSmokeTest(reference, captureView, captureBuffer) {
+async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, captureBuffer) {
   await processorReady;
   const row = [...document.querySelectorAll(".effect-row")].find(
     (candidate) => candidate.querySelector("[data-effect]")?.dataset.effect === "28",
@@ -18495,12 +18521,14 @@ async function runRoomReverbFreezeBrowserSmokeTest(reference, captureView, captu
   if (!workletNode || !decodedAudio || !audioContext ||
       row?.dataset.category !== "reverb" ||
       row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb") {
-    throw new Error("Room Reverb Hold/Stack test requires its categorized row and local guitar audio.");
+    throw new Error("Room Reverb tail-mode test requires its categorized row and local guitar audio.");
   }
   const previousEffects = enabledEffects();
   const controls = [roomReverbSize, roomReverbDecay, roomReverbPreDelay,
     roomReverbDamping, roomReverbMix, roomReverbLevel, roomReverbSpillover,
-    roomReverbFreezeMode];
+    roomReverbTailMode, roomReverbGateThreshold, roomReverbGateAttenuation,
+    roomReverbGateHysteresis, roomReverbGateAttack, roomReverbGateHold,
+    roomReverbGateRelease];
   const previousControls = controls.map((control) =>
     control.type === "checkbox" ? control.checked : control.value);
   const enabled = previousEffects.map((_, index) => index === 0 || index === 28);
@@ -18512,7 +18540,13 @@ async function runRoomReverbFreezeBrowserSmokeTest(reference, captureView, captu
     roomReverbMix.value = "100";
     roomReverbLevel.value = "0";
     roomReverbSpillover.checked = false;
-    roomReverbFreezeMode.value = "0";
+    roomReverbTailMode.value = mode === "Gated" ? "3" : "0";
+    roomReverbGateThreshold.value = mode === "Gated" ? "0" : "-36";
+    roomReverbGateAttenuation.value = "-96";
+    roomReverbGateHysteresis.value = mode === "Gated" ? "0" : "3";
+    roomReverbGateAttack.value = mode === "Gated" ? "0" : "0.5";
+    roomReverbGateHold.value = mode === "Gated" ? "20" : "80";
+    roomReverbGateRelease.value = mode === "Gated" ? "0" : "20";
     updateRoomReverb();
     await waitForBrowserSmokeWorkletBarrier();
     workletNode.port.postMessage({ type: "reset" });
@@ -18533,7 +18567,8 @@ async function runRoomReverbFreezeBrowserSmokeTest(reference, captureView, captu
       reference.sampleRate * reference.channels * 0.2,
     );
     await waitForCapture(captureView, switchAfter);
-    roomReverbFreezeMode.value = mode === "Hold" ? "1" : "2";
+    roomReverbTailMode.value = mode === "Hold" ? "1"
+      : mode === "Stack" ? "2" : mode === "Gated" ? "3" : "0";
     updateRoomReverb();
     await waitForBrowserSmokeWorkletBarrier();
     await waitForCapture(captureView, reference.samples.length);
@@ -18557,7 +18592,7 @@ async function runRoomReverbFreezeBrowserSmokeTest(reference, captureView, captu
       }
     }
     const tailRms = Math.sqrt(tailSquares / Math.max(1, tailCount));
-    if (peak < 1e-5 || tailRms < 1e-7) {
+    if (mode !== "Gated" && (peak < 1e-5 || tailRms < 1e-7)) {
       throw new Error(`Room Reverb ${mode} produced no captured tail from local guitar Play (peak ${peak}, tail RMS ${tailRms}).`);
     }
     return { samples, peak, tailRms, switchedAfterSamples: switchAfter };
@@ -18572,6 +18607,8 @@ async function runRoomReverbFreezeBrowserSmokeTest(reference, captureView, captu
     });
     const hold = await playMode("Hold");
     const stack = await playMode("Stack");
+    const off = await playMode("Off");
+    const gated = await playMode("Gated");
     let differenceSquares = 0;
     for (let index = 0; index < hold.samples.length; index += 1) {
       const difference = stack.samples[index] - hold.samples[index];
@@ -18583,6 +18620,28 @@ async function runRoomReverbFreezeBrowserSmokeTest(reference, captureView, captu
     if (modeDifferenceRms < 1e-5) {
       throw new Error(`Room Reverb Stack did not respond differently from Hold on local guitar Play (RMS difference ${modeDifferenceRms}).`);
     }
+    let gatedDifferenceSquares = 0;
+    for (let index = 0; index < off.samples.length; index += 1) {
+      const difference = gated.samples[index] - off.samples[index];
+      gatedDifferenceSquares += difference * difference;
+    }
+    const gatedDifferenceRms = Math.sqrt(
+      gatedDifferenceSquares / Math.max(1, off.samples.length),
+    );
+    if (gatedDifferenceRms < 1e-5) {
+      throw new Error(`Room Reverb Gated mode did not change local guitar Play output (RMS difference ${gatedDifferenceRms}).`);
+    }
+    if (gated.tailRms >= off.tailRms * 1e-4) {
+      throw new Error(`Room Reverb Gated mode did not attenuate its wet tail below the closed-gate bound (${gated.tailRms} vs ${off.tailRms}).`);
+    }
+    let gatedHoldDifferenceSquares = 0;
+    for (let index = 0; index < hold.samples.length; index += 1) {
+      const difference = gated.samples[index] - hold.samples[index];
+      gatedHoldDifferenceSquares += difference * difference;
+    }
+    const gatedHoldDifferenceRms = Math.sqrt(
+      gatedHoldDifferenceSquares / Math.max(1, hold.samples.length),
+    );
     return {
       result: "passed",
       category: "Reverb",
@@ -18590,12 +18649,16 @@ async function runRoomReverbFreezeBrowserSmokeTest(reference, captureView, captu
       source: "local prerecorded guitar DI",
       playButton: true,
       modes: {
+        off: { naturalDecay: true, peak: off.peak, tailRms: off.tailRms },
         hold: { retainsTail: true, blocksNewWetInput: true, peak: hold.peak,
           tailRms: hold.tailRms },
         stack: { acceptsInput: true, outputLimit: 8, peak: stack.peak,
           tailRms: stack.tailRms },
+        gated: { gatesWetOnly: true, peak: gated.peak, tailRms: gated.tailRms },
       },
       modeDifferenceRms,
+      gatedDifferenceRms,
+      gatedHoldDifferenceRms,
     };
   } finally {
     stopSource(false);
@@ -18634,7 +18697,9 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
   const roomControls = [
     ...roomControlIds.map((id) => document.getElementById(id)),
     tailCases[0].control,
-    roomReverbFreezeMode,
+    roomReverbTailMode,
+    roomReverbGateThreshold, roomReverbGateAttenuation, roomReverbGateHysteresis,
+    roomReverbGateAttack, roomReverbGateHold, roomReverbGateRelease,
   ];
   const hallControlIds = [
     "hall-reverb-decay-seconds", "hall-reverb-pre-delay-ms",
@@ -35099,7 +35164,7 @@ async function runBrowserSelfTest() {
         guitarGraphicEQ: [1, 1.5, -1, 0, 1, 0.5, -0.5, 1],
         bassGraphicEQ: [1, -1, 0.5, 2, -2, 0.5, 1, -0.5],
         shelfTiltEQ: [2, 1200, 2],
-        roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0],
+        roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20],
         hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250],
         plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0],
         springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0],
@@ -35410,7 +35475,13 @@ async function runBrowserSelfTest() {
       roomReverbDamping.value, roomReverbMix.value, roomReverbLevel.value] =
       ["0", "0.8", "10", "6000", "20", "0"];
     roomReverbSpillover.checked = false;
-    roomReverbFreezeMode.value = "0";
+    roomReverbTailMode.value = "0";
+    roomReverbGateThreshold.value = "-36";
+    roomReverbGateAttenuation.value = "-96";
+    roomReverbGateHysteresis.value = "3";
+    roomReverbGateAttack.value = "0.5";
+    roomReverbGateHold.value = "80";
+    roomReverbGateRelease.value = "20";
     updateRoomReverb();
     [springReverbDecay.value, springReverbPreDelay.value, springReverbDamping.value,
       springReverbDwell.value, springReverbMix.value, springReverbLevel.value] =
@@ -35588,14 +35659,14 @@ async function runBrowserSelfTest() {
         document.title = "PASS · Hall Reverb wet-ducking browser test";
         return;
       }
-      if (new URLSearchParams(location.search).get("selftest") === "room-reverb-freeze") {
-        testResult.textContent = "Playing local guitar DI through Room Reverb Hold and Stack…";
-        const smoke = await runRoomReverbFreezeBrowserSmokeTest(
+      if (new URLSearchParams(location.search).get("selftest") === "room-reverb-tail-modes") {
+        testResult.textContent = "Playing local guitar DI through Room Reverb tail modes…";
+        const smoke = await runRoomReverbTailModesBrowserSmokeTest(
           reference, captureView, captureBuffer,
         );
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(smoke);
-        document.title = "PASS · Room Reverb Hold/Stack browser test";
+        document.title = "PASS · Room Reverb tail-mode browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "reverse-reverb") {

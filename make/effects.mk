@@ -376,15 +376,19 @@ web-test-prime-eleven-reverb: test-prime-eleven-reverb web-build
 web-smoke-prime-eleven-reverb:
 	$(PYTHON) scripts/web.py test-prime-eleven-reverb
 
-.PHONY: test-room-reverb web-test-room-reverb-freeze web-smoke-room-reverb-freeze bench-room-reverb-freeze test-hall-reverb web-test-hall-reverb-ducking
+.PHONY: test-room-reverb web-test-room-reverb-tail-modes web-smoke-room-reverb-tail-modes web-test-room-reverb-freeze web-smoke-room-reverb-freeze bench-room-reverb-freeze test-hall-reverb web-test-hall-reverb-ducking
 test-room-reverb:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_room_reverb_tests --test-filter tabletfx_room_reverb_tests --verbose
 
-web-test-room-reverb-freeze: test-room-reverb web-build
-	$(PYTHON) scripts/web.py test-room-reverb-freeze
+web-test-room-reverb-tail-modes: test-room-reverb web-build
+	$(PYTHON) scripts/web.py test-room-reverb-tail-modes
 
-web-smoke-room-reverb-freeze:
-	$(PYTHON) scripts/web.py test-room-reverb-freeze
+web-smoke-room-reverb-tail-modes:
+	$(PYTHON) scripts/web.py test-room-reverb-tail-modes
+
+web-test-room-reverb-freeze: web-test-room-reverb-tail-modes
+
+web-smoke-room-reverb-freeze: web-smoke-room-reverb-tail-modes
 
 bench-room-reverb-freeze:
 	$(PYTHON) scripts/run_cmake.py bench-room-reverb-freeze

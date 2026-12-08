@@ -4723,7 +4723,10 @@ public:
     void configure_room_reverb(std::uint32_t size, float decay_seconds,
                                float pre_delay_ms, float damping_hz, float mix,
                                float level_db, std::uint32_t spillover,
-                               std::uint32_t freeze_mode) noexcept {
+                               std::uint32_t tail_mode, float gate_threshold_db,
+                               float gate_attenuation_db, float gate_hysteresis_db,
+                               float gate_attack_ms, float gate_hold_ms,
+                               float gate_release_ms) noexcept {
         auto* reverb = static_cast<tabletfx::RoomReverb*>(effects_[28].effect.get());
         tabletfx::RoomReverbParameters parameters;
         parameters.size = size == 0U ? tabletfx::RoomSize::small
@@ -4734,11 +4737,19 @@ public:
         parameters.mix = mix;
         parameters.level_db = level_db;
         parameters.spillover = spillover != 0U;
-        parameters.freeze_mode = freeze_mode == 1U
-                                     ? tabletfx::RoomReverbFreezeMode::hold
-                                     : freeze_mode == 2U
-                                           ? tabletfx::RoomReverbFreezeMode::stack
-                                           : tabletfx::RoomReverbFreezeMode::off;
+        parameters.tail_mode = tail_mode == 1U
+                                   ? tabletfx::RoomReverbTailMode::hold
+                                   : tail_mode == 2U
+                                         ? tabletfx::RoomReverbTailMode::stack
+                                         : tail_mode == 3U
+                                               ? tabletfx::RoomReverbTailMode::gated
+                                               : tabletfx::RoomReverbTailMode::off;
+        parameters.gate_threshold_db = gate_threshold_db;
+        parameters.gate_attenuation_db = gate_attenuation_db;
+        parameters.gate_hysteresis_db = gate_hysteresis_db;
+        parameters.gate_attack_ms = gate_attack_ms;
+        parameters.gate_hold_ms = gate_hold_ms;
+        parameters.gate_release_ms = gate_release_ms;
         reverb->configure(parameters);
     }
 
@@ -7152,11 +7163,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_shelf_tilt_eq(
 TABLETFX_WASM_EXPORT void tf_chain_set_room_reverb(
     void* opaque, std::uint32_t size, float decay_seconds, float pre_delay_ms,
     float damping_hz, float mix, float level_db,
-    std::uint32_t spillover, std::uint32_t freeze_mode) noexcept {
+    std::uint32_t spillover, std::uint32_t tail_mode, float gate_threshold_db,
+    float gate_attenuation_db, float gate_hysteresis_db, float gate_attack_ms,
+    float gate_hold_ms, float gate_release_ms) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_room_reverb(
             size, decay_seconds, pre_delay_ms, damping_hz, mix, level_db,
-            spillover, freeze_mode);
+            spillover, tail_mode, gate_threshold_db, gate_attenuation_db,
+            gate_hysteresis_db, gate_attack_ms, gate_hold_ms, gate_release_ms);
     }
 }
 

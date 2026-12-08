@@ -993,7 +993,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                       porta_box424_only: bool = False,
                       prime_eleven_reverb_only: bool = False,
                       hall_reverb_ducking_only: bool = False,
-                      room_reverb_freeze_only: bool = False,
+                      room_reverb_tail_modes_only: bool = False,
                        reverse_reverb_only: bool = False,
                        barber_pole_phaser_only: bool = False,
                        poly_sustain_only: bool = False,
@@ -1114,7 +1114,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                               or porta_box424_only
                                or prime_eleven_reverb_only
                                or hall_reverb_ducking_only
-                               or room_reverb_freeze_only
+                               or room_reverb_tail_modes_only
                                or reverse_reverb_only
                                or barber_pole_phaser_only
                                or poly_sustain_only
@@ -1708,8 +1708,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=prime-eleven-reverb"
         elif hall_reverb_ducking_only:
             url = base_url + "/web/index.html?selftest=hall-reverb-ducking"
-        elif room_reverb_freeze_only:
-            url = base_url + "/web/index.html?selftest=room-reverb-freeze"
+        elif room_reverb_tail_modes_only:
+            url = base_url + "/web/index.html?selftest=room-reverb-tail-modes"
         elif reverse_reverb_only:
             url = base_url + "/web/index.html?selftest=reverse-reverb"
         elif barber_pole_phaser_only:
@@ -2094,8 +2094,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif hall_reverb_ducking_only:
             print("Focused Hall Reverb wet-ducking browser/WASM local-guitar Play, control serialization, and tail smoke passed.")
             print(json.dumps(report, indent=2))
-        elif room_reverb_freeze_only:
-            print("Focused Room Reverb Hold/Stack browser/WASM local-guitar Play and bounded-output checks passed.")
+        elif room_reverb_tail_modes_only:
+            print("Focused Room Reverb Off/Hold/Stack/Gated browser/WASM local-guitar Play checks passed.")
             print(json.dumps(report, indent=2))
         elif project_shimmer_verb_only:
             print("Focused project Shimmer Verb browser/WASM local-guitar Play, capture, and reset smoke passed (no Fractal DSP/sound parity claim).")
@@ -2365,6 +2365,7 @@ def main() -> None:
         "test-porta-box424",
         "test-prime-eleven-reverb",
         "test-hall-reverb-ducking",
+        "test-room-reverb-tail-modes",
         "test-room-reverb-freeze",
         "test-reverse-reverb",
         "test-barber-pole-phaser",
@@ -2447,8 +2448,8 @@ def main() -> None:
         browser_test(prime_eleven_reverb_only=True)
     elif action == "test-hall-reverb-ducking":
         browser_test(hall_reverb_ducking_only=True)
-    elif action == "test-room-reverb-freeze":
-        browser_test(room_reverb_freeze_only=True)
+    elif action in {"test-room-reverb-tail-modes", "test-room-reverb-freeze"}:
+        browser_test(room_reverb_tail_modes_only=True)
     elif action == "test-reverse-reverb":
         browser_test(reverse_reverb_only=True)
     elif action == "test-barber-pole-phaser":

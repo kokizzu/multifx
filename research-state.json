@@ -6,7 +6,7 @@
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "82cc4bd1512b278b989cf8c8530e8c709c0b8617",
   "latest_audit": {
-    "name": "Fractal FM9-family Reverb Stack/Hold — project-authored Room modes",
+    "name": "Fractal FM9-family Reverb Stack/Hold and Gated Tail — project-authored Room modes",
     "date": "2026-12-08",
     "category": "Reverb",
     "picker_index": 28,
@@ -15,7 +15,7 @@
       {
         "title": "Fractal Audio Systems Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026 edition, printed pp. 94–95; checked 2026-12-08. The guide's cover/introduction name FM9. Reverb Stack/Hold descriptions distinguish HOLD (defeat inputs, current tail continues indefinitely) from STACK (tail retained, input stays open). No numeric settings or DSP cost are given. Exact Mark II Turbo applicability and installed firmware are unknown."
+        "revision": "November 2026 edition, printed pp. 52, 56–58, and 94–95; checked 2026-12-08. The guide names separate Gate/Expander controls and Reverb Stack/Hold, but does not document gating a Reverb return or enumerate the 20+ Megatap types. It publishes no numeric gate settings or DSP cost. Exact Mark II Turbo applicability and installed firmware are unknown."
       },
       {
         "title": "FM9 Downloads",
@@ -23,18 +23,25 @@
         "revision": "Checked 2026-12-08. Firmware v12.0 dated 2026-07-07 is listed as compatible with FM9 Original and FM9 Turbo; Mark II Turbo is not named. The page's brief Blocks Guide description says Axe-Fx III/FM3, whereas the current PDF cover/introduction names FM9. Installed device firmware is unknown."
       }
     ],
+    "secondary_sources": [
+      {
+        "title": "Fractal Audio Wiki — Megatap Delay block",
+        "url": "https://wiki.fractalaudio.com/wiki/index.php?title=Megatap_Delay_block",
+        "revision": "Checked 2026-12-08. Lists Gated Reverb as a Megatap type; secondary evidence only, not a manufacturer manual or proof of Mark II Turbo firmware behavior."
+      }
+    ],
     "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware unknown",
-    "feature": "Project-authored Hold and Stack modes added to the existing Room Reverb, preserving their distinct input roles and the immediate dry path.",
-    "documented_controls": "The November 2026 family guide describes Reverb HOLD as defeating input while the current tail continues indefinitely; STACK retains the tail while leaving input open for layering. The guide does not provide bounds/defaults, DSP cost, exact Mark II Turbo applicability, or installed firmware.",
-    "project_controls": "Room Reverb ID 28 adds Off (default), Hold, and Stack. Hold flushes the current predelay queue and blocks new wet excitation. Stack accepts new wet input while retaining the current tank, with a project-authored internal ±8 wet-state cap that may color unusually loud signals. Both modes reuse existing comb/diffuser storage, preserve immediate dry, add no fixed latency, and allocate nothing in process(). This is not Fractal topology, settings, DSP, or sound parity.",
-    "status": "Automated implementation complete: native tests, local prerecorded guitar-DI browser/WASM Play, full native suite, Windows MinGW cross-build, and isolated callback-budget benchmark pass. Manual listening, hardware behavior, exact Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open.",
+    "feature": "Project-authored Off, Hold, Stack, and generic wet-sidechain Gated modes on the existing Room Reverb; natural gate decay remains distinct from freeze/Stack/Hold.",
+    "documented_controls": "The November 2026 family guide describes Reverb HOLD as defeating input while the current tail continues indefinitely; STACK retains the tail while leaving input open for layering. Its separate Gate/Expander lists Threshold, Attenuation, Attack, Release, Hold, and Sidechain Source, but does not document gating a reverb return. Megatap is a 4-second/64-tap block on FM9/FM3 with 20+ unnamed type settings in the guide. No numeric gate settings or DSP cost are given. Exact Mark II Turbo applicability and installed firmware are unknown.",
+    "project_controls": "Room Reverb ID 28 defaults to Off. Hold flushes pending predelay and blocks new wet excitation; Stack accepts new input with a project-authored ±8 wet-state cap; Gated uses pre-reverb dry input as linked detector and attenuates only the naturally decaying wet return. Gate defaults: threshold −36 dB, closed attenuation −96 dB, hysteresis 3 dB, attack 0.5 ms, hold 80 ms, release 20 ms; bounds −120…0 dB, −96…0 dB, 0…24 dB, 0…2,000 ms, and 0…5,000 ms for hold/release. All modes preserve immediate dry, add no fixed latency or mode buffer, and allocate nothing in process(). The embedded gate raises reported 48 kHz stereo memory by 104 B to 115,800 B. This generic project gate is not Megatap emulation or Fractal settings, DSP, or sound parity.",
+    "status": "Automated implementation complete: focused/full native tests, local prerecorded guitar-DI browser/WASM Play, Windows MinGW cross-build, and isolated callback-budget benchmark pass. Human listening, hardware behavior, exact Mark II Turbo applicability, installed firmware, and target-device timing remain open.",
     "verification": {
       "official_source_review": "Checked the November 2026 Blocks Guide and current FM9 Downloads page on 2026-12-08.",
-      "native": "`make test-room-reverb` passes; `make test` passes documentation validation, 13 fixture-safety tests, six descriptor tests, and 163/163 CTests. Focused regressions cover Hold sustain/release, input block/layering, predelay flush, spillover/reset, callback partitioning, bounded output, and zero process allocation.",
-      "browser": "`make web-smoke-room-reverb-freeze` passes HeadlessChrome 151 with local prerecorded stereo Guitar-TECHS DI: Reverb category, picker index 28, Hold and Stack Play captures, mode difference RMS 0.0677827, finite samples, and tested Stack output within ±8. The browser reports Hold/Stack tail RMS 0.04431245/0.04433245.",
+      "native": "`make test-room-reverb` and `make test` pass; the full suite reports 163/163 CTests, 13 fixture-safety tests, six descriptor tests, and documentation validation. Focused tests cover Hold/Stack, predelay flush, gated early wet passage and late attenuation, immediate dry, reset, bounded output, and zero process allocation.",
+      "browser": "`make web-test-room-reverb-tail-modes` passes HeadlessChrome 151 with local prerecorded 48 kHz stereo Guitar-TECHS DI through the categorized Reverb picker and Play/WASM path. Hold/Stack captures differ (RMS 0.0399962); a high-threshold closed Gated profile produces tail RMS 7.02305e-7 versus Off at 0.0443125, with finite output.",
       "windows": "`make windows-cross-build` passes MinGW shared-core and offline-renderer compilation; native Windows device playback is untested.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured calls: Off/Hold/Stack p50/p95/p99/p99.9/max 0.1470/0.2396/0.3338/0.8576/1.8162%, 0.2344/0.3326/0.4328/0.7298/1.5848%, and 0.1497/0.3008/0.3615/0.7365/2.1072%; 0/20,000 deadline misses each, 115,696 B state, zero mode-specific buffers, zero fixed dry latency, and zero process allocations. These isolated desktop timings are not Fractal DSP or target-device estimates.",
-      "documentation": "The REV-13 implementation checklist, flagship comparison, brand/FRACTAL.md, RESEARCH.md, EFFECTS_MATRIX.md, and LATENCY_AND_QUALITY.md record source qualifiers and automated results."
+      "performance": "Latest `make bench-room-reverb-freeze` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured calls: all modes use 115,800 B, add zero fixed dry latency, allocate nothing in process(), and miss no deadlines. Off p50/p95/p99/p99.9/max 0.1961/0.3128/0.4099/0.6686/32.0960%; Hold 0.2366/0.3274/0.4137/0.7549/1.9103%; Stack 0.1564/0.2400/0.3308/0.6919/3.3983%; Gated 0.1992/0.3390/0.4564/0.7534/1.7461%. Maximum callback use is 32.0960% of budget and below deadline. These isolated desktop timings are not Fractal DSP or target-device estimates.",
+      "documentation": "The REV-11 and REV-13 implementation checklist rows, flagship comparison, brand/FRACTAL.md, RESEARCH.md, EFFECTS_MATRIX.md, and LATENCY_AND_QUALITY.md record source qualifications and automated results."
     },
     "remaining": [
       "Human listening and behavior on physical Fractal/TabletFX audio hardware remain manual.",
@@ -43,8 +50,8 @@
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Fractal Audio FM9 family — Gated Reverb / REV-11",
-    "next_feature": "Verify the November 2026 FM9-family Reverb guide's gated type and any documented gate controls against existing project reverb and gate stages. Keep natural reverb decay, hard-gated tails, reverse/nonlinear, and freeze/Stack/Hold roles distinct. If useful behavior is not already represented, implement a safe-default project-authored Reverb-category mode with bounded state and latency, local guitar-DI browser/WASM Play, native tests, Windows build, callback-budget CPU, memory, and allocation checks. Publish this checkpoint before continuing. Preserve the independent general-research, expression-volume, and footswitch-display queues.",
+    "next_device": "Fractal Audio FM9 family — Reverse/nonlinear Reverb / REV-12",
+    "next_feature": "Audit exact November 2026 FM9-family documentation for reverse and nonlinear reverb roles, controls, ranges/defaults, routing, instance limits, firmware, DSP, and latency. Compare against the existing project processors without conflating reverse, gated, natural-decay, or freeze/Stack/Hold behavior. Implement only verified useful gaps as project-authored Reverb-category processing, with sane defaults, bounded latency/state, local guitar-DI browser/WASM Play, focused/full automated tests, Windows build, callback-budget CPU and memory evidence. Commit/push this checkpoint before continuing; preserve independent general-research, expression-volume, and footswitch-display queues.",
     "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Prismatic Delay audit complete as documentation-limited: Fender describes only a pitched delay and publishes no control, routing, DSP, or latency table; project Pitch Feedback Delay ID 55 is not established as equivalent. Cirrostratus Synthverb is already implemented and tested at Fender Reverb ID 126 / display 127; do not add a duplicate. Prime Drum Machine control research now covers v5.0.0 control behavior and current v5.2.0 release notes; the v5.2.0 guide's Drum Machine pages were not individually compared. Continue the independent general research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -3374,30 +3381,35 @@
       ]
     },
     {
-      "name": "Fractal FM9-family Reverb Stack/Hold — project-authored Room modes",
-      "status": "Automated implementation complete; physical listening, exact Mark II Turbo applicability, installed firmware, and device timing remain open.",
+      "name": "Fractal FM9-family Reverb Stack/Hold and Gated Tail — project-authored Room modes",
+      "status": "Automated implementation complete after the REV-11 Gated tail addition; physical listening, exact Mark II Turbo applicability, installed firmware, and device timing remain open.",
       "date": "2026-12-08",
       "picker_index": 28,
       "display_number": 29,
       "category": "Reverb",
       "official_source": {
         "title": "Fractal Audio Systems Blocks Guide and FM9 Downloads",
-        "revision": "Blocks Guide November 2026, printed pp. 94–95, checked 2026-12-08. FM9 Downloads v12.0 listing dated 2026-07-07 names FM9 Original and FM9 Turbo, not Mark II Turbo. Exact Mark II applicability and installed hardware firmware remain unknown.",
+        "revision": "November 2026 Blocks Guide, printed pp. 52, 56–58, and 94–95, checked 2026-12-08. It documents a separate Gate/Expander and Reverb Stack/Hold but not a Reverb-return gate or the unnamed Megatap types. FM9 Downloads v12.0 dated 2026-07-07 lists Original and Turbo, not Mark II Turbo; exact Mark II applicability and installed firmware remain unknown.",
         "urls": [
           "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
           "https://www.fractalaudio.com/fm9-downloads/"
         ],
-        "qualification": "The family guide names FM9 on its cover/introduction and describes Reverb HOLD as defeating the inputs so the current tail continues indefinitely; STACK retains the tail and leaves input open. It gives no numeric settings/defaults or DSP cost and does not separately identify Mark II Turbo."
+        "qualification": "The guide names FM9 on its cover/introduction; HOLD defeats input while the current tail continues, STACK retains the tail with input open, and Gate/Expander is a separate block. The guide does not document gated Reverb or enumerate Megatap types. The Fractal Audio Wiki lists Gated Reverb as a Megatap type; that evidence is secondary. Exact Mark II Turbo applicability and installed firmware remain unknown."
       },
-      "documented_controls": "Reverb Stack/Hold switch. HOLD defeats input and sustains the current tail; STACK sustains the current tail with input open for additional layers. The guide supplies no numeric bounds/defaults or topology details for this behavior.",
-      "project_controls": "Existing project-authored Room Reverb at picker index 28 adds Off (default), Hold, and Stack. Hold flushes queued wet predelay and blocks new wet excitation. Stack accepts incoming material while retaining the tail and clamps internal wet state to ±8; this project safety cap may color unusually loud input. Both modes reuse existing state/buffers, preserve immediate dry, add no fixed latency, and allocate nothing in process(). No Fractal algorithm, settings, DSP, or sound parity is claimed.",
+      "documented_controls": "Reverb Stack/Hold switch: HOLD defeats input and sustains the current tail; STACK retains it with input open. A separate Gate/Expander lists Threshold, Attenuation, Attack, Release, Hold, and Sidechain Source, but not a Reverb-return use. The guide identifies 20+ Megatap types without naming them; the Wiki identification is secondary evidence.",
+      "project_controls": "Existing Room Reverb ID 28 defaults to Off and supports Hold, Stack, and Gated. Hold flushes queued predelay and blocks new wet excitation. Stack accepts input while retaining the tail and clamps wet state to ±8. Gated uses pre-reverb dry input as linked detector and attenuates only the naturally decaying wet return; project defaults are −36 dB threshold, −96 dB attenuation, 3 dB hysteresis, 0.5 ms attack, 80 ms hold, and 20 ms release, within project bounds −120…0 dB, −96…0 dB, 0…24 dB, 0…2,000 ms, and 0…5,000 ms for hold/release. The embedded gate raises state to 115,800 B. Modes add no buffer or fixed latency and allocate nothing in process(). Generic project gate only; no Megatap emulation or Fractal parity.",
       "verification": {
-        "native": "`make test-room-reverb` and `make test` pass; the full suite reports 163/163 CTests, plus 13 fixture-safety and six descriptor tests. Focused tests cover tail sustain/release, input block/layering, predelay flush, spillover/reset, callback partitioning, bounds, finite output, and zero process allocation.",
-        "browser": "`make web-smoke-room-reverb-freeze` passes HeadlessChrome 151 on local prerecorded 48 kHz stereo Guitar-TECHS DI. Category Reverb, picker index 28, Play, and mode changes are verified; Hold/Stack capture difference RMS is 0.0677827, tail RMS is 0.04431245/0.04433245, and tested Stack samples remain within ±8.",
+        "native": "`make test-room-reverb` and `make test` pass: 163/163 CTests, 13 fixture-safety tests, six descriptor tests, and documentation validation. Focused tests cover Hold/Stack, predelay flush, Gated passage/attenuation and immediate dry, spillover/reset, bounds, finite output, and zero process allocations.",
+        "browser": "`make web-test-room-reverb-tail-modes` passes HeadlessChrome 151 on local prerecorded 48 kHz stereo Guitar-TECHS DI through categorized Reverb index 28 and Play/WASM. Hold/Stack captures differ (RMS 0.0399962); a high-threshold Gated capture has tail RMS 7.02305e-7 versus Off at 0.0443125, with finite output.",
         "windows": "`make windows-cross-build` passes MinGW shared-core/offline-renderer compilation; Windows device playback is untested.",
-        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.6667 ms budget, 3,000 warm-up/20,000 measured: Off/Hold/Stack p50/p95/p99/p99.9/max CPU is 0.1470/0.2396/0.3338/0.8576/1.8162%, 0.2344/0.3326/0.4328/0.7298/1.5848%, and 0.1497/0.3008/0.3615/0.7365/2.1072%; zero deadline misses each. All modes use 115,696 B current state, zero mode-specific buffers, zero fixed dry latency, and zero process allocations. These are isolated desktop timings, not device or Fractal DSP measurements."
+        "performance": "Latest `make bench-room-reverb-freeze` on Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.6667 ms budget, 3,000 warm-up/20,000 measured: all modes use 115,800 B, zero mode buffers, zero fixed latency, zero process allocations, and 0/20,000 misses. Off/Hold/Stack/Gated p50/p95/p99/p99.9/max CPU: 0.1961/0.3128/0.4099/0.6686/32.0960%; 0.2366/0.3274/0.4137/0.7549/1.9103%; 0.1564/0.2400/0.3308/0.6919/3.3983%; 0.1992/0.3390/0.4564/0.7534/1.7461%. Maximum use is below the callback deadline. Desktop processor timings are not device or Fractal DSP estimates."
       },
-      "remaining": "Human listening, physical hardware behavior, exact FM9 Mark II Turbo firmware applicability, installed firmware, and target-device timing remain open."
+      "remaining": "Human listening, physical hardware behavior, exact FM9 Mark II Turbo applicability, installed firmware, and sustained Android/Linux/Windows device timing remain open.",
+      "secondary_source": {
+        "title": "Fractal Audio Wiki — Megatap Delay block",
+        "url": "https://wiki.fractalaudio.com/wiki/index.php?title=Megatap_Delay_block",
+        "revision": "Checked 2026-12-08; lists Gated Reverb as a Megatap type. Secondary evidence only."
+      }
     }
   ],
   "previous_checkpoint": {
@@ -3409,12 +3421,12 @@
     "status": "Official source audit complete as documentation-limited: 3 Note Generator workflow is documented and overlaps the existing free-running source, but exact 3 OSC Synth controls/tracking/DSP remain unknown. No new processor is justified; physical model inspection/listening remains open."
   },
   "current_checkpoint": {
-    "name": "Fractal FM9-family Reverb Stack/Hold — project-authored Room modes",
+    "name": "Fractal FM9-family Reverb Stack/Hold and Gated Tail — project-authored Room modes",
     "date": "2026-12-08",
     "category": "Reverb",
     "picker_index": 28,
     "display_number": 29,
-    "status": "Automated implementation complete; physical listening, exact Mark II Turbo applicability, installed firmware, and device timing remain open."
+    "status": "Automated implementation complete after the REV-11 Gated tail addition; physical listening, exact Mark II Turbo applicability, installed firmware, and device timing remain open."
   },
   "next_research": [
     {
@@ -4829,30 +4841,35 @@
       ]
     },
     {
-      "name": "Fractal FM9-family Reverb Stack/Hold — project-authored Room modes",
-      "status": "Automated implementation complete; physical listening, exact Mark II Turbo applicability, installed firmware, and device timing remain open.",
+      "name": "Fractal FM9-family Reverb Stack/Hold and Gated Tail — project-authored Room modes",
+      "status": "Automated implementation complete after the REV-11 Gated tail addition; physical listening, exact Mark II Turbo applicability, installed firmware, and device timing remain open.",
       "date": "2026-12-08",
       "picker_index": 28,
       "display_number": 29,
       "category": "Reverb",
       "official_source": {
         "title": "Fractal Audio Systems Blocks Guide and FM9 Downloads",
-        "revision": "Blocks Guide November 2026, printed pp. 94–95, checked 2026-12-08. FM9 Downloads v12.0 listing dated 2026-07-07 names FM9 Original and FM9 Turbo, not Mark II Turbo. Exact Mark II applicability and installed hardware firmware remain unknown.",
+        "revision": "November 2026 Blocks Guide, printed pp. 52, 56–58, and 94–95, checked 2026-12-08. It documents a separate Gate/Expander and Reverb Stack/Hold but not a Reverb-return gate or the unnamed Megatap types. FM9 Downloads v12.0 dated 2026-07-07 lists Original and Turbo, not Mark II Turbo; exact Mark II applicability and installed firmware remain unknown.",
         "urls": [
           "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
           "https://www.fractalaudio.com/fm9-downloads/"
         ],
-        "qualification": "The family guide names FM9 on its cover/introduction and describes Reverb HOLD as defeating the inputs so the current tail continues indefinitely; STACK retains the tail and leaves input open. It gives no numeric settings/defaults or DSP cost and does not separately identify Mark II Turbo."
+        "qualification": "The guide names FM9 on its cover/introduction; HOLD defeats input while the current tail continues, STACK retains the tail with input open, and Gate/Expander is a separate block. The guide does not document gated Reverb or enumerate Megatap types. The Fractal Audio Wiki lists Gated Reverb as a Megatap type; that evidence is secondary. Exact Mark II Turbo applicability and installed firmware remain unknown."
       },
-      "documented_controls": "Reverb Stack/Hold switch. HOLD defeats input and sustains the current tail; STACK sustains the current tail with input open for additional layers. The guide supplies no numeric bounds/defaults or topology details for this behavior.",
-      "project_controls": "Existing project-authored Room Reverb at picker index 28 adds Off (default), Hold, and Stack. Hold flushes queued wet predelay and blocks new wet excitation. Stack accepts incoming material while retaining the tail and clamps internal wet state to ±8; this project safety cap may color unusually loud input. Both modes reuse existing state/buffers, preserve immediate dry, add no fixed latency, and allocate nothing in process(). No Fractal algorithm, settings, DSP, or sound parity is claimed.",
+      "documented_controls": "Reverb Stack/Hold switch: HOLD defeats input and sustains the current tail; STACK retains it with input open. A separate Gate/Expander lists Threshold, Attenuation, Attack, Release, Hold, and Sidechain Source, but not a Reverb-return use. The guide identifies 20+ Megatap types without naming them; the Wiki identification is secondary evidence.",
+      "project_controls": "Existing Room Reverb ID 28 defaults to Off and supports Hold, Stack, and Gated. Hold flushes queued predelay and blocks new wet excitation. Stack accepts input while retaining the tail and clamps wet state to ±8. Gated uses pre-reverb dry input as linked detector and attenuates only the naturally decaying wet return; project defaults are −36 dB threshold, −96 dB attenuation, 3 dB hysteresis, 0.5 ms attack, 80 ms hold, and 20 ms release, within project bounds −120…0 dB, −96…0 dB, 0…24 dB, 0…2,000 ms, and 0…5,000 ms for hold/release. The embedded gate raises state to 115,800 B. Modes add no buffer or fixed latency and allocate nothing in process(). Generic project gate only; no Megatap emulation or Fractal parity.",
       "verification": {
-        "native": "`make test-room-reverb` and `make test` pass; the full suite reports 163/163 CTests, plus 13 fixture-safety and six descriptor tests. Focused tests cover tail sustain/release, input block/layering, predelay flush, spillover/reset, callback partitioning, bounds, finite output, and zero process allocation.",
-        "browser": "`make web-smoke-room-reverb-freeze` passes HeadlessChrome 151 on local prerecorded 48 kHz stereo Guitar-TECHS DI. Category Reverb, picker index 28, Play, and mode changes are verified; Hold/Stack capture difference RMS is 0.0677827, tail RMS is 0.04431245/0.04433245, and tested Stack samples remain within ±8.",
+        "native": "`make test-room-reverb` and `make test` pass: 163/163 CTests, 13 fixture-safety tests, six descriptor tests, and documentation validation. Focused tests cover Hold/Stack, predelay flush, Gated passage/attenuation and immediate dry, spillover/reset, bounds, finite output, and zero process allocations.",
+        "browser": "`make web-test-room-reverb-tail-modes` passes HeadlessChrome 151 on local prerecorded 48 kHz stereo Guitar-TECHS DI through categorized Reverb index 28 and Play/WASM. Hold/Stack captures differ (RMS 0.0399962); a high-threshold Gated capture has tail RMS 7.02305e-7 versus Off at 0.0443125, with finite output.",
         "windows": "`make windows-cross-build` passes MinGW shared-core/offline-renderer compilation; Windows device playback is untested.",
-        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.6667 ms budget, 3,000 warm-up/20,000 measured: Off/Hold/Stack p50/p95/p99/p99.9/max CPU is 0.1470/0.2396/0.3338/0.8576/1.8162%, 0.2344/0.3326/0.4328/0.7298/1.5848%, and 0.1497/0.3008/0.3615/0.7365/2.1072%; zero deadline misses each. All modes use 115,696 B current state, zero mode-specific buffers, zero fixed dry latency, and zero process allocations. These are isolated desktop timings, not device or Fractal DSP measurements."
+        "performance": "Latest `make bench-room-reverb-freeze` on Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.6667 ms budget, 3,000 warm-up/20,000 measured: all modes use 115,800 B, zero mode buffers, zero fixed latency, zero process allocations, and 0/20,000 misses. Off/Hold/Stack/Gated p50/p95/p99/p99.9/max CPU: 0.1961/0.3128/0.4099/0.6686/32.0960%; 0.2366/0.3274/0.4137/0.7549/1.9103%; 0.1564/0.2400/0.3308/0.6919/3.3983%; 0.1992/0.3390/0.4564/0.7534/1.7461%. Maximum use is below the callback deadline. Desktop processor timings are not device or Fractal DSP estimates."
       },
-      "remaining": "Human listening, physical hardware behavior, exact FM9 Mark II Turbo firmware applicability, installed firmware, and target-device timing remain open."
+      "remaining": "Human listening, physical hardware behavior, exact FM9 Mark II Turbo applicability, installed firmware, and sustained Android/Linux/Windows device timing remain open.",
+      "secondary_source": {
+        "title": "Fractal Audio Wiki — Megatap Delay block",
+        "url": "https://wiki.fractalaudio.com/wiki/index.php?title=Megatap_Delay_block",
+        "revision": "Checked 2026-12-08; lists Gated Reverb as a Megatap type. Secondary evidence only."
+      }
     }
   ],
   "constraints": [

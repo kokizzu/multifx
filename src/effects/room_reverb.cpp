@@ -146,22 +146,48 @@ void RoomReverb::configure(RoomReverbParameters parameters) noexcept {
                                        200.0F, maximum_damping_hz);
     parameters.mix = std::clamp(finite_or(parameters.mix, 0.2F), 0.0F, 1.0F);
     parameters.level_db = std::clamp(finite_or(parameters.level_db, 0.0F), -24.0F, 12.0F);
+    parameters.gate_threshold_db = std::clamp(
+        finite_or(parameters.gate_threshold_db, -36.0F), -120.0F, 0.0F);
+    parameters.gate_attenuation_db = std::clamp(
+        finite_or(parameters.gate_attenuation_db, -96.0F), -96.0F, 0.0F);
+    parameters.gate_hysteresis_db = std::clamp(
+        finite_or(parameters.gate_hysteresis_db, 3.0F), 0.0F, 24.0F);
+    parameters.gate_attack_ms = std::clamp(
+        finite_or(parameters.gate_attack_ms, 0.5F), 0.0F, 2000.0F);
+    parameters.gate_hold_ms = std::clamp(
+        finite_or(parameters.gate_hold_ms, 80.0F), 0.0F, 5000.0F);
+    parameters.gate_release_ms = std::clamp(
+        finite_or(parameters.gate_release_ms, 20.0F), 0.0F, 5000.0F);
     const bool size_changed = parameters.size != parameters_.size;
-    const auto previous_freeze_mode = parameters_.freeze_mode;
-    if (parameters.freeze_mode != RoomReverbFreezeMode::off &&
-        parameters.freeze_mode != RoomReverbFreezeMode::hold &&
-        parameters.freeze_mode != RoomReverbFreezeMode::stack) {
-        parameters.freeze_mode = RoomReverbFreezeMode::off;
+    const auto previous_tail_mode = parameters_.tail_mode;
+    if (parameters.tail_mode != RoomReverbTailMode::off &&
+        parameters.tail_mode != RoomReverbTailMode::hold &&
+        parameters.tail_mode != RoomReverbTailMode::stack &&
+        parameters.tail_mode != RoomReverbTailMode::gated) {
+        parameters.tail_mode = RoomReverbTailMode::off;
     }
     parameters_ = parameters;
-    if (previous_freeze_mode != RoomReverbFreezeMode::hold &&
-        parameters_.freeze_mode == RoomReverbFreezeMode::hold) {
+    if (previous_tail_mode != RoomReverbTailMode::hold &&
+        parameters_.tail_mode == RoomReverbTailMode::hold) {
         // A held tail must not receive notes that were only waiting in pre-delay.
         for (std::uint16_t channel = 0; channel < channels_; ++channel) {
             const auto first = storage_.begin() +
                                static_cast<std::ptrdiff_t>(predelay_offset_[channel]);
             std::fill_n(first, predelay_capacity_, 0.0F);
         }
+    }
+    NoiseGateParameters gate_parameters;
+    gate_parameters.threshold_db = parameters_.gate_threshold_db;
+    gate_parameters.attenuation_db = parameters_.gate_attenuation_db;
+    gate_parameters.hysteresis_db = parameters_.gate_hysteresis_db;
+    gate_parameters.attack_ms = parameters_.gate_attack_ms;
+    gate_parameters.hold_ms = parameters_.gate_hold_ms;
+    gate_parameters.release_ms = parameters_.gate_release_ms;
+    gate_parameters.detector_source = NoiseGateDetectorSource::PreEffectDry;
+    wet_gate_.configure(sample_rate_, gate_parameters);
+    if ((previous_tail_mode == RoomReverbTailMode::gated) !=
+        (parameters_.tail_mode == RoomReverbTailMode::gated)) {
+        wet_gate_.reset();
     }
     if (size_changed) {
         configure_size(parameters_.size);
@@ -208,7 +234,8 @@ float RoomReverb::read_predelay(std::uint16_t channel, float input) noexcept {
 float RoomReverb::process_comb(DelayLine& line, float input,
                                float damping_alpha) noexcept {
     const float delayed = storage_[line.offset + line.index];
-    const bool frozen = parameters_.freeze_mode != RoomReverbFreezeMode::off;
+    const bool frozen = parameters_.tail_mode == RoomReverbTailMode::hold ||
+                        parameters_.tail_mode == RoomReverbTailMode::stack;
     if (frozen) {
         line.damping_state = delayed;
     } else {
@@ -218,7 +245,7 @@ float RoomReverb::process_comb(DelayLine& line, float input,
     const float feedback = frozen ? 1.0F : line.feedback;
     float write = input + feedback * line.damping_state;
     if (!std::isfinite(write)) write = 0.0F;
-    const float maximum = parameters_.freeze_mode == RoomReverbFreezeMode::stack
+    const float maximum = parameters_.tail_mode == RoomReverbTailMode::stack
                               ? kMaxStackSample
                               : kMaxInternalSample;
     write = std::clamp(write, -maximum, maximum);
@@ -263,13 +290,18 @@ void RoomReverb::process_internal(std::span<float> interleaved,
     for (std::size_t frame = 0; frame < frames; ++frame) {
         advance_parameters();
         const std::size_t frame_offset = frame * channels_;
+        std::array<float, 2> passthrough_frame{};
+        std::array<float, 2> dry_frame{};
+        std::array<float, 2> wet_frame{};
         for (std::uint16_t channel = 0; channel < channels_; ++channel) {
             const std::size_t sample_index = frame_offset + channel;
             const float passthrough = std::isfinite(interleaved[sample_index])
                                           ? interleaved[sample_index]
                                           : 0.0F;
             const float dry = bypassed ? 0.0F : std::clamp(passthrough, -8.0F, 8.0F);
-            const float excitation = parameters_.freeze_mode == RoomReverbFreezeMode::hold
+            passthrough_frame[channel] = passthrough;
+            dry_frame[channel] = dry;
+            const float excitation = parameters_.tail_mode == RoomReverbTailMode::hold
                                          ? 0.0F
                                          : dry;
             const float input = read_predelay(channel, excitation);
@@ -282,14 +314,24 @@ void RoomReverb::process_internal(std::span<float> interleaved,
             const std::size_t diffuser_offset = static_cast<std::size_t>(channel) * 2;
             wet = process_diffuser(diffusers_[diffuser_offset], wet);
             wet = process_diffuser(diffusers_[diffuser_offset + 1], wet);
-            if (parameters_.freeze_mode == RoomReverbFreezeMode::stack) {
+            if (parameters_.tail_mode == RoomReverbTailMode::stack) {
                 wet = std::clamp(wet, -kMaxStackSample, kMaxStackSample);
             }
+            wet_frame[channel] = wet;
+        }
+        if (parameters_.tail_mode == RoomReverbTailMode::gated) {
+            wet_gate_.process_with_detector(
+                std::span<float>(wet_frame.data(), channels_),
+                std::span<const float>(dry_frame.data(), channels_), channels_);
+        }
+        for (std::uint16_t channel = 0; channel < channels_; ++channel) {
+            const float dry = dry_frame[channel];
             const float output = bypassed
-                                     ? passthrough + wet * wet_mix_ * wet_level_
+                                     ? passthrough_frame[channel] +
+                                           wet_frame[channel] * wet_mix_ * wet_level_
                                      : dry * (1.0F - wet_mix_) +
-                                           wet * wet_mix_ * wet_level_;
-            interleaved[sample_index] = std::isfinite(output) ? output : 0.0F;
+                                           wet_frame[channel] * wet_mix_ * wet_level_;
+            interleaved[frame_offset + channel] = std::isfinite(output) ? output : 0.0F;
         }
     }
 }
@@ -304,6 +346,7 @@ void RoomReverb::reset() noexcept {
         line.feedback_step = 0.0F;
     }
     for (auto& line : diffusers_) line.index = 0;
+    wet_gate_.reset();
     decay_seconds_ = target_decay_seconds_;
     damping_alpha_ = target_damping_alpha_;
     pre_delay_samples_ = target_pre_delay_samples_;

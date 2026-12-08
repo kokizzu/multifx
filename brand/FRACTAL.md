@@ -2,36 +2,54 @@
 
 ## FM9 Mark II Turbo
 
-### Reverb Stack/Hold (2026-12-08)
+### Reverb Stack/Hold and Gated Tail (2026-12-08)
 
 The November 2026 Fractal Audio Blocks Guide, printed pp. 94–95, documents
 Stack/Hold as a Reverb control. HOLD defeats new input and lets the current tail
 continue indefinitely; STACK retains the tail while leaving input open so new
-material can be layered. The guide gives no numeric settings or DSP cost. Its
-cover and introduction name FM9, but the exact FM9 Mark II Turbo applicability
-is not stated. The [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/)
-lists firmware v12.0 dated 2026-07-07 for FM9 Original and FM9 Turbo, without
-naming Mark II Turbo; the installed device firmware is unknown.
+material can be layered. The same guide describes a separate Gate/Expander
+block on printed p. 52, with Threshold, Attenuation, Attack, Release, Hold, and
+Sidechain Source controls. It does not say that this block gates a Reverb
+return.
 
-TabletFX adds project-authored Off (default), Hold, and Stack options to the
-existing Room Reverb at Reverb picker ID 28. Hold flushes pending predelay and
-blocks new wet excitation; Stack keeps wet input open. Both use the existing
-comb/diffuser network, preserve the immediate dry path, add no delay buffers or
-fixed latency, and allocate nothing in `process()`. Stack uses an internal
-project-authored ±8 wet-state cap, which can color unusually loud input. These
-controls and DSP do not claim Fractal settings, topology, DSP, or sound parity.
+The guide describes Megatap on printed pp. 56–58 as a 4-second delay with 64
+taps on FM9/FM3 and a Type page offering “20+” settings, but does not list
+those type names. The [Fractal Audio Wiki Megatap page](https://wiki.fractalaudio.com/wiki/index.php?title=Megatap_Delay_block)
+lists “Gated Reverb” as a Megatap type; that is secondary evidence, not a
+manufacturer manual or proof of exact FM9 Mark II Turbo firmware behavior.
+Accordingly, the project’s Gated option is a generic wet-only gate on its Room
+Reverb and does not emulate the Fractal Megatap type or its topology.
 
-Native tests cover tail sustain and release, new-input blocking/layering,
-predelay flush, spillover/reset, callback partitioning, finite output, bounds,
-and zero allocation. HeadlessChrome 151 browser/WASM Play on the local
-prerecorded Guitar-TECHS DI verifies the categorized Reverb row and distinct
-Hold/Stack captures. The Windows MinGW shared-core/offline-renderer cross-build
-passes; native Windows audio playback remains untested. CPU, memory, and
-callback-budget figures are in `LATENCY_AND_QUALITY.md`. Human listening,
-hardware comparison, exact Mark II Turbo applicability, installed firmware,
-and target-device timing remain open.
+The guide cover and introduction name FM9, while the [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/)
+describes the Blocks Guide as covering Axe-Fx III/FM3 and lists firmware v12.0
+dated 2026-07-07 for FM9 Original and FM9 Turbo without naming Mark II Turbo.
+Exact Mark II Turbo applicability and installed hardware firmware remain
+unknown.
 
-Source: [Fractal Audio Systems Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed pp. 94–95; [FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/), checked 2026-12-08.
+TabletFX adds project-authored Off (default), Hold, Stack, and Gated options to
+the existing Room Reverb at Reverb picker ID 28. Hold flushes pending predelay
+and blocks new wet excitation. Stack keeps input open and uses an internal
+project-authored ±8 wet-state cap, which may color unusually loud input. Gated
+uses pre-reverb dry audio as its linked detector and attenuates only the wet
+return; it uses project defaults of −36 dB threshold, −96 dB closed attenuation,
+3 dB hysteresis, 0.5 ms attack, 80 ms hold, and 20 ms release. Both modes reuse
+the existing reverb delay storage, preserve the immediate dry path, add no
+fixed latency, and allocate nothing in `process()`. The embedded gate adds
+104 B to the reported 48 kHz stereo instance compared with the previous
+measurement. Project controls and DSP do not claim Fractal settings, topology,
+DSP, or sound parity.
+
+Focused native tests cover gated early-wet passage, late-tail attenuation,
+immediate dry preservation, reset, and zero allocation in addition to Hold and
+Stack behavior. HeadlessChrome 151 browser/WASM Play on the local prerecorded
+Guitar-TECHS DI verifies the categorized Reverb row, Hold/Stack differences,
+and Gated closed-tail attenuation. The Windows MinGW shared-core/offline-renderer
+cross-build passes; native Windows audio playback remains untested. CPU,
+memory, and callback-budget figures are in `LATENCY_AND_QUALITY.md`. Human
+listening, hardware comparison, exact Mark II Turbo applicability, installed
+firmware, and target-device timing remain open.
+
+Sources: [Fractal Audio Systems Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed pp. 52, 56–58, and 94–95; [FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/), checked 2026-12-08; [Fractal Audio Wiki — Megatap Delay](https://wiki.fractalaudio.com/wiki/index.php?title=Megatap_Delay_block), checked 2026-12-08 (secondary source).
 
 ### Synth — Bypass Mode (2026-12-07)
 

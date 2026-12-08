@@ -506,10 +506,11 @@ enum class RoomSize : std::uint8_t {
     large,
 };
 
-enum class RoomReverbFreezeMode : std::uint8_t {
+enum class RoomReverbTailMode : std::uint8_t {
     off,
     hold,
     stack,
+    gated,
 };
 
 struct RoomReverbParameters {
@@ -520,7 +521,13 @@ struct RoomReverbParameters {
     float mix = 0.2F;
     float level_db = 0.0F;
     bool spillover = false;
-    RoomReverbFreezeMode freeze_mode = RoomReverbFreezeMode::off;
+    RoomReverbTailMode tail_mode = RoomReverbTailMode::off;
+    float gate_threshold_db = -36.0F;
+    float gate_attenuation_db = -96.0F;
+    float gate_hysteresis_db = 3.0F;
+    float gate_attack_ms = 0.5F;
+    float gate_hold_ms = 80.0F;
+    float gate_release_ms = 20.0F;
 };
 
 // Project-authored Schroeder-style room reverb. The dry path has no added
@@ -532,7 +539,9 @@ struct RoomReverbParameters {
 // circulates the current tank state without damping. Stack keeps excitation
 // open and uses a bounded ±8 internal signal cap to keep its unity-feedback
 // state finite; this safety behavior is project-authored and may color loud
-// input. Both modes preserve the immediate dry path.
+// input. Gated applies the existing linked NoiseGate detector to wet reverb
+// only, driven by the input before reverb, and preserves the immediate dry
+// path. Gate settings and processing are project-authored, not Fractal parity.
 class RoomReverb final : public Effect {
 public:
     RoomReverb(float sample_rate, std::uint16_t channels,
@@ -568,6 +577,7 @@ private:
     float sample_rate_;
     std::uint16_t channels_;
     RoomReverbParameters parameters_;
+    NoiseGate wet_gate_{48000.0F};
     float decay_seconds_ = 0.8F;
     float target_decay_seconds_ = 0.8F;
     float damping_alpha_ = 0.0F;
