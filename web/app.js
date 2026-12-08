@@ -540,8 +540,8 @@ const DEFAULT_PARAMETERS = {
   volumePedal: [1, -96, 0, 1],
   noiseGate: [-60, -72, 3, 2, 20, 80],
   fastHardGate: [-55, -96, 4, 0.2, 35, 30],
-  plexVerb: [0.5, 3, 25],
-  shimmerVerb: [1, 3, 3, 0, 0, 0],
+  plexVerb: [0.5, 3, 25, 0],
+  shimmerVerb: [1, 3, 3, 0, 0, 0, 0],
   xr1WowFlutter: [0.31, 0.25, 6.2, 0.10, 25],
   cleanBoostDb: 0,
   overdrive: [0.15, -3, 0.35],
@@ -699,7 +699,7 @@ const DEFAULT_PARAMETERS = {
   pitchFeedbackDelay: [350, 0.35, 0.25, 7],
   feedbackGenerator: [1, 0.35, 15, 600, 0, 1, -48],
   feedbacker: [1, 0.18, 35, 750, 0, 0.85, -54, -32, 12, 0],
-  shimmerReverb: [3, 6500, 0.85, 0.25, 80, 12, 1, 0.25, 0],
+  shimmerReverb: [3, 6500, 0.85, 0.25, 80, 12, 1, 0.25, 0, 0],
   celestialReverb: [0.25, 3, 12, 7, 2, 9000, 0.5, 0],
   cloudReverb: [0.25, 0.5, 7, 0.8, 9000, 80, 0.3, 0.15, 0],
   mercatorDistortion: [0.45, 0.45, 0, 0, 0, 0, 0, 0],
@@ -1076,6 +1076,7 @@ const shimmerReverbControls = [
   document.querySelector("#shimmer-reverb-mix"),
   document.querySelector("#shimmer-reverb-level"),
 ];
+const shimmerReverbSpillover = document.querySelector("#shimmer-reverb-spillover");
 const celestialReverbControls = [
   document.querySelector("#celestial-reverb-mix"),
   document.querySelector("#celestial-reverb-decay"),
@@ -1727,6 +1728,7 @@ const plexVerbDecay = document.querySelector("#plex-verb-decay-seconds");
 const plexVerbDecayValue = document.querySelector("#plex-verb-decay-value");
 const plexVerbMix = document.querySelector("#plex-verb-mix-percent");
 const plexVerbMixValue = document.querySelector("#plex-verb-mix-value");
+const plexVerbSpillover = document.querySelector("#plex-verb-spillover");
 const plexVerbControls = [plexVerbSize, plexVerbDecay, plexVerbMix];
 const shimmerVerbSize = document.querySelector("#shimmer-verb-size");
 const shimmerVerbSizeValue = document.querySelector("#shimmer-verb-size-value");
@@ -1740,6 +1742,7 @@ const shimmerVerbMix = document.querySelector("#shimmer-verb-mix-percent");
 const shimmerVerbMixValue = document.querySelector("#shimmer-verb-mix-value");
 const shimmerVerbPitchShift = document.querySelector("#shimmer-verb-pitch-shift");
 const shimmerVerbPitchShiftValue = document.querySelector("#shimmer-verb-pitch-shift-value");
+const shimmerVerbSpillover = document.querySelector("#shimmer-verb-spillover");
 const shimmerVerbControls = [shimmerVerbSize, shimmerVerbDecay,
   shimmerVerbIntensity, shimmerVerbDirection, shimmerVerbMix,
   shimmerVerbPitchShift];
@@ -10720,11 +10723,13 @@ for (const control of fastHardGateControls) {
 
 function updatePlexVerb() {
   const values = [Number(plexVerbSize.value), Number(plexVerbDecay.value),
-    Number(plexVerbMix.value)];
+    Number(plexVerbMix.value), plexVerbSpillover.checked ? 1 : 0];
   DEFAULT_PARAMETERS.plexVerb = values;
   plexVerbSizeValue.value = Number(plexVerbSize.value).toFixed(2);
   plexVerbDecayValue.value = `${Number(plexVerbDecay.value).toFixed(1)} s`;
   plexVerbMixValue.value = `${plexVerbMix.value}%`;
+  plexVerbSpillover.parentElement.querySelector("output").value =
+    plexVerbSpillover.checked ? "On" : "Off";
   if (workletNode) workletNode.port.postMessage({ type: "plex-verb", value: values });
 }
 
@@ -10732,11 +10737,15 @@ for (const control of plexVerbControls) {
   control.addEventListener("input", updatePlexVerb);
   control.addEventListener("change", updatePlexVerb);
 }
+plexVerbSpillover.addEventListener("input", updatePlexVerb);
+plexVerbSpillover.addEventListener("change", updatePlexVerb);
+updatePlexVerb();
 
 function updateShimmerVerb() {
   const values = [Number(shimmerVerbSize.value), Number(shimmerVerbDecay.value),
     Number(shimmerVerbIntensity.value), Number(shimmerVerbDirection.value),
-    Number(shimmerVerbMix.value), Number(shimmerVerbPitchShift.value)];
+    Number(shimmerVerbMix.value), Number(shimmerVerbPitchShift.value),
+    shimmerVerbSpillover.checked ? 1 : 0];
   DEFAULT_PARAMETERS.shimmerVerb = values;
   shimmerVerbSizeValue.value = `${Number(shimmerVerbSize.value).toFixed(2)}×`;
   shimmerVerbDecayValue.value = `${Number(shimmerVerbDecay.value).toFixed(2)} s`;
@@ -10746,6 +10755,8 @@ function updateShimmerVerb() {
   shimmerVerbMixValue.value = `${shimmerVerbMix.value}%`;
   shimmerVerbPitchShiftValue.value =
     shimmerVerbPitchShift.selectedOptions[0]?.textContent ?? "Octave up";
+  shimmerVerbSpillover.parentElement.querySelector("output").value =
+    shimmerVerbSpillover.checked ? "On" : "Off";
   if (workletNode) {
     workletNode.port.postMessage({ type: "shimmer-verb", value: values });
   }
@@ -10755,6 +10766,9 @@ for (const control of shimmerVerbControls) {
   control.addEventListener("input", updateShimmerVerb);
   control.addEventListener("change", updateShimmerVerb);
 }
+shimmerVerbSpillover.addEventListener("input", updateShimmerVerb);
+shimmerVerbSpillover.addEventListener("change", updateShimmerVerb);
+updateShimmerVerb();
 
 function updateXr1WowFlutter() {
   const values = xr1WowFlutterControls.map((control) => Number(control.value));
@@ -12884,6 +12898,7 @@ function updateShimmerReverb() {
     Number(shimmerReverbControls[6].value) / 100,
     Number(shimmerReverbControls[7].value) / 100,
     Number(shimmerReverbControls[8].value),
+    shimmerReverbSpillover.checked ? 1 : 0,
   ];
   DEFAULT_PARAMETERS.shimmerReverb = values;
   const formats = [
@@ -12900,6 +12915,8 @@ function updateShimmerReverb() {
   shimmerReverbControls.forEach((control, index) => {
     control.parentElement.querySelector("output").value = formats[index](values[index]);
   });
+  shimmerReverbSpillover.parentElement.querySelector("output").value =
+    shimmerReverbSpillover.checked ? "On" : "Off";
   if (workletNode) {
     workletNode.port.postMessage({ type: "shimmer-reverb", value: values });
   }
@@ -12909,6 +12926,8 @@ for (const control of shimmerReverbControls) {
   control.addEventListener("input", updateShimmerReverb);
   control.addEventListener("change", updateShimmerReverb);
 }
+shimmerReverbSpillover.addEventListener("input", updateShimmerReverb);
+shimmerReverbSpillover.addEventListener("change", updateShimmerReverb);
 updateShimmerReverb();
 
 function updateCelestialReverb() {
@@ -14963,7 +14982,7 @@ async function stopBrowserSmokePlaybackAndWait() {
 
 async function waitForCapture(control, expectedSamples) {
   const started = performance.now();
-  while (Atomics.load(control, 1) === 0) {
+  while (Atomics.load(control, 0) < expectedSamples) {
     if (performance.now() - started > 8000) {
       throw new Error(`Timed out waiting for processed audio capture (${Atomics.load(control, 0)} of ${expectedSamples} samples).`);
     }
@@ -18966,11 +18985,34 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
 async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const reverbRows = [...document.querySelectorAll("[data-effect]")];
+  const tailControlIds = [
+    "room-reverb-spillover", "hall-reverb-spillover",
+    "plate-reverb-spillover", "spring-reverb-spillover",
+    "chamber-reverb-spillover", "celestial-reverb-spillover",
+    "cloud-reverb-spillover", "convolution-reverb-tails",
+    "nonlinear-reverb-trails", "prime-eleven-reverb-tails",
+    "reverse-reverb-spillover", "spectral-reverb-spillover",
+    "synth-texture-reverb-spillover", "plex-verb-spillover",
+    "shimmer-verb-spillover", "shimmer-reverb-spillover",
+  ];
+  const tailControls = tailControlIds.map((id) => document.getElementById(id));
+  if (tailControls.some((control) => !control) || tailControls.some((control) =>
+    control.closest("label")?.querySelector("span")?.textContent.trim() !== "Tails on bypass")) {
+    throw new Error("All exposed reverb tail toggles must use the shared ‘Tails on bypass’ label.");
+  }
+  const shimmerReverbRow = document.querySelector('[data-effect="57"]')?.closest(".effect-row");
+  if (!shimmerReverbRow || shimmerReverbRow.dataset.category !== "reverb" ||
+      !EFFECT_NAMES[57]?.toLowerCase().includes("shimmer reverb")) {
+    throw new Error("The Shimmer Reverb Tails on bypass test must target Reverb effect 57.");
+  }
   const tailCases = [
     { group: "Room reverb controls", update: updateRoomReverb, message: "room-reverb", tailIndex: 6 },
     { group: "Hall reverb controls", update: updateHallReverb, message: "hall-reverb", tailIndex: 6 },
     { group: "Plate reverb controls", update: updatePlateReverb, message: "plate-reverb", tailIndex: 7 },
     { group: "Spring reverb controls", update: updateSpringReverb, message: "spring-reverb", tailIndex: 6 },
+    { group: "Plex Verb controls", update: updatePlexVerb, message: "plex-verb", tailIndex: 3, effectIndex: 129 },
+    { group: "Project Shimmer Verb controls", update: updateShimmerVerb, message: "shimmer-verb", tailIndex: 6, effectIndex: 149 },
+    { group: "Shimmer Reverb controls", update: updateShimmerReverb, message: "shimmer-reverb", tailIndex: 9, effectIndex: 57 },
   ].map((item) => ({
     ...item,
     control: document.getElementById(`${item.message}-spillover`),
@@ -19000,8 +19042,11 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
   ];
   if (tailCases.some(({ control }) => !control) || roomControls.some((control) => !control) ||
       hallControls.some((control) => !control)) {
-    throw new Error("All four reverb Tails on bypass controls must be present in the effect picker.");
+    throw new Error("Every tested Reverb Tails on bypass control must be present in the effect picker.");
   }
+  const previousPlexValues = plexVerbControls.map((control) => control.value);
+  const previousShimmerVerbValues = shimmerVerbControls.map((control) => control.value);
+  const previousShimmerReverbValues = shimmerReverbControls.map((control) => control.value);
   const previousTailValues = tailCases.map(({ control }) => control.checked);
   const previousRoomValues = roomControls.map((control) =>
     control.type === "checkbox" ? control.checked : control.value);
@@ -19010,6 +19055,21 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
   const previousWorklet = workletNode;
   const testEnabled = previousEffectState.map((_, index) =>
     index === 0 || index === 28 || index === 29);
+  const effectCallbackLoad = (effectIndex, startSequence) => {
+    const load = readLoadWindow(startSequence);
+    if (!load || load.count === 0) return null;
+    if (load.peaks[effectIndex] === 0) {
+      return {
+        callbacks: load.count,
+        status: "below-effective-worklet-timer-resolution",
+      };
+    }
+    return {
+      callbacks: load.count,
+      averagePercentOfCallback: load.sums[effectIndex] / load.count,
+      maximumPercentOfCallback: load.peaks[effectIndex],
+    };
+  };
   let source = null;
   try {
     const messages = [];
@@ -19124,6 +19184,102 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
     if (tailPeak < 1e-6 || tailRms < 1e-8) {
       throw new Error(`Reverb Tails on bypass produced no captured wet drain from local guitar DI (peak ${tailPeak}, rms ${tailRms}).`);
     }
+    const bypassedEffectTails = {};
+    const inputSamples = decodedAudio.getChannelData(0);
+    const customTailStartFrame = inputSamples.findIndex((sample) => Math.abs(sample) > 1e-4);
+    if (customTailStartFrame < 0) {
+      throw new Error("The local guitar DI fixture contains no active sample for the custom reverb-tail checks.");
+    }
+    for (const tailCase of tailCases.filter((item) => item.effectIndex !== undefined)) {
+      tailCase.control.checked = true;
+      if (tailCase.effectIndex === 129) plexVerbMix.value = "100";
+      if (tailCase.effectIndex === 149) shimmerVerbMix.value = "100";
+      if (tailCase.effectIndex === 57) shimmerReverbControls[7].value = "100";
+      tailCase.update();
+      reverbRows.forEach((checkbox, index) => {
+        const enabled = index === 0 || index === tailCase.effectIndex;
+        checkbox.checked = enabled;
+        workletNode.port.postMessage({ type: "enable", index, value: enabled });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({
+        type: "capture-reset",
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = customTailStartFrame / decodedAudio.sampleRate;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error(`Timed out starting ${tailCase.group} local-audio playback.`)),
+          5000,
+        )),
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      source = activeSource;
+      if (!source) throw new Error(`Play did not start ${tailCase.group}.`);
+      const wasmEffectStateBytes = Number(effectMemory[tailCase.effectIndex]) || 0;
+      if (wasmEffectStateBytes <= 0) {
+        throw new Error(`${tailCase.group} did not report allocated WASM effect state after enable.`);
+      }
+      source.onended = null;
+      try { source.stop(); } catch { /* The short DI window has ended. */ }
+      try { source.disconnect(); } catch { /* Already disconnected. */ }
+      activeSource = null;
+
+      reverbRows[tailCase.effectIndex].checked = false;
+      workletNode.port.postMessage({
+        type: "enable", index: tailCase.effectIndex, value: false,
+      });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForBrowserSmokeWorkletBarrier();
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      const tailLoadStart = Atomics.load(stats, 0);
+      const tailStartedAt = performance.now();
+      const tailCapacity = captureBuffer.byteLength / Float32Array.BYTES_PER_ELEMENT;
+      const requiredSamples = Math.min(tailCapacity, 2048 * reference.channels);
+      while (Atomics.load(captureView, 0) < requiredSamples) {
+        if (performance.now() - tailStartedAt > 2000) {
+          throw new Error(`Timed out draining ${tailCase.group} after block bypass.`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      const sampleCount = Math.min(Atomics.load(captureView, 0), tailCapacity);
+      const output = new Float32Array(captureBuffer, 0, sampleCount);
+      let peak = 0;
+      let squares = 0;
+      for (const sample of output) {
+        peak = Math.max(peak, Math.abs(sample));
+        squares += sample * sample;
+      }
+      const rms = Math.sqrt(squares / Math.max(1, sampleCount));
+      if (peak < 1e-6 || rms < 1e-8) {
+        throw new Error(`${tailCase.group} Tails on bypass produced no local-guitar Play output (peak=${peak}, rms=${rms}).`);
+      }
+      const tailOnBypassLoad = effectCallbackLoad(
+        tailCase.effectIndex, tailLoadStart,
+      );
+      tailCase.control.checked = false;
+      tailCase.update();
+      await waitForBrowserSmokeWorkletBarrier();
+      const tailOffLoadStart = Atomics.load(stats, 0);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const tailOffBypassLoad = effectCallbackLoad(
+        tailCase.effectIndex, tailOffLoadStart,
+      );
+      bypassedEffectTails[tailCase.message] = {
+        peak,
+        rms,
+        sampleCount,
+        wasmEffectStateBytes,
+        tailOnBypassLoad,
+        tailOffBypassLoad,
+      };
+    }
     return {
       result: "passed",
       localGuitarDi: true,
@@ -19141,6 +19297,7 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
       activePeak,
       activeRms,
       tailsOnBypass: true,
+      bypassedEffectTails,
       zeroNewInputDuringCapture: activeSource === null,
       capturedSamples,
       tailPeak,
@@ -19154,6 +19311,9 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
     stopSource(false);
     workletNode = previousWorklet;
     tailCases.forEach(({ control }, index) => { control.checked = previousTailValues[index]; });
+    plexVerbControls.forEach((control, index) => { control.value = previousPlexValues[index]; });
+    shimmerVerbControls.forEach((control, index) => { control.value = previousShimmerVerbValues[index]; });
+    shimmerReverbControls.forEach((control, index) => { control.value = previousShimmerReverbValues[index]; });
     roomControls.forEach((control, index) => {
       if (control.type === "checkbox") control.checked = previousRoomValues[index];
       else control.value = previousRoomValues[index];
@@ -19166,6 +19326,9 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
     updateHallReverb();
     updatePlateReverb();
     updateSpringReverb();
+    updatePlexVerb();
+    updateShimmerVerb();
+    updateShimmerReverb();
     if (workletNode) {
       reverbRows.forEach((checkbox, index) => {
         checkbox.checked = previousEffectState[index];
@@ -27018,7 +27181,7 @@ async function runFractalPlexVerbBrowserSmokeTest(reference, captureView, captur
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Four-Line Feedback Reverb · project-authored") ||
         plexVerbControls.length !== 3 || previousEffectState[effectIndex] ||
-        previousParameters.join(",") !== "0.5,3,25" ||
+        plexVerbSpillover.checked || previousParameters.join(",") !== "0.5,3,25,0" ||
         effectMemory[effectIndex] !== 0) {
       throw new Error("Feedback Reverb category, defaults, or bounded-state report is invalid.");
     }
@@ -27038,18 +27201,44 @@ async function runFractalPlexVerbBrowserSmokeTest(reference, captureView, captur
     if (row.hidden) throw new Error("The Reverb picker cannot find Feedback Delay Reverb.");
     await audioContext.resume();
     stopSource(false);
+    const firstActiveFrame = decodedAudio.getChannelData(0).findIndex(
+      (sample) => Math.abs(sample) > 1e-6,
+    );
+    if (firstActiveFrame < 0) {
+      throw new Error("The local guitar DI fixture has no active input for capture alignment.");
+    }
+    const captureFrameCount = Math.min(
+      24000,
+      decodedAudio.length - firstActiveFrame,
+    );
+    const captureSampleCount = captureFrameCount * reference.channels;
+    if (captureSampleCount < audioContext.sampleRate * 0.1 * reference.channels) {
+      throw new Error("The local guitar DI fixture is too short for the aligned Play capture.");
+    }
 
+    let captureSequence = 0;
     const capture = async (enabled) => {
+      await stopBrowserSmokePlaybackAndWait();
+      updatePlexVerb();
       document.querySelectorAll("[data-effect]").forEach((box, index) => {
         box.checked = index === 0 || (enabled && index === effectIndex);
         workletNode.port.postMessage({ type: "enable", index, value: box.checked });
       });
+      await waitForWorkletBarrier(
+        workletNode.port, `feedback-reverb-config-${++captureSequence}`,
+      );
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      workletNode.port.postMessage({
+        type: "capture-reset",
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
+      await waitForWorkletBarrier(
+        workletNode.port, `feedback-reverb-reset-${captureSequence}`,
+      );
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
-      await new Promise((resolve) => setTimeout(resolve, 0));
       playButton.click();
       await Promise.race([
         playTask,
@@ -27058,9 +27247,9 @@ async function runFractalPlexVerbBrowserSmokeTest(reference, captureView, captur
           5000,
         )),
       ]);
-      await waitForCapture(captureView, reference.samples.length);
-      stopSource(false);
-      return new Float32Array(captureBuffer).slice();
+      await waitForCapture(captureView, captureSampleCount);
+      await stopBrowserSmokePlaybackAndWait();
+      return new Float32Array(captureBuffer, 0, captureSampleCount).slice();
     };
     const readActiveEffectMemory = () => new Promise((resolve, reject) => {
       const token = `feedback-reverb-memory-${Date.now()}`;
@@ -27087,21 +27276,23 @@ async function runFractalPlexVerbBrowserSmokeTest(reference, captureView, captur
     updatePlexVerb();
     const dry = await capture(false);
     const zeroMix = await capture(true);
-    const settleFrames = Math.floor(audioContext.sampleRate * 0.05) * reference.channels;
+    const settleSamples = Math.floor(audioContext.sampleRate * 0.05) * reference.channels;
     let zeroMixErrorSquares = 0;
     let drySquares = 0;
-    for (let index = Math.min(settleFrames, dry.length); index < dry.length; index += 1) {
+    for (let index = settleSamples; index < dry.length; index += 1) {
       if (!Number.isFinite(dry[index]) || !Number.isFinite(zeroMix[index])) {
         throw new Error("Feedback Reverb produced non-finite zero-mix browser output.");
       }
-      const difference = zeroMix[index] - dry[index];
+      const difference = dry[index] - zeroMix[index];
       zeroMixErrorSquares += difference * difference;
       drySquares += dry[index] * dry[index];
     }
-    const zeroMixErrorRms = Math.sqrt(zeroMixErrorSquares / Math.max(1, dry.length - settleFrames));
-    const dryRms = Math.sqrt(drySquares / Math.max(1, dry.length - settleFrames));
+    const zeroMixErrorRms = Math.sqrt(
+      zeroMixErrorSquares / Math.max(1, dry.length - settleSamples),
+    );
+    const dryRms = Math.sqrt(drySquares / Math.max(1, dry.length - settleSamples));
     if (!(dryRms > 1e-6) || zeroMixErrorRms > Math.max(1e-6, dryRms * 1e-5)) {
-      throw new Error(`Settled zero Mix did not pass guitar through transparently (dry=${dryRms}, error=${zeroMixErrorRms}).`);
+      throw new Error(`Settled zero Mix did not pass the aligned guitar input through transparently (dry=${dryRms}, error=${zeroMixErrorRms}).`);
     }
 
     plexVerbSize.value = "0.75";
@@ -27115,21 +27306,27 @@ async function runFractalPlexVerbBrowserSmokeTest(reference, captureView, captur
     }
     const wet = await capture(true);
     const replay = await capture(true);
-    let wetDifferenceSquares = 0;
     let replayDifferenceSquares = 0;
     for (let index = 0; index < dry.length; index += 1) {
       if (!Number.isFinite(wet[index]) || !Number.isFinite(replay[index])) {
         throw new Error("Feedback Reverb produced non-finite wet browser output.");
       }
-      const difference = wet[index] - dry[index];
       const replayDifference = replay[index] - wet[index];
-      wetDifferenceSquares += difference * difference;
       replayDifferenceSquares += replayDifference * replayDifference;
     }
-    const wetDifferenceRms = Math.sqrt(wetDifferenceSquares / Math.max(1, dry.length));
+    let wetDifferenceSquares = 0;
+    for (let index = settleSamples; index < zeroMix.length; index += 1) {
+      const difference = wet[index] - zeroMix[index];
+      wetDifferenceSquares += difference * difference;
+    }
+    const wetDifferenceRms = Math.sqrt(
+      wetDifferenceSquares / Math.max(1, zeroMix.length - settleSamples),
+    );
     const replayErrorRms = Math.sqrt(replayDifferenceSquares / Math.max(1, dry.length));
-    if (wetDifferenceRms < 0.002 || replayErrorRms > 1e-5) {
-      throw new Error(`Feedback Reverb wet output or reset replay failed (wet difference=${wetDifferenceRms}, replay error=${replayErrorRms}).`);
+    if (wetDifferenceRms < 0.002 || replayErrorRms > 1e-5 ||
+        Math.sqrt(replay.reduce((sum, sample) => sum + sample * sample, 0) /
+          Math.max(1, replay.length)) <= 1e-6) {
+      throw new Error(`Feedback Reverb wet output or deterministic reset replay failed (wet difference=${wetDifferenceRms}, replay error=${replayErrorRms}).`);
     }
     return {
       category: "Reverb",
@@ -27139,6 +27336,7 @@ async function runFractalPlexVerbBrowserSmokeTest(reference, captureView, captur
       dryRms,
       settledZeroMixErrorRms: zeroMixErrorRms,
       wetDifferenceRms,
+      captureAlignment: "same first non-silent input sample via AudioWorklet input-triggered capture reset",
       resetReplayErrorRms: replayErrorRms,
       effectStateBytes: activeEffectStateBytes,
       chainMemoryBytes,
@@ -27184,7 +27382,8 @@ async function runProjectShimmerVerbBrowserSmokeTest(reference, captureView, cap
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Shimmer Verb · project-authored") ||
         shimmerVerbControls.length !== 6 || previousEffectState[effectIndex] ||
-        JSON.stringify(previousParameters) !== "[1,3,3,0,0,0]" ||
+        shimmerVerbSpillover.checked ||
+        JSON.stringify(previousParameters) !== "[1,3,3,0,0,0,0]" ||
         JSON.stringify(shimmerVerbControls.map((control) => Number(control.value))) !== "[1,3,3,0,0,0]" ||
         effectMemory[effectIndex] !== 0 ||
         !note.includes("does not claim Fractal algorithm, DSP, control, or sound parity")) {
@@ -33589,7 +33788,7 @@ async function runBrowserSelfTest() {
                        !EFFECT_NAMES[129]?.startsWith("Four-Line Feedback Reverb · project-authored") ||
                        effectRows[129]?.dataset.category !== "reverb" ||
                        effectRows[129]?.querySelector(".effect-category-tag")?.textContent !== "Reverb" ||
-                       DEFAULT_PARAMETERS.plexVerb.join(",") !== "0.5,3,25" ||
+                       DEFAULT_PARAMETERS.plexVerb.join(",") !== "0.5,3,25,0" ||
                        plexVerbControls.length !== 3 || initialEffectState[129] ||
                         !EFFECT_NAMES[130]?.startsWith("Two-Stage Fuzz · project-authored") ||
                         effectRows[130]?.dataset.category !== "drive" ||
@@ -35408,15 +35607,17 @@ async function runBrowserSelfTest() {
         "7.5", "65", "38", "-3"];
     shimmerReverbControls[0].dispatchEvent(new Event("input", { bubbles: true }));
     if (DEFAULT_PARAMETERS.shimmerReverb.join(",") !==
-          "4.5,7200,0.72,0.4,160,7.5,0.65,0.38,-3" ||
+          "4.5,7200,0.72,0.4,160,7.5,0.65,0.38,-3,0" ||
         shimmerReverbControls[5].parentElement.querySelector("output").value !== "+7.5 semitones" ||
         shimmerReverbControls[3].parentElement.querySelector("output").value !== "40%") {
       throw new Error("Shimmer Reverb controls must update project parameters and displays.");
     }
-    defaultShimmerReverb.forEach((value, index) => {
-      shimmerReverbControls[index].value = String(index === 2 || index === 3 ||
+    shimmerReverbControls.forEach((control, index) => {
+      const value = defaultShimmerReverb[index];
+      control.value = String(index === 2 || index === 3 ||
         index === 6 || index === 7 ? value * 100 : value);
     });
+    shimmerReverbSpillover.checked = defaultShimmerReverb[9] >= 0.5;
     updateShimmerReverb();
     const context = await getAudioContext();
     await context.resume();
@@ -35712,7 +35913,7 @@ async function runBrowserSelfTest() {
         grainDelay: [350, 0.25, 0.35, 80, 2, 7, 35],
          pitchFeedbackDelay: [350, 0.35, 0.25, 7],
          feedbackGenerator: [1, 0.35, 15, 600, 0, 1, -48],
-         shimmerReverb: [3, 6500, 0.85, 0.25, 80, 12, 1, 0.25, 0],
+         shimmerReverb: [3, 6500, 0.85, 0.25, 80, 12, 1, 0.25, 0, 0],
          convolutionReverb: [0.35, -3, 96.25, 8650, 1],
          fiveBandEq: [100, 1.5, 0.7, 1, 12, 350, -0.5, 1, 0, 12,
            1000, 1, 0.7, 0, 12, 3500, -0.5, 0.8, 0, 12,

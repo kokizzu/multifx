@@ -46,7 +46,8 @@ void test_defaults_bounds_and_memory() {
     const auto parameters = effect.parameters();
     require(effect.id() == "plex-verb", "Plex Verb id changed");
     require(parameters.reverb_size == 0.5F &&
-                parameters.decay_seconds == 3.0F && parameters.mix == 0.25F,
+                parameters.decay_seconds == 3.0F && parameters.mix == 0.25F &&
+                !parameters.spillover,
             "project-authored Plex Verb defaults changed");
     require(effect.memory_bytes() >= sizeof(effect) &&
                 effect.memory_bytes() < 110000U,
@@ -294,6 +295,33 @@ void test_process_does_not_allocate() {
     require(after == before, "Plex Verb processing allocated memory");
 }
 
+void test_bypass_tail_switch_is_opt_in() {
+    constexpr std::size_t frames = 48000U;
+    std::vector<float> input(frames, 0.0F);
+    input[0U] = 0.75F;
+
+    tabletfx::PlexVerbParameters dry_parameters;
+    dry_parameters.mix = 1.0F;
+    tabletfx::PlexVerb dry_effect(48000.0F, 1U, dry_parameters);
+    auto dry_input = input;
+    dry_effect.process(dry_input, 1U);
+    std::vector<float> dry_tail(frames, 0.0F);
+    dry_effect.process_bypassed(dry_tail, 1U);
+    require(std::all_of(dry_tail.begin(), dry_tail.end(), [](float sample) {
+                return sample == 0.0F;
+            }), "default-off bypass must clear the Plex Verb tail");
+
+    tabletfx::PlexVerbParameters tails_parameters = dry_parameters;
+    tails_parameters.spillover = true;
+    tabletfx::PlexVerb tails_effect(48000.0F, 1U, tails_parameters);
+    auto tails_input = input;
+    tails_effect.process(tails_input, 1U);
+    std::vector<float> wet_tail(frames, 0.0F);
+    tails_effect.process_bypassed(wet_tail, 1U);
+    require(energy(wet_tail, 1U, 0U, frames) > 1.0e-8,
+            "enabled bypass tails must emit stored Plex Verb audio");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -321,6 +349,7 @@ int main() {
     test_wet_onset_tracks_project_size_mapping();
         test_finite_signal_and_partition_continuity();
         test_reset_reproduces_initial_state();
+        test_bypass_tail_switch_is_opt_in();
         test_process_does_not_allocate();
     } catch (const std::exception& error) {
         std::cerr << "Plex Verb test failed: " << error.what() << '\n';

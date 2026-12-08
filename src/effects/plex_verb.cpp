@@ -174,6 +174,23 @@ float PlexVerb::read_delay(std::size_t slot_index,
 
 void PlexVerb::process(std::span<float> interleaved,
                        std::uint16_t channels) noexcept {
+    cleared_while_bypassed_ = false;
+    process_impl(interleaved, channels, false);
+}
+
+void PlexVerb::process_bypassed(std::span<float> interleaved,
+                                std::uint16_t channels) noexcept {
+    if (!parameters_.spillover) {
+        if (!cleared_while_bypassed_) reset();
+        return;
+    }
+    cleared_while_bypassed_ = false;
+    process_impl(interleaved, channels, true);
+}
+
+void PlexVerb::process_impl(std::span<float> interleaved,
+                            std::uint16_t channels,
+                            bool bypassed) noexcept {
     if (channels != channels_ || channels == 0U) return;
 
     const std::size_t frames = interleaved.size() / channels_;
@@ -188,7 +205,9 @@ void PlexVerb::process(std::span<float> interleaved,
                 std::isfinite(original) ? original : 0.0F;
             // Bound only the feedback-network excitation. The dry branch must
             // remain transparent, including when the settled Mix is zero.
-            const float wet_input = std::clamp(finite_input, -8.0F, 8.0F);
+            const float wet_input = bypassed
+                ? 0.0F
+                : std::clamp(finite_input, -8.0F, 8.0F);
 
             std::array<float, kLineCount> taps{};
             for (std::size_t line = 0U; line < kLineCount; ++line) {
@@ -225,8 +244,9 @@ void PlexVerb::process(std::span<float> interleaved,
             if (mix_ == 0.0F) {
                 interleaved[sample_index] = finite_input;
             } else {
-                const float output =
-                    finite_input * (1.0F - mix_) + wet * mix_;
+                const float output = bypassed
+                    ? finite_input + wet * mix_
+                    : finite_input * (1.0F - mix_) + wet * mix_;
                 interleaved[sample_index] =
                     std::isfinite(output)
                         ? std::clamp(output, -kMaximumInternalSample,
@@ -244,6 +264,7 @@ void PlexVerb::reset() noexcept {
     std::fill(storage_.begin(), storage_.end(), 0.0F);
     damping_state_.fill(0.0F);
     write_frame_ = 0U;
+    cleared_while_bypassed_ = true;
 }
 
 std::size_t PlexVerb::memory_bytes() const noexcept {

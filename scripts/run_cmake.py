@@ -302,6 +302,17 @@ def bench_plex_verb(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_shimmer_reverb(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_shimmer_reverb_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_shimmer_reverb_bench"
+    )
+    run([str(executable)])
+
+
 def bench_stereo_harmonic_tremolo(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -673,6 +684,7 @@ def main() -> None:
                   "bench-stadium-dynamics-sidechain",
             "bench-fast-hard-gate",
             "bench-plex-verb",
+            "bench-shimmer-reverb",
             "bench-fractal-ladder-filter",
             "bench-fractal-feedforward-comb",
             "bench-stereo-harmonic-tremolo",
@@ -850,6 +862,8 @@ def main() -> None:
         bench_fast_hard_gate(cmake)
     elif action == "bench-plex-verb":
         bench_plex_verb(cmake)
+    elif action == "bench-shimmer-reverb":
+        bench_shimmer_reverb(cmake)
     elif action == "bench-fractal-ladder-filter":
         bench_fractal_ladder_filter(cmake)
     elif action == "bench-fractal-feedforward-comb":

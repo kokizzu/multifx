@@ -97,8 +97,8 @@ void descriptor_defaults_ranges_and_state_match_the_processor() {
     expect(descriptor.display_name == "Shimmer Verb",
            "descriptor has the display name");
     expect(descriptor.category == "Reverb", "descriptor category is Reverb");
-    expect(descriptor.parameter_count == 6U,
-           "descriptor lists six parameter records");
+    expect(descriptor.parameter_count == 7U,
+           "descriptor lists seven parameter records");
     expect(descriptor.parameters ==
                tabletfx::kShimmerVerbParameterMetadata.data(),
            "descriptor references the immutable parameter table");
@@ -118,6 +118,9 @@ void descriptor_defaults_ranges_and_state_match_the_processor() {
            "Pitch Shift default matches metadata");
     expect(defaults.mix * 100.0F == find_metadata("mix")->default_value,
            "Mix default matches metadata");
+    expect(!defaults.spillover &&
+               find_metadata("spillover")->default_value == 0.0F,
+           "bypass tails default to Off in the parameter metadata");
     expect(defaults.mix == 0.0F, "default Mix is transparent");
     expect(descriptor.fixed_dry_latency_frames == 0U,
            "dry path has zero fixed latency");
@@ -412,10 +415,20 @@ void bypass_passes_dry_and_keeps_the_tail_running() {
     effect.process(impulse, 1U);
     std::array<float, 1024> tail{};
     effect.process_bypassed(tail, 1U);
+    expect(std::all_of(tail.begin(), tail.end(), [](float sample) {
+               return sample == 0.0F;
+           }), "default-off bypass clears the wet tail");
+
+    parameters.spillover = true;
+    tabletfx::ShimmerVerb spillover_effect(48000.0F, parameters);
+    impulse[0] = 1.0F;
+    spillover_effect.process(impulse, 1U);
+    tail.fill(0.0F);
+    spillover_effect.process_bypassed(tail, 1U);
     expect(std::any_of(tail.begin(), tail.end(), [](float sample) {
                return std::abs(sample) > 1.0e-5F;
            }),
-           "bypassed processing emits the stored wet tail");
+           "enabled bypass tails emit the stored wet tail");
 }
 
 void run_tests() {
@@ -444,10 +457,12 @@ void run_tests() {
 struct BenchResult {
     std::vector<double> callback_ns;
     std::size_t memory_bytes = 0U;
+    double first_bypass_callback_ns = 0.0;
 };
 
 BenchResult benchmark_profile(tabletfx::ShimmerVerbParameters parameters,
-                              std::size_t iterations) {
+                              std::size_t iterations,
+                              bool bypassed = false) {
     constexpr std::size_t kFrames = 128U;
     constexpr std::size_t kSamples = kFrames * 2U;
     tabletfx::ShimmerVerb effect(48000.0F, parameters);
@@ -463,15 +478,33 @@ BenchResult benchmark_profile(tabletfx::ShimmerVerbParameters parameters,
         work = input;
         effect.process(work, 2U);
     }
-
     BenchResult result;
+    if (bypassed) {
+        work.fill(0.0F);
+        const auto start = std::chrono::steady_clock::now();
+        effect.process_bypassed(work, 2U);
+        const auto finish = std::chrono::steady_clock::now();
+        result.first_bypass_callback_ns =
+            static_cast<double>(std::chrono::duration_cast<
+                std::chrono::nanoseconds>(finish - start).count());
+        for (std::size_t warmup = 0; warmup < 2999U; ++warmup) {
+            work.fill(0.0F);
+            effect.process_bypassed(work, 2U);
+        }
+    }
+
     result.memory_bytes = effect.memory_bytes();
     result.callback_ns.reserve(iterations);
     volatile float sink = 0.0F;
     for (std::size_t callback = 0; callback < iterations; ++callback) {
         work = input;
+        if (bypassed) work.fill(0.0F);
         const auto start = std::chrono::steady_clock::now();
-        effect.process(work, 2U);
+        if (bypassed) {
+            effect.process_bypassed(work, 2U);
+        } else {
+            effect.process(work, 2U);
+        }
         const auto finish = std::chrono::steady_clock::now();
         sink = sink + work[callback % kSamples];
         const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -524,8 +557,9 @@ void print_benchmark() {
         tabletfx::ShimmerVerbPitchShift::OctaveDown;
 
     const auto print_profile = [&](std::string_view label,
-                                   tabletfx::ShimmerVerbParameters parameters) {
-        const auto result = benchmark_profile(parameters, kIterations);
+                                   tabletfx::ShimmerVerbParameters parameters,
+                                   bool bypassed = false) {
+        const auto result = benchmark_profile(parameters, kIterations, bypassed);
         const auto percentage = [&](double ns) {
             return 100.0 * ns / kCallbackBudgetNs;
         };
@@ -538,7 +572,7 @@ void print_benchmark() {
         std::printf(
             "%.*s callbacks=%zu memory=%zu B state_estimate=%zu B "
             "avg/p50/p95/p99/p99.9/max=%.6f/%.6f/%.6f/%.6f/%.6f/%.6f%% "
-            "budget deadline_misses=%zu/%zu\n",
+            "budget deadline_misses=%zu/%zu",
             static_cast<int>(label.size()), label.data(), kIterations,
             result.memory_bytes, tabletfx::kShimmerVerbDescriptor.fixed_state_bytes,
             percentage(average_ns),
@@ -548,6 +582,11 @@ void print_benchmark() {
             percentage(percentile_ns(result.callback_ns, 0.999)),
             percentage(result.callback_ns.back()), deadline_misses,
             result.callback_ns.size());
+        if (bypassed) {
+            std::printf(" first_bypass_callback=%.6f%% budget",
+                        percentage(result.first_bypass_callback_ns));
+        }
+        std::putchar('\n');
     };
     std::printf("Benchmark: 48 kHz stereo, 128 frames, %.4f ms budget\n",
                 kCallbackBudgetNs / 1000000.0);
@@ -555,6 +594,11 @@ void print_benchmark() {
     print_profile("maximum-size-decay-shimmer-reverse", maximum_parameters);
     print_profile("maximum-size-decay-shimmer-reverse-octave-down",
                   octave_down_parameters);
+    maximum_parameters.spillover = true;
+    print_profile("maximum-size-decay-shimmer-reverse-tail-on-bypass",
+                  maximum_parameters, true);
+    maximum_parameters.spillover = false;
+    print_profile("default-off-bypass-steady-state", maximum_parameters, true);
     std::printf("dry_latency=0 frames wet_onset=%zu frames (%.3f ms)\n",
                 measure_wet_onset_frames(),
                 1000.0 * static_cast<double>(measure_wet_onset_frames()) /

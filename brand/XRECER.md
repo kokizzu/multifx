@@ -1,5 +1,16 @@
 # XRecer
 
+### XR1 shared reverb controls and model-level unknowns (REV-17, 2026-12-08)
+
+The [XR1 User Manual V1.1.0](https://wiki.xrecer.com/docs/intro/index.html),
+dated November 2026, lists 14 reverb models and defines generic chain
+parameters Mix/Blend, Decay, Pre-Delay, High-Pass/Low-Pass, Tail, and Bypass.
+Its Tail definition allows delay/reverb decay after effect-block bypass. The
+manual gives no numeric ranges and no per-model matrix showing which reverb
+exposes which control; Damping is not in its common-control list. The generic
+Tail definition does not establish spillover across presets. Do not apply all
+shared labels to every named reverb without inspecting its controls.
+
 ## XR1
 
 ### Spring reverb models (2026-12-08)

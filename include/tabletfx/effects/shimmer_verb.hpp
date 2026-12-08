@@ -34,6 +34,8 @@ struct ShimmerVerbParameters {
     // Project-authored feedback transposition. The Fractal manual does not
     // publish a numeric range for the Reverb block's Voice 1/2 shift controls.
     ShimmerVerbPitchShift pitch_shift = ShimmerVerbPitchShift::OctaveUp;
+    // Project-authored block-bypass policy, default Off for lower CPU use.
+    bool spillover = false;
 };
 
 enum class ShimmerVerbParameterKind : std::uint8_t {
@@ -66,7 +68,7 @@ struct ShimmerVerbDescriptor {
     std::size_t fixed_state_bytes;
 };
 
-inline constexpr std::array<ShimmerVerbParameterMetadata, 6>
+inline constexpr std::array<ShimmerVerbParameterMetadata, 7>
     kShimmerVerbParameterMetadata{{
         {"size", "Reverb Size", "x", ShimmerVerbParameterKind::Continuous,
          1.0F, 0.5F, 2.0F, 0.01F, 20.0F},
@@ -82,6 +84,8 @@ inline constexpr std::array<ShimmerVerbParameterMetadata, 6>
          0.0F, 0.0F, 100.0F, 1.0F, 10.0F},
         {"pitch_shift", "Pitch Shift", "Octave up / octave down",
          ShimmerVerbParameterKind::Choice, 0.0F, 0.0F, 1.0F, 1.0F, 20.0F},
+        {"spillover", "Tails on bypass", "Off / On",
+         ShimmerVerbParameterKind::Choice, 0.0F, 0.0F, 1.0F, 1.0F, 0.0F},
     }};
 
 // Independent project-authored effect informed by documented reverb control
@@ -171,6 +175,7 @@ private:
     float pitch_shift_mix_step_ = 0.0F;
     std::size_t ramp_remaining_ = 0U;
     std::size_t mix_ramp_remaining_ = 0U;
+    bool cleared_while_bypassed_ = true;
 };
 
 // Descriptor values and parameter metadata are immutable and available without

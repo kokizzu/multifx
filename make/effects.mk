@@ -419,6 +419,10 @@ test-hall-reverb:
 web-test-hall-reverb-ducking: test-hall-reverb web-build
 	$(PYTHON) scripts/web.py test-hall-reverb-ducking
 
+.PHONY: bench-shimmer-reverb
+bench-shimmer-reverb:
+	$(PYTHON) scripts/run_cmake.py bench-shimmer-reverb
+
 .PHONY: test-prime-bbd-delay bench-prime-bbd-delay web-test-prime-bbd-delay web-smoke-prime-bbd-delay
 test-prime-bbd-delay:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_prime_bbd_delay_tests --test-filter tabletfx_prime_bbd_delay_tests --verbose

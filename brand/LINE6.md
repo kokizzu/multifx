@@ -1,5 +1,23 @@
 # Line 6
 
+### Helix Stadium reverb controls and tail scope (REV-17, 2026-12-08)
+
+The current [Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/the-blocks)
+defines common effect controls including Mix, Decay, Predelay, Low Cut,
+High Cut, Bypass, and Trails, but explicitly does not provide a per-model
+parameter matrix. It directs users to inspect the selected model's controls.
+No Stadium reverb-specific numeric ranges or per-model availability for these
+controls were established. The manual's Trails description covers block
+bypass and snapshot changes; preset-change reverb spillover is not established
+by the sources checked. Damping is not listed as a common control.
+
+The [Stadium model catalogue](https://line6.com/helix-stadium-models/) lists 25
+reverb models. The online manual identifies Stadium XL as sharing Stadium's
+Amp/Cab/Effect blocks. Manual revision labels identify v1.4 / Rev. E, while
+hardware release notes list v1.4.2 dated 2026-10-27; exact manual applicability
+to that release and the installed firmware remain unknown. Older Helix/HX
+control tables are not transferred to Stadium models.
+
 ## HX Effects
 
 ### Polyphonic and high-DSP block limit

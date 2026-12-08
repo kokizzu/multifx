@@ -1,5 +1,24 @@
 # HeadRush
 
+### Prime reverb controls and two tail scopes (REV-17, 2026-12-08)
+
+The current [Prime downloads page](https://www.headrushfx.com/downloads.html)
+lists User Guide v5.2, but its model-specific reverb control table could not
+be read in this audit. The inspectable official [v4.1.0 guide](https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf)
+documents one Eleven Reverb example (Decay 65%, Tone 85%, Pre-Delay 39 ms,
+Mix 55%, Tails Off/On); these are screen examples, not published defaults or
+bounds. C-Verb names Reverb File, High Pass, Low Pass, Wet in dB, and Tails;
+it is limited to one instance per rig and its IR length is up to 10 seconds.
+Do not convert C-Verb Wet into percentage Mix or copy controls to other Prime
+reverbs.
+
+Prime distinguishes the per-effect Tails switch for block bypass from the
+rig-level Tail control for rig changes. The guide says rig spillover does not
+work with FX Loop in use or USB Audio enabled. v5.2.0 firmware notes (October
+2026) do not report a reverb-control change; installed firmware remains
+unknown. Current catalogues list seven Prime reverb models, but the reviewed
+sources do not establish a control matrix for each.
+
 ## Prime
 
 ### Shimmer reverb direction and parameters (REV-10, 2026-12-08)

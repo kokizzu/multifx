@@ -1,5 +1,25 @@
 # Research and source audit
 
+## Shared reverb controls and bypass tails — REV-17 (2026-12-08)
+
+The focused comparison of Fractal FM9-family, Line 6 Helix Stadium XL,
+Fender Tone Master Pro, HeadRush Prime, XRecer XR1, and Melofty AXOM MAX
+records each source revision and distinguishes documented model controls from
+project ranges and unknowns in `FLAGSHIP_EFFECT_COMPARISON.md`. It found no
+universal Damping control: model-specific support varies, and generic labels
+do not establish that every algorithm exposes the control. Preset-change
+spillover remains separate from block-bypass tails.
+
+TabletFX standardizes the visible label `Tails on bypass` and adds an
+opt-in, default-Off drain for the existing Plex Verb (ID 129), Shimmer Verb
+(ID 149), and Shimmer Reverb (ID 57). The existing state is reused, so this
+adds no buffer, fixed dry-path latency, or processing allocation. Native,
+prerecorded-guitar browser/WASM Play, full-suite, Windows MinGW, and isolated
+callback-budget evidence is recorded in `LATENCY_AND_QUALITY.md`. These
+desktop percentages are not vendor DSP estimates or target-device guarantees;
+manual listening, device comparison, installed firmware, and sustained
+Android/Linux/Windows timing remain open.
+
 ## Lower-octave and pitch-darkened ambience — REV-10 (2026-12-08)
 
 The November 2026 Fractal Blocks Guide documents Pitch Mix, two Voice Shift
@@ -499,7 +519,7 @@ The project now includes feedback-generator as a separately labeled, project-aut
 
 The six-model Shimmer/convolution check is recorded in [`FLAGSHIP_EFFECT_COMPARISON.md`](FLAGSHIP_EFFECT_COMPARISON.md). Fender's Tone Master Pro Model Guide v1.1.100 names Shimmer Reverb and its Mix, Decay, Damping, Diffuse, Feedback, High Pass Filter, and Spillover controls, without numeric ranges; current checked firmware is v1.8.85 (2026-11-18), and v1.6.48 records a Shimmer Damping fix. The Helix Stadium model catalogue lists mono/stereo Shimmer from firmware 1.0, while its effect-block manual gives only common reverb controls where supported. The June 2023 Fractal family Blocks Guide puts Shimmer Verb among Plex Delay types and names Shimmer Intensity 0–10 and Forward/Reverse Direction; its ±24-semitone Shift 1–8 controls are under the separate Plex Shift type and are not attributed to Shimmer Verb. Prime lists a HeadRush Original Shimmer but no Shimmer-specific control table in the reviewed v5.0.0 manual; its C-Verb convolution effect has separate file, High Pass, Low Pass, Wet, and Tails controls and a 10-second IR ceiling. Axom Max manual V1.7.4 and XR1 public materials do not establish a named Shimmer algorithm. XR1's FAQ does establish single/dual Reverb IR Loader entries with 24-bit/48 kHz WAV files of 2,048 samples; its product remains pre-order as of this check. These are source findings, not evidence of any unit's installed firmware or a complete catalogue audit.
 
-TabletFX now implements a separate, project-authored `shimmer-reverb` stage in the Reverb category. It uses the existing plate reverb and pitch shifter, filters and returns the pitched wet signal through a bounded 128-frame ring, then blends the plate and pitch-shifted wet output. Project bounds/defaults are recorded in `EFFECTS_MATRIX.md`; they are not copied manufacturer settings. The direct dry path is immediate, with 2.667 ms at 48 kHz added to the feedback return before the shifter's wet latency. Browser bypass clears the tail, so Shimmer spillover is not implemented. Native, offline CLI, categorized 60-stage WASM/browser capture and `make audio-regression` checks pass; the current 60-stage browser/native capture error is 0.0000160764 maximum absolute and 0.0000025210 RMS. The guitar regression remains very low-level, so it establishes stable processing and numerical parity only. No commercial algorithm, settings, or sound parity is claimed; manual listening and hardware checks remain open.
+TabletFX now implements a separate, project-authored `shimmer-reverb` stage in the Reverb category. It uses the existing plate reverb and pitch shifter, filters and returns the pitched wet signal through a bounded 128-frame ring, then blends the plate and pitch-shifted wet output. Project bounds/defaults are recorded in `EFFECTS_MATRIX.md`; they are not copied manufacturer settings. The direct dry path is immediate, with 2.667 ms at 48 kHz added to the feedback return before the shifter's wet latency. At this earlier checkpoint, browser bypass cleared the tail; REV-17 later added an optional, default-Off bypass-tail drain. Native, offline CLI, categorized 60-stage WASM/browser capture and `make audio-regression` checks pass; the current 60-stage browser/native capture error is 0.0000160764 maximum absolute and 0.0000025210 RMS. The guitar regression remains very low-level, so it establishes stable processing and numerical parity only. No commercial algorithm, settings, or sound parity is claimed; manual listening and hardware checks remain open.
 
 ## Fender Tone Master Pro Cloud Reverb / project implementation (2026-11-23)
 

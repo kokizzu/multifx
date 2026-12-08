@@ -795,7 +795,10 @@ public:
                     plex_verb_parameters_);
             }
             plex_verb_enabled_ = enabled;
-            if (!enabled && plex_verb_) plex_verb_->reset();
+            if (!enabled && plex_verb_ &&
+                !plex_verb_parameters_.spillover) {
+                plex_verb_->reset();
+            }
             return true;
         }
         if (index == 130U) {
@@ -1001,7 +1004,10 @@ public:
                     static_cast<float>(sample_rate_), shimmer_verb_parameters_);
             }
             shimmer_verb_enabled_ = enabled;
-            if (!enabled && shimmer_verb_) shimmer_verb_->reset();
+            if (!enabled && shimmer_verb_ &&
+                !shimmer_verb_parameters_.spillover) {
+                shimmer_verb_->reset();
+            }
             return true;
         }
         if (index == 150U) {
@@ -1168,7 +1174,9 @@ public:
         if (index == 56U && effects_[index].enabled && !enabled) {
             effects_[index].effect->reset();
         }
-        if (index == 57U && effects_[index].enabled && !enabled) {
+        if (index == 57U && effects_[index].enabled && !enabled &&
+            !static_cast<tabletfx::ShimmerReverb*>(
+                 effects_[index].effect.get())->parameters().spillover) {
             effects_[index].effect->reset();
         }
         if (index == 61U && effects_[index].enabled && !enabled) {
@@ -1528,9 +1536,14 @@ public:
             return;
         }
         if (index == 129U) {
-            if (plex_verb_enabled_ && plex_verb_) {
-                plex_verb_->process(
-                    std::span<float>(output_.data(), samples), channels_);
+            if (plex_verb_) {
+                if (plex_verb_enabled_) {
+                    plex_verb_->process(
+                        std::span<float>(output_.data(), samples), channels_);
+                } else if (plex_verb_parameters_.spillover) {
+                    plex_verb_->process_bypassed(
+                        std::span<float>(output_.data(), samples), channels_);
+                }
             }
             return;
         }
@@ -1697,9 +1710,14 @@ public:
             return;
         }
         if (index == 149U) {
-            if (shimmer_verb_enabled_ && shimmer_verb_) {
-                shimmer_verb_->process(
-                    std::span<float>(output_.data(), samples), channels_);
+            if (shimmer_verb_) {
+                if (shimmer_verb_enabled_) {
+                    shimmer_verb_->process(
+                        std::span<float>(output_.data(), samples), channels_);
+                } else if (shimmer_verb_parameters_.spillover) {
+                    shimmer_verb_->process_bypassed(
+                        std::span<float>(output_.data(), samples), channels_);
+                }
             }
             return;
         }
@@ -3208,7 +3226,7 @@ public:
     }
 
     void configure_plex_verb(float reverb_size, float decay_seconds,
-                             float mix_percent) noexcept {
+                             float mix_percent, float spillover) noexcept {
         if (!std::isfinite(reverb_size)) {
             reverb_size = plex_verb_parameters_.reverb_size;
         }
@@ -3218,18 +3236,27 @@ public:
         if (!std::isfinite(mix_percent)) {
             mix_percent = plex_verb_parameters_.mix * 100.0F;
         }
+        if (!std::isfinite(spillover)) {
+            spillover = plex_verb_parameters_.spillover ? 1.0F : 0.0F;
+        }
         plex_verb_parameters_.reverb_size =
             std::clamp(reverb_size, 0.0F, 1.0F);
         plex_verb_parameters_.decay_seconds =
             std::clamp(decay_seconds, 0.2F, 12.0F);
         plex_verb_parameters_.mix =
             std::clamp(mix_percent * 0.01F, 0.0F, 1.0F);
-        if (plex_verb_) plex_verb_->configure(plex_verb_parameters_);
+        plex_verb_parameters_.spillover = spillover >= 0.5F;
+        if (plex_verb_) {
+            plex_verb_->configure(plex_verb_parameters_);
+            if (!plex_verb_enabled_ && !plex_verb_parameters_.spillover) {
+                plex_verb_->reset();
+            }
+        }
     }
 
     void configure_project_shimmer_verb(
         float size, float decay_seconds, float intensity, float direction,
-        float mix_percent, float pitch_shift) noexcept {
+        float mix_percent, float pitch_shift, float spillover) noexcept {
         if (!std::isfinite(size)) size = shimmer_verb_parameters_.size;
         if (!std::isfinite(decay_seconds)) {
             decay_seconds = shimmer_verb_parameters_.decay_time_seconds;
@@ -3252,6 +3279,9 @@ public:
                               ? 1.0F
                               : 0.0F;
         }
+        if (!std::isfinite(spillover)) {
+            spillover = shimmer_verb_parameters_.spillover ? 1.0F : 0.0F;
+        }
         shimmer_verb_parameters_.size = std::clamp(size, 0.5F, 2.0F);
         shimmer_verb_parameters_.decay_time_seconds =
             std::clamp(decay_seconds, 0.2F, 12.0F);
@@ -3265,7 +3295,14 @@ public:
         shimmer_verb_parameters_.pitch_shift = pitch_shift >= 0.5F
             ? tabletfx::ShimmerVerbPitchShift::OctaveDown
             : tabletfx::ShimmerVerbPitchShift::OctaveUp;
-        if (shimmer_verb_) shimmer_verb_->configure(shimmer_verb_parameters_);
+        shimmer_verb_parameters_.spillover = spillover >= 0.5F;
+        if (shimmer_verb_) {
+            shimmer_verb_->configure(shimmer_verb_parameters_);
+            if (!shimmer_verb_enabled_ &&
+                !shimmer_verb_parameters_.spillover) {
+                shimmer_verb_->reset();
+            }
+        }
     }
 
     void configure_project_xr1_wow_flutter(
@@ -4242,8 +4279,13 @@ public:
         parameters.shimmer_intensity = values[6];
         parameters.mix = values[7];
         parameters.level_db = values[8];
-        static_cast<tabletfx::ShimmerReverb*>(effects_[57].effect.get())
-            ->configure(parameters);
+        parameters.spillover = values[9] >= 0.5F;
+        auto* shimmer_reverb = static_cast<tabletfx::ShimmerReverb*>(
+            effects_[57].effect.get());
+        shimmer_reverb->configure(parameters);
+        if (!effects_[57].enabled && !parameters.spillover) {
+            shimmer_reverb->reset();
+        }
     }
 
     void configure_celestial_reverb(const float* values) noexcept {
@@ -7440,20 +7482,21 @@ TABLETFX_WASM_EXPORT void tf_chain_set_fast_hard_gate(
 
 TABLETFX_WASM_EXPORT void tf_chain_set_plex_verb(
     void* opaque, float reverb_size, float decay_seconds,
-    float mix_percent) noexcept {
+    float mix_percent, float spillover) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_plex_verb(
-            reverb_size, decay_seconds, mix_percent);
+            reverb_size, decay_seconds, mix_percent, spillover);
     }
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_set_shimmer_verb(
     void* opaque, float size, float decay_seconds, float intensity,
-    float direction, float mix_percent, float pitch_shift) noexcept {
+    float direction, float mix_percent, float pitch_shift,
+    float spillover) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_project_shimmer_verb(
             size, decay_seconds, intensity, direction, mix_percent,
-            pitch_shift);
+            pitch_shift, spillover);
     }
 }
 

@@ -1455,3 +1455,35 @@ This is a focused check of spring-reverb roles in the named flagship sources, no
 TabletFX keeps the existing Reverb picker slot and adds project-defined Spring Count 1–3, Tank Topology Parallel/Series-Parallel, and Scattering 0–100% (35% default, active only in Series-Parallel). The implementation remains a three-line-per-channel dispersive feedback-delay reverb; it does not reproduce any named product's tank, circuit, controls, DSP, or sound. Defaults preserve the existing parallel response, and control changes ramp over 20 ms. It adds no delay storage, fixed dry-path latency, or `process()` allocation.
 
 At 48 kHz stereo, native state is 51,796 B and focused browser/WASM state is 51,624 B. A Linux Release run on AMD Ryzen 9 5950X, using 128-frame callbacks and a 2.6667 ms budget, measured default p50/p95/p99/p99.9/max at 0.8359/1.0069/1.2120/1.5259/3.1002% of budget. Series-Parallel with 100% scattering measured 0.8524/1.1082/1.3437/2.6498/5.0491%. These are isolated host callback timings, not device performance or a hardware modeler's DSP meter. `make test`, local Guitar-TECHS DI browser/WASM Play, and the MinGW Windows shared-core/offline-renderer build pass. Manual listening and native Windows/audio-device testing remain open.
+
+## Reverb control-scope audit (REV-17, 2026-12-08)
+
+This is a focused comparison of shared reverb controls in the six selected
+product families, not a fresh audit of every reverb model or every firmware
+revision. Manufacturer labels are recorded as documented; the project keeps
+its own ranges/defaults and only exposes controls supported by each algorithm.
+
+| Product and checked source | Documented control roles | Limits and unresolved scope |
+|---|---|---|
+| Fractal FM9 family — November 2026 Blocks Guide, printed pp. 93–96 | Shared Reverb controls include Mix, Time (T60), Predelay, Size, Crossover Frequency, Low/High Freq Time, Low Cut, and High Cut. Plate and Spring types have different sets. Reverb lists Bypass/Bypass Mode; global Spillover is separately about preset changes. | No generic Damping control or most numeric bounds/defaults. Low/High Cut are filters, separate from frequency-dependent decay. Guide/download page naming differs; exact Mark II Turbo applicability and installed firmware are unknown. No numeric DSP percentage. |
+| Line 6 Helix Stadium XL — current online Effects manual and model catalogue | Common controls include Mix, Decay, Predelay, Low/High Cut, Bypass, and Trails where supported. Trails covers block bypass and snapshots. | No per-model control matrix or model-specific numeric ranges. Damping is not listed as a common control. Preset-change reverb spillover is not established. Manual labels vary between v1.4 / Rev D and Rev E / v1.4.1; firmware v1.4.2 notes are dated 2026-10-27, installed firmware unknown. Older Helix/HX values are not transferred. |
+| Fender Tone Master Pro — Model Guide v1.1.100 / Rev. A; firmware page checked 2026-12-08 | Model sets vary: Large Hall/Small Hall include Mix, Pre-Delay, Decay, Damping, Diffuse, Size, EQ, modulation/dispersion, and Spillover; Cloud includes Tone, Decay, Diffuse, damping, Rate/Depth, and Spillover; Celestial has two pitch controls; Shimmer lists Mix, Decay, Damping, Diffuse, Feedback, High Pass Filter, and Spillover. | The guide publishes no numeric ranges/defaults. Modulated Hall High/Low Cut are shelving gains, not cutoff frequencies. The v1.1.100 guide predates newer models. Firmware history lists v1.8.87 (2026-11-23); installed firmware is unknown. Product-level preset tail spillover and each model's block bypass are separate scopes. |
+| HeadRush Prime — inspectable User Guide v4.1.0, current Downloads page, v5.2.0 notes | Per-effect Tails can preserve a delay/reverb decay after block bypass; a separate rig-level Tail covers rig changes. C-Verb names Reverb File, High Pass, Low Pass, Wet in dB, and Tails. | Values shown in the v4.1.0 screenshots are examples, not ranges/defaults. v5.2 is listed but its model-specific reverb table was not readable. Rig-level spillover is documented as unavailable with FX Loop in use or USB Audio enabled. C-Verb may appear once per rig and accepts IRs up to 10 s; do not transfer its controls to other reverbs. |
+| XRecer XR1 — User Manual V1.1.0, November 2026 | Generic effect parameters name Mix/Blend, Decay, Pre-Delay, High-Pass/Low-Pass, Tail, and Bypass. Tail permits decay after block bypass. | No per-model control matrix or numeric ranges; generic labels do not prove each model exposes every control. No preset-change spillover is established; no common Damping role is documented. Installed firmware is unknown. |
+| Melofty AXOM MAX — User Manual V1.7.4, dated 2026-08-31; downloads checked 2026-12-08 | The manual documents nine effect slots per chain and a live CPU-resource display; it does not identify model-level reverb controls. Reverb is mentioned as a routing example only. | The model list and Mix/Predelay/damping/filter/tail settings remain unverified. Review and rehosted quick-guide references are leads, not manufacturer parameter specifications. Downloads list app V1.9.2 without an effect-specific changelog; installed firmware is unknown. |
+
+The project already exposes per-effect dry/wet, predelay, damping/filter, and
+tail controls on supported algorithms; this audit does not impose a single
+parameter set on every reverb. It standardizes the visible label `Tails on
+bypass` and adds an optional default-Off tail drain to the existing project
+Plex Verb (ID 129), Shimmer Verb (ID 149), and Shimmer Reverb (ID 57). The
+existing delay state is reused, the dry path stays immediate, and there is no
+additional buffer, fixed latency, or processing allocation. These project
+controls do not claim manufacturer settings or preset-change spillover.
+
+Automated native, browser/WASM local-guitar Play, full repository, and Windows
+MinGW checks are recorded in `IMPLEMENTATION_CHECKLIST.md`. Isolated 48 kHz
+stereo/128-frame CPU, memory, latency, and observed callback misses are in
+`LATENCY_AND_QUALITY.md`; those desktop measurements are not vendor DSP or
+target-device guarantees. Human listening, physical-device comparison,
+installed firmware, and sustained Android/Linux/Windows timing remain open.

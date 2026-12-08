@@ -235,11 +235,17 @@ float ShimmerVerb::safe_sample(float sample) const noexcept {
 
 void ShimmerVerb::process(std::span<float> interleaved,
                           std::uint16_t channels) noexcept {
+    cleared_while_bypassed_ = false;
     process_impl(interleaved, channels, false);
 }
 
 void ShimmerVerb::process_bypassed(std::span<float> interleaved,
                                    std::uint16_t channels) noexcept {
+    if (!parameters_.spillover) {
+        if (!cleared_while_bypassed_) reset();
+        return;
+    }
+    cleared_while_bypassed_ = false;
     process_impl(interleaved, channels, true);
 }
 
@@ -409,6 +415,7 @@ void ShimmerVerb::reset() noexcept {
     pitch_shift_mix_step_ = 0.0F;
     ramp_remaining_ = 0U;
     mix_ramp_remaining_ = 0U;
+    cleared_while_bypassed_ = true;
 }
 
 } // namespace tabletfx

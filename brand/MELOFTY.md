@@ -1,5 +1,17 @@
 # Melofty
 
+### AXOM MAX reverb control documentation gap (REV-17, 2026-12-08)
+
+The exact-model [AXOM MAX User Manual V1.7.4](https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf),
+dated 2026-08-31, describes the dual effect chains, nine slots per chain, and
+a live CPU-resource display. Searchable manual text does not identify the
+reverb model list or model-specific Mix, Predelay, damping/filter, bypass-tail,
+or spillover controls. Reverb is mentioned as a post-preamp FX-loop example,
+which does not establish individual settings. A rehosted quick-guide
+transcription and review/demo provide leads such as REVERB, HQ REVERB, Spring,
+and Ambient, but are not manufacturer control specifications. Installed
+firmware and exact reverb behavior remain unknown.
+
 ## AXOM MAX — effect catalogue documentation gap
 
 The exact-model *MELOFTY Axom Max User Manual* identifies revision V1.7.4, dated 2026-08-31. Melofty's official downloads page lists Axom Max firmware, Axom Controller, and MELOFTY App V1.9.2 dated 2026-10-27, but publishes no effect-specific change log establishing which model-list or control changes supersede the manual. Installed device firmware is unknown.

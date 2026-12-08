@@ -22,6 +22,8 @@ struct ShimmerReverbParameters {
     float shimmer_intensity = 1.0F;
     float mix = 0.25F;
     float level_db = 0.0F;
+    // Project-authored block-bypass policy, default Off for lower CPU use.
+    bool spillover = false;
 };
 
 // Project-authored pitch-fed shimmer reverb. A plate-style reverb is kept
@@ -49,6 +51,8 @@ public:
     void configure(ShimmerReverbParameters parameters) noexcept;
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
+    void process_bypassed(std::span<float> interleaved,
+                          std::uint16_t channels) noexcept override;
     void reset() noexcept override;
 
 private:
@@ -61,6 +65,8 @@ private:
     [[nodiscard]] static float bounded(float value, float fallback,
                                        float minimum, float maximum) noexcept;
     void advance_controls() noexcept;
+    void process_impl(std::span<float> interleaved, std::uint16_t channels,
+                      bool bypassed) noexcept;
 
     float sample_rate_ = 48000.0F;
     std::uint16_t channels_ = 2;
@@ -78,6 +84,7 @@ private:
     std::size_t feedback_frame_ = 0;
     std::array<float, 2> feedback_input_previous_{};
     std::array<float, 2> feedback_output_previous_{};
+    bool cleared_while_bypassed_ = true;
     float feedback_ = 0.25F;
     float feedback_step_ = 0.0F;
     float high_pass_alpha_ = 0.0F;

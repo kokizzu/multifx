@@ -604,7 +604,7 @@
           <label class="mix-control" for="spectral-reverb-mix-percent"><span>Mix · project range 0–100%</span><output for="spectral-reverb-mix-percent">25%</output><input id="spectral-reverb-mix-percent" type="range" min="0" max="100" step="1" value="25"></label>
           <label class="mix-control" for="spectral-reverb-spectrum-percent"><span>Spectrum · pitched-reflection blend, project range 0–100%</span><output for="spectral-reverb-spectrum-percent">35%</output><input id="spectral-reverb-spectrum-percent" type="range" min="0" max="100" step="1" value="35"></label>
           <label class="mix-control" for="spectral-reverb-pitch-semitones"><span>Pitch · project range +1 to +12 semitones</span><output for="spectral-reverb-pitch-semitones">+12.0 st</output><input id="spectral-reverb-pitch-semitones" type="range" min="1" max="12" step="0.1" value="12"></label>
-          <label class="mix-control" for="spectral-reverb-spillover"><span>Spillover · project tail behavior</span><output for="spectral-reverb-spillover">On</output><input id="spectral-reverb-spillover" type="checkbox" checked></label>
+          <label class="mix-control" for="spectral-reverb-spillover"><span>Tails on bypass</span><output for="spectral-reverb-spillover">On</output><input id="spectral-reverb-spillover" type="checkbox" checked></label>
         </div>
         <p class="hint" data-spectral-reverb-note>Fender added Spectral Reverb in v1.8.45 and describes it as pitch-shifted and cavernous. Its firmware history currently lists v1.8.87 (23 Nov 2026); installed device firmware is unknown. The <a href="https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide H</a> PDF is linked, but its Spectral Reverb control table could not be text-checked in this research pass. These project controls (Decay, Tone, Mix, Spectrum, Pitch, Spillover), ranges, defaults, dual-head transposer, and plate network are not claimed to match Fender. The dry path adds zero fixed latency.</p>
       </div>
@@ -620,7 +620,7 @@
           <label class="mix-control" for="chamber-reverb-damping-hz"><span>Damping · project range 700–16,000 Hz</span><output for="chamber-reverb-damping-hz">8,000 Hz</output><input id="chamber-reverb-damping-hz" type="range" min="700" max="16000" step="10" value="8000"></label>
           <label class="mix-control" for="chamber-reverb-low-cut-hz"><span>Low Cut · project range 20–800 Hz</span><output for="chamber-reverb-low-cut-hz">80 Hz</output><input id="chamber-reverb-low-cut-hz" type="range" min="20" max="800" step="1" value="80"></label>
           <label class="mix-control" for="chamber-reverb-level-db"><span>Level · project range −24 to +12 dB</span><output for="chamber-reverb-level-db">0 dB</output><input id="chamber-reverb-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
-          <label class="mix-control" for="chamber-reverb-spillover"><span>Spillover on bypass · project choice</span><output for="chamber-reverb-spillover">Off</output><input id="chamber-reverb-spillover" type="checkbox"></label>
+          <label class="mix-control" for="chamber-reverb-spillover"><span>Tails on bypass</span><output for="chamber-reverb-spillover">Off</output><input id="chamber-reverb-spillover" type="checkbox"></label>
           <label class="mix-control" for="chamber-reverb-late-level-percent"><span>Late Level · project range 0–100%</span><output for="chamber-reverb-late-level-percent">100%</output><input id="chamber-reverb-late-level-percent" type="range" min="0" max="100" step="1" value="100"></label>
           <label class="mix-control" for="chamber-reverb-early-decay-percent"><span>Early Decay · project range 0–100%, higher is faster</span><output for="chamber-reverb-early-decay-percent">0%</output><input id="chamber-reverb-early-decay-percent" type="range" min="0" max="100" step="1" value="0"></label>
           <label class="mix-control" for="chamber-reverb-early-diffusion-percent"><span>Early Diffusion · project range 0–100%</span><output for="chamber-reverb-early-diffusion-percent">0%</output><input id="chamber-reverb-early-diffusion-percent" type="range" min="0" max="100" step="1" value="0"></label>
@@ -879,7 +879,7 @@
           <label class="mix-control"><span>High Cut · 0 is Off</span><output></output><input id="synth-texture-reverb-high-cut" type="range" min="0" max="20000" step="100" value="0"></label>
           <label class="mix-control"><span>Level</span><output></output><input id="synth-texture-reverb-level" type="range" min="-24" max="12" step="0.5" value="0"></label>
           <label class="mix-control"><span>Envelope Release</span><output></output><input id="synth-texture-reverb-release" type="range" min="20" max="2000" step="10" value="240"></label>
-          <label class="mix-control"><span>Spillover</span><input id="synth-texture-reverb-spillover" type="checkbox"></label>
+          <label class="mix-control"><span>Tails on bypass</span><input id="synth-texture-reverb-spillover" type="checkbox"></label>
         </div>
       </div>
       <div class="effect-parameter-group" aria-label="Project-authored Drum Machine controls">
@@ -1197,7 +1197,7 @@
       </div>
       <div class="effect-parameter-group" aria-label="Shimmer reverb controls">
         <h3>Shimmer Reverb · project-authored pitch-fed reverb</h3>
-        <p class="hint">An original topology built from the project's plate reverb and polyphonic pitch shifter. The pitch-shifted wet signal feeds a bounded reverb return. The controls and ranges below are project-authored and do not copy a named pedal's parameter map; the implementation is not a commercial algorithm emulation. Bypass clears the tail and does not spill over.</p>
+        <p class="hint">An original topology built from the project's plate reverb and polyphonic pitch shifter. The pitch-shifted wet signal feeds a bounded reverb return. The controls and ranges below are project-authored and do not copy a named pedal's parameter map; the implementation is not a commercial algorithm emulation. Optional tails run only while this block is bypassed, not across presets.</p>
         <div class="gain-controls">
           <label class="mix-control" for="shimmer-reverb-decay"><span>Decay</span><output id="shimmer-reverb-decay-value" for="shimmer-reverb-decay">3.00 s</output><input id="shimmer-reverb-decay" type="range" min="0.2" max="12" step="0.05" value="3"></label>
           <label class="mix-control" for="shimmer-reverb-damping"><span>Damping</span><output id="shimmer-reverb-damping-value" for="shimmer-reverb-damping">6500 Hz</output><input id="shimmer-reverb-damping" type="range" min="200" max="18000" step="100" value="6500"></label>
@@ -1208,6 +1208,7 @@
           <label class="mix-control" for="shimmer-reverb-intensity"><span>Shimmer intensity</span><output id="shimmer-reverb-intensity-value" for="shimmer-reverb-intensity">100%</output><input id="shimmer-reverb-intensity" type="range" min="0" max="100" step="1" value="100"></label>
           <label class="mix-control" for="shimmer-reverb-mix"><span>Mix</span><output id="shimmer-reverb-mix-value" for="shimmer-reverb-mix">25%</output><input id="shimmer-reverb-mix" type="range" min="0" max="100" step="1" value="25"></label>
           <label class="mix-control" for="shimmer-reverb-level"><span>Wet level</span><output id="shimmer-reverb-level-value" for="shimmer-reverb-level">0.0 dB</output><input id="shimmer-reverb-level" type="range" min="-24" max="12" step="0.5" value="0"></label>
+          <label class="mix-control" for="shimmer-reverb-spillover"><span>Tails on bypass</span><output for="shimmer-reverb-spillover">Off</output><input id="shimmer-reverb-spillover" type="checkbox"></label>
         </div>
       </div>
       <div class="effect-parameter-group" aria-label="Celestial reverb controls">
@@ -1221,7 +1222,7 @@
           <label class="mix-control" for="celestial-reverb-pitch-decay"><span>Pitch Decay</span><output id="celestial-reverb-pitch-decay-value" for="celestial-reverb-pitch-decay">2.00 s</output><input id="celestial-reverb-pitch-decay" type="range" min="0.2" max="12" step="0.05" value="2"></label>
           <label class="mix-control" for="celestial-reverb-high-cut"><span>High Cut</span><output id="celestial-reverb-high-cut-value" for="celestial-reverb-high-cut">9000 Hz</output><input id="celestial-reverb-high-cut" type="range" min="200" max="20000" step="100" value="9000"></label>
           <label class="mix-control" for="celestial-reverb-blend"><span>Blend</span><output id="celestial-reverb-blend-value" for="celestial-reverb-blend">50%</output><input id="celestial-reverb-blend" type="range" min="0" max="100" step="1" value="50"></label>
-          <label class="mix-control" for="celestial-reverb-spillover"><span>Spillover</span><output id="celestial-reverb-spillover-value" for="celestial-reverb-spillover">Off</output><input id="celestial-reverb-spillover" type="checkbox"></label>
+          <label class="mix-control" for="celestial-reverb-spillover"><span>Tails on bypass</span><output id="celestial-reverb-spillover-value" for="celestial-reverb-spillover">Off</output><input id="celestial-reverb-spillover" type="checkbox"></label>
         </div>
       </div>
       <div class="effect-parameter-group" aria-label="Cloud reverb controls">
@@ -1236,7 +1237,7 @@
           <label class="mix-control" for="cloud-reverb-low-damp"><span>Low Damp</span><output id="cloud-reverb-low-damp-value" for="cloud-reverb-low-damp">80 Hz</output><input id="cloud-reverb-low-damp" type="range" min="20" max="1000" step="10" value="80"></label>
           <label class="mix-control" for="cloud-reverb-modulation-rate"><span>Rate</span><output id="cloud-reverb-modulation-rate-value" for="cloud-reverb-modulation-rate">0.30 Hz</output><input id="cloud-reverb-modulation-rate" type="range" min="0.05" max="8" step="0.05" value="0.3"></label>
           <label class="mix-control" for="cloud-reverb-modulation-depth"><span>Depth</span><output id="cloud-reverb-modulation-depth-value" for="cloud-reverb-modulation-depth">15%</output><input id="cloud-reverb-modulation-depth" type="range" min="0" max="100" step="1" value="15"></label>
-          <label class="mix-control" for="cloud-reverb-spillover"><span>Spillover</span><output id="cloud-reverb-spillover-value" for="cloud-reverb-spillover">Off</output><input id="cloud-reverb-spillover" type="checkbox"></label>
+          <label class="mix-control" for="cloud-reverb-spillover"><span>Tails on bypass</span><output id="cloud-reverb-spillover-value" for="cloud-reverb-spillover">Off</output><input id="cloud-reverb-spillover" type="checkbox"></label>
         </div>
       </div>
       <div class="effect-parameter-group" aria-label="Convolution reverb controls">
@@ -1253,7 +1254,7 @@
           <label class="mix-control" for="convolution-reverb-level"><span>Wet level</span><output id="convolution-reverb-level-value" for="convolution-reverb-level">0.0 dB</output><input id="convolution-reverb-level" type="range" min="-24" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="convolution-reverb-high-pass"><span>Wet high-pass</span><output id="convolution-reverb-high-pass-value" for="convolution-reverb-high-pass">Off</output><input id="convolution-reverb-high-pass" type="range" min="0" max="10000" step="1" value="0"></label>
           <label class="mix-control" for="convolution-reverb-low-pass"><span>Wet low-pass</span><output id="convolution-reverb-low-pass-value" for="convolution-reverb-low-pass">Off</output><input id="convolution-reverb-low-pass" type="range" min="0" max="20000" step="10" value="0"></label>
-          <label class="mix-control" for="convolution-reverb-tails"><span>Keep tail when bypassed</span><output for="convolution-reverb-tails">Off</output><input id="convolution-reverb-tails" type="checkbox"></label>
+          <label class="mix-control" for="convolution-reverb-tails"><span>Tails on bypass</span><output for="convolution-reverb-tails">Off</output><input id="convolution-reverb-tails" type="checkbox"></label>
         </div>
       </div>
       <div class="effect-parameter-group" aria-label="Cabinet IR controls">
@@ -1480,6 +1481,10 @@
           <span>Feedback reverb mix</span><output id="plex-verb-mix-value" for="plex-verb-mix-percent">25%</output>
           <input id="plex-verb-mix-percent" type="range" min="0" max="100" step="1" value="25">
         </label>
+        <label class="mix-control" for="plex-verb-spillover">
+          <span>Tails on bypass</span><output for="plex-verb-spillover">Off</output>
+          <input id="plex-verb-spillover" type="checkbox">
+        </label>
       </div>
       <p class="help-text" data-plex-verb-note>Project-authored four-line feedback network. Fractal Plex Verb documents Reverb Size and Decay Time roles, but its numeric bounds, defaults, and topology are unpublished.</p>
       <div class="effect-parameter-group" aria-label="Project Shimmer Verb controls">
@@ -1492,6 +1497,7 @@
           <label class="mix-control" for="shimmer-verb-direction"><span>Direction · project grain-read behavior</span><output id="shimmer-verb-direction-value" for="shimmer-verb-direction">Forward</output><select id="shimmer-verb-direction"><option value="0">Forward</option><option value="1">Reverse</option></select></label>
           <label class="mix-control" for="shimmer-verb-mix-percent"><span>Mix · project range 0–100%</span><output id="shimmer-verb-mix-value" for="shimmer-verb-mix-percent">0%</output><input id="shimmer-verb-mix-percent" type="range" min="0" max="100" step="1" value="0"></label>
           <label class="mix-control" for="shimmer-verb-pitch-shift"><span>Pitch Shift · project choices</span><output id="shimmer-verb-pitch-shift-value" for="shimmer-verb-pitch-shift">Octave up</output><select id="shimmer-verb-pitch-shift"><option value="0">Octave up (+12 semitones)</option><option value="1">Octave down (−12 semitones)</option></select></label>
+          <label class="mix-control" for="shimmer-verb-spillover"><span>Tails on bypass</span><output for="shimmer-verb-spillover">Off</output><input id="shimmer-verb-spillover" type="checkbox"></label>
         </div>
       </div>
       <div class="effect-parameter-group" aria-label="Project XR1 Wow Flutter controls">
@@ -2170,7 +2176,7 @@
           <label class="mix-control" for="nonlinear-reverb-mod"><span>Mod · project range 0–100%</span><output for="nonlinear-reverb-mod">15%</output><input id="nonlinear-reverb-mod" type="range" min="0" max="100" step="1" value="15"></label>
           <label class="mix-control" for="nonlinear-reverb-rate-hz"><span>Rate · project range 0.05–8 Hz</span><output for="nonlinear-reverb-rate-hz">0.50 Hz</output><input id="nonlinear-reverb-rate-hz" type="range" min="0.05" max="8" step="0.01" value="0.5"></label>
           <label class="mix-control" for="nonlinear-reverb-spread"><span>Stereo Spread · project range 0–100%</span><output for="nonlinear-reverb-spread">70%</output><input id="nonlinear-reverb-spread" type="range" min="0" max="100" step="1" value="70"></label>
-          <label class="slicer-sync" for="nonlinear-reverb-trails"><input id="nonlinear-reverb-trails" type="checkbox" checked><span>Trails on bypass</span></label>
+          <label class="slicer-sync" for="nonlinear-reverb-trails"><input id="nonlinear-reverb-trails" type="checkbox" checked><span>Tails on bypass</span></label>
         </div>
       </div>
       <div class="effect-parameter-group" aria-label="Heliosphere-Inspired Delay controls">
@@ -2331,7 +2337,7 @@
           <label class="mix-control" for="prime-eleven-reverb-tone"><span>Tone · project range 0–100%, wet damping</span><output for="prime-eleven-reverb-tone">55%</output><input id="prime-eleven-reverb-tone" type="range" min="0" max="1" step="0.01" value="0.55"></label>
           <label class="mix-control" for="prime-eleven-reverb-pre-delay"><span>Pre-Delay · project range 0–120 ms</span><output for="prime-eleven-reverb-pre-delay">20.0 ms</output><input id="prime-eleven-reverb-pre-delay" type="range" min="0" max="120" step="0.1" value="20"></label>
           <label class="mix-control" for="prime-eleven-reverb-mix"><span>Mix · project range 0–100%; 0% is exact dry</span><output for="prime-eleven-reverb-mix">25%</output><input id="prime-eleven-reverb-mix" type="range" min="0" max="100" step="1" value="25"></label>
-          <label class="mix-control" for="prime-eleven-reverb-tails"><span>Tails · preserve wet decay while bypassed</span><output for="prime-eleven-reverb-tails">On</output><input id="prime-eleven-reverb-tails" type="checkbox" checked></label>
+          <label class="mix-control" for="prime-eleven-reverb-tails"><span>Tails on bypass</span><output for="prime-eleven-reverb-tails">On</output><input id="prime-eleven-reverb-tails" type="checkbox" checked></label>
         </div>
       </div>
       <div class="effect-parameter-group" aria-label="Reverse Reverb controls">
@@ -2348,7 +2354,7 @@
           <label class="mix-control" for="reverse-reverb-mod-depth"><span>Mod Depth · project range 0–100%</span><output for="reverse-reverb-mod-depth">18%</output><input id="reverse-reverb-mod-depth" type="range" min="0" max="100" step="1" value="18"></label>
           <label class="mix-control" for="reverse-reverb-high-cut"><span>High Cut · project range 500–20,000 Hz (Nyquist-limited)</span><output for="reverse-reverb-high-cut">11,500 Hz</output><input id="reverse-reverb-high-cut" type="range" min="500" max="20000" step="10" value="11500"></label>
           <label class="mix-control" for="reverse-reverb-low-cut"><span>Low Cut · project range 20–2,000 Hz</span><output for="reverse-reverb-low-cut">80 Hz</output><input id="reverse-reverb-low-cut" type="range" min="20" max="2000" step="1" value="80"></label>
-          <label class="mix-control" for="reverse-reverb-spillover"><span>Spillover · retain wet tail while bypassed</span><output for="reverse-reverb-spillover">Off</output><input id="reverse-reverb-spillover" type="checkbox"></label>
+          <label class="mix-control" for="reverse-reverb-spillover"><span>Tails on bypass</span><output for="reverse-reverb-spillover">Off</output><input id="reverse-reverb-spillover" type="checkbox"></label>
         </div>
       </div>
       <div class="effect-parameter-group" aria-label="Barber Pole Phaser controls">

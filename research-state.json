@@ -6,54 +6,69 @@
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "849dc381bef332c79c6b470d7bb3106594752778",
   "latest_audit": {
-    "name": "Flagship lower-octave ambience audit",
+    "name": "Flagship reverb controls and bypass tails — REV-17",
+    "device": "Melofty AXOM MAX, Fender Tone Master Pro, Line 6 Helix Stadium XL, Fractal FM9 Mark II Turbo, HeadRush Prime, and XRecer XR1; installed firmware remains unknown.",
+    "feature": "Focused six-family control-scope audit and default-Off bypass-tail option for existing project Plex Verb ID 129, Shimmer Verb ID 149, and Shimmer Reverb ID 57. No picker rows were added.",
     "date": "2026-12-08",
     "category": "Reverb",
-    "picker_index": 149,
-    "display_number": 150,
+    "picker_indices": [
+      57,
+      129,
+      149
+    ],
     "official_sources": [
-      {"title": "Fractal Audio Systems Blocks Guide", "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf", "revision": "November 2026 edition, checked 2026-12-08. Printed pp. 1–3 list Reverb-block capacity; pp. 93–95 show Early Reflections and Reverb Tail branches and controls Early/Late Level, Early Diffusion/Time/Decay, Late Input Mix, Mic Spacing, plus qualitative quality/CPU choices. No numeric DSP percentage or latency. pp. 93–96 name Chamber as a family but give no Chamber-specific controls."},
-      {"title": "FM9 Downloads", "url": "https://www.fractalaudio.com/fm9-downloads/", "revision": "Checked 2026-12-08. v12.0 is listed for FM9 Original/Turbo, not Mark II Turbo by name; guide summary says Axe-Fx III/FM3 while the PDF names FM9. Installed firmware and exact SKU applicability are unknown."},
-      {"title": "Fender Tone Master Pro Model Guide", "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf", "revision": "v1.1.100 / Rev. A; checked 2026-12-08. Printed p. 54 lists Large Room controls and Large Plate Balance for early/late reflections. This older guide does not verify current Model Guide H or installed firmware."},
-      {"title": "Fender Tone Master Pro Firmware Updates", "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates", "revision": "Checked 2026-12-08; lists v1.8.87 dated 2026-11-23. Not installed-device evidence."},
-      {"title": "Line 6 Helix Stadium model catalogue", "url": "https://line6.com/helix-stadium-models/", "revision": "Current page checked 2026-12-08; lists legacy Chamber, Dynamic Ambience (Mono/Stereo Line 6 Original; first appearance 1.0), and Mono/Stereo Hot Springs, ’63 Spring, and Spring."},
-      {"title": "Line 6 Helix Stadium Effects manual", "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks", "revision": "Online manual checked 2026-12-08; provides category/shared Reverb controls but no Chamber- or Dynamic Ambience-specific early/late table. Revision labels vary; installed hardware firmware is unknown."},
-      {"title": "Line 6 M5/M9/M13 FX Parameters", "url": "https://line6.com/data/6/0a060b316ac34f0593fabe278/application/pdf/M13/M9/M5%20FX%20Parameters%20-%20English%20%28%20Rev%20B%20%29.pdf", "revision": "Rev. B, printed pp. 5-1–5-2; Chamber row lists Decay, Pre-Delay, Tone, and Mix. Shared 20–200 ms Pre-Delay range is M9/M13 evidence only, not Stadium settings."},
-      {"title": "HeadRush Prime product page and Downloads", "url": "https://www.headrushfx.com/prime", "revision": "Checked 2026-12-08. Lists Fender-inspired Spring Reverb, HeadRush Original Spring Guru, and v5.2 guide/firmware; reviewed materials did not verify spring controls."},
-      {"title": "XRecer XR1 Effects List", "url": "https://wiki.xrecer.com/docs/effect-list/index.html", "revision": "User Manual V1.1.0, November 2026, checked 2026-12-08. Names Spring Pro and Spring Pro-Stereo; no model controls or performance figures."},
-      {"title": "Melofty AXOM MAX User Manual", "url": "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf", "revision": "V1.7.4 dated 2026-08-31; checked 2026-12-08. Does not enumerate spring model names or settings."},
-      {"title": "Melofty AXOM MAX Downloads", "url": "https://www.meloftyaudio.com/support/downloads", "revision": "Checked 2026-12-08; lists V1.9.2 without an effect-specific spring changelog."},
-      {"title": "Legacy Line 6 Helix Dynamic Ambience reference", "url": "https://line6.com/software/index.html?hardware=Helix&locale=en_US&name=All&submit_form=set", "revision": "Checked 2026-12-08. Family-level documentation describes Shape blending early/late reflections and Room Size; it does not establish identical controls on Helix Stadium XL."},
-      {"title": "Line 6 Helix 3.15 release notes", "url": "https://kb.line6.com/helix-3-15-release-notes", "revision": "Legacy Helix/HX family release notes, firmware 3.15; checked 2026-12-08. Shimmer Pitch lists Octave Up/Down choices. This is not a current Stadium XL model-specific table or firmware confirmation."},
-      {"title": "Tone Master Pro Shimmer/Celestial Model Guide", "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf", "revision": "Model Guide v1.1.100 / Rev. A; checked 2026-12-08. Describes Shimmer as two-octave pitch shifted and names Mix, Decay, Damping, Diffuse, Feedback, High Pass Filter, and Spillover Switch; direction, intervals, numeric bounds, DSP, and latency are not established."},
-      {"title": "HeadRush Prime Shimmer catalogue", "url": "https://www.headrushfx.com/products/prime/", "revision": "Checked 2026-12-08. Lists SHIMMER in the Reverb family; reviewed current v5.2 source set supplies no Shimmer-specific direction or parameter table."}
+      {
+        "title": "Fractal Audio Blocks Guide and FM9 Downloads",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "revision": "November 2026 Blocks Guide, pp. 93–96; downloaded firmware listing v12.0 names Original/Turbo but not Mark II Turbo by name; installed firmware unknown."
+      },
+      {
+        "title": "Line 6 Helix Stadium model catalogue and Effects manual",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "revision": "Current online sources checked 2026-12-08; manual revision labels vary, and installed hardware firmware is unknown."
+      },
+      {
+        "title": "Fender Tone Master Pro Model Guide and firmware updates",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+        "revision": "Model Guide v1.1.100 / Rev. A; firmware page lists v1.8.87 dated 2026-11-23; installed firmware unknown."
+      },
+      {
+        "title": "HeadRush Prime User Guide, downloads, and product catalogue",
+        "url": "https://www.headrushfx.com/prime",
+        "revision": "Inspectable User Guide v4.1.0, current Downloads page and v5.2.0 notes checked 2026-12-08; no common model-specific reverb table established."
+      },
+      {
+        "title": "XRecer XR1 Effects List",
+        "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
+        "revision": "User Manual V1.1.0, November 2026; checked 2026-12-08."
+      },
+      {
+        "title": "Melofty AXOM MAX User Manual and Downloads",
+        "url": "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
+        "revision": "Manual V1.7.4 dated 2026-08-31; official downloads checked 2026-12-08, listing V1.9.2 with no effect-specific reverb change log."
+      }
     ],
-    "secondary_sources": [
-      {"title": "Bonedo Melofty AXOM MAX review and demo", "url": "https://www.bonedo.de/artikel/test-melofty-axom-max-konkurrenz-fuer-line-6-neural-kemper-und-co/", "revision": "Checked 2026-12-08. Demo sample label says “Spring Reverb & Tremolo”; this partial secondary lead does not prove the menu model or controls."}
-    ],
-    "device": "Fractal FM9 family, Line 6 Helix Stadium XL, Fender Tone Master Pro, and HeadRush Prime. Installed firmware remains unknown.",
-    "feature": "REV-10 source audit and project-authored octave-down extension of the existing Shimmer Verb at Reverb ID 149. No new picker row or vendor emulation.",
-    "documented_controls": "Fractal's November 2026 Blocks Guide (pp. 93–96) documents Pitch Mix, Voice 1/2 Shift, Voice Balance, Splice Time, Pitch Feedback, Pitch Direction, Input/Matrix/Feedback placement, Pitch Modulation, and Pitch High Cut (200 Hz–20 kHz) inside standard Reverb, but not numeric voice-shift bounds; dedicated Pitch-block ranges do not transfer. Stadium's current catalogue lists Mono/Stereo Shimmer but its checked Effects manual has no model-specific direction/interval/control table. Legacy Helix/HX 3.15 Shimmer Pitch notes include Octave Down and shared controls, but do not establish Stadium behavior. Fender's Model Guide v1.1.100 / Rev. A describes Shimmer as two-octave pitch-shifted and lists Mix, Decay, Damping, Diffuse, Feedback, High Pass Filter, and Spillover Switch; direction, bounds, DSP, and latency are unknown. Prime's catalogue lists SHIMMER but no reviewed model-specific direction or control table. Filtering/damping is not pitch transposition. Exact FM9 Mark II Turbo applicability and all installed firmware remain unresolved.",
-    "project_controls": "Extended the existing project-authored four-line Shimmer Verb at Reverb ID 149/display 150 with Octave up (+12 semitones) default and Octave down (−12 semitones) choices for feedback grains. No new picker row or buffer; existing up-mode behavior is preserved. Native state 164,064 B (+8 B); active WASM state 164,044 B (+16 B); no process allocation; fixed dry latency 0 frames; base wet onset 528 frames (11 ms at 48 kHz). These intervals/ranges are project choices and do not claim vendor settings or parity.",
-    "status": "REV-10 source audit, project implementation, native/browser tests, full repository suite, Windows MinGW cross-build, and desktop callback measurements are automated-complete. Human listening, device/firmware comparison, and sustained target-device timing remain open.",
+    "documented_controls": "The six-family comparison records each documented control role and its source limits in FLAGSHIP_EFFECT_COMPARISON.md. No universal Damping control is inferred; unknown remains unknown. Block-bypass tails and preset-change spillover are separate scopes.",
+    "project_controls": "Standardized the browser label to Tails on bypass. Plex Verb, Shimmer Verb, and Shimmer Reverb default Off; On drains existing wet state over the immediate dry path. Existing state is reused: no extra buffers, fixed dry latency, process-time allocations, or picker changes. Native/WASM states are 97,096/97,064 B for Plex Verb, 164,072/164,048 B for Shimmer Verb, and 649,896/644,936 B for Shimmer Reverb. Wet onset is 1,065 frames for default Plex Verb Size and 528 frames for Shimmer Verb at 48 kHz; Shimmer Reverb adds a 128-frame pitch-return ring before separate pitch-shifter wet latency.",
+    "status": "Source audit, implementation, native/browser tests, full repository tests, Windows MinGW cross-build, and desktop callback measurements are complete. Only listening, physical-device/firmware comparison, and sustained target-device timing remain manual; documentation-limited source facts remain explicitly unknown.",
     "verification": {
-      "official_source_review": "Checked the November 2026 Fractal Blocks Guide and FM9 Downloads; current Line 6 Stadium model catalogue/Effects manual and legacy Helix/HX 3.15 release notes; Fender Tone Master Pro Model Guide v1.1.100 / Rev. A and firmware history; and HeadRush Prime product catalogue/Downloads. Reviewed source revisions do not establish installed device firmware or Fractal Mark II Turbo applicability.",
-      "native": "`make test-project-shimmer-verb` passes the focused octave-up/down spectral, parameter-bound, zero-dry-latency, deterministic, bounded-state, bypass/tail, and no-allocation tests. `make test` passes documentation validation (332 source requirements / 347 tracked rows), 13 audio-fixture checks, six descriptor checks, and 164/164 CTests.",
-      "browser": "`make web-test-project-shimmer-verb` passes HeadlessChrome 151 using 48,000 frames of existing local prerecorded 48 kHz stereo Guitar-TECHS guitar DI through categorized Reverb ID 149. The latest run checks both pitch choices, output difference RMS 0.0169186503, deterministic replay, 164,044 B active state, and zero fixed dry latency. Browser callback CPU is not exposed by the harness.",
-      "windows": "`make windows-cross-build` passes the MinGW shared-core, offline-renderer, and live-host build (94 build steps). Native Windows audio-device playback remains untested.",
-      "performance": "`make bench-project-shimmer-verb` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms budget), 20,000 measured callbacks/profile: default active avg/p50/p95/p99/p99.9/max 0.416180/0.377245/0.622117/0.784914/1.610367/4.810552%; maximum Size/Decay/Shimmer, Reverse, octave up 0.426517/0.374658/0.628530/0.830280/1.702520/5.475082%; octave down 0.415870/0.372745/0.614244/0.901923/1.720975/2.856789%. All have 0/20,000 deadline misses and zero processing allocations. Native state 164,064 B; browser active state 164,044 B. Fixed dry latency 0 frames; wet onset 528 frames. Percentages are isolated desktop processor-call timing versus the callback budget, not an incremental binary delta, device/full-chain measurement, browser CPU, or vendor DSP estimate.",
-      "documentation": "REV-10 is synchronized in `brand/FRACTAL.md`, `brand/LINE6.md`, `brand/FENDER.md`, `brand/HEADRUSH.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `RESEARCH.md`, `IMPLEMENTATION_CHECKLIST.md`, `LATENCY_AND_QUALITY.md`, and this ledger."
+      "source": "Exact source revisions and qualifications are recorded in brand/FENDER.md, brand/FRACTAL.md, brand/HEADRUSH.md, brand/LINE6.md, brand/MELOFTY.md, brand/XRECER.md, and FLAGSHIP_EFFECT_COMPARISON.md.",
+      "native": "make test passes documentation validation, 13 audio-fixture tests, six descriptor tests, and 164/164 CTests. Focused Plex Verb, Shimmer Verb, and Shimmer Reverb tests pass, including bypass-tail, zero-allocation, state, and latency coverage.",
+      "browser": "make web-test-fractal-plex-verb and make web-test-hall-reverb-ducking pass with HeadlessChrome 151 and local prerecorded Guitar-TECHS stereo DI. Plex captures verify dry identity, zero Mix, wet signal, and exact reset replay; the tail test checks all seven supported reverb types including all three changed effects.",
+      "windows": "make windows-cross-build passes the 99-step MinGW Windows shared-core, offline-renderer, and live-host build. It does not test Windows audio-device playback.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.6667 ms budget, 20,000 calls/profile, zero deadline misses. See LATENCY_AND_QUALITY.md for p50/p95/p99/p99.9/max by default-active, maximum-tail, and default-off-bypass profiles: Plex Verb max 6.3958% while draining tails, Shimmer Verb max 9.3388%, Shimmer Reverb max 54.0345%. These are isolated desktop processor-call percentages, not full-chain, target-device, or vendor DSP estimates.",
+      "documentation": "EFFECTS_MATRIX.md, RESEARCH.md, LATENCY_AND_QUALITY.md, FLAGSHIP_EFFECT_COMPARISON.md, and IMPLEMENTATION_CHECKLIST.md are synchronized. make test and make research-verify pass. The checklist marks REV-17 automated work complete while manual device/listening checks remain. make comparison-verify and make brand-sort-test are not defined in this repository."
     },
     "remaining": [
-      "Human listening, comparison with owned hardware, exact installed firmware, and sustained Android/Linux/Windows device timing remain manual; MinGW cross-compilation is not native Windows device testing.",
-      "Fractal Reverb pitch-shift bounds and exact Mark II Turbo guide applicability remain unknown. Stadium-specific Shimmer direction/controls and Tone Master Pro Shimmer direction/ranges are not established by reviewed sources; Prime Shimmer controls remain undocumented. No vendor DSP or sound parity is claimed."
+      "Human listening, owned-device comparison, installed-firmware confirmation, and sustained Android/Linux/Windows timing remain manual.",
+      "Exact model-specific control tables, firmware applicability, and numeric DSP/latency figures are absent from some reviewed manufacturer sources; no vendor DSP/sound parity is claimed."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Flagship Reverb comparison — consistent shared controls / REV-17",
-    "next_feature": "Audit Dry/Wet, Predelay, Damping, filtering, bypass/tail, and spillover control consistency across existing project-authored reverbs and the six flagship families. Preserve only controls supported by each algorithm, distinguish manufacturer names from project ranges/defaults, and do not add redundant effects. If a useful consistency improvement is justified, keep safe defaults and zero-latency dry paths, bounded memory, and no callback allocations; exercise categorized local prerecorded-guitar browser/WASM Play, automated native/browser checks, Windows shared-core build, and 48 kHz stereo/128-frame CPU/memory measurements. Publish this checkpoint before continuing the next Reverb item. Keep expression-volume, footswitch-display, and general research cursors independent.",
-    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Prismatic Delay audit complete as documentation-limited: Fender describes only a pitched delay and publishes no control, routing, DSP, or latency table; project Pitch Feedback Delay ID 55 is not established as equivalent. Cirrostratus Synthverb is already implemented and tested at Fender Reverb ID 126 / display 127; do not add a duplicate. Prime Drum Machine control research now covers v5.0.0 control behavior and current v5.2.0 release notes; the v5.2.0 guide's Drum Machine pages were not individually compared. Continue the independent general research, expression-volume, and footswitch-display queues."
+    "next_device": "Fender Tone Master Pro — Celestial dual-pitch feedback reverb / REV-18",
+    "next_feature": "Complete the existing REV-18 audit and project Celestial Reverb implementation: recheck exact current guide/firmware scope, validate focused native and local-guitar browser/WASM behavior, record CPU/memory/latency, synchronize docs/state, and commit/push before continuing. Preserve general research, expression-volume, and footswitch-display queues independently.",
+    "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Prismatic Delay audit complete as documentation-limited: Fender describes only a pitched delay and publishes no control, routing, DSP, or latency table; project Pitch Feedback Delay ID 55 is not established as equivalent. Cirrostratus Synthverb is already implemented and tested at Fender Reverb ID 126 / display 127; do not add a duplicate. Prime Drum Machine control research now covers v5.0.0 control behavior and current v5.2.0 release notes; the v5.2.0 guide's Drum Machine pages were not individually compared. Continue the independent general research, expression-volume, and footswitch-display queues. REV-17 shared-reverb control audit and opt-in default-Off tails for Plex Verb, Shimmer Verb, and Shimmer Reverb are automated-complete; exact CPU/memory/latency results and source gaps are recorded in LATENCY_AND_QUALITY.md and FLAGSHIP_EFFECT_COMPARISON.md. Manual listening, physical-device/firmware checks, and sustained Android/Linux/Windows timing remain. Continue the already implemented but not yet fully benchmarked REV-18 Celestial Reverb checkpoint next. General research, expression-volume, and footswitch-display queues stay independent."
   },
   "completed_checkpoints": [
     {
@@ -3630,23 +3645,85 @@
         "Human listening for pitch character, tail smoothness, bypass behavior, and musical value; compare with owned devices; test sustained callback timing/xruns on Android/Linux/Windows audio devices.",
         "Installed firmware remains unknown. Fractal Reverb pitch bounds and Mark II Turbo applicability, Stadium Shimmer controls/direction, Fender Shimmer direction/ranges, and Prime Shimmer controls remain unverified."
       ]
+    },
+    {
+      "name": "Flagship reverb controls and bypass tails — REV-17",
+      "device": "Melofty AXOM MAX, Fender Tone Master Pro, Line 6 Helix Stadium XL, Fractal FM9 Mark II Turbo, HeadRush Prime, and XRecer XR1; installed firmware remains unknown.",
+      "feature": "Focused six-family control-scope audit and default-Off bypass-tail option for existing project Plex Verb ID 129, Shimmer Verb ID 149, and Shimmer Reverb ID 57. No picker rows were added.",
+      "date": "2026-12-08",
+      "category": "Reverb",
+      "picker_indices": [
+        57,
+        129,
+        149
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Blocks Guide and FM9 Downloads",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026 Blocks Guide, pp. 93–96; downloaded firmware listing v12.0 names Original/Turbo but not Mark II Turbo by name; installed firmware unknown."
+        },
+        {
+          "title": "Line 6 Helix Stadium model catalogue and Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Current online sources checked 2026-12-08; manual revision labels vary, and installed hardware firmware is unknown."
+        },
+        {
+          "title": "Fender Tone Master Pro Model Guide and firmware updates",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+          "revision": "Model Guide v1.1.100 / Rev. A; firmware page lists v1.8.87 dated 2026-11-23; installed firmware unknown."
+        },
+        {
+          "title": "HeadRush Prime User Guide, downloads, and product catalogue",
+          "url": "https://www.headrushfx.com/prime",
+          "revision": "Inspectable User Guide v4.1.0, current Downloads page and v5.2.0 notes checked 2026-12-08; no common model-specific reverb table established."
+        },
+        {
+          "title": "XRecer XR1 Effects List",
+          "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
+          "revision": "User Manual V1.1.0, November 2026; checked 2026-12-08."
+        },
+        {
+          "title": "Melofty AXOM MAX User Manual and Downloads",
+          "url": "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
+          "revision": "Manual V1.7.4 dated 2026-08-31; official downloads checked 2026-12-08, listing V1.9.2 with no effect-specific reverb change log."
+        }
+      ],
+      "documented_controls": "The six-family comparison records each documented control role and its source limits in FLAGSHIP_EFFECT_COMPARISON.md. No universal Damping control is inferred; unknown remains unknown. Block-bypass tails and preset-change spillover are separate scopes.",
+      "project_controls": "Standardized the browser label to Tails on bypass. Plex Verb, Shimmer Verb, and Shimmer Reverb default Off; On drains existing wet state over the immediate dry path. Existing state is reused: no extra buffers, fixed dry latency, process-time allocations, or picker changes. Native/WASM states are 97,096/97,064 B for Plex Verb, 164,072/164,048 B for Shimmer Verb, and 649,896/644,936 B for Shimmer Reverb. Wet onset is 1,065 frames for default Plex Verb Size and 528 frames for Shimmer Verb at 48 kHz; Shimmer Reverb adds a 128-frame pitch-return ring before separate pitch-shifter wet latency.",
+      "status": "Source audit, implementation, native/browser tests, full repository tests, Windows MinGW cross-build, and desktop callback measurements are complete. Only listening, physical-device/firmware comparison, and sustained target-device timing remain manual; documentation-limited source facts remain explicitly unknown.",
+      "verification": {
+        "source": "Exact source revisions and qualifications are recorded in brand/FENDER.md, brand/FRACTAL.md, brand/HEADRUSH.md, brand/LINE6.md, brand/MELOFTY.md, brand/XRECER.md, and FLAGSHIP_EFFECT_COMPARISON.md.",
+        "native": "make test passes documentation validation, 13 audio-fixture tests, six descriptor tests, and 164/164 CTests. Focused Plex Verb, Shimmer Verb, and Shimmer Reverb tests pass, including bypass-tail, zero-allocation, state, and latency coverage.",
+        "browser": "make web-test-fractal-plex-verb and make web-test-hall-reverb-ducking pass with HeadlessChrome 151 and local prerecorded Guitar-TECHS stereo DI. Plex captures verify dry identity, zero Mix, wet signal, and exact reset replay; the tail test checks all seven supported reverb types including all three changed effects.",
+        "windows": "make windows-cross-build passes the 99-step MinGW Windows shared-core, offline-renderer, and live-host build. It does not test Windows audio-device playback.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.6667 ms budget, 20,000 calls/profile, zero deadline misses. See LATENCY_AND_QUALITY.md for p50/p95/p99/p99.9/max by default-active, maximum-tail, and default-off-bypass profiles: Plex Verb max 6.3958% while draining tails, Shimmer Verb max 9.3388%, Shimmer Reverb max 54.0345%. These are isolated desktop processor-call percentages, not full-chain, target-device, or vendor DSP estimates.",
+        "documentation": "EFFECTS_MATRIX.md, RESEARCH.md, LATENCY_AND_QUALITY.md, FLAGSHIP_EFFECT_COMPARISON.md, and IMPLEMENTATION_CHECKLIST.md are synchronized. make test and make research-verify pass. The checklist marks REV-17 automated work complete while manual device/listening checks remain. make comparison-verify and make brand-sort-test are not defined in this repository."
+      },
+      "remaining": [
+        "Human listening, owned-device comparison, installed-firmware confirmation, and sustained Android/Linux/Windows timing remain manual.",
+        "Exact model-specific control tables, firmware applicability, and numeric DSP/latency figures are absent from some reviewed manufacturer sources; no vendor DSP/sound parity is claimed."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship Early-reflection and ambience control audit",
-    "date": "2026-12-08",
-    "category": "Reverb",
-    "picker_index": 156,
-    "display_number": 157,
-    "status": "REV-07 source audit, project-authored Chamber control extension, native/browser/WASM tests, Windows cross-build, and callback benchmark are complete. Human listening, exact model/firmware applicability, and sustained device timing remain open."
-  },
-  "current_checkpoint": {
     "name": "Flagship lower-octave ambience audit",
     "date": "2026-12-08",
     "category": "Reverb",
     "picker_index": 149,
     "display_number": 150,
     "status": "REV-10 source audit, octave-up/down Shimmer Verb extension, focused browser/native tests, full test suite, research validation, Windows MinGW cross-build, and callback benchmark are complete. Only listening, physical-device/firmware comparison, and sustained target-device measurements remain."
+  },
+  "current_checkpoint": {
+    "name": "Flagship reverb controls and bypass tails — REV-17",
+    "date": "2026-12-08",
+    "category": "Reverb",
+    "picker_indices": [
+      57,
+      129,
+      149
+    ],
+    "status": "Source audit, implementation, native/browser tests, full repository tests, Windows MinGW cross-build, and desktop callback measurements are complete. Only listening, physical-device/firmware comparison, and sustained target-device timing remain manual; documentation-limited source facts remain explicitly unknown."
   },
   "next_research": [
     {

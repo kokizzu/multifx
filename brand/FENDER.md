@@ -1,5 +1,28 @@
 # Fender
 
+### Tone Master Pro reverb control scope (REV-17, 2026-12-08)
+
+The exact-model [Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf)
+names Mix/blend, predelay, decay, damping, tone, filtering, and Spillover
+Switches on several reverb models, but the controls differ by model. For
+example, Large Hall/Small Hall name Mix, Pre-Delay, Decay, Damping, Diffuse,
+Hall Size, High/Low EQ, Mod Depth, Dispersion, and Spillover; Cloud names Mix,
+Tone, Decay, Diffuse, High/Low Damp, Rate, Depth, and Spillover; Celestial
+names Mix, Decay, Pitch 1/2, Pitch Decay, High Cut, Blend, and Spillover;
+Shimmer names Mix, Decay, Damping, Diffuse, Feedback, High Pass Filter, and
+Spillover. The guide gives no numeric ranges/defaults. Its Modulated Small/Large
+Hall High/Low Cut controls are described as post-reverb shelving gain, not
+cutoff-frequency controls.
+
+Firmware notes currently list v1.8.87 dated 2026-11-23; that does not establish
+the installed version. The v1.1.100 guide predates later reverb additions,
+including Cirrostratus, Synthverb, Spectral, and the newer convolution entries;
+their exact control tables were not verified here. A 2023 firmware note says
+spillover was enabled by default on then-existing reverbs, not what every
+current algorithm defaults to. The product page advertises preset-level delay
+and reverb tail spillover; this is separate from an effect's block-bypass
+switch. No Fender control ranges, DSP, latency, or defaults are inferred.
+
 ## Tone Master Pro
 
 ### Shimmer, Celestial, and Spectral pitch roles (REV-10, 2026-12-08)

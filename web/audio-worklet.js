@@ -526,9 +526,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_noise_gate(this.chain, ...noiseGate);
       const fastHardGate = parameters.fastHardGate || [-55, -96, 4, 0.2, 35, 30];
       module._tf_chain_set_fast_hard_gate(this.chain, ...fastHardGate);
-      const plexVerb = parameters.plexVerb || [0.5, 3, 25];
+      const plexVerb = parameters.plexVerb || [0.5, 3, 25, 0];
       module._tf_chain_set_plex_verb(this.chain, ...plexVerb);
-       const shimmerVerb = parameters.shimmerVerb || [1, 3, 3, 0, 0, 0];
+       const shimmerVerb = parameters.shimmerVerb || [1, 3, 3, 0, 0, 0, 0];
        module._tf_chain_set_shimmer_verb(this.chain, ...shimmerVerb);
         const xr1WowFlutter = parameters.xr1WowFlutter || [0.31, 0.25, 6.2, 0.10, 25];
         module._tf_chain_set_xr1_wow_flutter(this.chain, ...xr1WowFlutter);
@@ -954,7 +954,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureShimmerReverb(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 9) {
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 10) {
       return;
     }
     const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
@@ -1833,7 +1833,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
                     index === EFFECTS.indexOf("porta-box424") ||
                     index === EFFECTS.indexOf("prime-eleven-reverb") ||
                     index === EFFECTS.indexOf("reverse-reverb") ||
-                    index === EFFECTS.indexOf("barber-pole-phaser")) {
+                    index === EFFECTS.indexOf("barber-pole-phaser") ||
+                    index === EFFECTS.indexOf("plex-verb") ||
+                    index === EFFECTS.indexOf("project-shimmer-verb")) {
           const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
             this.chain, index,
           );

@@ -67,21 +67,43 @@ std::size_t wet_onset_samples(tabletfx::PlexVerbParameters parameters) {
     return impulse.size();
 }
 
-void run_profile(const Profile& profile) {
+void run_profile(const Profile& profile, bool bypassed = false) {
     tabletfx::PlexVerb effect(kSampleRate, kChannels, profile.parameters);
     Block block{};
     for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
         prepare_input(block, callback);
         effect.process(block, kChannels);
     }
+    double first_bypass_callback_percent = 0.0;
+    if (bypassed) {
+        block.fill(0.0F);
+        const auto begin = std::chrono::steady_clock::now();
+        effect.process_bypassed(block, kChannels);
+        const auto end = std::chrono::steady_clock::now();
+        first_bypass_callback_percent = percent_of_deadline(
+            std::chrono::duration<double, std::nano>(end - begin).count());
+        for (std::size_t callback = 0U; callback + 1U < kWarmupCallbacks;
+             ++callback) {
+            block.fill(0.0F);
+            effect.process_bypassed(block, kChannels);
+        }
+    }
 
     std::vector<double> timings;
     timings.reserve(kMeasuredCallbacks);
     double checksum = 0.0;
     for (std::size_t callback = 0U; callback < kMeasuredCallbacks; ++callback) {
-        prepare_input(block, callback + kWarmupCallbacks);
+        if (bypassed) {
+            block.fill(0.0F);
+        } else {
+            prepare_input(block, callback + kWarmupCallbacks);
+        }
         const auto begin = std::chrono::steady_clock::now();
-        effect.process(block, kChannels);
+        if (bypassed) {
+            effect.process_bypassed(block, kChannels);
+        } else {
+            effect.process(block, kChannels);
+        }
         const auto end = std::chrono::steady_clock::now();
         timings.push_back(
             std::chrono::duration<double, std::nano>(end - begin).count());
@@ -106,7 +128,12 @@ void run_profile(const Profile& profile) {
               << "% max=" << percent_of_deadline(timings.back())
               << "% deadline_misses=" << deadline_misses << '/'
               << kMeasuredCallbacks << " of 2.6667 ms; checksum="
-              << checksum << '\n';
+              << checksum;
+    if (bypassed) {
+        std::cout << " first_bypass_callback="
+                  << first_bypass_callback_percent << "% budget";
+    }
+    std::cout << '\n';
 }
 
 } // namespace
@@ -117,6 +144,8 @@ int main() {
     large_slow_tail.reverb_size = 1.0F;
     large_slow_tail.decay_seconds = 12.0F;
     large_slow_tail.mix = 0.75F;
+    auto bypass_tail = large_slow_tail;
+    bypass_tail.spillover = true;
 
     std::cout << std::fixed << std::setprecision(4)
               << "Project-authored Plex Verb benchmark; 48 kHz stereo, "
@@ -128,5 +157,8 @@ int main() {
               << "latency, not end-to-end audio-route latency.\n";
     run_profile({"project-default", project_default});
     run_profile({"maximum-project-size-long-decay", large_slow_tail});
+    run_profile({"maximum-project-size-long-decay-tail-on-bypass",
+                 bypass_tail}, true);
+    run_profile({"default-off-bypass-steady-state", project_default}, true);
     return 0;
 }

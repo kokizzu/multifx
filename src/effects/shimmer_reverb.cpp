@@ -116,6 +116,23 @@ void ShimmerReverb::configure(ShimmerReverbParameters parameters) noexcept {
 
 void ShimmerReverb::process(std::span<float> interleaved,
                             std::uint16_t channels) noexcept {
+    cleared_while_bypassed_ = false;
+    process_impl(interleaved, channels, false);
+}
+
+void ShimmerReverb::process_bypassed(std::span<float> interleaved,
+                                     std::uint16_t channels) noexcept {
+    if (!parameters_.spillover) {
+        if (!cleared_while_bypassed_) reset();
+        return;
+    }
+    cleared_while_bypassed_ = false;
+    process_impl(interleaved, channels, true);
+}
+
+void ShimmerReverb::process_impl(std::span<float> interleaved,
+                                 std::uint16_t channels,
+                                 bool bypassed) noexcept {
     if (channels != channels_ || channels == 0) return;
 
     const std::size_t frames = interleaved.size() / channels_;
@@ -138,13 +155,16 @@ void ShimmerReverb::process(std::span<float> interleaved,
             for (std::uint16_t channel = 0; channel < channels_; ++channel) {
                 const std::size_t source_index = source_offset + channel;
                 const std::size_t scratch_index = scratch_offset + channel;
-                const float dry = std::isfinite(interleaved[source_index])
-                    ? std::clamp(interleaved[source_index], -8.0F, 8.0F)
+                const float raw_dry = std::isfinite(interleaved[source_index])
+                    ? interleaved[source_index]
                     : 0.0F;
+                const float dry = std::clamp(raw_dry, -8.0F, 8.0F);
                 const std::size_t ring_index = ring_frame * channels_ + channel;
-                dry_buffer_[scratch_index] = dry;
+                dry_buffer_[scratch_index] = bypassed ? raw_dry : dry;
                 wet_buffer_[scratch_index] = std::clamp(
-                    dry + feedback_ring_[ring_index] * feedback_, -8.0F, 8.0F);
+                    (bypassed ? 0.0F : dry) +
+                        feedback_ring_[ring_index] * feedback_,
+                    -8.0F, 8.0F);
             }
         }
 
@@ -173,8 +193,12 @@ void ShimmerReverb::process(std::span<float> interleaved,
                 const float blended_wet =
                     wet_sample * (1.0F - shimmer_intensity_buffer_[frame]) +
                     pitched_sample * shimmer_intensity_buffer_[frame];
-                const float output = dry_buffer_[index] * (1.0F - mix_buffer_[frame]) +
-                                     blended_wet * mix_buffer_[frame] * level_buffer_[frame];
+                const float output = bypassed
+                    ? dry_buffer_[index] + blended_wet * mix_buffer_[frame] *
+                                               level_buffer_[frame]
+                    : dry_buffer_[index] * (1.0F - mix_buffer_[frame]) +
+                          blended_wet * mix_buffer_[frame] *
+                              level_buffer_[frame];
                 interleaved[output_offset + channel] = finite_sample(output);
             }
         }
@@ -201,6 +225,7 @@ void ShimmerReverb::reset() noexcept {
     mix_step_ = 0.0F;
     level_step_ = 0.0F;
     ramp_remaining_ = 0;
+    cleared_while_bypassed_ = true;
 }
 
 float ShimmerReverb::bounded(float value, float fallback,

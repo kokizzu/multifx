@@ -102,7 +102,8 @@ void test_identity_bounds_and_constructor_validation() {
             "memory accounting must include the reverb and pitch-shifter state");
     const auto defaults = effect.parameters();
     require(defaults.decay_seconds == 3.0F && defaults.feedback == 0.25F &&
-                defaults.pitch_semitones == 12.0F && defaults.mix == 0.25F,
+                defaults.pitch_semitones == 12.0F && defaults.mix == 0.25F &&
+                !defaults.spillover,
             "project-authored defaults changed unexpectedly");
 
     auto parameters = defaults;
@@ -315,6 +316,33 @@ void test_process_does_not_allocate_and_recovers_from_invalid_samples() {
             "process() must not allocate after construction");
 }
 
+void test_bypass_tail_switch_is_opt_in() {
+    std::array<float, 1> impulse{1.0F};
+    std::array<float, 48000> bypass{};
+
+    tabletfx::ShimmerReverbParameters dry_parameters;
+    dry_parameters.mix = 1.0F;
+    dry_parameters.shimmer_intensity = 0.0F;
+    dry_parameters.decay_seconds = 0.8F;
+    tabletfx::ShimmerReverb dry_effect(kSampleRate, 1U, dry_parameters);
+    dry_effect.process(impulse, 1U);
+    dry_effect.process_bypassed(bypass, 1U);
+    require(std::all_of(bypass.begin(), bypass.end(), [](float sample) {
+                return sample == 0.0F;
+            }), "default-off bypass must clear the Shimmer Reverb tail");
+
+    tabletfx::ShimmerReverbParameters tails_parameters = dry_parameters;
+    tails_parameters.spillover = true;
+    tabletfx::ShimmerReverb tails_effect(kSampleRate, 1U, tails_parameters);
+    impulse[0] = 1.0F;
+    bypass.fill(0.0F);
+    tails_effect.process(impulse, 1U);
+    tails_effect.process_bypassed(bypass, 1U);
+    require(energy(std::vector<float>(bypass.begin(), bypass.end()), 0U,
+                   bypass.size()) > 1.0e-8,
+            "enabled bypass tails must emit stored Shimmer Reverb audio");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -346,6 +374,7 @@ int main() {
         test_feedback_extends_the_reverb_tail();
         test_irregular_blocks_stereo_isolation_and_reset();
         test_process_does_not_allocate_and_recovers_from_invalid_samples();
+        test_bypass_tail_switch_is_opt_in();
         std::cout << "All shimmer reverb tests passed.\n";
         return 0;
     } catch (const std::exception& error) {

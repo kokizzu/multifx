@@ -22,6 +22,9 @@ struct PlexVerbParameters {
     // Mix of 0 passes finite input samples through sample-exactly; only the
     // feedback-network excitation uses the bounded wet-input level.
     float mix = 0.25F;
+    // Project-authored block-bypass tail policy. Off clears the network when
+    // bypassed; On processes its existing tail with no new wet input.
+    bool spillover = false;
 };
 
 class PlexVerb final : public Effect {
@@ -41,6 +44,8 @@ public:
     void configure(PlexVerbParameters parameters) noexcept;
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
+    void process_bypassed(std::span<float> interleaved,
+                          std::uint16_t channels) noexcept override;
     void reset() noexcept override;
     [[nodiscard]] std::size_t memory_bytes() const noexcept override;
 
@@ -56,6 +61,8 @@ private:
                                    float delay_samples) const noexcept;
     void update_targets() noexcept;
     void advance_parameters() noexcept;
+    void process_impl(std::span<float> interleaved, std::uint16_t channels,
+                      bool bypassed) noexcept;
     [[nodiscard]] static float finite_or(float value,
                                          float fallback) noexcept;
 
@@ -79,6 +86,7 @@ private:
     std::size_t parameter_ramp_total_ = 0U;
     std::size_t parameter_ramp_remaining_ = 0U;
     float damping_alpha_ = 0.0F;
+    bool cleared_while_bypassed_ = true;
 };
 
 } // namespace tabletfx

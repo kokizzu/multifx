@@ -2345,3 +2345,39 @@ effect chain, Android/Linux/Windows device performance, or a vendor DSP meter.
 The Windows MinGW cross-build verifies compilation only. Human listening,
 owned-device comparison, exact FM9 Mark II Turbo applicability, installed
 firmware, and sustained target-device timing remain open.
+
+## Reverb bypass tails — REV-17 (2026-12-08)
+
+This checkpoint audits shared control roles across the six flagship product
+families and adds an optional bypass-tail drain to three existing project
+reverbs. It does not claim manufacturer settings, algorithms, preset-change
+spillover, DSP, or sound parity. The block option defaults Off; when On, the
+existing reverb state continues over the immediate dry path without another
+buffer. Native tests verify both clear-on-bypass and retained tails. Browser
+tests use local prerecorded Guitar-TECHS stereo DI and the categorized
+Reverb/WASM Play route. All reported CPU values are isolated C++ processor
+time as a share of a 2.6667 ms desktop callback budget (48 kHz stereo,
+128 frames, Ryzen 9 5950X Release), not end-to-end/device cost or a hardware
+modeler's DSP meter.
+
+| Effect | Native / active WASM state | Latency and wet timing | CPU p50 / p95 / p99 / p99.9 / max (% budget) | Deadline misses |
+|---|---:|---|---|---:|
+| Plex Verb, project default active | 97,096 / 97,064 B | Dry 0 frames; wet onset 1,065 frames at default Size | 0.3589 / 0.5712 / 0.8003 / 1.4974 / 4.1457 | 0/20,000 |
+| Plex Verb, maximum Size/Decay, tails on bypass | 97,096 / 97,064 B | Dry 0 frames; existing tail state only | 0.3533 / 0.5550 / 0.7598 / 1.1569 / 6.3958 | 0/20,000 |
+| Plex Verb, default-off steady bypass | 97,096 / 0 B while disabled | Dry 0 frames; network is cleared once | 0.0008 / 0.0011 / 0.0011 / 0.0011 / 0.0776 | 0/20,000 |
+| Shimmer Verb, project default active | 164,072 / 164,048 B | Dry 0 frames; wet onset 528 frames (11 ms) | 0.3762 / 0.6626 / 0.7695 / 1.0373 / 2.8290 | 0/20,000 |
+| Shimmer Verb, maximum Size/Decay/Shimmer, tails on bypass | 164,072 / 164,048 B | Dry 0 frames; existing tail state only | 0.7493 / 0.9987 / 1.2206 / 2.0056 / 9.3388 | 0/20,000 |
+| Shimmer Verb, default-off steady bypass | 164,072 / 0 B while disabled | Dry 0 frames; network is cleared once | 0.0008 / 0.0011 / 0.0011 / 0.0011 / 0.2832 | 0/20,000 |
+| Shimmer Reverb, project default active | 649,896 / 644,936 B | Dry 0 frames; wet pitch return has 128-frame ring plus pitch-shifter latency | 11.6407 / 17.2985 / 20.1868 / 23.9088 / 34.0322 | 0/20,000 |
+| Shimmer Reverb, maximum decay, tails on bypass | 649,896 / 644,936 B | Dry 0 frames; existing tail state only | 13.2941 / 19.0985 / 21.7652 / 26.9250 / 54.0345 | 0/20,000 |
+| Shimmer Reverb, default-off steady bypass | 649,896 / 0 B while disabled | Dry 0 frames; network is cleared once | 0.0008 / 0.0011 / 0.0011 / 0.0011 / 0.0105 | 0/20,000 |
+
+The bypass-tail profiles add no state bytes or process-time allocations.
+Observed first bypass-callback cost was 0.5487% of budget for Plex Verb,
+0.3791% for Shimmer Verb, and 12.6011% for Shimmer Reverb; these are
+one-run transition timings. `make web-test-fractal-plex-verb` checks dry
+identity, zero Mix, wet output, and deterministic replay. `make
+web-test-hall-reverb-ducking` checks tails on bypass for Plex Verb, Shimmer
+Verb, Shimmer Reverb, and the other supported project reverb types. Human
+listening, physical-device comparison, exact installed firmware, and sustained
+Android/Linux/Windows timing remain manual.

@@ -1,5 +1,23 @@
 # Fractal Audio Systems
 
+### FM9 Reverb shared controls and spillover (REV-17, 2026-12-08)
+
+The November 2026 [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf),
+printed pp. 93–96, documents Mix, Time (T60), Predelay, Size, Crossover
+Frequency, Low Freq Time, High Freq Time, Low Cut, and High Cut for Reverb;
+the plate and spring types have different parameter sets. It does not name a
+generic Reverb control called Damping. The EQ page's Low/High Cut controls are
+filtering, separate from frequency-dependent decay times. Most bounds and
+defaults are not published there.
+
+The block also lists Bypass and Bypass Mode, with available modes varying by
+block. Reverb supports the separate global Spillover option across preset
+changes; global OFF/DELAY/REVERB/BOTH and scene/IA-switch behavior are distinct.
+The guide says Echo Density and quality settings affect CPU but gives no
+numeric per-Reverb DSP percentage. FM9 downloads v12.0 name FM9 Original/Turbo,
+not Mark II Turbo; exact SKU applicability and installed firmware remain
+unverified.
+
 ## FM9 Mark II Turbo
 
 ### Lower-octave ambience and Reverb pitch voices (REV-10, 2026-12-08)
