@@ -2525,3 +2525,19 @@ full-chain workload, the six flagship devices' DSP meters, or target-device
 performance. Windows WASAPI processor tests and MinGW cross-build pass, but
 physical Windows playback, Android/Linux/Windows target-device timing, and
 human listening remain manual.
+
+## Fractal-family-inspired Guitar Graphic EQ expansion — EQF-03 (2026-12-09)
+
+The November 2026 Fractal Audio Blocks Guide, printed p.53, documents 5/7/8/10-band graphic layouts, Constant/Variable Q, individual gain through ±12 dB, Master Q, and shelving outer bands. The project adds a selectable 10-band layout, Constant/Variable Q, and Master Q to the existing Guitar Graphic EQ picker ID 25. Existing 5/7-band layouts and the 7-band Constant-Q default are preserved. All project bands currently remain peaking filters; the Fractal outer shelves are a documented gap. The guide names FM9 among its original products, while the FM9 Downloads page describes its coverage as Axe-Fx III/FM3 and firmware v12.0 as FM9 Original/Turbo; exact Mark II Turbo applicability and installed firmware remain unknown. No Fractal DSP, settings, or sound parity is claimed.
+
+Native Release measurements used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame callbacks (2.6667 ms deadline), 2,000 warm-up and 5,000 measured callbacks per profile. Each profile processes deterministic noise; coefficients and input-buffer copies are outside the timed `process()` call. The 7-band comparison activates all seven bands with alternating +3/−3 dB; each 10-band profile activates all ten with the same pattern. The 10-band Variable-Q profile uses Master Q 1.5. Percentages are isolated processor-call time as a share of one callback budget; these do not measure a complete chain or target-device DSP.
+
+| Profile | Median across four runs p50 / p95 / p99 / p99.9 (%) | Maximum observed across runs (%) | Fixed state |
+|---|---:|---:|---:|
+| 7-band, all seven bands active | 0.1530 / 0.3844 / 0.5565 / 0.8625 (one recorded run) | 2.5842 | 432 B |
+| 10-band, Constant Q | 0.3353 / 0.5770 / 0.8589 / 2.3081 | 30.3042 | 432 B |
+| 10-band, Variable Q, Master Q 1.5 | 0.4701 / 0.6164 / 0.8746 / 3.7805 | 433.9032 | 432 B |
+
+The all-active 7-band row has one run because the earlier 7-band benchmark activates only three bands; that older profile is retained separately in the historical table above. The four Variable-Q runs had individual maxima of 22.2955%, 58.8481%, 1.2908%, and 433.9032%; the last is a scheduler-sensitive outlier and exceeds one callback deadline, so it is retained rather than hidden. Median p95 for the same profile was 0.6164%, and median p99.9 was 3.7805%. The Constant-Q maxima were 8.4779%, 30.3042%, 3.7947%, and 12.6611%. These maxima are host timing observations, not a hard real-time guarantee.
+
+Native tests verify no allocation in `process()`; the EQ adds no delay line or fixed algorithmic latency. The 10-band native state remains 432 B, unchanged from the existing 7-band object. A focused WASAPI processor harness reports 0.3298% active p95 and 0.2852% incremental p95 at the same callback size, with 1,680 B EQ memory in that wrapper; it runs under the Linux test harness and is not a physical Windows timing claim. Browser/WASM Play/native parity passes on the local prerecorded Guitar-TECHS guitar DI; the browser uses the existing fixed 96 MiB linear memory (100,663,296 B), so this run does not measure per-effect incremental WASM memory. Physical Windows playback, Android/Linux/Windows device timing, exact installed firmware, and human listening remain manual.

@@ -246,6 +246,9 @@ struct Options {
     bool guitar_graphic_eq_enabled = false;
     tabletfx::GuitarGraphicEQLayout guitar_graphic_eq_layout =
         tabletfx::GuitarGraphicEQLayout::SevenBand;
+    tabletfx::GuitarGraphicEQBandwidthMode guitar_graphic_eq_bandwidth_mode =
+        tabletfx::GuitarGraphicEQBandwidthMode::ConstantQ;
+    float guitar_graphic_eq_master_q = 1.0F;
     std::array<float, tabletfx::GuitarGraphicEQ::kMaximumBands> guitar_graphic_eq_gains{};
     bool bass_graphic_eq_enabled = false;
     tabletfx::BassGraphicEQLayout bass_graphic_eq_layout =
@@ -540,19 +543,32 @@ std::uint8_t parse_delay_head_mask(std::string_view value) {
     return mask;
 }
 
+template <std::size_t BandCount>
 bool set_graphic_eq_band_gain(std::string_view key, std::string_view prefix,
-                              std::array<float, 7>& gains, bool& enabled,
-                              float value) {
+                              std::array<float, BandCount>& gains,
+                              bool& enabled, float value) {
     constexpr std::string_view suffix = "-gain-db";
     if (!key.starts_with(prefix) || !key.ends_with(suffix)) {
         return false;
     }
     const std::string_view band_text = key.substr(
         prefix.size(), key.size() - prefix.size() - suffix.size());
-    if (band_text.size() != 1 || band_text.front() < '1' || band_text.front() > '7') {
-        throw std::invalid_argument("Graphic EQ band gain options must use a band number from 1 to 7");
+    if (band_text.empty() || band_text.size() > 2U) {
+        throw std::invalid_argument("Graphic EQ band number is outside the available layout range");
     }
-    const std::size_t band = static_cast<std::size_t>(band_text.front() - '1');
+    std::size_t band_number = 0U;
+    for (const char character : band_text) {
+        if (character < '0' || character > '9') {
+            throw std::invalid_argument("Graphic EQ band number must contain only digits");
+        }
+        band_number = band_number * 10U +
+                      static_cast<std::size_t>(character - '0');
+    }
+    if (band_number == 0U || band_number > gains.size()) {
+        throw std::invalid_argument(
+            "Graphic EQ band gain options must use an available band number");
+    }
+    const std::size_t band = band_number - 1U;
     gains[band] = value;
     enabled = true;
     return true;
@@ -2439,8 +2455,38 @@ Options parse_options(int argc, char** argv, int first) {
                 options.guitar_graphic_eq_layout = tabletfx::GuitarGraphicEQLayout::FiveBand;
             } else if (value == "7" || value == "seven") {
                 options.guitar_graphic_eq_layout = tabletfx::GuitarGraphicEQLayout::SevenBand;
+            } else if (value == "10" || value == "ten") {
+                options.guitar_graphic_eq_layout = tabletfx::GuitarGraphicEQLayout::TenBand;
             } else {
-                throw std::invalid_argument("Guitar EQ layout must be 5/five or 7/seven");
+                throw std::invalid_argument("Guitar EQ layout must be 5/five, 7/seven, or 10/ten");
+            }
+            options.guitar_graphic_eq_enabled = true;
+            continue;
+        }
+        if (key == "--guitar-eq-q-mode") {
+            const std::string_view value(argv[++i]);
+            if (value == "constant" || value == "constant-q") {
+                options.guitar_graphic_eq_bandwidth_mode =
+                    tabletfx::GuitarGraphicEQBandwidthMode::ConstantQ;
+            } else if (value == "variable" || value == "variable-q") {
+                options.guitar_graphic_eq_bandwidth_mode =
+                    tabletfx::GuitarGraphicEQBandwidthMode::VariableQ;
+            } else {
+                throw std::invalid_argument(
+                    "Guitar EQ Q mode must be constant or variable");
+            }
+            options.guitar_graphic_eq_enabled = true;
+            continue;
+        }
+        if (key == "--guitar-eq-master-q") {
+            options.guitar_graphic_eq_master_q =
+                parse_float(key, argv[++i]);
+            if (options.guitar_graphic_eq_master_q <
+                    tabletfx::GuitarGraphicEQ::kMinimumMasterQ ||
+                options.guitar_graphic_eq_master_q >
+                    tabletfx::GuitarGraphicEQ::kMaximumMasterQ) {
+                throw std::invalid_argument(
+                    "Guitar EQ Master Q must be within the project range 0.25..4");
             }
             options.guitar_graphic_eq_enabled = true;
             continue;
@@ -4393,6 +4439,8 @@ std::vector<std::unique_ptr<tabletfx::Effect>> make_effects(const Options& optio
     if (options.guitar_graphic_eq_enabled) {
         auto eq = std::make_unique<tabletfx::GuitarGraphicEQ>(
             static_cast<float>(sample_rate), channels, options.guitar_graphic_eq_layout);
+        eq->set_bandwidth_mode(options.guitar_graphic_eq_bandwidth_mode);
+        eq->set_master_q(options.guitar_graphic_eq_master_q);
         for (std::size_t band = 0; band < options.guitar_graphic_eq_gains.size(); ++band) {
             const float gain_db = options.guitar_graphic_eq_gains[band];
             if (gain_db != 0.0F && !eq->set_band_gain_db(band, gain_db)) {
@@ -6177,6 +6225,39 @@ void run_bench() {
         static_cast<void>(effect->set_band_gain_db(6, 1.5F));
         return effect;
     }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("guitar-graphic-eq-seven-band-all-active", [=] {
+        auto effect = std::make_unique<tabletfx::GuitarGraphicEQ>(
+            static_cast<float>(sample_rate), channels,
+            tabletfx::GuitarGraphicEQLayout::SevenBand);
+        for (std::size_t band = 0; band < effect->band_count(); ++band) {
+            const float gain_db = band % 2U == 0U ? 3.0F : -3.0F;
+            static_cast<void>(effect->set_band_gain_db(band, gain_db));
+        }
+        return effect;
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("guitar-graphic-eq-ten-band-constant-q", [=] {
+        auto effect = std::make_unique<tabletfx::GuitarGraphicEQ>(
+            static_cast<float>(sample_rate), channels,
+            tabletfx::GuitarGraphicEQLayout::TenBand);
+        for (std::size_t band = 0; band < effect->band_count(); ++band) {
+            const float gain_db = band % 2U == 0U ? 3.0F : -3.0F;
+            static_cast<void>(effect->set_band_gain_db(band, gain_db));
+        }
+        return effect;
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("guitar-graphic-eq-ten-band-variable-q", [=] {
+        auto effect = std::make_unique<tabletfx::GuitarGraphicEQ>(
+            static_cast<float>(sample_rate), channels,
+            tabletfx::GuitarGraphicEQLayout::TenBand);
+        effect->set_bandwidth_mode(
+            tabletfx::GuitarGraphicEQBandwidthMode::VariableQ);
+        effect->set_master_q(1.5F);
+        for (std::size_t band = 0; band < effect->band_count(); ++band) {
+            const float gain_db = band % 2U == 0U ? 3.0F : -3.0F;
+            static_cast<void>(effect->set_band_gain_db(band, gain_db));
+        }
+        return effect;
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
     benchmark_one("bass-graphic-eq", [=] {
         auto effect = std::make_unique<tabletfx::BassGraphicEQ>(
             static_cast<float>(sample_rate), channels,
@@ -6571,7 +6652,9 @@ void print_usage() {
                  " [--fet-compressor-makeup-db dB]\n"
               << "                 [--eq-bandN-frequency-hz Hz] [--eq-bandN-gain-db dB] [--eq-bandN-q Q] (N=1..3)\n"
                << "                 [--five-band-eq-bandN-frequency-hz Hz] [--five-band-eq-bandN-gain-db dB] [--five-band-eq-bandN-q Q] (N=1..5)\n"
-              << "                 [--guitar-graphic-eq] [--guitar-eq-layout 5|7] [--guitar-eq-bandN-gain-db dB] (N=1..7)\n"
+              << "                 [--guitar-graphic-eq] [--guitar-eq-layout 5|7|10]"
+                 " [--guitar-eq-bandN-gain-db dB] (N=1..10)"
+                 " [--guitar-eq-q-mode constant|variable] [--guitar-eq-master-q 0.25..4]\n"
               << "                 [--bass-graphic-eq] [--bass-eq-layout 4|7] [--bass-eq-bandN-gain-db dB] (N=1..7)\n"
               << "                 [--shelf-tilt-eq] [--shelf-tilt-mode low-shelf|high-shelf|tilt]"
                  " [--shelf-tilt-frequency-hz Hz] [--shelf-tilt-gain-db dB]\n"

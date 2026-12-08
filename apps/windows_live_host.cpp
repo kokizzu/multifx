@@ -26,8 +26,12 @@ void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
               << " [--effect clean-boost|peak-limiter|audio-driven-synth|"
                  "prime-drum-machine|prime-drum-machine-count-in|"
-                 "mono-guitar-synth]"
+                 "mono-guitar-synth|guitar-graphic-eq]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
+                 " [--guitar-eq-layout 5|7|10]"
+                 " [--guitar-eq-q-mode constant|variable]"
+                 " [--guitar-eq-master-q 0.25..4]"
+                 " [--guitar-eq-band 1..N gain-db]..."
                  " [--output-eq-bypass on|off]"
                  " [--output-eq-band 1-5 <type> <assignment> <gain-db>"
                  " <frequency-hz> <q> <bypassed|active>]...\n"
@@ -39,6 +43,12 @@ void print_usage(const char* executable) {
                  "prime-drum-machine-count-in plays one bar before the pattern.\n"
               << "mono-guitar-synth tracks a monophonic guitar input and adds a "
                  "generated synth voice; its arpeggiator defaults off.\n"
+              << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
+                 "Band gains are -12..12 dB; Master Q is 0.25..4. "
+                 "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
+              << "Example: --effect guitar-graphic-eq --guitar-eq-layout 10 "
+                 "--guitar-eq-q-mode variable --guitar-eq-master-q 1 "
+                 "--guitar-eq-band 5 3\n"
               << "Example: --effect mono-guitar-synth "
                  "--mono-guitar-synth-arpeggiator on\n"
               << "Output EQ is separate from the selected effect and defaults bypassed. "
@@ -78,7 +88,8 @@ int main(int argc, char** argv) {
     }
 
     WasapiLiveEffectProcessor processor(options.selected_effect,
-                                        options.mono_guitar_synth);
+                                        options.mono_guitar_synth,
+                                        options.guitar_graphic_eq);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
@@ -127,6 +138,23 @@ int main(int argc, char** argv) {
                   << (options.mono_guitar_synth.arpeggiator_enabled
                           ? "on"
                           : "off");
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::guitar_graphic_eq) {
+        std::cout << ", layout="
+                  << (options.guitar_graphic_eq.layout ==
+                              tabletfx::GuitarGraphicEQLayout::FiveBand
+                          ? "5-band"
+                          : options.guitar_graphic_eq.layout ==
+                                    tabletfx::GuitarGraphicEQLayout::TenBand
+                                ? "10-band"
+                                : "7-band")
+                  << ", q-mode="
+                  << (options.guitar_graphic_eq.bandwidth_mode ==
+                              tabletfx::GuitarGraphicEQBandwidthMode::VariableQ
+                          ? "variable"
+                          : "constant")
+                  << ", master-q=" << options.guitar_graphic_eq.master_q;
     }
     std::cout << ". Press Ctrl+C to stop.\n";
 

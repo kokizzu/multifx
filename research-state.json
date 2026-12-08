@@ -4,48 +4,49 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "424e5c6e9c2e19b20f3f9bd02d9d105a62a5afe1",
+  "previous_checkpoint_commit": "0e9d4e26586dca83eaf183a3317b0e2b22994646",
   "latest_audit": {
-    "name": "HeadRush Prime-inspired step/arpeggiator mode on Mono Guitar Synth — SYN-17",
-    "device": "HeadRush Prime; v4.0.0 source notes checked via the v4.1.1 cumulative notes, current v5.2.0 guide listing reviewed; installed firmware unknown.",
-    "feature": "Verified that Prime v4.0 added arpeggiator controls to Hybrid Synth, Electric Piano, and DB-33 Organ, without publishing the controls or behavior. Implemented a project-authored optional step/arpeggiator mode on existing Mono Guitar Synth ID 52; no Prime algorithm, settings, or sound parity is claimed.",
+    "name": "Fractal-family-inspired Guitar Graphic EQ expansion — EQF-03",
+    "device": "Fractal Audio Blocks Guide, November 2026, printed p.53; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Expanded the existing Guitar Graphic EQ picker ID 25 with a project-authored 10-band layout, Constant/Variable Q, and Master Q while preserving the 5/7-band defaults and behavior.",
     "date": "2026-12-09",
-    "category": "Synth",
+    "category": "Equalizer",
     "official_sources": [
       {
-        "title": "HeadRush Prime firmware update instructions v4.1.1 (includes the v4.0.0 changelog)",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/FW/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v4.1.1.pdf",
-        "revision": "Cumulative update notes checked 2026-12-08; the v4.0.0 notes say Arpeggiator controls were added to Hybrid Synth, Electric Piano, and DB-33 Organ. They provide no pattern, note order, timing, gate, trigger, note-off, numeric bounds, defaults, DSP, or latency."
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "revision": "November 2026, Graphic EQ subsection printed p.53. Documents 5/7/8/10-band layouts, Constant/Variable Q, ±12 dB band gain, shelving outer bands, and Master Q."
       },
       {
-        "title": "HeadRush Prime User Guide v5.2.0",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf",
-        "revision": "Current Downloads page listing checked 2026-12-08; PDF text was extracted 2026-12-04. Generic editing sections pp. 22–30 and full-text search did not expose the three synth blocks or a model-specific arpeggiator table. Installed firmware unknown."
+        "title": "Fractal FM9 Downloads",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Checked 2026-12-09; describes the Blocks Guide as Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo by name."
       },
       {
-        "title": "HeadRush Prime product page",
-        "url": "https://www.headrushfx.com/products/prime/",
-        "revision": "Checked 2026-12-08; lists Hybrid Synth, Electric Piano, and DB-33 Organ in the Synth family. Product listing does not establish arpeggiator controls or input-note polyphony."
+        "title": "Fractal FM9 Mark II Turbo product page",
+        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+        "revision": "Product variant checked 2026-12-09; product listing does not establish Blocks Guide applicability or installed firmware."
       }
     ],
-    "documented_controls": "The v4.0.0 changelog establishes only that Arpeggiator controls exist on Hybrid Synth, Electric Piano, and DB-33 Organ. The checked Prime v5.2.0 guide and update notes expose no Prime-specific step count/pattern, note order, rate/division, gate/note-off, trigger, numeric range, default, DSP, or latency. Oscillator/layer count does not establish input-note polyphony.",
-    "project_controls": "Existing Mono Guitar Synth ID 52 / Synth category; optional arpeggiator Off by default. Project defaults: four semitone steps [0,+4,+7,+12], Eighth division, 120 BPM, 80% gate, 5 ms note release, and 250 ms Free step. Bounds: 1–16 steps, −24…+24 semitones, 30–300 BPM, 5–100% gate, 1–100 ms release, and 10–2,000 ms Free step. The shared monophonic tracker covers approximately 55–1,100 Hz and uses a 1,024-sample window (~21.333 ms at 48 kHz); it is not polyphonic chord tracking. No Prime settings or parity are claimed.",
-    "status": "Implementation and automated verification are complete in native C++, CLI/offline render, browser/WASM normal Play, and the Windows WASAPI path. The checkpoint is ready for a normal main-branch commit/push. Physical listening and sustained target-device timing remain manual.",
+    "documented_controls": "Graphic EQ lists 5/7/8/10-band types; Constant/Variable Q for those layouts; individual gains through ±12 dB; shelving outer bands; and Master Q (1.0 typical one-octave width, lower Q wider and higher Q narrower). The guide introduction names FM9 among its original products, but exact Mark II Turbo applicability remains unresolved.",
+    "project_controls": "Existing Guitar Graphic EQ ID 25 offers 5/7/10 bands at 100/250/630/1600/4000 Hz, 100/200/400/800/1600/3200/6400 Hz, and 31.5/63/125/250/500/1000/2000/4000/8000/16000 Hz. Default remains 7-band Constant Q, Master Q 1.0. Gain is ±12 dB, Master Q is 0.25–4, and project-authored Variable Q widens below full gain. All bands remain peaking filters; no Fractal shelves/settings/DSP/sound parity is claimed.",
+    "status": "Native, CLI, browser/WASM local prerecorded guitar Play/native comparison, Linux-hosted WASAPI processor tests, and MinGW cross-build pass. Native state is 432 B, fixed algorithm latency is zero, and process() allocates nothing. Physical listening and target-device timing remain manual.",
     "verification": {
-      "native": "make -s test-mono-guitar-synth-arpeggiator and make -s test pass. The full run passes documentation validation, 13 fixture-safety checks, six descriptor checks, and 164/164 CTests; focused cases cover arpeggiator tempo/pattern/gate/release behavior, lost-input note release, bounds, deterministic reset, stereo, and no process allocation.",
-      "browser": "make -s web-test-mono-guitar-synth-arpeggiator passes HeadlessChrome 151 on the existing local 48 kHz stereo Guitar-TECHS DI fixture through the categorized Synth row ID 52 and normal Play button. The latest 3-second capture with four steps [0,4,7,12], Free 180 ms, and 100% gate produced peak 0.597043 and sampled RMS −6.8 dBFS; the test verifies output during playback, not only a retained transient peak.",
-      "windows": "make -s test-windows-host passes the focused WASAPI processor/host-option test 1/1. make -s windows-cross-build builds 109/109 MinGW targets, including tabletfx_windows_live_host.exe and WASAPI tests; tests cover default-off/enabled mode, invalid settings, ready-state behavior, synthesized output, and zero callback allocations. This is cross-build and Linux-hosted callback coverage, not physical Windows playback.",
-      "performance": "Three Release runs on AMD Ryzen 9 5950X at 48 kHz stereo/128 frames (2.6667 ms budget), 3,000 warm-up and 20,000 measured callbacks/profile. Four-step median CPU mean/p50/p95/p99/p99.9 was 2.4952/4.0875/5.7000/8.4375/11.8875%; 16-step stress median was 2.4696/2.7375/5.6625/8.3250/11.8125%. Every profile had 0/20,000 deadline misses. Scheduler-sensitive maxima ranged 14.0250–46.9125% for four steps and 14.4000–26.0250% for 16 steps. The whole processor state is 1,027,032 B (+2,272 B versus the prior synth record), no new buffer or fixed audio latency is added, and process() allocates nothing. These are desktop processor-call measurements, not a flagship DSP meter, isolated incremental arpeggiator cost, full-chain load, or target-device guarantee.",
-      "documentation": "Updated IMPLEMENTATION_CHECKLIST.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, and research-state.json. Documentation, research-state, checklist/order, and git diff checks are recorded after the final state update."
+      "native": "make -s test passes documentation validation, 13 fixture checks, six descriptor checks, and 164/164 CTests, including Guitar Graphic EQ and WASAPI processor tests.",
+      "browser": "make -s web-test passes HeadlessChrome 151 with the local Guitar-TECHS DI, categorized EQ controls, normal Play, and browser/native chain comparison. Fixed WASM linear memory is 100663296 B; per-effect incremental WASM memory was not isolated.",
+      "windows": "make -s test-windows-host passes 1/1 focused WASAPI processor tests; make -s windows-cross-build passes the MinGW build. These do not establish physical Windows playback or Windows device timing.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms), 2000 warm-up and 5000 measured callbacks. One fully active 7-band profile measured p50/p95/p99/p99.9/max 0.1530/0.3844/0.5565/0.8625/2.5842%. Across four runs, 10-band Constant Q median p50/p95/p99/p99.9 was 0.3353/0.5770/0.8589/2.3081% (max range 3.7947–30.3042%); Variable Q was 0.4701/0.6164/0.8746/3.7805% (max range 1.2908–433.9032%). The largest Variable-Q outlier exceeded one callback deadline and is retained as scheduler-sensitive data.",
+      "documentation": "make test-docs passed (331 source requirements, 347 tracked rows); make research-verify passed (137 completed checkpoints, 18 queued items); jq empty research-state.json and make diff-check passed. No workflow files changed."
     },
     "remaining": [
-      "Human listening, physical Prime comparison if available, installed device firmware confirmation, and sustained Android/Linux/Windows target-device timing remain manual.",
-      "Prime model-specific arpeggiator controls and behavior remain unpublished in the checked sources; no Prime settings, DSP, algorithm, input-polyphony, or sound parity is claimed."
+      "Physical Windows playback, Android/Linux/Windows device timing, and human listening remain manual.",
+      "Exact FM9 Mark II Turbo guide/firmware applicability and installed unit firmware remain unknown.",
+      "Fractal's documented shelving outer bands are not implemented; all project bands remain peaking filters."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Select the next source-backed P0/P1 effect from the six-model active checklist after SYN-17 publication.",
+    "next_device": "Select the next source-backed P0/P1 effect from the six-model active checklist after EQF-03 publication.",
     "next_feature": "Review the remaining unchecked implementation rows and current source notes for Axom Max, Tone Master Pro, Helix Stadium XL, FM9 Mark II Turbo, HeadRush Prime, and XR1. Choose one independently testable effect whose exact-model source publishes actionable control/behavior evidence; preserve documentation-limited Prime unknowns, implement it as a project-authored processor with a sane disabled default, native/browser/WASM/Windows coverage, fixed-memory/allocation checks, and callback-budget measurements, then update comparison/checklist/state and publish. Do not switch to expression-volume, footswitch-display, general research, or capability-audit queues.",
     "qualification": "Do not claim XR1 routing/DSP/sound parity. The Line 6 12 String role at Pitch ID 152 is a project-authored modulated-delay doubler, not note-aware course/string emulation or Line 6 parity. Fender Glooper and Big Green/Big Horn-inspired projects remain project-authored, not Fender settings or circuit/sound parity. Preserve documentation-limited source unknowns and independent general-research, expression-volume, and footswitch-display queues."
   },
@@ -3836,19 +3837,49 @@
         "Exact Stadium hardware Mutant Filter control table, numeric ranges/defaults, DSP, and latency remain unpublished.",
         "Installed firmware, human listening, physical Stadium checks, and target-device timing remain manual."
       ]
+    },
+    {
+      "name": "Fractal-family-inspired Guitar Graphic EQ expansion — EQF-03",
+      "device": "Fractal Audio Blocks Guide, November 2026, printed p.53; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored 10-band Guitar Graphic EQ layout with Constant/Variable Q and Master Q added to the existing picker ID 25; existing 5/7-band defaults are preserved.",
+      "date": "2026-12-09",
+      "category": "Equalizer",
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+        ],
+        "revision": "November 2026 Blocks Guide, printed p.53; FM9 Downloads page checked 2026-12-09."
+      },
+      "documented_controls": "Manufacturer lists 5/7/8/10-band graphic layouts; Constant/Variable Q; gains through ±12 dB; shelving outer bands; and Master Q. FM9 is named in the guide introduction, but the Downloads page describes its coverage as Axe-Fx III/FM3 and v12.0 as FM9 Original/Turbo, not Mark II Turbo by name.",
+      "project_controls": "5/7/10-band centers as in the comparison; default is 7-band Constant Q and Master Q 1.0. Master Q range 0.25–4; gain ±12 dB. Variable Q linearly broadens below full gain. All filters are peaking; outer shelves are not implemented. Project choices do not claim vendor settings/DSP/sound parity.",
+      "status": "Native, CLI, browser/WASM local guitar-DI Play/native comparison, Windows WASAPI processor tests, and MinGW build are automated-tested. Fixed state is 432 B, no fixed latency, and no process-time allocations. Manual device/listening checks remain open.",
+      "verification": {
+        "native": "make -s test: 164/164 CTests plus documentation, fixture, and descriptor checks.",
+        "browser": "make -s web-test passed on HeadlessChrome 151 with local Guitar-TECHS DI and browser/native chain comparison; fixed WASM memory is 100663296 B, incremental per-effect memory not isolated.",
+        "windows": "make -s test-windows-host 1/1 and make -s windows-cross-build passed; physical Windows runtime unverified.",
+        "performance": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2000 warm-up and 5000 measured callbacks. 7-band all-active (one run) p50/p95/p99/p99.9/max 0.1530/0.3844/0.5565/0.8625/2.5842%. Four-run 10-band Constant-Q median p95 0.5770%; Variable-Q median p95 0.6164% with a retained 433.9032% scheduler outlier. All profiles use 432 B state.",
+        "documentation": "make test-docs passed (331 source requirements, 347 tracked rows); make research-verify passed (137 completed checkpoints, 18 queued items); make diff-check passed. No workflow files changed."
+      },
+      "remaining": [
+        "Physical Windows playback, target-device timing, and human listening remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Outer shelving filters are not implemented."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "XRecer XR1 Global Output EQ — separate project output setting",
-    "date": "2026-12-09",
-    "category": "Global output setting (outside picker)",
-    "status": "Automated implementation and verification are complete in browser/WASM and the Windows WASAPI CLI path. Only physical device routing/playback, listening, and target-device timing remain manual."
-  },
-  "current_checkpoint": {
     "name": "HeadRush Prime-inspired step/arpeggiator mode on Mono Guitar Synth — SYN-17",
     "date": "2026-12-09",
     "category": "Synth",
-    "status": "Automated implementation and verification are complete in native/CLI, browser/WASM Play, and the Windows WASAPI processor path. Physical listening and sustained target-device timing remain manual; Prime-specific controls and behavior remain undocumented."
+    "status": "Native, CLI, browser/WASM Play, Windows WASAPI tests, and MinGW build pass. Human listening and target-device timing remain manual; Prime-specific arpeggiator controls are undocumented."
+  },
+  "current_checkpoint": {
+    "name": "Fractal-family-inspired Guitar Graphic EQ expansion — EQF-03",
+    "date": "2026-12-09",
+    "category": "Equalizer",
+    "status": "Native, browser/WASM, and Windows build/host tests pass; 432 B fixed state and zero fixed latency. Manual listening/device timing and exact FM9 Mark II Turbo applicability remain open."
   },
   "next_research": [
     {

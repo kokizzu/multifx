@@ -1,6 +1,8 @@
 #include "tabletfx/audio/wasapi_live_host_options.hpp"
 
+#include <array>
 #include <cerrno>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
@@ -53,6 +55,38 @@ bool parse_band_index(std::string_view text, std::size_t& index) noexcept {
     return true;
 }
 
+bool parse_guitar_eq_band_index(std::string_view text,
+                                std::size_t& index) noexcept {
+    if (text.empty()) return false;
+    unsigned parsed = 0U;
+    const auto result = std::from_chars(text.data(), text.data() + text.size(),
+                                        parsed);
+    if (result.ec != std::errc{} ||
+        result.ptr != text.data() + text.size() || parsed < 1U || parsed > 10U) {
+        return false;
+    }
+    index = static_cast<std::size_t>(parsed - 1U);
+    return true;
+}
+
+bool parse_guitar_eq_layout(std::string_view text,
+                            GuitarGraphicEQLayout& layout) noexcept {
+    if (text == "5") layout = GuitarGraphicEQLayout::FiveBand;
+    else if (text == "7") layout = GuitarGraphicEQLayout::SevenBand;
+    else if (text == "10") layout = GuitarGraphicEQLayout::TenBand;
+    else return false;
+    return true;
+}
+
+bool parse_guitar_eq_q_mode(
+    std::string_view text,
+    GuitarGraphicEQBandwidthMode& mode) noexcept {
+    if (text == "constant") mode = GuitarGraphicEQBandwidthMode::ConstantQ;
+    else if (text == "variable") mode = GuitarGraphicEQBandwidthMode::VariableQ;
+    else return false;
+    return true;
+}
+
 bool parse_type(std::string_view text, XR1GlobalEQType& type) noexcept {
     if (text == "peak") type = XR1GlobalEQType::Peak;
     else if (text == "high-pass") type = XR1GlobalEQType::HighPass;
@@ -82,6 +116,8 @@ bool parse_wasapi_live_host_options(
     bool master_bypass_explicit = false;
     bool has_active_band = false;
     bool arpeggiator_option_seen = false;
+    bool guitar_eq_option_seen = false;
+    std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
         const std::string_view option = arguments[argument++];
@@ -103,6 +139,60 @@ bool parse_wasapi_live_host_options(
             }
             parsed.mono_guitar_synth.arpeggiator_enabled = enabled;
             arpeggiator_option_seen = true;
+            continue;
+        }
+        if (option == "--guitar-eq-layout") {
+            if (argument >= arguments.size() ||
+                !parse_guitar_eq_layout(arguments[argument++],
+                                        parsed.guitar_graphic_eq.layout)) {
+                error = "--guitar-eq-layout requires 5, 7, or 10";
+                return false;
+            }
+            guitar_eq_option_seen = true;
+            continue;
+        }
+        if (option == "--guitar-eq-q-mode") {
+            if (argument >= arguments.size() ||
+                !parse_guitar_eq_q_mode(arguments[argument++],
+                                        parsed.guitar_graphic_eq.bandwidth_mode)) {
+                error = "--guitar-eq-q-mode requires constant or variable";
+                return false;
+            }
+            guitar_eq_option_seen = true;
+            continue;
+        }
+        if (option == "--guitar-eq-master-q") {
+            float master_q = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], master_q) ||
+                master_q < GuitarGraphicEQ::kMinimumMasterQ ||
+                master_q > GuitarGraphicEQ::kMaximumMasterQ) {
+                error = "--guitar-eq-master-q requires a value from 0.25 to 4";
+                return false;
+            }
+            parsed.guitar_graphic_eq.master_q = master_q;
+            guitar_eq_option_seen = true;
+            continue;
+        }
+        if (option == "--guitar-eq-band") {
+            if (arguments.size() - argument < 2U) {
+                error = "--guitar-eq-band requires band number and gain in dB";
+                return false;
+            }
+            std::size_t band = 0U;
+            float gain_db = 0.0F;
+            const bool valid_band =
+                parse_guitar_eq_band_index(arguments[argument++], band);
+            const bool valid_gain = parse_float(arguments[argument++], gain_db) &&
+                gain_db >= GuitarGraphicEQ::kMinimumGainDb &&
+                gain_db <= GuitarGraphicEQ::kMaximumGainDb;
+            if (!valid_band || !valid_gain) {
+                error = "invalid guitar EQ band; use index 1–10 and gain -12..12 dB";
+                return false;
+            }
+            parsed.guitar_graphic_eq.band_gains_db[band] = gain_db;
+            guitar_eq_band_seen[band] = true;
+            guitar_eq_option_seen = true;
             continue;
         }
         if (option == "--output-eq-bypass") {
@@ -164,6 +254,24 @@ bool parse_wasapi_live_host_options(
         parsed.selected_effect != WasapiLiveEffectId::mono_guitar_synth) {
         error = "--mono-guitar-synth-arpeggiator requires --effect mono-guitar-synth";
         return false;
+    }
+    if (guitar_eq_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::guitar_graphic_eq) {
+        error = "guitar EQ options require --effect guitar-graphic-eq";
+        return false;
+    }
+    const std::size_t guitar_eq_band_count =
+        parsed.guitar_graphic_eq.layout == GuitarGraphicEQLayout::FiveBand
+            ? 5U
+            : parsed.guitar_graphic_eq.layout == GuitarGraphicEQLayout::TenBand
+                ? 10U
+                : 7U;
+    for (std::size_t band = guitar_eq_band_count;
+         band < guitar_eq_band_seen.size(); ++band) {
+        if (guitar_eq_band_seen[band]) {
+            error = "guitar EQ band index exceeds the selected layout";
+            return false;
+        }
     }
     options = parsed;
     error.clear();

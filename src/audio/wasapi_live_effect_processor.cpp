@@ -3,6 +3,7 @@
 #include "tabletfx/channel_conversion.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 
 namespace tabletfx::audio {
@@ -17,6 +18,13 @@ constexpr float kLimiterReleaseMs = 80.0F;
 [[nodiscard]] bool supported_processor_channels(
     std::uint16_t channels) noexcept {
     return channels == 1U || channels == 2U;
+}
+
+[[nodiscard]] bool supported_guitar_graphic_eq_layout(
+    GuitarGraphicEQLayout layout) noexcept {
+    return layout == GuitarGraphicEQLayout::FiveBand ||
+           layout == GuitarGraphicEQLayout::SevenBand ||
+           layout == GuitarGraphicEQLayout::TenBand;
 }
 
 } // namespace
@@ -47,6 +55,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::mono_guitar_synth;
         return true;
     }
+    if (text == "guitar-graphic-eq") {
+        effect = WasapiLiveEffectId::guitar_graphic_eq;
+        return true;
+    }
     return false;
 }
 
@@ -64,16 +76,20 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "prime-drum-machine-count-in";
     case WasapiLiveEffectId::mono_guitar_synth:
         return "mono-guitar-synth";
+    case WasapiLiveEffectId::guitar_graphic_eq:
+        return "guitar-graphic-eq";
     }
     return {};
 }
 
 WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     WasapiLiveEffectId effect,
-    effects::MonoGuitarSynthConfig mono_guitar_synth_config) noexcept
+    effects::MonoGuitarSynthConfig mono_guitar_synth_config,
+    WasapiGuitarGraphicEQConfig guitar_graphic_eq_config) noexcept
     : clean_boost_(0.0F, 48000.0F, 10.0F),
       audio_driven_synth_(48000.0F),
       mono_guitar_synth_config_(mono_guitar_synth_config),
+      guitar_graphic_eq_config_(guitar_graphic_eq_config),
       peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs),
       selected_effect_(effect) {
     global_output_eq_parameters_.bypass = true;
@@ -87,6 +103,17 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     }
     if (effect == WasapiLiveEffectId::audio_driven_synth &&
         !chain_.add(audio_driven_synth_, true)) {
+        return;
+    }
+    if (effect == WasapiLiveEffectId::guitar_graphic_eq &&
+        (!supported_guitar_graphic_eq_layout(guitar_graphic_eq_config_.layout) ||
+         (guitar_graphic_eq_config_.bandwidth_mode !=
+              GuitarGraphicEQBandwidthMode::ConstantQ &&
+          guitar_graphic_eq_config_.bandwidth_mode !=
+              GuitarGraphicEQBandwidthMode::VariableQ) ||
+         !std::isfinite(guitar_graphic_eq_config_.master_q) ||
+         guitar_graphic_eq_config_.master_q < GuitarGraphicEQ::kMinimumMasterQ ||
+         guitar_graphic_eq_config_.master_q > GuitarGraphicEQ::kMaximumMasterQ)) {
         return;
     }
     if (effect == WasapiLiveEffectId::prime_drum_machine ||
@@ -147,6 +174,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
 
     std::unique_ptr<XR1GlobalEQ> prepared_output_eq;
     std::unique_ptr<effects::MonoGuitarSynth> prepared_mono_guitar_synth;
+    std::unique_ptr<GuitarGraphicEQ> prepared_guitar_graphic_eq;
+    bool guitar_graphic_eq_active = false;
     try {
         prepared_output_eq = std::make_unique<XR1GlobalEQ>(
             sample_rate, processing_channels);
@@ -155,6 +184,24 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                 std::make_unique<effects::MonoGuitarSynth>(
                     sample_rate, mono_guitar_synth_config_);
         }
+        if (selected_effect_ == WasapiLiveEffectId::guitar_graphic_eq) {
+            prepared_guitar_graphic_eq = std::make_unique<GuitarGraphicEQ>(
+                sample_rate, processing_channels,
+                guitar_graphic_eq_config_.layout);
+            prepared_guitar_graphic_eq->set_bandwidth_mode(
+                guitar_graphic_eq_config_.bandwidth_mode);
+            prepared_guitar_graphic_eq->set_master_q(
+                guitar_graphic_eq_config_.master_q);
+            for (std::size_t band = 0U;
+                 band < prepared_guitar_graphic_eq->band_count(); ++band) {
+                if (!prepared_guitar_graphic_eq->set_band_gain_db(
+                        band, guitar_graphic_eq_config_.band_gains_db[band])) {
+                    return false;
+                }
+                guitar_graphic_eq_active = guitar_graphic_eq_active ||
+                    prepared_guitar_graphic_eq->band_gain_db(band) != 0.0F;
+            }
+        }
     } catch (...) {
         return false;
     }
@@ -162,6 +209,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
 
     if (prepared_mono_guitar_synth &&
         !chain_.add(*prepared_mono_guitar_synth, true)) {
+        return false;
+    }
+    if (prepared_guitar_graphic_eq &&
+        !chain_.add(*prepared_guitar_graphic_eq, guitar_graphic_eq_active)) {
         return false;
     }
 
@@ -175,6 +226,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                             kLimiterReleaseMs);
     global_output_eq_ = std::move(prepared_output_eq);
     mono_guitar_synth_ = std::move(prepared_mono_guitar_synth);
+    guitar_graphic_eq_ = std::move(prepared_guitar_graphic_eq);
     chain_.reset();
     global_output_eq_->reset();
     peak_limiter_.reset();

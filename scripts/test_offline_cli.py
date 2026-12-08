@@ -2829,8 +2829,12 @@ def check_new_effect_modules(executable: Path) -> None:
             "--fet-compressor-ratio", "8", "--fet-compressor-knee-db", "0",
         ]),
         ("guitar graphic EQ", 800.0, [
-            "--guitar-graphic-eq", "--guitar-eq-layout", "seven",
+            "--guitar-graphic-eq", "--guitar-eq-layout", "ten",
+            "--guitar-eq-q-mode", "variable",
+            "--guitar-eq-master-q", "1.5",
             "--guitar-eq-band4-gain-db", "6",
+            "--guitar-eq-band8-gain-db", "-3",
+            "--guitar-eq-band10-gain-db", "2",
         ]),
         ("bass graphic EQ", 160.0, [
             "--bass-graphic-eq", "--bass-eq-layout", "seven",
@@ -2881,6 +2885,17 @@ def check_new_effect_modules(executable: Path) -> None:
             raise AssertionError(
                 "Five-band guitar EQ should reject a nonzero sixth-band gain; "
                 f"status={invalid.returncode}, stderr={invalid.stderr!r}"
+            )
+
+        invalid_master_q = subprocess.run(
+            [str(executable), "render", str(source), str(root / "invalid-q.wav"),
+             "--guitar-graphic-eq", "--guitar-eq-master-q", "4.1"],
+            capture_output=True, text=True, check=False,
+        )
+        if invalid_master_q.returncode == 0 or "Master Q must be within" not in invalid_master_q.stderr:
+            raise AssertionError(
+                "Guitar EQ should reject Master Q outside its project range; "
+                f"status={invalid_master_q.returncode}, stderr={invalid_master_q.stderr!r}"
             )
 
 

@@ -12,6 +12,12 @@ namespace tabletfx {
 enum class GuitarGraphicEQLayout : std::uint8_t {
     FiveBand,
     SevenBand,
+    TenBand,
+};
+
+enum class GuitarGraphicEQBandwidthMode : std::uint8_t {
+    ConstantQ,
+    VariableQ,
 };
 
 // A project-authored guitar graphic EQ with fixed-frequency peaking bands.
@@ -21,9 +27,11 @@ enum class GuitarGraphicEQLayout : std::uint8_t {
 // other than one select stereo.
 class GuitarGraphicEQ final : public Effect {
 public:
-    static constexpr std::size_t kMaximumBands = 7;
+    static constexpr std::size_t kMaximumBands = 10;
     static constexpr float kMinimumGainDb = -12.0F;
     static constexpr float kMaximumGainDb = 12.0F;
+    static constexpr float kMinimumMasterQ = 0.25F;
+    static constexpr float kMaximumMasterQ = 4.0F;
 
     explicit GuitarGraphicEQ(float sample_rate = 48000.0F,
                              std::uint16_t channels = 2,
@@ -35,6 +43,8 @@ public:
     [[nodiscard]] float sample_rate() const noexcept;
     [[nodiscard]] std::uint16_t channels() const noexcept;
     [[nodiscard]] GuitarGraphicEQLayout layout() const noexcept;
+    [[nodiscard]] GuitarGraphicEQBandwidthMode bandwidth_mode() const noexcept;
+    [[nodiscard]] float master_q() const noexcept;
     [[nodiscard]] std::size_t band_count() const noexcept;
     [[nodiscard]] float band_frequency_hz(std::size_t band) const noexcept;
     [[nodiscard]] float band_gain_db(std::size_t band) const noexcept;
@@ -46,6 +56,13 @@ public:
 
     // Switching layouts clears all band gains and filter state.
     void set_layout(GuitarGraphicEQLayout layout) noexcept;
+
+    // Master Q and Variable-Q mapping are project-authored. Constant Q uses
+    // each layout's fixed base width; Variable Q scales that Q from 50% at
+    // zero boost/cut toward 100% at the +/-12 dB limit. Changes rebuild
+    // coefficients and clear filter history, so call outside process().
+    void set_bandwidth_mode(GuitarGraphicEQBandwidthMode mode) noexcept;
+    void set_master_q(float q) noexcept;
 
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
     void reset() noexcept override;
@@ -70,6 +87,7 @@ private:
 
     [[nodiscard]] static float center_frequency_hz(GuitarGraphicEQLayout layout,
                                                     std::size_t band) noexcept;
+    [[nodiscard]] float q_for_band(std::size_t band) const noexcept;
     [[nodiscard]] static std::size_t band_count_for_layout(
         GuitarGraphicEQLayout layout) noexcept;
     [[nodiscard]] static GuitarGraphicEQLayout valid_layout(
@@ -88,6 +106,9 @@ private:
     float sample_rate_ = 48000.0F;
     std::uint16_t channels_ = 2;
     GuitarGraphicEQLayout layout_ = GuitarGraphicEQLayout::SevenBand;
+    GuitarGraphicEQBandwidthMode bandwidth_mode_ =
+        GuitarGraphicEQBandwidthMode::ConstantQ;
+    float master_q_ = 1.0F;
     std::size_t band_count_ = 7;
     std::array<float, kMaximumBands> gains_db_{};
     std::array<Coefficients, kMaximumBands> coefficients_{};

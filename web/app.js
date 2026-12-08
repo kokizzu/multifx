@@ -810,7 +810,7 @@ const DEFAULT_PARAMETERS = {
   compressorSidechainSource: 0,
   opticalCompressor: [-24, 3, 6, 10, 80, 600, 10, 0],
   fetCompressor: [-24, 8, 2, 0.1, 50, 0],
-  guitarGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0],
+  guitarGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
   bassGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0],
   shelfTiltEQ: [0, 1000, 0],
   roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20],
@@ -6068,7 +6068,10 @@ const fetCompressorControls = [
   "fet-release-ms", "fet-makeup-db",
 ].map((id) => ({ input: document.querySelector(`#${id}`), output: document.querySelector(`#${id}-value`) }));
 const guitarGraphicLayout = document.querySelector("#guitar-eq-layout");
-const guitarGraphicBands = Array.from({ length: 7 }, (_, index) => {
+const guitarGraphicQMode = document.querySelector("#guitar-eq-q-mode");
+const guitarGraphicMasterQ = document.querySelector("#guitar-eq-master-q");
+const guitarGraphicMasterQValue = document.querySelector("#guitar-eq-master-q-value");
+const guitarGraphicBands = Array.from({ length: 10 }, (_, index) => {
   const id = `guitar-eq-band-${index + 1}`;
   return { input: document.querySelector(`#${id}`), output: document.querySelector(`#${id}-value`) };
 });
@@ -13677,13 +13680,15 @@ function updateFetCompressor() {
 
 const GUITAR_EQ_FIVE_HZ = [100, 250, 630, 1600, 4000];
 const GUITAR_EQ_SEVEN_HZ = [100, 200, 400, 800, 1600, 3200, 6400];
+const GUITAR_EQ_TEN_HZ = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 const BASS_EQ_FOUR_HZ = [50, 250, 1000, 4000];
 const BASS_EQ_SEVEN_HZ = [40, 80, 160, 320, 640, 1600, 5000];
 
 function updateGraphicEQ(layoutInput, bands, parameterKey, messageType, kind) {
   const layout = layoutInput.value;
   const bandCenters = kind === "guitar"
-    ? (layout === "five" ? GUITAR_EQ_FIVE_HZ : GUITAR_EQ_SEVEN_HZ)
+    ? (layout === "five" ? GUITAR_EQ_FIVE_HZ
+      : layout === "ten" ? GUITAR_EQ_TEN_HZ : GUITAR_EQ_SEVEN_HZ)
     : (layout === "four" ? BASS_EQ_FOUR_HZ : BASS_EQ_SEVEN_HZ);
   const gains = bands.map(({ input }, index) => {
     input.disabled = index >= bandCenters.length;
@@ -13694,9 +13699,16 @@ function updateGraphicEQ(layoutInput, bands, parameterKey, messageType, kind) {
       ? `${bandCenters[index]} Hz · ${gains[index].toFixed(1)} dB`
       : "—";
   });
-  const layoutCode = kind === "guitar" ? (layout === "five" ? 0 : 1)
+  const layoutCode = kind === "guitar" ? (layout === "five" ? 0
+    : layout === "ten" ? 2 : 1)
     : (layout === "four" ? 0 : 1);
-  const values = [layoutCode, ...gains];
+  let values = [layoutCode, ...gains];
+  if (kind === "guitar") {
+    const qMode = Number(guitarGraphicQMode.value);
+    const masterQ = Number(guitarGraphicMasterQ.value);
+    guitarGraphicMasterQValue.value = masterQ.toFixed(2);
+    values = [...values, qMode, masterQ];
+  }
   DEFAULT_PARAMETERS[parameterKey] = values;
   if (workletNode) workletNode.port.postMessage({ type: messageType, value: values });
 }
@@ -14846,6 +14858,10 @@ for (const controls of [studioCompressorControls, opticalCompressorControls,
 }
 compressorSidechainSourceControl.addEventListener("change", updateCompressorSidechainSource);
 guitarGraphicLayout.addEventListener("change", updateGuitarGraphicEQ);
+for (const input of [guitarGraphicQMode, guitarGraphicMasterQ]) {
+  input.addEventListener("input", updateGuitarGraphicEQ);
+  input.addEventListener("change", updateGuitarGraphicEQ);
+}
 bassGraphicLayout.addEventListener("change", updateBassGraphicEQ);
 for (const { input } of [...guitarGraphicBands, ...bassGraphicBands]) {
   input.addEventListener("input", input.id.startsWith("guitar-")
@@ -36575,7 +36591,7 @@ async function runBrowserSelfTest() {
         compressorSidechainSource: 0,
         opticalCompressor: [-24, 3, 6, 10, 80, 600, 10, 0],
         fetCompressor: [-30, 5, 2, 0.1, 50, 0],
-        guitarGraphicEQ: [1, 1.5, -1, 0, 1, 0.5, -0.5, 1],
+        guitarGraphicEQ: [2, 1.5, -1, 0, 1, 0.5, -0.5, 1, -1.5, 0.75, -0.5, 1, 1.5],
         bassGraphicEQ: [1, -1, 0.5, 2, -2, 0.5, 1, -0.5],
         shelfTiltEQ: [2, 1200, 2],
         roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20],
@@ -36871,10 +36887,12 @@ async function runBrowserSelfTest() {
       input.value = String(testOptions.parameters.fetCompressor[index]);
     });
     updateFetCompressor();
-    guitarGraphicLayout.value = "seven";
+    guitarGraphicLayout.value = "ten";
     guitarGraphicBands.forEach(({ input }, index) => {
       input.value = String(testOptions.parameters.guitarGraphicEQ[index + 1]);
     });
+    guitarGraphicQMode.value = String(testOptions.parameters.guitarGraphicEQ[11]);
+    guitarGraphicMasterQ.value = String(testOptions.parameters.guitarGraphicEQ[12]);
     updateGuitarGraphicEQ();
     bassGraphicLayout.value = "seven";
     bassGraphicBands.forEach(({ input }, index) => {

@@ -77,6 +77,74 @@ void test_layout_centers_and_switching() {
         require(five.band_gain_db(band) == 0.0F,
                 "layout switch should clear all band gains");
     }
+
+    five.set_layout(tabletfx::GuitarGraphicEQLayout::TenBand);
+    constexpr std::array<float, 10> ten_centers{
+        31.5F, 63.0F, 125.0F, 250.0F, 500.0F,
+        1000.0F, 2000.0F, 4000.0F, 8000.0F, 16000.0F,
+    };
+    require(five.layout() == tabletfx::GuitarGraphicEQLayout::TenBand &&
+                five.band_count() == ten_centers.size(),
+            "layout switch did not select ten bands");
+    for (std::size_t band = 0; band < ten_centers.size(); ++band) {
+        require(five.band_frequency_hz(band) == ten_centers[band],
+                "10-band project center frequencies changed");
+        require(five.band_gain_db(band) == 0.0F,
+                "layout switch should clear all band gains");
+    }
+    require(five.band_frequency_hz(10) == 0.0F,
+            "inactive 10-band index should report no center frequency");
+}
+
+void test_ten_band_response_and_q_controls() {
+    constexpr float kSampleRate = 48000.0F;
+    constexpr std::size_t kFrames = 24000;
+    using tabletfx::GuitarGraphicEQ;
+    using tabletfx::GuitarGraphicEQBandwidthMode;
+    using tabletfx::GuitarGraphicEQLayout;
+
+    GuitarGraphicEQ constant(kSampleRate, 1, GuitarGraphicEQLayout::TenBand);
+    GuitarGraphicEQ variable(kSampleRate, 1, GuitarGraphicEQLayout::TenBand);
+    require(constant.bandwidth_mode() == GuitarGraphicEQBandwidthMode::ConstantQ &&
+                constant.master_q() == 1.0F,
+            "10-band defaults should be Constant-Q with Master Q 1.0");
+    require(constant.set_band_gain_db(5, 6.0F) &&
+                variable.set_band_gain_db(5, 6.0F),
+            "1 kHz band setup failed");
+    variable.set_bandwidth_mode(GuitarGraphicEQBandwidthMode::VariableQ);
+    require(variable.bandwidth_mode() == GuitarGraphicEQBandwidthMode::VariableQ,
+            "Variable-Q mode was not retained");
+
+    auto constant_off_center = make_sine(kSampleRate, 2000.0F, kFrames);
+    auto variable_off_center = constant_off_center;
+    constant.process(constant_off_center, 1);
+    variable.process(variable_off_center, 1);
+    require(rms(variable_off_center, 1, 0) >
+                rms(constant_off_center, 1, 0) * 1.01F,
+            "Variable-Q should use broader bands at partial boost/cut levels");
+
+    GuitarGraphicEQ q_bounds(kSampleRate, 1, GuitarGraphicEQLayout::TenBand);
+    q_bounds.set_master_q(100.0F);
+    require(q_bounds.master_q() == GuitarGraphicEQ::kMaximumMasterQ,
+            "Master Q did not clamp to its project maximum");
+    q_bounds.set_master_q(-10.0F);
+    require(q_bounds.master_q() == GuitarGraphicEQ::kMinimumMasterQ,
+            "Master Q did not clamp to its project minimum");
+    q_bounds.set_master_q(std::numeric_limits<float>::quiet_NaN());
+    require(q_bounds.master_q() == GuitarGraphicEQ::kMinimumMasterQ,
+            "non-finite Master Q did not retain the previous safe value");
+
+    q_bounds.set_bandwidth_mode(static_cast<GuitarGraphicEQBandwidthMode>(99));
+    require(q_bounds.bandwidth_mode() == GuitarGraphicEQBandwidthMode::ConstantQ,
+            "unknown Q mode did not fall back to Constant-Q");
+
+    auto upper_tone = make_sine(kSampleRate, 8000.0F, kFrames);
+    GuitarGraphicEQ upper(kSampleRate, 1, GuitarGraphicEQLayout::TenBand);
+    require(upper.set_band_gain_db(8, 9.0F),
+            "8 kHz ten-band gain was rejected");
+    upper.process(upper_tone, 1);
+    require(rms(upper_tone, 1, 0) > 0.2F,
+            "10-band upper-frequency boost did not affect its center");
 }
 
 void test_center_response_for_both_layouts() {
@@ -209,9 +277,12 @@ void test_irregular_blocks_and_reset() {
 
 void test_process_allocates_nothing() {
     tabletfx::GuitarGraphicEQ eq(48000.0F, 2,
-                                tabletfx::GuitarGraphicEQLayout::SevenBand);
+                                tabletfx::GuitarGraphicEQLayout::TenBand);
+    eq.set_bandwidth_mode(tabletfx::GuitarGraphicEQBandwidthMode::VariableQ);
+    eq.set_master_q(1.5F);
     require(eq.set_band_gain_db(1, 3.0F), "allocation-test band 2 setup failed");
     require(eq.set_band_gain_db(3, -2.0F), "allocation-test band 4 setup failed");
+    require(eq.set_band_gain_db(9, 2.5F), "allocation-test band 10 setup failed");
     std::vector<float> samples(512, 0.125F);
     const std::size_t before = allocation_count.load(std::memory_order_relaxed);
     for (int iteration = 0; iteration < 100; ++iteration) {
@@ -247,6 +318,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_layout_centers_and_switching();
+        test_ten_band_response_and_q_controls();
         test_center_response_for_both_layouts();
         test_gain_bounds_and_nonfinite_control_values();
         test_mono_stereo_and_nonfinite_samples();

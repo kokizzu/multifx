@@ -26,6 +26,8 @@ bool expect(bool condition, const char* label) {
 }
 
 bool test_live_host_option_parser() {
+    using tabletfx::GuitarGraphicEQBandwidthMode;
+    using tabletfx::GuitarGraphicEQLayout;
     using tabletfx::XR1GlobalEQAssign;
     using tabletfx::XR1GlobalEQType;
     using tabletfx::audio::WasapiLiveEffectId;
@@ -61,6 +63,61 @@ bool test_live_host_option_parser() {
                     mono_synth_arpeggiator_off_args, options, error) &&
                     !options.mono_guitar_synth.arpeggiator_enabled,
                 "disable mono guitar synth arpeggiator from CLI")) return false;
+
+    constexpr std::array<std::string_view, 14U> guitar_eq_args{
+        "--effect", "guitar-graphic-eq",
+        "--guitar-eq-layout", "10",
+        "--guitar-eq-q-mode", "variable",
+        "--guitar-eq-master-q", "1.5",
+        "--guitar-eq-band", "5", "6",
+        "--guitar-eq-band", "10", "-2"};
+    if (!expect(parse_wasapi_live_host_options(guitar_eq_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::guitar_graphic_eq &&
+                    options.guitar_graphic_eq.layout == GuitarGraphicEQLayout::TenBand &&
+                    options.guitar_graphic_eq.bandwidth_mode ==
+                        GuitarGraphicEQBandwidthMode::VariableQ &&
+                    options.guitar_graphic_eq.master_q == 1.5F &&
+                    options.guitar_graphic_eq.band_gains_db[4U] == 6.0F &&
+                    options.guitar_graphic_eq.band_gains_db[9U] == -2.0F,
+                "parse ten-band Variable-Q guitar EQ options")) return false;
+
+    constexpr std::array<std::string_view, 2U> guitar_eq_without_effect{
+        "--guitar-eq-layout", "10"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    guitar_eq_without_effect, options, error) &&
+                    error.find("require --effect guitar-graphic-eq") !=
+                        std::string::npos,
+                "reject guitar EQ controls without selecting that effect")) return false;
+
+    constexpr std::array<std::string_view, 4U> guitar_eq_wrong_effect{
+        "--effect", "peak-limiter", "--guitar-eq-q-mode", "variable"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    guitar_eq_wrong_effect, options, error),
+                "reject guitar EQ settings on a different selected effect")) return false;
+
+    constexpr std::array<std::string_view, 6U> guitar_eq_bad_master_q{
+        "--effect", "guitar-graphic-eq",
+        "--guitar-eq-layout", "5",
+        "--guitar-eq-master-q", "4.01"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    guitar_eq_bad_master_q, options, error),
+                "reject out-of-range guitar EQ Master Q")) return false;
+
+    constexpr std::array<std::string_view, 7U> guitar_eq_bad_band_gain{
+        "--effect", "guitar-graphic-eq",
+        "--guitar-eq-layout", "5",
+        "--guitar-eq-band", "5", "12.1"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    guitar_eq_bad_band_gain, options, error),
+                "reject out-of-range guitar EQ band gain")) return false;
+
+    constexpr std::array<std::string_view, 7U> guitar_eq_band_outside_layout{
+        "--effect", "guitar-graphic-eq",
+        "--guitar-eq-layout", "5",
+        "--guitar-eq-band", "6", "1"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    guitar_eq_band_outside_layout, options, error),
+                "reject band numbers outside the selected guitar EQ layout")) return false;
 
     constexpr std::array<std::string_view, 2U> arpeggiator_without_effect_args{
         "--mono-guitar-synth-arpeggiator", "on"};
@@ -345,8 +402,70 @@ int main() {
                     selected == WasapiLiveEffectId::mono_guitar_synth &&
                     wasapi_live_effect_id(selected) == "mono-guitar-synth",
                 "stable mono guitar synth ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("guitar-graphic-eq", selected) &&
+                    selected == WasapiLiveEffectId::guitar_graphic_eq &&
+                    wasapi_live_effect_id(selected) == "guitar-graphic-eq",
+                "stable Guitar Graphic EQ ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
+
+    {
+        using tabletfx::GuitarGraphicEQBandwidthMode;
+        using tabletfx::GuitarGraphicEQLayout;
+        using tabletfx::audio::WasapiLiveHostOptions;
+        using tabletfx::audio::parse_wasapi_live_host_options;
+
+        constexpr std::array<std::string_view, 11U> guitar_eq_args{
+            "--effect", "guitar-graphic-eq",
+            "--guitar-eq-layout", "10",
+            "--guitar-eq-q-mode", "variable",
+            "--guitar-eq-master-q", "1.25",
+            "--guitar-eq-band", "5", "6"};
+        WasapiLiveHostOptions options;
+        std::string error;
+        if (!expect(parse_wasapi_live_host_options(guitar_eq_args, options, error),
+                    "parse runtime Guitar Graphic EQ configuration")) return 1;
+
+        WasapiLiveEffectProcessor processor(options.selected_effect, {},
+                                            options.guitar_graphic_eq);
+        if (!expect(processor.supported() &&
+                        processor.configure_runtime(
+                            WasapiRuntimeInfo{48000U, 128U, 2U, 2U}),
+                    "prepare ten-band Variable-Q EQ before callback readiness")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        double difference_energy = 0.0;
+        const auto allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 500U; ++callback) {
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                const double absolute_frame =
+                    static_cast<double>(callback * 128U + frame);
+                const float sample = static_cast<float>(0.2 * std::sin(
+                    6.28318530717958647692 * 500.0 * absolute_frame / 48000.0));
+                input[frame * 2U] = sample;
+                input[frame * 2U + 1U] = sample;
+            }
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+            for (std::size_t index = 0U; index < output.size(); ++index) {
+                const double difference =
+                    static_cast<double>(output[index]) - input[index];
+                difference_energy += difference * difference;
+            }
+        }
+        const auto allocations_after =
+            allocation_count.load(std::memory_order_relaxed);
+        if (!expect(difference_energy > 1.0 &&
+                        allocations_before == allocations_after &&
+                        !processor.callback_failed() &&
+                        options.guitar_graphic_eq.layout ==
+                            GuitarGraphicEQLayout::TenBand &&
+                        options.guitar_graphic_eq.bandwidth_mode ==
+                            GuitarGraphicEQBandwidthMode::VariableQ,
+                    "ten-band Variable-Q EQ changes audio with zero callback allocations")) return 1;
+    }
 
     {
         WasapiLiveEffectProcessor processor;

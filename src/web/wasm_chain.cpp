@@ -4840,13 +4840,21 @@ public:
     void configure_guitar_graphic_eq(std::uint32_t layout, float gain_1_db,
                                      float gain_2_db, float gain_3_db,
                                      float gain_4_db, float gain_5_db,
-                                     float gain_6_db, float gain_7_db) noexcept {
+                                     float gain_6_db, float gain_7_db,
+                                     float gain_8_db, float gain_9_db,
+                                     float gain_10_db, std::uint32_t q_mode,
+                                     float master_q) noexcept {
         auto* eq = static_cast<tabletfx::GuitarGraphicEQ*>(effects_[25].effect.get());
         eq->set_layout(layout == 0U ? tabletfx::GuitarGraphicEQLayout::FiveBand
-                                    : tabletfx::GuitarGraphicEQLayout::SevenBand);
-        const std::array<float, 7> gains{
+                        : layout == 2U ? tabletfx::GuitarGraphicEQLayout::TenBand
+                                       : tabletfx::GuitarGraphicEQLayout::SevenBand);
+        eq->set_bandwidth_mode(q_mode == 1U
+            ? tabletfx::GuitarGraphicEQBandwidthMode::VariableQ
+            : tabletfx::GuitarGraphicEQBandwidthMode::ConstantQ);
+        eq->set_master_q(master_q);
+        const std::array<float, 10> gains{
             gain_1_db, gain_2_db, gain_3_db, gain_4_db,
-            gain_5_db, gain_6_db, gain_7_db};
+            gain_5_db, gain_6_db, gain_7_db, gain_8_db, gain_9_db, gain_10_db};
         for (std::size_t band = 0; band < gains.size(); ++band) {
             static_cast<void>(eq->set_band_gain_db(band, gains[band]));
         }
@@ -7353,11 +7361,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_fet_compressor(
 TABLETFX_WASM_EXPORT void tf_chain_set_guitar_graphic_eq(
     void* opaque, std::uint32_t layout, float gain_1_db, float gain_2_db,
     float gain_3_db, float gain_4_db, float gain_5_db, float gain_6_db,
-    float gain_7_db) noexcept {
+    float gain_7_db, float gain_8_db, float gain_9_db, float gain_10_db,
+    std::uint32_t q_mode, float master_q) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_guitar_graphic_eq(
             layout, gain_1_db, gain_2_db, gain_3_db, gain_4_db, gain_5_db,
-            gain_6_db, gain_7_db);
+            gain_6_db, gain_7_db, gain_8_db, gain_9_db, gain_10_db,
+            q_mode, master_q);
     }
 }
 

@@ -12,6 +12,8 @@ constexpr float kMinimumSampleRate = 16000.0F;
 constexpr float kMaximumSampleRate = 384000.0F;
 constexpr float kFiveBandQ = 1.0F;
 constexpr float kSevenBandQ = 1.41421356F;
+constexpr float kTenBandQ = 1.0F;
+constexpr float kVariableQMinimumScale = 0.5F;
 constexpr float kDenormalThreshold = 1.0e-20F;
 constexpr double kPi = 3.141592653589793238462643383279502884;
 
@@ -66,6 +68,14 @@ GuitarGraphicEQLayout GuitarGraphicEQ::layout() const noexcept {
     return layout_;
 }
 
+GuitarGraphicEQBandwidthMode GuitarGraphicEQ::bandwidth_mode() const noexcept {
+    return bandwidth_mode_;
+}
+
+float GuitarGraphicEQ::master_q() const noexcept {
+    return master_q_;
+}
+
 std::size_t GuitarGraphicEQ::band_count() const noexcept {
     return band_count_;
 }
@@ -74,7 +84,7 @@ float GuitarGraphicEQ::band_frequency_hz(std::size_t band) const noexcept {
     if (band >= band_count_) {
         return 0.0F;
     }
-    return center_frequency_hz(layout_, band);
+    return std::min(center_frequency_hz(layout_, band), sample_rate_ * 0.45F);
 }
 
 float GuitarGraphicEQ::band_gain_db(std::size_t band) const noexcept {
@@ -89,12 +99,7 @@ bool GuitarGraphicEQ::set_band_gain_db(std::size_t band, float gain_db) noexcept
         return false;
     }
     gains_db_[band] = bounded_gain(gain_db);
-    const float q = layout_ == GuitarGraphicEQLayout::FiveBand
-        ? kFiveBandQ
-        : kSevenBandQ;
-    coefficients_[band] = make_peak(center_frequency_hz(layout_, band),
-                                    gains_db_[band], q, sample_rate_);
-    reset();
+    rebuild_coefficients();
     return true;
 }
 
@@ -106,6 +111,31 @@ void GuitarGraphicEQ::set_layout(GuitarGraphicEQLayout layout) noexcept {
     layout_ = layout;
     band_count_ = band_count_for_layout(layout_);
     gains_db_.fill(0.0F);
+    rebuild_coefficients();
+}
+
+void GuitarGraphicEQ::set_bandwidth_mode(
+    GuitarGraphicEQBandwidthMode mode) noexcept {
+    if (mode != GuitarGraphicEQBandwidthMode::ConstantQ &&
+        mode != GuitarGraphicEQBandwidthMode::VariableQ) {
+        mode = GuitarGraphicEQBandwidthMode::ConstantQ;
+    }
+    if (mode == bandwidth_mode_) {
+        return;
+    }
+    bandwidth_mode_ = mode;
+    rebuild_coefficients();
+}
+
+void GuitarGraphicEQ::set_master_q(float q) noexcept {
+    if (!std::isfinite(q)) {
+        return;
+    }
+    const float bounded_q = std::clamp(q, kMinimumMasterQ, kMaximumMasterQ);
+    if (bounded_q == master_q_) {
+        return;
+    }
+    master_q_ = bounded_q;
     rebuild_coefficients();
 }
 
@@ -128,6 +158,9 @@ void GuitarGraphicEQ::process(std::span<float> interleaved,
 
             bool valid = true;
             for (std::size_t band = 0; band < band_count_; ++band) {
+                if (gains_db_[band] == 0.0F) {
+                    continue;
+                }
                 if (!process_section(sample, coefficients_[band],
                                      states_[channel].bands[band])) {
                     valid = false;
@@ -156,22 +189,53 @@ float GuitarGraphicEQ::center_frequency_hz(GuitarGraphicEQLayout layout,
     constexpr std::array<float, 7> kSevenBandCenters{
         100.0F, 200.0F, 400.0F, 800.0F, 1600.0F, 3200.0F, 6400.0F,
     };
+    constexpr std::array<float, 10> kTenBandCenters{
+        31.5F, 63.0F, 125.0F, 250.0F, 500.0F,
+        1000.0F, 2000.0F, 4000.0F, 8000.0F, 16000.0F,
+    };
     if (layout == GuitarGraphicEQLayout::FiveBand) {
         return band < kFiveBandCenters.size() ? kFiveBandCenters[band] : 0.0F;
+    }
+    if (layout == GuitarGraphicEQLayout::TenBand) {
+        return band < kTenBandCenters.size() ? kTenBandCenters[band] : 0.0F;
     }
     return band < kSevenBandCenters.size() ? kSevenBandCenters[band] : 0.0F;
 }
 
 std::size_t GuitarGraphicEQ::band_count_for_layout(
     GuitarGraphicEQLayout layout) noexcept {
-    return layout == GuitarGraphicEQLayout::FiveBand ? 5 : 7;
+    if (layout == GuitarGraphicEQLayout::FiveBand) return 5;
+    if (layout == GuitarGraphicEQLayout::TenBand) return 10;
+    return 7;
 }
 
 GuitarGraphicEQLayout GuitarGraphicEQ::valid_layout(
     GuitarGraphicEQLayout layout) noexcept {
-    return layout == GuitarGraphicEQLayout::FiveBand
-        ? GuitarGraphicEQLayout::FiveBand
-        : GuitarGraphicEQLayout::SevenBand;
+    switch (layout) {
+    case GuitarGraphicEQLayout::FiveBand:
+    case GuitarGraphicEQLayout::SevenBand:
+    case GuitarGraphicEQLayout::TenBand:
+        return layout;
+    }
+    return GuitarGraphicEQLayout::SevenBand;
+}
+
+float GuitarGraphicEQ::q_for_band(std::size_t band) const noexcept {
+    float base_q = kSevenBandQ;
+    if (layout_ == GuitarGraphicEQLayout::FiveBand) {
+        base_q = kFiveBandQ;
+    } else if (layout_ == GuitarGraphicEQLayout::TenBand) {
+        base_q = kTenBandQ;
+    }
+
+    float gain_scale = 1.0F;
+    if (bandwidth_mode_ == GuitarGraphicEQBandwidthMode::VariableQ) {
+        const float normalized_gain = std::abs(gains_db_[band]) /
+                                      kMaximumGainDb;
+        gain_scale = kVariableQMinimumScale +
+                     (1.0F - kVariableQMinimumScale) * normalized_gain;
+    }
+    return std::clamp(base_q * master_q_ * gain_scale, 0.125F, 16.0F);
 }
 
 GuitarGraphicEQ::Coefficients GuitarGraphicEQ::make_peak(float frequency_hz,
@@ -227,13 +291,12 @@ bool GuitarGraphicEQ::process_section(float& sample,
 }
 
 void GuitarGraphicEQ::rebuild_coefficients() noexcept {
-    const float q = layout_ == GuitarGraphicEQLayout::FiveBand
-        ? kFiveBandQ
-        : kSevenBandQ;
     for (std::size_t band = 0; band < kMaximumBands; ++band) {
         if (band < band_count_) {
-            coefficients_[band] = make_peak(center_frequency_hz(layout_, band),
-                                            gains_db_[band], q, sample_rate_);
+            const float frequency = std::min(
+                center_frequency_hz(layout_, band), sample_rate_ * 0.45F);
+            coefficients_[band] = make_peak(frequency, gains_db_[band],
+                                            q_for_band(band), sample_rate_);
         } else {
             coefficients_[band] = {};
         }

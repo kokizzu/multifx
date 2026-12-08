@@ -14,6 +14,7 @@
 #include "tabletfx/effects/mono_guitar_synth.hpp"
 #include "tabletfx/effects/prime_drum_machine.hpp"
 #include "tabletfx/effects/peak_limiter.hpp"
+#include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/xr1_global_eq.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
@@ -26,6 +27,15 @@ enum class WasapiLiveEffectId : std::uint8_t {
     prime_drum_machine,
     prime_drum_machine_count_in,
     mono_guitar_synth,
+    guitar_graphic_eq,
+};
+
+struct WasapiGuitarGraphicEQConfig {
+    GuitarGraphicEQLayout layout = GuitarGraphicEQLayout::SevenBand;
+    GuitarGraphicEQBandwidthMode bandwidth_mode =
+        GuitarGraphicEQBandwidthMode::ConstantQ;
+    float master_q = 1.0F;
+    std::array<float, GuitarGraphicEQ::kMaximumBands> band_gains_db{};
 };
 
 [[nodiscard]] bool parse_wasapi_live_effect_id(
@@ -42,7 +52,8 @@ public:
 
     explicit WasapiLiveEffectProcessor(
         WasapiLiveEffectId effect = WasapiLiveEffectId::peak_limiter,
-        effects::MonoGuitarSynthConfig mono_guitar_synth_config = {}) noexcept;
+        effects::MonoGuitarSynthConfig mono_guitar_synth_config = {},
+        WasapiGuitarGraphicEQConfig guitar_graphic_eq_config = {}) noexcept;
 
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
@@ -76,6 +87,8 @@ private:
     AudioDrivenSynth audio_driven_synth_;
     std::unique_ptr<effects::MonoGuitarSynth> mono_guitar_synth_;
     effects::MonoGuitarSynthConfig mono_guitar_synth_config_{};
+    std::unique_ptr<GuitarGraphicEQ> guitar_graphic_eq_;
+    WasapiGuitarGraphicEQConfig guitar_graphic_eq_config_{};
     std::unique_ptr<effects::DrumMachine> drum_machine_;
     std::unique_ptr<XR1GlobalEQ> global_output_eq_;
     XR1GlobalEQParameters global_output_eq_parameters_{};
