@@ -2416,3 +2416,27 @@ target-device estimates. The browser uses the fixed project WASM heap and the
 native state figure above is not a whole-chain WASM heap size. Re-run on target
 Android/Linux/Windows hardware and listen for wet-path latency, stability, and
 tail behavior before making device-performance or sound-quality claims.
+
+## Studio Pan Delay current verification (2026-12-08)
+
+This is the project-authored Delay-category Studio Pan Delay at picker ID 123,
+not a Fender DSP meter or parity result. `make test` passed documentation and
+descriptor validation, 13 fixture-safety tests, and 164/164 CTests.
+`make web-test-studio-pan-delay` passed HeadlessChrome 151 with 48,000 frames of
+the local prerecorded stereo Guitar-TECHS DI. The browser confirmed repeat
+Low/High Cut response, all project modulation modes, spillover tail output,
+reset replay, and tempo-sync/manual-time restoration. Active WASM effect state
+was 768,400 B, including its 768,016 B delay ring; unprepared state was 384 B.
+Native state is 768,472 B, fixed dry latency is zero, and native `process()`
+does not allocate. `make windows-cross-build` succeeded with no targets needing
+rebuild; this is MinGW compile evidence, not Windows device playback.
+
+The fresh isolated benchmark used an AMD Ryzen 9 5950X Release build, 48 kHz
+stereo, 128-frame callbacks (2.6667 ms deadline), 2,000 warm-up and 20,000
+measured callbacks per profile. Across 19 active, filter, tempo-sync,
+modulation, and bypass profiles, p95 callback use ranged from 0.1305% to
+0.2700%; the largest individual callback used 19.7529% of the budget. Every
+profile had 0/20,000 deadline misses. These are whole-processor desktop
+measurements; they do not isolate the incremental cost of any one control,
+predict target-device load, or establish Fender DSP use. The manufacturer guide
+does not specify whether Studio Delay panning affects only wet repeats.

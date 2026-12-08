@@ -42,8 +42,8 @@
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Fender Tone Master Pro — Studio Delay wet-repeat processing",
-    "next_feature": "The comparison identifies wet-repeat-only stereo panning plus modulation/filter behavior as an open Studio Delay gap; the existing standalone Stereo Panner does not cover the complete delay. Recheck the exact Fender Model Guide controls, then implement only source-supported roles in the categorized picker with native/browser prerecorded-guitar tests, Windows compilation, and measured memory, latency, and callback-budget use. Preserve independent general research, expression-volume, and footswitch-display cursors.",
+    "next_device": "Fractal FM9-family — Feedforward Comb on the existing Stereo Filter",
+    "next_feature": "The source-backed control-role map already exists in FLAGSHIP_EFFECT_COMPARISON.md and the effect remains a mode of the existing categorized Stereo Filter, without an extra picker row. Revalidate the native and local prerecorded-guitar browser/WASM path, then close its stale implementation checklist entry and choose the next unverified documented control gap. Preserve independent general research, expression-volume, and footswitch-display cursors.",
     "qualification": "REV-18 is automated-complete with exact Fender source qualifications and project CPU, memory, and latency data; only listening, physical-device/firmware comparison, and sustained target-device timing remain manual. The Line 6 12 String role at Pitch ID 152 is a project-authored modulated-delay doubler, not note-aware course/string emulation or Line 6 parity. Fender Glooper and Big Green/Big Horn-inspired projects remain project-authored, not Fender settings or circuit/sound parity. HeadRush Prime control reviews are documentation-limited where noted; no missing control behavior is inferred. XR1 looper transport distinctions and the project Dual/Quad Chromatic Pitch feature remain qualified in their completed checkpoints. The 2026-12-07 Detector Source/Pitch Tracking/Formant audit retains exact Mark II Turbo uncertainty. Prime Acoustic Sim has no verified control table; project ID 141 is not Prime DSP or sound parity. Pitch Sequencer and Prismatic Delay are documentation-limited; no Fender parity is claimed. Cirrostratus Synthverb is already implemented at Fender Reverb ID 126/display 127; do not duplicate it. Preserve independent general-research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -288,7 +288,7 @@
         "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.6667 ms deadline, 2,000 warm-up and 20,000 measured callbacks; 0/20,000 misses. Sine p50/p95/p99/p99.9/max 0.0979/0.1223/0.1526/0.3761/2.5156%; Triangle 0.0979/0.0990/0.1511/0.3296/0.7181%; Envelope 0.0979/0.0990/0.1005/0.3068/0.4448%. Native state 768,288 B; fixed latency 0 samples; process allocation none.",
         "diff_check": "make diff-check passed after the Studio Pan Delay documentation/state updates; no workflow files changed."
       },
-      "remaining": "At the initial 2026-11-28 checkpoint, Tap Division/tempo, Mod Rate/Depth/Mode, Low/High Cut, and Spillover remained. The 2026-11-29 follow-up implements project-authored repeat Low/High Cut; Tap Division/tempo, Mod Rate/Depth/Mode, Spillover, and exact Envelope behavior remain unimplemented or undocumented. Installed firmware, physical Fender comparison, human listening, and Android/Windows target-device timing remain manual/unverified."
+      "remaining": "The project-authored Studio Pan Delay now covers Tap Division/tempo, Mod Rate/Depth/Mode, repeat Low/High Cut, Spillover, and Pan Rate/Depth/Mode at Delay picker ID 123. The Fender guide does not establish numeric ranges/defaults, exact Envelope response, whether panning affects only wet repeats, DSP, or the newer Guide-H parameter table. Installed firmware, human listening, physical comparison, and sustained target-device timing remain manual; no Fender parity is claimed. The current revalidation is recorded in FLAGSHIP_EFFECT_COMPARISON.md and LATENCY_AND_QUALITY.md."
     },
     {
       "name": "Fender Tone Master Pro Studio Delay Low/High Cut — project-authored repeat filters",
@@ -311,7 +311,7 @@
         "benchmark": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms deadline), 2,000 warm-up and 20,000 measured callbacks. All six mode/profile combinations had 0/20,000 misses. With Low 250 Hz + High 8 kHz, Sine p50/p95/p99/p99.9/max was 0.1313/0.1324/0.1658/0.3953/1.3860%; Triangle 0.1313/0.1324/0.2111/0.3994/0.9615%; Envelope 0.1313/0.2070/0.2160/0.4395/1.2608%. Native active state 768,336 B; fixed latency zero; process allocation none. These host profiles do not isolate incremental filter CPU and do not establish target-device performance.",
         "windows": "Windows MinGW cross-build passed after this follow-up; native Windows UI/runtime and Android target-device execution remain unverified."
       },
-      "remaining": "Mod Rate/Depth/Mode, Spillover, and exact Envelope behavior remain unimplemented or undocumented. Tap Division tempo sync is verified in the separate 2026-11-29 browser/WASM UI checkpoint. Installed firmware confirmation, physical Fender comparison, human listening, and Android/Windows target-device timing remain manual/unverified."
+      "remaining": "Mod Rate/Depth/Mode, Spillover, and Tap Division tempo sync are now implemented in the existing Studio Pan Delay at picker ID 123. The manufacturer leaves the filter topology/ranges/defaults, exact Envelope response, and wet-only panning scope undocumented; the newer Guide-H table remains unread. Installed firmware, physical Fender comparison, human listening, and Android/Linux/Windows target-device timing remain manual/unverified."
     },
     {
       "name": "Fender Tone Master Pro Studio Delay Tap Division tempo-sync UI/WASM controls",
@@ -1472,7 +1472,7 @@
         "benchmark": "make bench measured Sine and Envelope over 20,000 callbacks after 3,000 warm-ups, 48 kHz stereo, 128 frames, Release on AMD Ryzen 9 5950X. Envelope: p50/p95/p99/p99.9/max 0.355/0.437/0.540/0.837/5.084% of a 2,666.667 us callback. Sine: 0.373/0.474/0.587/0.807/4.954%. Both have zero deadline misses in measured calls; object memory 120 B; algorithmic latency 0 samples.",
         "full_browser_suite": "make web-browser-test failed after the panner smoke at the tuner response-time assertion: the valid A4 readout was 440.0017 Hz and +31.77 cents against 432 Hz, but the test exceeded its 300 ms response limit. This target is not claimed to pass."
       },
-      "remaining": "Human listening, live-device timing, and a full wet-repeat Studio Delay implementation remain open. Do not claim Fender DSP/settings/sound parity."
+      "remaining": "The earlier standalone panner checkpoint was superseded 2026-12-08 by the existing Studio Pan Delay at Delay picker ID 123, which implements project-authored wet-repeat panning, delay modulation, repeat filters, tempo sync, and bypass Spillover. The Fender guide does not establish wet-only panning scope or exact settings/DSP. Human listening, live-device timing, and installed firmware remain open; no Fender parity is claimed."
     },
     {
       "name": "Fractal FM9-family Formant Control LFO",
