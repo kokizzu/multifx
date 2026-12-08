@@ -4,54 +4,58 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "82cc4bd1512b278b989cf8c8530e8c709c0b8617",
+  "previous_checkpoint_commit": "2f3895a9fc886a98157c1431c79187aea69825e7",
   "latest_audit": {
-    "name": "Fractal FM9-family Reverb Stack/Hold and Gated Tail — project-authored Room modes",
+    "name": "Fractal FM9-family reverse-granule and nonlinear Reverb audit",
     "date": "2026-12-08",
     "category": "Reverb",
-    "picker_index": 28,
-    "display_number": 29,
+    "picker_index": null,
+    "display_number": null,
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026 edition, printed pp. 52, 56–58, and 94–95; checked 2026-12-08. The guide names separate Gate/Expander controls and Reverb Stack/Hold, but does not document gating a Reverb return or enumerate the 20+ Megatap types. It publishes no numeric gate settings or DSP cost. Exact Mark II Turbo applicability and installed firmware are unknown."
+        "revision": "November 2026 edition, printed pp. 93–96; checked 2026-12-08. Documents Reverb-integrated two-voice pitch shifting and direction reversal of shifted granules. It does not publish most ranges/defaults, algorithm latency, or DSP cost, and does not name a standalone Reverse Reverb or specific nonlinear type in the reviewed inventory. Exact Mark II Turbo applicability and installed firmware are unknown."
       },
       {
         "title": "FM9 Downloads",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
         "revision": "Checked 2026-12-08. Firmware v12.0 dated 2026-07-07 is listed as compatible with FM9 Original and FM9 Turbo; Mark II Turbo is not named. The page's brief Blocks Guide description says Axe-Fx III/FM3, whereas the current PDF cover/introduction names FM9. Installed device firmware is unknown."
-      }
-    ],
-    "secondary_sources": [
+      },
       {
-        "title": "Fractal Audio Wiki — Megatap Delay block",
-        "url": "https://wiki.fractalaudio.com/wiki/index.php?title=Megatap_Delay_block",
-        "revision": "Checked 2026-12-08. Lists Gated Reverb as a Megatap type; secondary evidence only, not a manufacturer manual or proof of Mark II Turbo firmware behavior."
+        "title": "FM9 Owner's Manual",
+        "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
+        "revision": "August 2022 manual for firmware 3.x and FM9 Original/Turbo, printed pp. 48–49. It says Reverb uses a dedicated CPU area; extreme settings may strain it without a corresponding main CPU-meter indication. No numerical Reverb DSP percentage or pitch-path latency is given."
+      },
+      {
+        "title": "FM9 Mark II Turbo product page",
+        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+        "revision": "Checked 2026-12-08; confirms exact model name and says Turbo DSP has 10%+ more processing power than original. This does not establish Blocks Guide or firmware applicability to the exact Mark II Turbo SKU."
       }
     ],
+    "secondary_sources": [],
     "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware unknown",
-    "feature": "Project-authored Off, Hold, Stack, and generic wet-sidechain Gated modes on the existing Room Reverb; natural gate decay remains distinct from freeze/Stack/Hold.",
-    "documented_controls": "The November 2026 family guide describes Reverb HOLD as defeating input while the current tail continues indefinitely; STACK retains the tail while leaving input open for layering. Its separate Gate/Expander lists Threshold, Attenuation, Attack, Release, Hold, and Sidechain Source, but does not document gating a reverb return. Megatap is a 4-second/64-tap block on FM9/FM3 with 20+ unnamed type settings in the guide. No numeric gate settings or DSP cost are given. Exact Mark II Turbo applicability and installed firmware are unknown.",
-    "project_controls": "Room Reverb ID 28 defaults to Off. Hold flushes pending predelay and blocks new wet excitation; Stack accepts new input with a project-authored ±8 wet-state cap; Gated uses pre-reverb dry input as linked detector and attenuates only the naturally decaying wet return. Gate defaults: threshold −36 dB, closed attenuation −96 dB, hysteresis 3 dB, attack 0.5 ms, hold 80 ms, release 20 ms; bounds −120…0 dB, −96…0 dB, 0…24 dB, 0…2,000 ms, and 0…5,000 ms for hold/release. All modes preserve immediate dry, add no fixed latency or mode buffer, and allocate nothing in process(). The embedded gate raises reported 48 kHz stereo memory by 104 B to 115,800 B. This generic project gate is not Megatap emulation or Fractal settings, DSP, or sound parity.",
-    "status": "Automated implementation complete: focused/full native tests, local prerecorded guitar-DI browser/WASM Play, Windows MinGW cross-build, and isolated callback-budget benchmark pass. Human listening, hardware behavior, exact Mark II Turbo applicability, installed firmware, and target-device timing remain open.",
+    "feature": "Source audit of reverse-granule Pitch Direction within the standard Reverb block, compared with existing project Reverse Reverb and Nonlinear Reverb. No new processor or picker row was added.",
+    "documented_controls": "The November 2026 Blocks Guide lists Reverb Pitch Mix, Voice 1/2 Shift, Voice Balance, Splice Time, Pitch Feedback, Pitch Direction, Pitch Position (Input/Matrix/Feedback), Pitch Modulation, and Pitch High Cut (200 Hz–20 kHz). FOR/REV and REV/FOR reverse shifted granules rather than a complete wet phrase. Most ranges/defaults and algorithm latency/DSP are unpublished. Matrix/Feedback positions may become unstable with high Pitch Mix and Feedback; Fractal recommends low or zero Pitch Feedback. Spring types have no pitch or modulation. The guide's reviewed type categories do not name a standalone Reverse Reverb or a specific nonlinear type; this does not establish their absence from every firmware revision.",
+    "project_controls": "Existing project-authored Reverse Reverb is at Reverb ID 144/display 145, and Nonlinear Reverb is at ID 135/display 136. They cover broad reverse/nonlinear roles but do not implement the Fractal integrated Reverb pitch path or claim vendor parity. No duplicate effect was justified. At 48 kHz stereo state is 1,758,296 B native / 1,758,232 B active browser for Reverse Reverb and 163,000 B native / 162,800 B active browser for Nonlinear Reverb. Both have zero fixed dry latency and zero process allocations.",
+    "status": "Documentation audit and automated re-verification of existing processors complete. Manual listening, exact Mark II Turbo applicability, installed firmware, and target-device timing remain open.",
     "verification": {
-      "official_source_review": "Checked the November 2026 Blocks Guide and current FM9 Downloads page on 2026-12-08.",
-      "native": "`make test-room-reverb` and `make test` pass; the full suite reports 163/163 CTests, 13 fixture-safety tests, six descriptor tests, and documentation validation. Focused tests cover Hold/Stack, predelay flush, gated early wet passage and late attenuation, immediate dry, reset, bounded output, and zero process allocation.",
-      "browser": "`make web-test-room-reverb-tail-modes` passes HeadlessChrome 151 with local prerecorded 48 kHz stereo Guitar-TECHS DI through the categorized Reverb picker and Play/WASM path. Hold/Stack captures differ (RMS 0.0399962); a high-threshold closed Gated profile produces tail RMS 7.02305e-7 versus Off at 0.0443125, with finite output.",
-      "windows": "`make windows-cross-build` passes MinGW shared-core and offline-renderer compilation; native Windows device playback is untested.",
-      "performance": "Latest `make bench-room-reverb-freeze` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured calls: all modes use 115,800 B, add zero fixed dry latency, allocate nothing in process(), and miss no deadlines. Off p50/p95/p99/p99.9/max 0.1961/0.3128/0.4099/0.6686/32.0960%; Hold 0.2366/0.3274/0.4137/0.7549/1.9103%; Stack 0.1564/0.2400/0.3308/0.6919/3.3983%; Gated 0.1992/0.3390/0.4564/0.7534/1.7461%. Maximum callback use is 32.0960% of budget and below deadline. These isolated desktop timings are not Fractal DSP or target-device estimates.",
-      "documentation": "The REV-11 and REV-13 implementation checklist rows, flagship comparison, brand/FRACTAL.md, RESEARCH.md, EFFECTS_MATRIX.md, and LATENCY_AND_QUALITY.md record source qualifications and automated results."
+      "official_source_review": "Checked the November 2026 Blocks Guide, current FM9 Downloads page, FM9 v3.x Owner's Manual, and exact Mark II Turbo product page on 2026-12-08.",
+      "native": "`make test-reverse-reverb` and `make test-nonlinear-reverb` pass focused CTest 1/1 each, including bounds, reset, stereo behavior, finite output, and zero process-time allocation.",
+      "browser": "`make web-smoke-reverse-reverb` passes HeadlessChrome 151 on local prerecorded 48 kHz stereo Guitar-TECHS DI: 144,000 captured frames; Mix 0 max error 1.41e-13; deterministic reset replay max error 3.53e-14; active state 1,758,232 B; fixed latency 0. `make web-smoke-nonlinear-reverb` passes on 48,000 DI plus 24,000 tail frames; Trails Off residual tail RMS 0, exact bypass boundary 96,000 interleaved samples, active state 162,800 B. The generic capture-start fix was also rechecked by `make web-smoke-barber-pole-phaser`, with deterministic reset replay max error 0.",
+      "windows": "`make windows-cross-build` passes the MinGW shared-core and offline-renderer build; Windows device playback/runtime is not covered.",
+      "performance": "Latest AMD Ryzen 9 5950X Release runs, 48 kHz stereo/128-frame callbacks (2.6667 ms budget), 3,000 warm-up/20,000 measured: Reverse Reverb default p50/p95/p99/p99.9/max 0.5801/0.7459/0.8610/1.1880/9.3355%; stress 0.9458/1.1247/1.3587/1.6902/2.4796%; each 1,758,296 B, 0 fixed latency, 0 allocations, and 0/20,000 deadline misses. Nonlinear Reverb default 0.39225/0.4815/0.603/1.03016/1.99016%; maximum profile 0.394125/0.46875/0.639413/1.28216/6.3789%; each 163,000 B and 0 fixed latency. Percentages are processor-call time relative to the callback budget, not Fractal DSP or target-device performance.",
+      "documentation": "REV-12 status is synchronized in `brand/FRACTAL.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `RESEARCH.md`, `IMPLEMENTATION_CHECKLIST.md`, and this ledger."
     },
     "remaining": [
-      "Human listening and behavior on physical Fractal/TabletFX audio hardware remain manual.",
+      "Human listening and physical hardware behavior remain manual.",
       "Exact FM9 Mark II Turbo guide/firmware applicability, installed firmware, and sustained Android/Linux/Windows device timing remain unknown; no Fractal DSP or sound parity is claimed."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Fractal Audio FM9 family — Reverse/nonlinear Reverb / REV-12",
-    "next_feature": "Audit exact November 2026 FM9-family documentation for reverse and nonlinear reverb roles, controls, ranges/defaults, routing, instance limits, firmware, DSP, and latency. Compare against the existing project processors without conflating reverse, gated, natural-decay, or freeze/Stack/Hold behavior. Implement only verified useful gaps as project-authored Reverb-category processing, with sane defaults, bounded latency/state, local guitar-DI browser/WASM Play, focused/full automated tests, Windows build, callback-budget CPU and memory evidence. Commit/push this checkpoint before continuing; preserve independent general-research, expression-volume, and footswitch-display queues.",
+    "next_device": "Fractal Audio FM9 family — Spectral/granular ambience / REV-14",
+    "next_feature": "Audit exact current FM9-family sources for spectral/granular ambience roles, controls, ranges/defaults, routing, instance limits, firmware, DSP, and latency. Compare with existing project Spectral Reverb and granular effects; add only useful documented category gaps with sane defaults, bounded latency/state, local guitar-DI browser/WASM Play, focused automated tests, Windows build, and callback-budget CPU/memory evidence. Commit/push the REV-14 checkpoint before the next item. Preserve independent general-research, expression-volume, and footswitch-display queues.",
     "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Prismatic Delay audit complete as documentation-limited: Fender describes only a pitched delay and publishes no control, routing, DSP, or latency table; project Pitch Feedback Delay ID 55 is not established as equivalent. Cirrostratus Synthverb is already implemented and tested at Fender Reverb ID 126 / display 127; do not add a duplicate. Prime Drum Machine control research now covers v5.0.0 control behavior and current v5.2.0 release notes; the v5.2.0 guide's Drum Machine pages were not individually compared. Continue the independent general research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -3410,23 +3414,56 @@
         "url": "https://wiki.fractalaudio.com/wiki/index.php?title=Megatap_Delay_block",
         "revision": "Checked 2026-12-08; lists Gated Reverb as a Megatap type. Secondary evidence only."
       }
+    },
+    {
+      "name": "Fractal FM9-family reverse-granule and nonlinear Reverb audit",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware unknown",
+      "feature": "Documentation audit of reverse-granule direction in the integrated Reverb pitch shifter, compared with existing project Reverse Reverb and Nonlinear Reverb. No new processor or picker row was added.",
+      "date": "2026-12-08",
+      "category": "Reverb",
+      "picker_index": null,
+      "display_number": null,
+      "official_source": {
+        "title": "Fractal Audio Blocks Guide, FM9 Downloads, FM9 Owner's Manual, and Mark II Turbo product page",
+        "revision": "November 2026 Blocks Guide, printed pp. 93–96, checked 2026-12-08; FM9 firmware v12.0 dated 2026-07-07 lists Original/Turbo but not Mark II Turbo; FM9 Owner's Manual is August 2022 v3.x, printed pp. 48–49; exact product page confirms Mark II Turbo but not guide/firmware applicability.",
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
+          "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+        ],
+        "qualification": "The standard Reverb block has an integrated pitch shifter. Direction reverses the shifted audio granules; this does not establish a standalone full-phrase Reverse Reverb. The guide's reviewed Reverb type categories do not name a specific nonlinear type, which does not prove absence from every firmware revision. Exact Mark II Turbo applicability and installed firmware remain unknown."
+      },
+      "documented_controls": "Pitch Mix; Voice 1/2 Shift; Voice Balance; Splice Time; Pitch Feedback; Pitch Direction; Pitch Position (Input/Matrix/Feedback); Pitch Modulation; Pitch High Cut (200 Hz–20 kHz). FOR/REV and REV/FOR reverse the shifted granules. Most ranges/defaults, algorithm latency, and DSP use are unpublished. Matrix/Feedback can destabilize at high Pitch Mix/Feedback; the guide advises low or zero Pitch Feedback there. Spring types omit pitch/modulation.",
+      "project_controls": "Existing project Reverse Reverb is at Reverb ID 144/display 145; Nonlinear Reverb is at ID 135/display 136. These project-authored effects cover the broad roles but do not implement the Fractal integrated pitch path or claim Fractal parity. No duplicate effect was added. At 48 kHz stereo Reverse Reverb uses 1,758,296 B native / 1,758,232 B active browser state; Nonlinear Reverb uses 163,000 B native / 162,800 B active browser state. Both add zero fixed dry latency and allocate nothing in process().",
+      "status": "REV-12 source audit and automated re-verification complete; manual listening and exact hardware/firmware checks remain.",
+      "verification": {
+        "native": "`make test-reverse-reverb` and `make test-nonlinear-reverb` pass focused CTest 1/1 each; bounds, reset, stereo, finite output, and zero-process-allocation checks pass.",
+        "browser": "`make web-smoke-reverse-reverb` passes HeadlessChrome 151 on local Guitar-TECHS DI: Mix-zero max error 1.41e-13, reset replay max error 3.53e-14, 144,000 captured frames, 1,758,232 B effect memory, 0 latency. `make web-smoke-nonlinear-reverb` passes on 48,000 DI + 24,000 tail frames, with zero Trails-Off residual and bypass at 96,000 interleaved samples, 162,800 B active effect memory. `make web-smoke-barber-pole-phaser` also passes after the shared capture-start synchronization fix (reset replay max error 0).",
+        "windows": "`make windows-cross-build` passes MinGW shared-core/offline-renderer compilation; Windows device playback remains untested.",
+        "performance": "Latest AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame (2.6667 ms budget), 3,000 warm-up/20,000 measured: Reverse Reverb default p50/p95/p99/p99.9/max 0.5801/0.7459/0.8610/1.1880/9.3355%, stress 0.9458/1.1247/1.3587/1.6902/2.4796%; both use 1,758,296 B, add 0 latency, allocate 0 B, miss 0/20,000. Nonlinear Reverb default 0.39225/0.4815/0.603/1.03016/1.99016%, maximum profile 0.394125/0.46875/0.639413/1.28216/6.3789%; both use 163,000 B and add 0 latency. These are desktop processor-call percentages of callback budget, not Fractal DSP or device estimates."
+      },
+      "remaining": [
+        "Human listening and physical hardware behavior remain manual.",
+        "Exact FM9 Mark II Turbo applicability, installed firmware, and target-device Android/Linux/Windows timing remain unknown; no Fractal DSP, settings, latency, or sound parity is claimed."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Line 6 Helix Stadium XL 3 OSC Synth source audit",
-    "date": "2026-12-08",
-    "category": "Pitch/Synth",
-    "picker_index": null,
-    "display_number": null,
-    "status": "Official source audit complete as documentation-limited: 3 Note Generator workflow is documented and overlaps the existing free-running source, but exact 3 OSC Synth controls/tracking/DSP remain unknown. No new processor is justified; physical model inspection/listening remains open."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Reverb Stack/Hold and Gated Tail — project-authored Room modes",
     "date": "2026-12-08",
     "category": "Reverb",
     "picker_index": 28,
     "display_number": 29,
     "status": "Automated implementation complete after the REV-11 Gated tail addition; physical listening, exact Mark II Turbo applicability, installed firmware, and device timing remain open."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family reverse-granule and nonlinear Reverb audit",
+    "date": "2026-12-08",
+    "category": "Reverb",
+    "picker_index": null,
+    "display_number": null,
+    "status": "REV-12 source audit and automated re-verification of existing project Reverse and Nonlinear Reverb processors are complete; only human listening, exact Mark II Turbo applicability, installed firmware, and target-device timing remain open."
   },
   "next_research": [
     {

@@ -2,6 +2,43 @@
 
 ## FM9 Mark II Turbo
 
+### Reverb pitch shifter and reverse-granule direction (2026-12-08)
+
+The November 2026 Fractal Audio Blocks Guide, printed pp. 93–96, describes
+Reverb types grouped as Chamber, Cloud, Echo, Hall, Huge, Plate, Room, SFX, and
+Spring. The standard Reverb block includes an integrated pitch shifter with
+Pitch Mix; Voice 1/2 Shift; Voice Balance; Splice Time; Pitch Feedback; Pitch
+Direction; Pitch Position (Input, Matrix, or Feedback); Pitch Modulation; and
+Pitch High Cut (200 Hz–20 kHz). Direction reverses the shifted audio granules:
+FOR/REV plays Voice 1 forward and Voice 2 reversed, while REV/FOR swaps those
+directions. This describes reverse snippets within a reverb algorithm, not a
+standalone effect that reverses the entire wet phrase. The guide gives no
+numeric ranges/defaults for most of these controls. It warns that Matrix or
+Feedback placement can become unstable when Pitch Mix and Pitch Feedback are
+too high, and recommends keeping Pitch Feedback low or at zero in those
+positions. Spring types have no pitch or modulation controls.
+
+The guide cover names FM9, but the live [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/)
+lists firmware v12.0 (2026-07-07) for FM9 Original and FM9 Turbo without naming
+the Mark II Turbo separately. The [product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit)
+confirms the exact Mark II Turbo model and describes 10%+ more processing power
+than the original; neither page confirms this guide's firmware applicability
+to that exact SKU or the installed device firmware. The August 2022 FM9 v3.x
+Owner's Manual says Reverb runs on a dedicated CPU area, so ordinary changes
+may barely affect the main CPU meter; extreme settings can strain that area
+without showing on that meter. It provides no numerical DSP percentage or
+algorithm latency for these controls.
+
+TabletFX already has separate project-authored Reverb processors: Reverse
+Reverb at picker ID 144 / display 145 and Nonlinear Reverb at ID 135 / display
+136. They cover the broad reverse and nonlinear roles but do not reproduce
+Fractal's integrated pitch-granule path, and no duplicate processor was added.
+Their measured state, callback-budget CPU, and zero-latency/zero-allocation
+results are recorded in `LATENCY_AND_QUALITY.md`. No Fractal DSP, settings,
+latency, or sound parity is claimed.
+
+Sources: [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed pp. 93–96; [FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/) — firmware v12.0 compatibility checked 2026-12-08; [FM9 Owner's Manual](https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf) — August 2022, firmware 3.x, printed pp. 48–49, Original/Turbo; [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit).
+
 ### Reverb Stack/Hold and Gated Tail (2026-12-08)
 
 The November 2026 Fractal Audio Blocks Guide, printed pp. 94–95, documents

@@ -2897,39 +2897,68 @@ async function runNonlinearReverbBrowserSmokeTest(
     return applied;
   };
   updateParameters();
-  let lastBypassAppliedSampleCount = -1;
-  const capture = async (resetChain = true, bypassAtFrame = null) => {
-    if (resetChain) workletNode.port.postMessage({ type: "reset" });
-    workletNode.port.postMessage({ type: "capture-reset" });
+  let captureResetSequence = 0;
+  const waitForCaptureReset = () => new Promise((resolve, reject) => {
+    const port = workletNode.port;
+    const token = ++captureResetSequence;
+    const timeout = setTimeout(() => {
+      port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out waiting for the Nonlinear Reverb capture reset."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
+      clearTimeout(timeout);
+      port.removeEventListener("message", onMessage);
+      resolve();
+    };
+    port.addEventListener("message", onMessage);
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
+    port.postMessage({ type: "capture-reset", token });
+  });
+  let lastBypassAppliedSampleCount = -1;
+  const capture = async (resetChain = true, bypassAtFrame = null) => {
     playbackOffset = 0;
+    let captureResetApplied = null;
+    let bypassScheduled = null;
     let bypassApplied = null;
-    if (bypassAtFrame !== null) {
-      const expectedSampleCount = bypassAtFrame * reference.channels;
-      const scheduledAck = waitForWorkletMessage("test-effect-enable-scheduled");
-      const appliedAck = waitForWorkletMessage("test-effect-enable-applied");
-      effectInput.checked = false;
-      workletNode.port.postMessage({
-        type: "test-enable-at-capture-sample",
-        index: 135,
-        value: false,
-        sampleCount: expectedSampleCount,
-      });
-      const scheduled = await scheduledAck;
-      if (scheduled.index !== 135 || scheduled.value !== false ||
-          scheduled.sampleCount !== expectedSampleCount) {
-        throw new Error(`Worklet rejected sample-accurate bypass scheduling: ${JSON.stringify(scheduled)}.`);
-      }
-      bypassApplied = appliedAck;
-    }
-    playButton.click();
+    playTask = startPlayback({
+      resetChain,
+      alignSourceStartOnQuantum: true,
+      beforeSourceScheduled: () => {
+        captureResetApplied = waitForCaptureReset();
+        if (bypassAtFrame === null) return;
+        const expectedSampleCount = bypassAtFrame * reference.channels;
+        const scheduledAck = waitForWorkletMessage("test-effect-enable-scheduled");
+        const appliedAck = waitForWorkletMessage("test-effect-enable-applied");
+        effectInput.checked = false;
+        workletNode.port.postMessage({
+          type: "test-enable-at-capture-sample",
+          index: 135,
+          value: false,
+          sampleCount: expectedSampleCount,
+        });
+        bypassScheduled = scheduledAck;
+        bypassApplied = appliedAck;
+      },
+    });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
     const playback = Promise.race([
       playTask,
       new Promise((_, reject) => setTimeout(
         () => reject(new Error("Timed out starting Nonlinear Reverb playback.")), 5000,
       )),
     ]);
+    await playback;
+    await captureResetApplied;
+    if (bypassScheduled !== null) {
+      const expectedSampleCount = bypassAtFrame * reference.channels;
+      const scheduled = await bypassScheduled;
+      if (scheduled.index !== 135 || scheduled.value !== false ||
+          scheduled.sampleCount !== expectedSampleCount) {
+        throw new Error(`Worklet rejected sample-accurate bypass scheduling: ${JSON.stringify(scheduled)}.`);
+      }
+    }
     if (bypassApplied !== null) {
       const applied = await bypassApplied;
       lastBypassAppliedSampleCount = applied.captureSampleCount;
@@ -2940,7 +2969,6 @@ async function runNonlinearReverbBrowserSmokeTest(
         throw new Error(`WASM bypass was not applied at its requested sample boundary: ${JSON.stringify(applied)}.`);
       }
     }
-    await playback;
     await waitForCapture(captureView, reference.samples.length);
     stopSource(false);
     return new Float32Array(captureBuffer).slice();
@@ -3967,17 +3995,38 @@ async function runPrimeElevenReverbBrowserSmokeTest(reference, captureView, capt
 
 async function captureLocalGuitarForNewEffect(label, reference, captureView, captureBuffer,
   resetEffects = true) {
-  workletNode.port.postMessage({ type: "capture-reset" });
-  await waitForBrowserSmokeWorkletBarrier(false);
-  Atomics.store(captureView, 0, 0);
-  Atomics.store(captureView, 1, 0);
-  playbackOffset = 0;
-  if (resetEffects) {
-    playButton.click();
-  } else {
-    playTask = startPlayback({ resetChain: false });
-    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+  let leadingInputFrames = 0;
+  for (; leadingInputFrames < decodedAudio.length; leadingInputFrames += 1) {
+    let inputStarted = false;
+    for (let channel = 0; channel < reference.channels; channel += 1) {
+      if (Math.abs(decodedAudio.getChannelData(channel)[leadingInputFrames]) > 1e-6) {
+        inputStarted = true;
+        break;
+      }
+    }
+    if (inputStarted) break;
   }
+  const expectedCaptureSamples = Math.max(
+    0, reference.samples.length - leadingInputFrames * reference.channels,
+  );
+  playbackOffset = 0;
+  playTask = startPlayback({
+    // Start capture and (when requested) reset DSP state at the first source
+    // sample. This keeps free-running modulation deterministic even if browser
+    // processor preparation takes a different amount of time between runs.
+    resetChain: false,
+    alignSourceStartOnQuantum: true,
+    beforeSourceScheduled: () => {
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      workletNode.port.postMessage({
+        type: "capture-reset",
+        startOnInput: true,
+        resetChainAtInput: resetEffects,
+      });
+    },
+  });
+  playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
   await Promise.race([
     playTask,
     new Promise((_, reject) => setTimeout(
@@ -3985,9 +4034,13 @@ async function captureLocalGuitarForNewEffect(label, reference, captureView, cap
       5000,
     )),
   ]);
-  await waitForCapture(captureView, reference.samples.length);
+  await waitForCapture(captureView, expectedCaptureSamples);
   stopSource(false);
-  const samples = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+  const samples = new Float32Array(reference.samples.length);
+  samples.set(
+    new Float32Array(captureBuffer).subarray(0, expectedCaptureSamples),
+    leadingInputFrames * reference.channels,
+  );
   for (let index = 0; index < samples.length; index += 1) {
     if (!Number.isFinite(samples[index])) {
       throw new Error(`${label} produced a non-finite sample at ${index}.`);
@@ -4079,7 +4132,14 @@ async function runReverseReverbBrowserSmokeTest(reference, captureView, captureB
       reference, captureView, captureBuffer);
     const mixDryDifference = measureNewEffectDifference(exactDry, dry);
     if (mixDryDifference.peak > 1e-6) {
-      throw new Error(`Reverse Reverb mix at zero must be exact dry; max error ${mixDryDifference.peak}.`);
+      let peakIndex = 0;
+      for (let index = 1; index < exactDry.length; index += 1) {
+        if (Math.abs(exactDry[index] - dry[index]) >
+            Math.abs(exactDry[peakIndex] - dry[peakIndex])) {
+          peakIndex = index;
+        }
+      }
+      throw new Error(`Reverse Reverb mix at zero must be exact dry; max error ${mixDryDifference.peak} at ${peakIndex}, dry=${dry[peakIndex]}, exactDry=${exactDry[peakIndex]}, control=${reverseReverbControls.mix.value}, configured=${DEFAULT_PARAMETERS.reverseReverb[0]}.`);
     }
 
     reverseReverbControls.mix.value = "75";
@@ -4105,7 +4165,14 @@ async function runReverseReverbBrowserSmokeTest(reference, captureView, captureB
       reference, captureView, captureBuffer);
     const resetDifference = measureNewEffectDifference(repeated, updated);
     if (resetDifference.peak > 1e-6) {
-      throw new Error(`Reverse Reverb reset replay was not deterministic: ${resetDifference.peak}.`);
+      let peakIndex = 0;
+      for (let index = 1; index < repeated.length; index += 1) {
+        if (Math.abs(repeated[index] - updated[index]) >
+            Math.abs(repeated[peakIndex] - updated[peakIndex])) {
+          peakIndex = index;
+        }
+      }
+      throw new Error(`Reverse Reverb reset replay was not deterministic: ${resetDifference.peak} at ${peakIndex}, first=${updated[peakIndex]}, replay=${repeated[peakIndex]}, controls=${JSON.stringify(DEFAULT_PARAMETERS.reverseReverb)}.`);
     }
     const memoryDeadline = performance.now() + 1500;
     while (!reportedMemory && performance.now() < memoryDeadline) {

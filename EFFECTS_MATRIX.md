@@ -486,6 +486,16 @@ The current Stadium catalogue lists Euclidean Delay as Mono/Stereo and Line 6 Or
 |---|---|---|---|
 | 135 / Reverb, display row 136 | The current Stadium catalogue lists Mono/Stereo Nonlinear Reverb as a Line 6 Original. The live v1.4 effects manual names common Reverb controls but does not provide a model-specific table. Legacy Helix/HX v3.70/3.71 notes name Decay (1 ms–2.000 s), Predelay, Shape (Linear, Log, Inverse Log, Gauss, Inverse Gauss, Triangle, Inverse Triangle, Full), Late Dry, Mix, Level, Diffusion, Low/High Cut, Mod, Rate, stereo Spread, and Trails. Those legacy settings do not establish identical Stadium controls; numeric ranges/defaults beyond the legacy Decay span remain unpublished. The project uses a shaped wet-tail envelope with project-authored controls: Decay 1,200 ms (1–2,000 ms), Predelay 15 ms (0–250 ms), Gauss shape (eight listed choices), Late Dry 0%, Mix 35%, Level 0 dB, Diffusion 55%, Low/High Cut 80/12,000 Hz, Mod 15%, Rate 0.50 Hz, Spread 70%, Trails On. All bounds/defaults except the legacy Decay range are project choices; no Line 6 topology, settings, DSP, or sound parity is claimed. | Mono/stereo; native fixed storage 163,000 B at 48 kHz stereo, active browser/WASM effect memory 162,800 B. Zero fixed dry-path latency; wet predelay affects the reverb path only. Processing is preallocated and does not allocate. Project maximum is 2 s decay plus 250 ms predelay. | Focused native tests, local Guitar-TECHS DI browser/WASM Play with 24,000-frame silent tail, Trails On/Off sample-boundary regression, and MinGW shared-core/offline-renderer build pass. Benchmark percentiles, measured tail-window RMS values, and full firmware/source qualifications are in `LATENCY_AND_QUALITY.md`, `IMPLEMENTATION_CHECKLIST.md`, and `FLAGSHIP_EFFECT_COMPARISON.md`. Human listening, device comparison, installed firmware, and target-device timing remain open. |
 
+## Fractal FM9-family reverse-granule reverb role (2026-12-08)
+
+The November 2026 family guide documents reversed pitch-shift granules inside
+the standard Reverb block, not a whole-phrase reverse reverb. The project has
+separate project-authored Reverse Reverb (ID 144) and Nonlinear Reverb (ID
+135), so the REV-12 audit adds no processor or picker entry. This is broad
+function coverage, not Fractal control, topology, DSP, or sound parity. Exact
+Mark II Turbo firmware applicability and installed firmware remain unknown;
+see `brand/FRACTAL.md` and `FLAGSHIP_EFFECT_COMPARISON.md`.
+
 ## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)
 
 | Picker ID / category | Vendor evidence and project-authored controls | Latency / memory | Verification and remaining limits |

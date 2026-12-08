@@ -150,6 +150,8 @@ The default-disabled Reverb effect at picker ID 144 uses an overlapping reverse-
 | Project default | 0.5498 / 0.8070 / 1.0999 / 5.1662 / 9.4221% | 0/20,000 | 1,758,296 B | 0 frames | 0 |
 | Max response/pitch/modulation/feedback stress | 0.9567 / 1.3939 / 1.8615 / 2.4184 / 28.9954% | 0/20,000 | 1,758,296 B | 0 frames | 0 |
 
+Latest rerun 2026-12-08 on the same AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame setup: project default p50/p95/p99/p99.9/max = 0.5801/0.7459/0.8610/1.1880/9.3355%; stress maximum = 0.9458/1.1247/1.3587/1.6902/2.4796%. Both use 1,758,296 B, add zero fixed latency, allocate nothing in `process()`, and miss 0/20,000 deadlines. These isolated desktop timings are percentages of the 2.6667 ms callback budget, not Fractal DSP or target-device measurements.
+
 The stress maximum is a host timing outlier; its cause is unverified, and no deadline was missed. `make test` passed all 150 native CTests, the focused browser/WASM Play test passed, and `make windows-cross-build` compiled the MinGW shared core and offline renderer. The broader `make web-test` run is blocked by a Through-Zero Flanger legacy 17-value-payload assertion; no failure occurred in either focused new-effect browser test.
 
 ## Line 6 Helix Stadium Tesselator Delay — project-authored (2026-12-02)
@@ -1909,6 +1911,8 @@ The focused HeadlessChrome 151 test played the existing local Guitar-TECHS stere
 The project-authored Reverb picker ID 135 / display 136 uses a fixed, preallocated eight-line network and shaped wet-tail envelope. Native state is 163,000 B at 48 kHz stereo; the focused browser/WASM report is 162,800 B active. The maximum project setting is 2 s decay plus 250 ms predelay and reuses the same fixed storage. The dry signal has zero fixed algorithmic latency; wet predelay affects only the effect path. Focused native tests verify no processing-time allocations.
 
 `make bench-nonlinear-reverb` on an AMD Ryzen 9 5950X Release build measured 48 kHz stereo/128-frame callbacks against a 2.667 ms deadline. Native state was 163,000 B in both profiles. Callback time as a percentage of that deadline, p50/p95/p99/p99.9/max: default 0.3795/0.534412/0.639750/1.295290/5.928530%; maximum decay/predelay 0.382912/0.518663/0.633413/0.994538/2.295080%. These are isolated host measurements and do not predict tablet or other target-device load.
+
+Latest rerun 2026-12-08 on the same host/build/callback settings: default p50/p95/p99/p99.9/max = 0.39225/0.4815/0.603/1.03016/1.99016%; maximum decay/predelay = 0.394125/0.46875/0.639413/1.28216/6.3789%. Both use 163,000 B native state with zero fixed dry-path latency; focused tests verify no processing-time allocation. These desktop callback-budget figures do not predict Fractal DSP use or Android/Linux/Windows target-device performance.
 
 `make web-test-nonlinear-reverb` used the existing local stereo Guitar-TECHS DI, 48 kHz, 48,000 input frames, and 24,000 silent tail frames. In tail frames 48,000–71,999, Gaussian wet-vs-dry difference RMS was 0.0001256441 and Full-vs-Gaussian difference RMS was 0.0010776971. With bypass applied at frame 48,000, Trails On retained a 0.0003589833 difference from dry in that window; Trails Off residual was 0. The test-only worklet scheduler acknowledged the exact boundary at 96,000 interleaved samples. Active effect memory was 162,800 B. These are test-fixture output differences, not perceptual or device comparisons. Manual listening and physical-device/target-hardware checks remain open.
 

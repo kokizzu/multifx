@@ -995,9 +995,41 @@ The current [Stadium model catalogue](https://line6.com/helix-stadium-models/) i
 
 Legacy [Helix/HX 3.70/3.71 release notes](https://line6.com/support/page/kb/effects-controllers/helix/helixhx-370371-release-notes-r1052/) name Decay (1 ms–2.000 s), Predelay, Shape (Linear, Log, Inverse Log, Gauss, Inverse Gauss, Triangle, Inverse Triangle, Full), Late Dry, Mix, Level, Diffusion, Low/High Cut, Mod, Rate, stereo Spread, and Trails. This is legacy family evidence only; it does not prove the same current Stadium control table, defaults, numeric bounds, topology, DSP, or behavior. The legacy Inverse Triangle description duplicates the Triangle ramp wording; project code interprets the inverse independently.
 
-TabletFX adds a project-authored eight-shape wet-tail reverb at Reverb picker ID 135 / display 136. Project defaults are Decay 1,200 ms, Predelay 15 ms, Gauss, Late Dry 0%, Mix 35%, Level 0 dB, Diffusion 55%, Low/High Cut 80/12,000 Hz, Mod 15%, Rate 0.50 Hz, Spread 70%, and Trails On. Only Decay's 1–2,000 ms span is supported by the legacy source; other numeric bounds/defaults and the entire DSP topology are project decisions. The effect is distinct from reverse reverb and reverse delay; the broad `REV-12` reverse/nonlinear reverb item remains open.
+TabletFX adds a project-authored eight-shape wet-tail reverb at Reverb picker ID 135 / display 136. Project defaults are Decay 1,200 ms, Predelay 15 ms, Gauss, Late Dry 0%, Mix 35%, Level 0 dB, Diffusion 55%, Low/High Cut 80/12,000 Hz, Mod 15%, Rate 0.50 Hz, Spread 70%, and Trails On. Only Decay's 1–2,000 ms span is supported by the legacy source; other numeric bounds/defaults and the entire DSP topology are project decisions. The effect is distinct from the existing project Reverse Reverb and Reverse Delay. The broader `REV-12` cross-model audit is now complete: see the Fractal FM9-family reverse-granule comparison below. Existing project Reverse Reverb and Nonlinear Reverb processors cover those broad roles; they do not claim Fractal parity.
 
 `make test-nonlinear-reverb`, `make web-test-nonlinear-reverb`, `make windows-cross-build`, and `make bench-nonlinear-reverb` pass. The local browser regression compares the captured Guitar-TECHS DI with a same-browser dry capture and a silent tail; its exact RMS and callback-budget measurements are in `LATENCY_AND_QUALITY.md`. Automated checks do not replace human listening, physical Stadium comparison, installed-firmware confirmation, or target-device timing. No Line 6 settings, topology, DSP, or sound parity is claimed.
+
+## Fractal FM9-family reverse-granule and nonlinear Reverb audit (2026-12-08)
+
+The November 2026 [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf),
+printed pp. 93–96, describes the standard Reverb block's integrated pitch
+shifter: Pitch Mix; Voice 1/2 Shift; Voice Balance; Splice Time; Pitch
+Feedback; Pitch Direction; Pitch Position (Input, Matrix, Feedback); Pitch
+Modulation; and Pitch High Cut (200 Hz–20 kHz). Pitch Direction reverses the
+shifted audio granules for Voice 1 or 2; it does not reverse the whole reverb
+phrase. The guide groups Reverb types as Chamber, Cloud, Echo, Hall, Huge,
+Plate, Room, SFX, and Spring. It does not name a standalone Reverse Reverb or
+a specific nonlinear type in this reviewed inventory; that documentation
+limit is not proof those types are absent from every firmware revision. Spring
+types omit pitch and modulation. The guide warns of instability at high Pitch
+Mix/Feedback when Pitch Position is Matrix or Feedback, recommending low or
+zero Pitch Feedback.
+
+The FM9 v3.x Owner's Manual (August 2022, Original/Turbo, printed pp. 48–49)
+says Reverb runs on a dedicated CPU area; extreme settings can strain it
+without appearing on the main CPU meter. It publishes no numeric Reverb DSP
+percentage or latency for this path. The live [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/)
+lists v12.0 for Original/Turbo but not Mark II Turbo by name; installed
+firmware is unknown. Exact Mark II Turbo applicability remains unverified.
+
+The project already has Reverse Reverb at Reverb ID 144 and Nonlinear Reverb
+at ID 135. They are distinct project-authored processors and functional
+category coverage, not Fractal control/topology/DSP/sound matches. The source
+audit justifies no duplicate effect. Current focused automated tests, local
+guitar-DI browser/WASM playback, Windows MinGW cross-build, memory, and
+desktop callback-budget measurements are recorded in
+`IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`; listening and
+device/firmware checks remain open.
 
 ## Line 6 Helix Stadium XL Heliosphere-Inspired Delay (2026-12-01)
 
