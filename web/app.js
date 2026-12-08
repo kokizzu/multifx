@@ -721,7 +721,7 @@ const DEFAULT_PARAMETERS = {
   roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20],
   hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250],
   plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0],
-  springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0],
+  springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35],
   autoSwell: [-36, 250, 250, 6, 6, 1],
   rotarySpeaker: [6, 0, 120, 1, 0, 0.12, 0, 0.75, 1, 0.55, 0.5, 0.72,
     800, 450, 0, 0, 0.25, 1, 1, 1, 0, 0],
@@ -3771,6 +3771,138 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
   };
 }
 
+async function runSpringReverbBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  const rows = Array.from(document.querySelectorAll(".effect-row"));
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || decodedAudio.sampleRate !== 48000 ||
+      reference.channels !== 2 || reference.samples.length !== reference.frames * 2) {
+    throw new Error("Spring Reverb smoke requires the local stereo prerecorded guitar DI.");
+  }
+  const previousEffects = Array.from(document.querySelectorAll("[data-effect]"),
+    (box) => box.checked);
+  const previousValues = [
+    springReverbCount.value, springReverbTopology.value, springReverbScattering.value,
+    springReverbDecay.value, springReverbPreDelay.value, springReverbDamping.value,
+    springReverbDwell.value, springReverbMix.value, springReverbLevel.value,
+    springReverbSpillover.checked,
+  ];
+  const previousCategory = effectCategoryFilter.value;
+  const measureDifference = (left, right) => {
+    let peak = 0;
+    let squared = 0;
+    for (let index = 0; index < left.length; index += 1) {
+      const difference = Math.abs(left[index] - right[index]);
+      peak = Math.max(peak, difference);
+      squared += difference * difference;
+    }
+    return { peak, rms: Math.sqrt(squared / Math.max(1, left.length)) };
+  };
+  const capture = async (label) => {
+    workletNode.port.postMessage({ type: "capture-reset" });
+    await waitForBrowserSmokeWorkletBarrier(false);
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error(`Timed out starting ${label} playback from the local guitar DI.`)),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    const samples = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    if (samples.some((sample) => !Number.isFinite(sample))) {
+      throw new Error(`${label} produced non-finite output from the local guitar DI.`);
+    }
+    return samples;
+  };
+  const setSpringEnabled = (enabled) => {
+    const box = document.querySelector('[data-effect="31"]');
+    box.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index: 31, value: enabled });
+  };
+
+  try {
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "reverb";
+    updateEffectBrowser();
+    const row = document.querySelector('[data-effect="31"]')?.closest(".effect-row");
+    if (!row || row.dataset.category !== "reverb" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "32" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
+        !row.querySelector(".effect-name")?.textContent.includes("Spring reverb")) {
+      throw new Error("Spring Reverb must remain in the Reverb category as effect 32.");
+    }
+    if (springReverbCount.value !== "3" || springReverbTopology.value !== "0" ||
+        springReverbScattering.value !== "35" || !springReverbScattering.disabled ||
+        DEFAULT_PARAMETERS.springReverb.join(",") !== "2.4,0,8000,0.35,0.2,0,0,3,0,0.35") {
+      throw new Error("Spring Reverb sane defaults or new project-authored controls changed unexpectedly.");
+    }
+
+    for (const box of document.querySelectorAll("[data-effect]")) {
+      box.checked = false;
+      workletNode.port.postMessage({ type: "enable", index: Number(box.dataset.effect), value: false });
+    }
+    updateSpringReverb();
+    const dry = await capture("Spring Reverb dry baseline");
+    setSpringEnabled(true);
+    const parallel = await capture("Spring Reverb parallel default");
+    const wetChange = measureDifference(parallel, dry);
+    if (wetChange.rms < 1e-6 || wetChange.peak < 1e-5) {
+      throw new Error(`Spring Reverb did not affect local guitar DI playback: ${JSON.stringify(wetChange)}.`);
+    }
+
+    springReverbCount.value = "2";
+    springReverbTopology.value = "1";
+    springReverbScattering.value = "90";
+    updateSpringReverb();
+    if (springReverbScattering.disabled ||
+        DEFAULT_PARAMETERS.springReverb.join(",") !== "2.4,0,8000,0.35,0.2,0,0,2,1,0.9") {
+      throw new Error("Spring count, topology, and scattering did not serialize to the WASM parameter state.");
+    }
+    const seriesParallel = await capture("Spring Reverb series-parallel variant");
+    const variantChange = measureDifference(seriesParallel, parallel);
+    if (variantChange.rms < 1e-6 || variantChange.peak < 1e-5) {
+      throw new Error(`Spring Reverb topology controls did not change local guitar DI output: ${JSON.stringify(variantChange)}.`);
+    }
+    return {
+      result: "passed",
+      category: "Reverb",
+      effectIndex: 31,
+      displayNumber: 32,
+      browser: navigator.userAgent,
+      sampleRate: audioContext.sampleRate,
+      frames: reference.frames,
+      springMemoryBytes: effectMemory[31],
+      parallelVsDry: wetChange,
+      seriesParallelVsParallel: variantChange,
+      settings: DEFAULT_PARAMETERS.springReverb,
+    };
+  } finally {
+    [springReverbDecay.value, springReverbPreDelay.value, springReverbDamping.value,
+      springReverbDwell.value, springReverbMix.value, springReverbLevel.value] =
+      previousValues.slice(3, 9);
+    springReverbCount.value = previousValues[0];
+    springReverbTopology.value = previousValues[1];
+    springReverbScattering.value = previousValues[2];
+    springReverbSpillover.checked = previousValues[9];
+    updateSpringReverb();
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffects[index];
+      workletNode.port.postMessage({ type: "enable", index, value: previousEffects[index] });
+    });
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+  }
+}
+
 async function runPrimeElevenReverbBrowserSmokeTest(reference, captureView, captureBuffer) {
   await processorReady;
   const effectRows = Array.from(document.querySelectorAll(".effect-row"));
@@ -5900,6 +6032,12 @@ const springReverbPreDelay = document.querySelector("#spring-reverb-pre-delay-ms
 const springReverbPreDelayValue = document.querySelector("#spring-reverb-pre-delay-value");
 const springReverbDamping = document.querySelector("#spring-reverb-damping-hz");
 const springReverbDampingValue = document.querySelector("#spring-reverb-damping-value");
+const springReverbCount = document.querySelector("#spring-reverb-count");
+const springReverbCountValue = document.querySelector("#spring-reverb-count-value");
+const springReverbTopology = document.querySelector("#spring-reverb-topology");
+const springReverbTopologyValue = document.querySelector("#spring-reverb-topology-value");
+const springReverbScattering = document.querySelector("#spring-reverb-scattering");
+const springReverbScatteringValue = document.querySelector("#spring-reverb-scattering-value");
 const springReverbDwell = document.querySelector("#spring-reverb-dwell");
 const springReverbDwellValue = document.querySelector("#spring-reverb-dwell-value");
 const springReverbMix = document.querySelector("#spring-reverb-mix");
@@ -13327,6 +13465,9 @@ function updateSpringReverb() {
     Number(springReverbMix.value) / 100,
     Number(springReverbLevel.value),
     Number(springReverbSpillover.checked),
+    Number(springReverbCount.value),
+    Number(springReverbTopology.value),
+    Number(springReverbScattering.value) / 100,
   ];
   springReverbDecayValue.value = `${values[0].toFixed(2)} s`;
   springReverbPreDelayValue.value = `${values[1].toFixed(1)} ms`;
@@ -13335,6 +13476,10 @@ function updateSpringReverb() {
   springReverbMixValue.value = `${Math.round(values[4] * 100)}%`;
   springReverbLevelValue.value = `${values[5].toFixed(1)} dB`;
   springReverbSpilloverValue.value = values[6] ? "On" : "Off";
+  springReverbCountValue.value = `${values[7]}`;
+  springReverbTopologyValue.value = values[8] ? "Series-parallel" : "Parallel";
+  springReverbScatteringValue.value = `${Math.round(values[9] * 100)}%`;
+  springReverbScattering.disabled = values[8] === 0;
   DEFAULT_PARAMETERS.springReverb = values;
   if (workletNode) {
     workletNode.port.postMessage({ type: "spring-reverb", value: values });
@@ -14337,6 +14482,7 @@ for (const input of [plateReverbDecay, plateReverbPreDelay, plateReverbDamping,
   input.addEventListener("change", updatePlateReverb);
 }
 for (const input of [springReverbDecay, springReverbPreDelay, springReverbDamping,
+  springReverbCount, springReverbTopology, springReverbScattering,
   springReverbDwell, springReverbMix, springReverbLevel, springReverbSpillover]) {
   input.addEventListener("input", updateSpringReverb);
   input.addEventListener("change", updateSpringReverb);
@@ -32961,7 +33107,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-        const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "reverse-reverb", "barber-pole-phaser", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb"].includes(
+        const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "reverse-reverb", "barber-pole-phaser", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
@@ -35178,6 +35324,9 @@ async function runBrowserSelfTest() {
     if (new URLSearchParams(location.search).get("selftest") === "prime-eleven-reverb") {
       parityEnabled[143] = false;
     }
+    if (new URLSearchParams(location.search).get("selftest") === "spring-reverb") {
+      parityEnabled[31] = false;
+    }
     if (new URLSearchParams(location.search).get("selftest") === "reverse-reverb") {
       parityEnabled[144] = false;
     }
@@ -35234,7 +35383,7 @@ async function runBrowserSelfTest() {
         roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20],
         hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250],
         plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0],
-        springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0],
+        springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35],
         autoSwell: [-90, 100, 150, 6, 0, 0.9],
          rotarySpeaker: [6, 0, 120, 1, 0, 0.12, 0.15, 0.75, 1, 0.55, 0.5,
            0.72, 800, 450, 0.4, 0.75, 0.25, 1, 1, 1, 0, 0],
@@ -35553,6 +35702,9 @@ async function runBrowserSelfTest() {
     [springReverbDecay.value, springReverbPreDelay.value, springReverbDamping.value,
       springReverbDwell.value, springReverbMix.value, springReverbLevel.value] =
       ["2.4", "0", "8000", "35", "20", "0"];
+    springReverbCount.value = "3";
+    springReverbTopology.value = "0";
+    springReverbScattering.value = "35";
     springReverbSpillover.checked = false;
     updateSpringReverb();
     [shimmerReverbControls[0].value, shimmerReverbControls[1].value,
@@ -35714,6 +35866,16 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(primeElevenReverbSmoke);
         document.title = "PASS · TabletFX Prime Eleven Reverb browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "spring-reverb") {
+        testResult.textContent = "Playing local guitar DI through Spring Reverb count and tank-topology controls…";
+        const smoke = await runSpringReverbBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(smoke);
+        document.title = "PASS · TabletFX Spring Reverb browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "hall-reverb-ducking") {

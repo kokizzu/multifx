@@ -4,58 +4,50 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "bd5e5715f16b883d24640e51753894af8808fd4b",
+  "previous_checkpoint_commit": "fbc766b0862446a66fd60b0989fa5cc9fab91a66",
   "latest_audit": {
-    "name": "Fractal FM9-family Plex and spectral/granular ambience audit",
+    "name": "Flagship spring reverb voicing audit",
     "date": "2026-12-08",
     "category": "Reverb",
-    "picker_index": null,
-    "display_number": null,
+    "picker_index": 31,
+    "display_number": 32,
     "official_sources": [
-      {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026 edition, printed pp. 3 and 87–90; checked 2026-12-08. Lists one Plex Delay and two Reverb blocks for FM9; describes Plex Verb/Shimmer Verb core types and Granular Echoes as an additional variant without variant-specific controls. Exact Mark II Turbo applicability remains unknown."
-      },
-      {
-        "title": "FM9 Downloads",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-08. Firmware v12.0 dated 2026-07-07 is listed for FM9 Original and FM9 Turbo, not Mark II Turbo by name. Its guide-summary copy says Axe-Fx III/FM3, while the November 2026 PDF cover/introduction names FM9. Installed firmware is unknown."
-      },
-      {
-        "title": "FM9 Owner's Manual",
-        "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
-        "revision": "August 2022 manual for firmware 3.x and FM9 Original/Turbo, printed pp. 48–49. Plex Delay Number of Delays affects CPU; Reverb/Delay use dedicated CPU areas that may strain at extreme settings without showing on the main meter. No numeric DSP percentage or algorithm latency is given."
-      },
-      {
-        "title": "FM9 Mark II Turbo product page",
-        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
-        "revision": "Checked 2026-12-08; confirms exact model name and says Turbo DSP has 10%+ more processing power than original. This does not establish Blocks Guide or firmware applicability to the exact Mark II Turbo SKU."
-      }
+      {"title": "Fractal Audio Systems Blocks Guide", "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf", "revision": "November 2026 edition, printed pp. 93–96; checked 2026-12-08. Names spring controls and tank types; bounds/defaults and numeric DSP/latency are not stated."},
+      {"title": "FM9 Downloads", "url": "https://www.fractalaudio.com/fm9-downloads/", "revision": "Checked 2026-12-08. v12.0 is listed for FM9 Original/Turbo, not Mark II Turbo by name; guide summary says Axe-Fx III/FM3 while the PDF names FM9. Installed firmware and exact SKU applicability are unknown."},
+      {"title": "Fender Tone Master Pro Model Guide", "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf", "revision": "v1.1.100 / Rev. A; checked 2026-12-08. ’63 Spring lists Mixer/Dwell/Tone/Spillover; ’65 Spring lists Reverb/Tone/Spillover. One convolution reverb per preset, including amp-built-in convolution."},
+      {"title": "Fender Tone Master Pro Firmware Updates", "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates", "revision": "Checked 2026-12-08; lists v1.8.87 dated 2026-11-23. Not installed-device evidence."},
+      {"title": "Line 6 Helix Stadium model catalogue", "url": "https://line6.com/helix-stadium-models/", "revision": "Current page checked 2026-12-08; lists Mono/Stereo Hot Springs, ’63 Spring, and Spring."},
+      {"title": "Line 6 Helix Stadium Effects manual", "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks", "revision": "Online manual checked 2026-12-08; no per-model spring control table found; manual revision labels are inconsistent and installed hardware firmware is unknown."},
+      {"title": "HeadRush Prime product page and Downloads", "url": "https://www.headrushfx.com/prime", "revision": "Checked 2026-12-08. Lists Fender-inspired Spring Reverb, HeadRush Original Spring Guru, and v5.2 guide/firmware; reviewed materials did not verify spring controls."},
+      {"title": "XRecer XR1 Effects List", "url": "https://wiki.xrecer.com/docs/effect-list/index.html", "revision": "User Manual V1.1.0, November 2026, checked 2026-12-08. Names Spring Pro and Spring Pro-Stereo; no model controls or performance figures."},
+      {"title": "Melofty AXOM MAX User Manual", "url": "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf", "revision": "V1.7.4 dated 2026-08-31; checked 2026-12-08. Does not enumerate spring model names or settings."},
+      {"title": "Melofty AXOM MAX Downloads", "url": "https://www.meloftyaudio.com/support/downloads", "revision": "Checked 2026-12-08; lists V1.9.2 without an effect-specific spring changelog."}
     ],
-    "secondary_sources": [],
-    "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware unknown",
-    "feature": "Documentation audit of Plex Verb, Shimmer Verb, and the Granular Echoes variant, compared with existing project-authored Reverb, Delay, and Pitch roles. No new processor or picker row was added.",
-    "documented_controls": "The November 2026 Blocks Guide describes a 1–8-line Plex feedback matrix. Core types include Plex Delay (no pitch), Plex Detune (eight voices, ±50 cents/voice), Plex Shift (±24 semitones/voice plus detune), Plex Verb (Reverb Size and Decay Time), and Shimmer Verb (Intensity 0–10 and forward/reverse Direction). Forty variants include Granular Echoes, but no variant-specific controls are given. Do not transfer Granule Length from Plex Detune or pitch controls from Plex Shift to that named variant. The guide's reviewed Reverb type categories do not name Spectral Reverb. Most ranges/defaults, algorithm latency, and device DSP percentages are unpublished.",
-    "project_controls": "Existing project-authored roles are Plex Verb at Reverb ID 129, Spectral Reverb at Reverb ID 155 (plate plus dual-head pitch delay, not FFT processing), Grain Delay at Delay ID 54, and Crystal Echoes at Pitch ID 138. Their controls and processing are project choices; no Fractal parity or duplicate processor is claimed. Spectral Reverb state is 156,624 B native / 156,248 B active browser and 0 B disabled; it adds zero fixed dry latency and allocates nothing in process().",
-    "status": "REV-14 source audit and automated re-verification of existing role coverage are complete. Manual listening, exact Mark II Turbo applicability, installed firmware, and target-device timing remain open.",
+    "secondary_sources": [
+      {"title": "Bonedo Melofty AXOM MAX review and demo", "url": "https://www.bonedo.de/artikel/test-melofty-axom-max-konkurrenz-fuer-line-6-neural-kemper-und-co/", "revision": "Checked 2026-12-08. Demo sample label says “Spring Reverb & Tremolo”; this partial secondary lead does not prove the menu model or controls."}
+    ],
+    "device": "Flagship spring sources: Fractal FM9 family, Fender Tone Master Pro, Line 6 Helix Stadium XL, HeadRush Prime, XRecer XR1, and Melofty AXOM MAX; installed firmware unknown",
+    "feature": "Focused source audit of distinct spring voicings and controls, plus project-authored count/topology/scattering controls on the existing Reverb effect. No new picker row or named-device emulation was added.",
+    "documented_controls": "The Fractal November 2026 Blocks Guide names Time, Tone, Dwell, Predelay, Size, Number of Springs, Parallel/Series-Parallel tank type, Series-Parallel-only Scattering, Diffusion/Time, Spring Drive, and Drip but gives no bounds/defaults or numeric DSP/latency. Fender Tone Master Pro v1.1.100 / Rev. A lists Mixer/Dwell/Tone/Spillover for ’63 Spring and Reverb/Tone/Spillover for ’65 Spring; only one convolution reverb is allowed per preset including amp-built-in convolution. Line 6 Stadium catalogue lists Hot Springs Mono/Stereo, ’63 Spring, and Spring without a per-model control table. HeadRush Prime lists Fender-inspired Spring Reverb and HeadRush Original Spring Guru, without verified controls in reviewed materials. XR1 V1.1.0 names Spring Pro and Spring Pro-Stereo without settings. Melofty’s manual does not enumerate model names; a secondary demo label remains unverified. Preserve each distinction and do not copy ranges/defaults across models.",
+    "project_controls": "Existing Reverb index 31/display row 32 now offers project-authored Spring Count 1–3 (default 3), Parallel/Series-Parallel topology (default Parallel), and Scattering 0–100% (default 35%, active only in Series-Parallel). It retains the existing three-line-per-channel dispersive feedback-delay reverb, 20 ms parameter ramps, zero added delay storage, zero fixed dry latency, and no process-time allocation. State is 51,796 B native / 51,624 B browser/WASM. This is not vendor topology, settings, DSP, or sound parity.",
+    "status": "REV-05 source audit and project-authored additional voicing controls are implemented and automated-verification complete. Manual listening and target-device checks remain open.",
     "verification": {
-      "official_source_review": "Checked the November 2026 Blocks Guide (printed pp. 3, 87–90, and 93–96), FM9 Downloads page, August 2022 v3.x Owner's Manual, and exact Mark II Turbo product page on 2026-12-08.",
-      "native": "`make test` passes all 163/163 CTests, 13 fixture-safety tests, six descriptor tests, and documentation checks. `make test-crystal-echoes` passes focused CTest 1/1.",
-      "browser": "`make web-test-spectral-reverb` passes HeadlessChrome 151 on 48,000 local Guitar-TECHS DI frames through Reverb ID 155; controls change output, active memory is 156,248 B, disabled memory 0 B, fixed dry latency 0. `make web-test-fractal-plex-verb` passes through Reverb ID 129 with zero Mix error, deterministic reset errors 0, active state 97,056 B, and fixed dry latency 0. `make web-smoke-crystal-echoes` passes browser/native chain comparison on local DI plus 96,000 silent tail frames; difference RMS 0.0294772, tail difference RMS 0.0105802, active state 2,139,744 B.",
-      "windows": "`make windows-cross-build` passes the MinGW shared-core/offline-renderer build; native Windows audio playback remains untested.",
-      "performance": "`make bench-spectral-reverb` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.6667 ms budget), 3,000 warm-up/20,000 measured: project-default p50/p95/p99/p99.9/max 0.6484/0.7980/0.9214/1.3395/2.3408%; dense-pitch/long-decay 0.6053/0.7519/0.8381/1.2311/22.7522%; 0/20,000 deadline misses per profile. Native state 156,624 B, no fixed dry latency or processing allocation. These are isolated host callback-budget measurements, not Fractal DSP or target-device guarantees.",
-      "documentation": "REV-14 status is synchronized in `brand/FRACTAL.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `RESEARCH.md`, `IMPLEMENTATION_CHECKLIST.md`, `LATENCY_AND_QUALITY.md`, and this ledger."
+      "official_source_review": "Checked the November 2026 Fractal Blocks Guide (printed pp. 93–96), Fender Tone Master Pro Model Guide v1.1.100 / Rev. A and firmware history, current Line 6 Stadium model catalogue and Effects manual, HeadRush Prime product and Downloads pages, XRecer XR1 User Manual V1.1.0, and Melofty AXOM MAX V1.7.4 manual/V1.9.2 downloads on 2026-12-08.",
+      "native": "`make test-spring-reverb` passes the focused CTest (1/1). `make test` passes all 163 CTests, 13 fixture-safety checks, six descriptor checks, and documentation validation.",
+      "browser": "`make web-test-spring-reverb` passes HeadlessChrome 151 using 48,000 frames of local prerecorded 48 kHz stereo Guitar-TECHS DI. It verifies Reverb index 31/display 32, defaults, Parallel Scattering disablement, changed output from dry and between Parallel and Series-Parallel, and browser/native chain comparison. Parallel-vs-dry RMS/peak are 0.0112805/0.0504987; 2-spring Series-Parallel at 90% Scattering vs Parallel RMS/peak are 0.0060871/0.0204192. Browser effect memory is 51,624 B.",
+      "windows": "`make windows-cross-build` passes the MinGW shared-core/offline-renderer build; native Windows device playback remains untested.",
+      "performance": "`make bench` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms deadline), 2,000 warm-up/5,000 measured: Parallel p50/p95/p99/p99.9/max 0.8359/1.0069/1.2120/1.5259/3.1002%; Series-Parallel/100% Scattering 0.8524/1.1082/1.3437/2.6498/5.0491% of budget. Both maxima are below the callback deadline. Native state 51,796 B, no fixed dry latency or process allocation. These are isolated desktop effect-call timings, not device or hardware-modeler DSP percentages.",
+      "documentation": "REV-05 details are synchronized in the six applicable `brand/*.md` files, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `RESEARCH.md`, `IMPLEMENTATION_CHECKLIST.md`, `LATENCY_AND_QUALITY.md`, and this ledger."
     },
     "remaining": [
-      "Human listening and physical hardware behavior remain manual.",
-      "Exact FM9 Mark II Turbo guide/firmware applicability, installed firmware, and sustained Android/Linux/Windows device timing remain unknown; no Fractal DSP or sound parity is claimed."
+      "Human listening, actual owned processor comparisons, and sustained device timing remain manual; MinGW cross-compilation is not native Windows device testing.",
+      "Exact FM9 Mark II Turbo guide applicability, product firmware installed on any compared unit, and manufacturer-specific spring ranges/defaults/DSP/latency absent from reviewed sources remain unknown; no vendor DSP or sound parity is claimed."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
-    "next_device": "Fractal Audio FM9 family — additional spring voicings / REV-05",
-    "next_feature": "Audit exact current FM9-family sources for documented spring voicings and model-specific controls, ranges/defaults, routing/instance limits, firmware, DSP, and latency. Add a project-authored category feature only if a distinct supported gap remains; use sane defaults, bounded latency/state, local guitar-DI browser/WASM Play, focused automated tests, Windows build, and callback-budget CPU/memory evidence. Commit/push the REV-05 checkpoint before proceeding. Preserve independent general-research, expression-volume, and footswitch-display queues.",
+    "next_device": "Fractal Audio FM9 family — Chamber/large-space ambience / REV-06",
+    "next_feature": "Audit exact current FM9-family and other named flagship sources for chamber and large-space ambience roles, distinguishing algorithm names, controls, ranges/defaults, routing/instance limits, firmware, DSP, and latency. Reuse an existing project role when verified rather than duplicate it; add a project-authored processor only for a supported gap. Use safe defaults, bounded latency/state, local guitar-DI browser/WASM Play, focused automated tests, Windows build, and callback-budget CPU/memory evidence. Commit/push REV-06 before proceeding. Preserve independent general-research, expression-volume, and footswitch-display queues.",
     "qualification": "The Line 6 12 String role at Pitch ID 152 is automated-complete as a project-authored modulated-delay doubler; it is not note-aware course/string emulation or Line 6 parity. The Fender Glooper-inspired two-lane project feature at ID 131 is automated-complete; its controls, lane count, and rates are project choices and do not establish Fender parity. Prior Big Green/Big Horn ID 130 mappings remain project-authored, not Fender settings or circuit/sound parity. Preserve independent expression-volume and footswitch-display research queues. HeadRush Prime's v5.2.0 named-effect guide audit is complete as documentation-limited; no effect-specific settings or parity are inferred. Continue the independent general research, expression-volume, and footswitch-display queues without changing their cursors. Prime BBD Mod direct-level behavior now has an automated project-authored refinement; HeadRush's exact level-matching curve remains undocumented. XR1 V1.1.0 documents beat-aligned looper start/end; existing project Phrase Looper provides related grid scheduling, but XR1 quantizer choices, affected variant, firmware, and hardware parity remain unknown. The project-authored Dual/Quad Chromatic Pitch checkpoint is now automated-complete with STFT pitch processing; target-device listening, firmware applicability, and the separate tracking/detector/formant roles remain unresolved. Preserve the independent general-research, expression-volume, and footswitch-display queues. The 2026-12-07 Detector Source / Pitch Tracking / Formant audit is complete at FM9-family documentation scope; exact Mark II Turbo control/firmware applicability remains unverified, and no safe cosmetic control mapping was added. HeadRush Prime Acoustic Sim control audit completed as documentation-limited on 2026-12-07: the current catalogue confirms BOSS inspiration but publishes no controls, and the listed v5.2 guide could not be opened with the research reader. Existing project ID 141 remains project-authored; no DSP or sound parity is claimed. Pitch Sequencer exact-guide, firmware, and project Glide checks are complete as documented; no Fender settings or parity are claimed. Prismatic Delay audit complete as documentation-limited: Fender describes only a pitched delay and publishes no control, routing, DSP, or latency table; project Pitch Feedback Delay ID 55 is not established as equivalent. Cirrostratus Synthverb is already implemented and tested at Fender Reverb ID 126 / display 127; do not add a duplicate. Prime Drum Machine control research now covers v5.0.0 control behavior and current v5.2.0 release notes; the v5.2.0 guide's Drum Machine pages were not individually compared. Continue the independent general research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -3480,23 +3472,65 @@
         "Human listening and physical-device behavior remain manual.",
         "Exact FM9 Mark II Turbo guide/firmware applicability, installed firmware, and Android/Linux/Windows target-device timing remain unknown."
       ]
+    },
+    {
+      "name": "Flagship spring reverb voicing audit",
+      "device": "Fractal FM9 family, Fender Tone Master Pro, Line 6 Helix Stadium XL, HeadRush Prime, XRecer XR1, and Melofty AXOM MAX; exact installed firmware unknown",
+      "feature": "Focused spring-model source audit plus project-authored count/topology/scattering controls on the existing Spring Reverb slot. No new picker row or vendor emulation.",
+      "date": "2026-12-08",
+      "category": "Reverb",
+      "picker_index": 31,
+      "display_number": 32,
+      "official_source": {
+        "title": "Fractal, Fender, Line 6, HeadRush, XRecer, and Melofty official spring-reverb source review",
+        "revision": "Fractal Blocks Guide November 2026 pp. 93–96; Fender Tone Master Pro Model Guide v1.1.100 / Rev. A and firmware page v1.8.87 dated 2026-11-23; current Line 6 Stadium catalogue, Effects manual, and v1.4.2 notes dated 2026-10-27; current HeadRush Prime product/Downloads pages list v5.2; XRecer XR1 User Manual V1.1.0 (November 2026); Melofty AXOM MAX manual V1.7.4 (2026-08-31) and download page V1.9.2. Checked 2026-12-08.",
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "https://line6.com/helix-stadium-models/",
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "https://www.headrushfx.com/prime",
+          "https://www.headrushfx.com/downloads",
+          "https://wiki.xrecer.com/docs/effect-list/index.html",
+          "https://wiki.xrecer.com/docs/intro/index.html",
+          "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
+          "https://www.meloftyaudio.com/support/downloads"
+        ],
+        "qualification": "The FM9 guide names FM9 but Downloads summarizes guide scope as Axe-Fx III/FM3 and v12.0 applies by name to Original/Turbo, not Mark II Turbo; installed firmware is unknown. Fender's listed current firmware is not installed-unit evidence. Line 6 manual revision labels are inconsistent and has no spring-specific control table. HeadRush model-specific spring controls were not verified. Melofty official sources do not enumerate spring models; only a secondary demo label is a lead. Do not inherit specifications across products."
+      },
+      "documented_controls": "Fractal names Time, Tone, Dwell, Predelay, Size, Number of Springs, Parallel/Series-Parallel, Series-Parallel-only Scattering, Diffusion/Time, Spring Drive, and Drip without numeric bounds/defaults or DSP/latency. Fender ’63 Spring lists Mixer/Dwell/Tone/Spillover and ’65 Spring Reverb/Tone/Spillover; one convolution reverb per preset including amp-built-in. Line 6 lists Hot Springs Mono/Stereo, ’63 Spring, Spring but no per-model controls. HeadRush lists Fender-inspired Spring Reverb and Original Spring Guru. XR1 V1.1.0 lists Spring Pro/Spring Pro-Stereo. Melofty model identity is unverified.",
+      "project_controls": "Project-authored count 1–3 (default 3), Parallel/Series-Parallel topology (default Parallel), and Scattering 0–100% (default 35%, active only in Series-Parallel); existing three-line-per-channel network retained. State 51,796 B native / 51,624 B WASM, no new delay storage, no fixed dry latency, and zero process allocations.",
+      "status": "REV-05 source audit, implementation, and automated checks complete; human listening and physical-device tests remain open.",
+      "verification": {
+        "native": "`make test-spring-reverb` passed focused CTest 1/1; `make test` passes 163 CTests, 13 fixture-safety checks, six descriptor checks, and docs validation.",
+        "browser": "`make web-test-spring-reverb` passed HeadlessChrome 151 with local prerecorded 48 kHz stereo Guitar-TECHS DI, Reverb index 31/display 32, controls, changed output, and browser/native comparison. WASM effect state 51,624 B.",
+        "windows": "`make windows-cross-build` passed MinGW shared-core/offline-renderer build; native Windows device playback remains untested.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.6667 ms budget, 2,000 warm-up/5,000 measured: Parallel p50/p95/p99/p99.9/max 0.8359/1.0069/1.2120/1.5259/3.1002%; Series-Parallel/100% Scattering 0.8524/1.1082/1.3437/2.6498/5.0491%. Both maxima below deadline; native state 51,796 B; zero fixed latency/process allocations. Not device or hardware-modeler DSP cost."
+      },
+      "remaining": [
+        "Human listening, owned-device comparison, and sustained Android/Linux/Windows timing remain manual.",
+        "Exact FM9 Mark II Turbo guide applicability, installed firmware, and undocumented product-specific parameter bounds/defaults/DSP/latency remain unknown."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family reverse-granule and nonlinear Reverb audit",
-    "date": "2026-12-08",
-    "category": "Reverb",
-    "picker_index": null,
-    "display_number": null,
-    "status": "REV-12 source audit and automated re-verification of existing project Reverse and Nonlinear Reverb processors are complete; manual listening, exact Mark II Turbo applicability, installed firmware, and target-device timing remain open."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Plex and spectral/granular ambience audit",
     "date": "2026-12-08",
     "category": "Reverb",
     "picker_index": null,
     "display_number": null,
     "status": "REV-14 source audit and automated re-verification of existing role coverage are complete. Manual listening, exact Mark II Turbo applicability, installed firmware, and target-device timing remain open."
+  },
+  "current_checkpoint": {
+    "name": "Flagship spring reverb voicing audit",
+    "date": "2026-12-08",
+    "category": "Reverb",
+    "picker_index": 31,
+    "display_number": 32,
+    "status": "REV-05 source audit and project-authored additional voicing controls are implemented and automated-verification complete. Manual listening and target-device checks remain open."
   },
   "next_research": [
     {

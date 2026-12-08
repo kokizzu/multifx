@@ -10,6 +10,18 @@ Pages 18–19 say Delay and Mod effects may tempo-sync and distinguish preset-lo
 
 Page 55 reports 19 modules and 880+ total effect models. A Warwick dealer listing separately advertises over 130 effect models. The two figures have different, undefined counting scopes; do not reconcile them by inference. Neither source provides an authoritative effect-name/control table. Keep Axom algorithm names, full picker taxonomy, per-model parameter ranges/defaults, routing limits beyond the documented chain structure, per-effect CPU, and latency unknown. The project's existing related generic effects are not confirmed Axom matches.
 
+### Spring reverb lead (2026-12-08)
+
+The official V1.7.4 manual does not enumerate effect model names or provide a
+model-specific spring control table. A recent independent Bonedo review/demo
+labels one factory-preset sample “Spring Reverb & Tremolo”; that is a useful
+lead, not authoritative confirmation of the menu name, algorithm, controls, or
+current V1.9.2 firmware behavior. Keep the Axom spring model identity and
+settings unverified until an official effect list or device screen is
+available. TabletFX's generic Spring Reverb is not an Axom implementation.
+
+Source: [MELOFTY Axom Max User Manual V1.7.4](https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf) — checked 2026-12-08; [Bonedo review and demo](https://www.bonedo.de/artikel/test-melofty-axom-max-konkurrenz-fuer-line-6-neural-kemper-und-co/) — secondary, sample label only.
+
 Sources:
 
 - [Axom Max User Manual V1.7.4](https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf) — printed pp. 12, 17–19, 22–23, 27–28, and 55; dated 2026-08-31.

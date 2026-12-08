@@ -284,7 +284,9 @@ def check_spring_reverb(executable: Path) -> None:
             [str(executable), "render", str(source), str(wet_output), "--spring-reverb",
              "--spring-decay-s", "4", "--spring-pre-delay-ms", "2",
              "--spring-damping-hz", "2200", "--spring-dwell", "0.7",
-             "--spring-mix", "1", "--spring-level-db", "-3"],
+             "--spring-mix", "1", "--spring-level-db", "-3",
+             "--spring-count", "2", "--spring-topology", "series-parallel",
+             "--spring-scattering", "0.9"],
             capture_output=True, text=True, check=True,
         )
         if "processors=1" not in result.stdout:

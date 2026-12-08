@@ -120,6 +120,18 @@ synth blocks but gives no arpeggiator pattern, note-order, rate, gate, trigger,
 or control details. These records establish model names and categories, not
 implementation behavior or project parity.
 
+The current Prime catalogue also lists `SPRING REVERB`, described as inspired
+by Fender Spring Reverb, and `Spring Guru`, a HeadRush Original. HeadRush
+Downloads lists Prime firmware and a User Guide v5.2. The checked public
+catalogue confirms the two names and the inspiration label; no per-model
+spring parameter table, numeric bounds/defaults, DSP cost, or latency figure
+was verified in the current guide materials. Firmware v4.0 introduced Spring
+Guru; a particular unit's installed firmware is unknown. Do not treat the
+inspiration label or the separate Spring Guru name as evidence of algorithm,
+control, or sound parity.
+
+Sources: [Prime model catalogue](https://www.headrushfx.com/prime) — checked 2026-12-08; [HeadRush Downloads](https://www.headrushfx.com/downloads) — Prime v5.2 guide/firmware listing.
+
 ### Named pitch models
 
 The current Prime catalogue lists these pitch models and inspirations:

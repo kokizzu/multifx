@@ -16,6 +16,24 @@ pp. 39–40.
 
 ## Helix Stadium XL
 
+### Spring reverb models (2026-12-08)
+
+The current Helix Stadium model catalogue lists `Hot Springs` as a Mono/Stereo
+Line 6 Original (first appearance 1.0), plus the legacy `’63 Spring` and
+`Spring` entries. The current online Effects manual gives shared Reverb
+parameter guidance, but no spring-model-specific control table or numeric
+bounds/defaults. The model list confirms names/category/origin only. The
+manual's live revision labels are inconsistent (`v1.4 Rev D` selector and a
+`Rev. E / firmware v1.4.1` footer); the hardware page lists v1.4.2 dated
+2026-10-27. Installed firmware remains unknown.
+
+TabletFX's generic spring-style processor now offers project-authored spring
+count, tank-routing, and scattering controls. Those roles were inspired by
+the cross-model source audit; no Line 6 parameter, algorithm, DSP, latency, or
+sound parity is claimed.
+
+Sources: [Helix Stadium model catalogue](https://line6.com/helix-stadium-models/) — checked 2026-12-08; [Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) — live documentation; [hardware v1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes).
+
 ### Tesselator — Delay
 
 The current Stadium model catalogue lists Tesselator as a Mono/Stereo Line 6

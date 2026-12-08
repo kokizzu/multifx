@@ -4,6 +4,23 @@
 
 ### Creative effects and pitch processing
 
+#### Spring reverb models (2026-12-08)
+
+The accessible English Tone Master Pro Model Guide v1.1.100 / Rev. A lists
+`'63 Spring Reverb` with Mixer, Dwell, Tone, and Spillover; `'65 Spring
+Reverb` with Reverb, Tone, and Spillover. It separately lists `'63 Spring
+Reverb Convolution` and `'65 Spring Reverb Convolution`. The guide states that
+presets can use only one convolution reverb at a time, including amp-built-in
+convolution. It publishes no numeric bounds/defaults or DSP/latency values for
+these entries. Fender's current listed firmware is v1.8.87 dated 2026-11-23;
+the installed firmware on any unit is unknown. Do not transfer the convolution
+models' controls or instance constraint to the non-convolution spring models.
+
+These source entries establish distinct spring and convolution roles, but do
+not establish a project sound or parameter match. See the [Model
+Guide](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf)
+and [firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates).
+
 #### Tube Bias Tremolo — documented controls and project coverage (2026-12-07)
 
 The accessible English Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 33, identifies Tube Bias Tremolo and lists Speed, Tap Division, Intensity, and Level. Speed controls tremolo rate; Tap Division chooses a subdivision of the current tempo; Intensity adjusts depth. The guide does not publish numeric bounds/defaults, waveform, modulation law, DSP cost, latency, or instance limits. The live firmware history currently lists v1.8.87, dated 2026-11-23; its notes do not mention Tube Bias Tremolo. Installed device firmware is unknown.

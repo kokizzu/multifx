@@ -2424,6 +2424,24 @@ Options parse_options(int argc, char** argv, int first) {
             options.room_reverb_enabled = true;
             continue;
         }
+        if (key == "--spring-topology") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument("Missing value for --spring-topology");
+            }
+            const std::string_view value(argv[++i]);
+            if (value == "parallel") {
+                options.spring_reverb.tank_topology =
+                    tabletfx::SpringTankTopology::Parallel;
+            } else if (value == "series-parallel") {
+                options.spring_reverb.tank_topology =
+                    tabletfx::SpringTankTopology::SeriesParallel;
+            } else {
+                throw std::invalid_argument(
+                    "Spring topology must be parallel or series-parallel");
+            }
+            options.spring_reverb_enabled = true;
+            continue;
+        }
         if (key == "--delay-preset") {
             const std::string_view value(argv[++i]);
             if (value == "digital") {
@@ -3402,6 +3420,17 @@ Options parse_options(int argc, char** argv, int first) {
         }
         else if (key == "--spring-level-db") {
             options.spring_reverb.level_db = value;
+            options.spring_reverb_enabled = true;
+        }
+        else if (key == "--spring-count") {
+            const float count = std::clamp(std::isfinite(value) ? value : 3.0F,
+                                           1.0F, 3.0F);
+            options.spring_reverb.spring_count =
+                static_cast<std::uint8_t>(std::lround(count));
+            options.spring_reverb_enabled = true;
+        }
+        else if (key == "--spring-scattering") {
+            options.spring_reverb.scattering = value;
             options.spring_reverb_enabled = true;
         }
         else if (key == "--auto-swell-threshold-db") {
@@ -5610,6 +5639,13 @@ void run_bench() {
         return std::make_unique<tabletfx::SpringReverb>(
             static_cast<float>(sample_rate), channels);
     }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("spring-reverb-series-parallel-max-scattering", [=] {
+        tabletfx::SpringReverbParameters parameters;
+        parameters.tank_topology = tabletfx::SpringTankTopology::SeriesParallel;
+        parameters.scattering = 1.0F;
+        return std::make_unique<tabletfx::SpringReverb>(
+            static_cast<float>(sample_rate), channels, parameters);
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
     benchmark_reverb_tail_drain("spring-reverb-tail-drain", [=] {
         tabletfx::SpringReverbParameters parameters;
         parameters.spillover = true;
@@ -6484,9 +6520,11 @@ void print_usage() {
                  " [--plate-diffusion 0..1] [--plate-balance 0..1]"
                  " [--plate-mix 0..1] [--plate-level-db -24..12]\n"
                << "                 [--spring-reverb] [--spring-decay-s 0.2..8]"
-                  " [--spring-pre-delay-ms 0..120] [--spring-damping-hz Hz]"
+                  " [--spring-pre-delay-ms 0..80] [--spring-damping-hz Hz]"
                   " [--spring-dwell 0..1] [--spring-mix 0..1]"
-                  " [--spring-level-db -24..12]\n"
+                  " [--spring-level-db -24..12] [--spring-count 1..3]"
+                  " [--spring-topology parallel|series-parallel]"
+                  " [--spring-scattering 0..1]\n"
                << "                 [--auto-swell] [--auto-swell-threshold-db -90..0]"
                   " [--auto-swell-attack-ms 1..5000] [--auto-swell-release-ms 1..5000]"
                   " [--auto-swell-hysteresis-db 0..36]"

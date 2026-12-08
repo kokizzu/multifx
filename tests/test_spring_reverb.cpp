@@ -47,7 +47,10 @@ void test_defaults_bounds_and_memory() {
     const auto parameters = reverb.parameters();
     require(parameters.decay_seconds == 2.4F && parameters.pre_delay_ms == 0.0F &&
                 parameters.damping_hz == 8000.0F && parameters.dwell == 0.35F &&
-                parameters.mix == 0.2F && parameters.level_db == 0.0F,
+                parameters.mix == 0.2F && parameters.level_db == 0.0F &&
+                parameters.spring_count == 3 &&
+                parameters.tank_topology == tabletfx::SpringTankTopology::Parallel &&
+                parameters.scattering == 0.35F,
             "spring reverb defaults changed unexpectedly");
     require(reverb.id() == "spring-reverb", "spring reverb id changed unexpectedly");
     require(reverb.memory_bytes() > sizeof(reverb) && reverb.memory_bytes() < 100000,
@@ -60,11 +63,15 @@ void test_defaults_bounds_and_memory() {
     extreme.dwell = 4.0F;
     extreme.mix = 3.0F;
     extreme.level_db = 100.0F;
+    extreme.spring_count = 9;
+    extreme.tank_topology = tabletfx::SpringTankTopology::SeriesParallel;
+    extreme.scattering = 2.0F;
     reverb.configure(extreme);
     const auto bounded = reverb.parameters();
     require(bounded.decay_seconds == 8.0F && bounded.pre_delay_ms == 80.0F &&
                 bounded.damping_hz == 18000.0F && bounded.dwell == 1.0F &&
-                bounded.mix == 1.0F && bounded.level_db == 12.0F,
+                bounded.mix == 1.0F && bounded.level_db == 12.0F &&
+                bounded.spring_count == 3 && bounded.scattering == 1.0F,
             "spring reverb controls were not clamped to their documented limits");
 
     tabletfx::SpringReverbParameters invalid;
@@ -74,11 +81,16 @@ void test_defaults_bounds_and_memory() {
     invalid.dwell = std::numeric_limits<float>::quiet_NaN();
     invalid.mix = std::numeric_limits<float>::quiet_NaN();
     invalid.level_db = std::numeric_limits<float>::infinity();
+    invalid.spring_count = 0;
+    invalid.tank_topology = static_cast<tabletfx::SpringTankTopology>(255);
+    invalid.scattering = std::numeric_limits<float>::quiet_NaN();
     reverb.configure(invalid);
     const auto safe = reverb.parameters();
     require(safe.decay_seconds == 2.4F && safe.pre_delay_ms == 0.0F &&
                 safe.damping_hz == 8000.0F && safe.dwell == 0.35F &&
-                safe.mix == 0.2F && safe.level_db == 0.0F,
+                safe.mix == 0.2F && safe.level_db == 0.0F && safe.spring_count == 1 &&
+                safe.tank_topology == tabletfx::SpringTankTopology::Parallel &&
+                safe.scattering == 0.35F,
             "non-finite spring reverb controls must fall back to defaults");
 
     tabletfx::SpringReverb low_rate(8000.0F, 1);
@@ -285,6 +297,42 @@ void test_bypass_spillover() {
         no_tails, tails, partitioned, dry_input, reenabled, "spring reverb");
 }
 
+void test_spring_count_and_series_parallel_scattering() {
+    tabletfx::SpringReverbParameters reference_parameters;
+    reference_parameters.mix = 1.0F;
+    reference_parameters.decay_seconds = 1.2F;
+
+    auto render_impulse = [](tabletfx::SpringReverbParameters parameters) {
+        tabletfx::SpringReverb reverb(48000.0F, 1, parameters);
+        std::vector<float> audio(24000, 0.0F);
+        audio.front() = 1.0F;
+        reverb.process(audio, 1);
+        return audio;
+    };
+
+    const auto three_parallel = render_impulse(reference_parameters);
+    auto one_spring_parameters = reference_parameters;
+    one_spring_parameters.spring_count = 1;
+    const auto one_parallel = render_impulse(one_spring_parameters);
+    auto series_parameters = reference_parameters;
+    series_parameters.tank_topology = tabletfx::SpringTankTopology::SeriesParallel;
+    series_parameters.scattering = 0.9F;
+    const auto three_series = render_impulse(series_parameters);
+
+    double count_difference = 0.0;
+    double topology_difference = 0.0;
+    for (std::size_t index = 0; index < three_parallel.size(); ++index) {
+        count_difference += std::abs(three_parallel[index] - one_parallel[index]);
+        topology_difference += std::abs(three_parallel[index] - three_series[index]);
+        require(std::isfinite(one_parallel[index]) && std::isfinite(three_series[index]),
+                "spring voicings must remain finite");
+    }
+    require(count_difference > 0.01,
+            "changing the project spring count must change the wet response");
+    require(topology_difference > 0.01,
+            "series-parallel scattering must change the wet response");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -311,6 +359,7 @@ int main() {
         test_block_partition_and_invalid_input();
         test_bypass_spillover();
         test_process_does_not_allocate();
+        test_spring_count_and_series_parallel_scattering();
         std::cout << "All spring reverb tests passed.\n";
         return 0;
     } catch (const std::exception& error) {

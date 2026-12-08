@@ -80,6 +80,10 @@ SpringReverb::SpringReverb(float sample_rate, std::uint16_t channels,
     damping_alpha_ = target_damping_alpha_;
     pre_delay_samples_ = target_pre_delay_samples_;
     dwell_drive_ = target_dwell_drive_;
+    spring_input_weights_ = target_spring_input_weights_;
+    spring_output_weights_ = target_spring_output_weights_;
+    series_parallel_mix_ = target_series_parallel_mix_;
+    scattering_ = target_scattering_;
     wet_mix_ = target_wet_mix_;
     wet_level_ = target_wet_level_;
     for (auto& line : springs_) {
@@ -102,6 +106,21 @@ void SpringReverb::update_targets() noexcept {
     target_dwell_drive_ = 0.25F + 2.75F * parameters_.dwell;
     target_wet_mix_ = parameters_.mix;
     target_wet_level_ = std::pow(10.0F, parameters_.level_db / 20.0F);
+    target_series_parallel_mix_ =
+        parameters_.tank_topology == SpringTankTopology::SeriesParallel ? 1.0F : 0.0F;
+    target_scattering_ = parameters_.scattering;
+
+    float active_output_weight_sum = 0.0F;
+    for (std::size_t index = 0; index < parameters_.spring_count; ++index) {
+        active_output_weight_sum += kSpringOutputWeights[index];
+    }
+    for (std::size_t index = 0; index < kSpringOutputWeights.size(); ++index) {
+        const bool active = index < parameters_.spring_count;
+        target_spring_input_weights_[index] =
+            active ? kSpringInputWeights[index] : 0.0F;
+        target_spring_output_weights_[index] =
+            active ? kSpringOutputWeights[index] / active_output_weight_sum : 0.0F;
+    }
 
     for (auto& line : springs_) {
         const float delay_seconds = static_cast<float>(line.length) / sample_rate_;
@@ -121,6 +140,15 @@ void SpringReverb::update_targets() noexcept {
     dwell_step_ = (target_dwell_drive_ - dwell_drive_) / ramp;
     mix_step_ = (target_wet_mix_ - wet_mix_) / ramp;
     level_step_ = (target_wet_level_ - wet_level_) / ramp;
+    series_parallel_mix_step_ =
+        (target_series_parallel_mix_ - series_parallel_mix_) / ramp;
+    scattering_step_ = (target_scattering_ - scattering_) / ramp;
+    for (std::size_t index = 0; index < target_spring_input_weights_.size(); ++index) {
+        spring_input_weight_steps_[index] =
+            (target_spring_input_weights_[index] - spring_input_weights_[index]) / ramp;
+        spring_output_weight_steps_[index] =
+            (target_spring_output_weights_[index] - spring_output_weights_[index]) / ramp;
+    }
     for (auto& line : springs_) {
         line.feedback_step = (line.feedback_target - line.feedback) / ramp;
     }
@@ -138,6 +166,13 @@ void SpringReverb::configure(SpringReverbParameters parameters) noexcept {
     parameters.mix = std::clamp(finite_or(parameters.mix, 0.2F), 0.0F, 1.0F);
     parameters.level_db = std::clamp(finite_or(parameters.level_db, 0.0F),
                                       -24.0F, 12.0F);
+    parameters.spring_count = std::clamp<std::uint8_t>(parameters.spring_count, 1, 3);
+    if (parameters.tank_topology != SpringTankTopology::Parallel &&
+        parameters.tank_topology != SpringTankTopology::SeriesParallel) {
+        parameters.tank_topology = SpringTankTopology::Parallel;
+    }
+    parameters.scattering = std::clamp(finite_or(parameters.scattering, 0.35F),
+                                       0.0F, 1.0F);
     parameters_ = parameters;
     update_targets();
 }
@@ -149,6 +184,12 @@ void SpringReverb::advance_parameters() noexcept {
     dwell_drive_ += dwell_step_;
     wet_mix_ += mix_step_;
     wet_level_ += level_step_;
+    series_parallel_mix_ += series_parallel_mix_step_;
+    scattering_ += scattering_step_;
+    for (std::size_t index = 0; index < spring_input_weights_.size(); ++index) {
+        spring_input_weights_[index] += spring_input_weight_steps_[index];
+        spring_output_weights_[index] += spring_output_weight_steps_[index];
+    }
     for (auto& line : springs_) line.feedback += line.feedback_step;
     --parameter_ramp_remaining_;
     if (parameter_ramp_remaining_ == 0) {
@@ -157,6 +198,10 @@ void SpringReverb::advance_parameters() noexcept {
         dwell_drive_ = target_dwell_drive_;
         wet_mix_ = target_wet_mix_;
         wet_level_ = target_wet_level_;
+        series_parallel_mix_ = target_series_parallel_mix_;
+        scattering_ = target_scattering_;
+        spring_input_weights_ = target_spring_input_weights_;
+        spring_output_weights_ = target_spring_output_weights_;
         for (auto& line : springs_) line.feedback = line.feedback_target;
     }
 }
@@ -247,11 +292,36 @@ void SpringReverb::process_internal(std::span<float> interleaved,
 
             float wet = 0.0F;
             const std::size_t spring_offset = static_cast<std::size_t>(channel) * 3;
-            for (std::size_t index = 0; index < kSpringDelayMs.size(); ++index) {
-                wet += kSpringOutputWeights[index] *
-                       process_spring_line(springs_[spring_offset + index],
-                                           excitation * kSpringInputWeights[index],
-                                           kDispersionA[index], kDispersionB[index]);
+            if (series_parallel_mix_ <= 0.0F || scattering_ <= 0.0F) {
+                for (std::size_t index = 0; index < kSpringDelayMs.size(); ++index) {
+                    wet += spring_output_weights_[index] *
+                           process_spring_line(
+                               springs_[spring_offset + index],
+                               excitation * spring_input_weights_[index],
+                               kDispersionA[index], kDispersionB[index]);
+                }
+            } else {
+                std::array<float, 3> line_output{};
+                const float scattering = series_parallel_mix_ * scattering_ * 0.35F;
+                for (std::size_t index = 0; index < kSpringDelayMs.size(); ++index) {
+                    float input = excitation * spring_input_weights_[index];
+                    if (index == 1) {
+                        const float active = std::clamp(
+                            spring_input_weights_[index] / kSpringInputWeights[index],
+                            0.0F, 1.0F);
+                        input += scattering * active * line_output[0];
+                    } else if (index == 2) {
+                        const float active = std::clamp(
+                            spring_input_weights_[index] / kSpringInputWeights[index],
+                            0.0F, 1.0F);
+                        input += scattering * active *
+                                 0.5F * (line_output[0] + line_output[1]);
+                    }
+                    line_output[index] = process_spring_line(
+                        springs_[spring_offset + index], input,
+                        kDispersionA[index], kDispersionB[index]);
+                    wet += spring_output_weights_[index] * line_output[index];
+                }
             }
             const float output = bypassed
                                      ? passthrough + wet * wet_mix_ * wet_level_
@@ -276,6 +346,10 @@ void SpringReverb::reset() noexcept {
     damping_alpha_ = target_damping_alpha_;
     pre_delay_samples_ = target_pre_delay_samples_;
     dwell_drive_ = target_dwell_drive_;
+    spring_input_weights_ = target_spring_input_weights_;
+    spring_output_weights_ = target_spring_output_weights_;
+    series_parallel_mix_ = target_series_parallel_mix_;
+    scattering_ = target_scattering_;
     wet_mix_ = target_wet_mix_;
     wet_level_ = target_wet_level_;
     parameter_ramp_remaining_ = 0;

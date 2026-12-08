@@ -39,6 +39,34 @@ latency, or sound parity is claimed.
 
 Sources: [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed pp. 93–96; [FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/) — firmware v12.0 compatibility checked 2026-12-08; [FM9 Owner's Manual](https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf) — August 2022, firmware 3.x, printed pp. 48–49, Original/Turbo; [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit).
 
+### Spring-tank voicings (2026-12-08)
+
+The November 2026 Blocks Guide, printed pp. 93–96, gives Spring types their
+own Basic-page Time, Tone, Dwell, Predelay, Size, and Number of Springs
+controls. The Spring Parameters section distinguishes `PARALLEL` from
+`SERIES-PARALLEL`; the latter adds Scattering, which controls how quickly
+spring echoes build into a dense wash. It also documents Diffusion and
+Diffusion Time, Number Of Springs as spring density, Spring Tone, Spring Drive,
+and Drip. These pages publish no numeric control bounds/defaults or
+model-specific latency/DSP figures, and state that Spring types omit pitch and
+modulation controls.
+
+TabletFX's existing Spring Reverb remains a project-authored dispersive
+feedback-delay network. It now offers project-defined 1–3-line count,
+Parallel/Series-parallel routing, and 0–100% scattering (35% default), with
+20 ms parameter smoothing and no added delay storage. These choices cover the
+documented broad count/topology roles, but the project's cross-coupled lines,
+controls, ranges, defaults, CPU and sound are not a Fractal spring tank or
+parameter match. The effect adds no fixed dry latency or process allocation.
+
+The November guide cover/introduction names FM9, but the live [FM9 Downloads
+page](https://www.fractalaudio.com/fm9-downloads/) describes the guide's scope
+as Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, without
+naming Mark II Turbo. The installed firmware and exact applicability to that
+SKU remain unknown.
+
+[Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed pp. 93–96; [FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/) — checked 2026-12-08.
+
 ### Plex Verb and granular ambience (2026-12-08)
 
 The November 2026 Blocks Guide, printed pp. 87–90, describes Plex Delay as a

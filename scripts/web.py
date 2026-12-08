@@ -992,6 +992,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                       acoustic_simulator_only: bool = False,
                       porta_box424_only: bool = False,
                       prime_eleven_reverb_only: bool = False,
+                      spring_reverb_only: bool = False,
                       hall_reverb_ducking_only: bool = False,
                       room_reverb_tail_modes_only: bool = False,
                        reverse_reverb_only: bool = False,
@@ -1043,6 +1044,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if prime_global_eq_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused Prime Global EQ browser test requires the local prerecorded guitar DI fixture."
+            )
+        if spring_reverb_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Spring Reverb browser test requires the local prerecorded guitar DI fixture."
             )
         if prime_drum_machine_only and prerecorded_guitar_source is None:
             raise SystemExit(
@@ -1706,6 +1711,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=porta-box424"
         elif prime_eleven_reverb_only:
             url = base_url + "/web/index.html?selftest=prime-eleven-reverb"
+        elif spring_reverb_only:
+            url = base_url + "/web/index.html?selftest=spring-reverb"
         elif hall_reverb_ducking_only:
             url = base_url + "/web/index.html?selftest=hall-reverb-ducking"
         elif room_reverb_tail_modes_only:
@@ -2364,6 +2371,7 @@ def main() -> None:
         "test-poly-sustain",
         "test-porta-box424",
         "test-prime-eleven-reverb",
+        "test-spring-reverb",
         "test-hall-reverb-ducking",
         "test-room-reverb-tail-modes",
         "test-room-reverb-freeze",
@@ -2446,6 +2454,8 @@ def main() -> None:
         browser_test(porta_box424_only=True)
     elif action == "test-prime-eleven-reverb":
         browser_test(prime_eleven_reverb_only=True)
+    elif action == "test-spring-reverb":
+        browser_test(spring_reverb_only=True)
     elif action == "test-hall-reverb-ducking":
         browser_test(hall_reverb_ducking_only=True)
     elif action in {"test-room-reverb-tail-modes", "test-room-reverb-freeze"}:

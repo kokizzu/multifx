@@ -2,6 +2,20 @@
 
 ## XR1
 
+### Spring reverb models (2026-12-08)
+
+The official XR1 User Manual V1.1.0 (November 2026) Effects List names
+`Spring Pro` and `Spring Pro-Stereo`, both marked **XRecer original**. The
+effect list does not give model-specific controls, ranges, defaults, instance
+limits, DSP, or latency. V1.1.0 is a manual revision, not proof of installed
+hardware firmware.
+
+TabletFX's existing spring-style Reverb is project-authored. This source adds
+two exact model names to the catalogue comparison but does not justify
+copying controls or claiming an XR1 topology or sound match.
+
+Source: [XR1 User Manual V1.1.0 — Effects List](https://wiki.xrecer.com/docs/effect-list/index.html) — checked 2026-12-08; [manual revision](https://wiki.xrecer.com/docs/intro/index.html).
+
 ### Mice Distortion
 
 The official XR1 User Manual V1.1.0 (November 2026) Effects List places **Mice

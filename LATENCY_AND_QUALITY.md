@@ -2255,3 +2255,27 @@ color unusually loud material. Gated processes the naturally decaying tank and
 attenuates its wet output from the pre-reverb dry-input detector. Maximum timings
 are host-scheduling-sensitive; these results measure one processor call, not the
 whole chain, Fractal DSP, or Android/Linux/Windows device performance.
+
+## Project-authored Spring Reverb tank voicings (REV-05, 2026-12-08)
+
+On AMD Ryzen 9 5950X with a Release build, 48 kHz stereo, and 128-frame
+callbacks (2.6667 ms budget), `make bench` used 2,000 warm-up and 5,000 measured
+callbacks for each profile. Timing is the Spring Reverb processor call as a
+share of one callback budget; the max profile selects Series-Parallel and 100%
+Scattering. State is 51,796 B for both profiles; the algorithm adds no delay
+storage, fixed dry-path latency, or `process()` allocations.
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Callback deadline misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Parallel defaults (3 springs) | 0.8359% | 1.0069% | 1.2120% | 1.5259% | 3.1002% | 0/5,000 (max below 100%) |
+| Series-Parallel, 3 springs, 100% Scattering | 0.8524% | 1.1082% | 1.3437% | 2.6498% | 5.0491% | 0/5,000 (max below 100%) |
+
+The browser/WASM chain reports 51,624 B effect memory and zero fixed dry
+latency. `make web-test-spring-reverb` passed on the local prerecorded 48 kHz
+stereo Guitar-TECHS DI: Reverb index 31/display 32, defaults, disabled
+Scattering under Parallel, changed output when enabled, and browser/native
+comparison. The Parallel output differed from dry at RMS 0.0112805 / peak
+0.0504987; Series-Parallel at 90% Scattering differed from Parallel at RMS
+0.0060871 / peak 0.0204192. These desktop measurements do not predict device
+performance or a hardware modeler's DSP meter; device timing and listening
+remain manual.

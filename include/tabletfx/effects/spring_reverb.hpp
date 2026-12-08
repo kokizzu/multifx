@@ -9,6 +9,11 @@
 
 namespace tabletfx {
 
+enum class SpringTankTopology : std::uint8_t {
+    Parallel = 0,
+    SeriesParallel = 1,
+};
+
 struct SpringReverbParameters {
     float decay_seconds = 2.4F;
     float pre_delay_ms = 0.0F;
@@ -17,6 +22,9 @@ struct SpringReverbParameters {
     float mix = 0.2F;
     float level_db = 0.0F;
     bool spillover = false;
+    std::uint8_t spring_count = 3;
+    SpringTankTopology tank_topology = SpringTankTopology::Parallel;
+    float scattering = 0.35F;
 };
 
 // Project-authored spring-style reverb using dispersive feedback delay lines.
@@ -84,6 +92,18 @@ private:
     float dwell_drive_ = 1.0F;
     float target_dwell_drive_ = 1.0F;
     float dwell_step_ = 0.0F;
+    std::array<float, 3> spring_input_weights_{0.78F, 0.62F, 0.46F};
+    std::array<float, 3> target_spring_input_weights_{0.78F, 0.62F, 0.46F};
+    std::array<float, 3> spring_input_weight_steps_{};
+    std::array<float, 3> spring_output_weights_{0.50F, 0.31F, 0.19F};
+    std::array<float, 3> target_spring_output_weights_{0.50F, 0.31F, 0.19F};
+    std::array<float, 3> spring_output_weight_steps_{};
+    float series_parallel_mix_ = 0.0F;
+    float target_series_parallel_mix_ = 0.0F;
+    float series_parallel_mix_step_ = 0.0F;
+    float scattering_ = 0.35F;
+    float target_scattering_ = 0.35F;
+    float scattering_step_ = 0.0F;
     float wet_mix_ = 0.2F;
     float target_wet_mix_ = 0.2F;
     float mix_step_ = 0.0F;
