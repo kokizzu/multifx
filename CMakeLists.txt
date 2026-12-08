@@ -122,6 +122,7 @@ add_library(tabletfx_core
     src/effects/vibrato.cpp
     src/effects/room_reverb.cpp
     src/effects/hall_reverb.cpp
+    src/effects/chamber_reverb.cpp
     src/effects/prime_eleven_reverb.cpp
     src/effects/prime_bbd_delay.cpp
     src/effects/plate_reverb.cpp
@@ -360,6 +361,9 @@ target_link_libraries(tabletfx_tone_master_small_hall_bench PRIVATE tabletfx_cor
 add_executable(tabletfx_room_reverb_freeze_bench
     apps/room_reverb_freeze_bench.cpp)
 target_link_libraries(tabletfx_room_reverb_freeze_bench PRIVATE tabletfx_core)
+
+add_executable(tabletfx_chamber_reverb_bench apps/chamber_reverb_bench.cpp)
+target_link_libraries(tabletfx_chamber_reverb_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_tone_master_modulated_large_hall_bench
     apps/tone_master_modulated_large_hall_bench.cpp)
@@ -966,6 +970,11 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_hall_reverb_tests tests/test_hall_reverb.cpp)
     target_link_libraries(tabletfx_hall_reverb_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_hall_reverb_tests COMMAND tabletfx_hall_reverb_tests)
+
+    add_executable(tabletfx_chamber_reverb_tests tests/test_chamber_reverb.cpp)
+    target_link_libraries(tabletfx_chamber_reverb_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_chamber_reverb_tests
+        COMMAND tabletfx_chamber_reverb_tests)
 
     add_executable(tabletfx_prime_eleven_reverb_tests
         tests/test_prime_eleven_reverb.cpp)

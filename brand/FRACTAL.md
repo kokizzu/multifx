@@ -2,6 +2,28 @@
 
 ## FM9 Mark II Turbo
 
+### Chamber and large-space Reverb types (2026-12-08)
+
+The November 2026 Fractal Audio Blocks Guide, printed pp. 93–95, names
+Chamber among the Reverb type families. The shared Reverb documentation covers
+Time, Predelay, Size, frequency-dependent decay, diffusion, and early/late
+paths, but the checked guide does not give a Chamber-specific algorithm or
+control table, numeric Chamber defaults/ranges, CPU percentage, or latency.
+Do not treat those shared controls as evidence of Chamber-only parameters.
+
+The guide cover names FM9, but the live [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/)
+describes guide coverage as Axe-Fx III/FM3 and lists v12.0 for FM9 Original and
+Turbo, without naming Mark II Turbo separately. Exact compatibility with the
+FM9 Mark II Turbo and its installed firmware remain unverified.
+
+TabletFX now has a separate project-authored Chamber Reverb at Reverb picker
+ID 156. Its four-line feedback-delay network, early taps, controls, ranges,
+defaults, state, and performance are project choices; no Fractal topology,
+settings, DSP, latency, or sound parity is claimed. See
+`IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md` for verification.
+
+Sources: [November 2026 Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — printed pp. 93–95; [FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/) — checked 2026-12-08.
+
 ### Reverb pitch shifter and reverse-granule direction (2026-12-08)
 
 The November 2026 Fractal Audio Blocks Guide, printed pp. 93–96, describes

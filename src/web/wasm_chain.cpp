@@ -3,6 +3,7 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/euclidean_delay.hpp"
 #include "tabletfx/effects/spectral_reverb.hpp"
+#include "tabletfx/effects/chamber_reverb.hpp"
 #include "tabletfx/effects/synth_texture_reverb.hpp"
 #include "tabletfx/effects/prime_drum_machine.hpp"
 #include "tabletfx/effects/prime_global_eq.hpp"
@@ -520,7 +521,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 62; // Optional IDs through 155 are exposed here.
+        return effects_.size() + 63; // Optional IDs through 156 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -1088,6 +1089,25 @@ public:
                 !spectral_reverb_parameters_.spillover) {
                 spectral_reverb_->reset();
                 spectral_reverb_.reset();
+            }
+            return true;
+        }
+        if (index == 156U) {
+            if (enabled && !chamber_reverb_) {
+                try {
+                    chamber_reverb_ = std::make_unique<tabletfx::ChamberReverb>(
+                        static_cast<float>(sample_rate_), channels_,
+                        chamber_reverb_parameters_);
+                } catch (...) {
+                    chamber_reverb_enabled_ = false;
+                    return false;
+                }
+            }
+            chamber_reverb_enabled_ = enabled;
+            if (!enabled && chamber_reverb_ &&
+                !chamber_reverb_parameters_.spillover) {
+                chamber_reverb_->reset();
+                chamber_reverb_.reset();
             }
             return true;
         }
@@ -1730,6 +1750,17 @@ public:
             }
             return;
         }
+        if (index == 156U) {
+            if (chamber_reverb_) {
+                const std::span<float> block(output_.data(), samples);
+                if (chamber_reverb_enabled_) {
+                    chamber_reverb_->process(block, channels_);
+                } else {
+                    chamber_reverb_->process_bypassed(block, channels_);
+                }
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1851,6 +1882,7 @@ public:
             tone_master_tube_bias_tremolo_->reset();
         }
         if (spectral_reverb_) spectral_reverb_->reset();
+        if (chamber_reverb_) chamber_reverb_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -4478,6 +4510,28 @@ public:
         }
     }
 
+    void configure_chamber_reverb(float mix, float decay_seconds,
+                                  float pre_delay_ms, float size,
+                                  float diffusion, float early_level,
+                                  float damping_hz, float low_cut_hz,
+                                  float level_db,
+                                  std::uint32_t spillover) noexcept {
+        chamber_reverb_parameters_.mix = mix;
+        chamber_reverb_parameters_.decay_seconds = decay_seconds;
+        chamber_reverb_parameters_.pre_delay_ms = pre_delay_ms;
+        chamber_reverb_parameters_.size = size;
+        chamber_reverb_parameters_.diffusion = diffusion;
+        chamber_reverb_parameters_.early_level = early_level;
+        chamber_reverb_parameters_.damping_hz = damping_hz;
+        chamber_reverb_parameters_.low_cut_hz = low_cut_hz;
+        chamber_reverb_parameters_.level_db = level_db;
+        chamber_reverb_parameters_.spillover = spillover != 0U;
+        if (chamber_reverb_) {
+            chamber_reverb_->configure(chamber_reverb_parameters_);
+            chamber_reverb_parameters_ = chamber_reverb_->parameters();
+        }
+    }
+
     void configure_stereo_panner(
         float rate_hz, float width_percent, std::uint32_t waveform,
         std::uint32_t tempo_sync, float tempo_bpm, std::uint32_t division,
@@ -5741,6 +5795,7 @@ public:
             bytes += tone_master_tube_bias_tremolo_->memory_bytes();
         }
         if (spectral_reverb_) bytes += spectral_reverb_->memory_bytes();
+        if (chamber_reverb_) bytes += chamber_reverb_->memory_bytes();
         if (reverse_reverb_) bytes += reverse_reverb_->memory_bytes();
         if (barber_pole_phaser_) bytes += barber_pole_phaser_->memory_bytes();
         if (fractal_custom_shifter_) bytes += fractal_custom_shifter_->memory_bytes();
@@ -6139,6 +6194,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 156U && chamber_reverb_) {
+            const std::size_t bytes = chamber_reverb_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -6225,6 +6286,7 @@ private:
         case 154U: return tone_master_tube_bias_tremolo_ != nullptr &&
                           tone_master_tube_bias_tremolo_enabled_;
         case 155U: return spectral_reverb_ != nullptr && spectral_reverb_enabled_;
+        case 156U: return chamber_reverb_ != nullptr && chamber_reverb_enabled_;
         default: return false;
         }
     }
@@ -6722,6 +6784,9 @@ private:
     std::unique_ptr<tabletfx::effects::SpectralReverb> spectral_reverb_;
     tabletfx::effects::SpectralReverbParameters spectral_reverb_parameters_{};
     bool spectral_reverb_enabled_ = false;
+    std::unique_ptr<tabletfx::ChamberReverb> chamber_reverb_;
+    tabletfx::ChamberReverbParameters chamber_reverb_parameters_{};
+    bool chamber_reverb_enabled_ = false;
     std::unique_ptr<tabletfx::effects::ReverseReverb> reverse_reverb_;
     std::unique_ptr<tabletfx::BarberPolePhaser> barber_pole_phaser_;
     std::array<float, 5> prime_eleven_reverb_parameters_{
@@ -8261,6 +8326,18 @@ TABLETFX_WASM_EXPORT void tf_chain_set_spectral_reverb(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_spectral_reverb(
             decay_seconds, tone_hz, mix, spectrum, pitch_semitones, spillover);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_chamber_reverb(
+    void* opaque, float mix, float decay_seconds, float pre_delay_ms,
+    float size, float diffusion, float early_level, float damping_hz,
+    float low_cut_hz, float level_db,
+    std::uint32_t spillover) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_chamber_reverb(
+            mix, decay_seconds, pre_delay_ms, size, diffusion, early_level,
+            damping_hz, low_cut_hz, level_db, spillover);
     }
 }
 

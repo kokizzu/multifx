@@ -4,6 +4,27 @@
 
 ### Creative effects and pitch processing
 
+#### Large Room as an adjacent ambience role (2026-12-08)
+
+The accessible Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 54,
+lists **Large Room** with Mix, Pre-Delay, Decay, Damping, Diffuse, Room Size,
+High EQ, Low EQ, Dispersion, and Spillover. This is a documented large-room
+ambience role, not a Chamber model and not evidence that the algorithms are
+interchangeable. The guide gives no bounds/defaults, algorithm topology,
+DSP use, or latency for these controls.
+
+Fender's firmware history currently lists v1.8.87 dated 2026-11-23; its
+release notes describe a Virtual Capo correction and do not mention Large
+Room or Chamber. That does not establish unchanged behavior or the firmware
+on any particular unit. The newer Model Guide H noted below was not accessible
+for a current Large Room control-table check.
+
+TabletFX's Chamber Reverb is an independent project-authored ambience
+processor. It does not claim Tone Master Pro Large Room settings, DSP, latency,
+or sound parity.
+
+Sources: [Tone Master Pro Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=54) — printed p. 54; [Fender firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates) — v1.8.87, 2026-11-23.
+
 #### Spring reverb models (2026-12-08)
 
 The accessible English Tone Master Pro Model Guide v1.1.100 / Rev. A lists

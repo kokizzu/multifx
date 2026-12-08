@@ -16,6 +16,29 @@ pp. 39–40.
 
 ## Helix Stadium XL
 
+### Chamber Reverb availability and source limits (2026-12-08)
+
+The official Helix Stadium model catalogue lists **Chamber** under Reverb as
+a Legacy Line 6 Original, first appearing in 1.0. The online Effects manual
+includes Chamber among its Reverb ambience families and provides shared
+block-level Reverb parameter guidance, but the checked manual does not give a
+Chamber-specific algorithm/control table, numeric bounds/defaults, DSP cost,
+or latency. The category-level text and model list do not establish which
+shared controls apply to every Chamber instance.
+
+The older Line 6 M5/M9/M13 FX Parameters manual, Rev. B, has a Chamber row
+with Decay, Pre-Delay, Tone, and Mix. Its shared M9/M13 Reverb documentation
+gives a 20–200 ms Pre-Delay range. These are legacy-family facts only; they do
+not prove Stadium uses identical parameters, limits, DSP, or behavior. The
+online manual's revision labels are inconsistent in the checked pages and
+installed Stadium firmware is unknown.
+
+TabletFX's Chamber Reverb at Reverb picker ID 156 is project-authored role
+coverage, not a Line 6 model implementation or sound match. Its four-line
+network, early taps, settings, CPU, memory, and latency are project choices.
+
+Sources: [Stadium model catalogue](https://line6.com/helix-stadium-models/) — checked 2026-12-08; [live Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) — checked 2026-12-08; [M5/M9/M13 FX Parameters, Rev. B](https://line6.com/data/6/0a060b316ac34f0593fabe278/application/pdf/M13/M9/M5%20FX%20Parameters%20-%20English%20%28%20Rev%20B%20%29.pdf) — printed pp. 5-1–5-2.
+
 ### Spring reverb models (2026-12-08)
 
 The current Helix Stadium model catalogue lists `Hot Springs` as a Mono/Stereo

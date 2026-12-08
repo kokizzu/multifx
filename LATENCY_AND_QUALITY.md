@@ -2279,3 +2279,29 @@ comparison. The Parallel output differed from dry at RMS 0.0112805 / peak
 0.0060871 / peak 0.0204192. These desktop measurements do not predict device
 performance or a hardware modeler's DSP meter; device timing and listening
 remain manual.
+
+## Project-authored Chamber Reverb (REV-06, 2026-12-08)
+
+`make bench-chamber-reverb` measured the isolated processor call on an AMD
+Ryzen 9 5950X Linux Release build, at 48 kHz stereo with 128-frame callbacks
+(2.6667 ms budget), 3,000 warm-up callbacks, and 20,000 measured callbacks per
+profile. Percentages divide the processor-call time by one callback budget.
+Both profiles recorded zero deadline misses and zero `process()` allocations.
+
+| Profile | Native state | p50 | p95 | p99 | p99.9 | Max | Misses |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Default | 102,752 B | 0.677% | 0.789% | 1.089% | 1.329% | 2.084% | 0/20,000 |
+| Large/dense | 102,752 B | 0.674% | 0.697% | 0.934% | 1.130% | 1.919% | 0/20,000 |
+
+The browser/WASM smoke reports 102,512 B while Chamber is enabled and 0 B
+while disabled. The processor adds no fixed dry-path latency; the browser
+capture starts at input frame 0. A local Guitar-TECHS stereo DI capture with
+the effect enabled differs from the dry capture by RMS 0.0311361. The browser
+test does not expose a reliable isolated CPU percentage. The WASM state and
+captured signal comparison are not timing or sound-quality claims.
+
+These measurements time one processor call on this desktop, not the full
+effect chain, Android/Linux/Windows device performance, or a vendor DSP meter.
+The Windows MinGW cross-build verifies compilation only. Human listening,
+owned-device comparison, exact FM9 Mark II Turbo applicability, installed
+firmware, and sustained target-device timing remain open.

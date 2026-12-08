@@ -63,6 +63,7 @@
 #include "tabletfx/effects/plex_verb.hpp"
 #include "tabletfx/effects/celestial_reverb.hpp"
 #include "tabletfx/effects/cloud_reverb.hpp"
+#include "tabletfx/effects/chamber_reverb.hpp"
 #include "tabletfx/effects/mercator_distortion.hpp"
 #include "tabletfx/effects/porta_preamp.hpp"
 #include "tabletfx/effects/pitch_sequence.hpp"

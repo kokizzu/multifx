@@ -283,6 +283,7 @@ def build_web() -> None:
         "_tf_chain_set_tone_master_modulated_large_hall",
         "_tf_chain_set_tone_master_tube_bias_tremolo",
         "_tf_chain_set_spectral_reverb",
+        "_tf_chain_set_chamber_reverb",
         "_tf_chain_set_essex_vibe", "_tf_chain_set_studio_pan_delay",
         "_tf_chain_set_euclidean_delay",
         "_tf_chain_set_synth_texture_reverb",
@@ -467,6 +468,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "euclidean_delay.cpp"),
         str(ROOT / "src" / "effects" / "synth_texture_reverb.cpp"),
         str(ROOT / "src" / "effects" / "spectral_reverb.cpp"),
+        str(ROOT / "src" / "effects" / "chamber_reverb.cpp"),
         str(ROOT / "src" / "effects" / "prime_drum_machine.cpp"),
         str(ROOT / "src" / "effects" / "fast_hard_gate.cpp"),
         str(ROOT / "src" / "effects" / "plex_verb.cpp"),
@@ -1004,7 +1006,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   stereo_crossover_only: bool = False,
                   audio_driven_synth_only: bool = False,
                   tone_master_tube_bias_tremolo_only: bool = False,
-                  spectral_reverb_only: bool = False) -> None:
+                  spectral_reverb_only: bool = False,
+                  chamber_reverb_only: bool = False) -> None:
     compiler = emscripten_cpp()
     if compiler is None or not (WEB_BUILD_DIR / "tabletfx_wasm.js").is_file():
         raise SystemExit("Build the browser module first with `make web-build`")
@@ -1081,6 +1084,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Focused Spectral Reverb browser test requires the local prerecorded guitar DI fixture."
             )
+        if chamber_reverb_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Chamber Reverb browser test requires the local prerecorded guitar DI fixture."
+            )
         if phrase_looper_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused Phrase Looper browser test requires the local prerecorded Guitar-TECHS DI fixture."
@@ -1109,6 +1116,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                       or audio_driven_synth_only
                       or tone_master_tube_bias_tremolo_only
                       or spectral_reverb_only
+                      or chamber_reverb_only
                      or cabinet_ir_filters_only
                      or muff_fuzz_only or glooper_only or ladder_filter_only
                        or stereo_harmonic_tremolo_only or ratchet_only
@@ -1685,6 +1693,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=tone-master-tube-bias-tremolo"
         elif spectral_reverb_only:
             url = base_url + "/web/index.html?selftest=spectral-reverb"
+        elif chamber_reverb_only:
+            url = base_url + "/web/index.html?selftest=chamber-reverb"
         elif ladder_filter_only:
             url = base_url + "/web/index.html?selftest=ladder-filter"
         elif stereo_harmonic_tremolo_only:
@@ -2068,6 +2078,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or audio_driven_synth_only
                 or tone_master_tube_bias_tremolo_only
                 or spectral_reverb_only
+                or chamber_reverb_only
                 or ladder_filter_only
                 or stereo_harmonic_tremolo_only
                 or ratchet_only or nonlinear_reverb_only
@@ -2124,6 +2135,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(json.dumps(report, indent=2))
         elif spectral_reverb_only:
             print("Focused project-authored Spectral Reverb browser/WASM local-guitar Play, control, and memory smoke passed (no Fender DSP/sound parity claim).")
+            print(json.dumps(report, indent=2))
+        elif chamber_reverb_only:
+            print("Focused project-authored Chamber Reverb browser/WASM local-guitar Play, control, and memory smoke passed (no vendor DSP/sound parity claim).")
             print(json.dumps(report, indent=2))
         elif ladder_filter_only:
             print("Focused project-authored Ladder Filter browser/WASM local-guitar Play, parameter, reset, and memory smoke passed.")
@@ -2352,6 +2366,7 @@ def main() -> None:
         "test-audio-driven-synth",
         "test-tone-master-tube-bias-tremolo",
         "test-spectral-reverb",
+        "test-chamber-reverb",
         "test-xr1-cabinet-ir-filters",
         "test-muff-fuzz",
         "test-glooper",
@@ -2428,6 +2443,8 @@ def main() -> None:
         browser_test(tone_master_tube_bias_tremolo_only=True)
     elif action == "test-spectral-reverb":
         browser_test(spectral_reverb_only=True)
+    elif action == "test-chamber-reverb":
+        browser_test(chamber_reverb_only=True)
     elif action == "test-fractal-ladder-filter":
         browser_test(ladder_filter_only=True)
     elif action == "test-stereo-harmonic-tremolo":

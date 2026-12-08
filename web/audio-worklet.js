@@ -77,6 +77,7 @@ EFFECTS.push("twelve-string-doubler");
 EFFECTS.push("audio-driven-synth");
 EFFECTS.push("tone-master-tube-bias-tremolo");
 EFFECTS.push("spectral-reverb");
+EFFECTS.push("chamber-reverb");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -2368,6 +2369,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureToneMasterTubeBiasTremolo(message.value);
     } else if (message.type === "spectral-reverb" && this.ready) {
       this.module._tf_chain_set_spectral_reverb(this.chain, ...message.value);
+    } else if (message.type === "chamber-reverb" && this.ready) {
+      this.module._tf_chain_set_chamber_reverb(this.chain, ...message.value);
     } else if (message.type === "stereo-crossover" && this.ready) {
       this.configureStereoCrossover(message.value);
     } else if (message.type === "convolution-reverb" && this.ready) {

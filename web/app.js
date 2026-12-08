@@ -462,6 +462,7 @@ const EFFECT_NAMES = [
   "Audio-Driven Synth Filter · project-authored envelope filter and waveshaper; no pitch tracking or oscillator",
   "Tube Bias Tremolo · project-authored sine tremolo from Fender control roles",
   "Spectral Reverb · project-authored pitched-reflection plate; no Fender parity",
+  "Chamber Reverb · project-authored four-line chamber; no vendor parity",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -517,6 +518,7 @@ const DEFAULT_PARAMETERS = {
   audioDrivenSynth: [5, 1.5, 180, 180, 8000, 1.5, 9, 0.25, 10],
   toneMasterTubeBiasTremolo: [4, 0.55, 0, 0, 120, 4],
   spectralReverb: [4, 8500, 0.25, 0.35, 12, 1],
+  chamberReverb: [0.22, 1.35, 8, 0.75, 0.72, 0.40, 8000, 80, 0, 0],
   stereoCrossover: {
     frequencyHz: 500,
     frequencyMultiplier: "x1",
@@ -1188,6 +1190,18 @@ const spectralReverbControls = {
   spectrumPercent: document.querySelector("#spectral-reverb-spectrum-percent"),
   pitchSemitones: document.querySelector("#spectral-reverb-pitch-semitones"),
   spillover: document.querySelector("#spectral-reverb-spillover"),
+};
+const chamberReverbControls = {
+  mixPercent: document.querySelector("#chamber-reverb-mix-percent"),
+  decaySeconds: document.querySelector("#chamber-reverb-decay-seconds"),
+  preDelayMs: document.querySelector("#chamber-reverb-pre-delay-ms"),
+  size: document.querySelector("#chamber-reverb-size"),
+  diffusionPercent: document.querySelector("#chamber-reverb-diffusion-percent"),
+  earlyLevelPercent: document.querySelector("#chamber-reverb-early-level-percent"),
+  dampingHz: document.querySelector("#chamber-reverb-damping-hz"),
+  lowCutHz: document.querySelector("#chamber-reverb-low-cut-hz"),
+  levelDb: document.querySelector("#chamber-reverb-level-db"),
+  spillover: document.querySelector("#chamber-reverb-spillover"),
 };
 const toneMasterTubeBiasTremoloDivisionNames = [
   "Whole", "Dotted half", "Half", "Dotted quarter", "Quarter",
@@ -11688,6 +11702,40 @@ for (const control of Object.values(spectralReverbControls)) {
 }
 updateSpectralReverb();
 
+function updateChamberReverb() {
+  const controls = chamberReverbControls;
+  const values = [
+    Number(controls.mixPercent.value) / 100,
+    Number(controls.decaySeconds.value),
+    Number(controls.preDelayMs.value),
+    Number(controls.size.value),
+    Number(controls.diffusionPercent.value) / 100,
+    Number(controls.earlyLevelPercent.value) / 100,
+    Number(controls.dampingHz.value),
+    Number(controls.lowCutHz.value),
+    Number(controls.levelDb.value),
+    Number(controls.spillover.checked),
+  ];
+  DEFAULT_PARAMETERS.chamberReverb = values;
+  controls.mixPercent.parentElement.querySelector("output").value = `${Math.round(values[0] * 100)}%`;
+  controls.decaySeconds.parentElement.querySelector("output").value = `${values[1].toFixed(2)} s`;
+  controls.preDelayMs.parentElement.querySelector("output").value = `${Math.round(values[2])} ms`;
+  controls.size.parentElement.querySelector("output").value = values[3].toFixed(2);
+  controls.diffusionPercent.parentElement.querySelector("output").value = `${Math.round(values[4] * 100)}%`;
+  controls.earlyLevelPercent.parentElement.querySelector("output").value = `${Math.round(values[5] * 100)}%`;
+  controls.dampingHz.parentElement.querySelector("output").value = `${Math.round(values[6]).toLocaleString()} Hz`;
+  controls.lowCutHz.parentElement.querySelector("output").value = `${Math.round(values[7])} Hz`;
+  controls.levelDb.parentElement.querySelector("output").value = `${values[8].toFixed(1)} dB`;
+  controls.spillover.parentElement.querySelector("output").value = controls.spillover.checked ? "On" : "Off";
+  workletNode?.port.postMessage({ type: "chamber-reverb", value: values });
+}
+
+for (const control of Object.values(chamberReverbControls)) {
+  control.addEventListener("input", updateChamberReverb);
+  control.addEventListener("change", updateChamberReverb);
+}
+updateChamberReverb();
+
 function updateStereoCrossover() {
   const values = {
     frequencyHz: Number(stereoCrossoverControls.frequencyHz.value),
@@ -21398,6 +21446,198 @@ async function runSpectralReverbBrowserSmokeTest(reference, captureView, capture
     });
     DEFAULT_PARAMETERS.spectralReverb = previousParameters;
     updateSpectralReverb();
+    document.querySelectorAll("[data-effect]").forEach((input, index) => {
+      input.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runChamberReverbBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 156;
+  const controls = Object.values(chamberReverbControls);
+  const previousControls = controls.map((control) =>
+    control.type === "checkbox" ? control.checked : control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.chamberReverb];
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.sampleRate !== 48000 || controls.length !== 10) {
+      throw new Error("Chamber Reverb smoke requires local stereo guitar DI at 48 kHz.");
+    }
+    const rows = [...effectsList.querySelectorAll(".effect-row")];
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const checkbox = row?.querySelector("[data-effect]");
+    const ids = rows.map((effectRow) =>
+      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+    if (EFFECT_NAMES.length !== 157 || rows.length !== 157 ||
+        effectMemory.length !== 157 || ids.some((id, index) => id !== index) ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Chamber Reverb · project-authored") ||
+        row?.dataset.category !== "reverb" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "157" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
+        checkbox?.checked || checkbox?.defaultChecked || previousEffectState[effectIndex] ||
+        effectMemory[effectIndex] !== 0 ||
+        previousParameters.join(",") !== "0.22,1.35,8,0.75,0.72,0.4,8000,80,0,0") {
+      throw new Error(`Chamber Reverb picker/default check failed: ${JSON.stringify({
+        names: EFFECT_NAMES.length, rows: rows.length, memory: effectMemory.length,
+        lastId: ids.at(-1), name: EFFECT_NAMES[effectIndex], category: row?.dataset.category,
+        defaults: previousParameters, initiallyAllocated: effectMemory[effectIndex],
+      })}`);
+    }
+    for (const [control, minimum, maximum] of [
+      [chamberReverbControls.mixPercent, "0", "100"],
+      [chamberReverbControls.decaySeconds, "0.25", "6"],
+      [chamberReverbControls.preDelayMs, "0", "80"],
+      [chamberReverbControls.size, "0.5", "1.5"],
+      [chamberReverbControls.diffusionPercent, "0", "100"],
+      [chamberReverbControls.earlyLevelPercent, "0", "100"],
+      [chamberReverbControls.dampingHz, "700", "16000"],
+      [chamberReverbControls.lowCutHz, "20", "800"],
+      [chamberReverbControls.levelDb, "-24", "12"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum) {
+        throw new Error(`Chamber Reverb project bounds mismatch for ${control.id}.`);
+      }
+    }
+    if (chamberReverbControls.spillover.checked) {
+      throw new Error("Chamber Reverb Spillover must default Off.");
+    }
+    effectCategoryFilter.value = "reverb";
+    effectSearch.value = "chamber reverb";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Reverb picker cannot find Chamber Reverb.");
+    await audioContext.resume();
+    stopSource(false);
+
+    let inputStartFrame = 0;
+    const inputChannels = Array.from({ length: decodedAudio.numberOfChannels }, (_, channel) =>
+      decodedAudio.getChannelData(channel));
+    while (inputStartFrame < decodedAudio.length &&
+        inputChannels.every((channel) => Math.abs(channel[inputStartFrame]) <= 1e-6)) {
+      inputStartFrame += 1;
+    }
+    if (inputStartFrame >= decodedAudio.length) {
+      throw new Error("Chamber Reverb local guitar fixture is silent.");
+    }
+    const inputStartSample = inputStartFrame * reference.channels;
+    const captureSamples = reference.samples.length - inputStartSample;
+    let barrierSequence = 0;
+    const capture = async (enabled) => {
+      updateChamberReverb();
+      document.querySelectorAll("[data-effect]").forEach((input, index) => {
+        input.checked = index === 0 || (enabled && index === effectIndex);
+        workletNode.port.postMessage({ type: "enable", index, value: input.checked });
+      });
+      await waitForWorkletBarrier(
+        workletNode.port, `chamber-reverb-config-${++barrierSequence}`,
+      );
+      workletNode.port.postMessage({ type: "reset" });
+      const resetToken = ++barrierSequence;
+      const resetApplied = new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          workletNode.port.removeEventListener("message", onReset);
+          reject(new Error("Timed out preparing the aligned Chamber Reverb capture."));
+        }, 5000);
+        const onReset = (event) => {
+          if (event.data?.type !== "capture-reset-applied" ||
+              event.data.token !== resetToken) return;
+          clearTimeout(timeout);
+          workletNode.port.removeEventListener("message", onReset);
+          resolve();
+        };
+        workletNode.port.addEventListener("message", onReset);
+        workletNode.port.postMessage({ type: "capture-reset", token: resetToken,
+          startOnInput: true, resetChainAtInput: true });
+      });
+      await resetApplied;
+      await waitForWorkletBarrier(
+        workletNode.port, `chamber-reverb-reset-${resetToken}`,
+      );
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting local guitar Play for Chamber Reverb.")),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, captureSamples);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice(0, captureSamples);
+      if (output.length !== captureSamples || output.some((sample) => !Number.isFinite(sample))) {
+        throw new Error("Chamber Reverb Play capture has invalid length or non-finite audio.");
+      }
+      return output;
+    };
+    const dry = await capture(false);
+    chamberReverbControls.mixPercent.value = "80";
+    chamberReverbControls.decaySeconds.value = "2.8";
+    chamberReverbControls.preDelayMs.value = "15";
+    chamberReverbControls.size.value = "1.05";
+    chamberReverbControls.diffusionPercent.value = "85";
+    chamberReverbControls.earlyLevelPercent.value = "45";
+    chamberReverbControls.dampingHz.value = "9500";
+    chamberReverbControls.lowCutHz.value = "100";
+    chamberReverbControls.levelDb.value = "0";
+    chamberReverbControls.spillover.checked = false;
+    updateChamberReverb();
+    const wet = await capture(true);
+    const activeMemory = await new Promise((resolve, reject) => {
+      const token = `chamber-reverb-memory-${Date.now()}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading Chamber Reverb active memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
+    });
+    let drySquares = 0;
+    let wetDifferenceSquares = 0;
+    for (let index = 0; index < wet.length; index += 1) {
+      drySquares += dry[index] * dry[index];
+      wetDifferenceSquares += (wet[index] - dry[index]) ** 2;
+    }
+    const dryRms = Math.sqrt(drySquares / Math.max(1, dry.length));
+    const wetDifferenceRms = Math.sqrt(wetDifferenceSquares / Math.max(1, wet.length));
+    if (dryRms < 1e-6 || wetDifferenceRms < 1e-4 ||
+        !(activeMemory > 0 && activeMemory < 1024 * 1024) ||
+        DEFAULT_PARAMETERS.chamberReverb.join(",") !== "0.8,2.8,15,1.05,0.85,0.45,9500,100,0,0") {
+      throw new Error(`Chamber Reverb Play, controls, or memory check failed: ${JSON.stringify({
+        dryRms, wetDifferenceRms, activeMemory,
+      })}`);
+    }
+    return { effectIndex, category: "Reverb", defaults: previousParameters,
+      activeParameters: [...DEFAULT_PARAMETERS.chamberReverb], activeMemoryBytes: activeMemory,
+      disabledMemoryBytes: effectMemory[effectIndex], fixedDryLatencyFrames: 0,
+      capturedFrames: wet.length / reference.channels, inputStartFrame,
+      dryRms, wetDifferenceRms, browserCpuPercentAvailable: false };
+  } finally {
+    stopSource(false);
+    controls.forEach((control, index) => {
+      if (control.type === "checkbox") control.checked = previousControls[index];
+      else control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.chamberReverb = previousParameters;
+    updateChamberReverb();
     document.querySelectorAll("[data-effect]").forEach((input, index) => {
       input.checked = previousEffectState[index];
       workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
@@ -34890,7 +35130,7 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const reverbIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-      if (reverbIds.join(",") !== "28,29,30,31,57,58,77,79,119,120,126,129,135,137,143,144,149,155" || effectCount.value !== `18 of ${effectRows.length}` ||
+      if (reverbIds.join(",") !== "28,29,30,31,57,58,77,79,119,120,126,129,135,137,143,144,149,155,156" || effectCount.value !== `19 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
         throw new Error("The Reverb filter must include all existing Reverb processors, Four-Line Feedback Reverb, Prime Eleven Reverb, Reverse Reverb, Project Shimmer Verb, and Spectral Reverb without changing enabled state.");
     }
@@ -35296,6 +35536,7 @@ async function runBrowserSelfTest() {
     parityEnabled[154] = false;
     // Spectral Reverb has a focused local Play/WASM test, not a CLI parity stage.
     parityEnabled[155] = false;
+    parityEnabled[156] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -36036,6 +36277,23 @@ async function runBrowserSelfTest() {
           toneMasterTubeBiasTremolo: smoke,
         });
         document.title = "PASS · Tube Bias Tremolo browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "chamber-reverb") {
+        testResult.textContent = "Playing local guitar DI through project-authored Chamber Reverb…";
+        const smoke = await runChamberReverbBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          chamberReverb: smoke,
+        });
+        document.title = "PASS · Chamber Reverb browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "spectral-reverb") {
