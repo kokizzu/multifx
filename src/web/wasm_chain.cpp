@@ -166,6 +166,8 @@ public:
                        static_cast<std::uint16_t>(channels)),
           xr1_global_eq_(static_cast<float>(sample_rate),
                          static_cast<std::uint16_t>(channels)),
+          xr1_global_output_eq_(static_cast<float>(sample_rate),
+                                static_cast<std::uint16_t>(channels)),
           stadium_seven_band_peq_(static_cast<float>(sample_rate),
                                   static_cast<std::uint16_t>(channels)),
           optical_tremolo_(std::make_unique<tabletfx::OpticalTremolo>(
@@ -207,6 +209,9 @@ public:
               tabletfx::StudioPanDelayParameters{.bypass = true})),
           essex_vibe_(std::make_unique<tabletfx::EssexVibe>(
               static_cast<float>(sample_rate))) {
+        tabletfx::XR1GlobalEQParameters output_eq_defaults;
+        output_eq_defaults.bypass = true;
+        xr1_global_output_eq_.configure(output_eq_defaults);
         effects_.reserve(126);
         effects_.push_back({std::make_unique<tabletfx::Gain>(
                                 0.0F, static_cast<float>(sample_rate), 10.0F),
@@ -1862,6 +1867,13 @@ public:
         }
     }
 
+    void process_xr1_global_output_eq() noexcept {
+        if (frames_ == 0U) return;
+        const std::size_t samples = static_cast<std::size_t>(frames_) * channels_;
+        xr1_global_output_eq_.process(
+            std::span<float>(output_.data(), samples), channels_);
+    }
+
     void reset() noexcept {
         for (EffectEntry& entry : effects_) {
             entry.effect->reset();
@@ -1918,6 +1930,7 @@ public:
         octave_divider_.reset();
         double_take_.reset();
         xr1_global_eq_.reset();
+        xr1_global_output_eq_.reset();
         stadium_seven_band_peq_.reset();
         optical_tremolo_->reset();
         fractal_bias_trem_.reset();
@@ -2013,6 +2026,10 @@ public:
 
     [[nodiscard]] std::uint32_t tuner_memory_bytes() const noexcept {
         return static_cast<std::uint32_t>(tuner_.memory_bytes());
+    }
+
+    [[nodiscard]] std::uint32_t xr1_global_output_eq_memory_bytes() const noexcept {
+        return static_cast<std::uint32_t>(xr1_global_output_eq_.memory_bytes());
     }
 
     void configure_compressor(float threshold_db, float ratio, float knee_db,
@@ -5713,6 +5730,36 @@ public:
         xr1_global_eq_.configure(parameters);
     }
 
+    void configure_xr1_global_output_eq(const float* values,
+                                        std::uint32_t value_count) noexcept {
+        if (values == nullptr || value_count != 31U) return;
+        tabletfx::XR1GlobalEQParameters parameters =
+            xr1_global_output_eq_.parameters();
+        for (std::size_t band = 0; band < parameters.bands.size(); ++band) {
+            const std::size_t offset = band * 6U;
+            const auto enum_index = [](float value, std::uint32_t maximum,
+                                       std::uint32_t fallback) noexcept {
+                if (!std::isfinite(value) || value < 0.0F ||
+                    value > static_cast<float>(maximum)) {
+                    return fallback;
+                }
+                return static_cast<std::uint32_t>(std::lround(value));
+            };
+            auto& destination = parameters.bands[band];
+            destination.assign = static_cast<tabletfx::XR1GlobalEQAssign>(
+                enum_index(values[offset], 2U, 0U));
+            destination.type = static_cast<tabletfx::XR1GlobalEQType>(
+                enum_index(values[offset + 1U], 4U, 0U));
+            destination.gain_db = values[offset + 2U];
+            destination.frequency_hz = values[offset + 3U];
+            destination.q = values[offset + 4U];
+            destination.bypass = std::isfinite(values[offset + 5U]) &&
+                                 values[offset + 5U] >= 0.5F;
+        }
+        parameters.bypass = std::isfinite(values[30]) && values[30] >= 0.5F;
+        xr1_global_output_eq_.configure(parameters);
+    }
+
     void configure_stadium_seven_band_peq(
         const float* values, std::uint32_t value_count) noexcept {
         if (values == nullptr || value_count != 42U) return;
@@ -5876,6 +5923,7 @@ public:
         bytes += double_take_.memory_bytes();
         bytes += eq5_graphic_.memory_bytes();
         bytes += xr1_global_eq_.memory_bytes();
+        bytes += xr1_global_output_eq_.memory_bytes();
         bytes += stadium_seven_band_peq_.memory_bytes();
         bytes += optical_tremolo_->memory_bytes();
         bytes += fractal_bias_trem_.memory_bytes();
@@ -6746,6 +6794,7 @@ private:
     tabletfx::DoubleTake double_take_;
     tabletfx::EQ5Graphic eq5_graphic_;
     tabletfx::XR1GlobalEQ xr1_global_eq_;
+    tabletfx::XR1GlobalEQ xr1_global_output_eq_;
     tabletfx::StadiumSevenBandParametricEQ stadium_seven_band_peq_;
     std::unique_ptr<tabletfx::OpticalTremolo> optical_tremolo_;
     tabletfx::BiasTrem fractal_bias_trem_;
@@ -7140,6 +7189,20 @@ TABLETFX_WASM_EXPORT void tf_chain_process_prime_global_eq(void* opaque) noexcep
     if (opaque != nullptr) {
         as_chain(opaque)->process_prime_global_eq();
     }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_process_xr1_global_output_eq(
+    void* opaque) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->process_xr1_global_output_eq();
+    }
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_xr1_global_output_eq_memory_bytes(
+    void* opaque) noexcept {
+    return opaque == nullptr
+               ? 0U
+               : as_chain(opaque)->xr1_global_output_eq_memory_bytes();
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_process_output_limiter(void* opaque) noexcept {
@@ -8507,6 +8570,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_xr1_global_eq(
     void* opaque, const float* values, std::uint32_t value_count) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_xr1_global_eq(values, value_count);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_xr1_global_output_eq(
+    void* opaque, const float* values, std::uint32_t value_count) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_xr1_global_output_eq(values, value_count);
     }
 }
 

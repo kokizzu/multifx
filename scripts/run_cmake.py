@@ -576,6 +576,20 @@ def bench_prime_global_eq(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_xr1_global_output_eq(cmake: str) -> None:
+    configure(cmake)
+    run([cmake, "--build", str(BUILD_DIR), "--target",
+         "tabletfx_xr1_global_eq_bench", "--parallel",
+         str(min(4, os.cpu_count() or 1))])
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_xr1_global_eq_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_xr1_global_eq_bench"
+    )
+    run([str(executable)])
+
+
 def bench_fender_harmonic_tremolo_mode(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -709,6 +723,7 @@ def main() -> None:
                   "bench-fractal-global-mix-flanger",
                   "bench-fender-memory-delay",
                   "bench-fractal-flanger-vco", "bench-prime-global-eq",
+                  "bench-xr1-global-output-eq",
                  "bench-fender-harmonic-tremolo-mode",
                  "bench-step-tremolo",
                  "bench-tone-master-tube-bias-tremolo",
@@ -916,6 +931,8 @@ def main() -> None:
         bench_fractal_flanger_vco(cmake)
     elif action == "bench-prime-global-eq":
         bench_prime_global_eq(cmake)
+    elif action == "bench-xr1-global-output-eq":
+        bench_xr1_global_output_eq(cmake)
     elif action == "bench-fender-harmonic-tremolo-mode":
         bench_fender_harmonic_tremolo_mode(cmake)
     elif action == "bench-step-tremolo":

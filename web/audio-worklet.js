@@ -86,7 +86,7 @@ const FOUR_OSC_GENERATOR_INDEX = EFFECTS.indexOf("four-osc-generator");
 const MAX_BLOCK_FRAMES = 8192;
 const STATS_HEADER_WORDS = 2;
 const STATS_RING_BLOCKS = 512;
-const STATS_EFFECT_SLOTS = EFFECTS.length + 16;
+const STATS_EFFECT_SLOTS = EFFECTS.length + 17;
 const METER_INPUT_PEAK = EFFECTS.length + 2;
 const METER_INPUT_RMS = EFFECTS.length + 3;
 const METER_OUTPUT_PEAK = EFFECTS.length + 4;
@@ -101,6 +101,7 @@ const TUNER_FREQUENCY = EFFECTS.length + 12;
 const TUNER_CENTS = EFFECTS.length + 13;
 const TUNER_CONFIDENCE = EFFECTS.length + 14;
 const TUNER_TIME = EFFECTS.length + 15;
+const XR1_GLOBAL_OUTPUT_EQ_TIME = EFFECTS.length + 16;
 
 function configureMultiDelay(module, chain, parameters = {}) {
   const defaults = [
@@ -639,6 +640,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         0, 0, 0, 6600, 0.707, 0,
         0,
       ]);
+      this.configureXR1GlobalOutputEQ(parameters.xr1GlobalOutputEq || [
+        0, 0, 0, 80, 0.707, 0,
+        0, 0, 0, 250, 0.707, 0,
+        0, 0, 0, 750, 0.707, 0,
+        0, 0, 0, 2200, 0.707, 0,
+        0, 0, 0, 6600, 0.707, 0,
+        1,
+      ]);
       this.configureStadiumSevenBandPeq(parameters.stadiumSevenBandPeq || [
         1, 0, 63, 0, 0.707, 12,
         1, 0, 160, 0, 0.707, 12,
@@ -859,6 +868,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         parallelRoutingTest: true,
         effectMemoryBytes,
         tunerMemoryBytes: module._tf_chain_tuner_memory_bytes(this.chain),
+        xr1GlobalOutputEQMemoryBytes:
+          module._tf_chain_xr1_global_output_eq_memory_bytes(this.chain),
         timerResolution: hasHighResolutionTimer ? "high-resolution" : "millisecond-fallback",
       });
       this.ready = true;
@@ -1061,6 +1072,17 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (!pointer) return;
     this.module.HEAPF32.set(values, pointer >>> 2);
     this.module._tf_chain_set_xr1_global_eq(this.chain, pointer, values.length);
+    this.module._free(pointer);
+  }
+
+  configureXR1GlobalOutputEQ(values) {
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 31) {
+      return;
+    }
+    const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
+    if (!pointer) return;
+    this.module.HEAPF32.set(values, pointer >>> 2);
+    this.module._tf_chain_set_xr1_global_output_eq(this.chain, pointer, values.length);
     this.module._free(pointer);
   }
 
@@ -2391,6 +2413,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureEQ5Graphic(message.value);
     } else if (message.type === "xr1-global-eq" && this.ready) {
       this.configureXR1GlobalEQ(message.value);
+    } else if (message.type === "xr1-global-output-eq" && this.ready) {
+      this.configureXR1GlobalOutputEQ(message.value);
     } else if (message.type === "stadium-seven-band-peq" && this.ready) {
       this.configureStadiumSevenBandPeq(message.value);
     } else if (message.type === "optical-tremolo" && this.ready) {
@@ -2556,6 +2580,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
       module._tf_chain_process_output_gain(chain);
       module._tf_chain_process_prime_global_eq(chain);
+      module._tf_chain_process_xr1_global_output_eq(chain);
       module._tf_chain_process_output_limiter(chain);
       return {
         output: module.HEAPF32.slice(outputIndex, outputIndex + input.length),
@@ -2846,6 +2871,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     const outputGainElapsedMs = nowMs() - outputGainStartMs;
     if (this.stats) this.stats[ringOffset + OUTPUT_LEVEL_INDEX] = Math.round(outputGainElapsedMs * 1000000);
     this.module._tf_chain_process_prime_global_eq(this.chain);
+    const xr1GlobalOutputEqStartMs = nowMs();
+    this.module._tf_chain_process_xr1_global_output_eq(this.chain);
+    const xr1GlobalOutputEqElapsedMs = nowMs() - xr1GlobalOutputEqStartMs;
+    if (this.stats) {
+      this.stats[ringOffset + XR1_GLOBAL_OUTPUT_EQ_TIME] =
+        Math.round(xr1GlobalOutputEqElapsedMs * 1000000);
+    }
     const limiterStartMs = nowMs();
     this.module._tf_chain_process_output_limiter(this.chain);
     const limiterElapsedMs = nowMs() - limiterStartMs;

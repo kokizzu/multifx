@@ -26,11 +26,13 @@ constexpr double kCallbackBudgetUs =
     static_cast<double>(kBlockFrames) * 1000000.0 / kSampleRate;
 
 struct Percentiles {
+    double average_us = 0.0;
     double p50_us = 0.0;
     double p95_us = 0.0;
     double p99_us = 0.0;
     double p999_us = 0.0;
     double max_us = 0.0;
+    std::size_t deadline_misses = 0U;
 };
 
 double percentile(const std::vector<double>& sorted, double p) {
@@ -58,13 +60,23 @@ Percentiles run_profile(std::string_view name, tabletfx::XR1GlobalEQ& eq,
             std::chrono::duration<double, std::micro>(end - start).count());
     }
     std::sort(elapsed_us.begin(), elapsed_us.end());
+    const double average_us =
+        std::accumulate(elapsed_us.begin(), elapsed_us.end(), 0.0) /
+        static_cast<double>(elapsed_us.size());
+    const std::size_t deadline_misses = static_cast<std::size_t>(
+        std::count_if(elapsed_us.begin(), elapsed_us.end(),
+                      [](double duration_us) {
+                          return duration_us >= kCallbackBudgetUs;
+                      }));
 
     const Percentiles result{
+        average_us,
         percentile(elapsed_us, 0.50),
         percentile(elapsed_us, 0.95),
         percentile(elapsed_us, 0.99),
         percentile(elapsed_us, 0.999),
         elapsed_us.back(),
+        deadline_misses,
     };
     const auto percent = [](double duration_us) {
         return duration_us / kCallbackBudgetUs * 100.0;
@@ -78,6 +90,8 @@ Percentiles run_profile(std::string_view name, tabletfx::XR1GlobalEQ& eq,
               << kCallbackBudgetUs
               << " memory_bytes=" << eq.memory_bytes()
               << " algorithmic_latency_samples=0"
+              << " average_us=" << result.average_us
+              << " average_percent=" << percent(result.average_us)
               << " p50_us=" << result.p50_us
               << " p50_percent=" << percent(result.p50_us)
               << " p95_us=" << result.p95_us
@@ -87,7 +101,8 @@ Percentiles run_profile(std::string_view name, tabletfx::XR1GlobalEQ& eq,
               << " p99_9_us=" << result.p999_us
               << " p99_9_percent=" << percent(result.p999_us)
               << " max_us=" << result.max_us
-              << " max_percent=" << percent(result.max_us) << '\n';
+              << " max_percent=" << percent(result.max_us)
+              << " deadline_misses=" << result.deadline_misses << '\n';
     if (!std::all_of(block.begin(), block.end(),
                      [](float sample) { return std::isfinite(sample); })) {
         std::cerr << "profile produced non-finite output: " << name << '\n';
@@ -118,6 +133,13 @@ int main() {
     const Percentiles neutral_stats =
         run_profile("xr1_global_eq_neutral_default", neutral, neutral_audio);
 
+    tabletfx::XR1GlobalEQ output_bypassed(kSampleRate, kChannels);
+    auto bypassed_parameters = output_bypassed.parameters();
+    bypassed_parameters.bypass = true;
+    output_bypassed.configure(bypassed_parameters);
+    const Percentiles bypassed_stats = run_profile(
+        "xr1_global_output_eq_master_bypassed", output_bypassed, neutral_audio);
+
     tabletfx::XR1GlobalEQ active(kSampleRate, kChannels);
     auto parameters = active.parameters();
     constexpr std::array<float, 5> gains{3.0F, -3.0F, 4.0F, -2.0F, 2.0F};
@@ -126,7 +148,7 @@ int main() {
     }
     active.configure(parameters);
     const Percentiles active_stats =
-        run_profile("xr1_global_eq_active_five_band", active, active_audio);
+        run_profile("xr1_global_output_eq_active_five_band", active, active_audio);
 
     const bool finite = std::all_of(
         neutral_audio.begin(), neutral_audio.end(),
@@ -134,6 +156,7 @@ int main() {
         std::all_of(active_audio.begin(), active_audio.end(),
                     [](float sample) { return std::isfinite(sample); });
     const bool no_added_fixed_latency =
-        neutral_stats.p50_us >= 0.0 && active_stats.p50_us >= 0.0;
+        neutral_stats.p50_us >= 0.0 && bypassed_stats.p50_us >= 0.0 &&
+        active_stats.p50_us >= 0.0;
     return finite && no_added_fixed_latency ? 0 : 1;
 }

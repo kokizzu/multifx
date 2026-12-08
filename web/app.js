@@ -482,6 +482,17 @@ function makeDefaultPrimeGlobalEqParameters() {
   };
 }
 
+function makeDefaultXR1GlobalOutputEqParameters() {
+  return [
+    0, 0, 0, 80, 0.707, 0,
+    0, 0, 0, 250, 0.707, 0,
+    0, 0, 0, 750, 0.707, 0,
+    0, 0, 0, 2200, 0.707, 0,
+    0, 0, 0, 6600, 0.707, 0,
+    1,
+  ];
+}
+
 const DEFAULT_PARAMETERS = {
   volumePan: [1, -96, 0, 0, 0, 0, -100, 100, 0, 0, 0],
   stereoFilter: [1, 1000, 2, 0.707, 0, 0, 0, -100, 100, 0, 5, 0.5, 0.5, 0, 0, 0, 0, 0.5, 50, 4000, 0, 0, 1, 0, 120, 1, -36, 5, 80, 0, 0.25, 0, 0, 4, 50],
@@ -498,6 +509,7 @@ const DEFAULT_PARAMETERS = {
     0, 0, 0, 6600, 0.707, 0,
     0,
   ],
+  xr1GlobalOutputEq: makeDefaultXR1GlobalOutputEqParameters(),
   stadiumSevenBandPeq: [
     1, 0, 63, 0, 0.707, 12,
     1, 0, 160, 0, 0.707, 12,
@@ -798,7 +810,7 @@ const DEFAULT_PARAMETERS = {
 };
 const STATS_HEADER_WORDS = 2;
 const STATS_RING_BLOCKS = 512;
-const STATS_EFFECT_SLOTS = EFFECT_NAMES.length + 16;
+const STATS_EFFECT_SLOTS = EFFECT_NAMES.length + 17;
 const METER_INPUT_PEAK = EFFECT_NAMES.length + 2;
 const METER_INPUT_RMS = EFFECT_NAMES.length + 3;
 const METER_OUTPUT_PEAK = EFFECT_NAMES.length + 4;
@@ -813,6 +825,7 @@ const TUNER_FREQUENCY = EFFECT_NAMES.length + 12;
 const TUNER_CENTS = EFFECT_NAMES.length + 13;
 const TUNER_CONFIDENCE = EFFECT_NAMES.length + 14;
 const TUNER_TIME = EFFECT_NAMES.length + 15;
+const XR1_GLOBAL_OUTPUT_EQ_TIME = EFFECT_NAMES.length + 16;
 const MAX_CONVOLUTION_IR_FRAMES = 480000;
 
 const fileInput = document.querySelector("#audio-file");
@@ -5613,6 +5626,10 @@ const xr1GlobalEQBandContainer = document.querySelector("#xr1-global-eq-bands");
 const xr1GlobalEQMasterBypass = document.querySelector("#xr1-global-eq-master-bypass");
 const xr1GlobalEQResetButton = document.querySelector("#xr1-global-eq-reset");
 const xr1GlobalEQControls = buildXR1GlobalEQControls();
+const xr1GlobalOutputEQBandContainer = document.querySelector("#xr1-global-output-eq-bands");
+const xr1GlobalOutputEQMasterBypass = document.querySelector("#xr1-global-output-eq-master-bypass");
+const xr1GlobalOutputEQResetButton = document.querySelector("#xr1-global-output-eq-reset");
+const xr1GlobalOutputEQControls = buildXR1GlobalOutputEQControls();
 const stadiumSevenBandPeqContainer = document.querySelector("#stadium-seven-band-peq-bands");
 const stadiumSevenBandPeqResetButton = document.querySelector("#stadium-seven-band-peq-reset");
 const stadiumSevenBandPeqControls = buildStadiumSevenBandPeqControls();
@@ -6595,6 +6612,7 @@ let stats = null;
 let statsFloats = null;
 let effectMemory = [];
 let tunerMemoryBytes = 0;
+let xr1GlobalOutputEQMemoryBytes = 0;
 let chainMemoryBytes = 0;
 let wasmMemoryBytes = 0;
 let timerResolution = "unknown";
@@ -8212,6 +8230,65 @@ function buildXR1GlobalEQControls() {
   return controls;
 }
 
+function buildXR1GlobalOutputEQControls() {
+  if (!xr1GlobalOutputEQBandContainer) return [];
+  const parameters = DEFAULT_PARAMETERS.xr1GlobalOutputEq;
+  const assignmentOptions = [[0, "Stereo"], [1, "Left"], [2, "Right"]];
+  const typeOptions = [
+    [0, "Peak"], [1, "Hi-Pass"], [2, "Lo-Pass"],
+    [3, "Hi-Shelf"], [4, "Lo-Shelf"],
+  ];
+  const controls = [];
+  for (let band = 0; band < 5; band += 1) {
+    const offset = band * 6;
+    const details = document.createElement("details");
+    details.className = "global-output-eq-profile";
+    details.open = band === 0;
+    const summary = document.createElement("summary");
+    summary.textContent = `Band ${band + 1}`;
+    details.append(summary);
+    const row = document.createElement("div");
+    row.className = "gain-controls";
+    const assign = appendPrimeGlobalEqSelect(
+      row, `xr1-global-output-eq-band-${band}-assign`,
+      "Assign · project L/R", assignmentOptions, parameters[offset],
+    );
+    const type = appendPrimeGlobalEqSelect(
+      row, `xr1-global-output-eq-band-${band}-type`, "Type",
+      typeOptions, parameters[offset + 1],
+    );
+    const gain = appendPrimeGlobalEqRange(
+      row, `xr1-global-output-eq-band-${band}-gain`, "Gain · project ±12 dB",
+      -12, 12, 0.1, parameters[offset + 2],
+      (value) => `${Number(value).toFixed(1)} dB`,
+    );
+    const frequency = appendPrimeGlobalEqRange(
+      row, `xr1-global-output-eq-band-${band}-frequency`,
+      "Frequency · project 20–20,000 Hz", 20, 20000, 1,
+      parameters[offset + 3], (value) => `${Number(value).toFixed(0)} Hz`,
+    );
+    const q = appendPrimeGlobalEqRange(
+      row, `xr1-global-output-eq-band-${band}-q`, "Q · project 0.25–10",
+      0.25, 10, 0.001, parameters[offset + 4],
+      (value) => Number(value).toFixed(2),
+    );
+    const bypass = appendPrimeGlobalEqToggle(
+      row, `xr1-global-output-eq-band-${band}-bypass`, "Band bypass",
+      Boolean(parameters[offset + 5]),
+    );
+    assign.value.value = assign.control.selectedOptions[0].textContent;
+    type.value.value = type.control.selectedOptions[0].textContent;
+    gain.value.value = gain.format(parameters[offset + 2]);
+    frequency.value.value = frequency.format(parameters[offset + 3]);
+    q.value.value = q.format(parameters[offset + 4]);
+    bypass.value.value = parameters[offset + 5] ? "On" : "Off";
+    details.append(row);
+    xr1GlobalOutputEQBandContainer.append(details);
+    controls.push({ assign, type, gain, frequency, q, bypass });
+  }
+  return controls;
+}
+
 function buildStadiumSevenBandPeqControls() {
   if (!stadiumSevenBandPeqContainer) return [];
   const parameters = DEFAULT_PARAMETERS.stadiumSevenBandPeq;
@@ -8404,6 +8481,58 @@ function resetXR1GlobalEQOptions() {
   });
   if (xr1GlobalEQMasterBypass) xr1GlobalEQMasterBypass.checked = false;
   updateXR1GlobalEQOptions();
+}
+
+function syncXR1GlobalOutputEQControls(parameters = DEFAULT_PARAMETERS.xr1GlobalOutputEq) {
+  xr1GlobalOutputEQControls.forEach((controls, band) => {
+    const offset = band * 6;
+    controls.assign.control.value = String(parameters[offset]);
+    controls.type.control.value = String(parameters[offset + 1]);
+    controls.gain.control.value = String(parameters[offset + 2]);
+    controls.frequency.control.value = String(parameters[offset + 3]);
+    controls.q.control.value = String(parameters[offset + 4]);
+    controls.bypass.control.checked = Boolean(parameters[offset + 5]);
+    controls.assign.value.value = controls.assign.control.selectedOptions[0].textContent;
+    controls.type.value.value = controls.type.control.selectedOptions[0].textContent;
+    controls.gain.value.value = controls.gain.format(parameters[offset + 2]);
+    controls.frequency.value.value = controls.frequency.format(parameters[offset + 3]);
+    controls.q.value.value = controls.q.format(parameters[offset + 4]);
+    controls.bypass.value.value = parameters[offset + 5] ? "On" : "Off";
+  });
+  if (xr1GlobalOutputEQMasterBypass) {
+    xr1GlobalOutputEQMasterBypass.checked = Boolean(parameters[30]);
+  }
+}
+
+function updateXR1GlobalOutputEQOptions(sendToWorklet = true) {
+  const values = [];
+  for (const controls of xr1GlobalOutputEQControls) {
+    const bandValues = [
+      Number(controls.assign.control.value),
+      Number(controls.type.control.value),
+      Number(controls.gain.control.value),
+      Number(controls.frequency.control.value),
+      Number(controls.q.control.value),
+      Number(controls.bypass.control.checked),
+    ];
+    values.push(...bandValues);
+    controls.gain.value.value = controls.gain.format(bandValues[2]);
+    controls.frequency.value.value = controls.frequency.format(bandValues[3]);
+    controls.q.value.value = controls.q.format(bandValues[4]);
+    controls.bypass.value.value = bandValues[5] ? "On" : "Off";
+  }
+  values.push(Number(xr1GlobalOutputEQMasterBypass?.checked ?? true));
+  DEFAULT_PARAMETERS.xr1GlobalOutputEq = values;
+  if (sendToWorklet && workletNode) {
+    workletNode.port.postMessage({ type: "xr1-global-output-eq", value: values });
+  }
+}
+
+function resetXR1GlobalOutputEQOptions() {
+  const defaults = makeDefaultXR1GlobalOutputEqParameters();
+  syncXR1GlobalOutputEQControls(defaults);
+  updateXR1GlobalOutputEQOptions();
+  workletNode?.port.postMessage({ type: "reset" });
 }
 
 function updateOpticalTremoloOptions() {
@@ -9326,6 +9455,7 @@ async function setupProcessor(testOptions = null) {
       wasmMemoryBytes = message.wasmMemoryBytes;
       effectMemory = message.effectMemoryBytes;
       tunerMemoryBytes = message.tunerMemoryBytes || 0;
+      xr1GlobalOutputEQMemoryBytes = message.xr1GlobalOutputEQMemoryBytes || 0;
       timerResolution = message.timerResolution || "unknown";
       modulationTap.disabled = false;
       timerResolutionNote.hidden = timerResolution === "high-resolution";
@@ -9567,8 +9697,8 @@ function readLoadWindow(startSequence = null) {
   const start = Math.max(0, end - STATS_RING_BLOCKS, requestedStart);
   const count = end - start;
   if (count <= 0) return null;
-  const sums = new Float64Array(EFFECT_NAMES.length + 2);
-  const peaks = new Float64Array(EFFECT_NAMES.length + 2);
+  const sums = new Float64Array(EFFECT_NAMES.length + 3);
+  const peaks = new Float64Array(EFFECT_NAMES.length + 3);
   let sampleRate = audioContext?.sampleRate || 48000;
   let blockFrames = 128;
   for (let sequence = start; sequence < end; sequence += 1) {
@@ -9587,6 +9717,11 @@ function readLoadWindow(startSequence = null) {
     peaks[EFFECT_NAMES.length] = Math.max(peaks[EFFECT_NAMES.length], tunerPercent);
     sums[EFFECT_NAMES.length + 1] += callbackPercent;
     peaks[EFFECT_NAMES.length + 1] = Math.max(peaks[EFFECT_NAMES.length + 1], callbackPercent);
+    const outputEqPercent =
+      (stats[slot + XR1_GLOBAL_OUTPUT_EQ_TIME] / 1000000) / deadlineMs * 100;
+    sums[EFFECT_NAMES.length + 2] += outputEqPercent;
+    peaks[EFFECT_NAMES.length + 2] =
+      Math.max(peaks[EFFECT_NAMES.length + 2], outputEqPercent);
   }
   return { count, sums, peaks, sampleRate, blockFrames };
 }
@@ -9710,6 +9845,12 @@ function renderLoadRows(load) {
       `${(load.sums[total] / load.count).toFixed(3)}%`,
       `${load.peaks[total].toFixed(3)}%`,
       bytesLabel(tunerMemoryBytes),
+    ]);
+    rows.push([
+      "XR1-inspired Global Output EQ",
+      `${(load.sums[total + 2] / load.count).toFixed(3)}%`,
+      `${load.peaks[total + 2].toFixed(3)}%`,
+      bytesLabel(xr1GlobalOutputEQMemoryBytes),
     ]);
     rows.push([
       "Whole callback",
@@ -10009,6 +10150,19 @@ for (const controls of xr1GlobalEQControls) {
 xr1GlobalEQMasterBypass?.addEventListener("change", updateXR1GlobalEQOptions);
 xr1GlobalEQResetButton?.addEventListener("click", resetXR1GlobalEQOptions);
 updateXR1GlobalEQOptions();
+for (const controls of xr1GlobalOutputEQControls) {
+  for (const control of [
+    controls.assign.control, controls.type.control, controls.gain.control,
+    controls.frequency.control, controls.q.control, controls.bypass.control,
+  ]) {
+    control.addEventListener("input", updateXR1GlobalOutputEQOptions);
+    control.addEventListener("change", updateXR1GlobalOutputEQOptions);
+  }
+}
+xr1GlobalOutputEQMasterBypass?.addEventListener("change", updateXR1GlobalOutputEQOptions);
+xr1GlobalOutputEQResetButton?.addEventListener("click", resetXR1GlobalOutputEQOptions);
+syncXR1GlobalOutputEQControls();
+updateXR1GlobalOutputEQOptions(false);
 for (const controls of stadiumSevenBandPeqControls) {
   for (const control of [
     controls.enabled, controls.shape, controls.frequency.input,
@@ -23700,6 +23854,213 @@ async function runXR1GlobalEQBrowserSmokeTest(reference, captureView, captureBuf
   }
 }
 
+async function runXR1GlobalOutputEQBrowserSmokeTest({
+  reference, captureView, captureBuffer, waitForCapture, effectRows,
+}) {
+  const previousEffects = enabledEffects();
+  const previousPhase = phaseInvertByEffect.slice();
+  const previousParameters = [...DEFAULT_PARAMETERS.xr1GlobalOutputEq];
+  let barrierSequence = 0;
+  let captureResetSequence = 0;
+  const samplesToCapture = reference.samples.length;
+  const waitForWorkletBarrier = () => new Promise((resolve, reject) => {
+    const token = `xr1-global-output-eq-${++barrierSequence}`;
+    const timeout = setTimeout(() => {
+      workletNode.port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out waiting for XR1 Global Output EQ worklet synchronization."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
+      clearTimeout(timeout);
+      workletNode.port.removeEventListener("message", onMessage);
+      resolve();
+    };
+    workletNode.port.addEventListener("message", onMessage);
+    workletNode.port.postMessage({ type: "test-barrier", token });
+  });
+  const waitForCaptureReset = () => new Promise((resolve, reject) => {
+    const token = ++captureResetSequence;
+    const timeout = setTimeout(() => {
+      workletNode.port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out waiting for XR1 Global Output EQ capture reset."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
+      clearTimeout(timeout);
+      workletNode.port.removeEventListener("message", onMessage);
+      resolve();
+    };
+    workletNode.port.addEventListener("message", onMessage);
+    workletNode.port.postMessage({
+      type: "capture-reset",
+      token,
+      startOnInput: true,
+      resetChainAtInput: true,
+    });
+  });
+  const setEffects = async () => {
+    effectRows.forEach((row, index) => {
+      const box = row.querySelector("[data-effect]");
+      const value = index === 0;
+      if (box) box.checked = value;
+      phaseInvertByEffect[index] = 0;
+      workletNode.port.postMessage({ type: "enable", index, value });
+      workletNode.port.postMessage({ type: "phase-invert", index, value: false });
+    });
+    await waitForWorkletBarrier();
+  };
+  const setParameters = async (parameters) => {
+    syncXR1GlobalOutputEQControls(parameters);
+    updateXR1GlobalOutputEQOptions();
+    await waitForWorkletBarrier();
+  };
+  const captureCurrent = async (label) => {
+    workletNode.port.postMessage({ type: "reset" });
+    await waitForWorkletBarrier();
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playTask = startPlayback({
+      resetChain: false,
+      alignSourceStartOnQuantum: true,
+      beforeSourceScheduled: waitForCaptureReset,
+    });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error(`Timed out starting ${label} playback from the local guitar DI.`)),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, samplesToCapture);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice(0, samplesToCapture);
+  };
+  const difference = (actual, expected, channel = -1) => {
+    let squares = 0;
+    let maximum = 0;
+    let count = 0;
+    for (let index = 0; index < Math.min(actual.length, expected.length); index += 1) {
+      if (channel >= 0 && index % reference.channels !== channel) continue;
+      const delta = actual[index] - expected[index];
+      squares += delta * delta;
+      maximum = Math.max(maximum, Math.abs(delta));
+      count += 1;
+    }
+    return { rms: Math.sqrt(squares / Math.max(1, count)), maximum };
+  };
+
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || reference.channels !== 2 ||
+        decodedAudio.numberOfChannels !== 2 || effectRows.length !== EFFECT_NAMES.length ||
+        xr1GlobalOutputEQControls.length !== 5 ||
+        !xr1GlobalOutputEQMasterBypass || !xr1GlobalOutputEQResetButton) {
+      throw new Error("XR1 Global Output EQ test requires stereo local guitar Play and five output controls.");
+    }
+    const inChainRow = effectRows[113]?.querySelector(".effect-name")?.textContent || "";
+    if (!inChainRow.includes("Global EQ · project-authored XR1-inspired in-chain EQ") ||
+        document.querySelectorAll('[data-effect="113"]').length !== 1 ||
+        DEFAULT_PARAMETERS.xr1GlobalEq === DEFAULT_PARAMETERS.xr1GlobalOutputEq) {
+      throw new Error("Output EQ must stay separate from the existing picker ID 113 processor.");
+    }
+    const defaults = makeDefaultXR1GlobalOutputEqParameters();
+    if (defaults.length !== 31 || defaults[30] !== 1) {
+      throw new Error("Global Output EQ must start with five neutral bands and master bypass on.");
+    }
+    await audioContext.resume();
+    stopSource(false);
+    await setEffects();
+    await setParameters(defaults);
+
+    const bypassed = await captureCurrent("bypassed XR1 Global Output EQ");
+    const active = [...defaults];
+    active[14] = 12;
+    active[15] = 750;
+    active[30] = 0;
+    await setParameters(active);
+    const activeOutput = await captureCurrent("active XR1 Global Output EQ");
+    const activeDifference = difference(activeOutput, bypassed);
+    if (!Number.isFinite(activeDifference.rms) || activeDifference.rms < 1e-4) {
+      throw new Error(`Global Output EQ did not change local guitar Play output (${activeDifference.rms}).`);
+    }
+
+    const leftOnly = [...active];
+    leftOnly[12] = 1;
+    await setParameters(leftOnly);
+    const leftOutput = await captureCurrent("left-assigned XR1 Global Output EQ");
+    const leftDifference = difference(leftOutput, bypassed, 0);
+    const rightDifference = difference(leftOutput, bypassed, 1);
+    if (leftDifference.rms < 1e-4 || rightDifference.maximum > 2e-5) {
+      throw new Error(`Left assignment failed (L RMS ${leftDifference.rms}, R max ${rightDifference.maximum}).`);
+    }
+
+    const bandBypassed = [...active];
+    bandBypassed[17] = 1;
+    await setParameters(bandBypassed);
+    const bandBypassOutput = await captureCurrent("band-bypassed XR1 Global Output EQ");
+    const bandBypassDifference = difference(bandBypassOutput, bypassed);
+    if (bandBypassDifference.maximum > 2e-5) {
+      throw new Error(`Band bypass was not transparent (${bandBypassDifference.maximum}).`);
+    }
+
+    const masterBypassed = [...active];
+    masterBypassed[30] = 1;
+    await setParameters(masterBypassed);
+    const masterBypassOutput = await captureCurrent("master-bypassed XR1 Global Output EQ");
+    const masterBypassDifference = difference(masterBypassOutput, bypassed);
+    if (masterBypassDifference.maximum > 2e-5) {
+      throw new Error(`Master bypass was not transparent (${masterBypassDifference.maximum}).`);
+    }
+
+    xr1GlobalOutputEQResetButton.click();
+    await waitForWorkletBarrier();
+    const resetOutput = await captureCurrent("reset XR1 Global Output EQ");
+    const resetDifference = difference(resetOutput, bypassed);
+    if (JSON.stringify(DEFAULT_PARAMETERS.xr1GlobalOutputEq) !== JSON.stringify(defaults) ||
+        resetDifference.maximum > 2e-5) {
+      throw new Error(`Reset did not restore default bypass output (${resetDifference.maximum}).`);
+    }
+    return {
+      result: "passed",
+      pickerEffectCount: effectRows.length,
+      existingInChainEffectIndex: 113,
+      outputSettingHasSeparateState: true,
+      defaultMasterBypassed: true,
+      activeOutputDifferenceRms: activeDifference.rms,
+      leftAssignmentDifferenceRms: leftDifference.rms,
+      rightAssignmentMaximumDifference: rightDifference.maximum,
+      bandBypassMaximumDifference: bandBypassDifference.maximum,
+      masterBypassMaximumDifference: masterBypassDifference.maximum,
+      resetMaximumDifference: resetDifference.maximum,
+      fixedSampleLatencyAdded: 0,
+      outputStageMemoryBytes: xr1GlobalOutputEQMemoryBytes,
+      processorMemoryBytes: chainMemoryBytes,
+      headphoneCoverage: "browser audio output only; physical headphones remain untested",
+    };
+  } finally {
+    stopSource(false);
+    if (workletNode) {
+      syncXR1GlobalOutputEQControls(previousParameters);
+      updateXR1GlobalOutputEQOptions();
+      effectRows.forEach((row, index) => {
+        const box = row.querySelector("[data-effect]");
+        if (box) box.checked = previousEffects[index];
+        phaseInvertByEffect[index] = previousPhase[index];
+        workletNode.port.postMessage({
+          type: "enable", index, value: previousEffects[index],
+        });
+        workletNode.port.postMessage({
+          type: "phase-invert", index, value: previousPhase[index] !== 0,
+        });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+  }
+}
+
 async function runEQ5GraphicBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousControls = eq5GraphicControls.map((control) => control.value);
@@ -36820,6 +37181,23 @@ async function runBrowserSelfTest() {
         document.title = "PASS · TabletFX Prime Global EQ browser test";
         return;
       }
+      if (new URLSearchParams(location.search).get("selftest") === "xr1-global-output-eq") {
+        testResult.textContent = "Checking XR1-inspired Global Output EQ with local guitar Play…";
+        const xr1GlobalOutputEQSmoke = await runXR1GlobalOutputEQBrowserSmokeTest({
+          reference, captureView, captureBuffer, waitForCapture, effectRows,
+        });
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          xr1GlobalOutputEq: xr1GlobalOutputEQSmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Global Output EQ browser test";
+        return;
+      }
       if (new URLSearchParams(location.search).get("selftest") === "prime-drum-machine") {
         testResult.textContent = "Checking the project-authored Drum Machine with local guitar playback…";
         const initialEffectState = enabledEffects();
@@ -38541,6 +38919,10 @@ async function runBrowserSelfTest() {
     const xr1GlobalEQSmoke = await runXR1GlobalEQBrowserSmokeTest(
       reference, captureView, captureBuffer,
     );
+    testResult.textContent = "Checking the separate XR1-inspired Global Output EQ with local guitar Play…";
+    const xr1GlobalOutputEQSmoke = await runXR1GlobalOutputEQBrowserSmokeTest({
+      reference, captureView, captureBuffer, waitForCapture, effectRows,
+    });
     testResult.textContent = "Checking Stadium-inspired seven-band PEQ Equalizer playback on local guitar audio…";
     const stadiumSevenBandPeqSmoke = await runStadiumSevenBandPeqBrowserSmokeTest(
       reference, captureView, captureBuffer,
@@ -38901,6 +39283,9 @@ async function runBrowserSelfTest() {
         blockFrames: load.blockFrames,
         averagePercentByProcessor: [...load.sums].map((value) => value / load.count),
         peakPercentByProcessor: [...load.peaks],
+        xr1GlobalOutputEQAveragePercent:
+          load.sums[EFFECT_NAMES.length + 2] / load.count,
+        xr1GlobalOutputEQPeakPercent: load.peaks[EFFECT_NAMES.length + 2],
       } : null,
       levelMeters: { capturedBlock: meters, latestBlock: readLatestMeters() },
       localFileDecode: localFileDecoded,
@@ -38910,6 +39295,7 @@ async function runBrowserSelfTest() {
       doubleTake: doubleTakeSmoke,
       eq5Graphic: eq5GraphicSmoke,
       xr1GlobalEq: xr1GlobalEQSmoke,
+      xr1GlobalOutputEq: xr1GlobalOutputEQSmoke,
       stadiumSevenBandPeq: stadiumSevenBandPeqSmoke,
       opticalTremolo: opticalTremoloSmoke,
       fractalBiasTrem: fractalBiasTremSmoke,

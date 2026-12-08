@@ -450,7 +450,7 @@ Reference coverage: general chain/routing/utility functions across Helix, BOSS, 
 - [ ] **UTL-07 · P1** Frequency-crossover and level/envelope-dependent split.
 - [ ] **UTL-08 · P0** Input/output peak/RMS meters, clip indication, and per-block diagnostics.
 - [ ] **UTL-09 · P0** Chromatic tuner, adjustable reference, muted and audible modes.
-- [ ] **UTL-10 · P1** Global output EQ and selectable destination profiles.
+- [~] **UTL-10 · P1** Global output EQ and selectable destination profiles. The separate five-band project output stage is automated-tested on the browser/WASM chain and the portable core cross-builds for Windows; selectable destination profiles and manual device/listening checks remain open.
 - [ ] **UTL-11 · P1** Delay alignment/sample delay for branches and external routes.
 - [ ] **UTL-12 · P2** External send/return only when the interface exposes sufficient I/O; measure its extra latency.
 - [ ] **UTL-13 · P1** Mid/side and stereo-width utility with mono-compatibility checks.

@@ -1,5 +1,27 @@
 # Latency, quality, and DSP-load protocol
 
+## XRecer XR1-inspired Global Output EQ — project-authored output setting (2026-12-08)
+
+The browser/WASM chain has a separate five-band Global Output EQ after output gain and Prime Global EQ, before the output limiter. It is not a picker row and uses an independent `XR1GlobalEQ` instance from in-chain Equalizer ID 113. Its bands default to neutral Peak filters at 80/250/750/2,200/6,600 Hz, 0 dB, Q 0.707; master bypass is on. Project control ranges are ±12 dB Gain, 20–20,000 Hz Frequency capped at 0.45 × sample rate, and Q 0.25–10, with Stereo/Left/Right assignment, per-band bypass, master bypass, and reset. XR1 User Manual V1.1.0 documents these control roles but not ranges/defaults, filter topology, or output-bus names. The app has no separate dry-DI bus; no XR1 dry-DI bypass, routing, DSP, or sound parity is claimed.
+
+Native `XR1GlobalEQ` state is 1,680 B; browser/WASM reports 1,664 B for the separate output-stage instance. The focused native CTest verifies filter shapes, bounds, invalid inputs, channel assignment/isolation, bypass/reset, variable blocks, finite recovery, zero fixed latency, and no allocations in `process()`. The HeadlessChrome 151/WASM test used the existing local prerecorded stereo Guitar-TECHS DI through Play and confirmed that the setting remains outside the picker (157 entries, ID 113 unchanged), active output changes (RMS difference 0.0292874), left-only assignment changes the left channel while the right channel differs by no more than 2.23e−14, band/master bypass and reset differ by at most 2.23e−14, and fixed latency added is zero. Browser telemetry reports 1,664 B output-stage state; total WASM chain state in that run was 88,435,116 B, which includes unrelated processors and is not the EQ's memory cost.
+
+Two Release benchmark runs on AMD Ryzen 9 5950X used 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 5,000 warm-up calls, and 50,000 measured calls per profile. Values are isolated processor-call time as a share of one callback budget; all profiles had zero measured deadline misses in both runs.
+
+| Profile / run | Native state | Fixed latency | Average / p50 / p95 / p99 / p99.9 / max (% of budget) | Deadline misses |
+|---|---:|---:|---:|---:|
+| Neutral default · 1 | 1,680 B | 0 samples | 0.001 / 0.001 / 0.001 / 0.001 / 0.003 / 7.214 | 0 / 50,000 |
+| Neutral default · 2 | 1,680 B | 0 samples | 0.001 / 0.001 / 0.001 / 0.001 / 0.004 / 0.042 | 0 / 50,000 |
+| Neutral default · 3 | 1,680 B | 0 samples | 0.001 / 0.001 / 0.001 / 0.001 / 0.001 / 0.862 | 0 / 50,000 |
+| Master bypassed · 1 | 1,680 B | 0 samples | 0.001 / 0.001 / 0.001 / 0.001 / 0.002 / 0.392 | 0 / 50,000 |
+| Master bypassed · 2 | 1,680 B | 0 samples | 0.001 / 0.001 / 0.001 / 0.001 / 0.001 / 0.253 | 0 / 50,000 |
+| Master bypassed · 3 | 1,680 B | 0 samples | 0.001 / 0.001 / 0.001 / 0.001 / 0.002 / 0.522 | 0 / 50,000 |
+| Active five-band · 1 | 1,680 B | 0 samples | 0.202 / 0.190 / 0.291 / 0.420 / 1.738 / 99.503 | 0 / 50,000 |
+| Active five-band · 2 | 1,680 B | 0 samples | 0.202 / 0.180 / 0.325 / 0.468 / 2.015 / 61.176 | 0 / 50,000 |
+| Active five-band · 3 | 1,680 B | 0 samples | 0.116 / 0.109 / 0.137 / 0.208 / 0.411 / 19.995 | 0 / 50,000 |
+
+Across three runs, active p95 used 0.137–0.325% and p99.9 used 0.411–2.015% of the desktop deadline. All profiles had zero measured deadline misses across 150,000 callbacks each. Large isolated maxima (19.995–99.503%) are host scheduling outliers, remained below one deadline, and do not indicate steady processor cost. Browser callback CPU, native Windows live-device output routing, Android/Linux/Windows target-device timing, and human listening remain unmeasured.
+
 ## Fender Tone Master Pro Spectral Reverb — project-authored (2026-12-08)
 
 The categorized, disabled-by-default Reverb ID 155 is a project-authored plate network feeding a dual-head pitch-delay stage. It is inspired by Fender's qualitative “pitch-shifted and cavernous” Spectral Reverb description, but does not claim its controls, topology, DSP, or sound. The official firmware history dates the effect to v1.8.45 and currently lists v1.8.87 (2026-11-23); the linked Guide H Spectral Reverb table could not be inspected in this audit, so exact vendor controls/ranges/defaults are unverified. Project defaults are Decay 4 s, Tone 8.5 kHz, Mix 25%, Spectrum 35%, Pitch +12 semitones, and Spillover On.
