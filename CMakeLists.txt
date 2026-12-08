@@ -193,7 +193,8 @@ foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
 endforeach()
 
 add_library(tabletfx_wasapi_live_processor STATIC
-    src/audio/wasapi_live_effect_processor.cpp)
+    src/audio/wasapi_live_effect_processor.cpp
+    src/audio/wasapi_live_host_options.cpp)
 target_include_directories(tabletfx_wasapi_live_processor PUBLIC include)
 target_link_libraries(tabletfx_wasapi_live_processor PUBLIC tabletfx_core)
 

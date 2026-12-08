@@ -1,4 +1,5 @@
 #include "tabletfx/audio/wasapi_live_effect_processor.hpp"
+#include "tabletfx/audio/wasapi_live_host_options.hpp"
 
 #include <algorithm>
 #include <array>
@@ -9,6 +10,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <new>
+#include <string>
+#include <string_view>
 
 namespace {
 
@@ -20,6 +23,67 @@ bool expect(bool condition, const char* label) {
         return false;
     }
     return true;
+}
+
+bool test_live_host_option_parser() {
+    using tabletfx::XR1GlobalEQAssign;
+    using tabletfx::XR1GlobalEQType;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    if (!expect(options.output_eq.bypass,
+                "Windows output EQ starts master-bypassed")) return false;
+
+    constexpr std::array<std::string_view, 10U> active_band_args{
+        "--effect", "clean-boost", "--output-eq-band", "3", "peak",
+        "left", "4", "1000", "0.707", "active"};
+    if (!expect(parse_wasapi_live_host_options(active_band_args, options, error),
+                "parse Windows output EQ band controls")) return false;
+    const auto& third_band = options.output_eq.bands[2U];
+    if (!expect(options.selected_effect == WasapiLiveEffectId::clean_boost &&
+                    !options.output_eq.bypass &&
+                    third_band.type == XR1GlobalEQType::Peak &&
+                    third_band.assign == XR1GlobalEQAssign::Left &&
+                    third_band.gain_db == 4.0F &&
+                    third_band.frequency_hz == 1000.0F &&
+                    third_band.q == 0.707F && !third_band.bypass,
+                "active band parses and enables master EQ by default")) return false;
+
+    constexpr std::array<std::string_view, 10U> explicit_bypass_args{
+        "--output-eq-band", "1", "low-shelf", "right", "-3", "250",
+        "1.2", "active", "--output-eq-bypass", "on"};
+    if (!expect(parse_wasapi_live_host_options(
+                    explicit_bypass_args, options, error) &&
+                    options.output_eq.bypass &&
+                    options.output_eq.bands[0U].type == XR1GlobalEQType::LowShelf &&
+                    options.output_eq.bands[0U].assign == XR1GlobalEQAssign::Right &&
+                    !options.output_eq.bands[0U].bypass,
+                "explicit master bypass overrides an active band")) return false;
+
+    constexpr std::array<std::string_view, 2U> master_active_args{
+        "--output-eq-bypass", "off"};
+    if (!expect(parse_wasapi_live_host_options(
+                    master_active_args, options, error) &&
+                    !options.output_eq.bypass,
+                "accept explicit master EQ activation")) return false;
+
+    const WasapiLiveHostOptions previous = options;
+    constexpr std::array<std::string_view, 8U> invalid_range_args{
+        "--output-eq-band", "2", "peak", "stereo", "13", "1000",
+        "0.707", "active"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    invalid_range_args, options, error) &&
+                    options.output_eq.bypass == previous.output_eq.bypass &&
+                    options.output_eq.bands[0U].gain_db ==
+                        previous.output_eq.bands[0U].gain_db,
+                "reject out-of-range EQ without changing saved options")) return false;
+
+    constexpr std::array<std::string_view, 1U> unknown_args{"--unknown"};
+    return expect(!parse_wasapi_live_host_options(unknown_args, options, error),
+                  "reject unsupported Windows host options");
 }
 
 bool measure_output_eq_callback_budget() {
@@ -147,6 +211,8 @@ int main() {
     using tabletfx::audio::WasapiRuntimeInfo;
     using tabletfx::audio::parse_wasapi_live_effect_id;
     using tabletfx::audio::wasapi_live_effect_id;
+
+    if (!test_live_host_option_parser()) return 1;
 
     WasapiLiveEffectId selected = WasapiLiveEffectId::clean_boost;
     if (!expect(parse_wasapi_live_effect_id("peak-limiter", selected) &&

@@ -22,15 +22,15 @@ Two Release benchmark runs on AMD Ryzen 9 5950X used 48 kHz stereo, 128-frame ca
 
 Across three runs, active p95 used 0.137–0.325% and p99.9 used 0.411–2.015% of the desktop deadline. All profiles had zero measured deadline misses across 150,000 callbacks each. Large isolated maxima (19.995–99.503%) are host scheduling outliers, remained below one deadline, and do not indicate steady processor cost.
 
-The Windows live-effect processor now prepares the same EQ before callback readiness and processes it after the selected effect, before the safety limiter. On the Linux test host, `make test-windows-host` measured 64 batches of 128 callbacks at 48 kHz stereo/128 frames (2.6667 ms deadline), alternating active and bypassed processor runs after warm-up. The measured processor object is 2,512 B plus a 1,680 B heap-allocated EQ object; allocator metadata is excluded. Tests verify that processing adds no callback allocations. This is a synthetic processor-path benchmark, not a WASAPI device or Windows CPU measurement.
+The Windows live-effect processor now prepares the same EQ before callback readiness and processes it after the selected effect, before the safety limiter. The console host accepts repeated `--output-eq-band` arguments and an optional `--output-eq-bypass` setting; it rejects out-of-range values before opening the stream. On the Linux test host, five `make test-windows-host` runs measured 64 batches of 128 callbacks at 48 kHz stereo/128 frames (2.6667 ms deadline), alternating active and bypassed processor runs after warm-up. The measured processor object is 2,512 B plus a 1,680 B heap-allocated EQ object; allocator metadata is excluded. Tests verify that processing adds no callback allocations. This is a synthetic processor-path benchmark, not a WASAPI device or Windows CPU measurement.
 
 | Processor path | p50 / p95 batch-average | p95 of callback deadline | Added fixed latency | Deadline misses |
 |---|---:|---:|---:|---:|
-| Bypassed output EQ | 1.044 / 1.379 µs | 0.0517% | 0 samples | 0 observed |
-| Active five-band output EQ, including the selected processor path | 8.175 / 11.083 µs | 0.4156% | 0 samples | 0 observed |
-| Paired incremental active EQ | 7.100 / 9.762 µs | 0.3661% | 0 samples | 0 observed |
+| Bypassed output EQ | 0.528–1.070 / 0.779–1.357 µs | 0.0292–0.0509% | 0 samples | 0 observed |
+| Active five-band output EQ, including the selected processor path | 3.280–8.600 / 6.872–15.657 µs | 0.2577–0.5871% | 0 samples | 0 observed |
+| Paired incremental active EQ | 2.754–7.596 / 5.866–14.704 µs | 0.2200–0.5514% | 0 samples | 0 observed |
 
-The browser keeps independently editable Flat / no correction, Guitar amp, and Full-range / FRFR / PA profiles in local storage; each begins neutral and bypassed. Profiles use the same single five-band processor and do not imply vendor-specific calibration. The Windows host currently exposes configuration only through the pre-runtime processor API; a user-facing host control surface, physical Windows route, human listening, browser CPU, and Android/Linux/Windows target-device timing remain open.
+The browser keeps independently editable Flat / no correction, Guitar amp, and Full-range / FRFR / PA profiles in local storage; each begins neutral and bypassed. Profiles use the same single five-band processor and do not imply vendor-specific calibration. The Windows console host accepts custom per-band parameters before the stream starts but does not save the browser's named profiles or provide a GUI. Physical Windows routing/playback, human listening, browser CPU, and Android/Linux/Windows target-device timing remain open.
 
 ## Fender Tone Master Pro Spectral Reverb — project-authored (2026-12-08)
 

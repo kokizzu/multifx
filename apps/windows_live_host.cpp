@@ -3,6 +3,7 @@
 
 #include "tabletfx/audio/wasapi_backend.hpp"
 #include "tabletfx/audio/wasapi_live_effect_processor.hpp"
+#include "tabletfx/audio/wasapi_live_host_options.hpp"
 
 #include <chrono>
 #include <csignal>
@@ -11,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -23,13 +25,21 @@ void request_stop(int) noexcept {
 void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
               << " [--effect clean-boost|peak-limiter|audio-driven-synth|"
-                 "prime-drum-machine|prime-drum-machine-count-in]\n"
+                 "prime-drum-machine|prime-drum-machine-count-in]"
+                 " [--output-eq-bypass on|off]"
+                 " [--output-eq-band 1-5 <type> <assignment> <gain-db>"
+                 " <frequency-hz> <q> <bypassed|active>]...\n"
               << "Opens the default WASAPI capture/render endpoints in shared mode.\n"
               << "Default: peak-limiter (-1 dBFS ceiling, 80 ms release).\n"
               << "clean-boost is fixed at 0 dB and followed by the same safety limiter.\n"
               << "audio-driven-synth uses the default envelope filter/waveshaper, followed by the limiter.\n"
               << "prime-drum-machine adds the project-authored 120 BPM rhythm; "
                  "prime-drum-machine-count-in plays one bar before the pattern.\n"
+              << "Output EQ is separate from the selected effect and defaults bypassed. "
+                 "Band types: peak, high-pass, low-pass, high-shelf, low-shelf; "
+                 "assignments: stereo, left, right. Gain: -12..12 dB, frequency: "
+                 "20..20000 Hz (also capped by the live sample rate), Q: 0.25..10.\n"
+              << "Example: --output-eq-band 3 peak stereo 4 1000 0.707 active\n"
               << "Press Ctrl+C to stop.\n";
 }
 
@@ -38,31 +48,37 @@ void print_usage(const char* executable) {
 int main(int argc, char** argv) {
     using tabletfx::audio::WasapiBackend;
     using tabletfx::audio::WasapiConfig;
-    using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
-    using tabletfx::audio::parse_wasapi_live_effect_id;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
     using tabletfx::audio::wasapi_live_effect_id;
 
-    WasapiLiveEffectId selected_effect = WasapiLiveEffectId::peak_limiter;
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
         print_usage(argv[0]);
         return 0;
     }
-    if (argc == 3 && std::string_view(argv[1]) == "--effect") {
-        if (!parse_wasapi_live_effect_id(argv[2], selected_effect)) {
-            std::cerr << "Unsupported stable effect ID: " << argv[2] << '\n';
-            print_usage(argv[0]);
-            return 2;
-        }
-    } else if (argc != 1) {
+
+    std::vector<std::string_view> arguments;
+    arguments.reserve(static_cast<std::size_t>(argc > 1 ? argc - 1 : 0));
+    for (int index = 1; index < argc; ++index) {
+        arguments.emplace_back(argv[index]);
+    }
+    WasapiLiveHostOptions options;
+    std::string option_error;
+    if (!parse_wasapi_live_host_options(arguments, options, option_error)) {
+        std::cerr << "Invalid live-host options: " << option_error << '\n';
         print_usage(argv[0]);
         return 2;
     }
 
-    WasapiLiveEffectProcessor processor(selected_effect);
+    WasapiLiveEffectProcessor processor(options.selected_effect);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
-                  << wasapi_live_effect_id(selected_effect) << '\n';
+                  << wasapi_live_effect_id(options.selected_effect) << '\n';
+        return 1;
+    }
+    if (!processor.configure_global_output_eq(options.output_eq)) {
+        std::cerr << "Could not configure output EQ before WASAPI startup.\n";
         return 1;
     }
 
@@ -90,12 +106,14 @@ int main(int argc, char** argv) {
     }
 
     std::cout << "WASAPI live host running: effect="
-              << wasapi_live_effect_id(selected_effect)
+              << wasapi_live_effect_id(options.selected_effect)
               << ", rate=" << runtime.sample_rate_hz
               << " Hz, input=" << runtime.input_channels
               << " ch, output=" << runtime.output_channels
               << " ch, block-cap=" << runtime.max_block_frames
-              << " frames. Press Ctrl+C to stop.\n";
+              << " frames, output_eq="
+              << (options.output_eq.bypass ? "bypassed" : "active")
+              << ". Press Ctrl+C to stop.\n";
 
     while (stop_requested == 0 && backend.running() &&
            !processor.callback_failed()) {

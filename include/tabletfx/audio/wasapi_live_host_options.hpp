@@ -1,0 +1,26 @@
+#pragma once
+
+#include "tabletfx/audio/wasapi_live_effect_processor.hpp"
+
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace tabletfx::audio {
+
+struct WasapiLiveHostOptions {
+    WasapiLiveEffectId selected_effect = WasapiLiveEffectId::peak_limiter;
+    XR1GlobalEQParameters output_eq{};
+
+    WasapiLiveHostOptions() noexcept { output_eq.bypass = true; }
+};
+
+// Parse command-line arguments after argv[0]. The output is only changed on
+// success. Output EQ starts master-bypassed; an active band automatically
+// enables it unless --output-eq-bypass explicitly overrides that choice.
+[[nodiscard]] bool parse_wasapi_live_host_options(
+    std::span<const std::string_view> arguments,
+    WasapiLiveHostOptions& options,
+    std::string& error);
+
+} // namespace tabletfx::audio
