@@ -52,6 +52,12 @@ bool test_live_host_option_parser() {
                     !options.mono_guitar_synth.arpeggiator_enabled,
                 "mono guitar synth selects with arpeggiator off by default")) return false;
 
+    constexpr std::array<std::string_view, 2U> gate_expander_args{
+        "--effect", "gate-expander"};
+    if (!expect(parse_wasapi_live_host_options(gate_expander_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::gate_expander,
+                "select Gate/Expander from the Windows live-host CLI")) return false;
+
     constexpr std::array<std::string_view, 4U> mono_synth_arpeggiator_on_args{
         "--effect", "mono-guitar-synth",
         "--mono-guitar-synth-arpeggiator", "on"};
@@ -465,6 +471,10 @@ int main() {
                     selected == WasapiLiveEffectId::greer_lightspeed &&
                     wasapi_live_effect_id(selected) == "greer-lightspeed",
                 "stable Greer Lightspeed project-authored ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("gate-expander", selected) &&
+                    selected == WasapiLiveEffectId::gate_expander &&
+                    wasapi_live_effect_id(selected) == "gate-expander",
+                "stable Gate/Expander project-authored ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
 
@@ -574,6 +584,51 @@ int main() {
                         allocations_before == allocations_after &&
                         processor.ready() && !processor.callback_failed(),
                     "Greer Lightspeed changes stereo callback audio without allocation")) return 1;
+    }
+
+    {
+        tabletfx::GateExpanderParameters parameters;
+        parameters.mode = tabletfx::GateExpanderMode::ClassicGate;
+        parameters.threshold_db = -30.0F;
+        parameters.attenuation_db = -72.0F;
+        parameters.attack_ms = 0.05F;
+        parameters.release_ms = 1.0F;
+        parameters.hold_ms = 0.0F;
+        parameters.detector = tabletfx::GateExpanderDetector::Peak;
+        WasapiLiveEffectProcessor processor(
+            WasapiLiveEffectId::gate_expander, {}, {}, {}, parameters);
+        WasapiLiveEffectProcessor reference(WasapiLiveEffectId::peak_limiter);
+        constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+        if (!expect(processor.supported() && processor.configure_runtime(runtime) &&
+                        reference.supported() && reference.configure_runtime(runtime),
+                    "configure Gate/Expander and reference WASAPI processors")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        std::array<float, 256U> reference_output{};
+        input.fill(0.001F);
+        double difference_energy = 0.0;
+        float output_peak = 0.0F;
+        const auto allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 512U; ++callback) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+            WasapiLiveEffectProcessor::process_callback(
+                &reference, input.data(), 2U, reference_output.data(), 2U, 128U);
+            for (std::size_t index = 0U; index < output.size(); ++index) {
+                output_peak = std::max(output_peak, std::abs(output[index]));
+                const double difference =
+                    static_cast<double>(output[index]) - reference_output[index];
+                difference_energy += difference * difference;
+            }
+        }
+        const auto allocations_after =
+            allocation_count.load(std::memory_order_relaxed);
+        if (!expect(output_peak < 1.0e-5F && difference_energy > 1.0e-5 &&
+                        allocations_before == allocations_after &&
+                        processor.ready() && !processor.callback_failed(),
+                    "Gate/Expander closes quiet stereo input without callback allocation")) return 1;
     }
 
     {

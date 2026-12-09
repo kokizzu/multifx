@@ -527,7 +527,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 64; // Optional IDs through 157 are exposed here.
+        return effects_.size() + 65; // Optional IDs through 158 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -1137,6 +1137,24 @@ public:
             }
             greer_lightspeed_enabled_ = enabled;
             if (!enabled && greer_lightspeed_) greer_lightspeed_->reset();
+            return true;
+        }
+        if (index == 158U) {
+            if (enabled && !gate_expander_) {
+                try {
+                    gate_expander_ = std::make_unique<tabletfx::GateExpander>(
+                        static_cast<float>(sample_rate_),
+                        gate_expander_parameters_);
+                } catch (...) {
+                    gate_expander_enabled_ = false;
+                    return false;
+                }
+            }
+            gate_expander_enabled_ = enabled;
+            if (!enabled && gate_expander_) {
+                gate_expander_->reset();
+                gate_expander_.reset();
+            }
             return true;
         }
         if (index >= effects_.size()) {
@@ -1808,6 +1826,13 @@ public:
             }
             return;
         }
+        if (index == 158U) {
+            if (gate_expander_enabled_ && gate_expander_) {
+                gate_expander_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1938,6 +1963,7 @@ public:
         if (spectral_reverb_) spectral_reverb_->reset();
         if (chamber_reverb_) chamber_reverb_->reset();
         if (greer_lightspeed_) greer_lightspeed_->reset();
+        if (gate_expander_) gate_expander_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -3265,6 +3291,38 @@ public:
         parameters.hold_ms = hold_ms;
         parameters.release_ms = release_ms;
         fast_hard_gate_->configure(static_cast<float>(sample_rate_), parameters);
+    }
+
+    void configure_gate_expander(float mode, float threshold_db, float ratio,
+                                 float attenuation_db, float attack_ms,
+                                 float release_ms, float hold_ms, float knee_db,
+                                 float detector, float sidechain,
+                                 float low_cut_hz, float high_cut_hz) noexcept {
+        const auto selector = [](float value, std::uint32_t maximum,
+                                 std::uint32_t fallback) noexcept {
+            if (!std::isfinite(value)) return fallback;
+            return static_cast<std::uint32_t>(std::lround(std::clamp(
+                value, 0.0F, static_cast<float>(maximum))));
+        };
+        gate_expander_parameters_.mode =
+            static_cast<tabletfx::GateExpanderMode>(selector(mode, 3U, 2U));
+        gate_expander_parameters_.threshold_db = threshold_db;
+        gate_expander_parameters_.ratio = ratio;
+        gate_expander_parameters_.attenuation_db = attenuation_db;
+        gate_expander_parameters_.attack_ms = attack_ms;
+        gate_expander_parameters_.release_ms = release_ms;
+        gate_expander_parameters_.hold_ms = hold_ms;
+        gate_expander_parameters_.knee_db = knee_db;
+        gate_expander_parameters_.detector =
+            static_cast<tabletfx::GateExpanderDetector>(selector(detector, 1U, 1U));
+        gate_expander_parameters_.sidechain =
+            static_cast<tabletfx::GateExpanderSidechain>(selector(sidechain, 2U, 0U));
+        gate_expander_parameters_.low_cut_hz = low_cut_hz;
+        gate_expander_parameters_.high_cut_hz = high_cut_hz;
+        if (gate_expander_) {
+            gate_expander_->configure(static_cast<float>(sample_rate_),
+                                      gate_expander_parameters_);
+        }
     }
 
     void configure_plex_verb(float reverb_size, float decay_seconds,
@@ -5976,6 +6034,7 @@ public:
         if (spectral_reverb_) bytes += spectral_reverb_->memory_bytes();
         if (chamber_reverb_) bytes += chamber_reverb_->memory_bytes();
         if (greer_lightspeed_) bytes += greer_lightspeed_->memory_bytes();
+        if (gate_expander_) bytes += gate_expander_->memory_bytes();
         if (reverse_reverb_) bytes += reverse_reverb_->memory_bytes();
         if (barber_pole_phaser_) bytes += barber_pole_phaser_->memory_bytes();
         if (fractal_custom_shifter_) bytes += fractal_custom_shifter_->memory_bytes();
@@ -6387,6 +6446,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 158U && gate_expander_) {
+            const std::size_t bytes = gate_expander_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -6475,6 +6540,7 @@ private:
         case 155U: return spectral_reverb_ != nullptr && spectral_reverb_enabled_;
         case 156U: return chamber_reverb_ != nullptr && chamber_reverb_enabled_;
         case 157U: return greer_lightspeed_ != nullptr && greer_lightspeed_enabled_;
+        case 158U: return gate_expander_ != nullptr && gate_expander_enabled_;
         default: return false;
         }
     }
@@ -6979,6 +7045,9 @@ private:
     std::unique_ptr<tabletfx::GreerLightspeed> greer_lightspeed_;
     tabletfx::GreerLightspeedParameters greer_lightspeed_parameters_{};
     bool greer_lightspeed_enabled_ = false;
+    std::unique_ptr<tabletfx::GateExpander> gate_expander_;
+    tabletfx::GateExpanderParameters gate_expander_parameters_{};
+    bool gate_expander_enabled_ = false;
     std::unique_ptr<tabletfx::effects::ReverseReverb> reverse_reverb_;
     std::unique_ptr<tabletfx::BarberPolePhaser> barber_pole_phaser_;
     std::array<float, 5> prime_eleven_reverb_parameters_{
@@ -7624,6 +7693,18 @@ TABLETFX_WASM_EXPORT void tf_chain_set_fast_hard_gate(
         as_chain(opaque)->configure_fast_hard_gate(
             threshold_db, floor_db, hysteresis_db, attack_ms, hold_ms,
             release_ms);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_gate_expander(
+    void* opaque, float mode, float threshold_db, float ratio,
+    float attenuation_db, float attack_ms, float release_ms, float hold_ms,
+    float knee_db, float detector, float sidechain, float low_cut_hz,
+    float high_cut_hz) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_gate_expander(
+            mode, threshold_db, ratio, attenuation_db, attack_ms, release_ms,
+            hold_ms, knee_db, detector, sidechain, low_cut_hz, high_cut_hz);
     }
 }
 

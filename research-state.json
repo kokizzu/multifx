@@ -4,49 +4,49 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "3a0f877023225776ea0c2ae156e318113b0210c5",
+  "previous_checkpoint_commit": "5db71795c625787bfd76b9d61e2e8d89656d8613",
   "latest_audit": {
-    "name": "Greer Lightspeed control-role overdrive — DRV-24",
-    "device": "Greer Lightspeed as named by Fender Tone Master Pro firmware v1.8.85; official firmware history checked through v1.8.87 (2026-11-23); installed Tone Master firmware unknown.",
-    "feature": "Added disabled-by-default project-authored overdrive at Drive & fuzz picker ID 157 / display row 158, using documented Drive, Freq, Loudness, and bypass roles without vendor DSP or sound parity.",
+    "name": "Fractal FM9-family Gate/Expander — DYN-03",
+    "device": "Fractal Audio Blocks Guide family-level Gate/Expander section, November 2026, printed p. 52; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Added a disabled-by-default project-authored four-mode Gate/Expander in Dynamics at picker ID 158 / display row 159; no Fractal algorithm, settings, DSP, latency, or sound parity.",
     "date": "2026-12-09",
-    "category": "Drive & fuzz",
+    "category": "Dynamics",
     "official_sources": [
       {
-        "title": "Tone Master Pro firmware and Pro Control App updates",
-        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "revision": "Checked 2026-12-09; v1.8.85 dated 2026-11-18 rebrands Lightyear Overdrive as Greer Amps Lightspeed; v1.8.87 dated 2026-11-23 is the latest listed update and has no later Lightspeed note."
+        "title": "Fractal Audio Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "revision": "November 2026, printed p. 52; checked 2026-12-09."
       },
       {
-        "title": "Greer Lightspeed Owner's Manual",
-        "url": "https://cdn.shopify.com/s/files/1/0267/1537/files/LIGHTSPEED-MANUAL-mid.pdf?v=1767410264",
-        "revision": "©2026, p. 4; Drive, Freq, Loudness, and footswitch roles; no numeric bounds/defaults, topology, DSP, or latency."
+        "title": "FM9 Downloads and firmware compatibility",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Checked 2026-12-09; guide/model wording and v12.0 listing."
       },
       {
-        "title": "Greer Lightspeed product page",
-        "url": "https://www.greeramps.com/products/lightspeed",
-        "revision": "Checked 2026-12-09; qualitative touch-sensitive response and smooth clipping, not an implementation specification."
+        "title": "FM9 Mark II Turbo product page",
+        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+        "revision": "Checked 2026-12-09; exact model name."
       }
     ],
-    "documented_controls": "The Greer manual identifies Loudness as output volume, Drive as gain/overdrive, Freq as the overall frequency range (center close to flat and clockwise brighter), and a footswitch that toggles the effect. It provides no numeric ranges/defaults, DSP cost, latency, topology, or digital algorithm. Fender v1.8.85 names the Lightspeed in Tone Master Pro; installed firmware is unknown.",
-    "project_controls": "The project-authored effect uses Drive 0…1 (0.25 default), Freq 0…1 (0.5), Loudness −12…+12 dB (0 dB default), and 10 ms parameter smoothing. A bounded rational soft clipper, complementary first-order tone tilt, and output gain are project choices. It is disabled by default in the picker; numeric settings and processing do not claim Greer/Fender behavior or parity.",
-    "status": "Native full suite (165/165 CTests), focused local-guitar browser/WASM Play and memory smoke, Windows WASAPI processor tests, and MinGW cross-build pass. Native/active-WASM effect state is 72/68 B, added latency is zero, and process() allocates nothing. Human listening and physical device timing remain manual.",
+    "documented_controls": "Four types: Classic Expander, Classic Gate, Modern Expander, Modern Gate. Documented roles: Threshold; Ratio for expanders and Attenuation for gates; Attack and Release; Knee Type on Modern Expander; Hold on gate types; Sidechain Source; Peak/RMS detection for expanders; Low/High Cut applied to the detector. Numeric bounds/defaults, DSP, latency, and instance limit are unpublished. Exact Mark II Turbo applicability and installed firmware are not established.",
+    "project_controls": "Project mode selector covers four documented role variants. Disabled-by-default Modern Expander: Threshold -45 dB, Ratio 2:1, Attenuation -72 dB, Attack 2 ms, Release 100 ms, Hold 20 ms, Knee 6 dB, RMS detector, linked L+R, detector cuts 20 Hz/20 kHz. Project bounds: Threshold -90…0 dB, Ratio 1…10:1, Attenuation -96…0 dB, Attack 0.05…500 ms, Release 1…1000 ms, Hold 0…500 ms, Knee 0…24 dB, Low Cut 20…2000 Hz, High Cut 1000…20000 Hz. Left/Right sidechain taps derive from the current mono/stereo block; no external bus or block-row routing is exposed.",
+    "status": "Full native make -s test passes 166/166 CTests, documentation/fixture/descriptor checks, focused local Guitar-TECHS DI browser/WASM Play/capture, Windows WASAPI processor tests, and MinGW cross-build. Native/active-WASM state is 144/124 B; fixed latency and processing allocations are zero. Human listening and target-device checks remain open.",
     "verification": {
-      "native": "make -s test passes documentation checks (331 source requirements, 349 tracked rows), 13 audio-fixture safety tests, six descriptor tests, and 165/165 CTests, including the focused Lightspeed core and WASAPI processor coverage.",
-      "browser": "make -s web-smoke-greer-lightspeed passes on HeadlessChrome 151 using the existing local Guitar-TECHS DI at 48 kHz stereo/48,000 frames. Picker ID 157 is categorized as Drive & fuzz, default parameters are 0.25/0.5/0 dB/10 ms, active state is 68 B, and fixed latency is 0 frames. The changed-control Play capture has dry/wet RMS 0.04440/0.19374, peak 0.55575, 87,550 active samples, and difference RMS 0.21188. No Greer/Fender DSP or sound parity is claimed; the fixed WASM heap is not an incremental-memory measure.",
-      "windows": "make -s test-windows-host passes the focused WASAPI processor/parser test; make -s windows-cross-build builds all 104 MinGW targets, including the live host and processor tests. No physical Windows playback or device-timing claim.",
-      "performance": "Five alternating-order runs, each 2,000 warm-up plus 20,000 measured callbacks, AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.667 ms). Five-run median p50/p95/p99/p99.9/max callback-budget percent: default C++ 0.0435/0.0443/0.0747/0.2790/1.1280; Goose-generated C 0.0435/0.0439/0.0743/0.2693/0.9900. High Drive/bright Freq/−2 dB: C++ 0.0383/0.0405/0.0641/0.2378/1.2773; Goose-generated C 0.0371/0.0578/0.0675/0.2175/0.6795. No deadline misses in 100,000 callbacks/profile. Per-instance state is 72 B C++ / 44 B Goose-generated C; the process-wide Goose runtime allocation is excluded. There is no consistent timing winner; these are isolated process() times, not device guarantees.",
-      "documentation": "make test-docs passed (331 source requirements, 349 tracked rows); make research-verify passed (139 completed checkpoints, 18 queued items); jq empty research-state.json and git diff --check passed. No workflow files changed."
+      "native": "make -s test passed documentation validation (331 source requirements, 349 tracked rows), 13 audio-fixture safety tests, six descriptor tests, and 166/166 CTests, including Gate/Expander.",
+      "browser": "make -s web-test-gate-expander passes HeadlessChrome 151 at 48 kHz stereo with the existing local Guitar-TECHS DI; it checks all 159 picker entries, the Dynamics category, disabled default, Play/capture, and 124 B active WASM state.",
+      "windows": "make -s test-windows-host and make -s windows-cross-build pass; no physical Windows playback claim.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, two 3,000-warm-up / 20,000-measured runs. p50/p95/p99/p99.9/max callback-budget shares: run 1 0.1136/0.1230/0.1421/0.4125/1.5840%; run 2 0.1136/0.1196/0.1249/0.3848/6.4187%. Zero deadline misses in both runs. 144 B native / 124 B active WASM, zero added fixed latency and process allocations; repeat-run maximum reflects host-scheduling variation. Isolated processor-call timings, not device or Fractal DSP use.",
+      "documentation": "make -s test-docs passed (331 source requirements, 349 tracked rows); make -s research-verify passed (140 completed checkpoints, 18 queued items); jq empty research-state.json and make -s diff-check passed. make comparison-verify and make brand-sort-test are not targets in this repository."
     },
     "remaining": [
-      "Human listening, physical pedal/Tone Master Pro comparison, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual.",
-      "Installed Tone Master Pro firmware is unknown; Greer/Fender algorithm, circuit, numeric settings, latency, DSP usage, and sound parity are not established."
+      "Human guitar-noise/tail listening, physical hardware and Windows playback, and Android/Linux/Windows target-device timing remain manual.",
+      "Guide scope does not establish exact FM9 Mark II Turbo applicability; installed firmware is unknown. Fractal numeric settings, DSP usage, latency, and implementation parity remain unverified."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
     "next_device": "Fractal FM9 Mark II Turbo",
-    "next_feature": "Implement the source-backed Gate/Expander capability in Dynamics (DYN-03) as a project-authored effect. The November 2026 Fractal Blocks Guide, printed p. 52, documents Classic/Modern Gate and Expander types, Threshold, gate Attenuation versus expander Ratio, Attack/Release, Modern Expander Knee Type, gate Hold, Peak/RMS expander detection, detector-only Low/High Cut, and Sidechain Source. Preserve unknown vendor numeric bounds/defaults, DSP, latency, exact Mark II Turbo applicability, and installed firmware. Use disabled-by-default sane project settings, focused native tests, categorized browser/WASM Play with existing guitar DI, Windows host/build checks, memory/allocation and callback-budget measurements, update all relevant docs, then commit/push on main. Prime Vocal Harmony was audited and deferred because the current app exposes one signal stream; its separate vocal/guitar routing and synchronized test input remain prerequisites. Preserve independent expression-volume, footswitch-display, and general research cursors.",
+    "next_feature": "Next audit DYN-04 adaptive noise reduction against exact-model official manuals and the current categorized effect inventory. Implement only if a relevant flagship source and low-latency project design are established; otherwise record the gap and continue with the next unimplemented source-backed flagship control/effect. Preserve the independent expression-volume, footswitch-display, and general-research queues.",
     "qualification": "Do not claim XR1 routing/DSP/sound parity. The Line 6 12 String role at Pitch ID 152 is a project-authored modulated-delay doubler, not note-aware course/string emulation or Line 6 parity. Fender Glooper and Big Green/Big Horn-inspired projects remain project-authored, not Fender settings or circuit/sound parity. Prime Vocal Harmony requires a separate two-source input path not currently exposed by the app; keep its implementation deferred and its numeric/model details unknown. Preserve documentation-limited source unknowns and independent general-research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -3934,19 +3934,50 @@
         "Human listening, physical pedal/Tone Master Pro comparison, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual.",
         "Installed Tone Master firmware is unknown; Greer/Fender algorithm, circuit, numeric settings, DSP usage, latency, and sound parity are not established."
       ]
+    },
+    {
+      "name": "Fractal FM9-family Gate/Expander — DYN-03",
+      "device": "Fractal Audio Blocks Guide family-level Gate/Expander section, November 2026, printed p. 52; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored disabled-by-default four-mode Gate/Expander at Dynamics picker ID 158 / display row 159, with bounded controls and current-block detector taps; no Fractal algorithm, settings, DSP, or sound parity.",
+      "date": "2026-12-09",
+      "category": "Dynamics",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Blocks Guide",
+          "revision": "November 2026, printed p. 52; checked 2026-12-09.",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf"
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "revision": "Checked 2026-12-09.",
+          "url": "https://www.fractalaudio.com/fm9-downloads/"
+        }
+      ],
+      "project_controls": "Modern Expander default, -45 dB threshold, 2:1 ratio, 2 ms attack, 100 ms release, 20 ms hold, 6 dB knee, RMS, linked L+R, detector cuts 20 Hz/20 kHz; UI selectable across Classic/Modern Gate/Expander.",
+      "verification": {
+        "native": "make -s test passes documentation validation, 13 audio-fixture safety tests, six descriptor tests, and 166/166 CTests including Gate/Expander.",
+        "browser": "Focused HeadlessChrome local Guitar-TECHS DI Play/capture passes; 159 contiguous picker entries and 124 B active WASM state.",
+        "windows": "Windows WASAPI processor test and MinGW cross-build pass.",
+        "performance": "Two Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames with 3,000 warm-up and 20,000 callbacks: p50/p95/p99/p99.9/max 0.1136/0.1230/0.1421/0.4125/1.5840% and 0.1136/0.1196/0.1249/0.3848/6.4187% of the 2.667 ms budget; zero misses. 144 B native / 124 B WASM, zero fixed latency and process allocations."
+      },
+      "remaining": [
+        "Manual guitar-noise/tail listening and physical device playback.",
+        "Android/Linux/Windows target-device timing.",
+        "Exact FM9 Mark II Turbo applicability, installed firmware, and manufacturer numeric/DSP details."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal-family-inspired Guitar Graphic EQ outer shelves — EQF-17",
-    "date": "2026-12-09",
-    "category": "Equalizer",
-    "status": "Published at 3a0f877023225776ea0c2ae156e318113b0210c5: optional project-authored outer shelves, preserving the all-peaking default; exact model applicability remains qualified."
-  },
-  "current_checkpoint": {
     "name": "Greer Lightspeed control-role overdrive — DRV-24",
     "date": "2026-12-09",
     "category": "Drive & fuzz",
-    "status": "Native 165/165 CTests, local guitar-DI browser/WASM Play and 68 B memory check, Windows processor tests, MinGW cross-build, and C++/Goose-generated C benchmark pass. 72 B native state, zero added latency/processing allocations. Human listening and physical-device checks remain open; no Greer/Fender parity is claimed."
+    "status": "Published at 5db71795c625787bfd76b9d61e2e8d89656d8613: project-authored disabled-by-default Lightspeed role coverage; no Greer/Fender algorithm, settings, DSP, or sound parity."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Gate/Expander — DYN-03",
+    "date": "2026-12-09",
+    "category": "Dynamics",
+    "status": "Project-authored four-mode effect at picker ID 158 passes focused native, local-guitar browser/WASM, Windows host/build, and desktop benchmark checks; 144 B native / 124 B active-WASM state, zero fixed latency/processing allocations. Human listening/device checks remain open; no Fractal parity is claimed."
   },
   "next_research": [
     {
@@ -5473,6 +5504,11 @@
         "documentation": "Native tests, browser/WASM smoke, and Windows test/build pass; physical listening and device timing remain manual."
       },
       "remaining": "Human listening, physical device checks, and Android/Linux/Windows target timing remain manual; installed Tone Master firmware and all vendor-parity questions remain unknown."
+    },
+    {
+      "name": "Fractal FM9-family Gate/Expander — DYN-03",
+      "date": "2026-12-09",
+      "status": "Automated implementation, browser/WASM Play, Windows checks, and benchmark complete; only human listening and physical/target-device validation remain."
     }
   ],
   "constraints": [

@@ -39,6 +39,7 @@
 #include "tabletfx/effects/glooper.hpp"
 #include "tabletfx/effects/ladder_filter.hpp"
 #include "tabletfx/effects/fast_hard_gate.hpp"
+#include "tabletfx/effects/gate_expander.hpp"
 #include "tabletfx/effects/shimmer_reverb.hpp"
 #include "tabletfx/effects/shimmer_verb.hpp"
 #include "tabletfx/effects/spectral_reverb.hpp"

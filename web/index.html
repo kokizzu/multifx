@@ -300,6 +300,7 @@
         <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="155"><span class="effect-number">156</span><span class="effect-name">Spectral Reverb · project-authored pitched-reflection plate</span><span class="effect-default">4.0 s · 8.5 kHz · 25% mix · +12 st · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
         <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="156"><span class="effect-number">157</span><span class="effect-name">Chamber Reverb · project-authored</span><span class="effect-default">1.35 s · 8 ms pre-delay · 22% mix · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
         <label class="effect-row" data-category="drive" data-effect-descriptor="greer-lightspeed-project-authored"><input type="checkbox" data-effect="157"><span class="effect-number">158</span><span class="effect-name">Lightspeed · project-authored, no Greer/Fender parity</span><span class="effect-default">25% drive · 50% Freq · 0 dB Loudness · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
+        <label class="effect-row" data-category="dynamics" data-effect-descriptor="gate-expander"><input type="checkbox" data-effect="158"><span class="effect-number">159</span><span class="effect-name">Gate / Expander · project-authored</span><span class="effect-default">Modern Expander · −45 dB · 2:1 · disabled by default</span><span class="effect-category-tag">Dynamics</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -1504,6 +1505,60 @@
         </label>
       </div>
       <p class="help-text" data-fast-hard-gate-note>Project-authored linked peak gate settings; these are not vendor-model parameters.</p>
+      <div class="gain-controls" aria-label="Gate and expander controls">
+        <label class="mix-control" for="gate-expander-mode">
+          <span>Gate / Expander type</span><output id="gate-expander-mode-value" for="gate-expander-mode">Modern Expander</output>
+          <select id="gate-expander-mode" data-effect-descriptor="gate-expander" data-effect-parameter="mode">
+            <option value="0">Classic Expander</option><option value="1">Classic Gate</option>
+            <option value="2" selected>Modern Expander</option><option value="3">Modern Gate</option>
+          </select>
+        </label>
+        <label class="mix-control" for="gate-expander-threshold-db">
+          <span>Threshold</span><output id="gate-expander-threshold-value" for="gate-expander-threshold-db">−45 dB</output>
+          <input id="gate-expander-threshold-db" data-effect-descriptor="gate-expander" data-effect-parameter="threshold_db" type="range" min="-90" max="0" step="0.5" value="-45">
+        </label>
+        <label class="mix-control" for="gate-expander-ratio">
+          <span>Expander ratio</span><output id="gate-expander-ratio-value" for="gate-expander-ratio">2:1</output>
+          <input id="gate-expander-ratio" data-effect-descriptor="gate-expander" data-effect-parameter="ratio" type="range" min="1" max="10" step="0.1" value="2">
+        </label>
+        <label class="mix-control" for="gate-expander-attenuation-db">
+          <span>Closed attenuation</span><output id="gate-expander-attenuation-value" for="gate-expander-attenuation-db">−72 dB</output>
+          <input id="gate-expander-attenuation-db" data-effect-descriptor="gate-expander" data-effect-parameter="attenuation_db" type="range" min="-96" max="0" step="1" value="-72">
+        </label>
+        <label class="mix-control" for="gate-expander-attack-ms">
+          <span>Attack</span><output id="gate-expander-attack-value" for="gate-expander-attack-ms">2 ms</output>
+          <input id="gate-expander-attack-ms" data-effect-descriptor="gate-expander" data-effect-parameter="attack_ms" type="range" min="0.05" max="500" step="0.05" value="2">
+        </label>
+        <label class="mix-control" for="gate-expander-release-ms">
+          <span>Release</span><output id="gate-expander-release-value" for="gate-expander-release-ms">100 ms</output>
+          <input id="gate-expander-release-ms" data-effect-descriptor="gate-expander" data-effect-parameter="release_ms" type="range" min="1" max="1000" step="1" value="100">
+        </label>
+        <label class="mix-control" for="gate-expander-hold-ms">
+          <span>Gate hold</span><output id="gate-expander-hold-value" for="gate-expander-hold-ms">20 ms</output>
+          <input id="gate-expander-hold-ms" data-effect-descriptor="gate-expander" data-effect-parameter="hold_ms" type="range" min="0" max="500" step="1" value="20">
+        </label>
+        <label class="mix-control" for="gate-expander-knee-db">
+          <span>Modern knee width</span><output id="gate-expander-knee-value" for="gate-expander-knee-db">6 dB</output>
+          <input id="gate-expander-knee-db" data-effect-descriptor="gate-expander" data-effect-parameter="knee_db" type="range" min="0" max="24" step="0.5" value="6">
+        </label>
+        <label class="mix-control" for="gate-expander-detector">
+          <span>Detector</span><output id="gate-expander-detector-value" for="gate-expander-detector">RMS</output>
+          <select id="gate-expander-detector" data-effect-descriptor="gate-expander" data-effect-parameter="detector"><option value="0">Peak</option><option value="1" selected>RMS</option></select>
+        </label>
+        <label class="mix-control" for="gate-expander-sidechain">
+          <span>Sidechain source</span><output id="gate-expander-sidechain-value" for="gate-expander-sidechain">Left + Right</output>
+          <select id="gate-expander-sidechain" data-effect-descriptor="gate-expander" data-effect-parameter="sidechain"><option value="0" selected>Left + Right</option><option value="1">Left</option><option value="2">Right</option></select>
+        </label>
+        <label class="mix-control" for="gate-expander-low-cut-hz">
+          <span>Detector low cut</span><output id="gate-expander-low-cut-value" for="gate-expander-low-cut-hz">20 Hz</output>
+          <input id="gate-expander-low-cut-hz" data-effect-descriptor="gate-expander" data-effect-parameter="low_cut_hz" type="range" min="20" max="2000" step="1" value="20">
+        </label>
+        <label class="mix-control" for="gate-expander-high-cut-hz">
+          <span>Detector high cut</span><output id="gate-expander-high-cut-value" for="gate-expander-high-cut-hz">20,000 Hz</output>
+          <input id="gate-expander-high-cut-hz" data-effect-descriptor="gate-expander" data-effect-parameter="high_cut_hz" type="range" min="1000" max="20000" step="10" value="20000">
+        </label>
+      </div>
+      <p class="help-text">These controls are project-authored interpretations of documented Fractal control roles. The detector sidechain is derived from this mono/stereo signal; no separate input or vendor DSP parity is claimed.</p>
       <div class="gain-controls">
         <label class="mix-control" for="plex-verb-size">
           <span>Feedback reverb size</span><output id="plex-verb-size-value" for="plex-verb-size">0.50</output>

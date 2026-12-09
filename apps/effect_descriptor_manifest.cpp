@@ -1,4 +1,5 @@
 #include "tabletfx/effects/fast_hard_gate.hpp"
+#include "tabletfx/effects/gate_expander.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
 #include "tabletfx/effects/greer_lightspeed.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
@@ -151,6 +152,7 @@ void write_descriptor(std::ostream& output,
 int main() {
     constexpr std::array descriptors{
         &tabletfx::kFastHardGateDescriptor,
+        &tabletfx::kGateExpanderDescriptor,
         &tabletfx::kAudioDrivenSynthDescriptor,
         &tabletfx::kGreerLightspeedDescriptor,
         &tabletfx::kMiceDistortionDescriptor,

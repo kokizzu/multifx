@@ -139,6 +139,16 @@ web-test-fast-hard-gate-cached:
 bench-fast-hard-gate:
 	$(PYTHON) scripts/run_cmake.py bench-fast-hard-gate
 
+.PHONY: test-gate-expander web-test-gate-expander bench-gate-expander
+test-gate-expander:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_gate_expander_tests
+
+web-test-gate-expander: test-gate-expander web-build
+	$(PYTHON) scripts/web.py test-gate-expander
+
+bench-gate-expander:
+	$(PYTHON) scripts/run_cmake.py bench-gate-expander
+
 .PHONY: test-plex-verb web-test-fractal-plex-verb bench-plex-verb
 test-plex-verb:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_plex_verb_tests

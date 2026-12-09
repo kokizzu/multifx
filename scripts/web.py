@@ -168,6 +168,7 @@ def build_web() -> None:
         "_tf_chain_process_output_limiter", "_tf_chain_set_volume_pedal",
         "_tf_chain_set_noise_gate",
         "_tf_chain_set_fast_hard_gate",
+        "_tf_chain_set_gate_expander",
         "_tf_chain_set_plex_verb",
         "_tf_chain_set_shimmer_verb",
         "_tf_chain_set_xr1_wow_flutter",
@@ -476,6 +477,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "chamber_reverb.cpp"),
         str(ROOT / "src" / "effects" / "prime_drum_machine.cpp"),
         str(ROOT / "src" / "effects" / "fast_hard_gate.cpp"),
+        str(ROOT / "src" / "effects" / "gate_expander.cpp"),
         str(ROOT / "src" / "effects" / "plex_verb.cpp"),
         str(ROOT / "src" / "effects" / "shimmer_verb.cpp"),
         str(ROOT / "src" / "effects" / "xr1_wow_flutter.cpp"),
@@ -980,6 +982,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  studio_pan_delay_only: bool = False,
                   essex_vibe_only: bool = False,
                   fast_hard_gate_only: bool = False,
+                  gate_expander_only: bool = False,
                   fractal_plex_verb_only: bool = False,
                   project_shimmer_verb_only: bool = False,
                   celestial_reverb_only: bool = False,
@@ -1130,6 +1133,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                      or fractal_plex_detune_only
                     or studio_pan_delay_only or essex_vibe_only
                     or fast_hard_gate_only
+                    or gate_expander_only
                      or fractal_plex_verb_only
                       or project_shimmer_verb_only
                       or celestial_reverb_only
@@ -1783,6 +1787,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=cabinet-ir-filters"
         elif fast_hard_gate_only:
             url = base_url + "/web/index.html?selftest=fast-hard-gate"
+        elif gate_expander_only:
+            url = base_url + "/web/index.html?selftest=gate-expander"
         elif studio_pan_delay_only:
             url = base_url + "/web/index.html?selftest=studio-pan-delay"
         elif essex_vibe_only:
@@ -2199,7 +2205,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or cabinet_ir_filters_only
                 or crisscross_delay_only or multiband_compressor_only
                 else stereo_tape_echo_expression,
-                timeout_seconds=60 if shuffling_looper_only else 360,
+                timeout_seconds=60 if shuffling_looper_only or gate_expander_only else 360,
                 post_test_report_key=(
                     "monoGuitarSynthArpeggiator"
                     if mono_guitar_synth_arpeggiator_only else "stereoTapeEcho"
@@ -2274,6 +2280,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(json.dumps(report, indent=2))
         elif fast_hard_gate_only:
             print("Focused Fast Hard Gate browser/WASM local-guitar Play and reset smoke passed.")
+            print(json.dumps(report, indent=2))
+        elif gate_expander_only:
+            print("Focused project-authored Gate/Expander browser/WASM local-guitar Play, picker, parameter, and lazy-memory smoke passed.")
             print(json.dumps(report, indent=2))
         elif muff_fuzz_only:
             print("Focused project-authored Two-Stage Fuzz browser/WASM local-guitar Play and capture smoke passed.")
@@ -2487,6 +2496,7 @@ def main() -> None:
         "test-synth-texture-reverb",
         "test-prime-drum-machine",
         "test-fast-hard-gate",
+        "test-gate-expander",
         "test-fractal-plex-verb",
         "test-project-shimmer-verb",
         "test-celestial-reverb",
@@ -2551,6 +2561,8 @@ def main() -> None:
         browser_test(prime_drum_machine_only=True)
     elif action == "test-fast-hard-gate":
         browser_test(fast_hard_gate_only=True)
+    elif action == "test-gate-expander":
+        browser_test(gate_expander_only=True)
     elif action == "test-muff-fuzz":
         browser_test(muff_fuzz_only=True)
     elif action == "test-glooper":

@@ -8,6 +8,8 @@ const effectDescriptorManifestPromise = fetch("/web/effect-descriptors.json", { 
   });
 const effectDescriptorsById = new Map();
 const effectDescriptorParameterControls = new Map();
+const effectDescriptorControlSelector =
+  "input[data-effect-descriptor][data-effect-parameter], select[data-effect-descriptor][data-effect-parameter]";
 
 async function runSweepDelayBrowserSmokeTestIsolated(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
@@ -464,6 +466,7 @@ const EFFECT_NAMES = [
   "Spectral Reverb · project-authored pitched-reflection plate; no Fender parity",
   "Chamber Reverb · project-authored four-line chamber; no vendor parity",
   "Lightspeed · project-authored, no Greer/Fender DSP or sound parity",
+  "Gate / Expander · project-authored",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -633,6 +636,7 @@ const DEFAULT_PARAMETERS = {
   volumePedal: [1, -96, 0, 1],
   noiseGate: [-60, -72, 3, 2, 20, 80],
   fastHardGate: [-55, -96, 4, 0.2, 35, 30],
+  gateExpander: [2, -45, 2, -72, 2, 100, 20, 6, 1, 0, 20, 20000],
   plexVerb: [0.5, 3, 25, 0],
   shimmerVerb: [1, 3, 3, 0, 0, 0, 0],
   xr1WowFlutter: [0.31, 0.25, 6.2, 0.10, 25],
@@ -1838,6 +1842,22 @@ const fastHardGateRelease = document.querySelector("#fast-hard-gate-release-ms")
 const fastHardGateReleaseValue = document.querySelector("#fast-hard-gate-release-value");
 const fastHardGateControls = [fastHardGateThreshold, fastHardGateFloor,
   fastHardGateHysteresis, fastHardGateAttack, fastHardGateHold, fastHardGateRelease];
+const gateExpanderMode = document.querySelector("#gate-expander-mode");
+const gateExpanderThreshold = document.querySelector("#gate-expander-threshold-db");
+const gateExpanderRatio = document.querySelector("#gate-expander-ratio");
+const gateExpanderAttenuation = document.querySelector("#gate-expander-attenuation-db");
+const gateExpanderAttack = document.querySelector("#gate-expander-attack-ms");
+const gateExpanderRelease = document.querySelector("#gate-expander-release-ms");
+const gateExpanderHold = document.querySelector("#gate-expander-hold-ms");
+const gateExpanderKnee = document.querySelector("#gate-expander-knee-db");
+const gateExpanderDetector = document.querySelector("#gate-expander-detector");
+const gateExpanderSidechain = document.querySelector("#gate-expander-sidechain");
+const gateExpanderLowCut = document.querySelector("#gate-expander-low-cut-hz");
+const gateExpanderHighCut = document.querySelector("#gate-expander-high-cut-hz");
+const gateExpanderControls = [gateExpanderMode, gateExpanderThreshold, gateExpanderRatio,
+  gateExpanderAttenuation, gateExpanderAttack, gateExpanderRelease, gateExpanderHold,
+  gateExpanderKnee, gateExpanderDetector, gateExpanderSidechain,
+  gateExpanderLowCut, gateExpanderHighCut];
 const plexVerbSize = document.querySelector("#plex-verb-size");
 const plexVerbSizeValue = document.querySelector("#plex-verb-size-value");
 const plexVerbDecay = document.querySelector("#plex-verb-decay-seconds");
@@ -6846,7 +6866,7 @@ function applyEffectDescriptorManifest(manifest) {
 
     for (const parameter of descriptor.parameters) {
       const controls = [...document.querySelectorAll(
-        "input[data-effect-descriptor][data-effect-parameter]",
+        effectDescriptorControlSelector,
       )].filter((control) => control.dataset.effectDescriptor === descriptor.id &&
         control.dataset.effectParameter === parameter.key);
       if (controls.length > 1) {
@@ -6860,10 +6880,28 @@ function applyEffectDescriptorManifest(manifest) {
         throw new Error(`Expected one editor control for ${descriptor.id}.${parameter.key}.`);
       }
       const control = controls[0];
-      const scale = effectDescriptorDisplayScale(control);
-      control.min = String(parameter.minimum * scale);
-      control.step = String(parameter.step * scale);
-      control.value = String(parameter.default * scale);
+      if (parameter.kind === "choice") {
+        if (control.tagName !== "SELECT") {
+          throw new Error(`Choice parameter ${descriptor.id}.${parameter.key} requires a select control.`);
+        }
+        const optionValues = [...control.options].map((option) => Number(option.value));
+        const expectedOptionValues = Array.from(
+          { length: parameter.maximum - parameter.minimum + 1 },
+          (_, index) => parameter.minimum + index,
+        );
+        if (JSON.stringify(optionValues) !== JSON.stringify(expectedOptionValues)) {
+          throw new Error(`Choice options mismatch for ${descriptor.id}.${parameter.key}.`);
+        }
+        control.value = String(parameter.default);
+      } else {
+        if (control.tagName !== "INPUT" || control.type !== "range") {
+          throw new Error(`Continuous parameter ${descriptor.id}.${parameter.key} requires a range control.`);
+        }
+        const scale = effectDescriptorDisplayScale(control);
+        control.min = String(parameter.minimum * scale);
+        control.step = String(parameter.step * scale);
+        control.value = String(parameter.default * scale);
+      }
       effectDescriptorParameterControls.set(
         effectDescriptorParameterKey(descriptor.id, parameter.key), control,
       );
@@ -6880,6 +6918,7 @@ function refreshEffectDescriptorParameterBounds(sampleRate = audioContext?.sampl
         effectDescriptorParameterKey(descriptor.id, parameter.key),
       );
       if (!control) throw new Error(`Missing mapped control for ${descriptor.id}.${parameter.key}.`);
+      if (parameter.kind === "choice") continue;
       const scale = effectDescriptorDisplayScale(control);
       control.max = String(effectDescriptorParameterMaximum(descriptor, parameter, sampleRate) * scale);
       if (Number(control.value) < Number(control.min)) control.value = control.min;
@@ -6898,7 +6937,7 @@ function verifyEffectDescriptorEditorMetadata() {
       throw new Error(`Picker category metadata mismatch for ${descriptor.id}.`);
     }
     const mappedControls = [...document.querySelectorAll(
-      "input[data-effect-descriptor][data-effect-parameter]",
+      effectDescriptorControlSelector,
     )].filter((control) => control.dataset.effectDescriptor === descriptor.id);
     const mappedKeys = mappedControls.map((control) => control.dataset.effectParameter);
     const visibleKeys = descriptor.parameters.filter((parameter) => parameter.editorVisible)
@@ -6909,7 +6948,7 @@ function verifyEffectDescriptorEditorMetadata() {
     for (const parameter of descriptor.parameters) {
       if (!parameter.editorVisible) {
         const hiddenControl = [...document.querySelectorAll(
-          "input[data-effect-descriptor][data-effect-parameter]",
+          effectDescriptorControlSelector,
         )].find((control) => control.dataset.effectDescriptor === descriptor.id &&
           control.dataset.effectParameter === parameter.key);
         if (hiddenControl && !hiddenControl.closest("label")?.hidden) {
@@ -6921,6 +6960,19 @@ function verifyEffectDescriptorEditorMetadata() {
       const control = effectDescriptorParameterControls.get(
         effectDescriptorParameterKey(descriptor.id, parameter.key),
       );
+      if (parameter.kind === "choice") {
+        const optionValues = [...control.options].map((option) => Number(option.value));
+        const expectedOptionValues = Array.from(
+          { length: parameter.maximum - parameter.minimum + 1 },
+          (_, index) => parameter.minimum + index,
+        );
+        if (control.tagName !== "SELECT" ||
+            JSON.stringify(optionValues) !== JSON.stringify(expectedOptionValues) ||
+            Number(control.value) !== parameter.default) {
+          throw new Error(`Choice metadata mismatch for ${descriptor.id}.${parameter.key}.`);
+        }
+        continue;
+      }
       const scale = effectDescriptorDisplayScale(control);
       const expectedMaximum = effectDescriptorParameterMaximum(
         descriptor, parameter, audioContext?.sampleRate ?? 48000,
@@ -6934,7 +6986,7 @@ function verifyEffectDescriptorEditorMetadata() {
       }
     }
   }
-  if (visibleCount !== 42) throw new Error(`Expected 42 visible descriptor controls; found ${visibleCount}.`);
+  if (visibleCount !== 54) throw new Error(`Expected 54 visible descriptor controls; found ${visibleCount}.`);
 
   const tremolo = effectDescriptorsById.get("stereo-harmonic-tremolo");
   const crossover = tremolo.parameters.find((parameter) => parameter.key === "crossover_hz");
@@ -11011,6 +11063,42 @@ function updateFastHardGate() {
 for (const control of fastHardGateControls) {
   control.addEventListener("input", updateFastHardGate);
   control.addEventListener("change", updateFastHardGate);
+}
+
+function updateGateExpander() {
+  refreshEffectDescriptorParameterBounds(audioContext?.sampleRate ?? 48000);
+  const values = gateExpanderControls.map((control) => Number(control.value));
+  DEFAULT_PARAMETERS.gateExpander = values;
+  document.querySelector("#gate-expander-mode-value").value =
+    gateExpanderMode.selectedOptions[0]?.textContent ?? "Modern Expander";
+  document.querySelector("#gate-expander-threshold-value").value =
+    `${Number(gateExpanderThreshold.value).toFixed(1).replace(/\.0$/, "")} dB`;
+  document.querySelector("#gate-expander-ratio-value").value =
+    `${Number(gateExpanderRatio.value).toFixed(1).replace(/\.0$/, "")}:1`;
+  document.querySelector("#gate-expander-attenuation-value").value =
+    `${gateExpanderAttenuation.value} dB`;
+  document.querySelector("#gate-expander-attack-value").value =
+    `${gateExpanderAttack.value} ms`;
+  document.querySelector("#gate-expander-release-value").value =
+    `${gateExpanderRelease.value} ms`;
+  document.querySelector("#gate-expander-hold-value").value =
+    `${gateExpanderHold.value} ms`;
+  document.querySelector("#gate-expander-knee-value").value =
+    `${Number(gateExpanderKnee.value).toFixed(1).replace(/\.0$/, "")} dB`;
+  document.querySelector("#gate-expander-detector-value").value =
+    gateExpanderDetector.selectedOptions[0]?.textContent ?? "RMS";
+  document.querySelector("#gate-expander-sidechain-value").value =
+    gateExpanderSidechain.selectedOptions[0]?.textContent ?? "Left + Right";
+  document.querySelector("#gate-expander-low-cut-value").value =
+    `${Number(gateExpanderLowCut.value).toLocaleString()} Hz`;
+  document.querySelector("#gate-expander-high-cut-value").value =
+    `${Number(gateExpanderHighCut.value).toLocaleString()} Hz`;
+  if (workletNode) workletNode.port.postMessage({ type: "gate-expander", value: values });
+}
+
+for (const control of gateExpanderControls) {
+  control.addEventListener("input", updateGateExpander);
+  control.addEventListener("change", updateGateExpander);
 }
 
 function updatePlexVerb() {
@@ -21293,8 +21381,8 @@ async function runGreerLightspeedBrowserSmokeTest(reference, captureView, captur
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const descriptor = effectDescriptorsById.get("greer-lightspeed-project-authored");
     const note = document.querySelector("[data-greer-lightspeed-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 158 || rows.length !== 158 ||
-        effectMemory.length !== 158 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 159 || rows.length !== 159 ||
+        effectMemory.length !== 159 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Lightspeed · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "greer-lightspeed-project-authored" ||
@@ -21817,8 +21905,8 @@ async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureVi
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 158 || rows.length !== 158 ||
-        effectMemory.length !== 158 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 159 || rows.length !== 159 ||
+        effectMemory.length !== 159 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Tube Bias Tremolo") ||
         row?.dataset.category !== "modulation" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "155" ||
@@ -22033,8 +22121,8 @@ async function runSpectralReverbBrowserSmokeTest(reference, captureView, capture
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 158 || rows.length !== 158 ||
-        effectMemory.length !== 158 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 159 || rows.length !== 159 ||
+        effectMemory.length !== 159 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Spectral Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "156" ||
@@ -22217,8 +22305,8 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 158 || rows.length !== 158 ||
-        effectMemory.length !== 158 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 159 || rows.length !== 159 ||
+        effectMemory.length !== 159 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Chamber Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "157" ||
@@ -28007,7 +28095,14 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       throw new Error("Fast Hard Gate smoke requires the local prerecorded guitar DI fixture.");
     }
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const rows = [...effectsList.querySelectorAll(".effect-row")];
+    const ids = rows.map((effectRow) =>
+      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const initialState = {
+      names: EFFECT_NAMES.length,
+      rows: rows.length,
+      memories: effectMemory.length,
+      finalId: ids.at(-1),
       category: row?.dataset.category,
       categoryLabel: row?.querySelector(".effect-category-tag")?.textContent.trim(),
       effectName: EFFECT_NAMES[effectIndex],
@@ -28017,7 +28112,9 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       memoryBytes: effectMemory[effectIndex],
       floorMaximum: fastHardGateFloor.max,
     };
-    if (!row || row.dataset.category !== "dynamics" ||
+    if (EFFECT_NAMES.length !== 159 || rows.length !== 159 ||
+        effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
+        !row || row.dataset.category !== "dynamics" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Fast Hard Gate · project-authored") ||
         fastHardGateControls.length !== 6 || previousEffectState[effectIndex] ||
@@ -28137,6 +28234,189 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
     });
     DEFAULT_PARAMETERS.fastHardGate = previousParameters;
     updateFastHardGate();
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runGateExpanderBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 158;
+  const descriptor = effectDescriptorsById.get("gate-expander");
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = gateExpanderControls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.gateExpander];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        reference.channels !== decodedAudio.numberOfChannels) {
+      throw new Error("Gate/Expander smoke requires the local prerecorded guitar DI fixture.");
+    }
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const initialState = {
+      category: row?.dataset.category,
+      categoryLabel: row?.querySelector(".effect-category-tag")?.textContent.trim(),
+      effectName: EFFECT_NAMES[effectIndex],
+      controlCount: gateExpanderControls.length,
+      enabled: previousEffectState[effectIndex],
+      parameters: previousParameters,
+      memoryBytes: effectMemory[effectIndex],
+    };
+    if (!row || row.dataset.category !== "dynamics" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Gate / Expander · project-authored") ||
+        gateExpanderControls.length !== 12 || previousEffectState[effectIndex] ||
+        previousParameters.join(",") !== "2,-45,2,-72,2,100,20,6,1,0,20,20000" ||
+        effectMemory[effectIndex] !== 0) {
+      throw new Error(`Gate/Expander category, defaults, or lazy-memory state is invalid: ${JSON.stringify(initialState)}`);
+    }
+    for (const [control, minimum, maximum] of [
+      [gateExpanderThreshold, "-90", "0"],
+      [gateExpanderRatio, "1", "10"],
+      [gateExpanderAttenuation, "-96", "0"],
+      [gateExpanderAttack, "0.05", "500"],
+      [gateExpanderRelease, "1", "1000"],
+      [gateExpanderHold, "0", "500"],
+      [gateExpanderKnee, "0", "24"],
+      [gateExpanderLowCut, "20", "2000"],
+      [gateExpanderHighCut, "1000", "20000"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum) {
+        throw new Error(`Gate/Expander project bounds mismatch for ${control.id}.`);
+      }
+    }
+    for (const [control, values] of [
+      [gateExpanderMode, ["0", "1", "2", "3"]],
+      [gateExpanderDetector, ["0", "1"]],
+      [gateExpanderSidechain, ["0", "1", "2"]],
+    ]) {
+      if (control.tagName !== "SELECT" ||
+          [...control.options].map((option) => option.value).join(",") !== values.join(",")) {
+        throw new Error(`Gate/Expander choice options mismatch for ${control.id}.`);
+      }
+    }
+
+    effectCategoryFilter.value = "dynamics";
+    effectSearch.value = "gate";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Dynamics picker cannot find Gate/Expander.");
+    await audioContext.resume();
+    stopSource(false);
+
+    const framePeaks = [];
+    const sampleStride = Math.max(1, Math.floor(decodedAudio.length / 4096));
+    for (let frame = 0; frame < decodedAudio.length; frame += sampleStride) {
+      let peak = 0;
+      for (let channel = 0; channel < decodedAudio.numberOfChannels; channel += 1) {
+        peak = Math.max(peak, Math.abs(decodedAudio.getChannelData(channel)[frame]));
+      }
+      framePeaks.push(peak);
+    }
+    framePeaks.sort((left, right) => left - right);
+    const representativePeak = framePeaks[Math.floor(framePeaks.length * 0.70)] || 0;
+    if (!(representativePeak > 1e-6)) {
+      throw new Error("Prerecorded guitar DI is unexpectedly silent.");
+    }
+    const thresholdDb = Math.max(-90, Math.min(0,
+      Math.round(20 * Math.log10(representativePeak) * 2) / 2));
+    [3, thresholdDb, 2, -72, 0.05, 1, 0, 6, 0, 0, 20, 20000]
+      .forEach((value, index) => { gateExpanderControls[index].value = String(value); });
+    updateGateExpander();
+
+    const capture = async (gateEnabled) => {
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = index === 0 || (gateEnabled && index === effectIndex);
+        workletNode.port.postMessage({ type: "enable", index, value: box.checked });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Gate/Expander local-audio playback.")), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer).slice();
+    };
+
+    const dry = await capture(false);
+    const gated = await capture(true);
+    const activeEffectStateBytes = await new Promise((resolve, reject) => {
+      const token = `gate-expander-memory-${Date.now()}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading active Gate/Expander memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({
+        type: "test-effect-memory", token, index: effectIndex,
+      });
+    });
+    let differenceSquares = 0;
+    let drySquares = 0;
+    let gatedSquares = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      if (!Number.isFinite(dry[index]) || !Number.isFinite(gated[index])) {
+        throw new Error("Gate/Expander produced non-finite browser output.");
+      }
+      const difference = gated[index] - dry[index];
+      differenceSquares += difference * difference;
+      drySquares += dry[index] * dry[index];
+      gatedSquares += gated[index] * gated[index];
+    }
+    const dryRms = Math.sqrt(drySquares / Math.max(1, dry.length));
+    const gatedRms = Math.sqrt(gatedSquares / Math.max(1, gated.length));
+    const relativeDifferenceRms = Math.sqrt(differenceSquares / Math.max(1, dry.length)) /
+      Math.max(dryRms, 1e-12);
+    if (!(dryRms > 1e-6) || relativeDifferenceRms < 0.02 || gatedRms >= dryRms * 0.99 ||
+        !(activeEffectStateBytes > 0 && activeEffectStateBytes <= descriptor.nativeStateBytes)) {
+      throw new Error(`Gate/Expander Play, output change, or active-memory report failed (dry=${dryRms}, gated=${gatedRms}, relative difference=${relativeDifferenceRms}, memory=${activeEffectStateBytes}).`);
+    }
+    return {
+      category: "Dynamics",
+      effectId: effectIndex,
+      projectDefaults: previousParameters,
+      nativeDescriptorStateBytes: descriptor.nativeStateBytes,
+      activeWasmEffectStateBytes: activeEffectStateBytes,
+      testMode: "Modern Gate · Peak detector · threshold matched to local DI",
+      thresholdDb,
+      dryRms,
+      gatedRms,
+      relativeDifferenceRms,
+      activeEffectStateBytes,
+      chainMemoryBytes,
+      addedAudioBuffers: 0,
+      playback: "local prerecorded guitar DI through Play/capture",
+    };
+  } finally {
+    stopSource(false);
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    gateExpanderControls.forEach((control, index) => {
+      control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.gateExpander = previousParameters;
+    updateGateExpander();
     effectCategoryFilter.value = previousCategory;
     effectSearch.value = previousSearch;
     updateEffectBrowser();
@@ -34588,7 +34868,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-        const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "reverse-reverb", "barber-pole-phaser", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb"].includes(
+        const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
@@ -36027,8 +36307,8 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const dynamicsIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-    if (dynamicsIds.join(",") !== "4,5,6,23,24,32,45,56,95,128,148" ||
-                       effectCount.value !== `11 of ${effectRows.length}` ||
+    if (dynamicsIds.join(",") !== "4,5,6,23,24,32,45,56,95,128,148,158" ||
+        effectCount.value !== `12 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
       throw new Error("The Dynamics filter must include Auto Swell and preserve the current chain state.");
     }
@@ -36837,6 +37117,8 @@ async function runBrowserSelfTest() {
     parityEnabled[156] = false;
     // Lightspeed has focused local Play/WASM coverage, not an offline CLI stage.
     parityEnabled[157] = false;
+    // Gate / Expander has focused local Play/WASM coverage, not an offline CLI stage.
+    parityEnabled[158] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -37749,6 +38031,24 @@ async function runBrowserSelfTest() {
          testResult.textContent = JSON.stringify(focusedReport);
          document.title = "PASS · TabletFX Fast Hard Gate browser test";
          return;
+       }
+       if (new URLSearchParams(location.search).get("selftest") === "gate-expander") {
+        testResult.textContent = "Checking Gate/Expander Dynamics picker and Play output with local guitar DI…";
+        const gateExpanderSmoke = await runGateExpanderBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          gateExpander: gateExpanderSmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Gate/Expander browser test";
+        return;
        }
        if (new URLSearchParams(location.search).get("selftest") === "muff-fuzz") {
         testResult.textContent = "Checking categorized Two-Stage Fuzz with local guitar DI Play/capture…";

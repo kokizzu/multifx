@@ -13,6 +13,7 @@ struct WasapiLiveHostOptions {
     effects::MonoGuitarSynthConfig mono_guitar_synth{};
     WasapiGuitarGraphicEQConfig guitar_graphic_eq{};
     GreerLightspeedParameters greer_lightspeed{};
+    GateExpanderParameters gate_expander{};
     XR1GlobalEQParameters output_eq{};
 
     WasapiLiveHostOptions() noexcept { output_eq.bypass = true; }

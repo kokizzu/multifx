@@ -2591,3 +2591,16 @@ Native Release measurements used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame 
 | 10-band, Variable Q, outer shelves | 0.3101 / 0.4515 / 0.5787 / 0.7883 / 0.9604 | 432 B |
 
 In this single run, the 7-band shelf p95 was 0.6030% and the 10-band Variable-Q shelf p95 was 0.4515% of one callback budget; these are isolated processor timings, not a complete chain, hardware DSP meter, or target-device guarantee. The shelf mode changes prepared coefficients but retains the same per-band biquad processing loop. Native state remains 432 B; the browser/WASM descriptor reports 424 B effect state. CTest confirms `process()` allocates nothing, and the effect adds no delay line or fixed algorithmic latency. Browser playback used the existing fixed 96 MiB WASM heap, so incremental browser heap use was not isolated. Native CTest, CLI checks, HeadlessChrome local Guitar-TECHS guitar-DI Play/native comparison, Linux-hosted WASAPI processor tests, and MinGW cross-build pass. Physical device timing and human listening remain manual.
+
+## Fractal FM9-family Gate/Expander — DYN-03 (2026-12-09)
+
+The November 2026 Fractal Audio Blocks Guide, printed p. 52, documents four Gate/Expander types and control roles; numeric ranges/defaults, DSP, latency, and exact FM9 Mark II Turbo applicability are not established. The project-authored Dynamics effect is disabled by default and adds no fixed latency. Its owned state is 144 B native and 124 B in the active browser/WASM chain; `process()` performs no allocations. Browser verification uses the existing local Guitar-TECHS guitar DI at 48 kHz stereo. The browser's fixed linear memory is 96 MiB and is not incremental effect memory.
+
+The Release benchmark used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame callbacks (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks. It exercised the default RMS Modern Expander on deterministic noise. The timer covers only the processor callback; setup and statistics are outside the timed region.
+
+| Profile | p50 / p95 / p99 / p99.9 / max callback budget (%) | Deadline misses | Native state | Active WASM state | Added latency | Process allocations |
+|---|---:|---:|---:|---:|---:|---:|
+| Modern Expander defaults | 0.1136 / 0.1230 / 0.1421 / 0.4125 / 1.5840 | 0 / 20,000 | 144 B | 124 B | 0 frames | 0 |
+| Repeat run, same profile | 0.1136 / 0.1196 / 0.1249 / 0.3848 / 6.4187 | 0 / 20,000 | 144 B | 124 B | 0 frames | 0 |
+
+Both maxima remained below one callback budget, with the larger tail in the repeat run illustrating host-scheduling variation. These are isolated desktop measurements, not target-device CPU or Fractal DSP percentages. `make test-gate-expander`, `make web-test-gate-expander`, `make test-windows-host`, and `make windows-cross-build` pass. Human listening, physical device/Windows playback, Android/Linux/Windows target-device timing, exact Mark II Turbo applicability, and installed firmware remain open. No Fractal DSP, settings, or sound parity is claimed.

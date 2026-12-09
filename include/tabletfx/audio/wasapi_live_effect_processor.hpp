@@ -16,6 +16,7 @@
 #include "tabletfx/effects/peak_limiter.hpp"
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/greer_lightspeed.hpp"
+#include "tabletfx/effects/gate_expander.hpp"
 #include "tabletfx/effects/xr1_global_eq.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
@@ -30,6 +31,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     mono_guitar_synth,
     guitar_graphic_eq,
     greer_lightspeed,
+    gate_expander,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -58,7 +60,8 @@ public:
         WasapiLiveEffectId effect = WasapiLiveEffectId::peak_limiter,
         effects::MonoGuitarSynthConfig mono_guitar_synth_config = {},
         WasapiGuitarGraphicEQConfig guitar_graphic_eq_config = {},
-        GreerLightspeedParameters greer_lightspeed_config = {}) noexcept;
+        GreerLightspeedParameters greer_lightspeed_config = {},
+        GateExpanderParameters gate_expander_config = {}) noexcept;
 
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
@@ -96,6 +99,8 @@ private:
     WasapiGuitarGraphicEQConfig guitar_graphic_eq_config_{};
     std::unique_ptr<GreerLightspeed> greer_lightspeed_;
     GreerLightspeedParameters greer_lightspeed_config_{};
+    GateExpanderParameters gate_expander_config_{};
+    GateExpander gate_expander_{48000.0F};
     std::unique_ptr<effects::DrumMachine> drum_machine_;
     std::unique_ptr<XR1GlobalEQ> global_output_eq_;
     XR1GlobalEQParameters global_output_eq_parameters_{};

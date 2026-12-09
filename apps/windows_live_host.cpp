@@ -26,7 +26,7 @@ void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
               << " [--effect clean-boost|peak-limiter|audio-driven-synth|"
                  "prime-drum-machine|prime-drum-machine-count-in|"
-                 "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed]"
+                 "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--lightspeed-drive 0..1] [--lightspeed-freq 0..1]"
                  " [--lightspeed-loudness-db -12..12]"
@@ -49,6 +49,8 @@ void print_usage(const char* executable) {
               << "greer-lightspeed uses project-authored Drive, Freq, and "
                  "Loudness mappings from the documented control roles; "
                  "defaults are Drive 0.25, Freq 0.5, Loudness 0 dB.\n"
+              << "gate-expander uses project-authored Modern Expander defaults; "
+                 "no Fractal DSP or sound parity is claimed.\n"
               << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
                  "Band gains are -12..12 dB; Master Q is 0.25..4. "
                  "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
@@ -96,7 +98,8 @@ int main(int argc, char** argv) {
     WasapiLiveEffectProcessor processor(options.selected_effect,
                                         options.mono_guitar_synth,
                                         options.guitar_graphic_eq,
-                                        options.greer_lightspeed);
+                                        options.greer_lightspeed,
+                                        options.gate_expander);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';

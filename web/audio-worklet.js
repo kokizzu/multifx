@@ -79,6 +79,7 @@ EFFECTS.push("tone-master-tube-bias-tremolo");
 EFFECTS.push("spectral-reverb");
 EFFECTS.push("chamber-reverb");
 EFFECTS.push("greer-lightspeed");
+EFFECTS.push("gate-expander");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -531,6 +532,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_noise_gate(this.chain, ...noiseGate);
       const fastHardGate = parameters.fastHardGate || [-55, -96, 4, 0.2, 35, 30];
       module._tf_chain_set_fast_hard_gate(this.chain, ...fastHardGate);
+      const gateExpander = parameters.gateExpander || [2, -45, 2, -72, 2, 100, 20, 6, 1, 0, 20, 20000];
+      module._tf_chain_set_gate_expander(this.chain, ...gateExpander);
       const plexVerb = parameters.plexVerb || [0.5, 3, 25, 0];
       module._tf_chain_set_plex_verb(this.chain, ...plexVerb);
        const shimmerVerb = parameters.shimmerVerb || [1, 3, 3, 0, 0, 0, 0];
@@ -1871,7 +1874,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
                     index === EFFECTS.indexOf("reverse-reverb") ||
                     index === EFFECTS.indexOf("barber-pole-phaser") ||
                     index === EFFECTS.indexOf("plex-verb") ||
-                    index === EFFECTS.indexOf("project-shimmer-verb")) {
+                    index === EFFECTS.indexOf("project-shimmer-verb") ||
+                    index === EFFECTS.indexOf("gate-expander")) {
           const effectMemoryBytes = this.module._tf_chain_effect_memory_bytes(
             this.chain, index,
           );
@@ -2216,6 +2220,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_noise_gate(this.chain, ...message.value);
     } else if (message.type === "fast-hard-gate" && this.ready) {
       this.module._tf_chain_set_fast_hard_gate(this.chain, ...message.value);
+    } else if (message.type === "gate-expander" && this.ready) {
+      this.module._tf_chain_set_gate_expander(this.chain, ...message.value);
     } else if (message.type === "plex-verb" && this.ready) {
       this.module._tf_chain_set_plex_verb(this.chain, ...message.value);
       } else if (message.type === "shimmer-verb" && this.ready) {
