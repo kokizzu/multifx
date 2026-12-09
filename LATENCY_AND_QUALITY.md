@@ -3004,3 +3004,27 @@ MinGW live-host cross-build pass. The browser reports zero added fixed frames.
 Human listening, Prime-device comparison, v5.2 control continuity, installed
 firmware, physical Windows playback, and sustained target-device timing remain
 manual or unknown.
+
+## Fractal FM9-family Multi-Delay static per-tap feedback BPF — 2026-12-10
+
+`make -s bench-fractal-multitap-global-mix` measured matched project-authored
+feedback-filter-off and all-four-filter-on profiles on an AMD Ryzen 9 5950X,
+48 kHz stereo, with 128-frame callbacks (2.6667 ms budget), 3,000 warm-up and
+20,000 measured callbacks. The disabled profile measured p50/p95/p99/p99.9/max
+at 0.1819/0.1887/0.3116/0.5681/1.7614% of one callback deadline. With all four
+filters active at Master Q 1, it measured 0.2063/0.2078/0.3154/0.7054/3.5247%.
+The matched p95 difference was +0.0191 percentage points in this run; timing
+variation means this single run does not establish a stable marginal CPU cost.
+Both profiles had zero deadline misses. The benchmark reported 525,352 B for
+the full Multi-Delay object plus existing ring storage, 160 B above the prior
+pre-BPF record. The BPF adds no delay buffer or fixed latency; native tests
+verify that `process()` does not allocate.
+
+These are isolated desktop processor-call timings, not a whole-chain, tablet,
+phone, Windows-device, or Fractal hardware DSP estimate. `make -s
+test-fractal-multitap-global-mix` covers static-filter bounds, default-off
+identity, feedback routing, high-Q stability, reset, partitioning, and
+allocation. HeadlessChrome local prerecorded-guitar Play changed the capture at
+existing Delay ID 72. MinGW Windows cross-build and the generic Windows host
+test pass; actual Windows audio-device playback remains untested. Filter LFO
+modulation and manual listening/device checks remain open.

@@ -108,10 +108,10 @@ const XR1_GLOBAL_OUTPUT_EQ_TIME = EFFECTS.length + 16;
 
 function configureMultiDelay(module, chain, parameters = {}) {
   const defaults = [
-    { timeMs: 250, timeMode: 0, division: 4, feedback: 0, crossFeedback: 0, level: 1, pan: 0.1, chorusRateHz: 0.5, chorusDepthMs: 0 },
-    { timeMs: 375, timeMode: 0, division: 3, feedback: 0, crossFeedback: 0, level: 1, pan: 0.35, chorusRateHz: 0.5, chorusDepthMs: 0 },
-    { timeMs: 500, timeMode: 0, division: 2, feedback: 0, crossFeedback: 0, level: 1, pan: 0.65, chorusRateHz: 0.5, chorusDepthMs: 0 },
-    { timeMs: 750, timeMode: 0, division: 0, feedback: 0, crossFeedback: 0, level: 1, pan: 0.9, chorusRateHz: 0.5, chorusDepthMs: 0 },
+    { timeMs: 250, timeMode: 0, division: 4, feedback: 0, crossFeedback: 0, level: 1, pan: 0.1, chorusRateHz: 0.5, chorusDepthMs: 0, bandpassFrequencyHz: 1000, bandpassQ: 1 },
+    { timeMs: 375, timeMode: 0, division: 3, feedback: 0, crossFeedback: 0, level: 1, pan: 0.35, chorusRateHz: 0.5, chorusDepthMs: 0, bandpassFrequencyHz: 1000, bandpassQ: 1 },
+    { timeMs: 500, timeMode: 0, division: 2, feedback: 0, crossFeedback: 0, level: 1, pan: 0.65, chorusRateHz: 0.5, chorusDepthMs: 0, bandpassFrequencyHz: 1000, bandpassQ: 1 },
+    { timeMs: 750, timeMode: 0, division: 0, feedback: 0, crossFeedback: 0, level: 1, pan: 0.9, chorusRateHz: 0.5, chorusDepthMs: 0, bandpassFrequencyHz: 1000, bandpassQ: 1 },
   ];
   const lines = Array.isArray(parameters.lines) ? parameters.lines : defaults;
   for (let index = 0; index < 4; index += 1) {
@@ -173,6 +173,20 @@ function configureMultiDelay(module, chain, parameters = {}) {
       Number(mixes[index] ?? 0)),
     Number(ringMod.masterFrequencyScale ?? 1),
     Number(ringMod.masterMix ?? 0),
+  );
+  const bandpass = parameters.bandpass || {};
+  const bandpassFrequenciesHz = Array.isArray(bandpass.frequenciesHz)
+    ? bandpass.frequenciesHz : [1000, 1000, 1000, 1000];
+  const bandpassQ = Array.isArray(bandpass.q)
+    ? bandpass.q : [1, 1, 1, 1];
+  module._tf_chain_set_multi_delay_bandpass(
+    chain,
+    ...Array.from({ length: 4 }, (_, index) =>
+      Number(bandpassFrequenciesHz[index] ?? 1000)),
+    ...Array.from({ length: 4 }, (_, index) =>
+      Number(bandpassQ[index] ?? 1)),
+    Number(bandpass.masterFrequencyScale ?? 1),
+    Number(bandpass.masterQScale ?? 0),
   );
 }
 

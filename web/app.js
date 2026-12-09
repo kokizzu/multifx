@@ -5892,6 +5892,10 @@ const multiDelayMotorSpeed = document.querySelector("#multi-delay-motor-speed");
 const multiDelayRingModPanel = document.querySelector("#multi-delay-ring-mod-controls");
 const multiDelayRingModMasterFrequency = document.querySelector("#multi-delay-ring-mod-master-frequency");
 const multiDelayRingModMasterMix = document.querySelector("#multi-delay-ring-mod-master-mix");
+const multiDelayBandpassPanel = document.querySelector("#multi-delay-bandpass-controls");
+const multiDelayBandpassMasterFrequency = document.querySelector("#multi-delay-bandpass-master-frequency");
+const multiDelayBandpassMasterQ = document.querySelector("#multi-delay-bandpass-master-q");
+const multiDelayBandpassHint = document.querySelector("#multi-delay-bandpass-hint");
 const multiDelayChorusMasterRate = document.querySelector("#multi-delay-chorus-master-rate");
 const multiDelayChorusMasterDepth = document.querySelector("#multi-delay-chorus-master-depth");
 const multiDelayTopologyMasterHint = document.querySelector("#multi-delay-topology-master-hint");
@@ -5906,7 +5910,8 @@ const multiDelayControls = [
   multiDelayDiffusorMasterTime, multiDelayDiffusorMasterFeedback,
   multiDelayMotorSpeed, multiDelayRingModMasterFrequency,
   multiDelayRingModMasterMix, multiDelayChorusMasterRate,
-  multiDelayChorusMasterDepth,
+  multiDelayChorusMasterDepth, multiDelayBandpassMasterFrequency,
+  multiDelayBandpassMasterQ,
 ];
 const primeBbdDelayMode = document.querySelector("#prime-bbd-delay-mode");
 const primeBbdDelayTimeMs = document.querySelector("#prime-bbd-delay-time-ms");
@@ -8935,6 +8940,8 @@ function updateMultiDelayOptions() {
     pan: Number(line.pan.value) / 100,
     chorusRateHz: Number(line.chorusRateHz.value),
     chorusDepthMs: Number(line.chorusDepthMs.value),
+    bandpassFrequencyHz: Number(line.bandpassFrequencyHz.value),
+    bandpassQ: Number(line.bandpassQ.value),
   }));
   const timeLfo = multiDelayLfoControls.map((lfo) => ({
     waveform: Number(lfo.waveform.value),
@@ -8956,11 +8963,19 @@ function updateMultiDelayOptions() {
     masterRateScale: Number(multiDelayChorusMasterRate.value),
     masterDepthScale: Number(multiDelayChorusMasterDepth.value),
   };
+  const bandpass = {
+    frequenciesHz: multiDelayLineControls.map((line) =>
+      Number(line.bandpassFrequencyHz.value)),
+    q: multiDelayLineControls.map((line) => Number(line.bandpassQ.value)),
+    masterFrequencyScale: Number(multiDelayBandpassMasterFrequency.value),
+    masterQScale: Number(multiDelayBandpassMasterQ.value),
+  };
   const value = {
     lines,
     timeLfo,
     ringMod,
     chorus,
+    bandpass,
     topology,
     tempoBpm: Number(multiDelayTempo.value),
     lowCutHz: Number(multiDelayLowCut.value),
@@ -8992,11 +9007,19 @@ function updateMultiDelayOptions() {
   const quadTape = value.topology === 5;
   const ringModSupported = value.topology === 0 || value.topology === 1;
   const maximumRingModFrequency = Math.max(20, Math.min(20000, sampleRate * 0.45));
+  const maximumBandpassFrequency = Math.max(100, Math.min(10000, sampleRate * 0.45));
   multiDelayRingModPanel.classList.toggle("is-hidden", !ringModSupported);
   multiDelayRingModMasterFrequency.disabled = !ringModSupported;
   multiDelayRingModMasterMix.disabled = !ringModSupported;
   multiDelayChorusMasterRate.disabled = quadTape;
   multiDelayChorusMasterDepth.disabled = quadTape;
+  const bandpassSupported = !diffusor;
+  multiDelayBandpassPanel.classList.toggle("is-hidden", !bandpassSupported);
+  multiDelayBandpassMasterFrequency.disabled = !bandpassSupported;
+  multiDelayBandpassMasterQ.disabled = !bandpassSupported;
+  multiDelayBandpassHint.textContent = quadTapBand
+    ? "Project-authored constant-peak 2nd-order band-pass filters on the audible tap output, outside Quad Tap Band feedback. Master Q 0 keeps them off; filter modulation is not implemented. The bounded response avoids Fractal's documented constant-power Q gain increase and does not claim its DSP or sound."
+    : "Project-authored constant-peak 2nd-order band-pass filters on each tap's feedback return. Master Q 0 keeps them off; filter modulation is not implemented. The bounded response avoids Fractal's documented constant-power Q gain increase and does not claim its DSP or sound.";
   multiDelayMotorPanel.classList.toggle("is-hidden", !quadTape);
   multiDelayMotorSpeed.disabled = !quadTape;
   multiDelayLineControls.forEach((line, index) => {
@@ -9006,6 +9029,22 @@ function updateMultiDelayOptions() {
     line.timeMs.disabled = settings.timeMode === 1;
     line.chorusRateHz.disabled = quadTape;
     line.chorusDepthMs.disabled = quadTape;
+    line.bandpassFrequencyHz.max = String(maximumBandpassFrequency);
+    if (Number(line.bandpassFrequencyHz.value) > maximumBandpassFrequency) {
+      line.bandpassFrequencyHz.value = String(maximumBandpassFrequency);
+    }
+    line.bandpassFrequencyHz.disabled = !bandpassSupported;
+    line.bandpassQ.disabled = !bandpassSupported;
+    line.bandpassFrequencyHz.parentElement.classList.toggle("is-hidden", !bandpassSupported);
+    line.bandpassQ.parentElement.classList.toggle("is-hidden", !bandpassSupported);
+    line.bandpassFrequencyHz.parentElement.querySelector("span").textContent =
+      quadTapBand
+        ? "Output Band-pass Frequency · project range"
+        : "Feedback Band-pass Frequency · project range";
+    line.bandpassQ.parentElement.querySelector("span").textContent =
+      quadTapBand
+        ? "Output Band-pass Q · project range"
+        : "Feedback Band-pass Q · project range";
     line.feedback.disabled = series || diffusor;
     line.crossFeedback.disabled = !parallel;
     line.level.disabled = diffusor;
@@ -9037,6 +9076,9 @@ function updateMultiDelayOptions() {
     show(line.pan, `${Math.round(settings.pan * 100)}%`);
     show(line.chorusRateHz, `${settings.chorusRateHz.toFixed(2)} Hz`);
     show(line.chorusDepthMs, `${settings.chorusDepthMs.toFixed(1)} ms`);
+    show(line.bandpassFrequencyHz,
+      `${Math.round(settings.bandpassFrequencyHz)} Hz`);
+    show(line.bandpassQ, settings.bandpassQ.toFixed(1));
   });
   multiDelaySeriesPanel.classList.toggle("is-hidden", value.topology !== 1);
   multiDelayDiffusorPanel.classList.toggle("is-hidden", !diffusor && !quadTap && !quadTapBand && !quadTape);
@@ -9074,6 +9116,12 @@ function updateMultiDelayOptions() {
     `${value.chorus.masterRateScale.toFixed(2)}×`);
   show(multiDelayChorusMasterDepth,
     `${value.chorus.masterDepthScale.toFixed(2)}×`);
+  show(multiDelayBandpassMasterFrequency,
+    `${value.bandpass.masterFrequencyScale.toFixed(2)}×`);
+  show(multiDelayBandpassMasterQ,
+    value.bandpass.masterQScale === 0
+      ? "Off"
+      : `${value.bandpass.masterQScale.toFixed(2)}×`);
   show(multiDelayTempo, `${value.tempoBpm} BPM`);
   show(multiDelayLowCut, value.lowCutHz === 0 ? "Off" : `${value.lowCutHz} Hz`);
   show(multiDelayHighCut, `${value.highCutHz} Hz`);
@@ -40668,6 +40716,10 @@ async function runBrowserSelfTest() {
              ringModPanel: multiDelayRingModPanel,
              ringModMasterFrequency: multiDelayRingModMasterFrequency,
              ringModMasterMix: multiDelayRingModMasterMix,
+             bandpassPanel: multiDelayBandpassPanel,
+             bandpassHint: multiDelayBandpassHint,
+             bandpassMasterFrequency: multiDelayBandpassMasterFrequency,
+             bandpassMasterQ: multiDelayBandpassMasterQ,
               chorusMasterRate: multiDelayChorusMasterRate,
               chorusMasterDepth: multiDelayChorusMasterDepth,
            },

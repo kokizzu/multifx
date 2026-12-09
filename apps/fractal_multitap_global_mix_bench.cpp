@@ -74,7 +74,11 @@ void run_profile(std::string_view label,
               << " master_chorus_rate_scale="
               << parameters.master_chorus_rate_scale
               << " master_chorus_depth_scale="
-              << parameters.master_chorus_depth_scale;
+              << parameters.master_chorus_depth_scale
+              << " master_filter_frequency_scale="
+              << parameters.master_filter_frequency_scale
+              << " master_filter_q_scale="
+              << parameters.master_filter_q_scale;
     std::cout << " chorus_lfo_rate_depth=[";
     for (std::size_t line = 0; line < tabletfx::multi_delay_line_count; ++line) {
         if (line != 0U) std::cout << ',';
@@ -132,6 +136,15 @@ int main() {
     }
     run_profile("quad-parallel-chorus-zero-depth-baseline", chorus_zero_depth, 2U);
     run_profile("quad-parallel-chorus-all-four-voices", chorus, 2U);
+
+    tabletfx::MultiDelayParameters bandpass{};
+    bandpass.time_ms.fill(12.0F);
+    bandpass.feedback.fill(0.35F);
+    bandpass.bandpass_frequency_hz = {330.0F, 587.0F, 880.0F, 1320.0F};
+    bandpass.bandpass_q = {2.0F, 2.5F, 3.0F, 3.5F};
+    run_profile("quad-parallel-feedback-bandpass-disabled", bandpass, 2U);
+    bandpass.master_filter_q_scale = 1.0F;
+    run_profile("quad-parallel-feedback-bandpass-all-four", bandpass, 2U);
 
     run_profile("default-mono", {}, 1U);
     return 0;

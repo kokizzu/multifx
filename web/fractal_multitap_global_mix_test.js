@@ -105,7 +105,13 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         defaults.ringMod?.mixes?.some((value) => value !== 0) ||
         defaults.chorus?.masterRateScale !== 1 ||
         defaults.chorus?.masterDepthScale !== 1 ||
+        defaults.bandpass?.masterFrequencyScale !== 1 ||
+        defaults.bandpass?.masterQScale !== 0 ||
+        defaults.bandpass?.frequenciesHz?.some((value) => value !== 1000) ||
+        defaults.bandpass?.q?.some((value) => value !== 1) ||
         controls.ringModMasterMix.value !== "0" ||
+        controls.bandpassMasterFrequency.value !== "1" ||
+        controls.bandpassMasterQ.value !== "0" ||
         controls.chorusMasterRate.value !== "1" ||
         controls.chorusMasterDepth.value !== "1" ||
         controls.lineControls.some((line) =>
@@ -118,14 +124,22 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     controls.topology.value = "2";
     updateOptions();
     if (!controls.ringModPanel.classList.contains("is-hidden") ||
+        !controls.bandpassPanel.classList.contains("is-hidden") ||
         !controls.lineControls[0].ringModMix.disabled) {
-      throw new Error("Multi-Delay Ring Mod must be unavailable outside Quad Parallel/Quad Series.");
+      throw new Error("Multi-Delay Ring Mod/feedback filters must be unavailable on Quad Diffusor.");
     }
     controls.topology.value = "1";
     updateOptions();
     if (controls.ringModPanel.classList.contains("is-hidden") ||
+        controls.bandpassPanel.classList.contains("is-hidden") ||
         controls.lineControls.some((line) => line.ringModMix.disabled)) {
-      throw new Error("Multi-Delay Ring Mod controls must be available in Quad Series.");
+      throw new Error("Multi-Delay Ring Mod and feedback filters must be available in Quad Series.");
+    }
+    controls.topology.value = "4";
+    updateOptions();
+    if (controls.bandpassPanel.classList.contains("is-hidden") ||
+        !controls.bandpassHint.textContent.includes("outside Quad Tap Band feedback")) {
+      throw new Error("Quad Tap Band must expose its output-only band-pass controls and routing note.");
     }
     controls.topology.value = "5";
     updateOptions();
@@ -163,6 +177,8 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         line.ringModMix.value = "0";
         line.chorusRateHz.value = "0.5";
         line.chorusDepthMs.value = "0";
+        line.bandpassFrequencyHz.value = "1000";
+        line.bandpassQ.value = "1";
       });
       controls.lfoControls.forEach((lfo) => {
         lfo.waveform.value = "0";
@@ -189,9 +205,12 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       controls.ringModMasterMix.value = "0";
       controls.chorusMasterRate.value = "1";
       controls.chorusMasterDepth.value = "1";
+      controls.bandpassMasterFrequency.value = "1";
+      controls.bandpassMasterQ.value = "0";
     };
     const captureAt = async (
       enabled, offsetPoints, ringModEnabled = false, chorusEnabled = false,
+      bandpassMasterQ = null,
     ) => {
       setControls();
       controls.globalMixEnabled.checked = enabled;
@@ -206,6 +225,17 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         controls.lineControls[0].ringModMix.value = "100";
         controls.ringModMasterFrequency.value = "1.25";
         controls.ringModMasterMix.value = "100";
+      }
+      if (bandpassMasterQ !== null) {
+        controls.topology.value = "3";
+        controls.lineControls.forEach((line, index) => {
+          line.level.value = index === 0 ? "100" : "0";
+        });
+        controls.lineControls[0].timeMs.value = "10";
+        controls.lineControls[0].feedback.value = "45";
+        controls.lineControls[0].bandpassFrequencyHz.value = "587";
+        controls.lineControls[0].bandpassQ.value = "2";
+        controls.bandpassMasterQ.value = String(bandpassMasterQ);
       }
       updateOptions();
       await waitForBarrier();
@@ -241,19 +271,26 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     const enabled = await captureAt(true, 20);
     const ringModEnabled = await captureAt(false, 0, true);
     const chorusEnabled = await captureAt(false, 0, false, true);
+    const bandpassBypassed = await captureAt(false, 0, false, false, 0);
+    const bandpassEnabled = await captureAt(false, 0, false, false, 1);
     const disabledRms = rmsDifference(baseline, storedDisabled, reference.channels);
     const enabledRms = rmsDifference(baseline, enabled, reference.channels);
     const ringModRms = rmsDifference(baseline, ringModEnabled, reference.channels);
     const chorusRms = rmsDifference(baseline, chorusEnabled, reference.channels);
+    const bandpassRms = rmsDifference(
+      bandpassBypassed, bandpassEnabled, reference.channels,
+    );
     if (disabledRms.rms > 1.0e-7 || disabledRms.offsetFrames !== 0 ||
         enabledRms.rms < 1.0e-5 ||
-        ringModRms.rms < 1.0e-5 || chorusRms.rms < 1.0e-5) {
+        ringModRms.rms < 1.0e-5 || chorusRms.rms < 1.0e-5 ||
+        bandpassRms.rms < 1.0e-5) {
       throw new Error(
         `Multi-Delay controls failed: disabled Global Mix RMS ${disabledRms.rms} ` +
         `(offset ${disabledRms.offsetFrames} frames), enabled Global Mix RMS ` +
         `${enabledRms.rms} (offset ${enabledRms.offsetFrames} frames), Ring Mod ` +
         `RMS ${ringModRms.rms} (offset ${ringModRms.offsetFrames} frames), Chorus ` +
-        `RMS ${chorusRms.rms} (offset ${chorusRms.offsetFrames} frames).`,
+        `RMS ${chorusRms.rms} (offset ${chorusRms.offsetFrames} frames), Feedback BPF ` +
+        `RMS ${bandpassRms.rms} (offset ${bandpassRms.offsetFrames} frames).`,
       );
     }
     return {
@@ -269,6 +306,8 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       ringModCaptureOffsetFrames: ringModRms.offsetFrames,
       chorusOutputDifferenceRms: chorusRms.rms,
       chorusCaptureOffsetFrames: chorusRms.offsetFrames,
+      feedbackBandpassOutputDifferenceRms: bandpassRms.rms,
+      feedbackBandpassCaptureOffsetFrames: bandpassRms.offsetFrames,
       channels: reference.channels,
       frames: reference.frames,
     };

@@ -3273,6 +3273,11 @@
           <label class="mix-control" for="multi-delay-ring-mod-master-mix"><span>Master Ring Mod Mix · project range</span><output for="multi-delay-ring-mod-master-mix">0%</output><input id="multi-delay-ring-mod-master-mix" type="range" min="0" max="100" step="1" value="0"></label>
           <p class="hint">Available in Quad Parallel and Quad Series, with one project sine modulator after each delay line. The guide says Master Ring Mod Mix defaults to 0%, so raise it to hear the per-line modulators. Per-line frequency and mix bounds, oscillator behavior, and DSP are project-authored choices, not Fractal settings or sound parity.</p>
         </div>
+        <div id="multi-delay-bandpass-controls" class="gain-controls">
+          <label class="mix-control" for="multi-delay-bandpass-master-frequency"><span>Master Filter Frequency Scale · project range</span><output for="multi-delay-bandpass-master-frequency">1.00×</output><input id="multi-delay-bandpass-master-frequency" type="range" min="0.25" max="4" step="0.01" value="1"></label>
+          <label class="mix-control" for="multi-delay-bandpass-master-q"><span>Master Filter Q Scale · 0 disables · project range</span><output for="multi-delay-bandpass-master-q">Off</output><input id="multi-delay-bandpass-master-q" type="range" min="0" max="2" step="0.01" value="0"></label>
+          <p id="multi-delay-bandpass-hint" class="hint">Project-authored constant-peak 2nd-order band-pass filters; Master Q 0 keeps them off. Filter modulation is not implemented. This bounded response avoids the Fractal guide’s constant-power Q gain increase and does not claim its DSP or sound.</p>
+        </div>
         <div id="multi-delay-chorus-controls" class="gain-controls">
           <label class="mix-control" for="multi-delay-chorus-master-rate"><span>Master Chorus Rate Scale · project range</span><output for="multi-delay-chorus-master-rate">1.00×</output><input id="multi-delay-chorus-master-rate" type="range" min="0.25" max="4" step="0.01" value="1"></label>
           <label class="mix-control" for="multi-delay-chorus-master-depth"><span>Master Chorus Depth Scale · project range</span><output for="multi-delay-chorus-master-depth">1.00×</output><input id="multi-delay-chorus-master-depth" type="range" min="0" max="2" step="0.01" value="1"></label>
@@ -3329,6 +3334,8 @@
             <label class="mix-control"><span>Pan</span><output></output><input data-control="pan" type="range" min="0" max="100" step="1" value="10"></label>
             <label class="mix-control"><span>Ring Mod Frequency · project range</span><output></output><input data-control="ringModFrequencyHz" type="range" min="20" max="20000" step="1" value="440"></label>
             <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>
+            <label class="mix-control"><span>Feedback Band-pass Frequency · project range</span><output></output><input data-control="bandpassFrequencyHz" type="range" min="100" max="10000" step="10" value="1000"></label>
+            <label class="mix-control"><span>Feedback Band-pass Q · project range</span><output></output><input data-control="bandpassQ" type="range" min="0.5" max="8" step="0.1" value="1"></label>
             <label class="mix-control"><span>Chorus LFO Rate · project range</span><output></output><input data-control="chorusRateHz" type="range" min="0.05" max="10" step="0.05" value="0.5"></label>
             <label class="mix-control"><span>Chorus LFO Depth · ms span, project range</span><output></output><input data-control="chorusDepthMs" type="range" min="0" max="5" step="0.1" value="0"></label>
           </div>
@@ -3345,6 +3352,8 @@
             <label class="mix-control"><span>Pan</span><output></output><input data-control="pan" type="range" min="0" max="100" step="1" value="35"></label>
             <label class="mix-control"><span>Ring Mod Frequency · project range</span><output></output><input data-control="ringModFrequencyHz" type="range" min="20" max="20000" step="1" value="440"></label>
             <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>
+            <label class="mix-control"><span>Feedback Band-pass Frequency · project range</span><output></output><input data-control="bandpassFrequencyHz" type="range" min="100" max="10000" step="10" value="1000"></label>
+            <label class="mix-control"><span>Feedback Band-pass Q · project range</span><output></output><input data-control="bandpassQ" type="range" min="0.5" max="8" step="0.1" value="1"></label>
             <label class="mix-control"><span>Chorus LFO Rate · project range</span><output></output><input data-control="chorusRateHz" type="range" min="0.05" max="10" step="0.05" value="0.5"></label>
             <label class="mix-control"><span>Chorus LFO Depth · ms span, project range</span><output></output><input data-control="chorusDepthMs" type="range" min="0" max="5" step="0.1" value="0"></label>
           </div>
@@ -3361,6 +3370,8 @@
             <label class="mix-control"><span>Pan</span><output></output><input data-control="pan" type="range" min="0" max="100" step="1" value="65"></label>
             <label class="mix-control"><span>Ring Mod Frequency · project range</span><output></output><input data-control="ringModFrequencyHz" type="range" min="20" max="20000" step="1" value="440"></label>
             <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>
+            <label class="mix-control"><span>Feedback Band-pass Frequency · project range</span><output></output><input data-control="bandpassFrequencyHz" type="range" min="100" max="10000" step="10" value="1000"></label>
+            <label class="mix-control"><span>Feedback Band-pass Q · project range</span><output></output><input data-control="bandpassQ" type="range" min="0.5" max="8" step="0.1" value="1"></label>
             <label class="mix-control"><span>Chorus LFO Rate · project range</span><output></output><input data-control="chorusRateHz" type="range" min="0.05" max="10" step="0.05" value="0.5"></label>
             <label class="mix-control"><span>Chorus LFO Depth · ms span, project range</span><output></output><input data-control="chorusDepthMs" type="range" min="0" max="5" step="0.1" value="0"></label>
           </div>
@@ -3377,6 +3388,8 @@
             <label class="mix-control"><span>Pan</span><output></output><input data-control="pan" type="range" min="0" max="100" step="1" value="90"></label>
             <label class="mix-control"><span>Ring Mod Frequency · project range</span><output></output><input data-control="ringModFrequencyHz" type="range" min="20" max="20000" step="1" value="440"></label>
             <label class="mix-control"><span>Ring Mod Mix · project range</span><output></output><input data-control="ringModMix" type="range" min="0" max="100" step="1" value="0"></label>
+            <label class="mix-control"><span>Feedback Band-pass Frequency · project range</span><output></output><input data-control="bandpassFrequencyHz" type="range" min="100" max="10000" step="10" value="1000"></label>
+            <label class="mix-control"><span>Feedback Band-pass Q · project range</span><output></output><input data-control="bandpassQ" type="range" min="0.5" max="8" step="0.1" value="1"></label>
             <label class="mix-control"><span>Chorus LFO Rate · project range</span><output></output><input data-control="chorusRateHz" type="range" min="0.05" max="10" step="0.05" value="0.5"></label>
             <label class="mix-control"><span>Chorus LFO Depth · ms span, project range</span><output></output><input data-control="chorusDepthMs" type="range" min="0" max="5" step="0.1" value="0"></label>
           </div>

@@ -9,6 +9,7 @@ namespace tabletfx {
 namespace {
 
 constexpr double kPiOverTwo = 1.57079632679489661923;
+constexpr double kPi = 3.14159265358979323846;
 constexpr float kTwoPi = 4.0F * static_cast<float>(kPiOverTwo);
 constexpr float kMaximumSeriesFeedback = 0.9F;
 
@@ -316,6 +317,27 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
             0.0F, kMaximumChorusLfoDepthMs);
     }
 
+    const float maximum_bandpass_hz = std::max(
+        kMinimumBandpassFrequencyHz,
+        std::min(kMaximumBandpassFrequencyHz, sample_rate_ * 0.45F));
+    for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
+        parameters.bandpass_frequency_hz[line] = bounded(
+            parameters.bandpass_frequency_hz[line],
+            parameters_.bandpass_frequency_hz[line],
+            kMinimumBandpassFrequencyHz, maximum_bandpass_hz);
+        parameters.bandpass_q[line] = bounded(
+            parameters.bandpass_q[line], parameters_.bandpass_q[line],
+            kMinimumBandpassQ, kMaximumBandpassQ);
+    }
+    parameters.master_filter_frequency_scale = bounded(
+        parameters.master_filter_frequency_scale,
+        parameters_.master_filter_frequency_scale,
+        kMinimumMasterFilterFrequencyScale,
+        kMaximumMasterFilterFrequencyScale);
+    parameters.master_filter_q_scale = bounded(
+        parameters.master_filter_q_scale, parameters_.master_filter_q_scale,
+        0.0F, kMaximumMasterFilterQScale);
+
     parameters.low_cut_hz = bounded(parameters.low_cut_hz,
         parameters_.low_cut_hz, 0.0F, maximum_filter_hz);
     parameters.high_cut_hz = bounded(parameters.high_cut_hz,
@@ -332,6 +354,7 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
     parameters.level_db = bounded(parameters.level_db,
         parameters_.level_db, -24.0F, 12.0F);
     parameters_ = parameters;
+    prepare_bandpass_filters();
     effective_mix_ = parameters_.global_mix_enabled
         ? std::clamp(parameters_.mix + parameters_.global_mix_offset,
                      0.0F, 1.0F)
@@ -711,6 +734,94 @@ float MultiDelay::filter_line(float input, std::size_t line) noexcept {
         : 0.0F;
 }
 
+void MultiDelay::prepare_bandpass_filters() noexcept {
+    const bool supported =
+        parameters_.topology != MultiDelayTopology::quad_diffusor;
+    const bool output_only =
+        parameters_.topology == MultiDelayTopology::quad_tap_band;
+    if (output_only != bandpass_output_only_) {
+        bandpass_state_.fill({});
+        bandpass_output_only_ = output_only;
+    }
+    const float maximum_frequency = std::max(
+        kMinimumBandpassFrequencyHz,
+        std::min(kMaximumBandpassFrequencyHz, sample_rate_ * 0.45F));
+    for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
+        const bool enabled = supported && parameters_.master_filter_q_scale > 0.0F;
+        if (!enabled && bandpass_enabled_[line]) {
+            bandpass_state_[line] = {};
+        }
+        bandpass_enabled_[line] = enabled;
+        bool feedback_route = false;
+        if (enabled && !output_only) {
+            switch (parameters_.topology) {
+            case MultiDelayTopology::quad_parallel:
+                feedback_route = parameters_.feedback[line] != 0.0F ||
+                                 parameters_.cross_feedback[line] != 0.0F;
+                break;
+            case MultiDelayTopology::quad_series:
+                feedback_route = parameters_.series_feedback != 0.0F;
+                break;
+            case MultiDelayTopology::quad_tap:
+            case MultiDelayTopology::quad_tape:
+                feedback_route = parameters_.feedback[line] != 0.0F;
+                break;
+            case MultiDelayTopology::quad_diffusor:
+            case MultiDelayTopology::quad_tap_band:
+                break;
+            }
+        }
+        if (!feedback_route && bandpass_feedback_enabled_[line]) {
+            bandpass_state_[line] = {};
+        }
+        bandpass_feedback_enabled_[line] = feedback_route;
+        if (!enabled) continue;
+
+        const float frequency = std::clamp(
+            parameters_.bandpass_frequency_hz[line] *
+                parameters_.master_filter_frequency_scale,
+            kMinimumBandpassFrequencyHz, maximum_frequency);
+        const float q = std::clamp(
+            parameters_.bandpass_q[line] * parameters_.master_filter_q_scale,
+            kMinimumBandpassQ, kMaximumEffectiveBandpassQ);
+        const double omega = 2.0 * kPi * static_cast<double>(frequency) /
+                             static_cast<double>(sample_rate_);
+        const double sine = std::sin(omega);
+        const double cosine = std::cos(omega);
+        const double alpha = sine / (2.0 * static_cast<double>(q));
+        const double inverse_a0 = 1.0 / (1.0 + alpha);
+
+        // Project-authored RBJ constant-peak band-pass. This avoids the
+        // resonant gain boost that the Fractal guide warns can run away.
+        bandpass_coefficients_[line] = {
+            static_cast<float>(alpha * inverse_a0),
+            0.0F,
+            static_cast<float>(-alpha * inverse_a0),
+            static_cast<float>(-2.0 * cosine * inverse_a0),
+            static_cast<float>((1.0 - alpha) * inverse_a0),
+        };
+    }
+}
+
+float MultiDelay::apply_bandpass(float input, std::size_t line) noexcept {
+    if (line >= multi_delay_line_count || !bandpass_enabled_[line]) {
+        return input;
+    }
+    const auto& coefficients = bandpass_coefficients_[line];
+    auto& state = bandpass_state_[line];
+    const float output = coefficients.b0 * input + state.z1;
+    const float z1 = coefficients.b1 * input -
+                     coefficients.a1 * output + state.z2;
+    const float z2 = coefficients.b2 * input - coefficients.a2 * output;
+    if (!std::isfinite(output) || !std::isfinite(z1) || !std::isfinite(z2)) {
+        state = {};
+        return 0.0F;
+    }
+    state.z1 = z1;
+    state.z2 = z2;
+    return output;
+}
+
 float MultiDelay::safe_signal(float value) noexcept {
     if (!std::isfinite(value)) return 0.0F;
     return std::clamp(value, -kMaximumSignal, kMaximumSignal);
@@ -776,6 +887,9 @@ void MultiDelay::process(std::span<float> interleaved,
                     delayed = read_voice_delay(line);
                 }
                 tap_outputs[line] = filter_line(delayed, line);
+                if (parameters_.topology == MultiDelayTopology::quad_tap_band) {
+                    tap_outputs[line] = apply_bandpass(tap_outputs[line], line);
+                }
                 if (ring_mod_active_) {
                     tap_outputs[line] = apply_ring_modulation(
                         tap_outputs[line], line);
@@ -783,7 +897,9 @@ void MultiDelay::process(std::span<float> interleaved,
                 feedback_taps[line] =
                     parameters_.topology == MultiDelayTopology::quad_tap_band
                         ? delayed
-                        : tap_outputs[line];
+                        : bandpass_feedback_enabled_[line]
+                            ? apply_bandpass(tap_outputs[line], line)
+                            : tap_outputs[line];
                 const float levelled = tap_outputs[line] * line_gains_[line];
                 if (channels == 1U) {
                     wet_mono += levelled;
@@ -798,12 +914,12 @@ void MultiDelay::process(std::span<float> interleaved,
                 line_inputs[0] = effect_input;
                 for (std::size_t line = 1;
                      line < multi_delay_line_count; ++line) {
-                    line_inputs[line] = tap_outputs[line - 1U];
+                    line_inputs[line] = feedback_taps[line - 1U];
                 }
                 line_inputs[parameters_.series_feedback_return] = safe_signal(
                     line_inputs[parameters_.series_feedback_return] +
                     parameters_.series_feedback *
-                        tap_outputs[parameters_.series_feedback_send]);
+                        feedback_taps[parameters_.series_feedback_send]);
                 for (std::size_t line = 0;
                      line < multi_delay_line_count; ++line) {
                     const std::size_t write_index =
@@ -865,6 +981,7 @@ void MultiDelay::reset() noexcept {
     low_cut_input_.fill(0.0F);
     low_cut_output_.fill(0.0F);
     high_cut_output_.fill(0.0F);
+    bandpass_state_.fill({});
     ring_mod_sine_.fill(0.0F);
     ring_mod_cosine_.fill(1.0F);
     ring_mod_normalization_counter_ = 0U;

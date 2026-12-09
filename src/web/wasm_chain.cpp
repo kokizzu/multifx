@@ -2895,6 +2895,21 @@ public:
         delay->configure(parameters);
     }
 
+    void configure_multi_delay_bandpass(
+        float frequency_1_hz, float frequency_2_hz,
+        float frequency_3_hz, float frequency_4_hz,
+        float q_1, float q_2, float q_3, float q_4,
+        float master_frequency_scale, float master_q_scale) noexcept {
+        auto* delay = static_cast<tabletfx::MultiDelay*>(effects_[72].effect.get());
+        auto parameters = delay->parameters();
+        parameters.bandpass_frequency_hz = {
+            frequency_1_hz, frequency_2_hz, frequency_3_hz, frequency_4_hz};
+        parameters.bandpass_q = {q_1, q_2, q_3, q_4};
+        parameters.master_filter_frequency_scale = master_frequency_scale;
+        parameters.master_filter_q_scale = master_q_scale;
+        delay->configure(parameters);
+    }
+
     void configure_porta_preamp(float gain_1_db, float gain_2_db,
                                 float bass_db, float treble_db,
                                 float level_db) noexcept {
@@ -9424,6 +9439,19 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_chorus_master(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_multi_delay_chorus_master(
             rate_scale, depth_scale);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_bandpass(
+    void* opaque,
+    float frequency_1_hz, float frequency_2_hz,
+    float frequency_3_hz, float frequency_4_hz,
+    float q_1, float q_2, float q_3, float q_4,
+    float master_frequency_scale, float master_q_scale) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_multi_delay_bandpass(
+            frequency_1_hz, frequency_2_hz, frequency_3_hz, frequency_4_hz,
+            q_1, q_2, q_3, q_4, master_frequency_scale, master_q_scale);
     }
 }
 

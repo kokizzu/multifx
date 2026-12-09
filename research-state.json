@@ -4,50 +4,40 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "cd2a396b4f182b1bbeffc9bb5322ccf7bb4c2a91",
+  "previous_checkpoint_commit": "6368d3846dd65ab5b062e2ac1e5115e4f15e5df0",
   "latest_audit": {
-    "name": "HeadRush Prime Drum Machine Fill Select / enabled-fill selection — project-authored controls",
-    "device": "HeadRush Prime. Fill Select modes are described by User Guide v5.0.0 §4.11.3; the current Downloads page lists v5.2 guide/firmware, but v5.2 notes do not establish that Fill Select behavior is unchanged. Installed firmware is unknown.",
-    "feature": "Four-fill project-authored selection on existing Loop & performance picker ID 127; no new picker row or active-model-count change.",
+    "name": "Fractal FM9-family Multi-Delay per-tap feedback BPF — static subset",
+    "device": "Fractal Audio Systems Blocks Guide, November 2026; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Project-authored static per-tap constant-peak BPFs at existing Delay picker ID 72; no new picker row or active-model-count change.",
     "date": "2026-12-10",
-    "picker_index": 127,
-    "display_number": 128,
-    "category": "Loop & performance",
+    "picker_index": 72,
+    "display_number": 73,
+    "category": "Delay",
     "official_sources": [
       {
-        "title": "HeadRush Prime User Guide",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
-        "revision": "v5.0.0 §4.11.3, printed pp. 46–47: Rnd-Rob uses available fills in list order; Random chooses randomly; numbered entries select a specific fill; enable boxes filter Round Robin/Random. Screenshot shows eight slots/four enabled as an example, not a universal count/default."
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "revision": "November 2026, printed pp. 64–66: four per-tap bandpass filters in the feedback loop, individual Frequency/Q, Master Filter Frequency/Q, high-Q constant-power gain warning, minimum Master Q disables, and Filter LFO phase mapping. Quad Tap Band filters are outside the loop."
       },
       {
-        "title": "HeadRush Prime firmware update notes",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-        "revision": "Cumulative v5.2.0 notes checked for Fill Select behavior; no Fill Select control change is described. This does not prove v5.0 behavior persists on all v5.2 units. Installed firmware is unknown."
-      },
-      {
-        "title": "HeadRush Prime Downloads",
-        "url": "https://www.headrushfx.com/downloads",
-        "revision": "Current Downloads page lists the v5.2 User Guide and firmware."
-      },
-      {
-        "title": "HeadRush Drum Machine setup and troubleshooting",
-        "url": "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting",
-        "revision": "Covers Drum Machine triggering and MIDI; does not provide a complete Fill Select mode/default table."
+        "title": "FM9 Downloads and firmware",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "FM9 v12.0 listing names Original/Turbo rather than Mark II Turbo separately; exact guide applicability and installed firmware are unknown."
       }
     ],
-    "documented_controls": "Prime v5.0.0 Fill Select offers Rnd-Rob (available fills in list order), Random, and numbered fixed-fill choices. Enable boxes determine which fills are available to Random or Round Robin. Screenshot count and enable state are examples only. Numeric defaults and current installed-unit behavior are not established.",
-    "project_controls": "Four original generated turnaround variations; Fixed, Round-robin, and Random modes; four-bit enabled mask. Defaults are Fixed Fill 1 and all four project fills enabled. With an empty mask, project behavior falls back to the fixed choice. Auto Fill uses the selected mode. All fills, count, defaults, and fallback are project-authored, not Prime settings or patterns.",
-    "status": "Native focused tests, local prerecorded-guitar HeadlessChrome/WASM playback, Windows WASAPI processor/parser regression, and MinGW cross-build pass. Full suite and documentation/research validation are recorded in verification. Native state is 49,568 B; active browser/WASM state is 49,552 B and disabled state is 0 B. Processing adds no allocation, buffer, or fixed latency. No Prime samples, factory patterns, settings, DSP, or sound parity is claimed.",
+    "documented_controls": "Per-tap Frequency 1–4 and Q 1–4; Master Filter Frequency/Q; minimum Master Q disables filtering. The guide describes four filters inside feedback and a matching Filter LFO with the delay-LFO tap phase distribution. It warns that its constant-power filter gain rises with Q and can run away. Quad Tap Band is the output-side exception.",
+    "project_controls": "Existing Delay ID 72, no new row. Project-authored RBJ second-order constant-peak BPFs; per-tap Frequency 100–10,000 Hz (1,000 default), Q 0.5–8 (1 default), Master Frequency 0.25–4× (1×), and Master Q 0–2× (0/off). Quad Tap Band stays output-filtered; Diffusor does not expose per-tap filters. Ranges, defaults, filter law, and DSP are not Fractal settings/parity. Filter LFO modulation remains open.",
+    "status": "Static BPF implementation is verified. `make -s test` passes all 13 fixture-safety checks, 6 descriptor tests, and 167/167 CTests. Focused native and HeadlessChrome 151 local prerecorded-stereo-guitar tests pass; the browser capture changes with the filters enabled. MinGW Windows cross-build and WASAPI host CTest pass. The matched desktop benchmark shows 0.1887% p95 callback-budget use with filters off and 0.2078% with all four active; 0/20,000 deadline misses. Full Multi-Delay state is 525,352 B. No delay buffer, fixed latency, or process-time allocation is added.",
     "verification": {
-      "native": "make -s test-prime-drum-machine passes focused tests for defaults and bounds, deterministic Random choices, Round-robin order, empty and single-enabled sets, Auto Fill selection, distinct project variations, and preserved default Fill 1.",
-      "browser": "make -s web-test-prime-drum-machine passes HeadlessChrome 151 at 48 kHz using the existing prerecorded stereo Guitar-TECHS DI. Fill 2 vs. Fill 3 RMS difference is 0.0097417248. Single-enabled Round-robin and Random each match Fixed Fill 3 at RMS 0. Active effect state is 49,552 B; disabled state is 0 B; added fixed latency is 0 frames.",
-      "windows": "make -s test-windows-host passes the WASAPI live-effect processor/parser regression (1/1), including fill-request delivery without callback allocation. make -s windows-cross-build passes the MinGW build including the live host; physical Windows playback is not tested.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 2,000 warm-up/10,000 measured callbacks/profile; input restore is outside the timed process() region. Stress uses 300 BPM, one-bar phrases, and Auto Fill every bar (selection about once each 300 callbacks). Fixed p50/p95/p99/p99.9/max is 0.190/0.259/0.350/0.604/5.078%; Round-robin 0.191/0.281/0.345/0.764/2.909%; Random 0.195/0.274/0.380/0.789/25.992% of one callback deadline. All had zero deadline misses and zero process allocations; native state was 49,568 B. The 25.992% maximum (about 693 us) is an isolated desktop scheduling outlier, not a stable DSP estimate. Selection runs at fill boundaries, not per sample.",
-      "documentation": "Full make -s test passes 13 fixture-safety tests, 6 effect-descriptor tests, documentation validation, and 167/167 CTests. make -s test-docs verifies 330 source requirements and 350 tracked rows. After state update, make -s research-verify verifies 149 completed checkpoints and 17 queued items; jq empty research-state.json and git diff --check pass."
+      "native": "make -s test-fractal-multitap-global-mix passes 1/1 focused CTest for default-off sample identity, feedback routing, first echo, output-side Quad Tap Band, bounds, high-Q/max-feedback finite stress, reset, callback partitions, and no allocations. Full make -s test passes 13 fixture-safety checks, 6 descriptor tests, and 167/167 CTests.",
+      "browser": "make -s web-test-fractal-multitap-global-mix passes HeadlessChrome 151 using the existing local prerecorded stereo Guitar-TECHS DI at 48 kHz. The feedback BPF changes captured audio (RMS difference 0.0014858312063880334; alignment −1 frame); Global Mix default-off identity, Ring Mod, Chorus, browser/native comparison, and existing Stereo Tape Echo/C-Verb checks pass.",
+      "windows": "make -s windows-cross-build passes the MinGW build including tabletfx_core and the offline renderer. The WASAPI live-effect processor CTest passes in the full Linux suite; this is not native Windows device playback.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128 frames/2.6667 ms, 3,000 warm-up and 20,000 measured callbacks. Matched Master Q off p50/p95/p99/p99.9/max: 0.1819/0.1887/0.3116/0.5681/1.7614%; all four BPFs active at Master Q 1: 0.2063/0.2078/0.3154/0.7054/3.5247%. Measured p95 delta +0.0191 percentage points in this run; run-to-run variation means this is not a stable incremental CPU estimate. Both profiles have 0/20,000 deadline misses. Full state is 525,352 B, +160 B versus the pre-BPF record.",
+      "documentation": "make -s test-docs verifies 330 source requirements and 350 tracked rows. make -s research-verify, JSON syntax validation, and git diff --check pass. No GitHub workflow files changed."
     },
     "remaining": [
-      "Human listening, Prime hardware comparison, installed firmware confirmation, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual.",
-      "Prime v5.2 Fill Select continuity is unknown. Next Pattern transition modes remain unimplemented. Prime factory patterns, samples, algorithm, DSP, settings, and sound parity are not claimed."
+      "Implement and test the documented Filter LFO modulation as a separate checkpoint; the guide does not publish numeric ranges/defaults.",
+      "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual."
     ]
   },
   "continuation_cursor": {
@@ -4192,19 +4182,38 @@
       },
       "qualification": "Project-authored four-fill modes and mask; the four variants and defaults are not Prime factory patterns. Next Pattern modes remain outside this implementation.",
       "status": "Native focused tests, local prerecorded-guitar HeadlessChrome/WASM playback, Windows WASAPI processor/parser regression, and MinGW cross-build pass. Full suite and documentation/research validation are recorded in verification. Native state is 49,568 B; active browser/WASM state is 49,552 B and disabled state is 0 B. Processing adds no allocation, buffer, or fixed latency. No Prime samples, factory patterns, settings, DSP, or sound parity is claimed."
+    },
+    {
+      "name": "Fractal FM9-family Multi-Delay per-tap feedback BPF — static subset",
+      "device": "Fractal Audio Systems Blocks Guide, November 2026; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored constant-peak feedback BPFs on existing Delay picker ID 72; no new row or active-model-count change.",
+      "date": "2026-12-10",
+      "picker_index": 72,
+      "category": "Delay",
+      "official_source": {
+        "title": "Fractal Audio Systems Blocks Guide and FM9 Downloads",
+        "revision": "November 2026 Blocks Guide, printed pp. 64–66; v12.0 downloads list Original/Turbo, not Mark II Turbo separately.",
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ],
+        "qualification": "The guide documents individual per-tap BPFs in the feedback loop, a Master Q minimum that disables them, high-Q constant-power gain/runaway risk, Filter LFO controls, and Quad Tap Band filters outside the loop. Exact SKU applicability and installed firmware remain unknown."
+      },
+      "qualification": "Project ranges, defaults, RBJ constant-peak coefficient law, and DSP are independent implementation choices. No Fractal settings, algorithm, DSP, or sound parity is claimed.",
+      "status": "Focused native/browser tests, full 167/167 CTests, documentation checks, and MinGW Windows cross-build pass. Local prerecorded-stereo-guitar Play changes output. Matched p95 callback cost is 0.1887% off / 0.2078% all-four-active; both profiles have zero deadline misses. Full Multi-Delay state is 525,352 B; no delay buffer, fixed latency, or process-time allocation is added. Filter LFO and manual/device checks remain open."
     }
   ],
   "previous_checkpoint": {
-    "name": "HeadRush Prime Drum Machine Accent Select / One-Shot / Quantize / Volume — project-authored controls",
-    "date": "2026-12-09",
-    "category": "Loop & performance",
-    "status": "Native focused tests and full 167/167 CTest suite pass. HeadlessChrome 151 Play with the existing local stereo Guitar-TECHS DI, Windows WASAPI processor test, and MinGW live-host build pass. Active Snare p50/p95/p99/p99.9/max is 0.205/0.282/0.307/0.563/0.995% of a 2.667 ms callback budget; all 10,000 callbacks meet deadline with zero processing allocations. Native state is 49,560 B; active WASM effect state is 49,536 B and disabled state 0 B. Added fixed latency is 0 frames. No Prime DSP, algorithm, settings, factory samples/patterns, or sound parity is claimed."
-  },
-  "current_checkpoint": {
     "name": "HeadRush Prime Drum Machine Fill Select / enabled-fill selection — project-authored controls",
     "date": "2026-12-10",
     "category": "Loop & performance",
     "status": "Native focused tests, local prerecorded-guitar HeadlessChrome/WASM playback, Windows WASAPI processor/parser regression, and MinGW cross-build pass. Full suite and documentation/research validation are recorded in verification. Native state is 49,568 B; active browser/WASM state is 49,552 B and disabled state is 0 B. Processing adds no allocation, buffer, or fixed latency. No Prime samples, factory patterns, settings, DSP, or sound parity is claimed."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Multi-Delay per-tap feedback BPF — static subset",
+    "date": "2026-12-10",
+    "category": "Delay",
+    "status": "Static project-authored per-tap feedback BPFs are implemented and tested at existing Delay ID 72. Full 167/167 CTests, focused HeadlessChrome local-guitar playback, docs/research validation, and MinGW Windows cross-build pass. The matched host p95 is 0.1887% of callback budget with filters off and 0.2078% with four active; both profiles have zero misses. Full object-inclusive state is 525,352 B; no added buffer, fixed latency, or process allocation. Filter LFO modulation and manual/device verification remain."
   },
   "next_research": [
     {
@@ -5894,6 +5903,39 @@
       "remaining": [
         "Human listening, Prime hardware comparison, installed firmware confirmation, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual.",
         "Prime v5.2 Fill Select continuity is unknown. Next Pattern transition modes remain unimplemented. Prime factory patterns, samples, algorithm, DSP, settings, and sound parity are not claimed."
+      ]
+    },
+    {
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Static per-tap feedback BPF subset on the existing Multi-Delay at picker ID 72",
+      "date": "2026-12-10",
+      "picker_index": 72,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026, printed pp. 64–66."
+        },
+        {
+          "title": "FM9 Downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Firmware v12.0 lists Original/Turbo without separately naming Mark II Turbo; installed firmware unknown."
+        }
+      ],
+      "documented_controls": "Four bandpass filters are inside the feedback loop with individual tap Frequency/Q and Master Filter Frequency/Q. Minimum Master Q disables them. Fractal warns high-Q constant-power gain can cause runaway feedback. The Filter LFO shares delay-LFO controls and tap phase mapping; Quad Tap Band filters are outside feedback.",
+      "project_controls": "Project-authored RBJ second-order constant-peak filters at existing Delay ID 72. Per-tap Frequency 100–10,000 Hz (default 1,000), Q 0.5–8 (default 1), Master Frequency 0.25–4× (default 1×), and Master Q 0–2× (default 0/off). Quad Tap Band is output-filtered; Diffusor omits per-tap filters. No new row or active-model-count change.",
+      "status": "Static BPF subset is fully tested and published after commit verification. No Fractal parameter, algorithm, DSP, or sound parity is claimed.",
+      "verification": {
+        "native": "make -s test-fractal-multitap-global-mix and full make -s test pass; 1/1 focused CTest, 167/167 total CTests, 13 fixture-safety checks, and 6 effect-descriptor checks. Coverage includes default identity, route placement, stability, reset, partition invariance, and no allocations.",
+        "browser": "make -s web-test-fractal-multitap-global-mix passes HeadlessChrome 151 using the local prerecorded stereo Guitar-TECHS DI; feedback BPF on/off RMS difference 0.0014858312 and alignment −1 frame. Global Mix, Ring Mod, Chorus, browser/native comparison, and existing browser smokes pass.",
+        "windows": "make -s windows-cross-build passes MinGW compilation; full CTest includes the WASAPI live-effect processor regression. Physical Windows device playback was not tested.",
+        "performance": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up/20,000 callbacks: filter off p50/p95/p99/p99.9/max 0.1819/0.1887/0.3116/0.5681/1.7614%; all four on 0.2063/0.2078/0.3154/0.7054/3.5247%; p95 difference +0.0191 percentage points in this run. Both 0/20,000 misses. Total object-inclusive state 525,352 B, +160 B versus the recorded pre-BPF state; no buffer, fixed latency, or process allocation added. These host processor timings are not device or Fractal DSP estimates.",
+        "documentation": "make -s test-docs verifies 330 source requirements and 350 tracked rows; research-state JSON and make -s research-verify pass."
+      },
+      "remaining": [
+        "Filter LFO modulation is the next source-backed implementation gap; numeric bounds/defaults are unpublished and must remain project-authored.",
+        "Human listening, physical FM9 comparison, installed firmware, exact Mark II Turbo applicability, native Windows audio-device runtime, and sustained Android/Linux/Windows target-device timing remain manual."
       ]
     }
   ],

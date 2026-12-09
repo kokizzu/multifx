@@ -146,6 +146,111 @@ void test_quad_tap_band_places_filters_outside_feedback_loop() {
             "Quad Tap Band must filter audible taps outside the feedback loop");
 }
 
+void test_per_tap_bandpass_filters_only_feedback_returns() {
+    const auto render = [](tabletfx::MultiDelayParameters parameters) {
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+        std::array<float, 40> mono{};
+        mono[0] = 1.0F;
+        delay.process(mono, 1U);
+        return mono;
+    };
+    auto base = impulse_parameters();
+    base.topology = tabletfx::MultiDelayTopology::quad_tap;
+    base.time_ms = {1.0F, 2.0F, 3.0F, 4.0F};
+    base.level = {1.0F, 0.0F, 0.0F, 0.0F};
+    base.pan.fill(0.5F);
+    base.feedback[0] = 0.5F;
+    base.master_feedback = 1.0F;
+    const auto unfiltered = render(base);
+
+    auto disabled = base;
+    disabled.bandpass_frequency_hz = {1000.0F, 2200.0F, 3300.0F, 4400.0F};
+    disabled.bandpass_q = {2.0F, 3.0F, 4.0F, 5.0F};
+    disabled.master_filter_frequency_scale = 1.0F;
+    disabled.master_filter_q_scale = 0.0F;
+    require(render(disabled) == unfiltered,
+            "minimum Master Filter Q must preserve every legacy sample exactly");
+
+    auto enabled = disabled;
+    enabled.master_filter_q_scale = 1.0F;
+    const auto filtered = render(enabled);
+    require(filtered[8] == unfiltered[8] &&
+                std::abs(filtered[16] - unfiltered[16]) > 1e-3F,
+            "feedback BPF must leave the first echo unchanged and color later repeats");
+
+    auto second_tap_only = base;
+    second_tap_only.bandpass_frequency_hz[1] = 1200.0F;
+    second_tap_only.bandpass_q[1] = 2.0F;
+    second_tap_only.master_filter_q_scale = 1.0F;
+    auto unchanged_unused_tap = second_tap_only;
+    unchanged_unused_tap.bandpass_frequency_hz[1] = 1000.0F;
+    unchanged_unused_tap.bandpass_q[1] = 1.0F;
+    require(render(second_tap_only) == render(unchanged_unused_tap),
+            "a tap with zero feedback must not be changed by its feedback filter");
+
+    auto bounded = enabled;
+    bounded.bandpass_frequency_hz[0] = std::numeric_limits<float>::infinity();
+    bounded.bandpass_q[0] = 1000.0F;
+    bounded.master_filter_frequency_scale = -1.0F;
+    bounded.master_filter_q_scale = 1000.0F;
+    tabletfx::MultiDelay normalized(8000.0F, 100.0F, bounded);
+    const auto actual = normalized.parameters();
+    require(actual.bandpass_frequency_hz[0] == 1000.0F &&
+                actual.bandpass_q[0] == 8.0F &&
+                actual.master_filter_frequency_scale == 0.25F &&
+                actual.master_filter_q_scale == 2.0F,
+            "project-authored Multi-Delay band-pass bounds must be enforced");
+
+    auto quad_tap_band = enabled;
+    quad_tap_band.topology = tabletfx::MultiDelayTopology::quad_tap_band;
+    auto quad_tap_band_off = quad_tap_band;
+    quad_tap_band_off.master_filter_q_scale = 0.0F;
+    require(render(quad_tap_band)[8] != render(quad_tap_band_off)[8],
+            "Quad Tap Band must keep its band-pass filters on the audible output path");
+
+    auto stressed = enabled;
+    stressed.topology = tabletfx::MultiDelayTopology::quad_parallel;
+    stressed.time_ms.fill(1.0F);
+    stressed.feedback.fill(0.45F);
+    stressed.cross_feedback.fill(0.45F);
+    stressed.bandpass_q.fill(8.0F);
+    stressed.master_filter_q_scale = 2.0F;
+    tabletfx::MultiDelay stable(8000.0F, 100.0F, stressed);
+    std::array<float, 16000> tail{};
+    tail[0] = 1.0F;
+    stable.process(tail, 1U);
+    require(std::all_of(tail.begin(), tail.end(), [](float sample) {
+                return std::isfinite(sample) && std::abs(sample) <= 8.0F;
+            }),
+            "high-Q feedback band-pass stress must remain finite and bounded");
+
+    tabletfx::MultiDelay resettable(8000.0F, 100.0F, enabled);
+    std::array<float, 40> before_reset{};
+    std::array<float, 40> after_reset{};
+    before_reset[0] = 1.0F;
+    after_reset[0] = 1.0F;
+    resettable.process(before_reset, 1U);
+    resettable.reset();
+    resettable.process(after_reset, 1U);
+    require(before_reset == after_reset,
+            "reset must restore deterministic band-pass feedback state");
+
+    tabletfx::MultiDelay whole(8000.0F, 100.0F, enabled);
+    tabletfx::MultiDelay partitioned(8000.0F, 100.0F, enabled);
+    std::array<float, 128> whole_audio{};
+    std::array<float, 128> partitioned_audio{};
+    for (std::size_t index = 0; index < whole_audio.size(); ++index) {
+        const float sample = 0.2F * std::sin(0.09F * static_cast<float>(index));
+        whole_audio[index] = sample;
+        partitioned_audio[index] = sample;
+    }
+    whole.process(whole_audio, 1U);
+    partitioned.process(std::span<float>(partitioned_audio.data(), 37U), 1U);
+    partitioned.process(std::span<float>(partitioned_audio.data() + 37U, 91U), 1U);
+    require(whole_audio == partitioned_audio,
+            "band-pass feedback output must be invariant to callback partitioning");
+}
+
 void test_quad_tape_motor_speed_scales_times_and_bends_echo_pitch() {
     auto parameters = impulse_parameters();
     parameters.topology = tabletfx::MultiDelayTopology::quad_tape;
@@ -988,6 +1093,7 @@ void test_memory_cap_reset_and_process_no_allocations() {
     parameters.chorus_lfo[0].depth_ms = 2.0F;
     parameters.ring_mod_mix[0] = 0.35F;
     parameters.master_ring_mod_mix = 1.0F;
+    parameters.master_filter_q_scale = 0.75F;
     parameters.global_mix_enabled = true;
     parameters.global_mix_offset = 0.1F;
     tabletfx::MultiDelay delay(48000.0F, 100.0F, parameters);
@@ -1027,6 +1133,7 @@ int main() {
         test_cyclic_cross_feedback_routes_between_lines();
         test_quad_tap_keeps_four_feedback_lines_independent();
         test_quad_tap_band_places_filters_outside_feedback_loop();
+        test_per_tap_bandpass_filters_only_feedback_returns();
         test_quad_tape_motor_speed_scales_times_and_bends_echo_pitch();
         test_self_feedback_and_negative_phase();
         test_tempo_sync_and_project_bounds();

@@ -121,6 +121,15 @@ struct MultiDelayParameters {
     // Project-authored neutral scales for Fractal's documented master controls.
     float master_chorus_rate_scale = 1.0F;
     float master_chorus_depth_scale = 1.0F;
+    // Project-authored second-order band-pass filters for the four delay taps.
+    // The Master Q scale at zero disables them; 1.0 enables the per-tap Q.
+    // Quad Tap Band applies these to audible outputs, outside its feedback.
+    std::array<float, multi_delay_line_count> bandpass_frequency_hz{
+        1000.0F, 1000.0F, 1000.0F, 1000.0F};
+    std::array<float, multi_delay_line_count> bandpass_q{
+        1.0F, 1.0F, 1.0F, 1.0F};
+    float master_filter_frequency_scale = 1.0F;
+    float master_filter_q_scale = 0.0F;
 };
 
 /*
@@ -159,7 +168,11 @@ struct MultiDelayParameters {
  * proprietary tape model. Per-tap tape coloration, the guide's two-second
  * diffuser DSP, per-stage stereo filters/spread, individual BPF/comb/ring-mod/
  * chorus processing, ducker, envelope follower, and full EQ page are not
- * implemented. The guide names two LFOs and ten waveform types and describes
+ * implemented. Project-authored 2nd-order constant-peak BPFs now shape the
+ * feedback taps, with the documented Quad Tap Band exception kept outside its
+ * feedback loop. They use bounded project ranges and do not reproduce
+ * Fractal's constant-power filter gain. BPF modulation remains unimplemented.
+ * The guide names two LFOs and ten waveform types and describes
  * Phase at Tap 2 with Tap 3/4 inversions. This implementation applies each LFO
  * to all four taps using offsets [0, phase, 180, phase+180] and sums both
  * contributions; that routing, the waveform transfer functions, phase bounds
@@ -229,6 +242,14 @@ private:
     static constexpr float kMaximumMasterChorusRateScale = 4.0F;
     static constexpr float kMinimumMasterChorusDepthScale = 0.0F;
     static constexpr float kMaximumMasterChorusDepthScale = 2.0F;
+    static constexpr float kMinimumBandpassFrequencyHz = 100.0F;
+    static constexpr float kMaximumBandpassFrequencyHz = 10000.0F;
+    static constexpr float kMinimumBandpassQ = 0.5F;
+    static constexpr float kMaximumBandpassQ = 8.0F;
+    static constexpr float kMinimumMasterFilterFrequencyScale = 0.25F;
+    static constexpr float kMaximumMasterFilterFrequencyScale = 4.0F;
+    static constexpr float kMaximumMasterFilterQScale = 2.0F;
+    static constexpr float kMaximumEffectiveBandpassQ = 12.0F;
     static constexpr float kMaximumLinkFeedback = 0.45F;
     static constexpr float kMinimumMotorSpeed = 0.8F;
     static constexpr float kMaximumMotorSpeed = 1.2F;
@@ -249,6 +270,9 @@ private:
                                           std::size_t line) const noexcept;
     [[nodiscard]] float read_voice_delay(std::size_t line) const noexcept;
     [[nodiscard]] float filter_line(float input, std::size_t line) noexcept;
+    [[nodiscard]] float apply_bandpass(float input,
+                                       std::size_t line) noexcept;
+    void prepare_bandpass_filters() noexcept;
     [[nodiscard]] static float safe_signal(float value) noexcept;
     void update_line_times(bool initialize_tape_heads = false) noexcept;
     void prepare_time_lfos() noexcept;
@@ -281,6 +305,23 @@ private:
     std::array<float, multi_delay_line_count> low_cut_input_{};
     std::array<float, multi_delay_line_count> low_cut_output_{};
     std::array<float, multi_delay_line_count> high_cut_output_{};
+    struct BandpassCoefficients {
+        float b0 = 1.0F;
+        float b1 = 0.0F;
+        float b2 = 0.0F;
+        float a1 = 0.0F;
+        float a2 = 0.0F;
+    };
+    struct BandpassState {
+        float z1 = 0.0F;
+        float z2 = 0.0F;
+    };
+    std::array<BandpassCoefficients, multi_delay_line_count>
+        bandpass_coefficients_{};
+    std::array<BandpassState, multi_delay_line_count> bandpass_state_{};
+    std::array<bool, multi_delay_line_count> bandpass_enabled_{};
+    std::array<bool, multi_delay_line_count> bandpass_feedback_enabled_{};
+    bool bandpass_output_only_ = false;
     float low_cut_alpha_ = 0.0F;
     bool low_cut_enabled_ = false;
     float high_cut_coefficient_ = 0.0F;
