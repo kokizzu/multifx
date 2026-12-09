@@ -1109,6 +1109,19 @@ Options parse_options(int argc, char** argv, int first) {
                     throw std::invalid_argument(
                         "Manual through-zero flanger phase reverse must be none, left, right, or both");
                 }
+            } else if (setting == "tempo-sync") {
+                const std::string_view value(argv[++i]);
+                if (value == "on") {
+                    options.manual_thru_zero_flanger.tempo_sync = true;
+                } else if (value == "off") {
+                    options.manual_thru_zero_flanger.tempo_sync = false;
+                } else {
+                    throw std::invalid_argument(
+                        "Manual through-zero flanger tempo sync must be on or off");
+                }
+            } else if (setting == "tap-division") {
+                options.manual_thru_zero_flanger.tap_division =
+                    parse_delay_division(argv[++i]);
             } else {
                 const float value = parse_float(key, argv[++i]);
                 if (setting == "minimum-time-ms") {
@@ -1127,6 +1140,8 @@ Options parse_options(int argc, char** argv, int first) {
                     options.manual_thru_zero_flanger.smoothing_ms = value;
                 } else if (setting == "lfo-rate-hz") {
                     options.manual_thru_zero_flanger.lfo_rate_hz = value;
+                } else if (setting == "tempo-bpm") {
+                    options.manual_thru_zero_flanger.tempo_bpm = value;
                 } else if (setting == "lfo-depth") {
                     options.manual_thru_zero_flanger.lfo_depth = value;
                 } else if (setting == "lfo-phase-degrees") {
@@ -6691,6 +6706,9 @@ void print_usage() {
                   " [--manual-thru-zero-flanger-smoothing-ms 0..1000]"
                    " [--manual-thru-zero-flanger-mode off|auto|manual]"
                    " [--manual-thru-zero-flanger-lfo-rate-hz 0.05..8]"
+                   " [--manual-thru-zero-flanger-tempo-sync on|off]"
+                   " [--manual-thru-zero-flanger-tempo-bpm 20..300]"
+                   " [--manual-thru-zero-flanger-tap-division whole|dotted-half|half|dotted-quarter|quarter|quarter-triplet|dotted-eighth|eighth|eighth-triplet|dotted-sixteenth|sixteenth|sixteenth-triplet|thirty-second|sixty-fourth]"
                    " [--manual-thru-zero-flanger-lfo-depth 0..10]"
                    " [--manual-thru-zero-flanger-lfo-waveform sine|triangle]"
                    " [--manual-thru-zero-flanger-lfo-phase-degrees 0..360]"

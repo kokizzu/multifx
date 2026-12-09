@@ -19,6 +19,7 @@
 #include "tabletfx/effects/gate_expander.hpp"
 #include "tabletfx/effects/adaptive_noise_reducer.hpp"
 #include "tabletfx/effects/fractal_chromatic_pitch.hpp"
+#include "tabletfx/effects/manual_thru_zero_flanger.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/xr1_global_eq.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
@@ -38,6 +39,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     adaptive_noise_reducer,
     fractal_chromatic_pitch,
     five_band_parametric_eq,
+    manual_thru_zero_flanger,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -80,7 +82,8 @@ public:
         GateExpanderParameters gate_expander_config = {},
         AdaptiveNoiseReducerParameters adaptive_noise_reducer_config = {},
         FractalChromaticPitchParameters fractal_chromatic_pitch_config = {},
-        WasapiFiveBandParametricEQConfig five_band_eq_config = {}) noexcept;
+        WasapiFiveBandParametricEQConfig five_band_eq_config = {},
+        ManualThruZeroFlangerParameters manual_thru_zero_flanger_config = {}) noexcept;
 
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
@@ -130,6 +133,8 @@ private:
     std::unique_ptr<FractalChromaticPitch> fractal_chromatic_pitch_;
     WasapiFiveBandParametricEQConfig five_band_eq_config_{};
     std::unique_ptr<FiveBandParametricEQ> five_band_eq_;
+    ManualThruZeroFlangerParameters manual_thru_zero_flanger_config_{};
+    std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
     std::array<std::atomic<bool>, 5> five_band_eq_requested_enabled_{};
     std::array<bool, 5> five_band_eq_applied_enabled_{{true, true, true, true, true}};
     std::unique_ptr<effects::DrumMachine> drum_machine_;

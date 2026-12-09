@@ -34,6 +34,26 @@ bool parse_bypass(std::string_view text, bool& bypassed) noexcept {
     return false;
 }
 
+bool parse_delay_division(std::string_view text,
+                          DelayDivision& division) noexcept {
+    if (text == "whole") division = DelayDivision::whole;
+    else if (text == "dotted-half") division = DelayDivision::dotted_half;
+    else if (text == "half") division = DelayDivision::half;
+    else if (text == "dotted-quarter") division = DelayDivision::dotted_quarter;
+    else if (text == "quarter") division = DelayDivision::quarter;
+    else if (text == "quarter-triplet") division = DelayDivision::quarter_triplet;
+    else if (text == "dotted-eighth") division = DelayDivision::dotted_eighth;
+    else if (text == "eighth") division = DelayDivision::eighth;
+    else if (text == "eighth-triplet") division = DelayDivision::eighth_triplet;
+    else if (text == "dotted-sixteenth") division = DelayDivision::dotted_sixteenth;
+    else if (text == "sixteenth") division = DelayDivision::sixteenth;
+    else if (text == "sixteenth-triplet") division = DelayDivision::sixteenth_triplet;
+    else if (text == "thirty-second") division = DelayDivision::thirty_second;
+    else if (text == "sixty-fourth") division = DelayDivision::sixty_fourth;
+    else return false;
+    return true;
+}
+
 bool parse_float(std::string_view text, float& value) {
     if (text.empty()) return false;
     const std::string terminated(text);
@@ -133,6 +153,7 @@ bool parse_wasapi_live_host_options(
     bool greer_lightspeed_option_seen = false;
     bool adaptive_noise_reducer_option_seen = false;
     bool fractal_chromatic_pitch_option_seen = false;
+    bool manual_thru_zero_flanger_option_seen = false;
     bool five_band_eq_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -296,6 +317,72 @@ bool parse_wasapi_live_host_options(
             fractal_chromatic_pitch_option_seen = true;
             continue;
         }
+        if (option == "--manual-thru-zero-flanger-mode") {
+            if (argument >= arguments.size()) {
+                error = "--manual-thru-zero-flanger-mode requires off, auto, or manual";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            if (value == "off") {
+                parsed.manual_thru_zero_flanger.mode = ThruZeroMode::Off;
+            } else if (value == "auto") {
+                parsed.manual_thru_zero_flanger.mode = ThruZeroMode::Auto;
+            } else if (value == "manual") {
+                parsed.manual_thru_zero_flanger.mode = ThruZeroMode::Manual;
+            } else {
+                error = "--manual-thru-zero-flanger-mode requires off, auto, or manual";
+                return false;
+            }
+            manual_thru_zero_flanger_option_seen = true;
+            continue;
+        }
+        if (option == "--manual-thru-zero-flanger-tempo-sync") {
+            bool enabled = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = "--manual-thru-zero-flanger-tempo-sync requires on or off";
+                return false;
+            }
+            parsed.manual_thru_zero_flanger.tempo_sync = enabled;
+            manual_thru_zero_flanger_option_seen = true;
+            continue;
+        }
+        if (option == "--manual-thru-zero-flanger-tempo-bpm" ||
+            option == "--manual-thru-zero-flanger-lfo-rate-hz") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            const bool tempo =
+                option == "--manual-thru-zero-flanger-tempo-bpm";
+            if (tempo && (value < 20.0F || value > 300.0F)) {
+                error = "--manual-thru-zero-flanger-tempo-bpm must be within 20..300 BPM";
+                return false;
+            }
+            if (!tempo && (value < 0.05F || value > 8.0F)) {
+                error = "--manual-thru-zero-flanger-lfo-rate-hz must be within 0.05..8 Hz";
+                return false;
+            }
+            if (tempo) {
+                parsed.manual_thru_zero_flanger.tempo_bpm = value;
+            } else {
+                parsed.manual_thru_zero_flanger.lfo_rate_hz = value;
+            }
+            manual_thru_zero_flanger_option_seen = true;
+            continue;
+        }
+        if (option == "--manual-thru-zero-flanger-tap-division") {
+            if (argument >= arguments.size() ||
+                !parse_delay_division(arguments[argument++],
+                                      parsed.manual_thru_zero_flanger.tap_division)) {
+                error = "--manual-thru-zero-flanger-tap-division requires a supported note division";
+                return false;
+            }
+            manual_thru_zero_flanger_option_seen = true;
+            continue;
+        }
         if (option == "--guitar-eq-layout") {
             if (argument >= arguments.size() ||
                 !parse_guitar_eq_layout(arguments[argument++],
@@ -456,6 +543,12 @@ bool parse_wasapi_live_host_options(
         parsed.selected_effect != WasapiLiveEffectId::fractal_chromatic_pitch) {
         error = "Fractal Chromatic Pitch controls require "
                 "--effect fractal-chromatic-pitch";
+        return false;
+    }
+    if (manual_thru_zero_flanger_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::manual_thru_zero_flanger) {
+        error = "Manual Through-Zero Flanger controls require "
+                "--effect manual-thru-zero-flanger";
         return false;
     }
     if (five_band_eq_option_seen &&

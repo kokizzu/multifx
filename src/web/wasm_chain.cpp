@@ -4574,6 +4574,13 @@ public:
         const float quantize_steps = std::isfinite(values[19]) ? values[19] : 0.0F;
         parameters.lfo_quantize_steps = static_cast<std::uint8_t>(std::clamp(
             std::round(quantize_steps), 0.0F, 16.0F));
+        parameters.tempo_sync = values[20] >= 0.5F;
+        parameters.tempo_bpm = values[21];
+        const float tap_division = std::isfinite(values[22])
+            ? std::round(values[22]) : 4.0F;
+        parameters.tap_division = tap_division >= 0.0F && tap_division <= 13.0F
+            ? static_cast<tabletfx::DelayDivision>(static_cast<int>(tap_division))
+            : tabletfx::DelayDivision::quarter;
         static_cast<tabletfx::ManualThruZeroFlanger*>(effects_[81].effect.get())
             ->set_parameters(parameters);
     }

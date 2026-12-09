@@ -52,11 +52,51 @@ bool test_live_host_option_parser() {
                     !options.fractal_chromatic_pitch.kill_dry &&
                     !options.fractal_chromatic_pitch.formant_correction_enabled &&
                     options.fractal_chromatic_pitch.formant_shift_semitones == 0.0F &&
+                    !options.manual_thru_zero_flanger.tempo_sync &&
+                    options.manual_thru_zero_flanger.tempo_bpm == 120.0F &&
+                    options.manual_thru_zero_flanger.tap_division ==
+                        tabletfx::DelayDivision::quarter &&
                     std::all_of(
                         options.five_band_parametric_eq.bands.begin(),
                         options.five_band_parametric_eq.bands.end(),
                         [](const auto& band) { return band.enabled; }),
                 "Windows output EQ starts bypassed and Five-band EQ starts enabled")) return false;
+
+    constexpr std::array<std::string_view, 10U> fractal_flanger_tempo_args{
+        "--effect", "manual-thru-zero-flanger",
+        "--manual-thru-zero-flanger-mode", "auto",
+        "--manual-thru-zero-flanger-tempo-sync", "on",
+        "--manual-thru-zero-flanger-tempo-bpm", "90",
+        "--manual-thru-zero-flanger-tap-division", "eighth"};
+    if (!expect(parse_wasapi_live_host_options(
+                    fractal_flanger_tempo_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::manual_thru_zero_flanger &&
+                    options.manual_thru_zero_flanger.mode ==
+                        tabletfx::ThruZeroMode::Auto &&
+                    options.manual_thru_zero_flanger.tempo_sync &&
+                    options.manual_thru_zero_flanger.tempo_bpm == 90.0F &&
+                    options.manual_thru_zero_flanger.tap_division ==
+                        tabletfx::DelayDivision::eighth,
+                "parse Fractal through-zero flanger tempo sync for Windows")) return false;
+
+    constexpr std::array<std::string_view, 4U> fractal_flanger_wrong_effect_args{
+        "--effect", "peak-limiter",
+        "--manual-thru-zero-flanger-tempo-sync", "on"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_flanger_wrong_effect_args, options, error) &&
+                    error.find("require --effect manual-thru-zero-flanger") !=
+                        std::string::npos,
+                "reject Fractal flanger controls with another Windows effect")) return false;
+
+    constexpr std::array<std::string_view, 8U> fractal_flanger_invalid_tempo_args{
+        "--effect", "manual-thru-zero-flanger",
+        "--manual-thru-zero-flanger-mode", "auto",
+        "--manual-thru-zero-flanger-tempo-bpm", "301",
+        "--manual-thru-zero-flanger-tempo-sync", "on"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_flanger_invalid_tempo_args, options, error),
+                "reject out-of-range project tempo on Windows")) return false;
 
     constexpr std::array<std::string_view, 2U> mono_synth_args{
         "--effect", "mono-guitar-synth"};
@@ -677,8 +717,66 @@ int main() {
                     selected == WasapiLiveEffectId::five_band_parametric_eq &&
                     wasapi_live_effect_id(selected) == "five-band-parametric-eq",
                 "stable project-authored Five-band Parametric EQ ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("manual-thru-zero-flanger", selected) &&
+                    selected == WasapiLiveEffectId::manual_thru_zero_flanger &&
+                    wasapi_live_effect_id(selected) == "manual-thru-zero-flanger",
+                "stable project-authored Fractal through-zero flanger ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
+
+    {
+        using tabletfx::audio::WasapiLiveHostOptions;
+        using tabletfx::audio::parse_wasapi_live_host_options;
+
+        constexpr std::array<std::string_view, 10U> args{
+            "--effect", "manual-thru-zero-flanger",
+            "--manual-thru-zero-flanger-mode", "auto",
+            "--manual-thru-zero-flanger-tempo-sync", "on",
+            "--manual-thru-zero-flanger-tempo-bpm", "120",
+            "--manual-thru-zero-flanger-tap-division", "quarter"};
+        WasapiLiveHostOptions options;
+        std::string error;
+        if (!expect(parse_wasapi_live_host_options(args, options, error),
+                    "parse Windows live-host through-zero flanger config")) return 1;
+        WasapiLiveEffectProcessor processor(
+            options.selected_effect, options.mono_guitar_synth,
+            options.guitar_graphic_eq, options.greer_lightspeed,
+            options.gate_expander, options.adaptive_noise_reducer,
+            options.fractal_chromatic_pitch,
+            options.five_band_parametric_eq,
+            options.manual_thru_zero_flanger);
+        if (!expect(processor.supported() &&
+                        processor.configure_runtime(
+                            WasapiRuntimeInfo{48000U, 128U, 2U, 2U}),
+                    "prepare tempo-synced through-zero flanger for WASAPI")) return 1;
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const float phase = static_cast<float>(frame) *
+                2.0F * 3.14159265358979323846F * 110.0F / 48000.0F;
+            input[frame * 2U] = 0.25F * std::sin(phase);
+            input[frame * 2U + 1U] = 0.2F * std::sin(phase + 0.1F);
+        }
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        const std::size_t allocations_after =
+            allocation_count.load(std::memory_order_relaxed);
+        bool changed_audio = false;
+        for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+            if (!std::isfinite(output[sample])) {
+                (void)expect(false,
+                             "WASAPI through-zero flanger output is finite");
+                return 1;
+            }
+            changed_audio = changed_audio ||
+                std::abs(output[sample] - input[sample]) > 1.0e-5F;
+        }
+        if (!expect(changed_audio && !processor.callback_failed() &&
+                        allocations_before == allocations_after,
+                    "WASAPI through-zero flanger processes tempo-synced audio without callback allocations")) return 1;
+    }
 
     {
         using tabletfx::GuitarGraphicEQBandwidthMode;

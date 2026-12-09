@@ -57,11 +57,17 @@ bool run_profile(std::string_view name,
                   float lfo_rate_hz = 0.8F, float lfo_depth = 10.0F,
                    std::uint8_t lfo_quantize_steps = 0U,
                    float bass_focus_amount = 0.0F,
-                   float mix = 0.5F) {
+                   float mix = 0.5F, bool tempo_sync = false,
+                   float tempo_bpm = 120.0F,
+                   tabletfx::DelayDivision tap_division =
+                       tabletfx::DelayDivision::quarter) {
     tabletfx::ManualThruZeroFlangerParameters parameters;
     parameters.mode = tabletfx::ThruZeroMode::Auto;
     parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
     parameters.lfo_rate_hz = lfo_rate_hz;
+    parameters.tempo_sync = tempo_sync;
+    parameters.tempo_bpm = tempo_bpm;
+    parameters.tap_division = tap_division;
     parameters.lfo_depth = lfo_depth;
     parameters.lfo_quantize_steps = lfo_quantize_steps;
     parameters.lfo_phase_degrees = 180.0F;
@@ -127,6 +133,9 @@ bool run_profile(std::string_view name,
               << " vco_exponent=" << exponent
               << " lfo_high_cut_hz=" << lfo_high_cut_hz
               << " lfo_rate_hz=" << lfo_rate_hz
+              << " tempo_sync=" << (tempo_sync ? "true" : "false")
+              << " tempo_bpm=" << tempo_bpm
+              << " tap_division=" << static_cast<unsigned int>(tap_division)
               << " lfo_depth=" << lfo_depth
               << " auto_depth=" << static_cast<unsigned int>(auto_depth)
               << " lfo_quantize_steps="
@@ -199,8 +208,16 @@ int main() {
         run_profile("bass_focus_100_percent_wet", tabletfx::FlangerVcoResponse::Linear,
                     1.0F, 50.0F, tabletfx::FlangerAutoDepth::Off,
                     0.8F, 10.0F, 0U, 1.0F, 1.0F);
+    const bool tempo_sync_profiles =
+        run_profile("tempo_free_2hz", tabletfx::FlangerVcoResponse::Linear,
+                    1.0F, 50.0F, tabletfx::FlangerAutoDepth::Off,
+                    2.0F, 10.0F) &&
+        run_profile("tempo_sync_quarter_120", tabletfx::FlangerVcoResponse::Linear,
+                    1.0F, 50.0F, tabletfx::FlangerAutoDepth::Off,
+                    0.25F, 10.0F, 0U, 0.0F, 0.5F, true, 120.0F,
+                    tabletfx::DelayDivision::quarter);
     if (!passed || !auto_depth_profiles || !quantize_profiles ||
-        !bass_focus_profiles) {
+        !bass_focus_profiles || !tempo_sync_profiles) {
         std::cerr << "Flanger VCO response benchmark produced non-finite output.\n";
         return 1;
     }

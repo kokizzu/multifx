@@ -804,7 +804,7 @@ const DEFAULT_PARAMETERS = {
   celestialReverb: [0.25, 3, 12, 7, 2, 9000, 0.5, 0],
   cloudReverb: [0.25, 0.5, 7, 0.8, 9000, 80, 0.3, 0.15, 0],
   mercatorDistortion: [0.45, 0.45, 0, 0, 0, 0, 0, 0],
-  manualThruZeroFlanger: [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1, 50, 0, 0, 0, 0],
+  manualThruZeroFlanger: [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1, 50, 0, 0, 0, 0, 0, 120, 4],
   octobot: [0.65, 0.2, 0.25],
   amRingMod: [440, 0.5, 1, 0],
   tapeEcho: [0, 350, 120, 4, 0.35, 0.25, 0.25, 0.35, 0, 0.15, 0,
@@ -1381,6 +1381,9 @@ const manualThruZeroFlangerControls = [
   document.querySelector("#manual-tzf-auto-depth"),
   document.querySelector("#manual-tzf-bass-focus"),
   document.querySelector("#manual-tzf-lfo-quantize"),
+  document.querySelector("#manual-tzf-tempo-sync"),
+  document.querySelector("#manual-tzf-tempo-bpm"),
+  document.querySelector("#manual-tzf-tap-division"),
 ];
 const convolutionReverbControls = [
   document.querySelector("#convolution-reverb-mix"),
@@ -12297,6 +12300,9 @@ function updateManualThruZeroFlanger(event) {
     Number(manualThruZeroFlangerControls[17].value),
     Number(manualThruZeroFlangerControls[18].value) / 100,
     Number(manualThruZeroFlangerControls[19].value),
+    Number(manualThruZeroFlangerControls[20].checked),
+    Number(manualThruZeroFlangerControls[21].value),
+    Number(manualThruZeroFlangerControls[22].value),
   ];
   DEFAULT_PARAMETERS.manualThruZeroFlanger = values;
   const formats = [
@@ -12320,6 +12326,12 @@ function updateManualThruZeroFlanger(event) {
     (value) => ["Off", "Low", "Med", "High"][value] || "Off",
     (value) => value <= 0 ? "0% · Off" : `${Math.round(value * 100)}% · 120 Hz`,
     (value) => value <= 0 ? "Off" : `${Math.round(value)} steps`,
+    (value) => value ? "On" : "Off",
+    (value) => `${Math.round(value)} BPM`,
+    (value) => ["Whole", "Dotted Half", "Half", "Dotted Quarter", "Quarter",
+      "Quarter Triplet", "Dotted Eighth", "Eighth", "Eighth Triplet",
+      "Dotted Sixteenth", "Sixteenth", "Sixteenth Triplet", "Thirty Second",
+      "Sixty Fourth"][value] || "Quarter",
   ];
   manualThruZeroFlangerControls.forEach((control, index) => {
     control.parentElement.querySelector("output").value = formats[index](values[index]);
@@ -12328,6 +12340,12 @@ function updateManualThruZeroFlanger(event) {
     values[8] !== 2 && values[10] >= 10;
   manualThruZeroFlangerControls[17].disabled = values[8] !== 1;
   manualThruZeroFlangerControls[19].disabled = values[8] !== 1;
+  const tempoLfoActive = values[8] !== 2;
+  const tempoSync = values[20] >= 0.5;
+  manualThruZeroFlangerControls[20].disabled = !tempoLfoActive;
+  manualThruZeroFlangerControls[9].disabled = tempoSync && tempoLfoActive;
+  manualThruZeroFlangerControls[21].disabled = !tempoSync || !tempoLfoActive;
+  manualThruZeroFlangerControls[22].disabled = !tempoSync || !tempoLfoActive;
   if (workletNode) {
     workletNode.port.postMessage({ type: "manual-thru-zero-flanger", value: values });
   }
@@ -20540,12 +20558,27 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     const autoDepthControl = manualThruZeroFlangerControls[17];
     const bassFocusControl = manualThruZeroFlangerControls[18];
     const lfoQuantizeControl = manualThruZeroFlangerControls[19];
-    if (!autoDepthControl || manualThruZeroFlangerControls.length !== 20 ||
+    const tempoSyncControl = manualThruZeroFlangerControls[20];
+    const tempoBpmControl = manualThruZeroFlangerControls[21];
+    const tapDivisionControl = manualThruZeroFlangerControls[22];
+    if (!autoDepthControl || manualThruZeroFlangerControls.length !== 23 ||
         autoDepthControl.value !== "0" ||
-        DEFAULT_PARAMETERS.manualThruZeroFlanger.length !== 20 ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger.length !== 23 ||
         DEFAULT_PARAMETERS.manualThruZeroFlanger[17] !== 0 ||
         !autoDepthControl.disabled) {
       throw new Error("Manual Through-Zero Flanger Auto Depth must default Off and disable outside Auto mode.");
+    }
+    if (!tempoSyncControl || tempoSyncControl.type !== "checkbox" ||
+        tempoSyncControl.checked || !tempoSyncControl.disabled ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger[20] !== 0 ||
+        !tempoBpmControl || tempoBpmControl.value !== "120" ||
+        tempoBpmControl.min !== "20" || tempoBpmControl.max !== "300" ||
+        !tempoBpmControl.disabled ||
+        !tapDivisionControl || tapDivisionControl.value !== "4" ||
+        tapDivisionControl.options.length !== 14 || !tapDivisionControl.disabled ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger[21] !== 120 ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger[22] !== 4) {
+      throw new Error("Project tempo sync must default Off at 120 BPM / quarter and disable outside LFO modes.");
     }
     if (!lfoQuantizeControl || lfoQuantizeControl.value !== "0" ||
         lfoQuantizeControl.options.length !== 16 ||
@@ -20615,10 +20648,12 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       autoDepthProfile = 0, lfoDepth = 10, lfoRateHz = 0.8,
       bassFocusAmount = 0, mix = 0.55, phaseReverse = 1,
       lfoQuantizeSteps = 0,
+      { tempoSync = false, tempoBpm = 120, tapDivision = 4 } = {},
     ) => {
       const values = [0.34, 8, 5.25, 0.46, 30, phaseReverse, mix, 0, mode, lfoRateHz, lfoDepth, 1, 180,
         vcoResponse, vcoExponent, lfoHighCutHz, Number(lfoBypassReset),
-        autoDepthProfile, bassFocusAmount, lfoQuantizeSteps];
+        autoDepthProfile, bassFocusAmount, lfoQuantizeSteps,
+        Number(tempoSync), tempoBpm, tapDivision];
       manualThruZeroFlangerControls.forEach((control, index) => {
         if (control.type === "checkbox") control.checked = Boolean(values[index]);
         else control.value = String(values[index]);
@@ -20690,7 +20725,7 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     ) => {
       stopSource(false);
       const values = [0.34, 8, 5.25, 0.46, 30, 1, mix, 0, 1, 0.8, 10, 1, 180,
-        0, 1, 50, Number(resetOnReenable), 0, bassFocusAmount, 0];
+        0, 1, 50, Number(resetOnReenable), 0, bassFocusAmount, 0, 0, 120, 4];
       manualThruZeroFlangerControls.forEach((control, index) => {
         if (control.type === "checkbox") control.checked = Boolean(values[index]);
         else control.value = String(values[index]);
@@ -20737,6 +20772,24 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     const legacyHighCutPayload = await captureMode(1, 0, 1, 1.75, 50, false, 16);
     const legacy17Payload = await captureMode(1, 0, 1, 1.75, 50, false, 17);
     const legacy19Payload = await captureMode(1, 0, 1, 1.75, 50, false, 19);
+    const legacy20Payload = await captureMode(1, 0, 1, 1.75, 50, false, 20);
+    const tempoSyncedQuarter = await captureMode(
+      1, 0, 1, 1.75, 50, false, 0, 0, 10, 0.25, 0, 0.55, 1, 0,
+      { tempoSync: true, tempoBpm: 120, tapDivision: 4 },
+    );
+    if (manualThruZeroFlangerControls[20].disabled ||
+        !manualThruZeroFlangerControls[9].disabled ||
+        manualThruZeroFlangerControls[21].disabled ||
+        manualThruZeroFlangerControls[22].disabled ||
+        manualThruZeroFlangerControls[20].parentElement.querySelector("output").value !== "On" ||
+        manualThruZeroFlangerControls[21].parentElement.querySelector("output").value !== "120 BPM" ||
+        manualThruZeroFlangerControls[22].parentElement.querySelector("output").value !== "Quarter") {
+      throw new Error("Tempo sync must lock the Manual Through-Zero Flanger LFO and expose BPM/division controls in Auto mode.");
+    }
+    const tempoFreeTwoHz = await captureMode(
+      1, 0, 1, 1.75, 50, false, 0, 0, 10, 2, 0, 0.55, 1, 0,
+      { tempoSync: false, tempoBpm: 120, tapDivision: 4 },
+    );
     const smoothedHighCut = await captureMode(1, 0, 1, 1.75, 2);
     bypassResetControl.checked = true;
     bypassResetControl.dispatchEvent(new Event("change", { bubbles: true }));
@@ -20813,6 +20866,8 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     const autoManualRms = rmsDifference(autoOutput, manualOutput);
     const autoOffRms = rmsDifference(autoOutput, offOutput);
     const guitarDifferenceRms = rmsDifference(autoOutput, reference.samples);
+    const tempoSyncEquivalentRms = rmsDifference(tempoSyncedQuarter, tempoFreeTwoHz);
+    const tempoSyncRateChangeRms = rmsDifference(tempoSyncedQuarter, linearResponse);
     const linearExponentialRms = rmsDifference(linearResponse, exponentialResponse);
     const linearSquareLawRms = rmsDifference(linearResponse, squareLawResponse);
     const exponentialSquareLawRms = rmsDifference(
@@ -20829,11 +20884,15 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     const legacy19Comparison = alignedRmsDifference(
       linearResponse, legacy19Payload,
     );
+    const legacy20Comparison = alignedRmsDifference(
+      linearResponse, legacy20Payload,
+    );
     const legacy13Rms = legacy13Comparison.rms;
     const legacy15Rms = legacy15Comparison.rms;
     const legacyHighCutRms = legacyHighCutComparison.rms;
     const legacy17Rms = legacy17Comparison.rms;
     const legacy19Rms = legacy19Comparison.rms;
+    const legacy20Rms = legacy20Comparison.rms;
     const autoDepthProfileRms = [autoDepthLow, autoDepthMedium, autoDepthHigh]
       .map((output) => alignedRmsDifference(autoDepthOff, output).rms);
     const autoDepthPairwiseRms = [
@@ -20938,13 +20997,14 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
         linearExponentialRms < 1e-6 || linearSquareLawRms < 1e-6 ||
         exponentialSquareLawRms < 1e-6 || legacyHighCutRms > 1e-8 ||
         legacy13Rms > 1e-5 || legacy15Rms > 1e-5 || legacy17Rms > 1e-5 ||
-        legacy19Rms > 1e-5 ||
+        legacy19Rms > 1e-5 || legacy20Rms > 1e-5 ||
+        tempoSyncEquivalentRms > 1e-5 || tempoSyncRateChangeRms < 1e-6 ||
         autoDepthProfileRms.some((rms) => rms < 1e-6) ||
         autoDepthPairwiseRms.some((rms) => rms < 1e-6) ||
         lfoQuantizeRms.some((rms) => rms < 1e-6) ||
         lfoQuantizePairwiseRms.some((rms) => rms < 1e-6) ||
         lfoHighCutRms < 1e-6 || bypassResetRms < 1e-6) {
-      throw new Error(`Through-Zero Flanger modes/curves/high cut/quantize/bypass reset did not produce expected guitar output (peak ${peak}, active samples ${activeSamples}, guitar RMS ${guitarDifferenceRms}, auto/manual RMS ${autoManualRms}, auto/off RMS ${autoOffRms}, Auto Depth profile RMS ${autoDepthProfileRms.join("/")}, Auto Depth pairwise RMS ${autoDepthPairwiseRms.join("/")}, LFO Quantize Off/2/8/16-vs-Off RMS ${lfoQuantizeRms.join("/")}, LFO Quantize pairwise RMS ${lfoQuantizePairwiseRms.join("/")}, linear/exponential RMS ${linearExponentialRms}, linear/square RMS ${linearSquareLawRms}, exponential/square RMS ${exponentialSquareLawRms}, legacy 13/15/16/17/19-value payload RMS ${legacy13Rms}/${legacy15Rms}/${legacyHighCutRms}/${legacy17Rms}/${legacy19Rms}, 2 Hz high cut RMS ${lfoHighCutRms}, bypass reset Off/On RMS ${bypassResetRms}).`);
+      throw new Error(`Through-Zero Flanger modes/curves/tempo sync/high cut/quantize/bypass reset did not produce expected guitar output (peak ${peak}, active samples ${activeSamples}, guitar RMS ${guitarDifferenceRms}, auto/manual RMS ${autoManualRms}, auto/off RMS ${autoOffRms}, tempo sync/free-rate RMS ${tempoSyncEquivalentRms}, tempo sync rate-change RMS ${tempoSyncRateChangeRms}, Auto Depth profile RMS ${autoDepthProfileRms.join("/")}, Auto Depth pairwise RMS ${autoDepthPairwiseRms.join("/")}, LFO Quantize Off/2/8/16-vs-Off RMS ${lfoQuantizeRms.join("/")}, LFO Quantize pairwise RMS ${lfoQuantizePairwiseRms.join("/")}, linear/exponential RMS ${linearExponentialRms}, linear/square RMS ${linearSquareLawRms}, exponential/square RMS ${exponentialSquareLawRms}, legacy 13/15/16/17/19/20-value payload RMS ${legacy13Rms}/${legacy15Rms}/${legacyHighCutRms}/${legacy17Rms}/${legacy19Rms}/${legacy20Rms}, 2 Hz high cut RMS ${lfoHighCutRms}, bypass reset Off/On RMS ${bypassResetRms}).`);
     }
     return {
       peak,
@@ -20952,6 +21012,14 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       guitarDifferenceRms,
       autoManualRms,
       autoOffRms,
+      tempoSync: {
+        division: "Quarter",
+        tempoBpm: 120,
+        effectiveRateHz: 2,
+        rmsVsEquivalentFreeRate: tempoSyncEquivalentRms,
+        rmsVsUnsyncedDefaultRate: tempoSyncRateChangeRms,
+        legacy20ValuePayloadRms: legacy20Rms,
+      },
       enabledEffectIndex: 81,
       minimumTimeMs: 0.34,
       maximumTimeMs: 8,
@@ -20988,6 +21056,8 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
         values15: legacy15Rms,
         values16: legacyHighCutRms,
         values17: legacy17Rms,
+        values19: legacy19Rms,
+        values20: legacy20Rms,
       },
        legacyPayloadAlignmentFrames: {
          values13: legacy13Comparison.shift,
@@ -36963,18 +37033,38 @@ async function runBrowserSelfTest() {
      const manualTzfHints = document.querySelectorAll(
        '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
      );
-     const manualTzfBassFocusHint = manualTzfHints[0]?.textContent ?? "";
-     const manualTzfHint = manualTzfHints[1]?.textContent ?? "";
+     const manualTzfTempoHint = manualTzfHints[0]?.textContent ?? "";
+     const manualTzfBassFocusHint = manualTzfHints[1]?.textContent ?? "";
+     const manualTzfHint = manualTzfHints[2]?.textContent ?? "";
      const manualTzfBypassResetHint = document.querySelectorAll(
        '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
-      )[2]?.textContent ?? "";
+      )[3]?.textContent ?? "";
       const manualTzfAutoDepthHint = document.querySelectorAll(
         '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
-       )[3]?.textContent ?? "";
+       )[4]?.textContent ?? "";
        const manualTzfQuantizeHint = document.querySelectorAll(
          '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
-       )[4]?.textContent ?? "";
-        if (manualThruZeroFlangerControls.length !== 20 ||
+       )[5]?.textContent ?? "";
+        if (manualThruZeroFlangerControls.length !== 23 ||
+          DEFAULT_PARAMETERS.manualThruZeroFlanger.length !== 23 ||
+          manualThruZeroFlangerControls[20].type !== "checkbox" ||
+          manualThruZeroFlangerControls[20].checked ||
+          !manualThruZeroFlangerControls[20].disabled ||
+          DEFAULT_PARAMETERS.manualThruZeroFlanger[20] !== 0 ||
+          manualThruZeroFlangerControls[21].min !== "20" ||
+          manualThruZeroFlangerControls[21].max !== "300" ||
+          manualThruZeroFlangerControls[21].value !== "120" ||
+          !manualThruZeroFlangerControls[21].disabled ||
+          DEFAULT_PARAMETERS.manualThruZeroFlanger[21] !== 120 ||
+          manualThruZeroFlangerControls[22].value !== "4" ||
+          manualThruZeroFlangerControls[22].options.length !== 14 ||
+          !manualThruZeroFlangerControls[22].disabled ||
+          DEFAULT_PARAMETERS.manualThruZeroFlanger[22] !== 4 ||
+          !manualTzfTempoHint.includes("quarter-note sync sets 2 Hz") ||
+          !manualTzfTempoHint.includes("does not publish divisions or tempo bounds") ||
+          !manualTzfTempoHint.includes("caps the synced LFO at 80 Hz") ||
+          !manualTzfTempoHint.includes("outside the audio callback") ||
+          !manualTzfTempoHint.includes("No Fractal DSP, parameter-range, or sound parity") ||
           manualThruZeroFlangerControls[18].type !== "range" ||
           manualThruZeroFlangerControls[18].min !== "0" ||
           manualThruZeroFlangerControls[18].max !== "100" ||
@@ -37070,8 +37160,28 @@ async function runBrowserSelfTest() {
      }
      manualThruZeroFlangerControls[19].value = "0";
      manualThruZeroFlangerControls[19].dispatchEvent(new Event("input", { bubbles: true }));
+     manualThruZeroFlangerControls[8].value = "0";
+     manualThruZeroFlangerControls[8].dispatchEvent(new Event("input", { bubbles: true }));
+     manualThruZeroFlangerControls[20].checked = true;
+     manualThruZeroFlangerControls[21].value = "90";
+     manualThruZeroFlangerControls[22].value = "7";
+     manualThruZeroFlangerControls[20].dispatchEvent(new Event("input", { bubbles: true }));
+     if (DEFAULT_PARAMETERS.manualThruZeroFlanger[20] !== 1 ||
+         DEFAULT_PARAMETERS.manualThruZeroFlanger[21] !== 90 ||
+         DEFAULT_PARAMETERS.manualThruZeroFlanger[22] !== 7 ||
+         manualThruZeroFlangerControls[20].disabled ||
+         manualThruZeroFlangerControls[9].disabled !== true ||
+         manualThruZeroFlangerControls[21].disabled ||
+         manualThruZeroFlangerControls[22].disabled ||
+         manualThruZeroFlangerControls[20].parentElement.querySelector("output").value !== "On" ||
+         manualThruZeroFlangerControls[21].parentElement.querySelector("output").value !== "90 BPM" ||
+         manualThruZeroFlangerControls[22].parentElement.querySelector("output").value !== "Eighth") {
+       throw new Error("Through-Zero Flanger tempo sync controls must serialize and update their displays.");
+     }
     originalManualTzfParameters.forEach((value, index) => {
-      manualThruZeroFlangerControls[index].value = String(value);
+      const control = manualThruZeroFlangerControls[index];
+      if (control.type === "checkbox") control.checked = Boolean(value);
+      else control.value = String(value);
     });
     updateManualThruZeroFlanger();
      effectCategoryFilter.value = "amp";

@@ -2854,3 +2854,44 @@ chunk-independent 5 ms transition. The Windows parser/processor tests and
 MinGW cross-build pass. CPU values are isolated desktop measurements, not an
 application-wide load, hardware DSP meter, or tablet/Windows-device guarantee;
 physical playback and listening remain manual.
+
+## Fractal FM9-family Manual Thru-Zero Flanger tempo sync — existing ID 81 (2026-12-09)
+
+The November 2026 Fractal Blocks Guide, printed p. 48, documents that Tempo
+locks Flanger Rate; a quarter-note setting at 120 BPM gives 2 Hz, while Tempo
+“NONE” leaves Rate under manual control. The Guide does not publish a complete
+division menu or numeric BPM bounds. This project keeps Sync Off, 120 BPM, and
+quarter note as defaults; its 14 divisions, 20–300 BPM range, and 80 Hz synced
+Rate ceiling are project-authored. Tempo-to-Rate conversion happens when
+parameters change. No per-sample tempo arithmetic is added.
+
+At 48 kHz stereo, native effect memory is 15,752 B, 16 B above the preceding
+15,736 B version; active browser/WASM effect memory is 15,708 B, 12 B above
+15,696 B. The effect adds no delay buffer, callback allocation, or fixed
+latency. At the default 8 ms maximum delay, the existing Auto/Manual path bound
+is 384 frames; at the configured 20 ms maximum it is 960 frames. Tempo Sync
+adds 0 frames. Browser linear memory remains the existing fixed 96 MiB heap,
+not incremental memory for this effect.
+
+The Release benchmark ran on an AMD Ryzen 9 5950X at 48 kHz stereo with 128
+frames per callback (2.666667 ms budget), 3,000 warm-up and 20,000 measured
+callbacks per profile. Each timed region covered the effect `process()` call;
+setup and result aggregation were outside it. The table uses a share of one
+callback budget, not a Fractal hardware-DSP percentage.
+
+| Profile | p50 / p95 / p99 / p99.9 / max budget (%) | State | Max elapsed | Process allocation |
+|---|---:|---:|---:|---:|
+| Free Rate 2 Hz | 0.191 / 0.344 / 0.433 / 0.767 / 7.076 | 15,752 B native | 188.706 µs (7.076% budget) | 0 |
+| Tempo Sync, quarter note at 120 BPM | 0.194 / 0.323 / 0.419 / 0.821 / 11.798 | 15,752 B native | 314.608 µs (11.798% budget) | 0 |
+
+Both profiles remained below the 2.667 ms callback deadline. Their p95 values
+do not show an added processing cost for Sync; the small difference is within
+desktop timing variation and does not establish a speedup. The browser capture
+matched Sync quarter/120 BPM against free Rate 2 Hz at RMS 0, and matched an
+older 20-value worklet payload against the existing reference at RMS 0. These
+are equivalence checks, not sound-quality measurements. Native and browser
+tests, Windows WASAPI parser/processor checks, and MinGW cross-build passed.
+Human listening, physical Fractal/Windows playback, installed firmware,
+exact FM9 Mark II Turbo applicability, and sustained Android/Linux/Windows
+device timing remain manual. No Fractal DSP, settings, or sound parity is
+claimed.

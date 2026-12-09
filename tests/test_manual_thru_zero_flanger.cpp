@@ -12,6 +12,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -140,6 +141,77 @@ void test_auto_depth_profiles() {
             "Auto Depth output changed with callback partitioning");
 }
 
+void test_tempo_sync_uses_project_tap_divisions() {
+    using tabletfx::DelayDivision;
+    constexpr std::array divisions{
+        std::pair{DelayDivision::whole, 0.5F},
+        std::pair{DelayDivision::dotted_quarter, 4.0F / 3.0F},
+        std::pair{DelayDivision::quarter, 2.0F},
+        std::pair{DelayDivision::eighth, 4.0F},
+        std::pair{DelayDivision::sixteenth, 8.0F},
+    };
+
+    std::array<float, 4096> source{};
+    for (std::size_t frame = 0; frame < source.size() / 2; ++frame) {
+        const float sample = 0.3F * std::sin(
+            6.28318530717958647692F * 337.0F *
+            static_cast<float>(frame) / 48000.0F);
+        source[frame * 2] = sample;
+        source[frame * 2 + 1] = sample * 0.83F;
+    }
+
+    for (const auto [division, expected_rate_hz] : divisions) {
+        tabletfx::ManualThruZeroFlangerParameters synchronized;
+        synchronized.mode = tabletfx::ThruZeroMode::Auto;
+        synchronized.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
+        synchronized.lfo_rate_hz = 0.25F;
+        synchronized.tempo_sync = true;
+        synchronized.tempo_bpm = 120.0F;
+        synchronized.tap_division = division;
+        synchronized.lfo_depth = 7.0F;
+        synchronized.auto_depth = tabletfx::FlangerAutoDepth::High;
+        synchronized.mix = 1.0F;
+        synchronized.smoothing_ms = 0.0F;
+
+        auto free_rate = synchronized;
+        free_rate.tempo_sync = false;
+        free_rate.lfo_rate_hz = expected_rate_hz;
+
+        tabletfx::ManualThruZeroFlanger synced(48000.0F, 2, synchronized);
+        tabletfx::ManualThruZeroFlanger manual(48000.0F, 2, free_rate);
+        auto synced_output = source;
+        auto manual_output = source;
+        synced.process(synced_output, 2);
+        manual.process(manual_output, 2);
+        float maximum_difference = 0.0F;
+        for (std::size_t sample = 0; sample < synced_output.size(); ++sample) {
+            maximum_difference = std::max(
+                maximum_difference,
+                std::abs(synced_output[sample] - manual_output[sample]));
+        }
+        require(maximum_difference < 1.0e-5F,
+                "tempo division did not produce the equivalent free LFO rate");
+    }
+
+    tabletfx::ManualThruZeroFlangerParameters invalid;
+    invalid.mode = tabletfx::ThruZeroMode::Auto;
+    invalid.tempo_sync = true;
+    invalid.tempo_bpm = std::numeric_limits<float>::quiet_NaN();
+    invalid.tap_division = static_cast<DelayDivision>(255);
+    invalid.smoothing_ms = 0.0F;
+    auto safe_default = invalid;
+    safe_default.tempo_bpm = 120.0F;
+    safe_default.tap_division = DelayDivision::quarter;
+    tabletfx::ManualThruZeroFlanger sanitized(48000.0F, 2, invalid);
+    tabletfx::ManualThruZeroFlanger reference(48000.0F, 2, safe_default);
+    auto sanitized_output = source;
+    auto reference_output = source;
+    sanitized.process(sanitized_output, 2);
+    reference.process(reference_output, 2);
+    require(sanitized_output == reference_output,
+            "invalid synced tempo/division did not fall back to safe defaults");
+}
+
 void test_documented_controls_and_project_bounds() {
     tabletfx::ManualThruZeroFlanger flanger;
     const auto defaults = flanger.parameters();
@@ -151,6 +223,8 @@ void test_documented_controls_and_project_bounds() {
                 defaults.phase_reverse == tabletfx::FlangerPhaseReverse::Both &&
                 defaults.mode == tabletfx::ThruZeroMode::Manual &&
                 defaults.lfo_rate_hz == 0.25F && defaults.lfo_depth == 5.0F &&
+                !defaults.tempo_sync && defaults.tempo_bpm == 120.0F &&
+                defaults.tap_division == tabletfx::DelayDivision::quarter &&
                 defaults.lfo_quantize_steps == 0U &&
                 defaults.auto_depth == tabletfx::FlangerAutoDepth::Off &&
                 defaults.lfo_waveform == tabletfx::ThruZeroLfoWaveform::Sine &&
@@ -1091,6 +1165,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_documented_controls_and_project_bounds();
+        test_tempo_sync_uses_project_tap_divisions();
         test_vco_response_curves_and_neutral_exponent();
         test_off_auto_and_lfo_waveforms();
         test_lfo_high_cut_smoothing_and_reset();

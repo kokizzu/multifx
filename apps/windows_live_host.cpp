@@ -28,7 +28,7 @@ void print_usage(const char* executable) {
                  "prime-drum-machine|prime-drum-machine-count-in|"
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
-                 "five-band-parametric-eq]"
+                 "five-band-parametric-eq|manual-thru-zero-flanger]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--lightspeed-drive 0..1] [--lightspeed-freq 0..1]"
                  " [--lightspeed-loudness-db -12..12]"
@@ -42,6 +42,11 @@ void print_usage(const char* executable) {
                  " [--fractal-chromatic-kill-dry on|off]"
                  " [--fractal-chromatic-formant-correction on|off]"
                  " [--fractal-chromatic-formant-shift-semitones -12..12]"
+                 " [--manual-thru-zero-flanger-mode off|auto|manual]"
+                 " [--manual-thru-zero-flanger-lfo-rate-hz 0.05..8]"
+                 " [--manual-thru-zero-flanger-tempo-sync on|off]"
+                 " [--manual-thru-zero-flanger-tempo-bpm 20..300]"
+                 " [--manual-thru-zero-flanger-tap-division whole|dotted-half|half|dotted-quarter|quarter|quarter-triplet|dotted-eighth|eighth|eighth-triplet|dotted-sixteenth|sixteenth|sixteenth-triplet|thirty-second|sixty-fourth]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -77,6 +82,11 @@ void print_usage(const char* executable) {
                  "0 semitones and spans -12..12, inactive unless Correction is on. "
                  "These formant controls are project-authored and do not claim "
                  "Fractal algorithm or sound parity.\n"
+              << "manual-thru-zero-flanger is the project-authored through-zero "
+                 "modulation effect. Tempo sync defaults off; project default "
+                 "tempo/division are 120 BPM and quarter note. Example: select "
+                 "mode auto, sync on, and set BPM/division. These controls do "
+                 "not claim Fractal ranges or sound parity.\n"
               << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
                  "Band gains are -12..12 dB; Master Q is 0.25..4. "
                  "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
@@ -133,7 +143,8 @@ int main(int argc, char** argv) {
                                         options.gate_expander,
                                         options.adaptive_noise_reducer,
                                         options.fractal_chromatic_pitch,
-                                        options.five_band_parametric_eq);
+                                        options.five_band_parametric_eq,
+                                        options.manual_thru_zero_flanger);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
@@ -207,6 +218,17 @@ int main(int argc, char** argv) {
                   << ", loudness-db=" << options.greer_lightspeed.loudness_db
                   << ", smoothing-ms="
                   << options.greer_lightspeed.smoothing_ms;
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::manual_thru_zero_flanger) {
+        const auto& flanger = options.manual_thru_zero_flanger;
+        const char* mode = flanger.mode == tabletfx::ThruZeroMode::Off
+            ? "off"
+            : flanger.mode == tabletfx::ThruZeroMode::Auto ? "auto" : "manual";
+        std::cout << ", mode=" << mode
+                  << ", tempo_sync=" << (flanger.tempo_sync ? "on" : "off")
+                  << ", tempo_bpm=" << flanger.tempo_bpm
+                  << ", lfo_rate_hz=" << flanger.lfo_rate_hz;
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::fractal_chromatic_pitch) {

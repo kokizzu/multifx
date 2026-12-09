@@ -68,6 +68,12 @@ struct ManualThruZeroFlangerParameters {
     // Auto/Off LFO controls use project-authored bounds and mapping because the
     // FM9-family guide does not publish numeric ranges/defaults for them.
     float lfo_rate_hz = 0.25F;
+    // The November 2026 guide documents Tempo sync on the Flanger block but
+    // does not list divisions or bounds. TabletFX uses the shared project
+    // tempo range/divisions; free Rate remains the default.
+    bool tempo_sync = false;
+    float tempo_bpm = 120.0F;
+    DelayDivision tap_division = DelayDivision::quarter;
     float lfo_depth = 5.0F;
     // Project-authored staircase quantization: 0 keeps the smooth LFO; 2–16
     // holds each phase-bin value. Fractal documents the control concept, not
@@ -146,10 +152,17 @@ private:
     static constexpr float kMaximumTimeMs = 20.0F;
     static constexpr float kMinimumTimeSpanMs = 0.010F;
     static constexpr float kMaximumFeedbackGain = 0.90F;
+    static constexpr float kMinimumTempoBpm = 20.0F;
+    static constexpr float kMaximumTempoBpm = 300.0F;
+    static constexpr float kMaximumSynchronizedRateHz = 80.0F;
     static constexpr float kLfoBypassResetPhaseDegrees = 0.0F;
 
     [[nodiscard]] static float bounded(float value, float fallback,
                                        float minimum, float maximum) noexcept;
+    [[nodiscard]] static bool valid_tap_division(DelayDivision division) noexcept;
+    [[nodiscard]] static float beats_for_tap_division(DelayDivision division) noexcept;
+    [[nodiscard]] static float effective_lfo_rate_hz(
+        const ManualThruZeroFlangerParameters& parameters) noexcept;
     [[nodiscard]] float read_delay(const std::vector<float>& storage,
                                    std::size_t write_frame,
                                    std::uint16_t channel,

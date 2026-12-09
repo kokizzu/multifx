@@ -2365,6 +2365,31 @@ def check_manual_thru_zero_flanger(executable: Path) -> None:
                 f"got {auto[16]}/{auto[32]}"
             )
 
+        tempo_synced = render("tempo-synced-quarter", [
+            *shared_options,
+            "--manual-thru-zero-flanger-mode", "auto",
+            "--manual-thru-zero-flanger-lfo-rate-hz", "0.25",
+            "--manual-thru-zero-flanger-tempo-sync", "on",
+            "--manual-thru-zero-flanger-tempo-bpm", "120",
+            "--manual-thru-zero-flanger-tap-division", "quarter",
+        ])
+        free_two_hz = render("free-2hz", [
+            *shared_options,
+            "--manual-thru-zero-flanger-mode", "auto",
+            "--manual-thru-zero-flanger-lfo-rate-hz", "2",
+            "--manual-thru-zero-flanger-tempo-sync", "off",
+            "--manual-thru-zero-flanger-tempo-bpm", "120",
+            "--manual-thru-zero-flanger-tap-division", "quarter",
+        ])
+        tempo_difference = max(
+            abs(left - right) for left, right in zip(tempo_synced, free_two_hz)
+        )
+        if tempo_difference > 1.0e-6:
+            raise AssertionError(
+                "120 BPM quarter-note sync must match the free 2 Hz LFO; "
+                f"maximum difference was {tempo_difference}"
+            )
+
         normal = render("normal", [
             *shared_options,
             "--manual-thru-zero-flanger-mode", "off",
@@ -2394,6 +2419,14 @@ def check_manual_thru_zero_flanger(executable: Path) -> None:
         )
         if invalid_mode.returncode == 0 or "mode must be off, auto, or manual" not in invalid_mode.stderr:
             raise AssertionError("Manual through-zero CLI accepted an invalid mode")
+
+        invalid_sync = subprocess.run(
+            [str(executable), "render", str(source), str(root / "invalid-sync.wav"),
+             "--manual-thru-zero-flanger-tempo-sync", "sometimes"],
+            capture_output=True, text=True, check=False,
+        )
+        if invalid_sync.returncode == 0 or "tempo sync must be on or off" not in invalid_sync.stderr:
+            raise AssertionError("Manual through-zero CLI accepted an invalid tempo-sync mode")
 
 
 def check_delay_time_modes(executable: Path) -> None:

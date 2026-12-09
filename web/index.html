@@ -2045,9 +2045,30 @@
           <select id="manual-tzf-mode"><option value="0">Off</option><option value="1">Auto</option><option value="2" selected>Manual</option></select>
         </label>
         <label class="mix-control" for="manual-tzf-lfo-rate">
-          <span>LFO Rate · project range 0.05–8 Hz</span><output id="manual-tzf-lfo-rate-value" for="manual-tzf-lfo-rate">0.25 Hz</output>
+          <span>Free LFO Rate · project range 0.05–8 Hz</span><output id="manual-tzf-lfo-rate-value" for="manual-tzf-lfo-rate">0.25 Hz</output>
           <input id="manual-tzf-lfo-rate" type="range" min="0.05" max="8" step="0.01" value="0.25">
         </label>
+        <label class="mix-control" for="manual-tzf-tempo-sync">
+          <span>LFO Tempo Sync · project control · Auto/Off modes</span><output id="manual-tzf-tempo-sync-value" for="manual-tzf-tempo-sync">Off</output>
+          <input id="manual-tzf-tempo-sync" type="checkbox">
+        </label>
+        <label class="mix-control" for="manual-tzf-tempo-bpm">
+          <span>Tempo · project range 20–300 BPM</span><output id="manual-tzf-tempo-bpm-value" for="manual-tzf-tempo-bpm">120 BPM</output>
+          <input id="manual-tzf-tempo-bpm" type="range" min="20" max="300" step="1" value="120">
+        </label>
+        <label class="mix-control" for="manual-tzf-tap-division">
+          <span>Tap Division · project choices</span><output id="manual-tzf-tap-division-value" for="manual-tzf-tap-division">Quarter</output>
+          <select id="manual-tzf-tap-division">
+            <option value="0">Whole</option><option value="1">Dotted Half</option>
+            <option value="2">Half</option><option value="3">Dotted Quarter</option>
+            <option value="4" selected>Quarter</option><option value="5">Quarter Triplet</option>
+            <option value="6">Dotted Eighth</option><option value="7">Eighth</option>
+            <option value="8">Eighth Triplet</option><option value="9">Dotted Sixteenth</option>
+            <option value="10">Sixteenth</option><option value="11">Sixteenth Triplet</option>
+            <option value="12">Thirty Second</option><option value="13">Sixty Fourth</option>
+          </select>
+        </label>
+        <p class="hint">The November 2026 Fractal Audio Blocks Guide (Flanger p. 48) lists Manual Thru-Zero Flanger as a Flanger type and documents Tempo sync: at 120 BPM, quarter-note sync sets 2 Hz; “NONE” returns to manual Rate. It does not publish divisions or tempo bounds. TabletFX uses project-authored 20–300 BPM and 14 Tap Divisions, caps the synced LFO at 80 Hz, and defaults Sync Off with quarter-note selected. Rate conversion and Auto Depth scaling happen when controls change, outside the audio callback; sync adds no per-sample work, delay storage, or fixed latency. No Fractal DSP, parameter-range, or sound parity is claimed. <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide · November 2026</a>.</p>
         <label class="mix-control" for="manual-tzf-lfo-depth">
           <span>LFO Depth · project range 0–10</span><output id="manual-tzf-lfo-depth-value" for="manual-tzf-lfo-depth">5.0 / 10</output>
           <input id="manual-tzf-lfo-depth" type="range" min="0" max="10" step="0.1" value="5">

@@ -98,6 +98,11 @@ void ManualThruZeroFlanger::set_parameters(
         break;
     }
     parameters.lfo_rate_hz = bounded(parameters.lfo_rate_hz, 0.25F, 0.05F, 8.0F);
+    parameters.tempo_bpm = bounded(parameters.tempo_bpm, 120.0F,
+                                   kMinimumTempoBpm, kMaximumTempoBpm);
+    if (!valid_tap_division(parameters.tap_division)) {
+        parameters.tap_division = DelayDivision::quarter;
+    }
     parameters.lfo_depth = bounded(parameters.lfo_depth, 5.0F, 0.0F, 10.0F);
     if (parameters.lfo_quantize_steps == 1U) {
         parameters.lfo_quantize_steps = 0U;
@@ -139,13 +144,15 @@ void ManualThruZeroFlanger::set_parameters(
     target_manual_ = parameters_.manual;
     target_dry_delay_position_ = parameters_.dry_delay_position;
     target_feedback_percent_ = parameters_.feedback_percent;
-    target_lfo_rate_hz_ = parameters_.lfo_rate_hz;
+    const float effective_rate_hz = effective_lfo_rate_hz(parameters_);
+    target_lfo_rate_hz_ = effective_rate_hz;
     // Both Flanger rows use the same project-authored rate profile. The scale
-    // is calculated here when parameters change, outside process().
+    // is calculated here when parameters change, outside process(); tempo sync
+    // therefore adds no calculation to the audio callback.
     target_lfo_depth_ = std::min(
         parameters_.lfo_depth *
             flanger_auto_depth_scale(parameters_.auto_depth,
-                                     parameters_.lfo_rate_hz),
+                                     effective_rate_hz),
         10.0F);
     target_lfo_phase_degrees_ = parameters_.lfo_phase_degrees;
     target_thru_zero_mix_ = parameters_.mode == ThruZeroMode::Off ? 0.0F : 1.0F;
@@ -418,6 +425,61 @@ void ManualThruZeroFlanger::reset_bass_focus_state() noexcept {
 float ManualThruZeroFlanger::bounded(float value, float fallback,
                                      float minimum, float maximum) noexcept {
     return std::isfinite(value) ? std::clamp(value, minimum, maximum) : fallback;
+}
+
+bool ManualThruZeroFlanger::valid_tap_division(
+    DelayDivision division) noexcept {
+    switch (division) {
+    case DelayDivision::whole:
+    case DelayDivision::dotted_half:
+    case DelayDivision::half:
+    case DelayDivision::dotted_quarter:
+    case DelayDivision::quarter:
+    case DelayDivision::quarter_triplet:
+    case DelayDivision::dotted_eighth:
+    case DelayDivision::eighth:
+    case DelayDivision::eighth_triplet:
+    case DelayDivision::dotted_sixteenth:
+    case DelayDivision::sixteenth:
+    case DelayDivision::sixteenth_triplet:
+    case DelayDivision::thirty_second:
+    case DelayDivision::sixty_fourth:
+        return true;
+    default:
+        return false;
+    }
+}
+
+float ManualThruZeroFlanger::beats_for_tap_division(
+    DelayDivision division) noexcept {
+    switch (division) {
+    case DelayDivision::whole: return 4.0F;
+    case DelayDivision::dotted_half: return 3.0F;
+    case DelayDivision::half: return 2.0F;
+    case DelayDivision::dotted_quarter: return 1.5F;
+    case DelayDivision::quarter: return 1.0F;
+    case DelayDivision::quarter_triplet: return 2.0F / 3.0F;
+    case DelayDivision::dotted_eighth: return 0.75F;
+    case DelayDivision::eighth: return 0.5F;
+    case DelayDivision::eighth_triplet: return 1.0F / 3.0F;
+    case DelayDivision::dotted_sixteenth: return 0.375F;
+    case DelayDivision::sixteenth: return 0.25F;
+    case DelayDivision::sixteenth_triplet: return 1.0F / 6.0F;
+    case DelayDivision::thirty_second: return 0.125F;
+    case DelayDivision::sixty_fourth: return 0.0625F;
+    default: return 1.0F;
+    }
+}
+
+float ManualThruZeroFlanger::effective_lfo_rate_hz(
+    const ManualThruZeroFlangerParameters& parameters) noexcept {
+    if (!parameters.tempo_sync) {
+        return parameters.lfo_rate_hz;
+    }
+    const float rate_hz = (parameters.tempo_bpm / 60.0F) /
+                          beats_for_tap_division(parameters.tap_division);
+    return bounded(rate_hz, parameters.lfo_rate_hz, 0.05F,
+                   kMaximumSynchronizedRateHz);
 }
 
 float ManualThruZeroFlanger::read_delay(const std::vector<float>& storage,

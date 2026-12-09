@@ -644,7 +644,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureMercatorDistortion(parameters.mercatorDistortion ||
         [0.45, 0.45, 0, 0, 0, 0, 0, 0]);
       this.configureManualThruZeroFlanger(parameters.manualThruZeroFlanger ||
-        [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1, 50, 0, 0, 0, 0]);
+        [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1, 50, 0, 0, 0, 0,
+          0, 120, 4]);
       this.configureOctobot(parameters.octobot || [0.65, 0.2, 0.25]);
       this.configureAmRingMod(parameters.amRingMod || [440, 0.5, 1, 0]);
       this.configureTapeEcho(parameters.tapeEcho ||
@@ -1035,15 +1036,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         (values.length !== 13 && values.length !== 15 &&
          values.length !== 16 && values.length !== 17 &&
          values.length !== 18 && values.length !== 19 &&
-         values.length !== 20)) {
+         values.length !== 20 && values.length !== 21 &&
+         values.length !== 22 && values.length !== 23)) {
       return;
     }
-    const normalized = values.length === 13 ? [...values, 0, 1, 50, 0, 0, 0, 0]
+    const legacy = values.length === 13 ? [...values, 0, 1, 50, 0, 0, 0, 0]
       : values.length === 15 ? [...values, 50, 0, 0, 0, 0]
         : values.length === 16 ? [...values, 0, 0, 0, 0]
           : values.length === 17 ? [...values, 0, 0, 0]
             : values.length === 18 ? [...values, 0, 0]
               : values.length === 19 ? [...values, 0] : values;
+    const normalized = legacy.length === 20 ? [...legacy, 0, 120, 4]
+      : legacy.length === 21 ? [...legacy, 120, 4]
+        : legacy.length === 22 ? [...legacy, 4] : legacy;
     const pointer = this.module._malloc(normalized.length * Float32Array.BYTES_PER_ELEMENT);
     if (!pointer) return;
     this.module.HEAPF32.set(normalized, pointer >>> 2);

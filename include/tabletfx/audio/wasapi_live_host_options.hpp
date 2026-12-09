@@ -17,6 +17,7 @@ struct WasapiLiveHostOptions {
     AdaptiveNoiseReducerParameters adaptive_noise_reducer{};
     FractalChromaticPitchParameters fractal_chromatic_pitch{};
     WasapiFiveBandParametricEQConfig five_band_parametric_eq{};
+    ManualThruZeroFlangerParameters manual_thru_zero_flanger{};
     XR1GlobalEQParameters output_eq{};
 
     WasapiLiveHostOptions() noexcept { output_eq.bypass = true; }

@@ -4,44 +4,44 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "e0ce9237db6ecd11c83ce5c1d29373375bf7df6a",
+  "previous_checkpoint_commit": "3c27c40674d367720778b9d23886fc480029b0c9",
   "latest_audit": {
-    "name": "Fractal FM9-family Chromatic Pitch Kill Dry — project-authored ID 112 control",
-    "device": "Fractal FM9 family. The November 2026 Blocks Guide cover names FM9, but the FM9 Downloads page describes guide scope as Axe-Fx III/FM3; v12.0 lists FM9 Original/Turbo, not Mark II Turbo separately. Exact Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Project-authored Kill Dry on existing Pitch picker ID 112; no new row or inventory change.",
+    "name": "Fractal FM9-family Manual Thru-Zero Flanger tempo sync — project-authored controls",
+    "device": "Fractal FM9 family. The November 2026 Blocks Guide cover names FM9, while the live FM9 Downloads page describes the guide scope as Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo separately. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+    "feature": "Project-authored tempo synchronization for the existing Manual Thru-Zero Flanger at Modulation picker ID 81; no new row or inventory change.",
     "date": "2026-12-09",
-    "category": "Pitch",
+    "category": "Modulation",
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87",
-        "revision": "November 2026 PDF, no separate revision number; printed p. 4 defines Kill Dry behavior and printed p. 86 lists it on the Pitch Mix page. Checked 2026-12-09. The cover names FM9; the live FM9 Downloads page describes scope as Axe-Fx III/FM3."
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=48",
+        "revision": "November 2026 PDF, no separate revision number; printed p. 48 lists Manual Thru-Zero Flanger and states Tempo locks rate to tempo, with quarter-note at 120 BPM producing 2 Hz. Checked 2026-12-09. The PDF cover names FM9, FM3 and Axe-Fx III; it does not separately name FM9 Mark II Turbo."
       },
       {
         "title": "FM9 Downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Live page checked 2026-12-09; it describes the Blocks Guide as Axe-Fx III/FM3 scope and firmware v12.0 as compatible with FM9 Original/Turbo. Mark II Turbo and installed firmware are not named."
+        "revision": "Live page checked 2026-12-09; its Blocks Guide description says Axe-Fx III/FM3, and firmware v12.0 lists FM9 Original/Turbo without separately naming Mark II Turbo. Installed firmware is unknown."
       }
     ],
-    "documented_controls": "Common Mix/Level guidance says Kill Dry removes dry signal while other settings continue to work. The Pitch Mix page lists Kill Dry with Mix, Level, Balance, Bypass, Bypass Mode, Input Gain, and Global Mix. The Guide does not publish a numeric default, DSP cost, or effect-specific implementation details.",
-    "project_controls": "Kill Dry is Off by default on existing Pitch ID 112. On removes only direct input and retains project Mix-scaled pitch voices. A project-authored 5 ms linear ramp applies only when the toggle changes; Mix changes remain immediate. This is not Fractal's mix law or settings. It adds no row, history, buffer, fixed latency, or process allocation.",
-    "status": "Implementation and automated verification are complete. The focused native test, browser/WASM Play with prerecorded local guitar, full native suite/offline CLI route, Windows host tests, MinGW cross-build, and isolated callback benchmark pass. Manual listening, hardware applicability, and target-device timing remain open.",
+    "documented_controls": "The Flanger guide lists Manual Thru-Zero Flanger as a type and describes Rate/Tempo: a quarter-note setting at 120 BPM yields 2 Hz; Tempo NONE leaves manual Rate control. It does not publish a complete division menu or numeric BPM limits. It does not identify exact Mark II Turbo or installed-firmware applicability.",
+    "project_controls": "The existing ID 81 effect keeps free Rate behavior and adds Tempo Sync Off, 120 BPM, and quarter note defaults. The project offers 14 divisions and a 20–300 BPM range; these, plus an 80 Hz synced-rate cap, are project choices. The effective rate is calculated when parameters change, not per sample. Sync adds no new delay storage, callback allocation, fixed latency, picker row, or inventory change.",
+    "status": "Native, local prerecorded-guitar browser/WASM Play, Windows WASAPI CLI/processor, and MinGW cross-build checks passed. Release desktop benchmark completed. Manual listening, physical Fractal/Windows playback, exact Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open. No Fractal DSP, settings, or sound parity is claimed.",
     "verification": {
-      "native": "make -s test-fractal-chromatic-pitch passed. Full make -s test passed documentation validation at run start, 13 fixture-safety tests, 6 effect-descriptor tests, and 167/167 CTests including the offline CLI regression. Focused tests cover Kill Dry Off equivalence, dry removal with wet output retained, toggle ramp/reset, memory stability, and no processing allocations.",
-      "browser": "make -s web-test-fractal-chromatic-pitch passed in HeadlessChrome 151 at 48 kHz stereo using existing local Guitar-TECHS DI. Seven Play captures were checked; Kill Dry changed capture RMS by 0.0331129361 while the wet output RMS remained 0.0227934966. Active effect memory is 2,771,572 B and does not change on toggle. This is signal-change evidence, not a fidelity measurement.",
-      "windows": "make -s test-windows-host passed the WASAPI host-option and processor test. make -s windows-cross-build passed all 103 MinGW build steps, including the Windows live host, offline renderer, and pitch benchmark. Full make test passed the offline CLI regression. This is Linux-hosted test coverage and cross-compilation, not physical Windows playback.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms), 2,000 warm-up and 20,000 measured callbacks/profile. Whole Pitch ID 112 p50/p95/p99/p99.9/max (% budget), Kill Dry Off / On: Dual 11.850/15.525/18.713/23.213/71.438 / 11.888/15.450/18.788/24.038/60.562; Quad 24.750/34.538/40.538/56.400/90.225 / 24.750/34.613/40.800/54.600/93.675; Quad Chromatic Delay 27.525/40.950/48.038/66.600/112.838 / 27.488/40.988/47.925/66.900/112.013. Paired median deltas were −0.037 to 0.000 percentage points; paired p95 deltas were +1.163/+4.312/+6.337 points, which are not a clean incremental-cost estimate. Native state was 2,789,184 B in every profile; WASM active state is 2,771,572 B. No processing allocation or fixed latency was added. Quad had 2/20,000 Off and 3/20,000 On wall deadline misses; Quad Chromatic Delay had 5/20,000 in each setting. These counts do not establish Kill Dry causality or target-device performance.",
-      "documentation": "Brand, flagship comparison, implementation checklist, latency, and research records are synchronized. make -s test-docs passed with 330 source requirements and 350 tracked rows; make -s research-verify passed with 146 completed checkpoints and 18 queued research items; jq empty research-state.json and git diff --check passed. The repository has no root Make targets named brand-sort-test or comparison-verify."
+      "native": "make -s test-fractal-tzf-auto passed the focused native tests and offline CLI checks for synced-rate equivalence, all supported divisions, BPM/division fallback, and unchanged free-rate behavior. The subsequent complete make -s web-test-fractal-tzf-auto run passed 167/167 CTests and the offline CLI/browser route.",
+      "browser": "HeadlessChrome 151 at 48 kHz stereo used the existing local prerecorded Guitar-TECHS DI. Tempo Sync quarter/120 BPM captured exactly the same output as free Rate 2 Hz (RMS difference 0); it differed from the unsynced 0.8 Hz setting by RMS 0.0252160. A legacy 20-value worklet payload matched the existing reference at RMS 0. Browser reported 15,708 B per-effect state; the 96 MiB WASM linear heap remains fixed. These are signal-equivalence checks, not Fractal sound-fidelity claims.",
+      "windows": "make -s test-windows-host passed Windows live-host parser, WASAPI processor, finite-output, and zero callback-allocation checks for the synchronized flanger. make -s windows-cross-build compiled the Windows live host and offline renderer after integration. This is Linux-hosted test coverage and MinGW cross-compilation, not physical Windows playback.",
+      "performance": "make -s bench-fractal-flanger-vco on AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured callbacks/profile: free 2 Hz p50/p95/p99/p99.9/max used 0.191/0.344/0.433/0.767/7.076% of a callback; quarter Sync at 120 BPM used 0.194/0.323/0.419/0.821/11.798%. Both maxima were below one callback budget; the difference is not a measured regression. Native state is 15,752 B (+16 B from the preceding 15,736 B state); WASM reports 15,708 B (+12 B from 15,696 B). The feature adds no per-sample rate calculation, buffer, callback allocation, or fixed latency. Existing Auto/Manual paths retain up to 384 frames at 8 ms or 960 frames at 20 ms maximum time (48 kHz); Sync itself adds 0 frames. Desktop results do not predict device timing.",
+      "documentation": "Official source applicability, project bounds/defaults, native/browser/Windows checks, memory, CPU, and latency are recorded in EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state file. make -s test-docs passed (330 source requirements/350 tracked rows); make -s research-verify passed (147 completed checkpoints/18 queued research items); jq empty and git diff --check passed."
     },
     "remaining": [
-      "Human listening, physical FM9 comparison, and sustained Android/Linux/Windows device timing remain manual.",
-      "Exact FM9 Mark II Turbo control applicability and installed firmware remain unknown; the project implementation does not claim Fractal defaults, mix law, DSP, settings, or sound parity."
+      "Human listening, physical Fractal comparison, physical Windows audio playback, and sustained Android/Linux/Windows target-device timing remain manual.",
+      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown; the project implementation does not claim Fractal defaults, DSP, settings, or sound parity."
     ]
   },
   "continuation_cursor": {
-    "task": "Fractal FM9-family capability audit",
-    "next_device": "Fractal FM9 Mark II Turbo",
-    "next_feature": "Audit the November 2026 Blocks Guide's Rate/Tempo controls for Manual Thru-Zero Flanger at Modulation ID 81. Implement project-authored tempo synchronization only if the existing picker lacks the documented behavior, preserving free-rate behavior and using sync Off by default. Keep rate bounds and divisions labeled as project choices; verify native, browser/WASM, Windows, CPU, memory, and latency before publishing. Preserve the independent expression-volume, footswitch-display, and general-research queues.",
+    "task": "Flagship effects implementation and capability audit",
+    "next_device": "HeadRush Prime",
+    "next_feature": "Implement the official Prime Drum Machine Accent Select, One-Shot, Quantize, and Volume roles as project controls with conservative defaults. Use the v5.0.0 Prime User Guide and preserve the sample-free project generator distinction. Run native, prerecorded-guitar browser/WASM, Windows, CPU, memory, and latency checks before publishing; then continue the next independent effect gap. Preserve expression-volume and footswitch-display queues.",
     "qualification": "Do not claim XR1 routing/DSP/sound parity. The Line 6 12 String role at Pitch ID 152 is a project-authored modulated-delay doubler, not note-aware course/string emulation or Line 6 parity. Fender Glooper and Big Green/Big Horn-inspired projects remain project-authored, not Fender settings or circuit/sound parity. Prime Vocal Harmony requires a separate two-source input path not currently exposed by the app; keep its implementation deferred and its numeric/model details unknown. Preserve documentation-limited source unknowns and independent general-research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -4125,19 +4125,34 @@
       ],
       "status": "Project-authored default-Off control passed focused native, seven-capture local-guitar browser/WASM Play, offline CLI, Windows WASAPI tests, MinGW build, full native suite, and isolated benchmark. It removes the direct input contribution while preserving project Mix-scaled pitch voices; a 5 ms ramp occurs only on toggle. Native/WASM state is 2,789,184/2,771,572 B; no additional fixed latency or process allocation. Human listening, physical comparison, and sustained device timing remain manual.",
       "qualification": "The guide publishes no numeric default, implementation cost, algorithm, DSP, or sound behavior. Browser Kill Dry difference RMS 0.0331129361 and wet RMS 0.0227934966 establish signal change/continued wet output, not fidelity. Benchmark paired p50 deltas are within 0.037 percentage points of zero; higher-percentile deltas are not a clean incremental-cost estimate. Quad/QCD callback misses occurred in both toggle states. No Fractal defaults, mix law, DSP, settings, or sound parity is claimed."
+    },
+    {
+      "name": "Fractal FM9-family Manual Thru-Zero Flanger tempo sync — project-authored controls",
+      "date": "2026-12-09",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware unknown.",
+      "category": "Modulation",
+      "picker_index": 81,
+      "feature": "Project-authored Tempo Sync on the existing Manual Thru-Zero Flanger ID 81; no new picker row.",
+      "source": "November 2026 Blocks Guide, printed p. 48: quarter-note Tempo at 120 BPM yields 2 Hz and Tempo NONE uses manual Rate. No complete division list or BPM bounds are given. The FM9 Downloads page describes the guide as Axe-Fx III/FM3 scope; firmware v12.0 lists FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware is unknown.",
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=48",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "status": "Native and offline CLI tests, local prerecorded-guitar browser/WASM Play, Windows WASAPI host checks, MinGW cross-build, full 167/167 CTests, and desktop callback benchmark pass. Sync quarter/120 matches free 2 Hz exactly; default Sync Off preserves prior behavior. Native state is 15,752 B (+16 B), browser effect state 15,708 B (+12 B), no added delay storage, callback allocation, or fixed latency. Human listening and device checks remain manual.",
+      "qualification": "The 14 divisions, 20–300 BPM range, 80 Hz synced-rate cap, and defaults are project choices, not Fractal specifications. Timing is an isolated Ryzen desktop measurement, not a hardware DSP or device guarantee. No Fractal algorithm, control-range, settings, or sound parity is claimed."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fender Tone Master Pro EQ-5 per-band bypass role — project-authored ID 59 control",
-    "date": "2026-12-09",
-    "category": "Equalizer",
-    "status": "Published on main in the previous verified checkpoint."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Chromatic Pitch Kill Dry — project-authored ID 112 control",
     "date": "2026-12-09",
     "category": "Pitch",
-    "status": "Implementation and automated verification complete: focused native and browser/WASM Play, full make test (13 fixture, 6 descriptor, 167/167 CTests), offline CLI, Windows parser/processor, MinGW cross-build (103 steps), and benchmark passed. State is 2,789,184 B native / 2,771,572 B WASM; no new fixed latency or processing allocation. Human listening, physical FM9 comparison, exact Mark II Turbo/firmware applicability, and sustained Android/Linux/Windows timing remain open."
+    "status": "Published on main in the previous verified checkpoint."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Manual Thru-Zero Flanger tempo sync — project-authored controls",
+    "date": "2026-12-09",
+    "category": "Modulation",
+    "status": "Native/browser/WASM Play, full native/offline CLI route, Windows WASAPI parser/processor test, MinGW cross-build, and isolated benchmark passed. Tempo sync equals free 2 Hz at 120 BPM quarter note; default Sync Off preserves prior behavior. Native state is 15,752 B (+16 B); WASM per-effect state is 15,708 B (+12 B). No additional per-sample work, buffer, callback allocation, or fixed latency. Manual listening, physical Fractal/Windows playback, exact Mark II Turbo applicability, installed firmware, and target-device timing remain open."
   },
   "next_research": [
     {
@@ -5722,6 +5737,41 @@
         "Human listening, physical Tone Master Pro comparison, and sustained Android/Linux/Windows device timing remain manual.",
         "Numeric EQ-5 bounds/defaults, bypass defaults, algorithm/topology, DSP, latency, exact Model Guide H firmware applicability, and installed device firmware remain unpublished or unknown."
       ]
+    },
+    {
+      "name": "Fractal FM9-family Manual Thru-Zero Flanger tempo sync — project-authored controls",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware unknown",
+      "feature": "Project-authored Tempo Sync for the existing Modulation picker ID 81; no new effect row.",
+      "date": "2026-12-09",
+      "picker_index": 81,
+      "display_number": 82,
+      "category": "Modulation",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=48",
+          "revision": "November 2026 PDF, printed p. 48: Manual Thru-Zero Flanger is a listed type; Rate can be manually controlled or locked to Tempo. Quarter note at 120 BPM yields 2 Hz. No complete division menu or numeric BPM bounds are provided. Checked 2026-12-09."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Live page checked 2026-12-09. The page describes the guide as Axe-Fx III/FM3 and lists v12.0 for FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware is unknown."
+        }
+      ],
+      "documented_controls": "Rate and Tempo are documented for the Flanger, including quarter-note sync at 120 BPM = 2 Hz and Tempo NONE for manual Rate. The source does not publish a full division list or numeric BPM range.",
+      "project_controls": "Sync defaults Off; project BPM defaults 120, division quarter. The project offers 14 divisions, BPM 20–300, and an 80 Hz synced-rate cap. These are project-authored choices. Effective rate is calculated in set_parameters(), outside process(). Sync adds no delay storage, callback allocation, fixed latency, or picker row.",
+      "status": "Focused native, browser/WASM Play with local guitar DI, Windows live-host parser/processor, and MinGW cross-build passed; the full browser suite and documentation verification are recorded in latest_audit. CPU, native/WASM memory, and path-latency measurements are recorded. Human listening, physical playback, firmware applicability, and target-device timing remain manual.",
+      "verification": {
+        "native": "make -s test-fractal-tzf-auto passes sync-rate and free-rate equivalence, division/BPM fallback, default Sync Off, and offline CLI coverage. Full make -s web-test-fractal-tzf-auto passed 167/167 CTests and its CLI path.",
+        "browser": "HeadlessChrome 151 with local prerecorded Guitar-TECHS DI: quarter/120 Sync vs free 2 Hz RMS difference 0; Tempo Sync vs unsynced default 0.0252160224; a legacy 20-value worklet payload matched at RMS 0. Browser reports 15,708 B effect state in the fixed 96 MiB WASM heap.",
+        "windows": "make -s test-windows-host passes parser bounds, WASAPI runtime processing, finite output, and zero callback allocations; make -s windows-cross-build compiles the Windows live host and offline renderer. Physical Windows playback is not tested.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks/profile. Free 2 Hz p50/p95/p99/p99.9/max 0.191/0.344/0.433/0.767/7.076% of the 2.667 ms callback budget; quarter/120 Sync 0.194/0.323/0.419/0.821/11.798%. Both maxima are under budget. Native state is 15,752 B (+16 B) and browser effect state is 15,708 B (+12 B); Sync adds no buffer, callback allocation, or fixed latency.",
+        "documentation": "EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md are updated. make -s test-docs passed (330 source requirements/350 tracked rows); make -s research-verify passed (147 completed checkpoints/18 queued research items); jq empty and git diff --check passed."
+      },
+      "remaining": [
+        "Human listening, physical Fractal/Windows playback, and sustained Android/Linux/Windows target-device timing remain manual.",
+        "Exact FM9 Mark II Turbo control applicability and installed firmware remain unknown; no Fractal parameter, DSP, settings, or sound parity is claimed."
+      ]
     }
   ],
   "constraints": [
@@ -5732,9 +5782,9 @@
     "Do not download test audio; use the existing local prerecorded guitar DI fixture."
   ],
   "capability_audit_cursor": {
-    "task": "Fractal FM9-family capability audit",
-    "next_device": "Fractal FM9 Mark II Turbo",
-    "next_feature": "Audit the official November 2026 Blocks Guide's Rate/Tempo controls for Manual Thru-Zero Flanger at Modulation ID 81. Implement project-authored tempo synchronization only if the existing picker lacks this documented behavior, preserve the free-rate path, default sync Off, and label divisions/bounds as project choices. Verify native, browser/WASM, Windows, CPU, memory, and latency before publishing.",
+    "task": "Flagship effects implementation and capability audit",
+    "next_device": "HeadRush Prime",
+    "next_feature": "Implement the official Prime Drum Machine Accent Select, One-Shot, Quantize, and Volume controls as project-authored changes to the existing sample-free generator. Verify defaults against Prime v5.0.0 documentation, then add native, browser/WASM, Windows, CPU, memory, and latency coverage and publish before moving on.",
     "qualification": "Dual/Quad/Quad Chromatic Delay, Pitch Mix Kill Dry, per-voice post-shifter delay, and the distinct Dual cross-fed / Quad none / Quad-Delay local feedback paths are implemented and tested as project-authored processing. Numeric feedback bounds/defaults, exact model applicability, and installed firmware remain unknown. Keep the independent general effects cursor at HeadRush Prime and preserve expression-volume and footswitch-display queues."
   }
 }
