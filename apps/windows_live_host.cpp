@@ -64,7 +64,7 @@ void print_usage(const char* executable) {
               << "fractal-chromatic-pitch uses the project STFT pitch shifter "
                  "(5.333 ms reported wet latency at 48 kHz); optional first-order "
                  "Low Cut and High Cut affect wet pitch voices only and default "
-                 "off. Cutoffs use 0 (off) or 1..20000 Hz.\n"
+                 "off. Cutoffs use 0..20000 Hz, with 0 bypassing the filter.\n"
               << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
                  "Band gains are -12..12 dB; Master Q is 0.25..4. "
                  "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
@@ -189,6 +189,13 @@ int main(int argc, char** argv) {
                   << ", loudness-db=" << options.greer_lightspeed.loudness_db
                   << ", smoothing-ms="
                   << options.greer_lightspeed.smoothing_ms;
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::fractal_chromatic_pitch) {
+        std::cout << ", low-cut-hz="
+                  << options.fractal_chromatic_pitch.low_cut_hz
+                  << ", high-cut-hz="
+                  << options.fractal_chromatic_pitch.high_cut_hz;
     }
     std::cout << ". Press Ctrl+C to stop.\n";
 

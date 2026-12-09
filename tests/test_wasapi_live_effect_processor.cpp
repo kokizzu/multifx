@@ -117,6 +117,16 @@ bool test_live_host_option_parser() {
                     fractal_pitch_bad_range, options, error),
                 "reject Fractal Chromatic Pitch cutoff above 20 kHz")) return false;
 
+    constexpr std::array<std::string_view, 6U> fractal_pitch_cutoff_bounds{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-low-cut-hz", "0",
+        "--fractal-chromatic-high-cut-hz", "20000"};
+    if (!expect(parse_wasapi_live_host_options(
+                    fractal_pitch_cutoff_bounds, options, error) &&
+                    options.fractal_chromatic_pitch.low_cut_hz == 0.0F &&
+                    options.fractal_chromatic_pitch.high_cut_hz == 20000.0F,
+                "accept bypass and 20 kHz Fractal cutoff bounds")) return false;
+
     constexpr std::array<std::string_view, 6U> fractal_pitch_crossed_cutoffs{
         "--effect", "fractal-chromatic-pitch",
         "--fractal-chromatic-low-cut-hz", "1200",
@@ -754,16 +764,27 @@ int main() {
     }
 
     {
+        using tabletfx::audio::WasapiLiveHostOptions;
+        using tabletfx::audio::parse_wasapi_live_host_options;
+
         tabletfx::FractalChromaticPitchParameters unfiltered_parameters;
         unfiltered_parameters.mix = 1.0F;
-        auto filtered_parameters = unfiltered_parameters;
-        filtered_parameters.high_cut_hz = 100.0F;
+        WasapiLiveHostOptions filtered_options;
+        std::string option_error;
+        constexpr std::array<std::string_view, 6U> filtered_args{
+            "--effect", "fractal-chromatic-pitch",
+            "--fractal-chromatic-low-cut-hz", "85",
+            "--fractal-chromatic-high-cut-hz", "9000"};
+        if (!expect(parse_wasapi_live_host_options(
+                        filtered_args, filtered_options, option_error),
+                    "parse Fractal cutoffs before live processor setup")) return 1;
+        auto filtered_parameters = filtered_options.fractal_chromatic_pitch;
+        filtered_parameters.mix = 1.0F;
         WasapiLiveEffectProcessor unfiltered(
             WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
             unfiltered_parameters);
         WasapiLiveEffectProcessor filtered(
-            WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
-            filtered_parameters);
+            filtered_options.selected_effect, {}, {}, {}, {}, {}, filtered_parameters);
         constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
         if (!expect(unfiltered.supported() &&
                         unfiltered.configure_runtime(runtime) &&
