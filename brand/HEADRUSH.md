@@ -265,20 +265,26 @@ settings; it does not name the intervals or give ranges/defaults. Firmware
 v5.0.1 (December 2025) adds a Drop Tune **Mode** control: **Legacy** uses the
 pre-v5.0.0 algorithm, while **Refined** uses the v5.0.0 algorithm described as
 improving tracking speed and overall tonal quality. The notes give no default
-for Mode or interval bounds. Firmware v5.2.0 (October 2026) contains no further
-Drop Tune or Up Tune changes in its changelog. For the other named pitch
-models, the checked official documents provide names and inspirations only.
+for Mode or interval bounds. The cumulative v5.2.0 PDF includes historical
+release sections: its v5.2.0-specific section (printed pp. 3–4) covers NAM A2
+support and fixes, with no new Up Tune or Drop Tune controls or behavior; its
+historical v5.0.0 section (printed pp. 5–6) records Up Tune's addition and Drop
+Tune improvements. For the other named pitch models, the checked official
+documents provide names and inspirations only.
 
-**Freshness check (2026-12-08):** HeadRush's current Downloads page lists
-Prime firmware v5.2.0 and the v5.2 User Guide. The official v5.2.0 notes identify
-October 2026 as the release date; their changes cover NAM A2 support/fixes and
-do not add an Up Tune or Drop Tune change. The current Prime catalogue still
-lists Up Tune as a HeadRush Original, but provides no parameter table. The
-v5.2.0 guide's direct PDF was inaccessible to the current reader; the copy
-text-extracted on 2026-12-04 contained only generic editing guidance for the
-relevant pages and no model-specific Up Tune table. Existing project
-transposition remains broad functional coverage only; no separate Up Tune row
-or guessed Legacy/Refined algorithm is justified by these sources.
+**Freshness check (2026-12-10):** HeadRush's current Prime product page lists
+Up Tune as inspired by a HeadRush Original and publishes no parameter table;
+Downloads lists Prime firmware v5.2.0 and the v5.2 User Guide. The v5.2.0
+specific changelog section identifies October 2026 as its release date and
+covers NAM A2 support/fixes, with no new Up Tune or Drop Tune controls or
+behavior. The cumulative PDF's historical v5.0.0 section does record Up Tune's
+introduction and Drop Tune improvements. The v5.2.0 guide's direct PDF remains
+inaccessible to the current reader; the copy text-extracted on 2026-12-04
+contains generic editing guidance on printed pp. 22–30 and no model-specific Up
+Tune table. Exact Up Tune intervals/range, defaults, mix, input-note handling,
+polyphony, latency, DSP, and restrictions remain unknown. Existing project
+transposition is broad functional coverage only; no separate Up Tune row or
+guessed Prime algorithm is justified by these sources.
 
 Sources:
 
