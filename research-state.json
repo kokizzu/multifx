@@ -4,49 +4,49 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "5db71795c625787bfd76b9d61e2e8d89656d8613",
+  "previous_checkpoint_commit": "a970cce3669ed3536de16d8d6cdf44ab0e076a63",
   "latest_audit": {
-    "name": "Fractal FM9-family Gate/Expander — DYN-03",
-    "device": "Fractal Audio Blocks Guide family-level Gate/Expander section, November 2026, printed p. 52; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Added a disabled-by-default project-authored four-mode Gate/Expander in Dynamics at picker ID 158 / display row 159; no Fractal algorithm, settings, DSP, latency, or sound parity.",
+    "name": "Fractal FM9-family Intelligent/Noise Reducer role — DYN-04",
+    "device": "FM9 Mark II Turbo; the November 2026 Fractal Audio Blocks Guide is family-level evidence and exact Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Added a disabled-by-default project-authored Adaptive Mains Hum Reducer in Dynamics at picker ID 159 / display row 160; no Fractal algorithm, settings, DSP, latency, or sound parity.",
     "date": "2026-12-09",
     "category": "Dynamics",
     "official_sources": [
       {
         "title": "Fractal Audio Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026, printed p. 52; checked 2026-12-09."
+        "revision": "November 2026, printed p. 6; checked 2026-12-09."
       },
       {
         "title": "FM9 Downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-09; guide/model wording and v12.0 listing."
+        "revision": "Checked 2026-12-09; guide scope and v12.0 listing."
       },
       {
         "title": "FM9 Mark II Turbo product page",
         "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
-        "revision": "Checked 2026-12-09; exact model name."
+        "revision": "Checked 2026-12-09; exact model name, not firmware applicability."
       }
     ],
-    "documented_controls": "Four types: Classic Expander, Classic Gate, Modern Expander, Modern Gate. Documented roles: Threshold; Ratio for expanders and Attenuation for gates; Attack and Release; Knee Type on Modern Expander; Hold on gate types; Sidechain Source; Peak/RMS detection for expanders; Low/High Cut applied to the detector. Numeric bounds/defaults, DSP, latency, and instance limit are unpublished. Exact Mark II Turbo applicability and installed firmware are not established.",
-    "project_controls": "Project mode selector covers four documented role variants. Disabled-by-default Modern Expander: Threshold -45 dB, Ratio 2:1, Attenuation -72 dB, Attack 2 ms, Release 100 ms, Hold 20 ms, Knee 6 dB, RMS detector, linked L+R, detector cuts 20 Hz/20 kHz. Project bounds: Threshold -90…0 dB, Ratio 1…10:1, Attenuation -96…0 dB, Attack 0.05…500 ms, Release 1…1000 ms, Hold 0…500 ms, Knee 0…24 dB, Low Cut 20…2000 Hz, High Cut 1000…20000 Hz. Left/Right sidechain taps derive from the current mono/stereo block; no external bus or block-row routing is exposed.",
-    "status": "Full native make -s test passes 166/166 CTests, documentation/fixture/descriptor checks, focused local Guitar-TECHS DI browser/WASM Play/capture, Windows WASAPI processor tests, and MinGW cross-build. Native/active-WASM state is 144/124 B; fixed latency and processing allocations are zero. Human listening and target-device checks remain open.",
+    "documented_controls": "The Input Gate's Intelligent and Noise Reducer types use smart filtering to reduce AC hum/buzz; global AC Line Frequency is selected as 50 or 60 Hz. Shared controls include Threshold, Ratio, Attack, Release, and Output Level. The guide publishes neither algorithm, Noise Reducer-specific ranges/defaults, gate-open behavior, DSP, latency, nor instance limits.",
+    "project_controls": "Project-authored eight-harmonic 50/60 Hz sine/cosine canceller; disabled by default at 50 Hz, 75% strength, -36 dBFS learning threshold, and 250 ms quiet hold. Project ranges: strength 0–100%, threshold -72…-12 dBFS, hold 50…2000 ms. It learns only after the linked smoothed peak remains below threshold for the quiet hold, then freezes adaptation while louder input is present. Fixed state, no added audio buffer or fixed latency, and no process allocations. Guitar partials near mains harmonics can be attenuated.",
+    "status": "Automated implementation, native/browser/WASM and Windows host tests, MinGW build, and desktop performance measurements complete. Native/active-WASM state is 464/448 B; fixed latency and processing allocations are zero. Human listening and target-device checks remain open.",
     "verification": {
-      "native": "make -s test passed documentation validation (331 source requirements, 349 tracked rows), 13 audio-fixture safety tests, six descriptor tests, and 166/166 CTests, including Gate/Expander.",
-      "browser": "make -s web-test-gate-expander passes HeadlessChrome 151 at 48 kHz stereo with the existing local Guitar-TECHS DI; it checks all 159 picker entries, the Dynamics category, disabled default, Play/capture, and 124 B active WASM state.",
-      "windows": "make -s test-windows-host and make -s windows-cross-build pass; no physical Windows playback claim.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, two 3,000-warm-up / 20,000-measured runs. p50/p95/p99/p99.9/max callback-budget shares: run 1 0.1136/0.1230/0.1421/0.4125/1.5840%; run 2 0.1136/0.1196/0.1249/0.3848/6.4187%. Zero deadline misses in both runs. 144 B native / 124 B active WASM, zero added fixed latency and process allocations; repeat-run maximum reflects host-scheduling variation. Isolated processor-call timings, not device or Fractal DSP use.",
-      "documentation": "make -s test-docs passed (331 source requirements, 349 tracked rows); make -s research-verify passed (140 completed checkpoints, 18 queued items); jq empty research-state.json and make -s diff-check passed. make comparison-verify and make brand-sort-test are not targets in this repository."
+      "native": "make -s test passed documentation validation (331 source requirements, 349 tracked rows), 13 audio-fixture safety checks, six descriptor checks, and 167/167 CTests. Focused tests cover 50/60 Hz hum, bounds, reset, finite output, allocation-free processing, and a decaying 440 Hz guitar-like tail within 2% of the prelearned-model reference.",
+      "browser": "make -s web-test-adaptive-noise-reducer passed in HeadlessChrome 151 at 48 kHz stereo with the existing local Guitar-TECHS DI through the normal Play/capture path. It checks all 160 picker entries, Dynamics category, disabled default, UI defaults/ranges, finite/non-silent capture, and 448 B active WASM state. With injected coherent 50 Hz hum at 75% strength, the hum-only region RMS is 0.00667646 dry and 0.00287814 reduced (ratio 0.4311; 56.9% reduction); the capture's mixed guitar-region RMS is not a guitar-fidelity measure.",
+      "windows": "make -s test-windows-host and make -s windows-cross-build pass; host processor/parser coverage ran on Linux and MinGW compiled the Windows host. No physical Windows playback claim.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms budget), 3,000 warm-up and 20,000 measured calls. p50/p95/p99/p99.9/max callback-budget use: 0.2070/0.2959/0.5198/0.9912/15.4238%; zero misses. Native state 464 B / active WASM state 448 B, zero added fixed latency and process allocations. Isolated processor-call timing, not device, full-chain, or Fractal DSP use.",
+      "documentation": "make -s test-docs passed (331 source requirements, 349 tracked rows); make -s research-verify passed (141 completed checkpoints, 18 queued items); jq empty research-state.json and make -s diff-check passed."
     },
     "remaining": [
       "Human guitar-noise/tail listening, physical hardware and Windows playback, and Android/Linux/Windows target-device timing remain manual.",
-      "Guide scope does not establish exact FM9 Mark II Turbo applicability; installed firmware is unknown. Fractal numeric settings, DSP usage, latency, and implementation parity remain unverified."
+      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown. Fractal algorithm, numeric settings, DSP usage, latency, and implementation parity are not established."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
     "next_device": "Fractal FM9 Mark II Turbo",
-    "next_feature": "Next audit DYN-04 adaptive noise reduction against exact-model official manuals and the current categorized effect inventory. Implement only if a relevant flagship source and low-latency project design are established; otherwise record the gap and continue with the next unimplemented source-backed flagship control/effect. Preserve the independent expression-volume, footswitch-display, and general-research queues.",
+    "next_feature": "Next audit Fractal FM9-family Pitch block wet Low Cut and High Cut controls against exact-model official sources and existing pitch processors; verify a distinct gap before implementing a low-latency project-authored change. Preserve the independent expression-volume, footswitch-display, and general-research queues.",
     "qualification": "Do not claim XR1 routing/DSP/sound parity. The Line 6 12 String role at Pitch ID 152 is a project-authored modulated-delay doubler, not note-aware course/string emulation or Line 6 parity. Fender Glooper and Big Green/Big Horn-inspired projects remain project-authored, not Fender settings or circuit/sound parity. Prime Vocal Harmony requires a separate two-source input path not currently exposed by the app; keep its implementation deferred and its numeric/model details unknown. Preserve documentation-limited source unknowns and independent general-research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -3965,19 +3965,56 @@
         "Android/Linux/Windows target-device timing.",
         "Exact FM9 Mark II Turbo applicability, installed firmware, and manufacturer numeric/DSP details."
       ]
+    },
+    {
+      "name": "Fractal FM9-family Intelligent/Noise Reducer role — DYN-04",
+      "device": "FM9 Mark II Turbo; the November 2026 Fractal Audio Blocks Guide is family-level evidence and exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored disabled-by-default Adaptive Mains Hum Reducer at Dynamics picker ID 159 / display row 160; no Fractal algorithm, settings, DSP, latency, or sound parity.",
+      "date": "2026-12-09",
+      "picker_index": 159,
+      "category": "Dynamics",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026, printed p. 6; checked 2026-12-09."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-09; guide scope and v12.0 listing."
+        },
+        {
+          "title": "FM9 Mark II Turbo product page",
+          "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+          "revision": "Checked 2026-12-09; exact model name, not firmware applicability."
+        }
+      ],
+      "documented_controls": "The Input Gate's Intelligent and Noise Reducer types use smart filtering to reduce AC hum/buzz; global AC Line Frequency is selected as 50 or 60 Hz. Shared controls include Threshold, Ratio, Attack, Release, and Output Level. The guide publishes neither algorithm, Noise Reducer-specific ranges/defaults, gate-open behavior, DSP, latency, nor instance limits.",
+      "project_controls": "Project-authored eight-harmonic 50/60 Hz sine/cosine canceller; disabled by default at 50 Hz, 75% strength, -36 dBFS learning threshold, and 250 ms quiet hold. Project ranges: strength 0–100%, threshold -72…-12 dBFS, hold 50…2000 ms. It learns only after the linked smoothed peak remains below threshold for the quiet hold, then freezes adaptation while louder input is present. Fixed state, no added audio buffer or fixed latency, and no process allocations. Guitar partials near mains harmonics can be attenuated.",
+      "verification": {
+        "native": "make -s test passed documentation validation (331 source requirements, 349 tracked rows), 13 audio-fixture safety checks, six descriptor checks, and 167/167 CTests. Focused tests cover 50/60 Hz hum, bounds, reset, finite output, allocation-free processing, and a decaying 440 Hz guitar-like tail within 2% of the prelearned-model reference.",
+        "browser": "make -s web-test-adaptive-noise-reducer passed in HeadlessChrome 151 at 48 kHz stereo with the existing local Guitar-TECHS DI through the normal Play/capture path. It checks all 160 picker entries, Dynamics category, disabled default, UI defaults/ranges, finite/non-silent capture, and 448 B active WASM state. With injected coherent 50 Hz hum at 75% strength, the hum-only region RMS is 0.00667646 dry and 0.00287814 reduced (ratio 0.4311; 56.9% reduction); the capture's mixed guitar-region RMS is not a guitar-fidelity measure.",
+        "windows": "make -s test-windows-host and make -s windows-cross-build pass; host processor/parser coverage ran on Linux and MinGW compiled the Windows host. No physical Windows playback claim.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms budget), 3,000 warm-up and 20,000 measured calls. p50/p95/p99/p99.9/max callback-budget use: 0.2070/0.2959/0.5198/0.9912/15.4238%; zero misses. Native state 464 B / active WASM state 448 B, zero added fixed latency and process allocations. Isolated processor-call timing, not device, full-chain, or Fractal DSP use."
+      },
+      "remaining": [
+        "Human guitar-noise/tail listening, physical hardware and Windows playback, and Android/Linux/Windows target-device timing remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown. Fractal algorithm, numeric settings, DSP usage, latency, and implementation parity are not established."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Greer Lightspeed control-role overdrive — DRV-24",
-    "date": "2026-12-09",
-    "category": "Drive & fuzz",
-    "status": "Published at 5db71795c625787bfd76b9d61e2e8d89656d8613: project-authored disabled-by-default Lightspeed role coverage; no Greer/Fender algorithm, settings, DSP, or sound parity."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Gate/Expander — DYN-03",
     "date": "2026-12-09",
     "category": "Dynamics",
-    "status": "Project-authored four-mode effect at picker ID 158 passes focused native, local-guitar browser/WASM, Windows host/build, and desktop benchmark checks; 144 B native / 124 B active-WASM state, zero fixed latency/processing allocations. Human listening/device checks remain open; no Fractal parity is claimed."
+    "status": "Published at a970cce3669ed3536de16d8d6cdf44ab0e076a63: project-authored four-mode Gate/Expander at ID 158; automated checks passed, with no Fractal parity."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Intelligent/Noise Reducer role — DYN-04",
+    "date": "2026-12-09",
+    "category": "Dynamics",
+    "status": "Project-authored Adaptive Mains Hum Reducer at picker ID 159; focused native/browser Play and hum tests, full tests, Windows host test/build, and desktop benchmark pass. Native/WASM state 464/448 B, zero fixed latency/process allocations. Human listening and device checks remain open; no Fractal parity is claimed."
   },
   "next_research": [
     {
@@ -5509,6 +5546,11 @@
       "name": "Fractal FM9-family Gate/Expander — DYN-03",
       "date": "2026-12-09",
       "status": "Automated implementation, browser/WASM Play, Windows checks, and benchmark complete; only human listening and physical/target-device validation remain."
+    },
+    {
+      "name": "Fractal FM9-family Intelligent/Noise Reducer role — DYN-04",
+      "date": "2026-12-09",
+      "status": "Automated implementation, browser/WASM Play with injected hum, Windows checks, and benchmark complete; only human listening and physical/target-device validation remain."
     }
   ],
   "constraints": [

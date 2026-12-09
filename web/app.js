@@ -467,6 +467,7 @@ const EFFECT_NAMES = [
   "Chamber Reverb · project-authored four-line chamber; no vendor parity",
   "Lightspeed · project-authored, no Greer/Fender DSP or sound parity",
   "Gate / Expander · project-authored",
+  "Adaptive Mains Hum Reducer · project-authored",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 function makeDefaultPrimeGlobalEqParameters() {
@@ -637,6 +638,7 @@ const DEFAULT_PARAMETERS = {
   noiseGate: [-60, -72, 3, 2, 20, 80],
   fastHardGate: [-55, -96, 4, 0.2, 35, 30],
   gateExpander: [2, -45, 2, -72, 2, 100, 20, 6, 1, 0, 20, 20000],
+  adaptiveNoiseReducer: [0, 75, -36, 250],
   plexVerb: [0.5, 3, 25, 0],
   shimmerVerb: [1, 3, 3, 0, 0, 0, 0],
   xr1WowFlutter: [0.31, 0.25, 6.2, 0.10, 25],
@@ -1858,6 +1860,12 @@ const gateExpanderControls = [gateExpanderMode, gateExpanderThreshold, gateExpan
   gateExpanderAttenuation, gateExpanderAttack, gateExpanderRelease, gateExpanderHold,
   gateExpanderKnee, gateExpanderDetector, gateExpanderSidechain,
   gateExpanderLowCut, gateExpanderHighCut];
+const adaptiveNoiseLineFrequency = document.querySelector("#adaptive-noise-line-frequency");
+const adaptiveNoiseStrength = document.querySelector("#adaptive-noise-strength");
+const adaptiveNoiseLearnThreshold = document.querySelector("#adaptive-noise-learn-threshold");
+const adaptiveNoiseQuietHold = document.querySelector("#adaptive-noise-quiet-hold");
+const adaptiveNoiseReducerControls = [adaptiveNoiseLineFrequency,
+  adaptiveNoiseStrength, adaptiveNoiseLearnThreshold, adaptiveNoiseQuietHold];
 const plexVerbSize = document.querySelector("#plex-verb-size");
 const plexVerbSizeValue = document.querySelector("#plex-verb-size-value");
 const plexVerbDecay = document.querySelector("#plex-verb-decay-seconds");
@@ -6986,7 +6994,7 @@ function verifyEffectDescriptorEditorMetadata() {
       }
     }
   }
-  if (visibleCount !== 54) throw new Error(`Expected 54 visible descriptor controls; found ${visibleCount}.`);
+  if (visibleCount !== 58) throw new Error(`Expected 58 visible descriptor controls; found ${visibleCount}.`);
 
   const tremolo = effectDescriptorsById.get("stereo-harmonic-tremolo");
   const crossover = tremolo.parameters.find((parameter) => parameter.key === "crossover_hz");
@@ -11099,6 +11107,28 @@ function updateGateExpander() {
 for (const control of gateExpanderControls) {
   control.addEventListener("input", updateGateExpander);
   control.addEventListener("change", updateGateExpander);
+}
+
+function updateAdaptiveNoiseReducer() {
+  refreshEffectDescriptorParameterBounds(audioContext?.sampleRate ?? 48000);
+  const values = adaptiveNoiseReducerControls.map((control) => Number(control.value));
+  DEFAULT_PARAMETERS.adaptiveNoiseReducer = values;
+  document.querySelector("#adaptive-noise-line-frequency-value").value =
+    adaptiveNoiseLineFrequency.selectedOptions[0]?.textContent ?? "50 Hz";
+  document.querySelector("#adaptive-noise-strength-value").value =
+    `${Number(adaptiveNoiseStrength.value).toFixed(0)}%`;
+  document.querySelector("#adaptive-noise-learn-threshold-value").value =
+    `${Number(adaptiveNoiseLearnThreshold.value).toFixed(1).replace(/\.0$/, "")} dBFS`;
+  document.querySelector("#adaptive-noise-quiet-hold-value").value =
+    `${Number(adaptiveNoiseQuietHold.value).toFixed(0)} ms`;
+  if (workletNode) {
+    workletNode.port.postMessage({ type: "adaptive-noise-reducer", value: values });
+  }
+}
+
+for (const control of adaptiveNoiseReducerControls) {
+  control.addEventListener("input", updateAdaptiveNoiseReducer);
+  control.addEventListener("change", updateAdaptiveNoiseReducer);
 }
 
 function updatePlexVerb() {
@@ -21381,8 +21411,8 @@ async function runGreerLightspeedBrowserSmokeTest(reference, captureView, captur
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const descriptor = effectDescriptorsById.get("greer-lightspeed-project-authored");
     const note = document.querySelector("[data-greer-lightspeed-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 159 || rows.length !== 159 ||
-        effectMemory.length !== 159 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 160 || rows.length !== 160 ||
+        effectMemory.length !== 160 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Lightspeed · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "greer-lightspeed-project-authored" ||
@@ -21905,8 +21935,8 @@ async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureVi
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 159 || rows.length !== 159 ||
-        effectMemory.length !== 159 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 160 || rows.length !== 160 ||
+        effectMemory.length !== 160 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Tube Bias Tremolo") ||
         row?.dataset.category !== "modulation" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "155" ||
@@ -22121,8 +22151,8 @@ async function runSpectralReverbBrowserSmokeTest(reference, captureView, capture
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 159 || rows.length !== 159 ||
-        effectMemory.length !== 159 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 160 || rows.length !== 160 ||
+        effectMemory.length !== 160 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Spectral Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "156" ||
@@ -22305,8 +22335,8 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 159 || rows.length !== 159 ||
-        effectMemory.length !== 159 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 160 || rows.length !== 160 ||
+        effectMemory.length !== 160 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Chamber Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "157" ||
@@ -28112,7 +28142,7 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       memoryBytes: effectMemory[effectIndex],
       floorMaximum: fastHardGateFloor.max,
     };
-    if (EFFECT_NAMES.length !== 159 || rows.length !== 159 ||
+    if (EFFECT_NAMES.length !== 160 || rows.length !== 160 ||
         effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
         !row || row.dataset.category !== "dynamics" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
@@ -28417,6 +28447,201 @@ async function runGateExpanderBrowserSmokeTest(reference, captureView, captureBu
     });
     DEFAULT_PARAMETERS.gateExpander = previousParameters;
     updateGateExpander();
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runAdaptiveNoiseReducerBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 159;
+  const descriptor = effectDescriptorsById.get("adaptive-noise-reducer");
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = adaptiveNoiseReducerControls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.adaptiveNoiseReducer];
+  const originalAudio = decodedAudio;
+  try {
+    await processorReady;
+    if (!workletNode || !originalAudio || !audioContext || !reference ||
+        reference.channels !== originalAudio.numberOfChannels) {
+      throw new Error("Adaptive noise reducer smoke requires the local prerecorded guitar DI fixture.");
+    }
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const initialState = {
+      category: row?.dataset.category,
+      categoryLabel: row?.querySelector(".effect-category-tag")?.textContent.trim(),
+      effectName: EFFECT_NAMES[effectIndex],
+      controlCount: adaptiveNoiseReducerControls.length,
+      enabled: previousEffectState[effectIndex],
+      parameters: previousParameters,
+      memoryBytes: effectMemory[effectIndex],
+    };
+    if (!descriptor || !row || row.dataset.category !== "dynamics" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Adaptive Mains Hum Reducer · project-authored") ||
+        adaptiveNoiseReducerControls.length !== 4 || previousEffectState[effectIndex] ||
+        previousParameters.join(",") !== "0,75,-36,250" ||
+        effectMemory[effectIndex] !== 0) {
+      throw new Error(`Adaptive noise reducer picker, defaults, or lazy-memory state is invalid: ${JSON.stringify(initialState)}`);
+    }
+    for (const [control, minimum, maximum] of [
+      [adaptiveNoiseStrength, "0", "100"],
+      [adaptiveNoiseLearnThreshold, "-72", "-12"],
+      [adaptiveNoiseQuietHold, "50", "2000"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum) {
+        throw new Error(`Adaptive noise reducer project bounds mismatch for ${control.id}.`);
+      }
+    }
+    if (adaptiveNoiseLineFrequency.tagName !== "SELECT" ||
+        [...adaptiveNoiseLineFrequency.options].map((option) => option.value).join(",") !== "0,1") {
+      throw new Error("Adaptive noise reducer must offer 50 Hz and 60 Hz mains choices.");
+    }
+
+    effectCategoryFilter.value = "dynamics";
+    effectSearch.value = "hum reducer";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Dynamics picker cannot find Adaptive Mains Hum Reducer.");
+
+    const sampleRate = audioContext.sampleRate;
+    const frames = originalAudio.length;
+    const channels = originalAudio.numberOfChannels;
+    const guitarStartFrame = Math.floor(sampleRate * 0.55);
+    const humStartFrame = Math.floor(sampleRate * 0.35);
+    const humEndFrame = Math.floor(sampleRate * 0.50);
+    if (frames <= guitarStartFrame + Math.floor(sampleRate * 0.20)) {
+      throw new Error("Local guitar DI fixture must contain at least 0.75 seconds for the hum and guitar regions.");
+    }
+    const testAudio = audioContext.createBuffer(channels, frames, sampleRate);
+    for (let channel = 0; channel < channels; channel += 1) {
+      const destination = testAudio.getChannelData(channel);
+      const source = originalAudio.getChannelData(channel);
+      for (let frame = 0; frame < frames; frame += 1) {
+        const hum = 0.01 * Math.sin(2 * Math.PI * 50 * frame / sampleRate);
+        const guitar = frame >= guitarStartFrame
+          ? 0.1 * source[frame - guitarStartFrame]
+          : 0;
+        destination[frame] = hum + guitar;
+      }
+    }
+    adaptiveNoiseLineFrequency.value = "0";
+    adaptiveNoiseStrength.value = "75";
+    adaptiveNoiseLearnThreshold.value = "-36";
+    adaptiveNoiseQuietHold.value = "50";
+    updateAdaptiveNoiseReducer();
+    decodedAudio = testAudio;
+    await audioContext.resume();
+    stopSource(false);
+
+    const capture = async (reducerEnabled) => {
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = index === 0 || (reducerEnabled && index === effectIndex);
+        workletNode.port.postMessage({ type: "enable", index, value: box.checked });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Adaptive Mains Hum Reducer local-audio playback.")), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer).slice();
+    };
+
+    const dry = await capture(false);
+    const reduced = await capture(true);
+    const activeEffectStateBytes = await new Promise((resolve, reject) => {
+      const token = `adaptive-noise-reducer-memory-${Date.now()}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading active Adaptive Mains Hum Reducer memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({
+        type: "test-effect-memory", token, index: effectIndex,
+      });
+    });
+    const segmentRms = (samples, startFrame, endFrame) => {
+      let squares = 0;
+      let count = 0;
+      for (let frame = startFrame; frame < endFrame; frame += 1) {
+        for (let channel = 0; channel < channels; channel += 1) {
+          const value = samples[frame * channels + channel];
+          if (!Number.isFinite(value)) {
+            throw new Error("Adaptive Mains Hum Reducer produced non-finite browser output.");
+          }
+          squares += value * value;
+          count += 1;
+        }
+      }
+      return Math.sqrt(squares / Math.max(1, count));
+    };
+    const dryHumRms = segmentRms(dry, humStartFrame, humEndFrame);
+    const reducedHumRms = segmentRms(reduced, humStartFrame, humEndFrame);
+    const dryGuitarRms = segmentRms(dry, guitarStartFrame, frames);
+    const reducedGuitarRms = segmentRms(reduced, guitarStartFrame, frames);
+    const humRmsRatio = reducedHumRms / Math.max(dryHumRms, 1e-12);
+    let differenceSquares = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      const difference = reduced[index] - dry[index];
+      differenceSquares += difference * difference;
+    }
+    const relativeDifferenceRms = Math.sqrt(differenceSquares / Math.max(1, dry.length)) /
+      Math.max(segmentRms(dry, 0, frames), 1e-12);
+    if (!(dryHumRms > 0.005) || !(humRmsRatio < 0.5) ||
+        !(dryGuitarRms > 1e-5) || !(reducedGuitarRms > 1e-5) ||
+        !(relativeDifferenceRms > 0.01) ||
+        !(activeEffectStateBytes > 0 && activeEffectStateBytes <= descriptor.nativeStateBytes)) {
+      throw new Error(`Adaptive Mains Hum Reducer Play, hum reduction, guitar playback, or active-memory report failed (dry hum=${dryHumRms}, reduced hum=${reducedHumRms}, ratio=${humRmsRatio}, dry guitar=${dryGuitarRms}, reduced guitar=${reducedGuitarRms}, relative difference=${relativeDifferenceRms}, memory=${activeEffectStateBytes}).`);
+    }
+    return {
+      category: "Dynamics",
+      effectId: effectIndex,
+      projectDefaults: previousParameters,
+      nativeDescriptorStateBytes: descriptor.nativeStateBytes,
+      activeWasmEffectStateBytes: activeEffectStateBytes,
+      testMode: "50 Hz coherent hum, project minimum 50 ms quiet hold for the 1 s local DI capture, guitar starts at 0.55 s",
+      dryHumRms,
+      reducedHumRms,
+      humRmsRatio,
+      dryGuitarRms,
+      reducedGuitarRms,
+      relativeDifferenceRms,
+      fixedLatencyFrames: 0,
+      addedAudioBuffers: 0,
+      playback: "normal browser Play button and capture path",
+    };
+  } finally {
+    stopSource(false);
+    decodedAudio = originalAudio;
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    adaptiveNoiseReducerControls.forEach((control, index) => {
+      control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.adaptiveNoiseReducer = previousParameters;
+    updateAdaptiveNoiseReducer();
     effectCategoryFilter.value = previousCategory;
     effectSearch.value = previousSearch;
     updateEffectBrowser();
@@ -34868,7 +35093,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-        const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb"].includes(
+        const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
@@ -36307,8 +36532,8 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const dynamicsIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-    if (dynamicsIds.join(",") !== "4,5,6,23,24,32,45,56,95,128,148,158" ||
-        effectCount.value !== `12 of ${effectRows.length}` ||
+    if (dynamicsIds.join(",") !== "4,5,6,23,24,32,45,56,95,128,148,158,159" ||
+        effectCount.value !== `13 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
       throw new Error("The Dynamics filter must include Auto Swell and preserve the current chain state.");
     }
@@ -37119,6 +37344,8 @@ async function runBrowserSelfTest() {
     parityEnabled[157] = false;
     // Gate / Expander has focused local Play/WASM coverage, not an offline CLI stage.
     parityEnabled[158] = false;
+    // Adaptive Mains Hum Reducer has focused local Play/WASM coverage, not an offline CLI stage.
+    parityEnabled[159] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -38048,6 +38275,24 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);
         document.title = "PASS · TabletFX Gate/Expander browser test";
+        return;
+       }
+       if (new URLSearchParams(location.search).get("selftest") === "adaptive-noise-reducer") {
+        testResult.textContent = "Checking Adaptive Mains Hum Reducer picker, local-guitar Play, injected hum reduction, and memory reporting…";
+        const adaptiveNoiseReducerSmoke = await runAdaptiveNoiseReducerBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          adaptiveNoiseReducer: adaptiveNoiseReducerSmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Adaptive Mains Hum Reducer browser test";
         return;
        }
        if (new URLSearchParams(location.search).get("selftest") === "muff-fuzz") {

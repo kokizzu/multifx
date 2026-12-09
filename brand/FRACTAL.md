@@ -543,6 +543,22 @@ Sources checked 2026-12-09:
 - [FM9 Downloads and firmware compatibility](https://www.fractalaudio.com/fm9-downloads/) — family/model wording and v12.0 applicability.
 - [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit) — exact model name.
 
+## FM9 Mark II Turbo — adaptive mains-noise reduction source audit (DYN-04, 2026-12-09)
+
+The November 2026 [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf), printed p. 6, says the Input Gate's **Intelligent** and **Noise Reducer** types use smart filtering to improve performance and reduce AC hum and buzz. It directs users to set the global AC Line Frequency to 50 Hz or 60 Hz. Shared Input Gate controls include Threshold, Ratio, Attack, Release, and Output Level. The checked page does not describe either filtering algorithm, numeric Noise Reducer-specific ranges/defaults, gate-open behavior, fixed latency, DSP cost, or instance limits.
+
+The evidence is family-level. Fractal's [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/) says the Blocks Guide covers Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, without naming Mark II Turbo separately. Exact applicability to Mark II Turbo and installed firmware remain unknown.
+
+TabletFX adds **Adaptive Mains Hum Reducer · project-authored** in Dynamics at picker ID 159 / display row 160, disabled by default. Its project algorithm adapts eight sine/cosine components at harmonics of selected 50/60 Hz mains. It learns only while the smoothed linked peak stays below the project threshold for the selected quiet hold; its coefficients then stop adapting while louder material is present. Defaults: 50 Hz, 75% reduction strength, −36 dBFS learning threshold, 250 ms quiet hold. Project ranges are 0–100%, −72…−12 dBFS, and 50…2,000 ms. This is a lightweight coherent-hum canceller, not Fractal filtering or a gate; guitar partials near mains harmonics can be attenuated, especially during the learning period.
+
+The processor uses fixed-size state, adds no audio buffer or fixed dry latency, and does not allocate in `process()`. Native tests cover 50/60 Hz hum, stereo, reset, finite output, parameter bounds, and guitar-like tail retention; browser/WASM Play uses the existing prerecorded guitar DI with an injected quiet hum; the Windows WASAPI host exposes the same parameters. Measured native/WASM state and callback-budget percentages are recorded in `LATENCY_AND_QUALITY.md`. Human listening, physical Windows playback, target-device timing, exact Mark II applicability, and installed firmware remain open. No Fractal algorithm, settings, DSP, or sound parity is claimed.
+
+Sources checked 2026-12-09:
+
+- [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed p. 6.
+- [FM9 Downloads and firmware compatibility](https://www.fractalaudio.com/fm9-downloads/) — guide scope and v12.0 applicability.
+- [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit) — exact model name; does not establish Mark II firmware applicability.
+
 ## FM9 Mark II Turbo — Crystal Echoes source audit (2026-12-02)
 
 The November 2026 Fractal Audio Blocks Guide, printed p. 84, describes **Crystal Echoes** as two parallel crystal-shifter voices with separate delay and feedback paths. The input is divided into granules that can be crossfaded, shifted, detuned, and played forward or in reverse; delay feedback wraps around each crystal-shifter path. Documented controls include per-voice Shift, Detune, Delay, Splice Time and Splice Tempo; Feedback Type (**Dual**, **Both**, or **Ping-Pong**); Direction; Diffusion and Diffusion Time; and Crossfade Time. The guide describes control roles but publishes no Crystal-specific numeric ranges/defaults, DSP budget, latency, tracking/polyphony limit, or routing/instance limit. Do not copy numeric limits from adjacent Fractal pitch types. Granule generation and stereo channels do not establish polyphonic input-note tracking.

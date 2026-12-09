@@ -149,6 +149,16 @@ web-test-gate-expander: test-gate-expander web-build
 bench-gate-expander:
 	$(PYTHON) scripts/run_cmake.py bench-gate-expander
 
+.PHONY: test-adaptive-noise-reducer web-test-adaptive-noise-reducer bench-adaptive-noise-reducer
+test-adaptive-noise-reducer:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_adaptive_noise_reducer_tests
+
+web-test-adaptive-noise-reducer: test-adaptive-noise-reducer web-build
+	$(PYTHON) scripts/web.py test-adaptive-noise-reducer
+
+bench-adaptive-noise-reducer:
+	$(PYTHON) scripts/run_cmake.py bench-adaptive-noise-reducer
+
 .PHONY: test-plex-verb web-test-fractal-plex-verb bench-plex-verb
 test-plex-verb:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_plex_verb_tests

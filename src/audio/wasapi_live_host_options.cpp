@@ -131,6 +131,7 @@ bool parse_wasapi_live_host_options(
     bool arpeggiator_option_seen = false;
     bool guitar_eq_option_seen = false;
     bool greer_lightspeed_option_seen = false;
+    bool adaptive_noise_reducer_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -186,6 +187,57 @@ bool parse_wasapi_live_host_options(
             }
             *target = value;
             greer_lightspeed_option_seen = true;
+            continue;
+        }
+        if (option == "--noise-reducer-frequency") {
+            if (argument >= arguments.size()) {
+                error = "--noise-reducer-frequency requires 50 or 60";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            if (value == "50") {
+                parsed.adaptive_noise_reducer.line_frequency =
+                    ACLineFrequency::Hz50;
+            } else if (value == "60") {
+                parsed.adaptive_noise_reducer.line_frequency =
+                    ACLineFrequency::Hz60;
+            } else {
+                error = "--noise-reducer-frequency requires 50 or 60";
+                return false;
+            }
+            adaptive_noise_reducer_option_seen = true;
+            continue;
+        }
+        if (option == "--noise-reducer-strength" ||
+            option == "--noise-reducer-learn-below-dbfs" ||
+            option == "--noise-reducer-quiet-hold-ms") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            std::size_t descriptor_index = 0U;
+            float* target = nullptr;
+            if (option == "--noise-reducer-strength") {
+                descriptor_index = 1U;
+                target = &parsed.adaptive_noise_reducer.strength_percent;
+            } else if (option == "--noise-reducer-learn-below-dbfs") {
+                descriptor_index = 2U;
+                target = &parsed.adaptive_noise_reducer.learn_below_dbfs;
+            } else {
+                descriptor_index = 3U;
+                target = &parsed.adaptive_noise_reducer.quiet_hold_ms;
+            }
+            const auto& descriptor =
+                kAdaptiveNoiseReducerParameterDescriptors[descriptor_index];
+            if (value < descriptor.minimum || value > descriptor.maximum) {
+                error = std::string(option) +
+                        " is outside its project-authored range";
+                return false;
+            }
+            *target = value;
+            adaptive_noise_reducer_option_seen = true;
             continue;
         }
         if (option == "--guitar-eq-layout") {
@@ -321,6 +373,11 @@ bool parse_wasapi_live_host_options(
     if (greer_lightspeed_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::greer_lightspeed) {
         error = "Lightspeed options require --effect greer-lightspeed";
+        return false;
+    }
+    if (adaptive_noise_reducer_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::adaptive_noise_reducer) {
+        error = "noise reducer options require --effect adaptive-noise-reducer";
         return false;
     }
     const std::size_t guitar_eq_band_count =

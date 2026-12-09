@@ -527,7 +527,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 65; // Optional IDs through 158 are exposed here.
+        return effects_.size() + 66; // Optional IDs through 159 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -1154,6 +1154,25 @@ public:
             if (!enabled && gate_expander_) {
                 gate_expander_->reset();
                 gate_expander_.reset();
+            }
+            return true;
+        }
+        if (index == 159U) {
+            if (enabled && !adaptive_noise_reducer_) {
+                try {
+                    adaptive_noise_reducer_ =
+                        std::make_unique<tabletfx::AdaptiveNoiseReducer>(
+                            static_cast<float>(sample_rate_),
+                            adaptive_noise_reducer_parameters_);
+                } catch (...) {
+                    adaptive_noise_reducer_enabled_ = false;
+                    return false;
+                }
+            }
+            adaptive_noise_reducer_enabled_ = enabled;
+            if (!enabled && adaptive_noise_reducer_) {
+                adaptive_noise_reducer_->reset();
+                adaptive_noise_reducer_.reset();
             }
             return true;
         }
@@ -1833,6 +1852,13 @@ public:
             }
             return;
         }
+        if (index == 159U) {
+            if (adaptive_noise_reducer_enabled_ && adaptive_noise_reducer_) {
+                adaptive_noise_reducer_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -1964,6 +1990,7 @@ public:
         if (chamber_reverb_) chamber_reverb_->reset();
         if (greer_lightspeed_) greer_lightspeed_->reset();
         if (gate_expander_) gate_expander_->reset();
+        if (adaptive_noise_reducer_) adaptive_noise_reducer_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -3322,6 +3349,29 @@ public:
         if (gate_expander_) {
             gate_expander_->configure(static_cast<float>(sample_rate_),
                                       gate_expander_parameters_);
+        }
+    }
+
+    void configure_adaptive_noise_reducer(float line_frequency,
+                                           float strength_percent,
+                                           float learn_below_dbfs,
+                                           float quiet_hold_ms) noexcept {
+        tabletfx::AdaptiveNoiseReducerParameters parameters;
+        if (std::isfinite(line_frequency)) {
+            const auto selected = static_cast<std::uint32_t>(std::lround(
+                std::clamp(line_frequency, 0.0F, 1.0F)));
+            parameters.line_frequency = selected == 0U
+                ? tabletfx::ACLineFrequency::Hz50
+                : tabletfx::ACLineFrequency::Hz60;
+        }
+        parameters.strength_percent = strength_percent;
+        parameters.learn_below_dbfs = learn_below_dbfs;
+        parameters.quiet_hold_ms = quiet_hold_ms;
+        adaptive_noise_reducer_parameters_ = parameters;
+        if (adaptive_noise_reducer_) {
+            adaptive_noise_reducer_->configure(
+                static_cast<float>(sample_rate_),
+                adaptive_noise_reducer_parameters_);
         }
     }
 
@@ -6035,6 +6085,9 @@ public:
         if (chamber_reverb_) bytes += chamber_reverb_->memory_bytes();
         if (greer_lightspeed_) bytes += greer_lightspeed_->memory_bytes();
         if (gate_expander_) bytes += gate_expander_->memory_bytes();
+        if (adaptive_noise_reducer_) {
+            bytes += adaptive_noise_reducer_->memory_bytes();
+        }
         if (reverse_reverb_) bytes += reverse_reverb_->memory_bytes();
         if (barber_pole_phaser_) bytes += barber_pole_phaser_->memory_bytes();
         if (fractal_custom_shifter_) bytes += fractal_custom_shifter_->memory_bytes();
@@ -6452,6 +6505,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 159U && adaptive_noise_reducer_) {
+            const std::size_t bytes = adaptive_noise_reducer_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -6541,6 +6600,8 @@ private:
         case 156U: return chamber_reverb_ != nullptr && chamber_reverb_enabled_;
         case 157U: return greer_lightspeed_ != nullptr && greer_lightspeed_enabled_;
         case 158U: return gate_expander_ != nullptr && gate_expander_enabled_;
+        case 159U: return adaptive_noise_reducer_ != nullptr &&
+                          adaptive_noise_reducer_enabled_;
         default: return false;
         }
     }
@@ -7048,6 +7109,10 @@ private:
     std::unique_ptr<tabletfx::GateExpander> gate_expander_;
     tabletfx::GateExpanderParameters gate_expander_parameters_{};
     bool gate_expander_enabled_ = false;
+    std::unique_ptr<tabletfx::AdaptiveNoiseReducer> adaptive_noise_reducer_;
+    tabletfx::AdaptiveNoiseReducerParameters
+        adaptive_noise_reducer_parameters_{};
+    bool adaptive_noise_reducer_enabled_ = false;
     std::unique_ptr<tabletfx::effects::ReverseReverb> reverse_reverb_;
     std::unique_ptr<tabletfx::BarberPolePhaser> barber_pole_phaser_;
     std::array<float, 5> prime_eleven_reverb_parameters_{
@@ -7705,6 +7770,16 @@ TABLETFX_WASM_EXPORT void tf_chain_set_gate_expander(
         as_chain(opaque)->configure_gate_expander(
             mode, threshold_db, ratio, attenuation_db, attack_ms, release_ms,
             hold_ms, knee_db, detector, sidechain, low_cut_hz, high_cut_hz);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_adaptive_noise_reducer(
+    void* opaque, float line_frequency, float strength_percent,
+    float learn_below_dbfs, float quiet_hold_ms) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_adaptive_noise_reducer(
+            line_frequency, strength_percent, learn_below_dbfs,
+            quiet_hold_ms);
     }
 }
 

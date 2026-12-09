@@ -327,6 +327,17 @@ def bench_gate_expander(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_adaptive_noise_reducer(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_adaptive_noise_reducer_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_adaptive_noise_reducer_bench"
+    )
+    run([str(executable)])
+
+
 def bench_plex_verb(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -735,6 +746,7 @@ def main() -> None:
                   "bench-stadium-dynamics-sidechain",
             "bench-fast-hard-gate",
             "bench-gate-expander",
+            "bench-adaptive-noise-reducer",
             "bench-plex-verb",
             "bench-shimmer-reverb",
             "bench-fractal-ladder-filter",
@@ -921,6 +933,8 @@ def main() -> None:
         bench_fast_hard_gate(cmake)
     elif action == "bench-gate-expander":
         bench_gate_expander(cmake)
+    elif action == "bench-adaptive-noise-reducer":
+        bench_adaptive_noise_reducer(cmake)
     elif action == "bench-plex-verb":
         bench_plex_verb(cmake)
     elif action == "bench-shimmer-reverb":

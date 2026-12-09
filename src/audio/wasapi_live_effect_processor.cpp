@@ -67,6 +67,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::gate_expander;
         return true;
     }
+    if (text == "adaptive-noise-reducer") {
+        effect = WasapiLiveEffectId::adaptive_noise_reducer;
+        return true;
+    }
     return false;
 }
 
@@ -90,6 +94,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "greer-lightspeed";
     case WasapiLiveEffectId::gate_expander:
         return "gate-expander";
+    case WasapiLiveEffectId::adaptive_noise_reducer:
+        return "adaptive-noise-reducer";
     }
     return {};
 }
@@ -99,7 +105,8 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     effects::MonoGuitarSynthConfig mono_guitar_synth_config,
     WasapiGuitarGraphicEQConfig guitar_graphic_eq_config,
     GreerLightspeedParameters greer_lightspeed_config,
-    GateExpanderParameters gate_expander_config) noexcept
+    GateExpanderParameters gate_expander_config,
+    AdaptiveNoiseReducerParameters adaptive_noise_reducer_config) noexcept
     : clean_boost_(0.0F, 48000.0F, 10.0F),
       audio_driven_synth_(48000.0F),
       mono_guitar_synth_config_(mono_guitar_synth_config),
@@ -107,6 +114,8 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
       greer_lightspeed_config_(greer_lightspeed_config),
       gate_expander_config_(gate_expander_config),
       gate_expander_(48000.0F, gate_expander_config),
+      adaptive_noise_reducer_config_(adaptive_noise_reducer_config),
+      adaptive_noise_reducer_(48000.0F, adaptive_noise_reducer_config),
       peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs),
       selected_effect_(effect) {
     global_output_eq_parameters_.bypass = true;
@@ -124,6 +133,10 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     }
     if (effect == WasapiLiveEffectId::gate_expander &&
         !chain_.add(gate_expander_, true)) {
+        return;
+    }
+    if (effect == WasapiLiveEffectId::adaptive_noise_reducer &&
+        !chain_.add(adaptive_noise_reducer_, true)) {
         return;
     }
     if (effect == WasapiLiveEffectId::guitar_graphic_eq &&
@@ -188,6 +201,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     const float sample_rate = static_cast<float>(runtime.sample_rate_hz);
     if (selected_effect_ == WasapiLiveEffectId::gate_expander) {
         gate_expander_.configure(sample_rate, gate_expander_config_);
+    }
+    if (selected_effect_ == WasapiLiveEffectId::adaptive_noise_reducer) {
+        adaptive_noise_reducer_.configure(sample_rate,
+                                          adaptive_noise_reducer_config_);
     }
     const bool drum_machine_selected =
         selected_effect_ == WasapiLiveEffectId::prime_drum_machine ||

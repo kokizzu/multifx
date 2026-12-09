@@ -17,6 +17,7 @@
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/greer_lightspeed.hpp"
 #include "tabletfx/effects/gate_expander.hpp"
+#include "tabletfx/effects/adaptive_noise_reducer.hpp"
 #include "tabletfx/effects/xr1_global_eq.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
@@ -32,6 +33,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     guitar_graphic_eq,
     greer_lightspeed,
     gate_expander,
+    adaptive_noise_reducer,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -61,7 +63,8 @@ public:
         effects::MonoGuitarSynthConfig mono_guitar_synth_config = {},
         WasapiGuitarGraphicEQConfig guitar_graphic_eq_config = {},
         GreerLightspeedParameters greer_lightspeed_config = {},
-        GateExpanderParameters gate_expander_config = {}) noexcept;
+        GateExpanderParameters gate_expander_config = {},
+        AdaptiveNoiseReducerParameters adaptive_noise_reducer_config = {}) noexcept;
 
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
@@ -101,6 +104,8 @@ private:
     GreerLightspeedParameters greer_lightspeed_config_{};
     GateExpanderParameters gate_expander_config_{};
     GateExpander gate_expander_{48000.0F};
+    AdaptiveNoiseReducerParameters adaptive_noise_reducer_config_{};
+    AdaptiveNoiseReducer adaptive_noise_reducer_{48000.0F};
     std::unique_ptr<effects::DrumMachine> drum_machine_;
     std::unique_ptr<XR1GlobalEQ> global_output_eq_;
     XR1GlobalEQParameters global_output_eq_parameters_{};

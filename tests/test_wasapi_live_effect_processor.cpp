@@ -41,7 +41,12 @@ bool test_live_host_option_parser() {
                     !options.mono_guitar_synth.arpeggiator_enabled &&
                     options.greer_lightspeed.drive == 0.25F &&
                     options.greer_lightspeed.freq == 0.5F &&
-                    options.greer_lightspeed.loudness_db == 0.0F,
+                    options.greer_lightspeed.loudness_db == 0.0F &&
+                    options.adaptive_noise_reducer.line_frequency ==
+                        tabletfx::ACLineFrequency::Hz50 &&
+                    options.adaptive_noise_reducer.strength_percent == 75.0F &&
+                    options.adaptive_noise_reducer.learn_below_dbfs == -36.0F &&
+                    options.adaptive_noise_reducer.quiet_hold_ms == 250.0F,
                 "Windows output EQ starts master-bypassed")) return false;
 
     constexpr std::array<std::string_view, 2U> mono_synth_args{
@@ -57,6 +62,31 @@ bool test_live_host_option_parser() {
     if (!expect(parse_wasapi_live_host_options(gate_expander_args, options, error) &&
                     options.selected_effect == WasapiLiveEffectId::gate_expander,
                 "select Gate/Expander from the Windows live-host CLI")) return false;
+
+    constexpr std::array<std::string_view, 10U> adaptive_noise_reducer_args{
+        "--effect", "adaptive-noise-reducer",
+        "--noise-reducer-frequency", "60",
+        "--noise-reducer-strength", "100",
+        "--noise-reducer-learn-below-dbfs", "-42",
+        "--noise-reducer-quiet-hold-ms", "500"};
+    if (!expect(parse_wasapi_live_host_options(
+                    adaptive_noise_reducer_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::adaptive_noise_reducer &&
+                    options.adaptive_noise_reducer.line_frequency ==
+                        tabletfx::ACLineFrequency::Hz60 &&
+                    options.adaptive_noise_reducer.strength_percent == 100.0F &&
+                    options.adaptive_noise_reducer.learn_below_dbfs == -42.0F &&
+                    options.adaptive_noise_reducer.quiet_hold_ms == 500.0F,
+                "parse adaptive noise reducer controls from the Windows CLI")) return false;
+
+    constexpr std::array<std::string_view, 4U> noise_reducer_wrong_effect_args{
+        "--effect", "peak-limiter", "--noise-reducer-strength", "50"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    noise_reducer_wrong_effect_args, options, error) &&
+                    error.find("require --effect adaptive-noise-reducer") !=
+                        std::string::npos,
+                "reject noise reducer parameters with another selected effect")) return false;
 
     constexpr std::array<std::string_view, 4U> mono_synth_arpeggiator_on_args{
         "--effect", "mono-guitar-synth",
@@ -475,6 +505,10 @@ int main() {
                     selected == WasapiLiveEffectId::gate_expander &&
                     wasapi_live_effect_id(selected) == "gate-expander",
                 "stable Gate/Expander project-authored ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("adaptive-noise-reducer", selected) &&
+                    selected == WasapiLiveEffectId::adaptive_noise_reducer &&
+                    wasapi_live_effect_id(selected) == "adaptive-noise-reducer",
+                "stable Adaptive Mains Hum Reducer project-authored ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
 
@@ -629,6 +663,53 @@ int main() {
                         allocations_before == allocations_after &&
                         processor.ready() && !processor.callback_failed(),
                     "Gate/Expander closes quiet stereo input without callback allocation")) return 1;
+    }
+
+    {
+        tabletfx::AdaptiveNoiseReducerParameters parameters;
+        parameters.strength_percent = 100.0F;
+        parameters.learn_below_dbfs = -36.0F;
+        parameters.quiet_hold_ms = 50.0F;
+        WasapiLiveEffectProcessor processor(
+            WasapiLiveEffectId::adaptive_noise_reducer, {}, {}, {}, {}, parameters);
+        constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+        if (!expect(processor.supported() && processor.configure_runtime(runtime),
+                    "configure the adaptive noise reducer WASAPI processor")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        double input_energy = 0.0;
+        double output_energy = 0.0;
+        bool finite_output = true;
+        const auto allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        constexpr std::size_t callbacks = 512U;
+        for (std::size_t callback = 0U; callback < callbacks; ++callback) {
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                const std::size_t absolute_frame = callback * 128U + frame;
+                const float hum = 0.01F * std::sin(
+                    6.28318530717958647692F * 50.0F *
+                    static_cast<float>(absolute_frame) / 48000.0F);
+                input[frame * 2U] = hum;
+                input[frame * 2U + 1U] = hum;
+            }
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+            if (callback >= callbacks - 4U) {
+                for (float sample : input) input_energy += sample * sample;
+                for (float sample : output) {
+                    finite_output = finite_output && std::isfinite(sample);
+                    output_energy += sample * sample;
+                }
+            }
+        }
+        const auto allocations_after =
+            allocation_count.load(std::memory_order_relaxed);
+        const double rms_ratio = std::sqrt(output_energy / input_energy);
+        if (!expect(finite_output && rms_ratio < 0.2 &&
+                        allocations_before == allocations_after &&
+                        processor.ready() && !processor.callback_failed(),
+                    "WASAPI callback learns and reduces 50 Hz hum without allocations")) return 1;
     }
 
     {

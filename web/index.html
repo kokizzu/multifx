@@ -301,6 +301,7 @@
         <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="156"><span class="effect-number">157</span><span class="effect-name">Chamber Reverb · project-authored</span><span class="effect-default">1.35 s · 8 ms pre-delay · 22% mix · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
         <label class="effect-row" data-category="drive" data-effect-descriptor="greer-lightspeed-project-authored"><input type="checkbox" data-effect="157"><span class="effect-number">158</span><span class="effect-name">Lightspeed · project-authored, no Greer/Fender parity</span><span class="effect-default">25% drive · 50% Freq · 0 dB Loudness · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
         <label class="effect-row" data-category="dynamics" data-effect-descriptor="gate-expander"><input type="checkbox" data-effect="158"><span class="effect-number">159</span><span class="effect-name">Gate / Expander · project-authored</span><span class="effect-default">Modern Expander · −45 dB · 2:1 · disabled by default</span><span class="effect-category-tag">Dynamics</span></label>
+        <label class="effect-row" data-category="dynamics" data-effect-descriptor="adaptive-noise-reducer"><input type="checkbox" data-effect="159"><span class="effect-number">160</span><span class="effect-name">Adaptive Mains Hum Reducer · project-authored</span><span class="effect-default">50 Hz · 75% strength · disabled by default</span><span class="effect-category-tag">Dynamics</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -1505,6 +1506,16 @@
         </label>
       </div>
       <p class="help-text" data-fast-hard-gate-note>Project-authored linked peak gate settings; these are not vendor-model parameters.</p>
+      <div class="effect-parameter-group" aria-label="Adaptive mains hum reducer controls">
+        <h3>Adaptive Mains Hum Reducer · project-authored</h3>
+        <p class="hint">This project-authored adaptive harmonic canceller uses the selected 50/60 Hz mains reference and learns only while the input stays below its threshold. It is inspired by Fractal’s documented Intelligent/Noise Reducer role, not its undocumented algorithm, settings, latency, or sound. Guitar partials near mains harmonics can be attenuated. The effect is disabled by default and adds no fixed sample delay.</p>
+        <div class="gain-controls">
+          <label class="mix-control" for="adaptive-noise-line-frequency"><span>AC mains frequency</span><output id="adaptive-noise-line-frequency-value" for="adaptive-noise-line-frequency">50 Hz</output><select id="adaptive-noise-line-frequency" data-effect-descriptor="adaptive-noise-reducer" data-effect-parameter="line_frequency"><option value="0" selected>50 Hz</option><option value="1">60 Hz</option></select></label>
+          <label class="mix-control" for="adaptive-noise-strength"><span>Reduction strength</span><output id="adaptive-noise-strength-value" for="adaptive-noise-strength">75%</output><input id="adaptive-noise-strength" data-effect-descriptor="adaptive-noise-reducer" data-effect-parameter="strength_percent" type="range" min="0" max="100" step="1" value="75"></label>
+          <label class="mix-control" for="adaptive-noise-learn-threshold"><span>Learn below</span><output id="adaptive-noise-learn-threshold-value" for="adaptive-noise-learn-threshold">−36 dBFS</output><input id="adaptive-noise-learn-threshold" data-effect-descriptor="adaptive-noise-reducer" data-effect-parameter="learn_below_dbfs" type="range" min="-72" max="-12" step="0.5" value="-36"></label>
+          <label class="mix-control" for="adaptive-noise-quiet-hold"><span>Quiet before learning</span><output id="adaptive-noise-quiet-hold-value" for="adaptive-noise-quiet-hold">250 ms</output><input id="adaptive-noise-quiet-hold" data-effect-descriptor="adaptive-noise-reducer" data-effect-parameter="quiet_hold_ms" type="range" min="50" max="2000" step="10" value="250"></label>
+        </div>
+      </div>
       <div class="gain-controls" aria-label="Gate and expander controls">
         <label class="mix-control" for="gate-expander-mode">
           <span>Gate / Expander type</span><output id="gate-expander-mode-value" for="gate-expander-mode">Modern Expander</output>

@@ -12,6 +12,7 @@ add_library(tabletfx_core
     src/effects.cpp
     src/effects/fast_hard_gate.cpp
     src/effects/gate_expander.cpp
+    src/effects/adaptive_noise_reducer.cpp
     src/effects/plex_verb.cpp
     src/effects/loop_quantizer.cpp
     src/channel_conversion.cpp
@@ -315,6 +316,10 @@ target_link_libraries(tabletfx_fast_hard_gate_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_gate_expander_bench apps/gate_expander_bench.cpp)
 target_link_libraries(tabletfx_gate_expander_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_adaptive_noise_reducer_bench
+    apps/adaptive_noise_reducer_bench.cpp)
+target_link_libraries(tabletfx_adaptive_noise_reducer_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_plex_verb_bench apps/plex_verb_bench.cpp)
 target_link_libraries(tabletfx_plex_verb_bench PRIVATE tabletfx_core)
 
@@ -555,6 +560,12 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_gate_expander_tests tests/test_gate_expander.cpp)
     target_link_libraries(tabletfx_gate_expander_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_gate_expander_tests COMMAND tabletfx_gate_expander_tests)
+
+    add_executable(tabletfx_adaptive_noise_reducer_tests
+        tests/test_adaptive_noise_reducer.cpp)
+    target_link_libraries(tabletfx_adaptive_noise_reducer_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_adaptive_noise_reducer_tests
+        COMMAND tabletfx_adaptive_noise_reducer_tests)
 
     add_executable(tabletfx_plex_verb_tests tests/test_plex_verb.cpp)
     target_link_libraries(tabletfx_plex_verb_tests PRIVATE tabletfx_core)

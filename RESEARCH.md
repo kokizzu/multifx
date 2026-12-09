@@ -1,5 +1,13 @@
 # Research and source audit
 
+## Fractal FM9-family Intelligent/Noise Reducer role — DYN-04 (2026-12-09)
+
+The November 2026 Fractal Audio Blocks Guide, printed p. 6, describes the Input Gate's Intelligent and Noise Reducer types as smart filtering that can reduce AC hum/buzz, and directs users to set the global AC Line Frequency to 50 or 60 Hz. The page does not document either algorithm, Noise Reducer-specific ranges/defaults, gate-open behavior, latency, DSP cost, or instance limits. The guide's exact applicability to FM9 Mark II Turbo is unresolved: the live FM9 Downloads page describes the guide as covering Axe-Fx III/FM3 and lists v12.0 for FM9 Original/Turbo without separately naming Mark II Turbo. Installed firmware is unknown.
+
+TabletFX adds a separate project-authored, disabled-by-default Adaptive Mains Hum Reducer at Dynamics ID 159. It adapts eight harmonic sine/cosine components after the input stays below a project threshold for a quiet hold, then freezes adaptation while louder material is present. Project defaults are 50 Hz / 75% / −36 dBFS / 250 ms; numeric ranges are project choices. This is a coherent hum canceller, not a gate or Fractal algorithm. It adds no audio buffer or fixed dry latency and has no processing allocation; guitar partials near mains harmonics can be attenuated.
+
+`make -s test` passed documentation validation (331 source requirements, 349 tracked rows), 13 fixture-safety checks, six descriptor checks, and 167/167 CTests, including the 440 Hz guitar-like decaying-tail regression. The focused HeadlessChrome 151 local Guitar-TECHS DI Play test injects coherent 50 Hz hum and checks picker/defaults, active memory, finite/non-silent guitar capture, and hum reduction. Windows host processor/parser tests and the MinGW cross-build pass; these do not constitute physical Windows playback. Memory, callback-budget percentiles, measured hum ratio, and limitations are in `LATENCY_AND_QUALITY.md`. Human listening, physical hardware, target-device timing, exact model applicability, installed firmware, and vendor DSP/settings remain unknown. No Fractal algorithm or sound parity is claimed.
+
 ## Shared reverb controls and bypass tails — REV-17 (2026-12-08)
 
 The focused comparison of Fractal FM9-family, Line 6 Helix Stadium XL,
