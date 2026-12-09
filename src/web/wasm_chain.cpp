@@ -5746,7 +5746,9 @@ public:
         std::uint32_t style, std::uint32_t auto_tempo,
         std::uint32_t auto_fill, std::uint32_t auto_fill_rate_bars,
         std::uint32_t accent_select, std::uint32_t accent_one_shot,
-        std::uint32_t accent_quantize, float accent_volume) noexcept {
+        std::uint32_t accent_quantize, float accent_volume,
+        std::uint32_t fill_select, std::uint32_t fill_enabled_mask,
+        std::uint32_t fixed_fill_index) noexcept {
         auto parameters = prime_drum_machine_parameters_;
         parameters.tempo_bpm = tempo_bpm;
         parameters.mix = mix;
@@ -5773,6 +5775,12 @@ public:
         parameters.accent_one_shot = accent_one_shot != 0U;
         parameters.accent_quantize = accent_quantize != 0U;
         parameters.accent_volume = accent_volume;
+        parameters.fill_select =
+            static_cast<tabletfx::effects::DrumMachineFillSelect>(fill_select);
+        parameters.fill_enabled_mask =
+            static_cast<std::uint8_t>(fill_enabled_mask);
+        parameters.fixed_fill_index =
+            static_cast<std::uint8_t>(fixed_fill_index);
         if (prime_drum_machine_) {
             prime_drum_machine_->configure(parameters);
             prime_drum_machine_parameters_ =
@@ -9747,14 +9755,17 @@ TABLETFX_WASM_EXPORT void tf_chain_set_prime_drum_machine(
     std::uint32_t style, std::uint32_t auto_tempo,
     std::uint32_t auto_fill, std::uint32_t auto_fill_rate_bars,
     std::uint32_t accent_select, std::uint32_t accent_one_shot,
-    std::uint32_t accent_quantize, float accent_volume) noexcept {
+    std::uint32_t accent_quantize, float accent_volume,
+    std::uint32_t fill_select, std::uint32_t fill_enabled_mask,
+    std::uint32_t fixed_fill_index) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_prime_drum_machine(
             tempo_bpm, mix, volume, intensity, groove, kick_mix, snare_mix,
             cymbal_mix, tom_mix, eq_db, timbre, tuning_semitones, reverb,
             drive, length_bars, style, auto_tempo, auto_fill,
             auto_fill_rate_bars, accent_select, accent_one_shot,
-            accent_quantize, accent_volume);
+            accent_quantize, accent_volume, fill_select,
+            fill_enabled_mask, fixed_fill_index);
     }
 }
 TABLETFX_WASM_EXPORT void tf_chain_prime_drum_machine_control(

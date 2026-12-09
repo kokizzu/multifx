@@ -2954,3 +2954,53 @@ physical Windows playback or target-device timing. Human listening, Prime
 hardware comparison, installed firmware, and sustained Android/Linux/Windows
 device timing remain manual. No Prime samples, factory patterns, settings,
 DSP, or sound parity are claimed.
+
+## HeadRush Prime Drum Machine Fill Select — project-authored bank and modes (2026-12-10)
+
+Prime User Guide v5.0.0 §4.11.3 (printed pp. 46–47) documents Rnd-Rob
+(available fills in list order), Random, numbered fill choices, and enable
+boxes for Random/Round Robin. A screenshot shows eight slots with four enabled;
+it is an example, not proof of a universal count or default. The official
+Downloads page lists the v5.2 guide and firmware; cumulative v5.2 notes do not
+describe a Fill Select change, so continuity and installed-unit firmware remain
+unknown.
+
+TabletFX adds four original generated turnaround variations, Fixed,
+Round-robin, and Random selection, and a four-bit enabled-fill mask. Project
+defaults are Fixed Fill 1 and all four enabled; an empty mask falls back to the
+fixed choice. Automatic Fill uses the same mode. These are project behaviors,
+not Prime settings, fills, samples, DSP, or sound parity. Selection occurs on
+fill commands or automatic-fill boundaries; the per-sample audio path adds no
+selection work. The effect remains sample-free and has no output buffer, added
+fixed latency, or processing allocation.
+
+At 48 kHz stereo, the native object owns 49,568 B (+8 B from the preceding
+49,560 B checkpoint); HeadlessChrome reports 49,552 B active WASM effect state
+(+16 B from 49,536 B) and zero while disabled. The browser test played the
+existing prerecorded stereo Guitar-TECHS DI. Fixed Fill 2 vs. Fill 3 had RMS
+difference 0.0097417; one-enabled Round-robin and Random each matched fixed
+Fill 3 at RMS 0. The existing WASM heap is fixed and not incremental effect
+memory. Browser and Windows checks do not validate physical-device playback.
+
+The Release benchmark runs on an AMD Ryzen 9 5950X with 48 kHz stereo and
+128-frame callbacks (2.666667 ms budget), 2,000 warm-up and 10,000 measured
+callbacks/profile. The timed region is `process()`; input restoration is outside
+it. High-frequency stress uses 300 BPM, one-bar phrases, and Auto Fill every
+bar, selecting roughly every 300 callbacks. Values are callback processor time
+as a share of the deadline, not an effect-unit DSP meter:
+
+| Project profile | p50 / p95 / p99 / p99.9 / max budget (%) | Deadline misses | Native state | Process allocations |
+|---|---:|---:|---:|---:|
+| Fixed Fill stress, every bar | 0.190 / 0.259 / 0.350 / 0.604 / 5.078 | 0/10,000 | 49,568 B | 0 |
+| Round-robin stress, every bar | 0.191 / 0.281 / 0.345 / 0.764 / 2.909 | 0/10,000 | 49,568 B | 0 |
+| Random stress, every bar | 0.195 / 0.274 / 0.380 / 0.789 / 25.992 | 0/10,000 | 49,568 B | 0 |
+
+All maxima stayed below the 2.667 ms deadline; the largest observed value
+(25.992%, about 693 µs) reflects a desktop timing outlier and is not a stable
+DSP estimate. The mode p95 differences are within host timing variation, and
+selection runs only at the fill boundary rather than per sample. The focused
+native test, local-guitar browser/WASM test, Windows WASAPI processor test, and
+MinGW live-host cross-build pass. The browser reports zero added fixed frames.
+Human listening, Prime-device comparison, v5.2 control continuity, installed
+firmware, physical Windows playback, and sustained target-device timing remain
+manual or unknown.

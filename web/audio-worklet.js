@@ -1663,14 +1663,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   configurePrimeDrumMachine(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
-        (values.length !== 19 && values.length !== 23)) {
+        (values.length !== 19 && values.length !== 23 && values.length !== 26)) {
       return;
     }
-    // Older saved messages contain the original 19 controls. Supply the
-    // project-authored accent defaults when upgrading those payloads.
+    // Older saved messages contain the original 19 controls or the 23-control
+    // accent extension. Supply project-authored defaults for newer fields.
     const extendedValues = values.length === 19
-      ? [...values, 4, 1, 0, 1]
-      : values;
+      ? [...values, 4, 1, 0, 1, 2, 15, 0]
+      : values.length === 23
+        ? [...values, 2, 15, 0]
+        : values;
     this.module._tf_chain_set_prime_drum_machine(this.chain, ...extendedValues);
   }
 

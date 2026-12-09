@@ -34,6 +34,7 @@ bool test_live_host_option_parser() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveHostOptions;
     using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::effects::DrumMachineFillSelect;
 
     WasapiLiveHostOptions options;
     std::string error;
@@ -82,6 +83,59 @@ bool test_live_host_option_parser() {
                     options.prime_drum_machine.accent_quantize &&
                     options.prime_drum_machine.accent_volume == 0.4F,
                 "parse Prime project-accent controls from Windows CLI")) return false;
+
+    constexpr std::array<std::string_view, 10U> prime_fill_select_args{
+        "--effect", "prime-drum-machine",
+        "--prime-drum-fill-mode", "random",
+        "--prime-drum-fill-mask", "5",
+        "--prime-drum-fixed-fill", "3",
+        "--prime-drum-accent-volume", "0.7"};
+    if (!expect(parse_wasapi_live_host_options(
+                    prime_fill_select_args, options, error) &&
+                    options.prime_drum_machine.fill_select ==
+                        DrumMachineFillSelect::random &&
+                    options.prime_drum_machine.fill_enabled_mask == 0x05U &&
+                    options.prime_drum_machine.fixed_fill_index == 2U &&
+                    options.prime_drum_machine.accent_volume == 0.7F,
+                "parse Prime project Fill Select controls from Windows CLI")) return false;
+
+    constexpr std::array<std::string_view, 10U> prime_round_robin_args{
+        "--effect", "prime-drum-machine-count-in",
+        "--prime-drum-fill-mode", "round-robin",
+        "--prime-drum-fill-mask", "10",
+        "--prime-drum-fixed-fill", "4",
+        "--prime-drum-one-shot", "on"};
+    if (!expect(parse_wasapi_live_host_options(
+                    prime_round_robin_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::prime_drum_machine_count_in &&
+                    options.prime_drum_machine.fill_select ==
+                        DrumMachineFillSelect::round_robin &&
+                    options.prime_drum_machine.fill_enabled_mask == 0x0aU &&
+                    options.prime_drum_machine.fixed_fill_index == 3U,
+                "parse Prime round-robin Fill Select for the Count-In host")) return false;
+
+    constexpr std::array<std::string_view, 4U> prime_fill_wrong_effect_args{
+        "--effect", "peak-limiter", "--prime-drum-fill-mode", "random"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    prime_fill_wrong_effect_args, options, error) &&
+                    error.find("require --effect prime-drum-machine") !=
+                        std::string::npos,
+                "reject Prime Fill Select controls for other Windows effects")) return false;
+
+    constexpr std::array<std::string_view, 4U> prime_fill_invalid_mode_args{
+        "--effect", "prime-drum-machine", "--prime-drum-fill-mode", "shuffle"};
+    constexpr std::array<std::string_view, 4U> prime_fill_invalid_mask_args{
+        "--effect", "prime-drum-machine", "--prime-drum-fill-mask", "16"};
+    constexpr std::array<std::string_view, 4U> prime_fill_invalid_index_args{
+        "--effect", "prime-drum-machine", "--prime-drum-fixed-fill", "5"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    prime_fill_invalid_mode_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                    prime_fill_invalid_mask_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                    prime_fill_invalid_index_args, options, error),
+                "reject unsupported Prime Fill Select mode, mask, or fixed fill")) return false;
 
     constexpr std::array<std::string_view, 4U> prime_accent_wrong_effect_args{
         "--effect", "peak-limiter", "--prime-drum-one-shot", "off"};
@@ -700,8 +754,10 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiLiveHostOptions;
     using tabletfx::audio::WasapiRuntimeInfo;
     using tabletfx::audio::parse_wasapi_live_effect_id;
+    using tabletfx::audio::parse_wasapi_live_host_options;
     using tabletfx::audio::wasapi_live_effect_id;
 
     if (!test_live_host_option_parser()) return 1;
@@ -1457,6 +1513,64 @@ int main() {
                         allocations_before ==
                             allocation_count.load(std::memory_order_relaxed),
                     "Windows One-Shot-off release fades smoothly and stops within one callback")) return 1;
+    }
+
+    {
+        tabletfx::effects::DrumMachineParameters fill_parameters;
+        WasapiLiveHostOptions fill_options;
+        std::string fill_option_error;
+        constexpr std::array<std::string_view, 8U> windows_fill_integration_args{
+            "--effect", "prime-drum-machine",
+            "--prime-drum-fill-mode", "fixed",
+            "--prime-drum-fill-mask", "1",
+            "--prime-drum-fixed-fill", "3"};
+        if (!expect(parse_wasapi_live_host_options(
+                        windows_fill_integration_args, fill_options,
+                        fill_option_error),
+                    "parse Windows fixed Fill Select before processor setup")) return 1;
+        fill_parameters = fill_options.prime_drum_machine;
+        fill_parameters.mix = 1.0F;
+        fill_parameters.intensity = 1.0F;
+        fill_parameters.reverb = 0.0F;
+        fill_parameters.kick_mix = 0.0F;
+        fill_parameters.snare_mix = 0.0F;
+        fill_parameters.cymbal_mix = 0.0F;
+        fill_parameters.tom_mix = 1.0F;
+        WasapiLiveEffectProcessor processor(
+            fill_options.selected_effect, {}, {}, {}, {}, {}, {}, {},
+            {}, fill_parameters);
+        WasapiLiveEffectProcessor reference(
+            fill_options.selected_effect, {}, {}, {}, {}, {}, {}, {},
+            {}, fill_parameters);
+        const WasapiRuntimeInfo stereo_runtime{48000U, 128U, 2U, 2U};
+        if (!expect(processor.supported() &&
+                        processor.configure_runtime(stereo_runtime) &&
+                        reference.supported() &&
+                        reference.configure_runtime(stereo_runtime) &&
+                        processor.request_prime_drum_machine_fill(),
+                    "configure Windows Prime Fill Select and queue F-key request")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        std::array<float, 256U> reference_output{};
+        double fill_difference_energy = 0.0;
+        const auto allocations_before = allocation_count.load(std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 750U; ++callback) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+            WasapiLiveEffectProcessor::process_callback(
+                &reference, input.data(), 2U, reference_output.data(), 2U, 128U);
+            for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+                const double difference =
+                    static_cast<double>(output[sample]) - reference_output[sample];
+                fill_difference_energy += difference * difference;
+            }
+        }
+        if (!expect(fill_difference_energy > 1.0e-5 &&
+                        allocations_before == allocation_count.load(std::memory_order_relaxed) &&
+                        !processor.callback_failed() &&
+                        !reference.callback_failed(),
+                    "Windows F-key Fill request changes output without callback allocation")) return 1;
     }
 
     {

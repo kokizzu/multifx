@@ -16,6 +16,7 @@
 namespace {
 
 using tabletfx::effects::DrumMachine;
+using tabletfx::effects::DrumMachineFillSelect;
 using tabletfx::effects::DrumMachineParameters;
 
 std::atomic<std::size_t> allocation_count{0U};
@@ -174,6 +175,22 @@ ContinuousProfile measure_accent_activity(
     return profile;
 }
 
+ContinuousProfile measure_fill_selection_activity(
+    DrumMachineParameters parameters,
+    const std::array<float, kFramesPerCallback * kChannels>& input,
+    const DrumMachineFillSelect fill_select) {
+    // Stress the uncommon control path: 300 BPM, one-bar phrases, and one
+    // automatic fill every bar. This reaches selection roughly once per 300
+    // callbacks while preserving the normal sample-processing workload.
+    parameters.tempo_bpm = 300.0;
+    parameters.length_bars = 1U;
+    parameters.auto_fill = true;
+    parameters.auto_fill_rate_bars = 1U;
+    parameters.fill_select = fill_select;
+    parameters.fill_enabled_mask = 0x0FU;
+    return measure_continuous(parameters, input);
+}
+
 }  // namespace
 
 void* operator new(const std::size_t size) {
@@ -211,6 +228,15 @@ int main() {
     auto_fill_parameters.auto_fill_rate_bars = 4U;
     const ContinuousProfile auto_fill =
         measure_continuous(auto_fill_parameters, input);
+    const ContinuousProfile fill_select_fixed =
+        measure_fill_selection_activity(
+            parameters, input, DrumMachineFillSelect::fixed);
+    const ContinuousProfile fill_select_round_robin =
+        measure_fill_selection_activity(
+            parameters, input, DrumMachineFillSelect::round_robin);
+    const ContinuousProfile fill_select_random =
+        measure_fill_selection_activity(
+            parameters, input, DrumMachineFillSelect::random);
     const ContinuousProfile accent_immediate =
         measure_accent_activity(parameters, input, false, true);
     const ContinuousProfile accent_quantized =
@@ -233,6 +259,9 @@ int main() {
     for (const auto& [name, profile] : {
              std::pair{"default", &continuous},
              std::pair{"auto_fill_every_4_bars", &auto_fill},
+             std::pair{"fill_select_fixed_every_bar_stress", &fill_select_fixed},
+             std::pair{"fill_select_round_robin_every_bar_stress", &fill_select_round_robin},
+             std::pair{"fill_select_random_every_bar_stress", &fill_select_random},
              std::pair{"accent_immediate_oneshot_every_100_callbacks", &accent_immediate},
              std::pair{"accent_quantized_oneshot_every_100_callbacks", &accent_quantized},
              std::pair{"accent_press_release_every_100_callbacks", &accent_release},
@@ -274,6 +303,9 @@ int main() {
     }
     return continuous.process_allocations == 0U &&
                    auto_fill.process_allocations == 0U &&
+                   fill_select_fixed.process_allocations == 0U &&
+                   fill_select_round_robin.process_allocations == 0U &&
+                   fill_select_random.process_allocations == 0U &&
                    accent_immediate.process_allocations == 0U &&
                    accent_quantized.process_allocations == 0U &&
                    accent_release.process_allocations == 0U &&

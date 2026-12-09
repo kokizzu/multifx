@@ -91,7 +91,7 @@ Sources:
 - [Current HeadRush downloads, including Prime v5.2](https://www.headrushfx.com/downloads.html)
 - [HeadRush Prime User Guide v5.0.0](https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf)
 
-### Drum Machine Count-In and Accent controls
+### Drum Machine Count-In, Accent, and Fill Select controls
 
 Prime User Guide v5.0.0 §4.11.3 (printed p. 46) documents an ON/OFF
 **Count-In** setting: ON starts Drum Machine playback with a one-bar count-in;
@@ -127,19 +127,39 @@ click; this duration is a local design choice. Assistive-technology click
 activation holds the accent for at least 60 ms because it has no separate
 pointer-up or key-up event. Native and WASM regressions verify both release
 modes, accessible activation, volume scaling, and the browser control-to-audio
-path. The active effect owns 49,560 B natively and reports 49,536 B in WASM;
-disabled memory is 0 B. The added control state has no processing allocation
-or fixed latency. Human listening, installed firmware confirmation,
+path. At the Accent checkpoint it owned 49,560 B natively and reported 49,536 B
+in WASM; disabled memory was 0 B. The added accent control state had no
+processing allocation or fixed latency. The later Fill Select checkpoint adds
+8 B native and 16 B active WASM state, for current totals of 49,568 B and
+49,552 B; disabled state remains 0 B, with no new processing allocation or
+fixed latency. Human listening, installed firmware confirmation,
 physical-device comparison, and target-system checks remain open.
 
 Count-In uses the project's synthesized kick/hat voices, then begins its own
-pattern; it adds no sample buffer or fixed audio latency. This does not reproduce
-Prime's click sound, patterns, Accent Select list, Quantize timing, Auto-Tempo,
-pattern selection, fills, or other Drum Machine behavior. All of these controls
-and the quarter-note grid are project choices. Human listening, installed
-firmware confirmation, physical-device comparison, and target-system checks
-remain open; the current native, browser/WASM, and Windows verification results
-are recorded in the implementation checklist and latency report.
+pattern; it adds no sample buffer or fixed audio latency. Prime User Guide
+v5.0.0 §4.11.3 (printed pp. 46–47) also documents **Fill Select** choices:
+`Rnd-Rob` plays available fills in list order, `Random` chooses a fill at
+random, and numbered choices such as `1/4` and `1/2` choose a specific fill.
+The enable boxes select which fills are available to Random and Round Robin.
+The pictured interface has eight slots with four enabled; this is a screen
+example, not evidence of a universal factory fill count, enabled set, or
+default. The current HeadRush downloads page lists a v5.2 guide and firmware;
+the v5.2.0 notes do not describe a Fill Select change, which does not establish
+that v5.0 controls are unchanged on every v5.2 unit. Installed firmware is
+unknown.
+
+TabletFX's separate project-authored generator offers four original fill
+variations, Fixed / Round-robin / Random selection, and an enabled-fill mask.
+Its project defaults are Fixed Fill 1 with all four authored fills enabled; an
+empty mask falls back to the selected fixed fill. Auto Fill uses the same
+selection mode. The number, sounds, defaults, mask fallback, and transition
+behavior are project choices, not copies of Prime fills or settings. TabletFX
+does not use Prime/BFD samples or factory patterns and does not claim Prime
+algorithm, DSP, settings, or sound parity. Pattern-transition / Next Pattern
+behavior remains outside this fill-selection implementation. Human listening,
+installed firmware confirmation, physical-device comparison, and target-system
+checks remain open; automated test and performance results are recorded in the
+implementation checklist and latency report.
 
 Sources:
 

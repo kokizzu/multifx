@@ -74,6 +74,13 @@ void DrumMachine::configure(DrumMachineParameters parameters) noexcept {
         static_cast<std::uint8_t>(DrumMachineAccent::crash)) {
         parameters.accent_select = parameters_.accent_select;
     }
+    if (static_cast<std::uint8_t>(parameters.fill_select) >
+        static_cast<std::uint8_t>(DrumMachineFillSelect::fixed)) {
+        parameters.fill_select = parameters_.fill_select;
+    }
+    parameters.fill_enabled_mask &= 0x0FU;
+    parameters.fixed_fill_index = std::min<std::uint8_t>(
+        parameters.fixed_fill_index, 3U);
     if (parameters.auto_tempo && parameters.style != previous_style) {
         parameters.tempo_bpm = project_tempo_for_style(parameters.style);
     }
@@ -153,6 +160,9 @@ void DrumMachine::reset() noexcept {
     accent_release_remaining_frames_ = 0U;
     accent_release_total_frames_ = 0U;
     fill_pending_ = false;
+    selected_fill_index_ = parameters_.fixed_fill_index;
+    round_robin_next_fill_ = 0U;
+    fill_random_state_ = 0x6D2B79F5U;
     swing_hat_delay_frames_ = 0U;
     swing_hat_amplitude_ = 0.0F;
     kick_.envelope = 0.0F;
@@ -319,6 +329,56 @@ bool DrumMachine::valid_style(DrumMachineStyle style) noexcept {
             return true;
     }
     return false;
+}
+
+std::uint8_t DrumMachine::select_fill() noexcept {
+    if (parameters_.fill_select == DrumMachineFillSelect::fixed) {
+        return parameters_.fixed_fill_index;
+    }
+
+    const std::uint8_t enabled = parameters_.fill_enabled_mask & 0x0FU;
+    std::uint8_t enabled_count = 0U;
+    for (std::uint8_t index = 0U; index < 4U; ++index) {
+        if ((enabled & static_cast<std::uint8_t>(1U << index)) != 0U) {
+            ++enabled_count;
+        }
+    }
+    if (enabled_count == 0U) {
+        // Project-defined fallback when no selectable fill is enabled.
+        return parameters_.fixed_fill_index;
+    }
+
+    if (parameters_.fill_select == DrumMachineFillSelect::random) {
+        std::uint8_t choice = static_cast<std::uint8_t>(
+            next_fill_random() % enabled_count);
+        for (std::uint8_t index = 0U; index < 4U; ++index) {
+            if ((enabled & static_cast<std::uint8_t>(1U << index)) == 0U) {
+                continue;
+            }
+            if (choice == 0U) return index;
+            --choice;
+        }
+        return parameters_.fixed_fill_index;
+    }
+
+    for (std::uint8_t offset = 0U; offset < 4U; ++offset) {
+        const std::uint8_t index = static_cast<std::uint8_t>(
+            (round_robin_next_fill_ + offset) % 4U);
+        if ((enabled & static_cast<std::uint8_t>(1U << index)) != 0U) {
+            round_robin_next_fill_ = static_cast<std::uint8_t>((index + 1U) % 4U);
+            return index;
+        }
+    }
+    return parameters_.fixed_fill_index;
+}
+
+std::uint32_t DrumMachine::next_fill_random() noexcept {
+    std::uint32_t value = fill_random_state_;
+    value ^= value << 13U;
+    value ^= value >> 17U;
+    value ^= value << 5U;
+    fill_random_state_ = value == 0U ? 0x6D2B79F5U : value;
+    return fill_random_state_;
 }
 
 double DrumMachine::project_tempo_for_style(
@@ -492,6 +552,13 @@ void DrumMachine::release_accent() noexcept {
     accent_releasing_ = true;
 }
 
+void DrumMachine::trigger_fill() noexcept {
+    if (!fill_pending_) {
+        selected_fill_index_ = select_fill();
+        fill_pending_ = true;
+    }
+}
+
 void DrumMachine::trigger_step() noexcept {
     const std::uint8_t step = current_step_;
     if (step % 4U == 0U) {
@@ -548,10 +615,34 @@ void DrumMachine::trigger_step() noexcept {
         static_cast<std::uint8_t>(bars_since_auto_fill_ + 1U) >=
             parameters_.auto_fill_rate_bars;
     const bool manual_fill_bar = fill_pending_ && phrase_last_bar;
+    if (step == 0U && auto_fill_bar && !manual_fill_bar) {
+        selected_fill_index_ = select_fill();
+    }
     const bool fill_this_bar = auto_fill_bar || manual_fill_bar;
-    if (fill_this_bar && step >= 12U &&
-        (step == 12U || step == 14U || step == 15U)) {
-        trigger_voice(tom_, velocity);
+    if (fill_this_bar && step >= 12U) {
+        bool fill_tom = false;
+        bool fill_snare = false;
+        switch (selected_fill_index_) {
+            case 0U:  // Existing default tom/crash turnaround.
+                fill_tom = step == 12U || step == 14U || step == 15U;
+                break;
+            case 1U:  // Dense tom pickup into the final crash.
+                fill_tom = step == 12U || step == 13U || step == 15U;
+                break;
+            case 2U:  // Project-authored alternating tom/snare pickup.
+                fill_tom = step == 12U || step == 14U;
+                fill_snare = step == 13U || step == 15U;
+                break;
+            case 3U:  // Project-authored snare roll into the final crash.
+                fill_snare = true;
+                fill_tom = step == 15U;
+                break;
+            default:
+                fill_tom = step == 12U || step == 14U || step == 15U;
+                break;
+        }
+        if (fill_tom) trigger_voice(tom_, velocity);
+        if (fill_snare) trigger_voice(snare_, velocity);
     }
     if (step == 15U && fill_this_bar) {
         trigger_voice(crash_, 0.75F * parameters_.intensity);

@@ -28,6 +28,14 @@ enum class DrumMachineAccent : std::uint8_t {
     crash = 4,
 };
 
+// Prime documents fixed, random, and round-robin fill selection but does not
+// establish a universal fill count. TabletFX exposes four authored variations.
+enum class DrumMachineFillSelect : std::uint8_t {
+    round_robin = 0,
+    random = 1,
+    fixed = 2,
+};
+
 // Prime's v5.0 user guide and current support page identify these controls,
 // but do not publish editable numeric ranges/defaults. All numeric values and
 // defaults here are therefore TabletFX choices, not copied Prime settings.
@@ -37,6 +45,10 @@ enum class DrumMachineAccent : std::uint8_t {
 // https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf
 // https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf
 // https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting
+// Prime §4.11.3 (printed pp. 46–47) describes fixed, random, and round-robin
+// Fill Select plus per-fill enable boxes for Random/Round Robin. Its eight-slot
+// screenshot is an example; the universal count, defaults, and v5.2 continuity
+// are not established. TabletFX's four fills below are project-authored.
 struct DrumMachineParameters {
     double tempo_bpm = 120.0;        // Project range: 40..300 BPM.
     // Project scale for the generated drum layer relative to the input.
@@ -73,6 +85,11 @@ struct DrumMachineParameters {
     bool accent_one_shot = true;
     bool accent_quantize = false;
     float accent_volume = 1.0F;  // Project range: 0..1, separate from kit volume.
+    // Project-authored four-fill bank. The Prime screenshot's count/default
+    // does not establish a universal factory count or enable mask.
+    DrumMachineFillSelect fill_select = DrumMachineFillSelect::fixed;
+    std::uint8_t fill_enabled_mask = 0x0FU;
+    std::uint8_t fixed_fill_index = 0U;  // Project range: 0..3.
 };
 
 // A small, deterministic synthesized rhythm generator for Loop & performance.
@@ -101,6 +118,9 @@ public:
     [[nodiscard]] std::uint8_t current_bar() const noexcept {
         return current_bar_;
     }
+    [[nodiscard]] std::uint8_t selected_fill_index() const noexcept {
+        return selected_fill_index_;
+    }
     [[nodiscard]] bool running() const noexcept { return running_; }
     [[nodiscard]] bool count_in_active() const noexcept {
         return count_in_active_;
@@ -121,7 +141,7 @@ public:
     // the next quarter-note boundary; a stopped generator triggers immediately.
     void trigger_accent() noexcept;
     void release_accent() noexcept;
-    void trigger_fill() noexcept { fill_pending_ = true; }
+    void trigger_fill() noexcept;
     void reset() noexcept override;
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
@@ -154,6 +174,8 @@ private:
     [[nodiscard]] static double bounded(double value, double fallback,
                                         double minimum, double maximum) noexcept;
     [[nodiscard]] static bool valid_style(DrumMachineStyle style) noexcept;
+    [[nodiscard]] std::uint8_t select_fill() noexcept;
+    [[nodiscard]] std::uint32_t next_fill_random() noexcept;
     [[nodiscard]] static double project_tempo_for_style(
         DrumMachineStyle style) noexcept;
     [[nodiscard]] float next_noise(Voice& voice) noexcept;
@@ -195,6 +217,7 @@ private:
     DrumMachineAccent active_accent_select_ = DrumMachineAccent::crash;
     std::uint32_t accent_release_remaining_frames_ = 0U;
     std::uint32_t accent_release_total_frames_ = 0U;
+    std::uint32_t fill_random_state_ = 0x6D2B79F5U;
     std::array<std::array<float, kReverbLineLength>, 4U> reverb_lines_{};
     std::array<std::size_t, 4U> reverb_delays_{};
     std::array<float, 4U> reverb_feedback_{0.46F, 0.48F, 0.50F, 0.52F};
@@ -205,6 +228,8 @@ private:
     std::uint8_t current_bar_ = 0U;
     // Completed pattern bars since the most recent scheduled project fill.
     std::uint8_t bars_since_auto_fill_ = 0U;
+    std::uint8_t selected_fill_index_ = 0U;
+    std::uint8_t round_robin_next_fill_ = 0U;
     // Starting a new accompaniment is an explicit transport action; enabling
     // the effect must not unexpectedly add drums to playback.
     bool running_ = false;

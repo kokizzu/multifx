@@ -58,6 +58,9 @@ void print_usage(const char* executable) {
                  " [--prime-drum-one-shot on|off]"
                  " [--prime-drum-quantize on|off]"
                  " [--prime-drum-accent-volume 0..1]"
+                 " [--prime-drum-fill-mode fixed|random|round-robin]"
+                 " [--prime-drum-fill-mask 0..15]"
+                 " [--prime-drum-fixed-fill 1..4]"
                  " [--output-eq-bypass on|off]"
                  " [--output-eq-band 1-5 <type> <assignment> <gain-db>"
                  " <frequency-hz> <q> <bypassed|active>]...\n"
@@ -70,6 +73,9 @@ void print_usage(const char* executable) {
               << "Prime Drum Machine accent controls are project-authored; hold "
                  "Space to play the selected accent. Quantize waits for the next "
                  "beat; release cuts it only when One-Shot is off.\n"
+              << "Prime Drum Machine Fill Select is project-authored: hold F "
+                 "to trigger a fill; choose fixed, random, or round-robin, an "
+                 "enabled-fill mask (bit 0 is Fill 1), and fixed fill 1–4.\n"
               << "mono-guitar-synth tracks a monophonic guitar input and adds a "
                  "generated synth voice; its arpeggiator defaults off.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
@@ -296,13 +302,34 @@ int main(int argc, char** argv) {
                   << ", quantize="
                   << (options.prime_drum_machine.accent_quantize ? "on" : "off")
                   << ", accent-volume="
-                  << options.prime_drum_machine.accent_volume;
+                  << options.prime_drum_machine.accent_volume
+                  << ", fill-mode=";
+        switch (options.prime_drum_machine.fill_select) {
+            case tabletfx::effects::DrumMachineFillSelect::round_robin:
+                std::cout << "round-robin";
+                break;
+            case tabletfx::effects::DrumMachineFillSelect::random:
+                std::cout << "random";
+                break;
+            case tabletfx::effects::DrumMachineFillSelect::fixed:
+                std::cout << "fixed";
+                break;
+        }
+        std::cout << ", fill-mask=0x" << std::hex
+                  << static_cast<unsigned>(
+                         options.prime_drum_machine.fill_enabled_mask)
+                  << std::dec
+                  << ", fixed-fill="
+                  << (static_cast<unsigned>(
+                          options.prime_drum_machine.fixed_fill_index) + 1U);
     }
     std::cout << ". Press Ctrl+C to stop.\n";
 
     bool accent_pressed = false;
+    bool fill_pressed = false;
     if (prime_drum_machine_selected) {
         std::cout << "Hold Space to trigger the Prime Drum Machine accent.\n";
+        std::cout << "Press F to trigger the selected Prime Drum Machine fill.\n";
     }
 
     while (stop_requested == 0 && backend.running() &&
@@ -314,6 +341,12 @@ int main(int argc, char** argv) {
                     space_pressed);
                 accent_pressed = space_pressed;
             }
+            const bool current_fill_pressed =
+                (GetAsyncKeyState('F') & 0x8000) != 0;
+            if (current_fill_pressed && !fill_pressed) {
+                (void)processor.request_prime_drum_machine_fill();
+            }
+            fill_pressed = current_fill_pressed;
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         } else {
             std::this_thread::sleep_for(std::chrono::milliseconds(25));

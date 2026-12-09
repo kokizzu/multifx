@@ -89,6 +89,18 @@ bool parse_guitar_eq_band_index(std::string_view text,
     return true;
 }
 
+bool parse_unsigned(std::string_view text, unsigned& value) noexcept {
+    if (text.empty()) return false;
+    unsigned parsed = 0U;
+    const auto result = std::from_chars(text.data(), text.data() + text.size(),
+                                        parsed);
+    if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) {
+        return false;
+    }
+    value = parsed;
+    return true;
+}
+
 bool parse_guitar_eq_layout(std::string_view text,
                             GuitarGraphicEQLayout& layout) noexcept {
     if (text == "5") layout = GuitarGraphicEQLayout::FiveBand;
@@ -222,6 +234,53 @@ bool parse_wasapi_live_host_options(
                 return false;
             }
             parsed.prime_drum_machine.accent_volume = value;
+            prime_drum_machine_option_seen = true;
+            continue;
+        }
+        if (option == "--prime-drum-fill-mode") {
+            if (argument >= arguments.size()) {
+                error = "--prime-drum-fill-mode requires fixed, random, or round-robin";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            if (value == "fixed") {
+                parsed.prime_drum_machine.fill_select =
+                    effects::DrumMachineFillSelect::fixed;
+            } else if (value == "random") {
+                parsed.prime_drum_machine.fill_select =
+                    effects::DrumMachineFillSelect::random;
+            } else if (value == "round-robin") {
+                parsed.prime_drum_machine.fill_select =
+                    effects::DrumMachineFillSelect::round_robin;
+            } else {
+                error = "--prime-drum-fill-mode requires fixed, random, or round-robin";
+                return false;
+            }
+            prime_drum_machine_option_seen = true;
+            continue;
+        }
+        if (option == "--prime-drum-fill-mask") {
+            unsigned value = 0U;
+            if (argument >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], value) || value > 0x0fU) {
+                error = "--prime-drum-fill-mask must be within 0..15";
+                return false;
+            }
+            parsed.prime_drum_machine.fill_enabled_mask =
+                static_cast<std::uint8_t>(value);
+            prime_drum_machine_option_seen = true;
+            continue;
+        }
+        if (option == "--prime-drum-fixed-fill") {
+            unsigned value = 0U;
+            if (argument >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], value) ||
+                value < 1U || value > 4U) {
+                error = "--prime-drum-fixed-fill must be within 1..4";
+                return false;
+            }
+            parsed.prime_drum_machine.fixed_fill_index =
+                static_cast<std::uint8_t>(value - 1U);
             prime_drum_machine_option_seen = true;
             continue;
         }
@@ -618,7 +677,7 @@ bool parse_wasapi_live_host_options(
         parsed.selected_effect != WasapiLiveEffectId::prime_drum_machine &&
         parsed.selected_effect !=
             WasapiLiveEffectId::prime_drum_machine_count_in) {
-        error = "Prime Drum Machine accent controls require "
+        error = "Prime Drum Machine controls require "
                 "--effect prime-drum-machine or prime-drum-machine-count-in";
         return false;
     }

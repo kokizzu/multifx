@@ -17,6 +17,7 @@
 
 using tabletfx::effects::DrumMachine;
 using tabletfx::effects::DrumMachineAccent;
+using tabletfx::effects::DrumMachineFillSelect;
 using tabletfx::effects::DrumMachineParameters;
 using tabletfx::effects::DrumMachineStyle;
 
@@ -72,6 +73,9 @@ void test_defaults_and_controls_are_bounded() {
     assert(effect.parameters().accent_one_shot);
     assert(!effect.parameters().accent_quantize);
     assert(effect.parameters().accent_volume == 1.0F);
+    assert(effect.parameters().fill_select == DrumMachineFillSelect::fixed);
+    assert(effect.parameters().fill_enabled_mask == 0x0FU);
+    assert(effect.parameters().fixed_fill_index == 0U);
     assert(effect.parameters().groove == 0.0F);
     assert(!effect.parameters().auto_tempo);
     assert(!effect.parameters().auto_fill);
@@ -101,6 +105,9 @@ void test_defaults_and_controls_are_bounded() {
     parameters.style = static_cast<DrumMachineStyle>(99U);
     parameters.accent_select = static_cast<DrumMachineAccent>(99U);
     parameters.accent_volume = 3.0F;
+    parameters.fill_select = static_cast<DrumMachineFillSelect>(99U);
+    parameters.fill_enabled_mask = 0xFFU;
+    parameters.fixed_fill_index = 99U;
     effect.configure(parameters);
     const auto& bounded = effect.parameters();
     assert(bounded.tempo_bpm == 300.0);
@@ -122,6 +129,9 @@ void test_defaults_and_controls_are_bounded() {
     assert(bounded.style == DrumMachineStyle::rock);
     assert(bounded.accent_select == DrumMachineAccent::crash);
     assert(bounded.accent_volume == 1.0F);
+    assert(bounded.fill_select == DrumMachineFillSelect::fixed);
+    assert(bounded.fill_enabled_mask == 0x0FU);
+    assert(bounded.fixed_fill_index == 3U);
 
     parameters = bounded;
     parameters.tempo_bpm = std::numeric_limits<double>::quiet_NaN();
@@ -141,6 +151,118 @@ void test_defaults_and_controls_are_bounded() {
     assert(effect.parameters().style == DrumMachineStyle::rock);
     assert(effect.parameters().accent_select == DrumMachineAccent::crash);
     assert(effect.parameters().accent_volume == 1.0F);
+}
+
+void test_project_fill_select_modes_and_enabled_set() {
+    constexpr std::size_t kBarFrames = 96000U;
+    std::array<float, kBarFrames> bar{};
+
+    DrumMachineParameters fixed_parameters;
+    fixed_parameters.fill_select = DrumMachineFillSelect::fixed;
+    fixed_parameters.fill_enabled_mask = 0x01U;
+    fixed_parameters.fixed_fill_index = 3U;
+    DrumMachine fixed(kSampleRate, 1U, fixed_parameters);
+    fixed.trigger_fill();
+    assert(fixed.selected_fill_index() == 3U);
+
+    DrumMachineParameters round_robin_parameters;
+    round_robin_parameters.fill_select = DrumMachineFillSelect::round_robin;
+    round_robin_parameters.fill_enabled_mask = 0x0AU;  // Project fills 2 and 4.
+    DrumMachine round_robin(kSampleRate, 1U, round_robin_parameters);
+    round_robin.trigger_fill();
+    assert(round_robin.selected_fill_index() == 1U);
+    round_robin.trigger_fill();  // A held/pending request does not advance.
+    assert(round_robin.selected_fill_index() == 1U);
+    round_robin.set_running(true);
+    round_robin.process(bar, 1U);
+    round_robin.trigger_fill();
+    assert(round_robin.selected_fill_index() == 3U);
+    round_robin.process(bar, 1U);
+    round_robin.trigger_fill();
+    assert(round_robin.selected_fill_index() == 1U);
+
+    DrumMachineParameters empty_parameters;
+    empty_parameters.fill_select = DrumMachineFillSelect::random;
+    empty_parameters.fill_enabled_mask = 0U;
+    empty_parameters.fixed_fill_index = 2U;
+    DrumMachine empty(kSampleRate, 1U, empty_parameters);
+    empty.trigger_fill();
+    assert(empty.selected_fill_index() == 2U);
+
+    DrumMachineParameters single_random_parameters;
+    single_random_parameters.fill_select = DrumMachineFillSelect::random;
+    single_random_parameters.fill_enabled_mask = 0x04U;
+    single_random_parameters.fixed_fill_index = 0U;
+    DrumMachine single_random(kSampleRate, 1U, single_random_parameters);
+    single_random.trigger_fill();
+    assert(single_random.selected_fill_index() == 2U);
+
+    const auto random_sequence = [&bar](const std::uint8_t enabled_mask) {
+        DrumMachineParameters parameters;
+        parameters.fill_select = DrumMachineFillSelect::random;
+        parameters.fill_enabled_mask = enabled_mask;
+        DrumMachine effect(kSampleRate, 1U, parameters);
+        effect.set_running(true);
+        std::array<std::uint8_t, 8U> sequence{};
+        for (auto& index : sequence) {
+            effect.trigger_fill();
+            index = effect.selected_fill_index();
+            effect.process(bar, 1U);
+        }
+        return sequence;
+    };
+    const auto first_random_sequence = random_sequence(0x0AU);
+    const auto second_random_sequence = random_sequence(0x0AU);
+    assert(first_random_sequence == second_random_sequence);
+    bool saw_second_fill = false;
+    bool saw_fourth_fill = false;
+    for (const std::uint8_t index : first_random_sequence) {
+        assert(index == 1U || index == 3U);
+        saw_second_fill = saw_second_fill || index == 1U;
+        saw_fourth_fill = saw_fourth_fill || index == 3U;
+    }
+    assert(saw_second_fill && saw_fourth_fill);
+
+    DrumMachineParameters auto_fill_parameters;
+    auto_fill_parameters.auto_fill = true;
+    auto_fill_parameters.auto_fill_rate_bars = 1U;
+    auto_fill_parameters.fill_select = DrumMachineFillSelect::round_robin;
+    auto_fill_parameters.fill_enabled_mask = 0x0CU;
+    DrumMachine automatic(kSampleRate, 1U, auto_fill_parameters);
+    automatic.set_running(true);
+    automatic.process(bar, 1U);
+    assert(automatic.selected_fill_index() == 2U);
+}
+
+void test_project_fill_variations_change_only_project_authored_turnaround() {
+    constexpr std::size_t kBarFrames = 96000U;
+    DrumMachineParameters parameters;
+    parameters.mix = 1.0F;
+    parameters.reverb = 0.0F;
+    parameters.cymbal_mix = 0.0F;
+    parameters.fill_select = DrumMachineFillSelect::fixed;
+    std::array<float, kBarFrames> baseline{};
+    std::array<float, kBarFrames> candidate{};
+
+    DrumMachine default_fill(kSampleRate, 1U, parameters);
+    default_fill.set_running(true);
+    default_fill.trigger_fill();
+    default_fill.process(baseline, 1U);
+
+    for (std::uint8_t fill = 0U; fill < 4U; ++fill) {
+        parameters.fixed_fill_index = fill;
+        DrumMachine effect(kSampleRate, 1U, parameters);
+        effect.set_running(true);
+        effect.trigger_fill();
+        candidate.fill(0.0F);
+        effect.process(candidate, 1U);
+        if (fill == 0U) {
+            assert(candidate == baseline);
+        } else {
+            assert(candidate != baseline);
+        }
+        assert(all_finite(candidate));
+    }
 }
 
 void test_accent_select_one_shot_quantize_and_volume() {
@@ -698,6 +820,8 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 
 int main() {
     test_defaults_and_controls_are_bounded();
+    test_project_fill_select_modes_and_enabled_set();
+    test_project_fill_variations_change_only_project_authored_turnaround();
         test_accent_select_one_shot_quantize_and_volume();
     test_auto_tempo_applies_project_pattern_bpm_on_style_change();
     test_constructor_rejects_invalid_layout_and_sample_rate();
