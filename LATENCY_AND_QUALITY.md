@@ -2796,7 +2796,8 @@ The active browser/WASM effect reports 872 B and does not change when bands are
 bypassed. Native processing tests confirm no heap allocations; the bypass adds
 no delay buffer or fixed latency (0 frames). A HeadlessChrome 151 test uses the
 existing local Guitar-TECHS guitar DI and captures Play output both enabled and
-with Band 3 bypassed; the captured-output RMS difference is 0.067024. Native
+with Band 3 bypassed; the captured-output RMS difference is 0.072809. The test
+enables the effect through the browser picker's change handler. Native
 tests cover independent bypass, exact dry output with all bands off, and a
 chunk-independent 5 ms transition. The Windows parser/processor tests and
 MinGW cross-build pass. CPU values are isolated desktop measurements, not an
