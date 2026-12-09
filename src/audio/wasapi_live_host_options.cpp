@@ -132,6 +132,7 @@ bool parse_wasapi_live_host_options(
     bool guitar_eq_option_seen = false;
     bool greer_lightspeed_option_seen = false;
     bool adaptive_noise_reducer_option_seen = false;
+    bool fractal_chromatic_pitch_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -238,6 +239,27 @@ bool parse_wasapi_live_host_options(
             }
             *target = value;
             adaptive_noise_reducer_option_seen = true;
+            continue;
+        }
+        if (option == "--fractal-chromatic-low-cut-hz" ||
+            option == "--fractal-chromatic-high-cut-hz") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (value < 0.0F || value > 20000.0F) {
+                error = std::string(option) +
+                    " must be within 0..20000 Hz (0 bypasses the filter)";
+                return false;
+            }
+            if (option == "--fractal-chromatic-low-cut-hz") {
+                parsed.fractal_chromatic_pitch.low_cut_hz = value;
+            } else {
+                parsed.fractal_chromatic_pitch.high_cut_hz = value;
+            }
+            fractal_chromatic_pitch_option_seen = true;
             continue;
         }
         if (option == "--guitar-eq-layout") {
@@ -378,6 +400,20 @@ bool parse_wasapi_live_host_options(
     if (adaptive_noise_reducer_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::adaptive_noise_reducer) {
         error = "noise reducer options require --effect adaptive-noise-reducer";
+        return false;
+    }
+    if (fractal_chromatic_pitch_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::fractal_chromatic_pitch) {
+        error = "Fractal Chromatic Pitch cutoffs require "
+                "--effect fractal-chromatic-pitch";
+        return false;
+    }
+    if (fractal_chromatic_pitch_option_seen &&
+        parsed.fractal_chromatic_pitch.low_cut_hz > 0.0F &&
+        parsed.fractal_chromatic_pitch.high_cut_hz > 0.0F &&
+        parsed.fractal_chromatic_pitch.low_cut_hz >=
+            parsed.fractal_chromatic_pitch.high_cut_hz) {
+        error = "Fractal Chromatic Pitch Low Cut must be below High Cut";
         return false;
     }
     const std::size_t guitar_eq_band_count =

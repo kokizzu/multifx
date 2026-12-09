@@ -46,7 +46,9 @@ bool test_live_host_option_parser() {
                         tabletfx::ACLineFrequency::Hz50 &&
                     options.adaptive_noise_reducer.strength_percent == 75.0F &&
                     options.adaptive_noise_reducer.learn_below_dbfs == -36.0F &&
-                    options.adaptive_noise_reducer.quiet_hold_ms == 250.0F,
+                    options.adaptive_noise_reducer.quiet_hold_ms == 250.0F &&
+                    options.fractal_chromatic_pitch.low_cut_hz == 0.0F &&
+                    options.fractal_chromatic_pitch.high_cut_hz == 0.0F,
                 "Windows output EQ starts master-bypassed")) return false;
 
     constexpr std::array<std::string_view, 2U> mono_synth_args{
@@ -87,6 +89,41 @@ bool test_live_host_option_parser() {
                     error.find("require --effect adaptive-noise-reducer") !=
                         std::string::npos,
                 "reject noise reducer parameters with another selected effect")) return false;
+
+    constexpr std::array<std::string_view, 6U> fractal_pitch_cut_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-low-cut-hz", "85",
+        "--fractal-chromatic-high-cut-hz", "9000"};
+    if (!expect(parse_wasapi_live_host_options(
+                    fractal_pitch_cut_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::fractal_chromatic_pitch &&
+                    options.fractal_chromatic_pitch.low_cut_hz == 85.0F &&
+                    options.fractal_chromatic_pitch.high_cut_hz == 9000.0F,
+                "parse Fractal Chromatic Pitch wet cutoffs from Windows CLI")) return false;
+
+    constexpr std::array<std::string_view, 2U> fractal_pitch_without_effect{
+        "--fractal-chromatic-low-cut-hz", "120"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_pitch_without_effect, options, error) &&
+                    error.find("require --effect fractal-chromatic-pitch") !=
+                        std::string::npos,
+                "require Fractal Chromatic Pitch selection when cutoffs are supplied")) return false;
+
+    constexpr std::array<std::string_view, 4U> fractal_pitch_bad_range{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-high-cut-hz", "20001"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_pitch_bad_range, options, error),
+                "reject Fractal Chromatic Pitch cutoff above 20 kHz")) return false;
+
+    constexpr std::array<std::string_view, 6U> fractal_pitch_crossed_cutoffs{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-low-cut-hz", "1200",
+        "--fractal-chromatic-high-cut-hz", "800"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_pitch_crossed_cutoffs, options, error),
+                "reject Fractal Chromatic Pitch Low Cut at or above High Cut")) return false;
 
     constexpr std::array<std::string_view, 4U> mono_synth_arpeggiator_on_args{
         "--effect", "mono-guitar-synth",
@@ -509,6 +546,10 @@ int main() {
                     selected == WasapiLiveEffectId::adaptive_noise_reducer &&
                     wasapi_live_effect_id(selected) == "adaptive-noise-reducer",
                 "stable Adaptive Mains Hum Reducer project-authored ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("fractal-chromatic-pitch", selected) &&
+                    selected == WasapiLiveEffectId::fractal_chromatic_pitch &&
+                    wasapi_live_effect_id(selected) == "fractal-chromatic-pitch",
+                "stable Fractal Chromatic Pitch project-authored ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
 
@@ -710,6 +751,65 @@ int main() {
                         allocations_before == allocations_after &&
                         processor.ready() && !processor.callback_failed(),
                     "WASAPI callback learns and reduces 50 Hz hum without allocations")) return 1;
+    }
+
+    {
+        tabletfx::FractalChromaticPitchParameters unfiltered_parameters;
+        unfiltered_parameters.mix = 1.0F;
+        auto filtered_parameters = unfiltered_parameters;
+        filtered_parameters.high_cut_hz = 100.0F;
+        WasapiLiveEffectProcessor unfiltered(
+            WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
+            unfiltered_parameters);
+        WasapiLiveEffectProcessor filtered(
+            WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
+            filtered_parameters);
+        constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+        if (!expect(unfiltered.supported() &&
+                        unfiltered.configure_runtime(runtime) &&
+                        filtered.supported() && filtered.configure_runtime(runtime),
+                    "prepare Fractal Chromatic Pitch on the Windows WASAPI path")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> unfiltered_output{};
+        std::array<float, 256U> filtered_output{};
+        double difference_energy = 0.0;
+        bool finite_output = true;
+        const auto allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 256U; ++callback) {
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                const double absolute_frame =
+                    static_cast<double>(callback * 128U + frame);
+                const float sample = static_cast<float>(0.2 * std::sin(
+                    6.28318530717958647692 * 440.0 * absolute_frame / 48000.0));
+                input[frame * 2U] = sample;
+                input[frame * 2U + 1U] = sample;
+            }
+            WasapiLiveEffectProcessor::process_callback(
+                &unfiltered, input.data(), 2U, unfiltered_output.data(), 2U,
+                128U);
+            WasapiLiveEffectProcessor::process_callback(
+                &filtered, input.data(), 2U, filtered_output.data(), 2U, 128U);
+            if (callback >= 32U) {
+                for (std::size_t index = 0U; index < filtered_output.size(); ++index) {
+                    finite_output = finite_output &&
+                        std::isfinite(filtered_output[index]);
+                    const double difference =
+                        static_cast<double>(filtered_output[index]) -
+                        unfiltered_output[index];
+                    difference_energy += difference * difference;
+                }
+            }
+        }
+        const auto allocations_after =
+            allocation_count.load(std::memory_order_relaxed);
+        if (!expect(finite_output && difference_energy > 1.0e-4 &&
+                        allocations_before == allocations_after &&
+                        unfiltered.ready() && filtered.ready() &&
+                        !unfiltered.callback_failed() &&
+                        !filtered.callback_failed(),
+                    "Windows Fractal wet High Cut changes stereo audio without callback allocations")) return 1;
     }
 
     {

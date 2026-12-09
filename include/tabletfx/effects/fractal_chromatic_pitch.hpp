@@ -64,6 +64,10 @@ struct FractalChromaticPitchParameters {
     float lfo_tempo_bpm = 120.0F;
     float lfo_tempo_beats = 0.0F;
     float lfo_depth_cents = 0.0F;
+    // Project-authored first-order wet-only filters. Zero bypasses each filter;
+    // the 0–20 kHz ranges and disabled defaults are project choices.
+    float low_cut_hz = 0.0F;
+    float high_cut_hz = 0.0F;
 };
 
 // Project-authored, fixed-shift, parallel pitch voices inspired by the
@@ -82,7 +86,9 @@ struct FractalChromaticPitchParameters {
 // its delayed voice output into the other pitch shifter's feedback input.
 // All four shifters and four maximum-length delay rings are prepared during
 // setup. Parameter and mode changes reuse that storage; process() does not
-// allocate. The dual/quad names do not imply vendor parity.
+// allocate. Optional project-authored first-order Low Cut and High Cut filters
+// act only on the summed wet signal before Mix, default to bypassed, and add no
+// fixed latency. The dual/quad names do not imply vendor parity.
 class FractalChromaticPitch final : public Effect {
 public:
     // At 48 kHz the project STFT shifter reports 5.333 ms wet algorithmic
@@ -150,12 +156,20 @@ private:
     [[nodiscard]] bool can_rebuild_voice_states_realtime(
         const FractalChromaticPitchParameters& parameters) const noexcept;
     void rebuild_voice_state_realtime(std::size_t voice) noexcept;
+    void update_wet_filter_coefficients() noexcept;
+    [[nodiscard]] float filter_wet_sample(float input, std::size_t channel,
+                                          bool low_cut_enabled,
+                                          bool high_cut_enabled) noexcept;
     void update_voice_pitch(std::size_t voice, float lfo_cents) noexcept;
     [[nodiscard]] float process_voice_delay(std::size_t voice,
                                             float input) noexcept;
     void update_lfo_rate() noexcept;
 
     float sample_rate_ = 48000.0F;
+    float wet_low_cut_alpha_ = 1.0F;
+    float wet_high_cut_alpha_ = 1.0F;
+    std::array<float, 2> wet_low_cut_state_{};
+    std::array<float, 2> wet_high_cut_state_{};
     std::uint8_t reserved_voice_count_ = 4U;
     bool reserve_post_delay_storage_ = true;
     FractalChromaticPitchParameters parameters_{};

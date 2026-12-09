@@ -1186,6 +1186,20 @@ The project-authored Fractal Chromatic Pitch processor implements Dual Chromatic
 
 Sources: [November 2026 Fractal Audio Blocks Guide, pp. 76, 80, 86](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) · [FM9 Owner's Manual v3.x, §13 pp. 93–94](https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf) · [FM9 downloads](https://www.fractalaudio.com/fm9-downloads/) · [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit).
 
+**Wet Low Cut / High Cut update (2026-12-09):** the November 2026 Blocks
+Guide, printed p. 86, specifies Pitch Low Cut and High Cut on the wet signal
+only, with a gentle 6 dB slope; numeric ranges/defaults and filter topology are
+not stated. The existing project-authored Pitch ID 112 now provides both
+controls Off by default, using project-authored first-order filters after the
+summed wet voices and feedback capture, before Mix. Added state is 64 B native
+and 68 B in the browser; the direct dry path remains immediate and the existing
+STFT wet latency is unchanged. Native, browser Play, Windows WASAPI host, and
+MinGW build checks pass. See `LATENCY_AND_QUALITY.md` for paired callback cost
+measurements. The FM9 Downloads page describes the Guide scope as Axe-Fx
+III/FM3 and lists v12.0 for FM9 Original/Turbo, not Mark II Turbo by name;
+exact applicability and installed firmware remain unknown. [Blocks Guide
+p. 86](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=86) · [FM9 downloads](https://www.fractalaudio.com/fm9-downloads/)
+
 ## Fractal FM9-family Plex Detune (2026-12-03)
 
 The November 2026 [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf), pp. 87–90, documents Plex Detune separately from Plex Delay and Plex Shift. Plex Detune has per-line Pitch Detune 1–8 (±50 cents), Master Detune, and Granule Length; the manual describes shorter grains as grainier and longer grains as smoother but gives no Granule Length bounds/default. The eight voice controls do not establish polyphonic guitar-input tracking. The FM9 downloads page lists v12.0 for FM9 Original/Turbo, not Mark II Turbo separately; installed firmware and exact-SKU applicability are unknown.

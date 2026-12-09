@@ -4,49 +4,44 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "a970cce3669ed3536de16d8d6cdf44ab0e076a63",
+  "previous_checkpoint_commit": "fa45be17a1c7ffcd1628c4bd80c1e4290fb13a4a",
   "latest_audit": {
-    "name": "Fractal FM9-family Intelligent/Noise Reducer role — DYN-04",
-    "device": "FM9 Mark II Turbo; the November 2026 Fractal Audio Blocks Guide is family-level evidence and exact Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Added a disabled-by-default project-authored Adaptive Mains Hum Reducer in Dynamics at picker ID 159 / display row 160; no Fractal algorithm, settings, DSP, latency, or sound parity.",
+    "name": "Fractal FM9-family Chromatic Pitch wet Low/High Cut",
+    "device": "FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Added project-authored wet-only Low/High Cut to existing Pitch picker ID 112; no row added and no Fractal filter topology, DSP, settings, or sound parity claimed.",
     "date": "2026-12-09",
-    "category": "Dynamics",
+    "category": "Pitch",
     "official_sources": [
       {
         "title": "Fractal Audio Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026, printed p. 6; checked 2026-12-09."
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=86",
+        "revision": "November 2026, printed p. 86; checked 2026-12-09. Pitch Low/High Cut affect wet only with a 6 dB slope; range/default and topology are unspecified."
       },
       {
         "title": "FM9 Downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-09; guide scope and v12.0 listing."
-      },
-      {
-        "title": "FM9 Mark II Turbo product page",
-        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
-        "revision": "Checked 2026-12-09; exact model name, not firmware applicability."
+        "revision": "Checked 2026-12-09; short description says Guide covers Axe-Fx III/FM3; v12.0 lists FM9 Original/Turbo, not Mark II Turbo by name."
       }
     ],
-    "documented_controls": "The Input Gate's Intelligent and Noise Reducer types use smart filtering to reduce AC hum/buzz; global AC Line Frequency is selected as 50 or 60 Hz. Shared controls include Threshold, Ratio, Attack, Release, and Output Level. The guide publishes neither algorithm, Noise Reducer-specific ranges/defaults, gate-open behavior, DSP, latency, nor instance limits.",
-    "project_controls": "Project-authored eight-harmonic 50/60 Hz sine/cosine canceller; disabled by default at 50 Hz, 75% strength, -36 dBFS learning threshold, and 250 ms quiet hold. Project ranges: strength 0–100%, threshold -72…-12 dBFS, hold 50…2000 ms. It learns only after the linked smoothed peak remains below threshold for the quiet hold, then freezes adaptation while louder input is present. Fixed state, no added audio buffer or fixed latency, and no process allocations. Guitar partials near mains harmonics can be attenuated.",
-    "status": "Automated implementation, native/browser/WASM and Windows host tests, MinGW build, and desktop performance measurements complete. Native/active-WASM state is 464/448 B; fixed latency and processing allocations are zero. Human listening and target-device checks remain open.",
+    "documented_controls": "The Guide says the Pitch block's Low Cut and High Cut filter only the wet signal, gently rolling off low/high frequencies with a 6 dB slope. Numeric cutoff ranges/defaults, topology, latency, and DSP use are not published. Exact FM9 Mark II Turbo applicability is unverified.",
+    "project_controls": "Project-authored first-order filters on the summed wet voices, after feedback capture and before Mix. Both default Off at 0 Hz; parameter range 0–20,000 Hz, browser Low Cut slider range 0–2,000 Hz. Adds 64 B native / 68 B WASM state, no buffer, fixed latency, or process allocation. Existing STFT wet latency remains 5.333 ms at 48 kHz; dry remains immediate.",
+    "status": "Native, local-guitar browser/WASM Play, Windows host tests, and MinGW Windows live-host build pass. Paired Release CPU benchmark records total per-mode percentages and a median incremental filter cost of about 0.04 percentage points; exact model applicability, installed firmware, and target-device behavior remain unknown.",
     "verification": {
-      "native": "make -s test passed documentation validation (331 source requirements, 349 tracked rows), 13 audio-fixture safety checks, six descriptor checks, and 167/167 CTests. Focused tests cover 50/60 Hz hum, bounds, reset, finite output, allocation-free processing, and a decaying 440 Hz guitar-like tail within 2% of the prelearned-model reference.",
-      "browser": "make -s web-test-adaptive-noise-reducer passed in HeadlessChrome 151 at 48 kHz stereo with the existing local Guitar-TECHS DI through the normal Play/capture path. It checks all 160 picker entries, Dynamics category, disabled default, UI defaults/ranges, finite/non-silent capture, and 448 B active WASM state. With injected coherent 50 Hz hum at 75% strength, the hum-only region RMS is 0.00667646 dry and 0.00287814 reduced (ratio 0.4311; 56.9% reduction); the capture's mixed guitar-region RMS is not a guitar-fidelity measure.",
-      "windows": "make -s test-windows-host and make -s windows-cross-build pass; host processor/parser coverage ran on Linux and MinGW compiled the Windows host. No physical Windows playback claim.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms budget), 3,000 warm-up and 20,000 measured calls. p50/p95/p99/p99.9/max callback-budget use: 0.2070/0.2959/0.5198/0.9912/15.4238%; zero misses. Native state 464 B / active WASM state 448 B, zero added fixed latency and process allocations. Isolated processor-call timing, not device, full-chain, or Fractal DSP use.",
-      "documentation": "make -s test-docs passed (331 source requirements, 349 tracked rows); make -s research-verify passed (141 completed checkpoints, 18 queued items); jq empty research-state.json and make -s diff-check passed."
+      "native": "make -s web-test-fractal-chromatic-pitch passed; Release CTest covers Low/High Cut ranges, wet-only behavior, stereo state, reset, partitioning, and zero callback allocations.",
+      "browser": "HeadlessChrome 151, 48 kHz stereo, local Guitar-TECHS prerecorded DI through Play/capture. Categorized Pitch ID 112 maps the cutoff controls; two captures differ from bypass at RMS 0.024450 and 0.045712 (capture alignment varies, not a fidelity measure); active state 2,771,552 B.",
+      "windows": "make -s test-windows-host and make -s windows-cross-build passed. WASAPI parser/stereo processing test ran on Linux with zero callback allocations; MinGW compiled tabletfx_windows_live_host.exe. No physical Windows playback claim.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms budget), 2,000 warm-up and 20,000 paired calls per run. Across two runs, filtered CPU p50/p95/p99/p99.9/max percentage ranges were Dual 12.038–12.075/14.475–14.963/16.950–18.188/21.825–23.250/53.475–69.375%; Quad 24.413–24.562/28.238–29.213/31.988–33.263/36.825–37.688/42.750–89.513%; Quad Delay 24.450–24.525/28.613–29.738/31.575–36.562/35.888–45.150/42.000–46.200%. All 12 measured profiles had zero wall deadline misses. Paired median incremental CPU was 0.000–0.038 percentage points; paired p95 deltas were 0.975–1.575 points. Desktop processor CPU time, not Fractal DSP or target-device use.",
+      "documentation": "make -s test-docs passed (331 source requirements, 349 tracked rows); make -s research-verify passed (142 completed checkpoints, 18 queued research items); jq empty research-state.json and make -s diff-check passed. make -s brand-sort-test could not run because this checkout defines no such target; no brand-sort equivalent was found."
     },
     "remaining": [
-      "Human guitar-noise/tail listening, physical hardware and Windows playback, and Android/Linux/Windows target-device timing remain manual.",
-      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown. Fractal algorithm, numeric settings, DSP usage, latency, and implementation parity are not established."
+      "Human listening, physical FM9/Windows playback, and Android/Linux/Windows target-device timing remain manual.",
+      "Confirm exact FM9 Mark II Turbo applicability and installed firmware when exact-model evidence is available; no Fractal algorithm, settings, DSP, latency, or sound parity is claimed."
     ]
   },
   "continuation_cursor": {
     "task": "categorized flagship effects",
     "next_device": "Fractal FM9 Mark II Turbo",
-    "next_feature": "Next audit Fractal FM9-family Pitch block wet Low Cut and High Cut controls against exact-model official sources and existing pitch processors; verify a distinct gap before implementing a low-latency project-authored change. Preserve the independent expression-volume, footswitch-display, and general-research queues.",
+    "next_feature": "Continue the HeadRush Prime effect-gap audit: compare Spring Guru, Kill Seq/Splicer, named synths, and arpeggiator behavior against the categorized picker, verify exact controls from official documentation, and implement only a distinct low-latency gap. Preserve the independent expression-volume, footswitch-display, and general-research queues.",
     "qualification": "Do not claim XR1 routing/DSP/sound parity. The Line 6 12 String role at Pitch ID 152 is a project-authored modulated-delay doubler, not note-aware course/string emulation or Line 6 parity. Fender Glooper and Big Green/Big Horn-inspired projects remain project-authored, not Fender settings or circuit/sound parity. Prime Vocal Harmony requires a separate two-source input path not currently exposed by the app; keep its implementation deferred and its numeric/model details unknown. Preserve documentation-limited source unknowns and independent general-research, expression-volume, and footswitch-display queues."
   },
   "completed_checkpoints": [
@@ -4002,19 +3997,53 @@
         "Human guitar-noise/tail listening, physical hardware and Windows playback, and Android/Linux/Windows target-device timing remain manual.",
         "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown. Fractal algorithm, numeric settings, DSP usage, latency, and implementation parity are not established."
       ]
+    },
+    {
+      "name": "Fractal FM9-family Chromatic Pitch wet Low/High Cut",
+      "device": "FM9 family; exact FM9 Mark II Turbo applicability and installed firmware unknown",
+      "feature": "Project-authored wet-only Low Cut and High Cut on existing Pitch ID 112; no picker row added.",
+      "date": "2026-12-09",
+      "picker_index": 112,
+      "display_number": 113,
+      "category": "Pitch",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=86",
+          "revision": "November 2026, printed p. 86; checked 2026-12-09. Pitch Low Cut/High Cut affect only wet signal with a gentle 6 dB slope; ranges/defaults/topology are not stated."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-09. The short guide description says Axe-Fx III/FM3; firmware v12.0 lists FM9 Original/Turbo, not Mark II Turbo by name."
+        }
+      ],
+      "documented_controls": "The Blocks Guide says Pitch Low Cut and High Cut roll off lows/highs on the wet signal only, at a gentle 6 dB slope. Numeric ranges/defaults, filter topology, latency, DSP use, and exact Mark II Turbo applicability are not published.",
+      "project_controls": "Project-authored first-order filters on summed wet voices after feedback capture and before Mix. Both default Off (0 Hz), project range 0–20,000 Hz; browser Low Cut slider is 0–2,000 Hz and High Cut is 0–20,000 Hz. Adds 64 B native / 68 B WASM state, no buffer, fixed latency, or process allocation. Existing 48 kHz STFT pitch latency is 5.333 ms wet; dry remains immediate.",
+      "status": "Automated core, browser/WASM Play, Windows WASAPI processor/parser, MinGW live-host build, and two paired CPU benchmark runs passed. Filtered total p95 CPU ranged 14.475–14.963% Dual, 28.238–29.213% Quad, and 28.613–29.738% Quad Delay; all profiles had zero wall deadline misses in both runs. Paired median incremental cost was 0.000–0.038 percentage points, with paired p95 deltas 0.975–1.575 points. These are desktop project-CPU measurements, not Fractal DSP use.",
+      "verification": {
+        "native": "make -s web-test-fractal-chromatic-pitch passed Release CTest coverage for wet-only Low/High Cut, parameter bounds, independent stereo state, reset/partition behavior, and zero process-time allocations.",
+        "browser": "HeadlessChrome 151 at 48 kHz stereo with local prerecorded Guitar-TECHS DI through categorized Pitch ID 112 Play/capture. Two captures differ from bypass at RMS 0.024450 and 0.045712; capture alignment varies, so this is only a signal-change check, not a fidelity measure. Active state 2,771,552 B.",
+        "windows": "make -s test-windows-host passed parser and WASAPI stereo processing checks with zero callback allocations. make -s windows-cross-build compiled tabletfx_windows_live_host.exe. Physical Windows playback not tested.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warm-up plus 20,000 paired callbacks per run. Two runs' filtered p50/p95/p99/p99.9/max (% callback CPU budget): Dual 12.038/14.475/16.950/21.825/69.375 and 12.075/14.963/18.188/23.250/53.475; Quad 24.413/28.238/31.988/36.825/89.513 and 24.562/29.213/33.263/37.688/42.750; Quad Delay 24.525/29.738/36.562/45.150/46.200 and 24.450/28.613/31.575/35.888/42.000. All 12 measured profiles had 0/20,000 wall deadline misses. Paired median filter deltas: 0.000–0.038 percentage points; paired p95: 0.975–1.575 points. Desktop CPU time is not Fractal DSP or target-device use."
+      },
+      "remaining": [
+        "Human listening, physical FM9/Windows playback, and Android/Linux/Windows target-device timing remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unverified; no Fractal algorithm, filter topology, settings, DSP, latency, or sound parity is claimed."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Gate/Expander — DYN-03",
-    "date": "2026-12-09",
-    "category": "Dynamics",
-    "status": "Published at a970cce3669ed3536de16d8d6cdf44ab0e076a63: project-authored four-mode Gate/Expander at ID 158; automated checks passed, with no Fractal parity."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Intelligent/Noise Reducer role — DYN-04",
     "date": "2026-12-09",
     "category": "Dynamics",
-    "status": "Project-authored Adaptive Mains Hum Reducer at picker ID 159; focused native/browser Play and hum tests, full tests, Windows host test/build, and desktop benchmark pass. Native/WASM state 464/448 B, zero fixed latency/process allocations. Human listening and device checks remain open; no Fractal parity is claimed."
+    "status": "Published at fa45be17a1c7ffcd1628c4bd80c1e4290fb13a4a: project-authored Adaptive Mains Hum Reducer at ID 159; automated checks passed, with no Fractal parity."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Chromatic Pitch wet Low/High Cut",
+    "date": "2026-12-09",
+    "category": "Pitch",
+    "status": "Project-authored wet Low/High Cut on existing Pitch ID 112; native/browser/WASM/Windows host tests and MinGW build pass. Paired CPU benchmarks pass with 0–0.038 percentage-point median filter cost and 0 deadline misses. Human/device checks and exact FM9 Mark II Turbo applicability remain open; no Fractal parity is claimed."
   },
   "next_research": [
     {
@@ -5551,6 +5580,11 @@
       "name": "Fractal FM9-family Intelligent/Noise Reducer role — DYN-04",
       "date": "2026-12-09",
       "status": "Automated implementation, browser/WASM Play with injected hum, Windows checks, and benchmark complete; only human listening and physical/target-device validation remain."
+    },
+    {
+      "name": "Fractal FM9-family Chromatic Pitch wet Low/High Cut",
+      "date": "2026-12-09",
+      "status": "Automated implementation, local-guitar browser/WASM Play, Windows host tests, MinGW build, and paired desktop CPU benchmarks complete. Human/device testing and exact model applicability remain open."
     }
   ],
   "constraints": [

@@ -71,6 +71,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::adaptive_noise_reducer;
         return true;
     }
+    if (text == "fractal-chromatic-pitch") {
+        effect = WasapiLiveEffectId::fractal_chromatic_pitch;
+        return true;
+    }
     return false;
 }
 
@@ -96,6 +100,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "gate-expander";
     case WasapiLiveEffectId::adaptive_noise_reducer:
         return "adaptive-noise-reducer";
+    case WasapiLiveEffectId::fractal_chromatic_pitch:
+        return "fractal-chromatic-pitch";
     }
     return {};
 }
@@ -106,7 +112,8 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     WasapiGuitarGraphicEQConfig guitar_graphic_eq_config,
     GreerLightspeedParameters greer_lightspeed_config,
     GateExpanderParameters gate_expander_config,
-    AdaptiveNoiseReducerParameters adaptive_noise_reducer_config) noexcept
+    AdaptiveNoiseReducerParameters adaptive_noise_reducer_config,
+    FractalChromaticPitchParameters fractal_chromatic_pitch_config) noexcept
     : clean_boost_(0.0F, 48000.0F, 10.0F),
       audio_driven_synth_(48000.0F),
       mono_guitar_synth_config_(mono_guitar_synth_config),
@@ -116,6 +123,7 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
       gate_expander_(48000.0F, gate_expander_config),
       adaptive_noise_reducer_config_(adaptive_noise_reducer_config),
       adaptive_noise_reducer_(48000.0F, adaptive_noise_reducer_config),
+      fractal_chromatic_pitch_config_(fractal_chromatic_pitch_config),
       peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs),
       selected_effect_(effect) {
     global_output_eq_parameters_.bypass = true;
@@ -221,6 +229,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<effects::MonoGuitarSynth> prepared_mono_guitar_synth;
     std::unique_ptr<GuitarGraphicEQ> prepared_guitar_graphic_eq;
     std::unique_ptr<GreerLightspeed> prepared_greer_lightspeed;
+    std::unique_ptr<FractalChromaticPitch> prepared_fractal_chromatic_pitch;
     bool guitar_graphic_eq_active = false;
     try {
         prepared_output_eq = std::make_unique<XR1GlobalEQ>(
@@ -254,6 +263,11 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_greer_lightspeed = std::make_unique<GreerLightspeed>(
                 sample_rate, greer_lightspeed_config_);
         }
+        if (selected_effect_ == WasapiLiveEffectId::fractal_chromatic_pitch) {
+            prepared_fractal_chromatic_pitch =
+                std::make_unique<FractalChromaticPitch>(
+                    sample_rate, fractal_chromatic_pitch_config_);
+        }
     } catch (...) {
         return false;
     }
@@ -271,6 +285,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_greer_lightspeed, true)) {
         return false;
     }
+    if (prepared_fractal_chromatic_pitch &&
+        !chain_.add(*prepared_fractal_chromatic_pitch, true)) {
+        return false;
+    }
 
     if (selected_effect_ == WasapiLiveEffectId::audio_driven_synth) {
         audio_driven_synth_.configure(sample_rate,
@@ -284,6 +302,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     mono_guitar_synth_ = std::move(prepared_mono_guitar_synth);
     guitar_graphic_eq_ = std::move(prepared_guitar_graphic_eq);
     greer_lightspeed_ = std::move(prepared_greer_lightspeed);
+    fractal_chromatic_pitch_ = std::move(prepared_fractal_chromatic_pitch);
     chain_.reset();
     global_output_eq_->reset();
     peak_limiter_.reset();

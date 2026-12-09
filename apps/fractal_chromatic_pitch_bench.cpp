@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <iomanip>
 #include <iostream>
 #include <span>
@@ -17,21 +18,38 @@ using Clock = std::chrono::steady_clock;
 constexpr float kSampleRate = 48000.0F;
 constexpr std::size_t kFramesPerCallback = 128U;
 constexpr std::size_t kCallbacks = 20000U;
+constexpr std::size_t kWarmupCallbacks = 2000U;
 constexpr float kPi = 3.14159265358979323846F;
 
-double percentile(std::vector<double>& sorted, double fraction) {
+struct Measurement {
+    std::size_t memory_bytes = 0U;
+    std::vector<double> callback_percent;
+    std::size_t deadline_misses = 0U;
+};
+
+struct PairedMeasurement {
+    Measurement bypassed;
+    Measurement filtered;
+    std::vector<double> filtered_minus_bypassed_percent;
+};
+
+double percentile(const std::vector<double>& sorted, double fraction) {
     const auto position = static_cast<std::size_t>(
         fraction * static_cast<double>(sorted.size() - 1U));
     return sorted[position];
 }
 
-void run_case(tabletfx::FractalChromaticPitchMode mode) {
+tabletfx::FractalChromaticPitchParameters make_parameters(
+    tabletfx::FractalChromaticPitchMode mode, float low_cut_hz,
+    float high_cut_hz) {
     tabletfx::FractalChromaticPitchParameters parameters{};
     parameters.mode = mode;
     parameters.stereo_input = true;
     parameters.mix = 1.0F;
     parameters.lfo_rate_hz = 10.0F;
     parameters.lfo_depth_cents = 50.0F;
+    parameters.low_cut_hz = low_cut_hz;
+    parameters.high_cut_hz = high_cut_hz;
     const std::size_t voices = mode == tabletfx::FractalChromaticPitchMode::Dual
                                    ? 2U
                                    : 4U;
@@ -53,69 +71,183 @@ void run_case(tabletfx::FractalChromaticPitchMode mode) {
         parameters.voices[0].feedback = 0.9F;
         parameters.voices[1].feedback = 0.9F;
     }
+    return parameters;
+}
 
-    tabletfx::FractalChromaticPitch effect(kSampleRate, parameters);
-    const tabletfx::PolyPitchShifter pitch_reference(kSampleRate, 1U, 60.0F);
-    std::vector<float> audio(kFramesPerCallback * 2U);
-    for (std::size_t frame = 0U; frame < kFramesPerCallback; ++frame) {
-        const float left = std::sin(2.0F * kPi * 110.0F *
-                                    static_cast<float>(frame) / kSampleRate);
-        const float right = std::sin(2.0F * kPi * 164.81F *
-                                     static_cast<float>(frame) / kSampleRate);
-        audio[frame * 2U] = left;
-        audio[frame * 2U + 1U] = right;
+PairedMeasurement measure_pair(tabletfx::FractalChromaticPitchMode mode,
+                               float low_cut_hz, float high_cut_hz,
+                               double budget_microseconds) {
+    tabletfx::FractalChromaticPitch bypassed_effect(
+        kSampleRate, make_parameters(mode, 0.0F, 0.0F));
+    tabletfx::FractalChromaticPitch filtered_effect(
+        kSampleRate, make_parameters(mode, low_cut_hz, high_cut_hz));
+    const std::size_t channels = 2U;
+    const std::size_t sample_count = kFramesPerCallback * channels;
+    std::vector<float> input(sample_count);
+    std::vector<float> bypassed_audio(sample_count);
+    std::vector<float> filtered_audio(sample_count);
+    std::size_t input_frame = 0U;
+    const auto prepare_input = [&] {
+        for (std::size_t frame = 0U; frame < kFramesPerCallback; ++frame) {
+            const float left = std::sin(2.0F * kPi * 110.0F *
+                                        static_cast<float>(input_frame) /
+                                            kSampleRate);
+            const float right = std::sin(2.0F * kPi * 164.81F *
+                                         static_cast<float>(input_frame) /
+                                             kSampleRate);
+            input[frame * channels] = left;
+            input[frame * channels + 1U] = right;
+            ++input_frame;
+        }
+    };
+
+    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+        prepare_input();
+        std::copy(input.begin(), input.end(), bypassed_audio.begin());
+        std::copy(input.begin(), input.end(), filtered_audio.begin());
+        if (callback % 2U == 0U) {
+            bypassed_effect.process(std::span<float>(bypassed_audio), 2U);
+            filtered_effect.process(std::span<float>(filtered_audio), 2U);
+        } else {
+            filtered_effect.process(std::span<float>(filtered_audio), 2U);
+            bypassed_effect.process(std::span<float>(bypassed_audio), 2U);
+        }
     }
 
-    std::vector<double> elapsed_microseconds;
-    elapsed_microseconds.reserve(kCallbacks);
+    PairedMeasurement result;
+    result.bypassed.memory_bytes = bypassed_effect.memory_bytes();
+    result.filtered.memory_bytes = filtered_effect.memory_bytes();
+    result.bypassed.callback_percent.reserve(kCallbacks);
+    result.filtered.callback_percent.reserve(kCallbacks);
+    result.filtered_minus_bypassed_percent.reserve(kCallbacks);
     for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
-        const auto begin = Clock::now();
-        effect.process(std::span<float>(audio), 2U);
-        const auto end = Clock::now();
-        elapsed_microseconds.push_back(
-            std::chrono::duration<double, std::micro>(end - begin).count());
+        prepare_input();
+        std::copy(input.begin(), input.end(), bypassed_audio.begin());
+        std::copy(input.begin(), input.end(), filtered_audio.begin());
+        double bypassed_microseconds = 0.0;
+        double filtered_microseconds = 0.0;
+        const auto run_bypassed = [&] {
+            const auto cpu_begin = std::clock();
+            const auto wall_begin = Clock::now();
+            bypassed_effect.process(std::span<float>(bypassed_audio), 2U);
+            const auto wall_end = Clock::now();
+            const auto cpu_end = std::clock();
+            bypassed_microseconds =
+                static_cast<double>(cpu_end - cpu_begin) * 1.0e6 /
+                static_cast<double>(CLOCKS_PER_SEC);
+            const double elapsed_wall_microseconds =
+                std::chrono::duration<double, std::micro>(
+                    wall_end - wall_begin).count();
+            if (elapsed_wall_microseconds > budget_microseconds) {
+                ++result.bypassed.deadline_misses;
+            }
+        };
+        const auto run_filtered = [&] {
+            const auto cpu_begin = std::clock();
+            const auto wall_begin = Clock::now();
+            filtered_effect.process(std::span<float>(filtered_audio), 2U);
+            const auto wall_end = Clock::now();
+            const auto cpu_end = std::clock();
+            filtered_microseconds =
+                static_cast<double>(cpu_end - cpu_begin) * 1.0e6 /
+                static_cast<double>(CLOCKS_PER_SEC);
+            const double elapsed_wall_microseconds =
+                std::chrono::duration<double, std::micro>(
+                    wall_end - wall_begin).count();
+            if (elapsed_wall_microseconds > budget_microseconds) {
+                ++result.filtered.deadline_misses;
+            }
+        };
+        if (callback % 2U == 0U) {
+            run_bypassed();
+            run_filtered();
+        } else {
+            run_filtered();
+            run_bypassed();
+        }
+        const double bypassed_percent =
+            bypassed_microseconds * 100.0 / budget_microseconds;
+        const double filtered_percent =
+            filtered_microseconds * 100.0 / budget_microseconds;
+        result.bypassed.callback_percent.push_back(bypassed_percent);
+        result.filtered.callback_percent.push_back(filtered_percent);
+        result.filtered_minus_bypassed_percent.push_back(
+            filtered_percent - bypassed_percent);
     }
-    std::sort(elapsed_microseconds.begin(), elapsed_microseconds.end());
+    std::sort(result.bypassed.callback_percent.begin(),
+              result.bypassed.callback_percent.end());
+    std::sort(result.filtered.callback_percent.begin(),
+              result.filtered.callback_percent.end());
+    std::sort(result.filtered_minus_bypassed_percent.begin(),
+              result.filtered_minus_bypassed_percent.end());
+
+    return result;
+}
+
+void print_measurement(const char* mode_name, const char* profile_name,
+                       float low_cut_hz, float high_cut_hz,
+                       const Measurement& measurement) {
+    std::cout << "mode=" << mode_name << " profile=" << profile_name
+              << " low_cut_hz=" << low_cut_hz
+              << " high_cut_hz=" << high_cut_hz
+              << " memory_bytes=" << measurement.memory_bytes
+              << " cpu_p50_pct=" << percentile(measurement.callback_percent, 0.50)
+              << " cpu_p95_pct=" << percentile(measurement.callback_percent, 0.95)
+              << " cpu_p99_pct=" << percentile(measurement.callback_percent, 0.99)
+              << " cpu_p99_9_pct=" << percentile(measurement.callback_percent, 0.999)
+              << " cpu_max_pct=" << measurement.callback_percent.back()
+              << " deadline_misses=" << measurement.deadline_misses << '/'
+              << kCallbacks << '\n';
+}
+
+void print_delta(const char* mode_name,
+                 const std::vector<double>& paired_delta) {
+    std::cout << "mode=" << mode_name << " profile=filtered_minus_bypassed"
+              << " paired_cpu_p50_pct_points=" << percentile(paired_delta, 0.50)
+              << " paired_cpu_p95_pct_points=" << percentile(paired_delta, 0.95)
+              << '\n';
+}
+
+void run_case(tabletfx::FractalChromaticPitchMode mode) {
+    constexpr float kRepresentativeLowCutHz = 200.0F;
+    constexpr float kRepresentativeHighCutHz = 8000.0F;
     const double budget_microseconds =
         static_cast<double>(kFramesPerCallback) * 1.0e6 / kSampleRate;
+    const std::size_t voices = mode == tabletfx::FractalChromaticPitchMode::Dual
+                                   ? 2U
+                                   : 4U;
+    const tabletfx::PolyPitchShifter pitch_reference(kSampleRate, 1U, 60.0F);
     const double analysis_window_ms =
         static_cast<double>(pitch_reference.analysis_block_samples()) *
         1000.0 / kSampleRate;
-    const auto budget_percent = [budget_microseconds](double micros) {
-        return micros * 100.0 / budget_microseconds;
-    };
+    const char* mode_name = mode == tabletfx::FractalChromaticPitchMode::Dual
+                                ? "dual"
+                            : mode == tabletfx::FractalChromaticPitchMode::Quad
+                                ? "quad"
+                                : "quad-delay";
+    const PairedMeasurement measurement = measure_pair(
+        mode, kRepresentativeLowCutHz, kRepresentativeHighCutHz,
+        budget_microseconds);
     const char* name = mode == tabletfx::FractalChromaticPitchMode::Dual
                            ? "Dual Chromatic Pitch"
                        : mode == tabletfx::FractalChromaticPitchMode::Quad
                            ? "Quad Chromatic Pitch"
                            : "Quad Chromatic Delay";
-    std::cout << name << ", " << voices << " voices, "
-              << kFramesPerCallback << " stereo frames, " << kSampleRate
-              << " Hz\n"
-              << "  LFO: " << parameters.lfo_rate_hz << " Hz, ±"
-              << parameters.lfo_depth_cents << " cents\n"
-               << (mode == tabletfx::FractalChromaticPitchMode::Dual
-                       ? "  cross-feedback: 0.9 per voice (project maximum)\n"
-                   : mode == tabletfx::FractalChromaticPitchMode::Quad
-                       ? "  feedback: unavailable in plain Quad mode\n"
-                       : "  post-shifter delay: 60 ms, feedback: 0.65 per voice\n")
-              << "  state bytes: " << effect.memory_bytes() << "\n"
-              << "  reported wet algorithmic latency: " << std::fixed
-              << std::setprecision(3)
-              << pitch_reference.algorithmic_latency_ms() << " ms\n"
-              << "  STFT analysis window: " << analysis_window_ms << " ms\n"
-              << "  callback budget: " << std::fixed << std::setprecision(2)
-              << budget_microseconds << " us\n"
-              << "  p50: " << percentile(elapsed_microseconds, 0.50)
-              << " us (" << budget_percent(percentile(elapsed_microseconds, 0.50))
-              << "%), p95: " << percentile(elapsed_microseconds, 0.95)
-              << " us (" << budget_percent(percentile(elapsed_microseconds, 0.95))
-              << "%), p99: " << percentile(elapsed_microseconds, 0.99)
-              << " us (" << budget_percent(percentile(elapsed_microseconds, 0.99))
-              << "%), p99.9: " << percentile(elapsed_microseconds, 0.999)
-              << " us (" << budget_percent(percentile(elapsed_microseconds, 0.999))
-              << "%), max: " << elapsed_microseconds.back() << " us ("
-              << budget_percent(elapsed_microseconds.back()) << "%)\n";
+    std::cout << "mode=" << mode_name << " description=\"" << name << "\""
+              << " voices=" << voices << " sample_rate_hz=" << kSampleRate
+              << " frames_per_callback=" << kFramesPerCallback
+              << " callback_budget_us=" << std::fixed << std::setprecision(2)
+              << budget_microseconds << " warmup_callbacks="
+              << kWarmupCallbacks << " measured_callbacks=" << kCallbacks
+              << " stft_analysis_window_ms=" << std::setprecision(3)
+              << analysis_window_ms << " reported_wet_latency_ms="
+              << pitch_reference.algorithmic_latency_ms()
+              << '\n';
+    print_measurement(mode_name, "bypassed", 0.0F, 0.0F,
+                      measurement.bypassed);
+    print_measurement(mode_name, "low200_high8000", kRepresentativeLowCutHz,
+                      kRepresentativeHighCutHz, measurement.filtered);
+    print_delta(mode_name, measurement.filtered_minus_bypassed_percent);
 }
 
 } // namespace

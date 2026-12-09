@@ -18,6 +18,7 @@
 #include "tabletfx/effects/greer_lightspeed.hpp"
 #include "tabletfx/effects/gate_expander.hpp"
 #include "tabletfx/effects/adaptive_noise_reducer.hpp"
+#include "tabletfx/effects/fractal_chromatic_pitch.hpp"
 #include "tabletfx/effects/xr1_global_eq.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
@@ -34,6 +35,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     greer_lightspeed,
     gate_expander,
     adaptive_noise_reducer,
+    fractal_chromatic_pitch,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -64,7 +66,8 @@ public:
         WasapiGuitarGraphicEQConfig guitar_graphic_eq_config = {},
         GreerLightspeedParameters greer_lightspeed_config = {},
         GateExpanderParameters gate_expander_config = {},
-        AdaptiveNoiseReducerParameters adaptive_noise_reducer_config = {}) noexcept;
+        AdaptiveNoiseReducerParameters adaptive_noise_reducer_config = {},
+        FractalChromaticPitchParameters fractal_chromatic_pitch_config = {}) noexcept;
 
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
@@ -106,6 +109,8 @@ private:
     GateExpander gate_expander_{48000.0F};
     AdaptiveNoiseReducerParameters adaptive_noise_reducer_config_{};
     AdaptiveNoiseReducer adaptive_noise_reducer_{48000.0F};
+    FractalChromaticPitchParameters fractal_chromatic_pitch_config_{};
+    std::unique_ptr<FractalChromaticPitch> fractal_chromatic_pitch_;
     std::unique_ptr<effects::DrumMachine> drum_machine_;
     std::unique_ptr<XR1GlobalEQ> global_output_eq_;
     XR1GlobalEQParameters global_output_eq_parameters_{};

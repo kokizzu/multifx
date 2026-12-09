@@ -1,5 +1,54 @@
 # Latency, quality, and DSP-load protocol
 
+## Fractal FM9-family Chromatic Pitch wet Low/High Cut — 2026-12-09
+
+The November 2026 Blocks Guide, printed p. 86, documents Pitch Low Cut and
+High Cut on the wet signal only, with a gentle 6 dB slope. It gives no cutoff
+ranges/defaults or implementation topology. Project Pitch ID 112 adds
+project-authored first-order wet-only filters (both Off by default), applied
+after the summed pitch voices and feedback capture and before Mix. At 48 kHz,
+native state is 2,789,160 B (64 B above the previous Pitch ID 112 build) and
+browser state is 2,771,552 B (68 B above the previous WASM build). No buffer,
+fixed latency, or process allocation was added; the pitch engine's 5.333 ms
+reported wet latency and immediate dry path are unchanged. Two HeadlessChrome
+Play/capture runs with the existing Guitar-TECHS DI measured wet-filter
+difference RMS values of 0.024450 and 0.045712 against bypass. This capture
+metric varies between runs and is only a signal-change check, not a fidelity
+measure.
+
+Matched Release benchmark on the AMD Ryzen 9 5950X used 48 kHz stereo,
+128-frame callbacks (2.6667 ms budget), 2,000 warm-up and 20,000 measured
+callbacks, four pitch voices where applicable, Low Cut 200 Hz and High Cut
+8,000 Hz. Each filtered/bypassed pair processed identical input, with call
+order alternated. DSP percentages use process CPU time, which excludes time
+when the benchmark thread is preempted; deadline misses are counted separately
+from wall time.
+
+| Mode / profile | Native state | CPU p50 / p95 / p99 / p99.9 / max (% of budget) | Wall deadline misses |
+|---|---:|---:|---:|---:|
+| Dual · bypassed | 2,789,160 B | 12.000 / 14.438 / 16.875 / 21.562 / 66.862 | 0 / 20,000 |
+| Dual · Low 200 / High 8,000 Hz | 2,789,160 B | 12.038 / 14.475 / 16.950 / 21.825 / 69.375 | 0 / 20,000 |
+| Quad · bypassed | 2,789,160 B | 24.375 / 28.238 / 32.025 / 37.013 / 74.775 | 0 / 20,000 |
+| Quad · Low 200 / High 8,000 Hz | 2,789,160 B | 24.413 / 28.238 / 31.988 / 36.825 / 89.513 | 0 / 20,000 |
+| Quad Chromatic Delay · bypassed | 2,789,160 B | 24.488 / 29.625 / 36.488 / 45.075 / 47.888 | 0 / 20,000 |
+| Quad Chromatic Delay · Low 200 / High 8,000 Hz | 2,789,160 B | 24.525 / 29.738 / 36.562 / 45.150 / 46.200 | 0 / 20,000 |
+
+The paired median incremental CPU cost for both filters was 0.037, 0.038,
+and 0.038 percentage points for Dual, Quad, and Quad Chromatic Delay. The p95
+of per-pair deltas was 0.975, 1.350, and 1.575 percentage points. A follow-up
+run used the same configuration and workload:
+
+| Mode · filtered run 2 | CPU p50 / p95 / p99 / p99.9 / max (% of budget) | Wall deadline misses | Paired delta p50 / p95 (percentage points) |
+|---|---:|---:|---:|
+| Dual · Low 200 / High 8,000 Hz | 12.075 / 14.963 / 18.188 / 23.250 / 53.475 | 0 / 20,000 | 0.000 / 1.162 |
+| Quad · Low 200 / High 8,000 Hz | 24.562 / 29.213 / 33.263 / 37.688 / 42.750 | 0 / 20,000 | 0.037 / 1.575 |
+| Quad Chromatic Delay · Low 200 / High 8,000 Hz | 24.450 / 28.613 / 31.575 / 35.888 / 42.000 | 0 / 20,000 | 0.000 / 1.312 |
+
+Across both paired runs the median incremental cost was 0.000–0.038 percentage
+points and the p95 per-pair delta was 0.975–1.575 points. All measured wall
+calls stayed within the 2.667 ms callback budget. These are project CPU-time
+measurements, not Fractal DSP percentages or a target-device guarantee.
+
 ## Fractal FM9-family Intelligent/Noise Reducer role — DYN-04 (2026-12-09)
 
 The project-authored Adaptive Mains Hum Reducer is Dynamics picker ID 159 / display row 160, disabled by default. Defaults are 50 Hz, 75% strength, a −36 dBFS learning threshold, and a 250 ms quiet hold. Eight fixed sine/cosine components model the selected 50/60 Hz fundamental and harmonics; adaptation starts only after a quiet interval and freezes while louder input is present. Native state is 464 B; active WASM state is 448 B. It allocates nothing in processing, adds no audio buffer, and has 0 fixed dry latency. Guitar partials close to mains harmonics can be reduced, particularly during quiet-tail learning.

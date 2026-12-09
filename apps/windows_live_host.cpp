@@ -27,7 +27,7 @@ void print_usage(const char* executable) {
               << " [--effect clean-boost|peak-limiter|audio-driven-synth|"
                  "prime-drum-machine|prime-drum-machine-count-in|"
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
-                 "adaptive-noise-reducer]"
+                 "adaptive-noise-reducer|fractal-chromatic-pitch]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--lightspeed-drive 0..1] [--lightspeed-freq 0..1]"
                  " [--lightspeed-loudness-db -12..12]"
@@ -36,6 +36,8 @@ void print_usage(const char* executable) {
                  " [--noise-reducer-strength 0..100]"
                  " [--noise-reducer-learn-below-dbfs -72..-12]"
                  " [--noise-reducer-quiet-hold-ms 50..2000]"
+                 " [--fractal-chromatic-low-cut-hz 0..20000]"
+                 " [--fractal-chromatic-high-cut-hz 0..20000]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -59,6 +61,10 @@ void print_usage(const char* executable) {
               << "adaptive-noise-reducer learns coherent 50/60 Hz components "
                  "during quiet input; defaults are 50 Hz, 75%, -36 dBFS, 250 ms. "
                  "Musical partials near mains harmonics can be affected.\n"
+              << "fractal-chromatic-pitch uses the project STFT pitch shifter "
+                 "(5.333 ms reported wet latency at 48 kHz); optional first-order "
+                 "Low Cut and High Cut affect wet pitch voices only and default "
+                 "off. Cutoffs use 0 (off) or 1..20000 Hz.\n"
               << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
                  "Band gains are -12..12 dB; Master Q is 0.25..4. "
                  "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
@@ -108,7 +114,8 @@ int main(int argc, char** argv) {
                                         options.guitar_graphic_eq,
                                         options.greer_lightspeed,
                                         options.gate_expander,
-                                        options.adaptive_noise_reducer);
+                                        options.adaptive_noise_reducer,
+                                        options.fractal_chromatic_pitch);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';

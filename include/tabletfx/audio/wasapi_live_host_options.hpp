@@ -15,6 +15,7 @@ struct WasapiLiveHostOptions {
     GreerLightspeedParameters greer_lightspeed{};
     GateExpanderParameters gate_expander{};
     AdaptiveNoiseReducerParameters adaptive_noise_reducer{};
+    FractalChromaticPitchParameters fractal_chromatic_pitch{};
     XR1GlobalEQParameters output_eq{};
 
     WasapiLiveHostOptions() noexcept { output_eq.bypass = true; }

@@ -20,6 +20,8 @@ constexpr float kMinLevelDb = -60.0F;
 constexpr float kMaxLevelDb = 12.0F;
 constexpr float kMinMix = 0.0F;
 constexpr float kMaxMix = 1.0F;
+constexpr float kMinWetCutHz = 0.0F;
+constexpr float kMaxWetCutHz = 20000.0F;
 constexpr float kPi = 3.14159265358979323846F;
 
 float finite_or(float value, float fallback) noexcept {
@@ -33,6 +35,13 @@ float clamp_finite(float value, float fallback, float minimum,
 
 float db_to_linear(float db) noexcept {
     return std::pow(10.0F, db / 20.0F);
+}
+
+float one_pole_lowpass_alpha(float cutoff_hz, float sample_rate) noexcept {
+    if (cutoff_hz <= 0.0F) return 1.0F;
+    const float maximum_hz = std::min(20000.0F, sample_rate * 0.45F);
+    const float bounded_hz = std::clamp(cutoff_hz, 1.0F, maximum_hz);
+    return 1.0F - std::exp(-2.0F * kPi * bounded_hz / sample_rate);
 }
 
 float safe_signal(float value) noexcept {
@@ -75,6 +84,7 @@ void FractalChromaticPitch::configure(
         return;
     }
     reserved_voice_count_ = static_cast<std::uint8_t>(required_voices);
+    update_wet_filter_coefficients();
     update_lfo_rate();
     rebuild_voice_states();
 }
@@ -159,6 +169,7 @@ void FractalChromaticPitch::set_parameters(
         }
     }
     parameters_ = sanitize(parameters);
+    update_wet_filter_coefficients();
     rebuild_voice_states();
 }
 
@@ -229,6 +240,7 @@ bool FractalChromaticPitch::set_parameters_realtime(
         }
     }
     parameters_ = parameters;
+    update_wet_filter_coefficients();
     for (std::size_t voice = 0; voice < voice_state_.size(); ++voice) {
         rebuild_voice_state_realtime(voice);
     }
@@ -314,6 +326,10 @@ FractalChromaticPitchParameters FractalChromaticPitch::sanitize(
                                               0.0F, 16.0F);
     parameters.lfo_depth_cents = clamp_finite(parameters.lfo_depth_cents, 0.0F,
                                               0.0F, 50.0F);
+    parameters.low_cut_hz = clamp_finite(parameters.low_cut_hz, 0.0F,
+                                         kMinWetCutHz, kMaxWetCutHz);
+    parameters.high_cut_hz = clamp_finite(parameters.high_cut_hz, 0.0F,
+                                          kMinWetCutHz, kMaxWetCutHz);
     return parameters;
 }
 
@@ -329,6 +345,8 @@ std::size_t FractalChromaticPitch::memory_bytes() const noexcept {
 }
 
 void FractalChromaticPitch::rebuild_voice_states() noexcept {
+    wet_low_cut_state_.fill(0.0F);
+    wet_high_cut_state_.fill(0.0F);
     for (std::size_t index = 0; index < voice_state_.size(); ++index) {
         const auto& parameters = parameters_.voices[index];
         auto& state = voice_state_[index];
@@ -359,6 +377,35 @@ void FractalChromaticPitch::rebuild_voice_states() noexcept {
     for (std::size_t index = 0; index < voice_state_.size(); ++index) {
         update_voice_pitch(index, 0.0F);
     }
+}
+
+void FractalChromaticPitch::update_wet_filter_coefficients() noexcept {
+    wet_low_cut_alpha_ = one_pole_lowpass_alpha(
+        parameters_.low_cut_hz, sample_rate_);
+    wet_high_cut_alpha_ = one_pole_lowpass_alpha(
+        parameters_.high_cut_hz, sample_rate_);
+}
+
+float FractalChromaticPitch::filter_wet_sample(
+    float input, std::size_t channel, bool low_cut_enabled,
+    bool high_cut_enabled) noexcept {
+    if (channel >= wet_low_cut_state_.size()) return safe_signal(input);
+    float output = input;
+    if (low_cut_enabled) {
+        float& state = wet_low_cut_state_[channel];
+        state += wet_low_cut_alpha_ * (input - state);
+        output = input - state;
+    } else {
+        wet_low_cut_state_[channel] = input;
+    }
+    if (high_cut_enabled) {
+        float& state = wet_high_cut_state_[channel];
+        state += wet_high_cut_alpha_ * (output - state);
+        output = state;
+    } else {
+        wet_high_cut_state_[channel] = output;
+    }
+    return safe_signal(output);
 }
 
 float FractalChromaticPitch::process_voice_delay(
@@ -450,6 +497,8 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
     }
     const float mix = parameters_.mix;
     const float dry_gain = 1.0F - mix;
+    const bool low_cut_enabled = parameters_.low_cut_hz > 0.0F;
+    const bool high_cut_enabled = parameters_.high_cut_hz > 0.0F;
     const bool stereo_input = parameters_.stereo_input && channels == 2U;
     for (std::size_t offset = 0; offset + channels <= interleaved.size();
          offset += channels) {
@@ -562,9 +611,15 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
             pitch_update_counter_ = 0U;
         }
         if (channels == 1U) {
+            wet_mono = filter_wet_sample(
+                wet_mono, 0U, low_cut_enabled, high_cut_enabled);
             interleaved[offset] = safe_signal(dry_left * dry_gain +
                                                wet_mono * mix);
         } else {
+            wet_left = filter_wet_sample(
+                wet_left, 0U, low_cut_enabled, high_cut_enabled);
+            wet_right = filter_wet_sample(
+                wet_right, 1U, low_cut_enabled, high_cut_enabled);
             interleaved[offset] = safe_signal(dry_left * dry_gain +
                                                wet_left * mix);
             interleaved[offset + 1U] = safe_signal(dry_right * dry_gain +
@@ -582,6 +637,8 @@ void FractalChromaticPitch::reset() noexcept {
         state.post_delay_valid_frames = 0U;
     }
     feedback_last_.fill(0.0F);
+    wet_low_cut_state_.fill(0.0F);
+    wet_high_cut_state_.fill(0.0F);
     lfo_sine_ = 0.0F;
     lfo_cosine_ = 1.0F;
     lfo_normalize_counter_ = 0U;

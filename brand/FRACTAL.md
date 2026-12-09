@@ -395,6 +395,24 @@ LFO, 120 BPM, zero LFO depth, and unity Master scales. The project voice
 starting shifts are +7/−12/0/0 semitones; the last two are quieter voices in
 the four-voice UI default.
 
+**Pitch Low Cut / High Cut audit (2026-12-09):** the November 2026 Blocks
+Guide, printed p. 86, says the Pitch block's Low Cut and High Cut affect the
+wet signal only and roll off lows or highs gently at 6 dB. It does not publish
+cutoff ranges, defaults, filter topology, latency, or DSP use. The FM9 Downloads
+page describes the Guide as covering Axe-Fx III/FM3 although the PDF cover
+names FM9; the page lists firmware v12.0 for FM9 Original/Turbo, not Mark II
+Turbo by name. Exact Mark II Turbo applicability and installed firmware remain
+unverified.
+
+The existing project-authored Pitch ID 112 now adds wet-only Low Cut and High
+Cut controls, both defaulting Off (0 Hz). Project cutoffs span 0–20 kHz; the
+browser exposes 0–2 kHz for Low Cut and 0–20 kHz for High Cut. Nonzero values
+use project-authored first-order filters after the summed pitch voices and
+feedback capture, before wet/dry Mix. They add no buffer or fixed latency; the
+48 kHz STFT pitch engine still reports 5.333 ms wet algorithmic latency, while
+dry remains immediate. The implementation does not claim Fractal filter
+topology, parameter defaults/ranges, settings, DSP, or sound parity.
+
 Pitch ID 112 does **not** implement the Guide's Detector Source, Pitch Tracking,
 or Formant Correction controls. The browser/native chain has no independently
 selectable physical detector-input bus, and ID 112 performs fixed shifting
@@ -417,9 +435,13 @@ sound parity. Formant behavior and tracking quality remain unverified.
   allocations.
 - `make web-test-fractal-chromatic-pitch` passed browser/WASM Play with the
   existing prerecorded stereo Guitar-TECHS DI. It checked the Pitch ID 112
-  row, disabled default, control mapping, and changed output from Play captures.
-- `make windows-cross-build` passed the MinGW shared-core/offline-renderer
-  build. Native Windows UI and audio-device runtime were not tested.
+  row, disabled default, control mapping, and changed output from Play captures;
+  two wet-filter Play captures differ from bypass (RMS differences 0.024450
+  and 0.045712; capture alignment varies, so this is not a fidelity measure).
+- `make test-windows-host` passed parser and stereo processing coverage for
+  Low/High Cut with zero callback allocations. `make windows-cross-build`
+  compiled the MinGW Windows live host. Physical Windows playback remains
+  untested.
 - `make bench-fractal-chromatic-pitch` measured 48 kHz stereo, 128-frame
   callbacks, and a 2.667 ms callback budget. Across 20,000 callbacks, Dual
   p50/p95/p99/p99.9/max was 6.08/6.72/10.46/23.42/78.27 µs

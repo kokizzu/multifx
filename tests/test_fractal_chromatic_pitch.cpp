@@ -134,15 +134,83 @@ float estimate_spectral_peak(const std::vector<float>& samples,
     return strongest_frequency;
 }
 
+float rms(const std::vector<float>& samples, std::size_t begin_frame,
+          std::size_t end_frame, std::uint16_t channels = 1U) {
+    double sum_squares = 0.0;
+    const std::size_t begin = begin_frame * channels;
+    const std::size_t end = end_frame * channels;
+    for (std::size_t sample = begin; sample < end; ++sample) {
+        const double value = samples[sample];
+        sum_squares += value * value;
+    }
+    const std::size_t count = end - begin;
+    return count == 0U
+               ? 0.0F
+               : static_cast<float>(std::sqrt(sum_squares / count));
+}
+
 void test_mix_zero_is_transparent() {
     FractalChromaticPitch effect(kSampleRate, one_voice(12.0F));
     auto parameters = one_voice(12.0F);
     parameters.mix = 0.0F;
+    parameters.low_cut_hz = 1000.0F;
+    parameters.high_cut_hz = 1000.0F;
     effect.set_parameters(parameters);
     std::vector<float> audio{0.25F, -0.5F, 0.75F, -0.125F};
     const auto original = audio;
     effect.process(audio, 1U);
     assert(audio == original);
+}
+
+void test_wet_low_and_high_cut_attenuate_their_bands() {
+    {
+        auto dry_parameters = one_voice(0.0F);
+        FractalChromaticPitch dry_effect(kSampleRate, dry_parameters);
+        auto cut_parameters = dry_parameters;
+        cut_parameters.low_cut_hz = 1000.0F;
+        FractalChromaticPitch cut_effect(kSampleRate, cut_parameters);
+        auto dry_audio = sine(48000U, 440.0F);
+        auto cut_audio = dry_audio;
+        dry_effect.process(dry_audio, 1U);
+        cut_effect.process(cut_audio, 1U);
+        const float dry_rms = rms(dry_audio, 12000U, 48000U);
+        const float cut_rms = rms(cut_audio, 12000U, 48000U);
+        assert(dry_rms > 0.1F);
+        assert(cut_rms < dry_rms * 0.65F);
+    }
+    {
+        auto dry_parameters = one_voice(0.0F);
+        FractalChromaticPitch dry_effect(kSampleRate, dry_parameters);
+        auto cut_parameters = dry_parameters;
+        cut_parameters.high_cut_hz = 1000.0F;
+        FractalChromaticPitch cut_effect(kSampleRate, cut_parameters);
+        auto dry_audio = sine(48000U, 4000.0F);
+        auto cut_audio = dry_audio;
+        dry_effect.process(dry_audio, 1U);
+        cut_effect.process(cut_audio, 1U);
+        const float dry_rms = rms(dry_audio, 12000U, 48000U);
+        const float cut_rms = rms(cut_audio, 12000U, 48000U);
+        assert(dry_rms > 0.1F);
+        assert(cut_rms < dry_rms * 0.55F);
+    }
+}
+
+void test_wet_filter_state_is_independent_per_stereo_channel() {
+    auto parameters = one_voice(0.0F);
+    parameters.stereo_input = true;
+    parameters.voices[0].pan_percent = -100.0F;
+    parameters.low_cut_hz = 500.0F;
+    parameters.high_cut_hz = 5000.0F;
+    FractalChromaticPitch effect(kSampleRate, parameters);
+    std::vector<float> audio(4096U * 2U, 0.0F);
+    for (std::size_t frame = 0U; frame < 4096U; ++frame) {
+        audio[frame * 2U] = std::sin(
+            2.0F * kPi * 440.0F * static_cast<float>(frame) / kSampleRate);
+    }
+    effect.process(audio, 2U);
+    for (std::size_t frame = 0U; frame < 4096U; ++frame) {
+        assert(std::abs(audio[frame * 2U + 1U]) < 1.0e-7F);
+    }
 }
 
 void test_modes_and_delays_reuse_preallocated_storage() {
@@ -390,6 +458,8 @@ void test_processing_is_independent_of_callback_partitioning() {
     parameters.voices[1].enabled = true;
     parameters.voices[1].shift_semitones = -12.0F;
     parameters.voices[1].pan_percent = 45.0F;
+    parameters.low_cut_hz = 250.0F;
+    parameters.high_cut_hz = 8000.0F;
     FractalChromaticPitch whole_effect(kSampleRate, parameters);
     FractalChromaticPitch split_effect(kSampleRate, parameters);
     auto whole = sine(4096U, 147.0F);
@@ -419,6 +489,8 @@ void test_parameter_bounds_and_nonfinite_audio() {
     parameters.master_pitch_scale = -5.0F;
     parameters.master_delay_scale = 4.0F;
     parameters.mix = std::numeric_limits<float>::quiet_NaN();
+    parameters.low_cut_hz = -1.0F;
+    parameters.high_cut_hz = 25000.0F;
     effect.set_parameters(parameters);
     const auto sanitized = effect.parameters();
     assert(sanitized.voices[0].shift_semitones == 24.0F);
@@ -436,6 +508,8 @@ void test_parameter_bounds_and_nonfinite_audio() {
     assert(sanitized.master_feedback_scale == 0.0F);
     assert(sanitized.master_pitch_scale == -2.0F);
     assert(sanitized.master_delay_scale == 2.0F);
+    assert(sanitized.low_cut_hz == 0.0F);
+    assert(sanitized.high_cut_hz == 20000.0F);
 
     std::vector<float> audio{std::numeric_limits<float>::quiet_NaN(),
                              std::numeric_limits<float>::infinity(),
@@ -764,6 +838,8 @@ void test_process_and_reset_do_not_allocate() {
     FractalChromaticPitchParameters parameters{};
     parameters.mode = FractalChromaticPitchMode::Quad;
     parameters.lfo_depth_cents = 25.0F;
+    parameters.low_cut_hz = 120.0F;
+    parameters.high_cut_hz = 10000.0F;
     FractalChromaticPitch effect(kSampleRate, parameters);
     auto audio = sine(128U, 220.0F, 2U);
     g_tracked_allocations.store(0U, std::memory_order_relaxed);
@@ -775,7 +851,10 @@ void test_process_and_reset_do_not_allocate() {
 }
 
 void test_reset_replays_identically_and_memory_is_bounded() {
-    FractalChromaticPitch effect(kSampleRate, one_voice(7.0F));
+    auto parameters = one_voice(7.0F);
+    parameters.low_cut_hz = 120.0F;
+    parameters.high_cut_hz = 10000.0F;
+    FractalChromaticPitch effect(kSampleRate, parameters);
     assert(effect.memory_bytes() >= sizeof(effect));
     assert(effect.memory_bytes() < 4U * 1024U * 1024U);
     auto first = sine(4096U, 196.0F);
@@ -790,6 +869,8 @@ void test_reset_replays_identically_and_memory_is_bounded() {
 
 int main() {
     test_mix_zero_is_transparent();
+    test_wet_low_and_high_cut_attenuate_their_bands();
+    test_wet_filter_state_is_independent_per_stereo_channel();
     test_modes_and_delays_reuse_preallocated_storage();
     test_zero_shift_uses_project_stft_latency();
     test_shifted_impulse_stays_within_stft_window();
