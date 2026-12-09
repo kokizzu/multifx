@@ -319,6 +319,22 @@ These are isolated desktop processor-call figures, not Fractal DSP estimates or
 Android/Linux/Windows device guarantees. Listening, real-bass response, physical
 FM9 comparison, installed firmware, and native Windows audio remain open.
 
+**Detector-demand optimization (2026-12-09):** The project now runs its shared
+Guitar/Bass pitch detector only while a non-Off voice uses Pitch + Envelope or
+Quantize tracking. Manual-frequency and Envelope-only voices do not need the
+detector. When tracking demand changes, only detector history is cleared; the
+existing shifter, dry-delay, filter, and generated-audio state remain separate.
+The diagnostic detected frequency reports 0 Hz while no voice requires pitch
+tracking and starts with a fresh analysis window when tracking is enabled. This
+is a project performance choice, not a Fractal control or algorithm. In a
+matched 48 kHz stereo/128-frame Ryzen 9 5950X Release benchmark, the all-voices-
+Off profile fell from 10.7658/14.2924/19.3408/23.0200/36.5564% to
+0.0338/0.0585/0.0750/0.2070/2.2485% p50/p95/p99/p99.9/max of the 2.667 ms
+callback budget. Active-profile checksums matched the baseline; every final
+profile had zero processing allocations and deadline misses. Reported native
+state increased by 8 B to 1,030,408 B. No new buffer or fixed sample-path
+latency was added. Desktop timing is not target-device performance.
+
 ### Dual / Quad Chromatic — Pitch
 
 The November 2026 Fractal Audio Blocks Guide, pp. 76–79, describes Dual

@@ -362,6 +362,70 @@ void test_off_waveform_skips_voice_work_and_keeps_shared_tracking() {
     assert(synth.voice_envelope(1U) > 0.35F);
 }
 
+void test_pitch_diagnostics_idle_without_pitch_tracking_voices() {
+    FractalThreeVoiceSynthConfig config;
+    for (auto& voice : config.voices) {
+        voice.waveform = FractalSynthWaveform::Off;
+    }
+    FractalThreeVoiceSynth synth(kSampleRate, config, 0x2468ace0U);
+    std::array<float, kAnalysisFrames> audio{};
+    fill_sine(audio, 330.0F, 0.5F);
+    synth.process(audio, 1U);
+    assert(synth.detected_input_frequency_hz() == 0.0F);
+
+    config = single_voice(FractalSynthWaveform::Sine,
+                          FractalSynthTracking::EnvelopeOnly, 330.0F);
+    config.voices[0].attack_ms = 0.0F;
+    synth.configure(config);
+    fill_sine(audio, 330.0F, 0.5F);
+    synth.process(audio, 1U);
+    assert(synth.detected_input_frequency_hz() == 0.0F);
+    assert(synth.voice_frequency_hz(0U) == 330.0F);
+    assert(synth.voice_envelope(0U) > 0.4F);
+
+    // Enabling pitch tracking after an idle interval must not expose a stale
+    // estimate. A short prefix is shorter than the Guitar detector's frame.
+    config.voices[0].tracking = FractalSynthTracking::PitchAndEnvelope;
+    synth.configure(config);
+    assert(synth.detected_input_frequency_hz() == 0.0F);
+    std::array<float, 512> short_audio{};
+    fill_sine(short_audio, 440.0F, 0.5F);
+    synth.process(short_audio, 1U);
+    assert(synth.detected_input_frequency_hz() == 0.0F);
+
+    fill_sine(audio, 440.0F, 0.5F);
+    synth.process(audio, 1U);
+    assert(synth.detected_input_frequency_hz() > 430.0F);
+    assert(synth.detected_input_frequency_hz() < 450.0F);
+    assert(synth.voice_frequency_hz(0U) > 430.0F);
+    assert(synth.voice_frequency_hz(0U) < 450.0F);
+
+    // Bass analysis also stays idle for an active EnvelopeOnly voice. After
+    // pitch tracking is enabled again, it must fill a fresh low-note window
+    // rather than reusing a previous estimate.
+    config.tracking_mode = FractalSynthTrackingMode::Bass;
+    config.voices[0].tracking = FractalSynthTracking::EnvelopeOnly;
+    synth.configure(config);
+    std::array<float, kAnalysisFrames> bass_idle_audio{};
+    fill_sine(bass_idle_audio, 23.125F, 0.5F);
+    synth.process(bass_idle_audio, 1U);
+    assert(synth.detected_input_frequency_hz() == 0.0F);
+
+    config.voices[0].tracking = FractalSynthTracking::PitchAndEnvelope;
+    synth.configure(config);
+    assert(synth.detected_input_frequency_hz() == 0.0F);
+    std::array<float, 4096> bass_short_audio{};
+    fill_sine(bass_short_audio, 23.125F, 0.5F);
+    synth.process(bass_short_audio, 1U);
+    assert(synth.detected_input_frequency_hz() == 0.0F);
+
+    std::array<float, 8192> bass_audio{};
+    fill_sine(bass_audio, 23.125F, 0.5F);
+    synth.process(bass_audio, 1U);
+    assert(synth.detected_input_frequency_hz() > 22.8F);
+    assert(synth.detected_input_frequency_hz() < 23.5F);
+}
+
 void test_filter_and_stereo_pan() {
     auto high = single_voice(FractalSynthWaveform::Sine,
                              FractalSynthTracking::Off, 2000.0F);
@@ -996,6 +1060,7 @@ int main() {
     test_bass_detector_initial_onset_latency();
     test_bass_short_frame_low_notes_attack_and_chord_behavior();
     test_off_waveform_skips_voice_work_and_keeps_shared_tracking();
+    test_pitch_diagnostics_idle_without_pitch_tracking_voices();
     test_filter_and_stereo_pan();
     test_noise_waveforms_are_finite_and_repeatable_after_reset();
     test_bounds_invalid_values_and_safe_layouts();

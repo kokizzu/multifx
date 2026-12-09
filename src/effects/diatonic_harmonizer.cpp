@@ -264,11 +264,16 @@ void DiatonicHarmonizer::reset() noexcept {
         channel.fill(0.0F);
     }
     clear_delay();
+    dry_write_ = 0;
+    reset_pitch_detector();
+    filter_state_[0] = 0.0F;
+    filter_state_[1] = 0.0F;
+}
+
+void DiatonicHarmonizer::reset_pitch_detector() noexcept {
     for (auto& channel : detector_frame_) {
         channel.fill(0.0F);
     }
-    dry_write_ = 0;
-    delay_write_ = 0;
     detector_write_ = 0;
     detector_count_ = 0;
     detector_hop_count_ = 0;
@@ -280,8 +285,6 @@ void DiatonicHarmonizer::reset() noexcept {
     smoothed_ratio_ = 1.0F;
     confidence_ = 0.0F;
     detected_input_frequency_hz_ = 0.0F;
-    filter_state_[0] = 0.0F;
-    filter_state_[1] = 0.0F;
     had_valid_pitch_ = false;
 }
 

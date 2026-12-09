@@ -151,7 +151,7 @@ void FractalThreeVoiceSynth::configure(
     if (config_.tracking_mode != old_tracking_mode) {
         reset_bass_detector();
     }
-    detected_input_frequency_hz_ = tracker_.detected_input_frequency_hz();
+    bool pitch_tracking_required = false;
     for (std::size_t voice = 0U; voice < kVoiceCount; ++voice) {
         auto& parameters = config_.voices[voice];
         if (!valid_waveform(parameters.waveform)) {
@@ -159,6 +159,11 @@ void FractalThreeVoiceSynth::configure(
         }
         if (!valid_tracking(parameters.tracking)) {
             parameters.tracking = FractalSynthTracking::Off;
+        }
+        if (parameters.waveform != FractalSynthWaveform::Off &&
+            (parameters.tracking == FractalSynthTracking::PitchAndEnvelope ||
+             parameters.tracking == FractalSynthTracking::Quantize)) {
+            pitch_tracking_required = true;
         }
         parameters.frequency_hz = bounded(
             parameters.frequency_hz, 440.0F, 20.0F, 2000.0F);
@@ -207,6 +212,16 @@ void FractalThreeVoiceSynth::configure(
                 std::min(20000.0F, sample_rate_ * 0.45F));
         }
     }
+    if (pitch_tracking_required_ != pitch_tracking_required) {
+        // Restart only the small detector state. The shared tracker also owns
+        // large shifter buffers that are irrelevant to this detector-only use.
+        tracker_.reset_pitch_detector();
+        reset_bass_detector();
+        pitch_tracking_required_ = pitch_tracking_required;
+    }
+    detected_input_frequency_hz_ = pitch_tracking_required_
+        ? tracker_.detected_input_frequency_hz()
+        : 0.0F;
 }
 
 void FractalThreeVoiceSynth::configure_filter(
@@ -613,36 +628,39 @@ void FractalThreeVoiceSynth::process(
                          kMaximumInputMagnitude)
             : 0.0F;
 
-        float discarded_left = 0.0F;
-        float discarded_right = 0.0F;
-        const float* tracker_right_input = channels == 2U
-            ? &input_right
-            : nullptr;
-        float* tracker_right_output = channels == 2U
-            ? &discarded_right
-            : nullptr;
-        tracker_.process(&input_left, tracker_right_input,
-                         &discarded_left, tracker_right_output, 1U);
-        float detected = tracker_.detected_input_frequency_hz();
-        if (config_.tracking_mode == FractalSynthTrackingMode::Bass) {
-            const float detector_mono = channels == 1U
-                ? input_left
-                : (std::abs(input_left) >= std::abs(input_right)
-                       ? input_left
-                       : input_right);
-            process_bass_detector(detector_mono);
-            if (!(detected >= kMinimumTrackedHz &&
-                  detected <= kMaximumTrackedHz)) {
-                detected = bass_detected_frequency_hz_;
-            } else {
-                // Drop a stale low estimate when the existing detector has a
-                // valid guitar-range pitch, preventing it leaking across a
-                // high-to-low note transition.
-                bass_detected_frequency_hz_ = 0.0F;
+        float detected = 0.0F;
+        if (pitch_tracking_required_) {
+            float discarded_left = 0.0F;
+            float discarded_right = 0.0F;
+            const float* tracker_right_input = channels == 2U
+                ? &input_right
+                : nullptr;
+            float* tracker_right_output = channels == 2U
+                ? &discarded_right
+                : nullptr;
+            tracker_.process(&input_left, tracker_right_input,
+                             &discarded_left, tracker_right_output, 1U);
+            detected = tracker_.detected_input_frequency_hz();
+            if (config_.tracking_mode == FractalSynthTrackingMode::Bass) {
+                const float detector_mono = channels == 1U
+                    ? input_left
+                    : (std::abs(input_left) >= std::abs(input_right)
+                           ? input_left
+                           : input_right);
+                process_bass_detector(detector_mono);
+                if (!(detected >= kMinimumTrackedHz &&
+                      detected <= kMaximumTrackedHz)) {
+                    detected = bass_detected_frequency_hz_;
+                } else {
+                    // Drop a stale low estimate when the existing detector
+                    // has a valid guitar-range pitch, preventing it leaking
+                    // across a high-to-low note transition.
+                    bass_detected_frequency_hz_ = 0.0F;
+                }
             }
-        }
-        if (!std::isfinite(detected)) {
-            detected = 0.0F;
+            if (!std::isfinite(detected)) {
+                detected = 0.0F;
+            }
         }
         detected_input_frequency_hz_ = detected;
 

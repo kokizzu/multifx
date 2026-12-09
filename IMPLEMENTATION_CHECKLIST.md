@@ -239,6 +239,15 @@ Status marks in the first column mean: [x] implemented and verified, [~] partial
 - [x] Two current 48 kHz stereo/128-frame full-Synth benchmark runs, including the new config, are recorded in `LATENCY_AND_QUALITY.md`. They report zero process allocations and 1,030,400 B native state. The p95 was 29.44–32.44% and p99 47.52–47.64% of the 2.667 ms callback budget; each run had rare over-budget outliers. The active DSP code is unchanged by this bypass addition; these desktop measurements do not establish target-device cost.
 - [ ] Manual listening, real-bass tracking, physical Fractal comparison, exact FM9 Mark II Turbo applicability, installed firmware, and target-device timing remain open. No Fractal bypass-option, DSP, settings, or sound parity is claimed.
 
+## Fractal FM9-family Synth detector-demand optimization (2026-12-09)
+
+- [x] Gate the shared Guitar/Bass detector on whether any non-Off voice uses Pitch + Envelope or Quantize. Manual-frequency and Envelope-only voices keep working without pitch analysis; the detected-frequency diagnostic is 0 Hz while no voice needs tracking.
+- [x] On either transition in tracking demand, clear only detector state and start a fresh analysis window when re-enabled. Preserve the shared shifter/audio state and existing dry-delay reset behavior.
+- [x] Test first: the new regression failed on the old code because an all-Off Synth still reported 330 Hz. `make test-fractal-three-voice-synth-mix` passes focused native coverage for Guitar and Bass idle/re-enable behavior, including stale-estimate handling.
+- [x] `make web-test-fractal-three-voice-synth-mix` passes HeadlessChrome/WASM Play with local prerecorded Guitar-TECHS DI. `make windows-cross-build` builds all 86 MinGW targets. `git diff --check` passes.
+- [x] Matched Ryzen 9 5950X Release, 48 kHz stereo/128-frame benchmark: all-Off p50/p95/p99/p99.9/max fell from 10.7658/14.2924/19.3408/23.0200/36.5564% to 0.0338/0.0585/0.0750/0.2070/2.2485% of the 2.667 ms callback budget. Active-profile checksums matched; all profiles had zero process allocations and zero deadline misses. Reported native state rose by 8 B to 1,030,408 B. No new buffer or fixed sample-path latency; this is a desktop measurement, not target-device performance.
+- [ ] Human listening, real-bass tracking quality, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, and sustained Android/Linux/Windows device timing remain open. No Fractal settings, DSP, or sound parity is claimed.
+
 ## Fractal FM9-family Flanger LFO controls (Auto Depth 2026-11-29; Quantize 2026-12-01)
 
 - [x] The November 2026 Fractal Audio Blocks Guide, printed Flanger p. 50, says LFO Quantize turns a smooth LFO into flat stages, similar to sample-and-hold. It does not publish a step-count range, values, default, exact phase-bin method, or numeric settings. The checked FM9 Downloads page describes the guide scope as Axe-Fx III/FM3 and lists Original/Turbo firmware v12.0, not Mark II Turbo by name; exact Mark II Turbo applicability and installed firmware remain unknown.

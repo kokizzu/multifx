@@ -216,6 +216,7 @@ private:
     float bass_decimation_sum_ = 0.0F;
     float bass_detected_frequency_hz_ = 0.0F;
     float detected_input_frequency_hz_ = 0.0F;
+    bool pitch_tracking_required_ = false;
 };
 
 }  // namespace tabletfx::effects

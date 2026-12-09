@@ -1311,6 +1311,35 @@ do not establish stable full-chain, browser, mobile, or live-device load; target
 device timing remains open. The project adds zero fixed sample-path latency;
 the benchmark does not measure algorithmic response or note tracking.
 
+## Fractal FM9-family Synth detector-demand optimization (2026-12-09)
+
+The Three-Voice Tracked Synth at Pitch ID 78 now runs its shared Guitar/Bass
+pitch detector only while at least one non-Off voice uses Pitch + Envelope or
+Quantize. Manual-frequency and Envelope-only modes retain their prior audio
+behavior. The frequency diagnostic is 0 Hz when no voice needs pitch tracking;
+enabling tracking clears stale detector history and starts a fresh analysis
+window. The change does not reset the active shifter, dry-delay, or filter
+state. It adds no processing-time allocation, audio buffer, or fixed
+sample-path latency; reported native state increases by 8 B to 1,030,408 B.
+
+The regression first failed before the optimization because an all-Off synth
+reported 330 Hz. `make test-fractal-three-voice-synth-mix` passes the focused
+native tests for idle Guitar/Bass detection, manual-frequency/envelope-only
+operation, and fresh re-enable tracking. `make
+web-test-fractal-three-voice-synth-mix` passes HeadlessChrome/WASM Play with the
+local prerecorded Guitar-TECHS DI, and `make windows-cross-build` compiles 86
+MinGW targets.
+
+Matched Release measurements on an AMD Ryzen 9 5950X at 48 kHz stereo with
+128-frame callbacks (2.6667 ms budget) showed all-Off p50/p95/p99/p99.9/max
+falling from 10.7658/14.2924/19.3408/23.0200/36.5564% to
+0.0338/0.0585/0.0750/0.2070/2.2485%. Active-profile output checksums matched the
+pre-change run. Every final profile had zero process allocations and zero
+deadline misses. These are isolated desktop processor-call measurements, not a
+Fractal DSP meter, full-chain estimate, or Android/Linux/Windows guarantee.
+Human listening, real-bass response, exact FM9 Mark II Turbo applicability,
+installed firmware, and sustained device timing remain open.
+
 ## Fractal FM9-family Synth Bypass Mode subset (2026-12-07)
 
 The November 2026 Blocks Guide, printed pp. 4 and 102, lists Synth Bypass Mode

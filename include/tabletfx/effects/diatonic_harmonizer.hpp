@@ -118,6 +118,9 @@ public:
     // Clears pitch, delay, filter, and crossfade state. The current config and
     // enabled state are retained.
     void reset() noexcept override;
+    // Clears only pitch-detector history and its current estimate. Audio
+    // shifter, delay, and filter state are left untouched.
+    void reset_pitch_detector() noexcept;
 
     // Process mono when input_right/output_right are both null. For stereo,
     // provide all four channel pointers. A missing output_right discards the
