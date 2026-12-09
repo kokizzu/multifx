@@ -125,6 +125,14 @@ test-guitar-graphic-eq:
 web-test-guitar-graphic-eq: test-guitar-graphic-eq web-build
 	$(PYTHON) scripts/web.py test-guitar-graphic-eq
 
+.PHONY: test-five-band-eq web-test-five-band-eq
+test-five-band-eq:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_five_band_eq_tests --test-filter '^tabletfx_five_band_eq_tests$$' --verbose
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_live_effect_processor_tests$$' --verbose
+
+web-test-five-band-eq: test-five-band-eq web-build
+	$(PYTHON) scripts/web.py test-five-band-eq
+
 .PHONY: test-fast-hard-gate web-test-fast-hard-gate bench-fast-hard-gate
 test-fast-hard-gate:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_fast_hard_gate_tests

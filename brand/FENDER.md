@@ -55,6 +55,43 @@ Sources: [Tone Master Pro firmware history](https://support.fender.com/hc/en-us/
 (v1.8.85 rebrand; current listed v1.8.87) · [Greer Lightspeed Owner's Manual](https://cdn.shopify.com/s/files/1/0267/1537/files/LIGHTSPEED-MANUAL-mid.pdf?v=1767410264)
 (©2026, p. 4) · [Greer Lightspeed product page](https://www.greeramps.com/products/lightspeed).
 
+### EQ-5 Parametric band bypass controls (EQ-5, 2026-12-09)
+
+The exact-model Tone Master Pro Model Guide H, printed p. 120, lists a per-band
+BYPASS control and the EQ-5 filter choices Low Cut, Low Shelf, Peaking, High
+Shelf, and High Cut. The table establishes those control roles, not their
+numeric ranges/defaults, bypass-state defaults, filter topology, DSP use, or
+latency. The PDF asset is Model Guide H; its firmware/revision applicability
+was not established from the accessible revision text. Fender's firmware
+history lists v1.8.87 dated 2026-11-23. It records a v1.8.58 correction to the
+EQ-5 Band 5 label when Low Cut or High Cut is not selected, but v1.8.87's notes
+do not mention EQ-5. Installed device firmware remains unknown.
+
+TabletFX implements per-band bypass on its existing Five-band Parametric EQ,
+Equalizer picker ID 59. All five project bands start enabled with neutral 0 dB
+gain, preserving the existing sound by default. A live checkbox change uses a
+project-authored 5 ms linear crossfade between that band's filtered and dry
+signal. It adds no fixed latency or processing-time allocation. The current
+native object state is 880 B and active browser/WASM effect state is 872 B;
+neither is a Fender DSP measurement. On an AMD Ryzen 9 5950X Release build at
+48 kHz stereo with 128-frame callbacks, five active bands measured
+0.2119/0.2873/0.3405/2.0615/15.5580% p50/p95/p99/p99.9/max of one 2.667 ms
+callback budget. Three active bands with two bypassed measured
+0.1001/0.1707/0.2036/0.4628/1.9422%; all bands bypassed measured
+0.0008/0.0011/0.0011/0.0011/0.0169%. These are isolated host processor-call
+measurements, not Tone Master Pro DSP use or target-device guarantees. A
+focused local prerecorded-guitar browser Play test confirms the live control
+changes captured output; native tests cover smooth, chunk-independent ramps,
+independent bands, exact all-bypassed passthrough, and zero allocations. The
+Windows live host exposes startup states and an audio-thread runtime setter;
+its automated parser/processor tests and MinGW cross-build pass. Listening,
+physical-device comparison, and sustained Android/Linux/Windows timing remain
+manual.
+
+Sources: [Tone Master Pro Model Guide H, English](https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf)
+(printed p. 120) · [Tone Master Pro firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates)
+(v1.8.58 EQ-5 Band 5 label fix; current listed v1.8.87, 2026-11-23).
+
 ### Shimmer, Celestial, and Spectral pitch roles (REV-10, 2026-12-08)
 
 The reviewed Tone Master Pro Model Guide v1.1.100 / Rev. A describes Shimmer

@@ -873,6 +873,7 @@ const DEFAULT_PARAMETERS = {
   fiveBandEq: [100, 0, 0.707, 0, 12, 350, 0, 0.707, 0, 12,
     1000, 0, 0.707, 0, 12, 3500, 0, 0.707, 0, 12,
     8000, 0, 0.707, 0, 12, 0],
+  fiveBandEqBandEnabled: [true, true, true, true, true],
   delay: [350, 0.25, 0.25],
   delayGlobalMix: [0, 0],
   delayTrailsOnBypass: false,
@@ -6125,6 +6126,7 @@ const bassGraphicBands = Array.from({ length: 7 }, (_, index) => {
 const fiveBandEqControls = Array.from({ length: 5 }, (_, index) => {
   const id = `five-band-eq-band-${index + 1}`;
   return {
+    enabled: document.querySelector(`#${id}-enabled`),
     frequency: document.querySelector(`#${id}-frequency`),
     frequencyValue: document.querySelector(`#${id}-frequency-value`),
     gain: document.querySelector(`#${id}-gain`),
@@ -13921,12 +13923,32 @@ function updateFiveBandEQ() {
   }
 }
 
+function updateFiveBandEQBandEnabled(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= fiveBandEqControls.length) return;
+  const enabled = fiveBandEqControls[index].enabled.checked;
+  const bandStates = Array.isArray(DEFAULT_PARAMETERS.fiveBandEqBandEnabled)
+    ? [...DEFAULT_PARAMETERS.fiveBandEqBandEnabled]
+    : [true, true, true, true, true];
+  bandStates[index] = enabled;
+  DEFAULT_PARAMETERS.fiveBandEqBandEnabled = bandStates;
+  if (workletNode) {
+    workletNode.port.postMessage({
+      type: "five-band-eq-band-enabled",
+      band: index,
+      enabled,
+    });
+  }
+}
+
 for (const band of fiveBandEqControls) {
   for (const control of [band.frequency, band.gain, band.q, band.shape, band.slope]
     .filter(Boolean)) {
     control.addEventListener("input", updateFiveBandEQ);
     control.addEventListener("change", updateFiveBandEQ);
   }
+  band.enabled.addEventListener("change", () => {
+    updateFiveBandEQBandEnabled(fiveBandEqControls.indexOf(band));
+  });
 }
 fiveBandEqSolo.addEventListener("change", updateFiveBandEQ);
 updateFiveBandEQ();
@@ -24913,6 +24935,162 @@ async function runGuitarGraphicEQBrowserSmokeTest(reference, captureView, captur
   }
 }
 
+async function runFiveBandEQBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const previousEffectState = enabledEffects();
+  const previousControls = fiveBandEqControls.map((band) => ({
+    enabled: band.enabled.checked,
+    frequency: band.frequency.value,
+    gain: band.gain.value,
+    q: band.q.value,
+    shape: band.shape.value,
+    slope: band.slope?.value,
+  }));
+  const previousParameters = [...DEFAULT_PARAMETERS.fiveBandEq];
+  const previousEnabledParameters = [
+    ...(DEFAULT_PARAMETERS.fiveBandEqBandEnabled || [true, true, true, true, true]),
+  ];
+  const previousCategory = effectCategoryFilter.value;
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels !== reference.channels) {
+      throw new Error("Five-band EQ bypass smoke requires the local guitar fixture.");
+    }
+    const effectIndex = 59;
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const checkbox = row?.querySelector("[data-effect]");
+    const defaultEnabled = fiveBandEqControls.map((band) => band.enabled.checked);
+    const defaultParametersEnabled = DEFAULT_PARAMETERS.fiveBandEqBandEnabled;
+    if (fiveBandEqControls.length !== 5 ||
+        defaultEnabled.some((enabled) => !enabled) ||
+        !Array.isArray(defaultParametersEnabled) ||
+        defaultParametersEnabled.length !== 5 ||
+        defaultParametersEnabled.some((enabled) => enabled !== true) ||
+        row?.dataset.category !== "eq" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Equalizer" ||
+        !checkbox || effectMemory.length !== EFFECT_NAMES.length ||
+        !(effectMemory[effectIndex] > 0)) {
+      throw new Error("Five-band EQ must expose five enabled-by-default bands in Equalizer.");
+    }
+
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "eq";
+    fiveBandEqControls.forEach((band) => {
+      band.enabled.checked = true;
+    });
+    fiveBandEqControls[2].frequency.value = "1000";
+    fiveBandEqControls[2].gain.value = "12";
+    fiveBandEqControls[2].q.value = "1";
+    fiveBandEqControls[2].shape.value = "0";
+    updateFiveBandEQ();
+    updateEffectBrowser();
+
+    const checkboxes = [...document.querySelectorAll("[data-effect]")];
+    checkboxes.forEach((box, index) => {
+      const enabled = index === 0 || index === effectIndex;
+      if (index === effectIndex) {
+        box.checked = false;
+        workletNode.port.postMessage({ type: "enable", index, value: false });
+        return;
+      }
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index, value: enabled });
+    });
+    checkbox.click();
+    if (!checkbox.checked) {
+      throw new Error("Five-band EQ picker row did not enable from its click handler.");
+    }
+
+    const capturePass = async () => {
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Five-band EQ playback.")), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer).slice();
+    };
+
+    const activeMemoryBytes = effectMemory[effectIndex];
+    const enabledCapture = await capturePass();
+    fiveBandEqControls[2].enabled.checked = false;
+    fiveBandEqControls[2].enabled.dispatchEvent(
+      new Event("change", { bubbles: true }),
+    );
+    if (DEFAULT_PARAMETERS.fiveBandEqBandEnabled[2] !== false) {
+      throw new Error("Per-band bypass checkbox did not update its runtime state.");
+    }
+    const bypassedCapture = await capturePass();
+    let differenceSquares = 0;
+    const sampleCount = Math.min(enabledCapture.length, bypassedCapture.length);
+    for (let index = 0; index < sampleCount; index += 1) {
+      const difference = enabledCapture[index] - bypassedCapture[index];
+      differenceSquares += difference * difference;
+    }
+    const differenceRms = Math.sqrt(differenceSquares / Math.max(1, sampleCount));
+    if (differenceRms < 1e-5 || effectMemory[effectIndex] !== activeMemoryBytes) {
+      throw new Error(`Five-band EQ live band bypass did not alter Play output or changed prepared memory (difference RMS ${differenceRms}, memory ${activeMemoryBytes}->${effectMemory[effectIndex]}).`);
+    }
+    return {
+      category: "Equalizer",
+      effectIndex,
+      allBandsEnabledByDefault: true,
+      toggledBand: 3,
+      liveBypassUsesRuntimeSetter: true,
+      enabledAndBypassedPlayCaptured: true,
+      differenceRms,
+      effectMemoryBytes: activeMemoryBytes,
+      fixedLatencyFrames: 0,
+    };
+  } finally {
+    stopSource(false);
+    if (workletNode) {
+      workletNode.port.postMessage({ type: "active", value: false });
+    }
+    fiveBandEqControls.forEach((band, index) => {
+      band.frequency.value = previousControls[index].frequency;
+      band.gain.value = previousControls[index].gain;
+      band.q.value = previousControls[index].q;
+      band.shape.value = previousControls[index].shape;
+      if (band.slope && previousControls[index].slope !== undefined) {
+        band.slope.value = previousControls[index].slope;
+      }
+      band.enabled.checked = previousControls[index].enabled;
+    });
+    DEFAULT_PARAMETERS.fiveBandEq = previousParameters;
+    DEFAULT_PARAMETERS.fiveBandEqBandEnabled = previousEnabledParameters;
+    updateFiveBandEQ();
+    fiveBandEqControls.forEach((band, index) => {
+      band.enabled.dispatchEvent(new Event("change", { bubbles: true }));
+      if (!workletNode) {
+        band.enabled.checked = previousControls[index].enabled;
+      }
+    });
+    if (workletNode) {
+      const checkboxes = [...document.querySelectorAll("[data-effect]")];
+      checkboxes.forEach((box, index) => {
+        box.checked = previousEffectState[index];
+        workletNode.port.postMessage({
+          type: "enable", index, value: previousEffectState[index],
+        });
+      });
+      effectCategoryFilter.value = previousCategory;
+      updateEffectBrowser();
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+  }
+}
+
 async function runStadiumSevenBandPeqBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousControls = stadiumSevenBandPeqControls.map((controls) => ({
@@ -35204,7 +35382,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-        const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb"].includes(
+        const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
@@ -39845,6 +40023,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Guitar Graphic EQ browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "five-band-eq") {
+          testResult.textContent = "Checking Five-band EQ per-band bypass with local guitar playback…";
+          const fiveBandEQSmoke = await runFiveBandEQBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            fiveBandEQ: fiveBandEQSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Five-band EQ browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "step-tremolo") {

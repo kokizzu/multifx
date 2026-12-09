@@ -2767,3 +2767,38 @@ The Release benchmark used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame callba
 | Repeat run, same profile | 0.1136 / 0.1196 / 0.1249 / 0.3848 / 6.4187 | 0 / 20,000 | 144 B | 124 B | 0 frames | 0 |
 
 Both maxima remained below one callback budget, with the larger tail in the repeat run illustrating host-scheduling variation. These are isolated desktop measurements, not target-device CPU or Fractal DSP percentages. `make test-gate-expander`, `make web-test-gate-expander`, `make test-windows-host`, and `make windows-cross-build` pass. Human listening, physical device/Windows playback, Android/Linux/Windows target-device timing, exact Mark II Turbo applicability, and installed firmware remain open. No Fractal DSP, settings, or sound parity is claimed.
+
+## Tone Master Pro EQ-5 band bypass role — project-authored ID 59 control (2026-12-09)
+
+The Tone Master Pro Model Guide H, printed p. 120, lists per-band BYPASS and
+Low Cut, Low Shelf, Peaking, High Shelf, and High Cut choices for EQ-5. It does
+not publish numeric bounds/defaults, bypass defaults, topology, DSP, or
+latency. Fender firmware history lists v1.8.87 dated 2026-11-23; v1.8.58
+corrected the EQ-5 Band 5 label when neither cut is selected, and v1.8.87 has
+no EQ-5-specific note. The guide's firmware applicability and installed
+firmware are unknown. TabletFX adds independent per-band bypass to the existing
+Equalizer ID 59, with every project band enabled by default and a project-chosen
+5 ms live linear crossfade. This is not Fender DSP/settings/sound parity.
+
+Release benchmark: AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame callbacks
+(2.6667 ms deadline), 2,000 warm-up and 5,000 measured callbacks per profile.
+The timer covers only the prepared processor's process() call; coefficient
+preparation and buffer setup are outside the timed region. One repository-wide
+benchmark run measured the following callback-budget shares:
+
+| Profile | p50 / p95 / p99 / p99.9 / max (%) | Fixed native state | Deadline misses observed |
+|---|---:|---:|---:|
+| All five bands active | 0.2119 / 0.2873 / 0.3405 / 2.0615 / 15.5580 | 880 B | 0/5,000 (all timed callbacks below budget) |
+| Three active, two bypassed (same configured gains as above) | 0.1001 / 0.1707 / 0.2036 / 0.4628 / 1.9422 | 880 B | 0/5,000 |
+| All five bypassed | 0.0008 / 0.0011 / 0.0011 / 0.0011 / 0.0169 | 880 B | 0/5,000 |
+
+The active browser/WASM effect reports 872 B and does not change when bands are
+bypassed. Native processing tests confirm no heap allocations; the bypass adds
+no delay buffer or fixed latency (0 frames). A HeadlessChrome 151 test uses the
+existing local Guitar-TECHS guitar DI and captures Play output both enabled and
+with Band 3 bypassed; the captured-output RMS difference is 0.067024. Native
+tests cover independent bypass, exact dry output with all bands off, and a
+chunk-independent 5 ms transition. The Windows parser/processor tests and
+MinGW cross-build pass. CPU values are isolated desktop measurements, not an
+application-wide load, hardware DSP meter, or tablet/Windows-device guarantee;
+physical playback and listening remain manual.

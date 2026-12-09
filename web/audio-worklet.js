@@ -469,6 +469,17 @@ class TabletFxProcessor extends AudioWorkletProcessor {
          8000, 0, 0.707, 0, 12, 0,
        ];
        module._tf_chain_set_five_band_eq(this.chain, ...fiveBandEq);
+       const fiveBandEqBandEnabled = Array.isArray(parameters.fiveBandEqBandEnabled)
+         ? parameters.fiveBandEqBandEnabled
+         : [true, true, true, true, true];
+       for (let band = 0; band < 5; band += 1) {
+         if (fiveBandEqBandEnabled[band] === false ||
+             Number(fiveBandEqBandEnabled[band]) === 0) {
+           module._tf_chain_set_five_band_eq_band_enabled(
+             this.chain, band, 0,
+           );
+         }
+       }
       const delay = parameters.delay || [350, 0.25, 0.25];
       module._tf_chain_set_delay(this.chain, ...delay);
       const delayGlobalMix = parameters.delayGlobalMix || [0, 0];
@@ -1962,6 +1973,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_fet_compressor(this.chain, ...message.value);
     } else if (message.type === "five-band-eq" && this.ready) {
       this.module._tf_chain_set_five_band_eq(this.chain, ...message.value);
+    } else if (message.type === "five-band-eq-band-enabled" && this.ready) {
+      const band = Number(message.band) | 0;
+      if (band >= 0 && band < 5) {
+        this.module._tf_chain_set_five_band_eq_band_enabled(
+          this.chain, band, message.enabled ? 1 : 0,
+        );
+      }
     } else if (message.type === "looper-command" && this.ready) {
       const accepted = this.module._tf_chain_looper_command(
         this.chain, Number(message.command) | 0,

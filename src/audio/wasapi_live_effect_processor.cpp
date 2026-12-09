@@ -75,6 +75,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::fractal_chromatic_pitch;
         return true;
     }
+    if (text == "five-band-parametric-eq") {
+        effect = WasapiLiveEffectId::five_band_parametric_eq;
+        return true;
+    }
     return false;
 }
 
@@ -102,6 +106,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "adaptive-noise-reducer";
     case WasapiLiveEffectId::fractal_chromatic_pitch:
         return "fractal-chromatic-pitch";
+    case WasapiLiveEffectId::five_band_parametric_eq:
+        return "five-band-parametric-eq";
     }
     return {};
 }
@@ -113,7 +119,8 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     GreerLightspeedParameters greer_lightspeed_config,
     GateExpanderParameters gate_expander_config,
     AdaptiveNoiseReducerParameters adaptive_noise_reducer_config,
-    FractalChromaticPitchParameters fractal_chromatic_pitch_config) noexcept
+    FractalChromaticPitchParameters fractal_chromatic_pitch_config,
+    WasapiFiveBandParametricEQConfig five_band_eq_config) noexcept
     : clean_boost_(0.0F, 48000.0F, 10.0F),
       audio_driven_synth_(48000.0F),
       mono_guitar_synth_config_(mono_guitar_synth_config),
@@ -124,6 +131,7 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
       adaptive_noise_reducer_config_(adaptive_noise_reducer_config),
       adaptive_noise_reducer_(48000.0F, adaptive_noise_reducer_config),
       fractal_chromatic_pitch_config_(fractal_chromatic_pitch_config),
+      five_band_eq_config_(five_band_eq_config),
       peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs),
       selected_effect_(effect) {
     global_output_eq_parameters_.bypass = true;
@@ -187,6 +195,18 @@ bool WasapiLiveEffectProcessor::configure_global_output_eq(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::set_five_band_eq_band_enabled(
+    std::size_t band, bool enabled) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::five_band_parametric_eq ||
+        band >= five_band_eq_requested_enabled_.size() ||
+        !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    five_band_eq_requested_enabled_[band].store(
+        enabled, std::memory_order_release);
+    return true;
+}
+
 std::size_t WasapiLiveEffectProcessor::global_output_eq_memory_bytes()
     const noexcept {
     return global_output_eq_ ? global_output_eq_->memory_bytes() : 0U;
@@ -230,6 +250,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<GuitarGraphicEQ> prepared_guitar_graphic_eq;
     std::unique_ptr<GreerLightspeed> prepared_greer_lightspeed;
     std::unique_ptr<FractalChromaticPitch> prepared_fractal_chromatic_pitch;
+    std::unique_ptr<FiveBandParametricEQ> prepared_five_band_eq;
     bool guitar_graphic_eq_active = false;
     try {
         prepared_output_eq = std::make_unique<XR1GlobalEQ>(
@@ -268,6 +289,11 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                 std::make_unique<FractalChromaticPitch>(
                     sample_rate, fractal_chromatic_pitch_config_);
         }
+        if (selected_effect_ == WasapiLiveEffectId::five_band_parametric_eq) {
+            prepared_five_band_eq = std::make_unique<FiveBandParametricEQ>(
+                sample_rate, processing_channels);
+            prepared_five_band_eq->configure(five_band_eq_config_.bands);
+        }
     } catch (...) {
         return false;
     }
@@ -289,6 +315,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_fractal_chromatic_pitch, true)) {
         return false;
     }
+    if (prepared_five_band_eq && !chain_.add(*prepared_five_band_eq, true)) {
+        return false;
+    }
 
     if (selected_effect_ == WasapiLiveEffectId::audio_driven_synth) {
         audio_driven_synth_.configure(sample_rate,
@@ -303,6 +332,13 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     guitar_graphic_eq_ = std::move(prepared_guitar_graphic_eq);
     greer_lightspeed_ = std::move(prepared_greer_lightspeed);
     fractal_chromatic_pitch_ = std::move(prepared_fractal_chromatic_pitch);
+    five_band_eq_ = std::move(prepared_five_band_eq);
+    for (std::size_t band = 0U; band < five_band_eq_config_.bands.size(); ++band) {
+        const bool enabled = five_band_eq_config_.bands[band].enabled;
+        five_band_eq_requested_enabled_[band].store(
+            enabled, std::memory_order_relaxed);
+        five_band_eq_applied_enabled_[band] = enabled;
+    }
     chain_.reset();
     global_output_eq_->reset();
     peak_limiter_.reset();
@@ -379,6 +415,19 @@ void WasapiLiveEffectProcessor::process(
                                               processing_samples);
     const auto converted_input = convert_channels(
         input, input_channels, processing, processing_channels);
+    if (selected_effect_ == WasapiLiveEffectId::five_band_parametric_eq &&
+        five_band_eq_) {
+        for (std::size_t band = 0U;
+             band < five_band_eq_requested_enabled_.size(); ++band) {
+            const bool requested = five_band_eq_requested_enabled_[band].load(
+                std::memory_order_acquire);
+            if (requested != five_band_eq_applied_enabled_[band]) {
+                five_band_eq_->set_band_enabled(
+                    static_cast<std::uint32_t>(band), requested);
+                five_band_eq_applied_enabled_[band] = requested;
+            }
+        }
+    }
     if (!converted_input.succeeded() || !global_output_eq_ ||
         !chain_.process(processing, processing_channels)) {
         callback_failed_.store(true, std::memory_order_release);

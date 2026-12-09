@@ -133,6 +133,7 @@ bool parse_wasapi_live_host_options(
     bool greer_lightspeed_option_seen = false;
     bool adaptive_noise_reducer_option_seen = false;
     bool fractal_chromatic_pitch_option_seen = false;
+    bool five_band_eq_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -349,6 +350,22 @@ bool parse_wasapi_live_host_options(
             guitar_eq_option_seen = true;
             continue;
         }
+        if (option == "--five-band-eq-band-enabled") {
+            if (arguments.size() - argument < 2U) {
+                error = "--five-band-eq-band-enabled requires band 1–5 and on or off";
+                return false;
+            }
+            std::size_t band = 0U;
+            bool enabled = false;
+            if (!parse_band_index(arguments[argument++], band) ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = "--five-band-eq-band-enabled requires band 1–5 and on or off";
+                return false;
+            }
+            parsed.five_band_parametric_eq.bands[band].enabled = enabled;
+            five_band_eq_option_seen = true;
+            continue;
+        }
         if (option == "--output-eq-bypass") {
             bool bypassed = false;
             if (argument >= arguments.size() ||
@@ -428,6 +445,12 @@ bool parse_wasapi_live_host_options(
         parsed.selected_effect != WasapiLiveEffectId::fractal_chromatic_pitch) {
         error = "Fractal Chromatic Pitch controls require "
                 "--effect fractal-chromatic-pitch";
+        return false;
+    }
+    if (five_band_eq_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::five_band_parametric_eq) {
+        error = "Five-band EQ band controls require "
+                "--effect five-band-parametric-eq";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

@@ -27,7 +27,8 @@ void print_usage(const char* executable) {
               << " [--effect clean-boost|peak-limiter|audio-driven-synth|"
                  "prime-drum-machine|prime-drum-machine-count-in|"
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
-                 "adaptive-noise-reducer|fractal-chromatic-pitch]"
+                 "adaptive-noise-reducer|fractal-chromatic-pitch|"
+                 "five-band-parametric-eq]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--lightspeed-drive 0..1] [--lightspeed-freq 0..1]"
                  " [--lightspeed-loudness-db -12..12]"
@@ -44,6 +45,7 @@ void print_usage(const char* executable) {
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
                  " [--guitar-eq-band 1..N gain-db]..."
+                 " [--five-band-eq-band-enabled 1..5 on|off]..."
                  " [--output-eq-bypass on|off]"
                  " [--output-eq-band 1-5 <type> <assignment> <gain-db>"
                  " <frequency-hz> <q> <bypassed|active>]...\n"
@@ -74,9 +76,14 @@ void print_usage(const char* executable) {
               << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
                  "Band gains are -12..12 dB; Master Q is 0.25..4. "
                  "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
+              << "five-band-parametric-eq starts with five neutral, enabled bands. "
+                 "Use --five-band-eq-band-enabled N on|off to choose startup state; "
+                 "runtime controller changes use a 5 ms project crossfade.\n"
               << "Example: --effect guitar-graphic-eq --guitar-eq-layout 10 "
                  "--guitar-eq-q-mode variable --guitar-eq-master-q 1 "
                  "--guitar-eq-band 5 3\n"
+              << "Example: --effect five-band-parametric-eq "
+                 "--five-band-eq-band-enabled 3 off\n"
               << "Example: --effect mono-guitar-synth "
                  "--mono-guitar-synth-arpeggiator on\n"
               << "Output EQ is separate from the selected effect and defaults bypassed. "
@@ -121,7 +128,8 @@ int main(int argc, char** argv) {
                                         options.greer_lightspeed,
                                         options.gate_expander,
                                         options.adaptive_noise_reducer,
-                                        options.fractal_chromatic_pitch);
+                                        options.fractal_chromatic_pitch,
+                                        options.five_band_parametric_eq);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
@@ -208,6 +216,17 @@ int main(int argc, char** argv) {
                           : "off")
                   << ", formant-shift-semitones="
                   << options.fractal_chromatic_pitch.formant_shift_semitones;
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::five_band_parametric_eq) {
+        std::cout << ", band-enabled=";
+        for (std::size_t band = 0U;
+             band < options.five_band_parametric_eq.bands.size(); ++band) {
+            if (band != 0U) std::cout << ',';
+            std::cout << (options.five_band_parametric_eq.bands[band].enabled
+                              ? "on"
+                              : "off");
+        }
     }
     std::cout << ". Press Ctrl+C to stop.\n";
 

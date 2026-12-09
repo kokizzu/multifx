@@ -6217,6 +6217,42 @@ void run_bench() {
         effect->configure(bands);
         return effect;
     }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("five-band-parametric-eq-five-bands-active", [=] {
+        auto effect = std::make_unique<tabletfx::FiveBandParametricEQ>(
+            static_cast<float>(sample_rate), channels);
+        auto bands = effect->parameters();
+        constexpr std::array<float, 5> gains_db{3.0F, -2.0F, 4.0F, -3.0F, 2.0F};
+        for (std::size_t index = 0; index < bands.size(); ++index) {
+            bands[index].gain_db = gains_db[index];
+            bands[index].enabled = true;
+        }
+        effect->configure(bands);
+        return effect;
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("five-band-parametric-eq-three-active-two-bypassed", [=] {
+        auto effect = std::make_unique<tabletfx::FiveBandParametricEQ>(
+            static_cast<float>(sample_rate), channels);
+        auto bands = effect->parameters();
+        constexpr std::array<float, 5> gains_db{3.0F, -2.0F, 4.0F, -3.0F, 2.0F};
+        for (std::size_t index = 0; index < bands.size(); ++index) {
+            bands[index].gain_db = gains_db[index];
+            bands[index].enabled = index != 1U && index != 3U;
+        }
+        effect->configure(bands);
+        return effect;
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("five-band-parametric-eq-all-bypassed", [=] {
+        auto effect = std::make_unique<tabletfx::FiveBandParametricEQ>(
+            static_cast<float>(sample_rate), channels);
+        auto bands = effect->parameters();
+        constexpr std::array<float, 5> gains_db{3.0F, -2.0F, 4.0F, -3.0F, 2.0F};
+        for (std::size_t index = 0; index < bands.size(); ++index) {
+            bands[index].gain_db = gains_db[index];
+            bands[index].enabled = false;
+        }
+        effect->configure(bands);
+        return effect;
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
     benchmark_one("stadium-seven-band-parametric-eq-max", [=] {
         auto effect = std::make_unique<tabletfx::StadiumSevenBandParametricEQ>(
             static_cast<float>(sample_rate), channels);

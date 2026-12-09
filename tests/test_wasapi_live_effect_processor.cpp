@@ -50,8 +50,12 @@ bool test_live_host_option_parser() {
                     options.fractal_chromatic_pitch.low_cut_hz == 0.0F &&
                     options.fractal_chromatic_pitch.high_cut_hz == 0.0F &&
                     !options.fractal_chromatic_pitch.formant_correction_enabled &&
-                    options.fractal_chromatic_pitch.formant_shift_semitones == 0.0F,
-                "Windows output EQ starts master-bypassed")) return false;
+                    options.fractal_chromatic_pitch.formant_shift_semitones == 0.0F &&
+                    std::all_of(
+                        options.five_band_parametric_eq.bands.begin(),
+                        options.five_band_parametric_eq.bands.end(),
+                        [](const auto& band) { return band.enabled; }),
+                "Windows output EQ starts bypassed and Five-band EQ starts enabled")) return false;
 
     constexpr std::array<std::string_view, 2U> mono_synth_args{
         "--effect", "mono-guitar-synth"};
@@ -214,6 +218,37 @@ bool test_live_host_option_parser() {
                     options.guitar_graphic_eq.band_gains_db[4U] == 6.0F &&
                     options.guitar_graphic_eq.band_gains_db[9U] == -2.0F,
                 "parse ten-band Variable-Q guitar EQ options")) return false;
+
+    constexpr std::array<std::string_view, 8U> five_band_eq_args{
+        "--effect", "five-band-parametric-eq",
+        "--five-band-eq-band-enabled", "3", "off",
+        "--five-band-eq-band-enabled", "5", "off"};
+    if (!expect(parse_wasapi_live_host_options(
+                    five_band_eq_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::five_band_parametric_eq &&
+                    options.five_band_parametric_eq.bands[0U].enabled &&
+                    options.five_band_parametric_eq.bands[1U].enabled &&
+                    !options.five_band_parametric_eq.bands[2U].enabled &&
+                    options.five_band_parametric_eq.bands[3U].enabled &&
+                    !options.five_band_parametric_eq.bands[4U].enabled,
+                "parse per-band startup bypass while retaining enabled defaults")) return false;
+
+    constexpr std::array<std::string_view, 5U> five_band_eq_wrong_effect{
+        "--effect", "peak-limiter",
+        "--five-band-eq-band-enabled", "3", "off"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    five_band_eq_wrong_effect, options, error) &&
+                    error.find("require --effect five-band-parametric-eq") !=
+                        std::string::npos,
+                "reject Five-band EQ startup controls for other effects")) return false;
+
+    constexpr std::array<std::string_view, 5U> five_band_eq_invalid_boolean{
+        "--effect", "five-band-parametric-eq",
+        "--five-band-eq-band-enabled", "3", "maybe"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    five_band_eq_invalid_boolean, options, error),
+                "reject invalid Five-band EQ startup bypass value")) return false;
 
     constexpr std::array<std::string_view, 2U> guitar_eq_without_effect{
         "--guitar-eq-layout", "10"};
@@ -604,6 +639,10 @@ int main() {
                     selected == WasapiLiveEffectId::fractal_chromatic_pitch &&
                     wasapi_live_effect_id(selected) == "fractal-chromatic-pitch",
                 "stable Fractal Chromatic Pitch project-authored ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("five-band-parametric-eq", selected) &&
+                    selected == WasapiLiveEffectId::five_band_parametric_eq &&
+                    wasapi_live_effect_id(selected) == "five-band-parametric-eq",
+                "stable project-authored Five-band Parametric EQ ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
 
@@ -668,6 +707,68 @@ int main() {
                         options.guitar_graphic_eq.outer_band_mode ==
                             GuitarGraphicEQOuterBandMode::Shelving,
                     "ten-band Variable-Q shelving EQ changes audio with zero callback allocations")) return 1;
+    }
+
+    {
+        using tabletfx::audio::WasapiFiveBandParametricEQConfig;
+
+        WasapiFiveBandParametricEQConfig config;
+        config.bands[2U].frequency_hz = 375.0F;
+        config.bands[2U].gain_db = 12.0F;
+        config.bands[2U].q = 0.707F;
+        WasapiLiveEffectProcessor processor(
+            WasapiLiveEffectId::five_band_parametric_eq, {}, {}, {}, {}, {},
+            {}, config);
+        constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+        if (!expect(processor.supported() &&
+                        !processor.set_five_band_eq_band_enabled(2U, false) &&
+                        processor.configure_runtime(runtime) &&
+                        processor.ready() &&
+                        !processor.set_five_band_eq_band_enabled(5U, false),
+                    "prepare Windows Five-band EQ and guard live band indices")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const float sample = 0.1F * std::sin(
+                6.28318530717958647692F *
+                static_cast<float>(frame) / 128.0F);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+
+        double active_difference_energy = 0.0;
+        double bypass_difference_energy = 0.0;
+        const auto allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 24U; ++callback) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+        }
+        for (std::size_t index = 0U; index < output.size(); ++index) {
+            const double difference =
+                static_cast<double>(output[index]) - input[index];
+            active_difference_energy += difference * difference;
+        }
+
+        if (!expect(processor.set_five_band_eq_band_enabled(2U, false),
+                    "queue one live Five-band EQ bypass transition")) return 1;
+        for (std::size_t callback = 0U; callback < 4U; ++callback) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+        }
+        for (std::size_t index = 0U; index < output.size(); ++index) {
+            const double difference =
+                static_cast<double>(output[index]) - input[index];
+            bypass_difference_energy += difference * difference;
+        }
+        const auto allocations_after =
+            allocation_count.load(std::memory_order_relaxed);
+        if (!expect(active_difference_energy > 0.1 &&
+                        bypass_difference_energy < 1.0e-7 &&
+                        allocations_before == allocations_after &&
+                        !processor.callback_failed(),
+                    "Windows live band toggle reaches the 5 ms callback setter without allocation")) return 1;
     }
 
     {

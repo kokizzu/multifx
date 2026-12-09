@@ -928,6 +928,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
 def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = False,
                  volume_pedal_only: bool = False,
                  guitar_graphic_eq_only: bool = False,
+                 five_band_eq_only: bool = False,
                  mercator_distortion_only: bool = False,
                  formant_control_lfo_only: bool = False,
                  headrush_drop_tune_only: bool = False,
@@ -1127,6 +1128,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if poly_sustain_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused Poly Sustain lifecycle test requires the local prerecorded guitar DI fixture."
+            )
+        if five_band_eq_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Five-band EQ bypass test requires the local prerecorded guitar DI fixture."
             )
         if prerecorded_guitar_source is None:
             if (fractal_resonator_input_gain_only or fractal_resonator_effect_only
@@ -1715,6 +1720,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         LocalWebHandler.request_paths = []
         if fractal_plex_verb_only:
             url = base_url + "/web/index.html?selftest=fractal-plex-verb"
+        elif five_band_eq_only:
+            url = base_url + "/web/index.html?selftest=five-band-eq"
         elif guitar_graphic_eq_only:
             url = base_url + "/web/index.html?selftest=guitar-graphic-eq"
         elif project_shimmer_verb_only:
@@ -2449,6 +2456,7 @@ def main() -> None:
     parser.add_argument("action", choices=(
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "test-guitar-graphic-eq",
+        "test-five-band-eq",
         "test-volume-pan", "test-volume-pedal", "test-stereo-filter", "test-stereo-panner",
         "test-stereo-crossover",
         "test-essex-vibe",
@@ -2558,6 +2566,8 @@ def main() -> None:
         browser_test()
     elif action == "test-guitar-graphic-eq":
         browser_test(guitar_graphic_eq_only=True)
+    elif action == "test-five-band-eq":
+        browser_test(five_band_eq_only=True)
     elif action == "test-volume-pedal":
         browser_test(volume_pedal_only=True)
     elif action == "test-mercator-distortion":

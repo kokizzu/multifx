@@ -4,38 +4,38 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "588cf9dac80f23862075a6998a616dd5fb9f2a10",
+  "previous_checkpoint_commit": "6cee348c7eed4828499c2a9162b52d83d11d78a5",
   "latest_audit": {
-    "name": "Fractal FM9-family Chromatic Pitch Formant Correction/Shift",
-    "device": "FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Project-authored Formant Correction/Shift controls on existing Pitch ID 112; no picker row or active inventory change.",
+    "name": "Fender Tone Master Pro EQ-5 per-band bypass role — project-authored ID 59 control",
+    "device": "Fender Tone Master Pro; exact Model Guide H firmware applicability and installed device firmware remain unknown.",
+    "feature": "Project-authored per-band bypass on the existing Five-band Parametric EQ, Equalizer picker ID 59; no new row or inventory change.",
     "date": "2026-12-09",
-    "category": "Pitch",
+    "category": "Equalizer",
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
-        "revision": "November 2026, printed pp. 77–78; lists Formant Correction On/Off on Chromatic, Diatonic, Arpeggiator, and Custom Shifter and Formant Shift ±12 semitones without changing pitch. Defaults, algorithm, DSP, and latency are unspecified."
+        "title": "Tone Master Pro Model Guide H, English",
+        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "revision": "Printed p. 120. The PDF asset is identified as Guide H; exact firmware/revision applicability was not established from accessible revision text."
       },
       {
-        "title": "FM9 downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-09; page describes the guide as Axe-Fx III/FM3 material and lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware is unknown."
+        "title": "Tone Master Pro Firmware and Pro Control App Updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "Checked 2026-12-09; current listed v1.8.87 dated 2026-11-23. v1.8.58 corrects the EQ-5 Band 5 label when neither cut is selected; v1.8.87 notes do not mention EQ-5."
       }
     ],
-    "documented_controls": "Formant Correction On/Off is listed for Chromatic, Diatonic, Arpeggiator, and Custom Shifter. Formant Shift spans -12 to +12 semitones without changing pitch and works with Correction. The Guide publishes no default, algorithm, tracking quality, DSP use, or latency. Exact Mark II Turbo applicability and installed firmware remain unknown.",
-    "project_controls": "Pitch ID 112 adds project-authored Correction Off by default and Shift 0 by default (±12). Shift is inactive while Correction is Off. It reuses the existing PolyPitchShifter spectral-envelope path for each active voice; the feature adds 8 B native/WASM state, no buffer, fixed latency, or process allocation. No Fractal algorithm, control, settings, or sound parity is claimed.",
-    "status": "Native, browser/WASM Play, Windows host/parser, MinGW live-host build, and desktop benchmark checks passed. Correction-On Quad profiles recorded wall deadline misses, and a Quad process-CPU maximum exceeded one callback budget; these profiles are not shown deadline-safe. Correction stays Off by default. Human listening, device timing, exact Mark II Turbo applicability, and installed firmware remain open.",
+    "documented_controls": "The exact-model guide lists per-band BYPASS and Low Cut, Low Shelf, Peaking, High Shelf, and High Cut shapes. Numeric bounds/defaults, bypass defaults, topology, DSP, and latency are unpublished.",
+    "project_controls": "All five bands start enabled at neutral 0 dB gain. Each live enable/bypass change uses a project-authored 5 ms linear crossfade. The feature adds no picker row, delay buffer, or fixed latency and does not claim Fender DSP/settings/sound parity.",
+    "status": "Native focused and full tests, local prerecorded-guitar browser/WASM Play, Windows parser/processor tests, MinGW cross-build, and desktop callback-budget benchmark pass. Human listening, physical hardware comparison, and target-device timing remain open.",
     "verification": {
-      "native": "make -s test-fractal-chromatic-pitch passed CTest 1/1. Regressions cover Off/0 defaults, ±12 bounds, non-finite shift fallback, pitch/formant independence, every active voice, finite output, unchanged fixed latency/state, and zero processing allocations.",
-      "browser": "make -s web-test-fractal-chromatic-pitch passed in HeadlessChrome 151 at 48 kHz stereo with six Play captures from the existing local Guitar-TECHS DI. Correction-neutral changed output RMS by 0.0415979622 versus Off; +12 changed it by 0.0026390280 versus corrected-neutral. These are signal-change checks, not fidelity measures; active effect state was 2,771,560 B.",
-      "windows": "make -s test-windows-host and make -s windows-cross-build passed. Parser coverage includes defaults, bounds, invalid values, and required effect selection; processor tests confirm finite changed stereo output and zero callback allocations. Physical Windows playback was not tested.",
-      "performance": "make -s bench-fractal-chromatic-pitch measured AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames, 2,000 warm-up and 20,000 callbacks/profile. std::clock() process-CPU percentages and wall-time deadline misses are separate metrics. Correction-Off stored +12 Shift paired median CPU delta was 0/0/-0.037 percentage points and p95 delta +2.288/+5.587/+3.825 in Dual/Quad/Quad Delay. Correction-On paired p95 increments were +11.888/+13.275 points in Dual, +21.938/+20.925 in Quad, and +21.712/+22.537 in Quad Delay. Quad On misses were 3/20,000 neutral and 1/20,000 +12; Quad Delay On misses were 2/20,000 and 1/20,000. Neutral-Shift Quad maximum process CPU was 102.825% of budget. Native state is 2,789,168 B, +8 B versus Low/High Cut-only. Full percentiles are in LATENCY_AND_QUALITY.md; no low-risk optimization isolated from the shared shifter path was established.",
-      "documentation": "make -s test-docs passed (330 source requirements and 349 tracked rows); make -s research-verify passed (144 completed checkpoints and 18 queued research items); jq empty research-state.json and git diff --check passed."
+      "native": "make -s test-five-band-eq passed focused core and WASAPI tests; make -s test passed documentation/fixture/descriptor checks and 167/167 CTest cases. Tests cover independent bypass, exact dry all-off output, smooth chunk-independent transitions, and no processing allocations.",
+      "browser": "make -s web-test-five-band-eq passed HeadlessChrome 151 at 48 kHz stereo using existing local Guitar-TECHS DI Play. Enabled versus Band 3 bypassed capture RMS difference was 0.0670239599; active effect memory was 872 B and unchanged by bypass.",
+      "windows": "make -s test-five-band-eq passed parser/processor tests; make -s windows-cross-build compiled the MinGW live host and offline renderer. This is not physical Windows playback.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms), 2,000 warm-up and 5,000 measured callbacks/profile. All-active p50/p95/p99/p99.9/max was 0.2119/0.2873/0.3405/2.0615/15.5580%; three active/two bypassed was 0.1001/0.1707/0.2036/0.4628/1.9422%; all bypassed was 0.0008/0.0011/0.0011/0.0011/0.0169%. No timed callback exceeded budget. Native state is 880 B; active WASM state is 872 B; added fixed latency and processing allocations are zero. These are isolated desktop processor-call shares, not a Fender DSP meter or device guarantee.",
+      "documentation": "make -s test-docs passed (330 source requirements and 349 tracked rows); jq empty research-state.json and git diff --check passed. make -s research-verify is rerun after this latest_audit/current_checkpoint alignment."
     },
     "remaining": [
-      "Human listening, physical FM9/Windows playback, sustained Android/Linux/Windows target timing, exact FM9 Mark II Turbo applicability, and installed firmware remain unverified.",
-      "Some measured Quad Correction-On calls did not meet the wall-time callback deadline; no cause is assigned from the available single benchmark run. No Fractal DSP percentage or hardware deadline guarantee is established."
+      "Human listening, physical Tone Master Pro comparison, and sustained Android/Linux/Windows device timing remain manual.",
+      "Numeric EQ-5 bounds/defaults, bypass defaults, topology, DSP, latency, exact Model Guide H firmware applicability, and installed device firmware remain unpublished or unknown."
     ]
   },
   "continuation_cursor": {
@@ -4097,19 +4097,32 @@
         "Human listening, real-bass tracking quality, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, and sustained Android/Linux/Windows target timing remain open.",
         "The benchmark is an isolated desktop processor measurement and does not establish Fractal DSP usage or device performance."
       ]
+    },
+    {
+      "name": "Fender Tone Master Pro EQ-5 per-band bypass role — project-authored ID 59 control",
+      "date": "2026-12-09",
+      "device": "Fender Tone Master Pro; Model Guide H printed p. 120; firmware history checked through v1.8.87 dated 2026-11-23.",
+      "feature": "Project-authored per-band bypass on existing Five-band Parametric EQ ID 59, without changing picker rows or inventory count.",
+      "source": "Tone Master Pro Model Guide H printed p. 120 and Fender firmware history checked 2026-12-09. The exact firmware applicability of Guide H and installed device firmware are unknown.",
+      "source_urls": [
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "status": "Focused and full native tests, prerecorded local-guitar browser/WASM Play, Windows parser/processor tests, MinGW cross-build, documentation checks, and desktop benchmark pass. All bands are enabled by default; a project-authored 5 ms crossfade controls live bypass. Native state 880 B, active WASM state 872 B, 0 fixed latency, 0 process allocations. All-active p95 callback share 0.2873%; 3 active/2 bypassed 0.1707%; all bypassed 0.0011%. Human listening, physical comparison, and target-device timing remain manual.",
+      "qualification": "The guide lists per-band BYPASS and Low Cut, Low Shelf, Peaking, High Shelf, and High Cut but not numeric ranges/defaults, bypass defaults, topology, DSP, or latency. v1.8.58 corrected the Band 5 label; current v1.8.87 notes do not mention EQ-5. No Fender DSP, settings, or sound parity is claimed."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Synth detector-demand optimization",
-    "date": "2026-12-09",
-    "category": "Performance",
-    "status": "Published on main at 588cf9dac80f23862075a6998a616dd5fb9f2a10; the Formant Correction/Shift work now follows this checkpoint."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Chromatic Pitch Formant Correction/Shift",
     "date": "2026-12-09",
     "category": "Pitch",
-    "status": "Project-authored controls on existing Pitch ID 112 pass native, local-guitar browser/WASM Play, Windows host/parser, MinGW build, and desktop benchmark checks. Correction remains Off by default. The benchmark observed deadline misses in Correction-On Quad profiles and a 102.825% process-CPU maximum; Quad is not shown deadline-safe. Human listening, hardware/target timing, exact Mark II Turbo applicability, and installed firmware remain open."
+    "status": "Published in 1fa7ca108321930571c84b8b0cce1e2fd2def6e2; the follow-up matrix correction is published in 6cee348c7eed4828499c2a9162b52d83d11d78a5."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro EQ-5 per-band bypass role — project-authored ID 59 control",
+    "date": "2026-12-09",
+    "category": "Equalizer",
+    "status": "Project-authored per-band bypass on existing Five-band Parametric EQ ID 59 passed focused and full native tests (167/167 CTests), prerecorded local-guitar browser/WASM Play, Windows parser/processor tests, MinGW cross-build, and callback-budget benchmark. All bands are enabled by default; live bypass crossfades over 5 ms. Native state is 880 B, active WASM effect state is 872 B, added fixed latency is 0 frames, and process allocations are 0. All-active p95 CPU is 0.2873% of one 2.667 ms callback budget; three-active/two-bypassed p95 is 0.1707%; all-bypassed p95 is 0.0011%. Human listening, physical hardware comparison, and sustained target-device timing remain open."
   },
   "next_research": [
     {
@@ -5661,6 +5674,39 @@
       "name": "Fractal FM9-family Chromatic Pitch Formant Correction/Shift",
       "date": "2026-12-09",
       "status": "Automated native, local-guitar browser/WASM Play, Windows host/parser, MinGW build, and desktop CPU benchmark checks pass. Correction remains Off by default; some Quad Correction-On calls missed the wall-time deadline and are not shown deadline-safe. Human listening, hardware/target timing, and exact model/firmware applicability remain open."
+    },
+    {
+      "device": "Fender Tone Master Pro; Model Guide H printed p. 120. Firmware history checked through v1.8.87 dated 2026-11-23; installed device firmware and the guide's exact firmware applicability are unknown.",
+      "feature": "Project-authored per-band bypass on the existing Five-band Parametric EQ, Equalizer picker ID 59; no new row or inventory change.",
+      "date": "2026-12-09",
+      "picker_index": 59,
+      "category": "Equalizer",
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide H, English",
+          "revision": "Printed p. 120. The PDF asset is identified as Guide H; the exact firmware/revision applicability was not established from the accessible revision text.",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf"
+        },
+        {
+          "title": "Tone Master Pro Firmware and Pro Control App Updates",
+          "revision": "Checked 2026-12-09; current listed v1.8.87 dated 2026-11-23. v1.8.58 corrects the EQ-5 Band 5 label when neither cut is selected; v1.8.87 notes do not mention EQ-5.",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        }
+      ],
+      "documented_controls": "The exact-model guide lists per-band BYPASS and the Low Cut, Low Shelf, Peaking, High Shelf, and High Cut shapes. Numeric bounds/defaults, bypass defaults, topology, DSP, and latency are unpublished.",
+      "project_controls": "All five bands start enabled at neutral 0 dB gain, preserving existing default sound. Each live band enable/bypass change crossfades linearly over a project-authored 5 ms. The feature adds no picker row, delay buffer, or fixed latency.",
+      "status": "Native focused tests, full native suite, local prerecorded-guitar browser/WASM Play, Windows parser/processor tests, MinGW cross-build, and desktop callback-budget benchmark pass. No Fender DSP/settings/sound parity is claimed.",
+      "verification": {
+        "native": "make -s test-five-band-eq passed focused Five-band EQ and WASAPI processor tests. make -s test passed documentation/fixture/descriptor checks and 167/167 CTest cases. Regressions cover all-enabled defaults, independent bypass, exact dry output when all bands are off, chunk-independent 5 ms transitions, finite behavior, and no process-time allocations.",
+        "browser": "make -s web-test-five-band-eq passed HeadlessChrome 151 on the existing local Guitar-TECHS guitar DI at 48 kHz stereo. Play captured output with all bands enabled and with Band 3 bypassed; output RMS difference was 0.0670239599. Active effect state was 872 B and did not change on bypass; added fixed latency is 0 frames.",
+        "windows": "make -s test-five-band-eq covered CLI parsing and WASAPI processor runtime state. make -s windows-cross-build compiled the MinGW live host and offline renderer. This is Linux-hosted test coverage and cross-compilation, not physical Windows playback.",
+        "performance": "One repository-wide Release benchmark run on AMD Ryzen 9 5950X, 48 kHz stereo/128-frame callbacks (2.6667 ms), 2,000 warm-up and 5,000 measured callbacks/profile: all-active p50/p95/p99/p99.9/max 0.2119/0.2873/0.3405/2.0615/15.5580%; three active/two bypassed 0.1001/0.1707/0.2036/0.4628/1.9422%; all bypassed 0.0008/0.0011/0.0011/0.0011/0.0169%. No measured callback exceeded one deadline. Native state is 880 B; active WASM state is 872 B. Processing allocations and fixed latency are zero. These are isolated host-call measurements, not Fender DSP or target-device guarantees.",
+        "documentation": "Model Guide H, firmware chronology and unknowns are recorded in brand/FENDER.md; flagship comparison and implementation checklist updated; latency table is in LATENCY_AND_QUALITY.md."
+      },
+      "remaining": [
+        "Human listening, physical Tone Master Pro comparison, and sustained Android/Linux/Windows device timing remain manual.",
+        "Numeric EQ-5 bounds/defaults, bypass defaults, algorithm/topology, DSP, latency, exact Model Guide H firmware applicability, and installed device firmware remain unpublished or unknown."
+      ]
     }
   ],
   "constraints": [

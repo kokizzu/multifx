@@ -1,5 +1,6 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -270,6 +271,118 @@ void test_solo_band_selects_one_frequency_region() {
             "solo band removed the selected center-frequency signal");
 }
 
+void test_each_band_defaults_enabled_and_all_disabled_is_exact_dry() {
+    tabletfx::FiveBandParametricEQ eq(48000.0F, 2);
+    auto bands = eq.parameters();
+    for (const auto& band : bands) {
+        require(band.enabled, "Five-band EQ bands must default enabled");
+    }
+    bands[0].gain_db = 12.0F;
+    bands[2].shape = tabletfx::FiveBandEQShape::LowCut;
+    bands[2].frequency_hz = 250.0F;
+    for (auto& band : bands) band.enabled = false;
+    eq.configure(bands);
+
+    std::vector<float> samples{0.1F, -0.2F, 0.3F, -0.4F, 1.0F, -1.0F,
+                               -0.25F, 0.75F, 0.125F, -0.875F};
+    const auto original = samples;
+    eq.process(samples, 2);
+    require(samples == original,
+            "all bypassed Five-band EQ must be an exact dry passthrough");
+}
+
+void test_bypassing_one_band_preserves_another_band() {
+    constexpr float kSampleRate = 48000.0F;
+    constexpr std::size_t kFrames = 48000;
+    tabletfx::FiveBandParametricEQ eq(kSampleRate, 1);
+    auto bands = eq.parameters();
+    bands[0].frequency_hz = 100.0F;
+    bands[0].gain_db = 12.0F;
+    bands[0].enabled = false;
+    bands[2].frequency_hz = 1000.0F;
+    bands[2].gain_db = 9.0F;
+    eq.configure(bands);
+
+    auto low = make_sine(kSampleRate, 100.0F, kFrames);
+    auto high = make_sine(kSampleRate, 1000.0F, kFrames);
+    eq.process(low, 1);
+    eq.reset();
+    eq.process(high, 1);
+    require(tail_rms(low, 1) > 0.16F && tail_rms(low, 1) < 0.20F,
+            "disabled 100 Hz band still affected its center frequency");
+    require(tail_rms(high, 1) > 0.30F,
+            "disabling one band incorrectly bypassed another enabled band");
+}
+
+void test_live_band_bypass_is_smooth_and_chunk_independent() {
+    constexpr float kSampleRate = 48000.0F;
+    constexpr float kToneHz = 1000.0F;
+    constexpr std::size_t kWarmFrames = 4096;
+    constexpr std::size_t kTransitionFrames = 512;
+    tabletfx::FiveBandParametricEQ whole(kSampleRate, 1);
+    tabletfx::FiveBandParametricEQ chunked(kSampleRate, 1);
+    tabletfx::FiveBandParametricEQ stays_enabled(kSampleRate, 1);
+    auto bands = whole.parameters();
+    bands[2].frequency_hz = kToneHz;
+    bands[2].gain_db = 12.0F;
+    whole.configure(bands);
+    chunked.configure(bands);
+    stays_enabled.configure(bands);
+
+    auto input = make_sine(kSampleRate, kToneHz,
+                           kWarmFrames + kTransitionFrames + 512);
+    std::vector<float> warmup(input.begin(), input.begin() + kWarmFrames);
+    auto warmup_chunked = warmup;
+    auto warmup_enabled = warmup;
+    whole.process(warmup, 1);
+    chunked.process(warmup_chunked, 1);
+    stays_enabled.process(warmup_enabled, 1);
+    whole.set_band_enabled(2, false);
+    chunked.set_band_enabled(2, false);
+
+    std::vector<float> transition_whole(
+        input.begin() + kWarmFrames,
+        input.begin() + kWarmFrames + kTransitionFrames);
+    auto transition_chunked = transition_whole;
+    std::vector<float> transition_enabled(
+        input.begin() + kWarmFrames,
+        input.begin() + kWarmFrames + kTransitionFrames);
+    whole.process(transition_whole, 1);
+    stays_enabled.process(transition_enabled, 1);
+
+    constexpr std::array<std::size_t, 4> kChunkSizes{1, 37, 113, 361};
+    std::size_t offset = 0;
+    for (const auto chunk_size : kChunkSizes) {
+        auto chunk = std::span<float>(transition_chunked).subspan(offset, chunk_size);
+        chunked.process(chunk, 1);
+        offset += chunk_size;
+    }
+    require(offset == transition_chunked.size(),
+            "test chunk sizes did not cover the transition buffer");
+    require(transition_whole == transition_chunked,
+            "band bypass smoothing changed with process() chunk boundaries");
+
+    float maximum_ramped_delta = std::abs(transition_whole[0] - warmup.back());
+    float maximum_enabled_delta = std::abs(transition_enabled[0] - warmup_enabled.back());
+    for (std::size_t i = 1; i < transition_whole.size(); ++i) {
+        maximum_ramped_delta = std::max(
+            maximum_ramped_delta,
+            std::abs(transition_whole[i] - transition_whole[i - 1]));
+        maximum_enabled_delta = std::max(
+            maximum_enabled_delta,
+            std::abs(transition_enabled[i] - transition_enabled[i - 1]));
+    }
+    require(maximum_ramped_delta < maximum_enabled_delta * 1.25F + 0.01F,
+            "live band bypass introduced a discontinuity above the active tone slope");
+
+    std::vector<float> settled_input(
+        input.begin() + kWarmFrames + kTransitionFrames, input.end());
+    auto settled = settled_input;
+    whole.process(settled, 1);
+    require(settled == settled_input,
+            "fully bypassed band did not return to exact dry processing after its ramp");
+}
+
 void test_stereo_state_is_independent_and_nonfinite_input_is_contained() {
     tabletfx::FiveBandParametricEQ eq(48000.0F, 2);
     auto bands = eq.parameters();
@@ -294,7 +407,12 @@ void test_stereo_state_is_independent_and_nonfinite_input_is_contained() {
 
 void test_processing_allocates_nothing() {
     tabletfx::FiveBandParametricEQ eq;
+    auto bands = eq.parameters();
+    bands[2].gain_db = 9.0F;
+    eq.configure(bands);
     std::vector<float> samples(512, 0.125F);
+    eq.process(samples, 2);
+    eq.set_band_enabled(2, false);
     const auto before = allocation_count.load(std::memory_order_relaxed);
     eq.process(samples, 2);
     const auto after = allocation_count.load(std::memory_order_relaxed);
@@ -329,6 +447,9 @@ int main() {
         test_project_peaking2_has_distinct_low_q_response();
         test_project_shelving2_has_cutoff_overshoot();
         test_solo_band_selects_one_frequency_region();
+        test_each_band_defaults_enabled_and_all_disabled_is_exact_dry();
+        test_bypassing_one_band_preserves_another_band();
+        test_live_band_bypass_is_smooth_and_chunk_independent();
         test_stereo_state_is_independent_and_nonfinite_input_is_contained();
         test_processing_allocates_nothing();
         std::cout << "FiveBandEQ tests passed.\n";

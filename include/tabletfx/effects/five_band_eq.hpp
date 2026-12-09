@@ -29,6 +29,7 @@ struct FiveBandEQBand {
     float q = 0.707F;
     FiveBandEQShape shape = FiveBandEQShape::Peaking;
     float slope_db_per_octave = 12.0F;
+    bool enabled = true;
 };
 
 // Project-authored five-band parametric EQ. Parameters are prepared by
@@ -55,6 +56,20 @@ public:
     }
     [[nodiscard]] std::array<FiveBandEQBand, 5> parameters() const noexcept {
         return bands_;
+    }
+
+    // Smooth a live band enable/bypass change over 5 ms. This control is
+    // project-authored; it adds no delay and makes no claim about Fender DSP.
+    // Call between process() calls on the audio thread. Preset/configuration
+    // changes through configure() apply their enabled state immediately.
+    void set_band_enabled(std::uint32_t band, bool enabled) noexcept {
+        if (band >= bands_.size() || bands_[band].enabled == enabled) return;
+        bands_[band].enabled = enabled;
+        const auto ramp_samples = band_enable_ramp_samples();
+        for (std::uint16_t channel = 0; channel < channels_; ++channel) {
+            band_enable_ramps_[channel][band].remaining_samples = ramp_samples;
+        }
+        neutral_ = solo_band_ == 0U && is_neutral_configuration();
     }
 
     // Project audition behavior: 0 disables band solo; 1–5 routes only the
@@ -98,11 +113,36 @@ public:
                                    states_[channel][band][0]);
         }
         for (std::size_t band = 0; band < coefficients_.size(); ++band) {
+            auto& ramp = band_enable_ramps_[channel][band];
+            bool ramp_finished = false;
+            if (ramp.remaining_samples != 0U) {
+                const float target = bands_[band].enabled ? 1.0F : 0.0F;
+                ramp.mix += (target - ramp.mix) /
+                            static_cast<float>(ramp.remaining_samples);
+                --ramp.remaining_samples;
+                if (ramp.remaining_samples == 0U) {
+                    ramp.mix = target;
+                    ramp_finished = true;
+                }
+            }
+            if (ramp.mix <= 0.0F) {
+                if (ramp_finished) states_[channel][band] = {};
+                if (ramp_finished) {
+                    neutral_ = solo_band_ == 0U && is_neutral_configuration();
+                }
+                continue;
+            }
+
+            const float dry = sample;
             for (std::size_t section = 0;
                  section < coefficients_[band].count; ++section) {
                 sample = process_section(
                     sample, coefficients_[band].sections[section],
                     states_[channel][band][section]);
+            }
+            if (ramp.mix < 1.0F) sample = dry + (sample - dry) * ramp.mix;
+            if (ramp_finished) {
+                neutral_ = solo_band_ == 0U && is_neutral_configuration();
             }
         }
         return sample;
@@ -126,6 +166,7 @@ private:
 
         bool bands_are_neutral = true;
         for (std::size_t band = 0; band < bands.size(); ++band) {
+            bands_[band].enabled = bands[band].enabled;
             const float min_hz = use_uniform_frequency_range
                                      ? 20.0F
                                      : kMinimumFrequencyHz[band];
@@ -152,9 +193,15 @@ private:
             coefficients_[band] = make_band(bands_[band], sample_rate_);
             solo_coefficients_[band] = make_band_pass(
                 bands_[band].frequency_hz, bands_[band].q, sample_rate_);
+            for (std::uint16_t channel = 0; channel < channels_; ++channel) {
+                auto& ramp = band_enable_ramps_[channel][band];
+                ramp.mix = bands_[band].enabled ? 1.0F : 0.0F;
+                ramp.remaining_samples = 0U;
+            }
             bands_are_neutral = bands_are_neutral &&
-                                !is_blocking(bands_[band].shape) &&
-                                bands_[band].gain_db == 0.0F;
+                (!bands_[band].enabled ||
+                 (!is_blocking(bands_[band].shape) &&
+                  bands_[band].gain_db == 0.0F));
         }
         neutral_ = solo_band_ == 0U && bands_are_neutral;
         reset();
@@ -197,8 +244,29 @@ private:
         std::uint8_t count = 1;
     };
 
+    struct BandEnableRamp {
+        float mix = 1.0F;
+        std::uint16_t remaining_samples = 0U;
+    };
+
+    [[nodiscard]] std::uint16_t band_enable_ramp_samples() const noexcept {
+        constexpr float kRampSeconds = 0.005F;
+        const auto samples = static_cast<long>(std::lround(
+            sample_rate_ * kRampSeconds));
+        return static_cast<std::uint16_t>(
+            std::clamp(samples, 1L, 65535L));
+    }
+
     [[nodiscard]] bool is_neutral_configuration() const noexcept {
-        for (const auto& band : bands_) {
+        for (std::size_t index = 0; index < bands_.size(); ++index) {
+            bool processes_band = false;
+            for (std::uint16_t channel = 0; channel < channels_; ++channel) {
+                const auto& ramp = band_enable_ramps_[channel][index];
+                processes_band = processes_band || ramp.mix > 0.0F ||
+                                 ramp.remaining_samples != 0U;
+            }
+            if (!processes_band) continue;
+            const auto& band = bands_[index];
             if (is_blocking(band.shape) || band.gain_db != 0.0F) return false;
         }
         return true;
@@ -485,6 +553,7 @@ private:
     std::array<BandCoefficients, 5> coefficients_{};
     std::array<Coefficients, 5> solo_coefficients_{};
     std::array<std::array<std::array<SectionState, 3>, 5>, 2> states_{};
+    std::array<std::array<BandEnableRamp, 5>, 2> band_enable_ramps_{};
 };
 
 } // namespace tabletfx

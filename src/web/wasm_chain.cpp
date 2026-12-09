@@ -2214,8 +2214,20 @@ public:
         }};
         auto* eq = static_cast<tabletfx::FiveBandParametricEQ*>(
             effects_[59].effect.get());
-        eq->configure(bands);
+        auto configured_bands = bands;
+        const auto current_bands = eq->parameters();
+        for (std::size_t band = 0U; band < configured_bands.size(); ++band) {
+            configured_bands[band].enabled = current_bands[band].enabled;
+        }
+        eq->configure(configured_bands);
         eq->set_solo_band(solo_band);
+    }
+
+    void set_five_band_eq_band_enabled(std::uint32_t band,
+                                       bool enabled) noexcept {
+        if (band >= 5U) return;
+        static_cast<tabletfx::FiveBandParametricEQ*>(
+            effects_[59].effect.get())->set_band_enabled(band, enabled);
     }
 
     [[nodiscard]] bool looper_command(std::uint32_t command) noexcept {
@@ -8987,6 +8999,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_five_band_eq(
             f1, g1, q1, shape1, slope1, f2, g2, q2, shape2, slope2,
             f3, g3, q3, shape3, slope3, f4, g4, q4, shape4, slope4,
             f5, g5, q5, shape5, slope5, solo_band);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_five_band_eq_band_enabled(
+    void* opaque, std::uint32_t band, std::uint32_t enabled) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->set_five_band_eq_band_enabled(band, enabled != 0U);
     }
 }
 
