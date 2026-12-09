@@ -208,6 +208,13 @@ void FractalChromaticPitch::rebuild_voice_state_realtime(
     if (index >= voice_state_.size()) return;
     const auto& parameters = parameters_.voices[index];
     auto& state = voice_state_[index];
+    if (pitch_shifters_[index]) {
+        pitch_shifters_[index]->set_formant_controls(
+            parameters_.formant_correction_enabled,
+            parameters_.formant_correction_enabled
+                ? parameters_.formant_shift_semitones
+                : 0.0F);
+    }
     update_voice_pitch(index, 0.0F);
     const float delay_ms = parameters.delay_tempo_beats > 0.0F
         ? 60000.0F * parameters.delay_tempo_beats /
@@ -330,6 +337,8 @@ FractalChromaticPitchParameters FractalChromaticPitch::sanitize(
                                          kMinWetCutHz, kMaxWetCutHz);
     parameters.high_cut_hz = clamp_finite(parameters.high_cut_hz, 0.0F,
                                           kMinWetCutHz, kMaxWetCutHz);
+    parameters.formant_shift_semitones = clamp_finite(
+        parameters.formant_shift_semitones, 0.0F, -12.0F, 12.0F);
     return parameters;
 }
 
@@ -367,7 +376,14 @@ void FractalChromaticPitch::rebuild_voice_states() noexcept {
         state.pan_left = std::cos(pan * kPi * 0.5F);
         state.pan_right = std::sin(pan * kPi * 0.5F);
         state.enabled = parameters.enabled;
-        if (pitch_shifters_[index]) pitch_shifters_[index]->reset();
+        if (pitch_shifters_[index]) {
+            pitch_shifters_[index]->reset();
+            pitch_shifters_[index]->set_formant_controls(
+                parameters_.formant_correction_enabled,
+                parameters_.formant_correction_enabled
+                    ? parameters_.formant_shift_semitones
+                    : 0.0F);
+        }
         state.post_delay_write_frame = 0U;
         state.post_delay_valid_frames = 0U;
     }

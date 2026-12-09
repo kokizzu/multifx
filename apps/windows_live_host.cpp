@@ -38,6 +38,8 @@ void print_usage(const char* executable) {
                  " [--noise-reducer-quiet-hold-ms 50..2000]"
                  " [--fractal-chromatic-low-cut-hz 0..20000]"
                  " [--fractal-chromatic-high-cut-hz 0..20000]"
+                 " [--fractal-chromatic-formant-correction on|off]"
+                 " [--fractal-chromatic-formant-shift-semitones -12..12]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -64,7 +66,11 @@ void print_usage(const char* executable) {
               << "fractal-chromatic-pitch uses the project STFT pitch shifter "
                  "(5.333 ms reported wet latency at 48 kHz); optional first-order "
                  "Low Cut and High Cut affect wet pitch voices only and default "
-                 "off. Cutoffs use 0..20000 Hz, with 0 bypassing the filter.\n"
+                 "off. Cutoffs use 0..20000 Hz, with 0 bypassing the filter. "
+                 "Project Formant Correction defaults off; Formant Shift defaults "
+                 "0 semitones and spans -12..12, inactive unless Correction is on. "
+                 "These formant controls are project-authored and do not claim "
+                 "Fractal algorithm or sound parity.\n"
               << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
                  "Band gains are -12..12 dB; Master Q is 0.25..4. "
                  "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
@@ -195,7 +201,13 @@ int main(int argc, char** argv) {
         std::cout << ", low-cut-hz="
                   << options.fractal_chromatic_pitch.low_cut_hz
                   << ", high-cut-hz="
-                  << options.fractal_chromatic_pitch.high_cut_hz;
+                  << options.fractal_chromatic_pitch.high_cut_hz
+                  << ", formant-correction="
+                  << (options.fractal_chromatic_pitch.formant_correction_enabled
+                          ? "on"
+                          : "off")
+                  << ", formant-shift-semitones="
+                  << options.fractal_chromatic_pitch.formant_shift_semitones;
     }
     std::cout << ". Press Ctrl+C to stop.\n";
 

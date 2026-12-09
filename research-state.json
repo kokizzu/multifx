@@ -4,38 +4,38 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "4916abe289d22100d0850e9f81616567e5adbad5",
+  "previous_checkpoint_commit": "588cf9dac80f23862075a6998a616dd5fb9f2a10",
   "latest_audit": {
-    "name": "Fractal FM9-family Synth detector-demand optimization",
-    "device": "Fractal Audio Blocks Guide family comparison; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Project-only optimization gates shared Guitar/Bass pitch detection on non-Off voices using Pitch + Envelope or Quantize. No Fractal controls, DSP, settings, latency, or sound parity is claimed.",
+    "name": "Fractal FM9-family Chromatic Pitch Formant Correction/Shift",
+    "device": "FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Project-authored Formant Correction/Shift controls on existing Pitch ID 112; no picker row or active inventory change.",
     "date": "2026-12-09",
-    "category": "Performance",
+    "category": "Pitch",
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026, printed p. 102; describes the three-oscillator monophonic Synth and says a voice can be set Off to conserve CPU. Numeric DSP use and exact Mark II Turbo applicability are not specified."
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+        "revision": "November 2026, printed pp. 77–78; lists Formant Correction On/Off on Chromatic, Diatonic, Arpeggiator, and Custom Shifter and Formant Shift ±12 semitones without changing pitch. Defaults, algorithm, DSP, and latency are unspecified."
       },
       {
         "title": "FM9 downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-09; firmware v12.0 lists FM9 Original/Turbo, not Mark II Turbo by name. Installed firmware is unknown."
+        "revision": "Checked 2026-12-09; page describes the guide as Axe-Fx III/FM3 material and lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware is unknown."
       }
     ],
-    "documented_controls": "The November 2026 Blocks Guide describes three-oscillator monophonic tracking and says setting a voice Off helps conserve CPU. It does not specify detector gating, detector CPU, synth DSP budget, or exact Mark II Turbo applicability.",
-    "project_controls": "No new control or picker row. Detector runs only when a non-Off voice uses Pitch + Envelope or Quantize. Manual-frequency and Envelope-only voices bypass shared detection. Diagnostic frequency reports 0 Hz while no voice requires tracking; demand transitions clear detector history and begin a fresh analysis window without resetting active audio/shifter state.",
-    "status": "Automated native, browser/WASM, Windows MinGW, and matched desktop performance checks pass. This is a project-only optimization; exact model applicability, installed firmware, and target-device behavior remain unknown.",
+    "documented_controls": "Formant Correction On/Off is listed for Chromatic, Diatonic, Arpeggiator, and Custom Shifter. Formant Shift spans -12 to +12 semitones without changing pitch and works with Correction. The Guide publishes no default, algorithm, tracking quality, DSP use, or latency. Exact Mark II Turbo applicability and installed firmware remain unknown.",
+    "project_controls": "Pitch ID 112 adds project-authored Correction Off by default and Shift 0 by default (±12). Shift is inactive while Correction is Off. It reuses the existing PolyPitchShifter spectral-envelope path for each active voice; the feature adds 8 B native/WASM state, no buffer, fixed latency, or process allocation. No Fractal algorithm, control, settings, or sound parity is claimed.",
+    "status": "Native, browser/WASM Play, Windows host/parser, MinGW live-host build, and desktop benchmark checks passed. Correction-On Quad profiles recorded wall deadline misses, and a Quad process-CPU maximum exceeded one callback budget; these profiles are not shown deadline-safe. Correction stays Off by default. Human listening, device timing, exact Mark II Turbo applicability, and installed firmware remain open.",
     "verification": {
-      "native": "make -s test-fractal-three-voice-synth-mix passes 1/1 focused CTest. The new regression first failed before the change because an all-Off Synth still reported 330 Hz.",
-      "browser": "make -s web-test-fractal-three-voice-synth-mix passes HeadlessChrome 151 at 48 kHz stereo using local prerecorded Guitar-TECHS DI with three active synth voices; active output and block-level regression checks pass.",
-      "windows": "make -s windows-cross-build compiled all 86 MinGW targets. This is not physical Windows playback.",
-      "performance": "Matched AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.667 ms budget: all-Off p50/p95/p99/p99.9/max fell from 10.7658/14.2924/19.3408/23.0200/36.5564% to 0.0338/0.0585/0.0750/0.2070/2.2485%. Active-profile output checksums matched the pre-change run; all final profiles had zero process allocations and zero deadline misses. Reported native state rose 8 B to 1,030,408 B. No buffer or fixed latency was added; desktop processor time is not Fractal DSP or target-device use.",
-      "documentation": "make -s test-docs passed (331 source requirements, 349 tracked rows); make -s research-verify passed (143 completed checkpoints, 18 queued research items); jq empty research-state.json and git diff --check passed."
+      "native": "make -s test-fractal-chromatic-pitch passed CTest 1/1. Regressions cover Off/0 defaults, ±12 bounds, non-finite shift fallback, pitch/formant independence, every active voice, finite output, unchanged fixed latency/state, and zero processing allocations.",
+      "browser": "make -s web-test-fractal-chromatic-pitch passed in HeadlessChrome 151 at 48 kHz stereo with six Play captures from the existing local Guitar-TECHS DI. Correction-neutral changed output RMS by 0.0415979622 versus Off; +12 changed it by 0.0026390280 versus corrected-neutral. These are signal-change checks, not fidelity measures; active effect state was 2,771,560 B.",
+      "windows": "make -s test-windows-host and make -s windows-cross-build passed. Parser coverage includes defaults, bounds, invalid values, and required effect selection; processor tests confirm finite changed stereo output and zero callback allocations. Physical Windows playback was not tested.",
+      "performance": "make -s bench-fractal-chromatic-pitch measured AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames, 2,000 warm-up and 20,000 callbacks/profile. std::clock() process-CPU percentages and wall-time deadline misses are separate metrics. Correction-Off stored +12 Shift paired median CPU delta was 0/0/-0.037 percentage points and p95 delta +2.288/+5.587/+3.825 in Dual/Quad/Quad Delay. Correction-On paired p95 increments were +11.888/+13.275 points in Dual, +21.938/+20.925 in Quad, and +21.712/+22.537 in Quad Delay. Quad On misses were 3/20,000 neutral and 1/20,000 +12; Quad Delay On misses were 2/20,000 and 1/20,000. Neutral-Shift Quad maximum process CPU was 102.825% of budget. Native state is 2,789,168 B, +8 B versus Low/High Cut-only. Full percentiles are in LATENCY_AND_QUALITY.md; no low-risk optimization isolated from the shared shifter path was established.",
+      "documentation": "make -s test-docs passed (330 source requirements and 349 tracked rows); make -s research-verify passed (144 completed checkpoints and 18 queued research items); jq empty research-state.json and git diff --check passed."
     },
     "remaining": [
-      "Human listening, real-bass tracking quality, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, and sustained Android/Linux/Windows target timing remain open.",
-      "The benchmark is an isolated desktop processor measurement and does not establish Fractal DSP usage or device performance."
+      "Human listening, physical FM9/Windows playback, sustained Android/Linux/Windows target timing, exact FM9 Mark II Turbo applicability, and installed firmware remain unverified.",
+      "Some measured Quad Correction-On calls did not meet the wall-time callback deadline; no cause is assigned from the available single benchmark run. No Fractal DSP percentage or hardware deadline guarantee is established."
     ]
   },
   "continuation_cursor": {
@@ -4033,6 +4033,41 @@
       ]
     },
     {
+      "name": "Fractal FM9-family Chromatic Pitch Formant Correction/Shift",
+      "device": "FM9 family; exact FM9 Mark II Turbo applicability and installed firmware unknown",
+      "feature": "Project-authored Formant Correction and Shift controls on existing Pitch ID 112; no picker row or membership-count change.",
+      "date": "2026-12-09",
+      "picker_index": 112,
+      "display_number": 113,
+      "category": "Pitch",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+          "revision": "November 2026, printed pp. 77–78; checked 2026-12-09. Formant Correction On/Off is listed for Chromatic, Diatonic, Arpeggiator, and Custom Shifter. Formant Shift is ±12 semitones without changing pitch and works with Correction. Defaults, algorithm, DSP, and latency are unspecified."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-09. The page describes the guide as Axe-Fx III/FM3 material and lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo separately; installed firmware is unknown."
+        }
+      ],
+      "documented_controls": "The November 2026 Blocks Guide lists Formant Correction On/Off for Chromatic, Diatonic, Arpeggiator, and Custom Shifter. Formant Shift spans -12 to +12 semitones without changing pitch and works together with Correction. The Guide publishes no default, algorithm, tracking quality, DSP use, or latency. The PDF names FM9, while the live FM9 Downloads page says Axe-Fx III/FM3 and its v12.0 list names Original/Turbo, not Mark II Turbo. Exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "project_controls": "Project-authored controls on existing Pitch ID 112: Formant Correction defaults Off; Formant Shift defaults 0 and spans -12...+12 semitones. Shift is inactive when Correction is Off and does not change musical pitch transposition. Uses the existing PolyPitchShifter spectral-envelope path on each active voice; adds 8 B native / 8 B WASM effect state, with no new buffers, fixed latency, or process allocations. At 48 kHz the existing shifter retains 5.333 ms reported wet latency and immediate dry path. No Fractal algorithm, defaults, controls, DSP, settings, or sound parity is claimed.",
+      "status": "Automated native, browser/WASM Play, Windows parser/processor, MinGW live-host build, and desktop benchmark checks pass. The existing Pitch row, effect ID, and active inventory are unchanged. Correction-On Quad profiles recorded wall deadline misses, and one Quad process-CPU maximum exceeded one callback budget; the Quad mode is not shown deadline-safe. Correction stays Off by default. Full percentiles and qualifications are in LATENCY_AND_QUALITY.md.",
+      "verification": {
+        "native": "make -s test-fractal-chromatic-pitch passed CTest 1/1. Focused regressions cover Off/0 defaults, ±12 bounds, non-finite shift fallback, pitch/formant independence, every active voice, finite output, no new fixed latency/state, and zero processing allocations.",
+        "browser": "make -s web-test-fractal-chromatic-pitch passed in HeadlessChrome 151 at 48 kHz stereo with six Play captures from the existing local Guitar-TECHS DI. Payload mapping, disabled/default controls, Correction enable and ±12 range passed. Correction at neutral Shift differed from Correction Off by RMS 0.0415979622; +12 Shift differed from corrected-neutral by 0.0026390280. These are signal-change checks, not fidelity measures. Active effect state was 2,771,560 B.",
+        "windows": "make -s test-windows-host and make -s windows-cross-build passed. Parser tests cover default, both bounds, invalid values, and the required effect selection; the WASAPI processor test confirms finite changed stereo output and zero callback allocations. The MinGW live host compiled; physical Windows playback was not tested.",
+        "performance": "make -s bench-fractal-chromatic-pitch on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warm-up and 20,000 measured callbacks per profile. cpu_*_pct uses std::clock() process CPU time; deadline misses use wall time. Correction Off/Shift-only paired median delta was 0 pp in Dual/Quad and -0.037 pp in Quad Delay; paired p95 deltas were +2.288/+5.587/+3.825 pp. Correction-On paired p95 deltas were +11.888/+13.275 pp in Dual, +21.938/+20.925 pp in Quad, and +21.712/+22.537 pp in Quad Delay for 0/+12 Shift. Total Correction-On p95 was 29.925/31.800% Dual, 53.175/49.763% Quad, and 52.650/55.088% Quad Delay. Quad Correction-On had 3/20,000 and 1/20,000 wall misses for neutral/+12; Quad Delay had 2/20,000 and 1/20,000. Neutral-Shift Quad maximum process CPU was 102.825% of budget; no cause is assigned to the misses. No low-risk optimization isolated from the shared shifter behavior was established. Native state is 2,789,168 B, +8 B versus Low/High Cut-only. These are whole project processor percentages, not Fractal DSP or target-device measurements; Quad Correction-On is not shown deadline-safe."
+      },
+      "remaining": [
+        "Manual listening, physical FM9/Windows playback, and sustained Android/Linux/Windows target-device timing remain.",
+        "Exact FM9 Mark II Turbo control availability and installed firmware remain unverified; manufacturer defaults and the Formant algorithm are undocumented.",
+        "No Fractal algorithm, control law, settings, DSP, or sound parity is claimed. Correction remains Off by default because the measured Quad profiles do not establish deadline safety."
+      ]
+    },
+    {
       "name": "Fractal FM9-family Synth detector-demand optimization",
       "device": "Fractal Audio Blocks Guide family comparison; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
       "feature": "Project-only optimization gates shared Guitar/Bass pitch detection on non-Off voices using Pitch + Envelope or Quantize. It does not add Fractal controls, DSP, settings, latency, or sound parity.",
@@ -4065,16 +4100,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Chromatic Pitch wet Low/High Cut",
-    "date": "2026-12-09",
-    "category": "Pitch",
-    "status": "Published on main; follow-up Windows pitch-cut reporting commit 4916abe289d22100d0850e9f81616567e5adbad5 is the immediately prior checkpoint."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Synth detector-demand optimization",
     "date": "2026-12-09",
     "category": "Performance",
-    "status": "Project-only detector demand gating on Synth ID 78 is implemented and verified in native, browser/WASM, Windows MinGW, and matched desktop benchmark checks. All-Off p95 fell from 14.2924% to 0.0585%; active output checksums matched. Human listening, real-bass response, exact model applicability, and sustained device timing remain open; no Fractal parity is claimed."
+    "status": "Published on main at 588cf9dac80f23862075a6998a616dd5fb9f2a10; the Formant Correction/Shift work now follows this checkpoint."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Chromatic Pitch Formant Correction/Shift",
+    "date": "2026-12-09",
+    "category": "Pitch",
+    "status": "Project-authored controls on existing Pitch ID 112 pass native, local-guitar browser/WASM Play, Windows host/parser, MinGW build, and desktop benchmark checks. Correction remains Off by default. The benchmark observed deadline misses in Correction-On Quad profiles and a 102.825% process-CPU maximum; Quad is not shown deadline-safe. Human listening, hardware/target timing, exact Mark II Turbo applicability, and installed firmware remain open."
   },
   "next_research": [
     {
@@ -5621,6 +5656,11 @@
       "name": "Fractal FM9-family Synth detector-demand optimization",
       "date": "2026-12-09",
       "status": "Automated native, browser/WASM, Windows MinGW, and matched performance checks pass; only human listening, physical comparison, and target-device validation remain."
+    },
+    {
+      "name": "Fractal FM9-family Chromatic Pitch Formant Correction/Shift",
+      "date": "2026-12-09",
+      "status": "Automated native, local-guitar browser/WASM Play, Windows host/parser, MinGW build, and desktop CPU benchmark checks pass. Correction remains Off by default; some Quad Correction-On calls missed the wall-time deadline and are not shown deadline-safe. Human listening, hardware/target timing, and exact model/firmware applicability remain open."
     }
   ],
   "constraints": [

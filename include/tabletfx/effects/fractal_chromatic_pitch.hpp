@@ -68,6 +68,13 @@ struct FractalChromaticPitchParameters {
     // the 0–20 kHz ranges and disabled defaults are project choices.
     float low_cut_hz = 0.0F;
     float high_cut_hz = 0.0F;
+    // Project-authored spectral-envelope controls corresponding to the
+    // November 2026 Fractal Blocks Guide's Pitch Formant Correction/Shift.
+    // Correction defaults Off; Shift is neutral at 0 and limited to ±12
+    // semitones. These use the shared project PolyPitchShifter path, not
+    // Fractal DSP, control defaults, or sound parity.
+    bool formant_correction_enabled = false;
+    float formant_shift_semitones = 0.0F;
 };
 
 // Project-authored, fixed-shift, parallel pitch voices inspired by the

@@ -241,13 +241,35 @@ bool parse_wasapi_live_host_options(
             adaptive_noise_reducer_option_seen = true;
             continue;
         }
+        if (option == "--fractal-chromatic-formant-correction") {
+            bool enabled = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = "--fractal-chromatic-formant-correction requires on or off";
+                return false;
+            }
+            parsed.fractal_chromatic_pitch.formant_correction_enabled = enabled;
+            fractal_chromatic_pitch_option_seen = true;
+            continue;
+        }
         if (option == "--fractal-chromatic-low-cut-hz" ||
-            option == "--fractal-chromatic-high-cut-hz") {
+            option == "--fractal-chromatic-high-cut-hz" ||
+            option == "--fractal-chromatic-formant-shift-semitones") {
             float value = 0.0F;
             if (argument >= arguments.size() ||
                 !parse_float(arguments[argument++], value)) {
                 error = std::string(option) + " requires a finite numeric value";
                 return false;
+            }
+            if (option == "--fractal-chromatic-formant-shift-semitones") {
+                if (value < -12.0F || value > 12.0F) {
+                    error = std::string(option) +
+                            " must be within -12..12 semitones";
+                    return false;
+                }
+                parsed.fractal_chromatic_pitch.formant_shift_semitones = value;
+                fractal_chromatic_pitch_option_seen = true;
+                continue;
             }
             if (value < 0.0F || value > 20000.0F) {
                 error = std::string(option) +
@@ -404,7 +426,7 @@ bool parse_wasapi_live_host_options(
     }
     if (fractal_chromatic_pitch_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::fractal_chromatic_pitch) {
-        error = "Fractal Chromatic Pitch cutoffs require "
+        error = "Fractal Chromatic Pitch controls require "
                 "--effect fractal-chromatic-pitch";
         return false;
     }

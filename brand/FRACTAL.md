@@ -429,19 +429,50 @@ feedback capture, before wet/dry Mix. They add no buffer or fixed latency; the
 dry remains immediate. The implementation does not claim Fractal filter
 topology, parameter defaults/ranges, settings, DSP, or sound parity.
 
-Pitch ID 112 does **not** implement the Guide's Detector Source, Pitch Tracking,
-or Formant Correction controls. The browser/native chain has no independently
-selectable physical detector-input bus, and ID 112 performs fixed shifting
-without input-note detection, so the documented choices are not exposed as
-cosmetic controls. The separate Custom Shifter at ID 146 has project-authored
-formant-envelope controls; they are not Fractal controls or algorithm parity
-and do not apply to ID 112. The existing
+**Pitch Formant Correction / Shift audit (2026-12-09):** the November 2026
+Blocks Guide, printed pp. 77–78, lists Formant Correction On/Off for Chromatic,
+Diatonic, Arpeggiator, and Custom Shifter, plus Formant Shift from −12 to +12
+semitones without changing pitch; Shift works together with Correction. The
+Guide does not state the controls' defaults, algorithm, DSP use, or latency.
+The FM9 Downloads page describes the Guide as covering Axe-Fx III/FM3 even
+though the PDF names FM9; the page lists v12.0 firmware for FM9 Original/Turbo,
+not Mark II Turbo by name. Exact Mark II Turbo availability and installed
+firmware remain unknown.
+
+Project Pitch ID 112 now exposes a project-authored Formant Correction toggle
+(Off default) and Formant Shift (0-semitone default, −12…+12). Shift is inactive
+while Correction is Off. The controls reuse the existing `PolyPitchShifter`
+spectral-envelope path on every active pitch voice; they add no buffer, fixed
+latency, or process allocation and add 8 B to reported native and browser
+effect state. Project tests establish independence from musical pitch
+transposition, not tracking-note changes or Fractal algorithm behavior. This
+implementation does not claim Fractal controls, defaults, DSP, settings, or
+sound parity. The separate Custom Shifter at ID 146 also has project-authored
+formant-envelope controls; neither implementation establishes the other's
+hardware behavior.
+
+The matched Release benchmark for Formant Correction used `std::clock()`
+process CPU time and counted deadline misses separately with wall time. It
+observed 1–3 wall misses per 20,000 callbacks in Correction-On Quad profiles;
+one neutral-Shift Quad process-CPU maximum was 102.825% of a callback budget.
+No cause is assigned to these misses, and the Quad Correction-On profiles are
+not shown deadline-safe. Code inspection traces the added work to the existing
+per-channel/per-voice cepstral envelope calculation. No low-risk optimization
+isolated to Pitch ID 112 was justified without changing the shared shifter
+behavior used by other effects, so the control remains Off by default. Full
+percentiles and paired deltas are recorded in `LATENCY_AND_QUALITY.md`.
+
+Pitch ID 112 still does **not** implement the Guide's Detector Source or Pitch
+Tracking controls. The browser/native chain has no independently selectable
+physical detector-input bus, and ID 112 performs fixed shifting without
+input-note detection, so those documented choices are not exposed as cosmetic
+controls. The existing
 `FractalChromaticHarmonizer` implements Quad Chromatic Delay's feedback-after-
 shift topology, with a separate post-shift feedback path per voice. The new
 `FractalChromaticPitch` implementation adds Dual mode's cross-coupled
 pre-shifter feedback path. Native tests exercise both project-authored feedback
 behaviors. They do not establish Fractal DSP, settings, tracking quality, or
-sound parity. Formant behavior and tracking quality remain unverified.
+sound parity. Input-note tracking quality remains unverified.
 
 ### Verification and performance
 
@@ -458,6 +489,21 @@ sound parity. Formant behavior and tracking quality remain unverified.
   Low/High Cut with zero callback allocations. `make windows-cross-build`
   compiled the MinGW Windows live host. Physical Windows playback remains
   untested.
+- Formant follow-up (`make test-fractal-chromatic-pitch`) verifies Off/0 project
+  defaults, ±12-semitone clamping, pitch/formant independence, all-active-voice
+  control propagation, finite output, unchanged fixed latency/state, and zero
+  processing allocations. The HeadlessChrome browser test completed six local
+  Guitar-TECHS DI Play captures; Correction at 0 Shift changed output by RMS
+  0.04159796 and Correction at +12 changed it by RMS 0.00263903 from the
+  corrected neutral capture. These are capture-change checks, not fidelity
+  measures. WASAPI host parser/processor tests and the MinGW live-host build
+  passed for the new controls; physical Windows playback remains untested.
+- Formant benchmark details are in `LATENCY_AND_QUALITY.md`. Correction Off
+  retains the existing pitch-block workload, while the new correction path adds
+  about 11.9–13.3 percentage points p95 in Dual and 20.9–22.5 points in Quad
+  modes on the measured desktop. Quad Correction On had 1–3 wall deadline
+  misses in 20,000 callbacks per profile; this cost is project CPU, not Fractal
+  DSP use, and needs target-device timing.
 - `make bench-fractal-chromatic-pitch` measured 48 kHz stereo, 128-frame
   callbacks, and a 2.667 ms callback budget. Across 20,000 callbacks, Dual
   p50/p95/p99/p99.9/max was 6.08/6.72/10.46/23.42/78.27 µs

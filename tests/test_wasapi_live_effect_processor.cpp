@@ -48,7 +48,9 @@ bool test_live_host_option_parser() {
                     options.adaptive_noise_reducer.learn_below_dbfs == -36.0F &&
                     options.adaptive_noise_reducer.quiet_hold_ms == 250.0F &&
                     options.fractal_chromatic_pitch.low_cut_hz == 0.0F &&
-                    options.fractal_chromatic_pitch.high_cut_hz == 0.0F,
+                    options.fractal_chromatic_pitch.high_cut_hz == 0.0F &&
+                    !options.fractal_chromatic_pitch.formant_correction_enabled &&
+                    options.fractal_chromatic_pitch.formant_shift_semitones == 0.0F,
                 "Windows output EQ starts master-bypassed")) return false;
 
     constexpr std::array<std::string_view, 2U> mono_synth_args{
@@ -126,6 +128,48 @@ bool test_live_host_option_parser() {
                     options.fractal_chromatic_pitch.low_cut_hz == 0.0F &&
                     options.fractal_chromatic_pitch.high_cut_hz == 20000.0F,
                 "accept bypass and 20 kHz Fractal cutoff bounds")) return false;
+
+    constexpr std::array<std::string_view, 6U> fractal_pitch_formant_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-formant-correction", "on",
+        "--fractal-chromatic-formant-shift-semitones", "12"};
+    if (!expect(parse_wasapi_live_host_options(
+                    fractal_pitch_formant_args, options, error) &&
+                    options.fractal_chromatic_pitch.formant_correction_enabled &&
+                    options.fractal_chromatic_pitch.formant_shift_semitones == 12.0F,
+                "parse Fractal Chromatic Formant Correction and +12 semitones")) return false;
+
+    constexpr std::array<std::string_view, 6U> fractal_pitch_formant_lower_bound{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-formant-correction", "off",
+        "--fractal-chromatic-formant-shift-semitones", "-12"};
+    if (!expect(parse_wasapi_live_host_options(
+                    fractal_pitch_formant_lower_bound, options, error) &&
+                    !options.fractal_chromatic_pitch.formant_correction_enabled &&
+                    options.fractal_chromatic_pitch.formant_shift_semitones == -12.0F,
+                "accept -12 semitone stored shift while correction is off")) return false;
+
+    constexpr std::array<std::string_view, 2U> fractal_pitch_formant_without_effect{
+        "--fractal-chromatic-formant-correction", "on"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_pitch_formant_without_effect, options, error) &&
+                    error.find("require --effect fractal-chromatic-pitch") !=
+                        std::string::npos,
+                "require Fractal Chromatic Pitch selection for formant controls")) return false;
+
+    constexpr std::array<std::string_view, 4U> fractal_pitch_formant_bad_shift{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-formant-shift-semitones", "12.1"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_pitch_formant_bad_shift, options, error),
+                "reject Fractal Chromatic formant shift above +12 semitones")) return false;
+
+    constexpr std::array<std::string_view, 4U> fractal_pitch_formant_bad_boolean{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-formant-correction", "maybe"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_pitch_formant_bad_boolean, options, error),
+                "reject invalid Fractal Chromatic Formant Correction value")) return false;
 
     constexpr std::array<std::string_view, 6U> fractal_pitch_crossed_cutoffs{
         "--effect", "fractal-chromatic-pitch",
@@ -831,6 +875,82 @@ int main() {
                         !unfiltered.callback_failed() &&
                         !filtered.callback_failed(),
                     "Windows Fractal wet High Cut changes stereo audio without callback allocations")) return 1;
+    }
+
+    {
+        using tabletfx::audio::WasapiLiveHostOptions;
+        using tabletfx::audio::parse_wasapi_live_host_options;
+
+        tabletfx::FractalChromaticPitchParameters correction_off_parameters;
+        correction_off_parameters.mix = 1.0F;
+        WasapiLiveHostOptions correction_options;
+        std::string option_error;
+        constexpr std::array<std::string_view, 6U> correction_args{
+            "--effect", "fractal-chromatic-pitch",
+            "--fractal-chromatic-formant-correction", "on",
+            "--fractal-chromatic-formant-shift-semitones", "9"};
+        if (!expect(parse_wasapi_live_host_options(
+                        correction_args, correction_options, option_error),
+                    "parse Fractal formant controls before live processor setup")) return 1;
+        auto correction_on_parameters = correction_options.fractal_chromatic_pitch;
+        correction_on_parameters.mix = 1.0F;
+        WasapiLiveEffectProcessor correction_off(
+            WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
+            correction_off_parameters);
+        WasapiLiveEffectProcessor correction_on(
+            correction_options.selected_effect, {}, {}, {}, {}, {},
+            correction_on_parameters);
+        constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+        if (!expect(correction_off.configure_runtime(runtime) &&
+                        correction_on.configure_runtime(runtime),
+                    "prepare Fractal formant processors before WASAPI callbacks")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> correction_off_output{};
+        std::array<float, 256U> correction_on_output{};
+        double difference_energy = 0.0;
+        bool finite_output = true;
+        const auto allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 256U; ++callback) {
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                const double absolute_frame =
+                    static_cast<double>(callback * 128U + frame);
+                const double phase =
+                    6.28318530717958647692 * absolute_frame / 48000.0;
+                const float sample = static_cast<float>(
+                    0.1 * std::sin(440.0 * phase) +
+                    0.05 * std::sin(880.0 * phase) +
+                    0.025 * std::sin(1760.0 * phase));
+                input[frame * 2U] = sample;
+                input[frame * 2U + 1U] = sample;
+            }
+            WasapiLiveEffectProcessor::process_callback(
+                &correction_off, input.data(), 2U,
+                correction_off_output.data(), 2U, 128U);
+            WasapiLiveEffectProcessor::process_callback(
+                &correction_on, input.data(), 2U,
+                correction_on_output.data(), 2U, 128U);
+            if (callback >= 32U) {
+                for (std::size_t index = 0U; index < correction_on_output.size(); ++index) {
+                    finite_output = finite_output &&
+                        std::isfinite(correction_off_output[index]) &&
+                        std::isfinite(correction_on_output[index]);
+                    const double difference =
+                        static_cast<double>(correction_on_output[index]) -
+                        correction_off_output[index];
+                    difference_energy += difference * difference;
+                }
+            }
+        }
+        const auto allocations_after =
+            allocation_count.load(std::memory_order_relaxed);
+        if (!expect(finite_output && difference_energy > 1.0e-4 &&
+                        allocations_before == allocations_after &&
+                        correction_off.ready() && correction_on.ready() &&
+                        !correction_off.callback_failed() &&
+                        !correction_on.callback_failed(),
+                    "Windows Fractal Formant Correction/Shift changes stereo guitar-like audio without callback allocations")) return 1;
     }
 
     {

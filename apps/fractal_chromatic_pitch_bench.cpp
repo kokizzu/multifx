@@ -41,7 +41,8 @@ double percentile(const std::vector<double>& sorted, double fraction) {
 
 tabletfx::FractalChromaticPitchParameters make_parameters(
     tabletfx::FractalChromaticPitchMode mode, float low_cut_hz,
-    float high_cut_hz) {
+    float high_cut_hz, bool formant_correction_enabled = false,
+    float formant_shift_semitones = 0.0F) {
     tabletfx::FractalChromaticPitchParameters parameters{};
     parameters.mode = mode;
     parameters.stereo_input = true;
@@ -50,6 +51,8 @@ tabletfx::FractalChromaticPitchParameters make_parameters(
     parameters.lfo_depth_cents = 50.0F;
     parameters.low_cut_hz = low_cut_hz;
     parameters.high_cut_hz = high_cut_hz;
+    parameters.formant_correction_enabled = formant_correction_enabled;
+    parameters.formant_shift_semitones = formant_shift_semitones;
     const std::size_t voices = mode == tabletfx::FractalChromaticPitchMode::Dual
                                    ? 2U
                                    : 4U;
@@ -76,11 +79,15 @@ tabletfx::FractalChromaticPitchParameters make_parameters(
 
 PairedMeasurement measure_pair(tabletfx::FractalChromaticPitchMode mode,
                                float low_cut_hz, float high_cut_hz,
-                               double budget_microseconds) {
+                               double budget_microseconds,
+                               bool formant_correction_enabled = false,
+                               float formant_shift_semitones = 0.0F) {
     tabletfx::FractalChromaticPitch bypassed_effect(
         kSampleRate, make_parameters(mode, 0.0F, 0.0F));
     tabletfx::FractalChromaticPitch filtered_effect(
-        kSampleRate, make_parameters(mode, low_cut_hz, high_cut_hz));
+        kSampleRate, make_parameters(mode, low_cut_hz, high_cut_hz,
+                                     formant_correction_enabled,
+                                     formant_shift_semitones));
     const std::size_t channels = 2U;
     const std::size_t sample_count = kFramesPerCallback * channels;
     std::vector<float> input(sample_count);
@@ -186,10 +193,15 @@ PairedMeasurement measure_pair(tabletfx::FractalChromaticPitchMode mode,
 
 void print_measurement(const char* mode_name, const char* profile_name,
                        float low_cut_hz, float high_cut_hz,
-                       const Measurement& measurement) {
+                       const Measurement& measurement,
+                       bool formant_correction_enabled = false,
+                       float formant_shift_semitones = 0.0F) {
     std::cout << "mode=" << mode_name << " profile=" << profile_name
               << " low_cut_hz=" << low_cut_hz
               << " high_cut_hz=" << high_cut_hz
+              << " formant_correction="
+              << (formant_correction_enabled ? "on" : "off")
+              << " formant_shift_semitones=" << formant_shift_semitones
               << " memory_bytes=" << measurement.memory_bytes
               << " cpu_p50_pct=" << percentile(measurement.callback_percent, 0.50)
               << " cpu_p95_pct=" << percentile(measurement.callback_percent, 0.95)
@@ -200,9 +212,9 @@ void print_measurement(const char* mode_name, const char* profile_name,
               << kCallbacks << '\n';
 }
 
-void print_delta(const char* mode_name,
+void print_delta(const char* mode_name, const char* profile_name,
                  const std::vector<double>& paired_delta) {
-    std::cout << "mode=" << mode_name << " profile=filtered_minus_bypassed"
+    std::cout << "mode=" << mode_name << " profile=" << profile_name
               << " paired_cpu_p50_pct_points=" << percentile(paired_delta, 0.50)
               << " paired_cpu_p95_pct_points=" << percentile(paired_delta, 0.95)
               << '\n';
@@ -247,7 +259,31 @@ void run_case(tabletfx::FractalChromaticPitchMode mode) {
                       measurement.bypassed);
     print_measurement(mode_name, "low200_high8000", kRepresentativeLowCutHz,
                       kRepresentativeHighCutHz, measurement.filtered);
-    print_delta(mode_name, measurement.filtered_minus_bypassed_percent);
+    print_delta(mode_name, "filtered_minus_bypassed",
+                measurement.filtered_minus_bypassed_percent);
+
+    const PairedMeasurement disabled_shift_measurement = measure_pair(
+        mode, 0.0F, 0.0F, budget_microseconds, false, 12.0F);
+    print_measurement(mode_name, "formant_off_shift12_noop", 0.0F, 0.0F,
+                      disabled_shift_measurement.filtered, false, 12.0F);
+    print_delta(mode_name, "formant_off_shift12_minus_off",
+                disabled_shift_measurement.filtered_minus_bypassed_percent);
+
+    for (const float formant_shift_semitones : {0.0F, 12.0F}) {
+        const PairedMeasurement formant_measurement = measure_pair(
+            mode, 0.0F, 0.0F, budget_microseconds, true,
+            formant_shift_semitones);
+        const char* formant_profile = formant_shift_semitones == 0.0F
+                                          ? "formant_on_neutral"
+                                          : "formant_on_shift12";
+        print_measurement(mode_name, "formant_off", 0.0F, 0.0F,
+                          formant_measurement.bypassed);
+        print_measurement(mode_name, formant_profile, 0.0F, 0.0F,
+                          formant_measurement.filtered, true,
+                          formant_shift_semitones);
+        print_delta(mode_name, "formant_on_minus_off",
+                    formant_measurement.filtered_minus_bypassed_percent);
+    }
 }
 
 } // namespace

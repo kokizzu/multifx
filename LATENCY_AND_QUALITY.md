@@ -1,5 +1,80 @@
 # Latency, quality, and DSP-load protocol
 
+## Fractal FM9-family Chromatic Pitch Formant Correction/Shift — 2026-12-09
+
+The November 2026 Blocks Guide, printed pp. 77–78, lists Formant Correction
+On/Off for Chromatic, Diatonic, Arpeggiator, and Custom Shifter. Formant Shift
+spans −12…+12 semitones without changing pitch and works with Correction. The
+Guide publishes neither a default nor its algorithm, latency, or DSP use. It
+names FM9, but the FM9 Downloads page describes the guide as Axe-Fx III/FM3
+material and lists v12.0 for FM9 Original/Turbo, not Mark II Turbo separately.
+Exact Mark II Turbo applicability and installed firmware remain unknown.
+
+Project Pitch ID 112 uses the existing `PolyPitchShifter` spectral-envelope
+path for a project-authored Correction toggle (Off default) and Shift (0
+semitone default, ±12). Shift is inactive while Correction is Off; changing it
+does not change musical pitch transposition. The implementation shares the
+existing shifter and prepared buffers, adds 8 B to reported native/WASM effect
+state, and adds no buffer, fixed latency, or process allocation. At 48 kHz the
+existing STFT pitch engine still reports 5.333 ms wet latency; dry remains
+immediate. These are project settings and processing, not Fractal parity.
+
+The matched Release benchmark ran on AMD Ryzen 9 5950X at 48 kHz stereo with
+128-frame callbacks (2.6667 ms deadline), 2,000 warm-up and 20,000 measured
+callbacks per profile. The benchmark processes the **entire Pitch ID 112
+processor**; the “paired delta” columns isolate Correction's project CPU
+increment relative to the same project pitch block with Correction Off. These
+percentages are process CPU time as a share of the callback budget, not
+Fractal DSP percentages. Wall deadline misses are reported separately.
+
+| Mode | Correction Off / Shift | p50 / p95 / p99 / p99.9 / max (% budget) | Misses |
+|---|---|---:|---:|
+| Dual | Off / 0 | 12.263 / 16.613 / 20.175 / 24.000 / 29.400 | 0 / 20,000 |
+| Dual | Off / +12 (inactive) | 12.338 / 16.950 / 20.100 / 24.825 / 32.850 | 0 / 20,000 |
+| Quad | Off / 0 | 25.725 / 37.575 / 42.488 / 48.562 / 53.288 | 0 / 20,000 |
+| Quad | Off / +12 (inactive) | 25.950 / 37.988 / 42.713 / 49.275 / 60.863 | 0 / 20,000 |
+| Quad Chromatic Delay | Off / 0 | 24.788 / 32.587 / 38.625 / 46.350 / 59.925 | 0 / 20,000 |
+| Quad Chromatic Delay | Off / +12 (inactive) | 25.013 / 33.750 / 40.800 / 49.013 / 55.125 | 1 / 20,000 |
+
+| Mode | Correction On / Shift | p50 / p95 / p99 / p99.9 / max (% budget) | Misses | Paired Δ p50 / p95 (percentage points) |
+|---|---|---:|---:|---:|
+| Dual | On / 0 | 19.163 / 29.925 / 32.888 / 38.513 / 45.938 | 0 / 20,000 | +6.225 / +11.888 |
+| Dual | On / +12 | 20.250 / 31.800 / 35.812 / 40.463 / 58.388 | 0 / 20,000 | +6.900 / +13.275 |
+| Quad | On / 0 | 38.250 / 53.175 / 63.563 / 72.450 / 102.825 | 3 / 20,000 | +12.263 / +21.938 |
+| Quad | On / +12 | 37.312 / 49.763 / 62.850 / 74.288 / 86.663 | 1 / 20,000 | +12.712 / +20.925 |
+| Quad Chromatic Delay | On / 0 | 38.062 / 52.650 / 63.863 / 74.963 / 92.700 | 2 / 20,000 | +12.075 / +21.712 |
+| Quad Chromatic Delay | On / +12 | 39.150 / 55.088 / 64.838 / 75.638 / 88.913 | 1 / 20,000 | +13.012 / +22.537 |
+
+Correction Off with a stored +12 formant Shift had a paired median process-CPU
+delta of 0.000 / 0.000 / −0.037 percentage points and paired p95 delta of
++2.288 / +5.587 / +3.825 points in Dual / Quad / Quad Chromatic Delay. The
+median shows no measurable added process-CPU cost from the inactive Shift in
+this run; the larger p95 deltas are retained rather than treated as an effect
+increment. With Correction On, paired p95 increments were 11.888–13.275 points
+in Dual and 20.925–22.537 points in four-voice modes.
+
+The benchmark's \`cpu_*_pct\` values use \`std::clock()\` process CPU time; its
+deadline-miss counter is measured separately using wall time. The Correction-On
+Quad profiles recorded 3/20,000 misses at neutral Shift and 1/20,000 at +12;
+Quad Chromatic Delay recorded 2/20,000 and 1/20,000. The neutral-Shift Quad
+maximum process-CPU measurement was 102.825% of one callback budget. These
+observations do not establish why the wall-time misses occurred, so they are
+not attributed to scheduler effects. The measured Quad Correction-On profiles
+are not shown deadline-safe. Code inspection found the added cost in the
+existing per-channel/per-voice cepstral spectral-envelope path: each processed
+spectrum computes a log envelope, inverse and forward transforms around the
+lifter, resamples the envelope, and reapplies it. No low-risk optimization
+isolated to Pitch ID 112 was established without changing the shared
+\`PolyPitchShifter\`/third-party processing behavior used by other effects.
+Correction therefore remains Off by default; device timing and sustained
+operation remain open. Native state is 2,789,168 B and active WASM effect state
+is 2,771,560 B, both 8 B above the Low/High Cut-only state. The browser smoke
+used six local Guitar-TECHS DI Play captures; Correction at neutral Shift
+differed from Correction Off by RMS 0.04159796, and +12 Shift differed from
+corrected-neutral by 0.00263903. These are signal-change checks, not
+tone-quality measurements. No Fractal DSP, algorithm, control-law, settings,
+or sound parity is claimed.
+
 ## Fractal FM9-family Chromatic Pitch wet Low/High Cut — 2026-12-09
 
 The November 2026 Blocks Guide, printed p. 86, documents Pitch Low Cut and

@@ -149,6 +149,63 @@ float rms(const std::vector<float>& samples, std::size_t begin_frame,
                : static_cast<float>(std::sqrt(sum_squares / count));
 }
 
+double tone_amplitude_near(const std::vector<float>& samples,
+                           double sample_rate, double target_hz,
+                           std::size_t first_frame,
+                           std::size_t end_frame) {
+    constexpr double kTwoPi = 6.28318530717958647692;
+    double best = 0.0;
+    for (int offset_hz = -3; offset_hz <= 3; ++offset_hz) {
+        const double frequency = target_hz + static_cast<double>(offset_hz);
+        double real = 0.0;
+        double imaginary = 0.0;
+        for (std::size_t frame = first_frame; frame < end_frame; ++frame) {
+            const double angle = kTwoPi * frequency *
+                static_cast<double>(frame) / sample_rate;
+            real += static_cast<double>(samples[frame]) * std::cos(angle);
+            imaginary -= static_cast<double>(samples[frame]) * std::sin(angle);
+        }
+        const double count = static_cast<double>(end_frame - first_frame);
+        best = std::max(best, 2.0 * std::hypot(real, imaginary) / count);
+    }
+    return best;
+}
+
+std::size_t first_nonzero_frame(const std::vector<float>& samples) {
+    for (std::size_t frame = 0U; frame < samples.size(); ++frame) {
+        if (std::abs(samples[frame]) > 1.0e-5F) return frame;
+    }
+    return samples.size();
+}
+
+std::vector<float> render_formant_test_signal(bool correction_enabled,
+                                              float formant_shift_semitones) {
+    constexpr std::size_t kFrames = 48000U;
+    constexpr double kFundamentalHz = 220.0;
+    constexpr double kTwoPi = 6.28318530717958647692;
+    auto parameters = one_voice(12.0F);
+    parameters.formant_correction_enabled = correction_enabled;
+    parameters.formant_shift_semitones = formant_shift_semitones;
+    FractalChromaticPitch effect(kSampleRate, parameters);
+
+    std::vector<float> audio(kFrames, 0.0F);
+    for (std::size_t frame = 0U; frame < kFrames; ++frame) {
+        const double phase = kTwoPi * kFundamentalHz *
+            static_cast<double>(frame) / static_cast<double>(kSampleRate);
+        double input = 0.0;
+        for (int harmonic = 1; harmonic <= 20; ++harmonic) {
+            const double frequency = kFundamentalHz * harmonic;
+            const double distance = (frequency - 850.0) / 180.0;
+            const double amplitude = 0.03 / harmonic +
+                0.20 * std::exp(-0.5 * distance * distance);
+            input += amplitude * std::sin(phase * harmonic);
+        }
+        audio[frame] = static_cast<float>(input);
+    }
+    effect.process(audio, 1U);
+    return audio;
+}
+
 void test_mix_zero_is_transparent() {
     FractalChromaticPitch effect(kSampleRate, one_voice(12.0F));
     auto parameters = one_voice(12.0F);
@@ -469,6 +526,122 @@ void test_processing_is_independent_of_callback_partitioning() {
         split_effect.process(std::span<float>(split).subspan(begin, 64U), 1U);
     }
     assert(whole == split);
+}
+
+void test_formant_controls_default_bounds_and_memory() {
+    FractalChromaticPitch effect(kSampleRate, one_voice(12.0F));
+    const auto defaults = effect.parameters();
+    assert(!defaults.formant_correction_enabled);
+    assert(defaults.formant_shift_semitones == 0.0F);
+    const std::size_t memory_before = effect.memory_bytes();
+
+    auto parameters = effect.parameters();
+    parameters.formant_correction_enabled = true;
+    parameters.formant_shift_semitones = 99.0F;
+    assert(effect.set_parameters_realtime(parameters));
+    assert(effect.parameters().formant_correction_enabled);
+    assert(effect.parameters().formant_shift_semitones == 12.0F);
+
+    parameters.formant_shift_semitones = -99.0F;
+    assert(effect.set_parameters_realtime(parameters));
+    assert(effect.parameters().formant_shift_semitones == -12.0F);
+
+    parameters.formant_shift_semitones =
+        std::numeric_limits<float>::quiet_NaN();
+    assert(effect.set_parameters_realtime(parameters));
+    assert(effect.parameters().formant_shift_semitones == 0.0F);
+    assert(effect.memory_bytes() == memory_before);
+}
+
+void test_formant_shift_is_independent_of_pitch_shift() {
+    const auto uncorrected = render_formant_test_signal(false, 0.0F);
+    const auto uncorrected_with_formant_shift =
+        render_formant_test_signal(false, 12.0F);
+    const auto corrected = render_formant_test_signal(true, 0.0F);
+    const auto corrected_and_shifted = render_formant_test_signal(true, 12.0F);
+    assert(uncorrected == uncorrected_with_formant_shift);
+    constexpr std::size_t kFirstFrame = 24000U;
+    constexpr std::size_t kEndFrame = 48000U;
+    for (const auto* output : {&uncorrected, &corrected,
+                               &corrected_and_shifted}) {
+        assert(std::abs(estimate_spectral_peak(
+                            *output, kFirstFrame, kEndFrame, 400.0F, 500.0F) -
+                        440.0F) < 3.0F);
+    }
+
+    const double uncorrected_at_880 = tone_amplitude_near(
+        uncorrected, kSampleRate, 880.0, kFirstFrame, kEndFrame);
+    const double uncorrected_at_1760 = tone_amplitude_near(
+        uncorrected, kSampleRate, 1760.0, kFirstFrame, kEndFrame);
+    const double corrected_at_880 = tone_amplitude_near(
+        corrected, kSampleRate, 880.0, kFirstFrame, kEndFrame);
+    const double corrected_at_1760 = tone_amplitude_near(
+        corrected, kSampleRate, 1760.0, kFirstFrame, kEndFrame);
+    const double moved_at_880 = tone_amplitude_near(
+        corrected_and_shifted, kSampleRate, 880.0, kFirstFrame, kEndFrame);
+    const double moved_at_1760 = tone_amplitude_near(
+        corrected_and_shifted, kSampleRate, 1760.0, kFirstFrame, kEndFrame);
+    assert(uncorrected_at_1760 > uncorrected_at_880 * 1.25);
+    assert(corrected_at_880 > corrected_at_1760 * 1.25);
+    assert(moved_at_1760 > moved_at_880 * 1.25);
+}
+
+void test_formant_controls_do_not_add_fixed_latency() {
+    auto uncorrected_parameters = one_voice(12.0F);
+    auto corrected_parameters = uncorrected_parameters;
+    corrected_parameters.formant_correction_enabled = true;
+    FractalChromaticPitch uncorrected(kSampleRate, uncorrected_parameters);
+    FractalChromaticPitch corrected(kSampleRate, corrected_parameters);
+    const std::size_t memory_before = corrected.memory_bytes();
+    std::vector<float> uncorrected_impulse(2048U, 0.0F);
+    std::vector<float> corrected_impulse(2048U, 0.0F);
+    uncorrected_impulse[0] = 1.0F;
+    corrected_impulse[0] = 1.0F;
+    uncorrected.process(uncorrected_impulse, 1U);
+    corrected.process(corrected_impulse, 1U);
+    const std::size_t uncorrected_start =
+        first_nonzero_frame(uncorrected_impulse);
+    const std::size_t corrected_start = first_nonzero_frame(corrected_impulse);
+    assert(uncorrected_start >= 192U && uncorrected_start <= 256U);
+    assert(corrected_start == uncorrected_start);
+    assert(corrected.memory_bytes() == memory_before);
+}
+
+void test_formant_controls_reach_every_active_voice() {
+    auto parameters = FractalChromaticPitchParameters{};
+    parameters.mode = FractalChromaticPitchMode::Quad;
+    parameters.mix = 1.0F;
+    parameters.formant_correction_enabled = true;
+    parameters.formant_shift_semitones = 7.0F;
+    constexpr std::array<float, 4U> shifts{7.0F, -5.0F, 12.0F, -12.0F};
+    for (std::size_t voice = 0U; voice < parameters.voices.size(); ++voice) {
+        parameters.voices[voice].enabled = true;
+        parameters.voices[voice].shift_semitones = shifts[voice];
+        parameters.voices[voice].delay_ms = 0.0F;
+        parameters.voices[voice].feedback = 0.0F;
+    }
+
+    auto uncorrected_parameters = parameters;
+    uncorrected_parameters.formant_correction_enabled = false;
+    uncorrected_parameters.formant_shift_semitones = 0.0F;
+    FractalChromaticPitch shared(kSampleRate, uncorrected_parameters);
+    FractalChromaticPitch direct(kSampleRate, uncorrected_parameters);
+    const std::size_t memory_before = shared.memory_bytes();
+    auto shared_audio = sine(48000U, 220.0F);
+    auto direct_audio = shared_audio;
+    g_tracked_allocations.store(0U, std::memory_order_relaxed);
+    g_track_allocations.store(true, std::memory_order_relaxed);
+    assert(shared.set_parameters_realtime(parameters));
+    for (std::size_t voice = 0U; voice < uncorrected_parameters.voices.size();
+         ++voice) {
+        assert(direct.set_voice_formant_controls_realtime(voice, true, 7.0F));
+    }
+    shared.process(shared_audio, 1U);
+    direct.process(direct_audio, 1U);
+    g_track_allocations.store(false, std::memory_order_relaxed);
+    assert(g_tracked_allocations.load(std::memory_order_relaxed) == 0U);
+    assert(shared_audio == direct_audio);
+    assert(shared.memory_bytes() == memory_before);
 }
 
 void test_parameter_bounds_and_nonfinite_audio() {
@@ -880,6 +1053,10 @@ int main() {
     test_stereo_split_routes_dual_voices();
     test_stereo_split_routes_quad_voice_three_and_four();
     test_processing_is_independent_of_callback_partitioning();
+    test_formant_controls_default_bounds_and_memory();
+    test_formant_shift_is_independent_of_pitch_shift();
+    test_formant_controls_do_not_add_fixed_latency();
+    test_formant_controls_reach_every_active_voice();
     test_parameter_bounds_and_nonfinite_audio();
     test_master_pitch_delay_pan_and_feedback_scaling();
     test_dual_feedback_crossfeeds_and_quad_ignores_it();
