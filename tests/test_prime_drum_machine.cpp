@@ -16,6 +16,7 @@
 #include <vector>
 
 using tabletfx::effects::DrumMachine;
+using tabletfx::effects::DrumMachineAccent;
 using tabletfx::effects::DrumMachineParameters;
 using tabletfx::effects::DrumMachineStyle;
 
@@ -67,6 +68,10 @@ void test_defaults_and_controls_are_bounded() {
     assert(effect.parameters().tempo_bpm == 120.0);
     assert(effect.parameters().mix == 0.25F);
     assert(effect.parameters().volume == 1.0F);
+    assert(effect.parameters().accent_select == DrumMachineAccent::crash);
+    assert(effect.parameters().accent_one_shot);
+    assert(!effect.parameters().accent_quantize);
+    assert(effect.parameters().accent_volume == 1.0F);
     assert(effect.parameters().groove == 0.0F);
     assert(!effect.parameters().auto_tempo);
     assert(!effect.parameters().auto_fill);
@@ -94,6 +99,8 @@ void test_defaults_and_controls_are_bounded() {
     parameters.length_bars = 0U;
     parameters.auto_fill_rate_bars = 0U;
     parameters.style = static_cast<DrumMachineStyle>(99U);
+    parameters.accent_select = static_cast<DrumMachineAccent>(99U);
+    parameters.accent_volume = 3.0F;
     effect.configure(parameters);
     const auto& bounded = effect.parameters();
     assert(bounded.tempo_bpm == 300.0);
@@ -113,6 +120,8 @@ void test_defaults_and_controls_are_bounded() {
     assert(bounded.length_bars == 1U);
     assert(bounded.auto_fill_rate_bars == 1U);
     assert(bounded.style == DrumMachineStyle::rock);
+    assert(bounded.accent_select == DrumMachineAccent::crash);
+    assert(bounded.accent_volume == 1.0F);
 
     parameters = bounded;
     parameters.tempo_bpm = std::numeric_limits<double>::quiet_NaN();
@@ -121,6 +130,8 @@ void test_defaults_and_controls_are_bounded() {
     parameters.eq_db = std::numeric_limits<float>::quiet_NaN();
     parameters.tuning_semitones = -std::numeric_limits<float>::infinity();
     parameters.style = static_cast<DrumMachineStyle>(255U);
+    parameters.accent_select = static_cast<DrumMachineAccent>(255U);
+    parameters.accent_volume = std::numeric_limits<float>::infinity();
     effect.configure(parameters);
     assert(effect.parameters().tempo_bpm == 300.0);
     assert(effect.parameters().mix == 0.0F);
@@ -128,6 +139,115 @@ void test_defaults_and_controls_are_bounded() {
     assert(effect.parameters().eq_db == 12.0F);
     assert(effect.parameters().tuning_semitones == 12.0F);
     assert(effect.parameters().style == DrumMachineStyle::rock);
+    assert(effect.parameters().accent_select == DrumMachineAccent::crash);
+    assert(effect.parameters().accent_volume == 1.0F);
+}
+
+void test_accent_select_one_shot_quantize_and_volume() {
+    const auto render_accent = [](DrumMachineParameters parameters,
+                                  const bool release_before_process) {
+        parameters.mix = 1.0F;
+        parameters.volume = 1.0F;
+        parameters.reverb = 0.0F;
+        parameters.drive = 0.0F;
+        parameters.kick_mix = 0.0F;
+        parameters.snare_mix = 0.0F;
+        parameters.cymbal_mix = 0.0F;
+        parameters.tom_mix = 0.0F;
+        parameters.accent_quantize = false;
+        DrumMachine effect(kSampleRate, 2U, parameters);
+        effect.trigger_accent();
+        if (release_before_process) effect.release_accent();
+        std::array<float, 4096U> audio{};
+        effect.process(audio, 2U);
+        return audio;
+    };
+
+    DrumMachineParameters parameters;
+    parameters.accent_select = DrumMachineAccent::kick;
+    const auto one_shot = render_accent(parameters, true);
+    parameters.accent_one_shot = false;
+    const auto stopped_on_release = render_accent(parameters, true);
+    assert(energy(one_shot) > 1.0e-6);
+    assert(energy(stopped_on_release) == 0.0);
+
+    parameters.mix = 1.0F;
+    parameters.volume = 1.0F;
+    parameters.reverb = 0.0F;
+    parameters.kick_mix = 0.0F;
+    parameters.snare_mix = 0.0F;
+    parameters.cymbal_mix = 0.0F;
+    parameters.tom_mix = 0.0F;
+    parameters.accent_select = DrumMachineAccent::kick;
+    DrumMachine held_accent(kSampleRate, 2U, parameters);
+    held_accent.trigger_accent();
+    std::array<float, 256U> held_samples{};
+    held_accent.process(held_samples, 2U);
+    assert(energy(held_samples) > 1.0e-6);
+    held_accent.release_accent();
+    std::array<float, 256U> released_samples{};
+    held_accent.process(released_samples, 2U);
+    assert(energy(released_samples) > 0.0);
+    for (std::size_t sample = 96U * 2U; sample < released_samples.size(); ++sample) {
+        assert(released_samples[sample] == 0.0F);
+    }
+
+    parameters.accent_one_shot = true;
+    parameters.accent_volume = 0.5F;
+    const auto half_volume = render_accent(parameters, false);
+    parameters.accent_volume = 1.0F;
+    const auto full_volume = render_accent(parameters, false);
+    assert(energy(full_volume) > 1.0e-6);
+    assert(std::abs(std::sqrt(energy(half_volume) / energy(full_volume)) -
+                    0.5) < 1.0e-5);
+
+    std::array<std::array<float, 4096U>, 5U> selections{};
+    constexpr std::array<DrumMachineAccent, 5U> accents{
+        DrumMachineAccent::kick, DrumMachineAccent::snare,
+        DrumMachineAccent::hi_hat, DrumMachineAccent::tom,
+        DrumMachineAccent::crash};
+    for (std::size_t index = 0U; index < accents.size(); ++index) {
+        parameters.accent_select = accents[index];
+        selections[index] = render_accent(parameters, false);
+        assert(all_finite(selections[index]));
+        assert(energy(selections[index]) > 1.0e-6);
+    }
+    assert(selections[0] != selections[1]);
+    assert(selections[1] != selections[2]);
+    assert(selections[2] != selections[3]);
+    assert(selections[3] != selections[4]);
+
+    DrumMachineParameters quantized_parameters;
+    quantized_parameters.mix = 1.0F;
+    quantized_parameters.reverb = 0.0F;
+    quantized_parameters.kick_mix = 0.0F;
+    quantized_parameters.snare_mix = 0.0F;
+    quantized_parameters.cymbal_mix = 0.0F;
+    quantized_parameters.tom_mix = 0.0F;
+    quantized_parameters.accent_select = DrumMachineAccent::kick;
+    quantized_parameters.accent_quantize = true;
+    DrumMachine quantized(kSampleRate, 2U, quantized_parameters);
+    quantized.set_running(true);
+    std::array<float, 2U> first_frame{};
+    quantized.process(first_frame, 2U);
+    quantized.trigger_accent();
+
+    std::array<float, (24000U - 2U) * 2U> before_next_beat{};
+    quantized.process(before_next_beat, 2U);
+    assert(energy(before_next_beat) == 0.0);
+    std::array<float, 256U> at_next_beat{};
+    quantized.process(at_next_beat, 2U);
+    assert(energy(at_next_beat) > 1.0e-6);
+
+    quantized_parameters.accent_one_shot = false;
+    DrumMachine cancelled(kSampleRate, 2U, quantized_parameters);
+    cancelled.set_running(true);
+    cancelled.process(first_frame, 2U);
+    cancelled.trigger_accent();
+    cancelled.release_accent();
+    std::array<float, (24000U + 256U) * 2U> cancelled_capture{};
+    cancelled.process(cancelled_capture, 2U);
+    assert(energy(cancelled_capture) == 0.0);
 }
 
 void test_auto_tempo_applies_project_pattern_bpm_on_style_change() {
@@ -578,6 +698,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 
 int main() {
     test_defaults_and_controls_are_bounded();
+        test_accent_select_one_shot_quantize_and_volume();
     test_auto_tempo_applies_project_pattern_bpm_on_style_change();
     test_constructor_rejects_invalid_layout_and_sample_rate();
     test_supported_rates_keep_all_reverb_taps_in_bounds();

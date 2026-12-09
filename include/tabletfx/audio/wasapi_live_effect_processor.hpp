@@ -83,7 +83,8 @@ public:
         AdaptiveNoiseReducerParameters adaptive_noise_reducer_config = {},
         FractalChromaticPitchParameters fractal_chromatic_pitch_config = {},
         WasapiFiveBandParametricEQConfig five_band_eq_config = {},
-        ManualThruZeroFlangerParameters manual_thru_zero_flanger_config = {}) noexcept;
+        ManualThruZeroFlangerParameters manual_thru_zero_flanger_config = {},
+        effects::DrumMachineParameters drum_machine_config = {}) noexcept;
 
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
@@ -95,6 +96,10 @@ public:
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
         std::size_t band, bool enabled) noexcept;
+    // Lock-free request consumed by the audio callback. A release stops the
+    // accent only when the selected project One-Shot setting is off.
+    [[nodiscard]] bool set_prime_drum_machine_accent_pressed(
+        bool pressed) noexcept;
     [[nodiscard]] std::size_t global_output_eq_memory_bytes() const noexcept;
     [[nodiscard]] bool ready() const noexcept {
         return ready_.load(std::memory_order_acquire);
@@ -134,10 +139,13 @@ private:
     WasapiFiveBandParametricEQConfig five_band_eq_config_{};
     std::unique_ptr<FiveBandParametricEQ> five_band_eq_;
     ManualThruZeroFlangerParameters manual_thru_zero_flanger_config_{};
+    effects::DrumMachineParameters drum_machine_config_{};
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
     std::array<std::atomic<bool>, 5> five_band_eq_requested_enabled_{};
     std::array<bool, 5> five_band_eq_applied_enabled_{{true, true, true, true, true}};
     std::unique_ptr<effects::DrumMachine> drum_machine_;
+    std::atomic<bool> prime_drum_accent_requested_pressed_{false};
+    bool prime_drum_accent_applied_pressed_ = false;
     std::unique_ptr<XR1GlobalEQ> global_output_eq_;
     XR1GlobalEQParameters global_output_eq_parameters_{};
     PeakLimiter peak_limiter_;

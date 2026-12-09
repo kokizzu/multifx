@@ -155,6 +155,7 @@ bool parse_wasapi_live_host_options(
     bool fractal_chromatic_pitch_option_seen = false;
     bool manual_thru_zero_flanger_option_seen = false;
     bool five_band_eq_option_seen = false;
+    bool prime_drum_machine_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -166,6 +167,62 @@ bool parse_wasapi_live_host_options(
                 error = "--effect requires a supported effect ID";
                 return false;
             }
+            continue;
+        }
+        if (option == "--prime-drum-accent-select") {
+            if (argument >= arguments.size()) {
+                error = "--prime-drum-accent-select requires kick, snare, hi-hat, tom, or crash";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            if (value == "kick") {
+                parsed.prime_drum_machine.accent_select =
+                    effects::DrumMachineAccent::kick;
+            } else if (value == "snare") {
+                parsed.prime_drum_machine.accent_select =
+                    effects::DrumMachineAccent::snare;
+            } else if (value == "hi-hat") {
+                parsed.prime_drum_machine.accent_select =
+                    effects::DrumMachineAccent::hi_hat;
+            } else if (value == "tom") {
+                parsed.prime_drum_machine.accent_select =
+                    effects::DrumMachineAccent::tom;
+            } else if (value == "crash") {
+                parsed.prime_drum_machine.accent_select =
+                    effects::DrumMachineAccent::crash;
+            } else {
+                error = "--prime-drum-accent-select requires kick, snare, hi-hat, tom, or crash";
+                return false;
+            }
+            prime_drum_machine_option_seen = true;
+            continue;
+        }
+        if (option == "--prime-drum-one-shot" ||
+            option == "--prime-drum-quantize") {
+            bool enabled = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = std::string(option) + " requires on or off";
+                return false;
+            }
+            if (option == "--prime-drum-one-shot") {
+                parsed.prime_drum_machine.accent_one_shot = enabled;
+            } else {
+                parsed.prime_drum_machine.accent_quantize = enabled;
+            }
+            prime_drum_machine_option_seen = true;
+            continue;
+        }
+        if (option == "--prime-drum-accent-volume") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < 0.0F || value > 1.0F) {
+                error = "--prime-drum-accent-volume must be within 0..1";
+                return false;
+            }
+            parsed.prime_drum_machine.accent_volume = value;
+            prime_drum_machine_option_seen = true;
             continue;
         }
         if (option == "--mono-guitar-synth-arpeggiator") {
@@ -555,6 +612,14 @@ bool parse_wasapi_live_host_options(
         parsed.selected_effect != WasapiLiveEffectId::five_band_parametric_eq) {
         error = "Five-band EQ band controls require "
                 "--effect five-band-parametric-eq";
+        return false;
+    }
+    if (prime_drum_machine_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::prime_drum_machine &&
+        parsed.selected_effect !=
+            WasapiLiveEffectId::prime_drum_machine_count_in) {
+        error = "Prime Drum Machine accent controls require "
+                "--effect prime-drum-machine or prime-drum-machine-count-in";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

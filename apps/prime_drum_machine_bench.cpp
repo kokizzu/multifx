@@ -133,6 +133,47 @@ ContinuousProfile measure_continuous(
     return profile;
 }
 
+ContinuousProfile measure_accent_activity(
+    DrumMachineParameters parameters,
+    const std::array<float, kFramesPerCallback * kChannels>& input,
+    const bool quantized,
+    const bool one_shot,
+    const tabletfx::effects::DrumMachineAccent accent =
+        tabletfx::effects::DrumMachineAccent::crash) {
+    parameters.accent_select = accent;
+    parameters.accent_quantize = quantized;
+    parameters.accent_one_shot = one_shot;
+    DrumMachine effect(kSampleRate, kChannels, parameters);
+    effect.set_running(true);
+    std::array<float, kFramesPerCallback * kChannels> block{};
+    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+        block = input;
+        render_callback(effect, block);
+    }
+
+    effect.reset();
+    effect.set_running(true);
+    ContinuousProfile profile;
+    profile.memory_bytes = effect.memory_bytes();
+    allocation_count.store(0U, std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < kMeasuredCallbacks; ++callback) {
+        if (callback % 100U == 0U) effect.trigger_accent();
+        if (!one_shot && callback % 100U == 20U) effect.release_accent();
+        block = input;
+        const auto begin = std::chrono::steady_clock::now();
+        render_callback(effect, block);
+        const auto end = std::chrono::steady_clock::now();
+        const double duration =
+            std::chrono::duration<double, std::nano>(end - begin).count();
+        profile.durations_ns[callback] = duration;
+        if (duration >= kDeadlineNanoseconds) ++profile.deadline_misses;
+    }
+    profile.process_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(profile.durations_ns.begin(), profile.durations_ns.end());
+    return profile;
+}
+
 }  // namespace
 
 void* operator new(const std::size_t size) {
@@ -170,6 +211,15 @@ int main() {
     auto_fill_parameters.auto_fill_rate_bars = 4U;
     const ContinuousProfile auto_fill =
         measure_continuous(auto_fill_parameters, input);
+    const ContinuousProfile accent_immediate =
+        measure_accent_activity(parameters, input, false, true);
+    const ContinuousProfile accent_quantized =
+        measure_accent_activity(parameters, input, true, true);
+    const ContinuousProfile accent_release =
+        measure_accent_activity(parameters, input, false, false);
+    const ContinuousProfile accent_snare_immediate = measure_accent_activity(
+        parameters, input, false, true,
+        tabletfx::effects::DrumMachineAccent::snare);
     const FirstBarProfile immediate_first_bar =
         measure_first_bar(parameters, input, false);
     const FirstBarProfile count_in_first_bar =
@@ -182,7 +232,11 @@ int main() {
                 kFramesPerCallback, kMeasuredCallbacks);
     for (const auto& [name, profile] : {
              std::pair{"default", &continuous},
-             std::pair{"auto_fill_every_4_bars", &auto_fill}}) {
+             std::pair{"auto_fill_every_4_bars", &auto_fill},
+             std::pair{"accent_immediate_oneshot_every_100_callbacks", &accent_immediate},
+             std::pair{"accent_quantized_oneshot_every_100_callbacks", &accent_quantized},
+             std::pair{"accent_press_release_every_100_callbacks", &accent_release},
+             std::pair{"accent_snare_immediate_oneshot_every_100_callbacks", &accent_snare_immediate}}) {
         std::printf("%s_callbacks=%zu owned_memory_bytes=%zu "
                     "process_allocations=%zu callback_deadline_us=%.2f "
                     "deadline_misses=%zu/%zu\n",
@@ -219,7 +273,11 @@ int main() {
                     deadline_percent(profile->durations_ns.back()));
     }
     return continuous.process_allocations == 0U &&
-                   auto_fill.process_allocations == 0U
+                   auto_fill.process_allocations == 0U &&
+                   accent_immediate.process_allocations == 0U &&
+                   accent_quantized.process_allocations == 0U &&
+                   accent_release.process_allocations == 0U &&
+                   accent_snare_immediate.process_allocations == 0U
                ? 0
                : 1;
 }

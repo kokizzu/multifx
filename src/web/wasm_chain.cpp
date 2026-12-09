@@ -5744,7 +5744,9 @@ public:
         float tom_mix, float eq_db, float timbre, float tuning_semitones,
         float reverb, float drive, std::uint32_t length_bars,
         std::uint32_t style, std::uint32_t auto_tempo,
-        std::uint32_t auto_fill, std::uint32_t auto_fill_rate_bars) noexcept {
+        std::uint32_t auto_fill, std::uint32_t auto_fill_rate_bars,
+        std::uint32_t accent_select, std::uint32_t accent_one_shot,
+        std::uint32_t accent_quantize, float accent_volume) noexcept {
         auto parameters = prime_drum_machine_parameters_;
         parameters.tempo_bpm = tempo_bpm;
         parameters.mix = mix;
@@ -5766,6 +5768,11 @@ public:
         parameters.auto_fill = auto_fill != 0U;
         parameters.auto_fill_rate_bars =
             static_cast<std::uint8_t>(auto_fill_rate_bars);
+        parameters.accent_select =
+            static_cast<tabletfx::effects::DrumMachineAccent>(accent_select);
+        parameters.accent_one_shot = accent_one_shot != 0U;
+        parameters.accent_quantize = accent_quantize != 0U;
+        parameters.accent_volume = accent_volume;
         if (prime_drum_machine_) {
             prime_drum_machine_->configure(parameters);
             prime_drum_machine_parameters_ =
@@ -5782,7 +5789,13 @@ public:
         case 0U: prime_drum_machine_->set_running(value != 0U); break;
         case 1U: prime_drum_machine_->set_muted(value != 0U); break;
         case 2U: prime_drum_machine_->set_variation(value != 0U); break;
-        case 3U: if (value != 0U) prime_drum_machine_->trigger_accent(); break;
+        case 3U:
+            if (value != 0U) {
+                prime_drum_machine_->trigger_accent();
+            } else {
+                prime_drum_machine_->release_accent();
+            }
+            break;
         case 4U: if (value != 0U) prime_drum_machine_->trigger_fill(); break;
         case 5U: prime_drum_machine_->start_with_count_in(); break;
         default: break;
@@ -9732,13 +9745,16 @@ TABLETFX_WASM_EXPORT void tf_chain_set_prime_drum_machine(
     float tom_mix, float eq_db, float timbre, float tuning_semitones,
     float reverb, float drive, std::uint32_t length_bars,
     std::uint32_t style, std::uint32_t auto_tempo,
-    std::uint32_t auto_fill, std::uint32_t auto_fill_rate_bars) noexcept {
+    std::uint32_t auto_fill, std::uint32_t auto_fill_rate_bars,
+    std::uint32_t accent_select, std::uint32_t accent_one_shot,
+    std::uint32_t accent_quantize, float accent_volume) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_prime_drum_machine(
             tempo_bpm, mix, volume, intensity, groove, kick_mix, snare_mix,
             cymbal_mix, tom_mix, eq_db, timbre, tuning_semitones, reverb,
             drive, length_bars, style, auto_tempo, auto_fill,
-            auto_fill_rate_bars);
+            auto_fill_rate_bars, accent_select, accent_one_shot,
+            accent_quantize, accent_volume);
     }
 }
 TABLETFX_WASM_EXPORT void tf_chain_prime_drum_machine_control(

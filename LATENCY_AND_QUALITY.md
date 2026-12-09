@@ -2895,3 +2895,62 @@ Human listening, physical Fractal/Windows playback, installed firmware,
 exact FM9 Mark II Turbo applicability, and sustained Android/Linux/Windows
 device timing remain manual. No Fractal DSP, settings, or sound parity is
 claimed.
+
+## HeadRush Prime Drum Machine accents — Select / One-Shot / Quantize / Volume (2026-12-09)
+
+Prime User Guide v5.0.0 §4.11.3 (printed p. 46) names Accent Select,
+One-Shot, Quantize, and Volume. It gives no complete Select list, numeric
+bounds/defaults, quantize grid, or trigger boundary; pictured settings are
+examples. The official Downloads page lists the v5.2 guide, and the v5.2
+notes do not identify a Drum Machine change, but this does not establish the
+v5.0 control details on every v5.2 unit. Installed firmware is unknown.
+
+TabletFX adds these project-authored controls to its existing sample-free
+generator: synthetic Kick/Snare/Hi-hat/Tom/Crash selection; One-Shot on by
+default; Quantize off by default; and Accent Volume 100%, separate from kit
+Volume. Project Quantize waits for the next quarter-note boundary only while
+the pattern runs; otherwise it triggers immediately. One-Shot Off uses a
+2 ms linear release fade. Assistive-technology click activation has a
+60 ms minimum hold to produce an audible momentary accent. These details,
+timings, and defaults are local design choices and are not Prime settings.
+
+The effect adds 40 B to the prior browser/WASM state (49,536 B active; 0 B
+disabled) and 48 B to the prior native state (49,560 B). It adds no audio
+buffer or fixed latency; the processing path allocates no memory. The browser
+test uses HeadlessChrome 151 at 48 kHz on the existing prerecorded stereo
+Guitar-TECHS DI. Accent RMS difference is 0.202138; half/full Accent Volume
+ratio is 0.500000. One-Shot On continues after pointer release with 0.200660
+tail RMS difference. One-Shot Off gives exact silence after the acknowledged
+release plus a 20 ms callback-scheduling margin. The accessible-click path
+produces a 0.153227 RMS difference with One-Shot Off. Browser effect memory is
+49,536 B active and 0 B disabled; the preexisting 96 MiB WASM heap is fixed
+and is not incremental effect memory.
+
+The Release CPU benchmark used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame
+callbacks (2.6667 ms deadline), deterministic noise input, 2,000 warm-up and
+10,000 measured callbacks per continuous profile (750 measured callbacks for
+the two launch profiles). The timer covers the effect `process()` call;
+buffer restoration is outside it. Values are the processor time as a share of
+one callback deadline, not a Prime or hardware DSP meter:
+
+| Project profile | p50 / p95 / p99 / p99.9 / max budget (%) | Deadline misses | Native state | Process allocations |
+|---|---:|---:|---:|---:|
+| Default continuous pattern | 0.193 / 0.197 / 0.270 / 0.483 / 1.234 | 0/10,000 | 49,560 B | 0 |
+| Auto Fill every 4 bars | 0.194 / 0.278 / 0.319 / 0.697 / 1.856 | 0/10,000 | 49,560 B | 0 |
+| Crash, immediate One-Shot every 100 callbacks | 0.193 / 0.197 / 0.283 / 0.518 / 0.802 | 0/10,000 | 49,560 B | 0 |
+| Crash, quantized One-Shot every 100 callbacks | 0.194 / 0.198 / 0.266 / 0.483 / 0.606 | 0/10,000 | 49,560 B | 0 |
+| Crash, press/release every 100 callbacks | 0.192 / 0.198 / 0.269 / 0.506 / 0.720 | 0/10,000 | 49,560 B | 0 |
+| Snare, immediate One-Shot every 100 callbacks | 0.205 / 0.282 / 0.307 / 0.563 / 0.995 | 0/10,000 | 49,560 B | 0 |
+| Immediate first bar | 0.153 / 0.217 / 0.377 / 0.690 / 0.690 | 0/750 | 49,560 B | 0 |
+| Count-In first bar | 0.123 / 0.171 / 0.184 / 0.434 / 0.434 | 0/750 | 49,560 B | 0 |
+
+`make -s test-prime-drum-machine`, `make -s web-test-prime-drum-machine`,
+`make -s test-windows-host`, `make -s windows-cross-build`, and full
+`make -s test` pass; the full run includes 13 fixture-safety tests, 6 effect
+descriptor tests, documentation validation, and 167/167 CTests. The WASAPI
+processor test covers the shared Windows audio processor; the 92-step MinGW
+build compiles the Windows live host. These Linux-hosted checks do not prove
+physical Windows playback or target-device timing. Human listening, Prime
+hardware comparison, installed firmware, and sustained Android/Linux/Windows
+device timing remain manual. No Prime samples, factory patterns, settings,
+DSP, or sound parity are claimed.

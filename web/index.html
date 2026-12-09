@@ -942,13 +942,17 @@
           <label class="mix-control" for="prime-drum-machine-tuning"><span>Tuning (project)</span><output for="prime-drum-machine-tuning">0.0 semitones</output><input id="prime-drum-machine-tuning" type="range" min="-12" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="prime-drum-machine-reverb"><span>Reverb (project)</span><output for="prime-drum-machine-reverb">12%</output><input id="prime-drum-machine-reverb" type="range" min="0" max="100" step="1" value="12"></label>
           <label class="mix-control" for="prime-drum-machine-drive"><span>Drive (project)</span><output for="prime-drum-machine-drive">0%</output><input id="prime-drum-machine-drive" type="range" min="0" max="100" step="1" value="0"></label>
+          <label class="mix-control" for="prime-drum-machine-accent-select"><span>Accent Select (project)</span><output for="prime-drum-machine-accent-select">Crash</output><select id="prime-drum-machine-accent-select"><option value="0">Kick</option><option value="1">Snare</option><option value="2">Hi-hat</option><option value="3">Tom</option><option value="4" selected>Crash</option></select></label>
+          <label class="mix-control"><span>One-Shot (project)</span><input id="prime-drum-machine-one-shot" type="checkbox" checked></label>
+          <label class="mix-control"><span>Quantize to next beat (project)</span><input id="prime-drum-machine-quantize" type="checkbox"></label>
+          <label class="mix-control" for="prime-drum-machine-accent-volume"><span>Accent Volume (project)</span><output for="prime-drum-machine-accent-volume">100%</output><input id="prime-drum-machine-accent-volume" type="range" min="0" max="100" step="1" value="100"></label>
         </div>
         <div class="button-row">
           <button class="button" id="prime-drum-machine-start" type="button">Start pattern</button>
           <button class="button" id="prime-drum-machine-count-in-start" type="button">Count-In + Start (1 bar)</button>
           <button class="button" id="prime-drum-machine-stop" type="button">Stop</button>
           <label><input id="prime-drum-machine-variation" type="checkbox"> Variation (project)</label>
-          <button class="button" id="prime-drum-machine-accent" type="button">Accent</button>
+          <button class="button" id="prime-drum-machine-accent" type="button" aria-label="Play selected drum accent">Accent</button>
           <button class="button" id="prime-drum-machine-fill" type="button">Fill</button>
           <output id="prime-drum-machine-status" aria-live="polite">Stopped</output>
         </div>

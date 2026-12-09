@@ -4,45 +4,52 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "3c27c40674d367720778b9d23886fc480029b0c9",
+  "previous_checkpoint_commit": "e32b38001b090cca8e52860111299b3f2ed22fbd",
   "latest_audit": {
-    "name": "Fractal FM9-family Manual Thru-Zero Flanger tempo sync — project-authored controls",
-    "device": "Fractal FM9 family. The November 2026 Blocks Guide cover names FM9, while the live FM9 Downloads page describes the guide scope as Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo separately. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Project-authored tempo synchronization for the existing Manual Thru-Zero Flanger at Modulation picker ID 81; no new row or inventory change.",
+    "name": "HeadRush Prime Drum Machine Accent Select / One-Shot / Quantize / Volume — project-authored controls",
+    "device": "HeadRush Prime. Exact accent details are documented in User Guide v5.0.0; the current Downloads page lists v5.2.0, but notes do not establish that these controls persisted unchanged. Installed firmware is unknown.",
+    "feature": "Project-authored Accent Select, One-Shot, Quantize, and Accent Volume on the existing Loop & performance picker ID 127; no new row or active-model-count change.",
     "date": "2026-12-09",
-    "category": "Modulation",
+    "picker_index": 127,
+    "display_number": 128,
+    "category": "Loop & performance",
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=48",
-        "revision": "November 2026 PDF, no separate revision number; printed p. 48 lists Manual Thru-Zero Flanger and states Tempo locks rate to tempo, with quarter-note at 120 BPM producing 2 Hz. Checked 2026-12-09. The PDF cover names FM9, FM3 and Axe-Fx III; it does not separately name FM9 Mark II Turbo."
+        "title": "HeadRush Prime User Guide",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+        "revision": "v5.0.0 §4.11.3, printed p. 46; documents Accent Select, One-Shot, Quantize, and Volume. No full Select list, numeric bounds/defaults, quantize grid, or trigger boundary. Screen values are examples."
       },
       {
-        "title": "FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Live page checked 2026-12-09; its Blocks Guide description says Axe-Fx III/FM3, and firmware v12.0 lists FM9 Original/Turbo without separately naming Mark II Turbo. Installed firmware is unknown."
+        "title": "HeadRush Prime firmware update notes",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "revision": "v5.2.0 notes checked 2026-12-09. No Drum Machine-specific control change is listed; that does not prove that v5.0 controls persist unchanged."
+      },
+      {
+        "title": "HeadRush Prime Downloads",
+        "url": "https://www.headrushfx.com/downloads",
+        "revision": "Live Downloads page checked 2026-12-09; lists the v5.2 User Guide and firmware. Installed Prime firmware is unknown."
       }
     ],
-    "documented_controls": "The Flanger guide lists Manual Thru-Zero Flanger as a type and describes Rate/Tempo: a quarter-note setting at 120 BPM yields 2 Hz; Tempo NONE leaves manual Rate control. It does not publish a complete division menu or numeric BPM limits. It does not identify exact Mark II Turbo or installed-firmware applicability.",
-    "project_controls": "The existing ID 81 effect keeps free Rate behavior and adds Tempo Sync Off, 120 BPM, and quarter note defaults. The project offers 14 divisions and a 20–300 BPM range; these, plus an 80 Hz synced-rate cap, are project choices. The effective rate is calculated when parameters change, not per sample. Sync adds no new delay storage, callback allocation, fixed latency, picker row, or inventory change.",
-    "status": "Native, local prerecorded-guitar browser/WASM Play, Windows WASAPI CLI/processor, and MinGW cross-build checks passed. Release desktop benchmark completed. Manual listening, physical Fractal/Windows playback, exact Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open. No Fractal DSP, settings, or sound parity is claimed.",
+    "documented_controls": "Prime v5.0.0 §4.11.3 names Accent Select, One-Shot, Quantize, and Volume. One-Shot ON lets the selected sound finish after footswitch release; OFF stops it on release. Quantize synchronizes the sound to current tempo; Volume adjusts each accent. The pictured Kick & C1, One-Shot ON, Quantize ON, and 100% values are examples, not defaults. The guide does not publish the complete Select choices, numeric bounds/defaults, quantize grid, or trigger boundary.",
+    "project_controls": "The existing sample-free generator offers synthetic Kick/Snare/Hi-hat/Tom/Crash selection. Project defaults: Crash, One-Shot on, Quantize off, Accent Volume 100%; Accent Volume is separate from kit Volume. Project Quantize waits for the next quarter-note boundary while the pattern runs and triggers immediately while stopped. One-Shot Off applies a 2 ms linear fade. Assistive-technology click activation uses a 60 ms minimum hold because there is no separate pointer-up/key-up event. These behaviors, defaults, voices, and times are project-authored, not Prime settings.",
+    "status": "Native focused tests and full 167/167 CTest suite pass. HeadlessChrome 151 Play with the existing local stereo Guitar-TECHS DI, Windows WASAPI processor test, and MinGW live-host build pass. Active Snare p50/p95/p99/p99.9/max is 0.205/0.282/0.307/0.563/0.995% of a 2.667 ms callback budget; all 10,000 callbacks meet deadline with zero processing allocations. Native state is 49,560 B; active WASM effect state is 49,536 B and disabled state 0 B. Added fixed latency is 0 frames. No Prime DSP, algorithm, settings, factory samples/patterns, or sound parity is claimed.",
     "verification": {
-      "native": "make -s test-fractal-tzf-auto passed the focused native tests and offline CLI checks for synced-rate equivalence, all supported divisions, BPM/division fallback, and unchanged free-rate behavior. The subsequent complete make -s web-test-fractal-tzf-auto run passed 167/167 CTests and the offline CLI/browser route.",
-      "browser": "HeadlessChrome 151 at 48 kHz stereo used the existing local prerecorded Guitar-TECHS DI. Tempo Sync quarter/120 BPM captured exactly the same output as free Rate 2 Hz (RMS difference 0); it differed from the unsynced 0.8 Hz setting by RMS 0.0252160. A legacy 20-value worklet payload matched the existing reference at RMS 0. Browser reported 15,708 B per-effect state; the 96 MiB WASM linear heap remains fixed. These are signal-equivalence checks, not Fractal sound-fidelity claims.",
-      "windows": "make -s test-windows-host passed Windows live-host parser, WASAPI processor, finite-output, and zero callback-allocation checks for the synchronized flanger. make -s windows-cross-build compiled the Windows live host and offline renderer after integration. This is Linux-hosted test coverage and MinGW cross-compilation, not physical Windows playback.",
-      "performance": "make -s bench-fractal-flanger-vco on AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured callbacks/profile: free 2 Hz p50/p95/p99/p99.9/max used 0.191/0.344/0.433/0.767/7.076% of a callback; quarter Sync at 120 BPM used 0.194/0.323/0.419/0.821/11.798%. Both maxima were below one callback budget; the difference is not a measured regression. Native state is 15,752 B (+16 B from the preceding 15,736 B state); WASM reports 15,708 B (+12 B from 15,696 B). The feature adds no per-sample rate calculation, buffer, callback allocation, or fixed latency. Existing Auto/Manual paths retain up to 384 frames at 8 ms or 960 frames at 20 ms maximum time (48 kHz); Sync itself adds 0 frames. Desktop results do not predict device timing.",
-      "documentation": "Official source applicability, project bounds/defaults, native/browser/Windows checks, memory, CPU, and latency are recorded in EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state file. make -s test-docs passed (330 source requirements/350 tracked rows); make -s research-verify passed (147 completed checkpoints/18 queued research items); jq empty and git diff --check passed."
+      "native": "make -s test-prime-drum-machine passes the focused native regression. Full make -s test passes 13 audio-fixture safety tests, 6 descriptor tests, documentation validation, and 167/167 CTests. Native tests cover accent choices, defaults/bounds, one-shot continue/release/cancel, quantized timing, volume scaling, reset, and no process allocations.",
+      "browser": "make -s web-test-prime-drum-machine passes HeadlessChrome 151 at 48 kHz on the existing local prerecorded stereo Guitar-TECHS DI. Accent RMS difference 0.2021375732; half/full Accent Volume ratio 0.5000000013. One-Shot On pointer-release tail RMS 0.2006595966. One-Shot Off pointer release gives exact silence after acknowledged worklet release plus a 20 ms scheduling margin. Accessible click with One-Shot Off RMS difference 0.1532271604. Active WASM effect memory 49,536 B; disabled 0 B; fixed latency 0 frames.",
+      "windows": "make -s test-windows-host passes the WASAPI live-effect processor regression (1/1). make -s windows-cross-build passes all 92 MinGW build steps, including the live host. This is Linux-hosted testing and cross-compilation, not physical Windows playback.",
+      "performance": "make -s bench-prime-drum-machine on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.6667 ms), 2,000 warm-up and 10,000 measured callbacks per continuous profile; 750 measured callbacks per launch profile. Active Snare immediate One-Shot p50/p95/p99/p99.9/max 0.205/0.282/0.307/0.563/0.995%; default pattern 0.193/0.197/0.270/0.483/1.234%; all profiles have zero deadline misses and zero process allocations. Native memory 49,560 B; browser effect state 49,536 B; no added buffer or fixed latency. These are isolated desktop processor-call measurements, not a hardware DSP meter or device guarantee.",
+      "documentation": "Prime source qualifications and project distinctions are recorded in brand/HEADRUSH.md and FLAGSHIP_EFFECT_COMPARISON.md; picker/category measurements are synchronized in EFFECTS_MATRIX.md; CPU/memory/latency and test detail are in LATENCY_AND_QUALITY.md and IMPLEMENTATION_CHECKLIST.md. Documentation and research validators are run for this checkpoint before publication."
     },
     "remaining": [
-      "Human listening, physical Fractal comparison, physical Windows audio playback, and sustained Android/Linux/Windows target-device timing remain manual.",
-      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown; the project implementation does not claim Fractal defaults, DSP, settings, or sound parity."
+      "Human listening, Prime hardware comparison, installed-firmware confirmation, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual.",
+      "Prime v5.2 control continuity and the complete accent Select list, numeric ranges/defaults, quantize grid, and trigger boundary remain unknown. Prime algorithm/settings/DSP/sound parity is not claimed."
     ]
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "HeadRush Prime",
-    "next_feature": "Implement the official Prime Drum Machine Accent Select, One-Shot, Quantize, and Volume roles as project controls with conservative defaults. Use the v5.0.0 Prime User Guide and preserve the sample-free project generator distinction. Run native, prerecorded-guitar browser/WASM, Windows, CPU, memory, and latency checks before publishing; then continue the next independent effect gap. Preserve expression-volume and footswitch-display queues.",
-    "qualification": "Do not claim XR1 routing/DSP/sound parity. The Line 6 12 String role at Pitch ID 152 is a project-authored modulated-delay doubler, not note-aware course/string emulation or Line 6 parity. Fender Glooper and Big Green/Big Horn-inspired projects remain project-authored, not Fender settings or circuit/sound parity. Prime Vocal Harmony requires a separate two-source input path not currently exposed by the app; keep its implementation deferred and its numeric/model details unknown. Preserve documentation-limited source unknowns and independent general-research, expression-volume, and footswitch-display queues."
+    "next_feature": "Audit and implement Prime Drum Machine Fill Select: project-authored enabled-fill selection and documented fixed/random/round-robin modes. Preserve exact v5.0 source qualification, keep screenshot slot counts/defaults unverified, and run native, prerecorded-guitar browser/WASM, Windows, CPU, memory, and latency tests before publishing.",
+    "qualification": "Do not claim XR1 routing/DSP/sound parity. The Line 6 12 String role at Pitch ID 152 is a project-authored modulated-delay doubler, not note-aware course/string emulation or Line 6 parity. Fender Glooper and Big Green/Big Horn-inspired projects remain project-authored, not Fender settings or circuit/sound parity. Prime Vocal Harmony requires a separate two-source input path not currently exposed by the app; keep its implementation deferred and its numeric/model details unknown. Preserve documentation-limited source unknowns and independent general-research, expression-volume, and footswitch-display queues. Prime Accent Select/One-Shot/Quantize/Volume controls are now implemented and published as project-authored behavior. Prime Drum Machine Fill Select remains the next exact-source-supported candidate; human listening and hardware/firmware checks remain manual."
   },
   "completed_checkpoints": [
     {
@@ -4140,24 +4147,43 @@
       ],
       "status": "Native and offline CLI tests, local prerecorded-guitar browser/WASM Play, Windows WASAPI host checks, MinGW cross-build, full 167/167 CTests, and desktop callback benchmark pass. Sync quarter/120 matches free 2 Hz exactly; default Sync Off preserves prior behavior. Native state is 15,752 B (+16 B), browser effect state 15,708 B (+12 B), no added delay storage, callback allocation, or fixed latency. Human listening and device checks remain manual.",
       "qualification": "The 14 divisions, 20–300 BPM range, 80 Hz synced-rate cap, and defaults are project choices, not Fractal specifications. Timing is an isolated Ryzen desktop measurement, not a hardware DSP or device guarantee. No Fractal algorithm, control-range, settings, or sound parity is claimed."
+    },
+    {
+      "name": "HeadRush Prime Drum Machine Accent Select / One-Shot / Quantize / Volume — project-authored controls",
+      "date": "2026-12-09",
+      "device": "HeadRush Prime; current official Downloads lists User Guide v5.2, but the inspected control details come from v5.0.0. Installed device firmware and v5.2 control continuity are unknown.",
+      "category": "Loop & performance",
+      "picker_index": 127,
+      "feature": "Project-authored Accent Select, One-Shot, Quantize, and Accent Volume on the existing sample-free Drum Machine generator; no new picker row.",
+      "official_source": {
+        "revision": "Prime User Guide v5.0.0 §4.11.3, printed p. 46. Current v5.2.0 firmware notes and Downloads page checked 2026-12-09; notes do not identify a Drum Machine-specific change, which does not establish v5.0 control continuity.",
+        "urls": [
+          "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "https://www.headrushfx.com/downloads",
+          "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting"
+        ]
+      },
+      "status": "Implemented and tested. Full native suite passes 167/167 CTests; local Guitar-TECHS prerecorded guitar browser/WASM Play, Windows WASAPI processor tests, and MinGW Windows build pass. Native state 49,560 B, active WASM effect state 49,536 B (0 B disabled), no process allocation or added fixed latency. Active Snare p50/p95/p99/p99.9/max is 0.205/0.282/0.307/0.563/0.995% of a 2.667 ms callback budget with 0/10,000 misses.",
+      "qualification": "Project choices are synthetic Kick/Snare/Hi-hat/Tom/Crash; Crash, One-Shot on, Quantize off, Accent Volume 100%; quarter-note boundary while running and immediate while stopped; a 2 ms One-Shot Off release fade; and a 60 ms assistive-click minimum tap. Prime does not publish the complete Select list, numeric bounds/defaults, quantize grid, or trigger boundary. Screenshot settings are examples. Installed firmware and v5.2 control continuity remain unknown. No Prime samples, factory patterns/settings, DSP, or sound parity is claimed. Human listening and physical/device checks remain manual."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Chromatic Pitch Kill Dry — project-authored ID 112 control",
-    "date": "2026-12-09",
-    "category": "Pitch",
-    "status": "Published on main in the previous verified checkpoint."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Manual Thru-Zero Flanger tempo sync — project-authored controls",
     "date": "2026-12-09",
     "category": "Modulation",
-    "status": "Native/browser/WASM Play, full native/offline CLI route, Windows WASAPI parser/processor test, MinGW cross-build, and isolated benchmark passed. Tempo sync equals free 2 Hz at 120 BPM quarter note; default Sync Off preserves prior behavior. Native state is 15,752 B (+16 B); WASM per-effect state is 15,708 B (+12 B). No additional per-sample work, buffer, callback allocation, or fixed latency. Manual listening, physical Fractal/Windows playback, exact Mark II Turbo applicability, installed firmware, and target-device timing remain open."
+    "status": "Published on verified upstream main at e32b38001b090cca8e52860111299b3f2ed22fbd."
+  },
+  "current_checkpoint": {
+    "name": "HeadRush Prime Drum Machine Accent Select / One-Shot / Quantize / Volume — project-authored controls",
+    "date": "2026-12-09",
+    "category": "Loop & performance",
+    "status": "Native focused tests and full 167/167 CTest suite pass. HeadlessChrome 151 Play with the existing local stereo Guitar-TECHS DI, Windows WASAPI processor test, and MinGW live-host build pass. Active Snare p50/p95/p99/p99.9/max is 0.205/0.282/0.307/0.563/0.995% of a 2.667 ms callback budget; all 10,000 callbacks meet deadline with zero processing allocations. Native state is 49,560 B; active WASM effect state is 49,536 B and disabled state 0 B. Added fixed latency is 0 frames. No Prime DSP, algorithm, settings, factory samples/patterns, or sound parity is claimed."
   },
   "next_research": [
     {
       "device": "HeadRush Prime",
-      "feature": "Drum Machine controls and project-authored categorized generator",
+      "feature": "Prime Drum Machine Fill Select and enabled-fill selection modes",
       "source": "Official Prime User Guide v5.0.0 sections 4.11.2–4.11.5; Prime v5.2.0 cumulative firmware notes; current HeadRush Drum Machine support article.",
       "source_urls": [
         "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
@@ -4165,9 +4191,9 @@
         "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting",
         "https://www.headrushfx.com/downloads"
       ],
-      "status": "Implemented and verified a project-authored, default-disabled drum generator in Loop & performance at ID 127/display number 128. Prime v5.0 documents pattern/count-in, auto-tempo/fill, accent, kit, groove, and intensity controls; v5.2.0 notes list 16 kits and 134 styles but publish no numeric ranges/defaults. Native tests, categorized local-guitar browser/WASM playback, Windows MinGW cross-build, and the isolated callback benchmark pass. The feature uses no Prime/BFD samples or factory patterns and does not claim Prime DSP, controls, or sound parity.",
-      "known_controls": "Manufacturer control names include Next Pattern, Count-In, Auto-Tempo, Fill Select/Auto Fill/Auto Fill Rate, Accent Select/One-Shot/Quantize/Volume, kit Tuning/Mixes/Length/Drive/Reverb/Volume/Timbre, and style Intensity/Groove-Mod/Groove. The project prototype uses its own patterns and controls; it does not reproduce Prime BFD samples/kits/styles or the complete fill/count-in/auto-tempo workflow.",
-      "qualification": "The project generator is sample-free and uses original synthesized styles; its four-style phrase/variation controls are project choices. Installed Prime firmware is unknown. Human listening, device comparison, and target-device timing remain manual."
+      "status": "Prime Accent Select/One-Shot/Quantize/Volume is implemented and verified in the existing project-authored generator. Browser local-guitar Play checks pass; active WASM state is 49,536 B and added latency is 0 frames; native state is 49,560 B; active Snare p95 is 0.282% of the 2.667 ms desktop callback budget with no misses/allocations. Next eligible source-backed feature: Prime v5.0.0 §4.11.3 printed pp. 46–47 Fill Select, including fixed selection, Random among enabled fills, and round-robin in list order.",
+      "known_controls": "Prime v5.0.0 describes Fill Select choices: Rnd-Rob cycles enabled fills in list order; Random selects among enabled fills; a numbered choice selects one fill; per-fill checkboxes enable or disable fills for the cycling/random modes. The pictured eight slots and four enabled entries are examples, not verified universal count/defaults. Exact current firmware behavior remains unknown.",
+      "qualification": "The project generator is sample-free and uses original synthesized styles; its four-style phrase/variation controls are project choices. Installed Prime firmware is unknown. Human listening, device comparison, and target-device timing remain manual. Prime Accent controls are complete. Fill Select remains next: preserve the example-vs-default distinction, and do not inherit a presumed eight-fill bank or screenshot enable mask."
     },
     {
       "device": "HeadRush Prime",
@@ -5772,6 +5798,46 @@
         "Human listening, physical Fractal/Windows playback, and sustained Android/Linux/Windows target-device timing remain manual.",
         "Exact FM9 Mark II Turbo control applicability and installed firmware remain unknown; no Fractal parameter, DSP, settings, or sound parity is claimed."
       ]
+    },
+    {
+      "name": "HeadRush Prime Drum Machine Accent Select / One-Shot / Quantize / Volume — project-authored controls",
+      "device": "HeadRush Prime. Exact accent details are documented in User Guide v5.0.0; the current Downloads page lists v5.2.0, but notes do not establish that these controls persisted unchanged. Installed firmware is unknown.",
+      "feature": "Project-authored Accent Select, One-Shot, Quantize, and Accent Volume on the existing Loop & performance picker ID 127; no new row or active-model-count change.",
+      "date": "2026-12-09",
+      "picker_index": 127,
+      "display_number": 128,
+      "category": "Loop & performance",
+      "official_sources": [
+        {
+          "title": "HeadRush Prime User Guide",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+          "revision": "v5.0.0 §4.11.3, printed p. 46; documents Accent Select, One-Shot, Quantize, and Volume. No full Select list, numeric bounds/defaults, quantize grid, or trigger boundary. Screen values are examples."
+        },
+        {
+          "title": "HeadRush Prime firmware update notes",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "v5.2.0 notes checked 2026-12-09. No Drum Machine-specific control change is listed; that does not prove that v5.0 controls persist unchanged."
+        },
+        {
+          "title": "HeadRush Prime Downloads",
+          "url": "https://www.headrushfx.com/downloads",
+          "revision": "Live Downloads page checked 2026-12-09; lists the v5.2 User Guide and firmware. Installed Prime firmware is unknown."
+        }
+      ],
+      "documented_controls": "Prime v5.0.0 §4.11.3 names Accent Select, One-Shot, Quantize, and Volume. One-Shot ON lets the selected sound finish after footswitch release; OFF stops it on release. Quantize synchronizes the sound to current tempo; Volume adjusts each accent. The pictured Kick & C1, One-Shot ON, Quantize ON, and 100% values are examples, not defaults. The guide does not publish the complete Select choices, numeric bounds/defaults, quantize grid, or trigger boundary.",
+      "project_controls": "The existing sample-free generator offers synthetic Kick/Snare/Hi-hat/Tom/Crash selection. Project defaults: Crash, One-Shot on, Quantize off, Accent Volume 100%; Accent Volume is separate from kit Volume. Project Quantize waits for the next quarter-note boundary while the pattern runs and triggers immediately while stopped. One-Shot Off applies a 2 ms linear fade. Assistive-technology click activation uses a 60 ms minimum hold because there is no separate pointer-up/key-up event. These behaviors, defaults, voices, and times are project-authored, not Prime settings.",
+      "status": "Native focused tests and full 167/167 CTest suite pass. HeadlessChrome 151 Play with the existing local stereo Guitar-TECHS DI, Windows WASAPI processor test, and MinGW live-host build pass. Active Snare p50/p95/p99/p99.9/max is 0.205/0.282/0.307/0.563/0.995% of a 2.667 ms callback budget; all 10,000 callbacks meet deadline with zero processing allocations. Native state is 49,560 B; active WASM effect state is 49,536 B and disabled state 0 B. Added fixed latency is 0 frames. No Prime DSP, algorithm, settings, factory samples/patterns, or sound parity is claimed.",
+      "verification": {
+        "native": "make -s test-prime-drum-machine passes the focused native regression. Full make -s test passes 13 audio-fixture safety tests, 6 descriptor tests, documentation validation, and 167/167 CTests. Native tests cover accent choices, defaults/bounds, one-shot continue/release/cancel, quantized timing, volume scaling, reset, and no process allocations.",
+        "browser": "make -s web-test-prime-drum-machine passes HeadlessChrome 151 at 48 kHz on the existing local prerecorded stereo Guitar-TECHS DI. Accent RMS difference 0.2021375732; half/full Accent Volume ratio 0.5000000013. One-Shot On pointer-release tail RMS 0.2006595966. One-Shot Off pointer release gives exact silence after acknowledged worklet release plus a 20 ms scheduling margin. Accessible click with One-Shot Off RMS difference 0.1532271604. Active WASM effect memory 49,536 B; disabled 0 B; fixed latency 0 frames.",
+        "windows": "make -s test-windows-host passes the WASAPI live-effect processor regression (1/1). make -s windows-cross-build passes all 92 MinGW build steps, including the live host. This is Linux-hosted testing and cross-compilation, not physical Windows playback.",
+        "performance": "make -s bench-prime-drum-machine on AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.6667 ms), 2,000 warm-up and 10,000 measured callbacks per continuous profile; 750 measured callbacks per launch profile. Active Snare immediate One-Shot p50/p95/p99/p99.9/max 0.205/0.282/0.307/0.563/0.995%; default pattern 0.193/0.197/0.270/0.483/1.234%; all profiles have zero deadline misses and zero process allocations. Native memory 49,560 B; browser effect state 49,536 B; no added buffer or fixed latency. These are isolated desktop processor-call measurements, not a hardware DSP meter or device guarantee.",
+        "documentation": "Prime source qualifications and project distinctions are recorded in brand/HEADRUSH.md and FLAGSHIP_EFFECT_COMPARISON.md; picker/category measurements are synchronized in EFFECTS_MATRIX.md; CPU/memory/latency and test detail are in LATENCY_AND_QUALITY.md and IMPLEMENTATION_CHECKLIST.md. Documentation and research validators are run for this checkpoint before publication."
+      },
+      "remaining": [
+        "Human listening, Prime hardware comparison, installed-firmware confirmation, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual.",
+        "Prime v5.2 control continuity and the complete accent Select list, numeric ranges/defaults, quantize grid, and trigger boundary remain unknown. Prime algorithm/settings/DSP/sound parity is not claimed."
+      ]
     }
   ],
   "constraints": [
@@ -5784,7 +5850,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "HeadRush Prime",
-    "next_feature": "Implement the official Prime Drum Machine Accent Select, One-Shot, Quantize, and Volume controls as project-authored changes to the existing sample-free generator. Verify defaults against Prime v5.0.0 documentation, then add native, browser/WASM, Windows, CPU, memory, and latency coverage and publish before moving on.",
-    "qualification": "Dual/Quad/Quad Chromatic Delay, Pitch Mix Kill Dry, per-voice post-shifter delay, and the distinct Dual cross-fed / Quad none / Quad-Delay local feedback paths are implemented and tested as project-authored processing. Numeric feedback bounds/defaults, exact model applicability, and installed firmware remain unknown. Keep the independent general effects cursor at HeadRush Prime and preserve expression-volume and footswitch-display queues."
+    "next_feature": "Audit and implement the Prime Drum Machine Fill Select / enabled-fill selection modes as project-authored controls; verify v5.0.0 wording, do not infer the pictured eight-slot count/defaults, add native/browser/WASM/Windows/CPU/memory/latency tests, and publish before the next model.",
+    "qualification": "Dual/Quad/Quad Chromatic Delay, Pitch Mix Kill Dry, per-voice post-shifter delay, and the distinct Dual cross-fed / Quad none / Quad-Delay local feedback paths are implemented and tested as project-authored processing. Numeric feedback bounds/defaults, exact model applicability, and installed firmware remain unknown. Keep the independent general effects cursor at HeadRush Prime and preserve expression-volume and footswitch-display queues. Accent Select/One-Shot/Quantize/Volume controls are now implemented and tested; the Prime Fill Select modes remain eligible for follow-up. Preserve expression-volume and footswitch-display queues."
   }
 }

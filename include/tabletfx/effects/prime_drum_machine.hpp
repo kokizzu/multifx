@@ -18,6 +18,16 @@ enum class DrumMachineStyle : std::uint8_t {
     half_time = 3,
 };
 
+// The manual exposes an Accent Select control but does not publish its full
+// list. These are project-authored synthesized sounds, not Prime kit samples.
+enum class DrumMachineAccent : std::uint8_t {
+    kick = 0,
+    snare = 1,
+    hi_hat = 2,
+    tom = 3,
+    crash = 4,
+};
+
 // Prime's v5.0 user guide and current support page identify these controls,
 // but do not publish editable numeric ranges/defaults. All numeric values and
 // defaults here are therefore TabletFX choices, not copied Prime settings.
@@ -55,6 +65,14 @@ struct DrumMachineParameters {
     bool auto_tempo = false;
     bool auto_fill = false;
     std::uint8_t auto_fill_rate_bars = 4U;  // Project range: 1..16 bars.
+    // Prime documents these four accent controls, but not their editable
+    // ranges/defaults or the quantize grid. These values and beat-grid choice
+    // are project-authored. One-Shot and Quantize default to the low-latency,
+    // complete-hit behavior chosen for this synthesized accent voice.
+    DrumMachineAccent accent_select = DrumMachineAccent::crash;
+    bool accent_one_shot = true;
+    bool accent_quantize = false;
+    float accent_volume = 1.0F;  // Project range: 0..1, separate from kit volume.
 };
 
 // A small, deterministic synthesized rhythm generator for Loop & performance.
@@ -99,7 +117,10 @@ public:
     void start_with_count_in() noexcept;
     void set_muted(bool muted) noexcept { muted_ = muted; }
     void set_variation(bool variation) noexcept { variation_ = variation; }
-    void trigger_accent() noexcept { accent_pending_ = true; }
+    // Trigger/release an accent. With Quantize on, a running pattern waits for
+    // the next quarter-note boundary; a stopped generator triggers immediately.
+    void trigger_accent() noexcept;
+    void release_accent() noexcept;
     void trigger_fill() noexcept { fill_pending_ = true; }
     void reset() noexcept override;
     void process(std::span<float> interleaved,
@@ -107,6 +128,7 @@ public:
 
 private:
     static constexpr float kMinimumSampleRate = 8000.0F;
+    static constexpr float kAccentReleaseMs = 2.0F;
     // Four fixed delay lines sized for the longest 29.9 ms project-authored
     // reverb tap at any supported rate, including 96 kHz. 3072 frames cover
     // the 2871-frame maximum with bounded fixed storage.
@@ -135,11 +157,13 @@ private:
     [[nodiscard]] static double project_tempo_for_style(
         DrumMachineStyle style) noexcept;
     [[nodiscard]] float next_noise(Voice& voice) noexcept;
-    [[nodiscard]] float process_kick() noexcept;
-    [[nodiscard]] float process_snare() noexcept;
-    [[nodiscard]] float process_hat() noexcept;
-    [[nodiscard]] float process_tom() noexcept;
-    [[nodiscard]] float process_crash() noexcept;
+    [[nodiscard]] float process_kick(Voice& voice) noexcept;
+    [[nodiscard]] float process_snare(Voice& voice) noexcept;
+    [[nodiscard]] float process_hat(Voice& voice) noexcept;
+    [[nodiscard]] float process_tom(Voice& voice) noexcept;
+    [[nodiscard]] float process_crash(Voice& voice) noexcept;
+    [[nodiscard]] float process_accent() noexcept;
+    void start_accent() noexcept;
     void trigger_step() noexcept;
     void trigger_count_in_beat() noexcept;
     void trigger_voice(Voice& voice, float amplitude) noexcept;
@@ -167,6 +191,10 @@ private:
     Voice hat_{};
     Voice tom_{};
     Voice crash_{};
+    Voice accent_voice_{};
+    DrumMachineAccent active_accent_select_ = DrumMachineAccent::crash;
+    std::uint32_t accent_release_remaining_frames_ = 0U;
+    std::uint32_t accent_release_total_frames_ = 0U;
     std::array<std::array<float, kReverbLineLength>, 4U> reverb_lines_{};
     std::array<std::size_t, 4U> reverb_delays_{};
     std::array<float, 4U> reverb_feedback_{0.46F, 0.48F, 0.50F, 0.52F};
@@ -185,6 +213,8 @@ private:
     bool started_ = false;
     bool count_in_active_ = false;
     bool accent_pending_ = false;
+    bool accent_beat_boundary_ = false;
+    bool accent_releasing_ = false;
     bool fill_pending_ = false;
 };
 

@@ -1,6 +1,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 
+#include <windows.h>
+
 #include "tabletfx/audio/wasapi_backend.hpp"
 #include "tabletfx/audio/wasapi_live_effect_processor.hpp"
 #include "tabletfx/audio/wasapi_live_host_options.hpp"
@@ -52,6 +54,10 @@ void print_usage(const char* executable) {
                  " [--guitar-eq-master-q 0.25..4]"
                  " [--guitar-eq-band 1..N gain-db]..."
                  " [--five-band-eq-band-enabled 1..5 on|off]..."
+                 " [--prime-drum-accent-select kick|snare|hi-hat|tom|crash]"
+                 " [--prime-drum-one-shot on|off]"
+                 " [--prime-drum-quantize on|off]"
+                 " [--prime-drum-accent-volume 0..1]"
                  " [--output-eq-bypass on|off]"
                  " [--output-eq-band 1-5 <type> <assignment> <gain-db>"
                  " <frequency-hz> <q> <bypassed|active>]...\n"
@@ -61,6 +67,9 @@ void print_usage(const char* executable) {
               << "audio-driven-synth uses the default envelope filter/waveshaper, followed by the limiter.\n"
               << "prime-drum-machine adds the project-authored 120 BPM rhythm; "
                  "prime-drum-machine-count-in plays one bar before the pattern.\n"
+              << "Prime Drum Machine accent controls are project-authored; hold "
+                 "Space to play the selected accent. Quantize waits for the next "
+                 "beat; release cuts it only when One-Shot is off.\n"
               << "mono-guitar-synth tracks a monophonic guitar input and adds a "
                  "generated synth voice; its arpeggiator defaults off.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
@@ -144,7 +153,8 @@ int main(int argc, char** argv) {
                                         options.adaptive_noise_reducer,
                                         options.fractal_chromatic_pitch,
                                         options.five_band_parametric_eq,
-                                        options.manual_thru_zero_flanger);
+                                        options.manual_thru_zero_flanger,
+                                        options.prime_drum_machine);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
@@ -256,11 +266,58 @@ int main(int argc, char** argv) {
                               : "off");
         }
     }
+    const bool prime_drum_machine_selected =
+        options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::prime_drum_machine ||
+        options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::prime_drum_machine_count_in;
+    if (prime_drum_machine_selected) {
+        const char* accent_name = "crash";
+        switch (options.prime_drum_machine.accent_select) {
+            case tabletfx::effects::DrumMachineAccent::kick:
+                accent_name = "kick";
+                break;
+            case tabletfx::effects::DrumMachineAccent::snare:
+                accent_name = "snare";
+                break;
+            case tabletfx::effects::DrumMachineAccent::hi_hat:
+                accent_name = "hi-hat";
+                break;
+            case tabletfx::effects::DrumMachineAccent::tom:
+                accent_name = "tom";
+                break;
+            case tabletfx::effects::DrumMachineAccent::crash:
+                accent_name = "crash";
+                break;
+        }
+        std::cout << ", accent=" << accent_name
+                  << ", one-shot="
+                  << (options.prime_drum_machine.accent_one_shot ? "on" : "off")
+                  << ", quantize="
+                  << (options.prime_drum_machine.accent_quantize ? "on" : "off")
+                  << ", accent-volume="
+                  << options.prime_drum_machine.accent_volume;
+    }
     std::cout << ". Press Ctrl+C to stop.\n";
+
+    bool accent_pressed = false;
+    if (prime_drum_machine_selected) {
+        std::cout << "Hold Space to trigger the Prime Drum Machine accent.\n";
+    }
 
     while (stop_requested == 0 && backend.running() &&
            !processor.callback_failed()) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        if (prime_drum_machine_selected) {
+            const bool space_pressed = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
+            if (space_pressed != accent_pressed) {
+                (void)processor.set_prime_drum_machine_accent_pressed(
+                    space_pressed);
+                accent_pressed = space_pressed;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
     }
 
     backend.stop();

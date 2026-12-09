@@ -91,28 +91,55 @@ Sources:
 - [Current HeadRush downloads, including Prime v5.2](https://www.headrushfx.com/downloads.html)
 - [HeadRush Prime User Guide v5.0.0](https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf)
 
-### Drum Machine Count-In
+### Drum Machine Count-In and Accent controls
 
 Prime User Guide v5.0.0 §4.11.3 (printed p. 46) documents an ON/OFF
 **Count-In** setting: ON starts Drum Machine playback with a one-bar count-in;
 OFF starts playback immediately. The guide also describes Auto-Tempo as resetting
 tempo to a style's factory default when styles change, or retaining the previous
-tempo when Auto-Tempo is off. The guide does not publish numeric ranges or a
-default for these switches. HeadRush's downloads page now lists the v5.2 guide
-and firmware, but the listed guide was not accessible for confirming that these
-controls remained unchanged; the v5.2 notes do not mention a Drum Machine
-change. Installed firmware is unknown.
+tempo when Auto-Tempo is off.
 
-TabletFX's project-authored Drum Machine at Loop & performance ID 127 now has
-both **Start pattern** and **Count-In + Start (1 bar)** actions. Count-In uses
-the project's synthesized kick/hat click voices, then begins its own pattern;
-it adds no sample buffer or fixed audio latency. The immediate-start action
-remains available. This does not reproduce Prime's click sound, patterns,
-Auto-Tempo, pattern selection, fills, or other Drum Machine behavior. Both the
-button and behavior are project choices. The validated native, browser/WASM,
-and Windows live-host paths are documented in the implementation checklist and
-latency report. Human listening and physical-device/target-system checks remain
-open.
+The same page documents four Accent controls. **Select** chooses the sound to
+play when the Accent footswitch is pressed (the text gives kick, crash, and open
+hi-hat as examples). **One-Shot ON** lets the selected sound finish after the
+footswitch is released; **OFF** stops it on release. **Quantize** synchronizes
+the sound to the current tempo, and **Volume** adjusts each accent. The pictured
+`Kick & C1`, One-Shot ON, Quantize ON, and 100% Volume values are screen examples,
+not published defaults. The guide does not provide a complete Select list,
+numeric ranges/defaults, quantize grid, or trigger boundary. HeadRush's downloads
+page lists the v5.2 guide and firmware; the v5.2 notes do not mention a Drum
+Machine change, which does not establish that v5.0 controls persisted unchanged.
+Installed firmware is unknown.
+
+TabletFX's project-authored Drum Machine at Loop & performance ID 127 has both
+**Start pattern** and **Count-In + Start (1 bar)** actions. It also has separate
+**Accent Select**, **One-Shot**, **Quantize**, and **Accent Volume** controls.
+Its Accent Select offers the project's synthesized Kick, Snare, Hi-hat, Tom,
+and Crash voices; these are not Prime's Select list or BFD kit samples.
+One-Shot defaults on, Quantize defaults off for immediate response, and Accent
+Volume defaults to 100%; all are project defaults, not Prime settings. The
+project's Quantize interpretation is the next quarter-note beat while its
+pattern is running, and immediate playback while stopped. Accent Volume is
+separate from the existing overall drum-kit Volume.
+
+The project's One-Shot Off release uses a 2 ms linear output fade to avoid a
+click; this duration is a local design choice. Assistive-technology click
+activation holds the accent for at least 60 ms because it has no separate
+pointer-up or key-up event. Native and WASM regressions verify both release
+modes, accessible activation, volume scaling, and the browser control-to-audio
+path. The active effect owns 49,560 B natively and reports 49,536 B in WASM;
+disabled memory is 0 B. The added control state has no processing allocation
+or fixed latency. Human listening, installed firmware confirmation,
+physical-device comparison, and target-system checks remain open.
+
+Count-In uses the project's synthesized kick/hat voices, then begins its own
+pattern; it adds no sample buffer or fixed audio latency. This does not reproduce
+Prime's click sound, patterns, Accent Select list, Quantize timing, Auto-Tempo,
+pattern selection, fills, or other Drum Machine behavior. All of these controls
+and the quarter-note grid are project choices. Human listening, installed
+firmware confirmation, physical-device comparison, and target-system checks
+remain open; the current native, browser/WASM, and Windows verification results
+are recorded in the implementation checklist and latency report.
 
 Sources:
 

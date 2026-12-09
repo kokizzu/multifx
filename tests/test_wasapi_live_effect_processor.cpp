@@ -56,11 +56,48 @@ bool test_live_host_option_parser() {
                     options.manual_thru_zero_flanger.tempo_bpm == 120.0F &&
                     options.manual_thru_zero_flanger.tap_division ==
                         tabletfx::DelayDivision::quarter &&
+                    options.prime_drum_machine.accent_select ==
+                        tabletfx::effects::DrumMachineAccent::crash &&
+                    options.prime_drum_machine.accent_one_shot &&
+                    !options.prime_drum_machine.accent_quantize &&
+                    options.prime_drum_machine.accent_volume == 1.0F &&
                     std::all_of(
                         options.five_band_parametric_eq.bands.begin(),
                         options.five_band_parametric_eq.bands.end(),
                         [](const auto& band) { return band.enabled; }),
                 "Windows output EQ starts bypassed and Five-band EQ starts enabled")) return false;
+
+    constexpr std::array<std::string_view, 10U> prime_accent_args{
+        "--effect", "prime-drum-machine",
+        "--prime-drum-accent-select", "hi-hat",
+        "--prime-drum-one-shot", "off",
+        "--prime-drum-quantize", "on",
+        "--prime-drum-accent-volume", "0.4"};
+    if (!expect(parse_wasapi_live_host_options(prime_accent_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::prime_drum_machine &&
+                    options.prime_drum_machine.accent_select ==
+                        tabletfx::effects::DrumMachineAccent::hi_hat &&
+                    !options.prime_drum_machine.accent_one_shot &&
+                    options.prime_drum_machine.accent_quantize &&
+                    options.prime_drum_machine.accent_volume == 0.4F,
+                "parse Prime project-accent controls from Windows CLI")) return false;
+
+    constexpr std::array<std::string_view, 4U> prime_accent_wrong_effect_args{
+        "--effect", "peak-limiter", "--prime-drum-one-shot", "off"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    prime_accent_wrong_effect_args, options, error) &&
+                    error.find("require --effect prime-drum-machine") !=
+                        std::string::npos,
+                "reject Prime accent options for other Windows effects")) return false;
+
+    constexpr std::array<std::string_view, 6U> prime_accent_invalid_args{
+        "--effect", "prime-drum-machine",
+        "--prime-drum-accent-volume", "1.01",
+        "--prime-drum-accent-select", "gong"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    prime_accent_invalid_args, options, error),
+                "reject unsupported Prime accent value or out-of-range volume")) return false;
 
     constexpr std::array<std::string_view, 10U> fractal_flanger_tempo_args{
         "--effect", "manual-thru-zero-flanger",
@@ -1364,6 +1401,62 @@ int main() {
                         allocations_before == allocations_after &&
                         !processor.callback_failed(),
                     "WASAPI Count-In enters the pattern at 44.1 kHz without callback allocation")) return 1;
+    }
+
+    {
+        tabletfx::effects::DrumMachineParameters accent_parameters;
+        accent_parameters.mix = 1.0F;
+        accent_parameters.intensity = 1.0F;
+        accent_parameters.reverb = 0.0F;
+        accent_parameters.kick_mix = 0.0F;
+        accent_parameters.snare_mix = 0.0F;
+        accent_parameters.cymbal_mix = 0.0F;
+        accent_parameters.tom_mix = 0.0F;
+        accent_parameters.accent_select =
+            tabletfx::effects::DrumMachineAccent::kick;
+        accent_parameters.accent_one_shot = false;
+        WasapiLiveEffectProcessor processor(
+            WasapiLiveEffectId::prime_drum_machine, {}, {}, {}, {}, {}, {}, {},
+            {}, accent_parameters);
+        const WasapiRuntimeInfo stereo_runtime{48000U, 128U, 2U, 2U};
+        if (!expect(processor.supported() &&
+                        processor.configure_runtime(stereo_runtime),
+                    "configure Windows Prime Drum Machine accent path")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        if (!expect(processor.set_prime_drum_machine_accent_pressed(true),
+                    "queue Prime accent press from Windows host thread")) return 1;
+        const auto allocations_before = allocation_count.load(std::memory_order_relaxed);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        const auto allocations_after_press =
+            allocation_count.load(std::memory_order_relaxed);
+        double pressed_energy = 0.0;
+        for (const float sample : output) {
+            pressed_energy += static_cast<double>(sample) * sample;
+        }
+        if (!expect(pressed_energy > 1.0e-5 &&
+                        allocations_before == allocations_after_press &&
+                        !processor.callback_failed(),
+                    "Windows Prime accent press renders without callback allocation")) return 1;
+
+        if (!expect(processor.set_prime_drum_machine_accent_pressed(false),
+                    "queue Prime accent release from Windows host thread")) return 1;
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        double released_energy = 0.0;
+        for (const float sample : output) {
+            released_energy += static_cast<double>(sample) * sample;
+        }
+        double release_tail_energy = 0.0;
+        for (std::size_t sample = 96U * 2U; sample < output.size(); ++sample) {
+            release_tail_energy += static_cast<double>(output[sample]) * output[sample];
+        }
+        if (!expect(released_energy > 0.0 && release_tail_energy == 0.0 &&
+                        allocations_before ==
+                            allocation_count.load(std::memory_order_relaxed),
+                    "Windows One-Shot-off release fades smoothly and stops within one callback")) return 1;
     }
 
     {

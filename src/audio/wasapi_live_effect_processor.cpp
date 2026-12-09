@@ -127,7 +127,8 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     AdaptiveNoiseReducerParameters adaptive_noise_reducer_config,
     FractalChromaticPitchParameters fractal_chromatic_pitch_config,
     WasapiFiveBandParametricEQConfig five_band_eq_config,
-    ManualThruZeroFlangerParameters manual_thru_zero_flanger_config) noexcept
+    ManualThruZeroFlangerParameters manual_thru_zero_flanger_config,
+    effects::DrumMachineParameters drum_machine_config) noexcept
     : clean_boost_(0.0F, 48000.0F, 10.0F),
       audio_driven_synth_(48000.0F),
       mono_guitar_synth_config_(mono_guitar_synth_config),
@@ -140,6 +141,7 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
       fractal_chromatic_pitch_config_(fractal_chromatic_pitch_config),
       five_band_eq_config_(five_band_eq_config),
       manual_thru_zero_flanger_config_(manual_thru_zero_flanger_config),
+      drum_machine_config_(drum_machine_config),
       peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs),
       selected_effect_(effect) {
     global_output_eq_parameters_.bypass = true;
@@ -182,7 +184,7 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
         effect == WasapiLiveEffectId::prime_drum_machine_count_in) {
         try {
             drum_machine_ = std::make_unique<effects::DrumMachine>(
-                48000.0F, 2U);
+                48000.0F, 2U, drum_machine_config_);
         } catch (...) {
             return;
         }
@@ -212,6 +214,18 @@ bool WasapiLiveEffectProcessor::set_five_band_eq_band_enabled(
     }
     five_band_eq_requested_enabled_[band].store(
         enabled, std::memory_order_release);
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::set_prime_drum_machine_accent_pressed(
+    const bool pressed) noexcept {
+    if ((selected_effect_ != WasapiLiveEffectId::prime_drum_machine &&
+         selected_effect_ != WasapiLiveEffectId::prime_drum_machine_count_in) ||
+        !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    prime_drum_accent_requested_pressed_.store(pressed,
+                                                std::memory_order_release);
     return true;
 }
 
@@ -368,6 +382,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     } else if (selected_effect_ == WasapiLiveEffectId::prime_drum_machine) {
         drum_machine_->set_running(true);
     }
+    prime_drum_accent_requested_pressed_.store(false,
+                                               std::memory_order_relaxed);
+    prime_drum_accent_applied_pressed_ = false;
     max_callback_frames_ = runtime.max_block_frames;
     input_channels_ = runtime.input_channels;
     output_channels_ = runtime.output_channels;
@@ -446,6 +463,19 @@ void WasapiLiveEffectProcessor::process(
                 five_band_eq_->set_band_enabled(
                     static_cast<std::uint32_t>(band), requested);
                 five_band_eq_applied_enabled_[band] = requested;
+            }
+        }
+    }
+    if (drum_machine_selected && drum_machine_) {
+        const bool accent_pressed =
+            prime_drum_accent_requested_pressed_.load(
+                std::memory_order_acquire);
+        if (accent_pressed != prime_drum_accent_applied_pressed_) {
+            prime_drum_accent_applied_pressed_ = accent_pressed;
+            if (accent_pressed) {
+                drum_machine_->trigger_accent();
+            } else {
+                drum_machine_->release_accent();
             }
         }
     }

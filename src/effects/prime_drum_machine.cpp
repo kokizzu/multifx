@@ -21,6 +21,7 @@ DrumMachine::DrumMachine(float sample_rate, std::uint16_t channels,
     hat_.random_state = 0xAD90777DU;
     tom_.random_state = 0x7E95761EU;
     crash_.random_state = 0x9E3779B9U;
+    accent_voice_.random_state = 0xD1B54A35U;
     configure(parameters);
     reset();
 }
@@ -58,6 +59,8 @@ void DrumMachine::configure(DrumMachineParameters parameters) noexcept {
                                  0.0F, 1.0F);
     parameters.drive = bounded(parameters.drive, parameters_.drive,
                                0.0F, 1.0F);
+    parameters.accent_volume = bounded(parameters.accent_volume,
+                                       parameters_.accent_volume, 0.0F, 1.0F);
     parameters.length_bars = std::clamp<std::uint8_t>(
         parameters.length_bars, static_cast<std::uint8_t>(1U),
         static_cast<std::uint8_t>(4U));
@@ -66,6 +69,10 @@ void DrumMachine::configure(DrumMachineParameters parameters) noexcept {
         static_cast<std::uint8_t>(16U));
     if (!valid_style(parameters.style)) {
         parameters.style = parameters_.style;
+    }
+    if (static_cast<std::uint8_t>(parameters.accent_select) >
+        static_cast<std::uint8_t>(DrumMachineAccent::crash)) {
+        parameters.accent_select = parameters_.accent_select;
     }
     if (parameters.auto_tempo && parameters.style != previous_style) {
         parameters.tempo_bpm = project_tempo_for_style(parameters.style);
@@ -89,6 +96,24 @@ void DrumMachine::configure(DrumMachineParameters parameters) noexcept {
     kick_.phase_increment = phase_increment(44.0F + parameters_.timbre * 22.0F);
     snare_.phase_increment = phase_increment(150.0F + parameters_.timbre * 90.0F);
     tom_.phase_increment = phase_increment(90.0F + parameters_.timbre * 90.0F);
+    switch (parameters_.accent_select) {
+        case DrumMachineAccent::kick:
+            accent_voice_.phase_increment =
+                phase_increment(44.0F + parameters_.timbre * 22.0F);
+            break;
+        case DrumMachineAccent::snare:
+            accent_voice_.phase_increment =
+                phase_increment(150.0F + parameters_.timbre * 90.0F);
+            break;
+        case DrumMachineAccent::hi_hat:
+        case DrumMachineAccent::crash:
+            accent_voice_.phase_increment = 0.0F;
+            break;
+        case DrumMachineAccent::tom:
+            accent_voice_.phase_increment =
+                phase_increment(90.0F + parameters_.timbre * 90.0F);
+            break;
+    }
 
     decay_kick_ = std::exp(-1.0F / (sample_rate_ * 0.16F));
     decay_snare_ = std::exp(-1.0F / (sample_rate_ * 0.20F));
@@ -123,6 +148,10 @@ void DrumMachine::reset() noexcept {
     started_ = false;
     count_in_active_ = false;
     accent_pending_ = false;
+    accent_beat_boundary_ = false;
+    accent_releasing_ = false;
+    accent_release_remaining_frames_ = 0U;
+    accent_release_total_frames_ = 0U;
     fill_pending_ = false;
     swing_hat_delay_frames_ = 0U;
     swing_hat_amplitude_ = 0.0F;
@@ -131,17 +160,20 @@ void DrumMachine::reset() noexcept {
     hat_.envelope = 0.0F;
     tom_.envelope = 0.0F;
     crash_.envelope = 0.0F;
+    accent_voice_.envelope = 0.0F;
     kick_.phase = snare_.phase = tom_.phase = 0.0F;
     kick_.random_state = 0xA341316CU;
     snare_.random_state = 0xC8013EA4U;
     hat_.random_state = 0xAD90777DU;
     tom_.random_state = 0x7E95761EU;
     crash_.random_state = 0x9E3779B9U;
+    accent_voice_.random_state = 0xD1B54A35U;
     kick_.previous_noise = kick_.highpass_state = 0.0F;
     snare_.previous_noise = snare_.highpass_state = 0.0F;
     hat_.previous_noise = hat_.highpass_state = 0.0F;
     tom_.previous_noise = tom_.highpass_state = 0.0F;
     crash_.previous_noise = crash_.highpass_state = 0.0F;
+    accent_voice_.previous_noise = accent_voice_.highpass_state = 0.0F;
     tone_state_[0] = tone_state_[1] = 0.0F;
     for (auto& line : reverb_lines_) {
         line.fill(0.0F);
@@ -187,6 +219,13 @@ void DrumMachine::process(std::span<float> interleaved,
             }
             started_ = true;
         }
+        if (accent_pending_ &&
+            (!parameters_.accent_quantize || !running_ ||
+             accent_beat_boundary_)) {
+            start_accent();
+            accent_pending_ = false;
+        }
+        accent_beat_boundary_ = false;
         if (swing_hat_delay_frames_ > 0U) {
             --swing_hat_delay_frames_;
             if (swing_hat_delay_frames_ == 0U) {
@@ -195,11 +234,12 @@ void DrumMachine::process(std::span<float> interleaved,
         }
 
         const float drum = saturate(
-            process_kick() * parameters_.kick_mix +
-            process_snare() * parameters_.snare_mix +
-            process_hat() * parameters_.cymbal_mix +
-            process_tom() * parameters_.tom_mix +
-            process_crash() * parameters_.cymbal_mix);
+            process_kick(kick_) * parameters_.kick_mix +
+            process_snare(snare_) * parameters_.snare_mix +
+            process_hat(hat_) * parameters_.cymbal_mix +
+            process_tom(tom_) * parameters_.tom_mix +
+            process_crash(crash_) * parameters_.cymbal_mix +
+            process_accent());
 
         float wet_left = 0.0F;
         float wet_right = 0.0F;
@@ -303,94 +343,161 @@ float DrumMachine::next_noise(Voice& voice) noexcept {
            1.0F;
 }
 
-float DrumMachine::process_kick() noexcept {
-    if (kick_.envelope <= 1.0e-5F) {
-        kick_.envelope = 0.0F;
+float DrumMachine::process_kick(Voice& voice) noexcept {
+    if (voice.envelope <= 1.0e-5F) {
+        voice.envelope = 0.0F;
         return 0.0F;
     }
-    kick_.phase += kick_.phase_increment;
-    if (kick_.phase >= kTwoPi) {
-        kick_.phase -= kTwoPi;
+    voice.phase += voice.phase_increment;
+    if (voice.phase >= kTwoPi) {
+        voice.phase -= kTwoPi;
     }
-    const float output = std::sin(kick_.phase) * kick_.envelope *
-                         kick_.amplitude;
-    kick_.envelope *= decay_kick_;
+    const float output = std::sin(voice.phase) * voice.envelope *
+                         voice.amplitude;
+    voice.envelope *= decay_kick_;
     return output;
 }
 
-float DrumMachine::process_snare() noexcept {
-    if (snare_.envelope <= 1.0e-5F) {
-        snare_.envelope = 0.0F;
+float DrumMachine::process_snare(Voice& voice) noexcept {
+    if (voice.envelope <= 1.0e-5F) {
+        voice.envelope = 0.0F;
         return 0.0F;
     }
-    snare_.phase += snare_.phase_increment;
-    if (snare_.phase >= kTwoPi) {
-        snare_.phase -= kTwoPi;
+    voice.phase += voice.phase_increment;
+    if (voice.phase >= kTwoPi) {
+        voice.phase -= kTwoPi;
     }
-    const float noise = next_noise(snare_);
-    const float filtered = noise - snare_.previous_noise +
-                           0.78F * snare_.highpass_state;
-    snare_.previous_noise = noise;
-    snare_.highpass_state = filtered;
-    const float body = std::sin(snare_.phase);
+    const float noise = next_noise(voice);
+    const float filtered = noise - voice.previous_noise +
+                           0.78F * voice.highpass_state;
+    voice.previous_noise = noise;
+    voice.highpass_state = filtered;
+    const float body = std::sin(voice.phase);
     const float output = (0.72F * filtered + 0.28F * body) *
-                         snare_.envelope * snare_.amplitude;
-    snare_.envelope *= decay_snare_;
+                         voice.envelope * voice.amplitude;
+    voice.envelope *= decay_snare_;
     return output;
 }
 
-float DrumMachine::process_hat() noexcept {
-    if (hat_.envelope <= 1.0e-5F) {
-        hat_.envelope = 0.0F;
+float DrumMachine::process_hat(Voice& voice) noexcept {
+    if (voice.envelope <= 1.0e-5F) {
+        voice.envelope = 0.0F;
         return 0.0F;
     }
-    const float noise = next_noise(hat_);
-    const float filtered = noise - hat_.previous_noise +
-                           0.42F * hat_.highpass_state;
-    hat_.previous_noise = noise;
-    hat_.highpass_state = filtered;
-    const float output = filtered * hat_.envelope * hat_.amplitude;
-    hat_.envelope *= decay_hat_;
+    const float noise = next_noise(voice);
+    const float filtered = noise - voice.previous_noise +
+                           0.42F * voice.highpass_state;
+    voice.previous_noise = noise;
+    voice.highpass_state = filtered;
+    const float output = filtered * voice.envelope * voice.amplitude;
+    voice.envelope *= decay_hat_;
     return output;
 }
 
-float DrumMachine::process_tom() noexcept {
-    if (tom_.envelope <= 1.0e-5F) {
-        tom_.envelope = 0.0F;
+float DrumMachine::process_tom(Voice& voice) noexcept {
+    if (voice.envelope <= 1.0e-5F) {
+        voice.envelope = 0.0F;
         return 0.0F;
     }
-    tom_.phase += tom_.phase_increment;
-    if (tom_.phase >= kTwoPi) {
-        tom_.phase -= kTwoPi;
+    voice.phase += voice.phase_increment;
+    if (voice.phase >= kTwoPi) {
+        voice.phase -= kTwoPi;
     }
-    const float output = std::sin(tom_.phase) * tom_.envelope * tom_.amplitude;
-    tom_.envelope *= decay_tom_;
+    const float output = std::sin(voice.phase) * voice.envelope * voice.amplitude;
+    voice.envelope *= decay_tom_;
     return output;
 }
 
-float DrumMachine::process_crash() noexcept {
-    if (crash_.envelope <= 1.0e-5F) {
-        crash_.envelope = 0.0F;
+float DrumMachine::process_crash(Voice& voice) noexcept {
+    if (voice.envelope <= 1.0e-5F) {
+        voice.envelope = 0.0F;
         return 0.0F;
     }
-    const float noise = next_noise(crash_);
-    const float filtered = noise - crash_.previous_noise +
-                           0.72F * crash_.highpass_state;
-    crash_.previous_noise = noise;
-    crash_.highpass_state = filtered;
-    const float output = filtered * crash_.envelope * crash_.amplitude;
-    crash_.envelope *= decay_crash_;
+    const float noise = next_noise(voice);
+    const float filtered = noise - voice.previous_noise +
+                           0.72F * voice.highpass_state;
+    voice.previous_noise = noise;
+    voice.highpass_state = filtered;
+    const float output = filtered * voice.envelope * voice.amplitude;
+    voice.envelope *= decay_crash_;
     return output;
+}
+
+float DrumMachine::process_accent() noexcept {
+    if (accent_voice_.envelope <= 1.0e-5F) {
+        accent_voice_.envelope = 0.0F;
+        accent_releasing_ = false;
+        accent_release_remaining_frames_ = 0U;
+        accent_release_total_frames_ = 0U;
+        return 0.0F;
+    }
+    if (accent_releasing_ && accent_release_remaining_frames_ == 0U) {
+        accent_voice_.envelope = 0.0F;
+        accent_releasing_ = false;
+        accent_release_total_frames_ = 0U;
+        return 0.0F;
+    }
+    float output = 0.0F;
+    switch (active_accent_select_) {
+        case DrumMachineAccent::kick: output = process_kick(accent_voice_); break;
+        case DrumMachineAccent::snare: output = process_snare(accent_voice_); break;
+        case DrumMachineAccent::hi_hat: output = process_hat(accent_voice_); break;
+        case DrumMachineAccent::tom: output = process_tom(accent_voice_); break;
+        case DrumMachineAccent::crash: output = process_crash(accent_voice_); break;
+        default:
+            accent_voice_.envelope = 0.0F;
+            accent_releasing_ = false;
+            accent_release_remaining_frames_ = 0U;
+            accent_release_total_frames_ = 0U;
+            return 0.0F;
+    }
+    if (!accent_releasing_) return output;
+
+    const float release_gain = static_cast<float>(accent_release_remaining_frames_) /
+        static_cast<float>(accent_release_total_frames_);
+    --accent_release_remaining_frames_;
+    if (accent_release_remaining_frames_ == 0U) {
+        accent_voice_.envelope = 0.0F;
+        accent_releasing_ = false;
+        accent_release_total_frames_ = 0U;
+    }
+    return output * release_gain;
+}
+
+void DrumMachine::start_accent() noexcept {
+    active_accent_select_ = parameters_.accent_select;
+    accent_releasing_ = false;
+    accent_release_remaining_frames_ = 0U;
+    accent_release_total_frames_ = 0U;
+    trigger_voice(accent_voice_, parameters_.intensity *
+                                    parameters_.accent_volume);
+}
+
+void DrumMachine::trigger_accent() noexcept {
+    accent_pending_ = true;
+}
+
+void DrumMachine::release_accent() noexcept {
+    if (parameters_.accent_one_shot) {
+        return;
+    }
+    accent_pending_ = false;
+    accent_beat_boundary_ = false;
+    if (accent_voice_.envelope <= 1.0e-5F) return;
+    const auto release_frames = static_cast<std::uint32_t>(std::max(
+        1L, std::lround(static_cast<double>(sample_rate_) *
+                         static_cast<double>(kAccentReleaseMs) * 0.001)));
+    accent_release_remaining_frames_ = release_frames;
+    accent_release_total_frames_ = release_frames;
+    accent_releasing_ = true;
 }
 
 void DrumMachine::trigger_step() noexcept {
     const std::uint8_t step = current_step_;
-    float accent = (step % 4U == 0U) ? 1.0F : 0.72F;
-    if (accent_pending_) {
-        trigger_voice(crash_, 0.9F * parameters_.intensity);
-        accent = 1.0F;
-        accent_pending_ = false;
+    if (step % 4U == 0U) {
+        accent_beat_boundary_ = true;
     }
+    const float accent = (step % 4U == 0U) ? 1.0F : 0.72F;
 
     bool kick = false;
     bool snare = false;
@@ -468,6 +575,7 @@ void DrumMachine::trigger_step() noexcept {
 }
 
 void DrumMachine::trigger_count_in_beat() noexcept {
+    accent_beat_boundary_ = true;
     const float accent = parameters_.intensity;
     if (current_step_ == 0U) {
         trigger_voice(kick_, accent);

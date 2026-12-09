@@ -865,7 +865,7 @@ const DEFAULT_PARAMETERS = {
   essexVibe: [0.8, 0.65, 0, 2, 0, 1, 0, 120, 1],
   euclideanDelay: [125, 8, 3, 0, 0.25, 0.25, 0, 20, 20000, 0],
   synthTextureReverb: [0.25, 0.45, 4.5, 7200, 0, 240, 0, 0, 20000, 3, 0, 0, 0, 0, 0],
-  primeDrumMachine: [120, 0.25, 1, 0.65, 0, 0.75, 0.65, 0.35, 0.30, 0, 0.5, 0, 0.12, 0, 1, 0, 0, 0, 4],
+  primeDrumMachine: [120, 0.25, 1, 0.65, 0, 0.75, 0.65, 0.35, 0.30, 0, 0.5, 0, 0.12, 0, 1, 0, 0, 0, 4, 4, 1, 0, 1],
   filteredDelay: [350, 0.25, 0.25, 120, 6000, 0, 120, 4],
   sweepDelay: [350, 0.25, 0.25, 250, 6000, 1.2, 0.5, 0, 90, 1, 0, 120, 4],
   drive: 3,
@@ -6677,6 +6677,10 @@ const primeDrumMachineControls = [
   document.querySelector("#prime-drum-machine-auto-tempo"),
   document.querySelector("#prime-drum-machine-auto-fill"),
   document.querySelector("#prime-drum-machine-auto-fill-rate"),
+  document.querySelector("#prime-drum-machine-accent-select"),
+  document.querySelector("#prime-drum-machine-one-shot"),
+  document.querySelector("#prime-drum-machine-quantize"),
+  document.querySelector("#prime-drum-machine-accent-volume"),
 ];
 let primeDrumMachinePreviousStyle = Number(primeDrumMachineControls[15].value);
 const primeDrumMachineStart = document.querySelector("#prime-drum-machine-start");
@@ -14854,6 +14858,10 @@ function updatePrimeDrumMachine() {
     primeDrumMachineControls[16].checked ? 1 : 0,
     primeDrumMachineControls[17].checked ? 1 : 0,
     Number(primeDrumMachineControls[18].value),
+    Number(primeDrumMachineControls[19].value),
+    primeDrumMachineControls[20].checked ? 1 : 0,
+    primeDrumMachineControls[21].checked ? 1 : 0,
+    Number(primeDrumMachineControls[22].value) / 100,
   ];
   const formats = [
     (value) => `${Math.round(value)} BPM`,
@@ -14875,6 +14883,10 @@ function updatePrimeDrumMachine() {
     null,
     null,
     (value) => `${value} bar${value === 1 ? "" : "s"}`,
+    (value) => ["Kick", "Snare", "Hi-hat", "Tom", "Crash"][value] || "Crash",
+    null,
+    null,
+    (value) => `${Math.round(value * 100)}%`,
   ];
   primeDrumMachineControls.forEach((control, index) => {
     const output = control.parentElement.querySelector("output");
@@ -15271,8 +15283,53 @@ primeDrumMachineStop.addEventListener("click", () =>
   sendPrimeDrumMachineCommand(0, 0));
 primeDrumMachineVariation.addEventListener("change", () =>
   sendPrimeDrumMachineCommand(2, primeDrumMachineVariation.checked ? 1 : 0));
-primeDrumMachineAccent.addEventListener("click", () =>
-  sendPrimeDrumMachineCommand(3, 1));
+let primeDrumMachineAccentHeld = false;
+let primeDrumMachineAccentSuppressClick = false;
+const PRIME_DRUM_MACHINE_ACCESSIBLE_TAP_MS = 60;
+const pressPrimeDrumMachineAccent = () => {
+  if (primeDrumMachineAccentHeld) return;
+  primeDrumMachineAccentHeld = true;
+  sendPrimeDrumMachineCommand(3, 1);
+};
+const releasePrimeDrumMachineAccent = () => {
+  if (!primeDrumMachineAccentHeld) return;
+  primeDrumMachineAccentHeld = false;
+  sendPrimeDrumMachineCommand(3, 0);
+};
+primeDrumMachineAccent.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  try {
+    primeDrumMachineAccent.setPointerCapture(event.pointerId);
+  } catch {}
+  pressPrimeDrumMachineAccent();
+});
+primeDrumMachineAccent.addEventListener("pointerup", releasePrimeDrumMachineAccent);
+primeDrumMachineAccent.addEventListener("pointercancel", releasePrimeDrumMachineAccent);
+primeDrumMachineAccent.addEventListener("lostpointercapture", releasePrimeDrumMachineAccent);
+primeDrumMachineAccent.addEventListener("keydown", (event) => {
+  if (event.key !== " " && event.key !== "Enter") return;
+  primeDrumMachineAccentSuppressClick = false;
+  event.preventDefault();
+  pressPrimeDrumMachineAccent();
+});
+primeDrumMachineAccent.addEventListener("keyup", (event) => {
+  if (event.key !== " " && event.key !== "Enter") return;
+  event.preventDefault();
+  releasePrimeDrumMachineAccent();
+  primeDrumMachineAccentSuppressClick = true;
+  setTimeout(() => { primeDrumMachineAccentSuppressClick = false; }, 0);
+});
+primeDrumMachineAccent.addEventListener("blur", releasePrimeDrumMachineAccent);
+// Assistive technology can synthesize a click without pointer/keyboard events.
+primeDrumMachineAccent.addEventListener("click", (event) => {
+  if (event.detail !== 0 || primeDrumMachineAccentHeld ||
+      primeDrumMachineAccentSuppressClick) return;
+  pressPrimeDrumMachineAccent();
+  // Assistive-technology click events have no separate key-up or pointer-up.
+  // Give One-Shot Off a brief, audible momentary press before releasing.
+  setTimeout(releasePrimeDrumMachineAccent, PRIME_DRUM_MACHINE_ACCESSIBLE_TAP_MS);
+});
 primeDrumMachineFill.addEventListener("click", () =>
   sendPrimeDrumMachineCommand(4, 1));
 for (const control of mercatorDistortionControls) {
@@ -35668,8 +35725,8 @@ async function runBrowserSelfTest() {
                      !EFFECT_NAMES[127]?.startsWith("Drum Machine · project-authored patterns") ||
                      effectRows[127]?.dataset.category !== "loop" ||
                      effectRows[127]?.querySelector(".effect-category-tag")?.textContent !== "Loop & performance" ||
-                     DEFAULT_PARAMETERS.primeDrumMachine.join(",") !== "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0,0,0,4" ||
-                     primeDrumMachineControls.length !== 19 ||
+                     DEFAULT_PARAMETERS.primeDrumMachine.join(",") !== "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0,0,0,4,4,1,0,1" ||
+                     primeDrumMachineControls.length !== 23 ||
                       !EFFECT_NAMES[128]?.startsWith("Fast Hard Gate · project-authored peak detector") ||
                       effectRows[128]?.dataset.category !== "dynamics" ||
                       effectRows[128]?.querySelector(".effect-category-tag")?.textContent !== "Dynamics" ||
@@ -38901,15 +38958,19 @@ async function runBrowserSelfTest() {
             primeDrumMachineCountInStart?.textContent.trim() !== "Count-In + Start (1 bar)" ||
             !EFFECT_NAMES[127]?.startsWith("Drum Machine · project-authored patterns") ||
             DEFAULT_PARAMETERS.primeDrumMachine.join(",") !==
-              "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0,0,0,4" ||
-            primeDrumMachineControls.length !== 19 || initialEffectState[127] ||
+              "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0,0,0,4,4,1,0,1" ||
+            primeDrumMachineControls.length !== 23 || initialEffectState[127] ||
             primeDrumMachineControls[16].checked ||
             primeDrumMachineControls[17].checked ||
             primeDrumMachineControls[18].min !== "1" ||
             primeDrumMachineControls[18].max !== "16" ||
             primeDrumMachineControls[18].value !== "4" ||
+            primeDrumMachineControls[19].value !== "4" ||
+            !primeDrumMachineControls[20].checked ||
+            primeDrumMachineControls[21].checked ||
+            primeDrumMachineControls[22].value !== "100" ||
             effectMemory[127] !== 0) {
-          throw new Error("Drum Machine category, Auto Tempo/Fill defaults, or disabled memory state is invalid.");
+          throw new Error("Drum Machine category, accent/Auto Tempo/Fill defaults, or disabled memory state is invalid.");
         }
         effectCategoryFilter.value = "loop";
         effectSearch.value = "drum machine";
@@ -38940,6 +39001,7 @@ async function runBrowserSelfTest() {
         };
         let captureSequence = 0;
         let memorySequence = 0;
+        let accentReleaseSampleOffset = null;
         const readMemory = () => new Promise((resolve, reject) => {
           const token = `prime-drum-machine-memory-${++memorySequence}`;
           const timeout = setTimeout(() => {
@@ -38955,13 +39017,15 @@ async function runBrowserSelfTest() {
           workletNode.port.addEventListener("message", onMessage);
           workletNode.port.postMessage({ type: "test-effect-memory", token, index: 127 });
         });
-        const capture = async (state, durationSeconds = 1.0, startControl = null) => {
+        const capture = async (state, durationSeconds = 1.0, startControl = null,
+                              accentTap = false) => {
+          accentReleaseSampleOffset = null;
           setEffectState(state);
           const token = `prime-drum-machine-${++captureSequence}`;
           await waitForBarrier(token);
           workletNode.port.postMessage({ type: "reset" });
           workletNode.port.postMessage({
-            type: "capture-reset", startOnInput: true, resetChainAtInput: true,
+            type: "capture-reset", startOnInput: true, resetChainAtInput: false,
           });
           await waitForBarrier(`${token}-reset`);
           Atomics.store(captureView, 0, 0);
@@ -38972,6 +39036,7 @@ async function runBrowserSelfTest() {
           } else {
             sendPrimeDrumMachineCommand(startControl, 1);
           }
+          await waitForBarrier(`${token}-commands`);
           playButton.click();
           await Promise.race([
             playTask,
@@ -38984,6 +39049,34 @@ async function runBrowserSelfTest() {
             reference.samples.length,
             Math.max(1, Math.floor(audioContext.sampleRate * durationSeconds) * reference.channels),
           );
+          if (accentTap) {
+            // The first-input capture count is a barrier: the explicit chain
+            // reset and source startup are complete before this user action.
+            await waitForCapture(captureView, reference.channels);
+            if (accentTap === "pointer") {
+              const pointerId = 271;
+              const pressOffset = Atomics.load(captureView, 0);
+              primeDrumMachineAccent.dispatchEvent(new PointerEvent("pointerdown", {
+                bubbles: true, button: 0, pointerId,
+              }));
+              await waitForBarrier(`${token}-accent-down`);
+              await waitForCapture(
+                captureView,
+                Math.min(captureSamples, pressOffset + 128 * reference.channels),
+              );
+              primeDrumMachineAccent.dispatchEvent(new PointerEvent("pointerup", {
+                bubbles: true, button: 0, pointerId,
+              }));
+              await waitForBarrier(`${token}-accent-up`);
+              // The acknowledgement follows the release message in the
+              // AudioWorklet queue. Use that point as the tail measurement
+              // origin so callback scheduling does not skew the release time.
+              accentReleaseSampleOffset = Atomics.load(captureView, 0);
+            } else {
+              primeDrumMachineAccent.click();
+              await waitForBarrier(`${token}-accent`);
+            }
+          }
           await waitForCapture(captureView, captureSamples);
           stopSource(false);
           return new Float32Array(captureBuffer).slice(0, captureSamples);
@@ -39034,10 +39127,26 @@ async function runBrowserSelfTest() {
           const baselineState = Array(effectRows.length).fill(false);
           baselineState[0] = true;
           baselineState[127] = false;
-          const dry = await capture(baselineState);
           const stoppedState = Array(effectRows.length).fill(false);
           stoppedState[0] = true;
           stoppedState[127] = true;
+          primeDrumMachineControls[19].value = "1";
+          primeDrumMachineControls[20].checked = false;
+          primeDrumMachineControls[21].checked = true;
+          primeDrumMachineControls[22].value = "37";
+          updatePrimeDrumMachine();
+          if (DEFAULT_PARAMETERS.primeDrumMachine[19] !== 1 ||
+              DEFAULT_PARAMETERS.primeDrumMachine[20] !== 0 ||
+              DEFAULT_PARAMETERS.primeDrumMachine[21] !== 1 ||
+              Math.abs(DEFAULT_PARAMETERS.primeDrumMachine[22] - 0.37) > 1e-6) {
+            throw new Error("Accent Select, One-Shot, Quantize, and Accent Volume did not reach the browser/WASM vector.");
+          }
+          primeDrumMachineControls[19].value = "4";
+          primeDrumMachineControls[20].checked = true;
+          primeDrumMachineControls[21].checked = false;
+          primeDrumMachineControls[22].value = "100";
+          updatePrimeDrumMachine();
+          const dry = await capture(baselineState);
           const stopped = await capture(stoppedState);
           const active = await capture(stoppedState, 1.0, 0);
           const activeMemory = await readMemory();
@@ -39046,6 +39155,78 @@ async function runBrowserSelfTest() {
           if (stoppedIdentity > 1e-7 || activeDifference < 1e-5 || activeMemory < 40000) {
             throw new Error(`Drum Machine behavior failed: stopped identity ${stoppedIdentity}, active RMS difference ${activeDifference}, memory ${activeMemory} B.`);
           }
+          primeDrumMachineControls[19].value = "1";
+          primeDrumMachineControls[20].checked = true;
+          primeDrumMachineControls[21].checked = false;
+          primeDrumMachineControls[22].value = "100";
+          primeDrumMachineControls[1].value = "100";
+          primeDrumMachineControls[5].value = "0";
+          primeDrumMachineControls[6].value = "0";
+          primeDrumMachineControls[7].value = "0";
+          primeDrumMachineControls[8].value = "0";
+          primeDrumMachineControls[12].value = "0";
+          updatePrimeDrumMachine();
+          const accentSilent = await capture(stoppedState, 0.2);
+          const accentFull = await capture(stoppedState, 0.2, null, true);
+          const accentFullDifference = rmsDifference(accentSilent, accentFull);
+          primeDrumMachineControls[22].value = "50";
+          updatePrimeDrumMachine();
+          const accentHalf = await capture(stoppedState, 0.2, null, true);
+          const accentHalfDifference = rmsDifference(accentSilent, accentHalf);
+          const accentVolumeRatio = accentHalfDifference / accentFullDifference;
+          if (!Number.isFinite(accentVolumeRatio) ||
+              accentFullDifference < 1e-5 ||
+              Math.abs(accentVolumeRatio - 0.5) > 0.015) {
+            throw new Error(`Accent press/release audio or Accent Volume scaling failed: full RMS ${accentFullDifference}, half/full ratio ${accentVolumeRatio}.`);
+          }
+          primeDrumMachineControls[22].value = "100";
+          updatePrimeDrumMachine();
+          const accentPointerOneShot = await capture(stoppedState, 0.2, null, "pointer");
+          const pointerReleaseSeconds = accentReleaseSampleOffset /
+              (reference.channels * audioContext.sampleRate);
+          const pointerOneShotTailDifference = rangeRmsDifference(
+            accentSilent, accentPointerOneShot, pointerReleaseSeconds, 0.2,
+          );
+          if (!Number.isFinite(pointerOneShotTailDifference) ||
+              pointerOneShotTailDifference < 1e-5) {
+            throw new Error(`One-Shot on did not let the pointer-triggered accent finish after release: tail RMS difference ${pointerOneShotTailDifference}.`);
+          }
+          primeDrumMachineControls[20].checked = false;
+          primeDrumMachineControls[22].value = "100";
+          updatePrimeDrumMachine();
+          const accentAccessibleClickOff = await capture(
+            stoppedState, 0.2, null, "accessible-click",
+          );
+          const accessibleClickOffDifference = rmsDifference(
+            accentSilent, accentAccessibleClickOff,
+          );
+          if (!Number.isFinite(accessibleClickOffDifference) ||
+              accessibleClickOffDifference < 1e-5) {
+            throw new Error(`Assistive-technology click did not produce a brief accent with One-Shot off: RMS difference ${accessibleClickOffDifference}.`);
+          }
+          const accentOffPointer = await capture(stoppedState, 0.2, null, "pointer");
+          const offReleaseSeconds = accentReleaseSampleOffset /
+              (reference.channels * audioContext.sampleRate);
+          const offAccentBeforeRelease = rangeRmsDifference(
+            accentSilent, accentOffPointer, 0, offReleaseSeconds,
+          );
+          const offAccentAfterRelease = rangeRmsDifference(
+            accentSilent, accentOffPointer, offReleaseSeconds + 0.020, 0.2,
+          );
+          if (!Number.isFinite(offAccentBeforeRelease) ||
+              offAccentBeforeRelease < 1e-5 ||
+              !Number.isFinite(offAccentAfterRelease) ||
+              offAccentAfterRelease > 1e-7) {
+            throw new Error(`One-Shot off pointer release must stop an already-started accent: before ${offAccentBeforeRelease}, after ${offAccentAfterRelease}.`);
+          }
+          primeDrumMachineControls[20].checked = true;
+          primeDrumMachineControls[1].value = "25";
+          primeDrumMachineControls[5].value = "75";
+          primeDrumMachineControls[6].value = "65";
+          primeDrumMachineControls[7].value = "35";
+          primeDrumMachineControls[8].value = "30";
+          primeDrumMachineControls[12].value = "12";
+          updatePrimeDrumMachine();
           const autoFillDisabled = await capture(stoppedState, 2.2, 0);
           primeDrumMachineControls[17].checked = true;
           primeDrumMachineControls[18].value = "1";
@@ -39084,6 +39265,13 @@ async function runBrowserSelfTest() {
             activePatternRmsDifference: activeDifference,
             projectAutoTempoPopBpm: 100,
             autoFillRmsDifference: autoFillDifference,
+            accentSelect: "Snare (project-authored synthetic voice)",
+            accentTapRmsDifference: accentFullDifference,
+            accentHalfToFullVolumeRatio: accentVolumeRatio,
+            oneShotOnPointerReleaseTailRms: pointerOneShotTailDifference,
+            oneShotOffAccessibleClickRms: accessibleClickOffDifference,
+            oneShotOffPointerBeforeReleaseRms: offAccentBeforeRelease,
+            oneShotOffPointerAfterReleaseRms: offAccentAfterRelease,
             countInButton: primeDrumMachineCountInStart.textContent.trim(),
             countInFirstBarRmsDifference: countInFirstBar,
             patternAfterCountInRmsDifference: patternAfterCountIn,
