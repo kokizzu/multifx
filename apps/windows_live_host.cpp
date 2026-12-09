@@ -39,6 +39,7 @@ void print_usage(const char* executable) {
                  " [--noise-reducer-quiet-hold-ms 50..2000]"
                  " [--fractal-chromatic-low-cut-hz 0..20000]"
                  " [--fractal-chromatic-high-cut-hz 0..20000]"
+                 " [--fractal-chromatic-kill-dry on|off]"
                  " [--fractal-chromatic-formant-correction on|off]"
                  " [--fractal-chromatic-formant-shift-semitones -12..12]"
                  " [--guitar-eq-layout 5|7|10]"
@@ -69,6 +70,9 @@ void print_usage(const char* executable) {
                  "(5.333 ms reported wet latency at 48 kHz); optional first-order "
                  "Low Cut and High Cut affect wet pitch voices only and default "
                  "off. Cutoffs use 0..20000 Hz, with 0 bypassing the filter. "
+                 "Kill Dry defaults off; when on, it removes the direct signal "
+                 "while preserving Mix-scaled wet output, with a 5 ms de-click "
+                 "transition and no added fixed latency. "
                  "Project Formant Correction defaults off; Formant Shift defaults "
                  "0 semitones and spans -12..12, inactive unless Correction is on. "
                  "These formant controls are project-authored and do not claim "
@@ -210,6 +214,8 @@ int main(int argc, char** argv) {
                   << options.fractal_chromatic_pitch.low_cut_hz
                   << ", high-cut-hz="
                   << options.fractal_chromatic_pitch.high_cut_hz
+                  << ", kill-dry="
+                  << (options.fractal_chromatic_pitch.kill_dry ? "on" : "off")
                   << ", formant-correction="
                   << (options.fractal_chromatic_pitch.formant_correction_enabled
                           ? "on"

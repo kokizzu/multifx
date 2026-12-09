@@ -75,6 +75,57 @@ corrected-neutral by 0.00263903. These are signal-change checks, not
 tone-quality measurements. No Fractal DSP, algorithm, control-law, settings,
 or sound parity is claimed.
 
+## Fractal FM9-family Chromatic Pitch Kill Dry — 2026-12-09
+
+The November 2026 Fractal Audio Blocks Guide, printed p. 4, defines Kill Dry
+as removing the block's dry signal while other settings continue to work; the
+printed p. 86 Pitch Mix page lists Kill Dry. The Guide gives no numeric
+default, implementation cost, or effect-specific behavior. Although the PDF
+cover names FM9, the live FM9 Downloads page describes its scope as Axe-Fx
+III/FM3 and lists v12.0 for FM9 Original/Turbo, not Mark II Turbo separately.
+Exact Mark II Turbo applicability and installed firmware remain unknown.
+
+Project Pitch ID 112 adds Kill Dry Off by default. On removes only the direct
+input contribution and preserves the project's existing Mix-scaled pitch
+voices. The 5 ms linear ramp applies only when Kill Dry changes; the existing
+Mix slider remains immediate. The implementation reuses prepared state and
+adds no buffer, fixed latency, process allocation, or state between Kill Dry
+Off and On. The 48 kHz pitch engine still has 5.333 ms reported wet
+algorithmic latency, with the direct path immediate. These are project choices,
+not Fractal settings, defaults, mix law, or sound parity.
+
+HeadlessChrome 151 ran seven Play captures from the existing local Guitar-TECHS
+stereo DI. Kill Dry changed capture RMS by 0.03311294; wet RMS remained
+0.02279350. The browser reports 2,771,572 B of active effect state, 12 B more
+than the preceding Formant Correction/Shift-only build; toggling Kill Dry does
+not change the reported memory. The native processor reports 2,789,184 B in
+the benchmarked modes (16 B more than the preceding build). These scope sizes
+include the effect object and prepared processor state, not runtime heaps or
+caller buffers. Captured RMS proves an output change and retained wet signal,
+not sound quality.
+
+The matched Release benchmark ran on AMD Ryzen 9 5950X, 48 kHz stereo, 128
+frames/callback (2.6667 ms), with 2,000 warm-up and 20,000 measured callbacks
+per profile. It compares Kill Dry Off and On at 50% Mix within each existing
+whole Pitch ID 112 processor. CPU percentages are process CPU time as a share
+of one callback budget (`std::clock()`); wall deadline misses are a separate
+measurement. Pair order alternates. The paired median delta stays within
+0.037 percentage points of zero. The higher-percentile paired deltas vary by
+mode and are not a clean estimate of incremental Kill Dry cost; this adds no
+independent DSP stage, and no cause is assigned to the observed variation.
+
+| Mode | Kill Dry Off p50/p95/p99/p99.9/max (% budget) | Misses | Kill Dry On p50/p95/p99/p99.9/max (% budget) | Misses | Paired Δ p50/p95 (percentage points) |
+|---|---:|---:|---:|---:|---:|
+| Dual | 11.850 / 15.525 / 18.713 / 23.213 / 71.438 | 0/20,000 | 11.888 / 15.450 / 18.788 / 24.038 / 60.562 | 0/20,000 | 0.000 / +1.163 |
+| Quad | 24.750 / 34.538 / 40.538 / 56.400 / 90.225 | 2/20,000 | 24.750 / 34.613 / 40.800 / 54.600 / 93.675 | 3/20,000 | 0.000 / +4.312 |
+| Quad Chromatic Delay | 27.525 / 40.950 / 48.038 / 66.600 / 112.838 | 5/20,000 | 27.488 / 40.988 / 47.925 / 66.900 / 112.013 | 5/20,000 | −0.037 / +6.337 |
+
+Each profile reported 2,789,184 B native state. Quad and Quad Chromatic Delay
+had observed wall deadline misses in both settings; the counts do not show
+that Kill Dry caused them. The QCD maximum exceeded one callback budget in
+both settings. These desktop results do not establish target-device timing;
+human listening, hardware comparison, and sustained-device tests remain open.
+
 ## Fractal FM9-family Chromatic Pitch wet Low/High Cut — 2026-12-09
 
 The November 2026 Blocks Guide, printed p. 86, documents Pitch Low Cut and

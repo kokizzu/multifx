@@ -360,6 +360,7 @@ The Guide lists these controls and distinctions:
 | Input Mode | Mono sums inputs before processing. Stereo routes L to voices 1/3 and R to voices 2/4 for Quad types; Dual routes L/R to voices 1/2. |
 | LFO | Shared Rate, Tempo, and Depth modulate detune. The Guide describes 90-degree phase offsets among voices. |
 | Master and Mix | Master Level, Pan, Feedback, Pitch, Delay, and Mix. |
+| Common Pitch Mix / Level | Mix, Level, Balance, Bypass, Bypass Mode, Input Gain, Kill Dry, and Global Mix (printed p. 86). |
 | Detector Source | Block In or physical Input 1/2/3/4 supplies pitch information. Block In can follow delay/effect tails and Pitch-block feedback; a physical input is independent of preceding preset effects. Detune and Crystal types do not use the detector. |
 | Pitch Tracking | Chromatic types can optimize shifting for single NOTES or CHORDS; the guide gives no algorithm, quality, or latency measurements. |
 | Formant Correction | ON/OFF for Chromatic, Diatonic, Arpeggiator, and Custom Shifter; intended to retain natural guitar/cab resonances during larger shifts. |
@@ -411,6 +412,11 @@ LFO, 120 BPM, zero LFO depth, and unity Master scales. The project voice
 starting shifts are +7/−12/0/0 semitones; the last two are quieter voices in
 the four-voice UI default.
 
+The project-authored Kill Dry control is Off by default. When enabled it
+removes only the direct-input contribution while preserving the existing
+Mix-scaled pitch voices; live switching applies a 5 ms dry-path ramp. This is
+not a Fractal mix law or settings claim.
+
 **Pitch Low Cut / High Cut audit (2026-12-09):** the November 2026 Blocks
 Guide, printed p. 86, says the Pitch block's Low Cut and High Cut affect the
 wet signal only and roll off lows or highs gently at 6 dB. It does not publish
@@ -428,6 +434,25 @@ feedback capture, before wet/dry Mix. They add no buffer or fixed latency; the
 48 kHz STFT pitch engine still reports 5.333 ms wet algorithmic latency, while
 dry remains immediate. The implementation does not claim Fractal filter
 topology, parameter defaults/ranges, settings, DSP, or sound parity.
+
+**Pitch Mix Kill Dry audit (2026-12-09):** the November 2026 Blocks Guide's
+common Mix/Level section, printed p. 4, defines Kill Dry as removing the dry
+signal while other settings continue to work; its printed p. 86 Pitch Mix
+page lists Kill Dry alongside Mix, Level, Balance, Bypass, Bypass Mode, Input
+Gain, and Global Mix. No numeric default, DSP cost, or effect-specific
+implementation detail is given. The PDF cover names FM9, while the live FM9
+Downloads page still describes Axe-Fx III/FM3 scope; v12.0 lists FM9 Original
+and FM9 Turbo, not Mark II Turbo by name. Exact Mark II Turbo applicability and
+installed firmware remain unknown.
+
+Existing project-authored Pitch ID 112 now adds Kill Dry Off by default. When
+enabled it suppresses only the immediate direct-input contribution; the
+existing project Mix scaling on generated pitch voices remains active. A
+project-authored 5 ms linear dry-path ramp applies only when this toggle
+changes, to reduce clicks; ordinary Mix changes remain immediate. It adds no
+buffer, fixed latency, processor history, or processing allocation. The
+setting reuses existing pitch state and is not a Fractal parameter default,
+mix-law, DSP, or sound-parity claim.
 
 **Pitch Formant Correction / Shift audit (2026-12-09):** the November 2026
 Blocks Guide, printed pp. 77–78, lists Formant Correction On/Off for Chromatic,
@@ -498,6 +523,14 @@ sound parity. Input-note tracking quality remains unverified.
   corrected neutral capture. These are capture-change checks, not fidelity
   measures. WASAPI host parser/processor tests and the MinGW live-host build
   passed for the new controls; physical Windows playback remains untested.
+- Kill Dry follow-up passed `make test-fractal-chromatic-pitch`, the seven-capture
+  local Guitar-TECHS DI browser/WASM Play test, `make test-windows-host`,
+  `make windows-cross-build`, and full `make test` (13 fixture-safety tests,
+  6 descriptor tests, and 167/167 CTests including the offline CLI route). The
+  measured browser Kill Dry difference RMS is 0.03311294 with wet RMS
+  0.02279350. CPU shares, paired deltas, memory, latency, and callback misses
+  are recorded in `LATENCY_AND_QUALITY.md`; no Fractal DSP or sound parity is
+  claimed.
 - Formant benchmark details are in `LATENCY_AND_QUALITY.md`. Correction Off
   retains the existing pitch-block workload, while the new correction path adds
   about 11.9–13.3 percentage points p95 in Dual and 20.9–22.5 points in Quad

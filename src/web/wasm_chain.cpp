@@ -4055,10 +4055,16 @@ public:
 
     void configure_fractal_chromatic_pitch(
         const float* values, std::uint32_t value_count) noexcept {
-        constexpr std::uint32_t kParameterCount = 44U;
-        if (values == nullptr || value_count != kParameterCount) return;
-        std::copy_n(values, kParameterCount,
+        constexpr std::uint32_t kLegacyParameterCount = 44U;
+        constexpr std::uint32_t kParameterCount = 45U;
+        if (values == nullptr ||
+            (value_count != kLegacyParameterCount &&
+             value_count != kParameterCount)) return;
+        std::copy_n(values, value_count,
                     fractal_chromatic_pitch_parameters_.begin());
+        if (value_count == kLegacyParameterCount) {
+            fractal_chromatic_pitch_parameters_[44] = 0.0F;
+        }
         fractal_chromatic_pitch_parameters_valid_ = true;
         if (!ensure_fractal_chromatic_pitch()) return;
         apply_fractal_chromatic_pitch_parameters();
@@ -4238,6 +4244,8 @@ public:
             fractal_chromatic_pitch_parameters_[42] >= 0.5F;
         parameters.formant_shift_semitones =
             fractal_chromatic_pitch_parameters_[43];
+        parameters.kill_dry =
+            fractal_chromatic_pitch_parameters_[44] >= 0.5F;
         for (std::uint8_t voice = 0; voice < 4U; ++voice) {
             const std::uint32_t offset = static_cast<std::uint32_t>(voice) * 7U;
             auto& voice_parameters = parameters.voices[voice];
@@ -7157,7 +7165,7 @@ private:
         fractal_custom_shifter_;
     tabletfx::effects::FractalCustomShifterConfig
         fractal_custom_shifter_config_{};
-    std::array<float, 44> fractal_chromatic_pitch_parameters_{};
+    std::array<float, 45> fractal_chromatic_pitch_parameters_{};
     bool fractal_chromatic_pitch_parameters_valid_ = false;
     bool output_gain_enabled_ = true;
     bool output_limiter_enabled_ = true;

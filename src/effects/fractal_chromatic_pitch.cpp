@@ -23,6 +23,7 @@ constexpr float kMaxMix = 1.0F;
 constexpr float kMinWetCutHz = 0.0F;
 constexpr float kMaxWetCutHz = 20000.0F;
 constexpr float kPi = 3.14159265358979323846F;
+constexpr float kDryGainRampMilliseconds = 5.0F;
 
 float finite_or(float value, float fallback) noexcept {
     return std::isfinite(value) ? value : fallback;
@@ -56,6 +57,10 @@ std::size_t voice_count_for_mode(FractalChromaticPitchMode mode) noexcept {
     return mode == FractalChromaticPitchMode::Dual ? 2U : 4U;
 }
 
+float dry_gain_for(const FractalChromaticPitchParameters& parameters) noexcept {
+    return parameters.kill_dry ? 0.0F : 1.0F - parameters.mix;
+}
+
 } // namespace
 
 FractalChromaticPitch::FractalChromaticPitch(
@@ -73,6 +78,8 @@ void FractalChromaticPitch::configure(
     sample_rate_ = clamp_finite(sample_rate, 48000.0F, kMinSampleRate,
                                 kMaxSampleRate);
     parameters_ = sanitize(parameters);
+    dry_gain_ = dry_gain_for(parameters_);
+    dry_gain_ramp_remaining_ = 0U;
     const std::size_t required_voices = std::max<std::size_t>(
         reserved_voice_count_, voice_count_for_mode(parameters_.mode));
     const auto maximum_delay_frames = static_cast<std::size_t>(
@@ -149,6 +156,8 @@ std::uint8_t FractalChromaticPitch::post_delay_voice_mask(
 void FractalChromaticPitch::set_parameters(
     FractalChromaticPitchParameters parameters) noexcept {
     parameters = sanitize(parameters);
+    const float previous_dry_gain = dry_gain_for(parameters_);
+    const bool previous_kill_dry = parameters_.kill_dry;
     const std::size_t required_voices = std::max<std::size_t>(
         reserved_voice_count_, voice_count_for_mode(parameters.mode));
     const auto maximum_delay_frames = static_cast<std::size_t>(
@@ -169,6 +178,7 @@ void FractalChromaticPitch::set_parameters(
         }
     }
     parameters_ = sanitize(parameters);
+    update_dry_gain_target(previous_dry_gain, previous_kill_dry);
     update_wet_filter_coefficients();
     rebuild_voice_states();
 }
@@ -238,6 +248,8 @@ bool FractalChromaticPitch::set_parameters_realtime(
     FractalChromaticPitchParameters parameters) noexcept {
     parameters = sanitize(parameters);
     if (!can_rebuild_voice_states_realtime(parameters)) return false;
+    const float previous_dry_gain = dry_gain_for(parameters_);
+    const bool previous_kill_dry = parameters_.kill_dry;
     const bool reset_pitch = parameters.mode != parameters_.mode;
     for (std::size_t voice = 0; voice < voice_state_.size(); ++voice) {
         if ((reset_pitch || parameters.voices[voice].enabled !=
@@ -247,6 +259,7 @@ bool FractalChromaticPitch::set_parameters_realtime(
         }
     }
     parameters_ = parameters;
+    update_dry_gain_target(previous_dry_gain, previous_kill_dry);
     update_wet_filter_coefficients();
     for (std::size_t voice = 0; voice < voice_state_.size(); ++voice) {
         rebuild_voice_state_realtime(voice);
@@ -402,6 +415,21 @@ void FractalChromaticPitch::update_wet_filter_coefficients() noexcept {
         parameters_.high_cut_hz, sample_rate_);
 }
 
+void FractalChromaticPitch::update_dry_gain_target(
+    float previous_target, bool previous_kill_dry) noexcept {
+    const float target = dry_gain_for(parameters_);
+    if (target == previous_target) return;
+    if (!previous_kill_dry && !parameters_.kill_dry) {
+        // Preserve the existing immediate Mix-slider behavior. Only the new
+        // Kill Dry switch needs a de-click transition.
+        dry_gain_ = target;
+        dry_gain_ramp_remaining_ = 0U;
+        return;
+    }
+    dry_gain_ramp_remaining_ = static_cast<std::uint32_t>(std::max(
+        1L, std::lround(sample_rate_ * kDryGainRampMilliseconds / 1000.0F)));
+}
+
 float FractalChromaticPitch::filter_wet_sample(
     float input, std::size_t channel, bool low_cut_enabled,
     bool high_cut_enabled) noexcept {
@@ -512,12 +540,21 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
         if (!pitch_shifters_[voice]) return;
     }
     const float mix = parameters_.mix;
-    const float dry_gain = 1.0F - mix;
+    const float target_dry_gain = dry_gain_for(parameters_);
+    float dry_gain = dry_gain_;
+    std::uint32_t dry_gain_ramp_remaining = dry_gain_ramp_remaining_;
     const bool low_cut_enabled = parameters_.low_cut_hz > 0.0F;
     const bool high_cut_enabled = parameters_.high_cut_hz > 0.0F;
     const bool stereo_input = parameters_.stereo_input && channels == 2U;
     for (std::size_t offset = 0; offset + channels <= interleaved.size();
          offset += channels) {
+        if (dry_gain_ramp_remaining > 0U) {
+            dry_gain += (target_dry_gain - dry_gain) /
+                        static_cast<float>(dry_gain_ramp_remaining);
+            --dry_gain_ramp_remaining;
+        } else {
+            dry_gain = target_dry_gain;
+        }
         const float dry_left = safe_signal(interleaved[offset]);
         const float dry_right = channels == 2U
                                     ? safe_signal(interleaved[offset + 1U])
@@ -642,6 +679,8 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
                                                     wet_right * mix);
         }
     }
+    dry_gain_ = dry_gain;
+    dry_gain_ramp_remaining_ = dry_gain_ramp_remaining;
 }
 
 void FractalChromaticPitch::reset() noexcept {
@@ -655,6 +694,8 @@ void FractalChromaticPitch::reset() noexcept {
     feedback_last_.fill(0.0F);
     wet_low_cut_state_.fill(0.0F);
     wet_high_cut_state_.fill(0.0F);
+    dry_gain_ = dry_gain_for(parameters_);
+    dry_gain_ramp_remaining_ = 0U;
     lfo_sine_ = 0.0F;
     lfo_cosine_ = 1.0F;
     lfo_normalize_counter_ = 0U;

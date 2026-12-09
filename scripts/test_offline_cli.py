@@ -1591,10 +1591,12 @@ def check_fractal_chromatic_pitch(executable: Path) -> None:
 
         configurations = (
             ("default", ["--fractal-chromatic-pitch"]),
+            ("kill-dry", ["--fractal-chromatic-pitch-kill-dry"]),
             ("dual", ["--fractal-chromatic-pitch-mode", "dual"]),
             ("quad", ["--fractal-chromatic-pitch-mode", "quad"]),
             ("quad-delay", ["--fractal-chromatic-pitch-mode", "quad-delay"]),
         )
+        rendered_by_name = {}
         for name, flags in configurations:
             output = root / f"{name}.wav"
             result = subprocess.run(
@@ -1608,6 +1610,7 @@ def check_fractal_chromatic_pitch(executable: Path) -> None:
             rendered = struct.unpack(
                 f"<{frame_count}f", output.read_bytes()[44:44 + frame_count * 4]
             )
+            rendered_by_name[name] = rendered
             if not all(math.isfinite(value) for value in rendered):
                 raise AssertionError(
                     f"Fractal Chromatic Pitch {name} mode produced non-finite audio"
@@ -1625,6 +1628,27 @@ def check_fractal_chromatic_pitch(executable: Path) -> None:
                 raise AssertionError(
                     f"Fractal Chromatic Pitch {name} mode did not change the rendered guitar signal"
                 )
+
+        default_render = rendered_by_name["default"]
+        kill_dry_render = rendered_by_name["kill-dry"]
+        mix = 0.35
+        direct_error_rms = math.sqrt(
+            sum(
+                ((normal - killed) - ((1.0 - mix) * original)) ** 2
+                for normal, killed, original in zip(
+                    default_render, kill_dry_render, dry, strict=True
+                )
+            ) / frame_count
+        )
+        wet_rms = math.sqrt(
+            sum(value * value for value in kill_dry_render) / frame_count
+        )
+        if direct_error_rms > 1.0e-5 or wet_rms < 1.0e-3:
+            raise AssertionError(
+                "Fractal Chromatic Pitch Kill Dry must remove only the direct "
+                f"signal and preserve wet output (error RMS {direct_error_rms}, "
+                f"wet RMS {wet_rms})"
+            )
 
         invalid = subprocess.run(
             [str(executable), "render", str(source), str(root / "invalid.wav"),

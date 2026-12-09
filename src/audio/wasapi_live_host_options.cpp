@@ -253,6 +253,17 @@ bool parse_wasapi_live_host_options(
             fractal_chromatic_pitch_option_seen = true;
             continue;
         }
+        if (option == "--fractal-chromatic-kill-dry") {
+            bool enabled = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = "--fractal-chromatic-kill-dry requires on or off";
+                return false;
+            }
+            parsed.fractal_chromatic_pitch.kill_dry = enabled;
+            fractal_chromatic_pitch_option_seen = true;
+            continue;
+        }
         if (option == "--fractal-chromatic-low-cut-hz" ||
             option == "--fractal-chromatic-high-cut-hz" ||
             option == "--fractal-chromatic-formant-shift-semitones") {

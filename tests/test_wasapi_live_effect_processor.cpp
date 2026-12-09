@@ -49,6 +49,7 @@ bool test_live_host_option_parser() {
                     options.adaptive_noise_reducer.quiet_hold_ms == 250.0F &&
                     options.fractal_chromatic_pitch.low_cut_hz == 0.0F &&
                     options.fractal_chromatic_pitch.high_cut_hz == 0.0F &&
+                    !options.fractal_chromatic_pitch.kill_dry &&
                     !options.fractal_chromatic_pitch.formant_correction_enabled &&
                     options.fractal_chromatic_pitch.formant_shift_semitones == 0.0F &&
                     std::all_of(
@@ -107,6 +108,39 @@ bool test_live_host_option_parser() {
                     options.fractal_chromatic_pitch.low_cut_hz == 85.0F &&
                     options.fractal_chromatic_pitch.high_cut_hz == 9000.0F,
                 "parse Fractal Chromatic Pitch wet cutoffs from Windows CLI")) return false;
+
+    constexpr std::array<std::string_view, 4U> fractal_pitch_kill_dry_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-kill-dry", "on"};
+    if (!expect(parse_wasapi_live_host_options(
+                    fractal_pitch_kill_dry_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::fractal_chromatic_pitch &&
+                    options.fractal_chromatic_pitch.kill_dry,
+                "parse Fractal Chromatic Pitch Kill Dry on from Windows CLI")) return false;
+
+    constexpr std::array<std::string_view, 4U> fractal_pitch_kill_dry_off_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-kill-dry", "off"};
+    if (!expect(parse_wasapi_live_host_options(
+                    fractal_pitch_kill_dry_off_args, options, error) &&
+                    !options.fractal_chromatic_pitch.kill_dry,
+                "parse Fractal Chromatic Pitch Kill Dry off from Windows CLI")) return false;
+
+    constexpr std::array<std::string_view, 2U> fractal_pitch_kill_dry_without_effect{
+        "--fractal-chromatic-kill-dry", "on"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_pitch_kill_dry_without_effect, options, error) &&
+                    error.find("require --effect fractal-chromatic-pitch") !=
+                        std::string::npos,
+                "require Fractal Chromatic Pitch selection when Kill Dry is supplied")) return false;
+
+    constexpr std::array<std::string_view, 4U> fractal_pitch_kill_dry_bad_boolean{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-kill-dry", "maybe"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_pitch_kill_dry_bad_boolean, options, error),
+                "reject invalid Fractal Chromatic Pitch Kill Dry value")) return false;
 
     constexpr std::array<std::string_view, 2U> fractal_pitch_without_effect{
         "--fractal-chromatic-low-cut-hz", "120"};
@@ -976,6 +1010,80 @@ int main() {
                         !unfiltered.callback_failed() &&
                         !filtered.callback_failed(),
                     "Windows Fractal wet High Cut changes stereo audio without callback allocations")) return 1;
+    }
+
+    {
+        using tabletfx::audio::WasapiLiveHostOptions;
+        using tabletfx::audio::parse_wasapi_live_host_options;
+
+        tabletfx::FractalChromaticPitchParameters normal_parameters;
+        normal_parameters.mix = 0.4F;
+        WasapiLiveHostOptions kill_dry_options;
+        std::string option_error;
+        constexpr std::array<std::string_view, 4U> kill_dry_args{
+            "--effect", "fractal-chromatic-pitch",
+            "--fractal-chromatic-kill-dry", "on"};
+        if (!expect(parse_wasapi_live_host_options(
+                        kill_dry_args, kill_dry_options, option_error),
+                    "parse Kill Dry before the Windows live callback")) return 1;
+        auto kill_dry_parameters = kill_dry_options.fractal_chromatic_pitch;
+        kill_dry_parameters.mix = normal_parameters.mix;
+        WasapiLiveEffectProcessor normal(
+            WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
+            normal_parameters);
+        WasapiLiveEffectProcessor kill_dry(
+            kill_dry_options.selected_effect, {}, {}, {}, {}, {},
+            kill_dry_parameters);
+        constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+        if (!expect(normal.configure_runtime(runtime) &&
+                        kill_dry.configure_runtime(runtime),
+                    "prepare Fractal Chromatic Kill Dry before WASAPI callbacks")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> normal_output{};
+        std::array<float, 256U> kill_dry_output{};
+        double difference_energy = 0.0;
+        double kill_dry_energy = 0.0;
+        bool finite_output = true;
+        const auto allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 256U; ++callback) {
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                const double absolute_frame =
+                    static_cast<double>(callback * 128U + frame);
+                const float sample = static_cast<float>(0.2 * std::sin(
+                    6.28318530717958647692 * 220.0 * absolute_frame / 48000.0));
+                input[frame * 2U] = sample;
+                input[frame * 2U + 1U] = sample;
+            }
+            WasapiLiveEffectProcessor::process_callback(
+                &normal, input.data(), 2U, normal_output.data(), 2U, 128U);
+            WasapiLiveEffectProcessor::process_callback(
+                &kill_dry, input.data(), 2U,
+                kill_dry_output.data(), 2U, 128U);
+            if (callback >= 32U) {
+                for (std::size_t index = 0U; index < kill_dry_output.size(); ++index) {
+                    finite_output = finite_output &&
+                        std::isfinite(normal_output[index]) &&
+                        std::isfinite(kill_dry_output[index]);
+                    const double difference =
+                        static_cast<double>(normal_output[index]) -
+                        kill_dry_output[index];
+                    difference_energy += difference * difference;
+                    kill_dry_energy +=
+                        static_cast<double>(kill_dry_output[index]) *
+                        kill_dry_output[index];
+                }
+            }
+        }
+        const auto allocations_after =
+            allocation_count.load(std::memory_order_relaxed);
+        if (!expect(finite_output && difference_energy > 1.0e-4 &&
+                        kill_dry_energy > 1.0e-4 &&
+                        allocations_before == allocations_after &&
+                        normal.ready() && kill_dry.ready() &&
+                        !normal.callback_failed() && !kill_dry.callback_failed(),
+                    "Windows Fractal Kill Dry removes direct signal and preserves wet output without allocations")) return 1;
     }
 
     {

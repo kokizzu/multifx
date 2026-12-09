@@ -42,11 +42,13 @@ double percentile(const std::vector<double>& sorted, double fraction) {
 tabletfx::FractalChromaticPitchParameters make_parameters(
     tabletfx::FractalChromaticPitchMode mode, float low_cut_hz,
     float high_cut_hz, bool formant_correction_enabled = false,
-    float formant_shift_semitones = 0.0F) {
+    float formant_shift_semitones = 0.0F, float mix = 1.0F,
+    bool kill_dry = false) {
     tabletfx::FractalChromaticPitchParameters parameters{};
     parameters.mode = mode;
     parameters.stereo_input = true;
-    parameters.mix = 1.0F;
+    parameters.mix = mix;
+    parameters.kill_dry = kill_dry;
     parameters.lfo_rate_hz = 10.0F;
     parameters.lfo_depth_cents = 50.0F;
     parameters.low_cut_hz = low_cut_hz;
@@ -81,13 +83,14 @@ PairedMeasurement measure_pair(tabletfx::FractalChromaticPitchMode mode,
                                float low_cut_hz, float high_cut_hz,
                                double budget_microseconds,
                                bool formant_correction_enabled = false,
-                               float formant_shift_semitones = 0.0F) {
+                               float formant_shift_semitones = 0.0F,
+                               float mix = 1.0F, bool kill_dry = false) {
     tabletfx::FractalChromaticPitch bypassed_effect(
-        kSampleRate, make_parameters(mode, 0.0F, 0.0F));
+        kSampleRate, make_parameters(mode, 0.0F, 0.0F, false, 0.0F, mix));
     tabletfx::FractalChromaticPitch filtered_effect(
         kSampleRate, make_parameters(mode, low_cut_hz, high_cut_hz,
                                      formant_correction_enabled,
-                                     formant_shift_semitones));
+                                     formant_shift_semitones, mix, kill_dry));
     const std::size_t channels = 2U;
     const std::size_t sample_count = kFramesPerCallback * channels;
     std::vector<float> input(sample_count);
@@ -284,6 +287,15 @@ void run_case(tabletfx::FractalChromaticPitchMode mode) {
         print_delta(mode_name, "formant_on_minus_off",
                     formant_measurement.filtered_minus_bypassed_percent);
     }
+
+    const PairedMeasurement kill_dry_measurement = measure_pair(
+        mode, 0.0F, 0.0F, budget_microseconds, false, 0.0F, 0.5F, true);
+    print_measurement(mode_name, "kill_dry_off_mix50", 0.0F, 0.0F,
+                      kill_dry_measurement.bypassed);
+    print_measurement(mode_name, "kill_dry_on_mix50", 0.0F, 0.0F,
+                      kill_dry_measurement.filtered);
+    print_delta(mode_name, "kill_dry_on_minus_off_mix50",
+                kill_dry_measurement.filtered_minus_bypassed_percent);
 }
 
 } // namespace

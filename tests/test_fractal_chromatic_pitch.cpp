@@ -219,6 +219,78 @@ void test_mix_zero_is_transparent() {
     assert(audio == original);
 }
 
+void test_kill_dry_removes_only_the_direct_signal() {
+    auto normal_parameters = one_voice(0.0F);
+    normal_parameters.mix = 0.4F;
+    auto kill_dry_parameters = normal_parameters;
+    kill_dry_parameters.kill_dry = true;
+
+    FractalChromaticPitch normal(kSampleRate, normal_parameters);
+    FractalChromaticPitch kill_dry(kSampleRate, kill_dry_parameters);
+    assert(!normal.parameters().kill_dry);
+    assert(kill_dry.parameters().kill_dry);
+    const std::size_t normal_memory_bytes = normal.memory_bytes();
+    const std::size_t kill_dry_memory_bytes = kill_dry.memory_bytes();
+    assert(normal_memory_bytes == kill_dry_memory_bytes);
+
+    const auto input = sine(4096U, 220.0F);
+    auto normal_audio = input;
+    auto kill_dry_audio = input;
+    normal.process(normal_audio, 1U);
+    kill_dry.process(kill_dry_audio, 1U);
+
+    float maximum_direct_difference_error = 0.0F;
+    float maximum_wet_output = 0.0F;
+    for (std::size_t frame = 512U; frame < input.size(); ++frame) {
+        const float expected_removed_dry =
+            (1.0F - normal_parameters.mix) * input[frame];
+        maximum_direct_difference_error = std::max(
+            maximum_direct_difference_error,
+            std::abs((normal_audio[frame] - kill_dry_audio[frame]) -
+                     expected_removed_dry));
+        maximum_wet_output = std::max(
+            maximum_wet_output, std::abs(kill_dry_audio[frame]));
+    }
+    assert(maximum_direct_difference_error < 1.0e-5F);
+    assert(maximum_wet_output > 1.0e-3F);
+    assert(kill_dry.memory_bytes() == kill_dry_memory_bytes);
+}
+
+void test_kill_dry_toggle_is_smoothed_without_adding_latency_or_allocations() {
+    auto parameters = one_voice(0.0F);
+    parameters.mix = 0.0F;
+    FractalChromaticPitch effect(kSampleRate, parameters);
+    std::vector<float> before_toggle(128U, 1.0F);
+    effect.process(before_toggle, 1U);
+    for (float sample : before_toggle) assert(sample == 1.0F);
+
+    parameters.kill_dry = true;
+    const std::size_t memory_before_toggle = effect.memory_bytes();
+    assert(effect.set_parameters_realtime(parameters));
+    assert(effect.memory_bytes() == memory_before_toggle);
+
+    std::vector<float> fade(512U, 1.0F);
+    g_tracked_allocations.store(0U, std::memory_order_relaxed);
+    g_track_allocations.store(true, std::memory_order_relaxed);
+    effect.process(fade, 1U);
+    effect.reset();
+    g_track_allocations.store(false, std::memory_order_relaxed);
+    assert(g_tracked_allocations.load(std::memory_order_relaxed) == 0U);
+
+    assert(fade.front() < 1.0F && fade.front() > 0.99F);
+    assert(std::abs(fade[239U]) < 1.0e-6F);
+    assert(std::abs(fade[240U]) < 1.0e-6F);
+    for (std::size_t frame = 1U; frame < 240U; ++frame) {
+        assert(fade[frame] <= fade[frame - 1U]);
+        assert(std::abs((fade[frame - 1U] - fade[frame]) -
+                        (1.0F / 240.0F)) < 1.0e-5F);
+    }
+    std::vector<float> after_reset(64U, 1.0F);
+    effect.process(after_reset, 1U);
+    for (float sample : after_reset) assert(std::abs(sample) < 1.0e-6F);
+    assert(effect.memory_bytes() == memory_before_toggle);
+}
+
 void test_wet_low_and_high_cut_attenuate_their_bands() {
     {
         auto dry_parameters = one_voice(0.0F);

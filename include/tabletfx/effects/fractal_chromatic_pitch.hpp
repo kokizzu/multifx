@@ -50,6 +50,9 @@ struct FractalChromaticPitchParameters {
     // R to voices 2/4, following the Fractal guide's stereo-input description.
     bool stereo_input = false;
     float mix = 0.35F;
+    // Project-authored common Pitch Mix control. When enabled, direct input is
+    // removed while the existing Mix-scaled shifted signal remains active.
+    bool kill_dry = false;
     float master_level_db = 0.0F;
     // Project-authored master scalars based on the documented Fractal roles.
     // Fractal's numeric bounds/defaults are not published in the Blocks Guide.
@@ -164,6 +167,8 @@ private:
         const FractalChromaticPitchParameters& parameters) const noexcept;
     void rebuild_voice_state_realtime(std::size_t voice) noexcept;
     void update_wet_filter_coefficients() noexcept;
+    void update_dry_gain_target(float previous_target,
+                                bool previous_kill_dry) noexcept;
     [[nodiscard]] float filter_wet_sample(float input, std::size_t channel,
                                           bool low_cut_enabled,
                                           bool high_cut_enabled) noexcept;
@@ -177,6 +182,8 @@ private:
     float wet_high_cut_alpha_ = 1.0F;
     std::array<float, 2> wet_low_cut_state_{};
     std::array<float, 2> wet_high_cut_state_{};
+    float dry_gain_ = 0.65F;
+    std::uint32_t dry_gain_ramp_remaining_ = 0U;
     std::uint8_t reserved_voice_count_ = 4U;
     bool reserve_post_delay_storage_ = true;
     FractalChromaticPitchParameters parameters_{};

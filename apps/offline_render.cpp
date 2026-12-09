@@ -865,6 +865,11 @@ Options parse_options(int argc, char** argv, int first) {
             options.fractal_chromatic_pitch_enabled = true;
             continue;
         }
+        if (key == "--fractal-chromatic-pitch-kill-dry") {
+            options.fractal_chromatic_pitch_enabled = true;
+            options.fractal_chromatic_pitch.kill_dry = true;
+            continue;
+        }
         if (key == "--fractal-chromatic-pitch-mode") {
             if (i + 1 >= argc) {
                 throw std::invalid_argument("Missing value for " + std::string(key));
@@ -6579,6 +6584,7 @@ void print_usage() {
                     " [--diatonic-harmonizer-tempo-bpm BPM]"
                     " [--fractal-diatonic-harmonizer (project-authored monophonic tracker; dual-voice defaults)]"
                    " [--fractal-chromatic-pitch (project-authored pitch shifter)]"
+                   " [--fractal-chromatic-pitch-kill-dry (remove direct input)]"
                    " [--fractal-chromatic-pitch-mode dual|quad|quad-delay]"
                   " [--pitch-arpeggiator] [--pitch-arpeggiator-run on|off]"
                   " [--pitch-arpeggiator-mix 0..1] [--pitch-arpeggiator-output-level 0..2]"
