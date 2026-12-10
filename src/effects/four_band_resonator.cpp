@@ -74,7 +74,33 @@ void FourBandResonator::set_parameters(
     parameters.input_gain_db = bounded(
         parameters.input_gain_db, 0.0F, kMinimumInputGainDb,
         kMaximumInputGainDb);
+    parameters.output_level_db = bounded(
+        parameters.output_level_db, 0.0F, kMinimumOutputLevelDb,
+        kMaximumOutputLevelDb);
+    parameters.balance_percent = bounded(
+        parameters.balance_percent, 0.0F, -kMaximumBalancePercent,
+        kMaximumBalancePercent);
+    parameters.global_mix_offset_percentage_points = bounded(
+        parameters.global_mix_offset_percentage_points, 0.0F,
+        -kMaximumGlobalMixOffsetPercentagePoints,
+        kMaximumGlobalMixOffsetPercentagePoints);
     input_gain_linear_ = std::pow(10.0F, parameters.input_gain_db / 20.0F);
+    output_gain_linear_ =
+        std::pow(10.0F, parameters.output_level_db / 20.0F);
+    const float global_mix_offset = parameters.global_mix_enabled
+        ? parameters.global_mix_offset_percentage_points * 0.01F
+        : 0.0F;
+    const float effective_mix = std::clamp(
+        parameters.mix + global_mix_offset, 0.0F, 1.0F);
+    mix_dry_gain_ = 1.0F - effective_mix;
+    mix_wet_gain_ = effective_mix;
+    const float normalized_balance = parameters.balance_percent * 0.01F;
+    output_left_balance_gain_ = normalized_balance > 0.0F
+        ? 1.0F - normalized_balance
+        : 1.0F;
+    output_right_balance_gain_ = normalized_balance < 0.0F
+        ? 1.0F + normalized_balance
+        : 1.0F;
     for (std::size_t band = 0; band < kBands; ++band) {
         if (parameters.filter_location[band] !=
                 FourBandResonatorFilterLocation::Pre &&
@@ -189,11 +215,13 @@ void FourBandResonator::process(std::span<float> interleaved,
         if (channels == 1) {
             const double output =
                 static_cast<double>(original[0]) *
-                    static_cast<double>(1.0F - parameters_.mix) +
-                wet_mono * static_cast<double>(parameters_.mix);
+                    static_cast<double>(mix_dry_gain_) +
+                wet_mono * static_cast<double>(mix_wet_gain_);
+            const double leveled_output =
+                output * static_cast<double>(output_gain_linear_);
             interleaved[offset] =
-                std::isfinite(output)
-                    ? std::clamp(static_cast<float>(output),
+                std::isfinite(leveled_output)
+                    ? std::clamp(static_cast<float>(leveled_output),
                                  -kMaximumStateMagnitude,
                                  kMaximumStateMagnitude)
                     : 0.0F;
@@ -202,11 +230,17 @@ void FourBandResonator::process(std::span<float> interleaved,
                 const double wet = channel == 0 ? wet_left : wet_right;
                 const double output =
                     static_cast<double>(original[channel]) *
-                        static_cast<double>(1.0F - parameters_.mix) +
-                    wet * static_cast<double>(parameters_.mix);
+                        static_cast<double>(mix_dry_gain_) +
+                    wet * static_cast<double>(mix_wet_gain_);
+                const float balance_gain = channel == 0
+                    ? output_left_balance_gain_
+                    : output_right_balance_gain_;
+                const double leveled_output =
+                    output * static_cast<double>(output_gain_linear_) *
+                    static_cast<double>(balance_gain);
                 interleaved[offset + channel] =
-                    std::isfinite(output)
-                        ? std::clamp(static_cast<float>(output),
+                    std::isfinite(leveled_output)
+                        ? std::clamp(static_cast<float>(leveled_output),
                                      -kMaximumStateMagnitude,
                                      kMaximumStateMagnitude)
                         : 0.0F;

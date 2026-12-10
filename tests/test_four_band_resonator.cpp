@@ -48,7 +48,11 @@ void test_defaults_bounds_and_memory() {
                 defaults.master_q == 1.0F &&
                 defaults.input_mode ==
                     tabletfx::FourBandResonatorInputMode::Mono &&
-                defaults.mix == 0.5F && defaults.input_gain_db == 0.0F,
+                defaults.mix == 0.5F && defaults.input_gain_db == 0.0F &&
+                defaults.output_level_db == 0.0F &&
+                defaults.balance_percent == 0.0F &&
+                !defaults.global_mix_enabled &&
+                defaults.global_mix_offset_percentage_points == 0.0F,
             "project-authored defaults changed");
     require(resonator.memory_bytes() ==
                 sizeof(resonator) + 4U * 2U * 962U * sizeof(float),
@@ -71,6 +75,130 @@ void test_input_gain_bounds_and_nonfinite_fallback() {
     tabletfx::FourBandResonator invalid(48000.0F, parameters);
     require(invalid.parameters().input_gain_db == 0.0F,
             "nonfinite input gain did not fall back to project unity");
+}
+
+void test_mix_page_bounds_and_nonfinite_fallback() {
+    tabletfx::FourBandResonatorParameters parameters;
+    parameters.output_level_db = -100.0F;
+    parameters.balance_percent = 150.0F;
+    parameters.global_mix_offset_percentage_points = -100.0F;
+    tabletfx::FourBandResonator minimum(48000.0F, parameters);
+    require(minimum.parameters().output_level_db == -24.0F &&
+                minimum.parameters().balance_percent == 100.0F &&
+                minimum.parameters().global_mix_offset_percentage_points == -50.0F,
+            "Mix page controls did not clamp to project-authored bounds");
+
+    parameters.output_level_db = 100.0F;
+    parameters.balance_percent = -150.0F;
+    parameters.global_mix_offset_percentage_points = 100.0F;
+    tabletfx::FourBandResonator maximum(48000.0F, parameters);
+    require(maximum.parameters().output_level_db == 12.0F &&
+                maximum.parameters().balance_percent == -100.0F &&
+                maximum.parameters().global_mix_offset_percentage_points == 50.0F,
+            "Mix page controls exceeded project-authored bounds");
+
+    parameters.output_level_db = std::numeric_limits<float>::quiet_NaN();
+    parameters.balance_percent = std::numeric_limits<float>::infinity();
+    parameters.global_mix_offset_percentage_points =
+        std::numeric_limits<float>::quiet_NaN();
+    tabletfx::FourBandResonator invalid(48000.0F, parameters);
+    require(invalid.parameters().output_level_db == 0.0F &&
+                invalid.parameters().balance_percent == 0.0F &&
+                invalid.parameters().global_mix_offset_percentage_points == 0.0F,
+            "nonfinite Mix page control did not fall back to a neutral value");
+}
+
+void test_mix_page_output_level_and_stereo_balance() {
+    tabletfx::FourBandResonatorParameters parameters;
+    parameters.mix = 0.0F;
+    parameters.output_level_db = 6.0205999F;
+    parameters.balance_percent = 100.0F;
+    tabletfx::FourBandResonator resonator(48000.0F, parameters);
+    std::array<float, 8> audio{0.25F, 0.5F, -0.25F, -0.5F,
+                               0.125F, 0.25F, -0.125F, -0.25F};
+    resonator.process(audio, 2U);
+    for (std::size_t frame = 0; frame < audio.size() / 2U; ++frame) {
+        require(audio[frame * 2U] == 0.0F,
+                "full-right Balance did not attenuate the left output");
+        const float expected =
+            std::array<float, 4>{0.5F, -0.5F, 0.25F, -0.25F}[frame] * 2.0F;
+        require(std::abs(audio[frame * 2U + 1U] - expected) < 1.0e-6F,
+                "block output Level did not apply after the dry/wet mix");
+    }
+
+    parameters.balance_percent = -100.0F;
+    parameters.output_level_db = 0.0F;
+    tabletfx::FourBandResonator left(48000.0F, parameters);
+    std::array<float, 2> left_audio{0.25F, 0.5F};
+    left.process(left_audio, 2U);
+    require(left_audio[0] == 0.25F && left_audio[1] == 0.0F,
+            "full-left Balance did not attenuate the right output");
+
+    std::array<float, 2> mono_audio{0.25F, 0.5F};
+    left.process(mono_audio, 1U);
+    require(mono_audio[0] == 0.25F && mono_audio[1] == 0.5F,
+            "stereo Balance changed mono output");
+}
+
+void test_global_mix_offset_is_opt_in_additive_and_clamped() {
+    std::vector<float> source(4800U * 2U);
+    for (std::size_t frame = 0; frame < source.size() / 2U; ++frame) {
+        source[frame * 2U] = 0.25F * std::sin(
+            2.0F * 3.14159265358979323846F * 110.0F *
+            static_cast<float>(frame) / 48000.0F);
+        source[frame * 2U + 1U] = 0.2F * std::sin(
+            2.0F * 3.14159265358979323846F * 220.0F *
+            static_cast<float>(frame) / 48000.0F);
+    }
+
+    tabletfx::FourBandResonatorParameters base;
+    base.mix = 0.25F;
+    tabletfx::FourBandResonatorParameters ignored = base;
+    ignored.global_mix_offset_percentage_points = 25.0F;
+    tabletfx::FourBandResonatorParameters enabled = ignored;
+    enabled.global_mix_enabled = true;
+    tabletfx::FourBandResonatorParameters equivalent = base;
+    equivalent.mix = 0.5F;
+    tabletfx::FourBandResonator off(48000.0F, base);
+    tabletfx::FourBandResonator disabled(48000.0F, ignored);
+    tabletfx::FourBandResonator global(48000.0F, enabled);
+    tabletfx::FourBandResonator direct(48000.0F, equivalent);
+    auto off_audio = source;
+    auto disabled_audio = source;
+    auto global_audio = source;
+    auto direct_audio = source;
+    off.process(off_audio, 2U);
+    disabled.process(disabled_audio, 2U);
+    global.process(global_audio, 2U);
+    direct.process(direct_audio, 2U);
+    require(off_audio == disabled_audio,
+            "Global Mix offset affected audio while its switch was off");
+    require(global_audio == direct_audio,
+            "Global Mix did not add percentage points to the block Mix");
+
+    enabled.mix = 0.75F;
+    enabled.global_mix_offset_percentage_points = 50.0F;
+    equivalent.mix = 1.0F;
+    tabletfx::FourBandResonator clipped_high(48000.0F, enabled);
+    tabletfx::FourBandResonator full_wet(48000.0F, equivalent);
+    auto clipped_audio = source;
+    auto full_wet_audio = source;
+    clipped_high.process(clipped_audio, 2U);
+    full_wet.process(full_wet_audio, 2U);
+    require(clipped_audio == full_wet_audio,
+            "Global Mix above 100% did not clamp to full wet");
+
+    enabled.mix = 0.25F;
+    enabled.global_mix_offset_percentage_points = -50.0F;
+    equivalent.mix = 0.0F;
+    tabletfx::FourBandResonator clipped_low(48000.0F, enabled);
+    tabletfx::FourBandResonator full_dry(48000.0F, equivalent);
+    auto clipped_low_audio = source;
+    auto full_dry_audio = source;
+    clipped_low.process(clipped_low_audio, 2U);
+    full_dry.process(full_dry_audio, 2U);
+    require(clipped_low_audio == full_dry_audio,
+            "Global Mix below 0% did not clamp to full dry");
 }
 
 void test_input_gain_changes_wet_feed_but_not_dry() {
@@ -473,6 +601,10 @@ void test_reset_block_invariance_and_finite_recovery() {
 void test_process_does_not_allocate() {
     tabletfx::FourBandResonatorParameters parameters;
     parameters.input_gain_db = 6.0F;
+    parameters.output_level_db = 6.0F;
+    parameters.balance_percent = 50.0F;
+    parameters.global_mix_enabled = true;
+    parameters.global_mix_offset_percentage_points = 20.0F;
     tabletfx::FourBandResonator resonator(48000.0F, parameters);
     std::array<float, 256> audio{};
     const std::size_t before = allocation_count.load();
@@ -545,6 +677,9 @@ int main() {
     try {
         test_defaults_bounds_and_memory();
         test_input_gain_bounds_and_nonfinite_fallback();
+        test_mix_page_bounds_and_nonfinite_fallback();
+        test_mix_page_output_level_and_stereo_balance();
+        test_global_mix_offset_is_opt_in_additive_and_clamped();
         test_input_gain_changes_wet_feed_but_not_dry();
         test_input_gain_stereo_block_partition_and_reset();
         test_manual_frequency_and_parameter_bounds();

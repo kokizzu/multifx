@@ -169,6 +169,7 @@ bool parse_wasapi_live_host_options(
     bool five_band_eq_option_seen = false;
     bool prime_drum_machine_option_seen = false;
     bool plate_reverb_tone_option_seen = false;
+    bool four_band_resonator_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -200,6 +201,50 @@ bool parse_wasapi_live_host_options(
                 parsed.plate_reverb.high_tone_db = value;
             }
             plate_reverb_tone_option_seen = true;
+            continue;
+        }
+        if (option == "--four-band-resonator-output-level-db" ||
+            option == "--four-band-resonator-balance-percent" ||
+            option == "--four-band-resonator-global-mix" ||
+            option == "--four-band-resonator-global-mix-offset-pp") {
+            if (argument >= arguments.size()) {
+                error = std::string(option) + " requires a value";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            auto& parameters = parsed.four_band_resonator;
+            if (option == "--four-band-resonator-global-mix") {
+                if (!parse_boolean(value, parameters.global_mix_enabled)) {
+                    error = "--four-band-resonator-global-mix must be on or off";
+                    return false;
+                }
+            } else {
+                float numeric = 0.0F;
+                if (!parse_float(value, numeric)) {
+                    error = std::string(option) + " requires a finite numeric value";
+                    return false;
+                }
+                if (option == "--four-band-resonator-output-level-db") {
+                    if (numeric < -24.0F || numeric > 12.0F) {
+                        error = "Four-band resonator output Level must be within -24..12 dB";
+                        return false;
+                    }
+                    parameters.output_level_db = numeric;
+                } else if (option == "--four-band-resonator-balance-percent") {
+                    if (numeric < -100.0F || numeric > 100.0F) {
+                        error = "Four-band resonator Balance must be within -100..100%";
+                        return false;
+                    }
+                    parameters.balance_percent = numeric;
+                } else {
+                    if (numeric < -50.0F || numeric > 50.0F) {
+                        error = "Four-band resonator Global Mix offset must be within -50..50 pp";
+                        return false;
+                    }
+                    parameters.global_mix_offset_percentage_points = numeric;
+                }
+            }
+            four_band_resonator_option_seen = true;
             continue;
         }
         if (option == "--prime-drum-accent-select") {
@@ -705,6 +750,12 @@ bool parse_wasapi_live_host_options(
     if (plate_reverb_tone_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::plate_reverb) {
         error = "Plate Reverb tone controls require --effect plate-reverb";
+        return false;
+    }
+    if (four_band_resonator_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::four_band_resonator) {
+        error = "Four-band Resonator Mix-page controls require "
+                "--effect four-band-resonator";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

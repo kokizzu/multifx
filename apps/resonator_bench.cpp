@@ -1,4 +1,5 @@
 #include "tabletfx/effects/resonator.hpp"
+#include "tabletfx/effects/four_band_resonator.hpp"
 
 #include <algorithm>
 #include <array>
@@ -54,7 +55,8 @@ void fill_source(std::array<float, kBlockSamples>& block) {
     }
 }
 
-Percentiles run_profile(std::string_view name, tabletfx::Resonator& resonator,
+template <typename EffectType>
+Percentiles run_profile(std::string_view name, EffectType& resonator,
                         const std::array<float, kBlockSamples>& source,
                         std::array<float, kBlockSamples>& block) {
     for (std::size_t callback = 0; callback < kWarmupCallbacks; ++callback) {
@@ -155,11 +157,39 @@ int main() {
         run_profile("manual_four_voice_global_mix_enabled", global_mix,
                     source, block);
 
+    tabletfx::FourBandResonatorParameters four_band_parameters;
+    four_band_parameters.input_mode =
+        tabletfx::FourBandResonatorInputMode::Stereo;
+    tabletfx::FourBandResonator four_band_neutral(
+        kSampleRate, four_band_parameters);
+    const Percentiles four_band_neutral_stats = run_profile(
+        "four_band_resonator_mix_page_neutral", four_band_neutral,
+        source, block);
+
+    four_band_parameters.global_mix_enabled = true;
+    four_band_parameters.global_mix_offset_percentage_points = 20.0F;
+    tabletfx::FourBandResonator four_band_global_mix(
+        kSampleRate, four_band_parameters);
+    const Percentiles four_band_global_mix_stats = run_profile(
+        "four_band_resonator_global_mix_plus_20pp", four_band_global_mix,
+        source, block);
+
+    four_band_parameters.output_level_db = 6.0F;
+    four_band_parameters.balance_percent = 50.0F;
+    tabletfx::FourBandResonator four_band_mix_page_active(
+        kSampleRate, four_band_parameters);
+    const Percentiles four_band_mix_page_stats = run_profile(
+        "four_band_resonator_output_plus_6db_balance_right_50_global_mix_plus_20pp",
+        four_band_mix_page_active, source, block);
+
     const bool finite = std::all_of(
         block.begin(), block.end(),
         [](float sample) { return std::isfinite(sample); });
     const bool completed = manual_stats.p50_us >= 0.0 &&
                            chordal_stats.p50_us >= 0.0 &&
-                           global_mix_stats.p50_us >= 0.0;
+                           global_mix_stats.p50_us >= 0.0 &&
+                           four_band_neutral_stats.p50_us >= 0.0 &&
+                           four_band_global_mix_stats.p50_us >= 0.0 &&
+                           four_band_mix_page_stats.p50_us >= 0.0;
     return finite && completed ? 0 : 1;
 }

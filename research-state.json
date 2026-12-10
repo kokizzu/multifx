@@ -4,47 +4,47 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "44ea045e5cfc0e7226c3d22f73444f406ae5a097",
+  "previous_checkpoint_commit": "60e00ed6eb0aea8ed8d659921d8392a49ee9e1f7",
   "latest_audit": {
-    "name": "Fender Tone Master Pro Large Plate High/Low Tone shelves",
+    "name": "Fractal FM9-family Resonator Mix-page controls",
     "date": "2026-12-10",
-    "device": "Fender Tone Master Pro; installed firmware is unknown.",
-    "feature": "Project-authored Low/High Tone shelves added to existing Plate Reverb at Reverb picker ID 30 / display row 31; no picker or active-model-count change.",
-    "category": "Reverb",
-    "picker_index": 30,
-    "display_number": 31,
-    "documented_controls": "The exact-model Model Guide v1.1.100 / Rev. A, printed p. 54, lists Large Plate Mix, Decay, Diffuse, High/Low Damp, High/Low Tone, Balance, and Spillover. High Tone and Low Tone are post-reverb high- and low-shelf gain. Numeric ranges/defaults and shelf pivots are not published. Low Damp describes low-frequency amount in the reverb but has no specified signal-path position. Fender's current firmware history lists v1.8.87 dated 2026-11-23; its notes do not mention Large Plate.",
-    "project_controls": "Low Tone and High Tone each use a project-authored −12…+12 dB range and 0 dB default, with one-pole shelves at project pivots 240 Hz and 6.5 kHz. They process the wet network output before dry/wet mix and ramp over 20 ms. These controls, mappings, pivots, and processing do not claim Fender settings/DSP/sound parity. Shared-wrapper defaults remain neutral; Low Damp is deferred. Native state is 147,552 B (+56 B versus the previous measurement); active browser/WASM effect state is 147,216 B. There is no added fixed latency, buffer, or process-time allocation.",
-    "status": "The project-authored shelves are automated-verified in native, browser/WASM, and Windows shared-core paths. Focused controls preserve exact neutral output; no Tone Master Pro algorithm, settings, DSP, or sound parity is claimed.",
+    "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+    "feature": "Project-authored Output Level, stereo Balance, and opt-in Global Mix offset added to the existing Four-band Resonator at Resonator picker ID 49 / display row 50; no picker or active-model-count change.",
+    "category": "Resonator",
+    "picker_index": 49,
+    "display_number": 50,
+    "documented_controls": "The November 2026 Fractal Blocks Guide lists Resonator Mix-page Mix, Level, Balance, Bypass/Bypass Mode, Input Gain, and Global Mix (printed p. 92). Common definitions (printed p. 4) describe Level as overall block output, Balance as reducing the opposite side on wet and dry, and Global Mix as opting into a shared ±50% Effects Mix offset. The guide does not give Resonator-specific numeric Level/Balance bounds, the Balance law, or the Global Mix equation. FM9 firmware v12.0 is listed for Original/Turbo, not Mark II Turbo by name; installed firmware is unknown.",
+    "project_controls": "Defaults are neutral: Output Level 0 dB, centered Balance, Global Mix Off/0 percentage points. Project ranges are −24…+12 dB, −100…+100%, and −50…+50 percentage points. Balance linearly attenuates only the opposite stereo side and is ignored for mono. Enabled Global Mix applies the project-selected clamp(base Mix + offset, 0, 1) per effect; this is not shared preset/global Effects Mix assignment or Fractal's unpublished formula. The cached controls add 40 B total state (31,184 B at 48 kHz stereo versus 31,144 B before), with no new stage/buffer, fixed latency, or process allocation.",
+    "status": "Native, offline CLI, HeadlessChrome browser/WASM Play, Windows WASAPI host, MinGW cross-build, and callback benchmark are automated-verified at the existing row. No Fractal settings, DSP, or sound parity is claimed.",
     "verification": {
-      "native": "Focused make -s test-plate-reverb passes shelf bounds/nonfinite fallback, low/high spectral response, exact neutral identity, dry Mix behavior, partitioning, and zero allocations. make -s test passes 167/167 CTests, 13 fixture-safety checks, 6 descriptor checks, and documentation validation.",
-      "browser": "make -s web-test-plate-reverb passes HeadlessChrome 151 Play/capture with local prerecorded Guitar-TECHS DI at 48 kHz; the existing Plate row is Reverb ID 30 / display 31. Two fresh runs agree exactly: neutral-to-Low −12 dB RMS difference 0.0039506672 and neutral-to-High −12 dB 0.00008730485. These fixture-specific results confirm both shelves change wet output but are not frequency-response measurements. Active effect memory is 147,216 B. Browser/native comparison passes.",
-      "windows": "make -s test-windows-host passes the WASAPI processor regression 1/1, including shelf bounds, sound response, finite output, and no callback allocation. make -s windows-cross-build passes the MinGW build. These do not verify physical Windows playback.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms callback, 3,000 warm-up/20,000 measured. Matched Off p50/p95/p99/p99.9/max is 0.5948/0.8588/1.2312/4.8879/7.2906%; maximum shelves −12/+12 dB is 0.5963/1.0534/1.4820/4.3303/10.1766%. The p95 difference is +0.1946 percentage points in this run; both maxima are below 11% of the callback budget. Native state is 147,552 B (+56 B); no fixed latency or process allocation. This is isolated desktop CPU, not device or Fender DSP.",
-      "documentation": "make -s test-docs and make -s research-verify pass; jq empty research-state.json and git diff --check pass after updating the record."
+      "native": "make -s test-fractal-resonator-input-gain passes the Four-band Resonator native test and offline CLI checks. make -s test passes 167/167 CTests, 13 fixture-safety checks, 6 effect-descriptor checks, and documentation validation. Focused cases cover neutral defaults, bounds/nonfinite fallback, Output Level, stereo Balance, mono unaffected behavior, opt-in additive Global Mix equality/clamps, and non-neutral processing without allocations.",
+      "browser": "make -s web-test-fractal-resonator-input-gain passes HeadlessChrome 151 Play with the local prerecorded stereo Guitar-TECHS DI at Resonator ID 49. Disabled +25 pp differs from base 25% Mix by RMS 9.393220889e−14; enabled +25 pp matches direct 50% Mix exactly. +6 dB Level changes aligned RMS by 0.007729819; full-right Balance gives left peak 0 and right RMS 0.044402475. Legacy 35-/36-value vectors remain supported alongside 40 values.",
+      "windows": "make -s test-windows-host passes the WASAPI processor regression 1/1; make -s windows-cross-build passes all 102 MinGW steps including the offline renderer. Physical Windows device playback is not verified.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 2.666667 ms budget, 2,000 warm-up/20,000 measured. Neutral p50/p95/p99/p99.9/max 0.564/0.775/1.142/4.235/39.243%; Global Mix +20 pp 0.549/0.865/1.321/4.568/59.800%; Level +6 dB, Balance +50, Global Mix +20 pp 0.384/0.755/1.187/2.451/18.588%. All profiles had 0/20,000 deadline misses. Adjacent-profile variance is too high to estimate stable marginal CPU per control. Native state is 31,184 B (+40 B); no fixed latency or process allocation. Host-only processor timing, not device CPU or Fractal DSP.",
+      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after synchronizing the research record."
     },
     "remaining": [
-      "The older guide and current firmware notes do not establish the installed Tone Master Pro firmware or whether Large Plate controls changed after v1.1.100.",
-      "Manual listening, physical Tone Master Pro comparison, physical Windows playback, and sustained Android/Linux/Windows device timing remain open. Low Damp placement is undocumented and remains unimplemented."
+      "The guide leaves the Resonator's exact Balance law and Global Mix equation undocumented; project values are not parity claims.",
+      "Exact applicability to FM9 Mark II Turbo and installed firmware, manual listening, physical FM9 comparison, physical Windows playback, and sustained Android/Linux/Windows device timing remain open."
     ],
     "official_sources": [
       {
-        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
-        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
-        "revision": "Printed p. 54; exact-model guide checked 2026-12-10."
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "revision": "November 2026, printed pp. 4 and 92; checked 2026-12-10."
       },
       {
-        "title": "Tone Master Pro Firmware and Pro Control App Updates",
-        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "revision": "Current listed firmware v1.8.87 dated 2026-11-23; notes do not mention Large Plate; checked 2026-12-10. Installed firmware unknown."
+        "title": "FM9 Downloads and firmware",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Firmware v12.0 listing checked 2026-12-10; lists FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware unknown."
       }
     ]
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "HeadRush Prime",
-    "next_feature": "Up Tune's documentation-limited source audit is complete. Select the next exact-source-supported HeadRush Prime or other flagship control gap from the existing comparison/checklist; implement only documented distinctions, preserve model/picker counts, and continue through remaining eligible rows.",
-    "qualification": "The Fender Large Plate Low/High Tone shelves are project-authored controls with neutral shared-wrapper defaults; Low Damp placement remains undocumented. Preserve source qualifications and do not claim vendor settings, DSP, or sound parity. Preserve independent expression-volume, footswitch-display, and general-research queues."
+    "next_feature": "The Resonator Mix-page project controls are complete. Select the next eligible exact-source-supported gap from the existing flagship comparison/checklist, preserving effect categories and picker/model counts, then continue through all remaining eligible rows.",
+    "qualification": "Resonator Output Level, Balance, and Global Mix are project-authored per-effect controls. The manufacturer's Balance law and Global Mix equation, FM9 Mark II Turbo applicability, and installed firmware remain unknown. Preserve independent expression-volume, footswitch-display, and general-research queues."
   },
   "completed_checkpoints": [
     {
@@ -4446,20 +4446,57 @@
           "revision": "Current listed firmware v1.8.87 dated 2026-11-23; notes do not mention Large Plate; checked 2026-12-10. Installed firmware unknown."
         }
       ]
+    },
+    {
+      "name": "Fractal FM9-family Resonator Mix-page controls",
+      "date": "2026-12-10",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored Output Level, stereo Balance, and opt-in Global Mix offset on the existing Four-band Resonator at ID 49 / display row 50; no picker or active-model-count change.",
+      "category": "Resonator",
+      "picker_index": 49,
+      "display_number": 50,
+      "documented_controls": "The November 2026 Fractal Blocks Guide lists Resonator Mix-page Mix, Level, Balance, Bypass/Bypass Mode, Input Gain, and Global Mix (printed p. 92). Common definitions (printed p. 4) describe Level as overall block output, Balance as reducing the opposite side on wet and dry, and Global Mix as opting into a shared ±50% Effects Mix offset. The guide does not give Resonator-specific numeric Level/Balance bounds, the Balance law, or the Global Mix equation.",
+      "project_controls": "Defaults are neutral: Output Level 0 dB, centered Balance, Global Mix Off/0 percentage points. Project ranges are −24…+12 dB, −100…+100%, and −50…+50 percentage points. Balance linearly attenuates only the opposite stereo side and is ignored for mono. Enabled Global Mix applies the project-selected clamp(base Mix + offset, 0, 1) per effect; it is not shared preset/global Effects Mix assignment or Fractal parity. Cached controls add 40 B total state (31,184 B at 48 kHz stereo versus 31,144 B before), with no added stage/buffer, fixed latency, or process allocation.",
+      "qualification": "FM9 firmware v12.0 is listed for Original/Turbo, not Mark II Turbo by name; exact SKU applicability and installed firmware remain unknown. Project controls and equations are not Fractal settings, DSP, or sound parity.",
+      "status": "Native, offline CLI, local prerecorded-guitar browser/WASM Play, Windows host, MinGW cross-build, and callback benchmark are automated-verified at the existing picker row.",
+      "verification": {
+        "native": "make -s test-fractal-resonator-input-gain passes the Four-band Resonator native test and offline CLI checks. make -s test passes 167/167 CTests, 13 fixture-safety checks, 6 effect-descriptor checks, and documentation validation. Focused cases cover neutral defaults, bounds/nonfinite fallback, Output Level, stereo Balance, mono unaffected behavior, opt-in additive Global Mix equality/clamps, and non-neutral processing without allocations.",
+        "browser": "make -s web-test-fractal-resonator-input-gain passes HeadlessChrome 151 Play with the local prerecorded stereo Guitar-TECHS DI at Resonator ID 49. Disabled +25 pp differs from base 25% Mix by RMS 9.393220889e−14; enabled +25 pp matches direct 50% Mix exactly. +6 dB Level changes aligned RMS by 0.007729819; full-right Balance gives left peak 0 and right RMS 0.044402475. Legacy 35-/36-value vectors remain supported alongside 40 values.",
+        "windows": "make -s test-windows-host passes the WASAPI processor regression 1/1; make -s windows-cross-build passes all 102 MinGW steps including the offline renderer. Physical Windows device playback is not verified.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 2.666667 ms budget, 2,000 warm-up/20,000 measured. Neutral p50/p95/p99/p99.9/max 0.564/0.775/1.142/4.235/39.243%; Global Mix +20 pp 0.549/0.865/1.321/4.568/59.800%; Level +6 dB, Balance +50, Global Mix +20 pp 0.384/0.755/1.187/2.451/18.588%. All profiles had 0/20,000 misses. Variance is too high to estimate stable marginal CPU per control. State 31,184 B (+40 B), no fixed latency or processing allocation; desktop timing is not device CPU or Fractal DSP.",
+        "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after synchronizing this entry."
+      },
+      "remaining": [
+        "The guide leaves the Resonator's exact Balance law and Global Mix equation undocumented; project values are not parity claims.",
+        "Exact FM9 Mark II Turbo applicability/installed firmware, manual listening, physical comparison, physical Windows playback, and sustained Android/Linux/Windows device timing remain open."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026, printed pp. 4 and 92; checked 2026-12-10."
+        },
+        {
+          "title": "FM9 Downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Firmware v12.0 lists Original/Turbo, not Mark II Turbo separately; installed firmware unknown; checked 2026-12-10."
+        }
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Multi-Delay Diffusor input-envelope swell",
-    "date": "2026-12-10",
-    "category": "Delay",
-    "status": "Published at 44ea045e5cfc0e7226c3d22f73444f406ae5a097. Wet-only swell is automated-verified; prior Diffusor filters/spread/LFO remain project-authored, without Fractal control/DSP parity."
-  },
-  "current_checkpoint": {
     "name": "Fender Tone Master Pro Large Plate High/Low Tone shelves",
     "date": "2026-12-10",
     "category": "Reverb",
-    "display_number": 31,
-    "status": "Project-authored Low/High Tone shelves are automated-verified at existing Plate Reverb ID 30. They default to neutral in shared wrappers. Low Damp placement and physical listening/device behavior remain open; no Fender DSP/settings/sound parity is claimed."
+    "status": "Published at 60e00ed6eb0aea8ed8d659921d8392a49ee9e1f7. Project-authored shelves are automated-verified at existing Plate Reverb ID 30; Low Damp placement and physical/device checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Resonator Mix-page controls",
+    "date": "2026-12-10",
+    "category": "Resonator",
+    "picker_index": 49,
+    "display_number": 50,
+    "status": "Project-authored Output Level, stereo Balance, and opt-in per-effect Global Mix are automated-verified at existing Four-band Resonator ID 49. Manufacturer-specific numeric bounds/laws, Mark II Turbo applicability, installed firmware, and physical listening/device behavior remain open; no Fractal settings/DSP/sound parity is claimed."
   },
   "next_research": [
     {

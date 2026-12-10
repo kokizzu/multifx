@@ -1402,7 +1402,11 @@ def check_four_band_resonator(executable: Path) -> None:
              "--four-band-resonator-q", "2,2.5,3,3.5",
              "--four-band-resonator-filter-locations", "pre,post,pre,post",
              "--four-band-resonator-input-mode", "mono",
-             "--four-band-resonator-input-gain-db", "6"],
+             "--four-band-resonator-input-gain-db", "6",
+             "--four-band-resonator-output-level-db", "3",
+             "--four-band-resonator-balance-percent", "-25",
+             "--four-band-resonator-global-mix", "on",
+             "--four-band-resonator-global-mix-offset-pp", "10"],
             capture_output=True, text=True, check=True,
         )
         if "processors=1" not in result.stdout:
@@ -1418,6 +1422,14 @@ def check_four_band_resonator(executable: Path) -> None:
         )
         if invalid.returncode == 0:
             raise AssertionError("Four-band resonator accepted an incomplete frequency list")
+
+        invalid_mix = subprocess.run(
+            [str(executable), "render", str(source), str(root / "invalid-mix.wav"),
+             "--four-band-resonator-global-mix", "sometimes"],
+            capture_output=True, text=True, check=False,
+        )
+        if invalid_mix.returncode == 0:
+            raise AssertionError("Four-band resonator accepted an invalid Global Mix switch")
 
 
 def check_diatonic_harmonizer(executable: Path) -> None:

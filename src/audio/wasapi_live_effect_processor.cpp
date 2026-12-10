@@ -87,6 +87,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::plate_reverb;
         return true;
     }
+    if (text == "four-band-resonator") {
+        effect = WasapiLiveEffectId::four_band_resonator;
+        return true;
+    }
     return false;
 }
 
@@ -120,6 +124,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "manual-thru-zero-flanger";
     case WasapiLiveEffectId::plate_reverb:
         return "plate-reverb";
+    case WasapiLiveEffectId::four_band_resonator:
+        return "four-band-resonator";
     }
     return {};
 }
@@ -135,7 +141,8 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     WasapiFiveBandParametricEQConfig five_band_eq_config,
     ManualThruZeroFlangerParameters manual_thru_zero_flanger_config,
     effects::DrumMachineParameters drum_machine_config,
-    PlateReverbParameters plate_reverb_config) noexcept
+    PlateReverbParameters plate_reverb_config,
+    FourBandResonatorParameters four_band_resonator_config) noexcept
     : clean_boost_(0.0F, 48000.0F, 10.0F),
       audio_driven_synth_(48000.0F),
       mono_guitar_synth_config_(mono_guitar_synth_config),
@@ -149,6 +156,7 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
       five_band_eq_config_(five_band_eq_config),
       manual_thru_zero_flanger_config_(manual_thru_zero_flanger_config),
       plate_reverb_config_(plate_reverb_config),
+      four_band_resonator_config_(four_band_resonator_config),
       drum_machine_config_(drum_machine_config),
       peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs),
       selected_effect_(effect) {
@@ -293,6 +301,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<FiveBandParametricEQ> prepared_five_band_eq;
     std::unique_ptr<ManualThruZeroFlanger> prepared_manual_thru_zero_flanger;
     std::unique_ptr<PlateReverb> prepared_plate_reverb;
+    std::unique_ptr<FourBandResonator> prepared_four_band_resonator;
     bool guitar_graphic_eq_active = false;
     try {
         prepared_output_eq = std::make_unique<XR1GlobalEQ>(
@@ -346,6 +355,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_plate_reverb = std::make_unique<PlateReverb>(
                 sample_rate, processing_channels, plate_reverb_config_);
         }
+        if (selected_effect_ == WasapiLiveEffectId::four_band_resonator) {
+            prepared_four_band_resonator = std::make_unique<FourBandResonator>(
+                sample_rate, four_band_resonator_config_);
+        }
     } catch (...) {
         return false;
     }
@@ -377,6 +390,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     if (prepared_plate_reverb && !chain_.add(*prepared_plate_reverb, true)) {
         return false;
     }
+    if (prepared_four_band_resonator &&
+        !chain_.add(*prepared_four_band_resonator, true)) {
+        return false;
+    }
 
     if (selected_effect_ == WasapiLiveEffectId::audio_driven_synth) {
         audio_driven_synth_.configure(sample_rate,
@@ -395,6 +412,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     manual_thru_zero_flanger_ =
         std::move(prepared_manual_thru_zero_flanger);
     plate_reverb_ = std::move(prepared_plate_reverb);
+    four_band_resonator_ = std::move(prepared_four_band_resonator);
     for (std::size_t band = 0U; band < five_band_eq_config_.bands.size(); ++band) {
         const bool enabled = five_band_eq_config_.bands[band].enabled;
         five_band_eq_requested_enabled_[band].store(

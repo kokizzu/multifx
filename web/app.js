@@ -677,7 +677,8 @@ const DEFAULT_PARAMETERS = {
   tripleDoubleChorus: [0, 0, 0.8, 7, 5, 8, 0.1, 0.2, 1],
   fourBandResonator: [0, 0, 1, 110, 164.81, 220, 329.63, 110,
     0.75, 0.75, 0.75, 0.75, 2, 2, 2, 2, 0.5, 0.5, 0.5, 0.5,
-    -0.75, -0.25, 0.25, 0.75, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0.5, 0, 0],
+    -0.75, -0.25, 0.25, 0.75, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0.5, 0, 0,
+    0, 0, 0, 0],
   diatonicHarmonizer: [0.35, 2, 0, 0, 8000, 0, 0.2, 0, 120],
   diatonicHarmonizerCustomScale: [7, 0, 2, 4, 5, 7, 9, 11, 0],
   pitchArpeggiator: [1, 1, 1, 0, 0, 4, 0, 7, 120, 250, 0, 0, 0, 0,
@@ -1486,6 +1487,18 @@ function buildFourBandResonatorControls() {
   });
   appendResonatorControl(modeGroup, "Input Gain · project-authored range", 34, {
     id: "input-gain-db", format: "db", min: -24, max: 12, step: 0.1,
+  });
+  appendResonatorControl(modeGroup, "Block Output Level · project-authored range", 36, {
+    id: "output-level-db", format: "db", min: -24, max: 12, step: 0.1,
+  });
+  appendResonatorControl(modeGroup, "Stereo Balance · project-authored law", 37, {
+    id: "balance-percent", format: "balance", min: -100, max: 100, step: 1,
+  });
+  appendResonatorControl(modeGroup, "Project Global Mix · opt-in", 38, {
+    id: "global-mix-enabled", format: "choice", choices: [[0, "Off"], [1, "On"]],
+  });
+  appendResonatorControl(modeGroup, "Project Global Mix Offset · percentage points", 39, {
+    id: "global-mix-offset-pp", format: "pp", min: -50, max: 50, step: 1,
   });
   fourBandResonatorControls.append(modeGroup);
 
@@ -13224,7 +13237,7 @@ for (const control of [tripleDoubleChorusPresetSwitch,
 
 function updateFourBandResonator() {
   const controls = [...fourBandResonatorControls.querySelectorAll("[data-resonator-index]")];
-  const values = Array(36).fill(0);
+  const values = Array(40).fill(0);
   for (const control of controls) {
     const index = Number(control.dataset.resonatorIndex);
     const value = Number(control.value);
@@ -13237,6 +13250,10 @@ function updateFourBandResonator() {
       case "percent": output.value = `${Math.round(value * 100)}%`; break;
       case "db": output.value = `${value.toFixed(1)} dB`; break;
       case "pan": output.value = value.toFixed(2); break;
+      case "balance": output.value = value < 0
+        ? `L ${Math.abs(value).toFixed(0)}`
+        : value > 0 ? `R ${value.toFixed(0)}` : "Center"; break;
+      case "pp": output.value = `${value > 0 ? "+" : ""}${value.toFixed(0)} pp`; break;
       default: output.value = control.selectedOptions[0].textContent;
     }
   }
@@ -30525,15 +30542,24 @@ async function runFractalResonatorInputGainBrowserSmokeTest(reference, captureVi
     const mixControl = controls.find((control) => control.dataset.resonatorIndex === "33");
     const gainControl = controls.find((control) => control.dataset.resonatorIndex === "34");
     const bypassModeControl = controls.find((control) => control.dataset.resonatorIndex === "35");
+    const outputLevelControl = controls.find((control) => control.dataset.resonatorIndex === "36");
+    const balanceControl = controls.find((control) => control.dataset.resonatorIndex === "37");
+    const globalMixControl = controls.find((control) => control.dataset.resonatorIndex === "38");
+    const globalMixOffsetControl = controls.find((control) => control.dataset.resonatorIndex === "39");
     if (row?.dataset.category !== "resonator" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Resonator" ||
         !row.querySelector(".effect-name")?.textContent.includes("Four-band resonator") ||
         !checkbox || !mixControl || !gainControl || !bypassModeControl ||
+        !outputLevelControl || !balanceControl || !globalMixControl ||
+        !globalMixOffsetControl ||
         bypassModeControl.selectedOptions[0]?.textContent !== "THRU" ||
         gainControl.min !== "-24" || gainControl.max !== "12" ||
-        DEFAULT_PARAMETERS.fourBandResonator.length !== 36 ||
+        outputLevelControl.min !== "-24" || outputLevelControl.max !== "12" ||
+        balanceControl.min !== "-100" || balanceControl.max !== "100" ||
+        globalMixOffsetControl.min !== "-50" || globalMixOffsetControl.max !== "50" ||
+        DEFAULT_PARAMETERS.fourBandResonator.length !== 40 ||
         !(effectMemory[effectIndex] > 0)) {
-      throw new Error("Four-band resonator picker row, Input Gain, or default THRU control is missing/misclassified.");
+      throw new Error("Four-band resonator picker row or Mix-page controls are missing/misclassified.");
     }
 
     document.querySelectorAll("[data-effect]").forEach((box, index) => {
@@ -30547,13 +30573,55 @@ async function runFractalResonatorInputGainBrowserSmokeTest(reference, captureVi
     };
     setControl(mixControl, 1);
 
+    let captureResetSequence = 0;
+    let firstInputFrame = 0;
+    for (; firstInputFrame < decodedAudio.length; firstInputFrame += 1) {
+      let inputStarted = false;
+      for (let channel = 0; channel < reference.channels; channel += 1) {
+        if (Math.abs(decodedAudio.getChannelData(channel)[firstInputFrame]) > 1.0e-6) {
+          inputStarted = true;
+          break;
+        }
+      }
+      if (inputStarted) break;
+    }
+    const expectedCaptureSamples = Math.max(
+      0, reference.samples.length - firstInputFrame * reference.channels,
+    );
+    const waitForCaptureReset = () => new Promise((resolve, reject) => {
+      const port = workletNode.port;
+      const token = ++captureResetSequence;
+      const timeout = setTimeout(() => {
+        port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out arming the Resonator local-guitar capture."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      port.addEventListener("message", onMessage);
+      port.postMessage({
+        type: "capture-reset",
+        token,
+        startOnInput: true,
+        resetChainAtInput: true,
+      });
+    });
     const captureOutput = async (label) => {
+      await stopBrowserSmokePlaybackAndWait();
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForBrowserSmokeWorkletBarrier(false);
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
       playbackOffset = 0;
-      playButton.click();
+      playTask = startPlayback({
+        resetChain: false,
+        alignSourceStartOnQuantum: true,
+        beforeSourceScheduled: waitForCaptureReset,
+      });
+      playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
       await Promise.race([
         playTask,
         new Promise((_, reject) => setTimeout(
@@ -30561,9 +30629,48 @@ async function runFractalResonatorInputGainBrowserSmokeTest(reference, captureVi
           5000,
         )),
       ]);
-      await waitForCapture(captureView, reference.samples.length);
-      stopSource(false);
-      return new Float32Array(captureBuffer).slice();
+      await waitForCapture(captureView, expectedCaptureSamples);
+      const samples = new Float32Array(reference.samples.length);
+      samples.set(
+        new Float32Array(captureBuffer).subarray(0, expectedCaptureSamples),
+        firstInputFrame * reference.channels,
+      );
+      await stopBrowserSmokePlaybackAndWait();
+      return samples;
+    };
+
+    const alignedRmsDifference = (left, right) => {
+      const channels = reference.channels;
+      const frameCount = Math.floor(Math.min(left.length, right.length) / channels);
+      const maxShift = Math.min(512, Math.floor(frameCount / 8));
+      const measure = (shift) => {
+        const leftStart = Math.max(0, shift);
+        const rightStart = Math.max(0, -shift);
+        const comparedFrames = frameCount - Math.abs(shift);
+        let squares = 0;
+        for (let frame = 0; frame < comparedFrames; frame += 1) {
+          for (let channel = 0; channel < channels; channel += 1) {
+            const difference = left[(leftStart + frame) * channels + channel] -
+              right[(rightStart + frame) * channels + channel];
+            squares += difference * difference;
+          }
+        }
+        return squares / Math.max(1, comparedFrames * channels);
+      };
+      let bestShift = 0;
+      let bestMeanSquare = Number.POSITIVE_INFINITY;
+      for (let shift = -maxShift; shift <= maxShift; shift += 16) {
+        const meanSquare = measure(shift);
+        if (meanSquare < bestMeanSquare) {
+          bestMeanSquare = meanSquare;
+          bestShift = shift;
+        }
+      }
+      for (let shift = Math.max(-maxShift, bestShift - 16);
+           shift <= Math.min(maxShift, bestShift + 16); shift += 1) {
+        bestMeanSquare = Math.min(bestMeanSquare, measure(shift));
+      }
+      return Math.sqrt(bestMeanSquare);
     };
 
     checkbox.checked = false;
@@ -30624,6 +30731,62 @@ async function runFractalResonatorInputGainBrowserSmokeTest(reference, captureVi
       throw new Error(`Input Gain did not measurably change local-guitar Play output: ` +
         `active=${activeSamples}, peak=${peakDifference}, relative=${relativeDifference}.`);
     }
+
+    const rms = (samples) => Math.sqrt(
+      samples.reduce((sum, sample) => sum + sample * sample, 0) /
+        Math.max(1, samples.length),
+    );
+    setControl(gainControl, 0);
+    setControl(outputLevelControl, 0);
+    setControl(balanceControl, 0);
+    setControl(globalMixControl, 0);
+    setControl(globalMixOffsetControl, 0);
+    setControl(mixControl, 0.25);
+    const baseMix = await captureOutput("25% base Mix");
+    setControl(globalMixOffsetControl, 25);
+    const disabledOffset = await captureOutput("disabled Global Mix offset");
+    setControl(globalMixControl, 1);
+    const enabledOffset = await captureOutput("enabled +25 pp Global Mix");
+    setControl(globalMixControl, 0);
+    setControl(globalMixOffsetControl, 0);
+    setControl(mixControl, 0.5);
+    const directMix = await captureOutput("50% direct Mix");
+    const disabledOffsetDifference = alignedRmsDifference(baseMix, disabledOffset);
+    const globalMixDifference = alignedRmsDifference(enabledOffset, directMix);
+    if (disabledOffsetDifference > 1.0e-7 || globalMixDifference > 1.0e-7) {
+      throw new Error(`Global Mix browser mapping failed: disabled-offset delta=${disabledOffsetDifference}, ` +
+        `enabled-vs-additive-equivalent delta=${globalMixDifference}.`);
+    }
+
+    setControl(mixControl, 1);
+    setControl(outputLevelControl, 0);
+    const levelUnity = await captureOutput("0 dB block output Level");
+    setControl(outputLevelControl, 6);
+    const levelBoost = await captureOutput("+6 dB block output Level");
+    const outputLevelDifference = alignedRmsDifference(levelUnity, levelBoost);
+    if (outputLevelDifference < 1.0e-5 ||
+        DEFAULT_PARAMETERS.fourBandResonator[36] !== 6) {
+      throw new Error(`Block output Level did not reach the WASM chain: RMS delta=${outputLevelDifference}.`);
+    }
+
+    setControl(outputLevelControl, 0);
+    setControl(mixControl, 0);
+    setControl(balanceControl, 0);
+    const centered = await captureOutput("center Balance");
+    setControl(balanceControl, 100);
+    const fullRight = await captureOutput("full-right Balance");
+    let leftPeak = 0;
+    let rightSquares = 0;
+    for (let index = 0; index + 1 < fullRight.length; index += 2) {
+      leftPeak = Math.max(leftPeak, Math.abs(fullRight[index]));
+      rightSquares += fullRight[index + 1] * fullRight[index + 1];
+    }
+    const rightRms = Math.sqrt(rightSquares / Math.max(1, fullRight.length / 2));
+    const centeredRms = rms(centered);
+    if (leftPeak > 1.0e-8 || rightRms < 1.0e-5 || centeredRms < 1.0e-5) {
+      throw new Error(`Stereo Balance browser check failed: left peak=${leftPeak}, ` +
+        `right RMS=${rightRms}, centered RMS=${centeredRms}.`);
+    }
     return {
       category: "Resonator",
       effectIndex,
@@ -30640,6 +30803,11 @@ async function runFractalResonatorInputGainBrowserSmokeTest(reference, captureVi
       relativeDifference,
       peakDifference,
       activeSamples,
+      disabledOffsetDifference,
+      globalMixDifference,
+      outputLevelDifference,
+      balanceLeftPeak: leftPeak,
+      balanceRightRms: rightRms,
     };
   } finally {
     stopSource(false);
@@ -36536,7 +36704,8 @@ async function runBrowserSelfTest() {
     const defaultFourBandResonator = [...DEFAULT_PARAMETERS.fourBandResonator];
     const testFourBandResonator = [1, 2, 1.1, 220, 330, 440, 660, 220,
       0.65, 0.55, 0.45, 0.35, 2, 2.5, 3, 3.5, 0.8, 0.7, 0.6, 0.5,
-      -0.75, -0.25, 0.25, 0.75, 0, 1, 0, 1, 0, 0.9, -0.25, 0.75, 1.2, 0.65, 6, 1];
+      -0.75, -0.25, 0.25, 0.75, 0, 1, 0, 1, 0, 0.9, -0.25, 0.75,
+      1.2, 0.65, 6, 1, 3, -50, 1, 20];
     const fourBandControls = [...fourBandResonatorControls.querySelectorAll("[data-resonator-index]")];
     for (const control of fourBandControls) {
       control.value = String(testFourBandResonator[Number(control.dataset.resonatorIndex)]);
@@ -36544,7 +36713,9 @@ async function runBrowserSelfTest() {
     fourBandControls[0].dispatchEvent(new Event("input", { bubbles: true }));
     if (DEFAULT_PARAMETERS.fourBandResonator.join(",") !== testFourBandResonator.join(",") ||
         fourBandResonatorControls.querySelector("#four-band-resonator-band-2-filter-location").selectedOptions[0].textContent !== "Post resonator" ||
-        fourBandResonatorControls.querySelector("#four-band-resonator-bypass-mode").selectedOptions[0].textContent !== "MUTE") {
+        fourBandResonatorControls.querySelector("#four-band-resonator-bypass-mode").selectedOptions[0].textContent !== "MUTE" ||
+        fourBandResonatorControls.querySelector("#four-band-resonator-balance-percent").parentElement.querySelector("output").value !== "L 50" ||
+        fourBandResonatorControls.querySelector("#four-band-resonator-global-mix-offset-pp").parentElement.querySelector("output").value !== "+20 pp") {
       throw new Error("Four-band resonator controls must update every parameter and display the selected filter location.");
     }
     for (const control of fourBandControls) {

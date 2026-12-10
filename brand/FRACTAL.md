@@ -46,6 +46,12 @@ TabletFX adds project-authored Feedback and Feedforward recurrences to the exist
 
 The guide names FM9 in its family coverage, but the FM9 Downloads firmware listing does not name Mark II Turbo separately. Exact applicability to this revision and installed firmware are unknown. No Fractal settings, DSP, or sound parity is claimed. Verification and measured CPU/memory are recorded in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
 
+### FM9-family Four-band Resonator Mix-page controls (2026-12-10)
+
+The November 2026 [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=93), printed p. 92, describes the Resonator as four parallel feedback delays with four corresponding band-pass filters and lists its Mix page as Mix, Level, Balance, Bypass, Bypass Mode, Input Gain, and Global Mix. The common Mix/Level definitions on printed p. 4 say Level sets overall block output, Balance makes the opposite side quieter and affects both wet and dry, and Global Mix lets a block's Mix be subject to a shared ±50% Effects Mix offset. The guide does not publish Resonator-specific Level or Balance bounds, the Balance law, or the exact Resonator Global Mix equation. FM9 Downloads currently lists v12.0 for Original/Turbo without naming Mark II Turbo; exact applicability and installed firmware remain unknown.
+
+TabletFX implements the Mix-page controls on the existing Four-band Resonator at picker ID 49. Project Output Level defaults to 0 dB with −24…+12 dB bounds; project stereo Balance defaults centered with a −100…+100% linear opposite-side attenuation law and is ignored for mono; project Global Mix is Off by default and stores a −50…+50 percentage-point offset (0 default), applied as `clamp(base Mix + offset, 0, 1)`. These bounds, law, defaults, and offset formula are project choices. The project control is per-effect; it does not implement a shared preset/global Effects Mix assignment. No Fractal settings, DSP, routing, or sound parity is claimed. The full vector is 40 values and retains legacy 35-/36-value browser/WASM inputs. At 48 kHz stereo state is 31,184 B (+40 B versus the prior 31,144 B measurement), with no new audio buffer, fixed latency, or process allocation. Focused tests and benchmark results are in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
+
 ## FM9 Mark II Turbo
 
 ### Lower-octave ambience and Reverb pitch voices (REV-10, 2026-12-08)

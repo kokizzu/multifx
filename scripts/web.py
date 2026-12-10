@@ -2230,7 +2230,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or crisscross_delay_only or multiband_compressor_only
                 else stereo_tape_echo_expression,
                 timeout_seconds=60 if shuffling_looper_only or gate_expander_only or
-                    adaptive_noise_reducer_only else 360,
+                    adaptive_noise_reducer_only or fractal_resonator_input_gain_only else 360,
                 post_test_report_key=(
                     "monoGuitarSynthArpeggiator"
                     if mono_guitar_synth_arpeggiator_only else "stereoTapeEcho"

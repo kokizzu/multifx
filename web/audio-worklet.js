@@ -1003,7 +1003,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   configureFourBandResonator(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
-        (values.length !== 35 && values.length !== 36)) {
+        (values.length !== 35 && values.length !== 36 && values.length !== 40)) {
       return;
     }
     const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);

@@ -75,6 +75,14 @@ struct FourBandResonatorParameters {
     // and MUTE semantics; exact Fractal Resonator mode availability is unknown.
     FourBandResonatorBypassMode bypass_mode =
         FourBandResonatorBypassMode::Thru;
+    // Project-authored Mix-page output controls. Level is applied after the
+    // base/Global Mix blend; Balance attenuates one stereo side linearly.
+    float output_level_db = 0.0F;
+    float balance_percent = 0.0F;
+    // The documented switch and ±50 percentage-point range are exposed with
+    // an explicit project-authored additive Mix law; disabled by default.
+    bool global_mix_enabled = false;
+    float global_mix_offset_percentage_points = 0.0F;
 };
 
 /*
@@ -87,9 +95,13 @@ struct FourBandResonatorParameters {
  * resonator. The pre/post signal routing, master-frequency scale range,
  * feedback, Q, gain, panning, defaults, other bounds, and DSP details are
  * project-authored. Master Level/Pan/Feedback/Q and Mono/Stereo input routing
- * are also exposed with project-authored bounds and behavior. This does not
- * claim Fractal DSP or setting parity. The Fractal family guide does not
- * publish numeric Feedback or Q ranges.
+ * are also exposed with project-authored bounds and behavior. The separate
+ * Mix-page Level, stereo Balance, and optional Global Mix controls are
+ * represented as well. The Global Mix implementation adds a project offset
+ * in percentage points to base Mix and clamps to 0…100%; its law is not
+ * specified by Fractal. Numeric Level/Balance ranges, Balance law, Feedback
+ * or Q ranges, and exact block-specific Global Mix behavior are unpublished.
+ * This does not claim Fractal DSP or setting parity.
  *
  * The delay buffers are allocated at construction. process() is allocation-
  * free and accepts irregular mono/stereo blocks. Reconfigure parameters from
@@ -140,6 +152,10 @@ private:
     static constexpr float kMaximumMasterQ = 4.0F;
     static constexpr float kMinimumInputGainDb = -24.0F;
     static constexpr float kMaximumInputGainDb = 12.0F;
+    static constexpr float kMinimumOutputLevelDb = -24.0F;
+    static constexpr float kMaximumOutputLevelDb = 12.0F;
+    static constexpr float kMaximumBalancePercent = 100.0F;
+    static constexpr float kMaximumGlobalMixOffsetPercentagePoints = 50.0F;
     static constexpr float kMinimumFeedback = 0.0F;
     static constexpr float kMaximumFeedback = 0.98F;
     static constexpr float kMinimumQ = 0.5F;
@@ -183,6 +199,11 @@ private:
     std::vector<float> delay_storage_;
     FourBandResonatorParameters parameters_{};
     float input_gain_linear_ = 1.0F;
+    float output_gain_linear_ = 1.0F;
+    float output_left_balance_gain_ = 1.0F;
+    float output_right_balance_gain_ = 1.0F;
+    float mix_dry_gain_ = 0.5F;
+    float mix_wet_gain_ = 0.5F;
     std::array<float, kBands> effective_frequencies_hz_{};
     std::array<float, kBands> delay_samples_{};
     std::array<Coefficients, kBands> coefficients_{};

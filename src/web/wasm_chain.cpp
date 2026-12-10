@@ -3868,9 +3868,12 @@ public:
     void configure_four_band_resonator(const float* values,
                                        std::uint32_t value_count) noexcept {
         constexpr std::uint32_t kLegacyParameterCount = 35U;
-        constexpr std::uint32_t kParameterCount = 36U;
+        constexpr std::uint32_t kBypassParameterCount = 36U;
+        constexpr std::uint32_t kParameterCount = 40U;
         if (values == nullptr ||
-            (value_count != kLegacyParameterCount && value_count != kParameterCount)) {
+            (value_count != kLegacyParameterCount &&
+             value_count != kBypassParameterCount &&
+             value_count != kParameterCount)) {
             return;
         }
         const auto selector = [](float value, std::uint32_t maximum) noexcept {
@@ -3907,10 +3910,16 @@ public:
         parameters.master_q = values[32];
         parameters.mix = values[33];
         parameters.input_gain_db = values[34];
-        if (value_count == kParameterCount) {
+        if (value_count >= kBypassParameterCount) {
             parameters.bypass_mode =
                 static_cast<tabletfx::FourBandResonatorBypassMode>(
                     selector(values[35], 1U));
+        }
+        if (value_count == kParameterCount) {
+            parameters.output_level_db = values[36];
+            parameters.balance_percent = values[37];
+            parameters.global_mix_enabled = selector(values[38], 1U) != 0U;
+            parameters.global_mix_offset_percentage_points = values[39];
         }
         static_cast<tabletfx::FourBandResonator*>(effects_[49].effect.get())
             ->set_parameters(parameters);

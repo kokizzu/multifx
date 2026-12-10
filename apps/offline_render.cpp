@@ -1932,6 +1932,22 @@ Options parse_options(int argc, char** argv, int first) {
                 parameters.input_gain_db = parse_float(key, argv[i]);
             } else if (setting == "mix") {
                 parameters.mix = parse_float(key, argv[i]);
+            } else if (setting == "output-level-db") {
+                parameters.output_level_db = parse_float(key, argv[i]);
+            } else if (setting == "balance-percent") {
+                parameters.balance_percent = parse_float(key, argv[i]);
+            } else if (setting == "global-mix") {
+                if (value == "on") {
+                    parameters.global_mix_enabled = true;
+                } else if (value == "off") {
+                    parameters.global_mix_enabled = false;
+                } else {
+                    throw std::invalid_argument(
+                        "Four-band resonator Global Mix must be on or off");
+                }
+            } else if (setting == "global-mix-offset-pp") {
+                parameters.global_mix_offset_percentage_points =
+                    parse_float(key, argv[i]);
             } else {
                 throw std::invalid_argument("Unknown option: " + std::string(key));
             }
@@ -6605,6 +6621,10 @@ void print_usage() {
                    " [--four-band-resonator-master-feedback 0..1] [--four-band-resonator-master-q 0.1..4]"
                    " [--four-band-resonator-mix 0..1]"
                    " [--four-band-resonator-input-gain-db -24..12 (project-authored)]"
+                   " [--four-band-resonator-output-level-db -24..12 (project-authored)]"
+                   " [--four-band-resonator-balance-percent -100..100 (project-authored)]"
+                   " [--four-band-resonator-global-mix on|off]"
+                   " [--four-band-resonator-global-mix-offset-pp -50..50 (project-authored)]"
                     " [--diatonic-harmonizer] [--diatonic-harmonizer-mix 0..1]"
                     " [--diatonic-harmonizer-interval -7..7] [--diatonic-harmonizer-key 0..11]"
                     " [--diatonic-harmonizer-scale major|natural-minor|dorian|phrygian|lydian|mixolydian|locrian|harmonic-minor|melodic-minor|major-pentatonic|minor-pentatonic|blues|chromatic]"

@@ -55,6 +55,11 @@ bool test_live_host_option_parser() {
                     options.fractal_chromatic_pitch.formant_shift_semitones == 0.0F &&
                     options.plate_reverb.low_tone_db == 0.0F &&
                     options.plate_reverb.high_tone_db == 0.0F &&
+                    options.four_band_resonator.output_level_db == 0.0F &&
+                    options.four_band_resonator.balance_percent == 0.0F &&
+                    !options.four_band_resonator.global_mix_enabled &&
+                    options.four_band_resonator
+                            .global_mix_offset_percentage_points == 0.0F &&
                     !options.manual_thru_zero_flanger.tempo_sync &&
                     options.manual_thru_zero_flanger.tempo_bpm == 120.0F &&
                     options.manual_thru_zero_flanger.tap_division ==
@@ -592,6 +597,44 @@ bool test_live_host_option_parser() {
                     plate_tone_bad_high, options, error),
                 "reject Plate Reverb High Tone above +12 dB")) return false;
 
+    constexpr std::array<std::string_view, 10U> resonator_mix_page_bounds{
+        "--effect", "four-band-resonator",
+        "--four-band-resonator-output-level-db", "12",
+        "--four-band-resonator-balance-percent", "-100",
+        "--four-band-resonator-global-mix", "on",
+        "--four-band-resonator-global-mix-offset-pp", "50"};
+    if (!expect(parse_wasapi_live_host_options(
+                    resonator_mix_page_bounds, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::four_band_resonator &&
+                    options.four_band_resonator.output_level_db == 12.0F &&
+                    options.four_band_resonator.balance_percent == -100.0F &&
+                    options.four_band_resonator.global_mix_enabled &&
+                    options.four_band_resonator
+                            .global_mix_offset_percentage_points == 50.0F,
+                "parse four-band Resonator Mix-page controls at their inclusive bounds")) return false;
+
+    constexpr std::array<std::string_view, 2U> resonator_without_effect{
+        "--four-band-resonator-balance-percent", "25"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    resonator_without_effect, options, error) &&
+                    error.find("require --effect four-band-resonator") !=
+                        std::string::npos,
+                "require Four-band Resonator selection for Mix-page controls")) return false;
+
+    constexpr std::array<std::string_view, 4U> resonator_bad_level{
+        "--effect", "four-band-resonator",
+        "--four-band-resonator-output-level-db", "12.1"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    resonator_bad_level, options, error),
+                "reject Four-band Resonator output Level above +12 dB")) return false;
+
+    constexpr std::array<std::string_view, 4U> resonator_bad_switch{
+        "--effect", "four-band-resonator",
+        "--four-band-resonator-global-mix", "sometimes"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    resonator_bad_switch, options, error),
+                "reject invalid Four-band Resonator Global Mix switch")) return false;
+
     constexpr std::array<std::string_view, 1U> unknown_args{"--unknown"};
     return expect(!parse_wasapi_live_host_options(unknown_args, options, error),
                   "reject unsupported Windows host options");
@@ -793,6 +836,185 @@ bool test_plate_reverb_live_callback() {
                   "neutral Plate Reverb tone is output-identical; non-neutral wet tone is audible without callback allocation");
 }
 
+bool test_four_band_resonator_mix_page_live_callback() {
+    using tabletfx::FourBandResonatorParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    FourBandResonatorParameters neutral_parameters;
+    FourBandResonatorParameters output_parameters = neutral_parameters;
+    output_parameters.output_level_db = 6.0205999F;
+    output_parameters.balance_percent = 100.0F;
+
+    FourBandResonatorParameters offset_disabled = neutral_parameters;
+    offset_disabled.mix = 0.25F;
+    offset_disabled.global_mix_offset_percentage_points = 25.0F;
+    FourBandResonatorParameters base_mix = offset_disabled;
+    base_mix.global_mix_offset_percentage_points = 0.0F;
+
+    FourBandResonatorParameters global_mix = offset_disabled;
+    global_mix.global_mix_enabled = true;
+    FourBandResonatorParameters equivalent_mix = base_mix;
+    equivalent_mix.mix = 0.5F;
+
+    WasapiLiveEffectProcessor default_resonator(
+        WasapiLiveEffectId::four_band_resonator);
+    WasapiLiveEffectProcessor neutral_resonator(
+        WasapiLiveEffectId::four_band_resonator,
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, neutral_parameters);
+    WasapiLiveEffectProcessor output_resonator(
+        WasapiLiveEffectId::four_band_resonator,
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, output_parameters);
+    WasapiLiveEffectProcessor disabled_offset_resonator(
+        WasapiLiveEffectId::four_band_resonator,
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, offset_disabled);
+    WasapiLiveEffectProcessor base_mix_resonator(
+        WasapiLiveEffectId::four_band_resonator,
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, base_mix);
+    WasapiLiveEffectProcessor global_mix_resonator(
+        WasapiLiveEffectId::four_band_resonator,
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, global_mix);
+    WasapiLiveEffectProcessor equivalent_mix_resonator(
+        WasapiLiveEffectId::four_band_resonator,
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, equivalent_mix);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(default_resonator.supported() &&
+                    neutral_resonator.supported() &&
+                    output_resonator.supported() &&
+                    disabled_offset_resonator.supported() &&
+                    base_mix_resonator.supported() &&
+                    global_mix_resonator.supported() &&
+                    equivalent_mix_resonator.supported() &&
+                    default_resonator.configure_runtime(runtime) &&
+                    neutral_resonator.configure_runtime(runtime) &&
+                    output_resonator.configure_runtime(runtime) &&
+                    disabled_offset_resonator.configure_runtime(runtime) &&
+                    base_mix_resonator.configure_runtime(runtime) &&
+                    global_mix_resonator.configure_runtime(runtime) &&
+                    equivalent_mix_resonator.configure_runtime(runtime),
+                "prepare Four-band Resonator Mix-page live processors at 48 kHz stereo")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> default_output{};
+    std::array<float, 256U> neutral_output{};
+    std::array<float, 256U> output_level_balance{};
+    std::array<float, 256U> disabled_offset_output{};
+    std::array<float, 256U> base_mix_output{};
+    std::array<float, 256U> global_mix_output{};
+    std::array<float, 256U> equivalent_mix_output{};
+    double neutral_difference_energy = 0.0;
+    double right_level_error_energy = 0.0;
+    double right_reference_energy = 0.0;
+    double disabled_offset_difference_energy = 0.0;
+    double global_mix_difference_energy = 0.0;
+    double global_mix_reference_energy = 0.0;
+    float left_peak = 0.0F;
+    constexpr std::size_t kCallbacks = 96U;
+    const auto allocations_before = allocation_count.load(
+        std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const std::size_t absolute_frame = callback * 128U + frame;
+            const float phase = 6.28318530717958647692F *
+                static_cast<float>(absolute_frame) / 48000.0F;
+            const float sample = 0.22F * std::sin(phase * 110.0F) +
+                                 0.08F * std::sin(phase * 440.0F) +
+                                 0.04F * std::sin(phase * 2000.0F);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+
+        WasapiLiveEffectProcessor::process_callback(
+            &default_resonator, input.data(), 2U, default_output.data(), 2U,
+            128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &neutral_resonator, input.data(), 2U, neutral_output.data(), 2U,
+            128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &output_resonator, input.data(), 2U,
+            output_level_balance.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &disabled_offset_resonator, input.data(), 2U,
+            disabled_offset_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &base_mix_resonator, input.data(), 2U, base_mix_output.data(), 2U,
+            128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &global_mix_resonator, input.data(), 2U,
+            global_mix_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &equivalent_mix_resonator, input.data(), 2U,
+            equivalent_mix_output.data(), 2U, 128U);
+
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            if (!std::isfinite(default_output[sample]) ||
+                !std::isfinite(neutral_output[sample]) ||
+                !std::isfinite(output_level_balance[sample]) ||
+                !std::isfinite(disabled_offset_output[sample]) ||
+                !std::isfinite(base_mix_output[sample]) ||
+                !std::isfinite(global_mix_output[sample]) ||
+                !std::isfinite(equivalent_mix_output[sample])) {
+                return expect(false,
+                              "Four-band Resonator Mix-page callback output remains finite");
+            }
+            const double neutral_delta =
+                static_cast<double>(neutral_output[sample]) -
+                default_output[sample];
+            neutral_difference_energy += neutral_delta * neutral_delta;
+            const std::size_t channel = sample % 2U;
+            if (channel == 0U) {
+                left_peak = std::max(left_peak,
+                    std::abs(output_level_balance[sample]));
+            } else {
+                const double expected =
+                    2.0 * static_cast<double>(neutral_output[sample]);
+                const double error =
+                    static_cast<double>(output_level_balance[sample]) - expected;
+                right_level_error_energy += error * error;
+                right_reference_energy += expected * expected;
+            }
+            const double disabled_delta =
+                static_cast<double>(disabled_offset_output[sample]) -
+                base_mix_output[sample];
+            disabled_offset_difference_energy += disabled_delta * disabled_delta;
+            const double global_delta =
+                static_cast<double>(global_mix_output[sample]) -
+                equivalent_mix_output[sample];
+            global_mix_difference_energy += global_delta * global_delta;
+            global_mix_reference_energy +=
+                static_cast<double>(equivalent_mix_output[sample]) *
+                equivalent_mix_output[sample];
+        }
+    }
+    const auto allocations_after = allocation_count.load(
+        std::memory_order_relaxed);
+    const double disabled_offset_rms = std::sqrt(
+        disabled_offset_difference_energy / static_cast<double>(input.size() * kCallbacks));
+    const double global_mix_relative_error = std::sqrt(
+        global_mix_difference_energy /
+        std::max(1.0e-30, global_mix_reference_energy));
+    const double output_level_relative_error = std::sqrt(
+        right_level_error_energy /
+        std::max(1.0e-30, right_reference_energy));
+    return expect(default_resonator.ready() && neutral_resonator.ready() &&
+                      output_resonator.ready() && global_mix_resonator.ready() &&
+                      neutral_difference_energy == 0.0 && left_peak == 0.0F &&
+                      output_level_relative_error < 1.0e-5 &&
+                      disabled_offset_rms == 0.0 &&
+                      global_mix_relative_error < 1.0e-5 &&
+                      allocations_before == allocations_after &&
+                      !default_resonator.callback_failed() &&
+                      !neutral_resonator.callback_failed() &&
+                      !output_resonator.callback_failed() &&
+                      !disabled_offset_resonator.callback_failed() &&
+                      !global_mix_resonator.callback_failed() &&
+                      !equivalent_mix_resonator.callback_failed(),
+                  "Four-band Resonator Mix-page controls preserve neutral output, apply Level/Balance and additive opt-in Global Mix, and allocate nothing in the callback");
+}
+
 bool test_mono_guitar_synth_callback() {
     using tabletfx::effects::MonoGuitarSynthConfig;
     using tabletfx::audio::WasapiLiveEffectId;
@@ -946,6 +1168,10 @@ int main() {
                     selected == WasapiLiveEffectId::plate_reverb &&
                     wasapi_live_effect_id(selected) == "plate-reverb",
                 "stable project-authored Plate Reverb ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("four-band-resonator", selected) &&
+                    selected == WasapiLiveEffectId::four_band_resonator &&
+                    wasapi_live_effect_id(selected) == "four-band-resonator",
+                "stable project-authored Four-band Resonator ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
 
@@ -1851,6 +2077,7 @@ int main() {
     if (!expect(measure_output_eq_callback_budget(),
                 "measure active output EQ callback budget")) return 1;
     if (!test_plate_reverb_live_callback()) return 1;
+    if (!test_four_band_resonator_mix_page_live_callback()) return 1;
     if (!test_mono_guitar_synth_callback()) return 1;
     std::puts("WASAPI live host processor tests passed");
     return 0;

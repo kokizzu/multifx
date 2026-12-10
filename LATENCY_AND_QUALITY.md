@@ -1116,6 +1116,22 @@ The existing project-authored Utility stage is picker ID 93. It performs volume,
 
 On an AMD Ryzen 9 5950X Release build at 48 kHz stereo/128-frame blocks (2.667 ms callback deadline; 2,000 warm-up and 5,000 measured blocks), `make bench` reports p50/p95/p99/p99.9/max at **0.0180/0.0180/0.0382/0.3428/1.2195%** of the deadline. This is isolated processor-call timing, not whole-chain or target-device performance. Human listening and physical Fractal behavior remain open; the November 2026 FM9-family guide does not publish numeric bounds/defaults or curve laws, and v12.0 does not name Mark II Turbo explicitly.
 
+## Fractal FM9-family Resonator Mix-page controls (2026-12-10)
+
+The November 2026 Fractal Blocks Guide lists Mix-page Mix, Level, Balance, Bypass/Bypass Mode, Input Gain, and Global Mix for the Resonator (printed p. 92). Common Mix/Level definitions (printed p. 4) describe Level as overall block output, Balance as reducing the opposite side on both wet and dry, and Global Mix as opt-in to a shared ±50% Effects Mix offset. The guide does not specify Resonator-specific numeric Level/Balance ranges, a Balance law, or the Global Mix equation. FM9 downloads list v12.0 for Original/Turbo, not Mark II Turbo by name; installed firmware remains unknown.
+
+The existing Four-band Resonator (ID 49) now includes project-authored Output Level, stereo Balance, and an opt-in Global Mix offset. Defaults are neutral: 0 dB, centered Balance, Global Mix Off/0 pp. Project bounds are −24…+12 dB, −100…+100% Balance, and −50…+50 percentage points. Project Balance linearly attenuates only the opposite stereo side and is ignored for mono. When enabled, Global Mix applies `clamp(base Mix + offset, 0, 1)`; this is an in-chain per-effect value, not shared preset/global Effects Mix assignment or Fractal's unpublished formula. There is no new chain stage or audio buffer; cached scalars add 40 B total state (31,184 B at 48 kHz stereo, versus the prior 31,144 B), no fixed latency, and no callback allocation. Native allocation tests exercise non-neutral values.
+
+HeadlessChrome 151 browser/WASM Play on the local prerecorded stereo Guitar-TECHS DI verifies the 40-value UI/WASM vector while preserving 35-/36-value legacy vectors. Disabled +25 pp differs from the base 25% Mix by aligned RMS 9.393220889e−14; enabled +25 pp matches direct 50% Mix exactly. +6 dB Level changes output by aligned RMS 0.007729819; full-right Balance yields left peak 0 and right RMS 0.044402475. The Ryzen 9 5950X Release benchmark at 48 kHz stereo/128 frames (2.666667 ms; 2,000 warm-up and 20,000 measured callbacks) reports:
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Neutral Mix-page controls | 0.564% | 0.775% | 1.142% | 4.235% | 39.243% | 0/20,000 |
+| Global Mix +20 pp | 0.549% | 0.865% | 1.321% | 4.568% | 59.800% | 0/20,000 |
+| Level +6 dB, Balance +50, Global Mix +20 pp | 0.384% | 0.755% | 1.187% | 2.451% | 18.588% | 0/20,000 |
+
+Adjacent-profile spread is too variable to estimate a stable marginal CPU cost per control. These are isolated host processor-call timings, not a full chain, target-device CPU, or Fractal DSP meter. Native, offline CLI, browser/WASM Play, Windows host, and MinGW checks pass; human listening, FM9 comparison, exact Mark II Turbo applicability, installed firmware, and sustained device timing remain open.
+
 ## Fractal FM9-family Resonator Input Gain (2026-11-25)
 
 The existing Four-band Resonator at picker ID 49 now has project-authored Input Gain. It defaults to 0 dB with a project-selected −24…+12 dB range; the June 2023 Blocks Guide, printed p. 81, documents only the wet-input role and unchanged dry signal, not numeric bounds/defaults. The cached gain scales samples before the resonator's band routing and delay excitation. Dry signal and the existing feedback return are not multiplied. The gain control adds no processor stage, fixed algorithmic latency, or process-time allocation; total processor state is 31,144 B at 48 kHz stereo.
