@@ -1,5 +1,11 @@
 # Fractal Audio Systems
 
+### FM9-family Multi-Delay wet Ducker (2026-12-10)
+
+The November 2026 [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=65), printed p. 65, documents Threshold, Attenuation, and Release Time for the Multi-Delay Ducker. Attenuation 0 defeats it; 20 dB is an example, not a default or limit. The diagrams include Ducker for Quad-Tap, Quad-Parallel, and Quad-Series (printed pp. 63–64). The guide does not publish numeric bounds/defaults, detector law, attack behavior, or a precise internal routing position. The FM9 Downloads page lists v12.0 for Original/Turbo but does not name Mark II Turbo separately; exact applicability and installed firmware remain unknown.
+
+TabletFX adds a project-authored wet-output Ducker to the existing Delay picker ID 72, enabled only for Quad-Tap, Quad Parallel, and Quad Series. Project choices are Threshold −90…0 dBFS (−30 dBFS default), Attenuation 0…36 dB (0/off default), and Release 1…5000 ms (250 ms default); the project uses a fixed 5 ms detector/gain attack without exposing an Attack control. Its detector tracks the absolute sample peak of the pre-input-gain mono average. The stage scales audible wet output after the delay feedback writes, leaving the dry path and feedback network unchanged. These are not Fractal settings, routing, DSP, latency, or sound parity. At 48 kHz stereo, complete Multi-Delay state is 540,992 B (+40 B); no extra delay buffer, fixed latency, or process allocation is added. The measured host callback shares and automated checks are in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
+
 ### FM9 Reverb shared controls and spillover (REV-17, 2026-12-08)
 
 The November 2026 [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf),

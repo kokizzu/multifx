@@ -4,47 +4,47 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "fc7c95a7f13539862766f2cd8df2c95705820d7b",
+  "previous_checkpoint_commit": "8430c0c1f9930c32d92ac276305fb66a20167bcc",
   "latest_audit": {
-    "name": "Fractal FM9-family Multi-Delay per-tap Comb — project-authored subset",
+    "name": "Fractal FM9-family Multi-Delay wet Ducker — project-authored subset",
     "date": "2026-12-10",
     "device": "Fractal FM9 family; exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.",
-    "feature": "Project-authored FEEDBACK/FEEDFORWARD per-tap Comb modes on existing Multi-Delay Delay picker ID 72, limited to Quad Parallel/Series; no new row or active-model-count change.",
+    "feature": "Project-authored wet-output Ducker on existing Multi-Delay Delay picker ID 72, limited to Quad-Tap, Quad Parallel, and Quad Series; no new row or active-model-count change.",
     "category": "Delay",
     "picker_index": 72,
     "display_number": 73,
-    "documented_controls": "The November 2026 Blocks Guide, printed p. 66, documents four Comb filters for Quad Parallel and Quad Series: per-line Comb Filter Time/Feedback, FEEDBACK (ringing/metallic) and FEEDFORWARD (hollow/notched) modes, and Master Comb Time/Depth. Master Depth defaults to 0%. The guide gives no numeric limits, per-line defaults, equations, or exact outer-routing placement.",
-    "project_controls": "Project-authored Feedback/Feedforward recurrences use per-line Time 0.25–5 ms (2 ms), Master Time 0.25–4× (1×), Feedback −100…+100% (50%), and Master Depth 0–100% (0/off). Effective local recurrence gain is capped at ±0.9. The preallocated history holds at most 20 ms per line; output follows project BPF/Ring Mod and precedes tap Level/Pan, without feeding the outer delay network. No Fractal numeric settings, equations, routing, DSP, or sound parity is claimed.",
-    "status": "Implemented and tested at existing Delay ID 72. Focused native and browser/WASM Guitar-TECHS DI Play checks, full native suite, Windows MinGW build, and WASAPI processor test pass. Six active/off profiles each report zero deadline misses. At 48 kHz stereo, full object-inclusive state is 540,952 B (+15,520 B versus Filter LFO); Comb history itself is 15,376 B. No process-time allocation or fixed audio latency is added.",
+    "documented_controls": "The November 2026 Blocks Guide, printed p. 65, names Threshold, Attenuation, and Release Time. Zero attenuation disables ducking; 20 dB is an example, not a default or limit. Its Quad-Tap, Quad-Parallel, and Quad-Series diagrams include a Ducker (printed pp. 63–64). The guide gives no numeric bounds/defaults, detector law, attack behavior, or exact internal routing position.",
+    "project_controls": "Project-authored controls are Threshold −90…0 dBFS (−30 dBFS default), Attenuation 0…36 dB (0/off default), and Release 1…5,000 ms (250 ms default). A fixed 5 ms detector/gain attack is a project choice and has no UI control. The detector tracks the absolute sample peak of the pre-input-gain mono average and scales wet output after delay feedback writes, leaving dry output and the feedback network unchanged. The Ducker adds 40 B object state, no delay buffer, no fixed latency, and no processing allocation. No Fractal settings, routing, DSP, latency, or sound parity is claimed.",
+    "status": "Implemented and automated-verified at existing Delay ID 72. Focused native/browser checks, full 167/167 CTests, 13 fixture-safety checks, 6 effect-descriptor tests, documentation validation, Windows MinGW build, and WASAPI host processor test pass. All six matched Ducker benchmark profiles report 0/20,000 deadline misses. Full 48 kHz stereo Multi-Delay state is 540,992 B (+40 B); no new delay buffer, fixed latency, or process allocation is added. Exact device behavior and Fractal parity are not claimed.",
     "verification": {
-      "native": "make -s test-fractal-multitap-global-mix passes both recurrence types and polarity, per-tap isolation, Master Time, depth-zero identity, topology guards, outer-network isolation, tap-toggle history clearing, bounds, finite/decaying stress output, reset, callback partitioning, and zero process allocations. make -s test passes 167/167 CTests, 13 fixture-safety tests, and 6 effect-descriptor tests.",
-      "browser": "make -s web-test-fractal-multitap-global-mix passes HeadlessChrome 151 at existing Delay ID 72 with the local prerecorded stereo Guitar-TECHS DI. The test requires at least 0.00001 RMS difference for active Comb in both Quad Parallel and Quad Series, and verifies Comb-disabled capture for the other four topologies.",
-      "windows": "make -s windows-cross-build passes 102 MinGW build steps; make -s test-windows-host passes the WASAPI live-effect processor regression (1/1). Physical Windows playback was not tested.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.666667 ms), 3,000 warm-up/20,000 measured. Parallel depth-off/Feedback/Feedforward p50/p95/p99/p99.9/max = 0.1433/0.2333/0.2629/4.4859/5.6465%, 0.1887/0.3401/0.4545/1.1760/10.0660%, and 0.1920/0.3859/0.5299/4.9835/18.3455%. Series depth-off/Feedback/Feedforward = 0.1459/0.2243/0.2524/0.4766/3.7763%, 0.1789/0.2936/0.3397/0.6113/3.6609%, and 0.1894/0.3131/0.3536/0.6244/4.3719%. All six profiles report 0/20,000 misses. Full Multi-Delay state is 540,952 B (+15,520 B versus Filter LFO); Comb history is 15,376 B at 48 kHz and 122,896 B at 384 kHz. The new stage has no added fixed latency or process allocation. These are isolated host callback shares, not Fractal DSP or device guarantees.",
-      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check are run after this state update."
+      "native": "make -s test-fractal-multitap-global-mix passes default-off identity, threshold response, wet-only attenuation, short/long release recovery, supported and unsupported topology scope, bounds, reset determinism, outer feedback-loop isolation, finite output, and zero process allocations. make -s test passes all 167/167 CTests, 13 audio-fixture safety tests, 6 descriptor tests, and docs validation.",
+      "browser": "make -s web-test-fractal-multitap-global-mix passes HeadlessChrome 151 at existing Delay ID 72 using the existing local prerecorded stereo Guitar-TECHS DI. Active Ducker versus off RMS differences are 0.0404521189 (Quad Parallel), 0.0398603749 (Quad Series), and 0.0404521189 (Quad-Tap); dry-only difference is 0. Browser/native chain comparison passes.",
+      "windows": "make -s windows-cross-build passes all 102 MinGW build steps; make -s test-windows-host passes the WASAPI live-effect processor regression 1/1. These are shared-core/build and host-processor checks, not physical Windows playback.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms deadline, 3,000 warm-up/20,000 measured. Matched off versus 12 dB active p50/p95/p99/p99.9/max percentages: Quad Parallel 0.1485/0.1507/0.2299/0.4316/26.8883 vs 0.1519/0.1541/0.2370/0.4871/0.7298; Quad Series 0.1459/0.1481/0.2419/0.4744/1.3928 vs 0.1549/0.1579/0.2539/0.8374/2.6356; Quad-Tap 0.1365/0.1384/0.1406/0.5603/2.0884 vs 0.1448/0.1493/0.2659/0.8153/2.4192. All six profiles have 0/20,000 misses. The parallel-off maximum is a scheduling outlier. Values are isolated host callback shares, not device CPU or Fractal DSP percentages.",
+      "documentation": "make -s test validates 330 source requirements and 350 tracked rows. research-state.json, make -s research-verify, and git diff --check are validated after synchronizing this entry."
     },
     "remaining": [
-      "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, physical Windows playback, and sustained Android/Linux/Windows device timing remain manual.",
-      "The project-authored Multi-Delay wet Ducker, per-tap tape coloration, Diffusor stereo spread/filters/envelope, remaining EQ/Mix controls, spillover, and broader exact-model parity remain separate gaps."
+      "Manual listening, physical FM9 comparison, exact Mark II Turbo applicability and installed firmware, physical Windows playback, and sustained Android/Linux/Windows device timing remain open.",
+      "Continue with source-documented Multi-Delay Diffusor controls in a separate checkpoint. Per-tap tape coloration is documentation-limited; do not infer it from the Quad Tape name."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide and FM9 Downloads",
+        "title": "Fractal Audio Systems Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026 Blocks Guide, printed pp. 64–66; FM9 Downloads firmware v12.0 lists Original/Turbo without separately naming Mark II Turbo."
+        "revision": "November 2026, printed pp. 63–65; checked 2026-12-10."
       },
       {
         "title": "FM9 Downloads and firmware",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Firmware v12.0 lists Original/Turbo, not Mark II Turbo separately; installed firmware unknown."
+        "revision": "Firmware v12.0 listing checked 2026-12-10; lists FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware unknown."
       }
     ]
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Fractal FM9-family Multi-Delay",
-    "next_feature": "Implement a project-authored wet-output Ducker on existing Multi-Delay Delay ID 72, initially limited to Quad-Tap, Quad Parallel, and Quad Series as shown in the November 2026 Fractal Blocks Guide. Keep 0 dB attenuation as the default/no-reduction state. The source names Threshold, Attenuation, and Release Time but publishes no numeric bounds, default values, detector law, or attack behavior; label project choices and do not claim Fractal DSP/settings parity.",
-    "qualification": "Per-tap BPF/Filter LFO and the project-authored Comb subset are implemented at Delay ID 72; preserve existing picker/model counts. Continue only after the Comb checkpoint is published. Preserve independent general-research, expression-volume, and footswitch-display queues. Keep exact FM9 Mark II Turbo applicability and installed firmware unknown; no Fractal DSP, settings, or sound parity claim. Human listening and physical/device checks remain open."
+    "next_feature": "Continue with the source-documented Multi-Delay Diffusor controls: verify exact applicable controls and routing, then implement a project-authored subset on existing Delay ID 72 if supported. Do not infer per-tap tape coloration from the Quad Tape name; the November 2026 guide does not establish such controls.",
+    "qualification": "The project-authored wet Ducker at existing Delay ID 72 is automated-verified for Quad-Tap, Quad Parallel, and Quad Series. Preserve existing picker/model counts. Keep exact FM9 Mark II Turbo applicability, installed firmware, and Fractal DSP/settings/sound parity unknown. Human listening and physical/device checks remain open; preserve independent expression-volume, footswitch-display, and general-research queues."
   },
   "completed_checkpoints": [
     {
@@ -4269,20 +4269,56 @@
         "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, physical Windows playback, and sustained Android/Linux/Windows device timing remain manual.",
         "Project-authored Multi-Delay wet Ducker, per-tap tape coloration, Diffusor stereo spread/filters/envelope, remaining EQ/Mix controls, spillover, and broader exact-model parity remain separate gaps."
       ]
+    },
+    {
+      "name": "Fractal FM9-family Multi-Delay wet Ducker — project-authored subset",
+      "date": "2026-12-10",
+      "device": "Fractal FM9 family; exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.",
+      "feature": "Project-authored wet-output Ducker on existing Multi-Delay Delay picker ID 72, limited to Quad-Tap, Quad Parallel, and Quad Series; no new row or active-model-count change.",
+      "category": "Delay",
+      "picker_index": 72,
+      "display_number": 73,
+      "documented_controls": "The November 2026 Blocks Guide, printed p. 65, names Threshold, Attenuation, and Release Time. Zero attenuation disables ducking; 20 dB is an example, not a default or limit. Its Quad-Tap, Quad-Parallel, and Quad-Series diagrams include a Ducker (printed pp. 63–64). The guide gives no numeric bounds/defaults, detector law, attack behavior, or exact internal routing position.",
+      "project_controls": "Project-authored controls are Threshold −90…0 dBFS (−30 dBFS default), Attenuation 0…36 dB (0/off default), and Release 1…5,000 ms (250 ms default). A fixed 5 ms detector/gain attack is a project choice and has no UI control. The detector tracks the absolute sample peak of the pre-input-gain mono average and scales wet output after delay feedback writes, leaving dry output and the feedback network unchanged. The Ducker adds 40 B object state, no delay buffer, no fixed latency, and no processing allocation. No Fractal settings, routing, DSP, latency, or sound parity is claimed.",
+      "qualification": "The FM9 Downloads listing names firmware v12.0 for FM9 Original and FM9 Turbo, but not Mark II Turbo separately. Exact Mark II Turbo applicability and installed firmware remain unknown. The November 2026 family guide is evidence of documented controls, not proof of exact firmware or SKU support.",
+      "status": "Implemented and automated-verified at existing Delay ID 72. Focused native/browser checks, full 167/167 CTests, 13 fixture-safety checks, 6 effect-descriptor tests, documentation validation, Windows MinGW build, and WASAPI host processor test pass. All six matched Ducker benchmark profiles report 0/20,000 deadline misses. Full 48 kHz stereo Multi-Delay state is 540,992 B (+40 B); no new delay buffer, fixed latency, or process allocation is added. Exact device behavior and Fractal parity are not claimed.",
+      "verification": {
+        "native": "make -s test-fractal-multitap-global-mix passes default-off identity, threshold response, wet-only attenuation, short/long release recovery, supported and unsupported topology scope, bounds, reset determinism, outer feedback-loop isolation, finite output, and zero process allocations. make -s test passes all 167/167 CTests, 13 audio-fixture safety tests, 6 descriptor tests, and docs validation.",
+        "browser": "make -s web-test-fractal-multitap-global-mix passes HeadlessChrome 151 at existing Delay ID 72 using the existing local prerecorded stereo Guitar-TECHS DI. Active Ducker versus off RMS differences are 0.0404521189 (Quad Parallel), 0.0398603749 (Quad Series), and 0.0404521189 (Quad-Tap); dry-only difference is 0. Browser/native chain comparison passes.",
+        "windows": "make -s windows-cross-build passes all 102 MinGW build steps; make -s test-windows-host passes the WASAPI live-effect processor regression 1/1. These are shared-core/build and host-processor checks, not physical Windows playback.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms deadline, 3,000 warm-up/20,000 measured. Matched off versus 12 dB active p50/p95/p99/p99.9/max percentages: Quad Parallel 0.1485/0.1507/0.2299/0.4316/26.8883 vs 0.1519/0.1541/0.2370/0.4871/0.7298; Quad Series 0.1459/0.1481/0.2419/0.4744/1.3928 vs 0.1549/0.1579/0.2539/0.8374/2.6356; Quad-Tap 0.1365/0.1384/0.1406/0.5603/2.0884 vs 0.1448/0.1493/0.2659/0.8153/2.4192. All six profiles have 0/20,000 misses. The parallel-off maximum is a scheduling outlier. Values are isolated host callback shares, not device CPU or Fractal DSP percentages.",
+        "documentation": "make -s test validates 330 source requirements and 350 tracked rows. research-state.json, make -s research-verify, and git diff --check are validated after synchronizing this entry."
+      },
+      "remaining": [
+        "Manual listening, physical FM9 comparison, exact Mark II Turbo applicability and installed firmware, physical Windows playback, and sustained Android/Linux/Windows device timing remain open.",
+        "Continue with source-documented Multi-Delay Diffusor controls in a separate checkpoint. Per-tap tape coloration is documentation-limited; do not infer it from the Quad Tape name."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026, printed pp. 63–65; checked 2026-12-10."
+        },
+        {
+          "title": "FM9 Downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Firmware v12.0 listing checked 2026-12-10; lists FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware unknown."
+        }
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Multi-Delay feedback BPF + Filter LFO — project-authored control subset",
-    "date": "2026-12-10",
-    "category": "Delay",
-    "status": "Project-authored Filter LFO modulates the feedback BPFs at existing Delay ID 72. Native, browser/WASM, full CTest, documentation, research-state, and Windows cross-build checks pass. The active 10 Hz/one-octave profile uses 0.2888% p95 of a 2.6667 ms callback, with zero misses. Full Multi-Delay state is 525,432 B. No Fractal DSP/settings/sound parity is claimed; human listening and device checks remain open."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Multi-Delay per-tap Comb — project-authored subset",
     "date": "2026-12-10",
     "category": "Delay",
+    "status": "Published at 8430c0c1f9930c32d92ac276305fb66a20167bcc. The project-authored Feedback/Feedforward Comb is implemented at existing Delay ID 72, with focused native/browser and full-suite tests, Windows build/host checks, and callback benchmark; complete state at that checkpoint was 540,952 B."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Multi-Delay wet Ducker — project-authored subset",
+    "date": "2026-12-10",
+    "category": "Delay",
     "display_number": 73,
-    "status": "Implemented and automated-verified at existing Delay ID 72. Focused native/browser, full 167/167 CTests, documentation/research checks, 102-step MinGW build, and WASAPI processor test pass. Active Comb p95 uses 0.2936–0.3859% of a 2.6667 ms callback across supported types/topologies; all profiles have zero misses. Complete 48 kHz stereo state is 540,952 B (+15,520 B vs Filter LFO; 15,376 B is Comb history); no fixed latency or process allocation is added. No Fractal DSP/settings/sound parity is claimed."
+    "status": "Implemented and automated-verified at existing Delay ID 72. Focused native and browser tests, full 167/167 CTests, documentation validation, Windows MinGW build, and WASAPI processor test pass. Active Ducker p95 is 0.1493–0.1579% of a 2.666667 ms host callback budget across the three supported topologies, with zero deadline misses. Complete object state is 540,992 B (+40 B); no fixed latency or processing allocation. No Fractal DSP/settings/sound parity is claimed."
   },
   "next_research": [
     {
@@ -6040,6 +6076,40 @@
         "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 3,000 warm-up and 20,000 measured callbacks. Four static feedback BPFs p50/p95/p99/p99.9/max = 0.1958/0.2764/0.3683/0.9218/6.5961%; BPFs plus 10 Hz/one-octave LFO = 0.2752/0.2888/0.4860/1.0819/8.9436%. Adjacent-profile p95 difference is +0.0124 percentage points in this run; both had 0/20,000 misses. Full object-inclusive state is 525,432 B, +80 B versus the static-BPF record. The LFO adds no buffer/fixed latency and no process allocation. Host timing is not a Fractal DSP or device guarantee.",
         "documentation": "make -s test verifies 330 source requirements and 350 tracked rows. jq empty research-state.json and make -s research-verify pass after this record is applied; git diff --check passes."
       }
+    },
+    {
+      "date": "2026-12-10",
+      "device": "Fractal FM9 family; exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.",
+      "feature": "Project-authored wet-output Ducker on existing Multi-Delay Delay picker ID 72, limited to Quad-Tap, Quad Parallel, and Quad Series; no new row or active-model-count change.",
+      "category": "Delay",
+      "picker_index": 72,
+      "display_number": 73,
+      "documented_controls": "The November 2026 Blocks Guide, printed p. 65, names Threshold, Attenuation, and Release Time. Zero attenuation disables ducking; 20 dB is an example, not a default or limit. Its Quad-Tap, Quad-Parallel, and Quad-Series diagrams include a Ducker (printed pp. 63–64). The guide gives no numeric bounds/defaults, detector law, attack behavior, or exact internal routing position.",
+      "project_controls": "Project-authored controls are Threshold −90…0 dBFS (−30 dBFS default), Attenuation 0…36 dB (0/off default), and Release 1…5,000 ms (250 ms default). A fixed 5 ms detector/gain attack is a project choice and has no UI control. The detector tracks the absolute sample peak of the pre-input-gain mono average and scales wet output after delay feedback writes, leaving dry output and the feedback network unchanged. The Ducker adds 40 B object state, no delay buffer, no fixed latency, and no processing allocation. No Fractal settings, routing, DSP, latency, or sound parity is claimed.",
+      "status": "Implemented and automated-verified at existing Delay ID 72. Focused native/browser checks, full 167/167 CTests, 13 fixture-safety checks, 6 effect-descriptor tests, documentation validation, Windows MinGW build, and WASAPI host processor test pass. All six matched Ducker benchmark profiles report 0/20,000 deadline misses. Full 48 kHz stereo Multi-Delay state is 540,992 B (+40 B); no new delay buffer, fixed latency, or process allocation is added. Exact device behavior and Fractal parity are not claimed.",
+      "verification": {
+        "native": "make -s test-fractal-multitap-global-mix passes default-off identity, threshold response, wet-only attenuation, short/long release recovery, supported and unsupported topology scope, bounds, reset determinism, outer feedback-loop isolation, finite output, and zero process allocations. make -s test passes all 167/167 CTests, 13 audio-fixture safety tests, 6 descriptor tests, and docs validation.",
+        "browser": "make -s web-test-fractal-multitap-global-mix passes HeadlessChrome 151 at existing Delay ID 72 using the existing local prerecorded stereo Guitar-TECHS DI. Active Ducker versus off RMS differences are 0.0404521189 (Quad Parallel), 0.0398603749 (Quad Series), and 0.0404521189 (Quad-Tap); dry-only difference is 0. Browser/native chain comparison passes.",
+        "windows": "make -s windows-cross-build passes all 102 MinGW build steps; make -s test-windows-host passes the WASAPI live-effect processor regression 1/1. These are shared-core/build and host-processor checks, not physical Windows playback.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms deadline, 3,000 warm-up/20,000 measured. Matched off versus 12 dB active p50/p95/p99/p99.9/max percentages: Quad Parallel 0.1485/0.1507/0.2299/0.4316/26.8883 vs 0.1519/0.1541/0.2370/0.4871/0.7298; Quad Series 0.1459/0.1481/0.2419/0.4744/1.3928 vs 0.1549/0.1579/0.2539/0.8374/2.6356; Quad-Tap 0.1365/0.1384/0.1406/0.5603/2.0884 vs 0.1448/0.1493/0.2659/0.8153/2.4192. All six profiles have 0/20,000 misses. The parallel-off maximum is a scheduling outlier. Values are isolated host callback shares, not device CPU or Fractal DSP percentages.",
+        "documentation": "make -s test validates 330 source requirements and 350 tracked rows. research-state.json, make -s research-verify, and git diff --check are validated after synchronizing this entry."
+      },
+      "remaining": [
+        "Manual listening, physical FM9 comparison, exact Mark II Turbo applicability and installed firmware, physical Windows playback, and sustained Android/Linux/Windows device timing remain open.",
+        "Continue with source-documented Multi-Delay Diffusor controls in a separate checkpoint. Per-tap tape coloration is documentation-limited; do not infer it from the Quad Tape name."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026, printed pp. 63–65; checked 2026-12-10."
+        },
+        {
+          "title": "FM9 Downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Firmware v12.0 listing checked 2026-12-10; lists FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware unknown."
+        }
+      ]
     }
   ],
   "constraints": [

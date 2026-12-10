@@ -764,6 +764,7 @@ const DEFAULT_PARAMETERS = {
       },
     },
     comb: { type: 0, masterTimeScale: 1, masterDepth: 0 },
+    ducker: { thresholdDb: -30, attenuationDb: 0, releaseMs: 250 },
   },
   portaPreamp: [6, 3, 0, 0, 0],
   pitchSequence: [
@@ -5907,6 +5908,10 @@ const multiDelayCombPanel = document.querySelector("#multi-delay-comb-controls")
 const multiDelayCombType = document.querySelector("#multi-delay-comb-type");
 const multiDelayCombMasterTime = document.querySelector("#multi-delay-comb-master-time");
 const multiDelayCombMasterDepth = document.querySelector("#multi-delay-comb-master-depth");
+const multiDelayDuckerPanel = document.querySelector("#multi-delay-ducker-controls");
+const multiDelayDuckerThreshold = document.querySelector("#multi-delay-ducker-threshold");
+const multiDelayDuckerAttenuation = document.querySelector("#multi-delay-ducker-attenuation");
+const multiDelayDuckerRelease = document.querySelector("#multi-delay-ducker-release");
 const multiDelayBandpassPanel = document.querySelector("#multi-delay-bandpass-controls");
 const multiDelayBandpassMasterFrequency = document.querySelector("#multi-delay-bandpass-master-frequency");
 const multiDelayBandpassMasterQ = document.querySelector("#multi-delay-bandpass-master-q");
@@ -5930,6 +5935,8 @@ const multiDelayControls = [
   multiDelayMotorSpeed, multiDelayRingModMasterFrequency,
   multiDelayRingModMasterMix, multiDelayCombType,
   multiDelayCombMasterTime, multiDelayCombMasterDepth,
+  multiDelayDuckerThreshold, multiDelayDuckerAttenuation,
+  multiDelayDuckerRelease,
   multiDelayChorusMasterRate,
   multiDelayChorusMasterDepth, multiDelayBandpassMasterFrequency,
   multiDelayBandpassMasterQ, ...Object.values(multiDelayFilterLfoControls),
@@ -9011,6 +9018,11 @@ function updateMultiDelayOptions() {
     masterTimeScale: Number(multiDelayCombMasterTime.value),
     masterDepth: Number(multiDelayCombMasterDepth.value) / 100,
   };
+  const ducker = {
+    thresholdDb: Number(multiDelayDuckerThreshold.value),
+    attenuationDb: Number(multiDelayDuckerAttenuation.value),
+    releaseMs: Number(multiDelayDuckerRelease.value),
+  };
   const value = {
     lines,
     timeLfo,
@@ -9018,6 +9030,7 @@ function updateMultiDelayOptions() {
     chorus,
     bandpass,
     comb,
+    ducker,
     topology,
     tempoBpm: Number(multiDelayTempo.value),
     lowCutHz: Number(multiDelayLowCut.value),
@@ -9049,6 +9062,7 @@ function updateMultiDelayOptions() {
   const quadTape = value.topology === 5;
   const ringModSupported = value.topology === 0 || value.topology === 1;
   const combSupported = ringModSupported;
+  const duckerSupported = value.topology === 0 || value.topology === 1 || quadTap;
   const maximumRingModFrequency = Math.max(20, Math.min(20000, sampleRate * 0.45));
   const maximumBandpassFrequency = Math.max(100, Math.min(10000, sampleRate * 0.45));
   multiDelayRingModPanel.classList.toggle("is-hidden", !ringModSupported);
@@ -9058,6 +9072,10 @@ function updateMultiDelayOptions() {
   multiDelayCombType.disabled = !combSupported;
   multiDelayCombMasterTime.disabled = !combSupported;
   multiDelayCombMasterDepth.disabled = !combSupported;
+  multiDelayDuckerPanel.classList.toggle("is-hidden", !duckerSupported);
+  multiDelayDuckerThreshold.disabled = !duckerSupported;
+  multiDelayDuckerAttenuation.disabled = !duckerSupported;
+  multiDelayDuckerRelease.disabled = !duckerSupported;
   multiDelayChorusMasterRate.disabled = quadTape;
   multiDelayChorusMasterDepth.disabled = quadTape;
   const bandpassSupported = !diffusor;
@@ -9179,6 +9197,12 @@ function updateMultiDelayOptions() {
     `${value.comb.masterTimeScale.toFixed(2)}×`);
   show(multiDelayCombMasterDepth,
     `${Math.round(value.comb.masterDepth * 100)}%`);
+  show(multiDelayDuckerThreshold,
+    `${value.ducker.thresholdDb} dBFS`);
+  show(multiDelayDuckerAttenuation,
+    `${value.ducker.attenuationDb} dB`);
+  show(multiDelayDuckerRelease,
+    `${value.ducker.releaseMs} ms`);
   show(multiDelayChorusMasterRate,
     `${value.chorus.masterRateScale.toFixed(2)}×`);
   show(multiDelayChorusMasterDepth,
@@ -40833,6 +40857,10 @@ async function runBrowserSelfTest() {
              diffusorMasterFeedback: multiDelayDiffusorMasterFeedback,
              motorSpeed: multiDelayMotorSpeed,
              ringModPanel: multiDelayRingModPanel,
+             duckerPanel: multiDelayDuckerPanel,
+             duckerThreshold: multiDelayDuckerThreshold,
+             duckerAttenuation: multiDelayDuckerAttenuation,
+             duckerRelease: multiDelayDuckerRelease,
              ringModMasterFrequency: multiDelayRingModMasterFrequency,
              ringModMasterMix: multiDelayRingModMasterMix,
              bandpassPanel: multiDelayBandpassPanel,

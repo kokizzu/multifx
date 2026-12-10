@@ -1,5 +1,53 @@
 # Latency, quality, and DSP-load protocol
 
+## Fractal FM9-family Multi-Delay wet Ducker — 2026-12-10
+
+The November 2026 Fractal Audio Blocks Guide, printed p. 65, documents
+Threshold, Attenuation, and Release Time; 0 dB attenuation defeats ducking and
+20 dB is an example, not a default or limit. Its Quad-Tap, Quad-Parallel, and
+Quad-Series diagrams include a Ducker (printed pp. 63–64). It gives no numeric
+bounds/defaults, detector law, attack behavior, or exact routing position.
+Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.
+
+TabletFX adds a project-authored wet-output gain stage to the existing Delay
+ID 72. It supports only Quad-Tap, Quad Parallel, and Quad Series. Project
+defaults are −30 dBFS threshold, 0 dB attenuation (off), and 250 ms release;
+the project ranges are −90…0 dBFS, 0…36 dB, and 1…5,000 ms. Detector and gain
+attack use a fixed 5 ms coefficient chosen by this project; there is no UI
+Attack control. The detector tracks the absolute sample peak of the
+pre-input-gain mono average, and the smoothed gain scales wet output after
+delay feedback writes. Dry output and the feedback network are unaffected.
+The additions use 40 B of object state, no
+new audio buffer, no fixed sample latency, and no `process()` allocation.
+
+`make -s bench-fractal-multitap-global-mix` measured matched off/12 dB profiles
+on an AMD Ryzen 9 5950X Release build at 48 kHz stereo, 128-frame callbacks
+(2.666667 ms budget), with 3,000 warm-up and 20,000 measured callbacks. Each
+entry is p50/p95/p99/p99.9/max as a percentage of one callback deadline; all
+six profiles reported 0/20,000 deadline misses.
+
+| Topology | Ducker off p50/p95/p99/p99.9/max (%) | 12 dB active p50/p95/p99/p99.9/max (%) | p95 delta |
+|---|---:|---:|---:|
+| Quad Parallel | 0.1485 / 0.1507 / 0.2299 / 0.4316 / 26.8883 | 0.1519 / 0.1541 / 0.2370 / 0.4871 / 0.7298 | +0.0034 percentage points |
+| Quad Series | 0.1459 / 0.1481 / 0.2419 / 0.4744 / 1.3928 | 0.1549 / 0.1579 / 0.2539 / 0.8374 / 2.6356 | +0.0098 percentage points |
+| Quad-Tap | 0.1365 / 0.1384 / 0.1406 / 0.5603 / 2.0884 | 0.1448 / 0.1493 / 0.2659 / 0.8153 / 2.4192 | +0.0109 percentage points |
+
+The active p95 shares in this single host run are 0.1493–0.1579% of the
+2.666667 ms callback budget. The parallel off-profile maximum contains a
+scheduling outlier, so the maxima do not represent stable per-effect cost.
+These isolated processor-call percentages are not whole-chain CPU, target
+device performance, or Fractal hardware DSP meters. The matched p95 deltas are
+small but should be treated as one-run measurements, not a universal cost.
+
+`make -s test-fractal-multitap-global-mix` covers disabled identity, threshold
+behavior, wet-only scope, release recovery, all supported/unsupported
+topologies, bounds, reset, feedback-loop isolation, finite output, and zero
+processing allocations. `make -s web-test-fractal-multitap-global-mix` runs
+HeadlessChrome with existing local prerecorded stereo Guitar-TECHS DI; active
+Ducker changes the Play capture on all three supported topologies, while a
+dry-only capture remains identical. The Windows shared-core build and host
+processor checks are recorded in `IMPLEMENTATION_CHECKLIST.md`.
+
 ## Fractal FM9-family Multi-Delay per-tap Comb subset — 2026-12-10
 
 The November 2026 Fractal Audio Blocks Guide, printed p. 66, documents four

@@ -452,6 +452,134 @@ void test_multi_delay_comb_filter_modes_and_project_bounds() {
             "Comb history must be invariant to audio callback partitioning");
 }
 
+void test_multi_delay_wet_ducker_and_project_bounds() {
+    const auto source = [] {
+        std::array<float, 1024> audio{};
+        for (std::size_t frame = 0; frame < 160U; ++frame) {
+            audio[frame] = 0.5F;
+        }
+        return audio;
+    };
+    const auto render = [&source](tabletfx::MultiDelayParameters parameters) {
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+        auto audio = source();
+        delay.process(audio, 1U);
+        return audio;
+    };
+
+    auto baseline_parameters = impulse_parameters();
+    baseline_parameters.time_ms.fill(5.0F);
+    baseline_parameters.level = {1.0F, 0.0F, 0.0F, 0.0F};
+    baseline_parameters.feedback[0] = 0.8F;
+    const auto baseline = render(baseline_parameters);
+
+    auto disabled = baseline_parameters;
+    disabled.ducker_threshold_db = -12.0F;
+    disabled.ducker_attenuation_db = 0.0F;
+    disabled.ducker_release_ms = 400.0F;
+    require(render(disabled) == baseline,
+            "zero attenuation must preserve legacy output exactly");
+
+    auto below_threshold = disabled;
+    below_threshold.ducker_threshold_db = -3.0F;
+    below_threshold.ducker_attenuation_db = 18.0F;
+    require(render(below_threshold) == baseline,
+            "input below the Ducker threshold must leave wet output unchanged");
+
+    auto active = baseline_parameters;
+    active.ducker_threshold_db = -12.0F;
+    active.ducker_attenuation_db = 18.0F;
+    active.ducker_release_ms = 100.0F;
+    const auto ducked = render(active);
+    require(ducked[80] < baseline[80] * 0.5F,
+            "input above threshold must attenuate the delayed wet output");
+
+    auto dry_only = active;
+    dry_only.mix = 0.0F;
+    const auto dry_without_ducker = render([&] {
+        auto parameters = dry_only;
+        parameters.ducker_attenuation_db = 0.0F;
+        return parameters;
+    }());
+    require(render(dry_only) == dry_without_ducker,
+            "wet Ducker must not attenuate the immediate dry signal");
+
+    auto shorter_release = active;
+    shorter_release.ducker_release_ms = 40.0F;
+    auto longer_release = active;
+    longer_release.ducker_release_ms = 400.0F;
+    const auto short_audio = render(shorter_release);
+    const auto long_audio = render(longer_release);
+    require(short_audio[640] > long_audio[640] * 1.5F,
+            "shorter release must restore wet output faster after input stops");
+
+    for (const auto topology : {
+             tabletfx::MultiDelayTopology::quad_tap,
+             tabletfx::MultiDelayTopology::quad_parallel,
+             tabletfx::MultiDelayTopology::quad_series}) {
+        auto supported = active;
+        supported.topology = topology;
+        auto un_ducked = supported;
+        un_ducked.ducker_attenuation_db = 0.0F;
+        const auto supported_output = render(supported);
+        const auto un_ducked_output = render(un_ducked);
+        require(supported_output[80] < un_ducked_output[80] * 0.5F,
+                "Ducker must process each documented Multi-Delay topology");
+    }
+
+    for (const auto topology : {
+             tabletfx::MultiDelayTopology::quad_diffusor,
+             tabletfx::MultiDelayTopology::quad_tap_band,
+             tabletfx::MultiDelayTopology::quad_tape}) {
+        auto unsupported = active;
+        unsupported.topology = topology;
+        auto un_ducked = unsupported;
+        un_ducked.ducker_attenuation_db = 0.0F;
+        require(render(unsupported) == render(un_ducked),
+                "Ducker must remain inactive in undocumented topologies");
+    }
+
+    auto invalid = active;
+    invalid.ducker_threshold_db = -100.0F;
+    invalid.ducker_attenuation_db = 100.0F;
+    invalid.ducker_release_ms = 0.0F;
+    tabletfx::MultiDelay bounded(8000.0F, 100.0F, invalid);
+    const auto bounded_parameters = bounded.parameters();
+    require(bounded_parameters.ducker_threshold_db == -90.0F &&
+                bounded_parameters.ducker_attenuation_db == 36.0F &&
+                bounded_parameters.ducker_release_ms == 1.0F,
+            "Ducker must clamp project threshold, attenuation, and release bounds");
+
+    tabletfx::MultiDelay resettable(8000.0F, 100.0F, active);
+    auto prefix = source();
+    resettable.process(prefix, 1U);
+    resettable.reset();
+    auto after_reset = source();
+    resettable.process(after_reset, 1U);
+    require(prefix == after_reset,
+            "reset must restore deterministic Ducker envelope and gain state");
+
+    auto loop_active = active;
+    tabletfx::MultiDelay loop_probe(8000.0F, 100.0F, loop_active);
+    tabletfx::MultiDelay loop_reference(8000.0F, 100.0F, [&] {
+        auto parameters = loop_active;
+        parameters.ducker_attenuation_db = 0.0F;
+        return parameters;
+    }());
+    auto input_probe = source();
+    auto input_reference = input_probe;
+    loop_probe.process(input_probe, 1U);
+    loop_reference.process(input_reference, 1U);
+    loop_active.ducker_attenuation_db = 0.0F;
+    loop_probe.configure(loop_active);
+    std::array<float, 512> silence_probe{};
+    std::array<float, 512> silence_reference{};
+    loop_probe.process(silence_probe, 1U);
+    loop_reference.process(silence_reference, 1U);
+    require(silence_probe == silence_reference,
+            "wet Ducker gain must not alter the outer delay feedback loops");
+}
+
 void test_filter_lfo_modulates_feedback_repeats_not_first_echo() {
     const auto render = [](tabletfx::MultiDelayParameters parameters) {
         tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
@@ -1429,6 +1557,9 @@ void test_memory_cap_reset_and_process_no_allocations() {
     parameters.master_filter_q_scale = 0.75F;
     parameters.bandpass_lfo.depth_octaves = 0.75F;
     parameters.master_comb_depth = 1.0F;
+    parameters.ducker_threshold_db = -45.0F;
+    parameters.ducker_attenuation_db = 12.0F;
+    parameters.ducker_release_ms = 350.0F;
     parameters.global_mix_enabled = true;
     parameters.global_mix_offset = 0.1F;
     tabletfx::MultiDelay delay(48000.0F, 100.0F, parameters);
@@ -1440,7 +1571,7 @@ void test_memory_cap_reset_and_process_no_allocations() {
     delay.process(audio, 2U);
     watch_allocations.store(false, std::memory_order_relaxed);
     require(allocation_count.load(std::memory_order_relaxed) == 0U,
-            "Multi-Delay process() must not allocate");
+            "Multi-Delay process() with wet Ducker must not allocate");
     require(std::all_of(audio.begin(), audio.end(), [](float sample) {
                 return std::isfinite(sample);
             }),
@@ -1470,6 +1601,7 @@ int main() {
         test_quad_tap_band_places_filters_outside_feedback_loop();
         test_per_tap_bandpass_filters_only_feedback_returns();
         test_multi_delay_comb_filter_modes_and_project_bounds();
+        test_multi_delay_wet_ducker_and_project_bounds();
         test_filter_lfo_modulates_feedback_repeats_not_first_echo();
         test_quad_tape_motor_speed_scales_times_and_bends_echo_pitch();
         test_self_feedback_and_negative_phase();

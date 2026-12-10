@@ -115,7 +115,13 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         defaults.bandpass?.lfo?.depthOctaves !== 0 ||
         defaults.bandpass?.frequenciesHz?.some((value) => value !== 1000) ||
         defaults.bandpass?.q?.some((value) => value !== 1) ||
+        defaults.ducker?.thresholdDb !== -30 ||
+        defaults.ducker?.attenuationDb !== 0 ||
+        defaults.ducker?.releaseMs !== 250 ||
         controls.ringModMasterMix.value !== "0" ||
+        controls.duckerThreshold.value !== "-30" ||
+        controls.duckerAttenuation.value !== "0" ||
+        controls.duckerRelease.value !== "250" ||
         controls.bandpassMasterFrequency.value !== "1" ||
         controls.bandpassMasterQ.value !== "0" ||
         controls.filterLfoControls.waveform.value !== "0" ||
@@ -137,6 +143,8 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     updateOptions();
     if (!controls.ringModPanel.classList.contains("is-hidden") ||
         !controls.bandpassPanel.classList.contains("is-hidden") ||
+        !controls.duckerPanel.classList.contains("is-hidden") ||
+        !controls.duckerThreshold.disabled ||
         !controls.lineControls[0].ringModMix.disabled ||
         !controls.filterLfoControls.depthOctaves.disabled) {
       throw new Error("Multi-Delay Ring Mod/feedback filters must be unavailable on Quad Diffusor.");
@@ -145,18 +153,26 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     updateOptions();
     if (controls.ringModPanel.classList.contains("is-hidden") ||
         controls.bandpassPanel.classList.contains("is-hidden") ||
+        controls.duckerPanel.classList.contains("is-hidden") ||
         controls.lineControls.some((line) => line.ringModMix.disabled)) {
       throw new Error("Multi-Delay Ring Mod and feedback filters must be available in Quad Series.");
+    }
+    controls.topology.value = "3";
+    updateOptions();
+    if (controls.duckerPanel.classList.contains("is-hidden")) {
+      throw new Error("Multi-Delay Ducker must be available in Quad-Tap.");
     }
     controls.topology.value = "4";
     updateOptions();
     if (controls.bandpassPanel.classList.contains("is-hidden") ||
+        !controls.duckerPanel.classList.contains("is-hidden") ||
         !controls.bandpassHint.textContent.includes("outside Quad Tap Band feedback")) {
       throw new Error("Quad Tap Band must expose its output-only band-pass controls and routing note.");
     }
     controls.topology.value = "5";
     updateOptions();
-    if (controls.lineControls.some((line) =>
+    if (!controls.duckerPanel.classList.contains("is-hidden") ||
+        controls.lineControls.some((line) =>
       !line.chorusRateHz.disabled || !line.chorusDepthMs.disabled) ||
         !controls.chorusMasterRate.disabled || !controls.chorusMasterDepth.disabled) {
       throw new Error("Multi-Delay Chorus LFO controls must be disabled on Quad Tape.");
@@ -220,6 +236,9 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       controls.chorusMasterDepth.value = "1";
       controls.bandpassMasterFrequency.value = "1";
       controls.bandpassMasterQ.value = "0";
+      controls.duckerThreshold.value = "-30";
+      controls.duckerAttenuation.value = "0";
+      controls.duckerRelease.value = "250";
       controls.filterLfoControls.waveform.value = "0";
       controls.filterLfoControls.phaseDegrees.value = "90";
       controls.filterLfoControls.rateMode.value = "0";
@@ -230,10 +249,19 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     const captureAt = async (
       enabled, offsetPoints, ringModEnabled = false, chorusEnabled = false,
       bandpassMasterQ = null, bandpassLfoDepthOctaves = null,
+      duckerSettings = null,
     ) => {
       setControls();
       controls.globalMixEnabled.checked = enabled;
       controls.globalMixOffset.value = String(offsetPoints);
+      if (duckerSettings) {
+        controls.topology.value = String(duckerSettings.topology);
+        controls.mix.value = String(duckerSettings.mix);
+        controls.duckerThreshold.value = String(duckerSettings.thresholdDb);
+        controls.duckerAttenuation.value =
+          String(duckerSettings.attenuationDb);
+        controls.duckerRelease.value = String(duckerSettings.releaseMs);
+      }
       if (chorusEnabled) {
         controls.lineControls[0].timeMs.value = "10";
         controls.lineControls[0].chorusRateHz.value = "2";
@@ -298,6 +326,38 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     const bandpassBypassed = await captureAt(false, 0, false, false, 0);
     const bandpassEnabled = await captureAt(false, 0, false, false, 1);
     const bandpassLfoEnabled = await captureAt(false, 0, false, false, 1, 1);
+    const duckerCaptures = [];
+    for (const [topology, name] of [
+      [0, "quad-parallel"], [1, "quad-series"], [3, "quad-tap"],
+    ]) {
+      const settings = {
+        topology, mix: 100, thresholdDb: -45, releaseMs: 250,
+      };
+      const unDucked = await captureAt(false, 0, false, false, null, null, {
+        ...settings, attenuationDb: 0,
+      });
+      const ducked = await captureAt(false, 0, false, false, null, null, {
+        ...settings, attenuationDb: 24,
+      });
+      const difference = rmsDifference(
+        unDucked, ducked, reference.channels,
+      );
+      if (difference.rms < 1.0e-5) {
+        throw new Error(
+          `Multi-Delay Ducker did not change local-guitar Play output in ${name} (RMS ${difference.rms}).`,
+        );
+      }
+      duckerCaptures.push({ topology: name, outputDifferenceRms: difference.rms });
+    }
+    const dryDuckerOff = await captureAt(false, 0, false, false, null, null, {
+      topology: 0, mix: 0, thresholdDb: -45, attenuationDb: 0, releaseMs: 250,
+    });
+    const dryDuckerOn = await captureAt(false, 0, false, false, null, null, {
+      topology: 0, mix: 0, thresholdDb: -45, attenuationDb: 24, releaseMs: 250,
+    });
+    const dryDuckerDifference = rmsDifference(
+      dryDuckerOff, dryDuckerOn, reference.channels,
+    );
     const disabledRms = rmsDifference(baseline, storedDisabled, reference.channels);
     const enabledRms = rmsDifference(baseline, enabled, reference.channels);
     const ringModRms = rmsDifference(baseline, ringModEnabled, reference.channels);
@@ -322,6 +382,12 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         `RMS ${bandpassLfoRms.rms} (offset ${bandpassLfoRms.offsetFrames} frames).`,
       );
     }
+    if (dryDuckerDifference.rms > 1.0e-7 ||
+        dryDuckerDifference.offsetFrames !== 0) {
+      throw new Error(
+        `Multi-Delay Ducker changed the dry-only capture (RMS ${dryDuckerDifference.rms}, offset ${dryDuckerDifference.offsetFrames}).`,
+      );
+    }
     return {
       category: "Delay",
       effectIndex: 72,
@@ -339,6 +405,8 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       feedbackBandpassCaptureOffsetFrames: bandpassRms.offsetFrames,
       feedbackBandpassLfoOutputDifferenceRms: bandpassLfoRms.rms,
       feedbackBandpassLfoCaptureOffsetFrames: bandpassLfoRms.offsetFrames,
+      duckerTopologies: duckerCaptures,
+      dryDuckerOutputDifferenceRms: dryDuckerDifference.rms,
       channels: reference.channels,
       frames: reference.frames,
     };

@@ -2952,6 +2952,17 @@ public:
         delay->configure(parameters);
     }
 
+    void configure_multi_delay_ducker(
+        float threshold_db, float attenuation_db, float release_ms) noexcept {
+        auto* delay = static_cast<tabletfx::MultiDelay*>(
+            effects_[72].effect.get());
+        auto parameters = delay->parameters();
+        parameters.ducker_threshold_db = threshold_db;
+        parameters.ducker_attenuation_db = attenuation_db;
+        parameters.ducker_release_ms = release_ms;
+        delay->configure(parameters);
+    }
+
     void configure_porta_preamp(float gain_1_db, float gain_2_db,
                                 float bass_db, float treble_db,
                                 float level_db) noexcept {
@@ -9518,6 +9529,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_comb(
             type, time_1_ms, time_2_ms, time_3_ms, time_4_ms,
             feedback_1, feedback_2, feedback_3, feedback_4,
             master_time_scale, master_depth);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_ducker(
+    void* opaque, float threshold_db, float attenuation_db,
+    float release_ms) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_multi_delay_ducker(
+            threshold_db, attenuation_db, release_ms);
     }
 }
 

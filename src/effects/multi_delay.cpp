@@ -467,6 +467,28 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
         comb_write_frame_ = 0U;
     }
 
+    const bool was_ducker_active = ducker_active_;
+    parameters.ducker_threshold_db = bounded(
+        parameters.ducker_threshold_db, parameters_.ducker_threshold_db,
+        kMinimumDuckerThresholdDb, kMaximumDuckerThresholdDb);
+    parameters.ducker_attenuation_db = bounded(
+        parameters.ducker_attenuation_db,
+        parameters_.ducker_attenuation_db,
+        0.0F, kMaximumDuckerAttenuationDb);
+    parameters.ducker_release_ms = bounded(
+        parameters.ducker_release_ms, parameters_.ducker_release_ms,
+        kMinimumDuckerReleaseMs, kMaximumDuckerReleaseMs);
+    const bool ducker_topology_supported =
+        parameters.topology == MultiDelayTopology::quad_tap ||
+        parameters.topology == MultiDelayTopology::quad_parallel ||
+        parameters.topology == MultiDelayTopology::quad_series;
+    ducker_active_ = ducker_topology_supported &&
+                     parameters.ducker_attenuation_db > 0.0F;
+    if (!ducker_active_ || !was_ducker_active) {
+        ducker_envelope_ = 0.0F;
+        ducker_gain_ = 1.0F;
+    }
+
     parameters.low_cut_hz = bounded(parameters.low_cut_hz,
         parameters_.low_cut_hz, 0.0F, maximum_filter_hz);
     parameters.high_cut_hz = bounded(parameters.high_cut_hz,
@@ -492,6 +514,14 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
 
     input_gain_linear_ = static_cast<float>(std::pow(
         10.0, static_cast<double>(parameters_.input_gain_db) / 20.0));
+    ducker_threshold_linear_ = static_cast<float>(std::pow(
+        10.0, static_cast<double>(parameters_.ducker_threshold_db) / 20.0));
+    ducker_attenuation_linear_ = static_cast<float>(std::pow(
+        10.0, -static_cast<double>(parameters_.ducker_attenuation_db) / 20.0));
+    ducker_attack_coefficient_ = std::exp(
+        -1.0F / (kDuckerAttackSeconds * sample_rate_));
+    ducker_release_coefficient_ = std::exp(
+        -1.0F / (parameters_.ducker_release_ms * 0.001F * sample_rate_));
     output_level_linear_ = static_cast<float>(std::pow(
         10.0, static_cast<double>(parameters_.level_db) / 20.0));
     low_cut_enabled_ = parameters_.low_cut_hz > 0.0F;
@@ -1070,6 +1100,29 @@ void MultiDelay::process(std::span<float> interleaved,
         const float effect_input = safe_signal(
             summed_input * input_gain_linear_);
 
+        if (ducker_active_) {
+            const float detector_peak = std::min(std::abs(summed_input), 1.0F);
+            const float envelope_coefficient =
+                detector_peak > ducker_envelope_
+                    ? ducker_attack_coefficient_
+                    : ducker_release_coefficient_;
+            ducker_envelope_ = std::clamp(
+                envelope_coefficient * ducker_envelope_ +
+                    (1.0F - envelope_coefficient) * detector_peak,
+                0.0F, 1.0F);
+            const float target_gain = ducker_envelope_ >=
+                    ducker_threshold_linear_
+                ? ducker_attenuation_linear_
+                : 1.0F;
+            const float gain_coefficient = target_gain < ducker_gain_
+                ? ducker_attack_coefficient_
+                : ducker_release_coefficient_;
+            ducker_gain_ = std::clamp(
+                gain_coefficient * ducker_gain_ +
+                    (1.0F - gain_coefficient) * target_gain,
+                ducker_attenuation_linear_, 1.0F);
+        }
+
         float wet_left = 0.0F;
         float wet_right = 0.0F;
         float wet_mono = 0.0F;
@@ -1180,6 +1233,11 @@ void MultiDelay::process(std::span<float> interleaved,
                 }
             }
         }
+        if (ducker_active_) {
+            wet_mono *= ducker_gain_;
+            wet_left *= ducker_gain_;
+            wet_right *= ducker_gain_;
+        }
         if (comb_filter_active_) {
             comb_write_frame_ = (comb_write_frame_ + 1U) %
                                 comb_capacity_frames_;
@@ -1228,6 +1286,8 @@ void MultiDelay::reset() noexcept {
     ring_mod_sine_.fill(0.0F);
     ring_mod_cosine_.fill(1.0F);
     ring_mod_normalization_counter_ = 0U;
+    ducker_envelope_ = 0.0F;
+    ducker_gain_ = 1.0F;
     chorus_lfo_initialized_ = false;
     for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
         read_delay_frames_[line] = static_cast<float>(delay_frames_[line]);

@@ -215,6 +215,13 @@ function configureMultiDelay(module, chain, parameters = {}) {
     Number(comb.masterTimeScale ?? 1),
     Number(comb.masterDepth ?? 0),
   );
+  const ducker = parameters.ducker || {};
+  module._tf_chain_set_multi_delay_ducker(
+    chain,
+    Number(ducker.thresholdDb ?? -30),
+    Number(ducker.attenuationDb ?? 0),
+    Number(ducker.releaseMs ?? 250),
+  );
 }
 
 function configurePrimeBbdDelay(module, chain, parameters = [0, 350, 0.35, 0.25]) {

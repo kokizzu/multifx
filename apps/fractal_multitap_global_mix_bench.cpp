@@ -82,7 +82,11 @@ void run_profile(std::string_view label,
               << " filter_lfo_rate_hz="
               << parameters.bandpass_lfo.rate_hz
               << " filter_lfo_depth_octaves="
-              << parameters.bandpass_lfo.depth_octaves;
+              << parameters.bandpass_lfo.depth_octaves
+              << " ducker_threshold_db=" << parameters.ducker_threshold_db
+              << " ducker_attenuation_db="
+              << parameters.ducker_attenuation_db
+              << " ducker_release_ms=" << parameters.ducker_release_ms;
     std::cout << " chorus_lfo_rate_depth=[";
     for (std::size_t line = 0; line < tabletfx::multi_delay_line_count; ++line) {
         if (line != 0U) std::cout << ',';
@@ -105,7 +109,7 @@ void run_profile(std::string_view label,
 int main() {
     std::cout << std::fixed << std::setprecision(4)
               << "Project-authored Multi-Delay Global Mix, per-tap Ring Mod, "
-              << "Chorus, and Comb benchmark; 48 kHz, "
+              << "Chorus, Comb, and wet Ducker benchmark; 48 kHz, "
               << "128-frame callbacks (2.6667 ms deadline), "
               << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
               << " measured callbacks. Percentages are isolated processor-call "
@@ -174,6 +178,25 @@ int main() {
     run_profile("quad-series-feedback-comb-all-four", comb, 2U);
     comb.comb_type = tabletfx::MultiDelayCombType::feedforward;
     run_profile("quad-series-feedforward-comb-all-four", comb, 2U);
+
+    tabletfx::MultiDelayParameters ducker{};
+    ducker.time_ms.fill(12.0F);
+    ducker.feedback.fill(0.35F);
+    ducker.ducker_threshold_db = -30.0F;
+    ducker.ducker_release_ms = 250.0F;
+    run_profile("quad-parallel-wet-ducker-off", ducker, 2U);
+    ducker.ducker_attenuation_db = 12.0F;
+    run_profile("quad-parallel-wet-ducker-12db", ducker, 2U);
+    ducker.topology = tabletfx::MultiDelayTopology::quad_series;
+    ducker.ducker_attenuation_db = 0.0F;
+    run_profile("quad-series-wet-ducker-off", ducker, 2U);
+    ducker.ducker_attenuation_db = 12.0F;
+    run_profile("quad-series-wet-ducker-12db", ducker, 2U);
+    ducker.topology = tabletfx::MultiDelayTopology::quad_tap;
+    ducker.ducker_attenuation_db = 0.0F;
+    run_profile("quad-tap-wet-ducker-off", ducker, 2U);
+    ducker.ducker_attenuation_db = 12.0F;
+    run_profile("quad-tap-wet-ducker-12db", ducker, 2U);
 
     run_profile("default-mono", {}, 1U);
     return 0;

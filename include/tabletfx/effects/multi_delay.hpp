@@ -164,6 +164,11 @@ struct MultiDelayParameters {
         0.5F, 0.5F, 0.5F, 0.5F};
     float master_comb_time_scale = 1.0F;
     float master_comb_depth = 0.0F;
+    // Project-authored wet-output ducker for Quad-Tap, Quad Parallel, and
+    // Quad Series. Zero attenuation is an exact disabled/default state.
+    float ducker_threshold_db = -30.0F;
+    float ducker_attenuation_db = 0.0F;
+    float ducker_release_ms = 250.0F;
 };
 
 /*
@@ -308,6 +313,12 @@ private:
     static constexpr float kMaximumMasterCombTimeScale = 4.0F;
     static constexpr float kMaximumCombFeedback = 1.0F;
     static constexpr float kMaximumEffectiveCombFeedback = 0.9F;
+    static constexpr float kMinimumDuckerThresholdDb = -90.0F;
+    static constexpr float kMaximumDuckerThresholdDb = 0.0F;
+    static constexpr float kMaximumDuckerAttenuationDb = 36.0F;
+    static constexpr float kMinimumDuckerReleaseMs = 1.0F;
+    static constexpr float kMaximumDuckerReleaseMs = 5000.0F;
+    static constexpr float kDuckerAttackSeconds = 0.005F;
     static constexpr float kMaximumLinkFeedback = 0.45F;
     static constexpr float kMinimumMotorSpeed = 0.8F;
     static constexpr float kMaximumMotorSpeed = 1.2F;
@@ -397,6 +408,13 @@ private:
     std::array<float, multi_delay_line_count> comb_feedback_gain_{};
     std::array<bool, multi_delay_line_count> comb_line_active_{};
     bool comb_filter_active_ = false;
+    float ducker_threshold_linear_ = 0.0316227776F;
+    float ducker_attenuation_linear_ = 1.0F;
+    float ducker_attack_coefficient_ = 0.0F;
+    float ducker_release_coefficient_ = 0.0F;
+    float ducker_envelope_ = 0.0F;
+    float ducker_gain_ = 1.0F;
+    bool ducker_active_ = false;
     float bandpass_lfo_phase_increment_ = 0.0F;
     float bandpass_lfo_base_phase_ = 0.0F;
     std::array<float, multi_delay_line_count> bandpass_lfo_tap_phase_{};
