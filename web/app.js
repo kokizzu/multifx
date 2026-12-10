@@ -733,10 +733,10 @@ const DEFAULT_PARAMETERS = {
   multiDelay: {
     topology: 0,
     lines: [
-      { timeMs: 250, timeMode: 0, division: 4, feedback: 0, crossFeedback: 0, level: 1, pan: 0.1 },
-      { timeMs: 375, timeMode: 0, division: 3, feedback: 0, crossFeedback: 0, level: 1, pan: 0.35 },
-      { timeMs: 500, timeMode: 0, division: 2, feedback: 0, crossFeedback: 0, level: 1, pan: 0.65 },
-      { timeMs: 750, timeMode: 0, division: 0, feedback: 0, crossFeedback: 0, level: 1, pan: 0.9 },
+      { timeMs: 250, timeMode: 0, division: 4, feedback: 0, crossFeedback: 0, level: 1, pan: 0.1, combTimeMs: 2, combFeedback: 0.5 },
+      { timeMs: 375, timeMode: 0, division: 3, feedback: 0, crossFeedback: 0, level: 1, pan: 0.35, combTimeMs: 2, combFeedback: 0.5 },
+      { timeMs: 500, timeMode: 0, division: 2, feedback: 0, crossFeedback: 0, level: 1, pan: 0.65, combTimeMs: 2, combFeedback: 0.5 },
+      { timeMs: 750, timeMode: 0, division: 0, feedback: 0, crossFeedback: 0, level: 1, pan: 0.9, combTimeMs: 2, combFeedback: 0.5 },
     ],
     tempoBpm: 120, lowCutHz: 20, highCutHz: 20000,
     inputGainDb: 0, mix: 0.25, levelDb: 0,
@@ -763,6 +763,7 @@ const DEFAULT_PARAMETERS = {
         tempoSync: 0, division: 4, depthOctaves: 0,
       },
     },
+    comb: { type: 0, masterTimeScale: 1, masterDepth: 0 },
   },
   portaPreamp: [6, 3, 0, 0, 0],
   pitchSequence: [
@@ -5902,6 +5903,10 @@ const multiDelayMotorSpeed = document.querySelector("#multi-delay-motor-speed");
 const multiDelayRingModPanel = document.querySelector("#multi-delay-ring-mod-controls");
 const multiDelayRingModMasterFrequency = document.querySelector("#multi-delay-ring-mod-master-frequency");
 const multiDelayRingModMasterMix = document.querySelector("#multi-delay-ring-mod-master-mix");
+const multiDelayCombPanel = document.querySelector("#multi-delay-comb-controls");
+const multiDelayCombType = document.querySelector("#multi-delay-comb-type");
+const multiDelayCombMasterTime = document.querySelector("#multi-delay-comb-master-time");
+const multiDelayCombMasterDepth = document.querySelector("#multi-delay-comb-master-depth");
 const multiDelayBandpassPanel = document.querySelector("#multi-delay-bandpass-controls");
 const multiDelayBandpassMasterFrequency = document.querySelector("#multi-delay-bandpass-master-frequency");
 const multiDelayBandpassMasterQ = document.querySelector("#multi-delay-bandpass-master-q");
@@ -5923,7 +5928,9 @@ const multiDelayControls = [
   multiDelaySeriesFeedback, multiDelaySeriesSend, multiDelaySeriesReturn,
   multiDelayDiffusorMasterTime, multiDelayDiffusorMasterFeedback,
   multiDelayMotorSpeed, multiDelayRingModMasterFrequency,
-  multiDelayRingModMasterMix, multiDelayChorusMasterRate,
+  multiDelayRingModMasterMix, multiDelayCombType,
+  multiDelayCombMasterTime, multiDelayCombMasterDepth,
+  multiDelayChorusMasterRate,
   multiDelayChorusMasterDepth, multiDelayBandpassMasterFrequency,
   multiDelayBandpassMasterQ, ...Object.values(multiDelayFilterLfoControls),
 ];
@@ -8956,6 +8963,8 @@ function updateMultiDelayOptions() {
     chorusDepthMs: Number(line.chorusDepthMs.value),
     bandpassFrequencyHz: Number(line.bandpassFrequencyHz.value),
     bandpassQ: Number(line.bandpassQ.value),
+    combTimeMs: Number(line.combTimeMs.value),
+    combFeedback: Number(line.combFeedback.value) / 100,
   }));
   const timeLfo = multiDelayLfoControls.map((lfo) => ({
     waveform: Number(lfo.waveform.value),
@@ -8993,12 +9002,22 @@ function updateMultiDelayOptions() {
     masterQScale: Number(multiDelayBandpassMasterQ.value),
     lfo: filterLfo,
   };
+  const comb = {
+    type: Number(multiDelayCombType.value),
+    timesMs: multiDelayLineControls.map((line) =>
+      Number(line.combTimeMs.value)),
+    feedbacks: multiDelayLineControls.map((line) =>
+      Number(line.combFeedback.value) / 100),
+    masterTimeScale: Number(multiDelayCombMasterTime.value),
+    masterDepth: Number(multiDelayCombMasterDepth.value) / 100,
+  };
   const value = {
     lines,
     timeLfo,
     ringMod,
     chorus,
     bandpass,
+    comb,
     topology,
     tempoBpm: Number(multiDelayTempo.value),
     lowCutHz: Number(multiDelayLowCut.value),
@@ -9029,11 +9048,16 @@ function updateMultiDelayOptions() {
   const quadTapBand = value.topology === 4;
   const quadTape = value.topology === 5;
   const ringModSupported = value.topology === 0 || value.topology === 1;
+  const combSupported = ringModSupported;
   const maximumRingModFrequency = Math.max(20, Math.min(20000, sampleRate * 0.45));
   const maximumBandpassFrequency = Math.max(100, Math.min(10000, sampleRate * 0.45));
   multiDelayRingModPanel.classList.toggle("is-hidden", !ringModSupported);
   multiDelayRingModMasterFrequency.disabled = !ringModSupported;
   multiDelayRingModMasterMix.disabled = !ringModSupported;
+  multiDelayCombPanel.classList.toggle("is-hidden", !combSupported);
+  multiDelayCombType.disabled = !combSupported;
+  multiDelayCombMasterTime.disabled = !combSupported;
+  multiDelayCombMasterDepth.disabled = !combSupported;
   multiDelayChorusMasterRate.disabled = quadTape;
   multiDelayChorusMasterDepth.disabled = quadTape;
   const bandpassSupported = !diffusor;
@@ -9068,6 +9092,10 @@ function updateMultiDelayOptions() {
     line.bandpassQ.disabled = !bandpassSupported;
     line.bandpassFrequencyHz.parentElement.classList.toggle("is-hidden", !bandpassSupported);
     line.bandpassQ.parentElement.classList.toggle("is-hidden", !bandpassSupported);
+    line.combTimeMs.disabled = !combSupported;
+    line.combFeedback.disabled = !combSupported;
+    line.combTimeMs.parentElement.classList.toggle("is-hidden", !combSupported);
+    line.combFeedback.parentElement.classList.toggle("is-hidden", !combSupported);
     line.bandpassFrequencyHz.parentElement.querySelector("span").textContent =
       quadTapBand
         ? "Output Band-pass Frequency · project range"
@@ -9110,6 +9138,8 @@ function updateMultiDelayOptions() {
     show(line.bandpassFrequencyHz,
       `${Math.round(settings.bandpassFrequencyHz)} Hz`);
     show(line.bandpassQ, settings.bandpassQ.toFixed(1));
+    show(line.combTimeMs, `${settings.combTimeMs.toFixed(2)} ms`);
+    show(line.combFeedback, `${Math.round(settings.combFeedback * 100)}%`);
   });
   multiDelaySeriesPanel.classList.toggle("is-hidden", value.topology !== 1);
   multiDelayDiffusorPanel.classList.toggle("is-hidden", !diffusor && !quadTap && !quadTapBand && !quadTape);
@@ -9143,6 +9173,12 @@ function updateMultiDelayOptions() {
     `${value.ringMod.masterFrequencyScale.toFixed(2)}×`);
   show(multiDelayRingModMasterMix,
     `${Math.round(value.ringMod.masterMix * 100)}%`);
+  show(multiDelayCombType,
+    value.comb.type === 1 ? "Feedforward · notched" : "Feedback · ringing");
+  show(multiDelayCombMasterTime,
+    `${value.comb.masterTimeScale.toFixed(2)}×`);
+  show(multiDelayCombMasterDepth,
+    `${Math.round(value.comb.masterDepth * 100)}%`);
   show(multiDelayChorusMasterRate,
     `${value.chorus.masterRateScale.toFixed(2)}×`);
   show(multiDelayChorusMasterDepth,
@@ -17668,7 +17704,12 @@ async function runMultiDelayBrowserSmokeTest(reference, captureView, captureBuff
       for (const [name, value] of Object.entries(testLines[index])) {
         line[name].value = value;
       }
+      line.combTimeMs.value = String(index + 1);
+      line.combFeedback.value = String([75, -60, 45, -30][index]);
     });
+    multiDelayCombMasterTime.value = "1.25";
+    multiDelayCombMasterDepth.value = "80";
+    multiDelayCombType.value = "0";
     multiDelayTempo.value = "96";
     multiDelayLowCut.value = "100";
     multiDelayHighCut.value = "8000";
@@ -17696,16 +17737,7 @@ async function runMultiDelayBrowserSmokeTest(reference, captureView, captureBuff
       checkbox.checked = testEnabled[index];
       workletNode.port.postMessage({ type: "enable", index, value: testEnabled[index] });
     });
-    const captures = [];
-    for (const [topology, name] of [
-      [1, "quad-series"], [2, "quad-diffusor"], [3, "quad-tap"],
-      [4, "quad-tap-band"], [5, "quad-tape"],
-    ]) {
-      multiDelayTopology.value = String(topology);
-      multiDelayDiffusorMasterTime.value = topology === 2 ? "130" : "100";
-      multiDelayDiffusorMasterFeedback.value = topology === 2 ? "60" : "50";
-      multiDelayMotorSpeed.value = topology === 5 ? "0.8" : "1";
-      updateMultiDelayOptions();
+    const captureGuitar = async (name) => {
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
       const delayReapplied = waitForWorkletState(
@@ -17725,18 +17757,61 @@ async function runMultiDelayBrowserSmokeTest(reference, captureView, captureBuff
       ]);
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
-      const actual = new Float32Array(captureBuffer);
+      return new Float32Array(captureBuffer);
+    };
+    const captureMetrics = (audio) => {
       let peak = 0;
       let activeSamples = 0;
-      for (const sample of actual) {
+      for (const sample of audio) {
         const magnitude = Math.abs(sample);
         peak = Math.max(peak, magnitude);
         if (magnitude > 1e-6) activeSamples += 1;
       }
+      return { peak, activeSamples };
+    };
+    const captures = [];
+    for (const [topology, name, combType] of [
+      [0, "quad-parallel-feedback-comb", 0],
+      [1, "quad-series-feedforward-comb", 1],
+      [2, "quad-diffusor", 0], [3, "quad-tap", 0],
+      [4, "quad-tap-band", 0], [5, "quad-tape", 0],
+    ]) {
+      multiDelayTopology.value = String(topology);
+      multiDelayCombType.value = String(combType);
+      multiDelayDiffusorMasterTime.value = topology === 2 ? "130" : "100";
+      multiDelayDiffusorMasterFeedback.value = topology === 2 ? "60" : "50";
+      multiDelayMotorSpeed.value = topology === 5 ? "0.8" : "1";
+      multiDelayCombMasterDepth.value = "0";
+      updateMultiDelayOptions();
+      const baseline = await captureGuitar(`${name}-comb-off`);
+      let actual = baseline;
+      let combOutputDifferenceRms = 0;
+      let combDepth = 0;
+      if (topology === 0 || topology === 1) {
+        multiDelayCombMasterDepth.value = "80";
+        updateMultiDelayOptions();
+        actual = await captureGuitar(`${name}-comb-on`);
+        let squaredDifference = 0;
+        for (let index = 0; index < actual.length; index += 1) {
+          const difference = actual[index] - baseline[index];
+          squaredDifference += difference * difference;
+        }
+        combOutputDifferenceRms = Math.sqrt(
+          squaredDifference / actual.length,
+        );
+        combDepth = 0.8;
+        if (combOutputDifferenceRms < 1e-5) {
+          throw new Error(`${name} Comb controls did not change the prerecorded-guitar Play capture (RMS difference ${combOutputDifferenceRms}).`);
+        }
+      }
+      const { peak, activeSamples } = captureMetrics(actual);
       if (peak < 1e-5 || activeSamples < 32) {
         throw new Error(`${name} Multi-Delay produced no measurable output from local guitar audio (peak ${peak}, active samples ${activeSamples}).`);
       }
-      captures.push({ peak, activeSamples, topology: name });
+      captures.push({
+        peak, activeSamples, topology: name, combType,
+        combDepth, combOutputDifferenceRms,
+      });
     }
     return {
       ...captures[0], enabledEffectIndex: 72, lines: 4, topologies: captures,

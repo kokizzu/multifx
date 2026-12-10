@@ -255,6 +255,203 @@ void test_per_tap_bandpass_filters_only_feedback_returns() {
             "band-pass feedback output must be invariant to callback partitioning");
 }
 
+void test_multi_delay_comb_filter_modes_and_project_bounds() {
+    const auto render = [](tabletfx::MultiDelayParameters parameters) {
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+        std::array<float, 48> audio{};
+        audio[0] = 1.0F;
+        delay.process(audio, 1U);
+        return audio;
+    };
+    auto base = impulse_parameters();
+    base.level = {1.0F, 0.0F, 0.0F, 0.0F};
+    base.comb_time_ms.fill(1.0F);
+    base.comb_feedback = {0.5F, 0.0F, 0.0F, 0.0F};
+    base.master_comb_time_scale = 1.0F;
+    base.master_comb_depth = 1.0F;
+
+    auto feedforward = base;
+    feedforward.comb_type = tabletfx::MultiDelayCombType::feedforward;
+    const auto feedforward_audio = render(feedforward);
+    auto legacy = impulse_parameters();
+    legacy.level = {1.0F, 0.0F, 0.0F, 0.0F};
+    const auto legacy_audio = render(legacy);
+    require(std::abs(feedforward_audio[8] - legacy_audio[8]) < 1e-6F &&
+                std::abs(feedforward_audio[16] - legacy_audio[8] * 0.45F) < 1e-6F &&
+                std::abs(feedforward_audio[24]) < 1e-6F,
+            "feedforward comb must add one delayed copy of each tap return");
+
+    auto feedback = base;
+    feedback.comb_type = tabletfx::MultiDelayCombType::feedback;
+    const auto feedback_audio = render(feedback);
+    require(std::abs(feedback_audio[8] - legacy_audio[8]) < 1e-6F &&
+                std::abs(feedback_audio[16] - legacy_audio[8] * 0.45F) < 1e-6F &&
+                std::abs(feedback_audio[24] - legacy_audio[8] * 0.2025F) < 1e-6F,
+            "feedback comb must feed its filtered output back at the comb period");
+
+    auto negative_feedback = feedback;
+    negative_feedback.comb_feedback[0] = -0.5F;
+    const auto negative_feedback_audio = render(negative_feedback);
+    require(std::abs(negative_feedback_audio[16] +
+                     legacy_audio[8] * 0.45F) < 1e-6F &&
+                std::abs(negative_feedback_audio[24] -
+                         legacy_audio[8] * 0.2025F) < 1e-6F,
+            "negative feedback comb gain must alternate the repeated polarity");
+
+    auto scaled_time = feedback;
+    scaled_time.master_comb_time_scale = 2.0F;
+    const auto scaled_time_audio = render(scaled_time);
+    require(std::abs(scaled_time_audio[16]) < 1e-6F &&
+                std::abs(scaled_time_audio[24] - legacy_audio[8] * 0.45F) < 1e-6F,
+            "Master Comb Time must scale the per-tap recurrence period");
+
+    auto scaled_feedback = feedback;
+    scaled_feedback.comb_feedback[0] = 0.25F;
+    const auto scaled_feedback_audio = render(scaled_feedback);
+    require(std::abs(scaled_feedback_audio[16] -
+                     legacy_audio[8] * 0.225F) < 1e-6F,
+            "per-tap Comb Feedback must scale the repeated return");
+
+    for (std::size_t line = 0; line < tabletfx::multi_delay_line_count; ++line) {
+        auto per_tap = impulse_parameters();
+        per_tap.level.fill(0.0F);
+        per_tap.level[line] = 1.0F;
+        per_tap.comb_time_ms.fill(1.0F);
+        per_tap.comb_feedback.fill(0.0F);
+        per_tap.comb_feedback[line] = 0.5F;
+        per_tap.master_comb_depth = 1.0F;
+        std::array<float, 80> audio{};
+        audio[0] = 1.0F;
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, per_tap);
+        delay.process(audio, 1U);
+        const std::size_t first_echo = 8U * (line + 1U);
+        require(audio[first_echo] > 0.5F &&
+                    std::abs(audio[first_echo + 8U] -
+                             audio[first_echo] * 0.45F) < 1e-6F,
+                "each tap must use its own Comb delay and feedback control");
+    }
+
+    auto disabled = feedback;
+    disabled.master_comb_depth = 0.0F;
+    require(render(disabled) == legacy_audio,
+            "zero Master Comb Depth must preserve the legacy Multi-Delay output exactly");
+
+    auto unsupported = feedback;
+    unsupported.topology = tabletfx::MultiDelayTopology::quad_tap;
+    auto unsupported_base = unsupported;
+    unsupported_base.master_comb_depth = 0.0F;
+    require(render(unsupported) == render(unsupported_base),
+            "Comb filters must remain inactive outside Quad Parallel and Quad Series");
+
+    auto series = feedback;
+    series.topology = tabletfx::MultiDelayTopology::quad_series;
+    auto series_off = series;
+    series_off.master_comb_depth = 0.0F;
+    require(render(series) != render(series_off),
+            "Quad Series must process the selected Comb type on its tap returns");
+
+    auto isolated_outer_feedback = impulse_parameters();
+    isolated_outer_feedback.level = {0.0F, 1.0F, 0.0F, 0.0F};
+    isolated_outer_feedback.cross_feedback[0] = 0.45F;
+    isolated_outer_feedback.comb_time_ms.fill(1.0F);
+    isolated_outer_feedback.comb_feedback.fill(0.0F);
+    isolated_outer_feedback.comb_feedback[0] = 0.5F;
+    isolated_outer_feedback.master_comb_depth = 1.0F;
+    auto isolated_outer_feedback_off = isolated_outer_feedback;
+    isolated_outer_feedback_off.comb_feedback.fill(0.0F);
+    const auto coupled_audio = render(isolated_outer_feedback);
+    const auto uncoupled_audio = render(isolated_outer_feedback_off);
+    require(std::abs(coupled_audio[24] - uncoupled_audio[24]) < 1e-6F &&
+                std::abs(coupled_audio[32] - uncoupled_audio[32]) < 1e-6F,
+            "Comb output must not feed the outer Multi-Delay feedback network");
+
+    auto reenable_parameters = impulse_parameters();
+    reenable_parameters.level = {1.0F, 0.0F, 0.0F, 0.0F};
+    reenable_parameters.comb_time_ms.fill(1.0F);
+    reenable_parameters.comb_feedback = {0.5F, 0.5F, 0.0F, 0.0F};
+    reenable_parameters.master_comb_depth = 1.0F;
+    tabletfx::MultiDelay reenabled(8000.0F, 100.0F, reenable_parameters);
+    std::array<float, 16> before_toggle{};
+    before_toggle[0] = 1.0F;
+    reenabled.process(before_toggle, 1U);
+    auto disabled_line = reenable_parameters;
+    disabled_line.comb_feedback[0] = 0.0F;
+    reenabled.configure(disabled_line);
+    reenabled.configure(reenable_parameters);
+    std::array<float, 1> after_toggle{};
+    reenabled.process(after_toggle, 1U);
+    require(std::abs(after_toggle[0]) < 1e-6F,
+            "re-enabled tap must not replay stale Comb history");
+
+    auto invalid = feedback;
+    invalid.comb_type = static_cast<tabletfx::MultiDelayCombType>(255U);
+    invalid.comb_time_ms[0] = std::numeric_limits<float>::infinity();
+    invalid.comb_feedback[1] = 100.0F;
+    invalid.master_comb_time_scale = -5.0F;
+    invalid.master_comb_depth = 10.0F;
+    tabletfx::MultiDelay bounded(8000.0F, 100.0F, invalid);
+    const auto actual = bounded.parameters();
+    require(actual.comb_type == tabletfx::MultiDelayCombType::feedback &&
+                actual.comb_time_ms[0] == 2.0F &&
+                actual.comb_feedback[1] == 1.0F &&
+                actual.master_comb_time_scale == 0.25F &&
+                actual.master_comb_depth == 1.0F,
+            "project-authored Comb filter ranges and invalid type fallback must be enforced");
+
+    auto stressed = feedback;
+    stressed.time_ms.fill(1.0F);
+    stressed.feedback.fill(0.45F);
+    stressed.cross_feedback.fill(0.45F);
+    stressed.comb_feedback.fill(1.0F);
+    stressed.master_comb_depth = 1.0F;
+    tabletfx::MultiDelay stable(8000.0F, 100.0F, stressed);
+    std::array<float, 16000> tail{};
+    tail[0] = 1.0F;
+    stable.process(tail, 1U);
+    require(std::all_of(tail.begin(), tail.end(), [](float sample) {
+                return std::isfinite(sample) && std::abs(sample) <= 8.0F;
+            }),
+            "maximum project Comb and delay feedback must remain finite and bounded");
+    float early_peak = 0.0F;
+    float late_peak = 0.0F;
+    for (std::size_t index = 0; index < 2048U; ++index) {
+        early_peak = std::max(early_peak, std::abs(tail[index]));
+    }
+    for (std::size_t index = tail.size() - 2048U;
+         index < tail.size(); ++index) {
+        late_peak = std::max(late_peak, std::abs(tail[index]));
+    }
+    require(early_peak > 0.0F && late_peak < early_peak * 0.001F,
+            "maximum Comb and outer feedback settings must produce a decaying tail");
+
+    tabletfx::MultiDelay resettable(8000.0F, 100.0F, feedback);
+    std::array<float, 48> before_reset{};
+    std::array<float, 48> after_reset{};
+    before_reset[0] = 1.0F;
+    after_reset[0] = 1.0F;
+    resettable.process(before_reset, 1U);
+    resettable.reset();
+    resettable.process(after_reset, 1U);
+    require(before_reset == after_reset,
+            "reset must restore deterministic per-tap Comb history");
+
+    tabletfx::MultiDelay whole(8000.0F, 100.0F, feedback);
+    tabletfx::MultiDelay partitioned(8000.0F, 100.0F, feedback);
+    std::array<float, 256> whole_audio{};
+    std::array<float, 256> partitioned_audio{};
+    for (std::size_t index = 0; index < whole_audio.size(); ++index) {
+        const float sample = 0.2F * std::sin(0.07F * static_cast<float>(index));
+        whole_audio[index] = sample;
+        partitioned_audio[index] = sample;
+    }
+    whole.process(whole_audio, 1U);
+    partitioned.process(std::span<float>(partitioned_audio.data(), 73U), 1U);
+    partitioned.process(std::span<float>(partitioned_audio.data() + 73U,
+                                         partitioned_audio.size() - 73U), 1U);
+    require(whole_audio == partitioned_audio,
+            "Comb history must be invariant to audio callback partitioning");
+}
+
 void test_filter_lfo_modulates_feedback_repeats_not_first_echo() {
     const auto render = [](tabletfx::MultiDelayParameters parameters) {
         tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
@@ -1216,8 +1413,9 @@ void test_memory_cap_reset_and_process_no_allocations() {
     tabletfx::MultiDelay capped(384000.0F, 2000.0F);
     require(capped.maximum_delay_ms() < 200.0F &&
                 capped.memory_bytes() <= sizeof(capped) +
-                    tabletfx::multi_delay_storage_limit_bytes,
-            "the fixed storage cap must bound high-rate delay duration");
+                    tabletfx::multi_delay_storage_limit_bytes +
+                    tabletfx::multi_delay_comb_storage_limit_bytes,
+            "the fixed delay and Comb history caps must bound high-rate memory");
 
     auto parameters = impulse_parameters();
     parameters.time_ms = {1.0F, 2.0F, 3.0F, 4.0F};
@@ -1230,6 +1428,7 @@ void test_memory_cap_reset_and_process_no_allocations() {
     parameters.master_ring_mod_mix = 1.0F;
     parameters.master_filter_q_scale = 0.75F;
     parameters.bandpass_lfo.depth_octaves = 0.75F;
+    parameters.master_comb_depth = 1.0F;
     parameters.global_mix_enabled = true;
     parameters.global_mix_offset = 0.1F;
     tabletfx::MultiDelay delay(48000.0F, 100.0F, parameters);
@@ -1270,6 +1469,7 @@ int main() {
         test_quad_tap_keeps_four_feedback_lines_independent();
         test_quad_tap_band_places_filters_outside_feedback_loop();
         test_per_tap_bandpass_filters_only_feedback_returns();
+        test_multi_delay_comb_filter_modes_and_project_bounds();
         test_filter_lfo_modulates_feedback_repeats_not_first_echo();
         test_quad_tape_motor_speed_scales_times_and_bends_echo_pitch();
         test_self_feedback_and_negative_phase();

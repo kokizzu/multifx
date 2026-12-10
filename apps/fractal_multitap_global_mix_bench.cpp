@@ -105,7 +105,7 @@ void run_profile(std::string_view label,
 int main() {
     std::cout << std::fixed << std::setprecision(4)
               << "Project-authored Multi-Delay Global Mix, per-tap Ring Mod, "
-              << "and per-voice Chorus benchmark; 48 kHz, "
+              << "Chorus, and Comb benchmark; 48 kHz, "
               << "128-frame callbacks (2.6667 ms deadline), "
               << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
               << " measured callbacks. Percentages are isolated processor-call "
@@ -153,6 +153,27 @@ int main() {
     bandpass.bandpass_lfo.depth_octaves = 1.0F;
     run_profile("quad-parallel-feedback-bandpass-filter-lfo-all-four",
                 bandpass, 2U);
+
+    tabletfx::MultiDelayParameters comb{};
+    comb.time_ms.fill(12.0F);
+    comb.feedback.fill(0.35F);
+    comb.cross_feedback.fill(0.1F);
+    comb.comb_time_ms = {1.0F, 2.0F, 3.0F, 4.0F};
+    comb.comb_feedback = {0.8F, -0.7F, 0.6F, -0.5F};
+    comb.master_comb_time_scale = 1.25F;
+    run_profile("quad-parallel-comb-zero-depth-baseline", comb, 2U);
+    comb.master_comb_depth = 1.0F;
+    run_profile("quad-parallel-feedback-comb-all-four", comb, 2U);
+    comb.comb_type = tabletfx::MultiDelayCombType::feedforward;
+    run_profile("quad-parallel-feedforward-comb-all-four", comb, 2U);
+    comb.topology = tabletfx::MultiDelayTopology::quad_series;
+    comb.comb_type = tabletfx::MultiDelayCombType::feedback;
+    comb.master_comb_depth = 0.0F;
+    run_profile("quad-series-comb-zero-depth-baseline", comb, 2U);
+    comb.master_comb_depth = 1.0F;
+    run_profile("quad-series-feedback-comb-all-four", comb, 2U);
+    comb.comb_type = tabletfx::MultiDelayCombType::feedforward;
+    run_profile("quad-series-feedforward-comb-all-four", comb, 2U);
 
     run_profile("default-mono", {}, 1U);
     return 0;

@@ -4,28 +4,28 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "8b93aa0ab61895413b36d98c973864c2a5d69f12",
+  "previous_checkpoint_commit": "fc7c95a7f13539862766f2cd8df2c95705820d7b",
   "latest_audit": {
-    "name": "Fractal FM9-family Multi-Delay feedback BPF + Filter LFO — project-authored control subset",
+    "name": "Fractal FM9-family Multi-Delay per-tap Comb — project-authored subset",
     "date": "2026-12-10",
     "device": "Fractal FM9 family; exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.",
-    "feature": "Project-authored Filter LFO modulates per-tap feedback band-pass filters on the existing Multi-Delay at Delay picker ID 72; no new effect row or active-model-count change.",
+    "feature": "Project-authored FEEDBACK/FEEDFORWARD per-tap Comb modes on existing Multi-Delay Delay picker ID 72, limited to Quad Parallel/Series; no new row or active-model-count change.",
     "category": "Delay",
     "picker_index": 72,
     "display_number": 73,
-    "documented_controls": "The November 2026 guide lists Type, Phase, Rate, Tempo, and Depth for the Multi-Delay Filter LFO. The displayed phase is Tap 2; Tap 3 is inverse/180 degrees from Tap 1 and Tap 4 is inverse/180 degrees from Tap 2. The guide does not publish numeric LFO limits/defaults. BPFs sit in feedback for the documented core types except Quad Tap Band, where they are outside feedback.",
-    "project_controls": "Project-authored LFO uses ten existing waveform shapes; Tap 2 Phase 0–180 degrees (90 default), with tap offsets 0/Phase/180/Phase+180; free Rate 0.05–10 Hz (0.5 default) or tempo sync through existing divisions; Depth 0–1 octave (0/off default), exponentially modulating each tap's static center. BPF coefficients use the existing RBJ constant-peak design and refresh every eight frames. This does not copy Fractal's constant-power gain behavior. LFO defaults off, preserving the static-filter sound.",
-    "status": "Implemented and verified at existing Delay ID 72. Native, browser/WASM local prerecorded-guitar, full CTest, documentation, research-state, and MinGW Windows cross-build checks pass. All four static BPFs use 0.2764% p95 and the active 10 Hz/one-octave Filter LFO profile uses 0.2888% p95 of a 2.6667 ms callback on the measured Ryzen desktop; both have zero misses. Full Multi-Delay state is 525,432 B (+80 B versus static BPF), with no new delay buffer, fixed latency, or processing allocation. No Fractal DSP, settings, or sound parity is claimed.",
+    "documented_controls": "The November 2026 Blocks Guide, printed p. 66, documents four Comb filters for Quad Parallel and Quad Series: per-line Comb Filter Time/Feedback, FEEDBACK (ringing/metallic) and FEEDFORWARD (hollow/notched) modes, and Master Comb Time/Depth. Master Depth defaults to 0%. The guide gives no numeric limits, per-line defaults, equations, or exact outer-routing placement.",
+    "project_controls": "Project-authored Feedback/Feedforward recurrences use per-line Time 0.25–5 ms (2 ms), Master Time 0.25–4× (1×), Feedback −100…+100% (50%), and Master Depth 0–100% (0/off). Effective local recurrence gain is capped at ±0.9. The preallocated history holds at most 20 ms per line; output follows project BPF/Ring Mod and precedes tap Level/Pan, without feeding the outer delay network. No Fractal numeric settings, equations, routing, DSP, or sound parity is claimed.",
+    "status": "Implemented and tested at existing Delay ID 72. Focused native and browser/WASM Guitar-TECHS DI Play checks, full native suite, Windows MinGW build, and WASAPI processor test pass. Six active/off profiles each report zero deadline misses. At 48 kHz stereo, full object-inclusive state is 540,952 B (+15,520 B versus Filter LFO); Comb history itself is 15,376 B. No process-time allocation or fixed audio latency is added.",
     "verification": {
-      "native": "make -s test-fractal-multitap-global-mix passes disabled identity, unchanged first echo, repeat modulation, inactive-tap isolation, topology/phase routing, tempo-sync equivalence, parameter bounds, high-Q stability, deterministic reset, callback partition invariance, and zero process allocations. make -s test passes 167/167 CTests, 13 fixture-safety tests, and 6 effect-descriptor tests.",
-      "browser": "make -s web-test-fractal-multitap-global-mix passes HeadlessChrome 151 at the existing Delay ID 72 using local prerecorded stereo Guitar-TECHS DI. The active Filter LFO capture differs from static BPF output by RMS 0.0002901368 at aligned offset 0. Default-off behavior and existing Multi-Delay browser checks pass.",
-      "windows": "make -s windows-cross-build compiles the MinGW shared core and offline renderer; make -s test includes the WASAPI processor regression. Physical Windows device playback was not tested.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 3,000 warm-up and 20,000 measured callbacks. Four static feedback BPFs p50/p95/p99/p99.9/max = 0.1958/0.2764/0.3683/0.9218/6.5961%; BPFs plus 10 Hz/one-octave LFO = 0.2752/0.2888/0.4860/1.0819/8.9436%. Adjacent-profile p95 difference is +0.0124 percentage points in this run; both had 0/20,000 misses. Full object-inclusive state is 525,432 B, +80 B versus the static-BPF record. The LFO adds no buffer/fixed latency and no process allocation. Host timing is not a Fractal DSP or device guarantee.",
-      "documentation": "make -s test verifies 330 source requirements and 350 tracked rows. jq empty research-state.json and make -s research-verify pass after this record is applied; git diff --check passes."
+      "native": "make -s test-fractal-multitap-global-mix passes both recurrence types and polarity, per-tap isolation, Master Time, depth-zero identity, topology guards, outer-network isolation, tap-toggle history clearing, bounds, finite/decaying stress output, reset, callback partitioning, and zero process allocations. make -s test passes 167/167 CTests, 13 fixture-safety tests, and 6 effect-descriptor tests.",
+      "browser": "make -s web-test-fractal-multitap-global-mix passes HeadlessChrome 151 at existing Delay ID 72 with the local prerecorded stereo Guitar-TECHS DI. The test requires at least 0.00001 RMS difference for active Comb in both Quad Parallel and Quad Series, and verifies Comb-disabled capture for the other four topologies.",
+      "windows": "make -s windows-cross-build passes 102 MinGW build steps; make -s test-windows-host passes the WASAPI live-effect processor regression (1/1). Physical Windows playback was not tested.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.666667 ms), 3,000 warm-up/20,000 measured. Parallel depth-off/Feedback/Feedforward p50/p95/p99/p99.9/max = 0.1433/0.2333/0.2629/4.4859/5.6465%, 0.1887/0.3401/0.4545/1.1760/10.0660%, and 0.1920/0.3859/0.5299/4.9835/18.3455%. Series depth-off/Feedback/Feedforward = 0.1459/0.2243/0.2524/0.4766/3.7763%, 0.1789/0.2936/0.3397/0.6113/3.6609%, and 0.1894/0.3131/0.3536/0.6244/4.3719%. All six profiles report 0/20,000 misses. Full Multi-Delay state is 540,952 B (+15,520 B versus Filter LFO); Comb history is 15,376 B at 48 kHz and 122,896 B at 384 kHz. The new stage has no added fixed latency or process allocation. These are isolated host callback shares, not Fractal DSP or device guarantees.",
+      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check are run after this state update."
     },
     "remaining": [
-      "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, native Windows audio-device playback, and sustained Android/Linux/Windows device timing remain manual.",
-      "Fractal per-tap comb processing, per-tap tape coloration, delay-time modulation, Diffusor stereo spread/filters/envelope, ducker, remaining EQ/Mix controls, spillover, and broader exact-model parity remain separate gaps."
+      "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, physical Windows playback, and sustained Android/Linux/Windows device timing remain manual.",
+      "The project-authored Multi-Delay wet Ducker, per-tap tape coloration, Diffusor stereo spread/filters/envelope, remaining EQ/Mix controls, spillover, and broader exact-model parity remain separate gaps."
     ],
     "official_sources": [
       {
@@ -43,8 +43,8 @@
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Fractal FM9-family Multi-Delay",
-    "next_feature": "Implement the four per-tap Comb filters documented for Quad Parallel and Quad Series in the November 2026 Blocks Guide, printed p. 66. Keep Master Comb Depth default 0/off; source documents FEEDBACK/FEEDFORWARD modes but not numeric bounds, per-tap defaults, or topology equations, so label all project controls and DSP choices explicitly.",
-    "qualification": "Filter LFO on the existing feedback BPFs is implemented at Delay ID 72; do not create another picker row or alter active-model counts. Preserve the queued Prime Up Tune audit and independent general-research, expression-volume, and footswitch-display queues. Keep exact FM9 Mark II Turbo applicability and installed firmware unknown; no Fractal DSP, settings, or sound parity claim. Human listening and physical/device checks remain open."
+    "next_feature": "Implement a project-authored wet-output Ducker on existing Multi-Delay Delay ID 72, initially limited to Quad-Tap, Quad Parallel, and Quad Series as shown in the November 2026 Fractal Blocks Guide. Keep 0 dB attenuation as the default/no-reduction state. The source names Threshold, Attenuation, and Release Time but publishes no numeric bounds, default values, detector law, or attack behavior; label project choices and do not claim Fractal DSP/settings parity.",
+    "qualification": "Per-tap BPF/Filter LFO and the project-authored Comb subset are implemented at Delay ID 72; preserve existing picker/model counts. Continue only after the Comb checkpoint is published. Preserve independent general-research, expression-volume, and footswitch-display queues. Keep exact FM9 Mark II Turbo applicability and installed firmware unknown; no Fractal DSP, settings, or sound parity claim. Human listening and physical/device checks remain open."
   },
   "completed_checkpoints": [
     {
@@ -4233,20 +4233,56 @@
         "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, native Windows audio-device playback, and sustained Android/Linux/Windows device timing remain manual.",
         "Fractal per-tap comb processing, per-tap tape coloration, delay-time modulation, Diffusor stereo spread/filters/envelope, ducker, remaining EQ/Mix controls, spillover, and broader exact-model parity remain separate gaps."
       ]
+    },
+    {
+      "name": "Fractal FM9-family Multi-Delay per-tap Comb — project-authored subset",
+      "device": "Fractal FM9 family; exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.",
+      "feature": "Project-authored FEEDBACK/FEEDFORWARD per-tap Comb modes on existing Multi-Delay Delay picker ID 72, limited to Quad Parallel/Series; no new row or active-model-count change.",
+      "date": "2026-12-10",
+      "picker_index": 72,
+      "display_number": 73,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide and FM9 Downloads",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026 Blocks Guide, printed p. 66; FM9 Downloads v12.0 lists Original/Turbo, not Mark II Turbo separately. Installed firmware unknown."
+        },
+        {
+          "title": "FM9 Downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Firmware v12.0 lists Original/Turbo without separately naming Mark II Turbo."
+        }
+      ],
+      "documented_controls": "Four Comb filters are documented for Quad Parallel/Series. The guide names per-line Time/Feedback, FEEDBACK and FEEDFORWARD types, Master Time/Depth, and Master Depth default 0%. It describes FEEDBACK as ringing/metallic and FEEDFORWARD as hollow/notched. Numeric limits/defaults, recurrence equations, and exact outer-routing placement are unpublished.",
+      "project_controls": "Project-authored Feedback/Feedforward recurrences at existing Delay ID 72 use per-line Time 0.25–5 ms (2 ms), Master Time 0.25–4× (1×), Feedback −100…+100% (50%), effective local gain cap ±0.9, and Master Depth 0–100% (0/off). It runs only in Quad Parallel/Series, after the existing BPF/Ring Mod path and before Level/Pan, outside the outer delay feedback network. Its 20 ms-per-line history uses 15,376 B at 48 kHz and 122,896 B at 384 kHz. These are project choices, not Fractal settings or parity.",
+      "qualification": "No Fractal DSP, settings, topology, routing, equations, or sound parity is claimed. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "status": "Implemented and tested on existing Delay ID 72. Focused native and browser/WASM Guitar-TECHS DI Play checks, full native suite, Windows MinGW build, WASAPI processor test, and documentation checks pass. All six active/off benchmark profiles report zero deadline misses. Complete 48 kHz stereo state is 540,952 B (+15,520 B versus Filter LFO); no process allocation or fixed latency is added.",
+      "verification": {
+        "native": "make -s test-fractal-multitap-global-mix passes recurrence type/polarity, per-tap isolation, Master Time, zero-depth identity, topology guards, outer-network isolation, tap-toggle history clearing, bounds, finite decaying stress tail, reset, callback partitioning, and zero process allocations. make -s test passes 167/167 CTests, 13 fixture-safety checks, and 6 effect-descriptor tests.",
+        "browser": "make -s web-test-fractal-multitap-global-mix passes HeadlessChrome 151 with the existing local prerecorded stereo Guitar-TECHS DI. It requires at least 0.00001 RMS output difference with Comb on in Quad Parallel and Quad Series and verifies the other four topologies with Comb disabled.",
+        "windows": "make -s windows-cross-build passes all 102 MinGW steps; make -s test-windows-host passes the WASAPI live-effect processor regression 1/1. Physical Windows playback is not tested.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms budget, 3,000 warm-up/20,000 measured callbacks. Parallel depth-off/Feedback/Feedforward p50/p95/p99/p99.9/max = 0.1433/0.2333/0.2629/4.4859/5.6465%, 0.1887/0.3401/0.4545/1.1760/10.0660%, and 0.1920/0.3859/0.5299/4.9835/18.3455%. Series depth-off/Feedback/Feedforward = 0.1459/0.2243/0.2524/0.4766/3.7763%, 0.1789/0.2936/0.3397/0.6113/3.6609%, and 0.1894/0.3131/0.3536/0.6244/4.3719%. All profiles have 0/20,000 misses. These are isolated host CPU shares, not Fractal DSP or device guarantees.",
+        "documentation": "make -s test-docs and make -s research-verify pass after this state update; jq empty research-state.json and git diff --check pass."
+      },
+      "remaining": [
+        "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, physical Windows playback, and sustained Android/Linux/Windows device timing remain manual.",
+        "Project-authored Multi-Delay wet Ducker, per-tap tape coloration, Diffusor stereo spread/filters/envelope, remaining EQ/Mix controls, spillover, and broader exact-model parity remain separate gaps."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Multi-Delay per-tap feedback BPF — static subset",
-    "date": "2026-12-10",
-    "category": "Delay",
-    "status": "Static project-authored per-tap feedback BPFs are implemented and tested at existing Delay ID 72. Full 167/167 CTests, focused HeadlessChrome local-guitar playback, docs/research validation, and MinGW Windows cross-build pass. The matched host p95 is 0.1887% of callback budget with filters off and 0.2078% with four active; both profiles have zero misses. Full object-inclusive state is 525,352 B; no added buffer, fixed latency, or process allocation. Filter LFO modulation and manual/device verification remain."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Multi-Delay feedback BPF + Filter LFO — project-authored control subset",
     "date": "2026-12-10",
     "category": "Delay",
+    "status": "Project-authored Filter LFO modulates the feedback BPFs at existing Delay ID 72. Native, browser/WASM, full CTest, documentation, research-state, and Windows cross-build checks pass. The active 10 Hz/one-octave profile uses 0.2888% p95 of a 2.6667 ms callback, with zero misses. Full Multi-Delay state is 525,432 B. No Fractal DSP/settings/sound parity is claimed; human listening and device checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Multi-Delay per-tap Comb — project-authored subset",
+    "date": "2026-12-10",
+    "category": "Delay",
     "display_number": 73,
-    "status": "Implemented and verified at existing Delay ID 72. Native, browser/WASM local prerecorded-guitar, full CTest, documentation, research-state, and MinGW Windows cross-build checks pass. All four static BPFs use 0.2764% p95 and the active 10 Hz/one-octave Filter LFO profile uses 0.2888% p95 of a 2.6667 ms callback on the measured Ryzen desktop; both have zero misses. Full Multi-Delay state is 525,432 B (+80 B versus static BPF), with no new delay buffer, fixed latency, or processing allocation. No Fractal DSP, settings, or sound parity is claimed."
+    "status": "Implemented and automated-verified at existing Delay ID 72. Focused native/browser, full 167/167 CTests, documentation/research checks, 102-step MinGW build, and WASAPI processor test pass. Active Comb p95 uses 0.2936–0.3859% of a 2.6667 ms callback across supported types/topologies; all profiles have zero misses. Complete 48 kHz stereo state is 540,952 B (+15,520 B vs Filter LFO; 15,376 B is Comb history); no fixed latency or process allocation is added. No Fractal DSP/settings/sound parity is claimed."
   },
   "next_research": [
     {

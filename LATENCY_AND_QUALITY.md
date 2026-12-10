@@ -1,5 +1,57 @@
 # Latency, quality, and DSP-load protocol
 
+## Fractal FM9-family Multi-Delay per-tap Comb subset — 2026-12-10
+
+The November 2026 Fractal Audio Blocks Guide, printed p. 66, documents four
+Comb filters for Quad Parallel and Quad Series, with FEEDBACK and FEEDFORWARD
+types, per-line Time/Feedback controls, and Master Time/Depth. It gives no
+numeric bounds, per-line defaults, recurrence equations, or exact outer-routing
+placement. Master Comb Depth defaults to 0%. Exact FM9 Mark II Turbo
+applicability and installed firmware remain unknown.
+
+TabletFX adds project-authored Feedback and Feedforward recurrences to existing
+Delay ID 72. The controls use project ranges of 0.25–5 ms per-line time,
+0.25–4× Master Time, −100…+100% per-line feedback, and 0–100% Master Depth
+(0/off default); effective local recurrence gain is capped at ±0.9. The
+preallocated history holds at most 20 ms per line: 15,376 B at 48 kHz and
+122,896 B at 384 kHz. At 48 kHz stereo, complete object-inclusive
+`memory_bytes()` is 540,952 B, +15,520 B versus the preceding Filter-LFO build
+(525,432 B). The history allocation is fixed at construction, processing adds
+no allocation and no fixed audio latency, and exact zero-depth output matches
+the earlier Multi-Delay path. These implementation choices do not claim
+Fractal settings, topology, DSP, routing, or sound parity.
+
+The isolated Release benchmark used an AMD Ryzen 9 5950X, 48 kHz stereo,
+128-frame callbacks (2.6667 ms budget), 3,000 warm-up and 20,000 measured
+callbacks. Each value is CPU time as a percentage of one callback budget.
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Quad Parallel, depth off | 0.1433% | 0.2333% | 0.2629% | 4.4859% | 5.6465% | 0/20,000 |
+| Quad Parallel, Feedback | 0.1887% | 0.3401% | 0.4545% | 1.1760% | 10.0660% | 0/20,000 |
+| Quad Parallel, Feedforward | 0.1920% | 0.3859% | 0.5299% | 4.9835% | 18.3455% | 0/20,000 |
+| Quad Series, depth off | 0.1459% | 0.2243% | 0.2524% | 0.4766% | 3.7763% | 0/20,000 |
+| Quad Series, Feedback | 0.1789% | 0.2936% | 0.3397% | 0.6113% | 3.6609% | 0/20,000 |
+| Quad Series, Feedforward | 0.1894% | 0.3131% | 0.3536% | 0.6244% | 4.3719% | 0/20,000 |
+
+The active p95 increments over each topology's depth-off baseline were +0.1068
+and +0.1526 percentage points in Parallel, and +0.0693 and +0.0888 points in
+Series. The largest observed callback was 18.3455% of budget (Feedforward
+Parallel); it still met the deadline. These are isolated processor-call CPU
+shares on this desktop, not Fractal's device DSP meter, a full-chain estimate,
+or a target-device guarantee.
+
+Focused native tests verify both recurrence modes, polarity, per-tap isolation,
+Master Time, depth-zero identity, topology scope, independence from the outer
+feedback network, tap-toggle history clearing, decay at stress settings, reset,
+callback partitioning, parameter bounds, finite output, and no process-time
+allocation. HeadlessChrome 151 plays the existing local prerecorded stereo
+Guitar-TECHS DI through the existing Delay picker entry; the test requires an
+RMS output change of at least 0.00001 for both Quad Parallel and Quad Series,
+and verifies the other topologies with Comb disabled. Human listening,
+physical FM9 comparison, firmware confirmation, physical Windows playback,
+and sustained Android/Linux/Windows device timing remain manual.
+
 ## Fractal FM9-family Chromatic Pitch Formant Correction/Shift — 2026-12-09
 
 The November 2026 Blocks Guide, printed pp. 77–78, lists Formant Correction

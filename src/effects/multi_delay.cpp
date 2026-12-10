@@ -61,6 +61,23 @@ MultiDelay::MultiDelay(float sample_rate, float max_delay_ms,
             "Multi-Delay allocator exceeded its 512-KiB storage cap");
     }
 
+    const double maximum_comb_frames = std::ceil(
+        static_cast<double>(sample_rate_) *
+        static_cast<double>(multi_delay_comb_max_time_ms) / 1000.0);
+    if (!std::isfinite(maximum_comb_frames) || maximum_comb_frames < 1.0 ||
+        maximum_comb_frames >=
+            static_cast<double>(std::numeric_limits<std::size_t>::max())) {
+        throw std::length_error("Multi-Delay Comb storage size is invalid");
+    }
+    comb_capacity_frames_ =
+        static_cast<std::size_t>(maximum_comb_frames) + 1U;
+    comb_history_.assign(comb_capacity_frames_ * multi_delay_line_count, 0.0F);
+    if (comb_history_.capacity() * sizeof(float) >
+        multi_delay_comb_storage_limit_bytes) {
+        throw std::length_error(
+            "Multi-Delay allocator exceeded the project Comb history cap");
+    }
+
     configure(parameters);
 }
 
@@ -390,6 +407,65 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
         kMaximumBandpassLfoDepthOctaves);
     const bool bandpass_lfo_phase_changed =
         bandpass_lfo.phase_degrees != previous_bandpass_lfo.phase_degrees;
+
+    const bool was_comb_filter_active = comb_filter_active_;
+    const MultiDelayCombType previous_comb_type = parameters_.comb_type;
+    const bool comb_topology_supported =
+        parameters.topology == MultiDelayTopology::quad_parallel ||
+        parameters.topology == MultiDelayTopology::quad_series;
+    switch (parameters.comb_type) {
+    case MultiDelayCombType::feedback:
+    case MultiDelayCombType::feedforward:
+        break;
+    default:
+        parameters.comb_type = parameters_.comb_type;
+        break;
+    }
+    parameters.master_comb_time_scale = bounded(
+        parameters.master_comb_time_scale,
+        parameters_.master_comb_time_scale,
+        kMinimumMasterCombTimeScale, kMaximumMasterCombTimeScale);
+    parameters.master_comb_depth = bounded(
+        parameters.master_comb_depth, parameters_.master_comb_depth,
+        0.0F, 1.0F);
+    bool has_comb_feedback = false;
+    for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
+        const bool was_line_active = comb_line_active_[line];
+        parameters.comb_time_ms[line] = bounded(
+            parameters.comb_time_ms[line], parameters_.comb_time_ms[line],
+            kMinimumCombTimeMs, kMaximumCombTimeMs);
+        parameters.comb_feedback[line] = bounded(
+            parameters.comb_feedback[line], parameters_.comb_feedback[line],
+            -kMaximumCombFeedback, kMaximumCombFeedback);
+        const float effective_time_ms =
+            parameters.comb_time_ms[line] *
+            parameters.master_comb_time_scale;
+        const long requested_comb_frames = std::lround(
+            static_cast<double>(effective_time_ms) *
+            static_cast<double>(sample_rate_) / 1000.0);
+        const long maximum_comb_frames =
+            static_cast<long>(comb_capacity_frames_ - 1U);
+        comb_delay_frames_[line] = static_cast<std::size_t>(std::clamp(
+            requested_comb_frames, 1L, maximum_comb_frames));
+        comb_feedback_gain_[line] = parameters.comb_feedback[line] *
+            parameters.master_comb_depth * kMaximumEffectiveCombFeedback;
+        comb_line_active_[line] = comb_topology_supported &&
+                                  comb_feedback_gain_[line] != 0.0F;
+        has_comb_feedback = has_comb_feedback || comb_line_active_[line];
+        if (was_line_active != comb_line_active_[line]) {
+            const std::size_t begin = line * comb_capacity_frames_;
+            std::fill(comb_history_.begin() +
+                          static_cast<std::ptrdiff_t>(begin),
+                      comb_history_.begin() + static_cast<std::ptrdiff_t>(
+                          begin + comb_capacity_frames_), 0.0F);
+        }
+    }
+    comb_filter_active_ = has_comb_feedback;
+    if ((!was_comb_filter_active && comb_filter_active_) ||
+        (comb_filter_active_ && parameters.comb_type != previous_comb_type)) {
+        std::fill(comb_history_.begin(), comb_history_.end(), 0.0F);
+        comb_write_frame_ = 0U;
+    }
 
     parameters.low_cut_hz = bounded(parameters.low_cut_hz,
         parameters_.low_cut_hz, 0.0F, maximum_filter_hz);
@@ -950,6 +1026,28 @@ float MultiDelay::apply_bandpass(float input, std::size_t line) noexcept {
     return output;
 }
 
+float MultiDelay::apply_comb_filter(float input, std::size_t line) noexcept {
+    if (!comb_filter_active_ || line >= multi_delay_line_count ||
+        !comb_line_active_[line] || comb_capacity_frames_ < 2U) {
+        return input;
+    }
+    const std::size_t delay_frames = std::min(
+        comb_delay_frames_[line], comb_capacity_frames_ - 1U);
+    const std::size_t read_frame =
+        (comb_write_frame_ + comb_capacity_frames_ - delay_frames) %
+        comb_capacity_frames_;
+    const std::size_t line_offset = line * comb_capacity_frames_;
+    const float delayed = comb_history_[line_offset + read_frame];
+    const float output = safe_signal(
+        input + comb_feedback_gain_[line] * delayed);
+    const std::size_t write_index = line_offset + comb_write_frame_;
+    comb_history_[write_index] =
+        parameters_.comb_type == MultiDelayCombType::feedforward
+            ? input
+            : output;
+    return output;
+}
+
 float MultiDelay::safe_signal(float value) noexcept {
     if (!std::isfinite(value)) return 0.0F;
     return std::clamp(value, -kMaximumSignal, kMaximumSignal);
@@ -1028,6 +1126,10 @@ void MultiDelay::process(std::span<float> interleaved,
                         : bandpass_feedback_enabled_[line]
                             ? apply_bandpass(tap_outputs[line], line)
                             : tap_outputs[line];
+                if (comb_filter_active_) {
+                    tap_outputs[line] = apply_comb_filter(
+                        tap_outputs[line], line);
+                }
                 const float levelled = tap_outputs[line] * line_gains_[line];
                 if (channels == 1U) {
                     wet_mono += levelled;
@@ -1078,6 +1180,10 @@ void MultiDelay::process(std::span<float> interleaved,
                 }
             }
         }
+        if (comb_filter_active_) {
+            comb_write_frame_ = (comb_write_frame_ + 1U) %
+                                comb_capacity_frames_;
+        }
         write_frame_ = (write_frame_ + 1U) % capacity_frames_;
 
         if (channels == 1U) {
@@ -1107,6 +1213,8 @@ void MultiDelay::process(std::span<float> interleaved,
 
 void MultiDelay::reset() noexcept {
     std::fill(storage_.begin(), storage_.end(), 0.0F);
+    std::fill(comb_history_.begin(), comb_history_.end(), 0.0F);
+    comb_write_frame_ = 0U;
     low_cut_input_.fill(0.0F);
     low_cut_output_.fill(0.0F);
     high_cut_output_.fill(0.0F);

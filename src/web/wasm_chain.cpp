@@ -2930,6 +2930,28 @@ public:
         delay->configure(parameters);
     }
 
+    void configure_multi_delay_comb(
+        std::uint32_t type,
+        float time_1_ms, float time_2_ms,
+        float time_3_ms, float time_4_ms,
+        float feedback_1, float feedback_2,
+        float feedback_3, float feedback_4,
+        float master_time_scale, float master_depth) noexcept {
+        auto* delay = static_cast<tabletfx::MultiDelay*>(
+            effects_[72].effect.get());
+        auto parameters = delay->parameters();
+        parameters.comb_type = type <= 1U
+            ? static_cast<tabletfx::MultiDelayCombType>(type)
+            : static_cast<tabletfx::MultiDelayCombType>(255U);
+        parameters.comb_time_ms = {
+            time_1_ms, time_2_ms, time_3_ms, time_4_ms};
+        parameters.comb_feedback = {
+            feedback_1, feedback_2, feedback_3, feedback_4};
+        parameters.master_comb_time_scale = master_time_scale;
+        parameters.master_comb_depth = master_depth;
+        delay->configure(parameters);
+    }
+
     void configure_porta_preamp(float gain_1_db, float gain_2_db,
                                 float bass_db, float treble_db,
                                 float level_db) noexcept {
@@ -9483,6 +9505,19 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_filter_lfo(
         as_chain(opaque)->configure_multi_delay_filter_lfo(
             waveform, phase_degrees, rate_hz, tempo_sync, division,
             depth_octaves);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_comb(
+    void* opaque, std::uint32_t type,
+    float time_1_ms, float time_2_ms, float time_3_ms, float time_4_ms,
+    float feedback_1, float feedback_2, float feedback_3, float feedback_4,
+    float master_time_scale, float master_depth) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_multi_delay_comb(
+            type, time_1_ms, time_2_ms, time_3_ms, time_4_ms,
+            feedback_1, feedback_2, feedback_3, feedback_4,
+            master_time_scale, master_depth);
     }
 }
 

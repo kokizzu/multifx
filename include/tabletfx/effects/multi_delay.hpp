@@ -14,6 +14,11 @@ namespace tabletfx {
 inline constexpr std::size_t multi_delay_line_count = 4U;
 inline constexpr std::size_t multi_delay_time_lfo_count = 2U;
 inline constexpr std::size_t multi_delay_storage_limit_bytes = 512U * 1024U;
+// Project-authored maximum effective Comb delay: 5 ms per tap × 4× Master Time.
+inline constexpr std::size_t multi_delay_comb_max_time_ms = 20U;
+inline constexpr std::size_t multi_delay_comb_storage_limit_bytes =
+    multi_delay_line_count *
+    (384000U * multi_delay_comb_max_time_ms / 1000U + 1U) * sizeof(float);
 
 enum class MultiDelayTopology : std::uint32_t {
     quad_parallel,
@@ -38,6 +43,11 @@ enum class MultiDelayLfoWaveform : std::uint32_t {
     exponential = 7,
     trapezoid = 8,
     astable = 9,
+};
+
+enum class MultiDelayCombType : std::uint32_t {
+    feedback,
+    feedforward,
 };
 
 struct MultiDelayTimeLfoParameters {
@@ -143,6 +153,17 @@ struct MultiDelayParameters {
     float master_filter_frequency_scale = 1.0F;
     float master_filter_q_scale = 0.0F;
     MultiDelayFilterLfoParameters bandpass_lfo{};
+    // Project-authored comb stages on the audible tap returns, enabled only
+    // for Quad Parallel/Series. Fractal documents FEEDBACK/FEEDFORWARD and
+    // per-line Time/Feedback controls but no numeric ranges or exact routing.
+    // 0% Master Comb Depth is a hard-off default for legacy identity.
+    MultiDelayCombType comb_type = MultiDelayCombType::feedback;
+    std::array<float, multi_delay_line_count> comb_time_ms{
+        2.0F, 2.0F, 2.0F, 2.0F};
+    std::array<float, multi_delay_line_count> comb_feedback{
+        0.5F, 0.5F, 0.5F, 0.5F};
+    float master_comb_time_scale = 1.0F;
+    float master_comb_depth = 0.0F;
 };
 
 /*
@@ -179,12 +200,13 @@ struct MultiDelayParameters {
  *
  * The tape interpolation and speed bounds are project-authored, not Fractal's
  * proprietary tape model. Per-tap tape coloration, the guide's two-second
- * diffuser DSP, per-stage stereo filters/spread, individual BPF/comb/ring-mod/
- * chorus processing, ducker, envelope follower, and full EQ page are not
- * implemented. Project-authored 2nd-order constant-peak BPFs now shape the
+ * diffuser DSP, per-stage stereo filters/spread, ducker, envelope follower,
+ * and full EQ page are not implemented. Project-authored 2nd-order
+ * constant-peak BPFs now shape the
  * feedback taps, with the documented Quad Tap Band exception kept outside its
  * feedback loop. They use bounded project ranges and do not reproduce
- * Fractal's constant-power filter gain. BPF modulation remains unimplemented.
+ * Fractal's constant-power filter gain. A project-authored Filter LFO is
+ * implemented below; it does not reproduce Fractal's modulation DSP/routing.
  * The guide names two LFOs and ten waveform types and describes
  * Phase at Tap 2 with Tap 3/4 inversions. This implementation applies each LFO
  * to all four taps using offsets [0, phase, 180, phase+180] and sums both
@@ -192,6 +214,18 @@ struct MultiDelayParameters {
  * (0–180 degrees), free-rate bounds (0.05–20 Hz), the sync ceiling derived
  * from the project's tempo/division range (80 Hz), 0–20 ms peak depth units,
  * and fractional interpolation are project-authored, not Fractal parity.
+ *
+ * Project-authored short Comb filters support FEEDBACK and FEEDFORWARD modes
+ * on Quad Parallel/Series. They use a separate, preallocated history of at
+ * most 20 ms per tap. The mode equations, 0.25–5 ms per-tap time, 0.25–4×
+ * Master Time, ±0.9 effective feedback ceiling, tap-return placement, and
+ * disabled-by-default Master Depth are project choices because the guide
+ * publishes no numeric values or exact routing. The Comb stage is processed
+ * on the audible tap return after the existing per-tap BPF/Ring Mod path and
+ * before level/pan; its output does not feed the outer Multi-Delay feedback
+ * network. This does not claim Fractal DSP or routing parity. Comb storage is separate
+ * from the existing 512-KiB delay ring and is capped at about 120 KiB at
+ * 384 kHz. Processing allocates nothing and adds no fixed latency.
  * This class does not reproduce Fractal DSP, presets,
  * controls, or sound. Mono/stereo
  * input is accepted; the wet path is generated
@@ -217,7 +251,8 @@ public:
         return "multi-delay";
     }
     [[nodiscard]] std::size_t memory_bytes() const noexcept override {
-        return sizeof(*this) + storage_.capacity() * sizeof(float);
+        return sizeof(*this) +
+               (storage_.capacity() + comb_history_.capacity()) * sizeof(float);
     }
     [[nodiscard]] MultiDelayParameters parameters() const noexcept {
         return parameters_;
@@ -267,6 +302,12 @@ private:
     static constexpr float kMaximumBandpassLfoRateHz = 10.0F;
     static constexpr float kMaximumBandpassLfoDepthOctaves = 1.0F;
     static constexpr std::uint32_t kBandpassLfoCoefficientUpdateFrames = 8U;
+    static constexpr float kMinimumCombTimeMs = 0.25F;
+    static constexpr float kMaximumCombTimeMs = 5.0F;
+    static constexpr float kMinimumMasterCombTimeScale = 0.25F;
+    static constexpr float kMaximumMasterCombTimeScale = 4.0F;
+    static constexpr float kMaximumCombFeedback = 1.0F;
+    static constexpr float kMaximumEffectiveCombFeedback = 0.9F;
     static constexpr float kMaximumLinkFeedback = 0.45F;
     static constexpr float kMinimumMotorSpeed = 0.8F;
     static constexpr float kMaximumMotorSpeed = 1.2F;
@@ -289,6 +330,8 @@ private:
     [[nodiscard]] float filter_line(float input, std::size_t line) noexcept;
     [[nodiscard]] float apply_bandpass(float input,
                                        std::size_t line) noexcept;
+    [[nodiscard]] float apply_comb_filter(float input,
+                                          std::size_t line) noexcept;
     void prepare_bandpass_filters() noexcept;
     void prepare_bandpass_filter_lfo(bool phase_changed = false) noexcept;
     void advance_bandpass_filter_lfo() noexcept;
@@ -319,6 +362,9 @@ private:
     std::size_t capacity_frames_ = 0;
     std::size_t write_frame_ = 0;
     std::vector<float> storage_;
+    std::size_t comb_capacity_frames_ = 0;
+    std::size_t comb_write_frame_ = 0;
+    std::vector<float> comb_history_;
 
     MultiDelayParameters parameters_{};
     std::array<std::size_t, multi_delay_line_count> delay_frames_{};
@@ -347,6 +393,10 @@ private:
     std::array<bool, multi_delay_line_count> bandpass_enabled_{};
     std::array<bool, multi_delay_line_count> bandpass_feedback_enabled_{};
     bool bandpass_output_only_ = false;
+    std::array<std::size_t, multi_delay_line_count> comb_delay_frames_{};
+    std::array<float, multi_delay_line_count> comb_feedback_gain_{};
+    std::array<bool, multi_delay_line_count> comb_line_active_{};
+    bool comb_filter_active_ = false;
     float bandpass_lfo_phase_increment_ = 0.0F;
     float bandpass_lfo_base_phase_ = 0.0F;
     std::array<float, multi_delay_line_count> bandpass_lfo_tap_phase_{};

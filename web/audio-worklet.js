@@ -108,10 +108,10 @@ const XR1_GLOBAL_OUTPUT_EQ_TIME = EFFECTS.length + 16;
 
 function configureMultiDelay(module, chain, parameters = {}) {
   const defaults = [
-    { timeMs: 250, timeMode: 0, division: 4, feedback: 0, crossFeedback: 0, level: 1, pan: 0.1, chorusRateHz: 0.5, chorusDepthMs: 0, bandpassFrequencyHz: 1000, bandpassQ: 1 },
-    { timeMs: 375, timeMode: 0, division: 3, feedback: 0, crossFeedback: 0, level: 1, pan: 0.35, chorusRateHz: 0.5, chorusDepthMs: 0, bandpassFrequencyHz: 1000, bandpassQ: 1 },
-    { timeMs: 500, timeMode: 0, division: 2, feedback: 0, crossFeedback: 0, level: 1, pan: 0.65, chorusRateHz: 0.5, chorusDepthMs: 0, bandpassFrequencyHz: 1000, bandpassQ: 1 },
-    { timeMs: 750, timeMode: 0, division: 0, feedback: 0, crossFeedback: 0, level: 1, pan: 0.9, chorusRateHz: 0.5, chorusDepthMs: 0, bandpassFrequencyHz: 1000, bandpassQ: 1 },
+    { timeMs: 250, timeMode: 0, division: 4, feedback: 0, crossFeedback: 0, level: 1, pan: 0.1, chorusRateHz: 0.5, chorusDepthMs: 0, bandpassFrequencyHz: 1000, bandpassQ: 1, combTimeMs: 2, combFeedback: 0.5 },
+    { timeMs: 375, timeMode: 0, division: 3, feedback: 0, crossFeedback: 0, level: 1, pan: 0.35, chorusRateHz: 0.5, chorusDepthMs: 0, bandpassFrequencyHz: 1000, bandpassQ: 1, combTimeMs: 2, combFeedback: 0.5 },
+    { timeMs: 500, timeMode: 0, division: 2, feedback: 0, crossFeedback: 0, level: 1, pan: 0.65, chorusRateHz: 0.5, chorusDepthMs: 0, bandpassFrequencyHz: 1000, bandpassQ: 1, combTimeMs: 2, combFeedback: 0.5 },
+    { timeMs: 750, timeMode: 0, division: 0, feedback: 0, crossFeedback: 0, level: 1, pan: 0.9, chorusRateHz: 0.5, chorusDepthMs: 0, bandpassFrequencyHz: 1000, bandpassQ: 1, combTimeMs: 2, combFeedback: 0.5 },
   ];
   const lines = Array.isArray(parameters.lines) ? parameters.lines : defaults;
   for (let index = 0; index < 4; index += 1) {
@@ -197,6 +197,23 @@ function configureMultiDelay(module, chain, parameters = {}) {
     Number(filterLfo.tempoSync ?? 0),
     Number(filterLfo.division ?? 4),
     Number(filterLfo.depthOctaves ?? 0),
+  );
+  const comb = parameters.comb || {};
+  const combTimesMs = Array.isArray(comb.timesMs)
+    ? comb.timesMs : lines.map((line, index) =>
+      Number(line?.combTimeMs ?? defaults[index].combTimeMs));
+  const combFeedbacks = Array.isArray(comb.feedbacks)
+    ? comb.feedbacks : lines.map((line, index) =>
+      Number(line?.combFeedback ?? defaults[index].combFeedback));
+  module._tf_chain_set_multi_delay_comb(
+    chain,
+    Number(comb.type ?? 0),
+    ...Array.from({ length: 4 }, (_, index) =>
+      Number(combTimesMs[index] ?? 2)),
+    ...Array.from({ length: 4 }, (_, index) =>
+      Number(combFeedbacks[index] ?? 0.5)),
+    Number(comb.masterTimeScale ?? 1),
+    Number(comb.masterDepth ?? 0),
   );
 }
 
