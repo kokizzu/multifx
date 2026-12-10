@@ -2807,6 +2807,8 @@ public:
 
     void configure_multi_delay_global(
         float tempo_bpm, float low_cut_hz, float high_cut_hz,
+        std::uint32_t low_cut_slope_db_per_octave,
+        std::uint32_t high_cut_slope_db_per_octave,
         float input_gain_db, float mix, float level_db,
         std::uint32_t global_mix_enabled, float global_mix_offset) noexcept {
         auto* delay = static_cast<tabletfx::MultiDelay*>(effects_[72].effect.get());
@@ -2814,6 +2816,10 @@ public:
         parameters.tempo_bpm = tempo_bpm;
         parameters.low_cut_hz = low_cut_hz;
         parameters.high_cut_hz = high_cut_hz;
+        parameters.low_cut_slope_db_per_octave =
+            low_cut_slope_db_per_octave;
+        parameters.high_cut_slope_db_per_octave =
+            high_cut_slope_db_per_octave;
         parameters.input_gain_db = input_gain_db;
         parameters.mix = mix;
         parameters.level_db = level_db;
@@ -9539,12 +9545,16 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_line(
 
 TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_global(
     void* opaque, float tempo_bpm, float low_cut_hz, float high_cut_hz,
+    std::uint32_t low_cut_slope_db_per_octave,
+    std::uint32_t high_cut_slope_db_per_octave,
     float input_gain_db, float mix, float level_db,
     std::uint32_t global_mix_enabled, float global_mix_offset) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_multi_delay_global(
-            tempo_bpm, low_cut_hz, high_cut_hz, input_gain_db, mix, level_db,
-            global_mix_enabled, global_mix_offset);
+            tempo_bpm, low_cut_hz, high_cut_hz,
+            low_cut_slope_db_per_octave, high_cut_slope_db_per_octave,
+            input_gain_db, mix, level_db, global_mix_enabled,
+            global_mix_offset);
     }
 }
 

@@ -1,5 +1,6 @@
 #include "tabletfx/audio/wasapi_live_effect_processor.hpp"
 #include "tabletfx/audio/wasapi_live_host_options.hpp"
+#include "tabletfx/effects/multi_delay.hpp"
 
 #include <algorithm>
 #include <array>
@@ -62,6 +63,8 @@ bool test_live_host_option_parser() {
                     !options.four_band_resonator.global_mix_enabled &&
                     options.four_band_resonator
                             .global_mix_offset_percentage_points == 0.0F &&
+                    options.multi_delay.low_cut_slope_db_per_octave == 6U &&
+                    options.multi_delay.high_cut_slope_db_per_octave == 6U &&
                     !options.manual_thru_zero_flanger.tempo_sync &&
                     options.manual_thru_zero_flanger.tempo_bpm == 120.0F &&
                     options.manual_thru_zero_flanger.tap_division ==
@@ -78,6 +81,32 @@ bool test_live_host_option_parser() {
                         options.five_band_parametric_eq.bands.end(),
                         [](const auto& band) { return band.enabled; }),
                 "Windows output EQ starts bypassed and Five-band EQ starts enabled")) return false;
+
+    constexpr std::array<std::string_view, 6U> multi_delay_slope_args{
+        "--effect", "multi-delay",
+        "--multi-delay-low-cut-slope-db-oct", "36",
+        "--multi-delay-high-cut-slope-db-oct", "24"};
+    if (!expect(parse_wasapi_live_host_options(
+                    multi_delay_slope_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::multi_delay &&
+                    options.multi_delay.low_cut_slope_db_per_octave == 36U &&
+                    options.multi_delay.high_cut_slope_db_per_octave == 24U,
+                "parse Windows Multi-Delay cut slopes at their bounds")) return false;
+
+    constexpr std::array<std::string_view, 4U> multi_delay_bad_slope{
+        "--effect", "multi-delay",
+        "--multi-delay-low-cut-slope-db-oct", "35"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    multi_delay_bad_slope, options, error),
+                "reject a Windows Multi-Delay slope outside 6 dB steps")) return false;
+
+    constexpr std::array<std::string_view, 2U> multi_delay_slope_without_effect{
+        "--multi-delay-high-cut-slope-db-oct", "12"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    multi_delay_slope_without_effect, options, error) &&
+                    error.find("require --effect multi-delay") !=
+                        std::string::npos,
+                "require Multi-Delay selection for Windows slope controls")) return false;
 
     constexpr std::array<std::string_view, 10U> prime_accent_args{
         "--effect", "prime-drum-machine",
@@ -773,6 +802,103 @@ bool measure_output_eq_callback_budget() {
     return !bypassed.callback_failed() && !active.callback_failed();
 }
 
+bool test_multi_delay_live_callback() {
+    using tabletfx::MultiDelayParameters;
+    using tabletfx::MultiDelayTopology;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    MultiDelayParameters baseline_parameters;
+    baseline_parameters.topology = MultiDelayTopology::quad_tap;
+    baseline_parameters.time_ms = {1.0F, 2.0F, 3.0F, 4.0F};
+    baseline_parameters.pan = {0.5F, 0.5F, 0.5F, 0.5F};
+    baseline_parameters.low_cut_hz = 700.0F;
+    baseline_parameters.high_cut_hz = 3000.0F;
+    baseline_parameters.mix = 1.0F;
+    MultiDelayParameters steep_low_parameters = baseline_parameters;
+    steep_low_parameters.low_cut_slope_db_per_octave = 36U;
+    MultiDelayParameters steep_high_parameters = baseline_parameters;
+    steep_high_parameters.high_cut_slope_db_per_octave = 36U;
+
+    WasapiLiveEffectProcessor baseline(
+        WasapiLiveEffectId::multi_delay, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        {}, {}, baseline_parameters);
+    WasapiLiveEffectProcessor steep_low(
+        WasapiLiveEffectId::multi_delay, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        {}, {}, steep_low_parameters);
+    WasapiLiveEffectProcessor steep_high(
+        WasapiLiveEffectId::multi_delay, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        {}, {}, steep_high_parameters);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(baseline.supported() && steep_low.supported() &&
+                    steep_high.supported() &&
+                    baseline.configure_runtime(runtime) &&
+                    steep_low.configure_runtime(runtime) &&
+                    steep_high.configure_runtime(runtime),
+                "prepare Windows Multi-Delay processors at 48 kHz stereo")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> baseline_output{};
+    std::array<float, 256U> steep_low_output{};
+    std::array<float, 256U> steep_high_output{};
+    double low_slope_difference_energy = 0.0;
+    double high_slope_difference_energy = 0.0;
+    constexpr std::size_t kCallbacks = 96U;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const std::size_t absolute_frame = callback * 128U + frame;
+            const float phase = 6.28318530717958647692F *
+                static_cast<float>(absolute_frame) / 48000.0F;
+            const float sample = 0.24F * std::sin(phase * 220.0F) +
+                                 0.17F * std::sin(phase * 1100.0F) +
+                                 0.12F * std::sin(phase * 7200.0F) +
+                                 0.08F * std::sin(phase * 13000.0F);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline, input.data(), 2U, baseline_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &steep_low, input.data(), 2U, steep_low_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &steep_high, input.data(), 2U, steep_high_output.data(), 2U, 128U);
+        if (callback >= 8U) {
+            for (std::size_t sample = 0U; sample < baseline_output.size();
+                 ++sample) {
+                if (!std::isfinite(baseline_output[sample]) ||
+                    !std::isfinite(steep_low_output[sample]) ||
+                    !std::isfinite(steep_high_output[sample])) {
+                    return expect(false,
+                                  "Windows Multi-Delay output remains finite");
+                }
+                const double low_delta =
+                    static_cast<double>(steep_low_output[sample]) -
+                    baseline_output[sample];
+                const double high_delta =
+                    static_cast<double>(steep_high_output[sample]) -
+                    baseline_output[sample];
+                low_slope_difference_energy += low_delta * low_delta;
+                high_slope_difference_energy += high_delta * high_delta;
+            }
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    return expect(baseline.ready() && steep_low.ready() && steep_high.ready() &&
+                      low_slope_difference_energy > 1.0e-5 &&
+                      high_slope_difference_energy > 1.0e-5 &&
+                      allocations_before == allocations_after &&
+                      !baseline.callback_failed() &&
+                      !steep_low.callback_failed() &&
+                      !steep_high.callback_failed(),
+                  "Windows live-host Multi-Delay slopes change wet output without callback allocation");
+}
+
 bool test_plate_reverb_live_callback() {
     using tabletfx::PlateReverbParameters;
     using tabletfx::audio::WasapiLiveEffectId;
@@ -1223,6 +1349,10 @@ int main() {
                     selected == WasapiLiveEffectId::four_band_resonator &&
                     wasapi_live_effect_id(selected) == "four-band-resonator",
                 "stable project-authored Four-band Resonator ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("multi-delay", selected) &&
+                    selected == WasapiLiveEffectId::multi_delay &&
+                    wasapi_live_effect_id(selected) == "multi-delay",
+                "stable project-authored Multi-Delay ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
 
@@ -2188,6 +2318,7 @@ int main() {
 
     if (!expect(measure_output_eq_callback_budget(),
                 "measure active output EQ callback budget")) return 1;
+    if (!test_multi_delay_live_callback()) return 1;
     if (!test_plate_reverb_live_callback()) return 1;
     if (!test_four_band_resonator_mix_page_live_callback()) return 1;
     if (!test_mono_guitar_synth_callback()) return 1;

@@ -1778,3 +1778,15 @@ The six-model comparison and unresolved source gaps are tracked in `FLAGSHIP_EFF
 - [ ] Manual XR1 comparison/listening, installed firmware confirmation, and sustained Android/Linux/Windows device timing remain open.
 
 The handoff-named `make comparison-plan` and `make comparison-verify` targets are not defined in this checkout. The affected comparison rows were reviewed directly and `make -s test-docs` passes.
+
+## Fractal FM9-family Multi-Delay Low/High Cut slopes — 2026-12-11
+
+- [x] Verify the November 2026 Blocks Guide, printed p. 65 / PDF p. 66: Multi-Delay EQ lists Low Cut, Low Cut Slope, High Cut, and High Cut Slope; slope range is 6–36 dB/octave and EQ affects the delay sound, not dry audio. Defaults are unpublished. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.
+- [x] Add project-authored Low/High Cut slope selectors to existing Delay ID 72, with 6/12/18/24/30/36 choices and 6 dB/octave defaults. Preserve the prior one-pole response at 6 dB/octave; use fixed Butterworth cascades for steeper project settings. No picker entry or active-model count changes.
+- [x] Pass `make -s test-fractal-multitap-global-mix`: native regressions cover defaults, bounds/step snapping, attenuation, unchanged dry path/tap timing, and allocation-free 36 dB/octave processing.
+- [x] Pass `make -s web-test-fractal-multitap-global-mix` using the existing local Guitar-TECHS DI. HeadlessChrome 151 verifies control defaults/display, WASM routing and memory, browser/native chain agreement, and output differences of RMS 0.00233069 (Low Cut 700 Hz) and 0.00026543 (High Cut 2,500 Hz) between 6 and 36 dB/octave.
+- [x] Add the effect to the Windows WASAPI live-host path with discrete slope flags. `make -s test-windows-host` verifies parser bounds, required effect selection, audible wet output changes, finite processing, and no callback allocation. The final `make -s windows-cross-build` rebuilt and linked 7 affected MinGW targets, including the live host/shared core; the earlier 103-target full build preceded this host-option change. Physical Windows playback remains untested.
+- [x] Measure CPU and memory in `LATENCY_AND_QUALITY.md`: native state +320 B to 541,472 B; active WASM instance 541,388 B; no extra delay storage, fixed latency, or processing allocation. On Ryzen 9 5950X at 48 kHz stereo/128 frames, 36 dB/oct p95 is 0.2479% (Quad Parallel) and 0.2475% (Quad Series) of the 2.667 ms budget, versus 0.1552% and 0.1643% at 6 dB/oct; all profiles have 0/20,000 deadline misses.
+- [x] Pass `make -s test` (167/167 CTests, 13 audio-fixture checks, 6 descriptor checks), `make -s test-docs` (330 source requirements / 350 tracked rows), `make -s research-verify` (164 completed checkpoints / 18 queued items), `jq empty research-state.json`, and `git diff --check`.
+- [ ] Commit, push, and verify this checkpoint on upstream `main` before continuing.
+- [ ] Manual listening, physical FM9 comparison, exact Mark II Turbo/installed-firmware applicability, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain open. Do not claim Fractal settings, filter/DSP behavior, or sound parity.

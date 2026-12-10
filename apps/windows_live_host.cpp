@@ -31,7 +31,7 @@ void print_usage(const char* executable) {
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
-                 "four-band-resonator]"
+                 "four-band-resonator|multi-delay]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--lightspeed-drive 0..1] [--lightspeed-freq 0..1]"
                  " [--lightspeed-loudness-db -12..12]"
@@ -56,6 +56,8 @@ void print_usage(const char* executable) {
                  " [--four-band-resonator-balance-percent -100..100]"
                  " [--four-band-resonator-global-mix on|off]"
                  " [--four-band-resonator-global-mix-offset-pp -50..50]"
+                 " [--multi-delay-low-cut-slope-db-oct 6|12|18|24|30|36]"
+                 " [--multi-delay-high-cut-slope-db-oct 6|12|18|24|30|36]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -121,6 +123,10 @@ void print_usage(const char* executable) {
                  "(-100..+100%), and optional additive Global Mix offset "
                  "(-50..+50 pp) default neutral/off; these controls do not "
                  "claim Fractal DSP or setting parity.\n"
+              << "multi-delay uses the shared project Multi-Delay processor. "
+                 "Low/High Cut Slope default to 6 dB/oct; select 6, 12, 18, "
+                 "24, 30, or 36 with the corresponding options. These are "
+                 "project controls, not Fractal parameter or DSP parity.\n"
               << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
                  "Band gains are -12..12 dB; Master Q is 0.25..4. "
                  "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
@@ -181,7 +187,8 @@ int main(int argc, char** argv) {
                                         options.manual_thru_zero_flanger,
                                         options.prime_drum_machine,
                                         options.plate_reverb,
-                                        options.four_band_resonator);
+                                        options.four_band_resonator,
+                                        options.multi_delay);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
@@ -282,6 +289,13 @@ int main(int argc, char** argv) {
                   << (resonator.global_mix_enabled ? "on" : "off")
                   << ", global-mix-offset-pp="
                   << resonator.global_mix_offset_percentage_points;
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::multi_delay) {
+        std::cout << ", low-cut-slope-db-oct="
+                  << options.multi_delay.low_cut_slope_db_per_octave
+                  << ", high-cut-slope-db-oct="
+                  << options.multi_delay.high_cut_slope_db_per_octave;
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::fractal_chromatic_pitch) {

@@ -44,6 +44,28 @@ std::array<float, 40> render_impulse(tabletfx::MultiDelayParameters parameters) 
     return audio;
 }
 
+double render_sine_rms(tabletfx::MultiDelayParameters parameters,
+                       float frequency_hz) {
+    constexpr float sample_rate_hz = 8000.0F;
+    constexpr std::size_t frame_count = 16000U;
+    constexpr std::size_t measured_frames = 4096U;
+    tabletfx::MultiDelay delay(sample_rate_hz, 100.0F, parameters);
+    std::vector<float> audio(frame_count);
+    for (std::size_t frame = 0U; frame < frame_count; ++frame) {
+        const float time_seconds = static_cast<float>(frame) / sample_rate_hz;
+        audio[frame] = 0.2F * std::sin(
+            2.0F * 3.14159265358979323846F * frequency_hz * time_seconds);
+    }
+    delay.process(audio, 1U);
+    double sum_squares = 0.0;
+    const std::size_t start_frame = frame_count - measured_frames;
+    for (std::size_t frame = start_frame; frame < frame_count; ++frame) {
+        const double sample = static_cast<double>(audio[frame]);
+        sum_squares += sample * sample;
+    }
+    return std::sqrt(sum_squares / static_cast<double>(measured_frames));
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -253,6 +275,82 @@ void test_per_tap_bandpass_filters_only_feedback_returns() {
     partitioned.process(std::span<float>(partitioned_audio.data() + 37U, 91U), 1U);
     require(whole_audio == partitioned_audio,
             "band-pass feedback output must be invariant to callback partitioning");
+}
+
+void test_multitap_cut_slopes_and_project_bounds() {
+    tabletfx::MultiDelayParameters defaults{};
+    require(defaults.low_cut_slope_db_per_octave == 6U &&
+                defaults.high_cut_slope_db_per_octave == 6U,
+            "Multi-Delay cut slopes must default to 6 dB/octave for legacy response");
+
+    auto parameters = impulse_parameters();
+    parameters.low_cut_slope_db_per_octave = 0U;
+    parameters.high_cut_slope_db_per_octave = 99U;
+    tabletfx::MultiDelay bounded(8000.0F, 100.0F, parameters);
+    require(bounded.parameters().low_cut_slope_db_per_octave == 6U &&
+                bounded.parameters().high_cut_slope_db_per_octave == 36U,
+            "Multi-Delay cut slopes must clamp to the 6–36 dB/octave project range");
+    parameters = bounded.parameters();
+    parameters.low_cut_slope_db_per_octave = 11U;
+    parameters.high_cut_slope_db_per_octave = 34U;
+    bounded.configure(parameters);
+    require(bounded.parameters().low_cut_slope_db_per_octave == 12U &&
+                bounded.parameters().high_cut_slope_db_per_octave == 36U,
+            "Multi-Delay cut slopes must snap to 6 dB/octave increments");
+
+    auto low_cut_6_db = impulse_parameters();
+    low_cut_6_db.low_cut_hz = 1000.0F;
+    low_cut_6_db.high_cut_hz = 3500.0F;
+    low_cut_6_db.low_cut_slope_db_per_octave = 6U;
+    const double low_cut_6_rms = render_sine_rms(low_cut_6_db, 200.0F);
+    auto low_cut_36_db = low_cut_6_db;
+    low_cut_36_db.low_cut_slope_db_per_octave = 36U;
+    const double low_cut_36_rms = render_sine_rms(low_cut_36_db, 200.0F);
+    require(low_cut_36_rms < low_cut_6_rms * 0.01,
+            "steeper low-cut slopes must progressively attenuate sub-cutoff wet audio");
+
+    auto high_cut_6_db = impulse_parameters();
+    high_cut_6_db.low_cut_hz = 0.0F;
+    high_cut_6_db.high_cut_hz = 1000.0F;
+    high_cut_6_db.high_cut_slope_db_per_octave = 6U;
+    const double high_cut_6_rms = render_sine_rms(high_cut_6_db, 3000.0F);
+    auto high_cut_36_db = high_cut_6_db;
+    high_cut_36_db.high_cut_slope_db_per_octave = 36U;
+    const double high_cut_36_rms = render_sine_rms(high_cut_36_db, 3000.0F);
+    require(high_cut_36_rms < high_cut_6_rms * 0.02,
+            "steeper high-cut slopes must progressively attenuate above-cutoff wet audio");
+
+    auto dry_6_db = impulse_parameters();
+    dry_6_db.mix = 0.0F;
+    dry_6_db.low_cut_hz = 1000.0F;
+    dry_6_db.high_cut_hz = 1000.0F;
+    std::array<float, 40> dry_6{};
+    dry_6[0] = 1.0F;
+    tabletfx::MultiDelay dry_6_delay(8000.0F, 100.0F, dry_6_db);
+    dry_6_delay.process(dry_6, 1U);
+    auto dry_36_db = dry_6_db;
+    dry_36_db.low_cut_slope_db_per_octave = 36U;
+    dry_36_db.high_cut_slope_db_per_octave = 36U;
+    std::array<float, 40> dry_36{};
+    dry_36[0] = 1.0F;
+    tabletfx::MultiDelay dry_36_delay(8000.0F, 100.0F, dry_36_db);
+    dry_36_delay.process(dry_36, 1U);
+    require(dry_36 == dry_6,
+            "Multi-Delay slope filters must leave the dry path unchanged");
+
+    auto wet_latency = impulse_parameters();
+    wet_latency.low_cut_hz = 0.0F;
+    wet_latency.high_cut_hz = 1000.0F;
+    wet_latency.high_cut_slope_db_per_octave = 36U;
+    std::array<float, 40> wet_impulse{};
+    wet_impulse[0] = 1.0F;
+    tabletfx::MultiDelay latency_delay(8000.0F, 100.0F, wet_latency);
+    latency_delay.process(wet_impulse, 1U);
+    const auto first_wet = std::find_if(
+        wet_impulse.begin(), wet_impulse.end(),
+        [](float sample) { return std::abs(sample) > 1.0e-7F; });
+    require(static_cast<std::size_t>(first_wet - wet_impulse.begin()) == 8U,
+            "slope filters must add no fixed delay before the configured tap");
 }
 
 void test_multi_delay_comb_filter_modes_and_project_bounds() {
@@ -2090,6 +2188,10 @@ void test_memory_cap_reset_and_process_no_allocations() {
     parameters.ring_mod_mix[0] = 0.35F;
     parameters.master_ring_mod_mix = 1.0F;
     parameters.master_filter_q_scale = 0.75F;
+    parameters.low_cut_hz = 120.0F;
+    parameters.high_cut_hz = 12000.0F;
+    parameters.low_cut_slope_db_per_octave = 36U;
+    parameters.high_cut_slope_db_per_octave = 36U;
     parameters.bandpass_lfo.depth_octaves = 0.75F;
     parameters.master_comb_depth = 1.0F;
     parameters.ducker_threshold_db = -45.0F;
@@ -2135,6 +2237,7 @@ int main() {
         test_quad_tap_keeps_four_feedback_lines_independent();
         test_quad_tap_band_places_filters_outside_feedback_loop();
         test_per_tap_bandpass_filters_only_feedback_returns();
+        test_multitap_cut_slopes_and_project_bounds();
         test_multi_delay_comb_filter_modes_and_project_bounds();
         test_multi_delay_wet_ducker_and_project_bounds();
         test_multi_delay_input_select_routes_wet_source_and_detectors();

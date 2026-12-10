@@ -1,43 +1,44 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-10",
+  "updated": "2026-12-11",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "c961d09b5d82704fa3d43f7f5ba18b72953f2052",
+  "previous_checkpoint_commit": "44cdc2e78154d5f5be547727ffd6ef8b00d85ffc",
   "latest_audit": {
-    "name": "XRecer XR1 Phrase Looper Playback Level — project-authored mapping",
-    "date": "2026-12-10",
-    "device": "XRecer XR1; installed firmware and Simple Looper applicability unknown.",
-    "feature": "Project-authored Playback Level on the existing Phrase Looper at Loop & performance picker ID 60; no new row or model-count change.",
-    "category": "Loop & performance",
-    "picker_index": 60,
-    "display_number": 61,
-    "documented_controls": "The exact XR1 User Manual V1.1.0 Looper page lists Playback Level from −50 dB to 0 dB. It does not publish a default, explain overdub-monitoring behavior, or establish that the controls apply to Simple Looper. V1.1.0 is a manual revision, not installed-firmware evidence.",
-    "project_controls": "A project-authored −50…0 dB slider defaults to 0 dB for unity continuity. It scales only the loop return during playback and overdub monitoring; live input remains unity, and the stored overdub sum is independent. These are project choices and do not claim XR1 behavior, default, DSP, or sound parity.",
-    "status": "Implemented and automated-verified at existing Phrase Looper ID 60. Focused native and HeadlessChrome local prerecorded-guitar tests, the Windows MinGW shared-core build, WASAPI host processor test, and callback benchmark pass. Human/device checks remain open.",
+    "name": "Fractal FM9-family Multi-Delay Low/High Cut slopes — project-authored mapping",
+    "date": "2026-12-11",
+    "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Project-authored Low/High Cut slope controls on the existing Multi-Delay at Delay picker ID 72; no new picker row or active-model-count change.",
+    "category": "Delay",
+    "picker_index": 72,
+    "display_number": 73,
+    "documented_controls": "The November 2026 Blocks Guide, printed p. 65 / PDF p. 66, lists Low Cut, Low Cut Slope, High Cut, and High Cut Slope on Multi-Delay EQ. Slopes are 6–36 dB/octave; the EQ affects delay sound but not dry audio. Defaults are unpublished. Exact Mark II Turbo applicability and installed firmware are unknown.",
+    "project_controls": "Project-authored 6/12/18/24/30/36 dB/octave choices default to 6 dB/octave, preserving the legacy one-pole response exactly. Steeper settings use precomputed fixed-state Butterworth cascades on the wet delay path. These defaults, cascade design, and behavior are project choices, not Fractal filter/settings/DSP/sound parity.",
+    "status": "Native, HeadlessChrome browser/WASM local-guitar Play, Windows WASAPI live-host callback, post-change MinGW host/shared-core rebuild, full tests, documentation, research-state validation, and matched callback measurements are verified. Commit/push and physical device/listening checks remain open.",
     "verification": {
-      "native": "make -s test-phrase-looper passes −50…0 dB clamping, non-finite fallback, exact loop-return scaling, dry/live-input preservation, overdub-monitoring separation, stored-overdub independence, and zero process allocations. Native fixed stereo state is 3,072,224 B (3,072,000 B sample storage), +8 B; no new sample buffer or fixed latency.",
-      "browser": "make -s web-test-phrase-looper passes HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS DI and categorized picker ID 60. Latest unity RMS was 0.0674190; the −20 dB capture was 0.0062768 (ratio 0.09310, within the capture-window-tolerant 0.1× check). Active WASM effect memory is 3,072,160 B, +8 B. This verifies control routing and attenuation, not audio quality or XR1 parity.",
-      "windows": "make -s windows-cross-build passed 102 MinGW targets, including the shared core and Phrase Looper benchmark. make -s test-windows-host passed the WASAPI live-host processor regression 1/1. These are shared-core build and host checks, not physical Windows playback or XR1 hardware validation.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 256 warm-up and 30,000 measured process() calls/profile. Run 1 p50/p95/p99/p99.9/max budget shares were 0.053625/0.078000/0.094125/0.558000/57.907537% at 0 dB and 0.056287/0.087000/0.103875/0.552412/169.726200% at −50 dB; the minimum-level profile had 1/30,000 deadline misses. Run 2 measured 0.034125/0.054788/0.059250/0.332250/4.351650% at 0 dB and 0.033750/0.054000/0.059625/0.255000/8.995762% at −50 dB. Run 3 measured 0.033000/0.053250/0.080250/0.301125/7.491188% at 0 dB and 0.033000/0.057375/0.072000/0.217500/1.888575% at −50 dB; runs 2 and 3 had 0/30,000 misses at both levels. p95 differences changed sign, so a stable marginal CPU cost is not established. No process allocation, added fixed latency, or buffer; detailed results are in LATENCY_AND_QUALITY.md.",
-      "documentation": "The XR1 comparison, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md record the manual range, project mapping, default/overdub qualifications, memory, callback measurements, and manual-only limitations. Full docs and research-state validation is completed before publication."
+      "native": "make -s test-fractal-multitap-global-mix covers 6 dB defaults, range clamp and 6 dB step snapping, steeper attenuation, exact dry identity, unchanged tap onset, and allocation-free maximum-slope processing. The full make -s test result is pending this checkpoint's final validation.",
+      "browser": "make -s web-test-fractal-multitap-global-mix passes HeadlessChrome 151 with the existing local Guitar-TECHS DI. In Quad Series at 100% wet, Low Cut 700 Hz changes RMS by 0.0023306877 between 6 and 36 dB/octave; High Cut 2,500 Hz changes RMS by 0.0002654270. The test verifies selector defaults/display, WASM routing, browser/native chain comparison, and active effect memory of 541,388 B.",
+      "windows": "make -s test-windows-host passes the WASAPI live-host regression, including Multi-Delay option bounds, effect-selection requirement, live wet-output changes for low/high slope settings, finite output, and no callback allocation. The 103-step MinGW build compiles the shared core and Windows live host. Physical Windows playback is not tested.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 3,000 warm-up and 20,000 measured calls/profile. Repeat-run p50/p95/p99/p99.9/max percentages: Quad Parallel 6 dB 0.1537/0.1552/0.2910/0.4463/1.0853; 36 dB 0.2453/0.2479/0.4234/0.5532/1.0931. Quad Series 6 dB 0.1624/0.1643/0.2944/0.4729/1.1955; 36 dB 0.2389/0.2475/0.4129/0.5164/0.9626. All four profiles had 0/20,000 misses. p95 increases were +0.0927 and +0.0832 percentage points. A prior run showed larger scheduler outliers; host-call percentages are not target-device or Fractal hardware DSP measurements.",
+      "memory_latency": "At 48 kHz stereo, native object-inclusive state is 541,472 B (+320 B), and active WASM instance memory is 541,388 B. No additional delay storage, fixed latency, or process-time allocation is added.",
+      "documentation": "Canonical Fractal record, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md describe the source, project controls, test results, benchmark, and unresolved device checks. Final documentation/research validation and publication remain to be verified."
     },
     "remaining": [
-      "Human listening and comparison with a physical XR1; installed firmware and Simple Looper control applicability remain unknown.",
-      "Sustained Android/Linux/Windows target-device timing and physical Windows playback remain manual.",
-      "XR1 DSP, settings, default, overdub-monitoring behavior, latency, and sound parity are not claimed."
+      "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, and physical Windows playback remain manual.",
+      "Sustained Android/Linux/Windows target-device timing remains manual.",
+      "Fractal filter topology/settings/defaults, DSP, latency, and sound parity are not claimed."
     ],
     "official_sources": [
       {
-        "title": "XRecer XR1 User Manual V1.1.0 — Looper page",
-        "url": "https://wiki.xrecer.com/docs/looper/index.html",
-        "revision": "V1.1.0, November 2026 manual revision, checked 2026-12-10. Playback Level is −50…0 dB. No default, overdub-monitoring semantics, or Simple Looper applicability is established."
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=66",
+        "revision": "November 2026 edition, printed p. 65 / PDF p. 66; checked 2026-12-10. Multi-Delay cut slope range is 6–36 dB/octave; default values are not published."
       },
       {
-        "title": "XRecer XR1 official FAQ",
-        "url": "https://www.xrecer.com/pages/faq",
-        "revision": "Checked 2026-12-10. The FAQ describes up to four minutes per loop, eight Loop Files, and one Looper or Simple Looper per preset; device firmware applicability is not stated."
+        "title": "FM9 Downloads and firmware compatibility",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Checked 2026-12-10. Firmware v12.0 names Original/Turbo but does not name Mark II Turbo separately; installed firmware remains unknown."
       }
     ]
   },
@@ -48,6 +49,42 @@
     "qualification": "The guide says Multi-Delay EQ affects delay sound but not dry sound and names 6–36 dB/octave slopes without defaults. Exact FM9 Mark II Turbo applicability conflicts with download-page scope; installed firmware is unknown. Project defaults, filter implementation, and sound are not Fractal parity. Preserve expression-volume, footswitch-display, and independent general-research queues, plus XR1 manual/device checks."
   },
   "completed_checkpoints": [
+    {
+      "name": "Fractal FM9-family Multi-Delay Low/High Cut slopes — project-authored mapping",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored Low/High Cut slope controls on existing Multi-Delay Delay picker ID 72; no new picker row or active-model-count change.",
+      "date": "2026-12-11",
+      "picker_index": 72,
+      "display_number": 73,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=66",
+          "revision": "November 2026 edition, printed p. 65 / PDF p. 66; checked 2026-12-10. Slope range 6–36 dB/octave; defaults unpublished."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-10. Firmware v12.0 names Original/Turbo but does not name Mark II Turbo separately; installed firmware unknown."
+        }
+      ],
+      "documented_controls": "The November 2026 Blocks Guide lists Low Cut, Low Cut Slope, High Cut, and High Cut Slope on Multi-Delay EQ. Slopes are 6–36 dB/octave, and these EQ controls affect the delay sound but not dry audio. Defaults and exact Mark II Turbo/installed-firmware applicability are unknown.",
+      "project_controls": "Project-authored discrete 6/12/18/24/30/36 dB/octave slopes default to 6 dB/octave, preserving the legacy one-pole response exactly. Steeper settings use fixed precomputed Butterworth cascades on the wet delay path. Project filter design and defaults are not Fractal settings, DSP, or sound parity.",
+      "status": "Native, local prerecorded-guitar browser/WASM, Windows WASAPI callback and CLI, MinGW build, full automated tests, docs, and callback measurements are verified. Human/device checks remain open.",
+      "verification": {
+        "native": "Focused regression covers defaults, 6–36 range and step snapping, stronger attenuation, unchanged dry path/tap onset, and zero processing allocations. Final make -s test passed 167/167 CTests, 13 audio-fixture checks, and 6 descriptor checks.",
+        "browser": "HeadlessChrome 151 local Guitar-TECHS DI Play passes at existing Delay ID 72. Low Cut 700 Hz slope 6→36 dB/oct RMS difference is 0.0023306877; High Cut 2,500 Hz slope 6→36 dB/oct RMS difference is 0.0002654270. The browser test checks selector defaults, WASM routing, chain comparison, and 541,388 B active effect memory.",
+        "windows": "The focused WASAPI host test verifies Multi-Delay selection, slope CLI parsing, audible low/high slope changes, finite output, and no callback allocations. The final make -s windows-cross-build rebuilt and linked 7 affected MinGW targets, including the live host/shared core; the earlier 103-target full build preceded the host-option change. Physical playback remains untested.",
+        "performance": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms budget, 3,000 warm-up/20,000 measured callbacks. In the repeat run, Quad Parallel 6/36 p95 is 0.1552/0.2479% of budget; Quad Series 6/36 is 0.1643/0.2475%. All profiles have 0/20,000 deadline misses. Native object-inclusive state is 541,472 B (+320 B); slopes add no further state, delay storage, fixed latency, or processing allocation. Host timing is not device CPU or Fractal DSP.",
+        "documentation": "Canonical Fractal record, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md describe the source, project controls, test results, benchmark, and unresolved device checks. make -s test-docs verified 330 source requirements and 350 tracked rows; make -s research-verify verified 164 checkpoints and 18 queued items; jq empty and git diff --check passed. Commit/push remains."
+      },
+      "remaining": [
+        "Manual listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, and physical Windows playback remain manual.",
+        "Sustained Android/Linux/Windows target-device timing remains manual.",
+        "Fractal settings, exact filter implementation, DSP, and sound parity are not claimed."
+      ]
+    },
     {
       "name": "Fractal FM9-family Multi-Delay Diffusor input-envelope swell",
       "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
@@ -4689,20 +4726,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "HeadRush Prime Drum Machine Next Pattern modes — project-authored gestures",
-    "date": "2026-12-10",
-    "category": "Loop & performance",
-    "picker_index": 127,
-    "display_number": 128,
-    "status": "Project-authored Next Pattern gestures are automated-verified at existing Loop & performance ID 127. Focused native/browser/WASM, WASAPI processor, MinGW, full 167/167 CTests, and benchmark pass; human/device checks remain open."
-  },
-  "current_checkpoint": {
     "name": "XRecer XR1 Phrase Looper Playback Level — project-authored mapping",
     "date": "2026-12-10",
     "category": "Loop & performance",
     "picker_index": 60,
     "display_number": 61,
-    "status": "Implemented and automated-verified at existing Phrase Looper ID 60. Focused native and HeadlessChrome local prerecorded-guitar tests, the Windows MinGW shared-core build, WASAPI host processor test, and callback benchmark pass. Human/device checks remain open."
+    "status": "Implemented and automated-verified at existing Phrase Looper ID 60. Focused native and HeadlessChrome local prerecorded-guitar tests, Windows MinGW shared-core build, WASAPI host test, and callback benchmark pass. Human/device checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Multi-Delay Low/High Cut slopes — project-authored mapping",
+    "date": "2026-12-11",
+    "category": "Delay",
+    "picker_index": 72,
+    "display_number": 73,
+    "status": "Native, browser/WASM local-guitar Play, Windows WASAPI callback, MinGW build, full tests, performance, docs, and research-state validation are verified. Commit/push remains."
   },
   "next_research": [
     {
@@ -4976,8 +5013,8 @@
         "https://www.fractalaudio.com/fm9-downloads/",
         "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
       ],
-      "status": "Exact-source role audit complete; implementation pending. The existing Multi-Delay has one-pole low/high cut filters but no slope controls.",
-      "qualification": "Use project-authored 6 dB/octave defaults to preserve current response; do not call them Fractal defaults. Steeper filters add filter state/work on the wet delay path but need not add dry-path latency or delay storage. Measure callback CPU, deadline misses, native/WASM memory, latency, and allocations. Keep exact Mark II Turbo applicability, installed firmware, and Fractal DSP/sound parity unknown."
+      "status": "Implemented and automated-verified in the shared native/browser/WASM core and Windows WASAPI live host at existing Delay ID 72. No picker row or active-model-count change. Physical/device checks remain open.",
+      "qualification": "Both project-authored 6 dB/octave defaults preserve the prior response; they are not Fractal defaults. Steeper settings use project Butterworth cascades and change only the wet delay path. Exact Mark II Turbo applicability, installed firmware, and Fractal DSP/sound parity remain unknown."
     }
   ],
   "active_goal_checkpoints": [

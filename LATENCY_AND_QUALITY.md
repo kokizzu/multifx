@@ -3435,3 +3435,24 @@ On the AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release build, the maximum 192,000-f
 The first run includes host scheduling outliers, including one deadline miss in the −50 dB profile; runs two and three had no misses. The p95 difference changed sign across runs, so these measurements do not establish a stable marginal CPU cost. The two cleanest runs kept both p95 values near 0.055% of one callback budget. The control adds a gain multiply per loop-return sample, with no observed repeatable p95 increase. These isolated desktop measurements are not a device guarantee.
 
 The HeadlessChrome 151 / WASM browser test used the existing local prerecorded Guitar-TECHS DI, then replayed the captured phrase through the same picker path with silent live input. The latest −20 dB capture measured 0.0062768 RMS versus 0.0674190 at unity (ratio 0.09310; expected approximately 0.1, with capture-window variation). Native coverage verifies exact sample scaling, −50…0 dB clamping, non-finite input handling, overdub-monitoring separation, preserved stored overdub audio, and zero process allocations. The browser reports 3,072,160 B effect memory, +8 B from the prior state. The 102-target Windows MinGW build and WASAPI live-host processor regression pass; they do not constitute physical Windows device playback or XR1 hardware verification. No XR1 defaults, control law, DSP, sound, or firmware parity is claimed.
+
+## Fractal Multi-Delay Low/High Cut slopes — 2026-12-11
+
+The project-authored slope controls are on the existing Multi-Delay at Delay picker ID 72. Native and WASM defaults are 6 dB/octave on both cut filters; this follows the Fractal Blocks Guide's documented 6–36 dB/octave range while preserving the previous one-pole response exactly. Settings step by 6 dB/octave through 36. The source publishes no defaults. Both filters affect only the wet delay path. The project uses fixed, precomputed Butterworth cascade sections for steeper settings, with no heap use or coefficient calculations in `process()`. It adds no delay storage or fixed path latency and allocates nothing while processing.
+
+At 48 kHz stereo, native object-inclusive state is 541,472 B (+320 B); the focused browser reports 541,388 B for the active WASM Multi-Delay instance. These values include the existing delay storage and are not the incremental filter-state size alone.
+
+HeadlessChrome 151 played the existing local Guitar-TECHS DI at 48 kHz. In Quad Series with 100% wet mix, moving Low Cut at 700 Hz from 6 to 36 dB/octave changed the captured output by RMS 0.0023306877; moving High Cut at 2,500 Hz from 6 to 36 dB/octave changed it by RMS 0.0002654270. The browser check also verifies 6 dB/octave defaults, displayed values, WASM parameter routing, native/browser chain agreement, and active effect memory. These fixture-specific differences establish that both controls reach the wet audio path; they are not response curves or listening-quality results.
+
+The focused native test covers project defaults, clamp/snap behavior, stronger attenuation, dry-path identity, unchanged tap onset, and allocation-free processing at maximum slope. The Windows host test checks `--effect multi-delay`, both discrete slope options, invalid-step and missing-effect rejection, live callback output, finite samples, and zero callback allocations. The final `make -s windows-cross-build` rebuilt and linked 7 affected MinGW targets, including the shared C++ core and live host. An earlier 103-target full build preceded the host-option change; no physical Windows playback was done.
+
+The matched Linux Release benchmark used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 3,000 warm-up and 20,000 measured callbacks. The repeat run produced:
+
+| Multi-Delay topology / slope profile | p50 / p95 / p99 / p99.9 / max (% of callback budget) | Native state | Deadline misses |
+|---|---:|---:|---:|
+| Quad Parallel, 6 dB/oct both cuts | 0.1537 / 0.1552 / 0.2910 / 0.4463 / 1.0853 | 541,472 B | 0/20,000 |
+| Quad Parallel, 36 dB/oct both cuts | 0.2453 / 0.2479 / 0.4234 / 0.5532 / 1.0931 | 541,472 B | 0/20,000 |
+| Quad Series, 6 dB/oct both cuts | 0.1624 / 0.1643 / 0.2944 / 0.4729 / 1.1955 | 541,472 B | 0/20,000 |
+| Quad Series, 36 dB/oct both cuts | 0.2389 / 0.2475 / 0.4129 / 0.5164 / 0.9626 | 541,472 B | 0/20,000 |
+
+The matched p95 rises by 0.0927 percentage points for Quad Parallel and 0.0832 points for Quad Series. In this repeat, the 36 dB/oct profiles stayed below 0.25% of the callback budget at p95, with no deadline misses. An earlier run had host-scheduling spikes (including 0.4245% p95 for Quad Series at 36 dB/octave) but also 0/20,000 misses. These are isolated processor-call measurements, not whole-chain/device CPU or Fractal's hardware DSP meter; system timing varies, so the repeats do not establish a stable marginal cost. The additional 320 B is fixed across settings; increasing slope adds no further memory.

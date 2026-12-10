@@ -199,6 +199,10 @@ struct MultiDelayParameters {
     // The stereo dry path is unchanged. Mono input uses its sole channel for
     // every selection. SUM preserves the existing half-sum default behavior.
     MultiDelayInputSelect input_select = MultiDelayInputSelect::sum;
+    // Project-authored Butterworth cut slopes, quantized to 6 dB/octave
+    // steps. Six preserves the pre-existing one-pole response exactly.
+    std::uint32_t low_cut_slope_db_per_octave = 6U;
+    std::uint32_t high_cut_slope_db_per_octave = 6U;
 };
 
 /*
@@ -305,6 +309,18 @@ public:
     void reset() noexcept override;
 
 private:
+    struct BandpassCoefficients {
+        float b0 = 1.0F;
+        float b1 = 0.0F;
+        float b2 = 0.0F;
+        float a1 = 0.0F;
+        float a2 = 0.0F;
+    };
+    struct BandpassState {
+        float z1 = 0.0F;
+        float z2 = 0.0F;
+    };
+
     static constexpr float kMinimumSampleRate = 8000.0F;
     static constexpr float kMaximumSampleRate = 384000.0F;
     static constexpr float kMinimumDelayMs = 1.0F;
@@ -376,6 +392,11 @@ private:
                                           std::size_t line) const noexcept;
     [[nodiscard]] float read_voice_delay(std::size_t line) const noexcept;
     [[nodiscard]] float filter_line(float input, std::size_t line) noexcept;
+    void prepare_cut_filter_coefficients() noexcept;
+    [[nodiscard]] static float apply_cut_filter(
+        float input, const std::array<BandpassCoefficients, 3U>& coefficients,
+        std::array<BandpassState, 3U>& states,
+        std::uint8_t section_count) noexcept;
     [[nodiscard]] float apply_bandpass(float input,
                                        std::size_t line) noexcept;
     [[nodiscard]] float apply_comb_filter(float input,
@@ -428,17 +449,14 @@ private:
     std::array<float, multi_delay_line_count> low_cut_input_{};
     std::array<float, multi_delay_line_count> low_cut_output_{};
     std::array<float, multi_delay_line_count> high_cut_output_{};
-    struct BandpassCoefficients {
-        float b0 = 1.0F;
-        float b1 = 0.0F;
-        float b2 = 0.0F;
-        float a1 = 0.0F;
-        float a2 = 0.0F;
-    };
-    struct BandpassState {
-        float z1 = 0.0F;
-        float z2 = 0.0F;
-    };
+    std::array<BandpassCoefficients, 3U> low_cut_slope_coefficients_{};
+    std::array<BandpassCoefficients, 3U> high_cut_slope_coefficients_{};
+    std::array<std::array<BandpassState, 3U>, multi_delay_line_count>
+        low_cut_slope_state_{};
+    std::array<std::array<BandpassState, 3U>, multi_delay_line_count>
+        high_cut_slope_state_{};
+    std::uint8_t low_cut_slope_section_count_ = 0U;
+    std::uint8_t high_cut_slope_section_count_ = 0U;
     std::array<BandpassCoefficients, multi_delay_line_count>
         bandpass_coefficients_{};
     std::array<BandpassState, multi_delay_line_count> bandpass_state_{};

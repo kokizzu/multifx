@@ -1,5 +1,11 @@
 # Fractal Audio Systems
 
+### FM9-family Multi-Delay Low/High Cut slopes — project-authored (2026-12-11)
+
+The November 2026 [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=66), printed p. 65, lists Low Cut, Low Cut Slope, High Cut, and High Cut Slope on the Multi-Delay EQ page. It says EQ changes the delay sound but not the dry sound and specifies 6–36 dB/octave slopes. It publishes no defaults. The Guide names the FM9 family; the [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/) lists v12.0 for Original/Turbo and does not name Mark II Turbo separately. Exact applicability and installed firmware remain unknown.
+
+TabletFX exposes project-authored Low/High Cut slopes at existing Delay picker ID 72, with 6, 12, 18, 24, 30, and 36 dB/octave choices. Both default to 6 dB/octave, preserving the previous one-pole response exactly; steeper project settings use precomputed Butterworth cascades in the existing wet delay path. These implementation choices do not claim Fractal filter topology, defaults, settings, DSP, or sound parity. They add 320 B of fixed native state (541,472 B total at 48 kHz stereo), no delay storage, no added fixed latency, and no processing-time allocation. Browser/WASM memory, output checks, and matched host CPU profiles are recorded in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
+
 ### FM9-family Multi-Delay Input Select (2026-12-10)
 
 The November 2026 [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6), printed p. 4, defines Input Select as LEFT, RIGHT, or SUM L+R, with SUM as the default. The Multitap Delay Mix page also lists Input Select (printed p. 68). The guide describes stereo input handling but does not specify how an implementation should handle mono input. FM9 Downloads lists firmware v12.0 for Original/Turbo but does not name Mark II Turbo separately; exact applicability and installed firmware remain unknown.

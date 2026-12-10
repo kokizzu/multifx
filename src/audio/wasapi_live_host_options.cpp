@@ -170,6 +170,7 @@ bool parse_wasapi_live_host_options(
     bool prime_drum_machine_option_seen = false;
     bool plate_reverb_option_seen = false;
     bool four_band_resonator_option_seen = false;
+    bool multi_delay_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -255,6 +256,27 @@ bool parse_wasapi_live_host_options(
                 }
             }
             four_band_resonator_option_seen = true;
+            continue;
+        }
+        if (option == "--multi-delay-low-cut-slope-db-oct" ||
+            option == "--multi-delay-high-cut-slope-db-oct") {
+            if (argument >= arguments.size()) {
+                error = std::string(option) + " requires one of 6, 12, 18, 24, 30, or 36";
+                return false;
+            }
+            unsigned slope = 0U;
+            if (!parse_unsigned(arguments[argument++], slope) ||
+                slope < 6U || slope > 36U || slope % 6U != 0U) {
+                error = std::string(option) +
+                        " must be 6, 12, 18, 24, 30, or 36 dB/oct";
+                return false;
+            }
+            if (option == "--multi-delay-low-cut-slope-db-oct") {
+                parsed.multi_delay.low_cut_slope_db_per_octave = slope;
+            } else {
+                parsed.multi_delay.high_cut_slope_db_per_octave = slope;
+            }
+            multi_delay_option_seen = true;
             continue;
         }
         if (option == "--prime-drum-accent-select") {
@@ -788,6 +810,11 @@ bool parse_wasapi_live_host_options(
         parsed.selected_effect != WasapiLiveEffectId::four_band_resonator) {
         error = "Four-band Resonator Mix-page controls require "
                 "--effect four-band-resonator";
+        return false;
+    }
+    if (multi_delay_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::multi_delay) {
+        error = "Multi-Delay slope controls require --effect multi-delay";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

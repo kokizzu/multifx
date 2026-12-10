@@ -16,6 +16,7 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     setPlaybackOffset,
     defaults,
     effectNames,
+    effectMemory: readEffectMemory,
     updateOptions,
     controls,
   } = context;
@@ -88,6 +89,7 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     await processorReady;
     const workletNode = getWorkletNode();
     const decodedAudio = getDecodedAudio();
+    const memoryByEffect = readEffectMemory();
     originalDecodedAudio = decodedAudio;
     const audioContext = getAudioContext();
     if (!workletNode || !decodedAudio || !audioContext) {
@@ -97,13 +99,21 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     if (pickerRow?.dataset.category !== "delay" ||
         pickerRow.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
         !effectNames[72]?.toLowerCase().includes("multi-delay") ||
+        !Array.isArray(memoryByEffect) || memoryByEffect.length !== effectNames.length ||
+        !(memoryByEffect[72] > 0) ||
         controls.globalMixEnabled.checked ||
         controls.globalMixOffset.value !== "0" ||
         controls.globalMixOffset.min !== "-50" ||
         controls.globalMixOffset.max !== "50" ||
         controls.inputSelect.value !== "2" ||
+        controls.lowCutSlope.value !== "6" ||
+        controls.highCutSlope.value !== "6" ||
+        controls.lowCutSlope.parentElement.querySelector("output")?.value !== "6 dB/oct" ||
+        controls.highCutSlope.parentElement.querySelector("output")?.value !== "6 dB/oct" ||
         controls.inputSelect.parentElement.querySelector("output")?.value !== "Sum L+R" ||
         defaults.inputSelect !== 2 ||
+        defaults.lowCutSlopeDbPerOctave !== 6 ||
+        defaults.highCutSlopeDbPerOctave !== 6 ||
         defaults.globalMixEnabled !== false || defaults.globalMixOffset !== 0 ||
         defaults.ringMod?.masterMix !== 0 ||
         defaults.ringMod?.masterFrequencyScale !== 1 ||
@@ -265,7 +275,9 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       controls.inputSelect.value = "2";
       controls.tempo.value = "120";
       controls.lowCut.value = "20";
+      controls.lowCutSlope.value = "6";
       controls.highCut.value = "20000";
+      controls.highCutSlope.value = "6";
       controls.inputGain.value = "0";
       controls.mix.value = "25";
       controls.level.value = "0";
@@ -312,6 +324,7 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       enabled, offsetPoints, ringModEnabled = false, chorusEnabled = false,
       bandpassMasterQ = null, bandpassLfoDepthOctaves = null,
       duckerSettings = null, diffusorSettings = null, inputSelect = null,
+      cutSlopeSettings = null,
     ) => {
       setControls();
       controls.globalMixEnabled.checked = enabled;
@@ -376,6 +389,21 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         controls.lineControls.forEach((line, index) => {
           line.level.value = index === 0 ? "100" : "0";
           line.pan.value = "50";
+        });
+      }
+      if (cutSlopeSettings) {
+        controls.topology.value = "3";
+        controls.inputSelect.value = "2";
+        controls.mix.value = "100";
+        controls.lowCut.value = String(cutSlopeSettings.lowCutHz);
+        controls.lowCutSlope.value = String(cutSlopeSettings.lowCutSlope);
+        controls.highCut.value = String(cutSlopeSettings.highCutHz);
+        controls.highCutSlope.value = String(cutSlopeSettings.highCutSlope);
+        controls.lineControls.forEach((line, index) => {
+          line.level.value = index === 0 ? "100" : "0";
+          line.pan.value = "50";
+          line.feedback.value = "0";
+          line.crossFeedback.value = "0";
         });
       }
       if (chorusEnabled) {
@@ -527,6 +555,22 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         qLeft: 0, qRight: 0, spreadPercent: 0,
         swell: { enabled: true, thresholdDb: -70, attackMs: 400, releaseMs: 15 } },
     );
+    const lowCutSlope6 = await captureAt(
+      false, 0, false, false, null, null, null, null, null,
+      { lowCutHz: 700, lowCutSlope: 6, highCutHz: 20000, highCutSlope: 6 },
+    );
+    const lowCutSlope36 = await captureAt(
+      false, 0, false, false, null, null, null, null, null,
+      { lowCutHz: 700, lowCutSlope: 36, highCutHz: 20000, highCutSlope: 6 },
+    );
+    const highCutSlope6 = await captureAt(
+      false, 0, false, false, null, null, null, null, null,
+      { lowCutHz: 0, lowCutSlope: 6, highCutHz: 2500, highCutSlope: 6 },
+    );
+    const highCutSlope36 = await captureAt(
+      false, 0, false, false, null, null, null, null, null,
+      { lowCutHz: 0, lowCutSlope: 6, highCutHz: 2500, highCutSlope: 36 },
+    );
     const duckerCaptures = [];
     for (const [topology, name] of [
       [0, "quad-parallel"], [1, "quad-series"], [3, "quad-tap"],
@@ -608,6 +652,12 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     const dryDiffusorSwellDifference = rmsDifference(
       dryDiffusorSwellOff, dryDiffusorSwellOn, reference.channels,
     );
+    const lowCutSlopeDifference = rmsDifference(
+      lowCutSlope6, lowCutSlope36, reference.channels,
+    );
+    const highCutSlopeDifference = rmsDifference(
+      highCutSlope6, highCutSlope36, reference.channels,
+    );
     if (disabledRms.rms > 1.0e-7 || disabledRms.offsetFrames !== 0 ||
         enabledRms.rms < 1.0e-5 ||
         ringModRms.rms < 1.0e-5 || chorusRms.rms < 1.0e-5 ||
@@ -630,7 +680,11 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     }
     if (inputSumAverage.rms > 1.0e-6 || inputSumAverage.offsetFrames !== 0) {
       throw new Error(
-        `Multi-Delay SUM input selection must average the selected Left and Right wet paths (RMS ${inputSumAverage.rms}, offset ${inputSumAverage.offsetFrames}).`,
+        `Multi-Delay SUM input selection must average the selected Left and Right wet paths ` +
+        `(RMS ${inputSumAverage.rms}, offset ${inputSumAverage.offsetFrames}, ` +
+        `slopes ${controls.lowCutSlope.value}/${controls.highCutSlope.value}, ` +
+        `first samples SUM=${Array.from(inputSum.slice(0, 8)).join(",")}, ` +
+        `average=${Array.from(selectedInputAverage.slice(0, 8)).join(",")}).`,
       );
     }
     if (syntheticInputDifference.rms < 1.0e-5 ||
@@ -652,9 +706,17 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         `Multi-Delay Ducker changed the dry-only capture (RMS ${dryDuckerDifference.rms}, offset ${dryDuckerDifference.offsetFrames}).`,
       );
     }
+    if (lowCutSlopeDifference.rms < 1.0e-5 ||
+        highCutSlopeDifference.rms < 1.0e-5) {
+      throw new Error(
+        `Multi-Delay cut slopes did not alter local guitar playback enough ` +
+        `(low ${lowCutSlopeDifference.rms}, high ${highCutSlopeDifference.rms}).`,
+      );
+    }
     return {
       category: "Delay",
       effectIndex: 72,
+      effectMemoryBytes: memoryByEffect[72],
       defaultEnabled: false,
       defaultOffsetPoints: 0,
       disabledOffsetRms: disabledRms.rms,
@@ -680,6 +742,8 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       diffusorTimeLfoOutputDifferenceRms: diffusorTimeLfoRms.rms,
       diffusorFilterLfoOutputDifferenceRms: diffusorFilterLfoRms.rms,
       diffusorSwellOutputDifferenceRms: diffusorSwellRms.rms,
+      lowCutSlope6Vs36Rms: lowCutSlopeDifference.rms,
+      highCutSlope6Vs36Rms: highCutSlopeDifference.rms,
       dryDiffusorSwellOutputDifferenceRms: dryDiffusorSwellDifference.rms,
       duckerTopologies: duckerCaptures,
       dryDuckerOutputDifferenceRms: dryDuckerDifference.rms,

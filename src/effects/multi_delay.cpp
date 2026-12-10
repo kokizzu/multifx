@@ -21,6 +21,11 @@ float next_random_lfo_value(std::uint32_t& state) noexcept {
     return unit * 2.0F - 1.0F;
 }
 
+std::uint32_t bounded_cut_slope(std::uint32_t requested) noexcept {
+    const std::uint32_t bounded = std::clamp(requested, 6U, 36U);
+    return ((bounded + 3U) / 6U) * 6U;
+}
+
 } // namespace
 
 MultiDelay::MultiDelay(float sample_rate, float max_delay_ms,
@@ -201,6 +206,10 @@ std::size_t MultiDelay::delay_samples(std::size_t line) const noexcept {
 void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
     const bool was_quad_tape =
         parameters_.topology == MultiDelayTopology::quad_tape;
+    const std::uint32_t previous_low_cut_slope =
+        parameters_.low_cut_slope_db_per_octave;
+    const std::uint32_t previous_high_cut_slope =
+        parameters_.high_cut_slope_db_per_octave;
     const float maximum_time = std::max(
         kMinimumDelayMs, std::min(kMaximumDelayMs, maximum_delay_ms()));
     parameters.tempo_bpm = bounded(parameters.tempo_bpm,
@@ -576,6 +585,16 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
         parameters.high_cut_hz < parameters.low_cut_hz) {
         parameters.high_cut_hz = parameters.low_cut_hz;
     }
+    parameters.low_cut_slope_db_per_octave = bounded_cut_slope(
+        parameters.low_cut_slope_db_per_octave);
+    parameters.high_cut_slope_db_per_octave = bounded_cut_slope(
+        parameters.high_cut_slope_db_per_octave);
+    const bool low_cut_slope_changed =
+        parameters.low_cut_slope_db_per_octave != previous_low_cut_slope;
+    const bool high_cut_slope_changed =
+        parameters.high_cut_slope_db_per_octave != previous_high_cut_slope;
+    if (low_cut_slope_changed) low_cut_slope_state_.fill({});
+    if (high_cut_slope_changed) high_cut_slope_state_.fill({});
     parameters.input_gain_db = bounded(parameters.input_gain_db,
         parameters_.input_gain_db, -24.0F, 24.0F);
     parameters.mix = bounded(parameters.mix, parameters_.mix, 0.0F, 1.0F);
@@ -626,6 +645,7 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
     high_cut_coefficient_ = 1.0F - std::exp(
         -2.0F * static_cast<float>(kPiOverTwo) * 2.0F *
         parameters_.high_cut_hz / sample_rate_);
+    prepare_cut_filter_coefficients();
 
     for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
         line_gains_[line] = parameters_.level[line];
@@ -951,17 +971,98 @@ void MultiDelay::advance_ring_modulators() noexcept {
 float MultiDelay::filter_line(float input, std::size_t line) noexcept {
     float value = input;
     if (low_cut_enabled_) {
-        const float high_pass = low_cut_alpha_ *
-            (low_cut_output_[line] + value - low_cut_input_[line]);
-        low_cut_input_[line] = value;
-        low_cut_output_[line] = high_pass;
-        value = high_pass;
+        if (parameters_.low_cut_slope_db_per_octave == 6U) {
+            const float high_pass = low_cut_alpha_ *
+                (low_cut_output_[line] + value - low_cut_input_[line]);
+            low_cut_input_[line] = value;
+            low_cut_output_[line] = high_pass;
+            value = high_pass;
+        } else {
+            value = apply_cut_filter(value, low_cut_slope_coefficients_,
+                low_cut_slope_state_[line], low_cut_slope_section_count_);
+        }
     }
-    high_cut_output_[line] += high_cut_coefficient_ *
-        (value - high_cut_output_[line]);
-    return std::isfinite(high_cut_output_[line])
-        ? high_cut_output_[line]
-        : 0.0F;
+    if (parameters_.high_cut_slope_db_per_octave == 6U) {
+        high_cut_output_[line] += high_cut_coefficient_ *
+            (value - high_cut_output_[line]);
+        value = high_cut_output_[line];
+    } else {
+        value = apply_cut_filter(value, high_cut_slope_coefficients_,
+            high_cut_slope_state_[line], high_cut_slope_section_count_);
+    }
+    if (std::isfinite(value)) return value;
+    low_cut_slope_state_[line].fill({});
+    high_cut_slope_state_[line].fill({});
+    low_cut_input_[line] = 0.0F;
+    low_cut_output_[line] = 0.0F;
+    high_cut_output_[line] = 0.0F;
+    return 0.0F;
+}
+
+void MultiDelay::prepare_cut_filter_coefficients() noexcept {
+    const auto prepare = [this](std::uint32_t slope_db_per_octave,
+                                float cutoff_hz, bool high_pass,
+                                std::array<BandpassCoefficients, 3U>& output) {
+        output.fill(BandpassCoefficients{});
+        const std::uint32_t order = slope_db_per_octave / 6U;
+        if (order <= 1U || cutoff_hz <= 0.0F) return std::uint8_t{0U};
+        const double cutoff = std::clamp(
+            static_cast<double>(cutoff_hz), 1.0,
+            static_cast<double>(sample_rate_) * 0.45);
+        const double k = std::tan(kPi * cutoff /
+                                  static_cast<double>(sample_rate_));
+        std::uint8_t section = 0U;
+        if ((order & 1U) != 0U) {
+            const double denominator = 1.0 + k;
+            const double b0 = high_pass ? 1.0 / denominator
+                                        : k / denominator;
+            output[section++] = {
+                static_cast<float>(b0),
+                static_cast<float>(high_pass ? -b0 : b0), 0.0F,
+                static_cast<float>((k - 1.0) / denominator), 0.0F};
+        }
+        const std::uint32_t biquad_count = order / 2U;
+        for (std::uint32_t index = 0U; index < biquad_count; ++index) {
+            const double angle =
+                (2.0 * static_cast<double>(index) + 1.0) * kPi /
+                (2.0 * static_cast<double>(order));
+            const double q = 1.0 / (2.0 * std::sin(angle));
+            const double norm = 1.0 / (1.0 + k / q + k * k);
+            const double b0 = high_pass ? norm : k * k * norm;
+            const double b1 = high_pass ? -2.0 * norm : 2.0 * b0;
+            const double b2 = b0;
+            const double a1 = 2.0 * (k * k - 1.0) * norm;
+            const double a2 = (1.0 - k / q + k * k) * norm;
+            output[section++] = {
+                static_cast<float>(b0), static_cast<float>(b1),
+                static_cast<float>(b2), static_cast<float>(a1),
+                static_cast<float>(a2)};
+        }
+        return section;
+    };
+    low_cut_slope_section_count_ = prepare(
+        parameters_.low_cut_slope_db_per_octave, parameters_.low_cut_hz,
+        true, low_cut_slope_coefficients_);
+    high_cut_slope_section_count_ = prepare(
+        parameters_.high_cut_slope_db_per_octave, parameters_.high_cut_hz,
+        false, high_cut_slope_coefficients_);
+}
+
+float MultiDelay::apply_cut_filter(
+    float input,
+    const std::array<BandpassCoefficients, 3U>& coefficients,
+    std::array<BandpassState, 3U>& states,
+    std::uint8_t section_count) noexcept {
+    float value = input;
+    for (std::uint8_t section = 0U; section < section_count; ++section) {
+        const auto& coefficient = coefficients[section];
+        auto& state = states[section];
+        const float output = coefficient.b0 * value + state.z1;
+        state.z1 = coefficient.b1 * value - coefficient.a1 * output + state.z2;
+        state.z2 = coefficient.b2 * value - coefficient.a2 * output;
+        value = output;
+    }
+    return value;
 }
 
 void MultiDelay::prepare_bandpass_filters() noexcept {
@@ -1525,6 +1626,8 @@ void MultiDelay::reset() noexcept {
     low_cut_input_.fill(0.0F);
     low_cut_output_.fill(0.0F);
     high_cut_output_.fill(0.0F);
+    low_cut_slope_state_.fill({});
+    high_cut_slope_state_.fill({});
     bandpass_state_.fill({});
     diffusor_filter_state_.fill({});
     bandpass_lfo_base_phase_ = 0.0F;

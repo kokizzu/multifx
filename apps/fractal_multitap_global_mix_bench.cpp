@@ -68,6 +68,12 @@ void run_profile(std::string_view label,
               << " memory_bytes=" << delay.memory_bytes()
               << " global_mix_enabled=" << parameters.global_mix_enabled
               << " offset_pp=" << parameters.global_mix_offset * 100.0F
+              << " low_cut_hz=" << parameters.low_cut_hz
+              << " high_cut_hz=" << parameters.high_cut_hz
+              << " low_cut_slope_db_per_octave="
+              << parameters.low_cut_slope_db_per_octave
+              << " high_cut_slope_db_per_octave="
+              << parameters.high_cut_slope_db_per_octave
               << " input_select="
               << static_cast<std::uint32_t>(parameters.input_select)
               << " ring_mod_master_mix=" << parameters.master_ring_mod_mix
@@ -135,7 +141,7 @@ void run_profile(std::string_view label,
 
 int main() {
     std::cout << std::fixed << std::setprecision(4)
-              << "Project-authored Multi-Delay Global Mix, per-tap Ring Mod, "
+              << "Project-authored Multi-Delay cut slopes, Global Mix, per-tap Ring Mod, "
               << "Chorus, Comb, wet Ducker, and Diffusor input-envelope "
               << "swell and Fractal-style input-select benchmark; 48 kHz, "
               << "128-frame callbacks (2.6667 ms deadline), "
@@ -259,6 +265,24 @@ int main() {
     run_profile("quad-diffusor-input-swell-off", diffusor_swell, 2U);
     diffusor_swell.diffusor_swell_enabled = true;
     run_profile("quad-diffusor-input-swell-on", diffusor_swell, 2U);
+
+    tabletfx::MultiDelayParameters cut_slopes{};
+    cut_slopes.topology = tabletfx::MultiDelayTopology::quad_parallel;
+    cut_slopes.time_ms.fill(45.0F);
+    cut_slopes.feedback.fill(0.25F);
+    cut_slopes.low_cut_hz = 180.0F;
+    cut_slopes.high_cut_hz = 6000.0F;
+    run_profile("quad-parallel-cut-slopes-6db-baseline", cut_slopes, 2U);
+    cut_slopes.low_cut_slope_db_per_octave = 36U;
+    cut_slopes.high_cut_slope_db_per_octave = 36U;
+    run_profile("quad-parallel-cut-slopes-36db", cut_slopes, 2U);
+    cut_slopes.topology = tabletfx::MultiDelayTopology::quad_series;
+    cut_slopes.low_cut_slope_db_per_octave = 6U;
+    cut_slopes.high_cut_slope_db_per_octave = 6U;
+    run_profile("quad-series-cut-slopes-6db-baseline", cut_slopes, 2U);
+    cut_slopes.low_cut_slope_db_per_octave = 36U;
+    cut_slopes.high_cut_slope_db_per_octave = 36U;
+    run_profile("quad-series-cut-slopes-36db", cut_slopes, 2U);
 
     run_profile("default-mono", {}, 1U);
     return 0;

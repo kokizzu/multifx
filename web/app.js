@@ -740,6 +740,7 @@ const DEFAULT_PARAMETERS = {
       { timeMs: 750, timeMode: 0, division: 0, feedback: 0, crossFeedback: 0, level: 1, pan: 0.9, combTimeMs: 2, combFeedback: 0.5 },
     ],
     tempoBpm: 120, lowCutHz: 20, highCutHz: 20000,
+    lowCutSlopeDbPerOctave: 6, highCutSlopeDbPerOctave: 6,
     inputGainDb: 0, mix: 0.25, levelDb: 0,
     globalMixEnabled: false, globalMixOffset: 0,
     seriesFeedback: 0, seriesFeedbackSend: 3, seriesFeedbackReturn: 0,
@@ -6081,7 +6082,9 @@ const multiDelayTempo = document.querySelector("#multi-delay-tempo");
 const multiDelayTopology = document.querySelector("#multi-delay-topology");
 const multiDelayInputSelect = document.querySelector("#multi-delay-input-select");
 const multiDelayLowCut = document.querySelector("#multi-delay-low-cut");
+const multiDelayLowCutSlope = document.querySelector("#multi-delay-low-cut-slope");
 const multiDelayHighCut = document.querySelector("#multi-delay-high-cut");
+const multiDelayHighCutSlope = document.querySelector("#multi-delay-high-cut-slope");
 const multiDelayInputGain = document.querySelector("#multi-delay-input-gain");
 const multiDelayMix = document.querySelector("#multi-delay-mix");
 const multiDelayGlobalMixEnabled = document.querySelector("#multi-delay-global-mix-enabled");
@@ -6142,7 +6145,8 @@ const multiDelayControls = [
   ...multiDelayLineControls.flatMap((line) => Object.values(line)),
   ...multiDelayLfoControls.flatMap((lfo) => Object.values(lfo)),
   multiDelayTopology, multiDelayInputSelect, multiDelayTempo,
-  multiDelayLowCut, multiDelayHighCut,
+  multiDelayLowCut, multiDelayLowCutSlope,
+  multiDelayHighCut, multiDelayHighCutSlope,
   multiDelayInputGain, multiDelayMix, multiDelayGlobalMixEnabled,
   multiDelayGlobalMixOffset, multiDelayLevel,
   multiDelaySeriesFeedback, multiDelaySeriesSend, multiDelaySeriesReturn,
@@ -9299,6 +9303,8 @@ function updateMultiDelayOptions() {
     tempoBpm: Number(multiDelayTempo.value),
     lowCutHz: Number(multiDelayLowCut.value),
     highCutHz: Number(multiDelayHighCut.value),
+    lowCutSlopeDbPerOctave: Number(multiDelayLowCutSlope.value),
+    highCutSlopeDbPerOctave: Number(multiDelayHighCutSlope.value),
     inputGainDb: Number(multiDelayInputGain.value),
     mix: Number(multiDelayMix.value) / 100,
     globalMixEnabled: multiDelayGlobalMixEnabled.checked,
@@ -9555,7 +9561,9 @@ function updateMultiDelayOptions() {
     `${bandpassLfo.depthOctaves.toFixed(2)} oct`);
   show(multiDelayTempo, `${value.tempoBpm} BPM`);
   show(multiDelayLowCut, value.lowCutHz === 0 ? "Off" : `${value.lowCutHz} Hz`);
+  show(multiDelayLowCutSlope, `${value.lowCutSlopeDbPerOctave} dB/oct`);
   show(multiDelayHighCut, `${value.highCutHz} Hz`);
+  show(multiDelayHighCutSlope, `${value.highCutSlopeDbPerOctave} dB/oct`);
   show(multiDelayInputGain, `${value.inputGainDb} dB`);
   show(multiDelayMix, `${Math.round(value.mix * 100)}%`);
   multiDelayGlobalMixOffset.disabled = !value.globalMixEnabled;
@@ -36378,7 +36386,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-        const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-multitap-global-mix"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
@@ -41844,6 +41852,7 @@ async function runBrowserSelfTest() {
            setPlaybackOffset: (value) => { playbackOffset = value; },
            defaults: DEFAULT_PARAMETERS.multiDelay,
            effectNames: EFFECT_NAMES,
+           effectMemory: () => effectMemory,
            updateOptions: updateMultiDelayOptions,
            controls: {
              all: multiDelayControls,
@@ -41855,7 +41864,9 @@ async function runBrowserSelfTest() {
              inputSelect: multiDelayInputSelect,
              tempo: multiDelayTempo,
              lowCut: multiDelayLowCut,
+             lowCutSlope: multiDelayLowCutSlope,
              highCut: multiDelayHighCut,
+             highCutSlope: multiDelayHighCutSlope,
              inputGain: multiDelayInputGain,
              mix: multiDelayMix,
              level: multiDelayLevel,
