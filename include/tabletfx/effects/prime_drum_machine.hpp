@@ -36,6 +36,16 @@ enum class DrumMachineFillSelect : std::uint8_t {
     fixed = 2,
 };
 
+// The manufacturer documents these Next Pattern action modes but does not
+// publish project Part contents or sequencing. These modes operate on the two
+// original project Parts below; their timing and transition audio are project
+// choices, not Prime/BFD behavior.
+enum class DrumMachineNextPatternMode : std::uint8_t {
+    bridge = 0,
+    fill = 1,
+    fill_hold = 2,
+};
+
 // Prime's v5.0 user guide and current support page identify these controls,
 // but do not publish editable numeric ranges/defaults. All numeric values and
 // defaults here are therefore TabletFX choices, not copied Prime settings.
@@ -90,6 +100,10 @@ struct DrumMachineParameters {
     DrumMachineFillSelect fill_select = DrumMachineFillSelect::fixed;
     std::uint8_t fill_enabled_mask = 0x0FU;
     std::uint8_t fixed_fill_index = 0U;  // Project range: 0..3.
+    // Project-authored Next Pattern gesture behavior. Bridge is the safe
+    // default: a tap fills and stays on the current project Part.
+    DrumMachineNextPatternMode next_pattern_mode =
+        DrumMachineNextPatternMode::bridge;
 };
 
 // A small, deterministic synthesized rhythm generator for Loop & performance.
@@ -122,6 +136,13 @@ public:
         return selected_fill_index_;
     }
     [[nodiscard]] bool running() const noexcept { return running_; }
+    [[nodiscard]] std::uint8_t current_project_part() const noexcept {
+        return variation_ ? 2U : 1U;
+    }
+    [[nodiscard]] bool bridge_transition_active() const noexcept {
+        return bridge_transition_active_;
+    }
+    [[nodiscard]] bool outro_active() const noexcept { return outro_active_; }
     [[nodiscard]] bool count_in_active() const noexcept {
         return count_in_active_;
     }
@@ -142,6 +163,12 @@ public:
     void trigger_accent() noexcept;
     void release_accent() noexcept;
     void trigger_fill() noexcept;
+    // Project-authored Next Pattern gestures. The hold is evaluated at the
+    // next bar boundary; request_outro is the double-tap action independent
+    // of the selected Next Pattern mode.
+    void next_pattern_press() noexcept;
+    void next_pattern_release() noexcept;
+    void request_outro() noexcept;
     void reset() noexcept override;
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
@@ -176,6 +203,7 @@ private:
     [[nodiscard]] static bool valid_style(DrumMachineStyle style) noexcept;
     [[nodiscard]] std::uint8_t select_fill() noexcept;
     [[nodiscard]] std::uint32_t next_fill_random() noexcept;
+    void handle_pattern_bar_boundary() noexcept;
     [[nodiscard]] static double project_tempo_for_style(
         DrumMachineStyle style) noexcept;
     [[nodiscard]] float next_noise(Voice& voice) noexcept;
@@ -241,6 +269,15 @@ private:
     bool accent_beat_boundary_ = false;
     bool accent_releasing_ = false;
     bool fill_pending_ = false;
+    bool next_pattern_pressed_ = false;
+    bool next_pattern_fill_pending_ = false;
+    bool next_pattern_fill_selected_ = false;
+    bool next_pattern_fill_completed_ = false;
+    bool next_pattern_action_pending_ = false;
+    bool bridge_transition_active_ = false;
+    bool bridge_transition_release_pending_ = false;
+    bool outro_requested_ = false;
+    bool outro_active_ = false;
 };
 
 }  // namespace tabletfx::effects

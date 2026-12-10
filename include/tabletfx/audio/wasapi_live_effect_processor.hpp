@@ -109,6 +109,11 @@ public:
     // Queue a single project Drum Machine Fill from the host thread. The audio
     // callback consumes this flag without taking a lock or allocating.
     [[nodiscard]] bool request_prime_drum_machine_fill() noexcept;
+    // Queue the project-authored Next Pattern button state or double-tap Outro
+    // from the host thread. The callback forwards the events to DrumMachine.
+    [[nodiscard]] bool set_prime_drum_machine_next_pattern_pressed(
+        bool pressed) noexcept;
+    [[nodiscard]] bool request_prime_drum_machine_outro() noexcept;
     [[nodiscard]] std::size_t global_output_eq_memory_bytes() const noexcept;
     [[nodiscard]] bool ready() const noexcept {
         return ready_.load(std::memory_order_acquire);
@@ -160,6 +165,9 @@ private:
     std::atomic<bool> prime_drum_accent_requested_pressed_{false};
     bool prime_drum_accent_applied_pressed_ = false;
     std::atomic<bool> prime_drum_fill_requested_{false};
+    std::atomic<bool> prime_drum_next_pattern_requested_pressed_{false};
+    bool prime_drum_next_pattern_applied_pressed_ = false;
+    std::atomic<bool> prime_drum_outro_requested_{false};
     std::unique_ptr<XR1GlobalEQ> global_output_eq_;
     XR1GlobalEQParameters global_output_eq_parameters_{};
     PeakLimiter peak_limiter_;

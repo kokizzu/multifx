@@ -274,6 +274,44 @@ TabletFX adds a deterministic, synthesized rhythm generator at picker ID 127 (di
 
 Focused native, full-suite, HeadlessChrome/WASM, and Windows build checks pass. Browser Play uses the existing local stereo Guitar-TECHS DI. The 2026-12-09 Accent checkpoint measured Accent RMS difference 0.202138, half/full Accent Volume ratio 0.500000, One-Shot On pointer-release tail RMS 0.200660, and active Snare p50/p95/p99/p99.9/max use of 0.205/0.282/0.307/0.563/0.995% of a 2.667 ms callback. Its state was 49,560 B native / 49,536 B WASM. Fill Select adds 8 B native and 16 B active WASM state (now 49,568/49,552 B); disabled state remains 0 B, with no added fixed latency or process allocation. Fixed Fill 2 vs. Fill 3 browser output differs by RMS 0.0097417; single-enabled Round-robin and Random each match Fixed Fill 3 at RMS 0. On Ryzen 9 5950X at 48 kHz stereo/128-frame callbacks, the 300 BPM one-bar every-fill stress uses p95 0.259/0.281/0.274% of a 2.667 ms callback for Fixed/Round-robin/Random, with zero misses in 10,000 callbacks/profile. Full percentile results and the desktop timing-outlier qualification are in `LATENCY_AND_QUALITY.md`. `make test-windows-host`, `make windows-cross-build`, `make test` (167/167 CTests), and documentation checks pass. Human listening, Windows device playback, Prime-device comparison, installed firmware, and target-device timing remain manual.
 
+### HeadRush Prime Drum Machine Next Pattern modes — project-authored (2026-12-10)
+
+Prime User Guide v5.0.0 §4.11.3 (printed pp. 46–47) documents three Next
+Pattern modes. **Bridge** plays a fill and stays on the current pattern on a
+short press; holding through the bar boundary enters the Bridge transition,
+and release advances to the next pattern. **Fill** advances after a short-press
+fill; holding through the current bar keeps the current pattern. **Fill Hold**
+stays on a short-press fill and advances when held through the current bar. A
+double press plays the Outro and stops in any mode. The guide does not define
+TabletFX's project Parts, content, numeric defaults, or implementation timing.
+The current Downloads page lists the v5.2 guide and firmware; v5.2.0 notes do
+not identify a Next Pattern change, but this does not establish control
+continuity. Installed firmware is unknown.
+
+TabletFX implements these gestures as project-authored behavior on the
+existing Drum Machine at Loop & performance ID 127, with Bridge as the project
+default. The Parts, fills, and Outro use original synthesized content. The
+legacy Fill button stays on its existing path; Next Pattern is a separate
+press/release gesture, and double-tap cancels any pending fill before Outro.
+Native regressions cover each transition, reset/stopped boundaries, and
+preservation of Round-robin/Random selection on a canceled tap. HeadlessChrome
+151 with local prerecorded stereo Guitar-TECHS DI verifies Part transition,
+long-hold and pointer-cancel continuation, and Outro stop/tail. The signal
+capture does not claim Prime pattern or sound parity. The canceled-selection
+state assertion is native because the browser's cross-capture output
+comparison was phase-sensitive. On Ryzen 9 5950X Release at 48 kHz stereo,
+128-frame callbacks (2.6667 ms), the Next Pattern fill/advance stress measured
+p50/p95/p99/p99.9/max of 0.223/0.227/0.308/0.884/4.916% of the callback
+budget, with 0/10,000 deadline misses. Native state is 49,576 B (+8 B from
+Fill Select), active WASM effect state is 49,560 B (+8 B), disabled state is
+0 B, and processing adds no allocation, buffer, or fixed latency. These are
+isolated project processor measurements, not Prime DSP or target-device
+performance. Human listening, physical Prime/Windows playback, v5.2 control
+continuity, installed firmware, and target-device timing remain open.
+
+See `brand/HEADRUSH.md`, `IMPLEMENTATION_CHECKLIST.md`, and
+`LATENCY_AND_QUALITY.md` for source qualifications, tests, and measurements.
+
 ## Fractal FM9-family Resonator block (2026-11-27)
 
 The current November 2026 Fractal Blocks Guide, linked from FM9 Downloads, describes four parallel feedback delays and four corresponding bandpass filters (printed p. 92). It documents Manual frequencies of 100–10,000 Hz, Chordal mode with named major/minor/dominant/diminished/augmented qualities, and a 50–5,000 Hz chord-root Frequency. It also names Master Frequency/Level/Pan/Feedback/Q, Input Mode, Frequency 1–4, Feedback 1–4, Filter Location 1–4, Filter Q 1–4, Level 1–4, Pan 1–4, and Mix-page controls. The guide describes resonant/metallic harmony from non-melodic sources; this does not establish a pitch-tracked synth. [November 2026 Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) · [FM9 Downloads and firmware applicability](https://www.fractalaudio.com/fm9-downloads/)

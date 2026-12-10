@@ -335,6 +335,28 @@ bool parse_wasapi_live_host_options(
             prime_drum_machine_option_seen = true;
             continue;
         }
+        if (option == "--prime-drum-next-pattern-mode") {
+            if (argument >= arguments.size()) {
+                error = "--prime-drum-next-pattern-mode requires bridge, fill, or fill-hold";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            if (value == "bridge") {
+                parsed.prime_drum_machine.next_pattern_mode =
+                    effects::DrumMachineNextPatternMode::bridge;
+            } else if (value == "fill") {
+                parsed.prime_drum_machine.next_pattern_mode =
+                    effects::DrumMachineNextPatternMode::fill;
+            } else if (value == "fill-hold") {
+                parsed.prime_drum_machine.next_pattern_mode =
+                    effects::DrumMachineNextPatternMode::fill_hold;
+            } else {
+                error = "--prime-drum-next-pattern-mode requires bridge, fill, or fill-hold";
+                return false;
+            }
+            prime_drum_machine_option_seen = true;
+            continue;
+        }
         if (option == "--prime-drum-fill-mask") {
             unsigned value = 0U;
             if (argument >= arguments.size() ||

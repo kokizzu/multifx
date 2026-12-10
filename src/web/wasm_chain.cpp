@@ -5890,7 +5890,8 @@ public:
         std::uint32_t accent_select, std::uint32_t accent_one_shot,
         std::uint32_t accent_quantize, float accent_volume,
         std::uint32_t fill_select, std::uint32_t fill_enabled_mask,
-        std::uint32_t fixed_fill_index) noexcept {
+        std::uint32_t fixed_fill_index,
+        std::uint32_t next_pattern_mode) noexcept {
         auto parameters = prime_drum_machine_parameters_;
         parameters.tempo_bpm = tempo_bpm;
         parameters.mix = mix;
@@ -5923,6 +5924,8 @@ public:
             static_cast<std::uint8_t>(fill_enabled_mask);
         parameters.fixed_fill_index =
             static_cast<std::uint8_t>(fixed_fill_index);
+        parameters.next_pattern_mode = static_cast<
+            tabletfx::effects::DrumMachineNextPatternMode>(next_pattern_mode);
         if (prime_drum_machine_) {
             prime_drum_machine_->configure(parameters);
             prime_drum_machine_parameters_ =
@@ -5948,6 +5951,15 @@ public:
             break;
         case 4U: if (value != 0U) prime_drum_machine_->trigger_fill(); break;
         case 5U: prime_drum_machine_->start_with_count_in(); break;
+        case 6U:
+            if (value != 0U) prime_drum_machine_->next_pattern_press();
+            break;
+        case 7U:
+            if (value == 0U) prime_drum_machine_->next_pattern_release();
+            break;
+        case 8U:
+            if (value != 0U) prime_drum_machine_->request_outro();
+            break;
         default: break;
         }
     }
@@ -9984,7 +9996,8 @@ TABLETFX_WASM_EXPORT void tf_chain_set_prime_drum_machine(
     std::uint32_t accent_select, std::uint32_t accent_one_shot,
     std::uint32_t accent_quantize, float accent_volume,
     std::uint32_t fill_select, std::uint32_t fill_enabled_mask,
-    std::uint32_t fixed_fill_index) noexcept {
+    std::uint32_t fixed_fill_index,
+    std::uint32_t next_pattern_mode) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_prime_drum_machine(
             tempo_bpm, mix, volume, intensity, groove, kick_mix, snare_mix,
@@ -9992,7 +10005,7 @@ TABLETFX_WASM_EXPORT void tf_chain_set_prime_drum_machine(
             drive, length_bars, style, auto_tempo, auto_fill,
             auto_fill_rate_bars, accent_select, accent_one_shot,
             accent_quantize, accent_volume, fill_select,
-            fill_enabled_mask, fixed_fill_index);
+            fill_enabled_mask, fixed_fill_index, next_pattern_mode);
     }
 }
 TABLETFX_WASM_EXPORT void tf_chain_prime_drum_machine_control(

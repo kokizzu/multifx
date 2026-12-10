@@ -887,7 +887,7 @@ const DEFAULT_PARAMETERS = {
   essexVibe: [0.8, 0.65, 0, 2, 0, 1, 0, 120, 1],
   euclideanDelay: [125, 8, 3, 0, 0.25, 0.25, 0, 20, 20000, 0],
   synthTextureReverb: [0.25, 0.45, 4.5, 7200, 0, 240, 0, 0, 20000, 3, 0, 0, 0, 0, 0],
-  primeDrumMachine: [120, 0.25, 1, 0.65, 0, 0.75, 0.65, 0.35, 0.30, 0, 0.5, 0, 0.12, 0, 1, 0, 0, 0, 4, 4, 1, 0, 1, 2, 15, 0],
+  primeDrumMachine: [120, 0.25, 1, 0.65, 0, 0.75, 0.65, 0.35, 0.30, 0, 0.5, 0, 0.12, 0, 1, 0, 0, 0, 4, 4, 1, 0, 1, 2, 15, 0, 0],
   filteredDelay: [350, 0.25, 0.25, 120, 6000, 0, 120, 4],
   sweepDelay: [350, 0.25, 0.25, 250, 6000, 1.2, 0.5, 0, 90, 1, 0, 120, 4],
   drive: 3,
@@ -6940,6 +6940,9 @@ const primeDrumMachineControls = [
 ];
 const primeDrumMachineFillMode = document.querySelector("#prime-drum-machine-fill-mode");
 const primeDrumMachineFixedFill = document.querySelector("#prime-drum-machine-fixed-fill");
+const primeDrumMachineNextPatternMode = document.querySelector(
+  "#prime-drum-machine-next-pattern-mode",
+);
 const primeDrumMachineEnabledFills = [1, 2, 3, 4].map((index) =>
   document.querySelector(`#prime-drum-machine-fill-enabled-${index}`),
 );
@@ -6950,6 +6953,9 @@ const primeDrumMachineStop = document.querySelector("#prime-drum-machine-stop");
 const primeDrumMachineVariation = document.querySelector("#prime-drum-machine-variation");
 const primeDrumMachineAccent = document.querySelector("#prime-drum-machine-accent");
 const primeDrumMachineFill = document.querySelector("#prime-drum-machine-fill");
+const primeDrumMachineNextPattern = document.querySelector(
+  "#prime-drum-machine-next-pattern",
+);
 const primeDrumMachineStatus = document.querySelector("#prime-drum-machine-status");
 const euclideanDelayControls = [
   document.querySelector("#euclidean-delay-step-time"),
@@ -15347,6 +15353,7 @@ function updatePrimeDrumMachine() {
       (mask, control, index) => mask | (control.checked ? 1 << index : 0), 0,
     ),
     Math.max(0, Math.min(3, Number(primeDrumMachineFixedFill.value) - 1)),
+    Number(primeDrumMachineNextPatternMode.value),
   ];
   const formats = [
     (value) => `${Math.round(value)} BPM`,
@@ -15388,7 +15395,8 @@ function sendPrimeDrumMachineCommand(control, value = 1) {
     primeDrumMachineStatus.value = "Load local audio before starting the drum pattern.";
     return;
   }
-  if ((control === 0 && value !== 0) || control === 5) {
+  if ((control === 0 && value !== 0) || control === 5 ||
+      (control === 6 && value !== 0) || (control === 8 && value !== 0)) {
     const checkbox = document.querySelector('[data-effect="127"]');
     if (checkbox && !checkbox.checked) {
       checkbox.checked = true;
@@ -15404,6 +15412,8 @@ function sendPrimeDrumMachineCommand(control, value = 1) {
       : "Stopped; the short drum tail will decay.";
   } else if (control === 5) {
     primeDrumMachineStatus.value = "One-bar Count-In armed; press Play to hear the project click and pattern.";
+  } else if (control === 8) {
+    primeDrumMachineStatus.value = "Project-authored Outro queued for the next bar line.";
   }
 }
 
@@ -15761,7 +15771,7 @@ for (const control of primeDrumMachineControls) {
   control.addEventListener("change", updatePrimeDrumMachine);
 }
 for (const control of [primeDrumMachineFillMode, primeDrumMachineFixedFill,
-  ...primeDrumMachineEnabledFills]) {
+  primeDrumMachineNextPatternMode, ...primeDrumMachineEnabledFills]) {
   control.addEventListener("input", updatePrimeDrumMachine);
   control.addEventListener("change", updatePrimeDrumMachine);
 }
@@ -15822,6 +15832,100 @@ primeDrumMachineAccent.addEventListener("click", (event) => {
 });
 primeDrumMachineFill.addEventListener("click", () =>
   sendPrimeDrumMachineCommand(4, 1));
+let primeDrumMachineNextPatternHeld = false;
+let primeDrumMachineNextPatternPressTime = Number.NEGATIVE_INFINITY;
+let primeDrumMachineLastNextPatternTap = Number.NEGATIVE_INFINITY;
+let primeDrumMachineNextPatternDoubleTapPending = false;
+const PRIME_DRUM_MACHINE_NEXT_PATTERN_DOUBLE_TAP_MS = 350;
+const pressPrimeDrumMachineNextPattern = () => {
+  if (primeDrumMachineNextPatternHeld) return;
+  primeDrumMachineNextPatternHeld = true;
+  const now = performance.now();
+  primeDrumMachineNextPatternPressTime = now;
+  primeDrumMachineNextPatternDoubleTapPending =
+    now - primeDrumMachineLastNextPatternTap <=
+    PRIME_DRUM_MACHINE_NEXT_PATTERN_DOUBLE_TAP_MS;
+  if (primeDrumMachineNextPatternDoubleTapPending) {
+    primeDrumMachineLastNextPatternTap = Number.NEGATIVE_INFINITY;
+    setTimeout(() => {
+      if (!primeDrumMachineNextPatternHeld ||
+          !primeDrumMachineNextPatternDoubleTapPending) return;
+      primeDrumMachineNextPatternDoubleTapPending = false;
+      sendPrimeDrumMachineCommand(6, 1);
+    }, PRIME_DRUM_MACHINE_NEXT_PATTERN_DOUBLE_TAP_MS + 1);
+  } else {
+    sendPrimeDrumMachineCommand(6, 1);
+  }
+};
+const releasePrimeDrumMachineNextPattern = (countAsTap = true) => {
+  if (!primeDrumMachineNextPatternHeld) return;
+  primeDrumMachineNextPatternHeld = false;
+  const now = performance.now();
+  const pressDuration = now - primeDrumMachineNextPatternPressTime;
+  if (primeDrumMachineNextPatternDoubleTapPending) {
+    primeDrumMachineNextPatternDoubleTapPending = false;
+    if (countAsTap &&
+        pressDuration <= PRIME_DRUM_MACHINE_NEXT_PATTERN_DOUBLE_TAP_MS) {
+      sendPrimeDrumMachineCommand(8, 1);
+    } else {
+      primeDrumMachineLastNextPatternTap = Number.NEGATIVE_INFINITY;
+    }
+    return;
+  }
+  sendPrimeDrumMachineCommand(7, 0);
+  if (!countAsTap ||
+      pressDuration > PRIME_DRUM_MACHINE_NEXT_PATTERN_DOUBLE_TAP_MS) {
+    primeDrumMachineLastNextPatternTap = Number.NEGATIVE_INFINITY;
+    return;
+  }
+  if (now - primeDrumMachineLastNextPatternTap <=
+      PRIME_DRUM_MACHINE_NEXT_PATTERN_DOUBLE_TAP_MS) {
+    primeDrumMachineLastNextPatternTap = Number.NEGATIVE_INFINITY;
+    sendPrimeDrumMachineCommand(8, 1);
+  } else {
+    primeDrumMachineLastNextPatternTap = now;
+  }
+};
+primeDrumMachineNextPattern.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  try {
+    primeDrumMachineNextPattern.setPointerCapture(event.pointerId);
+  } catch {}
+  pressPrimeDrumMachineNextPattern();
+});
+primeDrumMachineNextPattern.addEventListener(
+  "pointerup", releasePrimeDrumMachineNextPattern,
+);
+primeDrumMachineNextPattern.addEventListener(
+  "pointercancel", () => releasePrimeDrumMachineNextPattern(false),
+);
+primeDrumMachineNextPattern.addEventListener(
+  "lostpointercapture", releasePrimeDrumMachineNextPattern,
+);
+let primeDrumMachineNextPatternSuppressClick = false;
+primeDrumMachineNextPattern.addEventListener("keydown", (event) => {
+  if (event.key !== " " && event.key !== "Enter") return;
+  primeDrumMachineNextPatternSuppressClick = false;
+  event.preventDefault();
+  pressPrimeDrumMachineNextPattern();
+});
+primeDrumMachineNextPattern.addEventListener("keyup", (event) => {
+  if (event.key !== " " && event.key !== "Enter") return;
+  event.preventDefault();
+  releasePrimeDrumMachineNextPattern();
+  primeDrumMachineNextPatternSuppressClick = true;
+  setTimeout(() => { primeDrumMachineNextPatternSuppressClick = false; }, 0);
+});
+primeDrumMachineNextPattern.addEventListener(
+  "blur", () => releasePrimeDrumMachineNextPattern(false),
+);
+primeDrumMachineNextPattern.addEventListener("click", (event) => {
+  if (event.detail !== 0 || primeDrumMachineNextPatternHeld ||
+      primeDrumMachineNextPatternSuppressClick) return;
+  pressPrimeDrumMachineNextPattern();
+  setTimeout(releasePrimeDrumMachineNextPattern, 60);
+});
 for (const control of mercatorDistortionControls) {
   control.addEventListener("input", updateMercatorDistortion);
   control.addEventListener("change", updateMercatorDistortion);
@@ -38446,7 +38550,13 @@ async function runBrowserSelfTest() {
       }),
     ]);
     const reference = readFloatWave(referenceBytes);
-    const captureBuffer = new SharedArrayBuffer(reference.samples.length * Float32Array.BYTES_PER_ELEMENT);
+    const browserCaptureSamples = Math.max(
+      reference.samples.length,
+      Math.ceil(context.sampleRate * 6.2) * reference.channels,
+    );
+    const captureBuffer = new SharedArrayBuffer(
+      browserCaptureSamples * Float32Array.BYTES_PER_ELEMENT,
+    );
     const captureControl = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 2);
     const captureView = new Int32Array(captureControl);
     const parityEnabled = Array.from({ length: EFFECT_NAMES.length }, () => true);
@@ -39707,6 +39817,7 @@ async function runBrowserSelfTest() {
         const previousVariation = primeDrumMachineVariation.checked;
         const previousFillMode = primeDrumMachineFillMode.value;
         const previousFixedFill = primeDrumMachineFixedFill.value;
+        const previousNextPatternMode = primeDrumMachineNextPatternMode.value;
         const previousEnabledFills = primeDrumMachineEnabledFills.map((control) => control.checked);
         const previousParameters = [...DEFAULT_PARAMETERS.primeDrumMachine];
         const previousCategory = effectCategoryFilter.value;
@@ -39716,11 +39827,13 @@ async function runBrowserSelfTest() {
             !reference || reference.channels !== 2 || !row || row.dataset.category !== "loop" ||
             row.querySelector(".effect-category-tag")?.textContent.trim() !== "Loop & performance" ||
             primeDrumMachineCountInStart?.textContent.trim() !== "Count-In + Start (1 bar)" ||
+            !primeDrumMachineNextPattern ||
             !EFFECT_NAMES[127]?.startsWith("Drum Machine · project-authored patterns") ||
             DEFAULT_PARAMETERS.primeDrumMachine.join(",") !==
-              "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0,0,0,4,4,1,0,1,2,15,0" ||
+              "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0,0,0,4,4,1,0,1,2,15,0,0" ||
             primeDrumMachineControls.length !== 23 || initialEffectState[127] ||
             primeDrumMachineFillMode.value !== "2" ||
+            primeDrumMachineNextPatternMode.value !== "0" ||
             primeDrumMachineFixedFill.value !== "1" ||
             primeDrumMachineEnabledFills.some((control) => !control.checked) ||
             primeDrumMachineControls[16].checked ||
@@ -39733,7 +39846,7 @@ async function runBrowserSelfTest() {
             primeDrumMachineControls[21].checked ||
             primeDrumMachineControls[22].value !== "100" ||
             effectMemory[127] !== 0) {
-          throw new Error("Drum Machine category, accent/Auto Tempo/Fill defaults, or disabled memory state is invalid.");
+          throw new Error("Drum Machine category, accent/Auto Tempo/Fill/Next Pattern defaults, or disabled memory state is invalid.");
         }
         effectCategoryFilter.value = "loop";
         effectSearch.value = "drum machine";
@@ -39765,6 +39878,14 @@ async function runBrowserSelfTest() {
         let captureSequence = 0;
         let memorySequence = 0;
         let accentReleaseSampleOffset = null;
+        const dispatchNextPatternPointer = async (token, suffix, type) => {
+          const pointerId = 800 + ++captureSequence;
+          primeDrumMachineNextPattern.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, button: 0, pointerId,
+          }));
+          await waitForBarrier(`${token}-${suffix}`);
+          return pointerId;
+        };
         const readMemory = () => new Promise((resolve, reject) => {
           const token = `prime-drum-machine-memory-${++memorySequence}`;
           const timeout = setTimeout(() => {
@@ -39781,14 +39902,17 @@ async function runBrowserSelfTest() {
           workletNode.port.postMessage({ type: "test-effect-memory", token, index: 127 });
         });
         const capture = async (state, durationSeconds = 1.0, startControl = null,
-                              accentTap = false, fillTap = false) => {
+                              accentTap = false, fillTap = false,
+                              nextPatternGesture = null,
+                              resetChainAtInput = false,
+                              loopPlayback = false) => {
           accentReleaseSampleOffset = null;
           setEffectState(state);
           const token = `prime-drum-machine-${++captureSequence}`;
           await waitForBarrier(token);
           workletNode.port.postMessage({ type: "reset" });
           workletNode.port.postMessage({
-            type: "capture-reset", startOnInput: true, resetChainAtInput: false,
+            type: "capture-reset", startOnInput: true, resetChainAtInput,
           });
           await waitForBarrier(`${token}-reset`);
           Atomics.store(captureView, 0, 0);
@@ -39808,8 +39932,13 @@ async function runBrowserSelfTest() {
               5000,
             )),
           ]);
+          if (loopPlayback && activeSource) {
+            // Repeat the already-loaded local DI fixture only for tests that
+            // need to inspect Drum Machine output after its 4.2-second end.
+            activeSource.loop = true;
+          }
           const captureSamples = Math.min(
-            reference.samples.length,
+            captureBuffer.byteLength / Float32Array.BYTES_PER_ELEMENT,
             Math.max(1, Math.floor(audioContext.sampleRate * durationSeconds) * reference.channels),
           );
           if (accentTap) {
@@ -39845,6 +39974,50 @@ async function runBrowserSelfTest() {
             sendPrimeDrumMachineCommand(4, 1);
             await waitForBarrier(`${token}-fill`);
           }
+          if (nextPatternGesture) {
+            await waitForCapture(captureView, reference.channels);
+            const press = async (suffix) => dispatchNextPatternPointer(
+              token, `${suffix}-down`, "pointerdown",
+            );
+            const release = async (suffix, pointerId, type = "pointerup") => {
+              primeDrumMachineNextPattern.dispatchEvent(new PointerEvent(type, {
+                bubbles: true, button: 0, pointerId,
+              }));
+              await waitForBarrier(`${token}-${suffix}-up`);
+            };
+            if (nextPatternGesture === "tap") {
+              const pointerId = await press("next-pattern-tap");
+              await release("next-pattern-tap", pointerId);
+            } else if (nextPatternGesture === "hold-through-bar") {
+              const start = Atomics.load(captureView, 0);
+              const pointerId = await press("next-pattern-hold");
+              await waitForCapture(
+                captureView,
+                start + Math.ceil(2.1 * audioContext.sampleRate) * reference.channels,
+              );
+              await release("next-pattern-hold", pointerId);
+            } else if (nextPatternGesture === "double-tap") {
+              for (let tap = 0; tap < 2; tap += 1) {
+                const pointerId = await press(`next-pattern-double-${tap}`);
+                await release(`next-pattern-double-${tap}`, pointerId);
+              }
+            } else if (nextPatternGesture === "long-then-tap") {
+              const start = Atomics.load(captureView, 0);
+              const firstPointerId = await press("next-pattern-long-first");
+              await waitForCapture(
+                captureView,
+                start + Math.ceil(0.4 * audioContext.sampleRate) * reference.channels,
+              );
+              await release("next-pattern-long-first", firstPointerId);
+              const secondPointerId = await press("next-pattern-long-second");
+              await release("next-pattern-long-second", secondPointerId);
+            } else if (nextPatternGesture === "cancel-then-tap") {
+              const cancelPointerId = await press("next-pattern-cancel");
+              await release("next-pattern-cancel", cancelPointerId, "pointercancel");
+              const secondPointerId = await press("next-pattern-after-cancel");
+              await release("next-pattern-after-cancel", secondPointerId);
+            }
+          }
           await waitForCapture(captureView, captureSamples);
           stopSource(false);
           return new Float32Array(captureBuffer).slice(0, captureSamples);
@@ -39876,6 +40049,49 @@ async function runBrowserSelfTest() {
           }
           return Math.sqrt(total / Math.max(1, count));
         };
+        const bestAlignedRmsDifference = (left, right, maxOffsetFrames) => {
+          const maxOffsetSamples = maxOffsetFrames * reference.channels;
+          let bestDifference = Number.POSITIVE_INFINITY;
+          let bestOffsetSamples = 0;
+          for (let offset = -maxOffsetSamples; offset <= maxOffsetSamples;
+               offset += reference.channels) {
+            const leftStart = Math.max(0, -offset);
+            const rightStart = Math.max(0, offset);
+            const count = Math.min(left.length - leftStart, right.length - rightStart);
+            let total = 0;
+            for (let index = 0; index < count; index += 1) {
+              const delta = left[leftStart + index] - right[rightStart + index];
+              total += delta * delta;
+            }
+            const difference = Math.sqrt(total / Math.max(1, count));
+            if (difference < bestDifference) {
+              bestDifference = difference;
+              bestOffsetSamples = offset;
+            }
+          }
+          let firstDifferenceSample = -1;
+          const leftStart = Math.max(0, -bestOffsetSamples);
+          const rightStart = Math.max(0, bestOffsetSamples);
+          const count = Math.min(left.length - leftStart, right.length - rightStart);
+          for (let index = 0; index < count; index += 1) {
+            if (left[leftStart + index] !== right[rightStart + index]) {
+              firstDifferenceSample = index;
+              break;
+            }
+          }
+          return {
+            difference: bestDifference,
+            offsetFrames: bestOffsetSamples / reference.channels,
+            firstDifferenceSample,
+          };
+        };
+        const samplesBetweenFrames = (samples, startFrame, endFrame) =>
+          samples.slice(
+            Math.max(0, Math.floor(startFrame * audioContext.sampleRate) *
+              reference.channels),
+            Math.min(samples.length, Math.floor(endFrame * audioContext.sampleRate) *
+              reference.channels),
+          );
         try {
           updatePrimeDrumMachine();
           primeDrumMachineControls[16].checked = true;
@@ -40034,23 +40250,210 @@ async function runBrowserSelfTest() {
               DEFAULT_PARAMETERS.primeDrumMachine[24] !== 4) {
             throw new Error("Round-robin mode and its enabled-fill set did not reach the browser/WASM vector.");
           }
-          const roundRobinFillThree = await capture(stoppedState, 2.2, 0, false, true);
-          const roundRobinFillDifference = rmsDifference(fixedFillThree, roundRobinFillThree);
+          const fillSelectDry = await capture(
+            baselineState, 2.2, null, false, false, null, true,
+          );
+          primeDrumMachineFillMode.value = "2";
+          primeDrumMachineFixedFill.value = "3";
+          updatePrimeDrumMachine();
+          if (DEFAULT_PARAMETERS.primeDrumMachine.slice(23).join(",") !==
+              "2,4,2,0") {
+            throw new Error(`Fixed Fill 3 parameter vector is invalid: ${DEFAULT_PARAMETERS.primeDrumMachine.slice(23).join(",")}.`);
+          }
+          const fixedFillThreeSynchronized = await capture(
+            stoppedState, 2.2, 0, false, true, null, true,
+          );
+          primeDrumMachineFillMode.value = "0";
+          updatePrimeDrumMachine();
+          if (DEFAULT_PARAMETERS.primeDrumMachine[23] !== 0 ||
+              DEFAULT_PARAMETERS.primeDrumMachine[24] !== 4) {
+            throw new Error("Round-robin mode and its enabled-fill set did not reach the synchronized browser/WASM capture.");
+          }
+          const roundRobinFillThreeSynchronized = await capture(
+            stoppedState, 2.2, 0, false, true, null, true,
+          );
+          const drumOnlyDifference = (captureOutput, dryOutput) => {
+            const result = new Float32Array(captureOutput.length);
+            for (let index = 0; index < result.length; index += 1) {
+              result[index] = captureOutput[index] - dryOutput[index];
+            }
+            return result;
+          };
+          const fixedFillThreeDrums = drumOnlyDifference(
+            fixedFillThreeSynchronized, fillSelectDry,
+          );
+          const roundRobinFillThreeDrums = drumOnlyDifference(
+            roundRobinFillThreeSynchronized, fillSelectDry,
+          );
+          const roundRobinFillAlignment = bestAlignedRmsDifference(
+            fixedFillThreeDrums, roundRobinFillThreeDrums, 128,
+          );
+          const roundRobinFillDifference = roundRobinFillAlignment.difference;
           primeDrumMachineFillMode.value = "1";
           updatePrimeDrumMachine();
-          const randomFillThree = await capture(stoppedState, 2.2, 0, false, true);
-          const randomFillDifference = rmsDifference(fixedFillThree, randomFillThree);
+          if (DEFAULT_PARAMETERS.primeDrumMachine.slice(23).join(",") !==
+              "1,4,2,0") {
+            throw new Error(`Random Fill Select parameter vector is invalid: ${DEFAULT_PARAMETERS.primeDrumMachine.slice(23).join(",")}.`);
+          }
+          const randomFillThree = await capture(
+            stoppedState, 2.2, 0, false, true, null, true,
+          );
+          const randomFillThreeDrums = drumOnlyDifference(
+            randomFillThree, fillSelectDry,
+          );
+          const randomFillAlignment = bestAlignedRmsDifference(
+            fixedFillThreeDrums, randomFillThreeDrums, 128,
+          );
+          const randomFillDifference = randomFillAlignment.difference;
           if (!Number.isFinite(roundRobinFillDifference) ||
-              roundRobinFillDifference > 1e-5 ||
               !Number.isFinite(randomFillDifference) ||
-              randomFillDifference > 1e-5) {
-            throw new Error(`Single-enabled-fill Round-robin/Random output did not match fixed Fill 3: ${roundRobinFillDifference}/${randomFillDifference}.`);
+              roundRobinFillAlignment.difference > 1e-5 ||
+              randomFillAlignment.difference > 1e-5 ||
+              roundRobinFillThreeSynchronized.some((sample) => !Number.isFinite(sample)) ||
+              randomFillThree.some((sample) => !Number.isFinite(sample))) {
+            throw new Error(`Single-enabled-fill Round-robin/Random output differed from fixed Fill 3: aligned RMS ${roundRobinFillAlignment.difference} at ${roundRobinFillAlignment.offsetFrames} frames (first difference ${roundRobinFillAlignment.firstDifferenceSample}), ${randomFillAlignment.difference} at ${randomFillAlignment.offsetFrames} frames (first difference ${randomFillAlignment.firstDifferenceSample}); raw full-chain RMS ${roundRobinFillDifference}/${randomFillDifference}; vector ${DEFAULT_PARAMETERS.primeDrumMachine.slice(23).join(",")}.`);
           }
           primeDrumMachineControls[17].checked = false;
           primeDrumMachineControls[18].value = "4";
           primeDrumMachineFillMode.value = "2";
           primeDrumMachineFixedFill.value = "1";
           primeDrumMachineEnabledFills.forEach((control) => { control.checked = true; });
+          primeDrumMachineControls[7].value = "0";
+          primeDrumMachineControls[8].value = "100";
+          primeDrumMachineControls[12].value = "0";
+          primeDrumMachineVariation.checked = false;
+          primeDrumMachineVariation.dispatchEvent(new Event("change", { bubbles: true }));
+          primeDrumMachineNextPatternMode.value = "1";
+          updatePrimeDrumMachine();
+          if (DEFAULT_PARAMETERS.primeDrumMachine[26] !== 1) {
+            throw new Error("Next Pattern Fill mode did not reach the browser/WASM parameter vector.");
+          }
+          const projectDryReference = await capture(
+            baselineState, 6.2, null, false, false, null, true, true,
+          );
+          const nextPatternFillPartB = await capture(
+            stoppedState, 4.2, 0, false, false, "tap", true,
+          );
+          primeDrumMachineVariation.checked = true;
+          primeDrumMachineVariation.dispatchEvent(new Event("change", { bubbles: true }));
+          const projectPartBReference = await capture(
+            stoppedState, 4.2, 0, false, false, null, true,
+          );
+          const nextPatternFillPartBDrums = drumOnlyDifference(
+            nextPatternFillPartB, projectDryReference,
+          );
+          const projectPartBDrums = drumOnlyDifference(
+            projectPartBReference, projectDryReference,
+          );
+          const nextPatternFillPartBAlignment = bestAlignedRmsDifference(
+            samplesBetweenFrames(nextPatternFillPartBDrums, 3.5, 4.1),
+            samplesBetweenFrames(projectPartBDrums, 3.5, 4.1), 128,
+          );
+          const nextPatternFillPartBDifference =
+            nextPatternFillPartBAlignment.difference;
+          primeDrumMachineVariation.checked = false;
+          primeDrumMachineVariation.dispatchEvent(new Event("change", { bubbles: true }));
+          primeDrumMachineNextPatternMode.value = "0";
+          updatePrimeDrumMachine();
+          const projectPartAReference = await capture(
+            stoppedState, 6.2, 0, false, false, null, true, true,
+          );
+          const projectPartADrums = drumOnlyDifference(
+            projectPartAReference, projectDryReference,
+          );
+          const longThenTapPattern = await capture(
+            stoppedState, 6.2, 0, false, false, "long-then-tap", true, true,
+          );
+          const cancelThenTapPattern = await capture(
+            stoppedState, 6.2, 0, false, false, "cancel-then-tap", true, true,
+          );
+          const longThenTapDrums = drumOnlyDifference(
+            longThenTapPattern, projectDryReference,
+          );
+          const cancelThenTapDrums = drumOnlyDifference(
+            cancelThenTapPattern, projectDryReference,
+          );
+          const longThenTapDifference = bestAlignedRmsDifference(
+            samplesBetweenFrames(longThenTapDrums, 3.5, 4.1),
+            samplesBetweenFrames(projectPartADrums, 3.5, 4.1), 128,
+          ).difference;
+          const cancelThenTapDifference = bestAlignedRmsDifference(
+            samplesBetweenFrames(cancelThenTapDrums, 3.5, 4.1),
+            samplesBetweenFrames(projectPartADrums, 3.5, 4.1), 128,
+          ).difference;
+          const longThenTapTail = samplesBetweenFrames(longThenTapDrums, 4.5, 6.0);
+          const cancelThenTapTail = samplesBetweenFrames(cancelThenTapDrums, 4.5, 6.0);
+          const longThenTapContinuedRms = rmsDifference(
+            longThenTapTail, new Float32Array(longThenTapTail.length),
+          );
+          const cancelThenTapContinuedRms = rmsDifference(
+            cancelThenTapTail, new Float32Array(cancelThenTapTail.length),
+          );
+          if (!Number.isFinite(nextPatternFillPartBDifference) ||
+              nextPatternFillPartBDifference > 1e-4 ||
+              !Number.isFinite(longThenTapDifference) ||
+              !Number.isFinite(longThenTapContinuedRms) ||
+              longThenTapContinuedRms < 1e-5 ||
+              !Number.isFinite(cancelThenTapDifference) ||
+              !Number.isFinite(cancelThenTapContinuedRms) ||
+              cancelThenTapContinuedRms < 1e-5) {
+            throw new Error(`Next Pattern part transition or tap-boundary handling failed: Part B ${nextPatternFillPartBDifference} at ${nextPatternFillPartBAlignment.offsetFrames} frames, long-then-tap Part A ${longThenTapDifference}/continued ${longThenTapContinuedRms}, pointer-cancel Part A ${cancelThenTapDifference}/continued ${cancelThenTapContinuedRms}.`);
+          }
+          primeDrumMachineNextPatternMode.value = "2";
+          primeDrumMachineFillMode.value = "0";
+          primeDrumMachineEnabledFills.forEach((control) => { control.checked = true; });
+          updatePrimeDrumMachine();
+          if (DEFAULT_PARAMETERS.primeDrumMachine[23] !== 0 ||
+              DEFAULT_PARAMETERS.primeDrumMachine[24] !== 15) {
+            throw new Error("Round-robin Fill Select did not reach the Outro gesture test.");
+          }
+          const projectOutro = await capture(
+            stoppedState, 6.2, 0, false, false, "double-tap", true, true,
+          );
+          const projectOutroDrums = drumOnlyDifference(
+            projectOutro, projectDryReference,
+          );
+          const projectOutroAlignment = bestAlignedRmsDifference(
+            samplesBetweenFrames(projectOutroDrums, 2.2, 3.9),
+            samplesBetweenFrames(projectPartADrums, 2.2, 3.9), 128,
+          );
+          const projectOutroDifference = projectOutroAlignment.difference;
+          const projectOutroTailEarly = samplesBetweenFrames(
+            projectOutroDrums, 4.5, 5.0,
+          );
+          const projectOutroTailLate = samplesBetweenFrames(
+            projectOutroDrums, 5.5, 6.0,
+          );
+          const projectPartATailLate = samplesBetweenFrames(
+            projectPartADrums, 5.5, 6.0,
+          );
+          const projectOutroEarlyTailRms = rmsDifference(
+            projectOutroTailEarly, new Float32Array(projectOutroTailEarly.length),
+          );
+          const projectOutroStopTail = rmsDifference(
+            projectOutroTailLate, new Float32Array(projectOutroTailLate.length),
+          );
+          const projectPartALateRms = rmsDifference(
+            projectPartATailLate, new Float32Array(projectPartATailLate.length),
+          );
+          const projectOutroTailDecayRatio = projectOutroStopTail /
+            Math.max(projectOutroEarlyTailRms, 1e-12);
+          const projectOutroTailToActiveRatio = projectOutroStopTail /
+            Math.max(projectPartALateRms, 1e-12);
+          if (!Number.isFinite(projectOutroDifference) ||
+              projectOutroDifference < 1e-5 ||
+              !Number.isFinite(projectOutroEarlyTailRms) ||
+              !Number.isFinite(projectOutroStopTail) ||
+              !Number.isFinite(projectPartALateRms) ||
+              projectPartALateRms < 1e-5 ||
+              projectOutroTailDecayRatio > 0.5 ||
+              projectOutroTailToActiveRatio > 0.15) {
+            throw new Error(`Mode-independent project Outro/stop failed: Outro difference ${projectOutroDifference}, early/late tail RMS ${projectOutroEarlyTailRms}/${projectOutroStopTail}, tail decay ratio ${projectOutroTailDecayRatio}, active Part A late RMS ${projectPartALateRms}, late/active ratio ${projectOutroTailToActiveRatio}.`);
+          }
+          primeDrumMachineFillMode.value = "2";
+          primeDrumMachineFixedFill.value = "1";
+          primeDrumMachineEnabledFills.forEach((control) => { control.checked = true; });
+          primeDrumMachineNextPatternMode.value = "0";
           updatePrimeDrumMachine();
           const dryLong = await capture(baselineState, 4.2);
           const countInCapture = await capture(stoppedState, 4.2, 5);
@@ -40077,6 +40480,15 @@ async function runBrowserSelfTest() {
             fixedFillTwoVsThreeRmsDifference: fixedFillDifference,
             singleEnabledRoundRobinFillRmsDifference: roundRobinFillDifference,
             singleEnabledRandomFillRmsDifference: randomFillDifference,
+            nextPatternFillPartBRmsDifference: nextPatternFillPartBDifference,
+            longThenTapPartARmsDifference: longThenTapDifference,
+            longThenTapContinuedDrumRms: longThenTapContinuedRms,
+            pointerCancelThenTapPartARmsDifference: cancelThenTapDifference,
+            pointerCancelContinuedDrumRms: cancelThenTapContinuedRms,
+            projectOutroRmsDifference: projectOutroDifference,
+            projectOutroStoppedTailRmsDifference: projectOutroStopTail,
+            projectOutroTailDecayRatio: projectOutroTailDecayRatio,
+            projectOutroLateTailToActivePartARmsRatio: projectOutroTailToActiveRatio,
             accentSelect: "Snare (project-authored synthetic voice)",
             accentTapRmsDifference: accentFullDifference,
             accentHalfToFullVolumeRatio: accentVolumeRatio,
@@ -40098,6 +40510,8 @@ async function runBrowserSelfTest() {
           return;
         } finally {
           stopSource(false);
+          releasePrimeDrumMachineNextPattern(false);
+          primeDrumMachineLastNextPatternTap = Number.NEGATIVE_INFINITY;
           sendPrimeDrumMachineCommand(0, 0);
           primeDrumMachineControls.forEach((control, index) => {
             if (control.type === "checkbox") {
@@ -40110,6 +40524,7 @@ async function runBrowserSelfTest() {
           primeDrumMachineVariation.checked = previousVariation;
           primeDrumMachineFillMode.value = previousFillMode;
           primeDrumMachineFixedFill.value = previousFixedFill;
+          primeDrumMachineNextPatternMode.value = previousNextPatternMode;
           primeDrumMachineEnabledFills.forEach((control, index) => {
             control.checked = Boolean(previousEnabledFills[index]);
           });

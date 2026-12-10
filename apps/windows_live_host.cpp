@@ -66,6 +66,7 @@ void print_usage(const char* executable) {
                  " [--prime-drum-quantize on|off]"
                  " [--prime-drum-accent-volume 0..1]"
                  " [--prime-drum-fill-mode fixed|random|round-robin]"
+                 " [--prime-drum-next-pattern-mode bridge|fill|fill-hold]"
                  " [--prime-drum-fill-mask 0..15]"
                  " [--prime-drum-fixed-fill 1..4]"
                  " [--output-eq-bypass on|off]"
@@ -83,6 +84,9 @@ void print_usage(const char* executable) {
               << "Prime Drum Machine Fill Select is project-authored: hold F "
                  "to trigger a fill; choose fixed, random, or round-robin, an "
                  "enabled-fill mask (bit 0 is Fill 1), and fixed fill 1–4.\n"
+              << "Prime Drum Machine Next Pattern is project-authored: hold N "
+                 "with Bridge or Fill Hold to use the selected hold behavior; "
+                 "a second tap within 350 ms requests the project Outro.\n"
               << "mono-guitar-synth tracks a monophonic guitar input and adds a "
                  "generated synth voice; its arpeggiator defaults off.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
@@ -360,9 +364,14 @@ int main(int argc, char** argv) {
 
     bool accent_pressed = false;
     bool fill_pressed = false;
+    bool next_pattern_pressed = false;
+    bool ignore_next_pattern_release = false;
+    auto next_pattern_press_time = std::chrono::steady_clock::time_point::min();
+    auto last_next_pattern_tap = std::chrono::steady_clock::time_point::min();
     if (prime_drum_machine_selected) {
         std::cout << "Hold Space to trigger the Prime Drum Machine accent.\n";
         std::cout << "Press F to trigger the selected Prime Drum Machine fill.\n";
+        std::cout << "Hold N for Next Pattern; release N to finish a project bridge.\n";
     }
 
     while (stop_requested == 0 && backend.running() &&
@@ -380,6 +389,41 @@ int main(int argc, char** argv) {
                 (void)processor.request_prime_drum_machine_fill();
             }
             fill_pressed = current_fill_pressed;
+            const bool current_next_pattern_pressed =
+                (GetAsyncKeyState('N') & 0x8000) != 0;
+            if (current_next_pattern_pressed && !next_pattern_pressed) {
+                const auto now = std::chrono::steady_clock::now();
+                if (last_next_pattern_tap !=
+                        std::chrono::steady_clock::time_point::min() &&
+                    now - last_next_pattern_tap <=
+                        std::chrono::milliseconds(350)) {
+                    (void)processor.request_prime_drum_machine_outro();
+                    last_next_pattern_tap =
+                        std::chrono::steady_clock::time_point::min();
+                    ignore_next_pattern_release = true;
+                } else {
+                    (void)processor.set_prime_drum_machine_next_pattern_pressed(
+                        true);
+                    next_pattern_press_time = now;
+                    ignore_next_pattern_release = false;
+                }
+                next_pattern_pressed = true;
+            } else if (!current_next_pattern_pressed && next_pattern_pressed) {
+                const auto now = std::chrono::steady_clock::now();
+                if (!ignore_next_pattern_release) {
+                    (void)processor.set_prime_drum_machine_next_pattern_pressed(
+                        false);
+                    if (now - next_pattern_press_time <=
+                        std::chrono::milliseconds(350)) {
+                        last_next_pattern_tap = now;
+                    } else {
+                        last_next_pattern_tap =
+                            std::chrono::steady_clock::time_point::min();
+                    }
+                }
+                ignore_next_pattern_release = false;
+                next_pattern_pressed = false;
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         } else {
             std::this_thread::sleep_for(std::chrono::milliseconds(25));

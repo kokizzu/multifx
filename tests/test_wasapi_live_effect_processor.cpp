@@ -35,6 +35,7 @@ bool test_live_host_option_parser() {
     using tabletfx::audio::WasapiLiveHostOptions;
     using tabletfx::audio::parse_wasapi_live_host_options;
     using tabletfx::effects::DrumMachineFillSelect;
+    using tabletfx::effects::DrumMachineNextPatternMode;
 
     WasapiLiveHostOptions options;
     std::string error;
@@ -70,6 +71,8 @@ bool test_live_host_option_parser() {
                     options.prime_drum_machine.accent_one_shot &&
                     !options.prime_drum_machine.accent_quantize &&
                     options.prime_drum_machine.accent_volume == 1.0F &&
+                    options.prime_drum_machine.next_pattern_mode ==
+                        DrumMachineNextPatternMode::bridge &&
                     std::all_of(
                         options.five_band_parametric_eq.bands.begin(),
                         options.five_band_parametric_eq.bands.end(),
@@ -106,6 +109,20 @@ bool test_live_host_option_parser() {
                     options.prime_drum_machine.fixed_fill_index == 2U &&
                     options.prime_drum_machine.accent_volume == 0.7F,
                 "parse Prime project Fill Select controls from Windows CLI")) return false;
+
+    constexpr std::array<std::string_view, 4U> prime_next_pattern_args{
+        "--effect", "prime-drum-machine",
+        "--prime-drum-next-pattern-mode", "fill-hold"};
+    constexpr std::array<std::string_view, 4U> prime_next_pattern_invalid_args{
+        "--effect", "prime-drum-machine",
+        "--prime-drum-next-pattern-mode", "variation"};
+    if (!expect(parse_wasapi_live_host_options(
+                    prime_next_pattern_args, options, error) &&
+                    options.prime_drum_machine.next_pattern_mode ==
+                        DrumMachineNextPatternMode::fill_hold &&
+                    !parse_wasapi_live_host_options(
+                        prime_next_pattern_invalid_args, options, error),
+                "parse and bound project Next Pattern modes from Windows CLI")) return false;
 
     constexpr std::array<std::string_view, 10U> prime_round_robin_args{
         "--effect", "prime-drum-machine-count-in",
@@ -1963,6 +1980,67 @@ int main() {
                         !processor.callback_failed() &&
                         !reference.callback_failed(),
                     "Windows F-key Fill request changes output without callback allocation")) return 1;
+    }
+
+    {
+        tabletfx::effects::DrumMachineParameters next_pattern_parameters;
+        next_pattern_parameters.mix = 1.0F;
+        next_pattern_parameters.intensity = 1.0F;
+        next_pattern_parameters.reverb = 0.0F;
+        next_pattern_parameters.next_pattern_mode =
+            tabletfx::effects::DrumMachineNextPatternMode::fill;
+        WasapiLiveEffectProcessor processor(
+            WasapiLiveEffectId::prime_drum_machine, {}, {}, {}, {}, {}, {}, {},
+            {}, next_pattern_parameters);
+        WasapiLiveEffectProcessor reference(
+            WasapiLiveEffectId::prime_drum_machine, {}, {}, {}, {}, {}, {}, {},
+            {}, next_pattern_parameters);
+        const WasapiRuntimeInfo stereo_runtime{48000U, 128U, 2U, 2U};
+        if (!expect(processor.supported() &&
+                        processor.configure_runtime(stereo_runtime) &&
+                        reference.supported() &&
+                        reference.configure_runtime(stereo_runtime) &&
+                        processor.set_prime_drum_machine_next_pattern_pressed(
+                            true),
+                    "configure Windows project Next Pattern and queue press")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        std::array<float, 256U> reference_output{};
+        double next_pattern_difference_energy = 0.0;
+        allocation_count.store(0U, std::memory_order_relaxed);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &reference, input.data(), 2U, reference_output.data(), 2U, 128U);
+        if (!expect(processor.set_prime_drum_machine_next_pattern_pressed(
+                        false),
+                    "queue Windows project Next Pattern release")) return 1;
+        for (std::size_t callback = 1U; callback < 1500U; ++callback) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+            WasapiLiveEffectProcessor::process_callback(
+                &reference, input.data(), 2U, reference_output.data(), 2U, 128U);
+            if (callback >= 750U) {
+                for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+                    const double difference =
+                        static_cast<double>(output[sample]) - reference_output[sample];
+                    next_pattern_difference_energy += difference * difference;
+                }
+            }
+        }
+        if (!expect(next_pattern_difference_energy > 1.0e-5 &&
+                        allocation_count.load(std::memory_order_relaxed) == 0U &&
+                        !processor.callback_failed() &&
+                        !reference.callback_failed() &&
+                        processor.request_prime_drum_machine_outro(),
+                    "Windows Next Pattern changes the following Part without callback allocation")) return 1;
+        for (std::size_t callback = 0U; callback < 1500U; ++callback) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+        }
+        if (!expect(!processor.callback_failed(),
+                    "Windows project Outro request remains callback-safe")) return 1;
     }
 
     {

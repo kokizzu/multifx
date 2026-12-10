@@ -18,6 +18,7 @@
 using tabletfx::effects::DrumMachine;
 using tabletfx::effects::DrumMachineAccent;
 using tabletfx::effects::DrumMachineFillSelect;
+using tabletfx::effects::DrumMachineNextPatternMode;
 using tabletfx::effects::DrumMachineParameters;
 using tabletfx::effects::DrumMachineStyle;
 
@@ -76,6 +77,8 @@ void test_defaults_and_controls_are_bounded() {
     assert(effect.parameters().fill_select == DrumMachineFillSelect::fixed);
     assert(effect.parameters().fill_enabled_mask == 0x0FU);
     assert(effect.parameters().fixed_fill_index == 0U);
+    assert(effect.parameters().next_pattern_mode ==
+           DrumMachineNextPatternMode::bridge);
     assert(effect.parameters().groove == 0.0F);
     assert(!effect.parameters().auto_tempo);
     assert(!effect.parameters().auto_fill);
@@ -108,6 +111,8 @@ void test_defaults_and_controls_are_bounded() {
     parameters.fill_select = static_cast<DrumMachineFillSelect>(99U);
     parameters.fill_enabled_mask = 0xFFU;
     parameters.fixed_fill_index = 99U;
+    parameters.next_pattern_mode =
+        static_cast<DrumMachineNextPatternMode>(99U);
     effect.configure(parameters);
     const auto& bounded = effect.parameters();
     assert(bounded.tempo_bpm == 300.0);
@@ -132,6 +137,7 @@ void test_defaults_and_controls_are_bounded() {
     assert(bounded.fill_select == DrumMachineFillSelect::fixed);
     assert(bounded.fill_enabled_mask == 0x0FU);
     assert(bounded.fixed_fill_index == 3U);
+    assert(bounded.next_pattern_mode == DrumMachineNextPatternMode::bridge);
 
     parameters = bounded;
     parameters.tempo_bpm = std::numeric_limits<double>::quiet_NaN();
@@ -562,6 +568,175 @@ void test_timing_pause_variation_and_fill_events() {
     assert(no_fill_audio != fill_audio);
 }
 
+void test_next_pattern_press_hold_transition_and_outro_modes() {
+    constexpr std::size_t kBarFrames = 96008U;
+    const auto render_bar = [](DrumMachine& effect) {
+        std::array<float, kBarFrames> audio{};
+        effect.process(audio, 1U);
+        return energy(audio);
+    };
+
+    DrumMachineParameters parameters;
+    parameters.mix = 1.0F;
+    parameters.reverb = 0.0F;
+
+    DrumMachine stopped(kSampleRate, 1U, parameters);
+    stopped.next_pattern_press();
+    stopped.next_pattern_release();
+    stopped.request_outro();
+    stopped.set_running(true);
+    (void)render_bar(stopped);
+    assert(stopped.current_project_part() == 1U);
+    assert(!stopped.bridge_transition_active());
+    assert(!stopped.outro_active());
+
+    DrumMachine bridge_tap(kSampleRate, 1U, parameters);
+    bridge_tap.set_running(true);
+    bridge_tap.next_pattern_press();
+    bridge_tap.next_pattern_release();
+    (void)render_bar(bridge_tap);
+    assert(bridge_tap.current_project_part() == 1U);
+    assert(!bridge_tap.bridge_transition_active());
+
+    DrumMachine bridge_hold(kSampleRate, 1U, parameters);
+    bridge_hold.set_running(true);
+    bridge_hold.next_pattern_press();
+    allocation_count.store(0U, std::memory_order_relaxed);
+    (void)render_bar(bridge_hold);
+    assert(allocation_count.load(std::memory_order_relaxed) == 0U);
+    assert(bridge_hold.current_project_part() == 1U);
+    assert(bridge_hold.bridge_transition_active());
+    (void)render_bar(bridge_hold);
+    assert(bridge_hold.bridge_transition_active());
+    bridge_hold.next_pattern_release();
+    (void)render_bar(bridge_hold);
+    assert(!bridge_hold.bridge_transition_active());
+    assert(bridge_hold.current_project_part() == 2U);
+
+    DrumMachine fill_tap(kSampleRate, 1U, parameters);
+    auto fill_parameters = fill_tap.parameters();
+    fill_parameters.next_pattern_mode = DrumMachineNextPatternMode::fill;
+    fill_tap.configure(fill_parameters);
+    fill_tap.set_running(true);
+    fill_tap.next_pattern_press();
+    fill_tap.next_pattern_release();
+    (void)render_bar(fill_tap);
+    assert(fill_tap.current_project_part() == 2U);
+
+    DrumMachine fill_hold(kSampleRate, 1U, parameters);
+    auto hold_parameters = fill_hold.parameters();
+    hold_parameters.next_pattern_mode = DrumMachineNextPatternMode::fill;
+    fill_hold.configure(hold_parameters);
+    fill_hold.set_running(true);
+    fill_hold.next_pattern_press();
+    (void)render_bar(fill_hold);
+    assert(fill_hold.current_project_part() == 1U);
+    fill_hold.next_pattern_release();
+    (void)render_bar(fill_hold);
+    assert(fill_hold.current_project_part() == 1U);
+
+    DrumMachine fill_hold_tap(kSampleRate, 1U, parameters);
+    auto fill_hold_tap_parameters = fill_hold_tap.parameters();
+    fill_hold_tap_parameters.next_pattern_mode =
+        DrumMachineNextPatternMode::fill_hold;
+    fill_hold_tap.configure(fill_hold_tap_parameters);
+    fill_hold_tap.set_running(true);
+    fill_hold_tap.next_pattern_press();
+    fill_hold_tap.next_pattern_release();
+    (void)render_bar(fill_hold_tap);
+    assert(fill_hold_tap.current_project_part() == 1U);
+
+    DrumMachine fill_hold_long(kSampleRate, 1U, parameters);
+    auto fill_hold_long_parameters = fill_hold_long.parameters();
+    fill_hold_long_parameters.next_pattern_mode =
+        DrumMachineNextPatternMode::fill_hold;
+    fill_hold_long.configure(fill_hold_long_parameters);
+    fill_hold_long.set_running(true);
+    fill_hold_long.next_pattern_press();
+    (void)render_bar(fill_hold_long);
+    assert(fill_hold_long.current_project_part() == 2U);
+
+    // A double-tap request cancels the pending Next Pattern action and uses
+    // the same project-authored Outro path under every documented mode.
+    for (const auto mode : {DrumMachineNextPatternMode::bridge,
+                            DrumMachineNextPatternMode::fill,
+                            DrumMachineNextPatternMode::fill_hold}) {
+        DrumMachine outro(kSampleRate, 1U, parameters);
+        auto outro_parameters = outro.parameters();
+        outro_parameters.next_pattern_mode = mode;
+        outro.configure(outro_parameters);
+        outro.set_running(true);
+        outro.next_pattern_press();
+        outro.next_pattern_release();
+        outro.request_outro();
+        assert(render_bar(outro) > 0.0);
+        assert(outro.outro_active());
+        assert(outro.current_project_part() == 1U);
+        assert(render_bar(outro) > 0.0);
+        assert(!outro.running());
+        assert(!outro.outro_active());
+        assert(outro.current_project_part() == 1U);
+    }
+
+    DrumMachineParameters selector_parameters;
+    selector_parameters.fill_select = DrumMachineFillSelect::round_robin;
+    selector_parameters.fill_enabled_mask = 0x0BU;  // Project fills 1, 2, and 4.
+    selector_parameters.next_pattern_mode = DrumMachineNextPatternMode::fill;
+    selector_parameters.mix = 1.0F;
+    selector_parameters.reverb = 0.0F;
+
+    DrumMachine cancelled_round_robin(kSampleRate, 1U, selector_parameters);
+    cancelled_round_robin.set_running(true);
+    cancelled_round_robin.next_pattern_press();
+    cancelled_round_robin.next_pattern_release();
+    assert(cancelled_round_robin.selected_fill_index() == 0U);
+    cancelled_round_robin.request_outro();
+    (void)render_bar(cancelled_round_robin);
+    (void)render_bar(cancelled_round_robin);
+    assert(!cancelled_round_robin.running());
+    assert(cancelled_round_robin.selected_fill_index() == 0U);
+    cancelled_round_robin.trigger_fill();
+    assert(cancelled_round_robin.selected_fill_index() == 0U);
+
+    DrumMachine completed_round_robin(kSampleRate, 1U, selector_parameters);
+    completed_round_robin.set_running(true);
+    completed_round_robin.next_pattern_press();
+    completed_round_robin.next_pattern_release();
+    (void)render_bar(completed_round_robin);
+    assert(completed_round_robin.selected_fill_index() == 0U);
+    completed_round_robin.trigger_fill();
+    assert(completed_round_robin.selected_fill_index() == 1U);
+
+    auto random_selector_parameters = selector_parameters;
+    random_selector_parameters.fill_select = DrumMachineFillSelect::random;
+    DrumMachine cancelled_random(kSampleRate, 1U, random_selector_parameters);
+    cancelled_random.set_running(true);
+    cancelled_random.next_pattern_press();
+    cancelled_random.next_pattern_release();
+    cancelled_random.request_outro();
+    (void)render_bar(cancelled_random);
+    (void)render_bar(cancelled_random);
+    cancelled_random.trigger_fill();
+    DrumMachine fresh_random(kSampleRate, 1U, random_selector_parameters);
+    fresh_random.trigger_fill();
+    assert(cancelled_random.selected_fill_index() ==
+           fresh_random.selected_fill_index());
+
+    DrumMachine reset_pending(kSampleRate, 1U, parameters);
+    reset_pending.set_running(true);
+    reset_pending.next_pattern_press();
+    (void)render_bar(reset_pending);
+    assert(reset_pending.bridge_transition_active());
+    reset_pending.reset();
+    assert(!reset_pending.bridge_transition_active());
+    assert(!reset_pending.outro_active());
+    assert(reset_pending.current_project_part() == 1U);
+    reset_pending.set_running(true);
+    (void)render_bar(reset_pending);
+    assert(!reset_pending.bridge_transition_active());
+    assert(reset_pending.current_project_part() == 1U);
+}
+
 void test_auto_fill_runs_at_the_selected_pattern_bar_interval() {
     DrumMachineParameters two_bar_parameters;
     two_bar_parameters.mix = 1.0F;
@@ -830,6 +1005,7 @@ int main() {
     test_silence_mute_and_input_safety();
     test_volume_and_mix_are_independent_layer_controls();
     test_timing_pause_variation_and_fill_events();
+    test_next_pattern_press_hold_transition_and_outro_modes();
     test_auto_fill_runs_at_the_selected_pattern_bar_interval();
     test_one_bar_count_in_precedes_the_pattern();
     test_sample_rate_can_be_reconfigured_without_allocation();

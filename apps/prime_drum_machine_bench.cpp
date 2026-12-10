@@ -191,6 +191,47 @@ ContinuousProfile measure_fill_selection_activity(
     return measure_continuous(parameters, input);
 }
 
+ContinuousProfile measure_next_pattern_activity(
+    DrumMachineParameters parameters,
+    const std::array<float, kFramesPerCallback * kChannels>& input) {
+    parameters.tempo_bpm = 120.0;
+    parameters.length_bars = 1U;
+    parameters.auto_fill = false;
+    parameters.next_pattern_mode =
+        tabletfx::effects::DrumMachineNextPatternMode::fill;
+    DrumMachine effect(kSampleRate, kChannels, parameters);
+    effect.set_running(true);
+    std::array<float, kFramesPerCallback * kChannels> block{};
+    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+        block = input;
+        render_callback(effect, block);
+    }
+
+    effect.reset();
+    effect.set_running(true);
+    ContinuousProfile profile;
+    profile.memory_bytes = effect.memory_bytes();
+    allocation_count.store(0U, std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < kMeasuredCallbacks; ++callback) {
+        if (callback % 750U == 0U) {
+            effect.next_pattern_press();
+            effect.next_pattern_release();
+        }
+        block = input;
+        const auto begin = std::chrono::steady_clock::now();
+        render_callback(effect, block);
+        const auto end = std::chrono::steady_clock::now();
+        const double duration =
+            std::chrono::duration<double, std::nano>(end - begin).count();
+        profile.durations_ns[callback] = duration;
+        if (duration >= kDeadlineNanoseconds) ++profile.deadline_misses;
+    }
+    profile.process_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(profile.durations_ns.begin(), profile.durations_ns.end());
+    return profile;
+}
+
 }  // namespace
 
 void* operator new(const std::size_t size) {
@@ -237,6 +278,8 @@ int main() {
     const ContinuousProfile fill_select_random =
         measure_fill_selection_activity(
             parameters, input, DrumMachineFillSelect::random);
+    const ContinuousProfile next_pattern_fill =
+        measure_next_pattern_activity(parameters, input);
     const ContinuousProfile accent_immediate =
         measure_accent_activity(parameters, input, false, true);
     const ContinuousProfile accent_quantized =
@@ -262,6 +305,7 @@ int main() {
              std::pair{"fill_select_fixed_every_bar_stress", &fill_select_fixed},
              std::pair{"fill_select_round_robin_every_bar_stress", &fill_select_round_robin},
              std::pair{"fill_select_random_every_bar_stress", &fill_select_random},
+             std::pair{"next_pattern_fill_advance_every_bar_stress", &next_pattern_fill},
              std::pair{"accent_immediate_oneshot_every_100_callbacks", &accent_immediate},
              std::pair{"accent_quantized_oneshot_every_100_callbacks", &accent_quantized},
              std::pair{"accent_press_release_every_100_callbacks", &accent_release},
@@ -306,6 +350,7 @@ int main() {
                    fill_select_fixed.process_allocations == 0U &&
                    fill_select_round_robin.process_allocations == 0U &&
                    fill_select_random.process_allocations == 0U &&
+                   next_pattern_fill.process_allocations == 0U &&
                    accent_immediate.process_allocations == 0U &&
                    accent_quantized.process_allocations == 0U &&
                    accent_release.process_allocations == 0U &&

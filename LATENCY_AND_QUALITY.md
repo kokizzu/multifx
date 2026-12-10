@@ -3239,6 +3239,53 @@ Human listening, Prime-device comparison, v5.2 control continuity, installed
 firmware, physical Windows playback, and sustained target-device timing remain
 manual or unknown.
 
+### Project Next Pattern gesture behavior (2026-12-10)
+
+Prime User Guide v5.0.0 §4.11.3 (printed pp. 46–47) documents Bridge, Fill,
+Fill Hold, and double-press Outro/stop. TabletFX implements project-authored
+Bridge/Fill/Fill Hold gestures and Outro behavior on the existing sample-free
+Drum Machine. The project adds no samples, pattern buffer, or fixed audio-path
+latency. Its state decisions occur at pattern step/bar boundaries; no
+per-sample selection loop or processing allocation is added. Native state is
+49,576 B (+8 B from the preceding Fill Select checkpoint), active WASM effect
+state is 49,560 B (+8 B), and disabled browser state remains 0 B.
+
+HeadlessChrome 151 at 48 kHz with the local prerecorded stereo Guitar-TECHS DI
+verified the Fill-mode Part B transition (aligned RMS difference 0.00001727),
+continued long-hold and pointer-cancel patterns after 4.5 s, and the double-tap
+Outro/stop. Outro-vs-Part RMS difference was 0.0260482. The stopped tail's
+5.5–6.0 s RMS was 0.00002690; its late/early decay ratio was 0.0154618 and its
+late-tail/active-Part ratio was 0.0008498274. This is a signal-path regression,
+not listening-quality evidence. The browser test does not compare the
+post-cancellation Round-robin fill against separate fixed-fill captures
+because that cross-capture output comparison remained phase-sensitive; a
+deterministic native regression verifies that canceled Next Pattern gestures
+do not consume Round-robin or Random state.
+
+`make bench-prime-drum-machine` measured 2,000 warm-up and 10,000 callbacks per
+profile on an AMD Ryzen 9 5950X Release build, 48 kHz stereo and 128-frame
+callbacks (2.666667 ms deadline). The timed region is `process()`; input restore
+is outside it. Next Pattern fill/advance sends a short press/release every 750
+callbacks (one 2 s bar at 120 BPM), with one-bar phrases:
+
+| Project profile | p50 / p95 / p99 / p99.9 / max (% budget) | Deadline misses | Native state | Process allocations |
+|---|---:|---:|---:|---:|
+| Default continuous pattern | 0.226 / 0.234 / 0.504 / 1.324 / 3.402 | 0/10,000 | 49,576 B | 0 |
+| Auto Fill every 4 bars | 0.226 / 0.234 / 0.295 / 0.474 / 0.940 | 0/10,000 | 49,576 B | 0 |
+| Fixed Fill selection stress, every bar | 0.226 / 0.234 / 0.301 / 0.464 / 6.480 | 0/10,000 | 49,576 B | 0 |
+| Round-robin Fill selection stress, every bar | 0.225 / 0.233 / 0.239 / 0.908 / 1.308 | 0/10,000 | 49,576 B | 0 |
+| Random Fill selection stress, every bar | 0.226 / 0.234 / 0.305 / 0.886 / 2.194 | 0/10,000 | 49,576 B | 0 |
+| Next Pattern Fill advance, every bar | 0.223 / 0.227 / 0.308 / 0.884 / 4.916 | 0/10,000 | 49,576 B | 0 |
+
+The Next Pattern profile's p50/p95/p99/p99.9/max correspond to about
+5.95/6.05/8.21/23.57/131.09 µs of the 2,666.667 µs deadline. All measured
+profiles had zero misses and zero process allocations. This isolated desktop
+processor-call benchmark is not Prime DSP or target-device performance.
+`make test-prime-drum-machine`, `make web-test-prime-drum-machine`,
+`make test-windows-host`, `make windows-cross-build`, and full `make test`
+pass. Human listening, physical Prime/Windows playback, v5.2 control
+continuity, installed firmware, and target-device timing remain open.
+
 ## Fractal FM9-family Multi-Delay feedback BPF and Filter LFO — 2026-12-10
 
 `make -s bench-fractal-multitap-global-mix` measured matched project-authored

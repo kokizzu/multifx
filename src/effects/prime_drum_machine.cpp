@@ -78,6 +78,10 @@ void DrumMachine::configure(DrumMachineParameters parameters) noexcept {
         static_cast<std::uint8_t>(DrumMachineFillSelect::fixed)) {
         parameters.fill_select = parameters_.fill_select;
     }
+    if (static_cast<std::uint8_t>(parameters.next_pattern_mode) >
+        static_cast<std::uint8_t>(DrumMachineNextPatternMode::fill_hold)) {
+        parameters.next_pattern_mode = parameters_.next_pattern_mode;
+    }
     parameters.fill_enabled_mask &= 0x0FU;
     parameters.fixed_fill_index = std::min<std::uint8_t>(
         parameters.fixed_fill_index, 3U);
@@ -160,6 +164,15 @@ void DrumMachine::reset() noexcept {
     accent_release_remaining_frames_ = 0U;
     accent_release_total_frames_ = 0U;
     fill_pending_ = false;
+    next_pattern_pressed_ = false;
+    next_pattern_fill_pending_ = false;
+    next_pattern_fill_selected_ = false;
+    next_pattern_fill_completed_ = false;
+    next_pattern_action_pending_ = false;
+    bridge_transition_active_ = false;
+    bridge_transition_release_pending_ = false;
+    outro_requested_ = false;
+    outro_active_ = false;
     selected_fill_index_ = parameters_.fixed_fill_index;
     round_robin_next_fill_ = 0U;
     fill_random_state_ = 0x6D2B79F5U;
@@ -200,6 +213,17 @@ void DrumMachine::set_running(bool running) noexcept {
         current_step_ = 0U;
         current_bar_ = 0U;
         step_phase_ = 0.0;
+    }
+    if (!running) {
+        next_pattern_pressed_ = false;
+        next_pattern_fill_pending_ = false;
+        next_pattern_fill_selected_ = false;
+        next_pattern_fill_completed_ = false;
+        next_pattern_action_pending_ = false;
+        bridge_transition_active_ = false;
+        bridge_transition_release_pending_ = false;
+        outro_requested_ = false;
+        outro_active_ = false;
     }
     running_ = running;
 }
@@ -303,7 +327,12 @@ void DrumMachine::process(std::span<float> interleaved,
                         trigger_count_in_beat();
                     }
                 } else {
-                    trigger_step();
+                    if (current_step_ == 0U) {
+                        handle_pattern_bar_boundary();
+                    }
+                    if (running_) {
+                        trigger_step();
+                    }
                 }
             }
         }
@@ -559,6 +588,88 @@ void DrumMachine::trigger_fill() noexcept {
     }
 }
 
+void DrumMachine::next_pattern_press() noexcept {
+    if (!running_ || next_pattern_pressed_ || outro_requested_ || outro_active_ ||
+        bridge_transition_active_) {
+        return;
+    }
+    next_pattern_pressed_ = true;
+    if (!next_pattern_action_pending_) {
+        next_pattern_fill_pending_ = true;
+        next_pattern_fill_selected_ = false;
+        next_pattern_fill_completed_ = false;
+        next_pattern_action_pending_ = true;
+    }
+}
+
+void DrumMachine::next_pattern_release() noexcept {
+    if (!next_pattern_pressed_) {
+        return;
+    }
+    next_pattern_pressed_ = false;
+    if (bridge_transition_active_) {
+        bridge_transition_release_pending_ = true;
+    }
+}
+
+void DrumMachine::request_outro() noexcept {
+    if (!running_ || outro_requested_ || outro_active_) {
+        return;
+    }
+    next_pattern_pressed_ = false;
+    next_pattern_fill_pending_ = false;
+    next_pattern_fill_selected_ = false;
+    next_pattern_fill_completed_ = false;
+    next_pattern_action_pending_ = false;
+    fill_pending_ = false;
+    bridge_transition_active_ = false;
+    bridge_transition_release_pending_ = false;
+    outro_requested_ = true;
+}
+
+void DrumMachine::handle_pattern_bar_boundary() noexcept {
+    if (outro_active_) {
+        running_ = false;
+        started_ = false;
+        current_step_ = 0U;
+        current_bar_ = 0U;
+        step_phase_ = 0.0;
+        outro_active_ = false;
+        return;
+    }
+    if (outro_requested_) {
+        outro_requested_ = false;
+        outro_active_ = true;
+        return;
+    }
+    if (next_pattern_action_pending_ && next_pattern_fill_completed_) {
+        next_pattern_fill_completed_ = false;
+        next_pattern_action_pending_ = false;
+        switch (parameters_.next_pattern_mode) {
+            case DrumMachineNextPatternMode::bridge:
+                if (next_pattern_pressed_) {
+                    bridge_transition_active_ = true;
+                }
+                break;
+            case DrumMachineNextPatternMode::fill:
+                if (!next_pattern_pressed_) {
+                    variation_ = !variation_;
+                }
+                break;
+            case DrumMachineNextPatternMode::fill_hold:
+                if (next_pattern_pressed_) {
+                    variation_ = !variation_;
+                }
+                break;
+        }
+    }
+    if (bridge_transition_active_ && bridge_transition_release_pending_) {
+        bridge_transition_active_ = false;
+        bridge_transition_release_pending_ = false;
+        variation_ = !variation_;
+    }
+}
+
 void DrumMachine::trigger_step() noexcept {
     const std::uint8_t step = current_step_;
     if (step % 4U == 0U) {
@@ -569,7 +680,15 @@ void DrumMachine::trigger_step() noexcept {
     bool kick = false;
     bool snare = false;
     bool hat = false;
-    switch (parameters_.style) {
+    if (outro_active_) {
+        kick = step == 0U;
+        snare = step == 12U;
+        hat = step == 0U || step == 4U || step == 8U || step == 12U;
+    } else if (bridge_transition_active_) {
+        kick = step == 0U || step == 8U || step == 14U;
+        snare = step == 4U || step == 12U;
+        hat = step % 2U == 0U;
+    } else switch (parameters_.style) {
         case DrumMachineStyle::rock:
             kick = step == 0U || step == 8U || step == 11U ||
                    (variation_ && step == 14U);
@@ -611,14 +730,27 @@ void DrumMachine::trigger_step() noexcept {
 
     const bool phrase_last_bar =
         static_cast<std::uint8_t>(current_bar_ + 1U) >= parameters_.length_bars;
-    const bool auto_fill_bar = parameters_.auto_fill &&
+    const bool auto_fill_bar = !outro_active_ && parameters_.auto_fill &&
         static_cast<std::uint8_t>(bars_since_auto_fill_ + 1U) >=
             parameters_.auto_fill_rate_bars;
-    const bool manual_fill_bar = fill_pending_ && phrase_last_bar;
+    const bool manual_fill_bar = !outro_active_ && fill_pending_ && phrase_last_bar;
+    const bool next_pattern_fill_bar =
+        !outro_active_ && next_pattern_fill_pending_;
     if (step == 0U && auto_fill_bar && !manual_fill_bar) {
         selected_fill_index_ = select_fill();
+        if (next_pattern_fill_bar) {
+            next_pattern_fill_selected_ = true;
+        }
     }
-    const bool fill_this_bar = auto_fill_bar || manual_fill_bar;
+    if (next_pattern_fill_bar && step >= 12U &&
+        !next_pattern_fill_selected_) {
+        if (!manual_fill_bar) {
+            selected_fill_index_ = select_fill();
+        }
+        next_pattern_fill_selected_ = true;
+    }
+    const bool fill_this_bar = auto_fill_bar || manual_fill_bar ||
+                               next_pattern_fill_bar;
     if (fill_this_bar && step >= 12U) {
         bool fill_tom = false;
         bool fill_snare = false;
@@ -649,10 +781,18 @@ void DrumMachine::trigger_step() noexcept {
         if (manual_fill_bar) {
             fill_pending_ = false;
         }
+        if (next_pattern_fill_bar) {
+            next_pattern_fill_pending_ = false;
+            next_pattern_fill_selected_ = false;
+            next_pattern_fill_completed_ = true;
+        }
     } else if (step == 15U && phrase_last_bar) {
         // The phrase-length setting now changes audible content: the last
         // bar receives a light turnaround tom, unless a fill supplies it.
         trigger_voice(tom_, 0.42F * parameters_.intensity);
+    }
+    if (outro_active_ && step == 15U) {
+        trigger_voice(crash_, 0.85F * parameters_.intensity);
     }
     if (step == 15U && parameters_.auto_fill) {
         if (auto_fill_bar) {

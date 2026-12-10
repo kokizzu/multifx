@@ -168,6 +168,41 @@ Sources:
 - [Current HeadRush downloads (v5.2 guide listed)](https://www.headrushfx.com/downloads)
 - [HeadRush Drum Machine setup and troubleshooting](https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting)
 
+### Next Pattern modes and Outro (2026-12-10)
+
+Prime User Guide v5.0.0 §4.11.3 (printed pp. 46–47) documents the **Bridge**,
+**Fill**, and **Fill Hold** Next Pattern modes. Bridge uses a short press for a
+fill that stays on the current pattern; holding through the bar boundary enters
+the Bridge transition, and release advances to the next pattern. Fill uses a
+short press for a fill that advances, while holding through the current bar
+keeps the current pattern. Fill Hold uses a short press for a fill that stays,
+while holding through the current bar advances. A double press requests the
+Outro and stops playback in any mode. The guide does not define TabletFX's
+project Parts, generated fills, Outro content, timing implementation, or
+numeric defaults. The current Downloads page lists the v5.2 guide and firmware;
+the cumulative v5.2 notes do not identify a Next Pattern change, which does not
+prove control continuity. Installed firmware is unknown.
+
+TabletFX implements these gestures in the existing project-authored Drum
+Machine at Loop & performance ID 127. Bridge is the project default. Its Parts,
+fills, and Outro are original synthesized content, not Prime patterns or BFD
+assets. The legacy Fill-button path keeps its existing behavior. Native tests
+cover press/release/hold transitions, mode-independent Outro, stopped presses,
+reset, no processing allocation, and canceled-tap Round-robin/Random state.
+HeadlessChrome Play on the existing prerecorded stereo Guitar-TECHS DI checks
+Part transition, long-hold and pointer-cancel continuation, and Outro stop/tail.
+The browser verifies the gestures and Outro signal separately; exact canceled
+selection-state preservation is covered by deterministic native tests. These
+checks establish project behavior only, not Prime DSP, settings, or sound
+parity. Automated performance and remaining manual/device checks are recorded
+in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
+
+Sources:
+
+- [Prime User Guide v5.0.0, §4.11.3](https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf)
+- [Prime firmware update notes v5.2.0](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf)
+- [Current HeadRush Downloads](https://www.headrushfx.com/downloads)
+
 ### Eleven Reverb
 
 The official Prime effect list includes **Eleven Reverb**. The Prime User Guide v5.0.0 names these controls: **Decay**, **Tone**, **Pre-Delay**, **Mix**, and **Tails**. Values visible in the guide are screen examples; they do not establish parameter bounds or defaults. No numeric ranges or defaults were verified for these controls.

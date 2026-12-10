@@ -255,6 +255,28 @@ bool WasapiLiveEffectProcessor::request_prime_drum_machine_fill() noexcept {
     return true;
 }
 
+bool WasapiLiveEffectProcessor::set_prime_drum_machine_next_pattern_pressed(
+    const bool pressed) noexcept {
+    if ((selected_effect_ != WasapiLiveEffectId::prime_drum_machine &&
+         selected_effect_ != WasapiLiveEffectId::prime_drum_machine_count_in) ||
+        !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    prime_drum_next_pattern_requested_pressed_.store(
+        pressed, std::memory_order_release);
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::request_prime_drum_machine_outro() noexcept {
+    if ((selected_effect_ != WasapiLiveEffectId::prime_drum_machine &&
+         selected_effect_ != WasapiLiveEffectId::prime_drum_machine_count_in) ||
+        !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    prime_drum_outro_requested_.store(true, std::memory_order_release);
+    return true;
+}
+
 std::size_t WasapiLiveEffectProcessor::global_output_eq_memory_bytes()
     const noexcept {
     return global_output_eq_ ? global_output_eq_->memory_bytes() : 0U;
@@ -431,6 +453,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                                                std::memory_order_relaxed);
     prime_drum_accent_applied_pressed_ = false;
     prime_drum_fill_requested_.store(false, std::memory_order_relaxed);
+    prime_drum_next_pattern_requested_pressed_.store(
+        false, std::memory_order_relaxed);
+    prime_drum_next_pattern_applied_pressed_ = false;
+    prime_drum_outro_requested_.store(false, std::memory_order_relaxed);
     max_callback_frames_ = runtime.max_block_frames;
     input_channels_ = runtime.input_channels;
     output_channels_ = runtime.output_channels;
@@ -516,6 +542,21 @@ void WasapiLiveEffectProcessor::process(
         if (prime_drum_fill_requested_.exchange(
                 false, std::memory_order_acq_rel)) {
             drum_machine_->trigger_fill();
+        }
+        const bool next_pattern_pressed =
+            prime_drum_next_pattern_requested_pressed_.load(
+                std::memory_order_acquire);
+        if (next_pattern_pressed != prime_drum_next_pattern_applied_pressed_) {
+            prime_drum_next_pattern_applied_pressed_ = next_pattern_pressed;
+            if (next_pattern_pressed) {
+                drum_machine_->next_pattern_press();
+            } else {
+                drum_machine_->next_pattern_release();
+            }
+        }
+        if (prime_drum_outro_requested_.exchange(
+                false, std::memory_order_acq_rel)) {
+            drum_machine_->request_outro();
         }
         const bool accent_pressed =
             prime_drum_accent_requested_pressed_.load(
