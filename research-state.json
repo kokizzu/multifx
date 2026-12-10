@@ -3930,29 +3930,30 @@
     },
     {
       "name": "XRecer XR1 Global Output EQ — separate project output setting",
-      "device": "XRecer XR1; User Manual V1.1.0 checked 2026-12-08; installed firmware unknown",
-      "feature": "Separate five-band project-authored output EQ in browser/WASM; remains outside the 157-entry picker and independent from in-chain Equalizer ID 113.",
+      "device": "XRecer XR1; Global EQ web manual has no displayed revision and was checked 2026-12-11; installed firmware unknown",
+      "feature": "Separate five-band project-authored output EQ in browser/WASM and Windows WASAPI; outside the effect picker and independent from in-chain Equalizer ID 113.",
       "date": "2026-12-08",
+      "revalidated_date": "2026-12-11",
       "category": "Global output setting",
       "official_source": {
         "title": "XRecer XR1 Global EQ page",
-        "revision": "User Manual V1.1.0 (November 2026), checked 2026-12-08. Numeric bounds/defaults and named hardware output assignments are unpublished.",
+        "revision": "The official Global EQ web manual page displays no revision; checked 2026-12-11. The earlier 2026-12-08 record associated it with User Manual V1.1.0, but the page itself does not establish that revision. Numeric bounds/defaults and named hardware output assignments are unpublished.",
         "urls": [
           "https://wiki.xrecer.com/docs/global-eq/index.html"
         ],
-        "qualification": "The five-band EQ applies to outputs except dry DI. Controls are per-band Assign, Type, Gain, Freq, Q, Bypass, plus master Bypass and Reset. No dry-DI bus or named hardware output routing exists in this implementation."
+        "qualification": "The page says the five-band EQ adapts sound to a room or monitoring system without changing presets and applies to outputs except dry DI. Each band has Assign, Type (Peak, Hi-Pass, Lo-Pass, Hi-Shelf, or Lo-Shelf), Gain, Freq, Q, and Bypass; master Bypass and Reset are also documented. Numeric limits/defaults, named output assignments, full routing, DSP, and latency are not published."
       },
-      "documented_controls": "Peak/Hi-Pass/Lo-Pass/Hi-Shelf/Lo-Shelf, Gain/Freq/Q, per-band assignment and bypass, master bypass, and reset; numeric bounds/defaults and named output assignments remain unknown.",
+      "documented_controls": "Five bands; per-band assignment to one or more outputs; Peak/Hi-Pass/Lo-Pass/Hi-Shelf/Lo-Shelf; Gain/Freq/Q; per-band bypass; master bypass; reset. Numeric bounds/defaults and output names remain unknown.",
       "project_controls": "Neutral Peak defaults 80/250/750/2,200/6,600 Hz, 0 dB, Q 0.707; master bypass On. Project ranges: gain ±12 dB, frequency 20–20,000 Hz capped at 0.45×sample rate, Q 0.25–10; Stereo/Left/Right assignment. 1,680 B native processor state, 1,664 B browser stage state, zero fixed latency or process allocations.",
-      "status": "Focused native CTest, browser/WASM local-guitar Play/control test, Windows MinGW shared-core build, and three desktop benchmark runs pass. Windows WASAPI live-output integration, selectable destination profiles, device listening, and target-device timing remain open.",
+      "status": "The browser/WASM output EQ and later Windows WASAPI callback integration are automated-verified. Browser profiles are independent and persisted; Windows accepts per-band CLI settings at startup but has no named-profile selector/GUI. The in-chain ID 113 remains distinct; dry-DI and named hardware-bus routing are not reproduced.",
       "verification": {
         "native": "make -s test-xr1-global-output-eq passed 1/1 focused CTests.",
         "browser": "make -s web-test-xr1-global-output-eq passed in HeadlessChrome 151 with local 48 kHz stereo Guitar-TECHS DI; active RMS difference 0.0292874, left assignment changed L while R maximum difference was 0, bypass/reset maximum difference 0, 157 picker entries unchanged, and zero added sample latency. Full browser/native chain comparison passed.",
-        "windows": "make -s windows-cross-build passed MinGW shared-core/offline-renderer compilation including XR1GlobalEQ and its benchmark; live WASAPI output routing is not integrated or claimed.",
+        "windows": "The project now integrates the stage in the Windows WASAPI callback, with validation before stream startup; parser regressions and the MinGW live-host build pass. Physical Windows routing/playback is untested.",
         "performance": "Three Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames (2.6667 ms budget), 5,000 warm-up and 50,000 calls/profile. Active p95/p99.9 ranges 0.137–0.325% / 0.411–2.015%; all profiles 0/50,000 misses per run. Maxima 19.995–99.503% were isolated host scheduling outliers below one deadline."
       },
       "remaining": [
-        "Windows WASAPI output-stage integration and selectable destination profiles remain unfinished.",
+        "Windows has no named destination-profile selector or GUI; the browser profile set is not persisted by the CLI.",
         "Human listening, physical hardware/firmware comparison, and sustained Android/Linux/Windows timing remain manual."
       ]
     },
@@ -6460,7 +6461,7 @@
     },
     {
       "name": "XRecer XR1 Global Output EQ — separate project output setting",
-      "device": "XRecer XR1; exact-model User Manual V1.1.0 checked 2026-12-08; installed firmware unknown",
+      "device": "XRecer XR1; Global EQ web manual has no displayed revision and was checked 2026-12-11; installed firmware unknown",
       "feature": "Project-authored five-band browser/WASM output EQ with independent saved destination profiles, plus a preconfigured Windows WASAPI callback stage; outside the picker and separate from in-chain Global EQ ID 113.",
       "date": "2026-12-08",
       "category": "Global output setting",

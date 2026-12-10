@@ -58,6 +58,25 @@ project-authored single-mono local WAV loader with project-authored HPF/LPF
 controls, 64 frames (1.333 ms at 48 kHz) of processor latency, and no claim of
 XR1 DSP or dual-loader parity.
 
+### Global EQ — output-wide setting (checked 2026-12-11)
+
+The current [official Global EQ web manual](https://wiki.xrecer.com/docs/global-eq/index.html)
+describes a five-band EQ for adapting sound to a room or monitoring system
+without changing presets. The EQ applies to outputs except dry DI; each band
+can be assigned to one or more outputs and uses Peak, Hi-Pass, Lo-Pass,
+Hi-Shelf, or Lo-Shelf, with Gain, Freq, Q, and a per-band Bypass. There is also
+a master Bypass and Reset. The page does not display a manual revision or
+firmware applicability. It publishes no numeric bounds/defaults, named output
+assignments, full routing, filter slopes, DSP cost, or latency.
+
+This is distinct from TabletFX Equalizer ID 113, which is an in-chain effect.
+TabletFX also has a separate project-authored Global Output EQ in browser/WASM
+and the Windows WASAPI path. The browser stage affects processed stereo output
+and has no dry-DI bus; Windows accepts per-band settings before playback but
+has no named-profile selector or GUI. These project paths do not reproduce
+XR1 dry-DI bypass or named hardware output routing. No XR1 parameter, DSP,
+latency, or sound parity is claimed.
+
 As checked on 2026-12-09, XRecer's Download Center lists the Windows ASIO driver
 v6.16.0 dated 2026-09-01 and no visible firmware package. The FAQ says XR1
 firmware updates arrive over Wi-Fi and the installed version is shown under
