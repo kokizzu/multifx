@@ -50,6 +50,10 @@ struct FractalChromaticPitchParameters {
     // R to voices 2/4, following the Fractal guide's stereo-input description.
     bool stereo_input = false;
     float mix = 0.35F;
+    // Project-authored gain for the signal sent to the pitch voices. The dry
+    // path and internal feedback returns are independent of this control.
+    // Fractal documents the role but does not publish a range or default.
+    float input_gain_db = 0.0F;
     // Project-authored common Pitch Mix control. When enabled, direct input is
     // removed while the existing Mix-scaled shifted signal remains active.
     bool kill_dry = false;
@@ -178,6 +182,7 @@ private:
     void update_lfo_rate() noexcept;
 
     float sample_rate_ = 48000.0F;
+    float input_gain_ = 1.0F;
     float wet_low_cut_alpha_ = 1.0F;
     float wet_high_cut_alpha_ = 1.0F;
     std::array<float, 2> wet_low_cut_state_{};

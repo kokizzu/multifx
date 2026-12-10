@@ -1,5 +1,11 @@
 # Fractal Audio Systems
 
+### FM9-family Chromatic Pitch Input Gain — project-authored (2026-12-11)
+
+The November 2026 [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87), printed p. 86, lists Input Gain on the Pitch Mix page. Its common Mix-page definition on printed p. 4 says Input Gain changes the signal fed to the effect processor and does not affect dry signal. The guide publishes no Input Gain range or default. It identifies the FM9 family; the [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/) lists v12.0 for Original/Turbo but not Mark II Turbo separately. Exact Mark II Turbo applicability and installed firmware remain unknown.
+
+At existing Pitch picker ID 112, TabletFX adds a project-authored Input Gain range of −24…+12 dB with a neutral 0 dB default. The cached linear gain is applied before the active pitch voices; it leaves the immediate dry path and Dual Chromatic feedback returns unchanged. It does not change the effect's existing 5.333 ms reported wet latency at 48 kHz or allocate in `process()`. Unity bypasses the per-sample gain multiply. These bounds, default, placement, and behavior are project choices, not Fractal settings, DSP, or sound parity. The configuration extends the browser/WASM vector from legacy 44-/45-value payloads to 46 values; Input Gain is index 45 and existing Kill Dry remains index 44. Focused native, local prerecorded-guitar browser/WASM, Windows-host, cross-build, and matched callback checks are recorded in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
+
 ### FM9-family Multi-Delay Low/High Cut slopes — project-authored (2026-12-11)
 
 The November 2026 [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=66), printed p. 65, lists Low Cut, Low Cut Slope, High Cut, and High Cut Slope on the Multi-Delay EQ page. It says EQ changes the delay sound but not the dry sound and specifies 6–36 dB/octave slopes. It publishes no defaults. The Guide names the FM9 family; the [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/) lists v12.0 for Original/Turbo and does not name Mark II Turbo separately. Exact applicability and installed firmware remain unknown.

@@ -1590,7 +1590,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureFractalChromaticPitch(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 44) {
+    if (!this.module || !this.chain || !Array.isArray(values) ||
+        ![44, 45, 46].includes(values.length)) {
       return;
     }
     const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);

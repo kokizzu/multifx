@@ -20,6 +20,8 @@ constexpr float kMinLevelDb = -60.0F;
 constexpr float kMaxLevelDb = 12.0F;
 constexpr float kMinMix = 0.0F;
 constexpr float kMaxMix = 1.0F;
+constexpr float kMinInputGainDb = -24.0F;
+constexpr float kMaxInputGainDb = 12.0F;
 constexpr float kMinWetCutHz = 0.0F;
 constexpr float kMaxWetCutHz = 20000.0F;
 constexpr float kPi = 3.14159265358979323846F;
@@ -78,6 +80,7 @@ void FractalChromaticPitch::configure(
     sample_rate_ = clamp_finite(sample_rate, 48000.0F, kMinSampleRate,
                                 kMaxSampleRate);
     parameters_ = sanitize(parameters);
+    input_gain_ = db_to_linear(parameters_.input_gain_db);
     dry_gain_ = dry_gain_for(parameters_);
     dry_gain_ramp_remaining_ = 0U;
     const std::size_t required_voices = std::max<std::size_t>(
@@ -178,6 +181,7 @@ void FractalChromaticPitch::set_parameters(
         }
     }
     parameters_ = sanitize(parameters);
+    input_gain_ = db_to_linear(parameters_.input_gain_db);
     update_dry_gain_target(previous_dry_gain, previous_kill_dry);
     update_wet_filter_coefficients();
     rebuild_voice_states();
@@ -259,6 +263,7 @@ bool FractalChromaticPitch::set_parameters_realtime(
         }
     }
     parameters_ = parameters;
+    input_gain_ = db_to_linear(parameters_.input_gain_db);
     update_dry_gain_target(previous_dry_gain, previous_kill_dry);
     update_wet_filter_coefficients();
     for (std::size_t voice = 0; voice < voice_state_.size(); ++voice) {
@@ -328,6 +333,8 @@ FractalChromaticPitchParameters FractalChromaticPitch::sanitize(
             voice.delay_tempo_beats, 0.0F, 0.0F, 16.0F);
     }
     parameters.mix = clamp_finite(parameters.mix, 0.35F, kMinMix, kMaxMix);
+    parameters.input_gain_db = clamp_finite(
+        parameters.input_gain_db, 0.0F, kMinInputGainDb, kMaxInputGainDb);
     parameters.master_level_db = clamp_finite(parameters.master_level_db, 0.0F,
                                               kMinLevelDb, kMaxLevelDb);
     parameters.master_pan_scale = clamp_finite(
@@ -540,6 +547,8 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
         if (!pitch_shifters_[voice]) return;
     }
     const float mix = parameters_.mix;
+    const float input_gain = input_gain_;
+    const bool input_gain_enabled = input_gain != 1.0F;
     const float target_dry_gain = dry_gain_for(parameters_);
     float dry_gain = dry_gain_;
     std::uint32_t dry_gain_ramp_remaining = dry_gain_ramp_remaining_;
@@ -563,6 +572,12 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
         float source_right = dry_right;
         if (!stereo_input && channels == 2U) {
             source_left = source_right = 0.5F * (dry_left + dry_right);
+        }
+        float effect_source_left = source_left;
+        float effect_source_right = source_right;
+        if (input_gain_enabled) {
+            effect_source_left = safe_signal(source_left * input_gain);
+            effect_source_right = safe_signal(source_right * input_gain);
         }
         float feedback_input_left = 0.0F;
         float feedback_input_right = 0.0F;
@@ -610,8 +625,8 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
                 source_channel = voice % 2U;
             }
             float voice_input = source_channel == 0U
-                                    ? source_left
-                                    : source_right;
+                                    ? effect_source_left
+                                    : effect_source_right;
             if (parameters_.mode == FractalChromaticPitchMode::Dual) {
                 voice_input += voice == 0U ? feedback_input_left
                                            : feedback_input_right;

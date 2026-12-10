@@ -6,46 +6,56 @@
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "4e6f670c63f82e573ada0c60f9fbe1aa0196bdf7",
   "latest_audit": {
-    "name": "Fractal FM9-family Multi-Delay Low/High Cut slopes — project-authored mapping",
+    "name": "Fractal FM9-family Chromatic Pitch Input Gain — project-authored mapping",
     "date": "2026-12-11",
     "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Project-authored Low/High Cut slope controls on the existing Multi-Delay at Delay picker ID 72; no new picker row or active-model-count change.",
-    "category": "Delay",
-    "picker_index": 72,
-    "display_number": 73,
-    "documented_controls": "The November 2026 Blocks Guide, printed p. 65 / PDF p. 66, lists Low Cut, Low Cut Slope, High Cut, and High Cut Slope on Multi-Delay EQ. Slopes are 6–36 dB/octave; the EQ affects delay sound but not dry audio. Defaults are unpublished. Exact Mark II Turbo applicability and installed firmware are unknown.",
-    "project_controls": "Project-authored 6/12/18/24/30/36 dB/octave choices default to 6 dB/octave, preserving the legacy one-pole response exactly. Steeper settings use precomputed fixed-state Butterworth cascades on the wet delay path. These defaults, cascade design, and behavior are project choices, not Fractal filter/settings/DSP/sound parity.",
-    "status": "Commit 4e6f670c63f82e573ada0c60f9fbe1aa0196bdf7 is verified on upstream main at zero ahead/behind. Physical device/listening checks remain open.",
+    "feature": "Project-authored Input Gain on the existing Chromatic Pitch at Pitch picker ID 112; no new picker row or model-count change.",
+    "category": "Pitch",
+    "picker_index": 112,
+    "display_number": 113,
+    "documented_controls": "The November 2026 Blocks Guide, printed p. 4, defines Input Gain as changing the signal fed to the effect processor without changing dry audio; printed p. 86 lists it on the Pitch Mix page. No range/default is published. FM9 downloads list v12.0 for Original/Turbo but do not name Mark II Turbo separately; installed firmware is unknown.",
+    "project_controls": "Project-authored −24…+12 dB with neutral 0 dB default. A cached linear multiplier is applied before active pitch voices; immediate dry audio and Dual Chromatic feedback returns are unchanged. The unity path skips the sample multiply. No buffer, additional fixed latency, or process-time allocation is added. These are not Fractal settings or parity.",
+    "status": "Implementation, focused and full native tests, browser/WASM Play, Windows-host tests, MinGW cross-build, and benchmark checks pass. Documentation/research validation passes; commit and push are pending.",
     "verification": {
-      "native": "make -s test-fractal-multitap-global-mix covers 6 dB defaults, range clamp and 6 dB step snapping, steeper attenuation, exact dry identity, unchanged tap onset, and allocation-free maximum-slope processing. Final make -s test passed 167/167 CTests, 13 audio-fixture checks, and 6 descriptor checks.",
-      "browser": "make -s web-test-fractal-multitap-global-mix passes HeadlessChrome 151 with the existing local Guitar-TECHS DI. In Quad Series at 100% wet, Low Cut 700 Hz changes RMS by 0.0023306877 between 6 and 36 dB/octave; High Cut 2,500 Hz changes RMS by 0.0002654270. The test verifies selector defaults/display, WASM routing, browser/native chain comparison, and active effect memory of 541,388 B.",
-      "windows": "make -s test-windows-host passes the WASAPI live-host regression, including Multi-Delay option bounds, effect-selection requirement, live wet-output changes for low/high slope settings, finite output, and no callback allocation. The final make -s windows-cross-build rebuilt and linked 7 affected MinGW targets, including the live host/shared core; the earlier 103-target full build preceded the host-option change. Physical Windows playback is not tested.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 3,000 warm-up and 20,000 measured calls/profile. Repeat-run p50/p95/p99/p99.9/max percentages: Quad Parallel 6 dB 0.1537/0.1552/0.2910/0.4463/1.0853; 36 dB 0.2453/0.2479/0.4234/0.5532/1.0931. Quad Series 6 dB 0.1624/0.1643/0.2944/0.4729/1.1955; 36 dB 0.2389/0.2475/0.4129/0.5164/0.9626. All four profiles had 0/20,000 misses. p95 increases were +0.0927 and +0.0832 percentage points. A prior run showed larger scheduler outliers; host-call percentages are not target-device or Fractal hardware DSP measurements.",
-      "memory_latency": "At 48 kHz stereo, native object-inclusive state is 541,472 B (+320 B), and active WASM instance memory is 541,388 B. No additional delay storage, fixed latency, or process-time allocation is added.",
-      "documentation": "Canonical Fractal record, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md describe the source, project controls, test results, benchmark, and unresolved device checks. make -s test-docs verified 330 source requirements and 350 tracked rows; make -s research-verify verified 164 checkpoints and 18 queued items; jq empty and git diff --check passed. Commit 4e6f670c63f82e573ada0c60f9fbe1aa0196bdf7 is verified on upstream main at zero ahead/behind."
+      "native": "make -s test-fractal-chromatic-pitch passes focused bounds, non-finite fallback, wet-feed scaling, Mix=0 exact dry identity, realtime update, and no-allocation/state checks. Full make -s test passes 167/167 CTests, 13 fixture-safety checks, and 6 descriptor checks.",
+      "browser": "make -s web-smoke-fractal-chromatic-pitch passes HeadlessChrome 151 with the existing local Guitar-TECHS stereo DI. Input Gain +6 dB changes Play output by RMS 0.0190009843 without changing active effect memory; Mix=0 and +12 dB routing is asserted in the payload. Focused active state is 2,771,580 B.",
+      "windows": "make -s test-windows-host passes 1/1 WASAPI processor tests for argument bounds, effect-selection requirements, live output, finite samples, and no callback allocations. make -s windows-cross-build rebuilt and linked 104 MinGW targets including the live host.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callback (2.666667 ms budget), 2,000 warm-up and 20,000 calls/profile. p50/p95 callback budget shares at 0/+6.021 dB are Dual 12.525/16.613 and 12.562/16.613%, Quad 25.763/34.013 and 25.800/34.050%, and Quad Chromatic Delay 25.763/33.750 and 25.650/33.488%. Paired p50 deltas are −0.113…+0.037 points and p95 deltas −0.262…+0.037 points; deadline misses range 0–2 per 20,000 and are not attributed to the control. Native state 2,789,192 B and focused WASM effect state 2,771,580 B each increase by 8 B. Existing wet latency remains 256 samples / 5.333 ms at 48 kHz with a 2,048-sample window; the gain adds none.",
+      "documentation": "make -s test-docs passes (330 source requirements, 350 tracked rows); make -s research-verify passes (165 completed checkpoints, 18 queued items); jq empty research-state.json and git diff --check pass. Publication remains pending."
     },
     "remaining": [
-      "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, and physical Windows playback remain manual.",
-      "Sustained Android/Linux/Windows target-device timing remains manual.",
-      "Fractal filter topology/settings/defaults, DSP, latency, and sound parity are not claimed."
+      "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, and installed firmware remain manual or unresolved.",
+      "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual.",
+      "Fractal ranges, defaults, algorithm, DSP, and sound parity are not claimed."
     ],
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=66",
-        "revision": "November 2026 edition, printed p. 65 / PDF p. 66; checked 2026-12-10. Multi-Delay cut slope range is 6–36 dB/octave; default values are not published."
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+        "revision": "November 2026 edition, printed p. 4 and p. 86; checked 2026-12-11. Defines common Input Gain as changing the signal fed to the processor without affecting dry audio and lists Pitch Mix Input Gain; numeric range and default are unpublished."
       },
       {
         "title": "FM9 Downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-10. Firmware v12.0 names Original/Turbo but does not name Mark II Turbo separately; installed firmware remains unknown."
+        "revision": "Checked 2026-12-11. v12.0 lists FM9 Original/Turbo but does not name Mark II Turbo separately; installed firmware remains unknown."
       }
-    ]
+    ],
+    "official_source": {
+      "urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ]
+    },
+    "source_urls": [
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+      "https://www.fractalaudio.com/fm9-downloads/"
+    ],
+    "qualification": "Polyphonic pitch shifting does not establish polyphonic synth tracking or input-note tracking. Do not claim FM9 Mark II Turbo applicability, installed firmware, Fractal settings, DSP, or sound parity. The selected comparison is not a complete fresh catalogue audit."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Six-model flagship comparison",
-    "next_feature": "Re-audit the remaining non-manual source and implementation gaps across Fractal FM9 Mark II Turbo, HeadRush Prime, Helix Stadium XL, Tone Master Pro, Melofty AXOM MAX, and XRecer XR1. Select the next bounded, exact-source-supported control and verify its safe project default and cross-platform test path before implementation.",
+    "next_device": "Fender Tone Master Pro",
+    "next_feature": "Recheck the official Tone Master Pro Large Room DIFFUSE control against the current Guide H and firmware notes; if still source-supported, implement a project-authored safe-default control at the existing Room Reverb ID 28 and include Windows live-host coverage.",
     "qualification": "Keep model, firmware, and source limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue one feature at a time with native, prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve expression-volume, footswitch-display, and independent general-research queues, plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
@@ -4723,23 +4733,70 @@
           "revision": "Checked 2026-12-10. The FAQ describes up to four minutes per loop, eight Loop Files, and one Looper or Simple Looper per preset; device firmware applicability is not stated."
         }
       ]
+    },
+    {
+      "name": "Fractal FM9-family Chromatic Pitch Input Gain — project-authored mapping",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored Input Gain on the existing Chromatic Pitch at Pitch picker ID 112; no new picker row or model-count change.",
+      "category": "Pitch",
+      "picker_index": 112,
+      "display_number": 113,
+      "documented_controls": "The November 2026 Blocks Guide, printed p. 4, defines Input Gain as changing the signal fed to the effect processor without changing dry audio; printed p. 86 lists it on the Pitch Mix page. No range/default is published. FM9 downloads list v12.0 for Original/Turbo but do not name Mark II Turbo separately; installed firmware is unknown.",
+      "project_controls": "Project-authored −24…+12 dB with neutral 0 dB default. A cached linear multiplier is applied before active pitch voices; immediate dry audio and Dual Chromatic feedback returns are unchanged. The unity path skips the sample multiply. No buffer, additional fixed latency, or process-time allocation is added. These are not Fractal settings or parity.",
+      "status": "Implementation, focused and full native tests, browser/WASM Play, Windows-host tests, MinGW cross-build, and benchmark checks pass. Documentation/research validation passes; commit and push are pending.",
+      "verification": {
+        "native": "make -s test-fractal-chromatic-pitch passes focused bounds, non-finite fallback, wet-feed scaling, Mix=0 exact dry identity, realtime update, and no-allocation/state checks. Full make -s test passes 167/167 CTests, 13 fixture-safety checks, and 6 descriptor checks.",
+        "browser": "make -s web-smoke-fractal-chromatic-pitch passes HeadlessChrome 151 with the existing local Guitar-TECHS stereo DI. Input Gain +6 dB changes Play output by RMS 0.0190009843 without changing active effect memory; Mix=0 and +12 dB routing is asserted in the payload. Focused active state is 2,771,580 B.",
+        "windows": "make -s test-windows-host passes 1/1 WASAPI processor tests for argument bounds, effect-selection requirements, live output, finite samples, and no callback allocations. make -s windows-cross-build rebuilt and linked 104 MinGW targets including the live host.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callback (2.666667 ms budget), 2,000 warm-up and 20,000 calls/profile. p50/p95 callback budget shares at 0/+6.021 dB are Dual 12.525/16.613 and 12.562/16.613%, Quad 25.763/34.013 and 25.800/34.050%, and Quad Chromatic Delay 25.763/33.750 and 25.650/33.488%. Paired p50 deltas are −0.113…+0.037 points and p95 deltas −0.262…+0.037 points; deadline misses range 0–2 per 20,000 and are not attributed to the control. Native state 2,789,192 B and focused WASM effect state 2,771,580 B each increase by 8 B. Existing wet latency remains 256 samples / 5.333 ms at 48 kHz with a 2,048-sample window; the gain adds none.",
+        "documentation": "make -s test-docs passes (330 source requirements, 350 tracked rows); make -s research-verify passes (165 completed checkpoints, 18 queued items); jq empty research-state.json and git diff --check pass. Publication remains pending."
+      },
+      "remaining": [
+        "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, and installed firmware remain manual or unresolved.",
+        "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "Fractal ranges, defaults, algorithm, DSP, and sound parity are not claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+          "revision": "November 2026 edition, printed p. 4 and p. 86; checked 2026-12-11. Defines common Input Gain as changing the signal fed to the processor without affecting dry audio and lists Pitch Mix Input Gain; numeric range and default are unpublished."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11. v12.0 lists FM9 Original/Turbo but does not name Mark II Turbo separately; installed firmware remains unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Polyphonic pitch shifting does not establish polyphonic synth tracking or input-note tracking. Do not claim FM9 Mark II Turbo applicability, installed firmware, Fractal settings, DSP, or sound parity. The selected comparison is not a complete fresh catalogue audit."
     }
   ],
   "previous_checkpoint": {
-    "name": "XRecer XR1 Phrase Looper Playback Level — project-authored mapping",
-    "date": "2026-12-10",
-    "category": "Loop & performance",
-    "picker_index": 60,
-    "display_number": 61,
-    "status": "Implemented and automated-verified at existing Phrase Looper ID 60. Focused native and HeadlessChrome local prerecorded-guitar tests, Windows MinGW shared-core build, WASAPI host test, and callback benchmark pass. Human/device checks remain open."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Multi-Delay Low/High Cut slopes — project-authored mapping",
     "date": "2026-12-11",
     "category": "Delay",
     "picker_index": 72,
     "display_number": 73,
     "status": "Commit 4e6f670c63f82e573ada0c60f9fbe1aa0196bdf7 is verified on upstream main at zero ahead/behind. Physical/device and listening checks remain."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Chromatic Pitch Input Gain — project-authored mapping",
+    "date": "2026-12-11",
+    "category": "Pitch",
+    "picker_index": 112,
+    "display_number": 113,
+    "status": "Implementation, focused and full native tests, browser/WASM Play, Windows-host tests, MinGW cross-build, and benchmark checks pass. Documentation/research validation passes; commit and push are pending."
   },
   "next_research": [
     {
@@ -6748,6 +6805,53 @@
           "revision": "Checked 2026-12-10. v12.0 scope names Original/Turbo but not Mark II Turbo separately; installed firmware unknown."
         }
       ]
+    },
+    {
+      "name": "Fractal FM9-family Chromatic Pitch Input Gain — project-authored mapping",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored Input Gain on the existing Chromatic Pitch at Pitch picker ID 112; no new picker row or model-count change.",
+      "category": "Pitch",
+      "picker_index": 112,
+      "display_number": 113,
+      "documented_controls": "The November 2026 Blocks Guide, printed p. 4, defines Input Gain as changing the signal fed to the effect processor without changing dry audio; printed p. 86 lists it on the Pitch Mix page. No range/default is published. FM9 downloads list v12.0 for Original/Turbo but do not name Mark II Turbo separately; installed firmware is unknown.",
+      "project_controls": "Project-authored −24…+12 dB with neutral 0 dB default. A cached linear multiplier is applied before active pitch voices; immediate dry audio and Dual Chromatic feedback returns are unchanged. The unity path skips the sample multiply. No buffer, additional fixed latency, or process-time allocation is added. These are not Fractal settings or parity.",
+      "status": "Implementation, focused and full native tests, browser/WASM Play, Windows-host tests, MinGW cross-build, and benchmark checks pass. Documentation/research validation passes; commit and push are pending.",
+      "verification": {
+        "native": "make -s test-fractal-chromatic-pitch passes focused bounds, non-finite fallback, wet-feed scaling, Mix=0 exact dry identity, realtime update, and no-allocation/state checks. Full make -s test passes 167/167 CTests, 13 fixture-safety checks, and 6 descriptor checks.",
+        "browser": "make -s web-smoke-fractal-chromatic-pitch passes HeadlessChrome 151 with the existing local Guitar-TECHS stereo DI. Input Gain +6 dB changes Play output by RMS 0.0190009843 without changing active effect memory; Mix=0 and +12 dB routing is asserted in the payload. Focused active state is 2,771,580 B.",
+        "windows": "make -s test-windows-host passes 1/1 WASAPI processor tests for argument bounds, effect-selection requirements, live output, finite samples, and no callback allocations. make -s windows-cross-build rebuilt and linked 104 MinGW targets including the live host.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callback (2.666667 ms budget), 2,000 warm-up and 20,000 calls/profile. p50/p95 callback budget shares at 0/+6.021 dB are Dual 12.525/16.613 and 12.562/16.613%, Quad 25.763/34.013 and 25.800/34.050%, and Quad Chromatic Delay 25.763/33.750 and 25.650/33.488%. Paired p50 deltas are −0.113…+0.037 points and p95 deltas −0.262…+0.037 points; deadline misses range 0–2 per 20,000 and are not attributed to the control. Native state 2,789,192 B and focused WASM effect state 2,771,580 B each increase by 8 B. Existing wet latency remains 256 samples / 5.333 ms at 48 kHz with a 2,048-sample window; the gain adds none.",
+        "documentation": "make -s test-docs passes (330 source requirements, 350 tracked rows); make -s research-verify passes (165 completed checkpoints, 18 queued items); jq empty research-state.json and git diff --check pass. Publication remains pending."
+      },
+      "remaining": [
+        "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, and installed firmware remain manual or unresolved.",
+        "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "Fractal ranges, defaults, algorithm, DSP, and sound parity are not claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+          "revision": "November 2026 edition, printed p. 4 and p. 86; checked 2026-12-11. Defines common Input Gain as changing the signal fed to the processor without affecting dry audio and lists Pitch Mix Input Gain; numeric range and default are unpublished."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11. v12.0 lists FM9 Original/Turbo but does not name Mark II Turbo separately; installed firmware remains unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Polyphonic pitch shifting does not establish polyphonic synth tracking or input-note tracking. Do not claim FM9 Mark II Turbo applicability, installed firmware, Fractal settings, DSP, or sound parity. The selected comparison is not a complete fresh catalogue audit."
     }
   ],
   "constraints": [
@@ -6759,8 +6863,8 @@
   ],
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Six-model flagship comparison",
-    "next_feature": "Re-audit the remaining non-manual source and implementation gaps across Fractal FM9 Mark II Turbo, HeadRush Prime, Helix Stadium XL, Tone Master Pro, Melofty AXOM MAX, and XRecer XR1. Select the next bounded, exact-source-supported control and verify its safe project default and cross-platform test path before implementation.",
+    "next_device": "Fender Tone Master Pro",
+    "next_feature": "Recheck the official Tone Master Pro Large Room DIFFUSE control against the current Guide H and firmware notes; if still source-supported, implement a project-authored safe-default control at the existing Room Reverb ID 28 and include Windows live-host coverage.",
     "qualification": "Keep model, firmware, and source limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue one feature at a time with native, prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve expression-volume, footswitch-display, and independent general-research queues, plus manual hardware/listening checks."
   }
 }

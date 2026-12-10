@@ -52,6 +52,7 @@ bool test_live_host_option_parser() {
                     options.adaptive_noise_reducer.quiet_hold_ms == 250.0F &&
                     options.fractal_chromatic_pitch.low_cut_hz == 0.0F &&
                     options.fractal_chromatic_pitch.high_cut_hz == 0.0F &&
+                    options.fractal_chromatic_pitch.input_gain_db == 0.0F &&
                     !options.fractal_chromatic_pitch.kill_dry &&
                     !options.fractal_chromatic_pitch.formant_correction_enabled &&
                     options.fractal_chromatic_pitch.formant_shift_semitones == 0.0F &&
@@ -293,6 +294,35 @@ bool test_live_host_option_parser() {
                     options.fractal_chromatic_pitch.low_cut_hz == 85.0F &&
                     options.fractal_chromatic_pitch.high_cut_hz == 9000.0F,
                 "parse Fractal Chromatic Pitch wet cutoffs from Windows CLI")) return false;
+
+    constexpr std::array<std::string_view, 4U> fractal_pitch_input_gain_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-input-gain-db", "6.0206"};
+    if (!expect(parse_wasapi_live_host_options(
+                    fractal_pitch_input_gain_args, options, error) &&
+                    options.fractal_chromatic_pitch.input_gain_db > 6.0F &&
+                    options.fractal_chromatic_pitch.input_gain_db < 6.1F,
+                "parse Fractal Chromatic Pitch Input Gain from Windows CLI")) return false;
+
+    constexpr std::array<std::string_view, 4U> fractal_pitch_input_gain_bad_low{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-input-gain-db", "-24.1"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_input_gain_bad_high{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-input-gain-db", "12.1"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_pitch_input_gain_bad_low, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        fractal_pitch_input_gain_bad_high, options, error),
+                "reject Fractal Chromatic Pitch Input Gain outside its project range")) return false;
+
+    constexpr std::array<std::string_view, 2U> fractal_pitch_input_gain_without_effect{
+        "--fractal-chromatic-input-gain-db", "6"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_pitch_input_gain_without_effect, options, error) &&
+                    error.find("require --effect fractal-chromatic-pitch") !=
+                        std::string::npos,
+                "require Fractal Chromatic Pitch selection for Input Gain")) return false;
 
     constexpr std::array<std::string_view, 4U> fractal_pitch_kill_dry_args{
         "--effect", "fractal-chromatic-pitch",
@@ -1740,6 +1770,78 @@ int main() {
                         !unfiltered.callback_failed() &&
                         !filtered.callback_failed(),
                     "Windows Fractal wet High Cut changes stereo audio without callback allocations")) return 1;
+    }
+
+    {
+        using tabletfx::audio::WasapiLiveHostOptions;
+        using tabletfx::audio::parse_wasapi_live_host_options;
+
+        WasapiLiveHostOptions input_gain_options;
+        std::string option_error;
+        constexpr std::array<std::string_view, 4U> input_gain_args{
+            "--effect", "fractal-chromatic-pitch",
+            "--fractal-chromatic-input-gain-db", "6.0206"};
+        if (!expect(parse_wasapi_live_host_options(
+                        input_gain_args, input_gain_options, option_error),
+                    "parse Fractal Input Gain before the Windows callback")) return 1;
+
+        tabletfx::FractalChromaticPitchParameters neutral_parameters;
+        neutral_parameters.mix = 1.0F;
+        auto boosted_parameters = input_gain_options.fractal_chromatic_pitch;
+        boosted_parameters.mix = 1.0F;
+        WasapiLiveEffectProcessor neutral(
+            WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
+            neutral_parameters);
+        WasapiLiveEffectProcessor boosted(
+            input_gain_options.selected_effect, {}, {}, {}, {}, {},
+            boosted_parameters);
+        constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+        if (!expect(neutral.configure_runtime(runtime) &&
+                        boosted.configure_runtime(runtime),
+                    "prepare Fractal Input Gain processors for Windows callbacks")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> neutral_output{};
+        std::array<float, 256U> boosted_output{};
+        double difference_energy = 0.0;
+        bool finite_output = true;
+        const auto allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 256U; ++callback) {
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                const double absolute_frame =
+                    static_cast<double>(callback * 128U + frame);
+                const double phase =
+                    6.28318530717958647692 * absolute_frame / 48000.0;
+                const float sample = static_cast<float>(
+                    0.12 * std::sin(220.0 * phase) +
+                    0.06 * std::sin(440.0 * phase));
+                input[frame * 2U] = sample;
+                input[frame * 2U + 1U] = sample;
+            }
+            WasapiLiveEffectProcessor::process_callback(
+                &neutral, input.data(), 2U, neutral_output.data(), 2U, 128U);
+            WasapiLiveEffectProcessor::process_callback(
+                &boosted, input.data(), 2U, boosted_output.data(), 2U, 128U);
+            if (callback >= 32U) {
+                for (std::size_t index = 0U; index < boosted_output.size(); ++index) {
+                    finite_output = finite_output &&
+                        std::isfinite(neutral_output[index]) &&
+                        std::isfinite(boosted_output[index]);
+                    const double difference =
+                        static_cast<double>(boosted_output[index]) -
+                        neutral_output[index];
+                    difference_energy += difference * difference;
+                }
+            }
+        }
+        const auto allocations_after =
+            allocation_count.load(std::memory_order_relaxed);
+        if (!expect(finite_output && difference_energy > 1.0e-4 &&
+                        allocations_before == allocations_after &&
+                        neutral.ready() && boosted.ready() &&
+                        !neutral.callback_failed() && !boosted.callback_failed(),
+                    "Windows Fractal Input Gain changes wet audio without callback allocations")) return 1;
     }
 
     {

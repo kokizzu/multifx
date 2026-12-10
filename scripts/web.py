@@ -1084,6 +1084,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if (fractal_poly_pitch_only or fractal_global_mix_delay_only or sweep_delay_only or
                 fractal_custom_shifter_only or
                 fractal_plex_detune_only or
+                fractal_chromatic_pitch_only or
                 fractal_multitap_global_mix_only or
                 fractal_phaser_global_mix_only or
                 fractal_global_mix_additional_only) and prerecorded_guitar_source is None:
@@ -1177,6 +1178,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                       or twelve_string_doubler_only
                       or audio_driven_synth_only
                       or tone_master_tube_bias_tremolo_only
+                    or fractal_chromatic_pitch_only
                     or plate_reverb_tone_only
                       or spectral_reverb_only
                       or chamber_reverb_only

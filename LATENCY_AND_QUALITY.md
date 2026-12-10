@@ -3456,3 +3456,24 @@ The matched Linux Release benchmark used an AMD Ryzen 9 5950X, 48 kHz stereo, 12
 | Quad Series, 36 dB/oct both cuts | 0.2389 / 0.2475 / 0.4129 / 0.5164 / 0.9626 | 541,472 B | 0/20,000 |
 
 The matched p95 rises by 0.0927 percentage points for Quad Parallel and 0.0832 points for Quad Series. In this repeat, the 36 dB/oct profiles stayed below 0.25% of the callback budget at p95, with no deadline misses. An earlier run had host-scheduling spikes (including 0.4245% p95 for Quad Series at 36 dB/octave) but also 0/20,000 misses. These are isolated processor-call measurements, not whole-chain/device CPU or Fractal's hardware DSP meter; system timing varies, so the repeats do not establish a stable marginal cost. The additional 320 B is fixed across settings; increasing slope adds no further memory.
+
+## Fractal FM9-family Chromatic Pitch Input Gain (project-authored, 2026-12-11)
+
+The November 2026 Blocks Guide, printed p. 4, defines Input Gain as changing the signal fed into the effect processor without changing dry audio; printed p. 86 lists it on the Pitch Mix page. The Guide gives no bounds or default. The project adds a cached linear gain to the active pitch-voice feed only, with a 0 dB neutral project default and −24…+12 dB project range. The immediate dry path and Dual Chromatic feedback returns are not scaled. At unity, the sample multiply is skipped. No buffer, fixed latency, or processing allocation is added. This is not a Fractal range, default, algorithm, or DSP estimate.
+
+The paired benchmark used an AMD Ryzen 9 5950X, Release build, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 2,000 warm-up calls and 20,000 measured callbacks per profile. It reports process CPU as a percentage of one callback deadline, not whole-system CPU or device DSP.
+
+| Pitch mode | Input Gain | p50 / p95 callback budget share | Deadline misses |
+|---|---:|---:|---:|
+| Dual, Mix 50% | 0 dB | 12.525 / 16.613% | 0/20,000 |
+| Dual, Mix 50% | +6.021 dB | 12.562 / 16.613% | 0/20,000 |
+| Quad, Mix 50% | 0 dB | 25.763 / 34.013% | 1/20,000 |
+| Quad, Mix 50% | +6.021 dB | 25.800 / 34.050% | 2/20,000 |
+| Quad Chromatic Delay, Mix 50% | 0 dB | 25.763 / 33.750% | 1/20,000 |
+| Quad Chromatic Delay, Mix 50% | +6.021 dB | 25.650 / 33.488% | 0/20,000 |
+
+Across paired modes, observed p50 differences were −0.113 to +0.037 percentage points and p95 differences were −0.262 to +0.037 points; these do not show a stable marginal cost. Deadline misses varied from zero to two per 20,000 calls, so they are not attributed to the gain control. Median callback use remains driven by the existing pitch engine (about 12.5% Dual and 25.7% four-voice for this measured configuration); target-device headroom still requires testing.
+
+The native object reports 2,789,192 B across the measured modes; focused HeadlessChrome 151 reports 2,771,580 B for the active WASM effect. Each increased by 8 B from the preceding Kill Dry checkpoint. Existing wet-path latency remains 256 samples / 5.333 ms at 48 kHz, with a 2,048-sample analysis window (42.667 ms); Input Gain adds no latency.
+
+The browser smoke uses the existing local prerecorded Guitar-TECHS stereo DI. At +6 dB it changes the captured output (difference RMS 0.0190009843) and confirms no memory change; Mix=0 plus +12 dB is verified in the routed payload, while exact dry identity is checked natively. Browser Play also covers Kill Dry, formant correction/shift, wet filtering, pitch shift, and Quad Delay. Windows-host tests cover the CLI range and processed audio without callback allocations; the final MinGW cross-build compiled and linked all 104 targets, including the live host. Physical Windows playback, human listening, exact Mark II Turbo applicability, installed firmware, and sustained target-device timing remain unverified.

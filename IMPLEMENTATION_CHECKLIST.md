@@ -1790,3 +1790,16 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Pass `make -s test` (167/167 CTests, 13 audio-fixture checks, 6 descriptor checks), `make -s test-docs` (330 source requirements / 350 tracked rows), `make -s research-verify` (164 completed checkpoints / 18 queued items), `jq empty research-state.json`, and `git diff --check`.
 - [x] Commit `4e6f670c63f82e573ada0c60f9fbe1aa0196bdf7`, push to upstream `main`, and verify zero ahead/behind before continuing.
 - [ ] Manual listening, physical FM9 comparison, exact Mark II Turbo/installed-firmware applicability, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain open. Do not claim Fractal settings, filter/DSP behavior, or sound parity.
+
+## Fractal FM9-family Chromatic Pitch Input Gain — project-authored (2026-12-11)
+
+- [x] Record the November 2026 Blocks Guide source: printed p. 4 defines Input Gain as changing signal fed to the effect processor without changing dry; printed p. 86 lists Pitch Mix Input Gain. The guide gives no bounds/default. FM9 v12.0 downloads name Original/Turbo but not Mark II Turbo separately; installed firmware remains unknown.
+- [x] Add project-authored −24…+12 dB Input Gain with neutral 0 dB default to existing Pitch ID 112. Cache the linear multiplier on control changes, skip the per-sample multiply at unity, preserve dry and Dual feedback returns, and add no buffer, fixed latency, or process-time allocation.
+- [x] Pass `make -s test-fractal-chromatic-pitch`; native regressions cover wet-feed scaling at multiple Mix settings, exact dry identity at Mix 0, clamping/non-finite fallback, realtime updates, unchanged state, and zero process allocations.
+- [x] Pass full `make -s test` (167/167 CTests, 13 fixture-safety checks, 6 descriptor checks).
+- [x] Extend the 46-value browser/WASM payload while preserving legacy 44-/45-value payloads; keep Kill Dry at index 44 and put Input Gain at index 45. HeadlessChrome 151 local Guitar-TECHS DI Play reports eight captures, +6 dB output difference RMS 0.0190009843, and unchanged 2,771,580 B active effect memory. Mix 0 and +12 dB routing is checked in the payload; exact dry identity is asserted natively.
+- [x] Add and test the Windows live-host `--fractal-chromatic-input-gain-db` option, then rebuild the Windows live host and shared core.
+- [x] Record paired 0 dB/+6.021 dB callback measurements for Dual, Quad, and Quad Chromatic Delay, alongside native/WASM memory, existing wet latency, allocation, and limitations.
+- [x] Synchronize Fractal canonical, flagship comparison, effects matrix, latency report, and research state; validate docs and JSON.
+- [ ] Commit the reviewed checkpoint to `main`, push normally, and verify the upstream commit before starting the next feature.
+- [ ] Manual human listening, physical FM9 comparison, exact Mark II Turbo/installed firmware applicability, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain open; do not claim Fractal settings, DSP, or sound parity.

@@ -219,6 +219,85 @@ void test_mix_zero_is_transparent() {
     assert(audio == original);
 }
 
+void test_input_gain_changes_only_the_wet_signal() {
+    auto neutral_parameters = one_voice(0.0F);
+    neutral_parameters.mix = 0.5F;
+    auto boosted_parameters = neutral_parameters;
+    boosted_parameters.input_gain_db = 6.0206F;
+    auto neutral_wet_parameters = neutral_parameters;
+    neutral_wet_parameters.mix = 1.0F;
+    auto boosted_wet_parameters = neutral_wet_parameters;
+    boosted_wet_parameters.input_gain_db = boosted_parameters.input_gain_db;
+    auto neutral_dry_parameters = neutral_parameters;
+    neutral_dry_parameters.mix = 0.0F;
+    auto boosted_dry_parameters = neutral_dry_parameters;
+    boosted_dry_parameters.input_gain_db = boosted_parameters.input_gain_db;
+
+    FractalChromaticPitch neutral(kSampleRate, neutral_parameters);
+    FractalChromaticPitch boosted(kSampleRate, boosted_parameters);
+    FractalChromaticPitch neutral_wet(kSampleRate, neutral_wet_parameters);
+    FractalChromaticPitch boosted_wet(kSampleRate, boosted_wet_parameters);
+    FractalChromaticPitch neutral_dry(kSampleRate, neutral_dry_parameters);
+    FractalChromaticPitch boosted_dry(kSampleRate, boosted_dry_parameters);
+    assert(neutral.parameters().input_gain_db == 0.0F);
+    assert(std::abs(boosted.parameters().input_gain_db - 6.0206F) < 1.0e-5F);
+    assert(neutral.memory_bytes() == boosted.memory_bytes());
+
+    const auto input = sine(8192U, 220.0F);
+    auto neutral_audio = input;
+    auto boosted_audio = input;
+    auto neutral_wet_audio = input;
+    auto boosted_wet_audio = input;
+    auto neutral_dry_audio = input;
+    auto boosted_dry_audio = input;
+    neutral.process(neutral_audio, 1U);
+    boosted.process(boosted_audio, 1U);
+    neutral_wet.process(neutral_wet_audio, 1U);
+    boosted_wet.process(boosted_wet_audio, 1U);
+    neutral_dry.process(neutral_dry_audio, 1U);
+    boosted_dry.process(boosted_dry_audio, 1U);
+
+    float maximum_mix_linearity_error = 0.0F;
+    float maximum_input_gain_difference = 0.0F;
+    for (std::size_t frame = 512U; frame < input.size(); ++frame) {
+        const float half_mix_gain_delta = boosted_audio[frame] - neutral_audio[frame];
+        const float full_mix_gain_delta =
+            0.5F * (boosted_wet_audio[frame] - neutral_wet_audio[frame]);
+        maximum_mix_linearity_error = std::max(
+            maximum_mix_linearity_error,
+            std::abs(half_mix_gain_delta - full_mix_gain_delta));
+        maximum_input_gain_difference = std::max(
+            maximum_input_gain_difference, std::abs(full_mix_gain_delta));
+    }
+    assert(maximum_input_gain_difference > 1.0e-3F);
+    assert(maximum_mix_linearity_error < 2.0e-6F);
+    assert(neutral_dry_audio == input);
+    assert(boosted_dry_audio == input);
+
+    auto bounded_parameters = neutral_parameters;
+    bounded_parameters.input_gain_db = -100.0F;
+    neutral.set_parameters(bounded_parameters);
+    assert(neutral.parameters().input_gain_db == -24.0F);
+    bounded_parameters.input_gain_db = 100.0F;
+    neutral.set_parameters(bounded_parameters);
+    assert(neutral.parameters().input_gain_db == 12.0F);
+    bounded_parameters.input_gain_db =
+        std::numeric_limits<float>::quiet_NaN();
+    neutral.set_parameters(bounded_parameters);
+    assert(neutral.parameters().input_gain_db == 0.0F);
+
+    auto realtime_parameters = one_voice(0.0F);
+    FractalChromaticPitch realtime(kSampleRate, realtime_parameters);
+    realtime_parameters.input_gain_db = 6.0F;
+    assert(realtime.set_parameters_realtime(realtime_parameters));
+    auto allocation_probe = sine(128U, 220.0F);
+    g_tracked_allocations.store(0U, std::memory_order_relaxed);
+    g_track_allocations.store(true, std::memory_order_relaxed);
+    realtime.process(allocation_probe, 1U);
+    g_track_allocations.store(false, std::memory_order_relaxed);
+    assert(g_tracked_allocations.load(std::memory_order_relaxed) == 0U);
+}
+
 void test_kill_dry_removes_only_the_direct_signal() {
     auto normal_parameters = one_voice(0.0F);
     normal_parameters.mix = 0.4F;
@@ -1114,6 +1193,7 @@ void test_reset_replays_identically_and_memory_is_bounded() {
 
 int main() {
     test_mix_zero_is_transparent();
+    test_input_gain_changes_only_the_wet_signal();
     test_wet_low_and_high_cut_attenuate_their_bands();
     test_wet_filter_state_is_independent_per_stereo_channel();
     test_modes_and_delays_reuse_preallocated_storage();

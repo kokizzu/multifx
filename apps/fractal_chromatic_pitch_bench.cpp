@@ -43,12 +43,13 @@ tabletfx::FractalChromaticPitchParameters make_parameters(
     tabletfx::FractalChromaticPitchMode mode, float low_cut_hz,
     float high_cut_hz, bool formant_correction_enabled = false,
     float formant_shift_semitones = 0.0F, float mix = 1.0F,
-    bool kill_dry = false) {
+    bool kill_dry = false, float input_gain_db = 0.0F) {
     tabletfx::FractalChromaticPitchParameters parameters{};
     parameters.mode = mode;
     parameters.stereo_input = true;
     parameters.mix = mix;
     parameters.kill_dry = kill_dry;
+    parameters.input_gain_db = input_gain_db;
     parameters.lfo_rate_hz = 10.0F;
     parameters.lfo_depth_cents = 50.0F;
     parameters.low_cut_hz = low_cut_hz;
@@ -84,13 +85,15 @@ PairedMeasurement measure_pair(tabletfx::FractalChromaticPitchMode mode,
                                double budget_microseconds,
                                bool formant_correction_enabled = false,
                                float formant_shift_semitones = 0.0F,
-                               float mix = 1.0F, bool kill_dry = false) {
+                               float mix = 1.0F, bool kill_dry = false,
+                               float input_gain_db = 0.0F) {
     tabletfx::FractalChromaticPitch bypassed_effect(
         kSampleRate, make_parameters(mode, 0.0F, 0.0F, false, 0.0F, mix));
     tabletfx::FractalChromaticPitch filtered_effect(
         kSampleRate, make_parameters(mode, low_cut_hz, high_cut_hz,
                                      formant_correction_enabled,
-                                     formant_shift_semitones, mix, kill_dry));
+                                     formant_shift_semitones, mix, kill_dry,
+                                     input_gain_db));
     const std::size_t channels = 2U;
     const std::size_t sample_count = kFramesPerCallback * channels;
     std::vector<float> input(sample_count);
@@ -198,13 +201,15 @@ void print_measurement(const char* mode_name, const char* profile_name,
                        float low_cut_hz, float high_cut_hz,
                        const Measurement& measurement,
                        bool formant_correction_enabled = false,
-                       float formant_shift_semitones = 0.0F) {
+                       float formant_shift_semitones = 0.0F,
+                       float input_gain_db = 0.0F) {
     std::cout << "mode=" << mode_name << " profile=" << profile_name
               << " low_cut_hz=" << low_cut_hz
               << " high_cut_hz=" << high_cut_hz
               << " formant_correction="
               << (formant_correction_enabled ? "on" : "off")
               << " formant_shift_semitones=" << formant_shift_semitones
+              << " input_gain_db=" << input_gain_db
               << " memory_bytes=" << measurement.memory_bytes
               << " cpu_p50_pct=" << percentile(measurement.callback_percent, 0.50)
               << " cpu_p95_pct=" << percentile(measurement.callback_percent, 0.95)
@@ -296,6 +301,18 @@ void run_case(tabletfx::FractalChromaticPitchMode mode) {
                       kill_dry_measurement.filtered);
     print_delta(mode_name, "kill_dry_on_minus_off_mix50",
                 kill_dry_measurement.filtered_minus_bypassed_percent);
+
+    constexpr float kInputGainMeasurementDb = 6.0206F;
+    const PairedMeasurement input_gain_measurement = measure_pair(
+        mode, 0.0F, 0.0F, budget_microseconds, false, 0.0F, 0.5F, false,
+        kInputGainMeasurementDb);
+    print_measurement(mode_name, "input_gain_0db_mix50", 0.0F, 0.0F,
+                      input_gain_measurement.bypassed);
+    print_measurement(mode_name, "input_gain_plus6db_mix50", 0.0F, 0.0F,
+                      input_gain_measurement.filtered, false, 0.0F,
+                      kInputGainMeasurementDb);
+    print_delta(mode_name, "input_gain_plus6db_minus_0db_mix50",
+                input_gain_measurement.filtered_minus_bypassed_percent);
 }
 
 } // namespace

@@ -43,6 +43,7 @@ void print_usage(const char* executable) {
                  " [--fractal-chromatic-low-cut-hz 0..20000]"
                  " [--fractal-chromatic-high-cut-hz 0..20000]"
                  " [--fractal-chromatic-kill-dry on|off]"
+                 " [--fractal-chromatic-input-gain-db -24..12]"
                  " [--fractal-chromatic-formant-correction on|off]"
                  " [--fractal-chromatic-formant-shift-semitones -12..12]"
                  " [--manual-thru-zero-flanger-mode off|auto|manual]"
@@ -108,6 +109,9 @@ void print_usage(const char* executable) {
                  "transition and no added fixed latency. "
                  "Project Formant Correction defaults off; Formant Shift defaults "
                  "0 semitones and spans -12..12, inactive unless Correction is on. "
+                 "Input Gain defaults to 0 dB and spans the project-authored "
+                 "-24..12 dB range; it affects pitch-voice input only, not dry "
+                 "signal or internal Dual feedback returns. "
                  "These formant controls are project-authored and do not claim "
                  "Fractal algorithm or sound parity.\n"
               << "manual-thru-zero-flanger is the project-authored through-zero "
@@ -303,6 +307,8 @@ int main(int argc, char** argv) {
                   << options.fractal_chromatic_pitch.low_cut_hz
                   << ", high-cut-hz="
                   << options.fractal_chromatic_pitch.high_cut_hz
+                  << ", input-gain-db="
+                  << options.fractal_chromatic_pitch.input_gain_db
                   << ", kill-dry="
                   << (options.fractal_chromatic_pitch.kill_dry ? "on" : "off")
                   << ", formant-correction="
