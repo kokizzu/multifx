@@ -788,6 +788,29 @@ def cdp_call(sock: socket.socket, stream, command_id: int,
         return response
 
 
+def wait_for_devtools_port(active_port: Path, process: subprocess.Popen,
+                          timeout_seconds: float = 15) -> int:
+    """Wait for Chrome's port file to contain a complete, valid port number."""
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        if active_port.is_file():
+            try:
+                lines = active_port.read_text(encoding="utf-8").splitlines()
+            except (OSError, UnicodeDecodeError):
+                lines = []
+            if lines:
+                try:
+                    port = int(lines[0])
+                except ValueError:
+                    port = 0
+                if 0 < port < 65536:
+                    return port
+        if process.poll() is not None:
+            break
+        time.sleep(0.05)
+    raise RuntimeError("Chrome did not publish a valid DevTools port")
+
+
 def run_chrome_page(chrome: str, profile: Path, url: str,
                     stderr_path: Path,
                     post_test_expression: str | None = None,
@@ -806,14 +829,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                                    stderr=stderr_file, text=True)
         try:
             active_port = profile / "DevToolsActivePort"
-            deadline = time.monotonic() + 15
-            while time.monotonic() < deadline and process.poll() is None:
-                if active_port.is_file():
-                    break
-                time.sleep(0.05)
-            if not active_port.is_file():
-                raise RuntimeError("Chrome did not publish its DevTools port")
-            port = int(active_port.read_text(encoding="utf-8").splitlines()[0])
+            port = wait_for_devtools_port(active_port, process)
             targets_url = f"http://127.0.0.1:{port}/json/list"
             with urllib.request.urlopen(targets_url, timeout=5) as response:
                 targets = json.load(response)

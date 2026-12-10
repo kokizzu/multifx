@@ -51,6 +51,7 @@ void print_usage(const char* executable) {
                  " [--manual-thru-zero-flanger-tempo-bpm 20..300]"
                  " [--manual-thru-zero-flanger-tap-division whole|dotted-half|half|dotted-quarter|quarter|quarter-triplet|dotted-eighth|eighth|eighth-triplet|dotted-sixteenth|sixteenth|sixteenth-triplet|thirty-second|sixty-fourth]"
                  " [--plate-low-tone-db -12..12] [--plate-high-tone-db -12..12]"
+                 " [--plate-low-damp-db -12..0]"
                  " [--four-band-resonator-output-level-db -24..12]"
                  " [--four-band-resonator-balance-percent -100..100]"
                  " [--four-band-resonator-global-mix on|off]"
@@ -264,7 +265,8 @@ int main(int argc, char** argv) {
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::plate_reverb) {
-        std::cout << ", low-tone-db=" << options.plate_reverb.low_tone_db
+        std::cout << ", low-damp-db=" << options.plate_reverb.low_damp_db
+                  << ", low-tone-db=" << options.plate_reverb.low_tone_db
                   << ", high-tone-db=" << options.plate_reverb.high_tone_db;
     }
     if (options.selected_effect ==

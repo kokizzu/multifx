@@ -20,7 +20,9 @@ constexpr float kParameterSmoothingMs = 20.0F;
 constexpr float kMaxInternalSample = 64.0F;
 constexpr float kLowTonePivotHz = 240.0F;
 constexpr float kHighTonePivotHz = 6500.0F;
+constexpr float kLowDampPivotHz = 240.0F;
 constexpr float kMaxToneGainDb = 12.0F;
+constexpr float kMinLowDampDb = -12.0F;
 // Keep long feedback tails consistent across native and WebAssembly libm builds.
 constexpr float kFeedbackCoefficientScale = 65536.0F;
 
@@ -115,6 +117,9 @@ void PlateReverb::configure(PlateReverbParameters parameters) noexcept {
     parameters.high_tone_db = std::clamp(finite_or(parameters.high_tone_db,
                                                    defaults.high_tone_db),
                                           -kMaxToneGainDb, kMaxToneGainDb);
+    parameters.low_damp_db = std::clamp(finite_or(parameters.low_damp_db,
+                                                  defaults.low_damp_db),
+                                         kMinLowDampDb, 0.0F);
     parameters_ = parameters;
     update_targets();
 }
@@ -129,12 +134,16 @@ void PlateReverb::update_targets() noexcept {
     target_level_ = std::pow(10.0F, parameters_.level_db / 20.0F);
     target_low_tone_gain_ = std::pow(10.0F, parameters_.low_tone_db / 20.0F);
     target_high_tone_gain_ = std::pow(10.0F, parameters_.high_tone_db / 20.0F);
+    target_low_damp_gain_ = std::pow(10.0F, parameters_.low_damp_db / 20.0F);
     const float low_pivot = std::min(kLowTonePivotHz, sample_rate_ * 0.45F);
     const float high_pivot = std::min(kHighTonePivotHz, sample_rate_ * 0.45F);
+    const float low_damp_pivot = std::min(kLowDampPivotHz, sample_rate_ * 0.45F);
     low_tone_alpha_ = stable_coefficient(
         std::exp(-6.28318530718F * low_pivot / sample_rate_));
     high_tone_alpha_ = stable_coefficient(
         std::exp(-6.28318530718F * high_pivot / sample_rate_));
+    low_damp_alpha_ = stable_coefficient(
+        std::exp(-6.28318530718F * low_damp_pivot / sample_rate_));
 
     for (std::uint16_t channel = 0; channel < channels_; ++channel) {
         for (std::size_t index = 0; index < kFeedbackLineCount; ++index) {
@@ -160,6 +169,7 @@ void PlateReverb::update_targets() noexcept {
     level_step_ = (target_level_ - level_) / ramp;
     low_tone_step_ = (target_low_tone_gain_ - low_tone_gain_) / ramp;
     high_tone_step_ = (target_high_tone_gain_ - high_tone_gain_) / ramp;
+    low_damp_step_ = (target_low_damp_gain_ - low_damp_gain_) / ramp;
     for (auto& line : feedback_lines_) {
         line.feedback_step = (line.feedback_target - line.feedback) / ramp;
     }
@@ -175,6 +185,7 @@ void PlateReverb::advance_parameters() noexcept {
     level_ += level_step_;
     low_tone_gain_ += low_tone_step_;
     high_tone_gain_ += high_tone_step_;
+    low_damp_gain_ += low_damp_step_;
     for (auto& line : feedback_lines_) line.feedback += line.feedback_step;
     --parameter_ramp_remaining_;
     if (parameter_ramp_remaining_ == 0) settle_parameters();
@@ -189,6 +200,7 @@ void PlateReverb::settle_parameters() noexcept {
     level_ = target_level_;
     low_tone_gain_ = target_low_tone_gain_;
     high_tone_gain_ = target_high_tone_gain_;
+    low_damp_gain_ = target_low_damp_gain_;
     for (auto& line : feedback_lines_) {
         line.feedback = line.feedback_target;
         line.feedback_step = 0.0F;
@@ -271,8 +283,18 @@ void PlateReverb::process_internal(std::span<float> interleaved,
             for (std::size_t index = 0; index < kFeedbackLineCount; ++index) {
                 auto& line = feedback_lines_[line_offset + index];
                 const float delayed = storage_[line.offset + line.index];
+                float low_damped = delayed;
+                if (low_damp_gain_ != 1.0F) {
+                    const std::size_t low_state_index = line_offset + index;
+                    float low_state = low_damp_state_[low_state_index] +
+                        (1.0F - low_damp_alpha_) *
+                            (delayed - low_damp_state_[low_state_index]);
+                    if (!std::isfinite(low_state)) low_state = 0.0F;
+                    low_damp_state_[low_state_index] = low_state;
+                    low_damped += (low_damp_gain_ - 1.0F) * low_state;
+                }
                 line.damping_state = damping_alpha_ * line.damping_state +
-                                     (1.0F - damping_alpha_) * delayed;
+                                     (1.0F - damping_alpha_) * low_damped;
                 filtered[index] = line.damping_state;
                 feedback_sum += filtered[index];
             }
@@ -321,6 +343,7 @@ void PlateReverb::reset() noexcept {
     predelay_index_.fill(0);
     low_tone_state_.fill(0.0F);
     high_tone_state_.fill(0.0F);
+    low_damp_state_.fill(0.0F);
     for (auto& line : feedback_lines_) {
         line.index = 0;
         line.damping_state = 0.0F;

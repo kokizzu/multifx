@@ -168,7 +168,7 @@ bool parse_wasapi_live_host_options(
     bool manual_thru_zero_flanger_option_seen = false;
     bool five_band_eq_option_seen = false;
     bool prime_drum_machine_option_seen = false;
-    bool plate_reverb_tone_option_seen = false;
+    bool plate_reverb_option_seen = false;
     bool four_band_resonator_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -184,23 +184,33 @@ bool parse_wasapi_live_host_options(
             continue;
         }
         if (option == "--plate-low-tone-db" ||
-            option == "--plate-high-tone-db") {
+            option == "--plate-high-tone-db" ||
+            option == "--plate-low-damp-db") {
             if (argument >= arguments.size()) {
-                error = std::string(option) + " requires a value in -12..12 dB";
+                error = std::string(option) +
+                        (option == "--plate-low-damp-db"
+                             ? " requires a value in -12..0 dB"
+                             : " requires a value in -12..12 dB");
                 return false;
             }
             float value = 0.0F;
+            const float maximum = option == "--plate-low-damp-db" ? 0.0F : 12.0F;
             if (!parse_float(arguments[argument++], value) ||
-                value < -12.0F || value > 12.0F) {
-                error = std::string(option) + " must be in -12..12 dB";
+                value < -12.0F || value > maximum) {
+                error = std::string(option) +
+                        (option == "--plate-low-damp-db"
+                             ? " must be in -12..0 dB"
+                             : " must be in -12..12 dB");
                 return false;
             }
             if (option == "--plate-low-tone-db") {
                 parsed.plate_reverb.low_tone_db = value;
-            } else {
+            } else if (option == "--plate-high-tone-db") {
                 parsed.plate_reverb.high_tone_db = value;
+            } else {
+                parsed.plate_reverb.low_damp_db = value;
             }
-            plate_reverb_tone_option_seen = true;
+            plate_reverb_option_seen = true;
             continue;
         }
         if (option == "--four-band-resonator-output-level-db" ||
@@ -747,9 +757,9 @@ bool parse_wasapi_live_host_options(
                 "--effect prime-drum-machine or prime-drum-machine-count-in";
         return false;
     }
-    if (plate_reverb_tone_option_seen &&
+    if (plate_reverb_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::plate_reverb) {
-        error = "Plate Reverb tone controls require --effect plate-reverb";
+        error = "Plate Reverb controls require --effect plate-reverb";
         return false;
     }
     if (four_band_resonator_option_seen &&

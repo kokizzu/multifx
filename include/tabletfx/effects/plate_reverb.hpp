@@ -22,6 +22,8 @@ struct PlateReverbParameters {
     // Project-authored output shelves; fixed pivots are documented separately.
     float low_tone_db = 0.0F;
     float high_tone_db = 0.0F;
+    // Project-authored low-frequency attenuation inside the feedback network.
+    float low_damp_db = 0.0F;
 };
 
 // Project-authored plate-style reverb using a short allpass diffuser followed
@@ -86,8 +88,11 @@ private:
     float target_low_tone_gain_ = 1.0F;
     float high_tone_gain_ = 1.0F;
     float target_high_tone_gain_ = 1.0F;
+    float low_damp_gain_ = 1.0F;
+    float target_low_damp_gain_ = 1.0F;
     float low_tone_alpha_ = 0.0F;
     float high_tone_alpha_ = 0.0F;
+    float low_damp_alpha_ = 0.0F;
     float damping_step_ = 0.0F;
     float pre_delay_step_ = 0.0F;
     float diffusion_step_ = 0.0F;
@@ -96,6 +101,7 @@ private:
     float level_step_ = 0.0F;
     float low_tone_step_ = 0.0F;
     float high_tone_step_ = 0.0F;
+    float low_damp_step_ = 0.0F;
     std::size_t parameter_ramp_remaining_ = 0;
     std::size_t parameter_ramp_total_ = 1;
     std::vector<float> storage_;
@@ -104,6 +110,7 @@ private:
     std::array<std::size_t, 2> predelay_index_{};
     std::array<float, 2> low_tone_state_{};
     std::array<float, 2> high_tone_state_{};
+    std::array<float, kFeedbackLineCount * 2> low_damp_state_{};
     std::array<DelayLine, kFeedbackLineCount * 2> feedback_lines_{};
     std::array<DelayLine, kDiffuserCount * 2> diffusers_{};
     bool bypass_cleared_ = true;

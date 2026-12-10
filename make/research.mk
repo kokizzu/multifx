@@ -9,6 +9,14 @@ record-prime-drum-machine-checkpoint:
 .PHONY: research-verify
 research-verify:
 	$(PYTHON) scripts/validate_research_state.py
+
+.PHONY: plan-plate-low-damp-checkpoint apply-plate-low-damp-checkpoint
+plan-plate-low-damp-checkpoint:
+	$(PYTHON) scripts/record_plate_low_damp_checkpoint.py plan
+
+apply-plate-low-damp-checkpoint:
+	$(PYTHON) scripts/record_plate_low_damp_checkpoint.py apply
+
 .PHONY: inspect-fractal-dual-chromatic-context
 inspect-fractal-dual-chromatic-context:
 	$(PYTHON) scripts/inspect_source_lines.py include/tabletfx/effects/fractal_chromatic_pitch.hpp 1 180

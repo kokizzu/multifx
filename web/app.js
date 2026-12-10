@@ -846,7 +846,7 @@ const DEFAULT_PARAMETERS = {
   shelfTiltEQ: [0, 1000, 0],
   roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20],
   hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250],
-  plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0],
+  plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0, 0],
   springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35],
   autoSwell: [-36, 250, 250, 6, 6, 1],
   rotarySpeaker: [6, 0, 120, 1, 0, 0.12, 0, 0.75, 1, 0.55, 0.5, 0.72,
@@ -4000,7 +4000,7 @@ async function runPlateReverbToneBrowserSmokeTest(reference, captureView, captur
     plateReverbDecay.value, plateReverbPreDelay.value, plateReverbDamping.value,
     plateReverbDiffusion.value, plateReverbBalance.value, plateReverbMix.value,
     plateReverbLevel.value, plateReverbSpillover.checked,
-    plateReverbLowTone.value, plateReverbHighTone.value,
+    plateReverbLowTone.value, plateReverbHighTone.value, plateReverbLowDamp.value,
   ];
   const measureDifference = (left, right) => {
     let peak = 0;
@@ -4074,8 +4074,9 @@ async function runPlateReverbToneBrowserSmokeTest(reference, captureView, captur
       throw new Error("Plate Reverb must remain effect 31 in the Reverb category.");
     }
     if (plateReverbLowTone.value !== "0" || plateReverbHighTone.value !== "0" ||
-        DEFAULT_PARAMETERS.plateReverb.join(",") !== "1.8,0,7500,0.82,0.5,0.2,0,0,0,0") {
-      throw new Error("Plate Tone shelves must remain neutral at the sane default.");
+        plateReverbLowDamp.value !== "0" ||
+        DEFAULT_PARAMETERS.plateReverb.join(",") !== "1.8,0,7500,0.82,0.5,0.2,0,0,0,0,0") {
+      throw new Error("Plate Low Damp and Tone controls must remain neutral at the sane default.");
     }
 
     for (const box of document.querySelectorAll("[data-effect]")) {
@@ -4098,10 +4099,17 @@ async function runPlateReverbToneBrowserSmokeTest(reference, captureView, captur
     updatePlateReverb();
     const highCut = await capture("Plate Reverb High Tone");
 
+    plateReverbHighTone.value = "0";
+    plateReverbLowDamp.value = "-12";
+    updatePlateReverb();
+    const lowDamp = await capture("Plate Reverb Low Damp");
+
     const lowDifference = measureDifference(neutral, lowCut);
     const highDifference = measureDifference(neutral, highCut);
-    if (lowDifference.rms < 1.0e-5 || highDifference.rms < 1.0e-5) {
-      throw new Error(`Plate Tone did not audibly alter wet local-guitar output (low RMS ${lowDifference.rms}, high RMS ${highDifference.rms}).`);
+    const lowDampDifference = measureDifference(neutral, lowDamp);
+    if (lowDifference.rms < 1.0e-5 || highDifference.rms < 1.0e-5 ||
+        lowDampDifference.rms < 1.0e-5) {
+      throw new Error(`Plate controls did not alter wet local-guitar output (Low Tone RMS ${lowDifference.rms}, High Tone RMS ${highDifference.rms}, Low Damp RMS ${lowDampDifference.rms}).`);
     }
     return {
       result: "passed",
@@ -4115,9 +4123,11 @@ async function runPlateReverbToneBrowserSmokeTest(reference, captureView, captur
         neutral: { lowToneDb: 0, highToneDb: 0 },
         lowShelf: { lowToneDb: -12, highToneDb: 0 },
         highShelf: { lowToneDb: 0, highToneDb: -12 },
+        lowDamp: { lowDampDb: -12 },
       },
       lowToneDifference: lowDifference,
       highToneDifference: highDifference,
+      lowDampDifference,
       wasmEffectMemoryBytes: effectMemory[30] || null,
     };
   } finally {
@@ -4126,7 +4136,8 @@ async function runPlateReverbToneBrowserSmokeTest(reference, captureView, captur
       workletNode.port.postMessage({ type: "active", value: false });
       [plateReverbDecay, plateReverbPreDelay, plateReverbDamping,
         plateReverbDiffusion, plateReverbBalance, plateReverbMix, plateReverbLevel,
-        plateReverbSpillover, plateReverbLowTone, plateReverbHighTone]
+        plateReverbSpillover, plateReverbLowTone, plateReverbHighTone,
+        plateReverbLowDamp]
         .forEach((control, index) => {
           if (control.type === "checkbox") control.checked = previousValues[index];
           else control.value = previousValues[index];
@@ -6446,6 +6457,8 @@ const plateReverbPreDelay = document.querySelector("#plate-reverb-pre-delay-ms")
 const plateReverbPreDelayValue = document.querySelector("#plate-reverb-pre-delay-value");
 const plateReverbDamping = document.querySelector("#plate-reverb-damping-hz");
 const plateReverbDampingValue = document.querySelector("#plate-reverb-damping-value");
+const plateReverbLowDamp = document.querySelector("#plate-reverb-low-damp-db");
+const plateReverbLowDampValue = document.querySelector("#plate-reverb-low-damp-value");
 const plateReverbLowTone = document.querySelector("#plate-reverb-low-tone-db");
 const plateReverbLowToneValue = document.querySelector("#plate-reverb-low-tone-value");
 const plateReverbHighTone = document.querySelector("#plate-reverb-high-tone-db");
@@ -14522,6 +14535,7 @@ function updatePlateReverb() {
     Number(plateReverbSpillover.checked),
     Number(plateReverbLowTone.value),
     Number(plateReverbHighTone.value),
+    Number(plateReverbLowDamp.value),
   ];
   plateReverbDecayValue.value = `${values[0].toFixed(2)} s`;
   plateReverbPreDelayValue.value = `${values[1].toFixed(1)} ms`;
@@ -14533,6 +14547,7 @@ function updatePlateReverb() {
   plateReverbSpilloverValue.value = values[7] ? "On" : "Off";
   plateReverbLowToneValue.value = `${values[8].toFixed(1)} dB`;
   plateReverbHighToneValue.value = `${values[9].toFixed(1)} dB`;
+  plateReverbLowDampValue.value = `${values[10].toFixed(1)} dB`;
   DEFAULT_PARAMETERS.plateReverb = values;
   if (workletNode) {
     workletNode.port.postMessage({ type: "plate-reverb", value: values });
@@ -15578,7 +15593,7 @@ for (const input of [hallReverbDecay, hallReverbPreDelay, hallReverbDamping,
 }
 for (const input of [plateReverbDecay, plateReverbPreDelay, plateReverbDamping,
   plateReverbDiffusion, plateReverbBalance, plateReverbMix, plateReverbLevel,
-  plateReverbSpillover, plateReverbLowTone, plateReverbHighTone]) {
+  plateReverbSpillover, plateReverbLowTone, plateReverbHighTone, plateReverbLowDamp]) {
   input.addEventListener("input", updatePlateReverb);
   input.addEventListener("change", updatePlateReverb);
 }
@@ -38664,7 +38679,7 @@ async function runBrowserSelfTest() {
         shelfTiltEQ: [2, 1200, 2],
         roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20],
         hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250],
-        plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0],
+        plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0, 0],
         springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35],
         autoSwell: [-90, 100, 150, 6, 0, 0.9],
          rotarySpeaker: [6, 0, 120, 1, 0, 0.12, 0.15, 0.75, 1, 0.55, 0.5,

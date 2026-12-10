@@ -44,9 +44,37 @@ pivots at 240 Hz and 6.5 kHz, post-wet placement, and 20 ms parameter ramps
 are project design choices, not Fender settings or DSP parity. The fields
 default neutral in all users of the shared Plate processor, so Spectral,
 Shimmer, and Celestial wrappers retain their previous defaults. Low Damp is
-not implemented. The project has native, browser/WASM local-guitar, Windows
-host, and MinGW cross-build checks; CPU and memory results are recorded in
-`LATENCY_AND_QUALITY.md`. Listening and physical-device behavior remain open.
+not implemented at this Tone-shelf checkpoint; its later implementation and
+source limits are recorded below. The project has native, browser/WASM
+local-guitar, Windows host, and MinGW cross-build checks; CPU and memory
+results are recorded in `LATENCY_AND_QUALITY.md`. Listening and physical-device
+behavior remain open.
+
+### Large Plate Low Damp follow-up (REV-03, 2026-12-10)
+
+The current official [Tone Master Pro Model Guide H](https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf#page=104),
+printed p. 102 (PDF p. 104), says Low Damp adjusts the amount of low
+frequencies in the reverb. It does not publish Low Damp's numeric range,
+default, curve, pivot frequency, or signal-path position. This role remains
+distinct from Low Tone, which the earlier exact-model guide describes as a
+post-reverb shelf. Guide H's date/revision is not exposed in its checked front
+matter. Fender's current U.S. firmware history lists v1.8.87 dated
+2026-11-23; its notes mention a Virtual Capo correction and no Large Plate
+change. Installed firmware remains unknown.
+
+TabletFX adds project-authored Low Damp to the existing Plate Reverb only:
+−12…0 dB, default 0 dB, with a one-pole 240 Hz low shelf inside the feedback
+network before the existing High Damp filter. The range, neutral default,
+filter, pivot, placement, and 20 ms ramp are project design choices, not Fender
+settings or DSP/sound parity. The added state is 88 B native and 84 B active
+WASM versus the earlier Tone-shelves checkpoint; no delay buffer, fixed
+latency, or processing-time allocation is added. Shared Spectral, Shimmer, and
+Celestial wrappers keep Low Damp neutral. Focused tests cover response, bounds,
+neutral identity, reset, and no allocation. `make web-test-plate-reverb`,
+`make test`, Windows host tests, and the MinGW cross-build pass. Isolated
+desktop CPU, memory, and browser Play measurements are in
+`LATENCY_AND_QUALITY.md`. Human listening and physical-device behavior remain
+open.
 
 ## Tone Master Pro
 

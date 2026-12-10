@@ -403,6 +403,9 @@ target_link_libraries(tabletfx_room_reverb_freeze_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_chamber_reverb_bench apps/chamber_reverb_bench.cpp)
 target_link_libraries(tabletfx_chamber_reverb_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_plate_reverb_bench apps/plate_reverb_bench.cpp)
+target_link_libraries(tabletfx_plate_reverb_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_tone_master_modulated_large_hall_bench
     apps/tone_master_modulated_large_hall_bench.cpp)
 target_link_libraries(tabletfx_tone_master_modulated_large_hall_bench PRIVATE tabletfx_core)

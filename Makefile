@@ -3,7 +3,7 @@ PYTHON ?= python3
 .PHONY: bootstrap-docs doctor repo-status inspect-effect-draft test-docs test build configure bench audio-regression \
 	test-pitch-ring-mod \
 	audio-fixtures-plan audio-fixtures-fetch audio-fixtures-verify audio-fixtures-inspect \
-	test-audio-fixtures windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
+	test-audio-fixtures test-web-chrome-startup windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
 	test-windows-host \
 	web-build web-browser-test web-test web-test-mono-guitar-synth-arpeggiator \
 	web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
@@ -42,11 +42,16 @@ test:
 	$(PYTHON) scripts/validate_docs.py
 	$(PYTHON) scripts/test_audio_fixtures.py
 	$(PYTHON) scripts/test_effect_descriptor_manifest.py
+	$(PYTHON) scripts/test_web_chrome_startup.py
 	$(PYTHON) scripts/run_cmake.py test
 
 .PHONY: test-effect-descriptor-manifest
 test-effect-descriptor-manifest:
 	$(PYTHON) scripts/test_effect_descriptor_manifest.py
+
+.PHONY: test-web-chrome-startup
+test-web-chrome-startup:
+	$(PYTHON) scripts/test_web_chrome_startup.py
 
 bench:
 	$(PYTHON) scripts/run_cmake.py bench

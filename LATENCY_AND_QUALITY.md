@@ -3323,3 +3323,49 @@ desktop processor timing is not a stable marginal CPU estimate, whole-chain
 result, target-device guarantee, or Fender DSP percentage. Manual listening,
 physical Tone Master Pro comparison, installed firmware, and sustained
 Android/Linux/Windows device timing remain open.
+
+## Fender Tone Master Pro Large Plate Low Damp — 2026-12-10
+
+The current official [Tone Master Pro Model Guide H, printed p. 102 / PDF
+p. 104](https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf#page=104)
+says Low Damp adjusts low-frequency content in the reverb. It publishes no
+range, default, curve, pivot, or routing. Fender's current [firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates)
+lists v1.8.87 dated 2026-11-23 and no Large Plate control change; installed
+firmware remains unknown. Low Damp is distinct from the separately documented
+post-reverb Low Tone shelf.
+
+TabletFX implements Low Damp as a project-authored one-pole 240 Hz low shelf
+inside the eight-line feedback network before existing High Damp. The project
+range is −12…0 dB, default is neutral at 0 dB, and parameter smoothing is 20 ms.
+Range, default, curve, pivot, position, and ramp are design choices, not
+Fender settings or DSP/sound parity. At 48 kHz stereo, effect state is 147,640
+B native and 147,300 B active WASM, increases of 88 B and 84 B from the
+Tone-shelves checkpoint. No delay buffer, fixed latency, or `process()`
+allocation is added. Shared Spectral, Shimmer, and Celestial wrapper controls
+stay neutral.
+
+The browser test uses HeadlessChrome 151 with the existing local prerecorded
+Guitar-TECHS DI at 48 kHz stereo. At 100% wet, Low Damp −12 dB changes the
+capture by 0.0015660755 RMS / 0.0069096172 peak relative to neutral. This
+confirms a signal change only; it is not a response curve or listening-quality
+result. Native tests cover bounds, the low/high-band response distinction,
+neutral identity, dry mix, irregular-block continuity, reset, finite recovery,
+and no processing allocation. The Windows WASAPI test verifies parser bounds,
+feature routing, response, and allocation behavior; the MinGW build includes
+the shared core, offline CLI, and Windows host.
+
+`make -s bench-plate-reverb` measured one paired profile run on an AMD Ryzen 9
+5950X Release build at 48 kHz stereo, 128-frame callbacks (2.666667 ms budget),
+3,000 warm-up and 20,000 measured callbacks per profile:
+
+| Profile | p50 / p95 / p99 / p99.9 / max (% of callback budget) | State | Allocations | Misses |
+|---|---:|---:|---:|---:|
+| Low Damp neutral (0 dB) | 0.890 / 1.129 / 1.442 / 4.197 / 24.342 | 147,640 B | 0 | 0/20,000 |
+| Low Damp −12 dB | 0.964 / 1.275 / 1.531 / 3.636 / 50.187 | 147,640 B | 0 | 0/20,000 |
+
+These are isolated desktop processor-call times, not a whole-chain share,
+incremental comparison against the pre-change binary, target-device timing, or
+Fender's hardware DSP meter. The high max values are below the callback
+deadline but reflect host scheduling variability. Human listening, physical
+Tone Master Pro comparison, installed firmware, physical Windows audio, and
+sustained Android/Linux/Windows device timing remain open.

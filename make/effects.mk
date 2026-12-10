@@ -40,7 +40,7 @@ web-smoke-spectral-reverb:
 bench-spectral-reverb:
 	$(PYTHON) scripts/run_cmake.py bench-spectral-reverb
 
-.PHONY: test-plate-reverb web-test-plate-reverb web-smoke-plate-reverb
+.PHONY: test-plate-reverb web-test-plate-reverb web-smoke-plate-reverb bench-plate-reverb
 test-plate-reverb:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_plate_reverb_tests --test-filter '^tabletfx_plate_reverb_tests$$' --verbose
 
@@ -49,6 +49,9 @@ web-test-plate-reverb: test-plate-reverb web-build
 
 web-smoke-plate-reverb:
 	$(PYTHON) scripts/web.py test-plate-reverb
+
+bench-plate-reverb:
+	$(PYTHON) scripts/run_cmake.py bench-plate-reverb
 
 .PHONY: test-chamber-reverb web-test-chamber-reverb bench-chamber-reverb
 test-chamber-reverb:

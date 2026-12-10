@@ -786,14 +786,17 @@ Picker audit: `make inspect-effect-picker` lists every category row and verifies
 - **Reverb:** ’63 Spring and ’63 Spring Convolution (Mixer, Dwell, Tone, Spillover); ’65 Spring (Reverb, Tone, Spillover) and ’65 Spring Convolution (Reverb, Spillover); Large/Small Hall (Mix, Predelay, Decay, Damping, Diffuse, Hall Size, High/Low EQ, Mod Depth, Dispersion, Spillover); Large Room (Mix, Predelay, Decay, Damping, Diffuse, Room Size, High/Low EQ, Dispersion, Spillover); Large Plate (Mix, Decay, Diffuse, High/Low Damp, High/Low Tone, Balance, Spillover); Modulated Large/Small Hall (Level, Decay, Dwell, Diffuse, Rate, Depth, High/Low Cut, Spillover); Cloud (Mix, Tone, Decay, Diffuse, High/Low Damp, Rate, Depth, Spillover); Celestial (Mix, Decay, Pitch 1/2, Pitch Decay, High Cut, Blend, Spillover); Nebula (Mix, Size, Diffuse, Pitch, Pitch Decay, Mod, High/Low Cut, Spillover); Shimmer (Mix, Decay, Damping, Diffuse, Feedback, High Pass Filter, Spillover). The guide says only one convolution reverb, including convolution reverb built into an amp, can be used at once.
 - **Reverb:** ’63 Spring and ’63 Spring Convolution (Mixer, Dwell, Tone, Spillover); ’65 Spring (Reverb, Tone, Spillover) and ’65 Spring Convolution (Reverb, Spillover); Large/Small Hall (Mix, Predelay, Decay, Damping, Diffuse, Hall Size, High/Low EQ, Mod Depth, Dispersion, Spillover); Large Room (Mix, Predelay, Decay, Damping, Diffuse, Room Size, High/Low EQ, Dispersion, Spillover); Large Plate (Mix, Decay, Diffuse, High/Low Damp, High/Low Tone, Balance, Spillover); Modulated Large/Small Hall (Level, Decay, Dwell, Diffuse, Rate, Depth, High/Low Cut, Spillover); Cloud (Mix, Tone, Decay, Diffuse, High/Low Damp, Rate, Depth, Spillover); Celestial (Mix, Decay, Pitch 1/2, Pitch Decay, High Cut, Blend, Spillover); Nebula (Mix, Size, Diffuse, Pitch, Pitch Decay, Mod, High/Low Cut, Spillover); Shimmer (Mix, Decay, Damping, Diffuse, Feedback, High Pass Filter, Spillover). The guide says only one convolution reverb, including convolution reverb built into an amp, can be used at once.
 
-#### Large Plate Tone control implementation (REV-03, 2026-12-10)
+#### Large Plate Tone controls and Low Damp follow-up (REV-03, 2026-12-10)
 
 The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 54,
 lists Large Plate High Tone and Low Tone and describes them as post-reverb
 high- and low-shelf gain. Numeric ranges, defaults, and shelf pivots are not
 published. Fender's current v1.8.87 notes (2026-11-23) do not mention Large
-Plate; installed firmware remains unknown. Low Damp's signal-path location is
-also unspecified. [Model Guide, printed p. 54](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56)
+Plate; installed firmware remains unknown. The current [Model Guide H, printed
+p. 102](https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf#page=104)
+says Low Damp adjusts low-frequency content in the reverb but gives no range,
+default, curve, pivot, or signal-path position. [Earlier Model Guide, printed
+p. 54](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56)
 · [Fender firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates)
 
 TabletFX adds project-authored ±12 dB Low/High Tone shelves, neutral at 0 dB,
@@ -801,10 +804,13 @@ to its existing Plate Reverb control surface. The project uses fixed 240 Hz
 and 6.5 kHz pivots and applies them to the wet network output; these values,
 one-pole filters, and 20 ms ramps do not claim Fender settings, DSP, or sound
 parity. Neutral shared fields preserve Spectral/Shimmer/Celestial wrapper
-defaults. Low Damp remains deferred. Native, browser/WASM local-guitar, Windows
-host, full-suite, memory, and CPU results are recorded in
-`IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`; only listening and
-device checks remain manual.
+defaults. The follow-up adds project-authored Low Damp −12…0 dB (0 dB default)
+as a one-pole 240 Hz low shelf inside feedback before High Damp, with a 20 ms
+ramp. This is distinct from post-reverb Low Tone; range, curve, pivot, placement,
+and timing are project choices, not Fender controls or parity. Native,
+browser/WASM local-guitar, Windows host, full-suite, memory, and CPU results are
+recorded in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`. Only
+listening and device checks remain manual.
 - **Celestial Reverb evidence boundary:** Model Guide v1.1.100 / Rev. A, printed p. 56, lists Mix, Decay, Pitch 1, Pitch 2, Pitch Decay, High Cut, Blend, and Spillover, but no numeric ranges, defaults, pitch tracking/polyphony, or DSP topology. Firmware v1.3.74 (2024-06-03) fixed self-oscillation when either pitch control is 0.00. The current published firmware is v1.8.87 (2026-11-23), whose notes name no Celestial change; a model guide or release page does not reveal the installed unit firmware.
 - **Dynamics + EQ:** Dynamic Compressor (Output, Sensitivity); Pedal Comp (Level, Tone, Attack, Comp); Simple Compressor (Type); Studio Compressor (Gain, Threshold, Ratio, Attack, Release, Knee, Blend); Sustain (Sensitivity, Output); Metal Gate and Noise Gate (Threshold, Attenuation); Simple Gate (Type); Volume Pedal (Volume); Auto Swell (Time, Sense, fast/slow Taper); EQ3 Parametric (Bass, Mid, Mid Freq, Mid Q, Treble, Gain); EQ5 Graphic (80/240/750/2.2k/6.6k Hz bands, Gain); EQ7 Graphic (100/200/400/800/1.6k/3.2k/6.4k Hz bands, Gain).
 - **Filters + Pitch:** Custom Wah (Position, five Range choices, Q, five Inductor choices); Teardrop Wah and Vocal Wah (Position); Chromatic Pitch Shifter (Mix, Pitch, Delay, Tap Division, Feedback, Tone, Spillover; guide states −2 to +2 octaves in cents); Diatonic Harmonizer (Mix, Pitch, Key, Tone, Scale, Delay, Feedback, Tap Division, Spillover); Feedback Generator (Attack, Level, Type); Pedal Detune (Shallow/Deep Mode, Position); Pedal Shifter (10 Pitch intervals, Position). Fender says the Chromatic Pitch Shifter and Diatonic Harmonizer typically work best with single notes; this is not evidence of reliable chord tracking.

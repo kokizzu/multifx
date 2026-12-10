@@ -55,6 +55,7 @@ bool test_live_host_option_parser() {
                     options.fractal_chromatic_pitch.formant_shift_semitones == 0.0F &&
                     options.plate_reverb.low_tone_db == 0.0F &&
                     options.plate_reverb.high_tone_db == 0.0F &&
+                    options.plate_reverb.low_damp_db == 0.0F &&
                     options.four_band_resonator.output_level_db == 0.0F &&
                     options.four_band_resonator.balance_percent == 0.0F &&
                     !options.four_band_resonator.global_mix_enabled &&
@@ -567,23 +568,38 @@ bool test_live_host_option_parser() {
                         previous.output_eq.bands[0U].gain_db,
                 "reject out-of-range EQ without changing saved options")) return false;
 
-    constexpr std::array<std::string_view, 6U> plate_tone_bounds{
-        "--effect", "plate-reverb", "--plate-low-tone-db", "-12",
+    constexpr std::array<std::string_view, 8U> plate_bounds{
+        "--effect", "plate-reverb", "--plate-low-damp-db", "-12",
+        "--plate-low-tone-db", "-12",
         "--plate-high-tone-db", "12"};
     if (!expect(parse_wasapi_live_host_options(
-                    plate_tone_bounds, options, error) &&
+                    plate_bounds, options, error) &&
                     options.selected_effect == WasapiLiveEffectId::plate_reverb &&
+                    options.plate_reverb.low_damp_db == -12.0F &&
                     options.plate_reverb.low_tone_db == -12.0F &&
                     options.plate_reverb.high_tone_db == 12.0F,
-                "parse Plate Reverb tone controls at inclusive bounds")) return false;
+                "parse Plate Reverb Low Damp and tone controls at inclusive bounds")) return false;
 
-    constexpr std::array<std::string_view, 4U> plate_tone_without_effect{
-        "--plate-low-tone-db", "-3", "--plate-high-tone-db", "4"};
+    constexpr std::array<std::string_view, 6U> plate_controls_without_effect{
+        "--plate-low-damp-db", "-3", "--plate-low-tone-db", "-3",
+        "--plate-high-tone-db", "4"};
     if (!expect(!parse_wasapi_live_host_options(
-                    plate_tone_without_effect, options, error) &&
+                    plate_controls_without_effect, options, error) &&
                     error.find("require --effect plate-reverb") !=
                         std::string::npos,
-                "require Plate Reverb selection for tone controls")) return false;
+                "require Plate Reverb selection for its controls")) return false;
+
+    constexpr std::array<std::string_view, 4U> plate_damp_bad_low{
+        "--effect", "plate-reverb", "--plate-low-damp-db", "-12.1"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    plate_damp_bad_low, options, error),
+                "reject Plate Reverb Low Damp below -12 dB")) return false;
+
+    constexpr std::array<std::string_view, 4U> plate_damp_bad_high{
+        "--effect", "plate-reverb", "--plate-low-damp-db", "0.1"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    plate_damp_bad_high, options, error),
+                "reject Plate Reverb Low Damp above 0 dB")) return false;
 
     constexpr std::array<std::string_view, 4U> plate_tone_bad_low{
         "--effect", "plate-reverb", "--plate-low-tone-db", "-12.1"};
@@ -752,6 +768,8 @@ bool test_plate_reverb_live_callback() {
     PlateReverbParameters colored_parameters = neutral_parameters;
     colored_parameters.low_tone_db = -12.0F;
     colored_parameters.high_tone_db = 12.0F;
+    PlateReverbParameters damped_parameters = neutral_parameters;
+    damped_parameters.low_damp_db = -12.0F;
 
     WasapiLiveEffectProcessor default_plate(
         WasapiLiveEffectId::plate_reverb);
@@ -761,12 +779,16 @@ bool test_plate_reverb_live_callback() {
     WasapiLiveEffectProcessor colored_plate(
         WasapiLiveEffectId::plate_reverb, {}, {}, {}, {}, {}, {}, {}, {}, {},
         colored_parameters);
+    WasapiLiveEffectProcessor damped_plate(
+        WasapiLiveEffectId::plate_reverb, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        damped_parameters);
     constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
     if (!expect(default_plate.supported() && neutral_plate.supported() &&
-                    colored_plate.supported() &&
+                    colored_plate.supported() && damped_plate.supported() &&
                     default_plate.configure_runtime(runtime) &&
                     neutral_plate.configure_runtime(runtime) &&
-                    colored_plate.configure_runtime(runtime),
+                    colored_plate.configure_runtime(runtime) &&
+                    damped_plate.configure_runtime(runtime),
                 "prepare Plate Reverb live processors at 48 kHz stereo")) {
         return false;
     }
@@ -775,8 +797,10 @@ bool test_plate_reverb_live_callback() {
     std::array<float, 256U> default_output{};
     std::array<float, 256U> neutral_output{};
     std::array<float, 256U> colored_output{};
+    std::array<float, 256U> damped_output{};
     double neutral_difference_energy = 0.0;
     double tone_difference_energy = 0.0;
+    double damp_difference_energy = 0.0;
     constexpr std::size_t kCallbacks = 192U;
     const auto allocations_before = allocation_count.load(
         std::memory_order_relaxed);
@@ -802,13 +826,17 @@ bool test_plate_reverb_live_callback() {
         WasapiLiveEffectProcessor::process_callback(
             &colored_plate, input.data(), 2U, colored_output.data(), 2U,
             128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &damped_plate, input.data(), 2U, damped_output.data(), 2U,
+            128U);
 
         if (callback >= 24U) {
             for (std::size_t sample = 0U; sample < default_output.size();
                  ++sample) {
                 if (!std::isfinite(default_output[sample]) ||
                     !std::isfinite(neutral_output[sample]) ||
-                    !std::isfinite(colored_output[sample])) {
+                    !std::isfinite(colored_output[sample]) ||
+                    !std::isfinite(damped_output[sample])) {
                     return expect(false,
                                   "Plate Reverb live output remains finite");
                 }
@@ -818,8 +846,12 @@ bool test_plate_reverb_live_callback() {
                 const double tone_delta =
                     static_cast<double>(colored_output[sample]) -
                     default_output[sample];
+                const double damp_delta =
+                    static_cast<double>(damped_output[sample]) -
+                    default_output[sample];
                 neutral_difference_energy += neutral_delta * neutral_delta;
                 tone_difference_energy += tone_delta * tone_delta;
+                damp_difference_energy += damp_delta * damp_delta;
             }
         }
     }
@@ -829,11 +861,13 @@ bool test_plate_reverb_live_callback() {
                       colored_plate.ready() &&
                       neutral_difference_energy == 0.0 &&
                       tone_difference_energy > 1.0e-5 &&
+                      damp_difference_energy > 1.0e-5 &&
                       allocations_before == allocations_after &&
                       !default_plate.callback_failed() &&
                       !neutral_plate.callback_failed() &&
-                      !colored_plate.callback_failed(),
-                  "neutral Plate Reverb tone is output-identical; non-neutral wet tone is audible without callback allocation");
+                      !colored_plate.callback_failed() &&
+                      !damped_plate.callback_failed(),
+                  "neutral Plate Reverb is output-identical; Low Damp and tone controls are audible without callback allocation");
 }
 
 bool test_four_band_resonator_mix_page_live_callback() {

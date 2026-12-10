@@ -4,47 +4,54 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "54da19cf7ae18ebe613a7495eaca21820816caac",
+  "previous_checkpoint_commit": "7f9fd01739fcc737e52ff4a65fbdcc3b358a8036",
   "latest_audit": {
-    "name": "Fractal FM9-family Multi-Delay Input Select",
+    "name": "Fender Tone Master Pro — Large Plate Low Damp",
     "date": "2026-12-10",
-    "device": "Fractal FM9 family; exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.",
-    "feature": "Project-authored LEFT/RIGHT/SUM L+R wet Input Select on existing Multi-Delay Delay picker ID 72; no new row or active model count change.",
-    "category": "Delay",
-    "picker_index": 72,
-    "documented_controls": "The November 2026 Blocks Guide, printed p. 4, documents LEFT, RIGHT, and SUM L+R with SUM as the default; its Multitap Delay Mix page lists Input Select on printed p. 68. Mono fallback, detector routing, and the project's half-sum law are not specified.",
-    "project_controls": "Left and Right select one stereo input channel; Sum preserves the prior half-sum wet excitation. The choice also routes the existing wet Ducker and Diffusor swell detectors. Stereo dry output is unchanged; mono input uses its only channel for all options. State is 541,152 B at 48 kHz stereo (+8 B); no new buffer, fixed latency, or process allocation is added. These are project choices, not Fractal settings, routing, DSP, or sound parity.",
-    "status": "Implemented and automated-verified at existing Delay ID 72. Native, local prerecorded-guitar browser/WASM, synthetic-stereo browser routing, full native suite, MinGW shared-core build, WASAPI host test, and benchmark pass. Exact Mark II Turbo applicability and installed firmware remain unknown.",
+    "device": "Fender Tone Master Pro; installed firmware unknown.",
+    "feature": "Project-authored Low Damp control on the existing Plate Reverb; no new effect row or model-count change.",
+    "category": "Reverb",
+    "picker_index": 30,
+    "display_number": 31,
+    "documented_controls": "The current Tone Master Pro Model Guide H, printed p. 102 / PDF p. 104, says Low Damp adjusts low-frequency content in the reverb. It does not publish numeric range, default, response curve, pivot frequency, or signal-path position. The earlier exact-model Model Guide v1.1.100 / Rev. A describes Low Tone as a post-reverb shelf. Fender's current v1.8.87 firmware history (2026-11-23) notes a Virtual Capo correction and no Large Plate change; installed firmware remains unknown.",
+    "project_controls": "Project-authored Low Damp −12…0 dB, default 0 dB; one-pole 240 Hz low shelf inside the existing eight-line feedback network before High Damp, smoothed over 20 ms. Range/default/filter/pivot/placement/ramp are project choices, not Fender settings or DSP/sound parity. The added processor state is 88 B native and 84 B active WASM relative to the earlier Tone-shelves measurement; no delay buffer, fixed latency, or process allocation is added. Shared Spectral, Shimmer, and Celestial wrapper values remain neutral.",
+    "status": "Implemented and automated-verified at existing Reverb ID 30/display 31. Focused native, offline CLI, local prerecorded-guitar HeadlessChrome/WASM Play, Windows WASAPI host, full CTest, MinGW cross-build, docs/research validation, and callback benchmark pass. Physical listening/device checks remain open.",
     "verification": {
-      "sources": "Checked the November 2026 Fractal Audio Blocks Guide and FM9 Downloads page on 2026-12-10. The guide names LEFT, RIGHT, and default SUM L+R; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-      "native": "make -s test-fractal-multitap-global-mix and make -s test pass, including source selection, default identity, detector routing, dry path, mono fallback, bounds, and no-allocation coverage; full suite is 167/167 CTests, 13 fixture-safety tests, and 6 descriptor tests.",
-      "browser": "HeadlessChrome 151 browser/WASM Play and browser/native chain comparison pass. The local Guitar-TECHS DI is dual-mono and therefore yields zero Left/Right and Sum/average differences; synthetic stereo Play yields Left/Right RMS difference 0.1289907725 and Sum/average RMS difference 6.932181641374297e-8.",
-      "windows": "make -s windows-cross-build passes 102/102 MinGW steps; make -s test-windows-host passes 1/1 WASAPI processor regression. No physical Windows playback was run.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms deadline, 3,000 warm-up/20,000 measured. Quad-Tap Sum/Left/Right p95 shares are 0.3139/0.2595/0.2479%; all have 0/20,000 misses. State is 541,152 B. No matched pre-change run was captured, so incremental selector CPU cost is unknown; desktop shares are not target-device or Fractal DSP estimates.",
-      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after synchronization."
+      "native": "make -s test-plate-reverb passes bounds/response, neutral identity, wet/dry mix, partition continuity, reset, finite recovery, and zero process allocations. make -s test passes 167/167 CTests, 13 fixture-safety tests, 6 descriptor tests, and Chrome startup-race regression coverage.",
+      "browser": "make -s web-test-plate-reverb passes HeadlessChrome 151 browser/native comparison and local prerecorded Guitar-TECHS DI Play at 48 kHz stereo / 48,000 frames. At 100% wet, Low Damp −12 dB changes the capture by 0.0015660755 RMS / 0.0069096172 peak versus neutral; effect memory is 147,300 B active WASM. These fixture values establish a numeric change only, not listening quality or Fender parity.",
+      "windows": "make -s test-windows-host passes the WASAPI live-effect/parser regression. make -s windows-cross-build compiles 109/109 MinGW targets including the shared core, offline renderer, Windows live host, and benchmark. Physical Windows playback remains untested.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 3,000 warm-up and 20,000 measured calls/profile. Neutral p50/p95/p99/p99.9/max is 0.890/1.129/1.442/4.197/24.342%; Low Damp −12 dB is 0.964/1.275/1.531/3.636/50.187%. Both profiles report zero misses and zero process operator-new allocations. The larger maxima are below the deadline and include host scheduling variability; these are not device or Fender DSP estimates.",
+      "latency_memory": "At 48 kHz stereo, native state is 147,640 B and active WASM effect state is 147,300 B, increases of 88 B and 84 B from the Tone-shelves checkpoint. No new audio buffer, fixed dry latency, or process allocation. Predelay remains wet-only.",
+      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after documentation/state synchronization."
     },
     "remaining": [
-      "Manual listening, physical FM9 comparison, exact Mark II Turbo applicability and installed firmware, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual.",
-      "No Fractal Input Select routing, DSP, latency, or sound parity is claimed."
+      "Human listening and comparison with a physical Tone Master Pro.",
+      "Installed Fender firmware is unknown; checked sources do not establish exact Low Damp range, default, curve, pivot, or placement.",
+      "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026, printed pp. 4 and 68; checked 2026-12-10."
+        "title": "Fender Tone Master Pro Model Guide H",
+        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf#page=104",
+        "revision": "Printed p. 102 / PDF p. 104, checked 2026-12-10. Date/revision not exposed in checked front matter. Low Damp role only; range/default/curve/pivot/placement not given."
       },
       {
-        "title": "FM9 Downloads and firmware",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Firmware v12.0 listing checked 2026-12-10; lists FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware unknown."
+        "title": "Fender Tone Master Pro firmware history",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "v1.8.87 dated 2026-11-23, checked 2026-12-10. Notes contain a Virtual Capo correction and no Large Plate change; installed firmware unknown."
+      },
+      {
+        "title": "Fender Tone Master Pro Model Guide v1.1.100 / Rev. A",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "revision": "Printed p. 54; lists Large Plate Low/High Damp and describes Low/High Tone as post-reverb shelves. Numeric controls remain unpublished."
       }
     ]
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Fender Tone Master Pro",
-    "next_feature": "Recheck Large Plate Low Damp against the current official Model Guide v1.1.100 / Rev. A, printed p. 54, and current v1.8.87 release notes. If the source still supports the control role, implement it only on the existing Plate Reverb path and keep it distinct from the post-reverb Low Tone shelves and shared reverb wrappers; otherwise record the exact source limitation and continue.",
-    "qualification": "Fender documents the Low Damp role but not its numeric range, default, curve, or routing; project choices must be identified as such. The v1.8.87 release notes do not establish installed firmware. Preserve effect categories and picker/model counts, and keep expression-volume, footswitch-display, and general-research queues independent."
+    "next_device": "HeadRush Prime",
+    "next_feature": "Up Tune source audit is complete and documentation-limited. Check the next exact-source-supported HeadRush Prime control gap; when no usable parameter table exists, record the uncertainty and continue through the other flagship comparison rows.",
+    "qualification": "Keep Prime v5.2 model-specific controls unknown where the guide is inaccessible or absent, preserve source/installed-firmware distinctions, and do not infer DSP/settings/sound parity. Preserve expression-volume, footswitch-display, and independent general-research queues. Existing Prime Fill Select modes and enabled-fill mask remain tested; Next Pattern behavior and device validation remain open."
   },
   "completed_checkpoints": [
     {
@@ -4559,20 +4566,64 @@
           "revision": "Firmware v12.0 listing checked 2026-12-10; lists FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware unknown."
         }
       ]
+    },
+    {
+      "name": "Fender Tone Master Pro — Large Plate Low Damp",
+      "date": "2026-12-10",
+      "device": "Fender Tone Master Pro; installed firmware unknown.",
+      "feature": "Project-authored Low Damp control on the existing Plate Reverb; no new effect row or model-count change.",
+      "category": "Reverb",
+      "picker_index": 30,
+      "display_number": 31,
+      "documented_controls": "The current Tone Master Pro Model Guide H, printed p. 102 / PDF p. 104, says Low Damp adjusts low-frequency content in the reverb. It does not publish numeric range, default, response curve, pivot frequency, or signal-path position. The earlier exact-model Model Guide v1.1.100 / Rev. A describes Low Tone as a post-reverb shelf. Fender's current v1.8.87 firmware history (2026-11-23) notes a Virtual Capo correction and no Large Plate change; installed firmware remains unknown.",
+      "project_controls": "Project-authored Low Damp −12…0 dB, default 0 dB; one-pole 240 Hz low shelf inside the existing eight-line feedback network before High Damp, smoothed over 20 ms. Range/default/filter/pivot/placement/ramp are project choices, not Fender settings or DSP/sound parity. The added processor state is 88 B native and 84 B active WASM relative to the earlier Tone-shelves measurement; no delay buffer, fixed latency, or process allocation is added. Shared Spectral, Shimmer, and Celestial wrapper values remain neutral.",
+      "status": "Implemented and automated-verified at existing Reverb ID 30/display 31. Focused native, offline CLI, local prerecorded-guitar HeadlessChrome/WASM Play, Windows WASAPI host, full CTest, MinGW cross-build, docs/research validation, and callback benchmark pass. Physical listening/device checks remain open.",
+      "verification": {
+        "native": "make -s test-plate-reverb passes bounds/response, neutral identity, wet/dry mix, partition continuity, reset, finite recovery, and zero process allocations. make -s test passes 167/167 CTests, 13 fixture-safety tests, 6 descriptor tests, and Chrome startup-race regression coverage.",
+        "browser": "make -s web-test-plate-reverb passes HeadlessChrome 151 browser/native comparison and local prerecorded Guitar-TECHS DI Play at 48 kHz stereo / 48,000 frames. At 100% wet, Low Damp −12 dB changes the capture by 0.0015660755 RMS / 0.0069096172 peak versus neutral; effect memory is 147,300 B active WASM. These fixture values establish a numeric change only, not listening quality or Fender parity.",
+        "windows": "make -s test-windows-host passes the WASAPI live-effect/parser regression. make -s windows-cross-build compiles 109/109 MinGW targets including the shared core, offline renderer, Windows live host, and benchmark. Physical Windows playback remains untested.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 3,000 warm-up and 20,000 measured calls/profile. Neutral p50/p95/p99/p99.9/max is 0.890/1.129/1.442/4.197/24.342%; Low Damp −12 dB is 0.964/1.275/1.531/3.636/50.187%. Both profiles report zero misses and zero process operator-new allocations. The larger maxima are below the deadline and include host scheduling variability; these are not device or Fender DSP estimates.",
+        "latency_memory": "At 48 kHz stereo, native state is 147,640 B and active WASM effect state is 147,300 B, increases of 88 B and 84 B from the Tone-shelves checkpoint. No new audio buffer, fixed dry latency, or process allocation. Predelay remains wet-only.",
+        "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after documentation/state synchronization."
+      },
+      "remaining": [
+        "Human listening and comparison with a physical Tone Master Pro.",
+        "Installed Fender firmware is unknown; checked sources do not establish exact Low Damp range, default, curve, pivot, or placement.",
+        "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Fender Tone Master Pro Model Guide H",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf#page=104",
+          "revision": "Printed p. 102 / PDF p. 104, checked 2026-12-10. Date/revision not exposed in checked front matter. Low Damp role only; range/default/curve/pivot/placement not given."
+        },
+        {
+          "title": "Fender Tone Master Pro firmware history",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "v1.8.87 dated 2026-11-23, checked 2026-12-10. Notes contain a Virtual Capo correction and no Large Plate change; installed firmware unknown."
+        },
+        {
+          "title": "Fender Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "revision": "Printed p. 54; lists Large Plate Low/High Damp and describes Low/High Tone as post-reverb shelves. Numeric controls remain unpublished."
+        }
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Line 6 Helix Stadium XL seven-band Parametric EQ source recheck",
-    "date": "2026-12-10",
-    "category": "Equalizer",
-    "status": "Published at 54da19cf7ae18ebe613a7495eaca21820816caac. Hardware migration evidence and Native-specific bypass/slope details are separated; exact hardware controls, installed firmware, physical listening, and target-device behavior remain open."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Multi-Delay Input Select",
     "date": "2026-12-10",
     "category": "Delay",
     "picker_index": 72,
     "status": "Project-authored Left/Right/Sum L+R wet selection is automated-verified at existing ID 72. No effect row or model count changes; the published checkpoint records source qualifications, browser/native tests, Windows compile/host coverage, and host-only CPU/memory. Manual listening, hardware/firmware applicability, and target-device timing remain open."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro — Large Plate Low Damp",
+    "date": "2026-12-10",
+    "category": "Reverb",
+    "picker_index": 30,
+    "display_number": 31,
+    "status": "Implemented and automated-verified at existing Reverb ID 30/display 31. Focused native, offline CLI, local prerecorded-guitar HeadlessChrome/WASM Play, Windows WASAPI host, full CTest, MinGW cross-build, docs/research validation, and callback benchmark pass. Physical listening/device checks remain open."
   },
   "next_research": [
     {
@@ -6397,6 +6448,48 @@
           "title": "FM9 Downloads and firmware",
           "url": "https://www.fractalaudio.com/fm9-downloads/",
           "revision": "Firmware v12.0 listing checked 2026-12-10; lists FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware unknown."
+        }
+      ]
+    },
+    {
+      "name": "Fender Tone Master Pro — Large Plate Low Damp",
+      "date": "2026-12-10",
+      "device": "Fender Tone Master Pro; installed firmware unknown.",
+      "feature": "Project-authored Low Damp control on the existing Plate Reverb; no new effect row or model-count change.",
+      "category": "Reverb",
+      "picker_index": 30,
+      "display_number": 31,
+      "documented_controls": "The current Tone Master Pro Model Guide H, printed p. 102 / PDF p. 104, says Low Damp adjusts low-frequency content in the reverb. It does not publish numeric range, default, response curve, pivot frequency, or signal-path position. The earlier exact-model Model Guide v1.1.100 / Rev. A describes Low Tone as a post-reverb shelf. Fender's current v1.8.87 firmware history (2026-11-23) notes a Virtual Capo correction and no Large Plate change; installed firmware remains unknown.",
+      "project_controls": "Project-authored Low Damp −12…0 dB, default 0 dB; one-pole 240 Hz low shelf inside the existing eight-line feedback network before High Damp, smoothed over 20 ms. Range/default/filter/pivot/placement/ramp are project choices, not Fender settings or DSP/sound parity. The added processor state is 88 B native and 84 B active WASM relative to the earlier Tone-shelves measurement; no delay buffer, fixed latency, or process allocation is added. Shared Spectral, Shimmer, and Celestial wrapper values remain neutral.",
+      "status": "Implemented and automated-verified at existing Reverb ID 30/display 31. Focused native, offline CLI, local prerecorded-guitar HeadlessChrome/WASM Play, Windows WASAPI host, full CTest, MinGW cross-build, docs/research validation, and callback benchmark pass. Physical listening/device checks remain open.",
+      "verification": {
+        "native": "make -s test-plate-reverb passes bounds/response, neutral identity, wet/dry mix, partition continuity, reset, finite recovery, and zero process allocations. make -s test passes 167/167 CTests, 13 fixture-safety tests, 6 descriptor tests, and Chrome startup-race regression coverage.",
+        "browser": "make -s web-test-plate-reverb passes HeadlessChrome 151 browser/native comparison and local prerecorded Guitar-TECHS DI Play at 48 kHz stereo / 48,000 frames. At 100% wet, Low Damp −12 dB changes the capture by 0.0015660755 RMS / 0.0069096172 peak versus neutral; effect memory is 147,300 B active WASM. These fixture values establish a numeric change only, not listening quality or Fender parity.",
+        "windows": "make -s test-windows-host passes the WASAPI live-effect/parser regression. make -s windows-cross-build compiles 109/109 MinGW targets including the shared core, offline renderer, Windows live host, and benchmark. Physical Windows playback remains untested.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 3,000 warm-up and 20,000 measured calls/profile. Neutral p50/p95/p99/p99.9/max is 0.890/1.129/1.442/4.197/24.342%; Low Damp −12 dB is 0.964/1.275/1.531/3.636/50.187%. Both profiles report zero misses and zero process operator-new allocations. The larger maxima are below the deadline and include host scheduling variability; these are not device or Fender DSP estimates.",
+        "latency_memory": "At 48 kHz stereo, native state is 147,640 B and active WASM effect state is 147,300 B, increases of 88 B and 84 B from the Tone-shelves checkpoint. No new audio buffer, fixed dry latency, or process allocation. Predelay remains wet-only.",
+        "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after documentation/state synchronization."
+      },
+      "remaining": [
+        "Human listening and comparison with a physical Tone Master Pro.",
+        "Installed Fender firmware is unknown; checked sources do not establish exact Low Damp range, default, curve, pivot, or placement.",
+        "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Fender Tone Master Pro Model Guide H",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf#page=104",
+          "revision": "Printed p. 102 / PDF p. 104, checked 2026-12-10. Date/revision not exposed in checked front matter. Low Damp role only; range/default/curve/pivot/placement not given."
+        },
+        {
+          "title": "Fender Tone Master Pro firmware history",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "v1.8.87 dated 2026-11-23, checked 2026-12-10. Notes contain a Virtual Capo correction and no Large Plate change; installed firmware unknown."
+        },
+        {
+          "title": "Fender Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "revision": "Printed p. 54; lists Large Plate Low/High Damp and describes Low/High Tone as post-reverb shelves. Numeric controls remain unpublished."
         }
       ]
     }

@@ -3560,6 +3560,10 @@ Options parse_options(int argc, char** argv, int first) {
             options.plate_reverb.low_tone_db = value;
             options.plate_reverb_enabled = true;
         }
+        else if (key == "--plate-low-damp-db") {
+            options.plate_reverb.low_damp_db = value;
+            options.plate_reverb_enabled = true;
+        }
         else if (key == "--plate-high-tone-db") {
             options.plate_reverb.high_tone_db = value;
             options.plate_reverb_enabled = true;
@@ -6810,7 +6814,8 @@ void print_usage() {
                  " [--plate-pre-delay-ms 0..120] [--plate-damping-hz Hz]"
                  " [--plate-diffusion 0..1] [--plate-balance 0..1]"
                  " [--plate-mix 0..1] [--plate-level-db -24..12]"
-                 " [--plate-low-tone-db -12..12] [--plate-high-tone-db -12..12]\n"
+                 " [--plate-low-tone-db -12..12] [--plate-high-tone-db -12..12]"
+                 " [--plate-low-damp-db -12..0]\n"
                << "                 [--spring-reverb] [--spring-decay-s 0.2..8]"
                   " [--spring-pre-delay-ms 0..80] [--spring-damping-hz Hz]"
                   " [--spring-dwell 0..1] [--spring-mix 0..1]"
