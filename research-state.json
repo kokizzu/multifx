@@ -4,47 +4,47 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "0e11ab9f1e95b71fed0d8aad7f140c1a9c634563",
+  "previous_checkpoint_commit": "44ea045e5cfc0e7226c3d22f73444f406ae5a097",
   "latest_audit": {
-    "name": "Fractal FM9-family Multi-Delay Diffusor input-envelope swell",
+    "name": "Fender Tone Master Pro Large Plate High/Low Tone shelves",
     "date": "2026-12-10",
-    "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Project-authored wet-only Diffusor input-envelope swell on existing Multi-Delay Delay picker ID 72; no picker or active-model-count change.",
-    "category": "Delay",
-    "picker_index": 72,
-    "display_number": 73,
-    "documented_controls": "November 2026 Blocks Guide, printed pp. 67–68: four two-second Diffusors; Master Time/Feedback; Config Time/Tempo pairs; separate L/R output-filter Frequency (100–10,000 Hz) and Q; Master Filter Frequency/Q; Stereo Spread (0 mono, 100 full stereo, negative reverses sides); Diffusor and Filter LFOs; and Threshold/Attack/Release input-envelope swell. Printed p. 65 gives Threshold −100…0 dB and an example of −70 dB / 400 ms Attack / 15 ms Release. The follower curve and numeric Attack/Release bounds are not published.",
-    "project_controls": "Project-authored wet-only swell is Off by default. Threshold −100…0 dB (−70 dB default), Attack 1–5,000 ms (400 ms default), Release 1–5,000 ms (15 ms default). A one-pole absolute-value follower tracks the post-input-gain signal and controls only the send into the first all-pass stage; dry audio and feedback tails remain unchanged. Its transfer curve, upper reference, placement, ranges/defaults are project choices, not Fractal parity. Complete object state is 541,144 B at 48 kHz stereo (+40 B from the prior Diffusor output-LFO state), with no new delay buffer, fixed latency, or process allocation.",
-    "status": "The project-authored input-envelope swell is automated-verified in native and browser/WASM paths; the existing L/R filters, spread, generic Time LFO stage modulation, and independent output Filter LFO remain verified. No Fractal Diffusor topology/settings/DSP/sound parity is claimed.",
+    "device": "Fender Tone Master Pro; installed firmware is unknown.",
+    "feature": "Project-authored Low/High Tone shelves added to existing Plate Reverb at Reverb picker ID 30 / display row 31; no picker or active-model-count change.",
+    "category": "Reverb",
+    "picker_index": 30,
+    "display_number": 31,
+    "documented_controls": "The exact-model Model Guide v1.1.100 / Rev. A, printed p. 54, lists Large Plate Mix, Decay, Diffuse, High/Low Damp, High/Low Tone, Balance, and Spillover. High Tone and Low Tone are post-reverb high- and low-shelf gain. Numeric ranges/defaults and shelf pivots are not published. Low Damp describes low-frequency amount in the reverb but has no specified signal-path position. Fender's current firmware history lists v1.8.87 dated 2026-11-23; its notes do not mention Large Plate.",
+    "project_controls": "Low Tone and High Tone each use a project-authored −12…+12 dB range and 0 dB default, with one-pole shelves at project pivots 240 Hz and 6.5 kHz. They process the wet network output before dry/wet mix and ramp over 20 ms. These controls, mappings, pivots, and processing do not claim Fender settings/DSP/sound parity. Shared-wrapper defaults remain neutral; Low Damp is deferred. Native state is 147,552 B (+56 B versus the previous measurement); active browser/WASM effect state is 147,216 B. There is no added fixed latency, buffer, or process-time allocation.",
+    "status": "The project-authored shelves are automated-verified in native, browser/WASM, and Windows shared-core paths. Focused controls preserve exact neutral output; no Tone Master Pro algorithm, settings, DSP, or sound parity is claimed.",
     "verification": {
-      "native": "Focused swell regression covers threshold, attack, and release response; make -s test passes 167/167 CTests, 13 fixture-safety tests, and 6 descriptor checks.",
-      "browser": "HeadlessChrome 151 local Guitar-TECHS DI Play passes; swell Off/On RMS difference 0.0285066916 and Mix 0 dry-only captures are identical. The browser/WASM setter is integrated; the project-only stage remains outside offline CLI parity.",
-      "windows": "make -s windows-cross-build passes 102/102 MinGW steps including shared core; make -s test-windows-host passes WASAPI host processor 1/1. No physical Windows playback claim.",
-      "performance": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms, 3,000 warm-up/20,000 measured. Matched swell Off p50/p95/p99/p99.9/max 0.1241/0.2149/0.2580/0.5678/1.5897%; On at −70 dB/400 ms/15 ms 0.2321/0.3379/0.4654/0.8299/2.7515%. p95 delta +0.1230 points; both 0/20,000 misses; full state 541,144 B (+40 B). Isolated host CPU shares, not device or Fractal DSP.",
-      "documentation": "make -s test-docs verifies 330 source requirements and 350 tracked rows; make -s research-verify verifies 156 completed checkpoints and 17 queued items; jq empty research-state.json and git diff --check pass."
+      "native": "Focused make -s test-plate-reverb passes shelf bounds/nonfinite fallback, low/high spectral response, exact neutral identity, dry Mix behavior, partitioning, and zero allocations. make -s test passes 167/167 CTests, 13 fixture-safety checks, 6 descriptor checks, and documentation validation.",
+      "browser": "make -s web-test-plate-reverb passes HeadlessChrome 151 Play/capture with local prerecorded Guitar-TECHS DI at 48 kHz; the existing Plate row is Reverb ID 30 / display 31. Two fresh runs agree exactly: neutral-to-Low −12 dB RMS difference 0.0039506672 and neutral-to-High −12 dB 0.00008730485. These fixture-specific results confirm both shelves change wet output but are not frequency-response measurements. Active effect memory is 147,216 B. Browser/native comparison passes.",
+      "windows": "make -s test-windows-host passes the WASAPI processor regression 1/1, including shelf bounds, sound response, finite output, and no callback allocation. make -s windows-cross-build passes the MinGW build. These do not verify physical Windows playback.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms callback, 3,000 warm-up/20,000 measured. Matched Off p50/p95/p99/p99.9/max is 0.5948/0.8588/1.2312/4.8879/7.2906%; maximum shelves −12/+12 dB is 0.5963/1.0534/1.4820/4.3303/10.1766%. The p95 difference is +0.1946 percentage points in this run; both maxima are below 11% of the callback budget. Native state is 147,552 B (+56 B); no fixed latency or process allocation. This is isolated desktop CPU, not device or Fender DSP.",
+      "documentation": "make -s test-docs and make -s research-verify pass; jq empty research-state.json and git diff --check pass after updating the record."
     },
     "remaining": [
-      "Per-tap tape coloration remains documentation-limited; do not infer its controls or processing from the Quad Tape name.",
-      "Manual listening, physical FM9 comparison, exact Mark II Turbo applicability/installed firmware, physical Windows playback, and sustained Android/Linux/Windows device timing remain open."
+      "The older guide and current firmware notes do not establish the installed Tone Master Pro firmware or whether Large Plate controls changed after v1.1.100.",
+      "Manual listening, physical Tone Master Pro comparison, physical Windows playback, and sustained Android/Linux/Windows device timing remain open. Low Damp placement is undocumented and remains unimplemented."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026, printed pp. 67–68; checked 2026-12-10."
+        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "revision": "Printed p. 54; exact-model guide checked 2026-12-10."
       },
       {
-        "title": "FM9 Downloads and firmware",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Firmware v12.0 lists Original/Turbo, not Mark II Turbo separately; installed firmware unknown; checked 2026-12-10."
+        "title": "Tone Master Pro Firmware and Pro Control App Updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "Current listed firmware v1.8.87 dated 2026-11-23; notes do not mention Large Plate; checked 2026-12-10. Installed firmware unknown."
       }
     ]
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "HeadRush Prime",
-    "next_feature": "Continue the queued Up Tune source audit; keep per-tap tape coloration documentation-limited unless exact model documentation establishes its controls and behavior.",
-    "qualification": "The L/R output BPF, mid/side spread, generic Time LFO stage modulation, separate zero-depth-default output Filter LFO, and project-authored wet-only input-envelope swell are automated-verified on existing Delay ID 72. Do not claim the guide's dedicated Diffusor control mapping or Fractal topology/settings/DSP/sound parity. Preserve picker/model counts. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown; manual/device checks remain open. Preserve expression-volume, footswitch-display, and general-research queues."
+    "next_feature": "Up Tune's documentation-limited source audit is complete. Select the next exact-source-supported HeadRush Prime or other flagship control gap from the existing comparison/checklist; implement only documented distinctions, preserve model/picker counts, and continue through remaining eligible rows.",
+    "qualification": "The Fender Large Plate Low/High Tone shelves are project-authored controls with neutral shared-wrapper defaults; Low Damp placement remains undocumented. Preserve source qualifications and do not claim vendor settings, DSP, or sound parity. Preserve independent expression-volume, footswitch-display, and general-research queues."
   },
   "completed_checkpoints": [
     {
@@ -4410,20 +4410,56 @@
           "revision": "Firmware v12.0 listing checked 2026-12-10; lists FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware unknown."
         }
       ]
+    },
+    {
+      "name": "Fender Tone Master Pro Large Plate High/Low Tone shelves",
+      "date": "2026-12-10",
+      "device": "Fender Tone Master Pro; installed firmware is unknown.",
+      "feature": "Project-authored Low/High Tone shelves added to existing Plate Reverb at Reverb picker ID 30 / display row 31; no picker or active-model-count change.",
+      "category": "Reverb",
+      "picker_index": 30,
+      "display_number": 31,
+      "documented_controls": "The exact-model Model Guide v1.1.100 / Rev. A, printed p. 54, lists Large Plate Mix, Decay, Diffuse, High/Low Damp, High/Low Tone, Balance, and Spillover. High Tone and Low Tone are post-reverb high- and low-shelf gain. Numeric ranges/defaults and shelf pivots are not published. Low Damp describes low-frequency amount in the reverb but has no specified signal-path position. Firmware v1.8.87 dated 2026-11-23 does not mention a Large Plate change.",
+      "project_controls": "Low/High Tone each use a project-authored −12…+12 dB range and 0 dB default, fixed one-pole shelf pivots at 240 Hz/6.5 kHz, wet-output placement before mix, and 20 ms parameter ramps. These values and processing do not claim Fender settings/DSP/sound parity. Shared-wrapper defaults remain neutral; Low Damp is deferred. Native state is 147,552 B (+56 B versus the previous measurement); active browser/WASM state is 147,216 B, with no added latency, buffer, or process allocation.",
+      "qualification": "Firmware history is current only as checked 2026-12-10; it does not identify firmware installed on any unit or establish whether the v1.1.100 guide's Large Plate controls changed later. The project implementation is not a Fender DSP/settings/sound reproduction.",
+      "status": "Implemented and automated-verified on the existing Plate Reverb control surface; no picker entry or model count changed.",
+      "verification": {
+        "native": "Focused test covers bounds/nonfinite fallback, low/high response, exact neutral identity, dry Mix behavior, partitioning, and zero process allocations. Full make -s test passes 167/167 CTests, 13 fixture-safety checks, 6 descriptor checks, and docs validation.",
+        "browser": "HeadlessChrome 151 Play/capture using local prerecorded Guitar-TECHS DI at 48 kHz. Existing Plate is Reverb ID 30 / display 31; two fresh runs agree exactly on neutral-to-Low −12 dB RMS difference 0.0039506672 and neutral-to-High −12 dB difference 0.00008730485. These fixture-specific results demonstrate changed wet output, not frequency response. Active effect state is 147,216 B; browser/native comparison passes.",
+        "windows": "WASAPI processor regression passes 1/1, including shelf response/bounds/finite output/no callback allocation; MinGW cross-build passes. Physical Windows playback was not tested.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms callback, 3,000 warm-up/20,000 measured. Off p50/p95/p99/p99.9/max 0.5948/0.8588/1.2312/4.8879/7.2906%; maximum shelves −12/+12 dB 0.5963/1.0534/1.4820/4.3303/10.1766%. p95 delta +0.1946 percentage points in this run; both maxima stayed below 11% of deadline. Native state is 147,552 B (+56 B); no added fixed latency or processing allocation. Isolated desktop timings are not device CPU or Fender DSP.",
+        "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after the state update."
+      },
+      "remaining": [
+        "Low Damp signal-path placement is undocumented and is not implemented.",
+        "Manual listening, physical Tone Master Pro comparison, physical Windows playback, installed firmware, and sustained Android/Linux/Windows timing remain open."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "revision": "Printed p. 54; exact-model guide checked 2026-12-10."
+        },
+        {
+          "title": "Tone Master Pro Firmware and Pro Control App Updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Current listed firmware v1.8.87 dated 2026-11-23; notes do not mention Large Plate; checked 2026-12-10. Installed firmware unknown."
+        }
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Multi-Delay Diffusor output filters, spread, and Filter LFO",
-    "date": "2026-12-10",
-    "category": "Delay",
-    "status": "Published at 0e11ab9f1e95b71fed0d8aad7f140c1a9c634563. L/R filters, spread, and output Filter LFO are project-authored; existing Time LFO stage modulation does not claim Fractal control mapping."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Multi-Delay Diffusor input-envelope swell",
     "date": "2026-12-10",
     "category": "Delay",
-    "display_number": 73,
-    "status": "Wet-only project swell is automated-verified with a dry-preserving Off default. L/R filters, spread, generic Time LFO stage modulation, and the separate output Filter LFO are also verified. None of the project modulation claims the guide's dedicated parameter mapping or Fractal DSP/sound parity."
+    "status": "Published at 44ea045e5cfc0e7226c3d22f73444f406ae5a097. Wet-only swell is automated-verified; prior Diffusor filters/spread/LFO remain project-authored, without Fractal control/DSP parity."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro Large Plate High/Low Tone shelves",
+    "date": "2026-12-10",
+    "category": "Reverb",
+    "display_number": 31,
+    "status": "Project-authored Low/High Tone shelves are automated-verified at existing Plate Reverb ID 30. They default to neutral in shared wrappers. Low Damp placement and physical listening/device behavior remain open; no Fender DSP/settings/sound parity is claimed."
   },
   "next_research": [
     {
@@ -6227,7 +6263,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "HeadRush Prime",
-    "next_feature": "Continue the queued HeadRush Prime Up Tune audit; keep source-limited controls unknown and continue to the next exact-source-supported flagship effect.",
-    "qualification": "Dual/Quad/Quad Chromatic Delay, Pitch Mix Kill Dry, per-voice post-shifter delay, and the distinct Dual cross-fed / Quad none / Quad-Delay local feedback paths are implemented and tested as project-authored processing. Numeric feedback bounds/defaults, exact model applicability, and installed firmware remain unknown. Keep the independent general effects cursor at HeadRush Prime and preserve expression-volume and footswitch-display queues. Accent Select/One-Shot/Quantize/Volume controls are now implemented and tested; the Prime Fill Select modes remain eligible for follow-up. Preserve expression-volume and footswitch-display queues. Prime Fill Select modes and the enabled-fill set are now implemented and tested; v5.2 continuity, installed firmware, and Next Pattern behavior remain unknown or out of scope. Preserve independent expression-volume, footswitch-display, and general research queues."
+    "next_feature": "Up Tune source audit is complete and documentation-limited. Check the next exact-source-supported HeadRush Prime control gap; when no usable parameter table exists, record the uncertainty and continue through the other flagship comparison rows.",
+    "qualification": "Keep Prime v5.2 model-specific controls unknown where the guide is inaccessible or absent, preserve source/installed-firmware distinctions, and do not infer DSP/settings/sound parity. Preserve expression-volume, footswitch-display, and independent general-research queues. Existing Prime Fill Select modes and enabled-fill mask remain tested; Next Pattern behavior and device validation remain open."
   }
 }

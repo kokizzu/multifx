@@ -1029,10 +1029,11 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   feedbacker_only: bool = False,
                   stereo_crossover_only: bool = False,
                   audio_driven_synth_only: bool = False,
-                 mono_guitar_synth_arpeggiator_only: bool = False,
+                  mono_guitar_synth_arpeggiator_only: bool = False,
                   tone_master_tube_bias_tremolo_only: bool = False,
                   spectral_reverb_only: bool = False,
-                  chamber_reverb_only: bool = False) -> None:
+                  chamber_reverb_only: bool = False,
+                  plate_reverb_tone_only: bool = False) -> None:
     compiler = emscripten_cpp()
     if compiler is None or not (WEB_BUILD_DIR / "tabletfx_wasm.js").is_file():
         raise SystemExit("Build the browser module first with `make web-build`")
@@ -1159,6 +1160,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                       or twelve_string_doubler_only
                       or audio_driven_synth_only
                       or tone_master_tube_bias_tremolo_only
+                    or plate_reverb_tone_only
                       or spectral_reverb_only
                       or chamber_reverb_only
                      or cabinet_ir_filters_only
@@ -1779,6 +1781,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=porta-box424"
         elif prime_eleven_reverb_only:
             url = base_url + "/web/index.html?selftest=prime-eleven-reverb"
+        elif plate_reverb_tone_only:
+            url = base_url + "/web/index.html?selftest=plate-reverb-tone"
         elif spring_reverb_only:
             url = base_url + "/web/index.html?selftest=spring-reverb"
         elif hall_reverb_ducking_only:
@@ -2554,6 +2558,7 @@ def main() -> None:
         "test-poly-sustain",
         "test-porta-box424",
         "test-prime-eleven-reverb",
+        "test-plate-reverb",
         "test-spring-reverb",
         "test-hall-reverb-ducking",
         "test-room-reverb-tail-modes",
@@ -2653,6 +2658,8 @@ def main() -> None:
         browser_test(porta_box424_only=True)
     elif action == "test-prime-eleven-reverb":
         browser_test(prime_eleven_reverb_only=True)
+    elif action == "test-plate-reverb":
+        browser_test(plate_reverb_tone_only=True)
     elif action == "test-spring-reverb":
         browser_test(spring_reverb_only=True)
     elif action == "test-hall-reverb-ducking":

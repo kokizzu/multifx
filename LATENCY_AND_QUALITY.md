@@ -3220,3 +3220,50 @@ confirms zero `process()` allocations. This single host run is not a stable
 target-device cost estimate. Manual listening, physical FM9 comparison, exact
 Mark II Turbo applicability, installed firmware, Windows audio-device playback,
 and sustained Android/Linux/Windows timing remain open.
+
+## Fender Tone Master Pro Large Plate Tone shelves — project-authored (2026-12-10)
+
+The exact-model Model Guide v1.1.100 / Rev. A, printed p. 54, lists Large
+Plate High Tone and Low Tone as post-reverb high/low shelves. It publishes no
+numeric ranges, defaults, or pivots. The current Fender firmware history lists
+v1.8.87 dated 2026-11-23; its notes do not mention Large Plate, and the
+installed firmware is unknown. Low Damp's position is unspecified and it is
+not implemented. [Model Guide, printed p. 54](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56)
+· [firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates)
+
+TabletFX adds two project-authored one-pole shelves after the existing wet
+plate network and before dry/wet mixing. Low Tone and High Tone each range
+from −12 to +12 dB and default to 0 dB. Their 240 Hz and 6.5 kHz pivots,
+filter shape, post-wet placement, and 20 ms ramps are project choices, not
+Fender parameter mappings. Neutral defaults leave shared Spectral, Shimmer,
+and Celestial wrapper sounds unchanged. Native state is 147,552 B (+56 B vs.
+the prior 147,496 B measurement); focused active browser/WASM effect memory is
+147,216 B. This adds no buffer, fixed latency, or processing-time allocation.
+
+`make -s test-plate-reverb`, `make -s web-test-plate-reverb`, `make -s
+test-windows-host`, `make -s windows-cross-build`, and `make -s test` pass.
+HeadlessChrome 151 played the local prerecorded Guitar-TECHS DI at 48 kHz.
+Two fresh runs produced identical neutral-to-Low −12 dB RMS difference
+0.0039506672 and neutral-to-High −12 dB RMS difference 0.00008730485. These
+fixture-specific values confirm that both controls change the wet output; they
+are not frequency-response measurements. Neutral-output tests pass exactly;
+the Windows host regression verifies response, bounds, finite output, and no
+callback allocation. Physical Windows playback and human listening remain
+open.
+
+One matched Release benchmark on an AMD Ryzen 9 5950X used 48 kHz stereo,
+128-frame callbacks (2.666667 ms budget), 3,000 warm-up, and 20,000 measured
+callbacks. Values are p50/p95/p99/p99.9/max callback time as a percentage of
+one callback budget:
+
+| Plate profile | p50 / p95 / p99 / p99.9 / max (%) | Native state |
+|---|---:|---:|
+| Tone shelves neutral | 0.5948 / 0.8588 / 1.2312 / 4.8879 / 7.2906 | 147,552 B |
+| Low Tone −12 dB, High Tone +12 dB | 0.5963 / 1.0534 / 1.4820 / 4.3303 / 10.1766 | 147,552 B |
+
+The matched p95 difference was +0.1946 percentage points in this run; the
+largest callbacks stayed below 11% of the 2.667 ms deadline. This single-run
+desktop processor timing is not a stable marginal CPU estimate, whole-chain
+result, target-device guarantee, or Fender DSP percentage. Manual listening,
+physical Tone Master Pro comparison, installed firmware, and sustained
+Android/Linux/Windows device timing remain open.

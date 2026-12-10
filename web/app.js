@@ -845,7 +845,7 @@ const DEFAULT_PARAMETERS = {
   shelfTiltEQ: [0, 1000, 0],
   roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20],
   hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250],
-  plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0],
+  plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0],
   springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35],
   autoSwell: [-36, 250, 250, 6, 6, 1],
   rotarySpeaker: [6, 0, 120, 1, 0, 0.12, 0, 0.75, 1, 0.55, 0.5, 0.72,
@@ -3973,6 +3973,164 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
   };
 }
 
+async function runPlateReverbToneBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || decodedAudio.sampleRate !== 48000 ||
+      reference.channels !== 2 || reference.samples.length !== reference.frames * 2) {
+    throw new Error("Plate Reverb tone test requires local stereo prerecorded guitar DI.");
+  }
+  const previousEffects = Array.from(document.querySelectorAll("[data-effect]"),
+    (box) => box.checked);
+  const previousCategory = effectCategoryFilter.value;
+  const previousValues = [
+    plateReverbDecay.value, plateReverbPreDelay.value, plateReverbDamping.value,
+    plateReverbDiffusion.value, plateReverbBalance.value, plateReverbMix.value,
+    plateReverbLevel.value, plateReverbSpillover.checked,
+    plateReverbLowTone.value, plateReverbHighTone.value,
+  ];
+  const measureDifference = (left, right) => {
+    let peak = 0;
+    let squared = 0;
+    for (let index = 0; index < left.length; index += 1) {
+      const difference = Math.abs(left[index] - right[index]);
+      peak = Math.max(peak, difference);
+      squared += difference * difference;
+    }
+    return { peak, rms: Math.sqrt(squared / Math.max(1, left.length)) };
+  };
+  let captureResetSequence = 0;
+  const waitForCaptureReset = () => new Promise((resolve, reject) => {
+    const port = workletNode.port;
+    const token = captureResetSequence++;
+    const timeout = setTimeout(() => {
+      port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out waiting for the Plate Reverb capture reset."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "capture-reset-applied" || event.data.token !== token) return;
+      clearTimeout(timeout);
+      port.removeEventListener("message", onMessage);
+      resolve();
+    };
+    port.addEventListener("message", onMessage);
+    port.postMessage({
+      type: "capture-reset",
+      token,
+      startOnInput: true,
+      resetChainAtInput: true,
+    });
+  });
+  const capture = async (label) => {
+    await stopBrowserSmokePlaybackAndWait();
+    workletNode.port.postMessage({ type: "reset" });
+    await waitForBrowserSmokeWorkletBarrier(false);
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playTask = startPlayback({
+      resetChain: false,
+      beforeSourceScheduled: waitForCaptureReset,
+    });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error(`Timed out starting ${label} playback from local guitar DI.`)),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    const samples = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    if (samples.some((sample) => !Number.isFinite(sample))) {
+      throw new Error(`${label} produced non-finite output from the local guitar DI.`);
+    }
+    await stopBrowserSmokePlaybackAndWait();
+    return samples;
+  };
+  try {
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "reverb";
+    updateEffectBrowser();
+    const row = document.querySelector('[data-effect="30"]')?.closest(".effect-row");
+    if (!row || row.dataset.category !== "reverb" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "31" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
+        !row.querySelector(".effect-name")?.textContent.includes("Plate reverb")) {
+      throw new Error("Plate Reverb must remain effect 31 in the Reverb category.");
+    }
+    if (plateReverbLowTone.value !== "0" || plateReverbHighTone.value !== "0" ||
+        DEFAULT_PARAMETERS.plateReverb.join(",") !== "1.8,0,7500,0.82,0.5,0.2,0,0,0,0") {
+      throw new Error("Plate Tone shelves must remain neutral at the sane default.");
+    }
+
+    for (const box of document.querySelectorAll("[data-effect]")) {
+      const index = Number(box.dataset.effect);
+      box.checked = index === 30;
+      workletNode.port.postMessage({ type: "enable", index, value: index === 30 });
+    }
+    plateReverbMix.value = "100";
+    plateReverbLowTone.value = "0";
+    plateReverbHighTone.value = "0";
+    updatePlateReverb();
+    const neutral = await capture("Plate Reverb neutral");
+
+    plateReverbLowTone.value = "-12";
+    updatePlateReverb();
+    const lowCut = await capture("Plate Reverb Low Tone");
+
+    plateReverbLowTone.value = "0";
+    plateReverbHighTone.value = "-12";
+    updatePlateReverb();
+    const highCut = await capture("Plate Reverb High Tone");
+
+    const lowDifference = measureDifference(neutral, lowCut);
+    const highDifference = measureDifference(neutral, highCut);
+    if (lowDifference.rms < 1.0e-5 || highDifference.rms < 1.0e-5) {
+      throw new Error(`Plate Tone did not audibly alter wet local-guitar output (low RMS ${lowDifference.rms}, high RMS ${highDifference.rms}).`);
+    }
+    return {
+      result: "passed",
+      browser: navigator.userAgent,
+      sampleRate: audioContext.sampleRate,
+      channels: reference.channels,
+      frames: reference.frames,
+      enabledEffectIndex: 30,
+      mixPercent: 100,
+      settings: {
+        neutral: { lowToneDb: 0, highToneDb: 0 },
+        lowShelf: { lowToneDb: -12, highToneDb: 0 },
+        highShelf: { lowToneDb: 0, highToneDb: -12 },
+      },
+      lowToneDifference: lowDifference,
+      highToneDifference: highDifference,
+      wasmEffectMemoryBytes: effectMemory[30] || null,
+    };
+  } finally {
+    await stopBrowserSmokePlaybackAndWait();
+    if (workletNode) {
+      workletNode.port.postMessage({ type: "active", value: false });
+      [plateReverbDecay, plateReverbPreDelay, plateReverbDamping,
+        plateReverbDiffusion, plateReverbBalance, plateReverbMix, plateReverbLevel,
+        plateReverbSpillover, plateReverbLowTone, plateReverbHighTone]
+        .forEach((control, index) => {
+          if (control.type === "checkbox") control.checked = previousValues[index];
+          else control.value = previousValues[index];
+        });
+      updatePlateReverb();
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = previousEffects[index];
+        workletNode.port.postMessage({ type: "enable", index, value: previousEffects[index] });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+  }
+}
+
 async function runSpringReverbBrowserSmokeTest(reference, captureView, captureBuffer) {
   await processorReady;
   const rows = Array.from(document.querySelectorAll(".effect-row"));
@@ -6273,6 +6431,10 @@ const plateReverbPreDelay = document.querySelector("#plate-reverb-pre-delay-ms")
 const plateReverbPreDelayValue = document.querySelector("#plate-reverb-pre-delay-value");
 const plateReverbDamping = document.querySelector("#plate-reverb-damping-hz");
 const plateReverbDampingValue = document.querySelector("#plate-reverb-damping-value");
+const plateReverbLowTone = document.querySelector("#plate-reverb-low-tone-db");
+const plateReverbLowToneValue = document.querySelector("#plate-reverb-low-tone-value");
+const plateReverbHighTone = document.querySelector("#plate-reverb-high-tone-db");
+const plateReverbHighToneValue = document.querySelector("#plate-reverb-high-tone-value");
 const plateReverbDiffusion = document.querySelector("#plate-reverb-diffusion");
 const plateReverbDiffusionValue = document.querySelector("#plate-reverb-diffusion-value");
 const plateReverbBalance = document.querySelector("#plate-reverb-balance");
@@ -14336,6 +14498,8 @@ function updatePlateReverb() {
     Number(plateReverbMix.value) / 100,
     Number(plateReverbLevel.value),
     Number(plateReverbSpillover.checked),
+    Number(plateReverbLowTone.value),
+    Number(plateReverbHighTone.value),
   ];
   plateReverbDecayValue.value = `${values[0].toFixed(2)} s`;
   plateReverbPreDelayValue.value = `${values[1].toFixed(1)} ms`;
@@ -14345,6 +14509,8 @@ function updatePlateReverb() {
   plateReverbMixValue.value = `${Math.round(values[5] * 100)}%`;
   plateReverbLevelValue.value = `${values[6].toFixed(1)} dB`;
   plateReverbSpilloverValue.value = values[7] ? "On" : "Off";
+  plateReverbLowToneValue.value = `${values[8].toFixed(1)} dB`;
+  plateReverbHighToneValue.value = `${values[9].toFixed(1)} dB`;
   DEFAULT_PARAMETERS.plateReverb = values;
   if (workletNode) {
     workletNode.port.postMessage({ type: "plate-reverb", value: values });
@@ -15390,7 +15556,7 @@ for (const input of [hallReverbDecay, hallReverbPreDelay, hallReverbDamping,
 }
 for (const input of [plateReverbDecay, plateReverbPreDelay, plateReverbDamping,
   plateReverbDiffusion, plateReverbBalance, plateReverbMix, plateReverbLevel,
-  plateReverbSpillover]) {
+  plateReverbSpillover, plateReverbLowTone, plateReverbHighTone]) {
   input.addEventListener("input", updatePlateReverb);
   input.addEventListener("change", updatePlateReverb);
 }
@@ -38319,7 +38485,7 @@ async function runBrowserSelfTest() {
         shelfTiltEQ: [2, 1200, 2],
         roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20],
         hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250],
-        plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0],
+        plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0],
         springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35],
         autoSwell: [-90, 100, 150, 6, 0, 0.9],
          rotarySpeaker: [6, 0, 120, 1, 0, 0.12, 0.15, 0.75, 1, 0.55, 0.5,
@@ -38806,6 +38972,16 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(primeElevenReverbSmoke);
         document.title = "PASS · TabletFX Prime Eleven Reverb browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "plate-reverb-tone") {
+        testResult.textContent = "Playing local guitar DI through Plate Reverb Low/High Tone shelves…";
+        const smoke = await runPlateReverbToneBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(smoke);
+        document.title = "PASS · Plate Reverb tone browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "spring-reverb") {

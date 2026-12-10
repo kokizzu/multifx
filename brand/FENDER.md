@@ -23,6 +23,31 @@ current algorithm defaults to. The product page advertises preset-level delay
 and reverb tail spillover; this is separate from an effect's block-bypass
 switch. No Fender control ranges, DSP, latency, or defaults are inferred.
 
+### Large Plate High/Low Tone shelves (REV-03, 2026-12-10)
+
+The exact-model [Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56),
+printed p. 54, lists Mix, Decay, Diffuse, High/Low Damp, High/Low Tone,
+Balance, and Spillover for Large Plate. The guide describes High Tone and Low
+Tone as post-reverb high- and low-shelf gain. It does not publish their numeric
+ranges, defaults, or shelf pivots. Low Damp is described as adjusting low
+frequencies in the reverb, but the checked guide does not specify where that
+control sits in the signal path; do not equate it with the post-reverb Low Tone
+shelf.
+
+Fender's current U.S. firmware history lists v1.8.87 dated 2026-11-23. Its
+notes correct Virtual Capo and do not describe a Large Plate change. That does
+not establish the installed firmware on any unit.
+
+TabletFX extends its existing Plate Reverb with project-authored Low Tone and
+High Tone controls, each −12…+12 dB and neutral at 0 dB. Fixed one-pole shelf
+pivots at 240 Hz and 6.5 kHz, post-wet placement, and 20 ms parameter ramps
+are project design choices, not Fender settings or DSP parity. The fields
+default neutral in all users of the shared Plate processor, so Spectral,
+Shimmer, and Celestial wrappers retain their previous defaults. Low Damp is
+not implemented. The project has native, browser/WASM local-guitar, Windows
+host, and MinGW cross-build checks; CPU and memory results are recorded in
+`LATENCY_AND_QUALITY.md`. Listening and physical-device behavior remain open.
+
 ## Tone Master Pro
 
 ### Greer Amps Lightspeed overdrive role (DRV-24, 2026-12-09)

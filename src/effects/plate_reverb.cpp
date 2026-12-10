@@ -18,6 +18,9 @@ constexpr std::array<float, 8> kOutputSigns{1.0F, -1.0F, -1.0F, 1.0F,
 constexpr float kNormalizedLineGain = 0.35355339059F;
 constexpr float kParameterSmoothingMs = 20.0F;
 constexpr float kMaxInternalSample = 64.0F;
+constexpr float kLowTonePivotHz = 240.0F;
+constexpr float kHighTonePivotHz = 6500.0F;
+constexpr float kMaxToneGainDb = 12.0F;
 // Keep long feedback tails consistent across native and WebAssembly libm builds.
 constexpr float kFeedbackCoefficientScale = 65536.0F;
 
@@ -106,6 +109,12 @@ void PlateReverb::configure(PlateReverbParameters parameters) noexcept {
     parameters.level_db = std::clamp(finite_or(parameters.level_db,
                                                defaults.level_db),
                                       -24.0F, 12.0F);
+    parameters.low_tone_db = std::clamp(finite_or(parameters.low_tone_db,
+                                                  defaults.low_tone_db),
+                                         -kMaxToneGainDb, kMaxToneGainDb);
+    parameters.high_tone_db = std::clamp(finite_or(parameters.high_tone_db,
+                                                   defaults.high_tone_db),
+                                          -kMaxToneGainDb, kMaxToneGainDb);
     parameters_ = parameters;
     update_targets();
 }
@@ -118,6 +127,14 @@ void PlateReverb::update_targets() noexcept {
     target_balance_ = parameters_.balance;
     target_mix_ = parameters_.mix;
     target_level_ = std::pow(10.0F, parameters_.level_db / 20.0F);
+    target_low_tone_gain_ = std::pow(10.0F, parameters_.low_tone_db / 20.0F);
+    target_high_tone_gain_ = std::pow(10.0F, parameters_.high_tone_db / 20.0F);
+    const float low_pivot = std::min(kLowTonePivotHz, sample_rate_ * 0.45F);
+    const float high_pivot = std::min(kHighTonePivotHz, sample_rate_ * 0.45F);
+    low_tone_alpha_ = stable_coefficient(
+        std::exp(-6.28318530718F * low_pivot / sample_rate_));
+    high_tone_alpha_ = stable_coefficient(
+        std::exp(-6.28318530718F * high_pivot / sample_rate_));
 
     for (std::uint16_t channel = 0; channel < channels_; ++channel) {
         for (std::size_t index = 0; index < kFeedbackLineCount; ++index) {
@@ -141,6 +158,8 @@ void PlateReverb::update_targets() noexcept {
     balance_step_ = (target_balance_ - balance_) / ramp;
     mix_step_ = (target_mix_ - mix_) / ramp;
     level_step_ = (target_level_ - level_) / ramp;
+    low_tone_step_ = (target_low_tone_gain_ - low_tone_gain_) / ramp;
+    high_tone_step_ = (target_high_tone_gain_ - high_tone_gain_) / ramp;
     for (auto& line : feedback_lines_) {
         line.feedback_step = (line.feedback_target - line.feedback) / ramp;
     }
@@ -154,6 +173,8 @@ void PlateReverb::advance_parameters() noexcept {
     balance_ += balance_step_;
     mix_ += mix_step_;
     level_ += level_step_;
+    low_tone_gain_ += low_tone_step_;
+    high_tone_gain_ += high_tone_step_;
     for (auto& line : feedback_lines_) line.feedback += line.feedback_step;
     --parameter_ramp_remaining_;
     if (parameter_ramp_remaining_ == 0) settle_parameters();
@@ -166,6 +187,8 @@ void PlateReverb::settle_parameters() noexcept {
     balance_ = target_balance_;
     mix_ = target_mix_;
     level_ = target_level_;
+    low_tone_gain_ = target_low_tone_gain_;
+    high_tone_gain_ = target_high_tone_gain_;
     for (auto& line : feedback_lines_) {
         line.feedback = line.feedback_target;
         line.feedback_step = 0.0F;
@@ -268,7 +291,24 @@ void PlateReverb::process_internal(std::span<float> interleaved,
             }
 
             const float early = (diffused - wet_input) * 0.35F;
-            const float wet = early * (1.0F - balance_) + late * balance_;
+            float wet = early * (1.0F - balance_) + late * balance_;
+            if (low_tone_gain_ != 1.0F || high_tone_gain_ != 1.0F) {
+                float low_state = low_tone_state_[channel] +
+                    (1.0F - low_tone_alpha_) * (wet - low_tone_state_[channel]);
+                if (!std::isfinite(low_state)) low_state = 0.0F;
+                low_tone_state_[channel] = low_state;
+                const float low_shelved = low_tone_gain_ == 1.0F
+                    ? wet : wet + (low_tone_gain_ - 1.0F) * low_state;
+
+                float high_state = high_tone_state_[channel] +
+                    (1.0F - high_tone_alpha_) * (low_shelved - high_tone_state_[channel]);
+                if (!std::isfinite(high_state)) high_state = 0.0F;
+                high_tone_state_[channel] = high_state;
+                wet = high_tone_gain_ == 1.0F
+                    ? low_shelved
+                    : high_state + (low_shelved - high_state) * high_tone_gain_;
+                if (!std::isfinite(wet)) wet = 0.0F;
+            }
             const float output = bypassed ? passthrough + wet * mix_ * level_
                                           : dry * (1.0F - mix_) + wet * mix_ * level_;
             interleaved[sample_index] = std::isfinite(output) ? output : 0.0F;
@@ -279,6 +319,8 @@ void PlateReverb::process_internal(std::span<float> interleaved,
 void PlateReverb::reset() noexcept {
     std::fill(storage_.begin(), storage_.end(), 0.0F);
     predelay_index_.fill(0);
+    low_tone_state_.fill(0.0F);
+    high_tone_state_.fill(0.0F);
     for (auto& line : feedback_lines_) {
         line.index = 0;
         line.damping_state = 0.0F;

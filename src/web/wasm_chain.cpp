@@ -5248,7 +5248,8 @@ public:
     void configure_plate_reverb(float decay_seconds, float pre_delay_ms,
                                 float damping_hz, float diffusion, float balance,
                                 float mix, float level_db,
-                                std::uint32_t spillover) noexcept {
+                                std::uint32_t spillover, float low_tone_db,
+                                float high_tone_db) noexcept {
         auto* reverb = static_cast<tabletfx::PlateReverb*>(effects_[30].effect.get());
         tabletfx::PlateReverbParameters parameters;
         parameters.decay_seconds = decay_seconds;
@@ -5259,6 +5260,8 @@ public:
         parameters.mix = mix;
         parameters.level_db = level_db;
         parameters.spillover = spillover != 0U;
+        parameters.low_tone_db = low_tone_db;
+        parameters.high_tone_db = high_tone_db;
         reverb->configure(parameters);
     }
 
@@ -7783,11 +7786,11 @@ TABLETFX_WASM_EXPORT void tf_chain_set_hall_reverb(
 TABLETFX_WASM_EXPORT void tf_chain_set_plate_reverb(
     void* opaque, float decay_seconds, float pre_delay_ms, float damping_hz,
     float diffusion, float balance, float mix, float level_db,
-    std::uint32_t spillover) noexcept {
+    std::uint32_t spillover, float low_tone_db, float high_tone_db) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_plate_reverb(
             decay_seconds, pre_delay_ms, damping_hz, diffusion, balance, mix,
-            level_db, spillover);
+            level_db, spillover, low_tone_db, high_tone_db);
     }
 }
 

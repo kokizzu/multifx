@@ -43,6 +43,14 @@ double energy(std::span<const float> audio, std::size_t channels,
     return total;
 }
 
+double rms(std::span<const float> audio) {
+    double sum = 0.0;
+    for (const float sample : audio) {
+        sum += static_cast<double>(sample) * sample;
+    }
+    return audio.empty() ? 0.0 : std::sqrt(sum / static_cast<double>(audio.size()));
+}
+
 void test_defaults_bounds_and_memory() {
     tabletfx::PlateReverb reverb(48000.0F, 2);
     const auto defaults = reverb.parameters();
@@ -50,7 +58,8 @@ void test_defaults_bounds_and_memory() {
     require(defaults.decay_seconds == 1.8F && defaults.pre_delay_ms == 0.0F &&
                 defaults.damping_hz == 7500.0F && defaults.diffusion == 0.82F &&
                 defaults.balance == 0.5F && defaults.mix == 0.2F &&
-                defaults.level_db == 0.0F,
+                defaults.level_db == 0.0F && defaults.low_tone_db == 0.0F &&
+                defaults.high_tone_db == 0.0F,
             "plate reverb defaults changed unexpectedly");
     require(reverb.memory_bytes() > sizeof(reverb) && reverb.memory_bytes() < 200000,
             "stereo plate reverb memory should stay fixed and below 200 kB at 48 kHz");
@@ -63,12 +72,15 @@ void test_defaults_bounds_and_memory() {
     extreme.balance = -1.0F;
     extreme.mix = 4.0F;
     extreme.level_db = 100.0F;
+    extreme.low_tone_db = -100.0F;
+    extreme.high_tone_db = 100.0F;
     reverb.configure(extreme);
     const auto bounded = reverb.parameters();
     require(bounded.decay_seconds == 12.0F && bounded.pre_delay_ms == 120.0F &&
                 bounded.damping_hz == 18000.0F && bounded.diffusion == 1.0F &&
                 bounded.balance == 0.0F && bounded.mix == 1.0F &&
-                bounded.level_db == 12.0F,
+                bounded.level_db == 12.0F && bounded.low_tone_db == -12.0F &&
+                bounded.high_tone_db == 12.0F,
             "plate reverb controls were not clamped to their documented bounds");
 
     tabletfx::PlateReverbParameters invalid;
@@ -79,18 +91,86 @@ void test_defaults_bounds_and_memory() {
     invalid.balance = std::numeric_limits<float>::infinity();
     invalid.mix = std::numeric_limits<float>::quiet_NaN();
     invalid.level_db = std::numeric_limits<float>::infinity();
+    invalid.low_tone_db = std::numeric_limits<float>::quiet_NaN();
+    invalid.high_tone_db = -std::numeric_limits<float>::infinity();
     reverb.configure(invalid);
     const auto safe = reverb.parameters();
     require(safe.decay_seconds == defaults.decay_seconds &&
                 safe.pre_delay_ms == defaults.pre_delay_ms &&
                 safe.damping_hz == defaults.damping_hz &&
                 safe.diffusion == defaults.diffusion && safe.balance == defaults.balance &&
-                safe.mix == defaults.mix && safe.level_db == defaults.level_db,
+                safe.mix == defaults.mix && safe.level_db == defaults.level_db &&
+                safe.low_tone_db == defaults.low_tone_db &&
+                safe.high_tone_db == defaults.high_tone_db,
             "non-finite plate controls must fall back to defaults");
 
     tabletfx::PlateReverb low_rate(8000.0F, 1);
     require(low_rate.parameters().damping_hz == 3600.0F,
             "reported damping must reflect the sample-rate-aware cutoff limit");
+}
+
+void test_tone_shelves_shape_only_the_wet_output() {
+    const auto render_sine = [](float frequency_hz, float low_tone_db,
+                                float high_tone_db) {
+        tabletfx::PlateReverbParameters parameters;
+        parameters.decay_seconds = 0.8F;
+        parameters.damping_hz = 18000.0F;
+        parameters.diffusion = 0.72F;
+        parameters.balance = 0.5F;
+        parameters.mix = 1.0F;
+        parameters.low_tone_db = low_tone_db;
+        parameters.high_tone_db = high_tone_db;
+        tabletfx::PlateReverb reverb(48000.0F, 1, parameters);
+        std::vector<float> audio(48000);
+        for (std::size_t frame = 0; frame < audio.size(); ++frame) {
+            audio[frame] = 0.5F * std::sin(
+                6.28318530718F * frequency_hz * static_cast<float>(frame) / 48000.0F);
+        }
+        reverb.process(audio, 1);
+        return rms(std::span<const float>(audio).subspan(24000));
+    };
+
+    const double neutral_low = render_sine(100.0F, 0.0F, 0.0F);
+    const double attenuated_low = render_sine(100.0F, -12.0F, 0.0F);
+    const double untouched_low = render_sine(100.0F, 0.0F, -12.0F);
+    const double neutral_high = render_sine(10000.0F, 0.0F, 0.0F);
+    const double untouched_high = render_sine(10000.0F, -12.0F, 0.0F);
+    const double attenuated_high = render_sine(10000.0F, 0.0F, -12.0F);
+    require(neutral_low > 1.0e-6 && attenuated_low < neutral_low * 0.65 &&
+                untouched_low > neutral_low * 0.9,
+            "low shelf should shape low wet frequencies while leaving the high shelf neutral there");
+    require(neutral_high > 1.0e-7 && attenuated_high < neutral_high * 0.8 &&
+                untouched_high > neutral_high * 0.9,
+            "high shelf should shape high wet frequencies while leaving the low shelf neutral there");
+
+    tabletfx::PlateReverbParameters dry_parameters;
+    dry_parameters.mix = 0.0F;
+    dry_parameters.low_tone_db = -12.0F;
+    dry_parameters.high_tone_db = 12.0F;
+    tabletfx::PlateReverb dry_only(48000.0F, 1, dry_parameters);
+    std::array<float, 256> dry_audio{};
+    for (std::size_t index = 0; index < dry_audio.size(); ++index) {
+        dry_audio[index] = static_cast<float>(static_cast<int>(index % 31) - 15) / 19.0F;
+    }
+    const auto original = dry_audio;
+    dry_only.process(dry_audio, 1);
+    require(dry_audio == original,
+            "non-neutral plate tone shelves must not change the dry path when Mix is zero");
+
+    tabletfx::PlateReverb neutral_default(48000.0F, 2);
+    tabletfx::PlateReverbParameters neutral_parameters;
+    neutral_parameters.low_tone_db = 0.0F;
+    neutral_parameters.high_tone_db = 0.0F;
+    tabletfx::PlateReverb neutral_explicit(48000.0F, 2, neutral_parameters);
+    std::array<float, 512> default_output{};
+    for (std::size_t index = 0; index < default_output.size(); ++index) {
+        default_output[index] = static_cast<float>(static_cast<int>(index % 47) - 23) / 30.0F;
+    }
+    auto explicit_output = default_output;
+    neutral_default.process(default_output, 2);
+    neutral_explicit.process(explicit_output, 2);
+    require(default_output == explicit_output,
+            "explicit neutral tone controls must preserve exact default output bits");
 }
 
 void test_wet_response_predelay_and_dry_path() {
@@ -241,6 +321,8 @@ void test_partition_invariance_invalid_samples_and_construction() {
     parameters.balance = 0.72F;
     parameters.mix = 0.67F;
     parameters.level_db = 2.0F;
+    parameters.low_tone_db = -5.0F;
+    parameters.high_tone_db = 3.0F;
     tabletfx::PlateReverb contiguous(44100.0F, 2, parameters);
     tabletfx::PlateReverb partitioned(44100.0F, 2, parameters);
     std::vector<float> source(2501U * 2U);
@@ -298,6 +380,8 @@ void test_process_does_not_allocate() {
     tabletfx::PlateReverbParameters parameters;
     parameters.mix = 0.5F;
     parameters.spillover = true;
+    parameters.low_tone_db = -6.0F;
+    parameters.high_tone_db = 4.0F;
     tabletfx::PlateReverb reverb(48000.0F, 2, parameters);
     std::array<float, 1024> audio{};
     for (std::size_t frame = 0; frame < audio.size() / 2U; ++frame) {
@@ -347,6 +431,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_memory();
+        test_tone_shelves_shape_only_the_wet_output();
         test_wet_response_predelay_and_dry_path();
         test_decay_damping_and_diffusion_controls();
         test_stereo_decorrelation_reset_and_channel_guard();

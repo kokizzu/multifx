@@ -251,7 +251,8 @@ def check_plate_reverb(executable: Path) -> None:
             [str(executable), "render", str(source), str(wet_output), "--plate-reverb",
              "--plate-decay-s", "4", "--plate-pre-delay-ms", "2",
              "--plate-damping-hz", "2200", "--plate-diffusion", "0.7",
-             "--plate-balance", "0.8", "--plate-mix", "1", "--plate-level-db", "-3"],
+             "--plate-balance", "0.8", "--plate-mix", "1", "--plate-level-db", "-3",
+             "--plate-low-tone-db", "-6", "--plate-high-tone-db", "4"],
             capture_output=True, text=True, check=True,
         )
         if "processors=1" not in result.stdout:

@@ -53,6 +53,8 @@ bool test_live_host_option_parser() {
                     !options.fractal_chromatic_pitch.kill_dry &&
                     !options.fractal_chromatic_pitch.formant_correction_enabled &&
                     options.fractal_chromatic_pitch.formant_shift_semitones == 0.0F &&
+                    options.plate_reverb.low_tone_db == 0.0F &&
+                    options.plate_reverb.high_tone_db == 0.0F &&
                     !options.manual_thru_zero_flanger.tempo_sync &&
                     options.manual_thru_zero_flanger.tempo_bpm == 120.0F &&
                     options.manual_thru_zero_flanger.tap_division ==
@@ -560,6 +562,36 @@ bool test_live_host_option_parser() {
                         previous.output_eq.bands[0U].gain_db,
                 "reject out-of-range EQ without changing saved options")) return false;
 
+    constexpr std::array<std::string_view, 6U> plate_tone_bounds{
+        "--effect", "plate-reverb", "--plate-low-tone-db", "-12",
+        "--plate-high-tone-db", "12"};
+    if (!expect(parse_wasapi_live_host_options(
+                    plate_tone_bounds, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::plate_reverb &&
+                    options.plate_reverb.low_tone_db == -12.0F &&
+                    options.plate_reverb.high_tone_db == 12.0F,
+                "parse Plate Reverb tone controls at inclusive bounds")) return false;
+
+    constexpr std::array<std::string_view, 4U> plate_tone_without_effect{
+        "--plate-low-tone-db", "-3", "--plate-high-tone-db", "4"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    plate_tone_without_effect, options, error) &&
+                    error.find("require --effect plate-reverb") !=
+                        std::string::npos,
+                "require Plate Reverb selection for tone controls")) return false;
+
+    constexpr std::array<std::string_view, 4U> plate_tone_bad_low{
+        "--effect", "plate-reverb", "--plate-low-tone-db", "-12.1"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    plate_tone_bad_low, options, error),
+                "reject Plate Reverb Low Tone below −12 dB")) return false;
+
+    constexpr std::array<std::string_view, 4U> plate_tone_bad_high{
+        "--effect", "plate-reverb", "--plate-high-tone-db", "12.1"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    plate_tone_bad_high, options, error),
+                "reject Plate Reverb High Tone above +12 dB")) return false;
+
     constexpr std::array<std::string_view, 1U> unknown_args{"--unknown"};
     return expect(!parse_wasapi_live_host_options(unknown_args, options, error),
                   "reject unsupported Windows host options");
@@ -663,6 +695,102 @@ bool measure_output_eq_callback_budget() {
         p95_incremental_us, 100.0 * p95_active_us / deadline_us,
         100.0 * p95_incremental_us / deadline_us);
     return !bypassed.callback_failed() && !active.callback_failed();
+}
+
+bool test_plate_reverb_live_callback() {
+    using tabletfx::PlateReverbParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    PlateReverbParameters neutral_parameters;
+    neutral_parameters.low_tone_db = 0.0F;
+    neutral_parameters.high_tone_db = 0.0F;
+    PlateReverbParameters colored_parameters = neutral_parameters;
+    colored_parameters.low_tone_db = -12.0F;
+    colored_parameters.high_tone_db = 12.0F;
+
+    WasapiLiveEffectProcessor default_plate(
+        WasapiLiveEffectId::plate_reverb);
+    WasapiLiveEffectProcessor neutral_plate(
+        WasapiLiveEffectId::plate_reverb, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        neutral_parameters);
+    WasapiLiveEffectProcessor colored_plate(
+        WasapiLiveEffectId::plate_reverb, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        colored_parameters);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(default_plate.supported() && neutral_plate.supported() &&
+                    colored_plate.supported() &&
+                    default_plate.configure_runtime(runtime) &&
+                    neutral_plate.configure_runtime(runtime) &&
+                    colored_plate.configure_runtime(runtime),
+                "prepare Plate Reverb live processors at 48 kHz stereo")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> default_output{};
+    std::array<float, 256U> neutral_output{};
+    std::array<float, 256U> colored_output{};
+    double neutral_difference_energy = 0.0;
+    double tone_difference_energy = 0.0;
+    constexpr std::size_t kCallbacks = 192U;
+    const auto allocations_before = allocation_count.load(
+        std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const std::size_t absolute_frame = callback * 128U + frame;
+            const float phase = 6.28318530717958647692F *
+                static_cast<float>(absolute_frame) / 48000.0F;
+            const float sample = 0.24F * std::sin(phase * 110.0F) +
+                                 0.13F * std::sin(phase * 440.0F) +
+                                 0.11F * std::sin(phase * 2000.0F) +
+                                 0.10F * std::sin(phase * 7000.0F);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+
+        WasapiLiveEffectProcessor::process_callback(
+            &default_plate, input.data(), 2U, default_output.data(), 2U,
+            128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &neutral_plate, input.data(), 2U, neutral_output.data(), 2U,
+            128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &colored_plate, input.data(), 2U, colored_output.data(), 2U,
+            128U);
+
+        if (callback >= 24U) {
+            for (std::size_t sample = 0U; sample < default_output.size();
+                 ++sample) {
+                if (!std::isfinite(default_output[sample]) ||
+                    !std::isfinite(neutral_output[sample]) ||
+                    !std::isfinite(colored_output[sample])) {
+                    return expect(false,
+                                  "Plate Reverb live output remains finite");
+                }
+                const double neutral_delta =
+                    static_cast<double>(neutral_output[sample]) -
+                    default_output[sample];
+                const double tone_delta =
+                    static_cast<double>(colored_output[sample]) -
+                    default_output[sample];
+                neutral_difference_energy += neutral_delta * neutral_delta;
+                tone_difference_energy += tone_delta * tone_delta;
+            }
+        }
+    }
+    const auto allocations_after = allocation_count.load(
+        std::memory_order_relaxed);
+    return expect(default_plate.ready() && neutral_plate.ready() &&
+                      colored_plate.ready() &&
+                      neutral_difference_energy == 0.0 &&
+                      tone_difference_energy > 1.0e-5 &&
+                      allocations_before == allocations_after &&
+                      !default_plate.callback_failed() &&
+                      !neutral_plate.callback_failed() &&
+                      !colored_plate.callback_failed(),
+                  "neutral Plate Reverb tone is output-identical; non-neutral wet tone is audible without callback allocation");
 }
 
 bool test_mono_guitar_synth_callback() {
@@ -814,6 +942,10 @@ int main() {
                     selected == WasapiLiveEffectId::manual_thru_zero_flanger &&
                     wasapi_live_effect_id(selected) == "manual-thru-zero-flanger",
                 "stable project-authored Fractal through-zero flanger ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("plate-reverb", selected) &&
+                    selected == WasapiLiveEffectId::plate_reverb &&
+                    wasapi_live_effect_id(selected) == "plate-reverb",
+                "stable project-authored Plate Reverb ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
 
@@ -1718,6 +1850,7 @@ int main() {
 
     if (!expect(measure_output_eq_callback_budget(),
                 "measure active output EQ callback budget")) return 1;
+    if (!test_plate_reverb_live_callback()) return 1;
     if (!test_mono_guitar_synth_callback()) return 1;
     std::puts("WASAPI live host processor tests passed");
     return 0;

@@ -19,6 +19,7 @@ struct WasapiLiveHostOptions {
     WasapiFiveBandParametricEQConfig five_band_parametric_eq{};
     ManualThruZeroFlangerParameters manual_thru_zero_flanger{};
     effects::DrumMachineParameters prime_drum_machine{};
+    PlateReverbParameters plate_reverb{};
     XR1GlobalEQParameters output_eq{};
 
     WasapiLiveHostOptions() noexcept { output_eq.bypass = true; }

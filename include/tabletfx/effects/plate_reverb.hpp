@@ -19,6 +19,9 @@ struct PlateReverbParameters {
     float mix = 0.2F;
     float level_db = 0.0F;
     bool spillover = false;
+    // Project-authored output shelves; fixed pivots are documented separately.
+    float low_tone_db = 0.0F;
+    float high_tone_db = 0.0F;
 };
 
 // Project-authored plate-style reverb using a short allpass diffuser followed
@@ -79,18 +82,28 @@ private:
     float target_mix_ = 0.2F;
     float level_ = 1.0F;
     float target_level_ = 1.0F;
+    float low_tone_gain_ = 1.0F;
+    float target_low_tone_gain_ = 1.0F;
+    float high_tone_gain_ = 1.0F;
+    float target_high_tone_gain_ = 1.0F;
+    float low_tone_alpha_ = 0.0F;
+    float high_tone_alpha_ = 0.0F;
     float damping_step_ = 0.0F;
     float pre_delay_step_ = 0.0F;
     float diffusion_step_ = 0.0F;
     float balance_step_ = 0.0F;
     float mix_step_ = 0.0F;
     float level_step_ = 0.0F;
+    float low_tone_step_ = 0.0F;
+    float high_tone_step_ = 0.0F;
     std::size_t parameter_ramp_remaining_ = 0;
     std::size_t parameter_ramp_total_ = 1;
     std::vector<float> storage_;
     std::array<std::size_t, 2> predelay_offset_{};
     std::size_t predelay_capacity_ = 1;
     std::array<std::size_t, 2> predelay_index_{};
+    std::array<float, 2> low_tone_state_{};
+    std::array<float, 2> high_tone_state_{};
     std::array<DelayLine, kFeedbackLineCount * 2> feedback_lines_{};
     std::array<DelayLine, kDiffuserCount * 2> diffusers_{};
     bool bypass_cleared_ = true;

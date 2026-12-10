@@ -3540,6 +3540,14 @@ Options parse_options(int argc, char** argv, int first) {
             options.plate_reverb.level_db = value;
             options.plate_reverb_enabled = true;
         }
+        else if (key == "--plate-low-tone-db") {
+            options.plate_reverb.low_tone_db = value;
+            options.plate_reverb_enabled = true;
+        }
+        else if (key == "--plate-high-tone-db") {
+            options.plate_reverb.high_tone_db = value;
+            options.plate_reverb_enabled = true;
+        }
         else if (key == "--spring-decay-s") {
             options.spring_reverb.decay_seconds = value;
             options.spring_reverb_enabled = true;
@@ -5774,6 +5782,13 @@ void run_bench() {
         return std::make_unique<tabletfx::PlateReverb>(
             static_cast<float>(sample_rate), channels, parameters);
     }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("plate-reverb-tone-max-controls", [=] {
+        tabletfx::PlateReverbParameters parameters;
+        parameters.low_tone_db = -12.0F;
+        parameters.high_tone_db = 12.0F;
+        return std::make_unique<tabletfx::PlateReverb>(
+            static_cast<float>(sample_rate), channels, parameters);
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
     benchmark_reverb_tail_drain("plate-reverb-tail-drain", [=] {
         tabletfx::PlateReverbParameters parameters;
         parameters.spillover = true;
@@ -6774,7 +6789,8 @@ void print_usage() {
               << "                 [--plate-reverb] [--plate-decay-s 0.2..12]"
                  " [--plate-pre-delay-ms 0..120] [--plate-damping-hz Hz]"
                  " [--plate-diffusion 0..1] [--plate-balance 0..1]"
-                 " [--plate-mix 0..1] [--plate-level-db -24..12]\n"
+                 " [--plate-mix 0..1] [--plate-level-db -24..12]"
+                 " [--plate-low-tone-db -12..12] [--plate-high-tone-db -12..12]\n"
                << "                 [--spring-reverb] [--spring-decay-s 0.2..8]"
                   " [--spring-pre-delay-ms 0..80] [--spring-damping-hz Hz]"
                   " [--spring-dwell 0..1] [--spring-mix 0..1]"

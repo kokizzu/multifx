@@ -30,7 +30,7 @@ void print_usage(const char* executable) {
                  "prime-drum-machine|prime-drum-machine-count-in|"
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
-                 "five-band-parametric-eq|manual-thru-zero-flanger]"
+                 "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--lightspeed-drive 0..1] [--lightspeed-freq 0..1]"
                  " [--lightspeed-loudness-db -12..12]"
@@ -49,6 +49,7 @@ void print_usage(const char* executable) {
                  " [--manual-thru-zero-flanger-tempo-sync on|off]"
                  " [--manual-thru-zero-flanger-tempo-bpm 20..300]"
                  " [--manual-thru-zero-flanger-tap-division whole|dotted-half|half|dotted-quarter|quarter|quarter-triplet|dotted-eighth|eighth|eighth-triplet|dotted-sixteenth|sixteenth|sixteenth-triplet|thirty-second|sixty-fourth]"
+                 " [--plate-low-tone-db -12..12] [--plate-high-tone-db -12..12]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -102,6 +103,9 @@ void print_usage(const char* executable) {
                  "tempo/division are 120 BPM and quarter note. Example: select "
                  "mode auto, sync on, and set BPM/division. These controls do "
                  "not claim Fractal ranges or sound parity.\n"
+              << "plate-reverb is the project-authored plate-style reverb. "
+                 "Low Tone and High Tone apply to its wet path, default to 0 dB, "
+                 "and accept -12..12 dB.\n"
               << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
                  "Band gains are -12..12 dB; Master Q is 0.25..4. "
                  "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
@@ -160,7 +164,8 @@ int main(int argc, char** argv) {
                                         options.fractal_chromatic_pitch,
                                         options.five_band_parametric_eq,
                                         options.manual_thru_zero_flanger,
-                                        options.prime_drum_machine);
+                                        options.prime_drum_machine,
+                                        options.plate_reverb);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
@@ -245,6 +250,11 @@ int main(int argc, char** argv) {
                   << ", tempo_sync=" << (flanger.tempo_sync ? "on" : "off")
                   << ", tempo_bpm=" << flanger.tempo_bpm
                   << ", lfo_rate_hz=" << flanger.lfo_rate_hz;
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::plate_reverb) {
+        std::cout << ", low-tone-db=" << options.plate_reverb.low_tone_db
+                  << ", high-tone-db=" << options.plate_reverb.high_tone_db;
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::fractal_chromatic_pitch) {
