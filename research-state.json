@@ -4,39 +4,45 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "60e00ed6eb0aea8ed8d659921d8392a49ee9e1f7",
+  "previous_checkpoint_commit": "5581da00b37c2b491134db86fc4fea0916acbeaa",
   "latest_audit": {
-    "name": "Fractal FM9-family Resonator Mix-page controls",
+    "name": "Line 6 Helix Stadium XL seven-band Parametric EQ source recheck",
     "date": "2026-12-10",
-    "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Project-authored Output Level, stereo Balance, and opt-in Global Mix offset added to the existing Four-band Resonator at Resonator picker ID 49 / display row 50; no picker or active-model-count change.",
-    "category": "Resonator",
-    "picker_index": 49,
-    "display_number": 50,
-    "documented_controls": "The November 2026 Fractal Blocks Guide lists Resonator Mix-page Mix, Level, Balance, Bypass/Bypass Mode, Input Gain, and Global Mix (printed p. 92). Common definitions (printed p. 4) describe Level as overall block output, Balance as reducing the opposite side on wet and dry, and Global Mix as opting into a shared ±50% Effects Mix offset. The guide does not give Resonator-specific numeric Level/Balance bounds, the Balance law, or the Global Mix equation. FM9 firmware v12.0 is listed for Original/Turbo, not Mark II Turbo by name; installed firmware is unknown.",
-    "project_controls": "Defaults are neutral: Output Level 0 dB, centered Balance, Global Mix Off/0 percentage points. Project ranges are −24…+12 dB, −100…+100%, and −50…+50 percentage points. Balance linearly attenuates only the opposite stereo side and is ignored for mono. Enabled Global Mix applies the project-selected clamp(base Mix + offset, 0, 1) per effect; this is not shared preset/global Effects Mix assignment or Fractal's unpublished formula. The cached controls add 40 B total state (31,184 B at 48 kHz stereo versus 31,144 B before), with no new stage/buffer, fixed latency, or process allocation.",
-    "status": "Native, offline CLI, HeadlessChrome browser/WASM Play, Windows WASAPI host, MinGW cross-build, and callback benchmark are automated-verified at the existing row. No Fractal settings, DSP, or sound parity is claimed.",
+    "device": "Line 6 Helix Stadium XL hardware and full Helix Stadium Native; installed hardware firmware and plugin version are unknown.",
+    "feature": "Source-only recheck of the existing project-authored seven-band Parametric EQ at Equalizer picker ID 114; no DSP or inventory change.",
+    "category": "Equalizer",
+    "picker_index": 114,
+    "documented_controls": "The Line 6 model catalogue labels Parametric Mono/Stereo, Line 6 Original, initial appearance v1.0. The current live manual selector displays v1.4 Rev D / v1.3 Rev B / v1.2; its hardware preset-import note says Simple EQ, Low/High Cut, Low/High Shelf and legacy 5-band Parametric are replaced by a 7-band Parametric with settings preserved, with improved peak Q and more precise low/high-cut slopes. The Stadium Native FAQ separately lists seven bands, per-band bypass and adjustable slopes for Native. The checked hardware Effects manual gives no model-specific parameter table and directs users to Home > Edit. Exact hardware controls, ranges/defaults, DSP and latency remain unpublished.",
+    "project_controls": "The existing seven-band PEQ at picker ID 114 remains project-authored. Its controls, ranges, defaults, and measurements remain recorded in the implementation checklist and comparison matrix; they are not Line 6 settings, DSP, or sound parity. This source recheck changes no code, picker entry, or active model count.",
+    "status": "Source-only audit complete. Hardware migration evidence is separated from Native-specific control evidence; exact hardware parameters remain unknown. Automated documentation/state checks pass; no DSP changed.",
     "verification": {
-      "native": "make -s test-fractal-resonator-input-gain passes the Four-band Resonator native test and offline CLI checks. make -s test passes 167/167 CTests, 13 fixture-safety checks, 6 effect-descriptor checks, and documentation validation. Focused cases cover neutral defaults, bounds/nonfinite fallback, Output Level, stereo Balance, mono unaffected behavior, opt-in additive Global Mix equality/clamps, and non-neutral processing without allocations.",
-      "browser": "make -s web-test-fractal-resonator-input-gain passes HeadlessChrome 151 Play with the local prerecorded stereo Guitar-TECHS DI at Resonator ID 49. Disabled +25 pp differs from base 25% Mix by RMS 9.393220889e−14; enabled +25 pp matches direct 50% Mix exactly. +6 dB Level changes aligned RMS by 0.007729819; full-right Balance gives left peak 0 and right RMS 0.044402475. Legacy 35-/36-value vectors remain supported alongside 40 values.",
-      "windows": "make -s test-windows-host passes the WASAPI processor regression 1/1; make -s windows-cross-build passes all 102 MinGW steps including the offline renderer. Physical Windows device playback is not verified.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks, 2.666667 ms budget, 2,000 warm-up/20,000 measured. Neutral p50/p95/p99/p99.9/max 0.564/0.775/1.142/4.235/39.243%; Global Mix +20 pp 0.549/0.865/1.321/4.568/59.800%; Level +6 dB, Balance +50, Global Mix +20 pp 0.384/0.755/1.187/2.451/18.588%. All profiles had 0/20,000 deadline misses. Adjacent-profile variance is too high to estimate stable marginal CPU per control. Native state is 31,184 B (+40 B); no fixed latency or process allocation. Host-only processor timing, not device CPU or Fractal DSP.",
-      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after synchronizing the research record."
+      "sources": "Rechecked the current Line 6 model catalogue, live Stadium preset-import and Effects manuals, and Stadium Native FAQ on 2026-12-10. Hardware migration and Native-only control wording are recorded separately.",
+      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass. No native/browser/performance rerun was needed because no processor code changed; prior automated effect verification remains recorded in IMPLEMENTATION_CHECKLIST.md."
     },
     "remaining": [
-      "The guide leaves the Resonator's exact Balance law and Global Mix equation undocumented; project values are not parity claims.",
-      "Exact applicability to FM9 Mark II Turbo and installed firmware, manual listening, physical FM9 comparison, physical Windows playback, and sustained Android/Linux/Windows device timing remain open."
+      "Exact current hardware Parametric parameter names, ranges, defaults, and per-band bypass/slope controls are not published in the checked pages; inspect the model on a physical Stadium unit when available.",
+      "Installed hardware firmware/plugin version, manual listening, physical Stadium comparison, and sustained target-device timing remain open."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026, printed pp. 4 and 92; checked 2026-12-10."
+        "title": "Helix Stadium Models",
+        "url": "https://line6.com/helix-stadium-models/",
+        "revision": "Current catalogue checked 2026-12-10; Parametric is Mono/Stereo, Line 6 Original, first appearance v1.0; catalogue describes hardware and full Native."
       },
       {
-        "title": "FM9 Downloads and firmware",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Firmware v12.0 listing checked 2026-12-10; lists FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware unknown."
+        "title": "Helix Stadium Presets manual",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/presets",
+        "revision": "Current selector displays v1.4 Rev D / v1.3 Rev B / v1.2; hardware import migration note; checked 2026-12-10. Installed hardware firmware unknown."
+      },
+      {
+        "title": "Helix Stadium Effects manual",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "revision": "Current selector displays v1.4 Rev D / v1.3 Rev B / v1.2; category-level model documentation and Home > Edit instruction; checked 2026-12-10."
+      },
+      {
+        "title": "Helix Stadium Native FAQ",
+        "url": "https://kb.line6.com/helix-stadium-native-faq",
+        "revision": "Current FAQ checked 2026-12-10; explicitly lists Native seven-band EQ, per-band bypass, and adjustable slopes; not a complete hardware parameter table."
       }
     ]
   },
@@ -4482,21 +4488,62 @@
           "revision": "Firmware v12.0 lists Original/Turbo, not Mark II Turbo separately; installed firmware unknown; checked 2026-12-10."
         }
       ]
+    },
+    {
+      "name": "Line 6 Helix Stadium XL seven-band Parametric EQ source recheck",
+      "date": "2026-12-10",
+      "device": "Line 6 Helix Stadium XL hardware and full Helix Stadium Native; installed hardware firmware and plugin version are unknown.",
+      "feature": "Source-only recheck of the existing project-authored seven-band Parametric EQ at Equalizer picker ID 114; no DSP or inventory change.",
+      "category": "Equalizer",
+      "picker_index": 114,
+      "documented_controls": "The Line 6 model catalogue labels Parametric Mono/Stereo, Line 6 Original, initial appearance v1.0. The current live manual selector displays v1.4 Rev D / v1.3 Rev B / v1.2; its hardware preset-import note says Simple EQ, Low/High Cut, Low/High Shelf and legacy 5-band Parametric are replaced by a 7-band Parametric with settings preserved, with improved peak Q and more precise low/high-cut slopes. The Stadium Native FAQ separately lists seven bands, per-band bypass and adjustable slopes for Native. The checked hardware Effects manual gives no model-specific parameter table and directs users to Home > Edit. Exact hardware controls, ranges/defaults, DSP and latency remain unpublished.",
+      "project_controls": "The existing seven-band PEQ at picker ID 114 remains project-authored. Its controls, ranges, defaults, and measurements remain recorded in the implementation checklist and comparison matrix; they are not Line 6 settings, DSP, or sound parity. This source recheck changes no code, picker entry, or active model count.",
+      "qualification": "The model catalogue and hardware import manual establish model availability/migration; per-band bypass and adjustable slopes are explicit in the Stadium Native FAQ. Exact hardware controls remain unverified, and installed firmware is unknown.",
+      "status": "Source-only audit published with documentation checks complete. No processor code or picker row changed; exact hardware parameters remain unknown.",
+      "verification": {
+        "sources": "Rechecked the current Line 6 model catalogue, live Stadium preset-import and Effects manuals, and Stadium Native FAQ on 2026-12-10.",
+        "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass. No native/browser/performance rerun was needed because no processor code changed; prior automated effect verification remains recorded in IMPLEMENTATION_CHECKLIST.md."
+      },
+      "remaining": [
+        "Exact current hardware Parametric parameter names, ranges, defaults, and per-band bypass/slope controls are not published in the checked pages; inspect the model on a physical Stadium unit when available.",
+        "Installed hardware firmware/plugin version, manual listening, physical Stadium comparison, and sustained target-device timing remain open."
+      ],
+      "official_sources": [
+        {
+          "title": "Helix Stadium Models",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Current catalogue checked 2026-12-10; Parametric is Mono/Stereo, Line 6 Original, first appearance v1.0; catalogue describes hardware and full Native."
+        },
+        {
+          "title": "Helix Stadium Presets manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/presets",
+          "revision": "Current selector displays v1.4 Rev D / v1.3 Rev B / v1.2; hardware import migration note; checked 2026-12-10. Installed hardware firmware unknown."
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Current selector displays v1.4 Rev D / v1.3 Rev B / v1.2; category-level model documentation and Home > Edit instruction; checked 2026-12-10."
+        },
+        {
+          "title": "Helix Stadium Native FAQ",
+          "url": "https://kb.line6.com/helix-stadium-native-faq",
+          "revision": "Current FAQ checked 2026-12-10; explicitly lists Native seven-band EQ, per-band bypass, and adjustable slopes; not a complete hardware parameter table."
+        }
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fender Tone Master Pro Large Plate High/Low Tone shelves",
-    "date": "2026-12-10",
-    "category": "Reverb",
-    "status": "Published at 60e00ed6eb0aea8ed8d659921d8392a49ee9e1f7. Project-authored shelves are automated-verified at existing Plate Reverb ID 30; Low Damp placement and physical/device checks remain open."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Resonator Mix-page controls",
     "date": "2026-12-10",
     "category": "Resonator",
-    "picker_index": 49,
-    "display_number": 50,
-    "status": "Project-authored Output Level, stereo Balance, and opt-in per-effect Global Mix are automated-verified at existing Four-band Resonator ID 49. Manufacturer-specific numeric bounds/laws, Mark II Turbo applicability, installed firmware, and physical listening/device behavior remain open; no Fractal settings/DSP/sound parity is claimed."
+    "status": "Published at 5581da00b37c2b491134db86fc4fea0916acbeaa. Project-authored Mix-page controls are automated-verified at existing Four-band Resonator ID 49; manufacturer-specific laws and physical/device checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "Line 6 Helix Stadium XL seven-band Parametric EQ source recheck",
+    "date": "2026-12-10",
+    "category": "Equalizer",
+    "picker_index": 114,
+    "status": "Source-only recheck is complete; project ID 114 remains unchanged. Hardware migration evidence and Native-specific bypass/slope details are separated. Exact hardware controls, installed firmware, physical listening, and target-device behavior remain open; no Line 6 settings/DSP/sound parity is claimed."
   },
   "next_research": [
     {

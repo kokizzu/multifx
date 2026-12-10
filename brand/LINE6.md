@@ -211,6 +211,35 @@ TabletFX has a separate project-authored four-oscillator Synth source; Line 6
 does not publish that model's parameter table, oscillator behavior, ranges,
 DSP cost, or latency. Do not treat it as a guitar tracker or MIDI input.
 
+### Seven-band Parametric EQ — source rechecked 2026-12-10
+
+The [Stadium model catalogue](https://line6.com/helix-stadium-models/)
+identifies Parametric as a Mono/Stereo Line 6 Original, first appearing in v1.0,
+for Stadium hardware and the full Stadium Native plug-in. The current live
+[Stadium manual](https://manuals.line6.com/en/helix-stadium/live/presets)
+selector displays v1.4 Rev D / v1.3 Rev B / v1.2. Its hardware preset-import
+instructions say Simple EQ, Low/High Cut, Low/High Shelf, and legacy 5-band
+Parametric models are replaced by the new 7-band Parametric, with settings
+preserved; Line 6 attributes possible filtering differences to improved peak Q
+and more precise low/high-cut slopes.
+
+The [Stadium Native FAQ](https://kb.line6.com/helix-stadium-native-faq)
+explicitly lists seven bands, per-band bypass, and adjustable filter slopes for
+Native. This is explicit Native control evidence, not a complete hardware
+parameter table. The checked live hardware Effects manual
+([v1.4 Rev D selector](https://manuals.line6.com/en/helix-stadium/live/effect-blocks))
+says model-specific parameters are too numerous to document and directs users
+to inspect Home > Edit. Exact hardware parameter names, ranges, defaults,
+per-band bypass/slope applicability, DSP cost, and latency remain unpublished in
+the checked sources. The current documentation revision does not establish the
+firmware installed on any device.
+
+TabletFX's existing seven-band Parametric EQ at Equalizer picker ID 114 is
+project-authored role coverage. Its settings and performance measurements are
+recorded in the implementation checklist and comparison matrix; they are not
+Line 6 settings, DSP, or sound parity. This source recheck changes no DSP,
+picker entry, or active model count.
+
 Other named roles already have project coverage recorded in the implementation
 checklist/comparison, including Ratchet, Poly Sustain, Euclidean Delay,
 Heliosphere, Crisscross Delay, Dynamic Bloom and Nonlinear Reverb, Hard Gate,
