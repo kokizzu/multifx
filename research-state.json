@@ -6704,6 +6704,50 @@
           "revision": "Checked 2026-12-10. The FAQ describes up to four minutes per loop, eight Loop Files, and one Looper or Simple Looper per preset; device firmware applicability is not stated."
         }
       ]
+    },
+    {
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware unknown.",
+      "feature": "Project-authored Low/High Cut slope controls on the existing Multi-Delay at Delay picker ID 72; no new row or active-model-count change.",
+      "source": "November 2026 Fractal Audio Blocks Guide, printed p. 65 / PDF p. 66, and FM9 Downloads page; checked 2026-12-10.",
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=66",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+      ],
+      "status": "Implemented and published as commit 4e6f670c63f82e573ada0c60f9fbe1aa0196bdf7; verified on upstream main with zero ahead/behind. Automated native/browser/WASM/Windows checks and performance measurements pass. Physical and listening checks remain open.",
+      "known_controls": "The guide lists Low Cut, Low Cut Slope, High Cut, and High Cut Slope on Multi-Delay EQ. Slopes are 6–36 dB/octave; these filters affect delay sound but not dry audio. Defaults are unpublished. FM9 Downloads lists v12.0 for Original/Turbo without separately naming Mark II Turbo; installed firmware is unknown.",
+      "qualification": "Project-authored discrete 6/12/18/24/30/36 dB/octave settings default to 6 dB/octave to preserve the previous one-pole response. Steeper settings use precomputed Butterworth cascades on the wet path. These choices do not claim Fractal filter topology, settings, defaults, DSP, or sound parity.",
+      "name": "Fractal FM9-family Multi-Delay Low/High Cut slopes — project-authored mapping",
+      "date": "2026-12-11",
+      "category": "Delay",
+      "picker_index": 72,
+      "display_number": 73,
+      "documented_controls": "The November 2026 guide specifies 6–36 dB/octave Low/High Cut slopes and says Multi-Delay EQ affects the delay sound, not dry audio. It does not publish defaults or exact Mark II Turbo/installed-firmware applicability.",
+      "project_controls": "Project-authored 6/12/18/24/30/36 dB/octave slopes default to 6 dB/octave. Steeper settings use fixed precomputed Butterworth cascades on the wet delay path; this is not Fractal parameter, DSP, or sound parity.",
+      "verification": {
+        "native": "Focused tests cover default, clamp/snap, attenuation, unchanged dry path/tap onset, and zero processing allocations. make -s test passes 167/167 CTests, 13 fixture checks, and 6 descriptor checks.",
+        "browser": "HeadlessChrome 151 local Guitar-TECHS DI Play at Delay ID 72 verifies selector/WASM routing; Low Cut 700 Hz and High Cut 2,500 Hz 6-to-36 dB/octave RMS differences are 0.0023306877 and 0.0002654270. Active WASM effect memory is 541,388 B.",
+        "windows": "make -s test-windows-host passes parser and callback tests, including finite output and no callback allocations. The post-change make -s windows-cross-build rebuilt and linked 7 affected MinGW targets. Physical playback remains untested.",
+        "performance": "On Ryzen 9 5950X Release at 48 kHz stereo/128 frames, the 6/36 dB p95 callback shares are 0.1552/0.2479% for Quad Parallel and 0.1643/0.2475% for Quad Series, with 0/20,000 misses in all profiles. Native object state is 541,472 B (+320 B); no added delay storage, fixed latency, or process allocation.",
+        "documentation": "Canonical Fractal record, flagship comparison, effects matrix, implementation checklist, latency report, and research state are synchronized and validated. Commits 4e6f670c63f82e573ada0c60f9fbe1aa0196bdf7 and 62144f5fe1557af5f1ae3c7e94bddd90bd3bae2a are verified on upstream main."
+      },
+      "remaining": [
+        "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, and physical Windows playback remain manual.",
+        "Sustained Android/Linux/Windows target-device timing remains manual.",
+        "Fractal settings, exact filter implementation, DSP, and sound parity are not claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=66",
+          "revision": "November 2026 edition, printed p. 65 / PDF p. 66; checked 2026-12-10. Slopes 6–36 dB/octave; defaults unpublished."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-10. v12.0 scope names Original/Turbo but not Mark II Turbo separately; installed firmware unknown."
+        }
+      ]
     }
   ],
   "constraints": [
