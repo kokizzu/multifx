@@ -3001,6 +3001,19 @@ public:
         delay->configure(parameters);
     }
 
+    void configure_multi_delay_diffusor_envelope(
+        std::uint32_t enabled, float threshold_db, float attack_ms,
+        float release_ms) noexcept {
+        auto* delay = static_cast<tabletfx::MultiDelay*>(
+            effects_[72].effect.get());
+        auto parameters = delay->parameters();
+        parameters.diffusor_swell_enabled = enabled != 0U;
+        parameters.diffusor_swell_threshold_db = threshold_db;
+        parameters.diffusor_swell_attack_ms = attack_ms;
+        parameters.diffusor_swell_release_ms = release_ms;
+        delay->configure(parameters);
+    }
+
     void configure_porta_preamp(float gain_1_db, float gain_2_db,
                                 float bass_db, float treble_db,
                                 float level_db) noexcept {
@@ -9598,6 +9611,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_diffusor_filter_lfo(
         as_chain(opaque)->configure_multi_delay_diffusor_filter_lfo(
             waveform, phase_degrees, rate_hz, tempo_sync, division,
             depth_octaves);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_diffusor_envelope(
+    void* opaque, std::uint32_t enabled, float threshold_db,
+    float attack_ms, float release_ms) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_multi_delay_diffusor_envelope(
+            enabled, threshold_db, attack_ms, release_ms);
     }
 }
 

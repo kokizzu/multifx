@@ -97,6 +97,14 @@ void run_profile(std::string_view label,
               << parameters.diffusor_filter_lfo.rate_hz
               << " diffusor_filter_lfo_depth_octaves="
               << parameters.diffusor_filter_lfo.depth_octaves
+              << " diffusor_swell_enabled="
+              << parameters.diffusor_swell_enabled
+              << " diffusor_swell_threshold_db="
+              << parameters.diffusor_swell_threshold_db
+              << " diffusor_swell_attack_ms="
+              << parameters.diffusor_swell_attack_ms
+              << " diffusor_swell_release_ms="
+              << parameters.diffusor_swell_release_ms
               << " diffusor_filters_hz_q=[";
     for (std::size_t side = 0; side < 2U; ++side) {
         if (side != 0U) std::cout << ',';
@@ -126,7 +134,8 @@ void run_profile(std::string_view label,
 int main() {
     std::cout << std::fixed << std::setprecision(4)
               << "Project-authored Multi-Delay Global Mix, per-tap Ring Mod, "
-              << "Chorus, Comb, and wet Ducker benchmark; 48 kHz, "
+              << "Chorus, Comb, wet Ducker, and Diffusor input-envelope "
+              << "swell benchmark; 48 kHz, "
               << "128-frame callbacks (2.6667 ms deadline), "
               << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
               << " measured callbacks. Percentages are isolated processor-call "
@@ -229,6 +238,14 @@ int main() {
     diffusor.diffusor_filter_lfo.rate_hz = 10.0F;
     diffusor.diffusor_filter_lfo.depth_octaves = 1.0F;
     run_profile("quad-diffusor-stereo-filter-lfo-full-depth", diffusor, 2U);
+
+    tabletfx::MultiDelayParameters diffusor_swell{};
+    diffusor_swell.topology = tabletfx::MultiDelayTopology::quad_diffusor;
+    diffusor_swell.time_ms = {45.0F, 90.0F, 135.0F, 180.0F};
+    diffusor_swell.master_feedback = 0.5F;
+    run_profile("quad-diffusor-input-swell-off", diffusor_swell, 2U);
+    diffusor_swell.diffusor_swell_enabled = true;
+    run_profile("quad-diffusor-input-swell-on", diffusor_swell, 2U);
 
     run_profile("default-mono", {}, 1U);
     return 0;

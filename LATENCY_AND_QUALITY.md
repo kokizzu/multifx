@@ -48,14 +48,18 @@ Ducker changes the Play capture on all three supported topologies, while a
 dry-only capture remains identical. The Windows shared-core build and host
 processor checks are recorded in `IMPLEMENTATION_CHECKLIST.md`.
 
-## Fractal FM9-family Multi-Delay Diffusor output filters and spread — 2026-12-10
+## Fractal FM9-family Multi-Delay Diffusor output filters, spread, Filter LFO, and input swell — 2026-12-10
 
 The November 2026 Fractal Blocks Guide, printed pp. 67–68, documents separate
 L/R Diffusor output-filter Frequency (100–10,000 Hz) and Q, Master Filter
 Frequency/Q, and Stereo Spread. It describes zero as mono, 100 as full stereo,
-and negative spread as reversing the sides. It does not publish Q bounds,
-most defaults, filter laws, or LFO ranges. Exact FM9 Mark II Turbo applicability
-and installed firmware remain unknown.
+and negative spread as reversing the sides. Printed pp. 67–68 also describe
+Threshold/Attack/Release input-envelope swell and say those follower controls
+work like the input envelope on other effect types. Printed p. 65 gives a
+−100…0 dB Threshold range and illustrates −70 dB / 400 ms Attack / 15 ms
+Release; the follower law and numeric Attack/Release bounds are not published.
+It does not publish Q bounds, most defaults, filter laws, or LFO ranges. Exact
+FM9 Mark II Turbo applicability and installed firmware remain unknown.
 
 TabletFX adds project-authored L/R output BPFs after its existing four-stage
 all-pass chain, followed by project mid/side spread. Frequency is 100–10,000 Hz
@@ -66,10 +70,16 @@ not Fractal parity. The separate project-authored output Filter LFO uses ten
 waveforms, a 0–180° right-side phase offset (90° default), free 0.05–10 Hz or
 tempo-synced rate, and 0–1-octave depth (zero default). It modulates only
 enabled output filters and shares the existing fixed-size LFO phase state.
-At 48 kHz stereo, the complete object-inclusive Multi-Delay state is now
-541,104 B (+112 B from the Ducker checkpoint; the LFO adds 16 B after the
-previous Diffusor state). It adds no delay buffer, fixed audio latency, or
-process-time allocation.
+The new wet-only input swell is Off by default: project Threshold −100…0 dB
+(−70 dB default), Attack 1–5,000 ms (400 ms default), and Release 1–5,000 ms
+(15 ms default). A one-pole absolute-value follower tracks the post-input-gain
+signal and controls only the send into the first all-pass stage. The dry path
+and existing feedback tails are unchanged. Its transfer curve, upper
+reference, placement, bounds, and defaults are project-authored choices, not
+Fractal parity. At 48 kHz stereo, the complete object-inclusive Multi-Delay
+state is 541,144 B (+152 B from the Ducker checkpoint and +40 B from the
+previous Diffusor output-LFO state). It adds no delay buffer, fixed audio
+latency, or process-time allocation.
 
 The focused Ryzen 9 5950X Release benchmark used 48 kHz stereo and 128-frame
 callbacks (2.666667 ms budget), 3,000 warm-up and 20,000 measured callbacks.
@@ -82,11 +92,16 @@ Values are p50/p95/p99/p99.9/max as percentages of one callback deadline.
 | Both filters active, full spread | 0.1493 / 0.1549 / 0.2344 / 0.4602 / 9.0490 | 0/20,000 |
 | Both filters active, full spread, Filter LFO depth 0 | 0.1575 / 0.2273 / 0.2959 / 0.4875 / 9.7791 | 0/20,000 |
 | Both filters active, full spread, 10 Hz / 1-octave Filter LFO | 0.2501 / 0.3938 / 0.4984 / 0.9087 / 10.3466 | 0/20,000 |
+| Diffusor input swell Off, filters/LFO off | 0.1241 / 0.2149 / 0.2580 / 0.5678 / 1.5897 | 0/20,000 |
+| Diffusor input swell On (−70 dB / 400 ms / 15 ms) | 0.2321 / 0.3379 / 0.4654 / 0.8299 / 2.7515 | 0/20,000 |
 
 The static-filter p95 deltas from the off run are +0.0285 and +0.0293
 percentage points. For the matched Filter LFO pair, p95/p99/p99.9 increase by
 0.1665/0.2025/0.4212 percentage points. This is one sample; callback timing
 varies between runs.
+For the matched input-swell profiles, p95 rises by 0.1230 percentage points
+(0.2149% Off to 0.3379% On); the complete object-inclusive state is the same
+541,144 B in both modes.
 These are isolated host processor shares, not whole-chain CPU, target-device
 estimates, or Fractal hardware DSP. The largest callback values are scheduling
 outliers and do not indicate sustained DSP demand.
@@ -95,16 +110,21 @@ Native and browser tests verify exact default-off identity, L/R filter
 separation, zero-spread mono, negative-spread side swap, bounds, reset, and no
 process allocation. The Diffusor output Filter LFO regression covers tempo
 sync, Q-off gating, separation from the tap BPF LFO, deterministic reset, and
-no processing allocations. The local prerecorded Guitar-TECHS DI browser
-Play capture changes by RMS 0.0086531 between zero and one-octave output
-Filter LFO depth. The existing two project Time LFOs also modulate the four
+no processing allocations. The swell native regression covers default-off
+identity, threshold, attack and release response, wet-only routing, dry-only identity,
+topology restrictions, bounds, reset, and no allocations. The local
+prerecorded Guitar-TECHS DI browser Play capture changes by RMS 0.0285067
+between swell Off/On; with Mix 0, the dry-only captures are identical. The
+output Filter LFO capture changes by RMS 0.0086531 between zero and
+one-octave depth. The existing two project Time LFOs also modulate the four
 Diffusor stage reads; their mapping is project-authored and does not claim the
 guide's exact Diffusor LFO control model. A focused native test confirms that
 nonzero depth changes the Diffusor response. The local prerecorded Guitar-TECHS DI browser Play capture
 changes by RMS 0.0252316 from filters off to active at zero spread, by RMS
 0.00621007 between zero and full spread with the filters active, and by RMS 0.0377440 between project Time LFO depth 0 and 4 ms. Windows checks
 cover shared-core compilation and host processor execution, not physical
-Windows playback. Diffusor input-envelope swell remains unimplemented.
+Windows playback. The current full-suite, MinGW, and WASAPI host-test results
+are recorded in `IMPLEMENTATION_CHECKLIST.md`.
 
 ## Fractal FM9-family Multi-Delay per-tap Comb subset — 2026-12-10
 

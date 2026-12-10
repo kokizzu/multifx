@@ -244,6 +244,7 @@ def build_web() -> None:
         "_tf_chain_set_multi_delay_ducker",
         "_tf_chain_set_multi_delay_diffusor_filters",
         "_tf_chain_set_multi_delay_diffusor_filter_lfo",
+        "_tf_chain_set_multi_delay_diffusor_envelope",
         "_tf_chain_set_porta_preamp",
         "_tf_chain_set_pitch_sequence",
         "_tf_chain_set_poly_sustain",

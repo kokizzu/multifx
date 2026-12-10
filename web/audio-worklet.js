@@ -246,6 +246,14 @@ function configureMultiDelay(module, chain, parameters = {}) {
     Number(diffusorFilterLfo.division ?? 4),
     Number(diffusorFilterLfo.depthOctaves ?? 0),
   );
+  const diffusorEnvelope = diffusor.envelope || {};
+  module._tf_chain_set_multi_delay_diffusor_envelope(
+    chain,
+    Number(diffusorEnvelope.enabled ?? 0),
+    Number(diffusorEnvelope.thresholdDb ?? -70),
+    Number(diffusorEnvelope.attackMs ?? 400),
+    Number(diffusorEnvelope.releaseMs ?? 15),
+  );
 }
 
 function configurePrimeBbdDelay(module, chain, parameters = [0, 350, 0.35, 0.25]) {

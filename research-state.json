@@ -4,27 +4,27 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "a005ed2bfe949fde9fe5caef94a0062b5e5f14c2",
+  "previous_checkpoint_commit": "0e11ab9f1e95b71fed0d8aad7f140c1a9c634563",
   "latest_audit": {
-    "name": "Fractal FM9-family Multi-Delay Diffusor output filters, spread, and Filter LFO",
+    "name": "Fractal FM9-family Multi-Delay Diffusor input-envelope swell",
     "date": "2026-12-10",
     "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Project-authored L/R Diffusor output BPFs, mid/side spread, and independent output Filter LFO on existing Multi-Delay Delay picker ID 72; no picker or active-model-count change.",
+    "feature": "Project-authored wet-only Diffusor input-envelope swell on existing Multi-Delay Delay picker ID 72; no picker or active-model-count change.",
     "category": "Delay",
     "picker_index": 72,
     "display_number": 73,
-    "documented_controls": "November 2026 Blocks Guide, printed pp. 67–68: four two-second Diffusors; Master Time/Feedback; Config Time/Tempo pairs; separate L/R output-filter Frequency (100–10,000 Hz) and Q; Master Filter Frequency/Q; Stereo Spread (0 mono, 100 full stereo, negative reverses sides); Diffusor and Filter LFOs; Threshold/Attack/Release input-envelope swell. Numeric Q bounds, most defaults, and LFO ranges are not published.",
-    "project_controls": "Project-authored L/R output BPFs after the existing four-stage all-pass chain. Frequency 100–10,000 Hz (1,000 default), Q 0/off–8 (zero), Master Frequency 0.25–4x (1x), Master Q 0–2x (1x), spread -100…+100% (zero/mono). The independent project output Filter LFO has ten waveforms, Left phase reference, Right Phase Offset 0–180° (90° default), free rate 0.05–10 Hz or project tempo sync, and depth 0–1 octave (zero default); it modulates only active L/R filters and updates coefficients every eight frames. Filter laws, ranges, defaults, and placement are project choices. Full object memory is 541,104 B at 48 kHz stereo (+112 B from the Ducker checkpoint, +16 B for this LFO), with no new delay buffer, fixed latency, or process allocation. No Fractal settings, topology, DSP, or sound parity.",
-    "status": "L/R filters, spread, generic Time LFO stage modulation, and the separate output Filter LFO are automated-verified. The generic stage LFO does not claim the guide's dedicated Diffusor mapping. Diffusor input-envelope swell remains open.",
+    "documented_controls": "November 2026 Blocks Guide, printed pp. 67–68: four two-second Diffusors; Master Time/Feedback; Config Time/Tempo pairs; separate L/R output-filter Frequency (100–10,000 Hz) and Q; Master Filter Frequency/Q; Stereo Spread (0 mono, 100 full stereo, negative reverses sides); Diffusor and Filter LFOs; and Threshold/Attack/Release input-envelope swell. Printed p. 65 gives Threshold −100…0 dB and an example of −70 dB / 400 ms Attack / 15 ms Release. The follower curve and numeric Attack/Release bounds are not published.",
+    "project_controls": "Project-authored wet-only swell is Off by default. Threshold −100…0 dB (−70 dB default), Attack 1–5,000 ms (400 ms default), Release 1–5,000 ms (15 ms default). A one-pole absolute-value follower tracks the post-input-gain signal and controls only the send into the first all-pass stage; dry audio and feedback tails remain unchanged. Its transfer curve, upper reference, placement, ranges/defaults are project choices, not Fractal parity. Complete object state is 541,144 B at 48 kHz stereo (+40 B from the prior Diffusor output-LFO state), with no new delay buffer, fixed latency, or process allocation.",
+    "status": "The project-authored input-envelope swell is automated-verified in native and browser/WASM paths; the existing L/R filters, spread, generic Time LFO stage modulation, and independent output Filter LFO remain verified. No Fractal Diffusor topology/settings/DSP/sound parity is claimed.",
     "verification": {
-      "native": "Focused regression and make -s test pass; full suite: 167/167 CTests, 13 fixture-safety tests, 6 descriptor checks, and documentation validation.",
-      "browser": "HeadlessChrome 151 local Guitar-TECHS DI Play and browser/native comparison pass. Filters on/off RMS difference 0.0252315616; zero/full spread difference 0.00621006557; generic Diffusor Time LFO depth 0 vs 4 ms RMS difference 0.0377439973; output Filter LFO depth 0 vs 1 octave RMS difference 0.0086530805.",
+      "native": "Focused swell regression covers threshold, attack, and release response; make -s test passes 167/167 CTests, 13 fixture-safety tests, and 6 descriptor checks.",
+      "browser": "HeadlessChrome 151 local Guitar-TECHS DI Play passes; swell Off/On RMS difference 0.0285066916 and Mix 0 dry-only captures are identical. The browser/WASM setter is integrated; the project-only stage remains outside offline CLI parity.",
       "windows": "make -s windows-cross-build passes 102/102 MinGW steps including shared core; make -s test-windows-host passes WASAPI host processor 1/1. No physical Windows playback claim.",
-      "performance": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms, 3,000 warm-up/20,000 measured. Matched full-spread active-filter profiles with output LFO off/on: p50/p95/p99/p99.9/max 0.1575/0.2273/0.2959/0.4875/9.7791% and 0.2501/0.3938/0.4984/0.9087/10.3466%. p95/p99/p99.9 deltas +0.1665/+0.2025/+0.4212 points; both 0/20,000 deadline misses. Full state is 541,104 B, +16 B from previous Diffusor checkpoint. Isolated host CPU shares, not device or Fractal DSP.",
-      "documentation": "make -s research-verify, make -s test-docs, jq empty research-state.json, and git diff --check pass after synchronizing this record."
+      "performance": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms, 3,000 warm-up/20,000 measured. Matched swell Off p50/p95/p99/p99.9/max 0.1241/0.2149/0.2580/0.5678/1.5897%; On at −70 dB/400 ms/15 ms 0.2321/0.3379/0.4654/0.8299/2.7515%. p95 delta +0.1230 points; both 0/20,000 misses; full state 541,144 B (+40 B). Isolated host CPU shares, not device or Fractal DSP.",
+      "documentation": "make -s test-docs verifies 330 source requirements and 350 tracked rows; make -s research-verify verifies 156 completed checkpoints and 17 queued items; jq empty research-state.json and git diff --check pass."
     },
     "remaining": [
-      "Implement project-authored Diffusor input-envelope swell; existing project Time LFOs modulate stage reads and the separate output Filter LFO is implemented.",
+      "Per-tap tape coloration remains documentation-limited; do not infer its controls or processing from the Quad Tape name.",
       "Manual listening, physical FM9 comparison, exact Mark II Turbo applicability/installed firmware, physical Windows playback, and sustained Android/Linux/Windows device timing remain open."
     ],
     "official_sources": [
@@ -42,11 +42,46 @@
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Fractal FM9-family Multi-Delay",
-    "next_feature": "Implement and automate-test project-authored input-envelope swell before the four Diffusor stages on existing Delay ID 72. Preserve the dry path and default output identity; do not infer Fractal control mapping, hardware DSP, or per-tap tape coloration.",
-    "qualification": "The L/R output BPF, mid/side spread, generic Time LFO stage modulation, and separate zero-depth-default output Filter LFO are automated-verified on existing Delay ID 72. Do not claim the guide's dedicated Diffusor control mapping. Preserve picker/model counts. Exact FM9 Mark II Turbo applicability, installed firmware, Fractal topology/settings/DSP/sound parity remain unknown. Input-envelope swell remains implementation work; manual/device checks remain open. Preserve expression-volume, footswitch-display, and general-research queues."
+    "next_device": "HeadRush Prime",
+    "next_feature": "Continue the queued Up Tune source audit; keep per-tap tape coloration documentation-limited unless exact model documentation establishes its controls and behavior.",
+    "qualification": "The L/R output BPF, mid/side spread, generic Time LFO stage modulation, separate zero-depth-default output Filter LFO, and project-authored wet-only input-envelope swell are automated-verified on existing Delay ID 72. Do not claim the guide's dedicated Diffusor control mapping or Fractal topology/settings/DSP/sound parity. Preserve picker/model counts. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown; manual/device checks remain open. Preserve expression-volume, footswitch-display, and general-research queues."
   },
   "completed_checkpoints": [
+    {
+      "name": "Fractal FM9-family Multi-Delay Diffusor input-envelope swell",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored wet-only input-envelope swell on existing Multi-Delay Delay picker ID 72; no picker or active-model-count change.",
+      "date": "2026-12-10",
+      "picker_index": 72,
+      "display_number": 73,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=65",
+          "revision": "November 2026, printed pp. 65 and 67–68; Threshold range and example checked 2026-12-10."
+        },
+        {
+          "title": "FM9 Downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Firmware v12.0 lists Original/Turbo, not Mark II Turbo separately; installed firmware unknown; checked 2026-12-10."
+        }
+      ],
+      "documented_controls": "The November 2026 guide's Diffusor section lists Threshold/Attack/Release and says these follower controls work like the input envelope on other effect types. Printed p. 65 gives Threshold −100…0 dB and illustrates −70 dB / 400 ms Attack / 15 ms Release. The follower transfer curve and numeric Attack/Release bounds are unpublished.",
+      "project_controls": "Off by default; Threshold −100…0 dB (−70 dB default), Attack/Release 1–5,000 ms (400/15 ms defaults). A one-pole absolute-value follower tracks post-input-gain audio and controls only the wet send into the first all-pass stage. The direct dry path and existing feedback tails are unchanged. Mapping, upper reference, placement, bounds, and defaults are project-authored, not Fractal parity.",
+      "status": "Native, HeadlessChrome browser/WASM local-guitar Play, Windows shared-core cross-build/host test, and matched CPU/memory benchmark are verified. No Fractal Diffusor topology/settings/DSP/sound parity is claimed.",
+      "verification": {
+        "native": "Focused regression covers default identity, threshold, attack, and release response, wet-only routing, exact dry-only output at Mix 0, unsupported topologies, bounds, deterministic reset, and no process allocations. make -s test passes 167/167 CTests, 13 fixture-safety checks, and 6 descriptor checks.",
+        "browser": "HeadlessChrome 151 Play with the existing local Guitar-TECHS DI: swell Off/On output RMS difference 0.0285066916; Mix 0 dry-only captures are identical. The new WASM setter and controls are integrated.",
+        "windows": "make -s windows-cross-build passes 102/102 MinGW steps including shared core; make -s test-windows-host passes WASAPI processor 1/1. Physical Windows playback is not verified.",
+        "performance": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms callback, 3,000 warm-up/20,000 measured. Swell Off p50/p95/p99/p99.9/max 0.1241/0.2149/0.2580/0.5678/1.5897%; On at −70 dB/400 ms/15 ms 0.2321/0.3379/0.4654/0.8299/2.7515%; p95 +0.1230 percentage points, zero misses in both, object-inclusive state 541,144 B in both modes (+40 B versus prior state). These are host-call measurements, not device or Fractal DSP estimates.",
+        "documentation": "make -s test-docs verifies 330 source requirements and 350 tracked rows; make -s research-verify verifies 156 completed checkpoints and 17 queued items; jq empty research-state.json and git diff --check pass."
+      },
+      "remaining": [
+        "Per-tap tape coloration remains documentation-limited; do not infer controls or processing from the Quad Tape name.",
+        "Manual listening, physical FM9 comparison, exact Mark II Turbo applicability/installed firmware, physical Windows playback, and sustained Android/Linux/Windows device timing remain open."
+      ]
+    },
     {
       "name": "Fractal FM9-family Multi-Delay Diffusor output filters, spread, and Filter LFO",
       "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
@@ -4378,17 +4413,17 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Multi-Delay Diffusor generic Time LFO modulation",
-    "date": "2026-12-10",
-    "category": "Delay",
-    "status": "Published at a005ed2bfe949fde9fe5caef94a0062b5e5f14c2. Existing project Time LFOs modulate the four Diffusor stage reads; exact Fractal control mapping is not claimed."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Multi-Delay Diffusor output filters, spread, and Filter LFO",
     "date": "2026-12-10",
     "category": "Delay",
+    "status": "Published at 0e11ab9f1e95b71fed0d8aad7f140c1a9c634563. L/R filters, spread, and output Filter LFO are project-authored; existing Time LFO stage modulation does not claim Fractal control mapping."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Multi-Delay Diffusor input-envelope swell",
+    "date": "2026-12-10",
+    "category": "Delay",
     "display_number": 73,
-    "status": "L/R filters, spread, generic Time LFO stage modulation, and the separate output Filter LFO are automated-verified. Diffusor input-envelope swell remains open; none of the project modulation claims the guide's dedicated parameter mapping."
+    "status": "Wet-only project swell is automated-verified with a dry-preserving Off default. L/R filters, spread, generic Time LFO stage modulation, and the separate output Filter LFO are also verified. None of the project modulation claims the guide's dedicated parameter mapping or Fractal DSP/sound parity."
   },
   "next_research": [
     {

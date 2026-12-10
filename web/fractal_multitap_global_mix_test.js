@@ -128,6 +128,10 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         defaults.diffusorOutput?.lfo?.tempoSync !== 0 ||
         defaults.diffusorOutput?.lfo?.division !== 4 ||
         defaults.diffusorOutput?.lfo?.depthOctaves !== 0 ||
+        defaults.diffusorOutput?.envelope?.enabled !== false ||
+        defaults.diffusorOutput?.envelope?.thresholdDb !== -70 ||
+        defaults.diffusorOutput?.envelope?.attackMs !== 400 ||
+        defaults.diffusorOutput?.envelope?.releaseMs !== 15 ||
         controls.ringModMasterMix.value !== "0" ||
         controls.duckerThreshold.value !== "-30" ||
         controls.duckerAttenuation.value !== "0" ||
@@ -146,6 +150,10 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         controls.diffusorFilterLfoControls.rateHz.value !== "0.5" ||
         controls.diffusorFilterLfoControls.division.value !== "4" ||
         controls.diffusorFilterLfoControls.depthOctaves.value !== "0" ||
+        controls.diffusorSwellControls.enabled.checked ||
+        controls.diffusorSwellControls.thresholdDb.value !== "-70" ||
+        controls.diffusorSwellControls.attackMs.value !== "400" ||
+        controls.diffusorSwellControls.releaseMs.value !== "15" ||
         controls.chorusMasterRate.value !== "1" ||
         controls.chorusMasterDepth.value !== "1" ||
         controls.lineControls.some((line) =>
@@ -162,8 +170,11 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         !controls.duckerPanel.classList.contains("is-hidden") ||
         controls.diffusorStereoPanel.classList.contains("is-hidden") ||
         controls.diffusorFilterLfoPanel.classList.contains("is-hidden") ||
+        controls.diffusorSwellPanel.classList.contains("is-hidden") ||
         controls.diffusorFrequencyLeft.disabled ||
         controls.diffusorFilterLfoControls.depthOctaves.disabled ||
+        controls.diffusorSwellControls.enabled.disabled ||
+        !controls.diffusorSwellControls.thresholdDb.disabled ||
         !controls.duckerThreshold.disabled ||
         !controls.lineControls[0].ringModMix.disabled ||
         !controls.filterLfoControls.depthOctaves.disabled) {
@@ -176,8 +187,11 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         controls.duckerPanel.classList.contains("is-hidden") ||
         !controls.diffusorStereoPanel.classList.contains("is-hidden") ||
         !controls.diffusorFilterLfoPanel.classList.contains("is-hidden") ||
+        !controls.diffusorSwellPanel.classList.contains("is-hidden") ||
         !controls.diffusorFrequencyLeft.disabled ||
         !controls.diffusorFilterLfoControls.depthOctaves.disabled ||
+        !controls.diffusorSwellControls.enabled.disabled ||
+        !controls.diffusorSwellControls.thresholdDb.disabled ||
         controls.lineControls.some((line) => line.ringModMix.disabled)) {
       throw new Error("Multi-Delay Ring Mod and feedback filters must be available in Quad Series.");
     }
@@ -282,6 +296,10 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       controls.diffusorFilterLfoControls.rateHz.value = "0.5";
       controls.diffusorFilterLfoControls.division.value = "4";
       controls.diffusorFilterLfoControls.depthOctaves.value = "0";
+      controls.diffusorSwellControls.enabled.checked = false;
+      controls.diffusorSwellControls.thresholdDb.value = "-70";
+      controls.diffusorSwellControls.attackMs.value = "400";
+      controls.diffusorSwellControls.releaseMs.value = "15";
     };
     const captureAt = async (
       enabled, offsetPoints, ringModEnabled = false, chorusEnabled = false,
@@ -332,6 +350,16 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
           timeLfo.rateMode.value = "0";
           timeLfo.rateHz.value = "3";
           timeLfo.depthMs.value = String(diffusorSettings.timeLfoDepthMs);
+        }
+        if (diffusorSettings.swell) {
+          const swell = diffusorSettings.swell;
+          controls.diffusorSwellControls.enabled.checked = !!swell.enabled;
+          controls.diffusorSwellControls.thresholdDb.value =
+            String(swell.thresholdDb ?? -70);
+          controls.diffusorSwellControls.attackMs.value =
+            String(swell.attackMs ?? 400);
+          controls.diffusorSwellControls.releaseMs.value =
+            String(swell.releaseMs ?? 15);
         }
       }
       if (chorusEnabled) {
@@ -435,6 +463,30 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         qLeft: 1.5, qRight: 2.5, spreadPercent: 100,
         filterLfoDepthOctaves: 1 },
     );
+    const diffusorSwellOff = await captureAt(
+      false, 0, false, false, null, null, null,
+      { mix: 100, frequencyLeftHz: 1000, frequencyRightHz: 1000,
+        qLeft: 0, qRight: 0, spreadPercent: 0,
+        swell: { enabled: false } },
+    );
+    const diffusorSwellOn = await captureAt(
+      false, 0, false, false, null, null, null,
+      { mix: 100, frequencyLeftHz: 1000, frequencyRightHz: 1000,
+        qLeft: 0, qRight: 0, spreadPercent: 0,
+        swell: { enabled: true, thresholdDb: -70, attackMs: 400, releaseMs: 15 } },
+    );
+    const dryDiffusorSwellOff = await captureAt(
+      false, 0, false, false, null, null, null,
+      { mix: 0, frequencyLeftHz: 1000, frequencyRightHz: 1000,
+        qLeft: 0, qRight: 0, spreadPercent: 0,
+        swell: { enabled: false } },
+    );
+    const dryDiffusorSwellOn = await captureAt(
+      false, 0, false, false, null, null, null,
+      { mix: 0, frequencyLeftHz: 1000, frequencyRightHz: 1000,
+        qLeft: 0, qRight: 0, spreadPercent: 0,
+        swell: { enabled: true, thresholdDb: -70, attackMs: 400, releaseMs: 15 } },
+    );
     const duckerCaptures = [];
     for (const [topology, name] of [
       [0, "quad-parallel"], [1, "quad-series"], [3, "quad-tap"],
@@ -489,12 +541,19 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     const diffusorFilterLfoRms = rmsDifference(
       diffusorFilterLfoOff, diffusorFilterLfoOn, reference.channels,
     );
+    const diffusorSwellRms = rmsDifference(
+      diffusorSwellOff, diffusorSwellOn, reference.channels,
+    );
+    const dryDiffusorSwellDifference = rmsDifference(
+      dryDiffusorSwellOff, dryDiffusorSwellOn, reference.channels,
+    );
     if (disabledRms.rms > 1.0e-7 || disabledRms.offsetFrames !== 0 ||
         enabledRms.rms < 1.0e-5 ||
         ringModRms.rms < 1.0e-5 || chorusRms.rms < 1.0e-5 ||
         bandpassRms.rms < 1.0e-5 || bandpassLfoRms.rms < 1.0e-5 ||
         diffusorFilterRms.rms < 1.0e-5 || diffusorSpreadRms.rms < 1.0e-5 ||
-        diffusorTimeLfoRms.rms < 1.0e-5 || diffusorFilterLfoRms.rms < 1.0e-5) {
+        diffusorTimeLfoRms.rms < 1.0e-5 || diffusorFilterLfoRms.rms < 1.0e-5 ||
+        diffusorSwellRms.rms < 1.0e-5) {
       throw new Error(
         `Multi-Delay controls failed: disabled Global Mix RMS ${disabledRms.rms} ` +
         `(offset ${disabledRms.offsetFrames} frames), enabled Global Mix RMS ` +
@@ -506,6 +565,12 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         `RMS ${diffusorFilterRms.rms}, spread RMS ${diffusorSpreadRms.rms}, ` +
         `Diffusor Time LFO RMS ${diffusorTimeLfoRms.rms}, Diffusor output Filter LFO RMS ` +
         `${diffusorFilterLfoRms.rms}.`,
+      );
+    }
+    if (dryDiffusorSwellDifference.rms > 1.0e-7 ||
+        dryDiffusorSwellDifference.offsetFrames !== 0) {
+      throw new Error(
+        `Diffusor input swell changed the dry-only Play capture (RMS ${dryDiffusorSwellDifference.rms}, offset ${dryDiffusorSwellDifference.offsetFrames}).`,
       );
     }
     if (dryDuckerDifference.rms > 1.0e-7 ||
@@ -535,6 +600,8 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       diffusorStereoSpreadOutputDifferenceRms: diffusorSpreadRms.rms,
       diffusorTimeLfoOutputDifferenceRms: diffusorTimeLfoRms.rms,
       diffusorFilterLfoOutputDifferenceRms: diffusorFilterLfoRms.rms,
+      diffusorSwellOutputDifferenceRms: diffusorSwellRms.rms,
+      dryDiffusorSwellOutputDifferenceRms: dryDiffusorSwellDifference.rms,
       duckerTopologies: duckerCaptures,
       dryDuckerOutputDifferenceRms: dryDuckerDifference.rms,
       channels: reference.channels,

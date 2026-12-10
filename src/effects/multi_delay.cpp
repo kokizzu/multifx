@@ -451,6 +451,26 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
         diffusor_filter_lfo.depth_octaves,
         previous_diffusor_filter_lfo.depth_octaves, 0.0F,
         kMaximumBandpassLfoDepthOctaves);
+    const bool was_diffusor_swell_active = diffusor_swell_active_;
+    parameters.diffusor_swell_threshold_db = bounded(
+        parameters.diffusor_swell_threshold_db,
+        parameters_.diffusor_swell_threshold_db,
+        kMinimumDiffusorSwellThresholdDb,
+        kMaximumDiffusorSwellThresholdDb);
+    parameters.diffusor_swell_attack_ms = bounded(
+        parameters.diffusor_swell_attack_ms,
+        parameters_.diffusor_swell_attack_ms,
+        kMinimumDiffusorSwellTimeMs, kMaximumDiffusorSwellTimeMs);
+    parameters.diffusor_swell_release_ms = bounded(
+        parameters.diffusor_swell_release_ms,
+        parameters_.diffusor_swell_release_ms,
+        kMinimumDiffusorSwellTimeMs, kMaximumDiffusorSwellTimeMs);
+    diffusor_swell_active_ =
+        parameters.topology == MultiDelayTopology::quad_diffusor &&
+        parameters.diffusor_swell_enabled;
+    if (!diffusor_swell_active_ || !was_diffusor_swell_active) {
+        diffusor_swell_envelope_ = 0.0F;
+    }
     const bool filter_lfo_phase_changed =
         parameters.topology == MultiDelayTopology::quad_diffusor
             ? diffusor_filter_lfo.phase_degrees !=
@@ -573,6 +593,20 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
         -1.0F / (kDuckerAttackSeconds * sample_rate_));
     ducker_release_coefficient_ = std::exp(
         -1.0F / (parameters_.ducker_release_ms * 0.001F * sample_rate_));
+    diffusor_swell_threshold_linear_ = static_cast<float>(std::pow(
+        10.0, static_cast<double>(parameters_.diffusor_swell_threshold_db) /
+                  20.0));
+    const float diffusor_swell_top = std::max(
+        0.25F, diffusor_swell_threshold_linear_ * 4.0F);
+    diffusor_swell_gain_inverse_range_ = 1.0F / std::max(
+        1.0e-4F,
+        diffusor_swell_top - diffusor_swell_threshold_linear_);
+    diffusor_swell_attack_coefficient_ = std::exp(
+        -1.0F / (parameters_.diffusor_swell_attack_ms * 0.001F *
+                 sample_rate_));
+    diffusor_swell_release_coefficient_ = std::exp(
+        -1.0F / (parameters_.diffusor_swell_release_ms * 0.001F *
+                 sample_rate_));
     output_level_linear_ = static_cast<float>(std::pow(
         10.0, static_cast<double>(parameters_.level_db) / 20.0));
     low_cut_enabled_ = parameters_.low_cut_hz > 0.0F;
@@ -1290,6 +1324,22 @@ void MultiDelay::process(std::span<float> interleaved,
         float wet_mono = 0.0F;
         if (parameters_.topology == MultiDelayTopology::quad_diffusor) {
             float stage_input = effect_input;
+            if (diffusor_swell_active_) {
+                const float magnitude = std::abs(effect_input);
+                const float coefficient = magnitude > diffusor_swell_envelope_
+                    ? diffusor_swell_attack_coefficient_
+                    : diffusor_swell_release_coefficient_;
+                diffusor_swell_envelope_ = std::clamp(
+                    coefficient * diffusor_swell_envelope_ +
+                        (1.0F - coefficient) * magnitude,
+                    0.0F, kMaximumSignal);
+                const float swell_gain = std::clamp(
+                    (diffusor_swell_envelope_ -
+                     diffusor_swell_threshold_linear_) *
+                        diffusor_swell_gain_inverse_range_,
+                    0.0F, 1.0F);
+                stage_input = safe_signal(effect_input * swell_gain);
+            }
             for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
                 const float delayed_state = read_voice_delay(line);
                 const float feedback = std::clamp(
@@ -1467,6 +1517,7 @@ void MultiDelay::reset() noexcept {
     ring_mod_normalization_counter_ = 0U;
     ducker_envelope_ = 0.0F;
     ducker_gain_ = 1.0F;
+    diffusor_swell_envelope_ = 0.0F;
     chorus_lfo_initialized_ = false;
     for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
         read_delay_frames_[line] = static_cast<float>(delay_frames_[line]);

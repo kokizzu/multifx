@@ -180,6 +180,12 @@ struct MultiDelayParameters {
     // Project-authored L/R output-filter modulation. Zero depth is neutral;
     // these settings are independent of the per-tap feedback-filter LFO.
     MultiDelayFilterLfoParameters diffusor_filter_lfo{};
+    // Project-authored input-envelope swell before the four Diffusor stages.
+    // Disabled by default so existing presets retain exact output identity.
+    bool diffusor_swell_enabled = false;
+    float diffusor_swell_threshold_db = -70.0F;
+    float diffusor_swell_attack_ms = 400.0F;
+    float diffusor_swell_release_ms = 15.0F;
 };
 
 /*
@@ -216,8 +222,7 @@ struct MultiDelayParameters {
  *
  * The tape interpolation and speed bounds are project-authored, not Fractal's
  * proprietary tape model. Per-tap tape coloration, Fractal's four two-second
- * Diffusor topology/DSP, per-stage stereo filters, a Diffusor output-filter
- * LFO, Diffusor input-envelope swell, and the full EQ page are not
+ * Diffusor topology/DSP, per-stage stereo filters, and the full EQ page are not
  * implemented. The existing two project-authored Time LFOs do modulate the
  * Diffusor's four stage reads, but their number, routing, and combined
  * parameter model are not claimed to match the guide's Diffusor controls.
@@ -334,6 +339,10 @@ private:
     static constexpr float kMinimumDuckerReleaseMs = 1.0F;
     static constexpr float kMaximumDuckerReleaseMs = 5000.0F;
     static constexpr float kDuckerAttackSeconds = 0.005F;
+    static constexpr float kMinimumDiffusorSwellThresholdDb = -100.0F;
+    static constexpr float kMaximumDiffusorSwellThresholdDb = 0.0F;
+    static constexpr float kMinimumDiffusorSwellTimeMs = 1.0F;
+    static constexpr float kMaximumDiffusorSwellTimeMs = 5000.0F;
     static constexpr float kMaximumLinkFeedback = 0.45F;
     static constexpr float kMinimumMotorSpeed = 0.8F;
     static constexpr float kMaximumMotorSpeed = 1.2F;
@@ -439,6 +448,12 @@ private:
     float ducker_envelope_ = 0.0F;
     float ducker_gain_ = 1.0F;
     bool ducker_active_ = false;
+    float diffusor_swell_threshold_linear_ = 0.00031622777F;
+    float diffusor_swell_gain_inverse_range_ = 4.0038F;
+    float diffusor_swell_attack_coefficient_ = 0.0F;
+    float diffusor_swell_release_coefficient_ = 0.0F;
+    float diffusor_swell_envelope_ = 0.0F;
+    bool diffusor_swell_active_ = false;
     float bandpass_lfo_phase_increment_ = 0.0F;
     float bandpass_lfo_base_phase_ = 0.0F;
     std::array<float, multi_delay_line_count> bandpass_lfo_tap_phase_{};

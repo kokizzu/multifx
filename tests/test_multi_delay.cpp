@@ -1021,6 +1021,142 @@ void test_quad_diffusor_allpass_chain_and_project_master_controls() {
             "project Quad Diffusor master-control bounds must be enforced");
 }
 
+void test_quad_diffusor_input_envelope_swell_is_wet_only() {
+    const auto render = [](tabletfx::MultiDelayParameters parameters,
+                           std::size_t frames, float input) {
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+        std::vector<float> audio(frames, input);
+        delay.process(audio, 1U);
+        return audio;
+    };
+
+    auto parameters = impulse_parameters();
+    parameters.topology = tabletfx::MultiDelayTopology::quad_diffusor;
+    parameters.time_ms = {1.0F, 2.0F, 3.0F, 4.0F};
+    parameters.master_feedback = 0.5F;
+    parameters.mix = 1.0F;
+    const auto legacy = render(parameters, 4096U, 0.5F);
+
+    auto disabled_controls = parameters;
+    disabled_controls.diffusor_swell_threshold_db = -100.0F;
+    disabled_controls.diffusor_swell_attack_ms = 1.0F;
+    disabled_controls.diffusor_swell_release_ms = 5000.0F;
+    require(legacy == render(disabled_controls, 4096U, 0.5F),
+            "disabled Diffusor envelope settings must preserve legacy output exactly");
+
+    auto fast = parameters;
+    fast.diffusor_swell_enabled = true;
+    fast.diffusor_swell_threshold_db = -70.0F;
+    fast.diffusor_swell_attack_ms = 5.0F;
+    fast.diffusor_swell_release_ms = 15.0F;
+    auto slow = fast;
+    slow.diffusor_swell_attack_ms = 400.0F;
+    const auto fast_output = render(fast, 4096U, 0.5F);
+    const auto slow_output = render(slow, 4096U, 0.5F);
+    double fast_early_energy = 0.0;
+    double slow_early_energy = 0.0;
+    for (std::size_t frame = 0; frame < 1000U; ++frame) {
+        fast_early_energy += static_cast<double>(fast_output[frame]) *
+                             static_cast<double>(fast_output[frame]);
+        slow_early_energy += static_cast<double>(slow_output[frame]) *
+                             static_cast<double>(slow_output[frame]);
+    }
+    require(fast_early_energy > slow_early_energy * 1.05,
+            "shorter input-envelope Attack must open the Diffusor send sooner");
+
+    const auto render_release = [](float release_ms) {
+        auto release_parameters = impulse_parameters();
+        release_parameters.topology =
+            tabletfx::MultiDelayTopology::quad_diffusor;
+        release_parameters.time_ms = {1.0F, 2.0F, 3.0F, 4.0F};
+        release_parameters.master_feedback = 0.0F;
+        release_parameters.mix = 1.0F;
+        release_parameters.diffusor_swell_enabled = true;
+        release_parameters.diffusor_swell_threshold_db = -60.0F;
+        release_parameters.diffusor_swell_attack_ms = 1.0F;
+        release_parameters.diffusor_swell_release_ms = release_ms;
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, release_parameters);
+        std::vector<float> audio(2048U, 0.0F);
+        std::fill_n(audio.begin(), 256U, 0.5F);
+        std::fill(audio.begin() + 1280, audio.end(), 0.01F);
+        delay.process(audio, 1U);
+        return audio;
+    };
+    const auto short_release = render_release(5.0F);
+    const auto long_release = render_release(400.0F);
+    double short_release_energy = 0.0;
+    double long_release_energy = 0.0;
+    for (std::size_t frame = 1280U; frame < 1792U; ++frame) {
+        short_release_energy +=
+            static_cast<double>(short_release[frame]) *
+            static_cast<double>(short_release[frame]);
+        long_release_energy +=
+            static_cast<double>(long_release[frame]) *
+            static_cast<double>(long_release[frame]);
+    }
+    require(long_release_energy > short_release_energy * 1.1,
+            "longer input-envelope Release must preserve the swell on quieter notes (short=" +
+                std::to_string(short_release_energy) + ", long=" +
+                std::to_string(long_release_energy) + ")");
+
+    auto blocked = fast;
+    blocked.diffusor_swell_threshold_db = 0.0F;
+    blocked.diffusor_swell_attack_ms = 1.0F;
+    const auto below_threshold = render(blocked, 1024U, 0.5F);
+    require(std::all_of(below_threshold.begin(), below_threshold.end(),
+                        [](float sample) { return sample == 0.0F; }),
+            "a signal below the envelope threshold must not feed the wet Diffusor");
+
+    auto dry_only = fast;
+    dry_only.mix = 0.0F;
+    tabletfx::MultiDelay dry_delay(8000.0F, 100.0F, dry_only);
+    std::array<float, 256> stereo{};
+    for (std::size_t frame = 0; frame < stereo.size() / 2U; ++frame) {
+        stereo[frame * 2U] = 0.4F;
+        stereo[frame * 2U + 1U] = -0.2F;
+    }
+    const auto original_dry = stereo;
+    dry_delay.process(stereo, 2U);
+    require(stereo == original_dry,
+            "Diffusor input-envelope swell must leave the stereo dry path unchanged");
+
+    auto other_topology = parameters;
+    other_topology.topology = tabletfx::MultiDelayTopology::quad_parallel;
+    const auto parallel_disabled = render(other_topology, 1024U, 0.5F);
+    other_topology.diffusor_swell_enabled = true;
+    const auto parallel_enabled = render(other_topology, 1024U, 0.5F);
+    require(parallel_disabled == parallel_enabled,
+            "Diffusor input-envelope controls must not affect other topologies");
+
+    auto invalid = fast;
+    invalid.diffusor_swell_threshold_db = -120.0F;
+    invalid.diffusor_swell_attack_ms = 0.0F;
+    invalid.diffusor_swell_release_ms = 6000.0F;
+    tabletfx::MultiDelay bounded(8000.0F, 100.0F, invalid);
+    const auto bounded_parameters = bounded.parameters();
+    require(bounded_parameters.diffusor_swell_threshold_db == -100.0F &&
+                bounded_parameters.diffusor_swell_attack_ms == 1.0F &&
+                bounded_parameters.diffusor_swell_release_ms == 5000.0F,
+            "Diffusor input-envelope settings must remain inside project bounds");
+
+    tabletfx::MultiDelay realtime(8000.0F, 100.0F, fast);
+    std::array<float, 512> active_audio{};
+    active_audio.fill(0.5F);
+    allocation_count.store(0U, std::memory_order_relaxed);
+    watch_allocations.store(true, std::memory_order_relaxed);
+    realtime.process(active_audio, 1U);
+    watch_allocations.store(false, std::memory_order_relaxed);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "active Diffusor input-envelope processing must not allocate");
+
+    realtime.reset();
+    active_audio.fill(0.5F);
+    realtime.process(active_audio, 1U);
+    require(std::equal(active_audio.begin(), active_audio.end(),
+                       fast_output.begin()),
+            "reset must clear the active Diffusor envelope for repeatable output");
+}
+
 void test_quad_diffusor_stereo_filters_and_spread() {
     auto parameters = impulse_parameters();
     parameters.topology = tabletfx::MultiDelayTopology::quad_diffusor;
@@ -1859,6 +1995,7 @@ int main() {
         test_global_mix_clamps_offset_and_effective_mix_endpoints();
         test_global_mix_nonfinite_offsets_fall_back_to_zero();
         test_quad_series_compounds_delays_and_routes_selected_feedback();
+        test_quad_diffusor_input_envelope_swell_is_wet_only();
         test_quad_diffusor_allpass_chain_and_project_master_controls();
         test_quad_diffusor_stereo_filters_and_spread();
         test_quad_diffusor_uses_existing_project_time_lfo();
