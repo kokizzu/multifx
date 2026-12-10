@@ -1861,5 +1861,5 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Build the Windows shared core and live host with `make -s windows-cross-build`; physical Windows playback is not covered.
 - [x] Record three-run, 10,000-callback/profile CPU metrics, 1,312,536 B native state, zero persistent memory delta, fixed 1,024 B tail scratch-array capacity, no process allocations, and zero fixed latency in `LATENCY_AND_QUALITY.md`. Host CPU is expressed as a share of callback budget and does not establish Fractal DSP or target-device load.
 - [x] Synchronize the canonical Fractal record, flagship comparison, effects matrix, research state, and this checklist; run the full native and documentation/state verification before publication.
-- [ ] Commit the validated checkpoint, push normally to the verified `main`, and confirm the published commit; record its SHA here and in `research-state.json`.
+- [x] Commit `2a4bffa7499921b9609f0dab5778928c5f41cdc3`, push normally to `origin/main`, fetch, and verify HEAD matches upstream at zero ahead/behind.
 - [ ] Manual listening, physical Fractal comparison, exact Mark II Turbo/installed firmware applicability, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain open; no Fractal setting/DSP/sound parity is claimed.
