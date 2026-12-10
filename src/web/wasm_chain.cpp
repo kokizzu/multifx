@@ -2820,6 +2820,16 @@ public:
         delay->configure(parameters);
     }
 
+    void configure_multi_delay_input_select(
+        std::uint32_t input_select) noexcept {
+        auto* delay = static_cast<tabletfx::MultiDelay*>(effects_[72].effect.get());
+        auto parameters = delay->parameters();
+        parameters.input_select = input_select <= 2U
+            ? static_cast<tabletfx::MultiDelayInputSelect>(input_select)
+            : tabletfx::MultiDelayInputSelect::sum;
+        delay->configure(parameters);
+    }
+
     void configure_multi_delay_topology(
         std::uint32_t topology, float series_feedback,
         std::uint32_t feedback_send, std::uint32_t feedback_return,
@@ -9517,6 +9527,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_global(
         as_chain(opaque)->configure_multi_delay_global(
             tempo_bpm, low_cut_hz, high_cut_hz, input_gain_db, mix, level_db,
             global_mix_enabled, global_mix_offset);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_input_select(
+    void* opaque, std::uint32_t input_select) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_multi_delay_input_select(input_select);
     }
 }
 

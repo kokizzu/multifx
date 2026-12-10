@@ -29,6 +29,15 @@ enum class MultiDelayTopology : std::uint32_t {
     quad_tape,
 };
 
+// Fractal's November 2026 Blocks Guide names LEFT, RIGHT, and SUM L+R for
+// Multitap Delay, with SUM as its default. These selector values and their
+// routing through the project-authored Multi-Delay remain project choices.
+enum class MultiDelayInputSelect : std::uint32_t {
+    left = 0U,
+    right = 1U,
+    sum = 2U,
+};
+
 // Preserve Sine/Triangle/Square raw IDs 0–2. The guide also names Saw Up,
 // Saw Down, Random, Log, Exponential, Trapezoid, and Astable; the exact shape
 // transfer functions below remain project-authored.
@@ -186,6 +195,10 @@ struct MultiDelayParameters {
     float diffusor_swell_threshold_db = -70.0F;
     float diffusor_swell_attack_ms = 400.0F;
     float diffusor_swell_release_ms = 15.0F;
+    // Selects the source for wet delay excitation and input-driven detectors.
+    // The stereo dry path is unchanged. Mono input uses its sole channel for
+    // every selection. SUM preserves the existing half-sum default behavior.
+    MultiDelayInputSelect input_select = MultiDelayInputSelect::sum;
 };
 
 /*

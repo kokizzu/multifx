@@ -217,6 +217,15 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
         parameters.topology = parameters_.topology;
         break;
     }
+    switch (parameters.input_select) {
+    case MultiDelayInputSelect::left:
+    case MultiDelayInputSelect::right:
+    case MultiDelayInputSelect::sum:
+        break;
+    default:
+        parameters.input_select = parameters_.input_select;
+        break;
+    }
     parameters.series_feedback = bounded(parameters.series_feedback,
         parameters_.series_feedback, -kMaximumSeriesFeedback,
         kMaximumSeriesFeedback);
@@ -1285,19 +1294,31 @@ void MultiDelay::process(std::span<float> interleaved,
     const std::size_t frames = interleaved.size() /
                                static_cast<std::size_t>(channels);
     const float mix = effective_mix_;
+    const MultiDelayInputSelect input_select = parameters_.input_select;
     for (std::size_t frame = 0; frame < frames; ++frame) {
         const std::size_t offset = frame * static_cast<std::size_t>(channels);
         const float dry_left = safe_signal(interleaved[offset]);
         const float dry_right = channels == 2U
             ? safe_signal(interleaved[offset + 1U]) : dry_left;
-        const float summed_input = channels == 2U
-            ? 0.5F * (dry_left + dry_right)
-            : dry_left;
+        float selected_input = dry_left;
+        if (channels == 2U) {
+            switch (input_select) {
+            case MultiDelayInputSelect::left:
+                selected_input = dry_left;
+                break;
+            case MultiDelayInputSelect::right:
+                selected_input = dry_right;
+                break;
+            case MultiDelayInputSelect::sum:
+                selected_input = 0.5F * (dry_left + dry_right);
+                break;
+            }
+        }
         const float effect_input = safe_signal(
-            summed_input * input_gain_linear_);
+            selected_input * input_gain_linear_);
 
         if (ducker_active_) {
-            const float detector_peak = std::min(std::abs(summed_input), 1.0F);
+            const float detector_peak = std::min(std::abs(selected_input), 1.0F);
             const float envelope_coefficient =
                 detector_peak > ducker_envelope_
                     ? ducker_attack_coefficient_

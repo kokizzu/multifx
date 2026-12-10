@@ -6064,6 +6064,7 @@ const multiDelayLfoControls = [...document.querySelectorAll("[data-multi-delay-l
   ));
 const multiDelayTempo = document.querySelector("#multi-delay-tempo");
 const multiDelayTopology = document.querySelector("#multi-delay-topology");
+const multiDelayInputSelect = document.querySelector("#multi-delay-input-select");
 const multiDelayLowCut = document.querySelector("#multi-delay-low-cut");
 const multiDelayHighCut = document.querySelector("#multi-delay-high-cut");
 const multiDelayInputGain = document.querySelector("#multi-delay-input-gain");
@@ -6125,7 +6126,8 @@ const multiDelayTimeLimit = document.querySelector("#multi-delay-time-limit");
 const multiDelayControls = [
   ...multiDelayLineControls.flatMap((line) => Object.values(line)),
   ...multiDelayLfoControls.flatMap((lfo) => Object.values(lfo)),
-  multiDelayTopology, multiDelayTempo, multiDelayLowCut, multiDelayHighCut,
+  multiDelayTopology, multiDelayInputSelect, multiDelayTempo,
+  multiDelayLowCut, multiDelayHighCut,
   multiDelayInputGain, multiDelayMix, multiDelayGlobalMixEnabled,
   multiDelayGlobalMixOffset, multiDelayLevel,
   multiDelaySeriesFeedback, multiDelaySeriesSend, multiDelaySeriesReturn,
@@ -9268,6 +9270,7 @@ function updateMultiDelayOptions() {
     ducker,
     diffusorOutput,
     topology,
+    inputSelect: Number(multiDelayInputSelect.value),
     tempoBpm: Number(multiDelayTempo.value),
     lowCutHz: Number(multiDelayLowCut.value),
     highCutHz: Number(multiDelayHighCut.value),
@@ -9294,6 +9297,8 @@ function updateMultiDelayOptions() {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = text;
   };
+  show(multiDelayInputSelect,
+    ["Left", "Right", "Sum L+R"][value.inputSelect] || "Sum L+R");
   const diffusor = value.topology === 2;
   const diffusorFilterLfo = value.diffusorOutput.lfo;
   const diffusorSwell = value.diffusorOutput.envelope;
@@ -37287,6 +37292,7 @@ async function runBrowserSelfTest() {
       firstLine.crossFeedback.value = "25";
       firstLine.level.value = "80";
       firstLine.pan.value = "25";
+      multiDelayInputSelect.value = "1";
       multiDelayTempo.value = "96";
       multiDelayLowCut.value = "100";
       multiDelayHighCut.value = "8000";
@@ -37313,6 +37319,7 @@ async function runBrowserSelfTest() {
           line?.timeMs !== testTimeMs || line.timeMode !== 1 || line.division !== 10 ||
           line.feedback !== -0.2 || line.crossFeedback !== 0.25 ||
           line.level !== 0.8 || line.pan !== 0.25 ||
+          message.value.inputSelect !== 1 ||
           timeLfo?.length !== 2 ||
           timeLfo[0]?.waveform !== 8 || timeLfo[0]?.phaseDegrees !== 135 ||
           timeLfo[0]?.rateHz !== 3.25 || timeLfo[0]?.tempoSync !== 1 ||
@@ -37337,6 +37344,7 @@ async function runBrowserSelfTest() {
           message.value.tempoBpm !== 96 || message.value.lowCutHz !== 100 ||
           message.value.highCutHz !== 8000 || message.value.inputGainDb !== 3 ||
           message.value.mix !== 0.4 || message.value.levelDb !== -3 ||
+          multiDelayInputSelect.parentElement.querySelector("output").value !== "Right" ||
           firstLine.timeMs.parentElement.querySelector("output").value !== `${testTimeMs} ms` ||
           firstLine.timeMode.parentElement.querySelector("output").value !== "Tempo" ||
           firstLine.division.parentElement.querySelector("output").value !== "Sixteenth" ||
@@ -41355,6 +41363,7 @@ async function runBrowserSelfTest() {
            processorReady,
            getWorkletNode: () => workletNode,
            getDecodedAudio: () => decodedAudio,
+           setDecodedAudio: (value) => { decodedAudio = value; },
            getAudioContext: () => audioContext,
            enabledEffects,
            stopSource,
@@ -41372,6 +41381,7 @@ async function runBrowserSelfTest() {
              lineControls: multiDelayLineControls,
              lfoControls: multiDelayLfoControls,
              topology: multiDelayTopology,
+             inputSelect: multiDelayInputSelect,
              tempo: multiDelayTempo,
              lowCut: multiDelayLowCut,
              highCut: multiDelayHighCut,

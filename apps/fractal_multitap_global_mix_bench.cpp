@@ -68,6 +68,8 @@ void run_profile(std::string_view label,
               << " memory_bytes=" << delay.memory_bytes()
               << " global_mix_enabled=" << parameters.global_mix_enabled
               << " offset_pp=" << parameters.global_mix_offset * 100.0F
+              << " input_select="
+              << static_cast<std::uint32_t>(parameters.input_select)
               << " ring_mod_master_mix=" << parameters.master_ring_mod_mix
               << " ring_mod_master_frequency_scale="
               << parameters.master_ring_mod_frequency_scale
@@ -135,13 +137,24 @@ int main() {
     std::cout << std::fixed << std::setprecision(4)
               << "Project-authored Multi-Delay Global Mix, per-tap Ring Mod, "
               << "Chorus, Comb, wet Ducker, and Diffusor input-envelope "
-              << "swell benchmark; 48 kHz, "
+              << "swell and Fractal-style input-select benchmark; 48 kHz, "
               << "128-frame callbacks (2.6667 ms deadline), "
               << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
               << " measured callbacks. Percentages are isolated processor-call "
               << "cost, not total-chain or device latency.\n";
 
     run_profile("default-stereo", {}, 2U);
+
+    tabletfx::MultiDelayParameters input_select{};
+    input_select.topology = tabletfx::MultiDelayTopology::quad_tap;
+    input_select.time_ms = {45.0F, 90.0F, 135.0F, 180.0F};
+    input_select.mix = 1.0F;
+    input_select.input_select = tabletfx::MultiDelayInputSelect::sum;
+    run_profile("quad-tap-input-select-sum", input_select, 2U);
+    input_select.input_select = tabletfx::MultiDelayInputSelect::left;
+    run_profile("quad-tap-input-select-left", input_select, 2U);
+    input_select.input_select = tabletfx::MultiDelayInputSelect::right;
+    run_profile("quad-tap-input-select-right", input_select, 2U);
 
     tabletfx::MultiDelayParameters offset{};
     offset.global_mix_offset = 0.2F;

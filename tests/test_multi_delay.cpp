@@ -580,6 +580,157 @@ void test_multi_delay_wet_ducker_and_project_bounds() {
             "wet Ducker gain must not alter the outer delay feedback loops");
 }
 
+void test_multi_delay_input_select_routes_wet_source_and_detectors() {
+    using tabletfx::MultiDelayInputSelect;
+    using tabletfx::MultiDelayTopology;
+
+    const auto render_impulse = [](MultiDelayInputSelect input_select,
+                                   float left, float right, float mix) {
+        auto parameters = impulse_parameters();
+        parameters.topology = MultiDelayTopology::quad_tap;
+        parameters.time_ms.fill(1.0F);
+        parameters.level = {1.0F, 0.0F, 0.0F, 0.0F};
+        parameters.pan.fill(0.5F);
+        parameters.input_select = input_select;
+        parameters.mix = mix;
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+        std::array<float, 128> audio{};
+        audio[0] = left;
+        audio[1] = right;
+        delay.process(audio, 2U);
+        return audio;
+    };
+
+    const auto left_only = render_impulse(
+        MultiDelayInputSelect::left, 0.8F, 0.2F, 1.0F);
+    const auto right_only = render_impulse(
+        MultiDelayInputSelect::right, 0.8F, 0.2F, 1.0F);
+    const auto sum = render_impulse(
+        MultiDelayInputSelect::sum, 0.8F, 0.2F, 1.0F);
+    const auto default_sum = [&] {
+        auto parameters = impulse_parameters();
+        parameters.topology = MultiDelayTopology::quad_tap;
+        parameters.time_ms.fill(1.0F);
+        parameters.level = {1.0F, 0.0F, 0.0F, 0.0F};
+        parameters.pan.fill(0.5F);
+        parameters.mix = 1.0F;
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+        std::array<float, 128> audio{};
+        audio[0] = 0.8F;
+        audio[1] = 0.2F;
+        delay.process(audio, 2U);
+        return audio;
+    }();
+    require(left_only[16] > right_only[16] * 3.9F &&
+                std::abs(sum[16] - left_only[16] * 0.625F) < 1.0e-6F,
+            "LEFT, RIGHT, and SUM input selection must route only the wet excitation");
+    require(sum == default_sum,
+            "default SUM L+R must preserve the current stereo wet signal exactly");
+
+    auto invalid = impulse_parameters();
+    invalid.input_select = static_cast<MultiDelayInputSelect>(99U);
+    tabletfx::MultiDelay sanitized(8000.0F, 100.0F, invalid);
+    require(sanitized.parameters().input_select == MultiDelayInputSelect::sum,
+            "invalid input selection must fall back to the safe SUM default");
+
+    const auto render_constant_stereo = [](MultiDelayTopology topology,
+                                           MultiDelayInputSelect input_select,
+                                           float left, float right,
+                                           bool enable_ducker,
+                                           bool enable_swell) {
+        auto parameters = impulse_parameters();
+        parameters.topology = topology;
+        parameters.time_ms = {1.0F, 2.0F, 3.0F, 4.0F};
+        parameters.input_select = input_select;
+        parameters.mix = 1.0F;
+        parameters.master_feedback = 0.5F;
+        parameters.ducker_threshold_db = -20.0F;
+        parameters.ducker_attenuation_db = enable_ducker ? 30.0F : 0.0F;
+        parameters.ducker_release_ms = 250.0F;
+        parameters.diffusor_swell_enabled = enable_swell;
+        parameters.diffusor_swell_threshold_db = -20.0F;
+        parameters.diffusor_swell_attack_ms = 10.0F;
+        parameters.diffusor_swell_release_ms = 50.0F;
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+        std::array<float, 1024> audio{};
+        for (std::size_t frame = 0; frame < audio.size() / 2U; ++frame) {
+            audio[frame * 2U] = left;
+            audio[frame * 2U + 1U] = right;
+        }
+        delay.process(audio, 2U);
+        return audio;
+    };
+
+    const auto left_detected = render_constant_stereo(
+        MultiDelayTopology::quad_tap, MultiDelayInputSelect::left,
+        0.05F, 0.8F, true, false);
+    const auto left_detected_without_other_channel = render_constant_stereo(
+        MultiDelayTopology::quad_tap, MultiDelayInputSelect::left,
+        0.05F, 0.05F, true, false);
+    require(left_detected == left_detected_without_other_channel,
+            "the wet Ducker detector must follow the selected input, not the unused side");
+
+    const auto swell_selected_left = render_constant_stereo(
+        MultiDelayTopology::quad_diffusor, MultiDelayInputSelect::left,
+        0.05F, 0.8F, false, true);
+    const auto swell_selected_left_with_equal_sides = render_constant_stereo(
+        MultiDelayTopology::quad_diffusor, MultiDelayInputSelect::left,
+        0.05F, 0.05F, false, true);
+    require(swell_selected_left == swell_selected_left_with_equal_sides,
+            "the Diffusor input-envelope detector must follow the selected input");
+
+    auto dry_parameters = impulse_parameters();
+    dry_parameters.mix = 0.0F;
+    for (const auto selection : {MultiDelayInputSelect::left,
+                                 MultiDelayInputSelect::right,
+                                 MultiDelayInputSelect::sum}) {
+        auto parameters = dry_parameters;
+        parameters.input_select = selection;
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+        std::array<float, 64> audio{};
+        for (std::size_t frame = 0; frame < audio.size() / 2U; ++frame) {
+            audio[frame * 2U] = 0.01F * static_cast<float>(frame + 1U);
+            audio[frame * 2U + 1U] = -0.02F * static_cast<float>(frame + 1U);
+        }
+        const auto original = audio;
+        delay.process(audio, 2U);
+        require(audio == original,
+                "Multi-Delay input selection must keep the stereo dry path unchanged");
+    }
+
+    const auto render_mono = [](MultiDelayInputSelect input_select) {
+        auto parameters = impulse_parameters();
+        parameters.topology = MultiDelayTopology::quad_tap;
+        parameters.time_ms.fill(1.0F);
+        parameters.level = {1.0F, 0.0F, 0.0F, 0.0F};
+        parameters.input_select = input_select;
+        parameters.mix = 1.0F;
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+        std::array<float, 64> audio{};
+        audio[0] = 0.5F;
+        delay.process(audio, 1U);
+        return audio;
+    };
+    require(render_mono(MultiDelayInputSelect::left) ==
+                render_mono(MultiDelayInputSelect::right) &&
+                render_mono(MultiDelayInputSelect::left) ==
+                render_mono(MultiDelayInputSelect::sum),
+            "mono input must remain usable for every stereo-source selection");
+
+    auto realtime_parameters = impulse_parameters();
+    realtime_parameters.topology = MultiDelayTopology::quad_tap;
+    realtime_parameters.input_select = MultiDelayInputSelect::right;
+    tabletfx::MultiDelay realtime(48000.0F, 1000.0F, realtime_parameters);
+    std::array<float, 512> realtime_audio{};
+    realtime_audio.fill(0.25F);
+    allocation_count.store(0U, std::memory_order_relaxed);
+    watch_allocations.store(true, std::memory_order_relaxed);
+    realtime.process(realtime_audio, 2U);
+    watch_allocations.store(false, std::memory_order_relaxed);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "stereo input selection must not allocate in process()");
+}
+
 void test_filter_lfo_modulates_feedback_repeats_not_first_echo() {
     const auto render = [](tabletfx::MultiDelayParameters parameters) {
         tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
@@ -1986,6 +2137,7 @@ int main() {
         test_per_tap_bandpass_filters_only_feedback_returns();
         test_multi_delay_comb_filter_modes_and_project_bounds();
         test_multi_delay_wet_ducker_and_project_bounds();
+        test_multi_delay_input_select_routes_wet_source_and_detectors();
         test_filter_lfo_modulates_feedback_repeats_not_first_echo();
         test_quad_tape_motor_speed_scales_times_and_bends_echo_pitch();
         test_self_feedback_and_negative_phase();

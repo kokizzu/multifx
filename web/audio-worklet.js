@@ -138,6 +138,9 @@ function configureMultiDelay(module, chain, parameters = {}) {
     Number(parameters.globalMixEnabled ?? 0),
     Number(parameters.globalMixOffset ?? 0),
   );
+  module._tf_chain_set_multi_delay_input_select(
+    chain, Number(parameters.inputSelect ?? 2),
+  );
   module._tf_chain_set_multi_delay_topology(
     chain, Number(parameters.topology ?? 0),
     Number(parameters.seriesFeedback ?? 0),

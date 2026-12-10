@@ -234,6 +234,7 @@ def build_web() -> None:
         "_tf_chain_set_uni_verse_vibe",
         "_tf_chain_set_multi_delay_line",
         "_tf_chain_set_multi_delay_global",
+        "_tf_chain_set_multi_delay_input_select",
         "_tf_chain_set_multi_delay_topology",
         "_tf_chain_set_multi_delay_time_lfo",
         "_tf_chain_set_multi_delay_chorus_lfo",

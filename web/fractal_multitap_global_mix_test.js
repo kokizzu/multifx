@@ -6,6 +6,7 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     processorReady,
     getWorkletNode,
     getDecodedAudio,
+    setDecodedAudio,
     getAudioContext,
     enabledEffects,
     stopSource,
@@ -39,6 +40,7 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     port.addEventListener("message", onMessage);
     port.postMessage({ type: "test-barrier", token });
   });
+  let originalDecodedAudio = null;
   const rmsDifference = (left, right, channels) => {
     const frameCount = Math.floor(Math.min(left.length, right.length) / channels);
     const maximumOffset = Math.min(128, Math.floor(frameCount / 4));
@@ -86,6 +88,7 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     await processorReady;
     const workletNode = getWorkletNode();
     const decodedAudio = getDecodedAudio();
+    originalDecodedAudio = decodedAudio;
     const audioContext = getAudioContext();
     if (!workletNode || !decodedAudio || !audioContext) {
       throw new Error("Multitap Global Mix test requires the ready browser chain and local guitar audio.");
@@ -98,6 +101,9 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         controls.globalMixOffset.value !== "0" ||
         controls.globalMixOffset.min !== "-50" ||
         controls.globalMixOffset.max !== "50" ||
+        controls.inputSelect.value !== "2" ||
+        controls.inputSelect.parentElement.querySelector("output")?.value !== "Sum L+R" ||
+        defaults.inputSelect !== 2 ||
         defaults.globalMixEnabled !== false || defaults.globalMixOffset !== 0 ||
         defaults.ringMod?.masterMix !== 0 ||
         defaults.ringMod?.masterFrequencyScale !== 1 ||
@@ -161,7 +167,7 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
           line.chorusDepthMs.value !== "0" ||
           line.chorusRateHz.disabled || line.chorusDepthMs.disabled) ||
         controls.ringModPanel.classList.contains("is-hidden")) {
-      throw new Error("Multi-Delay category, picker ID, or default-off Global Mix/Ring Mod/Chorus controls are invalid.");
+      throw new Error("Multi-Delay category, picker ID, SUM input default, or default-off Global Mix/Ring Mod/Chorus controls are invalid.");
     }
     controls.topology.value = "2";
     updateOptions();
@@ -256,6 +262,7 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         lfo.depthMs.value = "0";
       });
       controls.topology.value = "0";
+      controls.inputSelect.value = "2";
       controls.tempo.value = "120";
       controls.lowCut.value = "20";
       controls.highCut.value = "20000";
@@ -304,7 +311,7 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     const captureAt = async (
       enabled, offsetPoints, ringModEnabled = false, chorusEnabled = false,
       bandpassMasterQ = null, bandpassLfoDepthOctaves = null,
-      duckerSettings = null, diffusorSettings = null,
+      duckerSettings = null, diffusorSettings = null, inputSelect = null,
     ) => {
       setControls();
       controls.globalMixEnabled.checked = enabled;
@@ -361,6 +368,15 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
           controls.diffusorSwellControls.releaseMs.value =
             String(swell.releaseMs ?? 15);
         }
+      }
+      if (inputSelect !== null) {
+        controls.inputSelect.value = String(inputSelect);
+        controls.topology.value = "3";
+        controls.mix.value = "100";
+        controls.lineControls.forEach((line, index) => {
+          line.level.value = index === 0 ? "100" : "0";
+          line.pan.value = "50";
+        });
       }
       if (chorusEnabled) {
         controls.lineControls[0].timeMs.value = "10";
@@ -421,6 +437,30 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     const baseline = await captureAt(false, 0);
     const storedDisabled = await captureAt(false, 20);
     const enabled = await captureAt(true, 20);
+    const inputLeft = await captureAt(false, 0, false, false,
+      null, null, null, null, 0);
+    const inputRight = await captureAt(false, 0, false, false,
+      null, null, null, null, 1);
+    const inputSum = await captureAt(false, 0, false, false,
+      null, null, null, null, 2);
+    const syntheticInput = audioContext.createBuffer(
+      2, decodedAudio.length, audioContext.sampleRate,
+    );
+    const syntheticLeftChannel = syntheticInput.getChannelData(0);
+    const syntheticRightChannel = syntheticInput.getChannelData(1);
+    for (let frame = 0; frame < syntheticInput.length; frame += 1) {
+      const time = frame / audioContext.sampleRate;
+      syntheticLeftChannel[frame] = 0.25 * Math.sin(2 * Math.PI * 220 * time);
+      syntheticRightChannel[frame] = 0.25 * Math.sin(2 * Math.PI * 440 * time);
+    }
+    setDecodedAudio(syntheticInput);
+    const syntheticInputLeft = await captureAt(false, 0, false, false,
+      null, null, null, null, 0);
+    const syntheticInputRight = await captureAt(false, 0, false, false,
+      null, null, null, null, 1);
+    const syntheticInputSum = await captureAt(false, 0, false, false,
+      null, null, null, null, 2);
+    setDecodedAudio(decodedAudio);
     const ringModEnabled = await captureAt(false, 0, true);
     const chorusEnabled = await captureAt(false, 0, false, true);
     const bandpassBypassed = await captureAt(false, 0, false, false, 0);
@@ -521,6 +561,27 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     );
     const disabledRms = rmsDifference(baseline, storedDisabled, reference.channels);
     const enabledRms = rmsDifference(baseline, enabled, reference.channels);
+    const inputSourceDifference = rmsDifference(
+      inputLeft, inputRight, reference.channels,
+    );
+    const selectedInputAverage = new Float32Array(inputSum.length);
+    for (let index = 0; index < selectedInputAverage.length; index += 1) {
+      selectedInputAverage[index] = 0.5 * (inputLeft[index] + inputRight[index]);
+    }
+    const inputSumAverage = rmsDifference(
+      inputSum, selectedInputAverage, reference.channels,
+    );
+    const syntheticInputDifference = rmsDifference(
+      syntheticInputLeft, syntheticInputRight, reference.channels,
+    );
+    const syntheticInputAverage = new Float32Array(syntheticInputSum.length);
+    for (let index = 0; index < syntheticInputAverage.length; index += 1) {
+      syntheticInputAverage[index] = 0.5 *
+        (syntheticInputLeft[index] + syntheticInputRight[index]);
+    }
+    const syntheticInputSumAverage = rmsDifference(
+      syntheticInputSum, syntheticInputAverage, reference.channels,
+    );
     const ringModRms = rmsDifference(baseline, ringModEnabled, reference.channels);
     const chorusRms = rmsDifference(baseline, chorusEnabled, reference.channels);
     const bandpassRms = rmsDifference(
@@ -567,6 +628,18 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         `${diffusorFilterLfoRms.rms}.`,
       );
     }
+    if (inputSumAverage.rms > 1.0e-6 || inputSumAverage.offsetFrames !== 0) {
+      throw new Error(
+        `Multi-Delay SUM input selection must average the selected Left and Right wet paths (RMS ${inputSumAverage.rms}, offset ${inputSumAverage.offsetFrames}).`,
+      );
+    }
+    if (syntheticInputDifference.rms < 1.0e-5 ||
+        syntheticInputSumAverage.rms > 1.0e-6 ||
+        syntheticInputSumAverage.offsetFrames !== 0) {
+      throw new Error(
+        `Multi-Delay input selection must route distinct stereo browser input and SUM must match the wet average (difference ${syntheticInputDifference.rms}, SUM RMS ${syntheticInputSumAverage.rms}, offset ${syntheticInputSumAverage.offsetFrames}).`,
+      );
+    }
     if (dryDiffusorSwellDifference.rms > 1.0e-7 ||
         dryDiffusorSwellDifference.offsetFrames !== 0) {
       throw new Error(
@@ -588,6 +661,12 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       disabledCaptureOffsetFrames: disabledRms.offsetFrames,
       enabledPlus20ppRms: enabledRms.rms,
       enabledCaptureOffsetFrames: enabledRms.offsetFrames,
+      inputLeftRightOutputDifferenceRms: inputSourceDifference.rms,
+      inputSumVsAverageRms: inputSumAverage.rms,
+      inputSumCaptureOffsetFrames: inputSumAverage.offsetFrames,
+      syntheticLeftRightOutputDifferenceRms: syntheticInputDifference.rms,
+      syntheticSumVsAverageRms: syntheticInputSumAverage.rms,
+      syntheticSumCaptureOffsetFrames: syntheticInputSumAverage.offsetFrames,
       ringModOutputDifferenceRms: ringModRms.rms,
       ringModCaptureOffsetFrames: ringModRms.offsetFrames,
       chorusOutputDifferenceRms: chorusRms.rms,
@@ -609,6 +688,7 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     };
   } finally {
     const workletNode = getWorkletNode();
+    setDecodedAudio(originalDecodedAudio);
     stopSource(false);
     if (workletNode) {
       workletNode.port.postMessage({ type: "active", value: false });

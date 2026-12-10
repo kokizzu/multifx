@@ -4,53 +4,47 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "5581da00b37c2b491134db86fc4fea0916acbeaa",
+  "previous_checkpoint_commit": "54da19cf7ae18ebe613a7495eaca21820816caac",
   "latest_audit": {
-    "name": "Line 6 Helix Stadium XL seven-band Parametric EQ source recheck",
+    "name": "Fractal FM9-family Multi-Delay Input Select",
     "date": "2026-12-10",
-    "device": "Line 6 Helix Stadium XL hardware and full Helix Stadium Native; installed hardware firmware and plugin version are unknown.",
-    "feature": "Source-only recheck of the existing project-authored seven-band Parametric EQ at Equalizer picker ID 114; no DSP or inventory change.",
-    "category": "Equalizer",
-    "picker_index": 114,
-    "documented_controls": "The Line 6 model catalogue labels Parametric Mono/Stereo, Line 6 Original, initial appearance v1.0. The current live manual selector displays v1.4 Rev D / v1.3 Rev B / v1.2; its hardware preset-import note says Simple EQ, Low/High Cut, Low/High Shelf and legacy 5-band Parametric are replaced by a 7-band Parametric with settings preserved, with improved peak Q and more precise low/high-cut slopes. The Stadium Native FAQ separately lists seven bands, per-band bypass and adjustable slopes for Native. The checked hardware Effects manual gives no model-specific parameter table and directs users to Home > Edit. Exact hardware controls, ranges/defaults, DSP and latency remain unpublished.",
-    "project_controls": "The existing seven-band PEQ at picker ID 114 remains project-authored. Its controls, ranges, defaults, and measurements remain recorded in the implementation checklist and comparison matrix; they are not Line 6 settings, DSP, or sound parity. This source recheck changes no code, picker entry, or active model count.",
-    "status": "Source-only audit complete. Hardware migration evidence is separated from Native-specific control evidence; exact hardware parameters remain unknown. Automated documentation/state checks pass; no DSP changed.",
+    "device": "Fractal FM9 family; exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.",
+    "feature": "Project-authored LEFT/RIGHT/SUM L+R wet Input Select on existing Multi-Delay Delay picker ID 72; no new row or active model count change.",
+    "category": "Delay",
+    "picker_index": 72,
+    "documented_controls": "The November 2026 Blocks Guide, printed p. 4, documents LEFT, RIGHT, and SUM L+R with SUM as the default; its Multitap Delay Mix page lists Input Select on printed p. 68. Mono fallback, detector routing, and the project's half-sum law are not specified.",
+    "project_controls": "Left and Right select one stereo input channel; Sum preserves the prior half-sum wet excitation. The choice also routes the existing wet Ducker and Diffusor swell detectors. Stereo dry output is unchanged; mono input uses its only channel for all options. State is 541,152 B at 48 kHz stereo (+8 B); no new buffer, fixed latency, or process allocation is added. These are project choices, not Fractal settings, routing, DSP, or sound parity.",
+    "status": "Implemented and automated-verified at existing Delay ID 72. Native, local prerecorded-guitar browser/WASM, synthetic-stereo browser routing, full native suite, MinGW shared-core build, WASAPI host test, and benchmark pass. Exact Mark II Turbo applicability and installed firmware remain unknown.",
     "verification": {
-      "sources": "Rechecked the current Line 6 model catalogue, live Stadium preset-import and Effects manuals, and Stadium Native FAQ on 2026-12-10. Hardware migration and Native-only control wording are recorded separately.",
-      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass. No native/browser/performance rerun was needed because no processor code changed; prior automated effect verification remains recorded in IMPLEMENTATION_CHECKLIST.md."
+      "sources": "Checked the November 2026 Fractal Audio Blocks Guide and FM9 Downloads page on 2026-12-10. The guide names LEFT, RIGHT, and default SUM L+R; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "native": "make -s test-fractal-multitap-global-mix and make -s test pass, including source selection, default identity, detector routing, dry path, mono fallback, bounds, and no-allocation coverage; full suite is 167/167 CTests, 13 fixture-safety tests, and 6 descriptor tests.",
+      "browser": "HeadlessChrome 151 browser/WASM Play and browser/native chain comparison pass. The local Guitar-TECHS DI is dual-mono and therefore yields zero Left/Right and Sum/average differences; synthetic stereo Play yields Left/Right RMS difference 0.1289907725 and Sum/average RMS difference 6.932181641374297e-8.",
+      "windows": "make -s windows-cross-build passes 102/102 MinGW steps; make -s test-windows-host passes 1/1 WASAPI processor regression. No physical Windows playback was run.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms deadline, 3,000 warm-up/20,000 measured. Quad-Tap Sum/Left/Right p95 shares are 0.3139/0.2595/0.2479%; all have 0/20,000 misses. State is 541,152 B. No matched pre-change run was captured, so incremental selector CPU cost is unknown; desktop shares are not target-device or Fractal DSP estimates.",
+      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after synchronization."
     },
     "remaining": [
-      "Exact current hardware Parametric parameter names, ranges, defaults, and per-band bypass/slope controls are not published in the checked pages; inspect the model on a physical Stadium unit when available.",
-      "Installed hardware firmware/plugin version, manual listening, physical Stadium comparison, and sustained target-device timing remain open."
+      "Manual listening, physical FM9 comparison, exact Mark II Turbo applicability and installed firmware, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual.",
+      "No Fractal Input Select routing, DSP, latency, or sound parity is claimed."
     ],
     "official_sources": [
       {
-        "title": "Helix Stadium Models",
-        "url": "https://line6.com/helix-stadium-models/",
-        "revision": "Current catalogue checked 2026-12-10; Parametric is Mono/Stereo, Line 6 Original, first appearance v1.0; catalogue describes hardware and full Native."
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "revision": "November 2026, printed pp. 4 and 68; checked 2026-12-10."
       },
       {
-        "title": "Helix Stadium Presets manual",
-        "url": "https://manuals.line6.com/en/helix-stadium/live/presets",
-        "revision": "Current selector displays v1.4 Rev D / v1.3 Rev B / v1.2; hardware import migration note; checked 2026-12-10. Installed hardware firmware unknown."
-      },
-      {
-        "title": "Helix Stadium Effects manual",
-        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "revision": "Current selector displays v1.4 Rev D / v1.3 Rev B / v1.2; category-level model documentation and Home > Edit instruction; checked 2026-12-10."
-      },
-      {
-        "title": "Helix Stadium Native FAQ",
-        "url": "https://kb.line6.com/helix-stadium-native-faq",
-        "revision": "Current FAQ checked 2026-12-10; explicitly lists Native seven-band EQ, per-band bypass, and adjustable slopes; not a complete hardware parameter table."
+        "title": "FM9 Downloads and firmware",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Firmware v12.0 listing checked 2026-12-10; lists FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware unknown."
       }
     ]
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "HeadRush Prime",
-    "next_feature": "The Resonator Mix-page project controls are complete. Select the next eligible exact-source-supported gap from the existing flagship comparison/checklist, preserving effect categories and picker/model counts, then continue through all remaining eligible rows.",
-    "qualification": "Resonator Output Level, Balance, and Global Mix are project-authored per-effect controls. The manufacturer's Balance law and Global Mix equation, FM9 Mark II Turbo applicability, and installed firmware remain unknown. Preserve independent expression-volume, footswitch-display, and general-research queues."
+    "next_device": "Fender Tone Master Pro",
+    "next_feature": "Recheck Large Plate Low Damp against the current official Model Guide v1.1.100 / Rev. A, printed p. 54, and current v1.8.87 release notes. If the source still supports the control role, implement it only on the existing Plate Reverb path and keep it distinct from the post-reverb Low Tone shelves and shared reverb wrappers; otherwise record the exact source limitation and continue.",
+    "qualification": "Fender documents the Low Damp role but not its numeric range, default, curve, or routing; project choices must be identified as such. The v1.8.87 release notes do not establish installed firmware. Preserve effect categories and picker/model counts, and keep expression-volume, footswitch-display, and general-research queues independent."
   },
   "completed_checkpoints": [
     {
@@ -4530,20 +4524,55 @@
           "revision": "Current FAQ checked 2026-12-10; explicitly lists Native seven-band EQ, per-band bypass, and adjustable slopes; not a complete hardware parameter table."
         }
       ]
+    },
+    {
+      "date": "2026-12-10",
+      "device": "Fractal FM9 family; exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.",
+      "name": "Fractal FM9-family Multi-Delay Input Select",
+      "feature": "Project-authored LEFT/RIGHT/SUM L+R wet Input Select on existing Multi-Delay Delay picker ID 72; no new row or active model count change.",
+      "category": "Delay",
+      "picker_index": 72,
+      "display_number": 73,
+      "documented_controls": "The November 2026 Blocks Guide, printed p. 4, documents LEFT, RIGHT, and SUM L+R with SUM as the default; its Multitap Delay Mix page lists Input Select on printed p. 68. Mono fallback, routing to detectors, and the project's half-sum law are not specified by the guide.",
+      "project_controls": "Left and Right select one stereo input channel; Sum uses the existing half-sum to preserve prior wet excitation. The choice also routes the existing wet Ducker and Diffusor swell detectors. Stereo dry output is unchanged; mono input uses its only channel for all options. At 48 kHz stereo, complete object-inclusive Multi-Delay state is 541,152 B (+8 B); no new delay buffer, fixed latency, or process allocation is added. These are project choices, not Fractal settings, routing, DSP, or sound parity.",
+      "status": "Implemented and automated-verified at existing Delay ID 72. Native, local prerecorded-guitar browser/WASM, synthetic-stereo browser routing, full native suite, MinGW shared-core build, WASAPI host test, and benchmark pass. Exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "verification": {
+        "native": "make -s test-fractal-multitap-global-mix passes Left/Right/Sum wet-source selection, default Sum identity, invalid enum fallback, selected-input Ducker and Diffusor detection, stereo dry-path preservation, mono fallback, and zero process allocations. make -s test passes 167/167 CTests, 13 fixture-safety tests, 6 effect-descriptor tests, and documentation validation.",
+        "browser": "make -s web-test-fractal-multitap-global-mix passes HeadlessChrome 151, browser/native chain comparison, and local prerecorded Guitar-TECHS DI Play. That fixture is dual-mono: Left/Right difference and Sum/average difference are both 0. Synthetic stereo Play produces Left-versus-Right RMS difference 0.1289907725 and Sum-versus-average RMS difference 6.932181641374297e-8.",
+        "windows": "make -s windows-cross-build passes 102/102 MinGW steps including the shared core and benchmark. make -s test-windows-host passes the WASAPI live-effect processor regression 1/1. These do not establish physical Windows playback.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms deadline, 3,000 warm-up/20,000 measured. Quad-Tap Sum p50/p95/p99/p99.9/max 0.1451/0.3139/0.4613/1.0477/2.9877%; Left 0.1455/0.2595/0.3855/0.8172/1.9695%; Right 0.1481/0.2479/0.2666/0.5464/0.7493%. Each is 0/20,000 deadline misses. Existing default-stereo profile is 0.1583/0.2618/0.3540/0.7144/5.1027%, also 0 misses. These are absolute host processor shares; no matched pre-change run exists to isolate incremental selector cost. They are not target-device or Fractal DSP estimates.",
+        "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after synchronization."
+      },
+      "remaining": [
+        "Human listening, physical FM9 comparison, exact Mark II Turbo applicability and installed firmware, physical Windows playback, and sustained Android/Linux/Windows device timing remain manual.",
+        "No Fractal Input Select routing, DSP, latency, or sound parity is claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026, printed pp. 4 and 68; checked 2026-12-10."
+        },
+        {
+          "title": "FM9 Downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Firmware v12.0 listing checked 2026-12-10; lists FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware unknown."
+        }
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Resonator Mix-page controls",
-    "date": "2026-12-10",
-    "category": "Resonator",
-    "status": "Published at 5581da00b37c2b491134db86fc4fea0916acbeaa. Project-authored Mix-page controls are automated-verified at existing Four-band Resonator ID 49; manufacturer-specific laws and physical/device checks remain open."
-  },
-  "current_checkpoint": {
     "name": "Line 6 Helix Stadium XL seven-band Parametric EQ source recheck",
     "date": "2026-12-10",
     "category": "Equalizer",
-    "picker_index": 114,
-    "status": "Source-only recheck is complete; project ID 114 remains unchanged. Hardware migration evidence and Native-specific bypass/slope details are separated. Exact hardware controls, installed firmware, physical listening, and target-device behavior remain open; no Line 6 settings/DSP/sound parity is claimed."
+    "status": "Published at 54da19cf7ae18ebe613a7495eaca21820816caac. Hardware migration evidence and Native-specific bypass/slope details are separated; exact hardware controls, installed firmware, physical listening, and target-device behavior remain open."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Multi-Delay Input Select",
+    "date": "2026-12-10",
+    "category": "Delay",
+    "picker_index": 72,
+    "status": "Project-authored Left/Right/Sum L+R wet selection is automated-verified at existing ID 72. No effect row or model count changes; the published checkpoint records source qualifications, browser/native tests, Windows compile/host coverage, and host-only CPU/memory. Manual listening, hardware/firmware applicability, and target-device timing remain open."
   },
   "next_research": [
     {
@@ -6328,6 +6357,41 @@
           "title": "Fractal Audio Systems Blocks Guide",
           "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
           "revision": "November 2026, printed pp. 63–65; checked 2026-12-10."
+        },
+        {
+          "title": "FM9 Downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Firmware v12.0 listing checked 2026-12-10; lists FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware unknown."
+        }
+      ]
+    },
+    {
+      "name": "Fractal FM9-family Multi-Delay Input Select",
+      "date": "2026-12-10",
+      "device": "Fractal FM9 family; exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.",
+      "feature": "Project-authored LEFT/RIGHT/SUM L+R wet Input Select on existing Multi-Delay Delay picker ID 72; no new row or active model count change.",
+      "category": "Delay",
+      "picker_index": 72,
+      "display_number": 73,
+      "documented_controls": "The November 2026 Blocks Guide, printed p. 4, documents LEFT, RIGHT, and SUM L+R with SUM as the default; its Multitap Delay Mix page lists Input Select on printed p. 68. Mono fallback, routing to detectors, and the project's half-sum law are not specified by the guide.",
+      "project_controls": "Left and Right select one stereo input channel; Sum uses the existing half-sum to preserve prior wet excitation. The choice also routes the existing wet Ducker and Diffusor swell detectors. Stereo dry output is unchanged; mono input uses its only channel for all options. At 48 kHz stereo, complete object-inclusive Multi-Delay state is 541,152 B (+8 B); no new delay buffer, fixed latency, or process allocation is added. These are project choices, not Fractal settings, routing, DSP, or sound parity.",
+      "status": "Implemented and automated-verified at existing Delay ID 72. Native, local prerecorded-guitar browser/WASM, synthetic-stereo browser routing, full native suite, MinGW shared-core build, WASAPI host test, and benchmark pass. Exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "verification": {
+        "native": "make -s test-fractal-multitap-global-mix passes Left/Right/Sum wet-source selection, default Sum identity, invalid enum fallback, selected-input Ducker and Diffusor detection, stereo dry-path preservation, mono fallback, and zero process allocations. make -s test passes 167/167 CTests, 13 fixture-safety tests, 6 effect-descriptor tests, and documentation validation.",
+        "browser": "make -s web-test-fractal-multitap-global-mix passes HeadlessChrome 151, browser/native chain comparison, and local prerecorded Guitar-TECHS DI Play. That fixture is dual-mono: Left/Right difference and Sum/average difference are both 0. Synthetic stereo Play produces Left-versus-Right RMS difference 0.1289907725 and Sum-versus-average RMS difference 6.932181641374297e-8.",
+        "windows": "make -s windows-cross-build passes 102/102 MinGW steps including the shared core and benchmark. make -s test-windows-host passes the WASAPI live-effect processor regression 1/1. These do not establish physical Windows playback.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms deadline, 3,000 warm-up/20,000 measured. Quad-Tap Sum p50/p95/p99/p99.9/max 0.1451/0.3139/0.4613/1.0477/2.9877%; Left 0.1455/0.2595/0.3855/0.8172/1.9695%; Right 0.1481/0.2479/0.2666/0.5464/0.7493%. Each is 0/20,000 deadline misses. Existing default-stereo profile is 0.1583/0.2618/0.3540/0.7144/5.1027%, also 0 misses. These are absolute host processor shares; no matched pre-change run exists to isolate incremental selector cost. They are not target-device or Fractal DSP estimates.",
+        "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after synchronization."
+      },
+      "remaining": [
+        "Human listening, physical FM9 comparison, exact Mark II Turbo applicability and installed firmware, physical Windows playback, and sustained Android/Linux/Windows device timing remain manual.",
+        "No Fractal Input Select routing, DSP, latency, or sound parity is claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026, printed pp. 4 and 68; checked 2026-12-10."
         },
         {
           "title": "FM9 Downloads and firmware",

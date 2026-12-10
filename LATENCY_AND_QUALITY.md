@@ -126,6 +126,46 @@ cover shared-core compilation and host processor execution, not physical
 Windows playback. The current full-suite, MinGW, and WASAPI host-test results
 are recorded in `IMPLEMENTATION_CHECKLIST.md`.
 
+## Fractal FM9-family Multi-Delay Input Select — 2026-12-10
+
+The November 2026 Fractal Blocks Guide, printed p. 4, documents LEFT, RIGHT,
+and SUM L+R for Multitap Delay, with SUM as the default; its Multitap Mix page
+lists Input Select on printed p. 68. FM9 Downloads lists v12.0 for Original
+and Turbo but not Mark II Turbo separately. Exact model-revision applicability
+and installed firmware remain unknown.
+
+TabletFX adds project-authored Left/Right/Sum L+R selection to existing Delay
+ID 72. Sum retains the prior half-sum wet excitation. The selector also drives
+the project's wet Ducker and Diffusor swell detectors; stereo dry output is
+unchanged, and mono input uses its only channel for every choice. These are
+project routing rules, not Fractal settings or DSP parity. At 48 kHz stereo,
+complete object-inclusive Multi-Delay state is 541,152 B (+8 B from the
+previous 541,144 B state). No delay buffer, fixed audio latency, or process
+allocation is added.
+
+The Ryzen 9 5950X Release run used 48 kHz stereo, 128-frame callbacks
+(2.666667 ms budget), 3,000 warm-up and 20,000 measured callbacks. Percentiles
+are isolated processor-call time as a share of one callback deadline. These
+are absolute costs; no matched pre-change run was captured, so they do not
+isolate the selector's incremental CPU cost.
+
+| Profile | p50 / p95 / p99 / p99.9 / max (% budget) | Deadline misses |
+|---|---:|---:|
+| Existing default stereo, Sum selected | 0.1583 / 0.2618 / 0.3540 / 0.7144 / 5.1027 | 0/20,000 |
+| Quad-Tap, Sum | 0.1451 / 0.3139 / 0.4613 / 1.0477 / 2.9877 | 0/20,000 |
+| Quad-Tap, Left | 0.1455 / 0.2595 / 0.3855 / 0.8172 / 1.9695 | 0/20,000 |
+| Quad-Tap, Right | 0.1481 / 0.2479 / 0.2666 / 0.5464 / 0.7493 | 0/20,000 |
+
+The full object-inclusive state is 541,152 B in each profile. CPU percentages
+are desktop host timing, not whole-chain CPU, Fractal hardware DSP, or device
+performance. The dual-mono local Guitar-TECHS DI browser Play path preserves
+its zero Left/Right and Sum/average differences. A separate synthetic stereo
+browser/WASM Play capture measures RMS 0.1289908 between Left and Right and
+6.93e-8 between Sum and the channel average. Browser/native comparison passes.
+Focused native coverage confirms `process()` allocates nothing. MinGW builds
+the shared core and the WASAPI host processor test passes; physical Windows
+audio and target-device timing remain untested.
+
 ## Fractal FM9-family Multi-Delay per-tap Comb subset — 2026-12-10
 
 The November 2026 Fractal Audio Blocks Guide, printed p. 66, documents four
