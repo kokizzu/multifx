@@ -2006,10 +2006,10 @@ def check_plex_delay(executable: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="tabletfx-plex-delay-cli-test-") as directory:
         root = Path(directory)
         source = root / "guitar-tone.wav"
-        output = root / "plex-delay.wav"
+        baseline_output = root / "plex-delay-time-lfo-off.wav"
+        modulated_output = root / "plex-delay-time-lfo-on.wav"
         write_pcm16(source, sample_rate, source_samples)
-        result = subprocess.run(
-            [str(executable), "render", str(source), str(output),
+        common_options = [
              "--plex-delay", "--plex-delay-lines", "4",
              "--plex-delay-input-select", "right",
              "--plex-delay-decay-seconds", "2.5",
@@ -2036,17 +2036,50 @@ def check_plex_delay(executable: Path) -> None:
               "--plex-delay-ducker-attenuation-db", "3",
               "--plex-delay-ducker-threshold-db", "-24",
               "--plex-delay-ducker-release-ms", "150",
-              "--plex-delay-stereo-spread", "1.2"],
+              "--plex-delay-stereo-spread", "1.2",
+              "--plex-delay-time-lfo-enabled", "0",
+              "--plex-delay-time-lfo-rate-hz", "1",
+              "--plex-delay-time-lfo-depth-ms", "0",
+              "--plex-delay-time-lfo-tempo-sync", "0",
+              "--plex-delay-time-lfo-division", "quarter",
+              "--plex-delay-tempo-bpm", "120",
+        ]
+        baseline_result = subprocess.run(
+            [str(executable), "render", str(source), str(baseline_output), *common_options],
             capture_output=True, text=True, check=True,
         )
-        if "processors=1" not in result.stdout:
+        modulated_result = subprocess.run(
+            [str(executable), "render", str(source), str(modulated_output),
+             *common_options,
+             "--plex-delay-time-lfo-enabled", "1",
+             "--plex-delay-time-lfo-depth-ms", "4",
+             "--plex-delay-time-lfo-tempo-sync", "1"],
+            capture_output=True, text=True, check=True,
+        )
+        if ("processors=1" not in baseline_result.stdout or
+                "processors=1" not in modulated_result.stdout):
             raise AssertionError("Plex Delay controls did not instantiate one processor")
-        rendered = struct.unpack(f"<{frame_count}f", output.read_bytes()[44:])
+        baseline = struct.unpack(
+            f"<{frame_count}f", baseline_output.read_bytes()[44:])
+        rendered = struct.unpack(
+            f"<{frame_count}f", modulated_output.read_bytes()[44:])
         if not all(math.isfinite(sample) for sample in rendered):
             raise AssertionError("Plex Delay returned non-finite output")
         dry = [sample / 32768.0 for sample in source_samples]
         if max(abs(a - b) for a, b in zip(dry, rendered, strict=True)) < 0.05:
             raise AssertionError("Plex Delay controls did not change rendered guitar audio")
+        time_lfo_difference = math.sqrt(
+            sum((a - b) ** 2 for a, b in zip(rendered, baseline, strict=True)) /
+            frame_count
+        )
+        if time_lfo_difference < 1.0e-4:
+            raise AssertionError(
+                "Plex Delay time LFO tempo-sync options did not change the rendered output"
+            )
+        print(
+            "Plex Delay offline CLI time-LFO Off/On passed: "
+            f"tempo-synced 4 ms depth RMS difference {time_lfo_difference:.6f}"
+        )
 
 
 def check_celestial_reverb(executable: Path) -> None:

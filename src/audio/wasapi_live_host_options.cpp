@@ -171,6 +171,7 @@ bool parse_wasapi_live_host_options(
     bool plate_reverb_option_seen = false;
     bool four_band_resonator_option_seen = false;
     bool multi_delay_option_seen = false;
+    bool plex_delay_option_seen = false;
     bool room_reverb_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -313,6 +314,64 @@ bool parse_wasapi_live_host_options(
                 parsed.multi_delay.high_cut_slope_db_per_octave = slope;
             }
             multi_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--plex-delay-lfo-enabled" ||
+            option == "--plex-delay-lfo-tempo-sync") {
+            bool value = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], value)) {
+                error = std::string(option) + " requires on or off";
+                return false;
+            }
+            if (option == "--plex-delay-lfo-enabled") {
+                parsed.plex_delay.delay_lfo_enabled = value;
+            } else {
+                parsed.plex_delay.delay_lfo_tempo_sync = value;
+            }
+            plex_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--plex-delay-lfo-rate-hz" ||
+            option == "--plex-delay-lfo-depth-ms" ||
+            option == "--plex-delay-tempo-bpm") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--plex-delay-lfo-rate-hz") {
+                if (value < plex_delay_lfo_min_rate_hz ||
+                    value > plex_delay_lfo_max_rate_hz) {
+                    error = "--plex-delay-lfo-rate-hz must be within 0.05..10 Hz";
+                    return false;
+                }
+                parsed.plex_delay.delay_lfo_rate_hz = value;
+            } else if (option == "--plex-delay-lfo-depth-ms") {
+                if (value < 0.0F || value > plex_delay_lfo_max_depth_ms) {
+                    error = "--plex-delay-lfo-depth-ms must be within 0..8 ms";
+                    return false;
+                }
+                parsed.plex_delay.delay_lfo_depth_ms = value;
+            } else {
+                if (value < 20.0F || value > 300.0F) {
+                    error = "--plex-delay-tempo-bpm must be within 20..300 BPM";
+                    return false;
+                }
+                parsed.plex_delay.tempo_bpm = value;
+            }
+            plex_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--plex-delay-lfo-division") {
+            if (argument >= arguments.size() ||
+                !parse_delay_division(arguments[argument++],
+                                      parsed.plex_delay.delay_lfo_division)) {
+                error = "--plex-delay-lfo-division requires a supported note division";
+                return false;
+            }
+            plex_delay_option_seen = true;
             continue;
         }
         if (option == "--prime-drum-accent-select") {
@@ -867,6 +926,11 @@ bool parse_wasapi_live_host_options(
     if (multi_delay_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::multi_delay) {
         error = "Multi-Delay slope controls require --effect multi-delay";
+        return false;
+    }
+    if (plex_delay_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::plex_delay) {
+        error = "Plex Delay LFO controls require --effect plex-delay";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

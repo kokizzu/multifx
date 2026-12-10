@@ -759,3 +759,17 @@ Sources:
 - [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — cover dated November 2026; Plex Delay/Detune/Shift, printed pp. 87–90; checked 2026-12-03.
 - [FM9 Downloads and firmware compatibility](https://www.fractalaudio.com/fm9-downloads/) — firmware v12.0 compatibility listing checked 2026-12-03.
 - [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit) — exact currently listed model name.
+
+## FM9-family Plex Delay time-LFO role coverage (2026-12-11)
+
+The November 2026 Fractal Audio Blocks Guide, printed p. 90, lists LFO Rate, Depth, and Tempo sync for Plex Delay and describes the modulation as adding a chorus-like effect. It does not publish the waveform, numeric ranges/defaults, precise routing, or DSP cost. The official FM9 downloads page lists firmware v12.0 (2026-07-07) for FM9 Original and Turbo but does not name Mark II Turbo separately. Applicability to that exact revision and installed firmware remain unknown.
+
+TabletFX adds a project-authored sine delay-time LFO to the existing Plex Matrix Delay at Delay picker ID 76. It is Off with 0 ms depth by default. Project rate is 0.05–10 Hz (0.50 Hz default), depth 0–8 ms (0 default), and 14 tempo divisions are available when sync is enabled; these ranges, defaults, waveform, routing, same-phase behavior across active lines, and 5 ms depth ramp are local design choices. The LFO advances one phase per sample and performs one sine calculation per active frame; modulated lines use bounded fractional delay reads. At zero depth or when disabled, the existing integer read path remains. No new delay ring or fixed latency is added, and processing allocates no memory.
+
+The focused native test covers Off/zero-depth identity, bounds, output change, tempo sync, deterministic reset, fixed memory, and zero processing allocations. Offline CLI tests confirm a changed render (RMS difference 0.025117 for the tempo-synced 4 ms profile). HeadlessChrome 151 Play on local prerecorded stereo Guitar-TECHS DI reports a 0.00041004 free-rate and 0.00039355 quarter-note/120-BPM output-difference RMS; active WASM Plex processor state is 1,312,392 B. The Windows live-host parser/callback test and MinGW cross-build cover the new controls. Desktop CPU percentiles and the exact callback-budget scope are in `LATENCY_AND_QUALITY.md`. These checks establish project routing, not Fractal settings, algorithm, DSP, or sound parity.
+
+Sources:
+
+- [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026 edition; Plex Delay, printed p. 90; checked 2026-12-11.
+- [FM9 downloads and firmware](https://www.fractalaudio.com/fm9-downloads/) — v12.0 Original/Turbo listing checked 2026-12-11; Mark II Turbo not separately named.
+- [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit) — exact product revision.

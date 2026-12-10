@@ -697,6 +697,15 @@ bench-feedbacker:
 test-plex-delay-bypass-metrics:
 	$(PYTHON) scripts/run_cmake.py test-plex-delay-bypass-metrics
 
+.PHONY: test-plex-delay-modulation
+test-plex-delay-modulation:
+	$(PYTHON) scripts/run_cmake.py test --test-filter '^tabletfx_plex_delay_tests$$' --verbose
+	$(PYTHON) scripts/test_offline_cli.py --executable build/native/tabletfx_offline
+
+.PHONY: bench-plex-delay-time-lfo
+bench-plex-delay-time-lfo:
+	$(PYTHON) scripts/run_cmake.py bench-plex-delay-time-lfo
+
 include $(dir $(lastword $(MAKEFILE_LIST)))shimmer_verb.mk
 
 .PHONY: test-mice-distortion web-test-mice-distortion bench-mice-distortion

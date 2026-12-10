@@ -31,7 +31,7 @@ void print_usage(const char* executable) {
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
-                 "four-band-resonator|multi-delay|room-reverb]"
+                 "four-band-resonator|multi-delay|room-reverb|plex-delay]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--lightspeed-drive 0..1] [--lightspeed-freq 0..1]"
                  " [--lightspeed-loudness-db -12..12]"
@@ -62,6 +62,12 @@ void print_usage(const char* executable) {
                  " [--room-reverb-low-eq-db -12..12]"
                  " [--room-reverb-high-eq-db -12..12]"
                  " [--multi-delay-high-cut-slope-db-oct 6|12|18|24|30|36]"
+                 " [--plex-delay-lfo-enabled on|off]"
+                 " [--plex-delay-lfo-rate-hz 0.05..10]"
+                 " [--plex-delay-lfo-depth-ms 0..8]"
+                 " [--plex-delay-lfo-tempo-sync on|off]"
+                 " [--plex-delay-lfo-division <note-division>]"
+                 " [--plex-delay-tempo-bpm 20..300]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -138,6 +144,11 @@ void print_usage(const char* executable) {
                  "defaults to 68% and accepts 0..90%; Low/High EQ default to "
                  "0 dB and accept -12..12 dB. These project settings do not "
                  "claim Tone Master Pro parameter, algorithm, or DSP parity.\n"
+              << "plex-delay is the project-authored Fractal-family matrix delay. "
+                 "Its delay-time LFO is off with zero depth by default; enable it "
+                 "with a rate of 0.05..10 Hz and depth of 0..8 ms. Tempo sync "
+                 "uses the project BPM and note division. These controls do not "
+                 "claim Fractal settings or DSP parity.\n"
               << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
                  "Band gains are -12..12 dB; Master Q is 0.25..4. "
                  "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
@@ -200,7 +211,8 @@ int main(int argc, char** argv) {
                                         options.plate_reverb,
                                         options.four_band_resonator,
                                         options.multi_delay,
-                                        options.room_reverb);
+                                        options.room_reverb,
+                                        options.plex_delay);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
@@ -285,6 +297,17 @@ int main(int argc, char** argv) {
                   << ", tempo_sync=" << (flanger.tempo_sync ? "on" : "off")
                   << ", tempo_bpm=" << flanger.tempo_bpm
                   << ", lfo_rate_hz=" << flanger.lfo_rate_hz;
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::plex_delay) {
+        const auto& delay = options.plex_delay;
+        std::cout << ", delay_lfo="
+                  << (delay.delay_lfo_enabled ? "on" : "off")
+                  << ", rate_hz=" << delay.delay_lfo_rate_hz
+                  << ", depth_ms=" << delay.delay_lfo_depth_ms
+                  << ", tempo_sync="
+                  << (delay.delay_lfo_tempo_sync ? "on" : "off")
+                  << ", tempo_bpm=" << delay.tempo_bpm;
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::plate_reverb) {

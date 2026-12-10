@@ -3568,3 +3568,37 @@ deadline miss. These isolated processor-call measurements are not Fender DSP,
 whole-chain usage, or Android/Linux/Windows device estimates. Human listening,
 physical Tone Master Pro comparison, installed firmware, and sustained target
 device timing remain open.
+
+## Fractal FM9-family Plex Delay time-LFO project role (2026-12-11)
+
+The November 2026 Fractal Blocks Guide (printed p. 90) lists Plex Delay LFO
+Rate, Depth, and Tempo sync, but leaves waveform, numeric limits/defaults,
+detailed routing, and DSP cost unpublished. TabletFX implements a project-
+authored sine LFO inside existing Delay ID 76: Off/0 ms depth by default,
+0.05–10 Hz (0.50 Hz default), 0–8 ms depth, 14 tempo divisions, bounded
+fractional delay reads, and a 5 ms depth ramp. It shares one phase/sine
+calculation across active lines per frame and reuses existing delay history.
+Native state is 1,312,536 B (+136 B); active browser/WASM effect state is
+1,312,392 B. The feature adds no delay ring, fixed latency, or processing-time
+allocation.
+
+AMD Ryzen 9 5950X, GCC 13.3, CMake Release, 48 kHz stereo, 128-frame callbacks
+(2.6667 ms deadline), 3,000 warm-up and 20,000 measured calls/profile, three
+runs. Values are median-of-run isolated `process()` time as a percent of one
+callback deadline; they do not represent whole-chain load, Fractal DSP use, or
+target-device CPU.
+
+| Active lines / mode | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 / Off | 0.1200% | 0.2186% | 0.2603% | 0.5925% | 4.8332% | 0/20,000 |
+| 1 / On, 1 Hz / 4 ms | 0.1751% | 0.3008% | 0.4013% | 0.7242% | 5.5670% | 0/20,000 |
+| 8 / Off | 0.2453% | 0.7467% | 1.0718% | 1.5559% | 5.3443% | 0/20,000 |
+| 8 / On, 1 Hz / 4 ms | 0.4639% | 1.0875% | 1.5458% | 2.4462% | 4.9899% | 0/20,000 |
+
+All profiles had zero deadline misses. The maximums are scheduler-sensitive host
+outliers; measured p95 increases by 0.0822 percentage points at one line and
+0.3408 points at eight lines. Focused native and offline CLI tests pass; the
+HeadlessChrome 151 local Guitar-TECHS DI browser smoke reports free-rate and
+quarter-note/120-BPM output-difference RMS 0.00041004 and 0.00039355. Windows
+host checks and the MinGW cross-build pass. Human listening, exact model/firmware
+applicability, physical Windows playback, and target-device timing remain open.

@@ -99,6 +99,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::room_reverb;
         return true;
     }
+    if (text == "plex-delay") {
+        effect = WasapiLiveEffectId::plex_delay;
+        return true;
+    }
     return false;
 }
 
@@ -138,6 +142,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "multi-delay";
     case WasapiLiveEffectId::room_reverb:
         return "room-reverb";
+    case WasapiLiveEffectId::plex_delay:
+        return "plex-delay";
     }
     return {};
 }
@@ -156,7 +162,8 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     PlateReverbParameters plate_reverb_config,
     FourBandResonatorParameters four_band_resonator_config,
     MultiDelayParameters multi_delay_config,
-    RoomReverbParameters room_reverb_config) noexcept
+    RoomReverbParameters room_reverb_config,
+    PlexDelayParameters plex_delay_config) noexcept
     : clean_boost_(0.0F, 48000.0F, 10.0F),
       audio_driven_synth_(48000.0F),
       mono_guitar_synth_config_(mono_guitar_synth_config),
@@ -173,6 +180,7 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
       four_band_resonator_config_(four_band_resonator_config),
       multi_delay_config_(multi_delay_config),
       room_reverb_config_(room_reverb_config),
+      plex_delay_config_(plex_delay_config),
       drum_machine_config_(drum_machine_config),
       peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs),
       selected_effect_(effect) {
@@ -342,6 +350,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<FourBandResonator> prepared_four_band_resonator;
     std::unique_ptr<MultiDelay> prepared_multi_delay;
     std::unique_ptr<RoomReverb> prepared_room_reverb;
+    std::unique_ptr<PlexDelay> prepared_plex_delay;
     bool guitar_graphic_eq_active = false;
     try {
         prepared_output_eq = std::make_unique<XR1GlobalEQ>(
@@ -407,6 +416,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_room_reverb = std::make_unique<RoomReverb>(
                 sample_rate, processing_channels, room_reverb_config_);
         }
+        if (selected_effect_ == WasapiLiveEffectId::plex_delay) {
+            prepared_plex_delay = std::make_unique<PlexDelay>(
+                sample_rate, 2000.0F, plex_delay_config_);
+        }
     } catch (...) {
         return false;
     }
@@ -448,6 +461,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     if (prepared_room_reverb && !chain_.add(*prepared_room_reverb, true)) {
         return false;
     }
+    if (prepared_plex_delay && !chain_.add(*prepared_plex_delay, true)) {
+        return false;
+    }
 
     if (selected_effect_ == WasapiLiveEffectId::audio_driven_synth) {
         audio_driven_synth_.configure(sample_rate,
@@ -469,6 +485,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     four_band_resonator_ = std::move(prepared_four_band_resonator);
     multi_delay_ = std::move(prepared_multi_delay);
     room_reverb_ = std::move(prepared_room_reverb);
+    plex_delay_ = std::move(prepared_plex_delay);
     for (std::size_t band = 0U; band < five_band_eq_config_.bands.size(); ++band) {
         const bool enabled = five_band_eq_config_.bands[band].enabled;
         five_band_eq_requested_enabled_[band].store(

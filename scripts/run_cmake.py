@@ -716,6 +716,7 @@ def main() -> None:
             "bench-fractal-global-mix-delay",
             "bench-fractal-surround-delay",
             "bench-fractal-plex-detune",
+            "bench-plex-delay-time-lfo",
             "bench-fractal-megatap-global-mix",
             "bench-fractal-multitap-global-mix",
             "bench-fractal-phaser-global-mix",
@@ -1009,6 +1010,8 @@ def main() -> None:
         bench_fractal_surround_delay(cmake)
     elif action == "bench-fractal-plex-detune":
         bench_fractal_plex_detune(cmake)
+    elif action == "bench-plex-delay-time-lfo":
+        bench_plex_delay_time_lfo(cmake)
     elif action == "bench-fractal-megatap-global-mix":
         bench_fractal_megatap_global_mix(cmake)
     elif action == "bench-fractal-multitap-global-mix":
@@ -1079,6 +1082,20 @@ def bench_fractal_plex_detune(cmake: str) -> None:
         "tabletfx_fractal_plex_shift_bench.exe"
         if os.name == "nt"
         else "tabletfx_fractal_plex_shift_bench"
+    )
+    run([str(executable)])
+
+
+def bench_plex_delay_time_lfo(cmake: str) -> None:
+    configure(cmake)
+    run([cmake, "--build", str(BUILD_DIR), "--target",
+         "tabletfx_plex_delay_time_lfo_bench", "--parallel",
+         str(min(4, os.cpu_count() or 1))])
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_plex_delay_time_lfo_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_plex_delay_time_lfo_bench"
     )
     run([str(executable)])
 

@@ -20,6 +20,9 @@ inline constexpr std::size_t plex_shift_history_storage_limit_bytes =
 inline constexpr float plex_shift_min_granule_length_ms = 1.0F;
 inline constexpr float plex_shift_max_granule_length_ms = 20.0F;
 inline constexpr float plex_shift_default_granule_length_ms = 5.3333333F;
+inline constexpr float plex_delay_lfo_min_rate_hz = 0.05F;
+inline constexpr float plex_delay_lfo_max_rate_hz = 10.0F;
+inline constexpr float plex_delay_lfo_max_depth_ms = 8.0F;
 
 enum class PlexDelayStackMode : std::uint8_t {
     off,
@@ -111,6 +114,16 @@ struct PlexDelayParameters {
     PlexFilterLfoType filter_lfo_type = PlexFilterLfoType::sine;
     float filter_lfo_rate_hz = 0.5F;
     float filter_mod_frequency_hz = 2000.0F;
+    // Fractal's November 2026 Blocks Guide, printed p. 90, documents a Plex
+    // Delay LFO Rate, Depth, and Tempo sync for chorus-like modulation, but
+    // gives no ranges, defaults, waveform, or routing details. This is a
+    // project-authored sine LFO applied uniformly to active delay-line reads.
+    // Off/zero-depth defaults preserve the original integer-read path.
+    bool delay_lfo_enabled = false;
+    float delay_lfo_rate_hz = 0.5F;
+    float delay_lfo_depth_ms = 0.0F;
+    bool delay_lfo_tempo_sync = false;
+    DelayDivision delay_lfo_division = DelayDivision::quarter;
     bool envelope_enabled = false;
     float envelope_threshold_db = -70.0F;
     float envelope_attack_ms = 400.0F;
@@ -138,8 +151,9 @@ struct PlexDelayParameters {
  * Stack/Hold, per-line time/tempo/level/pan, master controls, a wet filter/LFO,
  * envelope follower, ducker, stereo spread, common mix controls, and spillover.
  * This implementation includes the matrix core, timing, controls, wet filter/LFO,
- * envelope send, ducker, stereo spread, input selection, Kill Dry, and a
- * project-authored three-stage input diffuser.
+ * a separate project-authored delay-time LFO, envelope send, ducker, stereo
+ * spread, input selection, Kill Dry, and a project-authored three-stage input
+ * diffuser.
 
  * Matrix topology, feedback/decay mapping, filter and diffuser design, bounds,
  * defaults, input selection/summing, and storage caps are project choices. The
@@ -148,7 +162,7 @@ struct PlexDelayParameters {
  * granular shifter history: it fixes semitone shifts at zero, exposes per-line
  * detune, Master Detune, and project Granule Length, and reuses Delay ID 76.
  * It is not Fractal's Plex Detune algorithm or settings. The remaining
- * Filter-block types, delay-line modulation, Plex Verb and Shimmer Verb
+ * Filter-block types, Plex Verb and Shimmer Verb
  * algorithms, Bypass, Bypass Mode, spillover, and exact Fractal
  * settings/DSP/sound parity are not implemented.
  * The November 2026 guide lists Plex Delay's Global Mix control; this project
@@ -287,6 +301,8 @@ private:
                                          std::size_t ring) const noexcept;
     [[nodiscard]] float read_pitch_history(float delay_frames,
                                            std::size_t line) const noexcept;
+    [[nodiscard]] float read_modulated_delay(float modulation,
+                                             std::size_t line) const noexcept;
     [[nodiscard]] float process_input_diffusion(float input) noexcept;
     void update_input_diffusion_times() noexcept;
     void clear_input_diffusion() noexcept;
@@ -320,6 +336,10 @@ private:
         input_diffusion_delay_frames_{};
     PlexDelayParameters parameters_{};
     std::array<std::size_t, plex_delay_line_count> delay_frames_{};
+    std::array<float, plex_delay_line_count> delay_lfo_depth_frames_{};
+    std::array<float, plex_delay_line_count> delay_lfo_target_depth_frames_{};
+    std::array<float, plex_delay_line_count> delay_lfo_depth_step_{};
+    std::size_t delay_lfo_ramp_remaining_ = 0U;
     std::size_t pre_delay_frames_ = 0U;
     std::array<float, plex_delay_line_count> feedback_gains_{};
     std::array<float, plex_delay_line_count> pitch_ratios_{};
@@ -342,6 +362,9 @@ private:
     std::size_t wet_filter_update_remaining_ = 0U;
     float filter_lfo_phase_ = 0.0F;
     float filter_lfo_phase_increment_ = 0.0F;
+    float delay_lfo_phase_ = 0.0F;
+    float delay_lfo_phase_increment_ = 0.0F;
+    bool delay_lfo_active_ = false;
     float envelope_value_ = 0.0F;
     float envelope_threshold_linear_ = 0.0F;
     float envelope_attack_coefficient_ = 0.0F;

@@ -1227,6 +1227,22 @@ Options parse_options(int argc, char** argv, int first) {
                 else if (value == "square") parameters.filter_lfo_type = tabletfx::PlexFilterLfoType::square;
                 else if (value == "saw") parameters.filter_lfo_type = tabletfx::PlexFilterLfoType::saw;
                 else throw std::invalid_argument("Unknown Plex Delay filter LFO type");
+            } else if (setting == "time-lfo-division") {
+                if (value == "whole") parameters.delay_lfo_division = tabletfx::DelayDivision::whole;
+                else if (value == "dotted-half") parameters.delay_lfo_division = tabletfx::DelayDivision::dotted_half;
+                else if (value == "half") parameters.delay_lfo_division = tabletfx::DelayDivision::half;
+                else if (value == "dotted-quarter") parameters.delay_lfo_division = tabletfx::DelayDivision::dotted_quarter;
+                else if (value == "quarter") parameters.delay_lfo_division = tabletfx::DelayDivision::quarter;
+                else if (value == "quarter-triplet") parameters.delay_lfo_division = tabletfx::DelayDivision::quarter_triplet;
+                else if (value == "dotted-eighth") parameters.delay_lfo_division = tabletfx::DelayDivision::dotted_eighth;
+                else if (value == "eighth") parameters.delay_lfo_division = tabletfx::DelayDivision::eighth;
+                else if (value == "eighth-triplet") parameters.delay_lfo_division = tabletfx::DelayDivision::eighth_triplet;
+                else if (value == "dotted-sixteenth") parameters.delay_lfo_division = tabletfx::DelayDivision::dotted_sixteenth;
+                else if (value == "sixteenth") parameters.delay_lfo_division = tabletfx::DelayDivision::sixteenth;
+                else if (value == "sixteenth-triplet") parameters.delay_lfo_division = tabletfx::DelayDivision::sixteenth_triplet;
+                else if (value == "thirty-second") parameters.delay_lfo_division = tabletfx::DelayDivision::thirty_second;
+                else if (value == "sixty-fourth") parameters.delay_lfo_division = tabletfx::DelayDivision::sixty_fourth;
+                else throw std::invalid_argument("Unknown Plex Delay time LFO division");
             } else {
                 const float number = parse_float(key, argv[i]);
                 if (setting == "lines") {
@@ -1264,6 +1280,16 @@ Options parse_options(int argc, char** argv, int first) {
                     parameters.filter_lfo_rate_hz = number;
                 } else if (setting == "filter-mod-frequency-hz") {
                     parameters.filter_mod_frequency_hz = number;
+                } else if (setting == "tempo-bpm") {
+                    parameters.tempo_bpm = number;
+                } else if (setting == "time-lfo-enabled") {
+                    parameters.delay_lfo_enabled = number != 0.0F;
+                } else if (setting == "time-lfo-rate-hz") {
+                    parameters.delay_lfo_rate_hz = number;
+                } else if (setting == "time-lfo-depth-ms") {
+                    parameters.delay_lfo_depth_ms = number;
+                } else if (setting == "time-lfo-tempo-sync") {
+                    parameters.delay_lfo_tempo_sync = number != 0.0F;
                 } else if (setting == "envelope-enabled") {
                     parameters.envelope_enabled = number != 0.0F;
                 } else if (setting == "envelope-threshold-db") {
@@ -6725,6 +6751,10 @@ void print_usage() {
                     " [--plex-delay-filter-frequency-hz hz] [--plex-delay-filter-q q] [--plex-delay-filter-gain-db dB]"
                     " [--plex-delay-filter-lfo-enabled 0|1] [--plex-delay-filter-lfo-type sine|triangle|square|saw]"
                     " [--plex-delay-filter-lfo-rate-hz hz] [--plex-delay-filter-mod-frequency-hz hz]"
+                    " [--plex-delay-time-lfo-enabled 0|1] [--plex-delay-time-lfo-rate-hz 0.05..10]"
+                    " [--plex-delay-time-lfo-depth-ms 0..8] [--plex-delay-time-lfo-tempo-sync 0|1]"
+                    " [--plex-delay-time-lfo-division whole|dotted-half|half|dotted-quarter|quarter|quarter-triplet|dotted-eighth|eighth|eighth-triplet|dotted-sixteenth|sixteenth|sixteenth-triplet|thirty-second|sixty-fourth]"
+                    " [--plex-delay-tempo-bpm 20..300]"
                     " [--plex-delay-envelope-enabled 0|1] [--plex-delay-envelope-threshold-db dB]"
                     " [--plex-delay-envelope-attack-ms ms] [--plex-delay-envelope-release-ms ms]"
                     " [--plex-delay-ducker-attenuation-db dB] [--plex-delay-ducker-threshold-db dB]"

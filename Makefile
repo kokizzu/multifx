@@ -138,6 +138,10 @@ web-test-fractal-custom-shifter: test-fractal-custom-shifter web-build
 web-test-fractal-plex-detune: test web-build
 	$(PYTHON) scripts/web.py test-fractal-plex-detune
 
+.PHONY: web-test-fractal-plex-time-lfo
+web-test-fractal-plex-time-lfo: test-plex-delay-modulation web-build
+	$(PYTHON) scripts/web.py test-fractal-plex-time-lfo
+
 .PHONY: bench-fractal-custom-shifter
 bench-fractal-custom-shifter: test-fractal-custom-shifter
 	$(PYTHON) scripts/benchmark_fractal_custom_shifter.py

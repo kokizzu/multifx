@@ -221,6 +221,12 @@ The November 2026 [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/
 
 TabletFX has project-authored Plex Verb (Reverb ID 129), Spectral Reverb (Reverb ID 155; plate plus dual-head pitch delay, not FFT processing), Grain Delay (Delay ID 54), and Crystal Echoes (Pitch ID 138). These cover broad, distinct roles but do not establish Fractal settings, topology, DSP, latency, or sound parity. No additional effect was justified. See `brand/FRACTAL.md`, `RESEARCH.md`, and `LATENCY_AND_QUALITY.md`.
 
+## Fractal FM9 Plex Delay time-LFO follow-up (2026-12-11)
+
+This follow-up supersedes only the older statement that Plex delay-line modulation was unimplemented. The November 2026 Blocks Guide, printed p. 90, lists Plex Delay LFO Rate, Depth, and Tempo sync and describes a chorus-like modulation effect; it publishes no waveform, numeric ranges/defaults, detailed routing, or DSP cost. The FM9 downloads page lists v12.0 for FM9 Original/Turbo, not Mark II Turbo separately, and installed firmware remains unknown.
+
+Project-authored delay-time modulation is now available inside existing Plex Matrix Delay ID 76, categorized under Delay. Defaults are Off and zero depth; rate is 0.05–10 Hz (0.50 Hz default), depth is 0–8 ms (0 default), and 14 project tempo divisions are offered. A shared sine phase drives bounded fractional reads on active lines; zero depth preserves the existing integer-read path. No picker row, delay ring, fixed latency, or processing allocation is added. Native/WASM memory, local-guitar browser captures, Windows checks, and isolated callback-budget measurements are in `brand/FRACTAL.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, and `LATENCY_AND_QUALITY.md`. This does not claim Fractal settings, DSP, routing, or sound parity. Other Plex gaps listed in the earlier comparison remain open.
+
 ## Implemented project-authored processors
 
 ### Fender Tone Master Pro Spectral Reverb — project-authored implementation (2026-12-08)

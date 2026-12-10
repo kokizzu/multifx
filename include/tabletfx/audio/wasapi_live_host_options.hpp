@@ -23,6 +23,7 @@ struct WasapiLiveHostOptions {
     FourBandResonatorParameters four_band_resonator{};
     MultiDelayParameters multi_delay{};
     RoomReverbParameters room_reverb{};
+    PlexDelayParameters plex_delay{};
     XR1GlobalEQParameters output_eq{};
 
     WasapiLiveHostOptions() noexcept { output_eq.bypass = true; }

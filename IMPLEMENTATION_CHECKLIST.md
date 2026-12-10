@@ -33,6 +33,19 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] Appended the checkpoint to `latest_audit`, `current_checkpoint`, `completed_checkpoints`, and `active_goal_checkpoints` without changing the continuation queues. Feature commit `592167c827801e4a8bf7339ec4a70b82b98b3f87` is verified on upstream `main` at zero ahead/behind.
 - [ ] Human listening, physical Tone Master Pro comparison, current Guide H applicability, installed-firmware confirmation, physical Windows playback, and sustained Android/Linux/Windows device runtime/timing remain open.
 
+## Fractal FM9-family Plex Delay time-LFO role coverage (2026-12-11)
+
+- [x] Verify the November 2026 Blocks Guide, printed p. 90: Plex Delay lists LFO Rate, Depth, and Tempo sync and describes a chorus-like modulation role. Waveform, numeric limits/defaults, detailed routing, and DSP cost are unpublished. v12.0 downloads name FM9 Original/Turbo but not Mark II Turbo separately; installed firmware is unknown.
+- [x] Add a project-authored sine delay-time LFO to existing Delay ID 76, default Off and 0 ms depth, with project rate 0.05–10 Hz (0.50 Hz default), depth 0–8 ms (0 default), tempo sync and 14 project divisions. One phase calculation is shared per active frame; reads stay bounded to existing history. No new row/ring, fixed latency, or processing allocation.
+- [x] `make test-plex-delay-modulation` passes focused native bounds/identity/output/reset/allocation tests and offline CLI On/Off render checks; the tempo-synced 4 ms profile changes RMS by 0.025117.
+- [x] `make web-test-fractal-plex-time-lfo` passes HeadlessChrome 151 Play on local prerecorded stereo Guitar-TECHS DI at Delay ID 76. Free-rate and quarter-note/120-BPM captures differ from baseline by RMS 0.00041004 and 0.00039355; active WASM Plex state is 1,312,392 B.
+- [x] Windows host parser/callback test and MinGW cross-build pass; the callback path supports effect selection, free rate, depth, tempo sync/division, and BPM.
+- [x] Record 3-run CPU/memory results in `LATENCY_AND_QUALITY.md`: one-line On p95 0.3008%, eight-line On p95 1.0875% of a 2.6667 ms budget, with zero deadline misses in 20,000 calls/profile. Native state is 1,312,536 B (+136 B); no buffer, fixed latency, or process allocation is added.
+- [x] Full native CTest suite passes 167/167; `make test-docs` reports 330 source requirements / 352 tracked rows; `make research-verify` reports 167 completed checkpoints / 18 queued; `jq empty research-state.json` and `git diff --check` pass.
+- [ ] The broader `make web-test-fractal-plex-detune` run reaches and passes the LFO/Detune/Shift Play smoke, then fails the separate Plex MUTE FX IN dry-path Mix scaling assertion (relative RMS error 0.94519). The cause is undetermined; diagnose this browser failure before treating the combined Plex bypass test as green.
+- [ ] Commit the validated feature, push to verified upstream `main`, verify zero ahead/behind, and then record the published hash in this checklist and research-state.json.
+- [ ] Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, physical Windows playback, and sustained Android/Linux/Windows device runtime/timing remain manual or unknown.
+
 ## Fender Tone Master Pro Large Plate Low Damp follow-up (2026-12-10)
 
 - [x] Rechecked current Model Guide H, printed p. 102 / PDF p. 104: Low Damp adjusts low-frequency content in the reverb. The guide gives no numeric range, default, curve, pivot, or exact placement. Current firmware v1.8.87 notes do not mention Large Plate; installed firmware is unknown.

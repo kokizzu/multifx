@@ -2560,7 +2560,10 @@ public:
         float envelope_threshold_db, float envelope_attack_ms,
         float envelope_release_ms, float ducker_attenuation_db,
         float ducker_threshold_db, float ducker_release_ms,
-        float stereo_spread) noexcept {
+        float stereo_spread, std::uint32_t delay_lfo_enabled,
+        float delay_lfo_rate_hz, float delay_lfo_depth_ms,
+        std::uint32_t delay_lfo_tempo_sync,
+        std::uint32_t delay_lfo_division) noexcept {
         auto* delay = static_cast<tabletfx::PlexDelay*>(
             effects_[76].effect.get());
         auto parameters = delay->parameters();
@@ -2582,6 +2585,12 @@ public:
         parameters.ducker_threshold_db = ducker_threshold_db;
         parameters.ducker_release_ms = ducker_release_ms;
         parameters.stereo_spread = stereo_spread;
+        parameters.delay_lfo_enabled = delay_lfo_enabled != 0U;
+        parameters.delay_lfo_rate_hz = delay_lfo_rate_hz;
+        parameters.delay_lfo_depth_ms = delay_lfo_depth_ms;
+        parameters.delay_lfo_tempo_sync = delay_lfo_tempo_sync != 0U;
+        parameters.delay_lfo_division = static_cast<tabletfx::DelayDivision>(
+            std::min(delay_lfo_division, 13U));
         delay->configure(parameters);
     }
 
@@ -9421,7 +9430,10 @@ TABLETFX_WASM_EXPORT void tf_chain_set_plex_delay_advanced(
     float envelope_threshold_db, float envelope_attack_ms,
     float envelope_release_ms, float ducker_attenuation_db,
     float ducker_threshold_db, float ducker_release_ms,
-    float stereo_spread) noexcept {
+    float stereo_spread, std::uint32_t delay_lfo_enabled,
+    float delay_lfo_rate_hz, float delay_lfo_depth_ms,
+    std::uint32_t delay_lfo_tempo_sync,
+    std::uint32_t delay_lfo_division) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_plex_delay_advanced(
             filter_type, filter_frequency_hz, filter_q, filter_gain_db,
@@ -9429,7 +9441,9 @@ TABLETFX_WASM_EXPORT void tf_chain_set_plex_delay_advanced(
             filter_mod_frequency_hz, envelope_enabled,
             envelope_threshold_db, envelope_attack_ms, envelope_release_ms,
             ducker_attenuation_db, ducker_threshold_db, ducker_release_ms,
-            stereo_spread);
+            stereo_spread, delay_lfo_enabled, delay_lfo_rate_hz,
+            delay_lfo_depth_ms, delay_lfo_tempo_sync,
+            delay_lfo_division);
     }
 }
 

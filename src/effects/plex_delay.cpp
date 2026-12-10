@@ -314,6 +314,15 @@ void PlexDelay::configure(PlexDelayParameters parameters) noexcept {
     parameters.filter_mod_frequency_hz = bounded(
         parameters.filter_mod_frequency_hz,
         parameters_.filter_mod_frequency_hz, 20.0F, maximum_filter_hz);
+    parameters.delay_lfo_rate_hz = bounded(
+        parameters.delay_lfo_rate_hz, parameters_.delay_lfo_rate_hz,
+        plex_delay_lfo_min_rate_hz, plex_delay_lfo_max_rate_hz);
+    parameters.delay_lfo_depth_ms = bounded(
+        parameters.delay_lfo_depth_ms, parameters_.delay_lfo_depth_ms,
+        0.0F, plex_delay_lfo_max_depth_ms);
+    if (!valid_division(parameters.delay_lfo_division)) {
+        parameters.delay_lfo_division = parameters_.delay_lfo_division;
+    }
     parameters.envelope_threshold_db = bounded(
         parameters.envelope_threshold_db,
         parameters_.envelope_threshold_db, -90.0F, 0.0F);
@@ -414,7 +423,34 @@ void PlexDelay::configure(PlexDelayParameters parameters) noexcept {
     }
 
     update_times();
+    float delay_lfo_rate_hz = parameters_.delay_lfo_rate_hz;
+    if (parameters_.delay_lfo_tempo_sync) {
+        delay_lfo_rate_hz = parameters_.tempo_bpm /
+            (60.0F * beats_for_division(parameters_.delay_lfo_division));
+    }
+    delay_lfo_rate_hz = std::clamp(delay_lfo_rate_hz,
+        plex_delay_lfo_min_rate_hz, plex_delay_lfo_max_rate_hz);
+    delay_lfo_phase_increment_ = 2.0F * static_cast<float>(kPi) *
+        delay_lfo_rate_hz / sample_rate_;
+
+    bool depth_target_changed = false;
+    bool has_delay_lfo_depth = false;
+    const float requested_depth_frames = parameters_.delay_lfo_enabled
+        ? parameters_.delay_lfo_depth_ms * sample_rate_ / 1000.0F
+        : 0.0F;
     for (std::size_t line = 0; line < plex_delay_line_count; ++line) {
+        const float base_delay_frames = static_cast<float>(delay_frames_[line]);
+        const float lower_room = std::max(0.0F, base_delay_frames - 1.0F);
+        const float upper_room = std::max(
+            0.0F, static_cast<float>(capacity_frames_ - 1U) -
+                      base_delay_frames);
+        const float target_depth = std::min(
+            requested_depth_frames, std::min(lower_room, upper_room));
+        depth_target_changed = depth_target_changed ||
+            target_depth != delay_lfo_target_depth_frames_[line];
+        delay_lfo_target_depth_frames_[line] = target_depth;
+        has_delay_lfo_depth = has_delay_lfo_depth ||
+            (line < parameters_.active_lines && target_depth > 0.0F);
         const float pan = std::clamp(
             parameters_.line_pan[line] * parameters_.master_pan, -1.0F, 1.0F);
         const double angle = (static_cast<double>(pan) + 1.0) * kPi / 4.0;
@@ -425,6 +461,23 @@ void PlexDelay::configure(PlexDelayParameters parameters) noexcept {
         feedback_gains_[line] = std::exp(
             -3.0F * delay_seconds / parameters_.decay_seconds);
     }
+    if (depth_target_changed) {
+        delay_lfo_ramp_remaining_ = static_cast<std::size_t>(
+            std::max(1.0, std::ceil(static_cast<double>(sample_rate_) * 0.005)));
+        const float ramp_frames =
+            static_cast<float>(delay_lfo_ramp_remaining_);
+        for (std::size_t line = 0; line < plex_delay_line_count; ++line) {
+            delay_lfo_depth_step_[line] =
+                (delay_lfo_target_depth_frames_[line] -
+                 delay_lfo_depth_frames_[line]) / ramp_frames;
+        }
+    }
+    bool has_current_delay_lfo_depth = false;
+    for (std::size_t line = 0; line < parameters_.active_lines; ++line) {
+        has_current_delay_lfo_depth = has_current_delay_lfo_depth ||
+            delay_lfo_depth_frames_[line] > 0.0F;
+    }
+    delay_lfo_active_ = has_delay_lfo_depth || has_current_delay_lfo_depth;
 }
 
 PlexDelay::BiquadCoefficients PlexDelay::make_wet_filter(
@@ -672,6 +725,21 @@ float PlexDelay::read_pitch_history(float delay_frames,
     return lower + (upper - lower) * fraction;
 }
 
+float PlexDelay::read_modulated_delay(float modulation,
+                                      std::size_t line) const noexcept {
+    const float delay = std::clamp(
+        static_cast<float>(delay_frames_[line]) +
+            modulation * delay_lfo_depth_frames_[line],
+        1.0F, static_cast<float>(capacity_frames_ - 1U));
+    const std::size_t lower_delay = static_cast<std::size_t>(delay);
+    const std::size_t upper_delay = std::min(
+        lower_delay + 1U, capacity_frames_ - 1U);
+    const float fraction = delay - static_cast<float>(lower_delay);
+    const float lower = storage_[read_index(lower_delay, line)];
+    const float upper = storage_[read_index(upper_delay, line)];
+    return lower + (upper - lower) * fraction;
+}
+
 float PlexDelay::filter_feedback(float input, std::size_t line) noexcept {
     float value = input;
     if (low_cut_enabled_) {
@@ -766,6 +834,22 @@ void PlexDelay::process(std::span<float> interleaved,
     }
 
     for (std::size_t frame = 0; frame < frames; ++frame) {
+        if (delay_lfo_ramp_remaining_ > 0U) {
+            for (std::size_t line = 0; line < plex_delay_line_count; ++line) {
+                delay_lfo_depth_frames_[line] += delay_lfo_depth_step_[line];
+            }
+            --delay_lfo_ramp_remaining_;
+            if (delay_lfo_ramp_remaining_ == 0U) {
+                delay_lfo_depth_frames_ = delay_lfo_target_depth_frames_;
+                delay_lfo_active_ = false;
+                for (std::size_t line = 0; line < active_lines; ++line) {
+                    delay_lfo_active_ = delay_lfo_active_ ||
+                        delay_lfo_depth_frames_[line] > 0.0F;
+                }
+            }
+        }
+        const float delay_lfo_modulation = delay_lfo_active_
+            ? std::sin(delay_lfo_phase_) : 0.0F;
         const std::size_t offset = frame * static_cast<std::size_t>(channels);
         const float dry_left = safe_signal(interleaved[offset]);
         const float dry_right = channels == 2U
@@ -819,7 +903,10 @@ void PlexDelay::process(std::span<float> interleaved,
         std::array<float, plex_delay_line_count> feedback_taps{};
         float tap_sum = 0.0F;
         for (std::size_t line = 0; line < active_lines; ++line) {
-            const float delayed = storage_[read_index(delay_frames_[line], line)];
+            const float delayed = delay_lfo_active_ &&
+                    delay_lfo_depth_frames_[line] > 0.0F
+                ? read_modulated_delay(delay_lfo_modulation, line)
+                : storage_[read_index(delay_frames_[line], line)];
             const float unshifted_tap = filter_feedback(delayed, line);
             if (pitch_history_capacity_frames_ > 1U) {
                 pitch_history_storage_[line * pitch_history_capacity_frames_ +
@@ -888,6 +975,12 @@ void PlexDelay::process(std::span<float> interleaved,
                     1.0F / static_cast<float>(pitch_granule_frames_);
             }
         }
+        if (delay_lfo_active_) {
+            delay_lfo_phase_ += delay_lfo_phase_increment_;
+            if (delay_lfo_phase_ >= 2.0F * static_cast<float>(kPi)) {
+                delay_lfo_phase_ -= 2.0F * static_cast<float>(kPi);
+            }
+        }
 
         advance_wet_filter();
         if (channels == 1U) {
@@ -932,6 +1025,16 @@ void PlexDelay::reset() noexcept {
     wet_filter_ramp_remaining_ = 0U;
     wet_filter_update_remaining_ = 0U;
     filter_lfo_phase_ = 0.0F;
+    delay_lfo_phase_ = 0.0F;
+    delay_lfo_ramp_remaining_ = 0U;
+    delay_lfo_depth_frames_ = delay_lfo_target_depth_frames_;
+    delay_lfo_active_ = false;
+    if (parameters_.delay_lfo_enabled) {
+        for (std::size_t line = 0; line < parameters_.active_lines; ++line) {
+            delay_lfo_active_ = delay_lfo_active_ ||
+                delay_lfo_depth_frames_[line] > 0.0F;
+        }
+    }
     envelope_value_ = 0.0F;
     ducker_envelope_ = 0.0F;
     ducker_gain_ = 1.0F;

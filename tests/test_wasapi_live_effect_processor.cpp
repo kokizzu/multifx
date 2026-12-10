@@ -1,6 +1,7 @@
 #include "tabletfx/audio/wasapi_live_effect_processor.hpp"
 #include "tabletfx/audio/wasapi_live_host_options.hpp"
 #include "tabletfx/effects/multi_delay.hpp"
+#include "tabletfx/effects/plex_delay.hpp"
 
 #include <algorithm>
 #include <array>
@@ -68,6 +69,12 @@ bool test_live_host_option_parser() {
                             .global_mix_offset_percentage_points == 0.0F &&
                     options.multi_delay.low_cut_slope_db_per_octave == 6U &&
                     options.multi_delay.high_cut_slope_db_per_octave == 6U &&
+                    !options.plex_delay.delay_lfo_enabled &&
+                    options.plex_delay.delay_lfo_rate_hz == 0.5F &&
+                    options.plex_delay.delay_lfo_depth_ms == 0.0F &&
+                    !options.plex_delay.delay_lfo_tempo_sync &&
+                    options.plex_delay.delay_lfo_division ==
+                        tabletfx::DelayDivision::quarter &&
                     !options.manual_thru_zero_flanger.tempo_sync &&
                     options.manual_thru_zero_flanger.tempo_bpm == 120.0F &&
                     options.manual_thru_zero_flanger.tap_division ==
@@ -84,6 +91,47 @@ bool test_live_host_option_parser() {
                         options.five_band_parametric_eq.bands.end(),
                         [](const auto& band) { return band.enabled; }),
                 "Windows output EQ starts bypassed and Five-band EQ starts enabled")) return false;
+
+    constexpr std::array<std::string_view, 12U> plex_delay_lfo_args{
+        "--effect", "plex-delay",
+        "--plex-delay-lfo-enabled", "on",
+        "--plex-delay-lfo-rate-hz", "3.5",
+        "--plex-delay-lfo-depth-ms", "4",
+        "--plex-delay-lfo-tempo-sync", "on",
+        "--plex-delay-lfo-division", "dotted-eighth"};
+    if (!expect(parse_wasapi_live_host_options(
+                    plex_delay_lfo_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::plex_delay &&
+                    options.plex_delay.delay_lfo_enabled &&
+                    options.plex_delay.delay_lfo_rate_hz == 3.5F &&
+                    options.plex_delay.delay_lfo_depth_ms == 4.0F &&
+                    options.plex_delay.delay_lfo_tempo_sync &&
+                    options.plex_delay.delay_lfo_division ==
+                        tabletfx::DelayDivision::dotted_eighth,
+                "parse Plex Delay LFO controls and exact effect selection")) return false;
+
+    constexpr std::array<std::string_view, 4U> plex_delay_tempo_args{
+        "--effect", "plex-delay", "--plex-delay-tempo-bpm", "90"};
+    if (!expect(parse_wasapi_live_host_options(
+                    plex_delay_tempo_args, options, error) &&
+                    options.plex_delay.tempo_bpm == 90.0F,
+                "parse Plex Delay tempo used by synchronized LFO")) return false;
+
+    constexpr std::array<std::string_view, 4U> plex_delay_wrong_effect_args{
+        "--effect", "peak-limiter", "--plex-delay-lfo-enabled", "on"};
+    constexpr std::array<std::string_view, 4U> plex_delay_bad_depth_args{
+        "--effect", "plex-delay", "--plex-delay-lfo-depth-ms", "8.1"};
+    constexpr std::array<std::string_view, 4U> plex_delay_bad_division_args{
+        "--effect", "plex-delay", "--plex-delay-lfo-division", "quarterish"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    plex_delay_wrong_effect_args, options, error) &&
+                    error.find("require --effect plex-delay") !=
+                        std::string::npos &&
+                    !parse_wasapi_live_host_options(
+                        plex_delay_bad_depth_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        plex_delay_bad_division_args, options, error),
+                "reject Plex Delay LFO options on other effects and invalid bounds")) return false;
 
     constexpr std::array<std::string_view, 6U> multi_delay_slope_args{
         "--effect", "multi-delay",
@@ -1017,6 +1065,84 @@ bool test_multi_delay_live_callback() {
                   "Windows live-host Multi-Delay slopes change wet output without callback allocation");
 }
 
+bool test_plex_delay_live_callback() {
+    using tabletfx::PlexDelayParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    PlexDelayParameters baseline_parameters;
+    baseline_parameters.active_lines = 1U;
+    baseline_parameters.time_ms[0] = 8.0F;
+    baseline_parameters.line_pan[0] = 0.0F;
+    baseline_parameters.mix = 1.0F;
+    baseline_parameters.diffusion = 0.0F;
+    baseline_parameters.low_cut_hz = 0.0F;
+    baseline_parameters.high_cut_hz = 20000.0F;
+    PlexDelayParameters modulated_parameters = baseline_parameters;
+    modulated_parameters.delay_lfo_enabled = true;
+    modulated_parameters.delay_lfo_rate_hz = 5.0F;
+    modulated_parameters.delay_lfo_depth_ms = 4.0F;
+
+    WasapiLiveEffectProcessor baseline(
+        WasapiLiveEffectId::plex_delay, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        {}, {}, {}, {}, baseline_parameters);
+    WasapiLiveEffectProcessor modulated(
+        WasapiLiveEffectId::plex_delay, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        {}, {}, {}, {}, modulated_parameters);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(baseline.supported() && modulated.supported() &&
+                    baseline.configure_runtime(runtime) &&
+                    modulated.configure_runtime(runtime),
+                "prepare Windows Plex Delay processors at 48 kHz stereo")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> baseline_output{};
+    std::array<float, 256U> modulated_output{};
+    double difference_energy = 0.0;
+    constexpr std::size_t kCallbacks = 300U;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const std::size_t absolute_frame = callback * 128U + frame;
+            const float phase = 6.28318530717958647692F * 330.0F *
+                static_cast<float>(absolute_frame) / 48000.0F;
+            const float sample = 0.35F * std::sin(phase);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline, input.data(), 2U, baseline_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &modulated, input.data(), 2U, modulated_output.data(), 2U, 128U);
+        if (callback >= 16U) {
+            for (std::size_t sample = 0U; sample < baseline_output.size();
+                 ++sample) {
+                if (!std::isfinite(baseline_output[sample]) ||
+                    !std::isfinite(modulated_output[sample])) {
+                    return expect(false,
+                                  "Windows Plex Delay output remains finite");
+                }
+                const double delta =
+                    static_cast<double>(modulated_output[sample]) -
+                    baseline_output[sample];
+                difference_energy += delta * delta;
+            }
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    return expect(baseline.ready() && modulated.ready() &&
+                      difference_energy > 1.0e-5 &&
+                      allocations_before == allocations_after &&
+                      !baseline.callback_failed() &&
+                      !modulated.callback_failed(),
+                  "Windows Plex Delay LFO changes output without callback allocation");
+}
+
 bool test_plate_reverb_live_callback() {
     using tabletfx::PlateReverbParameters;
     using tabletfx::audio::WasapiLiveEffectId;
@@ -1704,6 +1830,10 @@ int main() {
                     selected == WasapiLiveEffectId::room_reverb &&
                     wasapi_live_effect_id(selected) == "room-reverb",
                 "stable project-authored Room Reverb ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("plex-delay", selected) &&
+                    selected == WasapiLiveEffectId::plex_delay &&
+                    wasapi_live_effect_id(selected) == "plex-delay",
+                "stable project-authored Plex Delay ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
 
@@ -2742,6 +2872,7 @@ int main() {
     if (!expect(measure_output_eq_callback_budget(),
                 "measure active output EQ callback budget")) return 1;
     if (!test_multi_delay_live_callback()) return 1;
+    if (!test_plex_delay_live_callback()) return 1;
     if (!test_room_reverb_live_callback()) return 1;
     if (!test_plate_reverb_live_callback()) return 1;
     if (!test_four_band_resonator_mix_page_live_callback()) return 1;

@@ -7787,6 +7787,11 @@ function updatePlexDelayOptions() {
     filterLfoType: value("filterLfoType"),
     filterLfoRateHz: value("filterLfoRateHz"),
     filterModFrequencyHz: value("filterModFrequencyHz"),
+    delayLfoEnabled: value("delayLfoEnabled"),
+    delayLfoRateHz: value("delayLfoRateHz"),
+    delayLfoDepthMs: value("delayLfoDepthMs"),
+    delayLfoTempoSync: value("delayLfoTempoSync"),
+    delayLfoDivision: value("delayLfoDivision"),
     envelopeEnabled: value("envelopeEnabled"),
     envelopeThresholdDb: value("envelopeThresholdDb"),
     envelopeAttackMs: value("envelopeAttackMs"),
@@ -7865,6 +7870,8 @@ function updatePlexDelayOptions() {
     wetFilterGainDb: `${parameters.wetFilterGainDb.toFixed(1)} dB`,
     filterLfoRateHz: `${parameters.filterLfoRateHz.toFixed(2)} Hz`,
     filterModFrequencyHz: `${parameters.filterModFrequencyHz} Hz`,
+    delayLfoRateHz: `${parameters.delayLfoRateHz.toFixed(2)} Hz`,
+    delayLfoDepthMs: `${parameters.delayLfoDepthMs.toFixed(2)} ms`,
     envelopeThresholdDb: `${parameters.envelopeThresholdDb} dB`,
     envelopeAttackMs: `${parameters.envelopeAttackMs} ms`,
     envelopeReleaseMs: `${parameters.envelopeReleaseMs} ms`,
@@ -7878,7 +7885,7 @@ function updatePlexDelayOptions() {
     const output = document.querySelector(`[data-plex-output="${name}"]`);
     if (output) output.value = label;
   }
-  for (const name of ["filterLfoEnabled", "envelopeEnabled", "killDry", "globalMixEnabled"]) {
+  for (const name of ["filterLfoEnabled", "delayLfoEnabled", "delayLfoTempoSync", "envelopeEnabled", "killDry", "globalMixEnabled"]) {
     const item = control(name);
     const output = item.parentElement.querySelector("output");
     if (output) output.value = item.checked ? "On" : "Off";
@@ -7886,6 +7893,11 @@ function updatePlexDelayOptions() {
   for (const name of ["filterLfoType", "filterLfoRateHz", "filterModFrequencyHz"]) {
     control(name).disabled = !parameters.filterLfoEnabled;
   }
+  for (const name of ["delayLfoRateHz", "delayLfoDepthMs", "delayLfoTempoSync"]) {
+    control(name).disabled = !parameters.delayLfoEnabled;
+  }
+  control("delayLfoDivision").disabled =
+    !parameters.delayLfoEnabled || !parameters.delayLfoTempoSync;
   for (const name of ["envelopeThresholdDb", "envelopeAttackMs", "envelopeReleaseMs"]) {
     control(name).disabled = !parameters.envelopeEnabled;
   }
@@ -19607,17 +19619,35 @@ async function runPlexDelayBrowserSmokeTest(reference, captureView, captureBuffe
     if (!workletNode || !decodedAudio || !audioContext) {
       throw new Error("Plex Delay smoke test requires the ready browser chain and local guitar audio.");
     }
+    const plexEffectMemoryBytes = effectMemory[76];
+    if (!(plexEffectMemoryBytes > 0)) {
+      throw new Error("Plex Delay WASM processor memory was not reported by the ready chain.");
+    }
     const plexPickerRow = [...document.querySelectorAll(".effect-row")].find(
       (row) => row.querySelector("[data-effect]")?.dataset.effect === "76");
     const plexTypeControl = plexDelayGlobalControls.find(
       (control) => control.dataset.plexGlobal === "pitchMode");
     const plexGranuleControl = plexDelayGlobalControls.find(
       (control) => control.dataset.plexGlobal === "pitchGranuleLengthMs");
+    const delayLfoEnabledControl = plexDelayGlobalControls.find(
+      (control) => control.dataset.plexGlobal === "delayLfoEnabled");
+    const delayLfoRateHzControl = plexDelayGlobalControls.find(
+      (control) => control.dataset.plexGlobal === "delayLfoRateHz");
+    const delayLfoDepthControl = plexDelayGlobalControls.find(
+      (control) => control.dataset.plexGlobal === "delayLfoDepthMs");
+    const delayLfoSyncControl = plexDelayGlobalControls.find(
+      (control) => control.dataset.plexGlobal === "delayLfoTempoSync");
+    const delayLfoDivisionControl = plexDelayGlobalControls.find(
+      (control) => control.dataset.plexGlobal === "delayLfoDivision");
     if (plexPickerRow?.dataset.category !== "delay" ||
         plexPickerRow.querySelector(".effect-category-tag")?.textContent !== "Delay" ||
         plexTypeControl?.value !== "delay" ||
-        plexGranuleControl?.value !== "5.333" || !plexGranuleControl.disabled) {
-      throw new Error("Plex Delay must stay categorized under Delay and default to the no-pitch mode.");
+        plexGranuleControl?.value !== "5.333" || !plexGranuleControl.disabled ||
+        delayLfoEnabledControl?.checked !== false ||
+        delayLfoDepthControl?.value !== "0" ||
+        delayLfoSyncControl?.checked !== false ||
+        delayLfoDivisionControl?.value !== "4") {
+      throw new Error("Plex Delay must stay categorized under Delay, default to no pitch mode, and keep its project delay LFO Off at zero depth.");
     }
     await audioContext.resume();
     stopSource(false);
@@ -19639,6 +19669,8 @@ async function runPlexDelayBrowserSmokeTest(reference, captureView, captureBuffe
       wetFilterType: 6, wetFilterFrequencyHz: 1400, wetFilterQ: 2,
       wetFilterGainDb: 3, filterLfoEnabled: true, filterLfoType: 1,
       filterLfoRateHz: 1.5, filterModFrequencyHz: 3500,
+      delayLfoEnabled: false, delayLfoRateHz: 0.5, delayLfoDepthMs: 0,
+      delayLfoTempoSync: false, delayLfoDivision: 4,
       envelopeEnabled: true, envelopeThresholdDb: -60,
       envelopeAttackMs: 25, envelopeReleaseMs: 80,
       duckerAttenuationDb: 3, duckerThresholdDb: -24,
@@ -19699,6 +19731,48 @@ async function runPlexDelayBrowserSmokeTest(reference, captureView, captureBuffe
       stopSource(false);
       return Float32Array.from(new Float32Array(captureBuffer));
     };
+    setGlobal("delayLfoEnabled", true);
+    setGlobal("delayLfoRateHz", 1);
+    setGlobal("delayLfoDepthMs", 4);
+    updatePlexDelayOptions();
+    if (delayLfoRateHzControl.disabled || delayLfoDepthControl.disabled ||
+        delayLfoSyncControl.disabled || !delayLfoDivisionControl.disabled) {
+      throw new Error("Enabled Plex delay-time LFO controls have the wrong enabled/disabled state.");
+    }
+    const delayLfoCapture = await captureMode("delay-time LFO");
+    let delayLfoDifferenceSquares = 0;
+    for (let index = 0; index < delayLfoCapture.length; index += 1) {
+      const difference = delayLfoCapture[index] - actual[index];
+      delayLfoDifferenceSquares += difference * difference;
+    }
+    const delayLfoDifferenceRms = Math.sqrt(
+      delayLfoDifferenceSquares / Math.max(1, delayLfoCapture.length),
+    );
+    if (delayLfoDifferenceRms < 1e-4) {
+      throw new Error(`Plex delay-time LFO did not change the local guitar Play capture (RMS difference ${delayLfoDifferenceRms}).`);
+    }
+    setGlobal("delayLfoTempoSync", true);
+    setGlobal("delayLfoDivision", 4);
+    updatePlexDelayOptions();
+    if (delayLfoDivisionControl.disabled) {
+      throw new Error("Tempo-synced Plex delay LFO must enable its division control.");
+    }
+    const syncedDelayLfoCapture = await captureMode("tempo-synced delay-time LFO");
+    let syncedDelayLfoDifferenceSquares = 0;
+    for (let index = 0; index < syncedDelayLfoCapture.length; index += 1) {
+      const difference = syncedDelayLfoCapture[index] - actual[index];
+      syncedDelayLfoDifferenceSquares += difference * difference;
+    }
+    const syncedDelayLfoDifferenceRms = Math.sqrt(
+      syncedDelayLfoDifferenceSquares / Math.max(1, syncedDelayLfoCapture.length),
+    );
+    if (syncedDelayLfoDifferenceRms < 1e-4) {
+      throw new Error(`Tempo-synced Plex delay-time LFO did not change the local guitar Play capture (RMS difference ${syncedDelayLfoDifferenceRms}).`);
+    }
+    setGlobal("delayLfoEnabled", false);
+    setGlobal("delayLfoDepthMs", 0);
+    setGlobal("delayLfoTempoSync", false);
+    updatePlexDelayOptions();
     setGlobal("activeLines", 1);
     setGlobal("pitchMode", "detune");
     updatePlexDelayOptions();
@@ -19766,11 +19840,19 @@ async function runPlexDelayBrowserSmokeTest(reference, captureView, captureBuffe
     if (shiftDifferenceRms < 1e-4) {
       throw new Error(`Plex Shift did not change the local guitar Play capture (RMS difference ${shiftDifferenceRms}).`);
     }
+    if (effectMemory[76] !== plexEffectMemoryBytes) {
+      throw new Error(`Plex Delay LFO changed fixed WASM processor memory: ${plexEffectMemoryBytes} to ${effectMemory[76]} bytes.`);
+    }
     return { peak, activeSamples, enabledEffectIndex: 76, activeLines: 2,
       inputSelect: "left", delayMs: [40, 70], diffusionPercent: 55,
       inputDiffusionMixPercent: 60, inputDiffusionTimeMs: 20,
       killDry: true,
       advancedControls: true,
+      delayLfo: { defaultOff: true, depthMs: 4, rateHz: 1,
+        differenceRms: delayLfoDifferenceRms,
+        tempoSync: "quarter at 120 BPM",
+        syncedDifferenceRms: syncedDelayLfoDifferenceRms,
+        wasmProcessorMemoryBytes: plexEffectMemoryBytes },
       plexDetune: { category: "Delay", activeVoices: 1, cents: 25,
         granuleLengthMs: 8.125, granuleDifferenceRms, detuneDifferenceRms },
       plexShift: { category: "Delay", activeVoices: 1, semitones: 12,
@@ -19855,6 +19937,8 @@ async function runFractalPlexBypassBrowserSmokeTest(reference, captureView, capt
         mix: mixPercent, killDry: false, levelDb: 0, balance: 0,
         stereoSpread: 100, wetFilterType: 0, wetFilterFrequencyHz: 1400,
         wetFilterQ: 1, wetFilterGainDb: 0, filterLfoEnabled: false,
+        delayLfoEnabled: false, delayLfoRateHz: 0.5, delayLfoDepthMs: 0,
+        delayLfoTempoSync: false, delayLfoDivision: 4,
         envelopeEnabled: false, duckerAttenuationDb: 0,
       })) setGlobal(name, value);
       setLine(0, "timeMode", 0);
@@ -36517,7 +36601,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-multitap-global-mix", "fractal-chromatic-pitch"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-multitap-global-mix", "fractal-chromatic-pitch"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
@@ -41921,6 +42005,24 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);
         document.title = "PASS · TabletFX Custom Shifter browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "fractal-plex-time-lfo") {
+        testResult.textContent = "Checking project-authored Plex Delay time-LFO controls and guitar playback…";
+        const plexDelaySmoke = await runPlexDelayBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          plexDelay: plexDelaySmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Plex Delay time-LFO browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "fractal-plex-detune") {

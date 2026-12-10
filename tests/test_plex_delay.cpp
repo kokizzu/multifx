@@ -874,6 +874,107 @@ void test_wet_filter_and_lfo_controls() {
             "the filter LFO should modulate the wet filter frequency");
 }
 
+std::vector<float> render_plex_delay_lfo(
+    tabletfx::PlexDelayParameters parameters, float frequency_hz = 440.0F) {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 36000U;
+    std::vector<float> audio(frames);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float phase = 2.0F * 3.14159265358979323846F * frequency_hz *
+                            static_cast<float>(frame) / sample_rate;
+        audio[frame] = 0.4F * std::sin(phase);
+    }
+    tabletfx::PlexDelay delay(sample_rate, 500.0F, parameters);
+    delay.process(audio, 1U);
+    return audio;
+}
+
+void test_project_delay_time_lfo_and_tempo_sync() {
+    auto parameters = simple_parameters();
+    parameters.active_lines = 1U;
+    parameters.time_ms[0] = 41.0F;
+    parameters.line_pan[0] = 0.0F;
+    parameters.mix = 1.0F;
+    parameters.diffusion = 0.0F;
+    parameters.low_cut_hz = 0.0F;
+    parameters.high_cut_hz = 20000.0F;
+    const auto baseline = render_plex_delay_lfo(parameters);
+
+    auto zero_depth = parameters;
+    zero_depth.delay_lfo_enabled = true;
+    zero_depth.delay_lfo_depth_ms = 0.0F;
+    require(render_plex_delay_lfo(zero_depth) == baseline,
+            "zero-depth Plex delay LFO should preserve the integer-read signal exactly");
+
+    auto active = zero_depth;
+    active.delay_lfo_depth_ms = 4.0F;
+    active.delay_lfo_rate_hz = 1.0F;
+    const auto modulated = render_plex_delay_lfo(active);
+    double squared_difference = 0.0;
+    for (std::size_t frame = 0U; frame < baseline.size(); ++frame) {
+        const double delta = static_cast<double>(modulated[frame] - baseline[frame]);
+        squared_difference += delta * delta;
+    }
+    const double rms_difference =
+        std::sqrt(squared_difference / static_cast<double>(baseline.size()));
+    require(rms_difference > 0.005,
+            "project delay-time modulation should alter the wet delay output");
+
+    auto tempo_synced = active;
+    tempo_synced.delay_lfo_tempo_sync = true;
+    tempo_synced.tempo_bpm = 120.0F;
+    tempo_synced.delay_lfo_division = tabletfx::DelayDivision::quarter;
+    auto manual = active;
+    manual.delay_lfo_rate_hz = 2.0F;
+    const auto synced_audio = render_plex_delay_lfo(tempo_synced);
+    const auto manual_audio = render_plex_delay_lfo(manual);
+    float maximum_sync_error = 0.0F;
+    for (std::size_t frame = 0U; frame < synced_audio.size(); ++frame) {
+        maximum_sync_error = std::max(
+            maximum_sync_error,
+            std::abs(synced_audio[frame] - manual_audio[frame]));
+    }
+    require(maximum_sync_error < 1.0e-6F,
+            "quarter-note Plex delay LFO at 120 BPM should match project 2 Hz manual rate");
+
+    tabletfx::PlexDelay resettable(48000.0F, 500.0F, active);
+    std::array<float, 512U> prime{};
+    prime[0] = 0.5F;
+    resettable.process(prime, 1U);
+    resettable.reset();
+    constexpr std::size_t reset_frames = 36000U;
+    std::vector<float> after_reset(reset_frames);
+    for (std::size_t frame = 0U; frame < reset_frames; ++frame) {
+        const float phase = 2.0F * 3.14159265358979323846F * 440.0F *
+                            static_cast<float>(frame) / 48000.0F;
+        after_reset[frame] = 0.4F * std::sin(phase);
+    }
+    resettable.process(after_reset, 1U);
+    require(after_reset == modulated,
+            "reset should restart the project delay-time LFO phase and delay state deterministically");
+
+    tabletfx::PlexDelay effect(48000.0F, 500.0F, active);
+    const std::size_t memory_before = effect.memory_bytes();
+    auto bounded = effect.parameters();
+    bounded.delay_lfo_rate_hz = 100.0F;
+    bounded.delay_lfo_depth_ms = 100.0F;
+    effect.configure(bounded);
+    const auto safe = effect.parameters();
+    require(safe.delay_lfo_rate_hz == 10.0F &&
+                safe.delay_lfo_depth_ms == 8.0F &&
+                effect.memory_bytes() == memory_before,
+            "project Plex LFO limits should clamp without adding delay storage");
+
+    std::array<float, 512U> allocation_probe{};
+    allocation_probe[0] = 0.8F;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    watch_allocations.store(true, std::memory_order_relaxed);
+    effect.process(allocation_probe, 1U);
+    watch_allocations.store(false, std::memory_order_relaxed);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "active project Plex delay LFO must not allocate while processing");
+}
+
 void test_envelope_send_and_ducker() {
     auto p = simple_parameters();
     p.wet_filter_type = tabletfx::PlexWetFilterType::bypass;
@@ -961,6 +1062,7 @@ int main() {
         test_memory_cap_finite_audio_and_no_process_allocations();
         test_unknown_enums_and_nonfinite_inputs_recover();
         test_wet_filter_and_lfo_controls();
+        test_project_delay_time_lfo_and_tempo_sync();
         test_envelope_send_and_ducker();
         test_stereo_spread_and_advanced_bounds();
         test_plex_shift_default_identity_and_voice_pitch();

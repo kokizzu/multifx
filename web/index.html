@@ -3133,6 +3133,17 @@
            </div>
          </details>
          <details class="tap-levels">
+           <summary>Delay-time modulation · project-authored</summary>
+           <p class="hint">Fractal’s November 2026 Blocks Guide lists Plex Delay LFO Rate, Depth, and Tempo sync, but does not publish waveform, numeric ranges/defaults, or routing. This project adds a sine LFO to delay-line read positions. It is separate from the wet-filter LFO above. It is Off with 0 ms depth by default; rate, range, interpolation, and routing are project choices, not Fractal settings or DSP parity.</p>
+           <div class="gain-controls">
+             <label class="mix-control" for="plex-delay-delay-lfo-enabled"><span>Delay-time LFO</span><output for="plex-delay-delay-lfo-enabled">Off</output><input id="plex-delay-delay-lfo-enabled" data-plex-global="delayLfoEnabled" type="checkbox"></label>
+             <label class="mix-control" for="plex-delay-delay-lfo-rate"><span>Delay LFO rate · project 0.05–10 Hz</span><output data-plex-output="delayLfoRateHz">0.50 Hz</output><input id="plex-delay-delay-lfo-rate" data-plex-global="delayLfoRateHz" type="range" min="0.05" max="10" step="0.01" value="0.5" disabled></label>
+             <label class="mix-control" for="plex-delay-delay-lfo-depth"><span>Delay LFO depth · project 0–8 ms</span><output data-plex-output="delayLfoDepthMs">0.00 ms</output><input id="plex-delay-delay-lfo-depth" data-plex-global="delayLfoDepthMs" type="range" min="0" max="8" step="0.05" value="0" disabled></label>
+             <label class="mix-control" for="plex-delay-delay-lfo-tempo-sync"><span>Sync to delay tempo</span><output for="plex-delay-delay-lfo-tempo-sync">Off</output><input id="plex-delay-delay-lfo-tempo-sync" data-plex-global="delayLfoTempoSync" type="checkbox" disabled></label>
+             <label class="mix-control" for="plex-delay-delay-lfo-division"><span>Delay LFO tempo division</span><select id="plex-delay-delay-lfo-division" data-plex-global="delayLfoDivision" disabled><option value="0">Whole</option><option value="1">Dotted half</option><option value="2">Half</option><option value="3">Dotted quarter</option><option value="4" selected>Quarter</option><option value="5">Quarter triplet</option><option value="6">Dotted eighth</option><option value="7">Eighth</option><option value="8">Eighth triplet</option><option value="9">Dotted sixteenth</option><option value="10">Sixteenth</option><option value="11">Sixteenth triplet</option><option value="12">Thirty-second</option><option value="13">Sixty-fourth</option></select></label>
+           </div>
+         </details>
+         <details class="tap-levels">
            <summary>Envelope follower and ducker · project controls</summary>
            <div class="gain-controls">
              <label class="mix-control" for="plex-delay-envelope-enabled"><span>Envelope-controlled send</span><output for="plex-delay-envelope-enabled">Off</output><input id="plex-delay-envelope-enabled" data-plex-global="envelopeEnabled" type="checkbox"></label>

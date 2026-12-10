@@ -355,6 +355,11 @@ function configurePlexDelay(module, chain, parameters = {}) {
     Number(parameters.duckerThresholdDb ?? -30),
     Number(parameters.duckerReleaseMs ?? 200),
     Number(parameters.stereoSpread ?? 1),
+    Number(parameters.delayLfoEnabled ?? false),
+    Number(parameters.delayLfoRateHz ?? 0.5),
+    Number(parameters.delayLfoDepthMs ?? 0),
+    Number(parameters.delayLfoTempoSync ?? false),
+    Number(parameters.delayLfoDivision ?? 4),
   );
   module._tf_chain_set_plex_shift(
     chain, Number(parameters.pitchShiftEnabled ?? false),
