@@ -89,7 +89,8 @@ const FOUR_OSC_GENERATOR_INDEX = EFFECTS.indexOf("four-osc-generator");
 const MAX_BLOCK_FRAMES = 8192;
 const STATS_HEADER_WORDS = 2;
 const STATS_RING_BLOCKS = 512;
-const STATS_EFFECT_SLOTS = EFFECTS.length + 17;
+const STATS_EFFECT_SLOTS = EFFECTS.length + 23;
+const COMPRESSOR_GAIN_REDUCTION_READ_INTERVAL_BLOCKS = 16;
 const METER_INPUT_PEAK = EFFECTS.length + 2;
 const METER_INPUT_RMS = EFFECTS.length + 3;
 const METER_OUTPUT_PEAK = EFFECTS.length + 4;
@@ -105,6 +106,9 @@ const TUNER_CENTS = EFFECTS.length + 13;
 const TUNER_CONFIDENCE = EFFECTS.length + 14;
 const TUNER_TIME = EFFECTS.length + 15;
 const XR1_GLOBAL_OUTPUT_EQ_TIME = EFFECTS.length + 16;
+const COMPRESSOR_GAIN_REDUCTION_SLOT_BASE = EFFECTS.length + 17;
+const COMPRESSOR_GAIN_REDUCTION_TIME = EFFECTS.length + 22;
+const COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS = [5, 6, 23, 24, 45];
 
 function configureMultiDelay(module, chain, parameters = {}) {
   const defaults = [
@@ -3078,6 +3082,30 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.statsFloats[ringOffset + TUNER_FREQUENCY] = this.tunerReading.frequencyHz;
       this.statsFloats[ringOffset + TUNER_CENTS] = this.tunerReading.cents;
       this.statsFloats[ringOffset + TUNER_CONFIDENCE] = this.tunerReading.confidence;
+      const readCompressorMeters =
+        sequence % COMPRESSOR_GAIN_REDUCTION_READ_INTERVAL_BLOCKS === 0;
+      let compressorMetersElapsedMs = 0;
+      if (readCompressorMeters) {
+        const compressorMetersStartMs = nowMs();
+        for (let meterIndex = 0;
+          meterIndex < COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS.length; meterIndex += 1) {
+          this.statsFloats[ringOffset + COMPRESSOR_GAIN_REDUCTION_SLOT_BASE + meterIndex] =
+            this.module._tf_chain_compressor_gain_reduction_db(
+              this.chain, COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS[meterIndex],
+            );
+        }
+        compressorMetersElapsedMs = nowMs() - compressorMetersStartMs;
+      } else if (sequence > 0) {
+        const previousRingOffset = STATS_HEADER_WORDS +
+          (((sequence - 1) % STATS_RING_BLOCKS) * STATS_EFFECT_SLOTS);
+        for (let meterIndex = 0;
+          meterIndex < COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS.length; meterIndex += 1) {
+          this.statsFloats[ringOffset + COMPRESSOR_GAIN_REDUCTION_SLOT_BASE + meterIndex] =
+            this.statsFloats[previousRingOffset + COMPRESSOR_GAIN_REDUCTION_SLOT_BASE + meterIndex];
+        }
+      }
+      this.stats[ringOffset + COMPRESSOR_GAIN_REDUCTION_TIME] =
+        Math.round(compressorMetersElapsedMs * 1000000);
       Atomics.store(this.stats, 0, sequence + 1);
     }
 

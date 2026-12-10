@@ -386,6 +386,19 @@ bench-multiband-compressor:
 test-multiband-publish-selector:
 	$(PYTHON) scripts/test_multiband_checkpoint_selector.py
 
+.PHONY: test-compressor-gain-reduction web-test-compressor-gain-reduction web-smoke-compressor-gain-reduction bench-compressor-gain-reduction
+test-compressor-gain-reduction:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_compressor_gain_reduction_tests --test-filter '^tabletfx_compressor_gain_reduction_tests$$' --verbose
+
+web-test-compressor-gain-reduction: test-compressor-gain-reduction web-build
+	$(PYTHON) scripts/web.py test-compressor-gain-reduction
+
+web-smoke-compressor-gain-reduction:
+	$(PYTHON) scripts/web.py test-compressor-gain-reduction
+
+bench-compressor-gain-reduction:
+	$(PYTHON) scripts/run_cmake.py bench-compressor-gain-reduction
+
 .PHONY: test-dynamic-bloom web-test-dynamic-bloom web-smoke-dynamic-bloom bench-dynamic-bloom
 test-dynamic-bloom:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_dynamic_bloom_tests

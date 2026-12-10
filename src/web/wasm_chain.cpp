@@ -3299,6 +3299,23 @@ public:
         return index < effects_.size() && effects_[index].enabled;
     }
 
+    [[nodiscard]] float compressor_gain_reduction_db(
+        std::uint32_t index) const noexcept {
+        if (index >= effects_.size() || !effects_[index].enabled) {
+            return 0.0F;
+        }
+        switch (index) {
+        case 5U:
+        case 6U:
+        case 23U:
+        case 24U:
+        case 45U:
+            return effects_[index].effect->gain_reduction_db();
+        default:
+            return 0.0F;
+        }
+    }
+
     void configure_delay_trails_on_bypass(bool enabled) noexcept {
         static_cast<tabletfx::Delay*>(effects_[21].effect.get())
             ->configure_trails_on_bypass(enabled);
@@ -7681,6 +7698,13 @@ TABLETFX_WASM_EXPORT float tf_chain_meter_peak(void* opaque,
 TABLETFX_WASM_EXPORT float tf_chain_meter_rms(void* opaque,
                                               std::uint32_t index) noexcept {
     return opaque == nullptr ? 0.0F : as_chain(opaque)->meter_rms(index);
+}
+
+TABLETFX_WASM_EXPORT float tf_chain_compressor_gain_reduction_db(
+    void* opaque, std::uint32_t index) noexcept {
+    return opaque == nullptr
+               ? 0.0F
+               : as_chain(opaque)->compressor_gain_reduction_db(index);
 }
 
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_meter_flags(

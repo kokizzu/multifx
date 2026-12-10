@@ -222,6 +222,24 @@ void MultibandCompressor::reset() noexcept {
     }
 }
 
+float MultibandCompressor::gain_reduction_db() const noexcept {
+    float maximum_reduction_db = 0.0F;
+    for (std::size_t band = 0; band < kBandCount; ++band) {
+        const MultibandBandParameters& parameters = parameters_.bands[band];
+        if (parameters.muted) {
+            continue;
+        }
+        const float compression = compression_gain(
+            band_state_[band].envelope, parameters);
+        if (compression < 1.0F) {
+            const float bounded_gain = std::clamp(compression, 1.0e-20F, 1.0F);
+            maximum_reduction_db = std::max(
+                maximum_reduction_db, -20.0F * std::log10(bounded_gain));
+        }
+    }
+    return maximum_reduction_db;
+}
+
 float MultibandCompressor::bounded(float value, float fallback,
                                    float minimum, float maximum) noexcept {
     return std::isfinite(value) ? std::clamp(value, minimum, maximum) : fallback;

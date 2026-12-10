@@ -39,6 +39,7 @@ public:
     [[nodiscard]] FetCompressorParameters parameters() const noexcept {
         return parameters_;
     }
+    [[nodiscard]] float gain_reduction_db() const noexcept override;
 
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
     void reset() noexcept override;

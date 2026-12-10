@@ -52,6 +52,13 @@ plan-xr1-playback-level-checkpoint:
 apply-xr1-playback-level-checkpoint:
 	$(PYTHON) scripts/record_xr1_playback_level_checkpoint.py apply
 
+.PHONY: plan-prime-compressor-meter-checkpoint apply-prime-compressor-meter-checkpoint
+plan-prime-compressor-meter-checkpoint:
+	$(PYTHON) scripts/record_prime_compressor_meter_checkpoint.py plan
+
+apply-prime-compressor-meter-checkpoint:
+	$(PYTHON) scripts/record_prime_compressor_meter_checkpoint.py apply
+
 .PHONY: inspect-fractal-dual-chromatic-context
 inspect-fractal-dual-chromatic-context:
 	$(PYTHON) scripts/inspect_source_lines.py include/tabletfx/effects/fractal_chromatic_pitch.hpp 1 180

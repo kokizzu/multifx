@@ -15,6 +15,7 @@
 #include <new>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace {
 
@@ -1859,6 +1860,20 @@ int main() {
     if (!expect(parse_wasapi_live_effect_id("peak-limiter", selected) &&
                     selected == WasapiLiveEffectId::peak_limiter,
                 "stable peak-limiter ID")) return 1;
+    constexpr std::array<std::pair<std::string_view, WasapiLiveEffectId>, 5U>
+        compressor_effects{{
+            {"pedal-compressor", WasapiLiveEffectId::pedal_compressor},
+            {"compressor", WasapiLiveEffectId::compressor},
+            {"optical-compressor", WasapiLiveEffectId::optical_compressor},
+            {"fet-compressor", WasapiLiveEffectId::fet_compressor},
+            {"multiband-compressor", WasapiLiveEffectId::multiband_compressor},
+        }};
+    for (const auto& [name, expected] : compressor_effects) {
+        if (!expect(parse_wasapi_live_effect_id(name, selected) &&
+                        selected == expected &&
+                        wasapi_live_effect_id(selected) == name,
+                    "stable Windows compressor effect ID")) return 1;
+    }
     if (!expect(parse_wasapi_live_effect_id("clean-boost", selected) &&
                     wasapi_live_effect_id(selected) == "clean-boost",
                 "stable clean-boost ID")) return 1;
@@ -1929,6 +1944,48 @@ int main() {
                 "stable project-authored Plex Delay ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
+
+    {
+        constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        input.fill(0.5F);
+        for (const auto& compressor_effect : compressor_effects) {
+            const WasapiLiveEffectId effect = compressor_effect.second;
+            WasapiLiveEffectProcessor processor(effect);
+            if (!expect(processor.supported() &&
+                            processor.configure_runtime(runtime) &&
+                            processor.compressor_gain_reduction_db() == 0.0F,
+                        "prepare a Windows compressor with a zero initial meter")) return 1;
+            const auto allocations_before =
+                allocation_count.load(std::memory_order_relaxed);
+            for (std::size_t callback = 0U; callback < 300U; ++callback) {
+                WasapiLiveEffectProcessor::process_callback(
+                    &processor, input.data(), 2U, output.data(), 2U, 128U);
+            }
+            const auto allocations_after =
+                allocation_count.load(std::memory_order_relaxed);
+            const float reduction = processor.compressor_gain_reduction_db();
+            const bool multiband =
+                effect == WasapiLiveEffectId::multiband_compressor;
+            if (!expect(std::isfinite(reduction) && reduction >= 0.0F &&
+                            (multiband || reduction > 0.1F) &&
+                            allocations_before == allocations_after &&
+                            !processor.callback_failed(),
+                        "Windows compressor callback publishes finite live gain reduction without allocating")) return 1;
+            for (float sample : output) {
+                if (!expect(std::isfinite(sample),
+                            "Windows compressor output remains finite")) return 1;
+            }
+        }
+        WasapiLiveEffectProcessor non_compressor;
+        if (!expect(non_compressor.configure_runtime(runtime),
+                    "prepare non-compressor meter isolation check")) return 1;
+        WasapiLiveEffectProcessor::process_callback(
+            &non_compressor, input.data(), 2U, output.data(), 2U, 128U);
+        if (!expect(non_compressor.compressor_gain_reduction_db() == 0.0F,
+                    "non-compressor Windows path reports no compressor reduction")) return 1;
+    }
 
     {
         using tabletfx::audio::WasapiLiveHostOptions;

@@ -103,6 +103,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .effect-number { color: #728198; font-size: 0.7rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .effect-name { min-width: 0; font-size: 0.88rem; font-weight: 650; }
 .effect-default { color: #8c9aad; font-size: 0.75rem; }
+.effect-default-with-meter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.compressor-gain-reduction-meter { color: #c9f3e8; font-size: 0.68rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .effect-category-tag { padding: 4px 7px; border: 1px solid #344354; border-radius: 999px; color: #9caec2; font-size: 0.64rem; line-height: 1.15; white-space: nowrap; }
 .runtime-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; margin-bottom: 16px; }
 .runtime-grid > div { min-width: 0; padding: 12px; border: 1px solid #293442; border-radius: 11px; background: #111821; }

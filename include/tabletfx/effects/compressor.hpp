@@ -31,6 +31,10 @@ public:
 
     [[nodiscard]] std::string_view id() const noexcept override { return "compressor"; }
     [[nodiscard]] std::size_t memory_bytes() const noexcept override { return sizeof(*this); }
+    [[nodiscard]] float gain_reduction_db() const noexcept override {
+        const float relative_gain = std::clamp(gain_ / makeup_gain_, 1.0e-20F, 1.0F);
+        return -20.0F * std::log10(relative_gain);
+    }
 
     // Safe to call off the audio thread before activating a prepared processor.
     // Parameter changes preserve the detector and gain envelope; reset() is

@@ -10,6 +10,7 @@
 #include <chrono>
 #include <csignal>
 #include <cstdint>
+#include <iomanip>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -26,7 +27,8 @@ void request_stop(int) noexcept {
 
 void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
-              << " [--effect clean-boost|peak-limiter|audio-driven-synth|"
+              << " [--effect clean-boost|peak-limiter|pedal-compressor|compressor|"
+                 "optical-compressor|fet-compressor|multiband-compressor|audio-driven-synth|"
                  "prime-drum-machine|prime-drum-machine-count-in|"
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
@@ -168,6 +170,9 @@ void print_usage(const char* executable) {
                  "assignments: stereo, left, right. Gain: -12..12 dB, frequency: "
                  "20..20000 Hz (also capped by the live sample rate), Q: 0.25..10.\n"
               << "Example: --output-eq-band 3 peak stereo 4 1000 0.707 active\n"
+              << "The compressor effects display live project gain reduction in dB; "
+                 "the readout excludes makeup/output level. Multiband shows the "
+                 "maximum unmuted-band reduction.\n"
               << "Press Ctrl+C to stop.\n";
 }
 
@@ -378,6 +383,15 @@ int main(int argc, char** argv) {
             tabletfx::audio::WasapiLiveEffectId::prime_drum_machine ||
         options.selected_effect ==
             tabletfx::audio::WasapiLiveEffectId::prime_drum_machine_count_in;
+    const bool multiband_compressor_selected =
+        options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::multiband_compressor;
+    const bool compressor_selected =
+        options.selected_effect == tabletfx::audio::WasapiLiveEffectId::pedal_compressor ||
+        options.selected_effect == tabletfx::audio::WasapiLiveEffectId::compressor ||
+        options.selected_effect == tabletfx::audio::WasapiLiveEffectId::optical_compressor ||
+        options.selected_effect == tabletfx::audio::WasapiLiveEffectId::fet_compressor ||
+        multiband_compressor_selected;
     if (prime_drum_machine_selected) {
         const char* accent_name = "crash";
         switch (options.prime_drum_machine.accent_select) {
@@ -432,6 +446,7 @@ int main(int argc, char** argv) {
     bool ignore_next_pattern_release = false;
     auto next_pattern_press_time = std::chrono::steady_clock::time_point::min();
     auto last_next_pattern_tap = std::chrono::steady_clock::time_point::min();
+    auto next_compressor_meter_update = std::chrono::steady_clock::now();
     if (prime_drum_machine_selected) {
         std::cout << "Hold Space to trigger the Prime Drum Machine accent.\n";
         std::cout << "Press F to trigger the selected Prime Drum Machine fill.\n";
@@ -490,11 +505,23 @@ int main(int argc, char** argv) {
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         } else {
+            if (compressor_selected &&
+                std::chrono::steady_clock::now() >= next_compressor_meter_update) {
+                std::cout << '\r'
+                          << (multiband_compressor_selected ? "Max GR: " : "GR: ")
+                          << std::fixed << std::setprecision(1)
+                          << processor.compressor_gain_reduction_db()
+                          << " dB   " << std::flush;
+                next_compressor_meter_update =
+                    std::chrono::steady_clock::now() +
+                    std::chrono::milliseconds(100);
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(25));
         }
     }
 
     backend.stop();
+    if (compressor_selected) std::cout << '\n';
     if (processor.callback_failed()) {
         std::cerr << "WASAPI callback stopped after an unsupported runtime layout.\n";
         return 1;

@@ -85,6 +85,8 @@ public:
     [[nodiscard]] std::size_t memory_bytes() const noexcept override {
         return sizeof(*this);
     }
+    // Maximum current reduction across unmuted bands; band/output level is excluded.
+    [[nodiscard]] float gain_reduction_db() const noexcept override;
 
     void configure(float sample_rate,
                    MultibandCompressorParameters parameters) noexcept;

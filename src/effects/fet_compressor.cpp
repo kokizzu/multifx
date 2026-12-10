@@ -129,6 +129,11 @@ void FetCompressor::reset() noexcept {
     gain_ = makeup_gain_;
 }
 
+float FetCompressor::gain_reduction_db() const noexcept {
+    const float relative_gain = std::clamp(gain_ / makeup_gain_, 1.0e-20F, 1.0F);
+    return -20.0F * std::log10(relative_gain);
+}
+
 float FetCompressor::bounded(float value, float fallback,
                              float minimum, float maximum) noexcept {
     return std::isfinite(value) ? std::clamp(value, minimum, maximum) : fallback;

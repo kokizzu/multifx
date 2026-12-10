@@ -21,6 +21,31 @@ sources do not establish a control matrix for each.
 
 ## Prime
 
+### Compressor-category gain-reduction meter (2026-12-11)
+
+Official Prime firmware notes v5.1.0 (August 2026) add a Gain Reduction Meter
+to effects in the **Compressor** category. The cumulative v5.2.0 notes
+(October 2026) retain that feature. The notes do not specify its scale,
+refresh rate, hold/decay behavior, makeup-gain reference, or algorithm, and do
+not enumerate the category's compressor algorithms. The current Downloads page
+lists the v5.2 User Guide and firmware; the firmware installed on the compared
+Prime is unknown.
+
+TabletFX adds a project-authored applied-attenuation readout to its five
+existing Dynamics compressor rows: Pedal Compressor ID 5, Compressor ID 6,
+Optical Compressor ID 23, FET Compressor ID 24, and three-band Compressor ID
+45. The first four show current smoothed gain reduction excluding makeup gain;
+the three-band row shows the greatest current reduction among unmuted bands,
+excluding per-band and output levels. Disabled compressors report 0 dB. These
+rows are existing project effects; this is category-level UI inspiration, not a
+one-to-one Prime algorithm mapping or a claim about HeadRush's meter scale or
+response.
+
+Sources: [Prime v5.1.0 release notes](https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf),
+[Prime v5.2.0 cumulative release notes](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf),
+and the [HeadRush Downloads page](https://www.headrushfx.com/downloads), checked
+2026-12-11.
+
 ### Vocal Harmony needs separate guitar sidechain (2026-12-09)
 
 HeadRush's current [Prime downloads page](https://www.headrushfx.com/downloads.html)

@@ -39,6 +39,10 @@ public:
         return parameters_;
     }
     [[nodiscard]] std::size_t memory_bytes() const noexcept override { return sizeof(*this); }
+    [[nodiscard]] float gain_reduction_db() const noexcept override {
+        const float relative_gain = std::clamp(gain_ / makeup_gain_, 1.0e-20F, 1.0F);
+        return -20.0F * std::log10(relative_gain);
+    }
 
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
     void reset() noexcept override;

@@ -1,5 +1,43 @@
 # Latency, quality, and DSP-load protocol
 
+## HeadRush Prime Compressor-category gain-reduction readouts — project-authored (2026-12-11)
+
+Prime firmware v5.1.0 (August 2026) adds a Gain Reduction Meter to all effects
+in its Compressor category. Cumulative v5.2.0 release notes (October 2026)
+retain the v5.1 entry; the current Downloads page lists the v5.2 guide and
+firmware. These sources do not name the compressor algorithms or publish meter
+scale, timing, smoothing/hold, makeup reference, CPU, or memory. Installed Prime
+firmware is unknown. The project readout is category-level UI inspiration, not
+HeadRush algorithm or meter parity.
+
+TabletFX reads its existing five Dynamics processors at IDs 5, 6, 23, 24, and
+45. The first four expose current smoothed gain reduction excluding makeup;
+the three-band compressor exposes the greatest current reduction across
+unmuted bands, excluding their level controls. Disabled processors display
+0 dB. This adds no compressor processing state, audio buffer, process-time
+allocation, or fixed latency. Browser telemetry uses five float values and one
+32-bit timing value in each of 512 ring entries: **12,288 B**. The browser
+samples all five getters every 16 audio callbacks, about 23.4 Hz at 48 kHz /
+128 frames. The Windows host publishes one lock-free atomic float snapshot for
+its selected compressor.
+
+`make -s bench-compressor-gain-reduction` on an AMD Ryzen 9 5950X Release build
+processes five compressors at 48 kHz stereo / 128 frames (2.666667 ms deadline)
+for 3,000 warm-up and 100,000 measured callbacks across five paired runs. The
+five-compressor pipeline with five meter reads used a median **0.964488%** of
+the callback budget; without reads it used **0.981955%**. The median paired
+difference was **−0.006879 percentage points**, within run-to-run timing
+variation, so this host test does not resolve a stable incremental meter cost.
+The five existing compressor objects report 2,176 B total state; the accessor
+adds 0 B per compressor. The browser playback smoke confirmed all five meters
+respond to the local Guitar-TECHS DI, disabled readings return 0 dB, and audio
+remains finite. Its sub-millisecond meter timer reported 0%, below its
+resolution; the observed full callback peak was 37.5% of the deadline, not a
+meter-only attribution. `make -s test-windows-host` checks Windows callback
+publication without allocation, and `make -s windows-cross-build` compiles the
+Windows live host. Physical Windows playback and sustained target-device CPU
+remain unmeasured.
+
 ## Fractal FM9-family Multi-Delay wet Ducker — 2026-12-10
 
 The November 2026 Fractal Audio Blocks Guide, printed p. 65, documents

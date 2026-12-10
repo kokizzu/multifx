@@ -334,6 +334,7 @@ def build_web() -> None:
         "_tf_chain_set_global_bypass", "_tf_chain_set_input_mute",
         "_tf_chain_set_panic_mute",
         "_tf_chain_meter_peak", "_tf_chain_meter_rms", "_tf_chain_meter_flags",
+        "_tf_chain_compressor_gain_reduction_db",
         "_tf_chain_meter_invalid_samples", "_tf_chain_clear_meter_clip",
         "_tf_chain_set_tuner_reference", "_tf_chain_set_tuner_muted",
         "_tf_chain_tuner_generation", "_tf_chain_tuner_valid",
@@ -1043,6 +1044,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                        barber_pole_phaser_only: bool = False,
                        poly_sustain_only: bool = False,
                      multiband_compressor_only: bool = False,
+                 compressor_gain_reduction_only: bool = False,
                   phrase_looper_only: bool = False,
                   feedbacker_only: bool = False,
                   stereo_crossover_only: bool = False,
@@ -1199,6 +1201,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                                or barber_pole_phaser_only
                                or poly_sustain_only
                              or multiband_compressor_only or phrase_looper_only
+                             or compressor_gain_reduction_only
                              or shuffling_looper_only
                              or feedbacker_only
                     or stereo_panner_only or formant_control_lfo_only
@@ -1816,6 +1819,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=barber-pole-phaser"
         elif multiband_compressor_only:
             url = base_url + "/web/index.html?selftest=multiband-compressor"
+        elif compressor_gain_reduction_only:
+            url = base_url + "/web/index.html?selftest=compressor-gain-reduction"
         elif muff_fuzz_only:
             url = base_url + "/web/index.html?selftest=muff-fuzz"
         elif glooper_only:
@@ -2251,6 +2256,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or glooper_only or phrase_looper_only or shuffling_looper_only
                 or cabinet_ir_filters_only
                 or crisscross_delay_only or multiband_compressor_only
+                or compressor_gain_reduction_only
                 else stereo_tape_echo_expression,
                 timeout_seconds=60 if shuffling_looper_only or gate_expander_only or
                     adaptive_noise_reducer_only or fractal_resonator_input_gain_only else 360,
@@ -2593,6 +2599,7 @@ def main() -> None:
         "test-reverse-reverb",
         "test-barber-pole-phaser",
         "test-multiband-compressor",
+        "test-compressor-gain-reduction",
     ))
     action = parser.parse_args().action
     if action == "bootstrap-toolchain":
@@ -2699,6 +2706,8 @@ def main() -> None:
         browser_test(barber_pole_phaser_only=True)
     elif action == "test-multiband-compressor":
         browser_test(multiband_compressor_only=True)
+    elif action == "test-compressor-gain-reduction":
+        browser_test(compressor_gain_reduction_only=True)
     elif action == "test-xr1-cabinet-ir-filters":
         browser_test(cabinet_ir_filters_only=True)
     elif action == "test-studio-pan-delay":

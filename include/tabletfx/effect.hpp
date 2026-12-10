@@ -21,6 +21,10 @@ public:
     // Object plus memory owned directly by the processor; excludes caller buffers,
     // allocator metadata, and backend/runtime overhead.
     [[nodiscard]] virtual std::size_t memory_bytes() const noexcept = 0;
+    // Current applied compressor attenuation, excluding makeup/output level.
+    // Non-compressors report zero. The value is observational and must not alter
+    // processor state or audio output.
+    [[nodiscard]] virtual float gain_reduction_db() const noexcept { return 0.0F; }
 };
 
 [[nodiscard]] inline std::size_t frame_count(std::span<const float> interleaved,

@@ -39,6 +39,26 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::peak_limiter;
         return true;
     }
+    if (text == "pedal-compressor") {
+        effect = WasapiLiveEffectId::pedal_compressor;
+        return true;
+    }
+    if (text == "compressor") {
+        effect = WasapiLiveEffectId::compressor;
+        return true;
+    }
+    if (text == "optical-compressor") {
+        effect = WasapiLiveEffectId::optical_compressor;
+        return true;
+    }
+    if (text == "fet-compressor") {
+        effect = WasapiLiveEffectId::fet_compressor;
+        return true;
+    }
+    if (text == "multiband-compressor") {
+        effect = WasapiLiveEffectId::multiband_compressor;
+        return true;
+    }
     if (text == "audio-driven-synth") {
         effect = WasapiLiveEffectId::audio_driven_synth;
         return true;
@@ -112,6 +132,16 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "clean-boost";
     case WasapiLiveEffectId::peak_limiter:
         return "peak-limiter";
+    case WasapiLiveEffectId::pedal_compressor:
+        return "pedal-compressor";
+    case WasapiLiveEffectId::compressor:
+        return "compressor";
+    case WasapiLiveEffectId::optical_compressor:
+        return "optical-compressor";
+    case WasapiLiveEffectId::fet_compressor:
+        return "fet-compressor";
+    case WasapiLiveEffectId::multiband_compressor:
+        return "multiband-compressor";
     case WasapiLiveEffectId::audio_driven_synth:
         return "audio-driven-synth";
     case WasapiLiveEffectId::prime_drum_machine:
@@ -351,6 +381,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<MultiDelay> prepared_multi_delay;
     std::unique_ptr<RoomReverb> prepared_room_reverb;
     std::unique_ptr<PlexDelay> prepared_plex_delay;
+    std::unique_ptr<Effect> prepared_compressor;
     bool guitar_graphic_eq_active = false;
     try {
         prepared_output_eq = std::make_unique<XR1GlobalEQ>(
@@ -420,6 +451,26 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_plex_delay = std::make_unique<PlexDelay>(
                 sample_rate, 2000.0F, plex_delay_config_);
         }
+        switch (selected_effect_) {
+        case WasapiLiveEffectId::pedal_compressor:
+            prepared_compressor = std::make_unique<PedalCompressor>(sample_rate);
+            break;
+        case WasapiLiveEffectId::compressor:
+            prepared_compressor = std::make_unique<Compressor>(sample_rate);
+            break;
+        case WasapiLiveEffectId::optical_compressor:
+            prepared_compressor = std::make_unique<OpticalCompressor>(sample_rate);
+            break;
+        case WasapiLiveEffectId::fet_compressor:
+            prepared_compressor = std::make_unique<FetCompressor>(sample_rate);
+            break;
+        case WasapiLiveEffectId::multiband_compressor:
+            prepared_compressor = std::make_unique<MultibandCompressor>(
+                sample_rate, processing_channels);
+            break;
+        default:
+            break;
+        }
     } catch (...) {
         return false;
     }
@@ -464,6 +515,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     if (prepared_plex_delay && !chain_.add(*prepared_plex_delay, true)) {
         return false;
     }
+    if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
+        return false;
+    }
 
     if (selected_effect_ == WasapiLiveEffectId::audio_driven_synth) {
         audio_driven_synth_.configure(sample_rate,
@@ -486,6 +540,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     multi_delay_ = std::move(prepared_multi_delay);
     room_reverb_ = std::move(prepared_room_reverb);
     plex_delay_ = std::move(prepared_plex_delay);
+    compressor_effect_ = std::move(prepared_compressor);
     for (std::size_t band = 0U; band < five_band_eq_config_.bands.size(); ++band) {
         const bool enabled = five_band_eq_config_.bands[band].enabled;
         five_band_eq_requested_enabled_[band].store(
@@ -508,6 +563,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         false, std::memory_order_relaxed);
     prime_drum_next_pattern_applied_pressed_ = false;
     prime_drum_outro_requested_.store(false, std::memory_order_relaxed);
+    compressor_gain_reduction_db_.store(0.0F, std::memory_order_relaxed);
     max_callback_frames_ = runtime.max_block_frames;
     input_channels_ = runtime.input_channels;
     output_channels_ = runtime.output_channels;
@@ -626,6 +682,9 @@ void WasapiLiveEffectProcessor::process(
         callback_failed_.store(true, std::memory_order_release);
         return;
     }
+    compressor_gain_reduction_db_.store(
+        compressor_effect_ ? compressor_effect_->gain_reduction_db() : 0.0F,
+        std::memory_order_relaxed);
     global_output_eq_->process(processing, processing_channels);
     peak_limiter_.process(processing, processing_channels);
 

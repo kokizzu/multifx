@@ -310,6 +310,10 @@ add_executable(tabletfx_stadium_dynamics_sidechain_bench
     apps/stadium_dynamics_sidechain_bench.cpp)
 target_link_libraries(tabletfx_stadium_dynamics_sidechain_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_compressor_gain_reduction_bench
+    apps/compressor_gain_reduction_bench.cpp)
+target_link_libraries(tabletfx_compressor_gain_reduction_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_fast_hard_gate_bench apps/fast_hard_gate_bench.cpp)
 target_link_libraries(tabletfx_fast_hard_gate_bench PRIVATE tabletfx_core)
 
@@ -505,6 +509,12 @@ if(BUILD_TESTING)
     add_executable(tabletfx_compressor_tests tests/test_compressor.cpp)
     target_link_libraries(tabletfx_compressor_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_compressor_tests COMMAND tabletfx_compressor_tests)
+
+    add_executable(tabletfx_compressor_gain_reduction_tests
+        tests/test_compressor_gain_reduction.cpp)
+    target_link_libraries(tabletfx_compressor_gain_reduction_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_compressor_gain_reduction_tests
+        COMMAND tabletfx_compressor_gain_reduction_tests)
 
     add_executable(tabletfx_three_band_eq_tests tests/test_three_band_eq.cpp)
     target_link_libraries(tabletfx_three_band_eq_tests PRIVATE tabletfx_core)

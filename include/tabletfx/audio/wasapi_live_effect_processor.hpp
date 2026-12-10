@@ -11,7 +11,12 @@
 
 #include "tabletfx/effects/clean_boost.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
+#include "tabletfx/effects/compressor.hpp"
+#include "tabletfx/effects/fet_compressor.hpp"
+#include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects/mono_guitar_synth.hpp"
+#include "tabletfx/effects/optical_compressor.hpp"
+#include "tabletfx/effects/pedal_compressor.hpp"
 #include "tabletfx/effects/prime_drum_machine.hpp"
 #include "tabletfx/effects/peak_limiter.hpp"
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
@@ -34,6 +39,11 @@ namespace tabletfx::audio {
 enum class WasapiLiveEffectId : std::uint8_t {
     clean_boost,
     peak_limiter,
+    pedal_compressor,
+    compressor,
+    optical_compressor,
+    fet_compressor,
+    multiband_compressor,
     audio_driven_synth,
     prime_drum_machine,
     prime_drum_machine_count_in,
@@ -124,6 +134,11 @@ public:
         bool pressed) noexcept;
     [[nodiscard]] bool request_prime_drum_machine_outro() noexcept;
     [[nodiscard]] std::size_t global_output_eq_memory_bytes() const noexcept;
+    // Latest compressor attenuation snapshot, excluding makeup/output gain.
+    // The audio callback publishes it with a lock-free atomic store.
+    [[nodiscard]] float compressor_gain_reduction_db() const noexcept {
+        return compressor_gain_reduction_db_.load(std::memory_order_relaxed);
+    }
     [[nodiscard]] bool ready() const noexcept {
         return ready_.load(std::memory_order_acquire);
     }
@@ -174,6 +189,7 @@ private:
     std::unique_ptr<MultiDelay> multi_delay_;
     std::unique_ptr<RoomReverb> room_reverb_;
     std::unique_ptr<PlexDelay> plex_delay_;
+    std::unique_ptr<Effect> compressor_effect_;
     std::array<std::atomic<bool>, 5> five_band_eq_requested_enabled_{};
     std::array<bool, 5> five_band_eq_applied_enabled_{{true, true, true, true, true}};
     std::unique_ptr<effects::DrumMachine> drum_machine_;
@@ -187,6 +203,7 @@ private:
     XR1GlobalEQParameters global_output_eq_parameters_{};
     PeakLimiter peak_limiter_;
     RealtimeEffectChain chain_;
+    std::atomic<float> compressor_gain_reduction_db_{0.0F};
     WasapiLiveEffectId selected_effect_ = WasapiLiveEffectId::peak_limiter;
     std::array<float, kMaxCallbackFrames * 2U> processing_scratch_{};
     std::atomic<bool> ready_{false};
@@ -199,5 +216,7 @@ private:
 
 static_assert(std::atomic<bool>::is_always_lock_free,
               "WASAPI callback status atomics must be lock-free");
+static_assert(std::atomic<float>::is_always_lock_free,
+              "WASAPI compressor-meter atomics must be lock-free");
 
 } // namespace tabletfx::audio

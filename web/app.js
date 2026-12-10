@@ -929,7 +929,8 @@ DEFAULT_PARAMETERS.xr1GlobalOutputEq = [
 ];
 const STATS_HEADER_WORDS = 2;
 const STATS_RING_BLOCKS = 512;
-const STATS_EFFECT_SLOTS = EFFECT_NAMES.length + 17;
+const STATS_EFFECT_SLOTS = EFFECT_NAMES.length + 23;
+const COMPRESSOR_GAIN_REDUCTION_READ_INTERVAL_BLOCKS = 16;
 const METER_INPUT_PEAK = EFFECT_NAMES.length + 2;
 const METER_INPUT_RMS = EFFECT_NAMES.length + 3;
 const METER_OUTPUT_PEAK = EFFECT_NAMES.length + 4;
@@ -945,6 +946,14 @@ const TUNER_CENTS = EFFECT_NAMES.length + 13;
 const TUNER_CONFIDENCE = EFFECT_NAMES.length + 14;
 const TUNER_TIME = EFFECT_NAMES.length + 15;
 const XR1_GLOBAL_OUTPUT_EQ_TIME = EFFECT_NAMES.length + 16;
+const COMPRESSOR_GAIN_REDUCTION_SLOT_BASE = EFFECT_NAMES.length + 17;
+const COMPRESSOR_GAIN_REDUCTION_TIME = EFFECT_NAMES.length + 22;
+const COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS = [5, 6, 23, 24, 45];
+const compressorGainReductionMeterOutputs = new Map(
+  Array.from(document.querySelectorAll("[data-compressor-gain-reduction]"), (element) => [
+    Number(element.dataset.compressorGainReduction), element,
+  ]),
+);
 const MAX_CONVOLUTION_IR_FRAMES = 480000;
 
 const fileInput = document.querySelector("#audio-file");
@@ -3798,6 +3807,170 @@ async function runCrystalEchoesBrowserSmokeTest(reference, captureView, captureB
     guitarPeak: wetSignal.peak,
     postInputTailDifferenceRms: wetTail.differenceRms,
     activeEffectMemoryBytes: effectMemory[138],
+  };
+}
+
+async function runCompressorGainReductionBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+    throw new Error("Compressor meter smoke requires the local stereo Guitar Techs DI fixture.");
+  }
+  if (COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS.length !== 5 ||
+      compressorGainReductionMeterOutputs.size !== 5 ||
+      COMPRESSOR_GAIN_REDUCTION_READ_INTERVAL_BLOCKS !== 16 ||
+      STATS_EFFECT_SLOTS !== EFFECT_NAMES.length + 23) {
+    throw new Error("The five Dynamics compressor meters or their stats-ring slots are missing.");
+  }
+  await audioContext.resume();
+  stopSource(false);
+  effectCategoryFilter.value = "dynamics";
+  updateEffectBrowser();
+  for (const effectId of COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS) {
+    const row = document.querySelector(`[data-effect="${effectId}"]`)?.closest(".effect-row");
+    const output = compressorGainReductionMeterOutputs.get(effectId);
+    if (row?.dataset.category !== "dynamics" || !output || !row.contains(output)) {
+      throw new Error(`Compressor ${effectId} meter must remain visible within the Dynamics picker row.`);
+    }
+  }
+
+  const setControls = (controls, values) => {
+    controls.forEach(({ input }, index) => { input.value = String(values[index]); });
+  };
+  setControls(studioCompressorControls, [-50, 12, 0, 0.1, 100, 0]);
+  updateStudioCompressor();
+  setControls(opticalCompressorControls, [-50, 12, 0, 0.1, 20, 600, 2, 0]);
+  updateOpticalCompressor();
+  setControls(fetCompressorControls, [-50, 12, 0, 0.1, 20, 0]);
+  updateFetCompressor();
+  workletNode.port.postMessage({
+    type: "pedal-compressor", value: [1, 1, 0, 0],
+  });
+  multibandLowMid.value = "350";
+  multibandMidHigh.value = "2500";
+  multibandSlope.value = "1";
+  multibandAutoAttackRelease.checked = false;
+  for (const band of multibandBandControls) {
+    band.threshold.value = "-60";
+    band.ratio.value = "10";
+    band.knee.value = "0";
+    band.attack.value = "10";
+    band.release.value = "100";
+    band.level.value = "0";
+    band.detector.value = "0";
+    band.mute.checked = false;
+  }
+  updateMultibandCompressor();
+
+  const capture = async () => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out during compressor meter guitar playback.")), 5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice(0, reference.samples.length);
+  };
+
+  const reductions = [];
+  let capturedGuitarOutputPeak = 0;
+  for (let index = 0; index < COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS.length; index += 1) {
+    const effectId = COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS[index];
+    for (const box of document.querySelectorAll("[data-effect]")) {
+      const candidateId = Number(box.dataset.effect);
+      const enabled = candidateId === 0 || candidateId === 1 || candidateId === effectId;
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index: candidateId, value: enabled });
+    }
+    const audio = await capture();
+    let outputPeak = 0;
+    for (const sample of audio) {
+      if (!Number.isFinite(sample)) {
+        throw new Error(`Compressor ${effectId} playback produced a non-finite output sample.`);
+      }
+      outputPeak = Math.max(outputPeak, Math.abs(sample));
+    }
+    capturedGuitarOutputPeak = Math.max(capturedGuitarOutputPeak, outputPeak);
+    const measured = findLastNonSilentInputMeter();
+    const readings = measured?.compressorGainReductionDb;
+    if (!measured || measured.input.peak <= 0 || measured.output.peak <= 0 ||
+        measured.input.invalidSamples !== 0 || measured.output.invalidSamples !== 0 ||
+        !Array.isArray(readings) || readings.length !== 5 ||
+        readings.some((value, readingIndex) =>
+          !Number.isFinite(value) || value < 0 ||
+          (readingIndex === index ? value < 0.1 : Math.abs(value) > 1.0e-6))) {
+      throw new Error(`Compressor ${effectId} must meter only its active Dynamics row on local guitar audio: ${JSON.stringify(measured)}.`);
+    }
+    reductions[index] = readings[index];
+    renderCompressorGainReductionMeters(readings);
+    const output = compressorGainReductionMeterOutputs.get(effectId);
+    const label = effectId === 45 ? "Max GR" : "GR";
+    const expected = `${label} ${readings[index].toFixed(1)} dB`;
+    if (output.textContent !== expected) {
+      throw new Error(`Compressor ${effectId} picker readout must show its live dB value; expected ${expected}, got ${output.textContent}.`);
+    }
+  }
+
+  for (const box of document.querySelectorAll("[data-effect]")) {
+    const effectId = Number(box.dataset.effect);
+    const enabled = effectId === 0 || effectId === 1;
+    box.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index: effectId, value: enabled });
+  }
+  const uncompressedAudio = await capture();
+  const uncompressedMeters = findLastNonSilentInputMeter()?.compressorGainReductionDb;
+  if (!Array.isArray(uncompressedMeters) ||
+      uncompressedMeters.some((value) => Math.abs(value) > 1.0e-6)) {
+    throw new Error(`Disabled compressor rows must report 0 dB: ${JSON.stringify(uncompressedMeters)}.`);
+  }
+  renderCompressorGainReductionMeters(uncompressedMeters);
+  const load = readLoadWindow();
+  const meterCpuPercentOfCallbackDeadline = load
+    ? load.sums[EFFECT_NAMES.length + 3] / load.count
+    : Number.NaN;
+  const callbackPeakPercentOfDeadline = load
+    ? load.peaks[EFFECT_NAMES.length + 1]
+    : Number.NaN;
+  if (!Number.isFinite(meterCpuPercentOfCallbackDeadline) ||
+      !Number.isFinite(callbackPeakPercentOfDeadline) ||
+      callbackPeakPercentOfDeadline >= 100) {
+    throw new Error(`Compressor meter callback timing is invalid or missed its audio deadline: average-meter=${meterCpuPercentOfCallbackDeadline}%, callback-peak=${callbackPeakPercentOfDeadline}%.`);
+  }
+  let passThroughOutputPeak = 0;
+  for (const sample of uncompressedAudio) {
+    if (!Number.isFinite(sample)) {
+      throw new Error("Disabled-compressor pass-through produced a non-finite sample.");
+    }
+    passThroughOutputPeak = Math.max(passThroughOutputPeak, Math.abs(sample));
+  }
+  return {
+    result: "passed",
+    sampleRate: audioContext.sampleRate,
+    channels: reference.channels,
+    frames: reference.frames,
+    compressorGainReductionDb: Object.fromEntries(
+      COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS.map((effectId, index) => [effectId, reductions[index]]),
+    ),
+    disabledCompressorReadingsDb: uncompressedMeters,
+    capturedGuitarOutputPeak,
+    passThroughOutputPeak,
+    meterCpuPercentOfCallbackDeadline,
+    meterTimingPeakPercentOfCallbackDeadline: load
+      ? load.peaks[EFFECT_NAMES.length + 3]
+      : null,
+    callbackPeakPercentOfDeadline,
+    statsTelemetryBytes: 6 * STATS_RING_BLOCKS * Int32Array.BYTES_PER_ELEMENT,
+    meterReadIntervalCallbacks: COMPRESSOR_GAIN_REDUCTION_READ_INTERVAL_BLOCKS,
+    additionalCompressorStateBytes: 0,
+    fixedAudioLatencyFrames: 0,
   };
 }
 
@@ -10428,8 +10601,8 @@ function readLoadWindow(startSequence = null) {
   const start = Math.max(0, end - STATS_RING_BLOCKS, requestedStart);
   const count = end - start;
   if (count <= 0) return null;
-  const sums = new Float64Array(EFFECT_NAMES.length + 3);
-  const peaks = new Float64Array(EFFECT_NAMES.length + 3);
+  const sums = new Float64Array(EFFECT_NAMES.length + 4);
+  const peaks = new Float64Array(EFFECT_NAMES.length + 4);
   let sampleRate = audioContext?.sampleRate || 48000;
   let blockFrames = 128;
   for (let sequence = start; sequence < end; sequence += 1) {
@@ -10453,6 +10626,11 @@ function readLoadWindow(startSequence = null) {
     sums[EFFECT_NAMES.length + 2] += outputEqPercent;
     peaks[EFFECT_NAMES.length + 2] =
       Math.max(peaks[EFFECT_NAMES.length + 2], outputEqPercent);
+    const compressorMetersPercent =
+      (stats[slot + COMPRESSOR_GAIN_REDUCTION_TIME] / 1000000) / deadlineMs * 100;
+    sums[EFFECT_NAMES.length + 3] += compressorMetersPercent;
+    peaks[EFFECT_NAMES.length + 3] =
+      Math.max(peaks[EFFECT_NAMES.length + 3], compressorMetersPercent);
   }
   return { count, sums, peaks, sampleRate, blockFrames };
 }
@@ -10462,6 +10640,32 @@ function readLatestMeters() {
   const end = Atomics.load(stats, 0);
   if (end <= 0) return null;
   return readMetersAtSequence(end - 1);
+}
+
+function readLatestCompressorGainReductionMeters() {
+  if (!stats || !statsFloats) return null;
+  const end = Atomics.load(stats, 0);
+  if (end <= 0) return null;
+  return readCompressorGainReductionMetersAtSequence(end - 1);
+}
+
+function readCompressorGainReductionMetersAtSequence(sequence) {
+  if (!statsFloats) return null;
+  const slot = STATS_HEADER_WORDS + ((sequence % STATS_RING_BLOCKS) * STATS_EFFECT_SLOTS);
+  return COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS.map((_, meterIndex) =>
+    statsFloats[slot + COMPRESSOR_GAIN_REDUCTION_SLOT_BASE + meterIndex]);
+}
+
+function renderCompressorGainReductionMeters(readings) {
+  COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS.forEach((effectId, meterIndex) => {
+    const output = compressorGainReductionMeterOutputs.get(effectId);
+    if (!output) return;
+    const reading = readings?.[meterIndex];
+    const label = effectId === 45 ? "Max GR" : "GR";
+    output.textContent = Number.isFinite(reading) && reading >= 0
+      ? `${label} ${reading.toFixed(1)} dB`
+      : `${label} — dB`;
+  });
 }
 
 function readLatestTuner() {
@@ -10524,7 +10728,11 @@ function findLastNonSilentInputMeter() {
   const start = Math.max(0, end - STATS_RING_BLOCKS);
   for (let sequence = end - 1; sequence >= start; sequence -= 1) {
     const meter = readMetersAtSequence(sequence);
-    if (meter?.input.peak > 0) return meter;
+    if (meter?.input.peak > 0) {
+      meter.compressorGainReductionDb =
+        readCompressorGainReductionMetersAtSequence(sequence);
+      return meter;
+    }
   }
   return null;
 }
@@ -10582,6 +10790,12 @@ function renderLoadRows(load) {
       `${(load.sums[total + 2] / load.count).toFixed(3)}%`,
       `${load.peaks[total + 2].toFixed(3)}%`,
       bytesLabel(xr1GlobalOutputEQMemoryBytes),
+    ]);
+    rows.push([
+      "Compressor gain-reduction meter",
+      `${(load.sums[total + 3] / load.count).toFixed(3)}%`,
+      `${load.peaks[total + 3].toFixed(3)}%`,
+      "12,288 B stats telemetry; no added DSP state",
     ]);
     rows.push([
       "Whole callback",
@@ -16122,6 +16336,7 @@ setInterval(() => {
     const load = readLoadWindow();
     if (load) renderLoadRows(load);
     renderLevelMeters(readLatestMeters());
+    renderCompressorGainReductionMeters(readLatestCompressorGainReductionMeters());
     const tuner = readLatestTuner();
     if (tuner && tuner.generation !== lastTunerGeneration) {
       lastTunerGeneration = tuner.generation;
@@ -36729,7 +36944,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-multitap-global-mix", "fractal-chromatic-pitch"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-multitap-global-mix", "fractal-chromatic-pitch", "compressor-gain-reduction"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
@@ -41748,6 +41963,16 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(multibandCompressorSmoke);
           document.title = "PASS · TabletFX three-band compressor browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "compressor-gain-reduction") {
+          testResult.textContent = "Playing local guitar through each Dynamics compressor and checking live gain-reduction meters…";
+          const compressorGainReductionSmoke = await runCompressorGainReductionBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(compressorGainReductionSmoke);
+          document.title = "PASS · TabletFX compressor gain-reduction meter test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "crisscross-delay") {
