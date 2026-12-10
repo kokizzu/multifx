@@ -158,6 +158,65 @@ void test_reverse_and_half_speed_interpolation() {
     }
 }
 
+void test_playback_level_range_and_loop_return_only() {
+    tabletfx::Looper mono(1U);
+    require(mono.playback_level_db() == 0.0F,
+            "Phrase Looper playback level must default to unity");
+
+    constexpr std::array<float, 4> source{0.4F, -0.2F, 0.1F, -0.3F};
+    record(mono, source, 1U);
+    mono.set_playback_level_db(-6.0206F);
+    require(std::abs(mono.playback_level_db() + 6.0206F) < 1.0e-5F,
+            "playback level must retain a valid dB setting");
+    require(mono.play(), "nonempty loop should play at the selected level");
+    std::array<float, 4> output{0.05F, -0.04F, 0.03F, -0.02F};
+    constexpr std::array<float, 4> dry{0.05F, -0.04F, 0.03F, -0.02F};
+    mono.process(output, 1U);
+    for (std::size_t frame = 0U; frame < output.size(); ++frame) {
+        const float expected = dry[frame] + source[frame] * 0.5F;
+        require(std::abs(output[frame] - expected) < 2.0e-5F,
+                "playback level must scale only the loop return");
+    }
+
+    mono.set_playback_level_db(-100.0F);
+    require(mono.playback_level_db() == -50.0F,
+            "playback level must clamp to the documented lower bound");
+    mono.set_playback_level_db(1.0F);
+    require(mono.playback_level_db() == 0.0F,
+            "playback level must clamp to the unity upper bound");
+    mono.set_playback_level_db(std::numeric_limits<float>::quiet_NaN());
+    require(mono.playback_level_db() == 0.0F,
+            "non-finite playback level must return to the project default");
+
+    tabletfx::Looper overdub(1U);
+    constexpr std::array<float, 1> overdub_source{0.4F};
+    record(overdub, overdub_source, 1U);
+    overdub.set_playback_level_db(-6.0206F);
+    require(overdub.overdub(), "stopped nonempty loop should enter overdub");
+    std::array<float, 1> incoming{0.1F};
+    overdub.process(incoming, 1U);
+    require(std::abs(incoming[0] - 0.3F) < 2.0e-5F,
+            "overdub monitoring must attenuate only the existing loop return");
+    overdub.stop();
+    require(overdub.play(), "overdubbed loop should remain playable");
+    std::array<float, 1> played{};
+    overdub.process(played, 1U);
+    require(std::abs(played[0] - 0.25F) < 2.0e-5F,
+            "playback level must not alter the samples stored by overdub");
+
+    tabletfx::Looper allocation_free(1U);
+    record(allocation_free, source, 1U);
+    allocation_free.set_playback_level_db(-50.0F);
+    require(allocation_free.play(), "minimum-level loop should start");
+    std::array<float, 4> allocation_block{};
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    allocation_free.process(allocation_block, 1U);
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "playback level processing must not allocate");
+}
+
 void test_play_once_forward_reverse_and_dry_passthrough() {
     constexpr std::array<float, 4> source{0.1F, 0.2F, 0.3F, 0.4F};
     constexpr std::array<float, 7> input{
@@ -1393,6 +1452,7 @@ int main() {
         test_mono_stereo_record_play_and_layout_guard();
         test_stereo_isolation_and_dry_passthrough();
         test_reverse_and_half_speed_interpolation();
+        test_playback_level_range_and_loop_return_only();
         test_play_once_forward_reverse_and_dry_passthrough();
         test_play_once_half_speed_and_callback_splits();
         test_play_once_process_does_not_allocate();

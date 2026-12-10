@@ -4,52 +4,48 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "e815bda46d21feea1c3654bf735e4ac7d263906c",
+  "previous_checkpoint_commit": "c961d09b5d82704fa3d43f7f5ba18b72953f2052",
   "latest_audit": {
-    "name": "HeadRush Prime Drum Machine Next Pattern modes — project-authored gestures",
+    "name": "XRecer XR1 Phrase Looper Playback Level — project-authored mapping",
     "date": "2026-12-10",
-    "device": "HeadRush Prime; v5.2 control continuity and installed firmware are unknown.",
-    "feature": "Project-authored Bridge, Fill, Fill Hold, and double-press Outro gestures on the existing Drum Machine at Loop & performance picker ID 127; no new row or active-model-count change.",
+    "device": "XRecer XR1; installed firmware and Simple Looper applicability unknown.",
+    "feature": "Project-authored Playback Level on the existing Phrase Looper at Loop & performance picker ID 60; no new row or model-count change.",
     "category": "Loop & performance",
-    "picker_index": 127,
-    "display_number": 128,
-    "documented_controls": "Prime User Guide v5.0.0 §4.11.3 (printed pp. 46–47) documents Bridge: press plays a fill and stays on the current pattern; hold through the bar boundary enters Bridge until release advances to the next pattern. Fill: press plays a fill and advances; holding through the current bar keeps the current pattern. Fill Hold: press plays a fill and stays; holding through the bar advances. A double press plays the Outro and stops playback regardless of mode. The guide does not define TabletFX project Parts, numeric defaults, or Outro/fill content.",
-    "project_controls": "The existing sample-free generator exposes Bridge, Fill, and Fill Hold modes with Bridge as a project default. A distinct press/release gesture preserves the existing Fill-button path; short taps can be recognized as a double press, and pointer cancellation is not a tap. Outro cancels pending fill work before stopping. Original project Parts/fills/Outro are synthesized; no Prime/BFD samples, factory patterns, settings, DSP, or sound parity is claimed.",
-    "status": "Focused native, HeadlessChrome local-guitar, WASAPI host-processor, MinGW cross-build, full native suite, and benchmark checks pass. Exact canceled-selection state is verified natively; the browser separately verifies gestures and Outro output. Human and device checks remain open.",
+    "picker_index": 60,
+    "display_number": 61,
+    "documented_controls": "The exact XR1 User Manual V1.1.0 Looper page lists Playback Level from −50 dB to 0 dB. It does not publish a default, explain overdub-monitoring behavior, or establish that the controls apply to Simple Looper. V1.1.0 is a manual revision, not installed-firmware evidence.",
+    "project_controls": "A project-authored −50…0 dB slider defaults to 0 dB for unity continuity. It scales only the loop return during playback and overdub monitoring; live input remains unity, and the stored overdub sum is independent. These are project choices and do not claim XR1 behavior, default, DSP, or sound parity.",
+    "status": "Implemented and automated-verified at existing Phrase Looper ID 60. Focused native and HeadlessChrome local prerecorded-guitar tests, the Windows MinGW shared-core build, WASAPI host processor test, and callback benchmark pass. Human/device checks remain open.",
     "verification": {
-      "native": "make test-prime-drum-machine passes mode press/hold/release, Outro in all modes, stopped press, reset, zero process allocations, and deterministic canceled-tap Round-robin/Random state-preservation regressions. Full make test passes 167/167 CTests.",
-      "browser": "make web-test-prime-drum-machine passes HeadlessChrome 151 at 48 kHz using local prerecorded stereo Guitar-TECHS DI. Fill Part B transition RMS difference 0.0000172686; long-hold and pointer-cancel continued-pattern RMS 0.0326521 in the 4.5–6.0 s window; Outro-vs-Part RMS difference 0.0260482; stopped-tail RMS 0.0000269025; late/early decay ratio 0.0154618; late-tail/active-Part ratio 0.0008498274. Active effect memory 49,560 B, disabled 0 B, fixed latency 0 frames. A phase-sensitive cross-capture selector comparison was removed; exact selection preservation is covered natively.",
-      "windows": "make test-windows-host passes the WASAPI processor regression 1/1. make windows-cross-build compiles all 93 MinGW targets, including the Prime processor, benchmark, and Windows host. Physical Windows device playback was not tested.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128-frame callbacks (2.666667 ms deadline), 2,000 warm-up/10,000 measured calls. Next Pattern Fill advance every 750 callbacks (one 2 s bar): p50/p95/p99/p99.9/max 0.223/0.227/0.308/0.884/4.916% of budget, equivalent to 5.95/6.05/8.21/23.57/131.09 us; 0/10,000 deadline misses, 49,576 B native state, and zero processing allocations. Native/active WASM state increases by 8 B each from Fill Select; no new buffer or fixed latency.",
-      "documentation": "make test-docs, make research-verify, jq empty research-state.json, and git diff --check pass after source/comparison/checklist synchronization."
+      "native": "make -s test-phrase-looper passes −50…0 dB clamping, non-finite fallback, exact loop-return scaling, dry/live-input preservation, overdub-monitoring separation, stored-overdub independence, and zero process allocations. Native fixed stereo state is 3,072,224 B (3,072,000 B sample storage), +8 B; no new sample buffer or fixed latency.",
+      "browser": "make -s web-test-phrase-looper passes HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS DI and categorized picker ID 60. Latest unity RMS was 0.0674190; the −20 dB capture was 0.0062768 (ratio 0.09310, within the capture-window-tolerant 0.1× check). Active WASM effect memory is 3,072,160 B, +8 B. This verifies control routing and attenuation, not audio quality or XR1 parity.",
+      "windows": "make -s windows-cross-build passed 102 MinGW targets, including the shared core and Phrase Looper benchmark. make -s test-windows-host passed the WASAPI live-host processor regression 1/1. These are shared-core build and host checks, not physical Windows playback or XR1 hardware validation.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 256 warm-up and 30,000 measured process() calls/profile. Run 1 p50/p95/p99/p99.9/max budget shares were 0.053625/0.078000/0.094125/0.558000/57.907537% at 0 dB and 0.056287/0.087000/0.103875/0.552412/169.726200% at −50 dB; the minimum-level profile had 1/30,000 deadline misses. Run 2 measured 0.034125/0.054788/0.059250/0.332250/4.351650% at 0 dB and 0.033750/0.054000/0.059625/0.255000/8.995762% at −50 dB. Run 3 measured 0.033000/0.053250/0.080250/0.301125/7.491188% at 0 dB and 0.033000/0.057375/0.072000/0.217500/1.888575% at −50 dB; runs 2 and 3 had 0/30,000 misses at both levels. p95 differences changed sign, so a stable marginal CPU cost is not established. No process allocation, added fixed latency, or buffer; detailed results are in LATENCY_AND_QUALITY.md.",
+      "documentation": "The XR1 comparison, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md record the manual range, project mapping, default/overdub qualifications, memory, callback measurements, and manual-only limitations. Full docs and research-state validation is completed before publication."
     },
     "remaining": [
-      "Human listening, physical Prime comparison, v5.2 control continuity, installed firmware, physical Windows playback, and sustained target-device timing remain manual or unknown.",
-      "Prime algorithm, settings, DSP, BFD content, factory patterns, and sound parity are not claimed."
+      "Human listening and comparison with a physical XR1; installed firmware and Simple Looper control applicability remain unknown.",
+      "Sustained Android/Linux/Windows target-device timing and physical Windows playback remain manual.",
+      "XR1 DSP, settings, default, overdub-monitoring behavior, latency, and sound parity are not claimed."
     ],
     "official_sources": [
       {
-        "title": "HeadRush Prime User Guide v5.0.0",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
-        "revision": "§4.11.3, printed pp. 46–47; documents Bridge, Fill, Fill Hold, and double-press Outro/stop."
+        "title": "XRecer XR1 User Manual V1.1.0 — Looper page",
+        "url": "https://wiki.xrecer.com/docs/looper/index.html",
+        "revision": "V1.1.0, November 2026 manual revision, checked 2026-12-10. Playback Level is −50…0 dB. No default, overdub-monitoring semantics, or Simple Looper applicability is established."
       },
       {
-        "title": "HeadRush Prime firmware update notes v5.2.0",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-        "revision": "Cumulative v5.2.0 notes do not identify a Next Pattern change; this does not prove v5.0 behavior persists on all v5.2 units. Installed firmware is unknown."
-      },
-      {
-        "title": "HeadRush Prime Downloads",
-        "url": "https://www.headrushfx.com/downloads",
-        "revision": "Current page lists the v5.2 User Guide and firmware; the inspected v5.2 feature pages were image-only in the available text view."
+        "title": "XRecer XR1 official FAQ",
+        "url": "https://www.xrecer.com/pages/faq",
+        "revision": "Checked 2026-12-10. The FAQ describes up to four minutes per loop, eight Loop Files, and one Looper or Simple Looper per preset; device firmware applicability is not stated."
       }
     ]
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "XRecer XR1",
-    "next_feature": "Implement a project-authored Phrase Looper Playback Level control at existing Loop & performance picker ID 60, using the exact XR1 V1.1.0 Looper-page role (-50 to 0 dB). Preserve unity playback with a project default of 0 dB; test native, local prerecorded-guitar browser/WASM, Windows, and callback CPU/memory/latency/allocation behavior. Keep long-loop storage, Loop Files, Doubler Level, and overdub-monitoring semantics separate.",
-    "qualification": "XR1 manual does not publish Playback Level default or overdub-monitoring behavior, and does not establish whether every control applies to Simple Looper; installed firmware is unknown. The project mapping/default is not XR1 DSP/settings/sound parity. A four-minute 48 kHz stereo float loop needs about 92 MB per buffer before undo storage and does not fit the fixed WASM heap together with existing buffers. Preserve expression-volume, footswitch-display, and independent general-research queues."
+    "next_device": "Fractal FM9 family",
+    "next_feature": "Implement project-authored Low Cut Slope and High Cut Slope controls on the existing Multi-Delay at Delay ID 72, using the November 2026 Blocks Guide's 6–36 dB/octave control range. Default both slopes to 6 dB/octave to preserve current one-pole behavior; benchmark matched slope settings and verify native, prerecorded-guitar browser/WASM, Windows shared-core, memory, latency, and allocation behavior.",
+    "qualification": "The guide says Multi-Delay EQ affects delay sound but not dry sound and names 6–36 dB/octave slopes without defaults. Exact FM9 Mark II Turbo applicability conflicts with download-page scope; installed firmware is unknown. Project defaults, filter implementation, and sound are not Fractal parity. Preserve expression-volume, footswitch-display, and independent general-research queues, plus XR1 manual/device checks."
   },
   "completed_checkpoints": [
     {
@@ -4646,23 +4642,67 @@
           "revision": "Printed p. 54; lists Large Plate Low/High Damp and describes Low/High Tone as post-reverb shelves. Numeric controls remain unpublished."
         }
       ]
+    },
+    {
+      "device": "XRecer XR1; installed firmware and Simple Looper applicability unknown.",
+      "feature": "Project-authored Playback Level on the existing Phrase Looper at Loop & performance picker ID 60; no new row or model-count change.",
+      "source": "Exact XR1 User Manual V1.1.0 Looper page, dated November 2026; official FAQ; rechecked 2026-12-10.",
+      "source_urls": [
+        "https://wiki.xrecer.com/docs/intro/index.html",
+        "https://wiki.xrecer.com/docs/looper/index.html",
+        "https://www.xrecer.com/pages/faq"
+      ],
+      "status": "Implemented and automated-verified at existing Phrase Looper ID 60. Focused native and HeadlessChrome local prerecorded-guitar tests, the Windows MinGW shared-core build, WASAPI host processor test, and callback benchmark pass. Human/device checks remain open.",
+      "known_controls": "The XR1 Looper page lists Playback Level -50 to 0 dB. It does not publish a default or explain whether the control affects overdub monitoring/recording, nor whether it applies to Simple Looper. The separate Doubler Level role is already represented by the project-authored Deluxe Looper. The XR1 FAQ describes up to four minutes and eight Loop Files; current Phrase Looper has a four-second cap and no file saving.",
+      "qualification": "Planned project mapping is playback gain -50 to 0 dB with a project-authored 0 dB default to preserve current unity playback; this is not a manufacturer default or DSP/sound parity. Add no new loop buffer or fixed latency. Keep file slots and longer-loop storage separate: one four-minute 48 kHz stereo float buffer is about 92 MB, before undo storage, against a fixed 96 MiB WASM heap. Installed firmware and Simple Looper applicability remain unknown.",
+      "name": "XRecer XR1 Phrase Looper Playback Level — project-authored mapping",
+      "date": "2026-12-10",
+      "category": "Loop & performance",
+      "picker_index": 60,
+      "display_number": 61,
+      "documented_controls": "The exact XR1 User Manual V1.1.0 Looper page lists Playback Level from −50 dB to 0 dB. It does not publish a default, explain overdub-monitoring behavior, or establish that the controls apply to Simple Looper. V1.1.0 is a manual revision, not installed-firmware evidence.",
+      "project_controls": "A project-authored −50…0 dB slider defaults to 0 dB for unity continuity. It scales only the loop return during playback and overdub monitoring; live input remains unity, and the stored overdub sum is independent. These are project choices and do not claim XR1 behavior, default, DSP, or sound parity.",
+      "verification": {
+        "native": "make -s test-phrase-looper passes −50…0 dB clamping, non-finite fallback, exact loop-return scaling, dry/live-input preservation, overdub-monitoring separation, stored-overdub independence, and zero process allocations. Native fixed stereo state is 3,072,224 B (3,072,000 B sample storage), +8 B; no new sample buffer or fixed latency.",
+        "browser": "make -s web-test-phrase-looper passes HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS DI and categorized picker ID 60. Latest unity RMS was 0.0674190; the −20 dB capture was 0.0062768 (ratio 0.09310, within the capture-window-tolerant 0.1× check). Active WASM effect memory is 3,072,160 B, +8 B. This verifies control routing and attenuation, not audio quality or XR1 parity.",
+        "windows": "make -s windows-cross-build passed 102 MinGW targets, including the shared core and Phrase Looper benchmark. make -s test-windows-host passed the WASAPI live-host processor regression 1/1. These are shared-core build and host checks, not physical Windows playback or XR1 hardware validation.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 256 warm-up and 30,000 measured process() calls/profile. Run 1 p50/p95/p99/p99.9/max budget shares were 0.053625/0.078000/0.094125/0.558000/57.907537% at 0 dB and 0.056287/0.087000/0.103875/0.552412/169.726200% at −50 dB; the minimum-level profile had 1/30,000 deadline misses. Run 2 measured 0.034125/0.054788/0.059250/0.332250/4.351650% at 0 dB and 0.033750/0.054000/0.059625/0.255000/8.995762% at −50 dB. Run 3 measured 0.033000/0.053250/0.080250/0.301125/7.491188% at 0 dB and 0.033000/0.057375/0.072000/0.217500/1.888575% at −50 dB; runs 2 and 3 had 0/30,000 misses at both levels. p95 differences changed sign, so a stable marginal CPU cost is not established. No process allocation, added fixed latency, or buffer; detailed results are in LATENCY_AND_QUALITY.md.",
+        "documentation": "The XR1 comparison, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md record the manual range, project mapping, default/overdub qualifications, memory, callback measurements, and manual-only limitations. Full docs and research-state validation is completed before publication."
+      },
+      "remaining": [
+        "Human listening and comparison with a physical XR1; installed firmware and Simple Looper control applicability remain unknown.",
+        "Sustained Android/Linux/Windows target-device timing and physical Windows playback remain manual.",
+        "XR1 DSP, settings, default, overdub-monitoring behavior, latency, and sound parity are not claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Looper page",
+          "url": "https://wiki.xrecer.com/docs/looper/index.html",
+          "revision": "V1.1.0, November 2026 manual revision, checked 2026-12-10. Playback Level is −50…0 dB. No default, overdub-monitoring semantics, or Simple Looper applicability is established."
+        },
+        {
+          "title": "XRecer XR1 official FAQ",
+          "url": "https://www.xrecer.com/pages/faq",
+          "revision": "Checked 2026-12-10. The FAQ describes up to four minutes per loop, eight Loop Files, and one Looper or Simple Looper per preset; device firmware applicability is not stated."
+        }
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Fender Tone Master Pro — Large Plate Low Damp",
-    "date": "2026-12-10",
-    "category": "Reverb",
-    "picker_index": 30,
-    "display_number": 31,
-    "status": "Implemented and automated-verified at existing Reverb ID 30/display 31. Focused native, offline CLI, local prerecorded-guitar HeadlessChrome/WASM Play, Windows WASAPI host, full CTest, MinGW cross-build, docs/research validation, and callback benchmark pass. Physical listening/device checks remain open."
-  },
-  "current_checkpoint": {
     "name": "HeadRush Prime Drum Machine Next Pattern modes — project-authored gestures",
     "date": "2026-12-10",
     "category": "Loop & performance",
     "picker_index": 127,
     "display_number": 128,
     "status": "Project-authored Next Pattern gestures are automated-verified at existing Loop & performance ID 127. Focused native/browser/WASM, WASAPI processor, MinGW, full 167/167 CTests, and benchmark pass; human/device checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "XRecer XR1 Phrase Looper Playback Level — project-authored mapping",
+    "date": "2026-12-10",
+    "category": "Loop & performance",
+    "picker_index": 60,
+    "display_number": 61,
+    "status": "Implemented and automated-verified at existing Phrase Looper ID 60. Focused native and HeadlessChrome local prerecorded-guitar tests, the Windows MinGW shared-core build, WASAPI host processor test, and callback benchmark pass. Human/device checks remain open."
   },
   "next_research": [
     {
@@ -4928,17 +4968,16 @@
       "qualification": "The v5.0 guide is not proof that controls persisted unchanged in v5.2; installed firmware is unknown. Numeric bounds/defaults for the listed controls are generally unstated, and guide screenshot values are examples. The product page says Overdrive 16 while listing 18 models, Pitch 7 while listing eight rows with duplicate Octaves labels, and omits the v5.1 Graphic Bass EQ addition. Global EQ and Drum Machine stay outside the effect picker. TabletFX Global EQ ID 113 is in-chain and lacks output-specific routing; its control coverage is not Prime parity."
     },
     {
-      "device": "XRecer XR1",
-      "feature": "Phrase Looper Playback Level — project-authored control",
-      "source": "Exact XR1 User Manual V1.1.0 Looper page, dated November 2026; official FAQ; rechecked 2026-12-10.",
+      "device": "Fractal Audio FM9 family; exact Mark II Turbo applicability and installed firmware unknown.",
+      "feature": "Project-authored Low Cut Slope and High Cut Slope controls on existing Multi-Delay Delay ID 72.",
+      "source": "The November 2026 Fractal Audio Blocks Guide, printed p. 65 / PDF p. 66, says Multi-Delay EQ affects the delay sound but not dry sound and lists Low/High Cut Slope from 6 to 36 dB/octave. Defaults are unpublished. The Guide names FM9, but the current FM9 Downloads page describes scope as FM9 Original/Turbo and does not name Mark II Turbo; exact applicability remains unresolved.",
       "source_urls": [
-        "https://wiki.xrecer.com/docs/intro/index.html",
-        "https://wiki.xrecer.com/docs/looper/index.html",
-        "https://www.xrecer.com/pages/faq"
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=66",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
       ],
-      "status": "A read-only exact-model audit found a bounded missing role: the manual names Phrase Looper Playback Level from -50 to 0 dB, while the existing project Phrase Looper at ID 60 has no playback gain control. Implementation and automated validation are pending.",
-      "known_controls": "The XR1 Looper page lists Playback Level -50 to 0 dB. It does not publish a default or explain whether the control affects overdub monitoring/recording, nor whether it applies to Simple Looper. The separate Doubler Level role is already represented by the project-authored Deluxe Looper. The XR1 FAQ describes up to four minutes and eight Loop Files; current Phrase Looper has a four-second cap and no file saving.",
-      "qualification": "Planned project mapping is playback gain -50 to 0 dB with a project-authored 0 dB default to preserve current unity playback; this is not a manufacturer default or DSP/sound parity. Add no new loop buffer or fixed latency. Keep file slots and longer-loop storage separate: one four-minute 48 kHz stereo float buffer is about 92 MB, before undo storage, against a fixed 96 MiB WASM heap. Installed firmware and Simple Looper applicability remain unknown."
+      "status": "Exact-source role audit complete; implementation pending. The existing Multi-Delay has one-pole low/high cut filters but no slope controls.",
+      "qualification": "Use project-authored 6 dB/octave defaults to preserve current response; do not call them Fractal defaults. Steeper filters add filter state/work on the wet delay path but need not add dry-path latency or delay storage. Measure callback CPU, deadline misses, native/WASM memory, latency, and allocations. Keep exact Mark II Turbo applicability, installed firmware, and Fractal DSP/sound parity unknown."
     }
   ],
   "active_goal_checkpoints": [
@@ -6584,6 +6623,50 @@
           "revision": "Printed p. 54; lists Large Plate Low/High Damp and describes Low/High Tone as post-reverb shelves. Numeric controls remain unpublished."
         }
       ]
+    },
+    {
+      "device": "XRecer XR1; installed firmware and Simple Looper applicability unknown.",
+      "feature": "Project-authored Playback Level on the existing Phrase Looper at Loop & performance picker ID 60; no new row or model-count change.",
+      "source": "Exact XR1 User Manual V1.1.0 Looper page, dated November 2026; official FAQ; rechecked 2026-12-10.",
+      "source_urls": [
+        "https://wiki.xrecer.com/docs/intro/index.html",
+        "https://wiki.xrecer.com/docs/looper/index.html",
+        "https://www.xrecer.com/pages/faq"
+      ],
+      "status": "Implemented and automated-verified at existing Phrase Looper ID 60. Focused native and HeadlessChrome local prerecorded-guitar tests, the Windows MinGW shared-core build, WASAPI host processor test, and callback benchmark pass. Human/device checks remain open.",
+      "known_controls": "The XR1 Looper page lists Playback Level -50 to 0 dB. It does not publish a default or explain whether the control affects overdub monitoring/recording, nor whether it applies to Simple Looper. The separate Doubler Level role is already represented by the project-authored Deluxe Looper. The XR1 FAQ describes up to four minutes and eight Loop Files; current Phrase Looper has a four-second cap and no file saving.",
+      "qualification": "Planned project mapping is playback gain -50 to 0 dB with a project-authored 0 dB default to preserve current unity playback; this is not a manufacturer default or DSP/sound parity. Add no new loop buffer or fixed latency. Keep file slots and longer-loop storage separate: one four-minute 48 kHz stereo float buffer is about 92 MB, before undo storage, against a fixed 96 MiB WASM heap. Installed firmware and Simple Looper applicability remain unknown.",
+      "name": "XRecer XR1 Phrase Looper Playback Level — project-authored mapping",
+      "date": "2026-12-10",
+      "category": "Loop & performance",
+      "picker_index": 60,
+      "display_number": 61,
+      "documented_controls": "The exact XR1 User Manual V1.1.0 Looper page lists Playback Level from −50 dB to 0 dB. It does not publish a default, explain overdub-monitoring behavior, or establish that the controls apply to Simple Looper. V1.1.0 is a manual revision, not installed-firmware evidence.",
+      "project_controls": "A project-authored −50…0 dB slider defaults to 0 dB for unity continuity. It scales only the loop return during playback and overdub monitoring; live input remains unity, and the stored overdub sum is independent. These are project choices and do not claim XR1 behavior, default, DSP, or sound parity.",
+      "verification": {
+        "native": "make -s test-phrase-looper passes −50…0 dB clamping, non-finite fallback, exact loop-return scaling, dry/live-input preservation, overdub-monitoring separation, stored-overdub independence, and zero process allocations. Native fixed stereo state is 3,072,224 B (3,072,000 B sample storage), +8 B; no new sample buffer or fixed latency.",
+        "browser": "make -s web-test-phrase-looper passes HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS DI and categorized picker ID 60. Latest unity RMS was 0.0674190; the −20 dB capture was 0.0062768 (ratio 0.09310, within the capture-window-tolerant 0.1× check). Active WASM effect memory is 3,072,160 B, +8 B. This verifies control routing and attenuation, not audio quality or XR1 parity.",
+        "windows": "make -s windows-cross-build passed 102 MinGW targets, including the shared core and Phrase Looper benchmark. make -s test-windows-host passed the WASAPI live-host processor regression 1/1. These are shared-core build and host checks, not physical Windows playback or XR1 hardware validation.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 256 warm-up and 30,000 measured process() calls/profile. Run 1 p50/p95/p99/p99.9/max budget shares were 0.053625/0.078000/0.094125/0.558000/57.907537% at 0 dB and 0.056287/0.087000/0.103875/0.552412/169.726200% at −50 dB; the minimum-level profile had 1/30,000 deadline misses. Run 2 measured 0.034125/0.054788/0.059250/0.332250/4.351650% at 0 dB and 0.033750/0.054000/0.059625/0.255000/8.995762% at −50 dB. Run 3 measured 0.033000/0.053250/0.080250/0.301125/7.491188% at 0 dB and 0.033000/0.057375/0.072000/0.217500/1.888575% at −50 dB; runs 2 and 3 had 0/30,000 misses at both levels. p95 differences changed sign, so a stable marginal CPU cost is not established. No process allocation, added fixed latency, or buffer; detailed results are in LATENCY_AND_QUALITY.md.",
+        "documentation": "The XR1 comparison, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md record the manual range, project mapping, default/overdub qualifications, memory, callback measurements, and manual-only limitations. Full docs and research-state validation is completed before publication."
+      },
+      "remaining": [
+        "Human listening and comparison with a physical XR1; installed firmware and Simple Looper control applicability remain unknown.",
+        "Sustained Android/Linux/Windows target-device timing and physical Windows playback remain manual.",
+        "XR1 DSP, settings, default, overdub-monitoring behavior, latency, and sound parity are not claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Looper page",
+          "url": "https://wiki.xrecer.com/docs/looper/index.html",
+          "revision": "V1.1.0, November 2026 manual revision, checked 2026-12-10. Playback Level is −50…0 dB. No default, overdub-monitoring semantics, or Simple Looper applicability is established."
+        },
+        {
+          "title": "XRecer XR1 official FAQ",
+          "url": "https://www.xrecer.com/pages/faq",
+          "revision": "Checked 2026-12-10. The FAQ describes up to four minutes per loop, eight Loop Files, and one Looper or Simple Looper per preset; device firmware applicability is not stated."
+        }
+      ]
     }
   ],
   "constraints": [
@@ -6595,8 +6678,8 @@
   ],
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "XRecer XR1",
-    "next_feature": "Implement the exact-source-supported Phrase Looper Playback Level candidate at existing Loop & performance picker ID 60 using the XR1 V1.1.0 -50 to 0 dB range. Select 0 dB as a project default for unity continuity; verify native, local prerecorded-guitar browser/WASM, Windows, and measured CPU/memory/latency/allocations.",
-    "qualification": "The XR1 manual gives no default, overdub-monitoring semantics, Simple Looper applicability, DSP, or latency; installed firmware is unknown. The project control is functional role coverage only. Defer four-minute Loop Files/storage separately because a single stereo float buffer needs about 92 MB before undo storage in the fixed 96 MiB WASM heap. Preserve expression-volume, footswitch-display, and independent general-research queues. Prime Next Pattern is automated-tested; human/device validation remains open."
+    "next_device": "Fractal FM9 family",
+    "next_feature": "Implement project-authored Low Cut Slope and High Cut Slope controls on the existing Multi-Delay at Delay ID 72, using the November 2026 Blocks Guide's 6–36 dB/octave control range. Default both slopes to 6 dB/octave to preserve current one-pole behavior; benchmark matched slope settings and verify native, prerecorded-guitar browser/WASM, Windows shared-core, memory, latency, and allocation behavior.",
+    "qualification": "The guide says Multi-Delay EQ affects delay sound but not dry sound and names 6–36 dB/octave slopes without defaults. Exact FM9 Mark II Turbo applicability conflicts with download-page scope; installed firmware is unknown. Project defaults, filter implementation, and sound are not Fractal parity. Preserve expression-volume, footswitch-display, and independent general-research queues, plus XR1 manual/device checks."
   }
 }

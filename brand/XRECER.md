@@ -96,9 +96,23 @@ not establish XR1 or RAT circuit, DSP, settings, or sound parity.
 
 The XR1 User Manual V1.1.0 Looper page documents a **Doubler Level** range of
 −50 to 0 dB and attenuation of earlier loop layers as overdubs are added.
-V1.1.0 is the manual revision; it does not establish the firmware installed on
-any particular unit. The official Looper page was checked on 2026-12-05 and
-is currently accessible.
+It separately lists **Playback Level** at −50 to 0 dB. It gives no default or
+explanation of Playback Level during overdub monitoring. V1.1.0 is the manual
+revision; it does not establish the firmware installed on any particular unit.
+The official Looper page was checked on 2026-12-10 and is currently accessible.
+
+TabletFX's existing Phrase Looper at picker ID 60 now exposes a project-authored
+Playback Level slider at −50…0 dB, with a project default of 0 dB for unity
+continuity. It scales only the stored loop return during playback and overdub
+monitoring; live input remains unity, and overdub storage is independent of the
+playback gain. This mapping and overdub behavior are project choices because
+the XR1 page does not explain them. The feature adds 8 B of fixed state, no
+sample buffer or fixed latency, and no processing allocations. Focused native,
+local Guitar-TECHS DI browser/WASM, Windows shared-core, and callback benchmark
+checks pass; measured p95 playback was about 0.055% of a 2.667 ms callback
+budget on the desktop test host. Details and run-to-run variance are in
+[LATENCY_AND_QUALITY.md](../LATENCY_AND_QUALITY.md). This does not claim XR1
+defaults, overdub semantics, DSP, latency, or sound parity.
 
 The accessible XR1 FAQ says the Looper supports overdubbing and has a Quantize
 setting that aligns recording start and end to the selected beat. It allows up
@@ -107,7 +121,7 @@ one looper block: either Looper or Simple Looper. The FAQ does not specify
 Quantize subdivisions or defaults, nor does it establish that Doubler Level is
 available on Simple Looper. Keep those details unknown.
 
-The accessible V1.1.0 Looper page, checked 2026-12-05, also documents Single Play:
+The accessible V1.1.0 Looper page also documents Single Play:
 from stopped it plays once; while playing it finishes the current pass and stops;
 during first-pass recording it finishes and saves, then plays once; during an
 overdub it finishes and saves that overdub, then stops at the end of the current
@@ -117,7 +131,8 @@ it. The page's applicability to Simple Looper is unknown. The FAQ does not state
 which looper block Quantize applies to, its subdivisions/default, or the policy
 when tempo changes; installed firmware remains unknown. XR1's replacement-recording
 Short Cut is different from the project Phrase Looper's prefix-trim Keep control.
-This source review does not claim a matching project Single Play UI.
+TabletFX's project-authored Single Play transport is separately tested; it does
+not claim XR1 UI, DSP, or sound parity.
 
 TabletFX also has a separate, project-authored **Replace from playhead**
 two-tap command: during forward, full-speed cyclic playback the first tap

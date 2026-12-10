@@ -89,6 +89,9 @@ public:
     static constexpr std::uint16_t kMinimumChannels = 1U;
     static constexpr std::uint16_t kMaximumChannels = 2U;
     static constexpr float kSafetyCeiling = 16.0F;
+    static constexpr float kMinimumPlaybackLevelDb = -50.0F;
+    static constexpr float kMaximumPlaybackLevelDb = 0.0F;
+    static constexpr float kDefaultPlaybackLevelDb = 0.0F;
     static constexpr float kDefaultAutoRecordThresholdDb = -36.0F;
     static constexpr float kMinimumAutoRecordThresholdDb = -90.0F;
     static constexpr float kMaximumAutoRecordThresholdDb = 0.0F;
@@ -127,6 +130,9 @@ public:
     [[nodiscard]] bool half_speed() const noexcept { return half_speed_; }
     [[nodiscard]] bool one_shot() const noexcept { return one_shot_; }
     [[nodiscard]] float overdub_level() const noexcept { return overdub_level_; }
+    [[nodiscard]] float playback_level_db() const noexcept {
+        return playback_level_db_;
+    }
     [[nodiscard]] bool auto_record_enabled() const noexcept {
         return auto_record_enabled_;
     }
@@ -442,6 +448,14 @@ public:
                              ? std::clamp(level, 0.0F, 1.0F)
                              : 1.0F;
     }
+    void set_playback_level_db(float level_db) noexcept {
+        playback_level_db_ = std::isfinite(level_db)
+                                 ? std::clamp(level_db,
+                                              kMinimumPlaybackLevelDb,
+                                              kMaximumPlaybackLevelDb)
+                                 : kDefaultPlaybackLevelDb;
+        playback_gain_ = std::pow(10.0F, playback_level_db_ / 20.0F);
+    }
     void set_auto_record_enabled(bool enabled) noexcept {
         if (auto_record_enabled_ != enabled) {
             auto_record_above_threshold_ = false;
@@ -699,7 +713,7 @@ private:
                     const float old_loop = active_buffer_[destination + channel];
                     active_buffer_[destination + channel] = bounded_sample(
                         old_loop + input * overdub_level_);
-                    interleaved[index] = input + old_loop;
+                    interleaved[index] = input + old_loop * playback_gain_;
                 }
                 ++record_position_;
                 if (record_position_ == loop_frames_) {
@@ -843,7 +857,8 @@ private:
             const float input = std::isfinite(interleaved[index])
                                     ? interleaved[index]
                                     : 0.0F;
-            interleaved[index] = input + loop_sample(frame, channel);
+            interleaved[index] =
+                input + loop_sample(frame, channel) * playback_gain_;
         }
 
         const double step = half_speed_ ? 0.5 : 1.0;
@@ -880,6 +895,8 @@ private:
     bool half_speed_record_phase_ = false;
     double playback_position_ = 0.0;
     float overdub_level_ = 1.0F;
+    float playback_level_db_ = kDefaultPlaybackLevelDb;
+    float playback_gain_ = 1.0F;
     float auto_record_threshold_db_ = kDefaultAutoRecordThresholdDb;
     float auto_record_threshold_amplitude_ =
         std::pow(10.0F, kDefaultAutoRecordThresholdDb / 20.0F);

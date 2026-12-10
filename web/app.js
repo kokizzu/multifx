@@ -982,6 +982,10 @@ const looperReverse = document.querySelector("#looper-reverse");
 const looperHalfSpeed = document.querySelector("#looper-half-speed");
 const looperOverdubLevel = document.querySelector("#looper-overdub-level");
 const looperOverdubLevelValue = document.querySelector("#looper-overdub-level-value");
+const looperPlaybackLevelDb = document.querySelector("#looper-playback-level-db");
+const looperPlaybackLevelDbValue = document.querySelector(
+  "#looper-playback-level-db-value",
+);
 const looperAutoRecord = document.querySelector("#looper-auto-record");
 const looperAutoRecordThreshold = document.querySelector(
   "#looper-auto-record-threshold-db",
@@ -7351,6 +7355,7 @@ function updatePhaseInvertControl() {
 
 function updateLooperOptions() {
   looperOverdubLevelValue.value = `${looperOverdubLevel.value}%`;
+  looperPlaybackLevelDbValue.value = `${Number(looperPlaybackLevelDb.value).toFixed(1).replace(/\.0$/, "")} dB`;
   looperCutKeepPercentValue.value = `${Number(looperCutKeepPercent.value)}%`;
   looperAutoRecordThreshold.parentElement.querySelector("output").value =
     `${Number(looperAutoRecordThreshold.value)} dBFS`;
@@ -7363,6 +7368,7 @@ function updateLooperOptions() {
       reverse: looperReverse.checked,
       halfSpeed: looperHalfSpeed.checked,
       overdubLevel: Number(looperOverdubLevel.value) / 100,
+      playbackLevelDb: Number(looperPlaybackLevelDb.value),
       autoRecord: looperAutoRecord.checked,
       autoRecordThresholdDb: Number(looperAutoRecordThreshold.value),
       quantizationEnabled: looperQuantizeRecording.checked,
@@ -10676,6 +10682,7 @@ for (const button of document.querySelectorAll("[data-shuffling-looper-command]"
 looperReverse.addEventListener("change", updateLooperOptions);
 looperHalfSpeed.addEventListener("change", updateLooperOptions);
 looperOverdubLevel.addEventListener("input", updateLooperOptions);
+looperPlaybackLevelDb.addEventListener("input", updateLooperOptions);
 looperAutoRecord.addEventListener("change", updateLooperOptions);
 looperAutoRecordThreshold.addEventListener("input", updateLooperOptions);
 looperQuantizeRecording.addEventListener("change", updateLooperOptions);
@@ -16444,6 +16451,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     reverse: looperReverse.checked,
     halfSpeed: looperHalfSpeed.checked,
     overdubLevel: looperOverdubLevel.value,
+    playbackLevelDb: looperPlaybackLevelDb.value,
     autoRecord: looperAutoRecord.checked,
     thresholdDb: looperAutoRecordThreshold.value,
     quantize: looperQuantizeRecording.checked,
@@ -16463,6 +16471,8 @@ async function runPhraseLooperEditBrowserSmokeTest() {
   let singlePlayOutputRms = 0;
   let singlePlayCompletionMs = 0;
   let singlePlayPostOutputRms = 0;
+  let playbackLevelUnityRms = 0;
+  let playbackLevelAttenuatedRms = 0;
 
   const clickCommand = async (command, description) => {
     const previousMessage = lastLooperStatusMessage;
@@ -16547,6 +16557,13 @@ async function runPhraseLooperEditBrowserSmokeTest() {
         looperCutKeepPercent.defaultValue !== "100") {
       throw new Error("Phrase Looper Keep Prefix must have a 1–100% range and a safe 100% default.");
     }
+    if (looperPlaybackLevelDb.min !== "-50" ||
+        looperPlaybackLevelDb.max !== "0" ||
+        looperPlaybackLevelDb.step !== "0.1" ||
+        looperPlaybackLevelDb.defaultValue !== "0" ||
+        looperPlaybackLevelDbValue.value !== "0 dB") {
+      throw new Error("Phrase Looper Playback Level must expose −50…0 dB with a unity 0 dB project default.");
+    }
     if (looperReplaceFromPlayheadButton?.dataset.looperCommand !== "9" ||
         looperReplaceFromPlayheadButton.textContent.trim() !== "Replace from playhead") {
       throw new Error("Phrase Looper must expose a separate playhead replacement control.");
@@ -16556,6 +16573,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     looperReverse.checked = false;
     looperHalfSpeed.checked = false;
     looperOverdubLevel.value = "100";
+    looperPlaybackLevelDb.value = "0";
     looperAutoRecord.checked = false;
     looperAutoRecordThreshold.value = "-36";
     looperQuantizeRecording.checked = false;
@@ -16894,6 +16912,25 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error(`Phrase Looper Play produced no measurable loop output (RMS ${outputRms}).`);
     }
     await clickCommand(3, "stop playback");
+
+    looperPlaybackLevelDb.value = "-20";
+    updateLooperOptions();
+    if (looperPlaybackLevelDbValue.value !== "-20 dB") {
+      throw new Error("Phrase Looper Playback Level must display its dB value.");
+    }
+    const attenuatedPlay = await clickCommand(1, "Play attenuated loop");
+    if (!attenuatedPlay.accepted || attenuatedPlay.state !== 2) {
+      throw new Error("Phrase Looper did not restart with the selected Playback Level.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    playbackLevelAttenuatedRms = readOutputRms();
+    playbackLevelUnityRms = outputRms;
+    const playbackLevelRatio = playbackLevelAttenuatedRms / playbackLevelUnityRms;
+    if (!Number.isFinite(playbackLevelRatio) ||
+        Math.abs(playbackLevelRatio - 0.1) > 0.035) {
+      throw new Error(`Phrase Looper −20 dB Playback Level should yield about 0.1× RMS; observed ${playbackLevelRatio}.`);
+    }
+    await clickCommand(3, "stop attenuated playback");
     const cleared = await clickCommand(6, "clear stored loop");
     if (!cleared.accepted || cleared.frames !== 0) {
       throw new Error("Phrase Looper test cleanup failed to clear its captured loop.");
@@ -16924,6 +16961,9 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       cyclicPlayStateAfterTwoPasses: cyclicPlayStatus.state,
       effectMemoryBytes,
       playOutputRms: outputRms,
+      playbackLevelUnityRms,
+      playbackLevelAttenuatedRms,
+      playbackLevelRatio: playbackLevelAttenuatedRms / playbackLevelUnityRms,
     };
   } finally {
     stopSource(false);
@@ -16938,6 +16978,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     looperReverse.checked = previousControls.reverse;
     looperHalfSpeed.checked = previousControls.halfSpeed;
     looperOverdubLevel.value = previousControls.overdubLevel;
+    looperPlaybackLevelDb.value = previousControls.playbackLevelDb;
     looperAutoRecord.checked = previousControls.autoRecord;
     looperAutoRecordThreshold.value = previousControls.thresholdDb;
     looperQuantizeRecording.checked = previousControls.quantize;

@@ -17,6 +17,13 @@ plan-plate-low-damp-checkpoint:
 apply-plate-low-damp-checkpoint:
 	$(PYTHON) scripts/record_plate_low_damp_checkpoint.py apply
 
+.PHONY: plan-xr1-playback-level-checkpoint apply-xr1-playback-level-checkpoint
+plan-xr1-playback-level-checkpoint:
+	$(PYTHON) scripts/record_xr1_playback_level_checkpoint.py plan
+
+apply-xr1-playback-level-checkpoint:
+	$(PYTHON) scripts/record_xr1_playback_level_checkpoint.py apply
+
 .PHONY: inspect-fractal-dual-chromatic-context
 inspect-fractal-dual-chromatic-context:
 	$(PYTHON) scripts/inspect_source_lines.py include/tabletfx/effects/fractal_chromatic_pitch.hpp 1 180

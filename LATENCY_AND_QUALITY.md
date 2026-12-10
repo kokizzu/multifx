@@ -3416,3 +3416,22 @@ Fender's hardware DSP meter. The high max values are below the callback
 deadline but reflect host scheduling variability. Human listening, physical
 Tone Master Pro comparison, installed firmware, physical Windows audio, and
 sustained Android/Linux/Windows device timing remain open.
+
+## XR1 Phrase Looper Playback Level role — 2026-12-10
+
+The exact XR1 User Manual V1.1.0 Looper page lists Playback Level from −50 dB to 0 dB, but publishes no default or explanation of overdub monitoring. This is a project-authored control on the existing Phrase Looper at picker ID 60: 0 dB default, with a dB slider down to −50 dB. It multiplies only the loop return in Play and overdub monitoring; live input remains unity, and the stored overdub sum does not include Playback Level. This behavior is an explicit project choice, not XR1 behavior or DSP parity. Simple Looper applicability and installed firmware are unknown. See the [XR1 Looper manual](https://wiki.xrecer.com/docs/looper/index.html).
+
+On the AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release build, the maximum 192,000-frame stereo loop uses 3,072,224 B native state (3,072,000 B sample storage), an increase of 8 B. No new sample buffer, callback allocation, or fixed latency is added. The 48 kHz / 128-frame callback budget is 2.666667 ms. Each profile below uses 256 warm-up and 30,000 measured calls to `process()`; recording/setup and input-block regeneration are outside timed intervals. Values are percentages of the callback budget, not whole-chain or target-device CPU load.
+
+| Profile | p50 / p95 / p99 / p99.9 / max budget share | Deadline misses |
+|---|---:|---:|
+| Playback, 0 dB (run 1) | 0.053625 / 0.078000 / 0.094125 / 0.558000 / 57.907537% | 0/30,000 |
+| Playback, −50 dB (run 1) | 0.056287 / 0.087000 / 0.103875 / 0.552412 / 169.726200% | 1/30,000 |
+| Playback, 0 dB (repeat) | 0.034125 / 0.054788 / 0.059250 / 0.332250 / 4.351650% | 0/30,000 |
+| Playback, −50 dB (repeat) | 0.033750 / 0.054000 / 0.059625 / 0.255000 / 8.995762% | 0/30,000 |
+| Playback, 0 dB (run 3) | 0.033000 / 0.053250 / 0.080250 / 0.301125 / 7.491188% | 0/30,000 |
+| Playback, −50 dB (run 3) | 0.033000 / 0.057375 / 0.072000 / 0.217500 / 1.888575% | 0/30,000 |
+
+The first run includes host scheduling outliers, including one deadline miss in the −50 dB profile; runs two and three had no misses. The p95 difference changed sign across runs, so these measurements do not establish a stable marginal CPU cost. The two cleanest runs kept both p95 values near 0.055% of one callback budget. The control adds a gain multiply per loop-return sample, with no observed repeatable p95 increase. These isolated desktop measurements are not a device guarantee.
+
+The HeadlessChrome 151 / WASM browser test used the existing local prerecorded Guitar-TECHS DI, then replayed the captured phrase through the same picker path with silent live input. The latest −20 dB capture measured 0.0062768 RMS versus 0.0674190 at unity (ratio 0.09310; expected approximately 0.1, with capture-window variation). Native coverage verifies exact sample scaling, −50…0 dB clamping, non-finite input handling, overdub-monitoring separation, preserved stored overdub audio, and zero process allocations. The browser reports 3,072,160 B effect memory, +8 B from the prior state. The 102-target Windows MinGW build and WASAPI live-host processor regression pass; they do not constitute physical Windows device playback or XR1 hardware verification. No XR1 defaults, control law, DSP, sound, or firmware parity is claimed.
