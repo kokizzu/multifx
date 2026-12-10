@@ -31,6 +31,13 @@ plan-fractal-plex-delay-lfo-checkpoint:
 apply-fractal-plex-delay-lfo-checkpoint:
 	$(PYTHON) scripts/record_fractal_plex_delay_lfo_checkpoint.py apply
 
+.PHONY: plan-fractal-plex-bypass-revalidation apply-fractal-plex-bypass-revalidation
+plan-fractal-plex-bypass-revalidation:
+	$(PYTHON) scripts/record_fractal_plex_bypass_browser_revalidation.py plan
+
+apply-fractal-plex-bypass-revalidation:
+	$(PYTHON) scripts/record_fractal_plex_bypass_browser_revalidation.py apply
+
 .PHONY: plan-xr1-playback-level-checkpoint apply-xr1-playback-level-checkpoint
 plan-xr1-playback-level-checkpoint:
 	$(PYTHON) scripts/record_xr1_playback_level_checkpoint.py plan
