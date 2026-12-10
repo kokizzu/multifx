@@ -1801,5 +1801,5 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Add and test the Windows live-host `--fractal-chromatic-input-gain-db` option, then rebuild the Windows live host and shared core.
 - [x] Record paired 0 dB/+6.021 dB callback measurements for Dual, Quad, and Quad Chromatic Delay, alongside native/WASM memory, existing wet latency, allocation, and limitations.
 - [x] Synchronize Fractal canonical, flagship comparison, effects matrix, latency report, and research state; validate docs and JSON.
-- [ ] Commit the reviewed checkpoint to `main`, push normally, and verify the upstream commit before starting the next feature.
+- [x] Commit `eb481faef796a07e06ee98baa561a27435eb4f7e` on `main`, push normally, and verify it on upstream `main` at zero ahead/behind before starting the next feature.
 - [ ] Manual human listening, physical FM9 comparison, exact Mark II Turbo/installed firmware applicability, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain open; do not claim Fractal settings, DSP, or sound parity.

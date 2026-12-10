@@ -4,7 +4,7 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "4e6f670c63f82e573ada0c60f9fbe1aa0196bdf7",
+  "previous_checkpoint_commit": "eb481faef796a07e06ee98baa561a27435eb4f7e",
   "latest_audit": {
     "name": "Fractal FM9-family Chromatic Pitch Input Gain — project-authored mapping",
     "date": "2026-12-11",
@@ -15,13 +15,13 @@
     "display_number": 113,
     "documented_controls": "The November 2026 Blocks Guide, printed p. 4, defines Input Gain as changing the signal fed to the effect processor without changing dry audio; printed p. 86 lists it on the Pitch Mix page. No range/default is published. FM9 downloads list v12.0 for Original/Turbo but do not name Mark II Turbo separately; installed firmware is unknown.",
     "project_controls": "Project-authored −24…+12 dB with neutral 0 dB default. A cached linear multiplier is applied before active pitch voices; immediate dry audio and Dual Chromatic feedback returns are unchanged. The unity path skips the sample multiply. No buffer, additional fixed latency, or process-time allocation is added. These are not Fractal settings or parity.",
-    "status": "Implementation, focused and full native tests, browser/WASM Play, Windows-host tests, MinGW cross-build, and benchmark checks pass. Documentation/research validation passes; commit and push are pending.",
+    "status": "Commit eb481faef796a07e06ee98baa561a27435eb4f7e is verified on upstream main at zero ahead/behind. Automated native/browser/WASM/Windows checks, full suite, docs, research state, and matched benchmark pass; physical/listening checks remain.",
     "verification": {
       "native": "make -s test-fractal-chromatic-pitch passes focused bounds, non-finite fallback, wet-feed scaling, Mix=0 exact dry identity, realtime update, and no-allocation/state checks. Full make -s test passes 167/167 CTests, 13 fixture-safety checks, and 6 descriptor checks.",
       "browser": "make -s web-smoke-fractal-chromatic-pitch passes HeadlessChrome 151 with the existing local Guitar-TECHS stereo DI. Input Gain +6 dB changes Play output by RMS 0.0190009843 without changing active effect memory; Mix=0 and +12 dB routing is asserted in the payload. Focused active state is 2,771,580 B.",
       "windows": "make -s test-windows-host passes 1/1 WASAPI processor tests for argument bounds, effect-selection requirements, live output, finite samples, and no callback allocations. make -s windows-cross-build rebuilt and linked 104 MinGW targets including the live host.",
       "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callback (2.666667 ms budget), 2,000 warm-up and 20,000 calls/profile. p50/p95 callback budget shares at 0/+6.021 dB are Dual 12.525/16.613 and 12.562/16.613%, Quad 25.763/34.013 and 25.800/34.050%, and Quad Chromatic Delay 25.763/33.750 and 25.650/33.488%. Paired p50 deltas are −0.113…+0.037 points and p95 deltas −0.262…+0.037 points; deadline misses range 0–2 per 20,000 and are not attributed to the control. Native state 2,789,192 B and focused WASM effect state 2,771,580 B each increase by 8 B. Existing wet latency remains 256 samples / 5.333 ms at 48 kHz with a 2,048-sample window; the gain adds none.",
-      "documentation": "make -s test-docs passes (330 source requirements, 350 tracked rows); make -s research-verify passes (165 completed checkpoints, 18 queued items); jq empty research-state.json and git diff --check pass. Publication remains pending."
+      "documentation": "Canonical Fractal record, flagship comparison, effects matrix, implementation checklist, and latency report are synchronized. make -s test-docs passes (330 source requirements, 350 tracked rows); make -s research-verify passes (165 completed checkpoints, 18 queued items); jq empty and git diff --check pass. Commit eb481faef796a07e06ee98baa561a27435eb4f7e is verified on upstream main at zero ahead/behind."
     },
     "remaining": [
       "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, and installed firmware remain manual or unresolved.",
@@ -4744,13 +4744,13 @@
       "display_number": 113,
       "documented_controls": "The November 2026 Blocks Guide, printed p. 4, defines Input Gain as changing the signal fed to the effect processor without changing dry audio; printed p. 86 lists it on the Pitch Mix page. No range/default is published. FM9 downloads list v12.0 for Original/Turbo but do not name Mark II Turbo separately; installed firmware is unknown.",
       "project_controls": "Project-authored −24…+12 dB with neutral 0 dB default. A cached linear multiplier is applied before active pitch voices; immediate dry audio and Dual Chromatic feedback returns are unchanged. The unity path skips the sample multiply. No buffer, additional fixed latency, or process-time allocation is added. These are not Fractal settings or parity.",
-      "status": "Implementation, focused and full native tests, browser/WASM Play, Windows-host tests, MinGW cross-build, and benchmark checks pass. Documentation/research validation passes; commit and push are pending.",
+      "status": "Commit eb481faef796a07e06ee98baa561a27435eb4f7e is verified on upstream main at zero ahead/behind. Automated native/browser/WASM/Windows checks, full suite, docs, research state, and matched benchmark pass; physical/listening checks remain.",
       "verification": {
         "native": "make -s test-fractal-chromatic-pitch passes focused bounds, non-finite fallback, wet-feed scaling, Mix=0 exact dry identity, realtime update, and no-allocation/state checks. Full make -s test passes 167/167 CTests, 13 fixture-safety checks, and 6 descriptor checks.",
         "browser": "make -s web-smoke-fractal-chromatic-pitch passes HeadlessChrome 151 with the existing local Guitar-TECHS stereo DI. Input Gain +6 dB changes Play output by RMS 0.0190009843 without changing active effect memory; Mix=0 and +12 dB routing is asserted in the payload. Focused active state is 2,771,580 B.",
         "windows": "make -s test-windows-host passes 1/1 WASAPI processor tests for argument bounds, effect-selection requirements, live output, finite samples, and no callback allocations. make -s windows-cross-build rebuilt and linked 104 MinGW targets including the live host.",
         "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callback (2.666667 ms budget), 2,000 warm-up and 20,000 calls/profile. p50/p95 callback budget shares at 0/+6.021 dB are Dual 12.525/16.613 and 12.562/16.613%, Quad 25.763/34.013 and 25.800/34.050%, and Quad Chromatic Delay 25.763/33.750 and 25.650/33.488%. Paired p50 deltas are −0.113…+0.037 points and p95 deltas −0.262…+0.037 points; deadline misses range 0–2 per 20,000 and are not attributed to the control. Native state 2,789,192 B and focused WASM effect state 2,771,580 B each increase by 8 B. Existing wet latency remains 256 samples / 5.333 ms at 48 kHz with a 2,048-sample window; the gain adds none.",
-        "documentation": "make -s test-docs passes (330 source requirements, 350 tracked rows); make -s research-verify passes (165 completed checkpoints, 18 queued items); jq empty research-state.json and git diff --check pass. Publication remains pending."
+        "documentation": "Canonical Fractal record, flagship comparison, effects matrix, implementation checklist, and latency report are synchronized. make -s test-docs passes (330 source requirements, 350 tracked rows); make -s research-verify passes (165 completed checkpoints, 18 queued items); jq empty and git diff --check pass. Commit eb481faef796a07e06ee98baa561a27435eb4f7e is verified on upstream main at zero ahead/behind."
       },
       "remaining": [
         "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, and installed firmware remain manual or unresolved.",
@@ -4796,7 +4796,7 @@
     "category": "Pitch",
     "picker_index": 112,
     "display_number": 113,
-    "status": "Implementation, focused and full native tests, browser/WASM Play, Windows-host tests, MinGW cross-build, and benchmark checks pass. Documentation/research validation passes; commit and push are pending."
+    "status": "Commit eb481faef796a07e06ee98baa561a27435eb4f7e is verified on upstream main at zero ahead/behind. Automated native/browser/WASM/Windows checks, full suite, docs, research state, and matched benchmark pass; physical/listening checks remain."
   },
   "next_research": [
     {
@@ -6816,13 +6816,13 @@
       "display_number": 113,
       "documented_controls": "The November 2026 Blocks Guide, printed p. 4, defines Input Gain as changing the signal fed to the effect processor without changing dry audio; printed p. 86 lists it on the Pitch Mix page. No range/default is published. FM9 downloads list v12.0 for Original/Turbo but do not name Mark II Turbo separately; installed firmware is unknown.",
       "project_controls": "Project-authored −24…+12 dB with neutral 0 dB default. A cached linear multiplier is applied before active pitch voices; immediate dry audio and Dual Chromatic feedback returns are unchanged. The unity path skips the sample multiply. No buffer, additional fixed latency, or process-time allocation is added. These are not Fractal settings or parity.",
-      "status": "Implementation, focused and full native tests, browser/WASM Play, Windows-host tests, MinGW cross-build, and benchmark checks pass. Documentation/research validation passes; commit and push are pending.",
+      "status": "Commit eb481faef796a07e06ee98baa561a27435eb4f7e is verified on upstream main at zero ahead/behind. Automated native/browser/WASM/Windows checks, full suite, docs, research state, and matched benchmark pass; physical/listening checks remain.",
       "verification": {
         "native": "make -s test-fractal-chromatic-pitch passes focused bounds, non-finite fallback, wet-feed scaling, Mix=0 exact dry identity, realtime update, and no-allocation/state checks. Full make -s test passes 167/167 CTests, 13 fixture-safety checks, and 6 descriptor checks.",
         "browser": "make -s web-smoke-fractal-chromatic-pitch passes HeadlessChrome 151 with the existing local Guitar-TECHS stereo DI. Input Gain +6 dB changes Play output by RMS 0.0190009843 without changing active effect memory; Mix=0 and +12 dB routing is asserted in the payload. Focused active state is 2,771,580 B.",
         "windows": "make -s test-windows-host passes 1/1 WASAPI processor tests for argument bounds, effect-selection requirements, live output, finite samples, and no callback allocations. make -s windows-cross-build rebuilt and linked 104 MinGW targets including the live host.",
         "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callback (2.666667 ms budget), 2,000 warm-up and 20,000 calls/profile. p50/p95 callback budget shares at 0/+6.021 dB are Dual 12.525/16.613 and 12.562/16.613%, Quad 25.763/34.013 and 25.800/34.050%, and Quad Chromatic Delay 25.763/33.750 and 25.650/33.488%. Paired p50 deltas are −0.113…+0.037 points and p95 deltas −0.262…+0.037 points; deadline misses range 0–2 per 20,000 and are not attributed to the control. Native state 2,789,192 B and focused WASM effect state 2,771,580 B each increase by 8 B. Existing wet latency remains 256 samples / 5.333 ms at 48 kHz with a 2,048-sample window; the gain adds none.",
-        "documentation": "make -s test-docs passes (330 source requirements, 350 tracked rows); make -s research-verify passes (165 completed checkpoints, 18 queued items); jq empty research-state.json and git diff --check pass. Publication remains pending."
+        "documentation": "Canonical Fractal record, flagship comparison, effects matrix, implementation checklist, and latency report are synchronized. make -s test-docs passes (330 source requirements, 350 tracked rows); make -s research-verify passes (165 completed checkpoints, 18 queued items); jq empty and git diff --check pass. Commit eb481faef796a07e06ee98baa561a27435eb4f7e is verified on upstream main at zero ahead/behind."
       },
       "remaining": [
         "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, and installed firmware remain manual or unresolved.",
