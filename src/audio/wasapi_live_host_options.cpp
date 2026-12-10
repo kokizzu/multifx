@@ -251,6 +251,51 @@ bool parse_wasapi_live_host_options(
             room_reverb_option_seen = true;
             continue;
         }
+        if (option == "--room-reverb-frequency-decay") {
+            if (argument >= arguments.size()) {
+                error = "--room-reverb-frequency-decay requires a boolean value";
+                return false;
+            }
+            if (!parse_boolean(arguments[argument++],
+                               parsed.room_reverb.frequency_dependent_decay)) {
+                error = "--room-reverb-frequency-decay must be on or off";
+                return false;
+            }
+            room_reverb_option_seen = true;
+            continue;
+        }
+        if (option == "--room-reverb-crossover-hz" ||
+            option == "--room-reverb-low-freq-time-seconds" ||
+            option == "--room-reverb-high-freq-time-seconds") {
+            if (argument >= arguments.size()) {
+                error = std::string(option) + " requires a value";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--room-reverb-crossover-hz") {
+                if (value < 80.0F || value > 8000.0F) {
+                    error = "--room-reverb-crossover-hz must be in 80..8000 Hz";
+                    return false;
+                }
+                parsed.room_reverb.crossover_hz = value;
+            } else {
+                if (value < 0.15F || value > 8.0F) {
+                    error = std::string(option) + " must be in 0.15..8 seconds";
+                    return false;
+                }
+                if (option == "--room-reverb-low-freq-time-seconds") {
+                    parsed.room_reverb.low_freq_time_seconds = value;
+                } else {
+                    parsed.room_reverb.high_freq_time_seconds = value;
+                }
+            }
+            room_reverb_option_seen = true;
+            continue;
+        }
         if (option == "--four-band-resonator-output-level-db" ||
             option == "--four-band-resonator-balance-percent" ||
             option == "--four-band-resonator-global-mix" ||

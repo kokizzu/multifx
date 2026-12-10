@@ -17,6 +17,10 @@ constexpr float kDefaultDiffusePercent = 68.0F;
 constexpr float kMaximumDiffusePercent = 90.0F;
 constexpr float kLowShelfPivotHz = 280.0F;
 constexpr float kHighShelfPivotHz = 5200.0F;
+constexpr float kMinimumCrossoverHz = 80.0F;
+constexpr float kMaximumCrossoverHz = 8000.0F;
+constexpr float kMinimumDecaySeconds = 0.15F;
+constexpr float kMaximumDecaySeconds = 8.0F;
 constexpr float kMinimumToneDb = -12.0F;
 constexpr float kMaximumToneDb = 12.0F;
 constexpr float kParameterSmoothingMs = 20.0F;
@@ -77,6 +81,7 @@ RoomReverb::RoomReverb(float sample_rate, std::uint16_t channels,
     // from the defaults or carry an artificial parameter ramp into the first block.
     decay_seconds_ = target_decay_seconds_;
     damping_alpha_ = target_damping_alpha_;
+    crossover_alpha_ = target_crossover_alpha_;
     diffuser_coefficient_ = target_diffuser_coefficient_;
     low_eq_gain_ = target_low_eq_gain_;
     high_eq_gain_ = target_high_eq_gain_;
@@ -86,6 +91,8 @@ RoomReverb::RoomReverb(float sample_rate, std::uint16_t channels,
     for (auto& line : combs_) {
         line.feedback = line.feedback_target;
         line.feedback_step = 0.0F;
+        line.high_feedback = line.high_feedback_target;
+        line.high_feedback_step = 0.0F;
     }
     parameter_ramp_remaining_ = 0;
 }
@@ -111,6 +118,8 @@ void RoomReverb::update_targets() noexcept {
     const float target_damping_hz = std::clamp(parameters_.damping_hz, 200.0F,
                                                 std::min(18000.0F, sample_rate_ * 0.45F));
     target_damping_alpha_ = std::exp(-6.28318530718F * target_damping_hz / sample_rate_);
+    target_crossover_alpha_ = std::exp(
+        -6.28318530718F * parameters_.crossover_hz / sample_rate_);
     target_diffuser_coefficient_ = parameters_.diffuse_percent / 100.0F;
     low_eq_alpha_ = std::exp(-6.28318530718F * kLowShelfPivotHz / sample_rate_);
     high_eq_alpha_ = std::exp(-6.28318530718F * kHighShelfPivotHz / sample_rate_);
@@ -125,12 +134,20 @@ void RoomReverb::update_targets() noexcept {
     target_wet_level_ = std::pow(10.0F, parameters_.level_db / 20.0F);
 
     const float decay = parameters_.decay_seconds;
+    const float low_decay = parameters_.frequency_dependent_decay
+                                ? parameters_.low_freq_time_seconds
+                                : decay;
+    const float high_decay = parameters_.frequency_dependent_decay
+                                 ? parameters_.high_freq_time_seconds
+                                 : decay;
     for (std::uint16_t channel = 0; channel < channels_; ++channel) {
         for (std::size_t index = 0; index < 4; ++index) {
             auto& line = combs_[static_cast<std::size_t>(channel) * 4 + index];
             const float delay_seconds = static_cast<float>(line.length) / sample_rate_;
             line.feedback_target = std::min(
-                0.995F, std::pow(10.0F, -3.0F * delay_seconds / decay));
+                0.995F, std::pow(10.0F, -3.0F * delay_seconds / low_decay));
+            line.high_feedback_target = std::min(
+                0.995F, std::pow(10.0F, -3.0F * delay_seconds / high_decay));
         }
     }
 
@@ -142,6 +159,7 @@ void RoomReverb::update_targets() noexcept {
     const float ramp = static_cast<float>(parameter_ramp_total_);
     decay_step_ = (target_decay_seconds_ - decay_seconds_) / ramp;
     damping_step_ = (target_damping_alpha_ - damping_alpha_) / ramp;
+    crossover_step_ = (target_crossover_alpha_ - crossover_alpha_) / ramp;
     diffuser_step_ = (target_diffuser_coefficient_ - diffuser_coefficient_) / ramp;
     low_eq_gain_step_ = (target_low_eq_gain_ - low_eq_gain_) / ramp;
     high_eq_gain_step_ = (target_high_eq_gain_ - high_eq_gain_) / ramp;
@@ -150,6 +168,8 @@ void RoomReverb::update_targets() noexcept {
     level_step_ = (target_wet_level_ - wet_level_) / ramp;
     for (auto& line : combs_) {
         line.feedback_step = (line.feedback_target - line.feedback) / ramp;
+        line.high_feedback_step =
+            (line.high_feedback_target - line.high_feedback) / ramp;
     }
 }
 
@@ -158,7 +178,7 @@ void RoomReverb::configure(RoomReverbParameters parameters) noexcept {
         parameters.size = RoomSize::small;
     }
     parameters.decay_seconds = std::clamp(finite_or(parameters.decay_seconds, 0.8F),
-                                          0.15F, 8.0F);
+                                          kMinimumDecaySeconds, kMaximumDecaySeconds);
     parameters.pre_delay_ms = std::clamp(finite_or(parameters.pre_delay_ms, 10.0F),
                                          0.0F, 80.0F);
     const float maximum_damping_hz = std::min(18000.0F, sample_rate_ * 0.45F);
@@ -171,6 +191,17 @@ void RoomReverb::configure(RoomReverbParameters parameters) noexcept {
         finite_or(parameters.low_eq_db, 0.0F), kMinimumToneDb, kMaximumToneDb);
     parameters.high_eq_db = std::clamp(
         finite_or(parameters.high_eq_db, 0.0F), kMinimumToneDb, kMaximumToneDb);
+    const float maximum_crossover_hz =
+        std::min(kMaximumCrossoverHz, sample_rate_ * 0.4F);
+    parameters.crossover_hz = std::clamp(
+        finite_or(parameters.crossover_hz, 500.0F), kMinimumCrossoverHz,
+        maximum_crossover_hz);
+    parameters.low_freq_time_seconds = std::clamp(
+        finite_or(parameters.low_freq_time_seconds, 0.8F),
+        kMinimumDecaySeconds, kMaximumDecaySeconds);
+    parameters.high_freq_time_seconds = std::clamp(
+        finite_or(parameters.high_freq_time_seconds, 0.8F),
+        kMinimumDecaySeconds, kMaximumDecaySeconds);
     parameters.mix = std::clamp(finite_or(parameters.mix, 0.2F), 0.0F, 1.0F);
     parameters.level_db = std::clamp(finite_or(parameters.level_db, 0.0F), -24.0F, 12.0F);
     parameters.gate_threshold_db = std::clamp(
@@ -186,6 +217,8 @@ void RoomReverb::configure(RoomReverbParameters parameters) noexcept {
     parameters.gate_release_ms = std::clamp(
         finite_or(parameters.gate_release_ms, 20.0F), 0.0F, 5000.0F);
     const bool size_changed = parameters.size != parameters_.size;
+    const bool enable_frequency_decay =
+        !parameters_.frequency_dependent_decay && parameters.frequency_dependent_decay;
     const auto previous_tail_mode = parameters_.tail_mode;
     if (parameters.tail_mode != RoomReverbTailMode::off &&
         parameters.tail_mode != RoomReverbTailMode::hold &&
@@ -194,6 +227,9 @@ void RoomReverb::configure(RoomReverbParameters parameters) noexcept {
         parameters.tail_mode = RoomReverbTailMode::off;
     }
     parameters_ = parameters;
+    if (enable_frequency_decay) {
+        for (auto& line : combs_) line.crossover_state = line.damping_state;
+    }
     if (previous_tail_mode != RoomReverbTailMode::hold &&
         parameters_.tail_mode == RoomReverbTailMode::hold) {
         // A held tail must not receive notes that were only waiting in pre-delay.
@@ -227,24 +263,32 @@ void RoomReverb::advance_parameters() noexcept {
     if (parameter_ramp_remaining_ == 0) return;
     decay_seconds_ += decay_step_;
     damping_alpha_ += damping_step_;
+    crossover_alpha_ += crossover_step_;
     diffuser_coefficient_ += diffuser_step_;
     low_eq_gain_ += low_eq_gain_step_;
     high_eq_gain_ += high_eq_gain_step_;
     pre_delay_samples_ += predelay_step_;
     wet_mix_ += mix_step_;
     wet_level_ += level_step_;
-    for (auto& line : combs_) line.feedback += line.feedback_step;
+    for (auto& line : combs_) {
+        line.feedback += line.feedback_step;
+        line.high_feedback += line.high_feedback_step;
+    }
     --parameter_ramp_remaining_;
     if (parameter_ramp_remaining_ == 0) {
         decay_seconds_ = target_decay_seconds_;
         damping_alpha_ = target_damping_alpha_;
+        crossover_alpha_ = target_crossover_alpha_;
         diffuser_coefficient_ = target_diffuser_coefficient_;
         low_eq_gain_ = target_low_eq_gain_;
         high_eq_gain_ = target_high_eq_gain_;
         pre_delay_samples_ = target_pre_delay_samples_;
         wet_mix_ = target_wet_mix_;
         wet_level_ = target_wet_level_;
-        for (auto& line : combs_) line.feedback = line.feedback_target;
+        for (auto& line : combs_) {
+            line.feedback = line.feedback_target;
+            line.high_feedback = line.high_feedback_target;
+        }
         if (target_low_eq_gain_ == 1.0F && target_high_eq_gain_ == 1.0F) {
             tone_eq_active_ = false;
             tone_eq_reseed_ = false;
@@ -275,12 +319,22 @@ float RoomReverb::process_comb(DelayLine& line, float input,
                         parameters_.tail_mode == RoomReverbTailMode::stack;
     if (frozen) {
         line.damping_state = delayed;
+        line.crossover_state = delayed;
     } else {
         line.damping_state = damping_alpha * line.damping_state +
                              (1.0F - damping_alpha) * delayed;
+        if (parameters_.frequency_dependent_decay) {
+            line.crossover_state = crossover_alpha_ * line.crossover_state +
+                                   (1.0F - crossover_alpha_) * line.damping_state;
+        }
     }
-    const float feedback = frozen ? 1.0F : line.feedback;
-    float write = input + feedback * line.damping_state;
+    float feedback_sample = line.damping_state * line.feedback;
+    if (parameters_.frequency_dependent_decay && !frozen) {
+        const float high_band = line.damping_state - line.crossover_state;
+        feedback_sample = line.crossover_state * line.feedback +
+                          high_band * line.high_feedback;
+    }
+    float write = input + (frozen ? line.damping_state : feedback_sample);
     if (!std::isfinite(write)) write = 0.0F;
     const float maximum = parameters_.tail_mode == RoomReverbTailMode::stack
                               ? kMaxStackSample
@@ -404,8 +458,11 @@ void RoomReverb::reset() noexcept {
     for (auto& line : combs_) {
         line.index = 0;
         line.damping_state = 0.0F;
+        line.crossover_state = 0.0F;
         line.feedback = line.feedback_target;
         line.feedback_step = 0.0F;
+        line.high_feedback = line.high_feedback_target;
+        line.high_feedback_step = 0.0F;
     }
     for (auto& line : diffusers_) line.index = 0;
     low_eq_state_.fill(0.0F);
@@ -413,6 +470,7 @@ void RoomReverb::reset() noexcept {
     wet_gate_.reset();
     decay_seconds_ = target_decay_seconds_;
     damping_alpha_ = target_damping_alpha_;
+    crossover_alpha_ = target_crossover_alpha_;
     diffuser_coefficient_ = target_diffuser_coefficient_;
     low_eq_gain_ = target_low_eq_gain_;
     high_eq_gain_ = target_high_eq_gain_;

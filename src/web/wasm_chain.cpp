@@ -5233,7 +5233,10 @@ public:
                                float gate_attack_ms, float gate_hold_ms,
                                float gate_release_ms,
                                float diffuse_percent, float low_eq_db,
-                               float high_eq_db) noexcept {
+                               float high_eq_db,
+                               std::uint32_t frequency_dependent_decay,
+                               float crossover_hz, float low_freq_time_seconds,
+                               float high_freq_time_seconds) noexcept {
         auto* reverb = static_cast<tabletfx::RoomReverb*>(effects_[28].effect.get());
         tabletfx::RoomReverbParameters parameters;
         parameters.size = size == 0U ? tabletfx::RoomSize::small
@@ -5260,6 +5263,10 @@ public:
         parameters.gate_release_ms = gate_release_ms;
         parameters.low_eq_db = low_eq_db;
         parameters.high_eq_db = high_eq_db;
+        parameters.frequency_dependent_decay = frequency_dependent_decay != 0U;
+        parameters.crossover_hz = crossover_hz;
+        parameters.low_freq_time_seconds = low_freq_time_seconds;
+        parameters.high_freq_time_seconds = high_freq_time_seconds;
         reverb->configure(parameters);
     }
 
@@ -7819,13 +7826,17 @@ TABLETFX_WASM_EXPORT void tf_chain_set_room_reverb(
     std::uint32_t spillover, std::uint32_t tail_mode, float gate_threshold_db,
     float gate_attenuation_db, float gate_hysteresis_db, float gate_attack_ms,
     float gate_hold_ms, float gate_release_ms,
-    float diffuse_percent, float low_eq_db, float high_eq_db) noexcept {
+    float diffuse_percent, float low_eq_db, float high_eq_db,
+    std::uint32_t frequency_dependent_decay, float crossover_hz,
+    float low_freq_time_seconds, float high_freq_time_seconds) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_room_reverb(
             size, decay_seconds, pre_delay_ms, damping_hz, mix, level_db,
             spillover, tail_mode, gate_threshold_db, gate_attenuation_db,
             gate_hysteresis_db, gate_attack_ms, gate_hold_ms, gate_release_ms,
-            diffuse_percent, low_eq_db, high_eq_db);
+            diffuse_percent, low_eq_db, high_eq_db,
+            frequency_dependent_decay, crossover_hz,
+            low_freq_time_seconds, high_freq_time_seconds);
     }
 }
 

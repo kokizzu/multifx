@@ -1653,7 +1653,7 @@ its own ranges/defaults and only exposes controls supported by each algorithm.
 
 | Product and checked source | Documented control roles | Limits and unresolved scope |
 |---|---|---|
-| Fractal FM9 family — November 2026 Blocks Guide, printed pp. 93–96 | Shared Reverb controls include Mix, Time (T60), Predelay, Size, Crossover Frequency, Low/High Freq Time, Low Cut, and High Cut. Plate and Spring types have different sets. Reverb lists Bypass/Bypass Mode; global Spillover is separately about preset changes. | No generic Damping control or most numeric bounds/defaults. Low/High Cut are filters, separate from frequency-dependent decay. Guide/download page naming differs; exact Mark II Turbo applicability and installed firmware are unknown. No numeric DSP percentage. |
+| Fractal FM9 family — November 2026 Blocks Guide, printed pp. 93–96 | Shared Reverb controls include Mix, Time (T60), Predelay, Size, Crossover Frequency, Low/High Freq Time, Low Cut, and High Cut. Plate and Spring types have different sets. Reverb lists Bypass/Bypass Mode; global Spillover is separately about preset changes. TabletFX maps the crossover and low/high decay control roles to a default-Off project-authored mode on existing Room Reverb ID 28; details below. | No generic Damping control or most numeric bounds/defaults. Low/High Cut are filters, separate from frequency-dependent decay. Guide/download page naming differs; exact Mark II Turbo applicability and installed firmware are unknown. No manufacturer DSP percentage is published; measured project CPU is not Fractal DSP. |
 | Line 6 Helix Stadium XL — current online Effects manual and model catalogue | Common controls include Mix, Decay, Predelay, Low/High Cut, Bypass, and Trails where supported. Trails covers block bypass and snapshots. | No per-model control matrix or model-specific numeric ranges. Damping is not listed as a common control. Preset-change reverb spillover is not established. Manual labels vary between v1.4 / Rev D and Rev E / v1.4.1; firmware v1.4.2 notes are dated 2026-10-27, installed firmware unknown. Older Helix/HX values are not transferred. |
 | Fender Tone Master Pro — Model Guide v1.1.100 / Rev. A; firmware page checked 2026-12-11 | Large Room lists Mix, Pre-Delay, Decay, Damping, Diffuse, Room Size, High/Low EQ, Dispersion, and Spillover. Large Hall/Small Hall add modulation controls; Cloud includes Tone, Decay, Diffuse, damping, Rate/Depth, and Spillover; Celestial has two pitch controls; Shimmer lists Mix, Decay, Damping, Diffuse, Feedback, High Pass Filter, and Spillover. | The readable v1.1.100 guide publishes no numeric ranges/defaults. Current Guide H could not be inspected, so later model-control applicability remains unverified. Modulated Hall High/Low Cut are shelving gains, not cutoff frequencies. Firmware history lists v1.8.87 (2026-11-23); its notes do not identify Large Room changes and installed firmware is unknown. Product-level preset tail spillover and each model's block bypass are separate scopes. |
 | HeadRush Prime — inspectable User Guide v4.1.0, current Downloads page, v5.2.0 notes | Per-effect Tails can preserve a delay/reverb decay after block bypass; a separate rig-level Tail covers rig changes. C-Verb names Reverb File, High Pass, Low Pass, Wet in dB, and Tails. | Values shown in the v4.1.0 screenshots are examples, not ranges/defaults. v5.2 is listed but its model-specific reverb table was not readable. Rig-level spillover is documented as unavailable with FX Loop in use or USB Audio enabled. C-Verb may appear once per rig and accepts IRs up to 10 s; do not transfer its controls to other reverbs. |
@@ -1739,3 +1739,52 @@ The November 2026 Blocks Guide, printed p. 90, lists Plex Delay LFO Rate, Depth,
 TabletFX adds a project-authored sine LFO that modulates delay-line read positions inside existing Delay ID 76. The default is Off with zero depth. The project offers 0.05–10 Hz rate (0.50 Hz default), 0–8 ms depth (0 default), and 14 tempo divisions; these values, waveform, phase relationship, interpolation, and routing are project choices, not Fractal controls. One sine calculation is shared per active frame across lines; fractional reads are bounded to existing delay history. The change adds 136 B to the native processor state, uses no new delay ring, adds no fixed latency, and performs no processing allocation. Browser/WASM reports 1,312,392 B active Plex state.
 
 Native and offline CLI tests pass. HeadlessChrome 151 Play on the existing local prerecorded stereo Guitar-TECHS DI verifies the Delay category/ID 76, Off/zero-depth defaults, a 0.00041004 free-rate and 0.00039355 quarter-note/120-BPM output-difference RMS, and unchanged active effect memory. Windows host tests and the MinGW cross-build pass. On Ryzen 9 5950X Release at 48 kHz stereo/128 frames (2.6667 ms callback budget), all 20,000 measured calls/profile meet deadline. At one active line, p95 budget share is 0.2186% Off and 0.3008% On; at eight lines, 0.7467% Off and 1.0875% On. These are isolated processor-call measurements, not whole-chain CPU, tablet performance, or Fractal DSP use. The prior 2026-11-23 matrix entry's delay-time-modulation gap is superseded by this project-authored role coverage; its other Plex gaps remain. Human listening, physical comparison, installed firmware, and target-device timing remain open. No Fractal controls, settings, DSP, or sound parity is claimed.
+
+## Fractal FM9-family Reverb frequency-dependent decay (2026-12-11)
+
+The November 2026 Blocks Guide, printed p. 94, documents **Crossover
+Frequency**, **Low Freq Time**, and **High Freq Time** as controls for the
+Reverb block's low/high decay behavior. It gives shortening high-frequency
+decay in an absorptive room as an example. For Spring types the Basic page
+instead presents Time, Tone, Dwell, Predelay, Size, and Number of Springs; the
+guide does not publish numeric bounds/defaults or DSP cost for the three
+frequency-decay controls. The guide names FM9, but exact FM9 Mark II Turbo
+applicability and installed firmware remain unknown.
+
+TabletFX adds a project-authored frequency-dependent mode to the existing
+Schroeder-style Room Reverb at ID 28 / display 29. Off is the default. Enabling
+it disables the existing single Decay slider and seeds both band times from
+its current value; separate Low/High Freq Time controls then set project T60
+values from 0.15–8 s (0.8 s defaults), with a project 500 Hz crossover
+(80…min(8 kHz, 0.4 × sample rate)). A one-pole split weights the existing
+damped comb feedback with the two T60 feedback gains. A 20 ms ramp smooths
+changes. Equal band times reproduce the legacy damped feedback response. This
+maps the documented roles onto a different algorithm; it does not emulate a
+Fractal Reverb type or claim its settings, DSP, latency, or sound.
+
+Focused native tests cover defaults, bounds and non-finite fallback, distinct
+low/high tails, equal-time compatibility, ramp partition invariance, reset,
+and no process allocations. `make -s web-test-room-reverb-tail-modes` passes
+HeadlessChrome 151 Play with the existing local prerecorded stereo Guitar-TECHS
+DI at categorized Reverb ID 28. Swapping the 3 s and 0.18 s band times at
+500 Hz changes the capture by RMS 0.0450108; that confirms browser routing on
+this fixture, not listening quality or hardware parity. The test reports
+115,876 B active WASM state. `make -s test-windows-host` checks the bounded live
+host settings and processed audio; `make -s windows-cross-build` verifies the
+Windows build. Physical Windows playback remains untested.
+
+On AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms callback
+budget), three runs of 3,000 warm-up and 20,000 measured callbacks per profile
+report a median-of-run p50/p95/p99/p99.9/max percentage of one callback budget
+of 0.1733/0.3019/0.3540/0.5329/1.6763% with the mode Off,
+0.1890/0.2876/0.4114/0.6866/1.8450% at equal 1.8 s times,
+0.1852/0.1932/0.3799/0.5153/2.6600% at 3.0/0.3 s, and
+0.1872/0.3480/0.4163/0.7654/3.3710% at 0.3/3.0 s. All measured profiles
+had zero deadline misses and zero callback allocations. The p50 increase
+against Off was 0.0119–0.0157 percentage points; p95 differences varied by
+run, so the measurements do not establish a stable incremental or device DSP
+cost. Native Room state is 116,088 B (+216 B); the browser reports 115,876 B
+(+220 B). No new delay buffer or fixed path latency is added. These are
+isolated desktop processor-call measurements, not Fractal DSP use or
+Android/Linux/Windows device guarantees. Human listening, physical comparison,
+installed firmware, and sustained target-device timing remain open.

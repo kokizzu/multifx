@@ -38,6 +38,13 @@ plan-fractal-plex-bypass-revalidation:
 apply-fractal-plex-bypass-revalidation:
 	$(PYTHON) scripts/record_fractal_plex_bypass_browser_revalidation.py apply
 
+.PHONY: plan-fractal-room-reverb-decay-checkpoint apply-fractal-room-reverb-decay-checkpoint
+plan-fractal-room-reverb-decay-checkpoint:
+	$(PYTHON) scripts/record_fractal_room_reverb_decay_checkpoint.py plan
+
+apply-fractal-room-reverb-decay-checkpoint:
+	$(PYTHON) scripts/record_fractal_room_reverb_decay_checkpoint.py apply
+
 .PHONY: plan-xr1-playback-level-checkpoint apply-xr1-playback-level-checkpoint
 plan-xr1-playback-level-checkpoint:
 	$(PYTHON) scripts/record_xr1_playback_level_checkpoint.py plan

@@ -535,6 +535,10 @@ struct RoomReverbParameters {
     float gate_release_ms = 20.0F;
     float low_eq_db = 0.0F;
     float high_eq_db = 0.0F;
+    bool frequency_dependent_decay = false;
+    float crossover_hz = 500.0F;
+    float low_freq_time_seconds = 0.8F;
+    float high_freq_time_seconds = 0.8F;
 };
 
 // Project-authored Schroeder-style room reverb. The dry path has no added
@@ -550,8 +554,11 @@ struct RoomReverbParameters {
 // only, driven by the input before reverb, and preserves the immediate dry
 // path. Diffuse controls the two existing allpass stages with a project-authored
 // 0–90% linear coefficient map and 20 ms ramp; its 68% default keeps the prior
-// fixed 0.68 coefficient. Gate and Diffuse settings are project-authored, not
-// commercial-product settings or parity.
+// fixed 0.68 coefficient. Frequency-dependent decay is disabled by default;
+// when enabled, a one-pole split weights the existing damped comb feedback
+// with separate low/high T60 controls. Equal band times reconstruct the
+// existing damped feedback response. Gate, Diffuse, and decay settings are
+// project-authored, not commercial-product settings or parity.
 class RoomReverb final : public Effect {
 public:
     RoomReverb(float sample_rate, std::uint16_t channels,
@@ -571,9 +578,13 @@ private:
         std::size_t length = 1;
         std::size_t index = 0;
         float damping_state = 0.0F;
+        float crossover_state = 0.0F;
         float feedback = 0.0F;
         float feedback_target = 0.0F;
         float feedback_step = 0.0F;
+        float high_feedback = 0.0F;
+        float high_feedback_target = 0.0F;
+        float high_feedback_step = 0.0F;
     };
 
     void configure_size(RoomSize size) noexcept;
@@ -592,6 +603,8 @@ private:
     float target_decay_seconds_ = 0.8F;
     float damping_alpha_ = 0.0F;
     float target_damping_alpha_ = 0.0F;
+    float crossover_alpha_ = 0.0F;
+    float target_crossover_alpha_ = 0.0F;
     float diffuser_coefficient_ = 0.68F;
     float target_diffuser_coefficient_ = 0.68F;
     float low_eq_alpha_ = 0.0F;
@@ -614,6 +627,7 @@ private:
     float target_wet_level_ = 1.0F;
     float decay_step_ = 0.0F;
     float damping_step_ = 0.0F;
+    float crossover_step_ = 0.0F;
     float diffuser_step_ = 0.0F;
     float predelay_step_ = 0.0F;
     float mix_step_ = 0.0F;

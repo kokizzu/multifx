@@ -33,6 +33,10 @@ struct Profile {
     float diffuse_percent;
     float low_eq_db = 0.0F;
     float high_eq_db = 0.0F;
+    bool frequency_dependent_decay = false;
+    float crossover_hz = 500.0F;
+    float low_freq_time_seconds = 0.8F;
+    float high_freq_time_seconds = 0.8F;
 };
 
 using Block = std::array<float, kBlockSamples>;
@@ -69,6 +73,10 @@ bool run_profile(const Profile& profile) {
     parameters.diffuse_percent = profile.diffuse_percent;
     parameters.low_eq_db = profile.low_eq_db;
     parameters.high_eq_db = profile.high_eq_db;
+    parameters.frequency_dependent_decay = profile.frequency_dependent_decay;
+    parameters.crossover_hz = profile.crossover_hz;
+    parameters.low_freq_time_seconds = profile.low_freq_time_seconds;
+    parameters.high_freq_time_seconds = profile.high_freq_time_seconds;
     tabletfx::RoomReverb effect(kSampleRate, kChannels, parameters);
 
     Block excitation{};
@@ -122,6 +130,11 @@ bool run_profile(const Profile& profile) {
               << " diffuse_percent=" << profile.diffuse_percent
               << " low_eq_db=" << profile.low_eq_db
               << " high_eq_db=" << profile.high_eq_db
+              << " frequency_dependent_decay="
+              << (profile.frequency_dependent_decay ? "on" : "off")
+              << " crossover_hz=" << profile.crossover_hz
+              << " low_freq_time_seconds=" << profile.low_freq_time_seconds
+              << " high_freq_time_seconds=" << profile.high_freq_time_seconds
               << " processor_memory_bytes=" << effect.memory_bytes()
               << " profile_state_delta_bytes=0 fixed_latency_samples=0"
               << " process_allocations=" << allocations
@@ -166,13 +179,15 @@ void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
 int main() {
-    std::cout << "Project-authored Room Reverb tail-mode, Diffuse, and EQ benchmark; "
+    std::cout << "Project-authored Room Reverb tail-mode, Diffuse, EQ, and "
+                 "frequency-dependent decay benchmark; "
               << "48 kHz stereo, "
               << kBlockFrames << "-frame callbacks (2.6667 ms deadline), "
               << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
               << " measured callbacks/profile. Off/Hold/Stack/Gated are project-authored. "
                  "Diffuse is project-authored (0–90%, default 68%); Low/High EQ "
-                 "are project-authored (±12 dB, neutral default); CPU is "
+                 "are project-authored (±12 dB, neutral default); frequency-"
+                 "dependent decay is project-authored, with an Off default; CPU is "
                  "isolated desktop callback cost, not device DSP or "
                  "Fender/Fractal parity.\n";
     bool okay = true;
@@ -188,5 +203,16 @@ int main() {
                         68.0F, 0.0F, 12.0F}) && okay;
     okay = run_profile({"both_eq_plus_12", tabletfx::RoomReverbTailMode::off,
                         68.0F, 12.0F, 12.0F}) && okay;
+    okay = run_profile({"frequency_decay_off", tabletfx::RoomReverbTailMode::off,
+                        68.0F}) && okay;
+    okay = run_profile({"frequency_decay_equal_1_8s",
+                        tabletfx::RoomReverbTailMode::off, 68.0F, 0.0F, 0.0F,
+                        true, 500.0F, 1.8F, 1.8F}) && okay;
+    okay = run_profile({"frequency_decay_low_3s_high_0_3s",
+                        tabletfx::RoomReverbTailMode::off, 68.0F, 0.0F, 0.0F,
+                        true, 500.0F, 3.0F, 0.3F}) && okay;
+    okay = run_profile({"frequency_decay_low_0_3s_high_3s",
+                        tabletfx::RoomReverbTailMode::off, 68.0F, 0.0F, 0.0F,
+                        true, 500.0F, 0.3F, 3.0F}) && okay;
     return okay ? EXIT_SUCCESS : EXIT_FAILURE;
 }

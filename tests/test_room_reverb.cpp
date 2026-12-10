@@ -50,6 +50,10 @@ void test_defaults_bounds_and_owned_memory() {
                 parameters.damping_hz == 6000.0F && parameters.mix == 0.2F &&
                 parameters.level_db == 0.0F && parameters.diffuse_percent == 68.0F &&
                 parameters.low_eq_db == 0.0F && parameters.high_eq_db == 0.0F &&
+                !parameters.frequency_dependent_decay &&
+                parameters.crossover_hz == 500.0F &&
+                parameters.low_freq_time_seconds == 0.8F &&
+                parameters.high_freq_time_seconds == 0.8F &&
                 parameters.tail_mode == tabletfx::RoomReverbTailMode::off,
             "room reverb defaults changed unexpectedly");
     require(reverb.id() == "room-reverb", "room reverb id changed unexpectedly");
@@ -65,6 +69,10 @@ void test_defaults_bounds_and_owned_memory() {
     extreme.level_db = 100.0F;
     extreme.low_eq_db = -100.0F;
     extreme.high_eq_db = 100.0F;
+    extreme.frequency_dependent_decay = true;
+    extreme.crossover_hz = 100000.0F;
+    extreme.low_freq_time_seconds = -10.0F;
+    extreme.high_freq_time_seconds = 100.0F;
     extreme.tail_mode = static_cast<tabletfx::RoomReverbTailMode>(255);
     extreme.gate_threshold_db = 20.0F;
     extreme.gate_attenuation_db = -200.0F;
@@ -78,6 +86,9 @@ void test_defaults_bounds_and_owned_memory() {
                 bounded.pre_delay_ms == 80.0F && bounded.damping_hz == 18000.0F &&
                 bounded.mix == 1.0F && bounded.level_db == 12.0F &&
                 bounded.low_eq_db == -12.0F && bounded.high_eq_db == 12.0F &&
+                bounded.frequency_dependent_decay && bounded.crossover_hz == 8000.0F &&
+                bounded.low_freq_time_seconds == 0.15F &&
+                bounded.high_freq_time_seconds == 8.0F &&
                 bounded.tail_mode == tabletfx::RoomReverbTailMode::off &&
                 bounded.gate_threshold_db == 0.0F &&
                 bounded.gate_attenuation_db == -96.0F &&
@@ -96,14 +107,120 @@ void test_defaults_bounds_and_owned_memory() {
     invalid.level_db = std::numeric_limits<float>::infinity();
     invalid.low_eq_db = std::numeric_limits<float>::quiet_NaN();
     invalid.high_eq_db = std::numeric_limits<float>::infinity();
+    invalid.crossover_hz = std::numeric_limits<float>::quiet_NaN();
+    invalid.low_freq_time_seconds = std::numeric_limits<float>::infinity();
+    invalid.high_freq_time_seconds = std::numeric_limits<float>::quiet_NaN();
     reverb.configure(invalid);
     const auto safe = reverb.parameters();
     require(safe.size == tabletfx::RoomSize::small && safe.decay_seconds == 0.8F &&
                 safe.pre_delay_ms == 10.0F && safe.damping_hz == 6000.0F &&
                 safe.mix == 0.2F && safe.level_db == 0.0F &&
                 safe.diffuse_percent == 68.0F && safe.low_eq_db == 0.0F &&
-                safe.high_eq_db == 0.0F,
+                safe.high_eq_db == 0.0F && !safe.frequency_dependent_decay &&
+                safe.crossover_hz == 500.0F && safe.low_freq_time_seconds == 0.8F &&
+                safe.high_freq_time_seconds == 0.8F,
             "non-finite room reverb controls must fall back to defaults");
+}
+
+void test_frequency_dependent_decay_controls_low_and_high_tails() {
+    const auto render_tone_tail = [](float frequency_hz, float low_time_seconds,
+                                    float high_time_seconds) {
+        tabletfx::RoomReverbParameters parameters;
+        parameters.pre_delay_ms = 0.0F;
+        parameters.decay_seconds = 0.8F;
+        parameters.damping_hz = 18000.0F;
+        parameters.mix = 1.0F;
+        parameters.frequency_dependent_decay = true;
+        parameters.crossover_hz = 500.0F;
+        parameters.low_freq_time_seconds = low_time_seconds;
+        parameters.high_freq_time_seconds = high_time_seconds;
+        tabletfx::RoomReverb reverb(48000.0F, 1, parameters);
+        std::vector<float> audio(57600, 0.0F);
+        for (std::size_t frame = 0; frame < 4096; ++frame) {
+            audio[frame] = 0.2F * std::sin(
+                6.28318530718F * frequency_hz * static_cast<float>(frame) / 48000.0F);
+        }
+        reverb.process(audio, 1);
+        return audio;
+    };
+    const auto late_energy = [](const std::vector<float>& audio) {
+        return energy(audio, 1, 36000, 48000);
+    };
+
+    const auto low_long = render_tone_tail(150.0F, 3.0F, 0.18F);
+    const auto low_short = render_tone_tail(150.0F, 0.18F, 3.0F);
+    const auto high_long = render_tone_tail(4000.0F, 0.18F, 3.0F);
+    const auto high_short = render_tone_tail(4000.0F, 3.0F, 0.18F);
+    require(late_energy(low_long) > late_energy(low_short) * 20.0,
+            "Low Freq Time must control the low-band reverb tail independently");
+    require(late_energy(high_long) > late_energy(high_short) * 20.0,
+            "High Freq Time must control the high-band reverb tail independently");
+}
+
+void test_equal_frequency_decay_matches_legacy_and_ramps_by_partition() {
+    tabletfx::RoomReverbParameters legacy_parameters;
+    legacy_parameters.pre_delay_ms = 0.0F;
+    legacy_parameters.mix = 1.0F;
+    tabletfx::RoomReverbParameters multiband_parameters = legacy_parameters;
+    multiband_parameters.frequency_dependent_decay = true;
+    multiband_parameters.low_freq_time_seconds = legacy_parameters.decay_seconds;
+    multiband_parameters.high_freq_time_seconds = legacy_parameters.decay_seconds;
+    tabletfx::RoomReverb legacy(48000.0F, 2, legacy_parameters);
+    tabletfx::RoomReverb equal_bands(48000.0F, 2, multiband_parameters);
+    std::vector<float> input(24000, 0.0F);
+    for (std::size_t index = 0; index < input.size(); ++index) {
+        input[index] = 0.2F * std::sin(0.017F * static_cast<float>(index));
+    }
+    auto expected = input;
+    auto actual = input;
+    legacy.process(expected, 2);
+    equal_bands.process(actual, 2);
+    for (std::size_t index = 0; index < expected.size(); ++index) {
+        require(std::abs(expected[index] - actual[index]) < 1.0e-6F,
+                "equal Low/High Freq Time must preserve the legacy Room response");
+    }
+
+    tabletfx::RoomReverbParameters changed = multiband_parameters;
+    changed.low_freq_time_seconds = 3.0F;
+    changed.high_freq_time_seconds = 0.18F;
+    changed.crossover_hz = 720.0F;
+    tabletfx::RoomReverb contiguous(48000.0F, 2, multiband_parameters);
+    tabletfx::RoomReverb partitioned(48000.0F, 2, multiband_parameters);
+    std::vector<float> seed(8192, 0.0F);
+    seed[0] = 0.7F;
+    seed[1] = -0.3F;
+    auto partitioned_seed = seed;
+    contiguous.process(seed, 2);
+    partitioned.process(partitioned_seed, 2);
+    contiguous.configure(changed);
+    partitioned.configure(changed);
+    std::vector<float> whole(24000, 0.0F);
+    for (std::size_t index = 0; index < whole.size(); ++index) {
+        whole[index] = 0.1F * std::cos(0.011F * static_cast<float>(index));
+    }
+    auto chunks = whole;
+    contiguous.process(whole, 2);
+    std::size_t offset = 0U;
+    for (const std::size_t frames : {1U, 13U, 127U, 511U, 1024U}) {
+        const std::size_t samples = std::min(frames * 2U, chunks.size() - offset);
+        partitioned.process(std::span<float>(chunks).subspan(offset, samples), 2);
+        offset += samples;
+        if (offset == chunks.size()) break;
+    }
+    if (offset < chunks.size()) {
+        partitioned.process(std::span<float>(chunks).subspan(offset), 2);
+    }
+    for (std::size_t index = 0; index < whole.size(); ++index) {
+        require(std::abs(whole[index] - chunks[index]) < 1.0e-6F,
+                "frequency-dependent decay ramps must ignore callback partitioning");
+    }
+    partitioned.reset();
+    std::array<float, 256> cleared{};
+    partitioned.process(cleared, 2);
+    require(std::all_of(cleared.begin(), cleared.end(), [](float sample) {
+                return sample == 0.0F;
+            }),
+            "reset must clear frequency-dependent Room Reverb state");
 }
 
 void test_post_reverb_eq_shelves_change_only_the_wet_path() {
@@ -764,6 +881,8 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_owned_memory();
+        test_frequency_dependent_decay_controls_low_and_high_tails();
+        test_equal_frequency_decay_matches_legacy_and_ramps_by_partition();
         test_diffuse_bounds_and_changes_wet_response();
         test_post_reverb_eq_shelves_change_only_the_wet_path();
         test_post_reverb_eq_ramp_is_callback_partition_invariant();

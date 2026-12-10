@@ -3602,3 +3602,22 @@ HeadlessChrome 151 local Guitar-TECHS DI browser smoke reports free-rate and
 quarter-note/120-BPM output-difference RMS 0.00041004 and 0.00039355. Windows
 host checks and the MinGW cross-build pass. Human listening, exact model/firmware
 applicability, physical Windows playback, and target-device timing remain open.
+
+## Fractal-family Reverb frequency-dependent decay role — project-authored (2026-12-11)
+
+The November 2026 [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf), printed p. 94, describes the Reverb block as multiband and names Crossover Frequency, Low Freq Time, and High Freq Time. It describes shortening the high-frequency decay for an absorptive room. Spring types show a different Basic-page parameter set. Numeric bounds/defaults and DSP cost are not published; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.
+
+TabletFX maps those control roles onto existing Room Reverb ID 28. Frequency-dependent decay is Off by default. When enabled, a one-pole split weights the already damped comb feedback with independent low/high T60 gains. Project settings are 80 Hz to min(8 kHz, 0.4 × sample rate) crossover (500 Hz default), Low/High Freq Time 0.15–8 s (both 0.8 s default), and 20 ms control smoothing. Enabling the mode seeds both T60s from the current Decay slider; equal T60s reproduce the prior damped feedback response. This project-authored algorithm does not claim Fractal settings or sound parity.
+
+At 48 kHz stereo, `RoomReverb::memory_bytes()` is 116,088 B, +216 B from the prior 115,872 B state; the active browser/WASM effect reports 115,876 B, +220 B from 115,656 B. All settings use the same fixed state. The change adds no delay buffer, fixed path latency, or `process()` allocation. The focused test asserts zero processing allocations and equal-time compatibility.
+
+The isolated Linux Release benchmark used AMD Ryzen 9 5950X, 128-frame callbacks (2.6667 ms budget), 3,000 warm-up and 20,000 measured callbacks/profile, repeated three times. The table reports the median across runs of each percentile as a percentage of one callback budget. These are Room processor-call measurements, not whole-chain load, Fractal's hardware DSP meter, or target-device estimates.
+
+| Room Reverb profile | p50 / p95 / p99 / p99.9 / max budget share | Deadline misses | Native state |
+| --- | ---: | ---: | ---: |
+| Frequency decay Off | 0.1733 / 0.3019 / 0.3540 / 0.5329 / 1.6763% | 0/20,000 per run | 116,088 B |
+| On, Low/High 1.8/1.8 s | 0.1890 / 0.2876 / 0.4114 / 0.6866 / 1.8450% | 0/20,000 per run | 116,088 B |
+| On, Low/High 3.0/0.3 s | 0.1852 / 0.1932 / 0.3799 / 0.5153 / 2.6600% | 0/20,000 per run | 116,088 B |
+| On, Low/High 0.3/3.0 s | 0.1872 / 0.3480 / 0.4163 / 0.7654 / 3.3710% | 0/20,000 per run | 116,088 B |
+
+The p50 increase over Off is 0.0119–0.0157 percentage points of the callback budget. p95 differences vary by run and direction; the host had concurrent workload, so these results do not establish a stable incremental cost. They do show the measured isolated processor remains far below the 2.6667 ms deadline in these runs. Human listening, physical comparison, Windows device playback, and sustained Android/Linux/Windows target timing remain open.

@@ -293,6 +293,30 @@ firmware, and target-device timing remain open.
 
 Sources: [Fractal Audio Systems Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed pp. 52, 56–58, and 94–95; [FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/), checked 2026-12-08; [Fractal Audio Wiki — Megatap Delay](https://wiki.fractalaudio.com/wiki/index.php?title=Megatap_Delay_block), checked 2026-12-08 (secondary source).
 
+### Reverb frequency-dependent decay — project-authored Room mapping (2026-12-11)
+
+The November 2026 Blocks Guide, printed p. 94, describes the Reverb block as
+multiband and names **Crossover Frequency**, **Low Freq Time**, and
+**High Freq Time** for separate low/high decay behavior. It gives a room with
+curtains as an example of shortening high-frequency decay. For Spring types,
+the Basic page instead shows Time, Tone, Dwell, Predelay, Size, and Number of
+Springs. The guide does not publish numeric ranges, defaults, or processing
+cost for these three controls. Exact FM9 Mark II Turbo applicability and
+installed firmware remain unknown.
+
+TabletFX maps those roles onto the existing project-authored Schroeder-style
+Room Reverb at Reverb ID 28. The mode is Off by default; it applies a one-pole
+low/high split to the already damped comb feedback and weights the bands with
+separate T60 feedback gains. Project values are 80 Hz to
+min(8 kHz, 0.4 × sample rate) for crossover (500 Hz default) and 0.15–8 s for
+each band time (both default to 0.8 s). A 20 ms ramp smooths control changes;
+equal band times reconstruct the prior damped feedback response. Enabling the
+mode seeds both band times from the existing Decay value. These ranges,
+defaults, topology, DSP, and sound are project-authored and do not claim
+Fractal settings, algorithm, latency, DSP, or sound parity.
+
+Sources: [Fractal Audio Systems Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026 cover, printed p. 94; checked 2026-12-11. The guide identifies the control roles and Spring Basic-page controls but publishes no numeric bounds/defaults or DSP cost.
+
 ### Synth — Bypass Mode (2026-12-07)
 
 The November 2026 Fractal Audio Blocks Guide, printed pp. 4 and 102, lists
