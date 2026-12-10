@@ -47,9 +47,9 @@
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "HeadRush Prime",
-    "next_feature": "The exact-source-supported Prime Drum Machine Next Pattern gesture subset is implemented at ID 127. Continue with the next distinct Prime control gap (including documentation-limited Up Tune); if no usable parameter table exists, record the uncertainty and continue through the remaining flagship comparison rows.",
-    "qualification": "Keep Prime v5.2 model-specific controls unknown where the guide is inaccessible or absent, preserve source/installed-firmware distinctions, and do not infer DSP/settings/sound parity. Preserve expression-volume, footswitch-display, and independent general-research queues. Fill Select and Next Pattern gestures are automated-tested; human/device validation remains open."
+    "next_device": "XRecer XR1",
+    "next_feature": "Implement a project-authored Phrase Looper Playback Level control at existing Loop & performance picker ID 60, using the exact XR1 V1.1.0 Looper-page role (-50 to 0 dB). Preserve unity playback with a project default of 0 dB; test native, local prerecorded-guitar browser/WASM, Windows, and callback CPU/memory/latency/allocation behavior. Keep long-loop storage, Loop Files, Doubler Level, and overdub-monitoring semantics separate.",
+    "qualification": "XR1 manual does not publish Playback Level default or overdub-monitoring behavior, and does not establish whether every control applies to Simple Looper; installed firmware is unknown. The project mapping/default is not XR1 DSP/settings/sound parity. A four-minute 48 kHz stereo float loop needs about 92 MB per buffer before undo storage and does not fit the fixed WASM heap together with existing buffers. Preserve expression-volume, footswitch-display, and independent general-research queues."
   },
   "completed_checkpoints": [
     {
@@ -4926,6 +4926,19 @@
       "status": "Completed the Prime-specific source cross-check. HeadRush lists v5.2.0 (October 2026) as current; its 11.7 MB User Guide is published but the reader failed at 11,709,295 bytes. The v5.2 notes describe NAM changes and bug fixes, with no v5.2-specific effect additions. Product-page effect families and their count conflicts are preserved in FLAGSHIP_EFFECT_COMPARISON.md; no complete v5.2 effect parameter inventory or installed unit firmware is established.",
       "known_controls": "v5.1 BBD Delay Mode is CLASSIC/MOD; v5.0.1 Drop Tune Mode is Legacy/Refined. Notes describe qualitative differences but publish no numeric ranges/defaults. The readable v5.0.0 guide documents C-Verb Preset, Reverb File, High Pass, Low Pass, Wet, and Tails; one instance per rig, maximum 10-second IR, and only the first two channels of a multichannel IR. Global EQ is a separate four-band parametric EQ per XLR and 1/4-inch output set with EQ On, Level, low/high Shelf-or-Cut, and per-band Frequency/Gain/Quality. Drum Machine is a separate rhythm source, not an in-chain effect; controls include pattern transition, count-in/auto-tempo, fill and accent settings, kit Tuning/mix/Length/Drive/Reverb/Volume/Timbre, and style Groove/Groove-Mod/Intensity. The v5.0 notes describe 16 kits and 134 styles across 15 genres; v5.1 adds HeadRush Remote control.",
       "qualification": "The v5.0 guide is not proof that controls persisted unchanged in v5.2; installed firmware is unknown. Numeric bounds/defaults for the listed controls are generally unstated, and guide screenshot values are examples. The product page says Overdrive 16 while listing 18 models, Pitch 7 while listing eight rows with duplicate Octaves labels, and omits the v5.1 Graphic Bass EQ addition. Global EQ and Drum Machine stay outside the effect picker. TabletFX Global EQ ID 113 is in-chain and lacks output-specific routing; its control coverage is not Prime parity."
+    },
+    {
+      "device": "XRecer XR1",
+      "feature": "Phrase Looper Playback Level — project-authored control",
+      "source": "Exact XR1 User Manual V1.1.0 Looper page, dated November 2026; official FAQ; rechecked 2026-12-10.",
+      "source_urls": [
+        "https://wiki.xrecer.com/docs/intro/index.html",
+        "https://wiki.xrecer.com/docs/looper/index.html",
+        "https://www.xrecer.com/pages/faq"
+      ],
+      "status": "A read-only exact-model audit found a bounded missing role: the manual names Phrase Looper Playback Level from -50 to 0 dB, while the existing project Phrase Looper at ID 60 has no playback gain control. Implementation and automated validation are pending.",
+      "known_controls": "The XR1 Looper page lists Playback Level -50 to 0 dB. It does not publish a default or explain whether the control affects overdub monitoring/recording, nor whether it applies to Simple Looper. The separate Doubler Level role is already represented by the project-authored Deluxe Looper. The XR1 FAQ describes up to four minutes and eight Loop Files; current Phrase Looper has a four-second cap and no file saving.",
+      "qualification": "Planned project mapping is playback gain -50 to 0 dB with a project-authored 0 dB default to preserve current unity playback; this is not a manufacturer default or DSP/sound parity. Add no new loop buffer or fixed latency. Keep file slots and longer-loop storage separate: one four-minute 48 kHz stereo float buffer is about 92 MB, before undo storage, against a fixed 96 MiB WASM heap. Installed firmware and Simple Looper applicability remain unknown."
     }
   ],
   "active_goal_checkpoints": [
@@ -6582,8 +6595,8 @@
   ],
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "HeadRush Prime",
-    "next_feature": "Up Tune source audit is complete and documentation-limited. Check the next exact-source-supported HeadRush Prime control gap; when no usable parameter table exists, record the uncertainty and continue through the other flagship comparison rows.",
-    "qualification": "Keep Prime v5.2 model-specific controls unknown where the guide is inaccessible or absent, preserve source/installed-firmware distinctions, and do not infer DSP/settings/sound parity. Preserve expression-volume, footswitch-display, and independent general-research queues. Existing Prime Fill Select modes and enabled-fill mask remain tested; Next Pattern behavior and device validation remain open."
+    "next_device": "XRecer XR1",
+    "next_feature": "Implement the exact-source-supported Phrase Looper Playback Level candidate at existing Loop & performance picker ID 60 using the XR1 V1.1.0 -50 to 0 dB range. Select 0 dB as a project default for unity continuity; verify native, local prerecorded-guitar browser/WASM, Windows, and measured CPU/memory/latency/allocations.",
+    "qualification": "The XR1 manual gives no default, overdub-monitoring semantics, Simple Looper applicability, DSP, or latency; installed firmware is unknown. The project control is functional role coverage only. Defer four-minute Loop Files/storage separately because a single stereo float buffer needs about 92 MB before undo storage in the fixed 96 MiB WASM heap. Preserve expression-volume, footswitch-display, and independent general-research queues. Prime Next Pattern is automated-tested; human/device validation remains open."
   }
 }
