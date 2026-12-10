@@ -3512,3 +3512,59 @@ Across paired modes, observed p50 differences were −0.113 to +0.037 percentage
 The native object reports 2,789,192 B across the measured modes; focused HeadlessChrome 151 reports 2,771,580 B for the active WASM effect. Each increased by 8 B from the preceding Kill Dry checkpoint. Existing wet-path latency remains 256 samples / 5.333 ms at 48 kHz, with a 2,048-sample analysis window (42.667 ms); Input Gain adds no latency.
 
 The browser smoke uses the existing local prerecorded Guitar-TECHS stereo DI. At +6 dB it changes the captured output (difference RMS 0.0190009843) and confirms no memory change; Mix=0 plus +12 dB is verified in the routed payload, while exact dry identity is checked natively. Browser Play also covers Kill Dry, formant correction/shift, wet filtering, pitch shift, and Quad Delay. Windows-host tests cover the CLI range and processed audio without callback allocations; the final MinGW cross-build compiled and linked all 104 targets, including the live host. Physical Windows playback, human listening, exact Mark II Turbo applicability, installed firmware, and sustained target-device timing remain unverified.
+
+## Fender Tone Master Pro Large Room High/Low EQ — 2026-12-11
+
+The exact-model Model Guide v1.1.100 / Rev. A, printed p. 54, names High EQ
+and Low EQ for Large Room but does not publish ranges, defaults, pivots, filter
+law, or placement. The current official Model Guide H could not be inspected;
+its applicability is unknown. The official firmware page lists v1.8.87
+(2026-11-23) without a Large Room EQ note, which does not show that behavior is
+unchanged. Installed firmware remains unknown. These are source limits, not
+manufacturer parameter specifications.
+
+TabletFX maps the roles as project-authored one-pole shelves after the Room
+Reverb tank on the wet path only: Low EQ −12…+12 dB (0 dB default, 280 Hz
+project pivot) and High EQ −12…+12 dB (0 dB default, 5.2 kHz project pivot).
+Changes ramp over 20 ms. Mix 0 preserves exact dry samples, the existing ±8
+Stack wet-state cap remains after the shelves, and no new picker entry or delay
+buffer is added. This adds no fixed path latency or process-time allocation.
+At 48 kHz stereo, native `memory_bytes()` is 115,872 B (+64 B versus the
+115,808 B Diffuse build) and the active WASM effect reports 115,656 B (+60 B
+versus 115,596 B). These are full Room Reverb effect-state measurements, not
+the memory of just the EQ fields.
+
+HeadlessChrome 151 played the existing local prerecorded stereo Guitar-TECHS
+DI through the Reverb ID 28 picker path. At +12 dB versus the neutral capture,
+the observed output-difference RMS was 0.1086502 for Low EQ and 0.00371306 for
+High EQ. These fixture-specific changes establish browser parameter routing,
+not a response curve or listening-quality result. Native tests cover defaults,
+bounds/non-finite fallback, independent wet response, live-ramp partition
+invariance, exact dry identity at Mix 0, state, and zero processing allocations.
+The portable WASAPI host test passes; its default profile measured p50/p95/max
+of 0.2607/0.3038/0.3173% of a 2.6667 ms callback budget, with no callback
+allocations. This default-profile result is not an isolated EQ CPU increment.
+The MinGW cross-build includes the Windows live host and tests; physical device
+playback was not tested.
+
+The matched Release benchmark used an AMD Ryzen 9 5950X, 48 kHz stereo,
+128-frame callbacks (2.6667 ms budget), 3,000 warm-up and 20,000 measured
+callbacks per profile, repeated three times. Values below are the median across
+the three runs of each profile's p50/p95/p99/p99.9/max process-CPU share of one
+callback deadline. Wall-clock deadline misses were zero in every run/profile.
+
+| Room Reverb profile | p50 / p95 / p99 / p99.9 / max (% of callback budget) | Native state |
+| --- | ---: | ---: |
+| Neutral (Low/High EQ 0 dB) | 0.1609 / 0.2715 / 0.3570 / 0.6345 / 4.6344 | 115,872 B |
+| Low EQ +12 dB | 0.1725 / 0.2171 / 0.2869 / 0.6521 / 2.5032 | 115,872 B |
+| High EQ +12 dB | 0.1725 / 0.2681 / 0.3600 / 1.2829 / 3.5034 | 115,872 B |
+| Low and High EQ +12 dB | 0.1755 / 0.2809 / 0.3964 / 1.1171 / 5.7834 | 115,872 B |
+
+The active-profile p95 deltas versus neutral were −0.0544, −0.0034, and
++0.0094 percentage points for Low, High, and both shelves. Differences are
+small and vary between runs; they do not establish a stable incremental CPU
+cost. One both-shelves run had a 26.9021% maximum outlier but no wall-clock
+deadline miss. These isolated processor-call measurements are not Fender DSP,
+whole-chain usage, or Android/Linux/Windows device estimates. Human listening,
+physical Tone Master Pro comparison, installed firmware, and sustained target
+device timing remain open.

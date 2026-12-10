@@ -31,6 +31,8 @@ struct Profile {
     const char* name;
     tabletfx::RoomReverbTailMode mode;
     float diffuse_percent;
+    float low_eq_db = 0.0F;
+    float high_eq_db = 0.0F;
 };
 
 using Block = std::array<float, kBlockSamples>;
@@ -65,6 +67,8 @@ bool run_profile(const Profile& profile) {
     parameters.decay_seconds = 1.8F;
     parameters.mix = 0.5F;
     parameters.diffuse_percent = profile.diffuse_percent;
+    parameters.low_eq_db = profile.low_eq_db;
+    parameters.high_eq_db = profile.high_eq_db;
     tabletfx::RoomReverb effect(kSampleRate, kChannels, parameters);
 
     Block excitation{};
@@ -116,6 +120,8 @@ bool run_profile(const Profile& profile) {
     };
     std::cout << "profile=" << profile.name
               << " diffuse_percent=" << profile.diffuse_percent
+              << " low_eq_db=" << profile.low_eq_db
+              << " high_eq_db=" << profile.high_eq_db
               << " processor_memory_bytes=" << effect.memory_bytes()
               << " profile_state_delta_bytes=0 fixed_latency_samples=0"
               << " process_allocations=" << allocations
@@ -160,12 +166,13 @@ void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
 int main() {
-    std::cout << "Project-authored Room Reverb tail-mode and Diffuse benchmark; "
+    std::cout << "Project-authored Room Reverb tail-mode, Diffuse, and EQ benchmark; "
               << "48 kHz stereo, "
               << kBlockFrames << "-frame callbacks (2.6667 ms deadline), "
               << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
               << " measured callbacks/profile. Off/Hold/Stack/Gated are project-authored. "
-                 "Diffuse is project-authored (0–90%, default 68%); CPU is "
+                 "Diffuse is project-authored (0–90%, default 68%); Low/High EQ "
+                 "are project-authored (±12 dB, neutral default); CPU is "
                  "isolated desktop callback cost, not device DSP or "
                  "Fender/Fractal parity.\n";
     bool okay = true;
@@ -175,5 +182,11 @@ int main() {
     okay = run_profile({"gated", tabletfx::RoomReverbTailMode::gated, 68.0F}) && okay;
     okay = run_profile({"diffuse_0", tabletfx::RoomReverbTailMode::off, 0.0F}) && okay;
     okay = run_profile({"diffuse_90", tabletfx::RoomReverbTailMode::off, 90.0F}) && okay;
+    okay = run_profile({"low_eq_plus_12", tabletfx::RoomReverbTailMode::off,
+                        68.0F, 12.0F, 0.0F}) && okay;
+    okay = run_profile({"high_eq_plus_12", tabletfx::RoomReverbTailMode::off,
+                        68.0F, 0.0F, 12.0F}) && okay;
+    okay = run_profile({"both_eq_plus_12", tabletfx::RoomReverbTailMode::off,
+                        68.0F, 12.0F, 12.0F}) && okay;
     return okay ? EXIT_SUCCESS : EXIT_FAILURE;
 }

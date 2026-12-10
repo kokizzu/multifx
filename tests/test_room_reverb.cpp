@@ -49,6 +49,7 @@ void test_defaults_bounds_and_owned_memory() {
                 parameters.decay_seconds == 0.8F && parameters.pre_delay_ms == 10.0F &&
                 parameters.damping_hz == 6000.0F && parameters.mix == 0.2F &&
                 parameters.level_db == 0.0F && parameters.diffuse_percent == 68.0F &&
+                parameters.low_eq_db == 0.0F && parameters.high_eq_db == 0.0F &&
                 parameters.tail_mode == tabletfx::RoomReverbTailMode::off,
             "room reverb defaults changed unexpectedly");
     require(reverb.id() == "room-reverb", "room reverb id changed unexpectedly");
@@ -62,6 +63,8 @@ void test_defaults_bounds_and_owned_memory() {
     extreme.damping_hz = 100000.0F;
     extreme.mix = 4.0F;
     extreme.level_db = 100.0F;
+    extreme.low_eq_db = -100.0F;
+    extreme.high_eq_db = 100.0F;
     extreme.tail_mode = static_cast<tabletfx::RoomReverbTailMode>(255);
     extreme.gate_threshold_db = 20.0F;
     extreme.gate_attenuation_db = -200.0F;
@@ -74,6 +77,7 @@ void test_defaults_bounds_and_owned_memory() {
     require(bounded.size == tabletfx::RoomSize::large && bounded.decay_seconds == 8.0F &&
                 bounded.pre_delay_ms == 80.0F && bounded.damping_hz == 18000.0F &&
                 bounded.mix == 1.0F && bounded.level_db == 12.0F &&
+                bounded.low_eq_db == -12.0F && bounded.high_eq_db == 12.0F &&
                 bounded.tail_mode == tabletfx::RoomReverbTailMode::off &&
                 bounded.gate_threshold_db == 0.0F &&
                 bounded.gate_attenuation_db == -96.0F &&
@@ -90,13 +94,102 @@ void test_defaults_bounds_and_owned_memory() {
     invalid.damping_hz = -std::numeric_limits<float>::infinity();
     invalid.mix = std::numeric_limits<float>::quiet_NaN();
     invalid.level_db = std::numeric_limits<float>::infinity();
+    invalid.low_eq_db = std::numeric_limits<float>::quiet_NaN();
+    invalid.high_eq_db = std::numeric_limits<float>::infinity();
     reverb.configure(invalid);
     const auto safe = reverb.parameters();
     require(safe.size == tabletfx::RoomSize::small && safe.decay_seconds == 0.8F &&
                 safe.pre_delay_ms == 10.0F && safe.damping_hz == 6000.0F &&
                 safe.mix == 0.2F && safe.level_db == 0.0F &&
-                safe.diffuse_percent == 68.0F,
+                safe.diffuse_percent == 68.0F && safe.low_eq_db == 0.0F &&
+                safe.high_eq_db == 0.0F,
             "non-finite room reverb controls must fall back to defaults");
+}
+
+void test_post_reverb_eq_shelves_change_only_the_wet_path() {
+    const auto render_impulse = [](float low_eq_db, float high_eq_db) {
+        tabletfx::RoomReverbParameters parameters;
+        parameters.pre_delay_ms = 0.0F;
+        parameters.decay_seconds = 1.8F;
+        parameters.mix = 1.0F;
+        parameters.low_eq_db = low_eq_db;
+        parameters.high_eq_db = high_eq_db;
+        tabletfx::RoomReverb reverb(48000.0F, 1, parameters);
+        std::vector<float> output(48000, 0.0F);
+        output[0] = 1.0F;
+        reverb.process(output, 1);
+        return output;
+    };
+    const auto flat = render_impulse(0.0F, 0.0F);
+    const auto low_shelf = render_impulse(12.0F, 0.0F);
+    const auto high_shelf = render_impulse(0.0F, 12.0F);
+    const auto difference_energy = [](const std::vector<float>& left,
+                                      const std::vector<float>& right) {
+        double result = 0.0;
+        for (std::size_t index = 0; index < left.size(); ++index) {
+            const double difference = static_cast<double>(left[index]) - right[index];
+            result += difference * difference;
+        }
+        return result;
+    };
+    require(energy(flat, 1, 0, flat.size()) > 1.0e-5,
+            "flat Room Reverb should produce a wet impulse response");
+    require(difference_energy(flat, low_shelf) > 1.0e-5 &&
+                difference_energy(flat, high_shelf) > 1.0e-5,
+            "post-reverb Low EQ and High EQ must independently change the wet response");
+
+    tabletfx::RoomReverbParameters dry_parameters;
+    dry_parameters.mix = 0.0F;
+    dry_parameters.pre_delay_ms = 0.0F;
+    dry_parameters.low_eq_db = 12.0F;
+    dry_parameters.high_eq_db = -12.0F;
+    tabletfx::RoomReverb dry_reverb(48000.0F, 1, dry_parameters);
+    std::vector<float> dry_input(2048);
+    for (std::size_t index = 0; index < dry_input.size(); ++index) {
+        dry_input[index] = 0.4F * std::sin(0.031F * static_cast<float>(index));
+    }
+    const auto expected_dry = dry_input;
+    dry_reverb.process(dry_input, 1);
+    require(dry_input == expected_dry,
+            "post-reverb EQ must leave the immediate dry path bit-exact at Mix 0");
+}
+
+void test_post_reverb_eq_ramp_is_callback_partition_invariant() {
+    tabletfx::RoomReverb contiguous(48000.0F, 2);
+    tabletfx::RoomReverb partitioned(48000.0F, 2);
+    std::vector<float> seed(4096, 0.0F);
+    seed[0] = 0.8F;
+    seed[1] = -0.4F;
+    auto contiguous_seed = seed;
+    auto partitioned_seed = seed;
+    contiguous.process(contiguous_seed, 2);
+    partitioned.process(partitioned_seed, 2);
+
+    tabletfx::RoomReverbParameters changed;
+    changed.low_eq_db = -9.0F;
+    changed.high_eq_db = 10.0F;
+    contiguous.configure(changed);
+    partitioned.configure(changed);
+    std::vector<float> whole(12288, 0.0F);
+    for (std::size_t index = 0; index < whole.size(); ++index) {
+        whole[index] = 0.1F * std::sin(0.013F * static_cast<float>(index));
+    }
+    auto chunks = whole;
+    contiguous.process(whole, 2);
+    std::size_t offset = 0U;
+    for (const std::size_t frames : {1U, 13U, 127U, 511U, 1024U}) {
+        const std::size_t samples = std::min(frames * 2U, chunks.size() - offset);
+        partitioned.process(std::span<float>(chunks).subspan(offset, samples), 2);
+        offset += samples;
+        if (offset == chunks.size()) break;
+    }
+    if (offset < chunks.size()) {
+        partitioned.process(std::span<float>(chunks).subspan(offset), 2);
+    }
+    for (std::size_t index = 0; index < whole.size(); ++index) {
+        require(std::abs(whole[index] - chunks[index]) < 1.0e-6F,
+                "post-reverb EQ smoothing must be invariant to callback partitioning");
+    }
 }
 
 void test_diffuse_bounds_and_changes_wet_response() {
@@ -347,6 +440,8 @@ void test_process_does_not_allocate() {
     tabletfx::RoomReverbParameters parameters;
     parameters.mix = 0.5F;
     parameters.spillover = true;
+    parameters.low_eq_db = -12.0F;
+    parameters.high_eq_db = 12.0F;
     tabletfx::RoomReverb reverb(48000.0F, 2, parameters);
     std::array<float, 1024> audio{};
     for (std::size_t frame = 0; frame < audio.size() / 2; ++frame) {
@@ -670,6 +765,8 @@ int main() {
     try {
         test_defaults_bounds_and_owned_memory();
         test_diffuse_bounds_and_changes_wet_response();
+        test_post_reverb_eq_shelves_change_only_the_wet_path();
+        test_post_reverb_eq_ramp_is_callback_partition_invariant();
         test_diffuse_ramp_is_callback_partition_invariant();
         test_damping_parameter_reports_rate_aware_bound();
         test_dry_path_is_immediate_and_predelay_is_wet_only();

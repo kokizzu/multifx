@@ -17,6 +17,13 @@ plan-plate-low-damp-checkpoint:
 apply-plate-low-damp-checkpoint:
 	$(PYTHON) scripts/record_plate_low_damp_checkpoint.py apply
 
+.PHONY: plan-fender-large-room-eq-checkpoint apply-fender-large-room-eq-checkpoint
+plan-fender-large-room-eq-checkpoint:
+	$(PYTHON) scripts/record_fender_large_room_eq_checkpoint.py plan
+
+apply-fender-large-room-eq-checkpoint:
+	$(PYTHON) scripts/record_fender_large_room_eq_checkpoint.py apply
+
 .PHONY: plan-xr1-playback-level-checkpoint apply-xr1-playback-level-checkpoint
 plan-xr1-playback-level-checkpoint:
 	$(PYTHON) scripts/record_xr1_playback_level_checkpoint.py plan

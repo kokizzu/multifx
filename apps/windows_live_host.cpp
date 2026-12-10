@@ -59,6 +59,8 @@ void print_usage(const char* executable) {
                  " [--four-band-resonator-global-mix-offset-pp -50..50]"
                  " [--multi-delay-low-cut-slope-db-oct 6|12|18|24|30|36]"
                  " [--room-reverb-diffuse-percent 0..90]"
+                 " [--room-reverb-low-eq-db -12..12]"
+                 " [--room-reverb-high-eq-db -12..12]"
                  " [--multi-delay-high-cut-slope-db-oct 6|12|18|24|30|36]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
@@ -133,8 +135,9 @@ void print_usage(const char* executable) {
                  "24, 30, or 36 with the corresponding options. These are "
                  "project controls, not Fractal parameter or DSP parity.\n"
               << "room-reverb is the project-authored Room Reverb. Diffuse "
-                 "defaults to 68% and accepts 0..90%; these project settings "
-                 "do not claim Tone Master Pro parameter, algorithm, or DSP parity.\n"
+                 "defaults to 68% and accepts 0..90%; Low/High EQ default to "
+                 "0 dB and accept -12..12 dB. These project settings do not "
+                 "claim Tone Master Pro parameter, algorithm, or DSP parity.\n"
               << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
                  "Band gains are -12..12 dB; Master Q is 0.25..4. "
                  "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
@@ -292,7 +295,9 @@ int main(int argc, char** argv) {
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::room_reverb) {
         std::cout << ", diffuse-percent="
-                  << options.room_reverb.diffuse_percent;
+                  << options.room_reverb.diffuse_percent
+                  << ", low-eq-db=" << options.room_reverb.low_eq_db
+                  << ", high-eq-db=" << options.room_reverb.high_eq_db;
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::four_band_resonator) {

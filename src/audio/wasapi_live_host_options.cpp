@@ -230,6 +230,26 @@ bool parse_wasapi_live_host_options(
             room_reverb_option_seen = true;
             continue;
         }
+        if (option == "--room-reverb-low-eq-db" ||
+            option == "--room-reverb-high-eq-db") {
+            if (argument >= arguments.size()) {
+                error = std::string(option) + " requires a value in -12..12 dB";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value) ||
+                value < -12.0F || value > 12.0F) {
+                error = std::string(option) + " must be in -12..12 dB";
+                return false;
+            }
+            if (option == "--room-reverb-low-eq-db") {
+                parsed.room_reverb.low_eq_db = value;
+            } else {
+                parsed.room_reverb.high_eq_db = value;
+            }
+            room_reverb_option_seen = true;
+            continue;
+        }
         if (option == "--four-band-resonator-output-level-db" ||
             option == "--four-band-resonator-balance-percent" ||
             option == "--four-band-resonator-global-mix" ||
@@ -835,7 +855,7 @@ bool parse_wasapi_live_host_options(
     }
     if (room_reverb_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::room_reverb) {
-        error = "Room Reverb Diffuse controls require --effect room-reverb";
+        error = "Room Reverb controls require --effect room-reverb";
         return false;
     }
     if (four_band_resonator_option_seen &&

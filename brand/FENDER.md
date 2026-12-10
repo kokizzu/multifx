@@ -84,6 +84,12 @@ The exact-model [Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damro
 
 TabletFX adds a project-authored Diffuse control to existing Room Reverb ID 28 / Reverb display 29: 0–90%, default 68%, linearly mapped to 0.00–0.90 for the two existing allpass stages and smoothed over 20 ms. The 68% default retains the former fixed 0.68 coefficient. This is a control-role experiment using the project's Schroeder-style room effect; its mapping, range, default, topology, and sound are not Fender settings or parity. It adds no delay buffer, fixed latency, or processing-time allocation. Native/WASM memory and callback measurements are recorded in `LATENCY_AND_QUALITY.md`. Human listening and physical Tone Master Pro comparison remain open.
 
+### Large Room High/Low EQ control roles (REV-20, 2026-12-11)
+
+The exact-model [Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56), printed p. 54, lists High EQ and Low EQ for Large Room. It does not give numeric ranges, defaults, pivot frequencies, filter laws, or signal-path placement. The current official [Model Guide H](https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf) could not be inspected in the available document viewer, so current applicability remains unverified. Fender's official [firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates), checked 2026-12-11, lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Room EQ change. This does not establish unchanged behavior or installed firmware.
+
+TabletFX maps those roles as project-authored post-reverb, wet-only one-pole shelves on existing Room Reverb ID 28 / Reverb display 29. Low EQ and High EQ each range from −12 to +12 dB with neutral 0 dB defaults; the project pivots are 280 Hz and 5.2 kHz, respectively, with 20 ms parameter ramps. The range, defaults, pivots, filter law, and placement are project choices, not Fender specifications or parity. Mix 0 preserves exact dry samples; the existing ±8 Stack wet-state cap still applies after EQ. This adds no picker row, delay buffer, fixed latency, or processing-time allocation. Native/WASM state growth, browser Play evidence, Windows checks, and isolated callback measurements are recorded in `LATENCY_AND_QUALITY.md`. Human listening and physical Tone Master Pro comparison remain open.
+
 ### Greer Amps Lightspeed overdrive role (DRV-24, 2026-12-09)
 
 Fender's official firmware history says v1.8.85 (2026-11-18) officially
@@ -205,6 +211,25 @@ High EQ, Low EQ, Dispersion, and Spillover. This is a documented large-room
 ambience role, not a Chamber model and not evidence that the algorithms are
 interchangeable. The guide gives no bounds/defaults, algorithm topology,
 DSP use, or latency for these controls.
+
+#### Large Room High/Low EQ roles (2026-12-11)
+
+The same guide names High EQ and Low EQ for Large Room, but publishes no
+numeric ranges/defaults, shelf pivots, filter law, or exact placement. The
+current Guide H PDF could not be inspected in the available viewer. The
+official firmware history lists v1.8.87 dated 2026-11-23 and does not mention
+a Large Room change; this does not establish current behavior or firmware on
+an individual unit.
+
+TabletFX maps the two names onto project-authored low- and high-shelf filters
+on the wet return of its existing Room Reverb at Reverb ID 28 / display 29.
+The project uses ±12 dB bounds, neutral 0 dB defaults, 280 Hz and 5.2 kHz
+fixed pivots, and 20 ms linear-gain ramps. These ranges, pivots, filter law,
+and wet-only placement are project choices, not Fender settings or evidence
+of Fender topology, DSP cost, latency, or sound parity. The direct path stays
+bit-exact at Mix 0; Stack retains its project-authored ±8 wet cap. No picker
+slot or delay buffer is added. Measured host cost, state bytes, and automated
+coverage are in `LATENCY_AND_QUALITY.md` and `IMPLEMENTATION_CHECKLIST.md`.
 
 Fender's firmware history currently lists v1.8.87 dated 2026-11-23; its
 release notes describe a Virtual Capo correction and do not mention Large

@@ -533,6 +533,8 @@ struct RoomReverbParameters {
     float gate_attack_ms = 0.5F;
     float gate_hold_ms = 80.0F;
     float gate_release_ms = 20.0F;
+    float low_eq_db = 0.0F;
+    float high_eq_db = 0.0F;
 };
 
 // Project-authored Schroeder-style room reverb. The dry path has no added
@@ -592,6 +594,18 @@ private:
     float target_damping_alpha_ = 0.0F;
     float diffuser_coefficient_ = 0.68F;
     float target_diffuser_coefficient_ = 0.68F;
+    float low_eq_alpha_ = 0.0F;
+    float high_eq_alpha_ = 0.0F;
+    float low_eq_gain_ = 1.0F;
+    float target_low_eq_gain_ = 1.0F;
+    float low_eq_gain_step_ = 0.0F;
+    float high_eq_gain_ = 1.0F;
+    float target_high_eq_gain_ = 1.0F;
+    float high_eq_gain_step_ = 0.0F;
+    std::array<float, 2> low_eq_state_{};
+    std::array<float, 2> high_eq_state_{};
+    bool tone_eq_active_ = false;
+    bool tone_eq_reseed_ = false;
     float pre_delay_samples_ = 0.0F;
     float target_pre_delay_samples_ = 0.0F;
     float wet_mix_ = 0.2F;
