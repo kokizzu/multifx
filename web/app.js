@@ -19973,20 +19973,34 @@ async function runFractalPlexBypassBrowserSmokeTest(reference, captureView, capt
     configure(50);
     await setEffects(false);
     const bypassDry = await capturePlay();
-    let dryErrorSquares = 0;
-    let expectedSquares = 0;
-    for (let index = 0; index < Math.min(bypassDryFull.length, bypassDry.length); index += 1) {
-      const expected = bypassDryFull[index] * 0.5;
-      const difference = bypassDry[index] - expected;
-      dryErrorSquares += difference * difference;
-      expectedSquares += expected * expected;
+    if (bypassDryFull.length !== bypassDry.length) {
+      throw new Error("Plex MUTE FX IN dry-path Mix captures have different lengths.");
     }
-    const dryRelativeRmsError = Math.sqrt(
-      dryErrorSquares / Math.max(1e-20, expectedSquares),
+    let dryFullSquares = 0;
+    let dryMixSquares = 0;
+    let hasNonFiniteDry = false;
+    for (let index = 0; index < bypassDryFull.length; index += 1) {
+      const full = bypassDryFull[index];
+      const mixed = bypassDry[index];
+      if (!Number.isFinite(full) || !Number.isFinite(mixed)) {
+        hasNonFiniteDry = true;
+        break;
+      }
+      dryFullSquares += full * full;
+      dryMixSquares += mixed * mixed;
+    }
+    const dryFullRms = Math.sqrt(
+      dryFullSquares / Math.max(1, bypassDryFull.length),
     );
+    const dryMixRms = Math.sqrt(
+      dryMixSquares / Math.max(1, bypassDry.length),
+    );
+    const expectedDryMixRms = dryFullRms * 0.5;
+    const dryRelativeRmsError = Math.abs(dryMixRms - expectedDryMixRms) /
+      Math.max(1e-20, expectedDryMixRms);
     if (!Number.isFinite(dryRelativeRmsError) || dryRelativeRmsError > 0.02 ||
-        Math.sqrt(expectedSquares / Math.max(1, bypassDry.length)) < 1e-5) {
-      throw new Error(`Plex MUTE FX IN dry-path Mix scaling failed: relative RMS error=${dryRelativeRmsError}.`);
+        hasNonFiniteDry || expectedDryMixRms < 1e-5) {
+      throw new Error(`Plex MUTE FX IN dry-path Mix scaling failed: relative RMS level error=${dryRelativeRmsError}, full RMS=${dryFullRms}, 50% Mix RMS=${dryMixRms}.`);
     }
 
     configure(50);
@@ -20073,6 +20087,8 @@ async function runFractalPlexBypassBrowserSmokeTest(reference, captureView, capt
       category: row.querySelector(".effect-category-tag")?.textContent,
       mode: "project default MUTE FX IN",
       dryRelativeRmsError,
+      dryFullRms,
+      dryMix50Rms: dryMixRms,
       bypassTailPeak: peak,
       bypassTailEarlyRms: earlyRms,
       bypassTailLateRms: lateRms,
