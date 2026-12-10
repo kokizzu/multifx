@@ -171,6 +171,7 @@ bool parse_wasapi_live_host_options(
     bool plate_reverb_option_seen = false;
     bool four_band_resonator_option_seen = false;
     bool multi_delay_option_seen = false;
+    bool room_reverb_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -212,6 +213,21 @@ bool parse_wasapi_live_host_options(
                 parsed.plate_reverb.low_damp_db = value;
             }
             plate_reverb_option_seen = true;
+            continue;
+        }
+        if (option == "--room-reverb-diffuse-percent") {
+            if (argument >= arguments.size()) {
+                error = "--room-reverb-diffuse-percent requires a value in 0..90";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value) ||
+                value < 0.0F || value > 90.0F) {
+                error = "--room-reverb-diffuse-percent must be in 0..90";
+                return false;
+            }
+            parsed.room_reverb.diffuse_percent = value;
+            room_reverb_option_seen = true;
             continue;
         }
         if (option == "--four-band-resonator-output-level-db" ||
@@ -815,6 +831,11 @@ bool parse_wasapi_live_host_options(
     if (plate_reverb_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::plate_reverb) {
         error = "Plate Reverb controls require --effect plate-reverb";
+        return false;
+    }
+    if (room_reverb_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::room_reverb) {
+        error = "Room Reverb Diffuse controls require --effect room-reverb";
         return false;
     }
     if (four_band_resonator_option_seen &&

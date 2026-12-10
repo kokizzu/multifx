@@ -845,7 +845,7 @@ const DEFAULT_PARAMETERS = {
   guitarGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
   bassGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0],
   shelfTiltEQ: [0, 1000, 0],
-  roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20],
+  roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20, 68],
   hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250],
   plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0, 0],
   springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35],
@@ -6414,6 +6414,8 @@ const roomReverbPreDelay = document.querySelector("#room-reverb-pre-delay-ms");
 const roomReverbPreDelayValue = document.querySelector("#room-reverb-pre-delay-value");
 const roomReverbDamping = document.querySelector("#room-reverb-damping-hz");
 const roomReverbDampingValue = document.querySelector("#room-reverb-damping-value");
+const roomReverbDiffuse = document.querySelector("#room-reverb-diffuse-percent");
+const roomReverbDiffuseValue = document.querySelector("#room-reverb-diffuse-value");
 const roomReverbMix = document.querySelector("#room-reverb-mix");
 const roomReverbMixValue = document.querySelector("#room-reverb-mix-value");
 const roomReverbLevel = document.querySelector("#room-reverb-level-db");
@@ -14490,10 +14492,12 @@ function updateRoomReverb() {
     Number(roomReverbGateAttack.value),
     Number(roomReverbGateHold.value),
     Number(roomReverbGateRelease.value),
+    Number(roomReverbDiffuse.value),
   ];
   roomReverbDecayValue.value = `${values[1].toFixed(2)} s`;
   roomReverbPreDelayValue.value = `${values[2].toFixed(1)} ms`;
   roomReverbDampingValue.value = `${values[3].toFixed(0)} Hz`;
+  roomReverbDiffuseValue.value = `${values[14].toFixed(0)}%`;
   roomReverbMixValue.value = `${Math.round(values[4] * 100)}%`;
   roomReverbLevelValue.value = `${values[5].toFixed(1)} dB`;
   roomReverbSpilloverValue.value = values[6] ? "On" : "Off";
@@ -20096,9 +20100,13 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
       row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb") {
     throw new Error("Room Reverb tail-mode test requires its categorized row and local guitar audio.");
   }
+  if (roomReverbDiffuse.min !== "0" || roomReverbDiffuse.max !== "90" ||
+      roomReverbDiffuse.value !== "68") {
+    throw new Error("Room Reverb Diffuse must expose its project-authored 0–90% range and legacy-preserving 68% default.");
+  }
   const previousEffects = enabledEffects();
   const controls = [roomReverbSize, roomReverbDecay, roomReverbPreDelay,
-    roomReverbDamping, roomReverbMix, roomReverbLevel, roomReverbSpillover,
+    roomReverbDamping, roomReverbDiffuse, roomReverbMix, roomReverbLevel, roomReverbSpillover,
     roomReverbTailMode, roomReverbGateThreshold, roomReverbGateAttenuation,
     roomReverbGateHysteresis, roomReverbGateAttack, roomReverbGateHold,
     roomReverbGateRelease];
@@ -20110,11 +20118,12 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
     throw new Error("The local guitar DI fixture contains no active sample for Room Reverb tail-mode playback.");
   }
   const enabled = previousEffects.map((_, index) => index === 0 || index === 28);
-  const playMode = async (mode) => {
+  const playMode = async (mode, diffusePercent = 68) => {
     roomReverbSize.value = "0";
     roomReverbDecay.value = "1.8";
     roomReverbPreDelay.value = "0";
     roomReverbDamping.value = "9000";
+    roomReverbDiffuse.value = String(diffusePercent);
     roomReverbMix.value = "100";
     roomReverbLevel.value = "0";
     roomReverbSpillover.checked = false;
@@ -20187,6 +20196,8 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
     const stack = await playMode("Stack");
     const off = await playMode("Off");
     const gated = await playMode("Gated");
+    const diffuseLow = await playMode("Off", 0);
+    const diffuseHigh = await playMode("Off", 90);
     let differenceSquares = 0;
     for (let index = 0; index < hold.samples.length; index += 1) {
       const difference = stack.samples[index] - hold.samples[index];
@@ -20235,6 +20246,41 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
     const gatedHoldDifferenceRms = Math.sqrt(
       gatedHoldDifferenceSquares / Math.max(1, hold.samples.length),
     );
+    const outputDifferenceRms = (left, right) => {
+      let squares = 0;
+      for (let index = 0; index < left.length; index += 1) {
+        const difference = left[index] - right[index];
+        squares += difference * difference;
+      }
+      return Math.sqrt(squares / Math.max(1, left.length));
+    };
+    const diffuseLowDifferenceRms = outputDifferenceRms(diffuseLow.samples, off.samples);
+    const diffuseHighDifferenceRms = outputDifferenceRms(diffuseHigh.samples, off.samples);
+    if (diffuseLowDifferenceRms < 1e-5 || diffuseHighDifferenceRms < 1e-5) {
+      throw new Error(`Room Reverb Diffuse did not change local guitar Play output at both bounds (0% RMS ${diffuseLowDifferenceRms}, 90% RMS ${diffuseHighDifferenceRms}).`);
+    }
+    const roomMemoryToken = `room-reverb-memory-${Date.now()}`;
+    const activeEffectMemoryBytes = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading active Room Reverb memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== roomMemoryToken || event.data.index !== 28) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({
+        type: "test-effect-memory", token: roomMemoryToken, index: 28,
+      });
+    });
+    if (!Number.isSafeInteger(activeEffectMemoryBytes) ||
+        activeEffectMemoryBytes <= 0 || activeEffectMemoryBytes >= 200000) {
+      throw new Error(`Active Room Reverb state must be a bounded positive WASM byte count below 200,000; got ${activeEffectMemoryBytes}.`);
+    }
     return {
       result: "passed",
       category: "Reverb",
@@ -20252,6 +20298,13 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
       modeDifferenceRms,
       gatedDifferenceRms,
       gatedHoldDifferenceRms,
+      diffuse: {
+        projectRangePercent: [0, 90],
+        defaultPercent: 68,
+        lowVsDefaultRms: diffuseLowDifferenceRms,
+        highVsDefaultRms: diffuseHighDifferenceRms,
+      },
+      activeEffectMemoryBytes,
     };
   } finally {
     stopSource(false);
@@ -20308,7 +20361,8 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
   }));
   const roomControlIds = [
     "room-reverb-size", "room-reverb-decay-seconds", "room-reverb-pre-delay-ms",
-    "room-reverb-damping-hz", "room-reverb-mix", "room-reverb-level-db",
+    "room-reverb-damping-hz", "room-reverb-diffuse-percent",
+    "room-reverb-mix", "room-reverb-level-db",
   ];
   const roomControls = [
     ...roomControlIds.map((id) => document.getElementById(id)),
@@ -36431,7 +36485,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-multitap-global-mix", "fractal-chromatic-pitch"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-multitap-global-mix", "fractal-chromatic-pitch"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
@@ -38881,7 +38935,7 @@ async function runBrowserSelfTest() {
         guitarGraphicEQ: [2, 1.5, -1, 0, 1, 0.5, -0.5, 1, -1.5, 0.75, -0.5, 1, 1.5, 0],
         bassGraphicEQ: [1, -1, 0.5, 2, -2, 0.5, 1, -0.5],
         shelfTiltEQ: [2, 1200, 2],
-        roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20],
+        roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20, 68],
         hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250],
         plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0, 0],
         springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35],
@@ -39403,13 +39457,13 @@ async function runBrowserSelfTest() {
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "room-reverb-tail-modes") {
-        testResult.textContent = "Playing local guitar DI through Room Reverb tail modes…";
+        testResult.textContent = "Playing local guitar DI through Room Reverb tail modes and Diffuse…";
         const smoke = await runRoomReverbTailModesBrowserSmokeTest(
           reference, captureView, captureBuffer,
         );
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(smoke);
-        document.title = "PASS · Room Reverb tail-mode browser test";
+        document.title = "PASS · Room Reverb controls browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "reverse-reverb") {

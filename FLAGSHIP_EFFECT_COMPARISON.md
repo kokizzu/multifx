@@ -1655,7 +1655,7 @@ its own ranges/defaults and only exposes controls supported by each algorithm.
 |---|---|---|
 | Fractal FM9 family — November 2026 Blocks Guide, printed pp. 93–96 | Shared Reverb controls include Mix, Time (T60), Predelay, Size, Crossover Frequency, Low/High Freq Time, Low Cut, and High Cut. Plate and Spring types have different sets. Reverb lists Bypass/Bypass Mode; global Spillover is separately about preset changes. | No generic Damping control or most numeric bounds/defaults. Low/High Cut are filters, separate from frequency-dependent decay. Guide/download page naming differs; exact Mark II Turbo applicability and installed firmware are unknown. No numeric DSP percentage. |
 | Line 6 Helix Stadium XL — current online Effects manual and model catalogue | Common controls include Mix, Decay, Predelay, Low/High Cut, Bypass, and Trails where supported. Trails covers block bypass and snapshots. | No per-model control matrix or model-specific numeric ranges. Damping is not listed as a common control. Preset-change reverb spillover is not established. Manual labels vary between v1.4 / Rev D and Rev E / v1.4.1; firmware v1.4.2 notes are dated 2026-10-27, installed firmware unknown. Older Helix/HX values are not transferred. |
-| Fender Tone Master Pro — Model Guide v1.1.100 / Rev. A; firmware page checked 2026-12-08 | Model sets vary: Large Hall/Small Hall include Mix, Pre-Delay, Decay, Damping, Diffuse, Size, EQ, modulation/dispersion, and Spillover; Cloud includes Tone, Decay, Diffuse, damping, Rate/Depth, and Spillover; Celestial has two pitch controls; Shimmer lists Mix, Decay, Damping, Diffuse, Feedback, High Pass Filter, and Spillover. | The guide publishes no numeric ranges/defaults. Modulated Hall High/Low Cut are shelving gains, not cutoff frequencies. The v1.1.100 guide predates newer models. Firmware history lists v1.8.87 (2026-11-23); installed firmware is unknown. Product-level preset tail spillover and each model's block bypass are separate scopes. |
+| Fender Tone Master Pro — Model Guide v1.1.100 / Rev. A; firmware page checked 2026-12-11 | Large Room lists Mix, Pre-Delay, Decay, Damping, Diffuse, Room Size, High/Low EQ, Dispersion, and Spillover. Large Hall/Small Hall add modulation controls; Cloud includes Tone, Decay, Diffuse, damping, Rate/Depth, and Spillover; Celestial has two pitch controls; Shimmer lists Mix, Decay, Damping, Diffuse, Feedback, High Pass Filter, and Spillover. | The readable v1.1.100 guide publishes no numeric ranges/defaults. Current Guide H could not be inspected, so later model-control applicability remains unverified. Modulated Hall High/Low Cut are shelving gains, not cutoff frequencies. Firmware history lists v1.8.87 (2026-11-23); its notes do not identify Large Room changes and installed firmware is unknown. Product-level preset tail spillover and each model's block bypass are separate scopes. |
 | HeadRush Prime — inspectable User Guide v4.1.0, current Downloads page, v5.2.0 notes | Per-effect Tails can preserve a delay/reverb decay after block bypass; a separate rig-level Tail covers rig changes. C-Verb names Reverb File, High Pass, Low Pass, Wet in dB, and Tails. | Values shown in the v4.1.0 screenshots are examples, not ranges/defaults. v5.2 is listed but its model-specific reverb table was not readable. Rig-level spillover is documented as unavailable with FX Loop in use or USB Audio enabled. C-Verb may appear once per rig and accepts IRs up to 10 s; do not transfer its controls to other reverbs. |
 | XRecer XR1 — User Manual V1.1.0, November 2026 | Generic effect parameters name Mix/Blend, Decay, Pre-Delay, High-Pass/Low-Pass, Tail, and Bypass. Tail permits decay after block bypass. | No per-model control matrix or numeric ranges; generic labels do not prove each model exposes every control. No preset-change spillover is established; no common Damping role is documented. Installed firmware is unknown. |
 | Melofty AXOM MAX — User Manual V1.7.4, dated 2026-08-31; downloads checked 2026-12-08 | The manual documents nine effect slots per chain and a live CPU-resource display; it does not identify model-level reverb controls. Reverb is mentioned as a routing example only. | The model list and Mix/Predelay/damping/filter/tail settings remain unverified. Review and rehosted quick-guide references are leads, not manufacturer parameter specifications. Downloads list app V1.9.2 without an effect-specific changelog; installed firmware is unknown. |
@@ -1675,6 +1675,32 @@ stereo/128-frame CPU, memory, latency, and observed callback misses are in
 `LATENCY_AND_QUALITY.md`; those desktop measurements are not vendor DSP or
 target-device guarantees. Human listening, physical-device comparison,
 installed firmware, and sustained Android/Linux/Windows timing remain open.
+
+## Fender Tone Master Pro Large Room Diffuse follow-up (REV-19, 2026-12-11)
+
+The readable exact-model Model Guide v1.1.100 / Rev. A, printed p. 54, names
+Large Room Diffuse and describes its role as adjusting echo-density and
+reflection build-up. It publishes no range, default, curve, or topology. The
+current official Guide H PDF could not be inspected in the available viewer;
+the official firmware page lists v1.8.87 (2026-11-23), whose notes do not
+identify a Large Room change. Neither fact establishes current installed-unit
+behavior. Source details are in `brand/FENDER.md`.
+
+TabletFX adds a project-authored 0–90% control with a 68% default to the
+existing Room Reverb at ID 28 / Reverb display 29. It linearly maps to the
+coefficient of the two existing allpass stages; 68% preserves their previous
+fixed 0.68 coefficient. The range, mapping, and 20 ms smoothing are project
+choices. No new picker slot, buffer, fixed latency, or callback allocation is
+added; the existing Reverb membership and ID remain unchanged. This does not
+emulate the Fender Large Room algorithm or claim its settings or sound.
+
+Automated native tests, categorized browser/WASM local prerecorded-guitar Play,
+Windows live-host callback tests, MinGW build, and full project checks are
+recorded in `IMPLEMENTATION_CHECKLIST.md`. Isolated Linux/Windows callback cost
+and native/WASM state are in `LATENCY_AND_QUALITY.md`; desktop measurements do
+not represent Fender DSP or target-device performance. Human listening,
+physical Fender comparison, installed firmware, and sustained device timing
+remain open.
 
 ## Fractal FM9-family Chromatic Pitch Input Gain (2026-12-11)
 

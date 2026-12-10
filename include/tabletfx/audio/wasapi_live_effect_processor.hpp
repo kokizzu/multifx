@@ -25,6 +25,7 @@
 #include "tabletfx/effects/multi_delay.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/xr1_global_eq.hpp"
+#include "tabletfx/effects.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
 namespace tabletfx::audio {
@@ -46,6 +47,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     plate_reverb,
     four_band_resonator,
     multi_delay,
+    room_reverb,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -93,7 +95,8 @@ public:
         effects::DrumMachineParameters drum_machine_config = {},
         PlateReverbParameters plate_reverb_config = {},
         FourBandResonatorParameters four_band_resonator_config = {},
-        MultiDelayParameters multi_delay_config = {}) noexcept;
+        MultiDelayParameters multi_delay_config = {},
+        RoomReverbParameters room_reverb_config = {}) noexcept;
 
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
@@ -159,11 +162,13 @@ private:
     PlateReverbParameters plate_reverb_config_{};
     FourBandResonatorParameters four_band_resonator_config_{};
     MultiDelayParameters multi_delay_config_{};
+    RoomReverbParameters room_reverb_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
     std::unique_ptr<PlateReverb> plate_reverb_;
     std::unique_ptr<FourBandResonator> four_band_resonator_;
     std::unique_ptr<MultiDelay> multi_delay_;
+    std::unique_ptr<RoomReverb> room_reverb_;
     std::array<std::atomic<bool>, 5> five_band_eq_requested_enabled_{};
     std::array<bool, 5> five_band_eq_applied_enabled_{{true, true, true, true, true}};
     std::unique_ptr<effects::DrumMachine> drum_machine_;

@@ -30,6 +30,7 @@ std::atomic<std::size_t> process_allocations{0U};
 struct Profile {
     const char* name;
     tabletfx::RoomReverbTailMode mode;
+    float diffuse_percent;
 };
 
 using Block = std::array<float, kBlockSamples>;
@@ -63,6 +64,7 @@ bool run_profile(const Profile& profile) {
     parameters.pre_delay_ms = 0.0F;
     parameters.decay_seconds = 1.8F;
     parameters.mix = 0.5F;
+    parameters.diffuse_percent = profile.diffuse_percent;
     tabletfx::RoomReverb effect(kSampleRate, kChannels, parameters);
 
     Block excitation{};
@@ -113,8 +115,9 @@ bool run_profile(const Profile& profile) {
         return 100.0 * ns / kDeadlineNs;
     };
     std::cout << "profile=" << profile.name
+              << " diffuse_percent=" << profile.diffuse_percent
               << " processor_memory_bytes=" << effect.memory_bytes()
-              << " added_state_bytes=0 fixed_latency_samples=0"
+              << " profile_state_delta_bytes=0 fixed_latency_samples=0"
               << " process_allocations=" << allocations
               << std::fixed << std::setprecision(4)
               << " p50=" << percent_of_deadline(percentile(durations_ns, 0.50)) << '%'
@@ -157,15 +160,20 @@ void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
 int main() {
-    std::cout << "Project-authored Room Reverb tail-mode benchmark; 48 kHz stereo, "
+    std::cout << "Project-authored Room Reverb tail-mode and Diffuse benchmark; "
+              << "48 kHz stereo, "
               << kBlockFrames << "-frame callbacks (2.6667 ms deadline), "
               << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
               << " measured callbacks/profile. Off/Hold/Stack/Gated are project-authored. "
-                 "CPU is isolated desktop callback cost, not device DSP or Fractal parity.\n";
+                 "Diffuse is project-authored (0–90%, default 68%); CPU is "
+                 "isolated desktop callback cost, not device DSP or "
+                 "Fender/Fractal parity.\n";
     bool okay = true;
-    okay = run_profile({"off", tabletfx::RoomReverbTailMode::off}) && okay;
-    okay = run_profile({"hold", tabletfx::RoomReverbTailMode::hold}) && okay;
-    okay = run_profile({"stack", tabletfx::RoomReverbTailMode::stack}) && okay;
-    okay = run_profile({"gated", tabletfx::RoomReverbTailMode::gated}) && okay;
+    okay = run_profile({"off", tabletfx::RoomReverbTailMode::off, 68.0F}) && okay;
+    okay = run_profile({"hold", tabletfx::RoomReverbTailMode::hold, 68.0F}) && okay;
+    okay = run_profile({"stack", tabletfx::RoomReverbTailMode::stack, 68.0F}) && okay;
+    okay = run_profile({"gated", tabletfx::RoomReverbTailMode::gated, 68.0F}) && okay;
+    okay = run_profile({"diffuse_0", tabletfx::RoomReverbTailMode::off, 0.0F}) && okay;
+    okay = run_profile({"diffuse_90", tabletfx::RoomReverbTailMode::off, 90.0F}) && okay;
     return okay ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -6,51 +6,57 @@
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "eb481faef796a07e06ee98baa561a27435eb4f7e",
   "latest_audit": {
-    "name": "Fractal FM9-family Chromatic Pitch Input Gain — project-authored mapping",
+    "name": "Fender Tone Master Pro Large Room Diffuse — project-authored Room Reverb mapping",
     "date": "2026-12-11",
-    "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Project-authored Input Gain on the existing Chromatic Pitch at Pitch picker ID 112; no new picker row or model-count change.",
-    "category": "Pitch",
-    "picker_index": 112,
-    "display_number": 113,
-    "documented_controls": "The November 2026 Blocks Guide, printed p. 4, defines Input Gain as changing the signal fed to the effect processor without changing dry audio; printed p. 86 lists it on the Pitch Mix page. No range/default is published. FM9 downloads list v12.0 for Original/Turbo but do not name Mark II Turbo separately; installed firmware is unknown.",
-    "project_controls": "Project-authored −24…+12 dB with neutral 0 dB default. A cached linear multiplier is applied before active pitch voices; immediate dry audio and Dual Chromatic feedback returns are unchanged. The unity path skips the sample multiply. No buffer, additional fixed latency, or process-time allocation is added. These are not Fractal settings or parity.",
-    "status": "Commit eb481faef796a07e06ee98baa561a27435eb4f7e is verified on upstream main at zero ahead/behind. Automated native/browser/WASM/Windows checks, full suite, docs, research state, and matched benchmark pass; physical/listening checks remain.",
+    "device": "Fender Tone Master Pro; current Guide H applicability and installed firmware remain unverified.",
+    "feature": "Project-authored Diffuse at existing Room Reverb Reverb picker ID 28 / display 29; active membership and model count are unchanged.",
+    "category": "Reverb",
+    "picker_index": 28,
+    "display_number": 29,
+    "documented_controls": "Model Guide v1.1.100 / Rev. A, printed p. 54, lists Diffuse for Large Room and describes adjustment of echo-density/reflection build-up. It publishes no range, default, transfer curve, or topology. The current official Guide H PDF could not be inspected in the available viewer. Fender firmware history lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Room change, which does not prove unchanged behavior. Installed firmware is unknown.",
+    "project_controls": "Project-authored 0–90% with default 68%, linearly mapped to coefficient 0.00–0.90 for the two existing allpass stages and smoothed over 20 ms. The default preserves the prior fixed 0.68 coefficient. No new delay buffer, fixed latency, or process-time allocation; no Fender settings, DSP, topology, or sound parity.",
+    "status": "Local native/browser/WASM/portable WASAPI and MinGW validations passed; publication SHA and upstream verification will be recorded after push.",
     "verification": {
-      "native": "make -s test-fractal-chromatic-pitch passes focused bounds, non-finite fallback, wet-feed scaling, Mix=0 exact dry identity, realtime update, and no-allocation/state checks. Full make -s test passes 167/167 CTests, 13 fixture-safety checks, and 6 descriptor checks.",
-      "browser": "make -s web-smoke-fractal-chromatic-pitch passes HeadlessChrome 151 with the existing local Guitar-TECHS stereo DI. Input Gain +6 dB changes Play output by RMS 0.0190009843 without changing active effect memory; Mix=0 and +12 dB routing is asserted in the payload. Focused active state is 2,771,580 B.",
-      "windows": "make -s test-windows-host passes 1/1 WASAPI processor tests for argument bounds, effect-selection requirements, live output, finite samples, and no callback allocations. make -s windows-cross-build rebuilt and linked 104 MinGW targets including the live host.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callback (2.666667 ms budget), 2,000 warm-up and 20,000 calls/profile. p50/p95 callback budget shares at 0/+6.021 dB are Dual 12.525/16.613 and 12.562/16.613%, Quad 25.763/34.013 and 25.800/34.050%, and Quad Chromatic Delay 25.763/33.750 and 25.650/33.488%. Paired p50 deltas are −0.113…+0.037 points and p95 deltas −0.262…+0.037 points; deadline misses range 0–2 per 20,000 and are not attributed to the control. Native state 2,789,192 B and focused WASM effect state 2,771,580 B each increase by 8 B. Existing wet latency remains 256 samples / 5.333 ms at 48 kHz with a 2,048-sample window; the gain adds none.",
-      "documentation": "Canonical Fractal record, flagship comparison, effects matrix, implementation checklist, and latency report are synchronized. make -s test-docs passes (330 source requirements, 350 tracked rows); make -s research-verify passes (165 completed checkpoints, 18 queued items); jq empty and git diff --check pass. Commit eb481faef796a07e06ee98baa561a27435eb4f7e is verified on upstream main at zero ahead/behind."
+      "native": "make -s test-room-reverb passes bounds, non-finite fallback, wet-response, callback-partition-invariant ramp, and allocation/state checks.",
+      "browser": "make -s web-test-room-reverb-tail-modes passes HeadlessChrome 151 categorized Reverb ID 28 Play using the existing local prerecorded stereo Guitar-TECHS DI. Diffuse 0% and 90% captures differ from the 68% default by RMS 0.04806895 and 0.03272368; active effect memory reports 115596 B. The existing Hold/Stack/Gated checks also pass.",
+      "windows": "make -s test-windows-host passes portable WASAPI live-host options/callback tests with no callback allocations; callback-batch average p50/p95/max is 0.1867/0.2157/0.2623% of the 2.6667 ms budget. make -s windows-cross-build passes all 101 MinGW steps including the Windows live host and processor tests. Device playback is untested.",
+      "performance": "Three AMD Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames, 3000 warm-up and 20000 measured callbacks per profile: median-of-run p50/p95/p99/p99.9/max is 0.1635/0.3041/0.4298/0.8667/5.3315% at 68%, 0.1631/0.3327/0.4692/0.9822/3.9721% at 0%, and 0.1628/0.3251/0.5738/1.0403/4.8376% at 90%; 0/20000 deadline misses for each. The small, inconsistent differences do not establish incremental CPU cost. Native state is 115808 B (+8 B); WASM effect memory is 115596 B. No extra buffer, fixed latency, or processing allocation.",
+      "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record are synchronized. make -s test-docs verifies 330 source requirements and 351 tracked rows; make -s research-verify verifies 166 completed checkpoints and 18 queued research items; make -s test passes 167/167 CTests, 13 fixture-safety tests, six descriptor tests, and Chrome startup regression; jq empty and git diff --check pass. Publication and upstream verification remain pending."
     },
     "remaining": [
-      "Human listening, physical FM9 comparison, exact Mark II Turbo applicability, and installed firmware remain manual or unresolved.",
-      "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual.",
-      "Fractal ranges, defaults, algorithm, DSP, and sound parity are not claimed."
+      "Human listening, physical Tone Master Pro comparison, installed firmware, and sustained Android/Linux/Windows device runtime/timing remain manual or unknown.",
+      "Current Guide H model-control applicability remains unverified; do not infer that the earlier Guide v1.1.100 mapping was unchanged."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
-        "revision": "November 2026 edition, printed p. 4 and p. 86; checked 2026-12-11. Defines common Input Gain as changing the signal fed to the processor without affecting dry audio and lists Pitch Mix Input Gain; numeric range and default are unpublished."
+        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "revision": "Exact-model guide, printed p. 54 / PDF p. 56; checked 2026-12-11. Large Room lists Diffuse, described as adjusting echo-density and reflection build-up; no numeric range/default/curve/topology."
       },
       {
-        "title": "FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-11. v12.0 lists FM9 Original/Turbo but does not name Mark II Turbo separately; installed firmware remains unknown."
+        "title": "Tone Master Pro Model Guide H",
+        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "revision": "Current official PDF URL checked 2026-12-11; unavailable to the document viewer, so its current Large Room control applicability could not be confirmed."
+      },
+      {
+        "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "Checked 2026-12-11. Lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Room Diffuse change. Installed firmware is unknown."
       }
     ],
     "official_source": {
       "urls": [
-        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
-        "https://www.fractalaudio.com/fm9-downloads/"
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ]
     },
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
-      "https://www.fractalaudio.com/fm9-downloads/"
+      "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+      "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
     ],
-    "qualification": "Polyphonic pitch shifting does not establish polyphonic synth tracking or input-note tracking. Do not claim FM9 Mark II Turbo applicability, installed firmware, Fractal settings, DSP, or sound parity. The selected comparison is not a complete fresh catalogue audit."
+    "qualification": "The project implementation is a control-role experiment on its existing Schroeder-style Room Reverb, not an implementation of Fender Large Room. Do not transfer Fender ranges/defaults, algorithm, DSP, latency, sound parity, or current Guide H applicability. Active inventory and picker IDs are unchanged."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -4780,23 +4786,76 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "Polyphonic pitch shifting does not establish polyphonic synth tracking or input-note tracking. Do not claim FM9 Mark II Turbo applicability, installed firmware, Fractal settings, DSP, or sound parity. The selected comparison is not a complete fresh catalogue audit."
+    },
+    {
+      "name": "Fender Tone Master Pro Large Room Diffuse — project-authored Room Reverb mapping",
+      "date": "2026-12-11",
+      "device": "Fender Tone Master Pro; current Guide H applicability and installed firmware remain unverified.",
+      "feature": "Project-authored Diffuse at existing Room Reverb Reverb picker ID 28 / display 29; active membership and model count are unchanged.",
+      "category": "Reverb",
+      "picker_index": 28,
+      "display_number": 29,
+      "documented_controls": "Model Guide v1.1.100 / Rev. A, printed p. 54, lists Diffuse for Large Room and describes adjustment of echo-density/reflection build-up. It publishes no range, default, transfer curve, or topology. The current official Guide H PDF could not be inspected in the available viewer. Fender firmware history lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Room change, which does not prove unchanged behavior. Installed firmware is unknown.",
+      "project_controls": "Project-authored 0–90% with default 68%, linearly mapped to coefficient 0.00–0.90 for the two existing allpass stages and smoothed over 20 ms. The default preserves the prior fixed 0.68 coefficient. No new delay buffer, fixed latency, or process-time allocation; no Fender settings, DSP, topology, or sound parity.",
+      "status": "Local native/browser/WASM/portable WASAPI and MinGW validations passed; publication SHA and upstream verification will be recorded after push.",
+      "verification": {
+        "native": "make -s test-room-reverb passes bounds, non-finite fallback, wet-response, callback-partition-invariant ramp, and allocation/state checks.",
+        "browser": "make -s web-test-room-reverb-tail-modes passes HeadlessChrome 151 categorized Reverb ID 28 Play using the existing local prerecorded stereo Guitar-TECHS DI. Diffuse 0% and 90% captures differ from the 68% default by RMS 0.04806895 and 0.03272368; active effect memory reports 115596 B. The existing Hold/Stack/Gated checks also pass.",
+        "windows": "make -s test-windows-host passes portable WASAPI live-host options/callback tests with no callback allocations; callback-batch average p50/p95/max is 0.1867/0.2157/0.2623% of the 2.6667 ms budget. make -s windows-cross-build passes all 101 MinGW steps including the Windows live host and processor tests. Device playback is untested.",
+        "performance": "Three AMD Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames, 3000 warm-up and 20000 measured callbacks per profile: median-of-run p50/p95/p99/p99.9/max is 0.1635/0.3041/0.4298/0.8667/5.3315% at 68%, 0.1631/0.3327/0.4692/0.9822/3.9721% at 0%, and 0.1628/0.3251/0.5738/1.0403/4.8376% at 90%; 0/20000 deadline misses for each. The small, inconsistent differences do not establish incremental CPU cost. Native state is 115808 B (+8 B); WASM effect memory is 115596 B. No extra buffer, fixed latency, or processing allocation.",
+        "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record are synchronized. make -s test-docs verifies 330 source requirements and 351 tracked rows; make -s research-verify verifies 166 completed checkpoints and 18 queued research items; make -s test passes 167/167 CTests, 13 fixture-safety tests, six descriptor tests, and Chrome startup regression; jq empty and git diff --check pass. Publication and upstream verification remain pending."
+      },
+      "remaining": [
+        "Human listening, physical Tone Master Pro comparison, installed firmware, and sustained Android/Linux/Windows device runtime/timing remain manual or unknown.",
+        "Current Guide H model-control applicability remains unverified; do not infer that the earlier Guide v1.1.100 mapping was unchanged."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "revision": "Exact-model guide, printed p. 54 / PDF p. 56; checked 2026-12-11. Large Room lists Diffuse, described as adjusting echo-density and reflection build-up; no numeric range/default/curve/topology."
+        },
+        {
+          "title": "Tone Master Pro Model Guide H",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "revision": "Current official PDF URL checked 2026-12-11; unavailable to the document viewer, so its current Large Room control applicability could not be confirmed."
+        },
+        {
+          "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-11. Lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Room Diffuse change. Installed firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        ]
+      },
+      "source_urls": [
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "The project implementation is a control-role experiment on its existing Schroeder-style Room Reverb, not an implementation of Fender Large Room. Do not transfer Fender ranges/defaults, algorithm, DSP, latency, sound parity, or current Guide H applicability. Active inventory and picker IDs are unchanged."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Multi-Delay Low/High Cut slopes — project-authored mapping",
-    "date": "2026-12-11",
-    "category": "Delay",
-    "picker_index": 72,
-    "display_number": 73,
-    "status": "Commit 4e6f670c63f82e573ada0c60f9fbe1aa0196bdf7 is verified on upstream main at zero ahead/behind. Physical/device and listening checks remain."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Chromatic Pitch Input Gain — project-authored mapping",
     "date": "2026-12-11",
     "category": "Pitch",
     "picker_index": 112,
     "display_number": 113,
-    "status": "Commit eb481faef796a07e06ee98baa561a27435eb4f7e is verified on upstream main at zero ahead/behind. Automated native/browser/WASM/Windows checks, full suite, docs, research state, and matched benchmark pass; physical/listening checks remain."
+    "status": "Commit eb481faef796a07e06ee98baa561a27435eb4f7e is verified on upstream main at zero ahead/behind. Physical/listening checks remain."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro Large Room Diffuse — project-authored Room Reverb mapping",
+    "date": "2026-12-11",
+    "category": "Reverb",
+    "picker_index": 28,
+    "display_number": 29,
+    "status": "Local native/browser/WASM/portable WASAPI and MinGW validations passed; publication SHA and upstream verification will be recorded after push."
   },
   "next_research": [
     {
@@ -6852,6 +6911,59 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "Polyphonic pitch shifting does not establish polyphonic synth tracking or input-note tracking. Do not claim FM9 Mark II Turbo applicability, installed firmware, Fractal settings, DSP, or sound parity. The selected comparison is not a complete fresh catalogue audit."
+    },
+    {
+      "name": "Fender Tone Master Pro Large Room Diffuse — project-authored Room Reverb mapping",
+      "date": "2026-12-11",
+      "device": "Fender Tone Master Pro; current Guide H applicability and installed firmware remain unverified.",
+      "feature": "Project-authored Diffuse at existing Room Reverb Reverb picker ID 28 / display 29; active membership and model count are unchanged.",
+      "category": "Reverb",
+      "picker_index": 28,
+      "display_number": 29,
+      "documented_controls": "Model Guide v1.1.100 / Rev. A, printed p. 54, lists Diffuse for Large Room and describes adjustment of echo-density/reflection build-up. It publishes no range, default, transfer curve, or topology. The current official Guide H PDF could not be inspected in the available viewer. Fender firmware history lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Room change, which does not prove unchanged behavior. Installed firmware is unknown.",
+      "project_controls": "Project-authored 0–90% with default 68%, linearly mapped to coefficient 0.00–0.90 for the two existing allpass stages and smoothed over 20 ms. The default preserves the prior fixed 0.68 coefficient. No new delay buffer, fixed latency, or process-time allocation; no Fender settings, DSP, topology, or sound parity.",
+      "status": "Local native/browser/WASM/portable WASAPI and MinGW validations passed; publication SHA and upstream verification will be recorded after push.",
+      "verification": {
+        "native": "make -s test-room-reverb passes bounds, non-finite fallback, wet-response, callback-partition-invariant ramp, and allocation/state checks.",
+        "browser": "make -s web-test-room-reverb-tail-modes passes HeadlessChrome 151 categorized Reverb ID 28 Play using the existing local prerecorded stereo Guitar-TECHS DI. Diffuse 0% and 90% captures differ from the 68% default by RMS 0.04806895 and 0.03272368; active effect memory reports 115596 B. The existing Hold/Stack/Gated checks also pass.",
+        "windows": "make -s test-windows-host passes portable WASAPI live-host options/callback tests with no callback allocations; callback-batch average p50/p95/max is 0.1867/0.2157/0.2623% of the 2.6667 ms budget. make -s windows-cross-build passes all 101 MinGW steps including the Windows live host and processor tests. Device playback is untested.",
+        "performance": "Three AMD Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames, 3000 warm-up and 20000 measured callbacks per profile: median-of-run p50/p95/p99/p99.9/max is 0.1635/0.3041/0.4298/0.8667/5.3315% at 68%, 0.1631/0.3327/0.4692/0.9822/3.9721% at 0%, and 0.1628/0.3251/0.5738/1.0403/4.8376% at 90%; 0/20000 deadline misses for each. The small, inconsistent differences do not establish incremental CPU cost. Native state is 115808 B (+8 B); WASM effect memory is 115596 B. No extra buffer, fixed latency, or processing allocation.",
+        "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record are synchronized. make -s test-docs verifies 330 source requirements and 351 tracked rows; make -s research-verify verifies 166 completed checkpoints and 18 queued research items; make -s test passes 167/167 CTests, 13 fixture-safety tests, six descriptor tests, and Chrome startup regression; jq empty and git diff --check pass. Publication and upstream verification remain pending."
+      },
+      "remaining": [
+        "Human listening, physical Tone Master Pro comparison, installed firmware, and sustained Android/Linux/Windows device runtime/timing remain manual or unknown.",
+        "Current Guide H model-control applicability remains unverified; do not infer that the earlier Guide v1.1.100 mapping was unchanged."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "revision": "Exact-model guide, printed p. 54 / PDF p. 56; checked 2026-12-11. Large Room lists Diffuse, described as adjusting echo-density and reflection build-up; no numeric range/default/curve/topology."
+        },
+        {
+          "title": "Tone Master Pro Model Guide H",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "revision": "Current official PDF URL checked 2026-12-11; unavailable to the document viewer, so its current Large Room control applicability could not be confirmed."
+        },
+        {
+          "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-11. Lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Room Diffuse change. Installed firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        ]
+      },
+      "source_urls": [
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "The project implementation is a control-role experiment on its existing Schroeder-style Room Reverb, not an implementation of Fender Large Room. Do not transfer Fender ranges/defaults, algorithm, DSP, latency, sound parity, or current Guide H applicability. Active inventory and picker IDs are unchanged."
     }
   ],
   "constraints": [

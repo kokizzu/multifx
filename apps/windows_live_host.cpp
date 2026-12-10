@@ -31,7 +31,7 @@ void print_usage(const char* executable) {
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
-                 "four-band-resonator|multi-delay]"
+                 "four-band-resonator|multi-delay|room-reverb]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--lightspeed-drive 0..1] [--lightspeed-freq 0..1]"
                  " [--lightspeed-loudness-db -12..12]"
@@ -58,6 +58,7 @@ void print_usage(const char* executable) {
                  " [--four-band-resonator-global-mix on|off]"
                  " [--four-band-resonator-global-mix-offset-pp -50..50]"
                  " [--multi-delay-low-cut-slope-db-oct 6|12|18|24|30|36]"
+                 " [--room-reverb-diffuse-percent 0..90]"
                  " [--multi-delay-high-cut-slope-db-oct 6|12|18|24|30|36]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
@@ -131,6 +132,9 @@ void print_usage(const char* executable) {
                  "Low/High Cut Slope default to 6 dB/oct; select 6, 12, 18, "
                  "24, 30, or 36 with the corresponding options. These are "
                  "project controls, not Fractal parameter or DSP parity.\n"
+              << "room-reverb is the project-authored Room Reverb. Diffuse "
+                 "defaults to 68% and accepts 0..90%; these project settings "
+                 "do not claim Tone Master Pro parameter, algorithm, or DSP parity.\n"
               << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
                  "Band gains are -12..12 dB; Master Q is 0.25..4. "
                  "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
@@ -192,7 +196,8 @@ int main(int argc, char** argv) {
                                         options.prime_drum_machine,
                                         options.plate_reverb,
                                         options.four_band_resonator,
-                                        options.multi_delay);
+                                        options.multi_delay,
+                                        options.room_reverb);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
@@ -283,6 +288,11 @@ int main(int argc, char** argv) {
         std::cout << ", low-damp-db=" << options.plate_reverb.low_damp_db
                   << ", low-tone-db=" << options.plate_reverb.low_tone_db
                   << ", high-tone-db=" << options.plate_reverb.high_tone_db;
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::room_reverb) {
+        std::cout << ", diffuse-percent="
+                  << options.room_reverb.diffuse_percent;
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::four_band_resonator) {

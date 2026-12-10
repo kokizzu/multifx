@@ -2788,6 +2788,41 @@ attenuates its wet output from the pre-reverb dry-input detector. Maximum timing
 are host-scheduling-sensitive; these results measure one processor call, not the
 whole chain, Fractal DSP, or Android/Linux/Windows device performance.
 
+## Room Reverb Diffuse control (REV-19, 2026-12-11)
+
+Three Release runs on AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame callbacks
+(2.6667 ms deadline), with 3,000 warm-up and 20,000 measured callbacks per
+profile. Each table cell is the median of the corresponding percentile across
+the three runs. Off uses the default Diffuse value of 68%; the other two
+profiles change only Diffuse. This measures the full Room Reverb processor,
+not the marginal cost or DSP percentage of the parameter.
+
+| Tail mode Off / Diffuse | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+|---|---:|---:|---:|---:|---:|---:|
+| 68% (default) | 0.1635% | 0.3041% | 0.4298% | 0.8667% | 5.3315% | 0/20,000 |
+| 0% | 0.1631% | 0.3327% | 0.4692% | 0.9822% | 3.9721% | 0/20,000 |
+| 90% | 0.1628% | 0.3251% | 0.5738% | 1.0403% | 4.8376% | 0/20,000 |
+
+The small, inconsistent percentile differences do not establish a reliable
+incremental CPU cost over run-to-run variation. Native processor state is
+115,808 B, 8 B above the pre-control Room+NoiseGate state; the current browser
+Play test reports 115,596 B active Room Reverb effect memory. The two existing
+allpass delay buffers are reused. Diffuse adds no buffer, fixed latency, or
+`process()` allocation. The wet pre-delay remains a separate existing control;
+the dry path remains immediate.
+
+The categorized HeadlessChrome 151/WASM Play test uses the existing local
+stereo Guitar-TECHS DI at Reverb ID 28. Relative to the default 68% capture,
+the 0% and 90% captures have RMS differences of 0.04806895 and 0.03272368.
+The same route checks the displayed 0–90% bounds, 68% default, active effect
+memory, and existing Hold/Stack/Gated behavior. A portable WASAPI live-host
+processor test reports 4,656 B for the wrapper object and callback-batch
+average p50/p95/max of 0.1867/0.2157/0.2623% of the 2.6667 ms deadline; it
+reports no callback allocations. MinGW builds the Windows live-host executable
+and processor tests. These are host measurements and a cross-build, not physical
+Windows playback or target-device timing. No Fender DSP, setting, or sound
+parity is implied.
+
 ## Project-authored Spring Reverb tank voicings (REV-05, 2026-12-08)
 
 On AMD Ryzen 9 5950X with a Release build, 48 kHz stereo, and 128-frame

@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <new>
 #include <string>
 #include <string_view>
@@ -59,6 +60,7 @@ bool test_live_host_option_parser() {
                     options.plate_reverb.low_tone_db == 0.0F &&
                     options.plate_reverb.high_tone_db == 0.0F &&
                     options.plate_reverb.low_damp_db == 0.0F &&
+                    options.room_reverb.diffuse_percent == 68.0F &&
                     options.four_band_resonator.output_level_db == 0.0F &&
                     options.four_band_resonator.balance_percent == 0.0F &&
                     !options.four_band_resonator.global_mix_enabled &&
@@ -689,6 +691,57 @@ bool test_live_host_option_parser() {
                     plate_tone_bad_high, options, error),
                 "reject Plate Reverb High Tone above +12 dB")) return false;
 
+    constexpr std::array<std::string_view, 4U> room_reverb_diffuse_max{
+        "--effect", "room-reverb",
+        "--room-reverb-diffuse-percent", "90"};
+    if (!expect(parse_wasapi_live_host_options(
+                    room_reverb_diffuse_max, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::room_reverb &&
+                    options.room_reverb.diffuse_percent == 90.0F,
+                "parse Room Reverb Diffuse at its upper bound")) return false;
+
+    constexpr std::array<std::string_view, 4U> room_reverb_diffuse_min{
+        "--effect", "room-reverb",
+        "--room-reverb-diffuse-percent", "0"};
+    if (!expect(parse_wasapi_live_host_options(
+                    room_reverb_diffuse_min, options, error) &&
+                    options.room_reverb.diffuse_percent == 0.0F,
+                "parse Room Reverb Diffuse at its lower bound")) return false;
+
+    constexpr std::array<std::string_view, 2U> room_reverb_without_effect{
+        "--room-reverb-diffuse-percent", "40"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    room_reverb_without_effect, options, error) &&
+                    error.find("require --effect room-reverb") !=
+                        std::string::npos,
+                "require Room Reverb selection for Diffuse")) return false;
+
+    constexpr std::array<std::string_view, 4U> room_reverb_wrong_effect{
+        "--effect", "plate-reverb",
+        "--room-reverb-diffuse-percent", "40"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    room_reverb_wrong_effect, options, error) &&
+                    error.find("require --effect room-reverb") !=
+                        std::string::npos,
+                "reject Room Reverb Diffuse with another selected effect")) return false;
+
+    constexpr std::array<std::string_view, 4U> room_reverb_diffuse_too_low{
+        "--effect", "room-reverb",
+        "--room-reverb-diffuse-percent", "-0.1"};
+    constexpr std::array<std::string_view, 4U> room_reverb_diffuse_too_high{
+        "--effect", "room-reverb",
+        "--room-reverb-diffuse-percent", "90.1"};
+    constexpr std::array<std::string_view, 4U> room_reverb_diffuse_non_finite{
+        "--effect", "room-reverb",
+        "--room-reverb-diffuse-percent", "nan"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    room_reverb_diffuse_too_low, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        room_reverb_diffuse_too_high, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        room_reverb_diffuse_non_finite, options, error),
+                "reject out-of-range and non-finite Room Reverb Diffuse")) return false;
+
     constexpr std::array<std::string_view, 10U> resonator_mix_page_bounds{
         "--effect", "four-band-resonator",
         "--four-band-resonator-output-level-db", "12",
@@ -1043,6 +1096,214 @@ bool test_plate_reverb_live_callback() {
                   "neutral Plate Reverb is output-identical; Low Damp and tone controls are audible without callback allocation");
 }
 
+bool test_room_reverb_live_callback() {
+    using tabletfx::RoomReverbParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    constexpr std::array<std::string_view, 2U> default_args{
+        "--effect", "room-reverb"};
+    constexpr std::array<std::string_view, 4U> explicit_default_args{
+        "--effect", "room-reverb",
+        "--room-reverb-diffuse-percent", "68"};
+    constexpr std::array<std::string_view, 4U> no_diffusion_args{
+        "--effect", "room-reverb",
+        "--room-reverb-diffuse-percent", "0"};
+    constexpr std::array<std::string_view, 4U> maximum_diffusion_args{
+        "--effect", "room-reverb",
+        "--room-reverb-diffuse-percent", "90"};
+
+    WasapiLiveHostOptions default_options;
+    WasapiLiveHostOptions explicit_default_options;
+    WasapiLiveHostOptions no_diffusion_options;
+    WasapiLiveHostOptions maximum_diffusion_options;
+    std::string error;
+    if (!expect(parse_wasapi_live_host_options(
+                    default_args, default_options, error) &&
+                    parse_wasapi_live_host_options(
+                        explicit_default_args, explicit_default_options, error) &&
+                    parse_wasapi_live_host_options(
+                        no_diffusion_args, no_diffusion_options, error) &&
+                    parse_wasapi_live_host_options(
+                        maximum_diffusion_args, maximum_diffusion_options, error),
+                "parse default and endpoint Room Reverb live-host options")) {
+        return false;
+    }
+
+    const auto prepare = [&](const WasapiLiveHostOptions& options) {
+        auto processor = std::make_unique<WasapiLiveEffectProcessor>(
+            options.selected_effect,
+            options.mono_guitar_synth,
+            options.guitar_graphic_eq,
+            options.greer_lightspeed,
+            options.gate_expander,
+            options.adaptive_noise_reducer,
+            options.fractal_chromatic_pitch,
+            options.five_band_parametric_eq,
+            options.manual_thru_zero_flanger,
+            options.prime_drum_machine,
+            options.plate_reverb,
+            options.four_band_resonator,
+            options.multi_delay,
+            options.room_reverb);
+        if (!processor->supported() ||
+            !processor->configure_global_output_eq(options.output_eq) ||
+            !processor->configure_runtime(runtime)) {
+            return std::unique_ptr<WasapiLiveEffectProcessor>{};
+        }
+        return processor;
+    };
+
+    auto default_room = prepare(default_options);
+    auto explicit_default_room = prepare(explicit_default_options);
+    auto no_diffusion_room = prepare(no_diffusion_options);
+    auto maximum_diffusion_room = prepare(maximum_diffusion_options);
+    RoomReverbParameters dry_parameters = default_options.room_reverb;
+    dry_parameters.mix = 0.0F;
+    WasapiLiveHostOptions dry_options = default_options;
+    dry_options.room_reverb = dry_parameters;
+    auto dry_room = prepare(dry_options);
+
+    if (!expect(default_room && explicit_default_room && no_diffusion_room &&
+                    maximum_diffusion_room && dry_room,
+                "prepare Room Reverb variants before WASAPI callbacks")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor baseline;
+    if (!expect(baseline.supported() &&
+                    baseline.configure_global_output_eq(default_options.output_eq) &&
+                    baseline.configure_runtime(runtime),
+                "prepare the bypass-comparison WASAPI callback")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> baseline_output{};
+    std::array<float, 256U> default_output{};
+    std::array<float, 256U> explicit_default_output{};
+    std::array<float, 256U> dry_output{};
+    std::array<float, 256U> no_diffusion_output{};
+    std::array<float, 256U> maximum_diffusion_output{};
+    double wet_difference_energy = 0.0;
+    double diffusion_difference_energy = 0.0;
+    double default_identity_difference = 0.0;
+    constexpr std::size_t kCallbacks = 192U;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const std::size_t absolute_frame = callback * 128U + frame;
+            const float phase = 6.28318530717958647692F *
+                static_cast<float>(absolute_frame) / 48000.0F;
+            const float sample = 0.23F * std::sin(phase * 110.0F) +
+                                 0.11F * std::sin(phase * 880.0F) +
+                                 0.06F * std::sin(phase * 4400.0F);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline, input.data(), 2U, baseline_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            default_room.get(), input.data(), 2U, default_output.data(), 2U,
+            128U);
+        WasapiLiveEffectProcessor::process_callback(
+            explicit_default_room.get(), input.data(), 2U,
+            explicit_default_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            dry_room.get(), input.data(), 2U, dry_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            no_diffusion_room.get(), input.data(), 2U,
+            no_diffusion_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            maximum_diffusion_room.get(), input.data(), 2U,
+            maximum_diffusion_output.data(), 2U, 128U);
+
+        for (std::size_t sample = 0U; sample < default_output.size(); ++sample) {
+            if (!std::isfinite(baseline_output[sample]) ||
+                !std::isfinite(default_output[sample]) ||
+                !std::isfinite(explicit_default_output[sample]) ||
+                !std::isfinite(dry_output[sample]) ||
+                !std::isfinite(no_diffusion_output[sample]) ||
+                !std::isfinite(maximum_diffusion_output[sample])) {
+                return expect(false,
+                              "Room Reverb WASAPI callback output remains finite");
+            }
+            if (callback >= 24U) {
+                const double wet_delta =
+                    static_cast<double>(default_output[sample]) -
+                    static_cast<double>(dry_output[sample]);
+                const double diffuse_delta =
+                    static_cast<double>(maximum_diffusion_output[sample]) -
+                    static_cast<double>(no_diffusion_output[sample]);
+                const double identity_delta =
+                    static_cast<double>(default_output[sample]) -
+                    static_cast<double>(explicit_default_output[sample]);
+                wet_difference_energy += wet_delta * wet_delta;
+                diffusion_difference_energy += diffuse_delta * diffuse_delta;
+                default_identity_difference += identity_delta * identity_delta;
+            }
+        }
+    }
+
+    constexpr std::size_t kBatchCount = 48U;
+    constexpr std::size_t kCallsPerBatch = 64U;
+    std::array<double, kBatchCount> callback_batch_us{};
+    for (std::size_t batch = 0U; batch < kBatchCount; ++batch) {
+        const auto start = std::chrono::steady_clock::now();
+        for (std::size_t call = 0U; call < kCallsPerBatch; ++call) {
+            WasapiLiveEffectProcessor::process_callback(
+                default_room.get(), input.data(), 2U, default_output.data(),
+                2U, 128U);
+        }
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        callback_batch_us[batch] =
+            std::chrono::duration<double, std::micro>(elapsed).count() /
+            static_cast<double>(kCallsPerBatch);
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(callback_batch_us.begin(), callback_batch_us.end());
+    const double callback_deadline_us =
+        static_cast<double>(runtime.max_block_frames) * 1000000.0 /
+        static_cast<double>(runtime.sample_rate_hz);
+    const double p50_percent =
+        100.0 * callback_batch_us[kBatchCount / 2U] / callback_deadline_us;
+    const double p95_percent =
+        100.0 * callback_batch_us[(kBatchCount * 95U + 99U) / 100U - 1U] /
+        callback_deadline_us;
+    const double maximum_percent =
+        100.0 * callback_batch_us.back() / callback_deadline_us;
+    std::printf(
+        "WASAPI_LIVE_ROOM_REVERB_BENCH frames=%u sample_rate=%u "
+        "deadline_us=%.3f processor_object_bytes=%zu "
+        "callback_batchavg_p50_p95_max_percent=%.4f/%.4f/%.4f\n",
+        runtime.max_block_frames, runtime.sample_rate_hz,
+        callback_deadline_us, sizeof(*default_room), p50_percent, p95_percent,
+        maximum_percent);
+
+    const bool callbacks_ok =
+        default_room->ready() && explicit_default_room->ready() &&
+        no_diffusion_room->ready() && maximum_diffusion_room->ready() &&
+        dry_room->ready() && !baseline.callback_failed() &&
+        !default_room->callback_failed() &&
+        !explicit_default_room->callback_failed() &&
+        !no_diffusion_room->callback_failed() &&
+        !maximum_diffusion_room->callback_failed() &&
+        !dry_room->callback_failed();
+    return expect(callbacks_ok && wet_difference_energy > 1.0e-5 &&
+                      diffusion_difference_energy > 1.0e-5 &&
+                      default_identity_difference == 0.0 &&
+                      allocations_before == allocations_after &&
+                      p95_percent < 80.0 && maximum_percent < 100.0,
+                  "Room Reverb produces wet output, preserves the 68% default, varies with Diffuse, and fits the WASAPI callback budget without allocation");
+}
+
 bool test_four_band_resonator_mix_page_live_callback() {
     using tabletfx::FourBandResonatorParameters;
     using tabletfx::audio::WasapiLiveEffectId;
@@ -1383,6 +1644,10 @@ int main() {
                     selected == WasapiLiveEffectId::multi_delay &&
                     wasapi_live_effect_id(selected) == "multi-delay",
                 "stable project-authored Multi-Delay ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("room-reverb", selected) &&
+                    selected == WasapiLiveEffectId::room_reverb &&
+                    wasapi_live_effect_id(selected) == "room-reverb",
+                "stable project-authored Room Reverb ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
 
@@ -2421,6 +2686,7 @@ int main() {
     if (!expect(measure_output_eq_callback_budget(),
                 "measure active output EQ callback budget")) return 1;
     if (!test_multi_delay_live_callback()) return 1;
+    if (!test_room_reverb_live_callback()) return 1;
     if (!test_plate_reverb_live_callback()) return 1;
     if (!test_four_band_resonator_mix_page_live_callback()) return 1;
     if (!test_mono_guitar_synth_callback()) return 1;

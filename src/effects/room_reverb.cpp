@@ -13,7 +13,8 @@ constexpr std::array<float, 4> kSmallRoomCombMs{29.7F, 33.1F, 37.9F, 41.1F};
 constexpr std::array<float, 4> kLargeRoomCombMs{43.7F, 48.3F, 53.1F, 58.7F};
 constexpr std::array<float, 2> kDiffuserMs{5.3F, 7.8F};
 constexpr float kStereoOffsetMs = 0.83F;
-constexpr float kDiffuserCoefficient = 0.68F;
+constexpr float kDefaultDiffusePercent = 68.0F;
+constexpr float kMaximumDiffusePercent = 90.0F;
 constexpr float kParameterSmoothingMs = 20.0F;
 constexpr float kMaxInternalSample = 64.0F;
 constexpr float kMaxStackSample = 8.0F;
@@ -72,6 +73,7 @@ RoomReverb::RoomReverb(float sample_rate, std::uint16_t channels,
     // from the defaults or carry an artificial parameter ramp into the first block.
     decay_seconds_ = target_decay_seconds_;
     damping_alpha_ = target_damping_alpha_;
+    diffuser_coefficient_ = target_diffuser_coefficient_;
     pre_delay_samples_ = target_pre_delay_samples_;
     wet_mix_ = target_wet_mix_;
     wet_level_ = target_wet_level_;
@@ -103,6 +105,7 @@ void RoomReverb::update_targets() noexcept {
     const float target_damping_hz = std::clamp(parameters_.damping_hz, 200.0F,
                                                 std::min(18000.0F, sample_rate_ * 0.45F));
     target_damping_alpha_ = std::exp(-6.28318530718F * target_damping_hz / sample_rate_);
+    target_diffuser_coefficient_ = parameters_.diffuse_percent / 100.0F;
     target_pre_delay_samples_ = parameters_.pre_delay_ms * sample_rate_ / 1000.0F;
     target_wet_mix_ = parameters_.mix;
     target_wet_level_ = std::pow(10.0F, parameters_.level_db / 20.0F);
@@ -125,6 +128,7 @@ void RoomReverb::update_targets() noexcept {
     const float ramp = static_cast<float>(parameter_ramp_total_);
     decay_step_ = (target_decay_seconds_ - decay_seconds_) / ramp;
     damping_step_ = (target_damping_alpha_ - damping_alpha_) / ramp;
+    diffuser_step_ = (target_diffuser_coefficient_ - diffuser_coefficient_) / ramp;
     predelay_step_ = (target_pre_delay_samples_ - pre_delay_samples_) / ramp;
     mix_step_ = (target_wet_mix_ - wet_mix_) / ramp;
     level_step_ = (target_wet_level_ - wet_level_) / ramp;
@@ -144,6 +148,9 @@ void RoomReverb::configure(RoomReverbParameters parameters) noexcept {
     const float maximum_damping_hz = std::min(18000.0F, sample_rate_ * 0.45F);
     parameters.damping_hz = std::clamp(finite_or(parameters.damping_hz, 6000.0F),
                                        200.0F, maximum_damping_hz);
+    parameters.diffuse_percent = std::clamp(
+        finite_or(parameters.diffuse_percent, kDefaultDiffusePercent),
+        0.0F, kMaximumDiffusePercent);
     parameters.mix = std::clamp(finite_or(parameters.mix, 0.2F), 0.0F, 1.0F);
     parameters.level_db = std::clamp(finite_or(parameters.level_db, 0.0F), -24.0F, 12.0F);
     parameters.gate_threshold_db = std::clamp(
@@ -200,6 +207,7 @@ void RoomReverb::advance_parameters() noexcept {
     if (parameter_ramp_remaining_ == 0) return;
     decay_seconds_ += decay_step_;
     damping_alpha_ += damping_step_;
+    diffuser_coefficient_ += diffuser_step_;
     pre_delay_samples_ += predelay_step_;
     wet_mix_ += mix_step_;
     wet_level_ += level_step_;
@@ -208,6 +216,7 @@ void RoomReverb::advance_parameters() noexcept {
     if (parameter_ramp_remaining_ == 0) {
         decay_seconds_ = target_decay_seconds_;
         damping_alpha_ = target_damping_alpha_;
+        diffuser_coefficient_ = target_diffuser_coefficient_;
         pre_delay_samples_ = target_pre_delay_samples_;
         wet_mix_ = target_wet_mix_;
         wet_level_ = target_wet_level_;
@@ -256,8 +265,8 @@ float RoomReverb::process_comb(DelayLine& line, float input,
 
 float RoomReverb::process_diffuser(DelayLine& line, float input) noexcept {
     const float delayed = storage_[line.offset + line.index];
-    const float output = delayed - kDiffuserCoefficient * input;
-    float write = input + kDiffuserCoefficient * output;
+    const float output = delayed - diffuser_coefficient_ * input;
+    float write = input + diffuser_coefficient_ * output;
     if (!std::isfinite(write)) write = 0.0F;
     storage_[line.offset + line.index] =
         std::clamp(write, -kMaxInternalSample, kMaxInternalSample);

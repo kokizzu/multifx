@@ -48,7 +48,7 @@ void test_defaults_bounds_and_owned_memory() {
     require(parameters.size == tabletfx::RoomSize::small &&
                 parameters.decay_seconds == 0.8F && parameters.pre_delay_ms == 10.0F &&
                 parameters.damping_hz == 6000.0F && parameters.mix == 0.2F &&
-                parameters.level_db == 0.0F &&
+                parameters.level_db == 0.0F && parameters.diffuse_percent == 68.0F &&
                 parameters.tail_mode == tabletfx::RoomReverbTailMode::off,
             "room reverb defaults changed unexpectedly");
     require(reverb.id() == "room-reverb", "room reverb id changed unexpectedly");
@@ -94,8 +94,93 @@ void test_defaults_bounds_and_owned_memory() {
     const auto safe = reverb.parameters();
     require(safe.size == tabletfx::RoomSize::small && safe.decay_seconds == 0.8F &&
                 safe.pre_delay_ms == 10.0F && safe.damping_hz == 6000.0F &&
-                safe.mix == 0.2F && safe.level_db == 0.0F,
+                safe.mix == 0.2F && safe.level_db == 0.0F &&
+                safe.diffuse_percent == 68.0F,
             "non-finite room reverb controls must fall back to defaults");
+}
+
+void test_diffuse_bounds_and_changes_wet_response() {
+    tabletfx::RoomReverbParameters defaults;
+    defaults.pre_delay_ms = 0.0F;
+    defaults.mix = 1.0F;
+    tabletfx::RoomReverb default_diffusion(48000.0F, 1, defaults);
+
+    auto shallow_parameters = defaults;
+    shallow_parameters.diffuse_percent = -1.0F;
+    tabletfx::RoomReverb shallow(48000.0F, 1, shallow_parameters);
+    require(shallow.parameters().diffuse_percent == 0.0F,
+            "Diffuse must clamp to its project-authored lower bound");
+
+    auto dense_parameters = defaults;
+    dense_parameters.diffuse_percent = 100.0F;
+    tabletfx::RoomReverb dense(48000.0F, 1, dense_parameters);
+    require(dense.parameters().diffuse_percent == 90.0F,
+            "Diffuse must clamp below the allpass stability limit");
+
+    auto invalid_parameters = defaults;
+    invalid_parameters.diffuse_percent = std::numeric_limits<float>::quiet_NaN();
+    tabletfx::RoomReverb invalid(48000.0F, 1, invalid_parameters);
+    require(invalid.parameters().diffuse_percent == 68.0F,
+            "non-finite Diffuse must fall back to the safe default");
+
+    std::vector<float> default_impulse(24000, 0.0F);
+    std::vector<float> shallow_impulse(24000, 0.0F);
+    std::vector<float> dense_impulse(24000, 0.0F);
+    default_impulse[0] = shallow_impulse[0] = dense_impulse[0] = 1.0F;
+    default_diffusion.process(default_impulse, 1);
+    shallow.process(shallow_impulse, 1);
+    dense.process(dense_impulse, 1);
+    double shallow_difference = 0.0;
+    double dense_difference = 0.0;
+    for (std::size_t index = 0; index < default_impulse.size(); ++index) {
+        require(std::isfinite(default_impulse[index]) &&
+                    std::isfinite(shallow_impulse[index]) &&
+                    std::isfinite(dense_impulse[index]),
+                "Diffuse extremes must keep the wet response finite");
+        const double shallow_delta = default_impulse[index] - shallow_impulse[index];
+        const double dense_delta = default_impulse[index] - dense_impulse[index];
+        shallow_difference += shallow_delta * shallow_delta;
+        dense_difference += dense_delta * dense_delta;
+    }
+    require(shallow_difference > 1.0e-5 && dense_difference > 1.0e-5,
+            "Diffuse must change wet echo density through the existing diffuser stages");
+}
+
+void test_diffuse_ramp_is_callback_partition_invariant() {
+    tabletfx::RoomReverb contiguous(48000.0F, 2);
+    tabletfx::RoomReverb partitioned(48000.0F, 2);
+    std::vector<float> seed(4096, 0.0F);
+    seed[0] = 0.8F;
+    seed[1] = -0.4F;
+    auto contiguous_seed = seed;
+    auto partitioned_seed = seed;
+    contiguous.process(contiguous_seed, 2);
+    partitioned.process(partitioned_seed, 2);
+
+    tabletfx::RoomReverbParameters changed;
+    changed.diffuse_percent = 0.0F;
+    contiguous.configure(changed);
+    partitioned.configure(changed);
+    std::vector<float> whole(12288, 0.0F);
+    for (std::size_t index = 0; index < whole.size(); ++index) {
+        whole[index] = 0.1F * std::sin(0.013F * static_cast<float>(index));
+    }
+    auto chunks = whole;
+    contiguous.process(whole, 2);
+    std::size_t offset = 0U;
+    for (const std::size_t frames : {1U, 13U, 127U, 511U, 1024U}) {
+        const std::size_t samples = std::min(frames * 2U, chunks.size() - offset);
+        partitioned.process(std::span<float>(chunks).subspan(offset, samples), 2);
+        offset += samples;
+        if (offset == chunks.size()) break;
+    }
+    if (offset < chunks.size()) {
+        partitioned.process(std::span<float>(chunks).subspan(offset), 2);
+    }
+    for (std::size_t index = 0; index < whole.size(); ++index) {
+        require(std::abs(whole[index] - chunks[index]) < 1.0e-6F,
+                "Diffuse smoothing must be invariant to callback partitioning");
+    }
 }
 
 void test_damping_parameter_reports_rate_aware_bound() {
@@ -584,6 +669,8 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_owned_memory();
+        test_diffuse_bounds_and_changes_wet_response();
+        test_diffuse_ramp_is_callback_partition_invariant();
         test_damping_parameter_reports_rate_aware_bound();
         test_dry_path_is_immediate_and_predelay_is_wet_only();
         test_decay_and_damping_change_tail();

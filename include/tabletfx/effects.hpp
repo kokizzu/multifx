@@ -522,6 +522,7 @@ struct RoomReverbParameters {
     float decay_seconds = 0.8F;
     float pre_delay_ms = 10.0F;
     float damping_hz = 6000.0F;
+    float diffuse_percent = 68.0F;
     float mix = 0.2F;
     float level_db = 0.0F;
     bool spillover = false;
@@ -545,7 +546,10 @@ struct RoomReverbParameters {
 // state finite; this safety behavior is project-authored and may color loud
 // input. Gated applies the existing linked NoiseGate detector to wet reverb
 // only, driven by the input before reverb, and preserves the immediate dry
-// path. Gate settings and processing are project-authored, not Fractal parity.
+// path. Diffuse controls the two existing allpass stages with a project-authored
+// 0–90% linear coefficient map and 20 ms ramp; its 68% default keeps the prior
+// fixed 0.68 coefficient. Gate and Diffuse settings are project-authored, not
+// commercial-product settings or parity.
 class RoomReverb final : public Effect {
 public:
     RoomReverb(float sample_rate, std::uint16_t channels,
@@ -586,6 +590,8 @@ private:
     float target_decay_seconds_ = 0.8F;
     float damping_alpha_ = 0.0F;
     float target_damping_alpha_ = 0.0F;
+    float diffuser_coefficient_ = 0.68F;
+    float target_diffuser_coefficient_ = 0.68F;
     float pre_delay_samples_ = 0.0F;
     float target_pre_delay_samples_ = 0.0F;
     float wet_mix_ = 0.2F;
@@ -594,6 +600,7 @@ private:
     float target_wet_level_ = 1.0F;
     float decay_step_ = 0.0F;
     float damping_step_ = 0.0F;
+    float diffuser_step_ = 0.0F;
     float predelay_step_ = 0.0F;
     float mix_step_ = 0.0F;
     float level_step_ = 0.0F;

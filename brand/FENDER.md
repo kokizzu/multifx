@@ -78,6 +78,12 @@ open.
 
 ## Tone Master Pro
 
+### Large Room Diffuse control role (REV-19, 2026-12-11)
+
+The exact-model [Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56), printed p. 54, lists Diffuse for Large Room and describes it as adjusting the build-up of echo density and reverb reflections. It gives no range, default, transfer curve, or implementation topology. The current official [Model Guide H](https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf) could not be inspected in the available document viewer, so continued applicability in Guide H is unverified. Fender's official [firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates), checked 2026-12-11, lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Room Diffuse change. This does not establish unchanged behavior or installed firmware.
+
+TabletFX adds a project-authored Diffuse control to existing Room Reverb ID 28 / Reverb display 29: 0–90%, default 68%, linearly mapped to 0.00–0.90 for the two existing allpass stages and smoothed over 20 ms. The 68% default retains the former fixed 0.68 coefficient. This is a control-role experiment using the project's Schroeder-style room effect; its mapping, range, default, topology, and sound are not Fender settings or parity. It adds no delay buffer, fixed latency, or processing-time allocation. Native/WASM memory and callback measurements are recorded in `LATENCY_AND_QUALITY.md`. Human listening and physical Tone Master Pro comparison remain open.
+
 ### Greer Amps Lightspeed overdrive role (DRV-24, 2026-12-09)
 
 Fender's official firmware history says v1.8.85 (2026-11-18) officially
