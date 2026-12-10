@@ -41,9 +41,9 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] `make web-test-fractal-plex-time-lfo` passes HeadlessChrome 151 Play on local prerecorded stereo Guitar-TECHS DI at Delay ID 76. Free-rate and quarter-note/120-BPM captures differ from baseline by RMS 0.00041004 and 0.00039355; active WASM Plex state is 1,312,392 B.
 - [x] Windows host parser/callback test and MinGW cross-build pass; the callback path supports effect selection, free rate, depth, tempo sync/division, and BPM.
 - [x] Record 3-run CPU/memory results in `LATENCY_AND_QUALITY.md`: one-line On p95 0.3008%, eight-line On p95 1.0875% of a 2.6667 ms budget, with zero deadline misses in 20,000 calls/profile. Native state is 1,312,536 B (+136 B); no buffer, fixed latency, or process allocation is added.
-- [x] Full native CTest suite passes 167/167; `make test-docs` reports 330 source requirements / 352 tracked rows; `make research-verify` reports 167 completed checkpoints / 18 queued; `jq empty research-state.json` and `git diff --check` pass.
+- [x] Full native CTest suite passes 167/167; `make test-docs` reports 330 source requirements / 352 tracked rows; after checkpoint application, `make research-verify` reports 168 completed checkpoints / 18 queued; `jq empty research-state.json` and `git diff --check` pass.
 - [ ] The broader `make web-test-fractal-plex-detune` run reaches and passes the LFO/Detune/Shift Play smoke, then fails the separate Plex MUTE FX IN dry-path Mix scaling assertion (relative RMS error 0.94519). The cause is undetermined; diagnose this browser failure before treating the combined Plex bypass test as green.
-- [ ] Commit the validated feature, push to verified upstream `main`, verify zero ahead/behind, and then record the published hash in this checklist and research-state.json.
+- [x] Feature commit `ae3e79dba9340a906e38595bfcfb5f2a98ae2073` is published on verified upstream `main`; a fresh fetch confirms zero ahead/behind. `research-state.json` now records the feature commit and its checked evidence.
 - [ ] Human listening, physical FM9 comparison, exact Mark II Turbo applicability, installed firmware, physical Windows playback, and sustained Android/Linux/Windows device runtime/timing remain manual or unknown.
 
 ## Fender Tone Master Pro Large Plate Low Damp follow-up (2026-12-10)
