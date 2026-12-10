@@ -1152,6 +1152,123 @@ void test_quad_diffusor_uses_existing_project_time_lfo() {
             "project Time LFO depth must modulate Diffusor stage delay reads");
 }
 
+void test_quad_diffusor_output_filter_lfo_is_independent() {
+    const auto render = [](float depth_octaves, float q,
+                           bool tempo_sync = false, float rate_hz = 3.0F) {
+        auto parameters = impulse_parameters();
+        parameters.topology = tabletfx::MultiDelayTopology::quad_diffusor;
+        parameters.master_feedback = 0.5F;
+        parameters.mix = 1.0F;
+        parameters.diffusor_filter_frequency_hz = {700.0F, 700.0F};
+        parameters.diffusor_filter_q = {q, q};
+        parameters.diffusor_filter_lfo.rate_hz = rate_hz;
+        parameters.diffusor_filter_lfo.tempo_sync = tempo_sync;
+        parameters.diffusor_filter_lfo.division =
+            tabletfx::DelayDivision::quarter;
+        parameters.diffusor_filter_lfo.depth_octaves = depth_octaves;
+
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+        std::vector<float> audio(4096U);
+        for (std::size_t frame = 0; frame < audio.size(); ++frame) {
+            audio[frame] = 0.5F * std::sin(
+                2.0F * 3.14159265358979323846F * 700.0F *
+                static_cast<float>(frame) / 8000.0F);
+        }
+        delay.process(audio, 1U);
+        return audio;
+    };
+
+    const auto static_filters = render(0.0F, 2.0F);
+    const auto modulated_filters = render(1.0F, 2.0F);
+    double difference_energy = 0.0;
+    for (std::size_t frame = 0; frame < static_filters.size(); ++frame) {
+        const double difference = static_cast<double>(modulated_filters[frame]) -
+            static_cast<double>(static_filters[frame]);
+        difference_energy += difference * difference;
+    }
+    const double difference_rms = std::sqrt(
+        difference_energy / static_cast<double>(static_filters.size()));
+    require(difference_rms > 1.0e-4,
+            "Diffusor output-filter LFO depth must sweep the L/R filter centers");
+
+    require(render(0.0F, 0.0F) == render(1.0F, 0.0F),
+            "zero Diffusor output-filter Q must gate its LFO and preserve identity");
+    require(render(1.0F, 2.0F, true, 0.5F) == render(1.0F, 2.0F, false, 2.0F),
+            "quarter-note output-filter LFO sync at 120 BPM must match 2 Hz free rate");
+
+    auto bounded_parameters = impulse_parameters();
+    bounded_parameters.topology = tabletfx::MultiDelayTopology::quad_diffusor;
+    bounded_parameters.diffusor_filter_q = {2.0F, 2.0F};
+    bounded_parameters.diffusor_filter_lfo.waveform =
+        static_cast<tabletfx::MultiDelayLfoWaveform>(255U);
+    bounded_parameters.diffusor_filter_lfo.phase_degrees = 270.0F;
+    bounded_parameters.diffusor_filter_lfo.rate_hz = 100.0F;
+    bounded_parameters.diffusor_filter_lfo.depth_octaves = 5.0F;
+    bounded_parameters.diffusor_filter_lfo.division =
+        static_cast<tabletfx::DelayDivision>(255U);
+    tabletfx::MultiDelay bounded(8000.0F, 100.0F, bounded_parameters);
+    const auto sanitized = bounded.parameters().diffusor_filter_lfo;
+    require(sanitized.waveform == tabletfx::MultiDelayLfoWaveform::sine &&
+                sanitized.phase_degrees == 180.0F &&
+                sanitized.rate_hz == 10.0F &&
+                sanitized.depth_octaves == 1.0F &&
+                sanitized.division == tabletfx::DelayDivision::quarter,
+            "Diffusor output-filter LFO input must be sanitized to project bounds");
+
+    auto tap_parameters = impulse_parameters();
+    tap_parameters.topology = tabletfx::MultiDelayTopology::quad_tap_band;
+    tap_parameters.mix = 1.0F;
+    tap_parameters.master_filter_q_scale = 1.0F;
+    tap_parameters.bandpass_lfo.depth_octaves = 0.0F;
+    tabletfx::MultiDelay tap_without_diffusor_lfo(8000.0F, 100.0F,
+                                                   tap_parameters);
+    tap_parameters.diffusor_filter_lfo.depth_octaves = 1.0F;
+    tabletfx::MultiDelay tap_with_diffusor_lfo(8000.0F, 100.0F,
+                                                tap_parameters);
+    std::array<float, 1024> tap_off{};
+    std::array<float, 1024> tap_on{};
+    for (std::size_t frame = 0; frame < tap_off.size(); ++frame) {
+        const float sample = 0.4F * std::sin(
+            2.0F * 3.14159265358979323846F * 700.0F *
+            static_cast<float>(frame) / 8000.0F);
+        tap_off[frame] = sample;
+        tap_on[frame] = sample;
+    }
+    tap_without_diffusor_lfo.process(tap_off, 1U);
+    tap_with_diffusor_lfo.process(tap_on, 1U);
+    require(tap_off == tap_on,
+            "Diffusor output-filter LFO settings must not affect tap BPFs");
+
+    auto realtime_parameters = impulse_parameters();
+    realtime_parameters.topology = tabletfx::MultiDelayTopology::quad_diffusor;
+    realtime_parameters.diffusor_filter_q = {2.0F, 2.0F};
+    realtime_parameters.diffusor_filter_lfo.depth_octaves = 1.0F;
+    tabletfx::MultiDelay realtime(8000.0F, 100.0F, realtime_parameters);
+    std::array<float, 512> audio{};
+    audio[0] = 1.0F;
+    audio[1] = 1.0F;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    watch_allocations.store(true, std::memory_order_relaxed);
+    realtime.process(audio, 2U);
+    watch_allocations.store(false, std::memory_order_relaxed);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "active Diffusor output-filter LFO must not allocate in process()");
+    realtime.reset();
+    audio.fill(0.0F);
+    audio[0] = 1.0F;
+    audio[1] = 1.0F;
+    realtime.process(audio, 2U);
+    const auto after_reset = audio;
+    auto fresh_parameters = realtime_parameters;
+    tabletfx::MultiDelay fresh(8000.0F, 100.0F, fresh_parameters);
+    std::array<float, 512> fresh_audio{};
+    fresh_audio[0] = 1.0F;
+    fresh_audio[1] = 1.0F;
+    fresh.process(fresh_audio, 2U);
+    require(after_reset == fresh_audio,
+            "reset must restart Diffusor output-filter LFO deterministically");
+}
+
 void test_time_lfo_zero_depth_bounds_and_all_waveforms() {
     const tabletfx::MultiDelayParameters defaults{};
     require(defaults.time_lfo[0].waveform == tabletfx::MultiDelayLfoWaveform::sine &&
@@ -1745,6 +1862,7 @@ int main() {
         test_quad_diffusor_allpass_chain_and_project_master_controls();
         test_quad_diffusor_stereo_filters_and_spread();
         test_quad_diffusor_uses_existing_project_time_lfo();
+        test_quad_diffusor_output_filter_lfo_is_independent();
         test_time_lfo_zero_depth_bounds_and_all_waveforms();
         test_time_lfo_phase_tempo_sync_fast_sync_and_random_reset();
         test_ring_mod_defaults_and_disabled_path_preserve_legacy_output();

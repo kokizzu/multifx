@@ -75,7 +75,8 @@ struct MultiDelayChorusLfoParameters {
 
 struct MultiDelayFilterLfoParameters {
     MultiDelayLfoWaveform waveform = MultiDelayLfoWaveform::sine;
-    // Project range 0–180 degrees; this is the phase offset for tap 2.
+    // Project range 0–180 degrees; tap 2 uses it as its phase offset, while
+    // Diffusor uses it as the right output filter's offset from the left.
     float phase_degrees = 90.0F;
     // Project-authored free-rate range 0.05–10 Hz.
     float rate_hz = 0.5F;
@@ -176,6 +177,9 @@ struct MultiDelayParameters {
     float diffusor_master_filter_frequency_scale = 1.0F;
     float diffusor_master_filter_q_scale = 1.0F;
     float diffusor_stereo_spread = 0.0F;
+    // Project-authored L/R output-filter modulation. Zero depth is neutral;
+    // these settings are independent of the per-tap feedback-filter LFO.
+    MultiDelayFilterLfoParameters diffusor_filter_lfo{};
 };
 
 /*
@@ -356,6 +360,7 @@ private:
                                           std::size_t line) noexcept;
     void prepare_bandpass_filters() noexcept;
     void prepare_diffusor_output_filters() noexcept;
+    void update_diffusor_filter_coefficients(std::size_t side) noexcept;
     [[nodiscard]] float apply_diffusor_output_filter(
         float input, std::size_t side) noexcept;
     void prepare_bandpass_filter_lfo(bool phase_changed = false) noexcept;
@@ -443,6 +448,7 @@ private:
     std::uint32_t bandpass_lfo_update_counter_ = 0U;
     bool bandpass_lfo_initialized_ = false;
     bool bandpass_lfo_active_ = false;
+    bool bandpass_lfo_uses_diffusor_ = false;
     float low_cut_alpha_ = 0.0F;
     bool low_cut_enabled_ = false;
     float high_cut_coefficient_ = 0.0F;

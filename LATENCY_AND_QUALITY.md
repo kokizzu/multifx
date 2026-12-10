@@ -62,10 +62,14 @@ all-pass chain, followed by project mid/side spread. Frequency is 100–10,000 H
 (1,000 defaults), Q is 0/off–8 (zero defaults), Master Frequency is 0.25–4×,
 Master Q is 0–2×, and spread is −100…+100% (zero/mono default). These values,
 the RBJ constant-peak law, and the four-stage topology are project choices,
-not Fractal parity. At 48 kHz stereo the feature adds 96 B to the full
-object-inclusive Multi-Delay state (541,088 B total, +96 B from the Ducker
-checkpoint); it adds no delay buffer, fixed audio latency, or process-time
-allocation.
+not Fractal parity. The separate project-authored output Filter LFO uses ten
+waveforms, a 0–180° right-side phase offset (90° default), free 0.05–10 Hz or
+tempo-synced rate, and 0–1-octave depth (zero default). It modulates only
+enabled output filters and shares the existing fixed-size LFO phase state.
+At 48 kHz stereo, the complete object-inclusive Multi-Delay state is now
+541,104 B (+112 B from the Ducker checkpoint; the LFO adds 16 B after the
+previous Diffusor state). It adds no delay buffer, fixed audio latency, or
+process-time allocation.
 
 The focused Ryzen 9 5950X Release benchmark used 48 kHz stereo and 128-frame
 callbacks (2.666667 ms budget), 3,000 warm-up and 20,000 measured callbacks.
@@ -76,24 +80,31 @@ Values are p50/p95/p99/p99.9/max as percentages of one callback deadline.
 | Diffusor filters off | 0.1200 / 0.1256 / 0.2040 / 0.4376 / 8.7194 | 0/20,000 |
 | Both filters active, spread 0 | 0.1493 / 0.1541 / 0.2261 / 0.4538 / 1.7678 | 0/20,000 |
 | Both filters active, full spread | 0.1493 / 0.1549 / 0.2344 / 0.4602 / 9.0490 | 0/20,000 |
+| Both filters active, full spread, Filter LFO depth 0 | 0.1575 / 0.2273 / 0.2959 / 0.4875 / 9.7791 | 0/20,000 |
+| Both filters active, full spread, 10 Hz / 1-octave Filter LFO | 0.2501 / 0.3938 / 0.4984 / 0.9087 / 10.3466 | 0/20,000 |
 
-The measured p95 deltas from the off run are +0.0285 and +0.0293 percentage
-points. This latest rerun is one sample; callback timing varies between runs.
+The static-filter p95 deltas from the off run are +0.0285 and +0.0293
+percentage points. For the matched Filter LFO pair, p95/p99/p99.9 increase by
+0.1665/0.2025/0.4212 percentage points. This is one sample; callback timing
+varies between runs.
 These are isolated host processor shares, not whole-chain CPU, target-device
 estimates, or Fractal hardware DSP. The largest callback values are scheduling
 outliers and do not indicate sustained DSP demand.
 
 Native and browser tests verify exact default-off identity, L/R filter
 separation, zero-spread mono, negative-spread side swap, bounds, reset, and no
-process allocation. The existing two project Time LFOs also modulate the four
+process allocation. The Diffusor output Filter LFO regression covers tempo
+sync, Q-off gating, separation from the tap BPF LFO, deterministic reset, and
+no processing allocations. The local prerecorded Guitar-TECHS DI browser
+Play capture changes by RMS 0.0086531 between zero and one-octave output
+Filter LFO depth. The existing two project Time LFOs also modulate the four
 Diffusor stage reads; their mapping is project-authored and does not claim the
 guide's exact Diffusor LFO control model. A focused native test confirms that
 nonzero depth changes the Diffusor response. The local prerecorded Guitar-TECHS DI browser Play capture
 changes by RMS 0.0252316 from filters off to active at zero spread, by RMS
 0.00621007 between zero and full spread with the filters active, and by RMS 0.0377440 between project Time LFO depth 0 and 4 ms. Windows checks
 cover shared-core compilation and host processor execution, not physical
-Windows playback. A separate Diffusor L/R output-filter LFO and input-envelope
-swell remain unimplemented.
+Windows playback. Diffusor input-envelope swell remains unimplemented.
 
 ## Fractal FM9-family Multi-Delay per-tap Comb subset — 2026-12-10
 

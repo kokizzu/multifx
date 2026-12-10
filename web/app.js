@@ -5907,6 +5907,11 @@ const multiDelayDiffusorQRight = document.querySelector("#multi-delay-diffusor-q
 const multiDelayDiffusorMasterFrequency = document.querySelector("#multi-delay-diffusor-master-frequency");
 const multiDelayDiffusorMasterQ = document.querySelector("#multi-delay-diffusor-master-q");
 const multiDelayDiffusorStereoSpread = document.querySelector("#multi-delay-diffusor-stereo-spread");
+const multiDelayDiffusorFilterLfoPanel = document.querySelector("#multi-delay-diffusor-filter-lfo-controls");
+const multiDelayDiffusorFilterLfoControls = Object.fromEntries(
+  [...multiDelayDiffusorFilterLfoPanel.querySelectorAll("[data-control]")]
+    .map((control) => [control.dataset.control, control]),
+);
 const multiDelayMotorPanel = document.querySelector("#multi-delay-motor-controls");
 const multiDelayMotorSpeed = document.querySelector("#multi-delay-motor-speed");
 const multiDelayRingModPanel = document.querySelector("#multi-delay-ring-mod-controls");
@@ -5944,6 +5949,7 @@ const multiDelayControls = [
   multiDelayDiffusorQLeft, multiDelayDiffusorQRight,
   multiDelayDiffusorMasterFrequency, multiDelayDiffusorMasterQ,
   multiDelayDiffusorStereoSpread,
+  ...Object.values(multiDelayDiffusorFilterLfoControls),
   multiDelayMotorSpeed, multiDelayRingModMasterFrequency,
   multiDelayRingModMasterMix, multiDelayCombType,
   multiDelayCombMasterTime, multiDelayCombMasterDepth,
@@ -9047,6 +9053,14 @@ function updateMultiDelayOptions() {
     masterFrequencyScale: Number(multiDelayDiffusorMasterFrequency.value),
     masterQScale: Number(multiDelayDiffusorMasterQ.value),
     stereoSpread: Number(multiDelayDiffusorStereoSpread.value) / 100,
+    lfo: {
+      waveform: Number(multiDelayDiffusorFilterLfoControls.waveform.value),
+      phaseDegrees: Number(multiDelayDiffusorFilterLfoControls.phaseDegrees.value),
+      rateHz: Number(multiDelayDiffusorFilterLfoControls.rateHz.value),
+      tempoSync: Number(multiDelayDiffusorFilterLfoControls.rateMode.value),
+      division: Number(multiDelayDiffusorFilterLfoControls.division.value),
+      depthOctaves: Number(multiDelayDiffusorFilterLfoControls.depthOctaves.value),
+    },
   };
   const value = {
     lines,
@@ -9078,11 +9092,14 @@ function updateMultiDelayOptions() {
     "Quarter triplet", "Dotted eighth", "Eighth", "Eighth triplet",
     "Dotted sixteenth", "Sixteenth", "Sixteenth triplet", "Thirty-second",
     "Sixty-fourth"];
+  const waveformLabels = ["Sine", "Triangle", "Square", "Saw Up", "Saw Down",
+    "Random", "Log", "Exponential", "Trapezoid", "Astable"];
   const show = (control, text) => {
     const output = control.parentElement.querySelector("output");
     if (output) output.value = text;
   };
   const diffusor = value.topology === 2;
+  const diffusorFilterLfo = value.diffusorOutput.lfo;
   const quadTap = value.topology === 3;
   const quadTapBand = value.topology === 4;
   const quadTape = value.topology === 5;
@@ -9103,6 +9120,7 @@ function updateMultiDelayOptions() {
   multiDelayDuckerAttenuation.disabled = !duckerSupported;
   multiDelayDuckerRelease.disabled = !duckerSupported;
   multiDelayDiffusorStereoPanel.classList.toggle("is-hidden", !diffusor);
+  multiDelayDiffusorFilterLfoPanel.classList.toggle("is-hidden", !diffusor);
   for (const control of [
     multiDelayDiffusorFrequencyLeft, multiDelayDiffusorFrequencyRight,
     multiDelayDiffusorQLeft, multiDelayDiffusorQRight,
@@ -9111,6 +9129,14 @@ function updateMultiDelayOptions() {
   ]) {
     control.disabled = !diffusor;
   }
+  multiDelayDiffusorFilterLfoControls.waveform.disabled = !diffusor;
+  multiDelayDiffusorFilterLfoControls.phaseDegrees.disabled = !diffusor;
+  multiDelayDiffusorFilterLfoControls.rateMode.disabled = !diffusor;
+  multiDelayDiffusorFilterLfoControls.rateHz.disabled =
+    !diffusor || diffusorFilterLfo.tempoSync === 1;
+  multiDelayDiffusorFilterLfoControls.division.disabled =
+    !diffusor || diffusorFilterLfo.tempoSync !== 1;
+  multiDelayDiffusorFilterLfoControls.depthOctaves.disabled = !diffusor;
   multiDelayChorusMasterRate.disabled = quadTape;
   multiDelayChorusMasterDepth.disabled = quadTape;
   const bandpassSupported = !diffusor;
@@ -9234,6 +9260,18 @@ function updateMultiDelayOptions() {
       ? "Off" : `${value.diffusorOutput.masterQScale.toFixed(2)}×`);
   show(multiDelayDiffusorStereoSpread,
     `${Math.round(value.diffusorOutput.stereoSpread * 100)}%`);
+  show(multiDelayDiffusorFilterLfoControls.waveform,
+    waveformLabels[diffusorFilterLfo.waveform] || "Sine");
+  show(multiDelayDiffusorFilterLfoControls.phaseDegrees,
+    `${diffusorFilterLfo.phaseDegrees}°`);
+  show(multiDelayDiffusorFilterLfoControls.rateMode,
+    diffusorFilterLfo.tempoSync === 1 ? "Tempo sync" : "Free rate");
+  show(multiDelayDiffusorFilterLfoControls.rateHz,
+    `${diffusorFilterLfo.rateHz.toFixed(2)} Hz`);
+  show(multiDelayDiffusorFilterLfoControls.division,
+    divisions[diffusorFilterLfo.division] || "Quarter");
+  show(multiDelayDiffusorFilterLfoControls.depthOctaves,
+    `${diffusorFilterLfo.depthOctaves.toFixed(2)} oct`);
   show(multiDelayMotorSpeed, `${value.motorSpeed.toFixed(3)}×`);
   show(multiDelayRingModMasterFrequency,
     `${value.ringMod.masterFrequencyScale.toFixed(2)}×`);
@@ -9261,8 +9299,6 @@ function updateMultiDelayOptions() {
     value.bandpass.masterQScale === 0
       ? "Off"
       : `${value.bandpass.masterQScale.toFixed(2)}×`);
-  const waveformLabels = ["Sine", "Triangle", "Square", "Saw Up", "Saw Down",
-    "Random", "Log", "Exponential", "Trapezoid", "Astable"];
   const bandpassLfo = value.bandpass.lfo;
   show(multiDelayFilterLfoControls.waveform,
     waveformLabels[bandpassLfo.waveform] || "Sine");
@@ -36948,6 +36984,12 @@ async function runBrowserSelfTest() {
       multiDelayDiffusorMasterFrequency.value = "1.25";
       multiDelayDiffusorMasterQ.value = "0.75";
       multiDelayDiffusorStereoSpread.value = "80";
+      multiDelayDiffusorFilterLfoControls.waveform.value = "1";
+      multiDelayDiffusorFilterLfoControls.phaseDegrees.value = "135";
+      multiDelayDiffusorFilterLfoControls.rateMode.value = "1";
+      multiDelayDiffusorFilterLfoControls.rateHz.value = "2";
+      multiDelayDiffusorFilterLfoControls.division.value = "10";
+      multiDelayDiffusorFilterLfoControls.depthOctaves.value = "0.75";
       multiDelayDiffusorMasterFeedback.dispatchEvent(new Event("input", { bubbles: true }));
       const diffusorMessage = multiDelayMessages.at(-1);
       if (diffusorMessage?.value?.topology !== 2 ||
@@ -36958,9 +37000,25 @@ async function runBrowserSelfTest() {
           diffusorMessage.value.diffusorOutput?.masterFrequencyScale !== 1.25 ||
           diffusorMessage.value.diffusorOutput?.masterQScale !== 0.75 ||
           diffusorMessage.value.diffusorOutput?.stereoSpread !== 0.8 ||
+          diffusorMessage.value.diffusorOutput?.lfo?.waveform !== 1 ||
+          diffusorMessage.value.diffusorOutput?.lfo?.phaseDegrees !== 135 ||
+          diffusorMessage.value.diffusorOutput?.lfo?.rateHz !== 2 ||
+          diffusorMessage.value.diffusorOutput?.lfo?.tempoSync !== 1 ||
+          diffusorMessage.value.diffusorOutput?.lfo?.division !== 10 ||
+          diffusorMessage.value.diffusorOutput?.lfo?.depthOctaves !== 0.75 ||
           multiDelayDiffusorStereoPanel.classList.contains("is-hidden") ||
+          multiDelayDiffusorFilterLfoPanel.classList.contains("is-hidden") ||
           multiDelayDiffusorFrequencyLeft.disabled ||
+          multiDelayDiffusorFilterLfoControls.depthOctaves.disabled ||
+          !multiDelayDiffusorFilterLfoControls.rateHz.disabled ||
+          multiDelayDiffusorFilterLfoControls.division.disabled ||
           multiDelayDiffusorStereoSpread.parentElement.querySelector("output").value !== "80%" ||
+          multiDelayDiffusorFilterLfoControls.waveform.parentElement.querySelector("output").value !== "Triangle" ||
+          multiDelayDiffusorFilterLfoControls.phaseDegrees.parentElement.querySelector("output").value !== "135°" ||
+          multiDelayDiffusorFilterLfoControls.rateMode.parentElement.querySelector("output").value !== "Tempo sync" ||
+          multiDelayDiffusorFilterLfoControls.rateHz.parentElement.querySelector("output").value !== "2.00 Hz" ||
+          multiDelayDiffusorFilterLfoControls.division.parentElement.querySelector("output").value !== "Sixteenth" ||
+          multiDelayDiffusorFilterLfoControls.depthOctaves.parentElement.querySelector("output").value !== "0.75 oct" ||
           !multiDelaySeriesPanel.classList.contains("is-hidden") ||
           multiDelayDiffusorPanel.classList.contains("is-hidden") ||
           !firstLine.feedback.disabled || !firstLine.feedback.parentElement.classList.contains("is-hidden") ||
@@ -36980,7 +37038,9 @@ async function runBrowserSelfTest() {
           quadTapMessage.value.masterFeedback !== 0.8 ||
           multiDelayDiffusorPanel.classList.contains("is-hidden") ||
           !multiDelayDiffusorStereoPanel.classList.contains("is-hidden") ||
+          !multiDelayDiffusorFilterLfoPanel.classList.contains("is-hidden") ||
           !multiDelayDiffusorFrequencyLeft.disabled ||
+          !multiDelayDiffusorFilterLfoControls.depthOctaves.disabled ||
           firstLine.feedback.disabled || firstLine.feedback.parentElement.classList.contains("is-hidden") ||
           !firstLine.crossFeedback.disabled || !firstLine.crossFeedback.parentElement.classList.contains("is-hidden") ||
           firstLine.level.disabled || firstLine.level.parentElement.classList.contains("is-hidden") ||
@@ -40928,6 +40988,8 @@ async function runBrowserSelfTest() {
              diffusorMasterFrequency: multiDelayDiffusorMasterFrequency,
              diffusorMasterQ: multiDelayDiffusorMasterQ,
              diffusorStereoSpread: multiDelayDiffusorStereoSpread,
+             diffusorFilterLfoPanel: multiDelayDiffusorFilterLfoPanel,
+             diffusorFilterLfoControls: multiDelayDiffusorFilterLfoControls,
              motorSpeed: multiDelayMotorSpeed,
              ringModPanel: multiDelayRingModPanel,
              duckerPanel: multiDelayDuckerPanel,

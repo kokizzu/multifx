@@ -93,6 +93,10 @@ void run_profile(std::string_view label,
               << parameters.diffusor_master_filter_q_scale
               << " diffusor_stereo_spread="
               << parameters.diffusor_stereo_spread
+              << " diffusor_filter_lfo_rate_hz="
+              << parameters.diffusor_filter_lfo.rate_hz
+              << " diffusor_filter_lfo_depth_octaves="
+              << parameters.diffusor_filter_lfo.depth_octaves
               << " diffusor_filters_hz_q=[";
     for (std::size_t side = 0; side < 2U; ++side) {
         if (side != 0U) std::cout << ',';
@@ -221,6 +225,10 @@ int main() {
     run_profile("quad-diffusor-stereo-filters-mono-spread", diffusor, 2U);
     diffusor.diffusor_stereo_spread = 1.0F;
     run_profile("quad-diffusor-stereo-filters-full-spread", diffusor, 2U);
+    run_profile("quad-diffusor-stereo-filter-lfo-zero-depth", diffusor, 2U);
+    diffusor.diffusor_filter_lfo.rate_hz = 10.0F;
+    diffusor.diffusor_filter_lfo.depth_octaves = 1.0F;
+    run_profile("quad-diffusor-stereo-filter-lfo-full-depth", diffusor, 2U);
 
     run_profile("default-mono", {}, 1U);
     return 0;

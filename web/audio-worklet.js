@@ -236,6 +236,16 @@ function configureMultiDelay(module, chain, parameters = {}) {
     Number(diffusor.masterQScale ?? 1),
     Number(diffusor.stereoSpread ?? 0),
   );
+  const diffusorFilterLfo = diffusor.lfo || {};
+  module._tf_chain_set_multi_delay_diffusor_filter_lfo(
+    chain,
+    Number(diffusorFilterLfo.waveform ?? 0),
+    Number(diffusorFilterLfo.phaseDegrees ?? 90),
+    Number(diffusorFilterLfo.rateHz ?? 0.5),
+    Number(diffusorFilterLfo.tempoSync ?? 0),
+    Number(diffusorFilterLfo.division ?? 4),
+    Number(diffusorFilterLfo.depthOctaves ?? 0),
+  );
 }
 
 function configurePrimeBbdDelay(module, chain, parameters = [0, 350, 0.35, 0.25]) {

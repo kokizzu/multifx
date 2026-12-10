@@ -428,8 +428,35 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
         bandpass_lfo.depth_octaves,
         previous_bandpass_lfo.depth_octaves, 0.0F,
         kMaximumBandpassLfoDepthOctaves);
-    const bool bandpass_lfo_phase_changed =
-        bandpass_lfo.phase_degrees != previous_bandpass_lfo.phase_degrees;
+    auto& diffusor_filter_lfo = parameters.diffusor_filter_lfo;
+    const auto& previous_diffusor_filter_lfo =
+        parameters_.diffusor_filter_lfo;
+    if (!valid_lfo_waveform(diffusor_filter_lfo.waveform)) {
+        diffusor_filter_lfo.waveform =
+            previous_diffusor_filter_lfo.waveform;
+    }
+    diffusor_filter_lfo.phase_degrees = bounded(
+        diffusor_filter_lfo.phase_degrees,
+        previous_diffusor_filter_lfo.phase_degrees,
+        kMinimumTimeLfoPhaseDegrees, kMaximumTimeLfoPhaseDegrees);
+    diffusor_filter_lfo.rate_hz = bounded(
+        diffusor_filter_lfo.rate_hz,
+        previous_diffusor_filter_lfo.rate_hz,
+        kMinimumBandpassLfoRateHz, kMaximumBandpassLfoRateHz);
+    if (!valid_division(diffusor_filter_lfo.division)) {
+        diffusor_filter_lfo.division =
+            previous_diffusor_filter_lfo.division;
+    }
+    diffusor_filter_lfo.depth_octaves = bounded(
+        diffusor_filter_lfo.depth_octaves,
+        previous_diffusor_filter_lfo.depth_octaves, 0.0F,
+        kMaximumBandpassLfoDepthOctaves);
+    const bool filter_lfo_phase_changed =
+        parameters.topology == MultiDelayTopology::quad_diffusor
+            ? diffusor_filter_lfo.phase_degrees !=
+                  previous_diffusor_filter_lfo.phase_degrees
+            : bandpass_lfo.phase_degrees !=
+                  previous_bandpass_lfo.phase_degrees;
 
     const bool was_comb_filter_active = comb_filter_active_;
     const MultiDelayCombType previous_comb_type = parameters_.comb_type;
@@ -528,7 +555,7 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
     parameters.level_db = bounded(parameters.level_db,
         parameters_.level_db, -24.0F, 12.0F);
     parameters_ = parameters;
-    prepare_bandpass_filter_lfo(bandpass_lfo_phase_changed);
+    prepare_bandpass_filter_lfo(filter_lfo_phase_changed);
     prepare_bandpass_filters();
     prepare_diffusor_output_filters();
     effective_mix_ = parameters_.global_mix_enabled
@@ -942,7 +969,16 @@ void MultiDelay::prepare_bandpass_filters() noexcept {
 }
 
 void MultiDelay::prepare_bandpass_filter_lfo(bool phase_changed) noexcept {
-    const auto& parameters = parameters_.bandpass_lfo;
+    const bool diffusor_scope =
+        parameters_.topology == MultiDelayTopology::quad_diffusor;
+    if (diffusor_scope != bandpass_lfo_uses_diffusor_) {
+        bandpass_lfo_uses_diffusor_ = diffusor_scope;
+        phase_changed = true;
+        bandpass_lfo_update_counter_ = 0U;
+    }
+    const auto& parameters = diffusor_scope
+        ? parameters_.diffusor_filter_lfo
+        : parameters_.bandpass_lfo;
     float rate_hz = parameters.tempo_sync
         ? parameters_.tempo_bpm /
               (60.0F * beats_for_division(parameters.division))
@@ -983,7 +1019,11 @@ void MultiDelay::prepare_bandpass_filter_lfo(bool phase_changed) noexcept {
 
 float MultiDelay::bandpass_lfo_waveform_value(std::size_t line) const noexcept {
     if (line >= multi_delay_line_count) return 0.0F;
-    const auto waveform = parameters_.bandpass_lfo.waveform;
+    const auto& parameters =
+        parameters_.topology == MultiDelayTopology::quad_diffusor
+            ? parameters_.diffusor_filter_lfo
+            : parameters_.bandpass_lfo;
+    const auto waveform = parameters.waveform;
     const float phase = bandpass_lfo_tap_phase_[line];
     const float sine = waveform == MultiDelayLfoWaveform::sine
         ? std::sin(kTwoPi * phase)
@@ -1032,6 +1072,10 @@ void MultiDelay::update_bandpass_coefficients(std::size_t line) noexcept {
 
 void MultiDelay::advance_bandpass_filter_lfo() noexcept {
     if (!bandpass_lfo_active_) return;
+    const auto& parameters =
+        parameters_.topology == MultiDelayTopology::quad_diffusor
+            ? parameters_.diffusor_filter_lfo
+            : parameters_.bandpass_lfo;
     bandpass_lfo_base_phase_ += bandpass_lfo_phase_increment_;
     if (bandpass_lfo_base_phase_ >= 1.0F) {
         bandpass_lfo_base_phase_ -= 1.0F;
@@ -1041,8 +1085,7 @@ void MultiDelay::advance_bandpass_filter_lfo() noexcept {
         phase += bandpass_lfo_phase_increment_;
         if (phase >= 1.0F) {
             phase -= 1.0F;
-            if (parameters_.bandpass_lfo.waveform ==
-                MultiDelayLfoWaveform::random) {
+            if (parameters.waveform == MultiDelayLfoWaveform::random) {
                 bandpass_lfo_random_value_[line] = next_random_lfo_value(
                     bandpass_lfo_random_state_[line]);
             }
@@ -1053,6 +1096,14 @@ void MultiDelay::advance_bandpass_filter_lfo() noexcept {
         return;
     }
     bandpass_lfo_update_counter_ = 0U;
+    if (parameters_.topology == MultiDelayTopology::quad_diffusor) {
+        for (std::size_t side = 0; side < 2U; ++side) {
+            if (diffusor_filter_enabled_[side]) {
+                update_diffusor_filter_coefficients(side);
+            }
+        }
+        return;
+    }
     for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
         if (bandpass_enabled_[line] &&
             (bandpass_output_only_ || bandpass_feedback_enabled_[line])) {
@@ -1084,9 +1135,6 @@ void MultiDelay::prepare_diffusor_output_filters() noexcept {
     diffusor_filter_active_ = false;
     const bool diffusor =
         parameters_.topology == MultiDelayTopology::quad_diffusor;
-    const float maximum_frequency = std::max(
-        kMinimumBandpassFrequencyHz,
-        std::min(kMaximumBandpassFrequencyHz, sample_rate_ * 0.45F));
     for (std::size_t side = 0; side < 2U; ++side) {
         const float side_q = parameters_.diffusor_filter_q[side];
         const bool enabled = diffusor && side_q > 0.0F &&
@@ -1101,30 +1149,52 @@ void MultiDelay::prepare_diffusor_output_filters() noexcept {
 
         diffusor_filter_enabled_[side] = true;
         diffusor_filter_active_ = true;
-        const float frequency = std::clamp(
-            parameters_.diffusor_filter_frequency_hz[side] *
-                parameters_.diffusor_master_filter_frequency_scale,
-            kMinimumBandpassFrequencyHz, maximum_frequency);
-        const float q = std::clamp(
-            side_q * parameters_.diffusor_master_filter_q_scale,
-            kMinimumBandpassQ, kMaximumEffectiveBandpassQ);
-        const double omega = 2.0 * kPi * static_cast<double>(frequency) /
-                             static_cast<double>(sample_rate_);
-        const double sine = std::sin(omega);
-        const double cosine = std::cos(omega);
-        const double alpha = sine / (2.0 * static_cast<double>(q));
-        const double inverse_a0 = 1.0 / (1.0 + alpha);
-
-        // Project-authored RBJ constant-peak output band-pass. The guide
-        // documents L/R band-pass filters but not their filter law or Q range.
-        diffusor_filter_coefficients_[side] = {
-            static_cast<float>(alpha * inverse_a0),
-            0.0F,
-            static_cast<float>(-alpha * inverse_a0),
-            static_cast<float>(-2.0 * cosine * inverse_a0),
-            static_cast<float>((1.0 - alpha) * inverse_a0),
-        };
+        update_diffusor_filter_coefficients(side);
+        bandpass_lfo_active_ = bandpass_lfo_active_ ||
+            parameters_.diffusor_filter_lfo.depth_octaves > 0.0F;
     }
+}
+
+void MultiDelay::update_diffusor_filter_coefficients(
+    std::size_t side) noexcept {
+    if (side >= diffusor_filter_enabled_.size() ||
+        !diffusor_filter_enabled_[side]) {
+        return;
+    }
+    const float maximum_frequency = std::max(
+        kMinimumBandpassFrequencyHz,
+        std::min(kMaximumBandpassFrequencyHz, sample_rate_ * 0.45F));
+    const float base_frequency = std::clamp(
+        parameters_.diffusor_filter_frequency_hz[side] *
+            parameters_.diffusor_master_filter_frequency_scale,
+        kMinimumBandpassFrequencyHz, maximum_frequency);
+    const auto& lfo = parameters_.diffusor_filter_lfo;
+    const float modulation_octaves = lfo.depth_octaves > 0.0F
+        ? bandpass_lfo_waveform_value(side) * lfo.depth_octaves
+        : 0.0F;
+    const float frequency = std::clamp(
+        base_frequency * std::exp2(modulation_octaves),
+        kMinimumBandpassFrequencyHz, maximum_frequency);
+    const float q = std::clamp(
+        parameters_.diffusor_filter_q[side] *
+            parameters_.diffusor_master_filter_q_scale,
+        kMinimumBandpassQ, kMaximumEffectiveBandpassQ);
+    const double omega = 2.0 * kPi * static_cast<double>(frequency) /
+                         static_cast<double>(sample_rate_);
+    const double sine = std::sin(omega);
+    const double cosine = std::cos(omega);
+    const double alpha = sine / (2.0 * static_cast<double>(q));
+    const double inverse_a0 = 1.0 / (1.0 + alpha);
+
+    // Project-authored RBJ constant-peak output band-pass. Filter LFO center
+    // modulation uses the same bounded ±octave law as the tap-filter LFO.
+    diffusor_filter_coefficients_[side] = {
+        static_cast<float>(alpha * inverse_a0),
+        0.0F,
+        static_cast<float>(-alpha * inverse_a0),
+        static_cast<float>(-2.0 * cosine * inverse_a0),
+        static_cast<float>((1.0 - alpha) * inverse_a0),
+    };
 }
 
 float MultiDelay::apply_diffusor_output_filter(float input,
