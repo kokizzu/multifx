@@ -86,7 +86,20 @@ void run_profile(std::string_view label,
               << " ducker_threshold_db=" << parameters.ducker_threshold_db
               << " ducker_attenuation_db="
               << parameters.ducker_attenuation_db
-              << " ducker_release_ms=" << parameters.ducker_release_ms;
+              << " ducker_release_ms=" << parameters.ducker_release_ms
+              << " diffusor_master_filter_frequency_scale="
+              << parameters.diffusor_master_filter_frequency_scale
+              << " diffusor_master_filter_q_scale="
+              << parameters.diffusor_master_filter_q_scale
+              << " diffusor_stereo_spread="
+              << parameters.diffusor_stereo_spread
+              << " diffusor_filters_hz_q=[";
+    for (std::size_t side = 0; side < 2U; ++side) {
+        if (side != 0U) std::cout << ',';
+        std::cout << parameters.diffusor_filter_frequency_hz[side] << '/'
+                  << parameters.diffusor_filter_q[side];
+    }
+    std::cout << ']';
     std::cout << " chorus_lfo_rate_depth=[";
     for (std::size_t line = 0; line < tabletfx::multi_delay_line_count; ++line) {
         if (line != 0U) std::cout << ',';
@@ -197,6 +210,17 @@ int main() {
     run_profile("quad-tap-wet-ducker-off", ducker, 2U);
     ducker.ducker_attenuation_db = 12.0F;
     run_profile("quad-tap-wet-ducker-12db", ducker, 2U);
+
+    tabletfx::MultiDelayParameters diffusor{};
+    diffusor.topology = tabletfx::MultiDelayTopology::quad_diffusor;
+    diffusor.time_ms = {45.0F, 90.0F, 135.0F, 180.0F};
+    diffusor.master_feedback = 0.5F;
+    run_profile("quad-diffusor-stereo-filter-off", diffusor, 2U);
+    diffusor.diffusor_filter_frequency_hz = {350.0F, 2800.0F};
+    diffusor.diffusor_filter_q = {1.5F, 2.5F};
+    run_profile("quad-diffusor-stereo-filters-mono-spread", diffusor, 2U);
+    diffusor.diffusor_stereo_spread = 1.0F;
+    run_profile("quad-diffusor-stereo-filters-full-spread", diffusor, 2U);
 
     run_profile("default-mono", {}, 1U);
     return 0;

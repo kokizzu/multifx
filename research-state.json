@@ -4,49 +4,84 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "8430c0c1f9930c32d92ac276305fb66a20167bcc",
+  "previous_checkpoint_commit": "8c453554dab6126180a6981f0773142f451a868e",
   "latest_audit": {
-    "name": "Fractal FM9-family Multi-Delay wet Ducker — project-authored subset",
+    "name": "Fractal FM9-family Multi-Delay Diffusor L/R filters and spread",
     "date": "2026-12-10",
-    "device": "Fractal FM9 family; exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.",
-    "feature": "Project-authored wet-output Ducker on existing Multi-Delay Delay picker ID 72, limited to Quad-Tap, Quad Parallel, and Quad Series; no new row or active-model-count change.",
+    "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Project-authored L/R Diffusor output BPFs and mid/side spread on existing Multi-Delay Delay picker ID 72; no picker or active-model-count change.",
     "category": "Delay",
     "picker_index": 72,
     "display_number": 73,
-    "documented_controls": "The November 2026 Blocks Guide, printed p. 65, names Threshold, Attenuation, and Release Time. Zero attenuation disables ducking; 20 dB is an example, not a default or limit. Its Quad-Tap, Quad-Parallel, and Quad-Series diagrams include a Ducker (printed pp. 63–64). The guide gives no numeric bounds/defaults, detector law, attack behavior, or exact internal routing position.",
-    "project_controls": "Project-authored controls are Threshold −90…0 dBFS (−30 dBFS default), Attenuation 0…36 dB (0/off default), and Release 1…5,000 ms (250 ms default). A fixed 5 ms detector/gain attack is a project choice and has no UI control. The detector tracks the absolute sample peak of the pre-input-gain mono average and scales wet output after delay feedback writes, leaving dry output and the feedback network unchanged. The Ducker adds 40 B object state, no delay buffer, no fixed latency, and no processing allocation. No Fractal settings, routing, DSP, latency, or sound parity is claimed.",
-    "status": "Implemented and automated-verified at existing Delay ID 72. Focused native/browser checks, full 167/167 CTests, 13 fixture-safety checks, 6 effect-descriptor tests, documentation validation, Windows MinGW build, and WASAPI host processor test pass. All six matched Ducker benchmark profiles report 0/20,000 deadline misses. Full 48 kHz stereo Multi-Delay state is 540,992 B (+40 B); no new delay buffer, fixed latency, or process allocation is added. Exact device behavior and Fractal parity are not claimed.",
+    "documented_controls": "November 2026 Blocks Guide, printed pp. 67–68: four two-second Diffusors; Master Time/Feedback; Config Time/Tempo pairs; separate L/R output-filter Frequency (100–10,000 Hz) and Q; Master Filter Frequency/Q; Stereo Spread (0 mono, 100 full stereo, negative reverses sides); Diffusor and Filter LFOs; Threshold/Attack/Release input-envelope swell. Numeric Q bounds, most defaults, and LFO ranges are not published.",
+    "project_controls": "Project-authored L/R output BPFs after the existing four-stage all-pass chain. Frequency 100–10,000 Hz (1,000 default), Q 0/off–8 (zero), Master Frequency 0.25–4x (1x), Master Q 0–2x (1x), spread -100…+100% (zero/mono). Filter law, ranges, defaults, and placement are project choices. Full object memory is 541,088 B at 48 kHz stereo (+96 B), with no new delay buffer, fixed latency, or process allocation. No Fractal settings, topology, DSP, or sound parity.",
+    "status": "Filter/spread subset is implemented and automated-verified on existing Delay ID 72. Diffusor Time/Filter LFO and input-envelope swell remain open.",
     "verification": {
-      "native": "make -s test-fractal-multitap-global-mix passes default-off identity, threshold response, wet-only attenuation, short/long release recovery, supported and unsupported topology scope, bounds, reset determinism, outer feedback-loop isolation, finite output, and zero process allocations. make -s test passes all 167/167 CTests, 13 audio-fixture safety tests, 6 descriptor tests, and docs validation.",
-      "browser": "make -s web-test-fractal-multitap-global-mix passes HeadlessChrome 151 at existing Delay ID 72 using the existing local prerecorded stereo Guitar-TECHS DI. Active Ducker versus off RMS differences are 0.0404521189 (Quad Parallel), 0.0398603749 (Quad Series), and 0.0404521189 (Quad-Tap); dry-only difference is 0. Browser/native chain comparison passes.",
-      "windows": "make -s windows-cross-build passes all 102 MinGW build steps; make -s test-windows-host passes the WASAPI live-effect processor regression 1/1. These are shared-core/build and host-processor checks, not physical Windows playback.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms deadline, 3,000 warm-up/20,000 measured. Matched off versus 12 dB active p50/p95/p99/p99.9/max percentages: Quad Parallel 0.1485/0.1507/0.2299/0.4316/26.8883 vs 0.1519/0.1541/0.2370/0.4871/0.7298; Quad Series 0.1459/0.1481/0.2419/0.4744/1.3928 vs 0.1549/0.1579/0.2539/0.8374/2.6356; Quad-Tap 0.1365/0.1384/0.1406/0.5603/2.0884 vs 0.1448/0.1493/0.2659/0.8153/2.4192. All six profiles have 0/20,000 misses. The parallel-off maximum is a scheduling outlier. Values are isolated host callback shares, not device CPU or Fractal DSP percentages.",
-      "documentation": "make -s test validates 330 source requirements and 350 tracked rows. research-state.json, make -s research-verify, and git diff --check are validated after synchronizing this entry."
+      "native": "Focused regression and make -s test pass; full suite: 167/167 CTests, 13 fixture-safety tests, 6 descriptor checks, and documentation validation.",
+      "browser": "HeadlessChrome 151 local Guitar-TECHS DI Play and browser/native comparison pass. Filters on/off RMS difference 0.0252315616; zero/full spread difference 0.00621006557.",
+      "windows": "make -s windows-cross-build passes 102/102 MinGW steps including shared core; make -s test-windows-host passes WASAPI host processor 1/1. No physical Windows playback claim.",
+      "performance": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms, 3,000 warm-up/20,000 measured. Off p50/p95/p99/p99.9/max 0.1200/0.1256/0.2040/0.4376/8.7194%; filters active spread zero 0.1493/0.1541/0.2261/0.4538/1.7678%; full spread 0.1493/0.1549/0.2344/0.4602/9.0490%. All 0/20,000 deadline misses; active p95 deltas +0.0285/+0.0293 points. Isolated host CPU shares, not device or Fractal DSP.",
+      "documentation": "make -s research-verify, make -s test-docs, jq empty research-state.json, and git diff --check pass after synchronizing this record."
     },
     "remaining": [
-      "Manual listening, physical FM9 comparison, exact Mark II Turbo applicability and installed firmware, physical Windows playback, and sustained Android/Linux/Windows device timing remain open.",
-      "Continue with source-documented Multi-Delay Diffusor controls in a separate checkpoint. Per-tap tape coloration is documentation-limited; do not infer it from the Quad Tape name."
+      "Continue by auditing and implementing documented Diffusor Time/Filter LFO and input-envelope swell controls.",
+      "Manual listening, physical FM9 comparison, exact Mark II Turbo applicability/installed firmware, physical Windows playback, and sustained Android/Linux/Windows device timing remain open."
     ],
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026, printed pp. 63–65; checked 2026-12-10."
+        "revision": "November 2026, printed pp. 67–68; checked 2026-12-10."
       },
       {
         "title": "FM9 Downloads and firmware",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Firmware v12.0 listing checked 2026-12-10; lists FM9 Original/Turbo, not Mark II Turbo separately. Installed firmware unknown."
+        "revision": "Firmware v12.0 lists Original/Turbo, not Mark II Turbo separately; installed firmware unknown; checked 2026-12-10."
       }
     ]
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Fractal FM9-family Multi-Delay",
-    "next_feature": "Continue with the source-documented Multi-Delay Diffusor controls: verify exact applicable controls and routing, then implement a project-authored subset on existing Delay ID 72 if supported. Do not infer per-tap tape coloration from the Quad Tape name; the November 2026 guide does not establish such controls.",
-    "qualification": "The project-authored wet Ducker at existing Delay ID 72 is automated-verified for Quad-Tap, Quad Parallel, and Quad Series. Preserve existing picker/model counts. Keep exact FM9 Mark II Turbo applicability, installed firmware, and Fractal DSP/settings/sound parity unknown. Human listening and physical/device checks remain open; preserve independent expression-volume, footswitch-display, and general-research queues."
+    "next_feature": "Continue with source-documented Diffusor Time/Filter LFO controls and input-envelope swell: verify exact controls and routing, then implement and automate-test a project-authored subset on existing Delay ID 72. Do not infer hardware DSP or per-tap tape coloration.",
+    "qualification": "The L/R output BPF and mid/side spread subset on existing Delay ID 72 is automated-verified. Preserve picker/model counts. Exact FM9 Mark II Turbo applicability, installed firmware, Fractal topology/settings/DSP/sound parity remain unknown. Diffusor LFO/input-envelope controls remain implementation work; manual/device checks remain open. Preserve expression-volume, footswitch-display, and general-research queues."
   },
   "completed_checkpoints": [
+    {
+      "name": "Fractal FM9-family Multi-Delay Diffusor L/R filters and spread",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware unknown.",
+      "feature": "Project-authored L/R output BPFs and mid/side spread on existing Multi-Delay ID 72.",
+      "date": "2026-12-10",
+      "picker_index": 72,
+      "display_number": 73,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026, printed pp. 67–68; checked 2026-12-10."
+        },
+        {
+          "title": "FM9 Downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Firmware v12.0 lists Original/Turbo, not Mark II Turbo separately; installed firmware unknown; checked 2026-12-10."
+        }
+      ],
+      "documented_controls": "Four two-second Diffusors; Master Time/Feedback; Config Time/Tempo; L/R output-filter Frequency (100–10,000 Hz) and Q; Master Filter Frequency/Q; Stereo Spread; Diffusor and Filter LFO; input-envelope Threshold/Attack/Release. Most numeric ranges/defaults are unpublished.",
+      "project_controls": "L/R RBJ constant-peak output BPFs and mid/side spread. Frequency 100–10,000 Hz; Q 0/off–8; Master Frequency 0.25–4x; Master Q 0–2x; spread -100…+100%. These are project choices, not Fractal parity.",
+      "status": "Filter/spread subset automated verification complete; Diffusor LFO and input-envelope swell remain open implementation gaps.",
+      "verification": {
+        "native": "Focused regression and 167/167 CTests pass; 13 fixture checks and 6 descriptor checks pass.",
+        "browser": "HeadlessChrome local guitar Play and browser/native comparison pass; output RMS differences are recorded in latest_audit.",
+        "windows": "MinGW cross-build 102/102 and WASAPI host processor 1/1 pass; no physical device claim.",
+        "benchmark": "Full object state 541,088 B (+96 B); active p95 0.1541/0.1549% of 2.666667 ms host callback budget; zero deadline misses. Full percentiles are in latest_audit.",
+        "documentation": "make -s research-verify reports 154 checkpoints and 17 queued items; make -s test-docs verifies 330 source requirements and 350 tracked rows; jq empty and git diff --check pass."
+      },
+      "remaining": [
+        "Diffusor Time/Filter LFO and input-envelope swell implementation.",
+        "Manual listening, physical FM9 comparison, firmware applicability, and sustained device timing."
+      ]
+    },
     {
       "name": "HeadRush Prime-inspired step/arpeggiator mode on Mono Guitar Synth — SYN-17",
       "device": "HeadRush Prime source audit; installed Prime firmware unknown",
@@ -4308,17 +4343,17 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Multi-Delay per-tap Comb — project-authored subset",
-    "date": "2026-12-10",
-    "category": "Delay",
-    "status": "Published at 8430c0c1f9930c32d92ac276305fb66a20167bcc. The project-authored Feedback/Feedforward Comb is implemented at existing Delay ID 72, with focused native/browser and full-suite tests, Windows build/host checks, and callback benchmark; complete state at that checkpoint was 540,952 B."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Multi-Delay wet Ducker — project-authored subset",
     "date": "2026-12-10",
     "category": "Delay",
+    "status": "Published at 8c453554dab6126180a6981f0773142f451a868e. Project-authored wet Ducker at existing Delay ID 72; exact Fractal parity is not claimed."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Multi-Delay Diffusor L/R filters and spread",
+    "date": "2026-12-10",
+    "category": "Delay",
     "display_number": 73,
-    "status": "Implemented and automated-verified at existing Delay ID 72. Focused native and browser tests, full 167/167 CTests, documentation validation, Windows MinGW build, and WASAPI processor test pass. Active Ducker p95 is 0.1493–0.1579% of a 2.666667 ms host callback budget across the three supported topologies, with zero deadline misses. Complete object state is 540,992 B (+40 B); no fixed latency or processing allocation. No Fractal DSP/settings/sound parity is claimed."
+    "status": "Filter/spread subset is implemented and automated-verified on existing Delay ID 72. Diffusor Time/Filter LFO and input-envelope swell remain open."
   },
   "next_research": [
     {

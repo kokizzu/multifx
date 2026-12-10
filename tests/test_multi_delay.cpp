@@ -1021,6 +1021,100 @@ void test_quad_diffusor_allpass_chain_and_project_master_controls() {
             "project Quad Diffusor master-control bounds must be enforced");
 }
 
+void test_quad_diffusor_stereo_filters_and_spread() {
+    auto parameters = impulse_parameters();
+    parameters.topology = tabletfx::MultiDelayTopology::quad_diffusor;
+    parameters.master_feedback = 0.5F;
+    parameters.diffusor_filter_frequency_hz = {300.0F, 3000.0F};
+    parameters.diffusor_filter_q = {2.0F, 2.0F};
+    parameters.diffusor_master_filter_frequency_scale = 1.0F;
+    parameters.diffusor_master_filter_q_scale = 1.0F;
+    parameters.mix = 1.0F;
+
+    const auto render = [](tabletfx::MultiDelayParameters settings) {
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, settings);
+        std::array<float, 512> stereo{};
+        stereo[0] = 1.0F;
+        stereo[1] = 1.0F;
+        delay.process(stereo, 2U);
+        return stereo;
+    };
+
+    parameters.diffusor_stereo_spread = 0.0F;
+    const auto mono = render(parameters);
+    for (std::size_t frame = 0; frame < mono.size(); frame += 2U) {
+        require(std::abs(mono[frame] - mono[frame + 1U]) < 1.0e-6F,
+                "zero Diffusor Stereo Spread must produce mono wet output");
+    }
+
+    parameters.diffusor_stereo_spread = 1.0F;
+    const auto wide = render(parameters);
+    bool separated = false;
+    for (std::size_t frame = 0; frame < wide.size(); frame += 2U) {
+        separated = separated || std::abs(wide[frame] - wide[frame + 1U]) > 1.0e-5F;
+    }
+    require(separated,
+            "different left/right Diffusor filters must create stereo output at full spread");
+
+    parameters.diffusor_stereo_spread = -1.0F;
+    const auto reversed = render(parameters);
+    for (std::size_t frame = 0; frame < wide.size(); ++frame) {
+        require(std::abs(wide[frame] - reversed[frame ^ 1U]) < 1.0e-5F,
+                "negative Diffusor spread must swap left and right output");
+    }
+
+    auto disabled = impulse_parameters();
+    disabled.topology = tabletfx::MultiDelayTopology::quad_diffusor;
+    disabled.master_feedback = 0.5F;
+    disabled.mix = 1.0F;
+    const auto default_output = render(disabled);
+    disabled.diffusor_filter_frequency_hz = {300.0F, 3000.0F};
+    disabled.diffusor_filter_q = {8.0F, 8.0F};
+    disabled.diffusor_master_filter_q_scale = 0.0F;
+    const auto bypassed_output = render(disabled);
+    require(default_output == bypassed_output,
+            "zero master Diffusor filter Q must preserve the original path exactly");
+
+    tabletfx::MultiDelay bounds(48000.0F, 100.0F, parameters);
+    parameters.diffusor_filter_frequency_hz = {50.0F, 12000.0F};
+    parameters.diffusor_filter_q = {-1.0F, 20.0F};
+    parameters.diffusor_master_filter_frequency_scale = 10.0F;
+    parameters.diffusor_master_filter_q_scale = 10.0F;
+    parameters.diffusor_stereo_spread = 2.0F;
+    bounds.configure(parameters);
+    const auto bounded = bounds.parameters();
+    require(bounded.diffusor_filter_frequency_hz[0] == 100.0F &&
+                bounded.diffusor_filter_frequency_hz[1] == 10000.0F &&
+                bounded.diffusor_filter_q[0] == 0.0F &&
+                bounded.diffusor_filter_q[1] == 8.0F &&
+                bounded.diffusor_master_filter_frequency_scale == 4.0F &&
+                bounded.diffusor_master_filter_q_scale == 2.0F &&
+                bounded.diffusor_stereo_spread == 1.0F,
+            "project Diffusor filter and spread bounds must be enforced");
+
+    parameters.diffusor_stereo_spread = 1.0F;
+    tabletfx::MultiDelay realtime(8000.0F, 100.0F, parameters);
+    std::array<float, 512> audio{};
+    audio[0] = 1.0F;
+    audio[1] = 1.0F;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    watch_allocations.store(true, std::memory_order_relaxed);
+    realtime.process(audio, 2U);
+    watch_allocations.store(false, std::memory_order_relaxed);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "active Diffusor output filters must not allocate in process()");
+
+    realtime.reset();
+    audio.fill(0.0F);
+    audio[0] = 1.0F;
+    audio[1] = 1.0F;
+    realtime.process(audio, 2U);
+    const auto after_reset = audio;
+    const auto fresh = render(parameters);
+    require(after_reset == fresh,
+            "reset must clear Diffusor filter state for repeatable output");
+}
+
 void test_time_lfo_zero_depth_bounds_and_all_waveforms() {
     const tabletfx::MultiDelayParameters defaults{};
     require(defaults.time_lfo[0].waveform == tabletfx::MultiDelayLfoWaveform::sine &&
@@ -1612,6 +1706,7 @@ int main() {
         test_global_mix_nonfinite_offsets_fall_back_to_zero();
         test_quad_series_compounds_delays_and_routes_selected_feedback();
         test_quad_diffusor_allpass_chain_and_project_master_controls();
+        test_quad_diffusor_stereo_filters_and_spread();
         test_time_lfo_zero_depth_bounds_and_all_waveforms();
         test_time_lfo_phase_tempo_sync_fast_sync_and_random_reset();
         test_ring_mod_defaults_and_disabled_path_preserve_legacy_output();

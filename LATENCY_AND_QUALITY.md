@@ -48,6 +48,50 @@ Ducker changes the Play capture on all three supported topologies, while a
 dry-only capture remains identical. The Windows shared-core build and host
 processor checks are recorded in `IMPLEMENTATION_CHECKLIST.md`.
 
+## Fractal FM9-family Multi-Delay Diffusor output filters and spread — 2026-12-10
+
+The November 2026 Fractal Blocks Guide, printed pp. 67–68, documents separate
+L/R Diffusor output-filter Frequency (100–10,000 Hz) and Q, Master Filter
+Frequency/Q, and Stereo Spread. It describes zero as mono, 100 as full stereo,
+and negative spread as reversing the sides. It does not publish Q bounds,
+most defaults, filter laws, or LFO ranges. Exact FM9 Mark II Turbo applicability
+and installed firmware remain unknown.
+
+TabletFX adds project-authored L/R output BPFs after its existing four-stage
+all-pass chain, followed by project mid/side spread. Frequency is 100–10,000 Hz
+(1,000 defaults), Q is 0/off–8 (zero defaults), Master Frequency is 0.25–4×,
+Master Q is 0–2×, and spread is −100…+100% (zero/mono default). These values,
+the RBJ constant-peak law, and the four-stage topology are project choices,
+not Fractal parity. At 48 kHz stereo the feature adds 96 B to the full
+object-inclusive Multi-Delay state (541,088 B total, +96 B from the Ducker
+checkpoint); it adds no delay buffer, fixed audio latency, or process-time
+allocation.
+
+The focused Ryzen 9 5950X Release benchmark used 48 kHz stereo and 128-frame
+callbacks (2.666667 ms budget), 3,000 warm-up and 20,000 measured callbacks.
+Values are p50/p95/p99/p99.9/max as percentages of one callback deadline.
+
+| Profile | CPU share (%) | Misses |
+|---|---:|---:|
+| Diffusor filters off | 0.1200 / 0.1256 / 0.2040 / 0.4376 / 8.7194 | 0/20,000 |
+| Both filters active, spread 0 | 0.1493 / 0.1541 / 0.2261 / 0.4538 / 1.7678 | 0/20,000 |
+| Both filters active, full spread | 0.1493 / 0.1549 / 0.2344 / 0.4602 / 9.0490 | 0/20,000 |
+
+The measured p95 deltas from the off run are +0.0285 and +0.0293 percentage
+points. This latest rerun is one sample; callback timing varies between runs.
+These are isolated host processor shares, not whole-chain CPU, target-device
+estimates, or Fractal hardware DSP. The largest callback values are scheduling
+outliers and do not indicate sustained DSP demand.
+
+Native and browser tests verify exact default-off identity, L/R filter
+separation, zero-spread mono, negative-spread side swap, bounds, reset, and no
+process allocation. The local prerecorded Guitar-TECHS DI browser Play capture
+changes by RMS 0.0252316 from filters off to active at zero spread, and by RMS
+0.00621007 between zero and full spread with the filters active. Windows checks
+cover shared-core compilation and host processor execution, not physical
+Windows playback. Diffusor Time/Filter LFO and input-envelope swell remain
+unimplemented.
+
 ## Fractal FM9-family Multi-Delay per-tap Comb subset — 2026-12-10
 
 The November 2026 Fractal Audio Blocks Guide, printed p. 66, documents four

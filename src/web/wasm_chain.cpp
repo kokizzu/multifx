@@ -2963,6 +2963,23 @@ public:
         delay->configure(parameters);
     }
 
+    void configure_multi_delay_diffusor_filters(
+        float frequency_left_hz, float frequency_right_hz,
+        float q_left, float q_right, float master_frequency_scale,
+        float master_q_scale, float stereo_spread) noexcept {
+        auto* delay = static_cast<tabletfx::MultiDelay*>(
+            effects_[72].effect.get());
+        auto parameters = delay->parameters();
+        parameters.diffusor_filter_frequency_hz = {
+            frequency_left_hz, frequency_right_hz};
+        parameters.diffusor_filter_q = {q_left, q_right};
+        parameters.diffusor_master_filter_frequency_scale =
+            master_frequency_scale;
+        parameters.diffusor_master_filter_q_scale = master_q_scale;
+        parameters.diffusor_stereo_spread = stereo_spread;
+        delay->configure(parameters);
+    }
+
     void configure_porta_preamp(float gain_1_db, float gain_2_db,
                                 float bass_db, float treble_db,
                                 float level_db) noexcept {
@@ -9538,6 +9555,17 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_ducker(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_multi_delay_ducker(
             threshold_db, attenuation_db, release_ms);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_diffusor_filters(
+    void* opaque, float frequency_left_hz, float frequency_right_hz,
+    float q_left, float q_right, float master_frequency_scale,
+    float master_q_scale, float stereo_spread) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_multi_delay_diffusor_filters(
+            frequency_left_hz, frequency_right_hz, q_left, q_right,
+            master_frequency_scale, master_q_scale, stereo_spread);
     }
 }
 

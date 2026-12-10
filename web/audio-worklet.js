@@ -222,6 +222,20 @@ function configureMultiDelay(module, chain, parameters = {}) {
     Number(ducker.attenuationDb ?? 0),
     Number(ducker.releaseMs ?? 250),
   );
+  const diffusor = parameters.diffusorOutput || {};
+  const diffusorFrequenciesHz = Array.isArray(diffusor.frequenciesHz)
+    ? diffusor.frequenciesHz : [1000, 1000];
+  const diffusorQ = Array.isArray(diffusor.q) ? diffusor.q : [0, 0];
+  module._tf_chain_set_multi_delay_diffusor_filters(
+    chain,
+    Number(diffusorFrequenciesHz[0] ?? 1000),
+    Number(diffusorFrequenciesHz[1] ?? 1000),
+    Number(diffusorQ[0] ?? 0),
+    Number(diffusorQ[1] ?? 0),
+    Number(diffusor.masterFrequencyScale ?? 1),
+    Number(diffusor.masterQScale ?? 1),
+    Number(diffusor.stereoSpread ?? 0),
+  );
 }
 
 function configurePrimeBbdDelay(module, chain, parameters = [0, 350, 0.35, 0.25]) {

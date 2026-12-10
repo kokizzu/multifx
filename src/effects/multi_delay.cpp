@@ -387,6 +387,29 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
         parameters.master_filter_q_scale, parameters_.master_filter_q_scale,
         0.0F, kMaximumMasterFilterQScale);
 
+    for (std::size_t side = 0; side < 2U; ++side) {
+        parameters.diffusor_filter_frequency_hz[side] = bounded(
+            parameters.diffusor_filter_frequency_hz[side],
+            parameters_.diffusor_filter_frequency_hz[side],
+            kMinimumBandpassFrequencyHz, maximum_bandpass_hz);
+        parameters.diffusor_filter_q[side] = bounded(
+            parameters.diffusor_filter_q[side],
+            parameters_.diffusor_filter_q[side],
+            0.0F, kMaximumBandpassQ);
+    }
+    parameters.diffusor_master_filter_frequency_scale = bounded(
+        parameters.diffusor_master_filter_frequency_scale,
+        parameters_.diffusor_master_filter_frequency_scale,
+        kMinimumMasterFilterFrequencyScale,
+        kMaximumMasterFilterFrequencyScale);
+    parameters.diffusor_master_filter_q_scale = bounded(
+        parameters.diffusor_master_filter_q_scale,
+        parameters_.diffusor_master_filter_q_scale,
+        0.0F, kMaximumMasterFilterQScale);
+    parameters.diffusor_stereo_spread = bounded(
+        parameters.diffusor_stereo_spread,
+        parameters_.diffusor_stereo_spread, -1.0F, 1.0F);
+
     auto& bandpass_lfo = parameters.bandpass_lfo;
     const auto& previous_bandpass_lfo = parameters_.bandpass_lfo;
     if (!valid_lfo_waveform(bandpass_lfo.waveform)) {
@@ -507,6 +530,7 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
     parameters_ = parameters;
     prepare_bandpass_filter_lfo(bandpass_lfo_phase_changed);
     prepare_bandpass_filters();
+    prepare_diffusor_output_filters();
     effective_mix_ = parameters_.global_mix_enabled
         ? std::clamp(parameters_.mix + parameters_.global_mix_offset,
                      0.0F, 1.0F)
@@ -1056,6 +1080,74 @@ float MultiDelay::apply_bandpass(float input, std::size_t line) noexcept {
     return output;
 }
 
+void MultiDelay::prepare_diffusor_output_filters() noexcept {
+    diffusor_filter_active_ = false;
+    const bool diffusor =
+        parameters_.topology == MultiDelayTopology::quad_diffusor;
+    const float maximum_frequency = std::max(
+        kMinimumBandpassFrequencyHz,
+        std::min(kMaximumBandpassFrequencyHz, sample_rate_ * 0.45F));
+    for (std::size_t side = 0; side < 2U; ++side) {
+        const float side_q = parameters_.diffusor_filter_q[side];
+        const bool enabled = diffusor && side_q > 0.0F &&
+            parameters_.diffusor_master_filter_q_scale > 0.0F;
+        if (!enabled) {
+            if (diffusor_filter_enabled_[side]) {
+                diffusor_filter_state_[side] = {};
+            }
+            diffusor_filter_enabled_[side] = false;
+            continue;
+        }
+
+        diffusor_filter_enabled_[side] = true;
+        diffusor_filter_active_ = true;
+        const float frequency = std::clamp(
+            parameters_.diffusor_filter_frequency_hz[side] *
+                parameters_.diffusor_master_filter_frequency_scale,
+            kMinimumBandpassFrequencyHz, maximum_frequency);
+        const float q = std::clamp(
+            side_q * parameters_.diffusor_master_filter_q_scale,
+            kMinimumBandpassQ, kMaximumEffectiveBandpassQ);
+        const double omega = 2.0 * kPi * static_cast<double>(frequency) /
+                             static_cast<double>(sample_rate_);
+        const double sine = std::sin(omega);
+        const double cosine = std::cos(omega);
+        const double alpha = sine / (2.0 * static_cast<double>(q));
+        const double inverse_a0 = 1.0 / (1.0 + alpha);
+
+        // Project-authored RBJ constant-peak output band-pass. The guide
+        // documents L/R band-pass filters but not their filter law or Q range.
+        diffusor_filter_coefficients_[side] = {
+            static_cast<float>(alpha * inverse_a0),
+            0.0F,
+            static_cast<float>(-alpha * inverse_a0),
+            static_cast<float>(-2.0 * cosine * inverse_a0),
+            static_cast<float>((1.0 - alpha) * inverse_a0),
+        };
+    }
+}
+
+float MultiDelay::apply_diffusor_output_filter(float input,
+                                               std::size_t side) noexcept {
+    if (side >= diffusor_filter_enabled_.size() ||
+        !diffusor_filter_enabled_[side]) {
+        return input;
+    }
+    const auto& coefficients = diffusor_filter_coefficients_[side];
+    auto& state = diffusor_filter_state_[side];
+    const float output = coefficients.b0 * input + state.z1;
+    const float z1 = coefficients.b1 * input -
+                     coefficients.a1 * output + state.z2;
+    const float z2 = coefficients.b2 * input - coefficients.a2 * output;
+    if (!std::isfinite(output) || !std::isfinite(z1) || !std::isfinite(z2)) {
+        state = {};
+        return 0.0F;
+    }
+    state.z1 = z1;
+    state.z2 = z2;
+    return output;
+}
+
 float MultiDelay::apply_comb_filter(float input, std::size_t line) noexcept {
     if (!comb_filter_active_ || line >= multi_delay_line_count ||
         !comb_line_active_[line] || comb_capacity_frames_ < 2U) {
@@ -1143,10 +1235,26 @@ void MultiDelay::process(std::span<float> interleaved,
             }
             const float wet = filter_line(stage_input, 0U);
             if (channels == 1U) {
-                wet_mono = wet;
+                if (diffusor_filter_active_) {
+                    const float left = apply_diffusor_output_filter(wet, 0U);
+                    const float right = apply_diffusor_output_filter(wet, 1U);
+                    wet_mono = 0.5F * (left + right);
+                } else {
+                    wet_mono = wet;
+                }
             } else {
-                wet_left = wet;
-                wet_right = wet;
+                if (diffusor_filter_active_) {
+                    const float left = apply_diffusor_output_filter(wet, 0U);
+                    const float right = apply_diffusor_output_filter(wet, 1U);
+                    const float mid = 0.5F * (left + right);
+                    const float side = 0.5F * (left - right) *
+                        parameters_.diffusor_stereo_spread;
+                    wet_left = safe_signal(mid + side);
+                    wet_right = safe_signal(mid - side);
+                } else {
+                    wet_left = wet;
+                    wet_right = wet;
+                }
             }
         } else {
             std::array<float, multi_delay_line_count> tap_outputs{};
@@ -1277,6 +1385,7 @@ void MultiDelay::reset() noexcept {
     low_cut_output_.fill(0.0F);
     high_cut_output_.fill(0.0F);
     bandpass_state_.fill({});
+    diffusor_filter_state_.fill({});
     bandpass_lfo_base_phase_ = 0.0F;
     bandpass_lfo_tap_phase_.fill(0.0F);
     bandpass_lfo_random_state_.fill(0U);
@@ -1296,6 +1405,7 @@ void MultiDelay::reset() noexcept {
     reset_time_lfos();
     prepare_bandpass_filter_lfo(true);
     prepare_bandpass_filters();
+    prepare_diffusor_output_filters();
     chorus_lfo_initialized_ = false;
     prepare_chorus_lfos();
     ring_mod_sine_.fill(0.0F);

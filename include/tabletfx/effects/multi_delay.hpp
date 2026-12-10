@@ -169,6 +169,13 @@ struct MultiDelayParameters {
     float ducker_threshold_db = -30.0F;
     float ducker_attenuation_db = 0.0F;
     float ducker_release_ms = 250.0F;
+    // Project-authored separate left/right output band-pass filters and
+    // mid/side spread for Quad Diffusor. The Filters are disabled by default.
+    std::array<float, 2U> diffusor_filter_frequency_hz{1000.0F, 1000.0F};
+    std::array<float, 2U> diffusor_filter_q{};
+    float diffusor_master_filter_frequency_scale = 1.0F;
+    float diffusor_master_filter_q_scale = 1.0F;
+    float diffusor_stereo_spread = 0.0F;
 };
 
 /*
@@ -344,6 +351,9 @@ private:
     [[nodiscard]] float apply_comb_filter(float input,
                                           std::size_t line) noexcept;
     void prepare_bandpass_filters() noexcept;
+    void prepare_diffusor_output_filters() noexcept;
+    [[nodiscard]] float apply_diffusor_output_filter(
+        float input, std::size_t side) noexcept;
     void prepare_bandpass_filter_lfo(bool phase_changed = false) noexcept;
     void advance_bandpass_filter_lfo() noexcept;
     [[nodiscard]] float bandpass_lfo_waveform_value(
@@ -404,6 +414,11 @@ private:
     std::array<bool, multi_delay_line_count> bandpass_enabled_{};
     std::array<bool, multi_delay_line_count> bandpass_feedback_enabled_{};
     bool bandpass_output_only_ = false;
+    std::array<BandpassCoefficients, 2U>
+        diffusor_filter_coefficients_{};
+    std::array<BandpassState, 2U> diffusor_filter_state_{};
+    std::array<bool, 2U> diffusor_filter_enabled_{};
+    bool diffusor_filter_active_ = false;
     std::array<std::size_t, multi_delay_line_count> comb_delay_frames_{};
     std::array<float, multi_delay_line_count> comb_feedback_gain_{};
     std::array<bool, multi_delay_line_count> comb_line_active_{};
