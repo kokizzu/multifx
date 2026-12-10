@@ -4,7 +4,7 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "eb481faef796a07e06ee98baa561a27435eb4f7e",
+  "previous_checkpoint_commit": "2fae69a1b82ec1d6357def452a7dff092aaca7fb",
   "latest_audit": {
     "name": "Fender Tone Master Pro Large Room Diffuse — project-authored Room Reverb mapping",
     "date": "2026-12-11",
@@ -15,13 +15,13 @@
     "display_number": 29,
     "documented_controls": "Model Guide v1.1.100 / Rev. A, printed p. 54, lists Diffuse for Large Room and describes adjustment of echo-density/reflection build-up. It publishes no range, default, transfer curve, or topology. The current official Guide H PDF could not be inspected in the available viewer. Fender firmware history lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Room change, which does not prove unchanged behavior. Installed firmware is unknown.",
     "project_controls": "Project-authored 0–90% with default 68%, linearly mapped to coefficient 0.00–0.90 for the two existing allpass stages and smoothed over 20 ms. The default preserves the prior fixed 0.68 coefficient. No new delay buffer, fixed latency, or process-time allocation; no Fender settings, DSP, topology, or sound parity.",
-    "status": "Local native/browser/WASM/portable WASAPI and MinGW validations passed; publication SHA and upstream verification will be recorded after push.",
+    "status": "Commit 2fae69a1b82ec1d6357def452a7dff092aaca7fb is verified on upstream main at zero ahead/behind. Automated native/browser/WASM/portable WASAPI/MinGW checks, full suite, docs/research validation, and three-run benchmark pass; human listening and device checks remain.",
     "verification": {
       "native": "make -s test-room-reverb passes bounds, non-finite fallback, wet-response, callback-partition-invariant ramp, and allocation/state checks.",
       "browser": "make -s web-test-room-reverb-tail-modes passes HeadlessChrome 151 categorized Reverb ID 28 Play using the existing local prerecorded stereo Guitar-TECHS DI. Diffuse 0% and 90% captures differ from the 68% default by RMS 0.04806895 and 0.03272368; active effect memory reports 115596 B. The existing Hold/Stack/Gated checks also pass.",
       "windows": "make -s test-windows-host passes portable WASAPI live-host options/callback tests with no callback allocations; callback-batch average p50/p95/max is 0.1867/0.2157/0.2623% of the 2.6667 ms budget. make -s windows-cross-build passes all 101 MinGW steps including the Windows live host and processor tests. Device playback is untested.",
       "performance": "Three AMD Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames, 3000 warm-up and 20000 measured callbacks per profile: median-of-run p50/p95/p99/p99.9/max is 0.1635/0.3041/0.4298/0.8667/5.3315% at 68%, 0.1631/0.3327/0.4692/0.9822/3.9721% at 0%, and 0.1628/0.3251/0.5738/1.0403/4.8376% at 90%; 0/20000 deadline misses for each. The small, inconsistent differences do not establish incremental CPU cost. Native state is 115808 B (+8 B); WASM effect memory is 115596 B. No extra buffer, fixed latency, or processing allocation.",
-      "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record are synchronized. make -s test-docs verifies 330 source requirements and 351 tracked rows; make -s research-verify verifies 166 completed checkpoints and 18 queued research items; make -s test passes 167/167 CTests, 13 fixture-safety tests, six descriptor tests, and Chrome startup regression; jq empty and git diff --check pass. Publication and upstream verification remain pending."
+      "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record are synchronized. make -s test-docs verifies 330 source requirements and 351 tracked rows; make -s research-verify verifies 166 completed checkpoints and 18 queued research items; make -s test passes 167/167 CTests, 13 fixture-safety tests, six descriptor tests, and Chrome startup regression; jq empty and git diff --check pass. Publication and upstream verification are complete: commit 2fae69a1b82ec1d6357def452a7dff092aaca7fb is verified on upstream main at zero ahead/behind."
     },
     "remaining": [
       "Human listening, physical Tone Master Pro comparison, installed firmware, and sustained Android/Linux/Windows device runtime/timing remain manual or unknown.",
@@ -60,8 +60,8 @@
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Fender Tone Master Pro",
-    "next_feature": "Recheck the official Tone Master Pro Large Room DIFFUSE control against the current Guide H and firmware notes; if still source-supported, implement a project-authored safe-default control at the existing Room Reverb ID 28 and include Windows live-host coverage.",
+    "next_device": "Six-model comparison audit",
+    "next_feature": "Re-audit the remaining six-model comparison records, select the next distinct exact-source-supported implementation gap, and preserve unsupported or source-limited items as explicit unknowns.",
     "qualification": "Keep model, firmware, and source limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue one feature at a time with native, prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve expression-volume, footswitch-display, and independent general-research queues, plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
@@ -4797,13 +4797,13 @@
       "display_number": 29,
       "documented_controls": "Model Guide v1.1.100 / Rev. A, printed p. 54, lists Diffuse for Large Room and describes adjustment of echo-density/reflection build-up. It publishes no range, default, transfer curve, or topology. The current official Guide H PDF could not be inspected in the available viewer. Fender firmware history lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Room change, which does not prove unchanged behavior. Installed firmware is unknown.",
       "project_controls": "Project-authored 0–90% with default 68%, linearly mapped to coefficient 0.00–0.90 for the two existing allpass stages and smoothed over 20 ms. The default preserves the prior fixed 0.68 coefficient. No new delay buffer, fixed latency, or process-time allocation; no Fender settings, DSP, topology, or sound parity.",
-      "status": "Local native/browser/WASM/portable WASAPI and MinGW validations passed; publication SHA and upstream verification will be recorded after push.",
+      "status": "Commit 2fae69a1b82ec1d6357def452a7dff092aaca7fb is verified on upstream main at zero ahead/behind. Automated native/browser/WASM/portable WASAPI/MinGW checks, full suite, docs/research validation, and three-run benchmark pass; human listening and device checks remain.",
       "verification": {
         "native": "make -s test-room-reverb passes bounds, non-finite fallback, wet-response, callback-partition-invariant ramp, and allocation/state checks.",
         "browser": "make -s web-test-room-reverb-tail-modes passes HeadlessChrome 151 categorized Reverb ID 28 Play using the existing local prerecorded stereo Guitar-TECHS DI. Diffuse 0% and 90% captures differ from the 68% default by RMS 0.04806895 and 0.03272368; active effect memory reports 115596 B. The existing Hold/Stack/Gated checks also pass.",
         "windows": "make -s test-windows-host passes portable WASAPI live-host options/callback tests with no callback allocations; callback-batch average p50/p95/max is 0.1867/0.2157/0.2623% of the 2.6667 ms budget. make -s windows-cross-build passes all 101 MinGW steps including the Windows live host and processor tests. Device playback is untested.",
         "performance": "Three AMD Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames, 3000 warm-up and 20000 measured callbacks per profile: median-of-run p50/p95/p99/p99.9/max is 0.1635/0.3041/0.4298/0.8667/5.3315% at 68%, 0.1631/0.3327/0.4692/0.9822/3.9721% at 0%, and 0.1628/0.3251/0.5738/1.0403/4.8376% at 90%; 0/20000 deadline misses for each. The small, inconsistent differences do not establish incremental CPU cost. Native state is 115808 B (+8 B); WASM effect memory is 115596 B. No extra buffer, fixed latency, or processing allocation.",
-        "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record are synchronized. make -s test-docs verifies 330 source requirements and 351 tracked rows; make -s research-verify verifies 166 completed checkpoints and 18 queued research items; make -s test passes 167/167 CTests, 13 fixture-safety tests, six descriptor tests, and Chrome startup regression; jq empty and git diff --check pass. Publication and upstream verification remain pending."
+        "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record are synchronized. make -s test-docs verifies 330 source requirements and 351 tracked rows; make -s research-verify verifies 166 completed checkpoints and 18 queued research items; make -s test passes 167/167 CTests, 13 fixture-safety tests, six descriptor tests, and Chrome startup regression; jq empty and git diff --check pass. Publication and upstream verification are complete: commit 2fae69a1b82ec1d6357def452a7dff092aaca7fb is verified on upstream main at zero ahead/behind."
       },
       "remaining": [
         "Human listening, physical Tone Master Pro comparison, installed firmware, and sustained Android/Linux/Windows device runtime/timing remain manual or unknown.",
@@ -4855,7 +4855,7 @@
     "category": "Reverb",
     "picker_index": 28,
     "display_number": 29,
-    "status": "Local native/browser/WASM/portable WASAPI and MinGW validations passed; publication SHA and upstream verification will be recorded after push."
+    "status": "Commit 2fae69a1b82ec1d6357def452a7dff092aaca7fb is verified on upstream main at zero ahead/behind. Automated native/browser/WASM/portable WASAPI/MinGW checks, full suite, docs/research validation, and three-run benchmark pass; human listening and device checks remain."
   },
   "next_research": [
     {
@@ -6922,13 +6922,13 @@
       "display_number": 29,
       "documented_controls": "Model Guide v1.1.100 / Rev. A, printed p. 54, lists Diffuse for Large Room and describes adjustment of echo-density/reflection build-up. It publishes no range, default, transfer curve, or topology. The current official Guide H PDF could not be inspected in the available viewer. Fender firmware history lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Room change, which does not prove unchanged behavior. Installed firmware is unknown.",
       "project_controls": "Project-authored 0–90% with default 68%, linearly mapped to coefficient 0.00–0.90 for the two existing allpass stages and smoothed over 20 ms. The default preserves the prior fixed 0.68 coefficient. No new delay buffer, fixed latency, or process-time allocation; no Fender settings, DSP, topology, or sound parity.",
-      "status": "Local native/browser/WASM/portable WASAPI and MinGW validations passed; publication SHA and upstream verification will be recorded after push.",
+      "status": "Commit 2fae69a1b82ec1d6357def452a7dff092aaca7fb is verified on upstream main at zero ahead/behind. Automated native/browser/WASM/portable WASAPI/MinGW checks, full suite, docs/research validation, and three-run benchmark pass; human listening and device checks remain.",
       "verification": {
         "native": "make -s test-room-reverb passes bounds, non-finite fallback, wet-response, callback-partition-invariant ramp, and allocation/state checks.",
         "browser": "make -s web-test-room-reverb-tail-modes passes HeadlessChrome 151 categorized Reverb ID 28 Play using the existing local prerecorded stereo Guitar-TECHS DI. Diffuse 0% and 90% captures differ from the 68% default by RMS 0.04806895 and 0.03272368; active effect memory reports 115596 B. The existing Hold/Stack/Gated checks also pass.",
         "windows": "make -s test-windows-host passes portable WASAPI live-host options/callback tests with no callback allocations; callback-batch average p50/p95/max is 0.1867/0.2157/0.2623% of the 2.6667 ms budget. make -s windows-cross-build passes all 101 MinGW steps including the Windows live host and processor tests. Device playback is untested.",
         "performance": "Three AMD Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames, 3000 warm-up and 20000 measured callbacks per profile: median-of-run p50/p95/p99/p99.9/max is 0.1635/0.3041/0.4298/0.8667/5.3315% at 68%, 0.1631/0.3327/0.4692/0.9822/3.9721% at 0%, and 0.1628/0.3251/0.5738/1.0403/4.8376% at 90%; 0/20000 deadline misses for each. The small, inconsistent differences do not establish incremental CPU cost. Native state is 115808 B (+8 B); WASM effect memory is 115596 B. No extra buffer, fixed latency, or processing allocation.",
-        "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record are synchronized. make -s test-docs verifies 330 source requirements and 351 tracked rows; make -s research-verify verifies 166 completed checkpoints and 18 queued research items; make -s test passes 167/167 CTests, 13 fixture-safety tests, six descriptor tests, and Chrome startup regression; jq empty and git diff --check pass. Publication and upstream verification remain pending."
+        "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record are synchronized. make -s test-docs verifies 330 source requirements and 351 tracked rows; make -s research-verify verifies 166 completed checkpoints and 18 queued research items; make -s test passes 167/167 CTests, 13 fixture-safety tests, six descriptor tests, and Chrome startup regression; jq empty and git diff --check pass. Publication and upstream verification are complete: commit 2fae69a1b82ec1d6357def452a7dff092aaca7fb is verified on upstream main at zero ahead/behind."
       },
       "remaining": [
         "Human listening, physical Tone Master Pro comparison, installed firmware, and sustained Android/Linux/Windows device runtime/timing remain manual or unknown.",
@@ -6975,8 +6975,8 @@
   ],
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Fender Tone Master Pro",
-    "next_feature": "Recheck the official Tone Master Pro Large Room DIFFUSE control against the current Guide H and firmware notes; if still source-supported, implement a project-authored safe-default control at the existing Room Reverb ID 28 and include Windows live-host coverage.",
+    "next_device": "Six-model comparison audit",
+    "next_feature": "Re-audit the remaining six-model comparison records, select the next distinct exact-source-supported implementation gap, and preserve unsupported or source-limited items as explicit unknowns.",
     "qualification": "Keep model, firmware, and source limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue one feature at a time with native, prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve expression-volume, footswitch-display, and independent general-research queues, plus manual hardware/listening checks."
   }
 }
