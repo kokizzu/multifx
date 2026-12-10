@@ -3005,7 +3005,7 @@ Human listening, Prime-device comparison, v5.2 control continuity, installed
 firmware, physical Windows playback, and sustained target-device timing remain
 manual or unknown.
 
-## Fractal FM9-family Multi-Delay static per-tap feedback BPF — 2026-12-10
+## Fractal FM9-family Multi-Delay feedback BPF and Filter LFO — 2026-12-10
 
 `make -s bench-fractal-multitap-global-mix` measured matched project-authored
 feedback-filter-off and all-four-filter-on profiles on an AMD Ryzen 9 5950X,
@@ -3026,5 +3026,19 @@ test-fractal-multitap-global-mix` covers static-filter bounds, default-off
 identity, feedback routing, high-Q stability, reset, partitioning, and
 allocation. HeadlessChrome local prerecorded-guitar Play changed the capture at
 existing Delay ID 72. MinGW Windows cross-build and the generic Windows host
-test pass; actual Windows audio-device playback remains untested. Filter LFO
-modulation and manual listening/device checks remain open.
+test pass; actual Windows audio-device playback remains untested. The Filter LFO
+is now implemented. Manual listening and device checks remain open.
+
+The Filter LFO follow-up benchmark used the same Ryzen 9 5950X Release,
+48 kHz stereo / 128-frame setup, with 3,000 warm-up and 20,000 measured
+callbacks. All four static feedback BPFs measured p50/p95/p99/p99.9/max at
+0.1958/0.2764/0.3683/0.9218/6.5961% of the 2.6667 ms deadline; the same BPFs
+with the Filter LFO at 10 Hz and one-octave depth measured
+0.2752/0.2888/0.4860/1.0819/8.9436%. The adjacent-profile p95 difference was
+0.0124 percentage points in this run. Both profiles had zero misses. Full
+object-inclusive state is 525,432 B, +80 B over the static-BPF measurement;
+the LFO adds no delay buffer or fixed latency, and the native regression
+confirms zero `process()` allocations. This single host run is not a stable
+target-device cost estimate. Manual listening, physical FM9 comparison, exact
+Mark II Turbo applicability, installed firmware, Windows audio-device playback,
+and sustained Android/Linux/Windows timing remain open.

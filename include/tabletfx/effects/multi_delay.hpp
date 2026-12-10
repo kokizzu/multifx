@@ -63,6 +63,18 @@ struct MultiDelayChorusLfoParameters {
     float depth_ms = 0.0F;
 };
 
+struct MultiDelayFilterLfoParameters {
+    MultiDelayLfoWaveform waveform = MultiDelayLfoWaveform::sine;
+    // Project range 0–180 degrees; this is the phase offset for tap 2.
+    float phase_degrees = 90.0F;
+    // Project-authored free-rate range 0.05–10 Hz.
+    float rate_hz = 0.5F;
+    bool tempo_sync = false;
+    DelayDivision division = DelayDivision::quarter;
+    // Project-authored peak deviation in octaves, 0–1; zero is identity.
+    float depth_octaves = 0.0F;
+};
+
 struct MultiDelayParameters {
     MultiDelayTopology topology = MultiDelayTopology::quad_parallel;
     std::array<float, multi_delay_line_count> time_ms{
@@ -130,6 +142,7 @@ struct MultiDelayParameters {
         1.0F, 1.0F, 1.0F, 1.0F};
     float master_filter_frequency_scale = 1.0F;
     float master_filter_q_scale = 0.0F;
+    MultiDelayFilterLfoParameters bandpass_lfo{};
 };
 
 /*
@@ -250,6 +263,10 @@ private:
     static constexpr float kMaximumMasterFilterFrequencyScale = 4.0F;
     static constexpr float kMaximumMasterFilterQScale = 2.0F;
     static constexpr float kMaximumEffectiveBandpassQ = 12.0F;
+    static constexpr float kMinimumBandpassLfoRateHz = 0.05F;
+    static constexpr float kMaximumBandpassLfoRateHz = 10.0F;
+    static constexpr float kMaximumBandpassLfoDepthOctaves = 1.0F;
+    static constexpr std::uint32_t kBandpassLfoCoefficientUpdateFrames = 8U;
     static constexpr float kMaximumLinkFeedback = 0.45F;
     static constexpr float kMinimumMotorSpeed = 0.8F;
     static constexpr float kMaximumMotorSpeed = 1.2F;
@@ -273,6 +290,14 @@ private:
     [[nodiscard]] float apply_bandpass(float input,
                                        std::size_t line) noexcept;
     void prepare_bandpass_filters() noexcept;
+    void prepare_bandpass_filter_lfo(bool phase_changed = false) noexcept;
+    void advance_bandpass_filter_lfo() noexcept;
+    [[nodiscard]] float bandpass_lfo_waveform_value(
+        std::size_t line) const noexcept;
+    void update_bandpass_coefficients(std::size_t line) noexcept;
+    [[nodiscard]] static float lfo_waveform_value(
+        MultiDelayLfoWaveform waveform, float phase, float sine,
+        float random_value) noexcept;
     [[nodiscard]] static float safe_signal(float value) noexcept;
     void update_line_times(bool initialize_tape_heads = false) noexcept;
     void prepare_time_lfos() noexcept;
@@ -322,6 +347,15 @@ private:
     std::array<bool, multi_delay_line_count> bandpass_enabled_{};
     std::array<bool, multi_delay_line_count> bandpass_feedback_enabled_{};
     bool bandpass_output_only_ = false;
+    float bandpass_lfo_phase_increment_ = 0.0F;
+    float bandpass_lfo_base_phase_ = 0.0F;
+    std::array<float, multi_delay_line_count> bandpass_lfo_tap_phase_{};
+    std::array<std::uint32_t, multi_delay_line_count>
+        bandpass_lfo_random_state_{};
+    std::array<float, multi_delay_line_count> bandpass_lfo_random_value_{};
+    std::uint32_t bandpass_lfo_update_counter_ = 0U;
+    bool bandpass_lfo_initialized_ = false;
+    bool bandpass_lfo_active_ = false;
     float low_cut_alpha_ = 0.0F;
     bool low_cut_enabled_ = false;
     float high_cut_coefficient_ = 0.0F;

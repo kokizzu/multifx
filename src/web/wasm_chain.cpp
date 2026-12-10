@@ -2910,6 +2910,26 @@ public:
         delay->configure(parameters);
     }
 
+    void configure_multi_delay_filter_lfo(
+        std::uint32_t waveform, float phase_degrees, float rate_hz,
+        std::uint32_t tempo_sync, std::uint32_t division,
+        float depth_octaves) noexcept {
+        auto* delay = static_cast<tabletfx::MultiDelay*>(effects_[72].effect.get());
+        auto parameters = delay->parameters();
+        auto& lfo = parameters.bandpass_lfo;
+        lfo.waveform = waveform <= 9U
+            ? static_cast<tabletfx::MultiDelayLfoWaveform>(waveform)
+            : static_cast<tabletfx::MultiDelayLfoWaveform>(255U);
+        lfo.phase_degrees = phase_degrees;
+        lfo.rate_hz = rate_hz;
+        lfo.tempo_sync = tempo_sync != 0U;
+        lfo.division = division <= 13U
+            ? static_cast<tabletfx::DelayDivision>(division)
+            : static_cast<tabletfx::DelayDivision>(255U);
+        lfo.depth_octaves = depth_octaves;
+        delay->configure(parameters);
+    }
+
     void configure_porta_preamp(float gain_1_db, float gain_2_db,
                                 float bass_db, float treble_db,
                                 float level_db) noexcept {
@@ -9452,6 +9472,17 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_bandpass(
         as_chain(opaque)->configure_multi_delay_bandpass(
             frequency_1_hz, frequency_2_hz, frequency_3_hz, frequency_4_hz,
             q_1, q_2, q_3, q_4, master_frequency_scale, master_q_scale);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_filter_lfo(
+    void* opaque, std::uint32_t waveform, float phase_degrees,
+    float rate_hz, std::uint32_t tempo_sync, std::uint32_t division,
+    float depth_octaves) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_multi_delay_filter_lfo(
+            waveform, phase_degrees, rate_hz, tempo_sync, division,
+            depth_octaves);
     }
 }
 

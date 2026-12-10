@@ -188,6 +188,16 @@ function configureMultiDelay(module, chain, parameters = {}) {
     Number(bandpass.masterFrequencyScale ?? 1),
     Number(bandpass.masterQScale ?? 0),
   );
+  const filterLfo = bandpass.lfo || {};
+  module._tf_chain_set_multi_delay_filter_lfo(
+    chain,
+    Number(filterLfo.waveform ?? 0),
+    Number(filterLfo.phaseDegrees ?? 90),
+    Number(filterLfo.rateHz ?? 0.5),
+    Number(filterLfo.tempoSync ?? 0),
+    Number(filterLfo.division ?? 4),
+    Number(filterLfo.depthOctaves ?? 0),
+  );
 }
 
 function configurePrimeBbdDelay(module, chain, parameters = [0, 350, 0.35, 0.25]) {

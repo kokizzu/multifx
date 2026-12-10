@@ -117,6 +117,38 @@ bool MultiDelay::valid_lfo_waveform(MultiDelayLfoWaveform waveform) noexcept {
     return false;
 }
 
+float MultiDelay::lfo_waveform_value(MultiDelayLfoWaveform waveform,
+                                     float phase, float sine,
+                                     float random_value) noexcept {
+    switch (waveform) {
+    case MultiDelayLfoWaveform::sine:
+        return sine;
+    case MultiDelayLfoWaveform::triangle:
+        return phase < 0.5F ? -1.0F + 4.0F * phase
+                            : 3.0F - 4.0F * phase;
+    case MultiDelayLfoWaveform::square:
+        return phase < 0.5F ? 1.0F : -1.0F;
+    case MultiDelayLfoWaveform::saw_up:
+        return 2.0F * phase - 1.0F;
+    case MultiDelayLfoWaveform::saw_down:
+        return 1.0F - 2.0F * phase;
+    case MultiDelayLfoWaveform::random:
+        return random_value;
+    case MultiDelayLfoWaveform::log:
+        return 2.0F * std::log1p(9.0F * phase) / 2.302585093F - 1.0F;
+    case MultiDelayLfoWaveform::exponential:
+        return 2.0F * (std::exp(5.0F * phase) - 1.0F) /
+                   147.413162F - 1.0F;
+    case MultiDelayLfoWaveform::trapezoid:
+        if (phase < 0.25F) return -1.0F + 8.0F * phase;
+        if (phase < 0.75F) return 1.0F;
+        return 7.0F - 8.0F * phase;
+    case MultiDelayLfoWaveform::astable:
+        return phase < 0.25F ? 1.0F : -1.0F;
+    }
+    return 0.0F;
+}
+
 float MultiDelay::beats_for_division(DelayDivision division) noexcept {
     switch (division) {
     case DelayDivision::whole: return 4.0F;
@@ -338,6 +370,27 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
         parameters.master_filter_q_scale, parameters_.master_filter_q_scale,
         0.0F, kMaximumMasterFilterQScale);
 
+    auto& bandpass_lfo = parameters.bandpass_lfo;
+    const auto& previous_bandpass_lfo = parameters_.bandpass_lfo;
+    if (!valid_lfo_waveform(bandpass_lfo.waveform)) {
+        bandpass_lfo.waveform = previous_bandpass_lfo.waveform;
+    }
+    bandpass_lfo.phase_degrees = bounded(
+        bandpass_lfo.phase_degrees, previous_bandpass_lfo.phase_degrees,
+        kMinimumTimeLfoPhaseDegrees, kMaximumTimeLfoPhaseDegrees);
+    bandpass_lfo.rate_hz = bounded(
+        bandpass_lfo.rate_hz, previous_bandpass_lfo.rate_hz,
+        kMinimumBandpassLfoRateHz, kMaximumBandpassLfoRateHz);
+    if (!valid_division(bandpass_lfo.division)) {
+        bandpass_lfo.division = previous_bandpass_lfo.division;
+    }
+    bandpass_lfo.depth_octaves = bounded(
+        bandpass_lfo.depth_octaves,
+        previous_bandpass_lfo.depth_octaves, 0.0F,
+        kMaximumBandpassLfoDepthOctaves);
+    const bool bandpass_lfo_phase_changed =
+        bandpass_lfo.phase_degrees != previous_bandpass_lfo.phase_degrees;
+
     parameters.low_cut_hz = bounded(parameters.low_cut_hz,
         parameters_.low_cut_hz, 0.0F, maximum_filter_hz);
     parameters.high_cut_hz = bounded(parameters.high_cut_hz,
@@ -354,6 +407,7 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
     parameters.level_db = bounded(parameters.level_db,
         parameters_.level_db, -24.0F, 12.0F);
     parameters_ = parameters;
+    prepare_bandpass_filter_lfo(bandpass_lfo_phase_changed);
     prepare_bandpass_filters();
     effective_mix_ = parameters_.global_mix_enabled
         ? std::clamp(parameters_.mix + parameters_.global_mix_offset,
@@ -590,33 +644,9 @@ float MultiDelay::time_lfo_waveform_value(std::size_t lfo,
         return 0.0F;
     }
     const float phase = time_lfo_tap_phase_[lfo][line];
-    switch (parameters_.time_lfo[lfo].waveform) {
-    case MultiDelayLfoWaveform::sine:
-        return time_lfo_tap_sine_[lfo][line];
-    case MultiDelayLfoWaveform::triangle:
-        return phase < 0.5F ? -1.0F + 4.0F * phase
-                            : 3.0F - 4.0F * phase;
-    case MultiDelayLfoWaveform::square:
-        return phase < 0.5F ? 1.0F : -1.0F;
-    case MultiDelayLfoWaveform::saw_up:
-        return 2.0F * phase - 1.0F;
-    case MultiDelayLfoWaveform::saw_down:
-        return 1.0F - 2.0F * phase;
-    case MultiDelayLfoWaveform::random:
-        return time_lfo_random_value_[lfo][line];
-    case MultiDelayLfoWaveform::log:
-        return 2.0F * std::log1p(9.0F * phase) / 2.302585093F - 1.0F;
-    case MultiDelayLfoWaveform::exponential:
-        return 2.0F * (std::exp(5.0F * phase) - 1.0F) /
-                   147.413162F - 1.0F;
-    case MultiDelayLfoWaveform::trapezoid:
-        if (phase < 0.25F) return -1.0F + 8.0F * phase;
-        if (phase < 0.75F) return 1.0F;
-        return 7.0F - 8.0F * phase;
-    case MultiDelayLfoWaveform::astable:
-        return phase < 0.25F ? 1.0F : -1.0F;
-    }
-    return 0.0F;
+    return lfo_waveform_value(parameters_.time_lfo[lfo].waveform, phase,
+                              time_lfo_tap_sine_[lfo][line],
+                              time_lfo_random_value_[lfo][line]);
 }
 
 float MultiDelay::time_lfo_offset_frames(std::size_t line) const noexcept {
@@ -743,9 +773,7 @@ void MultiDelay::prepare_bandpass_filters() noexcept {
         bandpass_state_.fill({});
         bandpass_output_only_ = output_only;
     }
-    const float maximum_frequency = std::max(
-        kMinimumBandpassFrequencyHz,
-        std::min(kMaximumBandpassFrequencyHz, sample_rate_ * 0.45F));
+    bandpass_lfo_active_ = false;
     for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
         const bool enabled = supported && parameters_.master_filter_q_scale > 0.0F;
         if (!enabled && bandpass_enabled_[line]) {
@@ -776,30 +804,130 @@ void MultiDelay::prepare_bandpass_filters() noexcept {
         }
         bandpass_feedback_enabled_[line] = feedback_route;
         if (!enabled) continue;
+        bandpass_lfo_active_ = bandpass_lfo_active_ ||
+            (parameters_.bandpass_lfo.depth_octaves > 0.0F &&
+             (output_only || feedback_route));
+        update_bandpass_coefficients(line);
+    }
+}
 
-        const float frequency = std::clamp(
-            parameters_.bandpass_frequency_hz[line] *
-                parameters_.master_filter_frequency_scale,
-            kMinimumBandpassFrequencyHz, maximum_frequency);
-        const float q = std::clamp(
-            parameters_.bandpass_q[line] * parameters_.master_filter_q_scale,
-            kMinimumBandpassQ, kMaximumEffectiveBandpassQ);
-        const double omega = 2.0 * kPi * static_cast<double>(frequency) /
-                             static_cast<double>(sample_rate_);
-        const double sine = std::sin(omega);
-        const double cosine = std::cos(omega);
-        const double alpha = sine / (2.0 * static_cast<double>(q));
-        const double inverse_a0 = 1.0 / (1.0 + alpha);
+void MultiDelay::prepare_bandpass_filter_lfo(bool phase_changed) noexcept {
+    const auto& parameters = parameters_.bandpass_lfo;
+    float rate_hz = parameters.tempo_sync
+        ? parameters_.tempo_bpm /
+              (60.0F * beats_for_division(parameters.division))
+        : parameters.rate_hz;
+    const float maximum_rate_hz = parameters.tempo_sync
+        ? kMaximumTimeLfoSyncRateHz
+        : kMaximumBandpassLfoRateHz;
+    rate_hz = std::clamp(rate_hz, kMinimumBandpassLfoRateHz,
+                         maximum_rate_hz);
+    bandpass_lfo_phase_increment_ = rate_hz / sample_rate_;
 
-        // Project-authored RBJ constant-peak band-pass. This avoids the
-        // resonant gain boost that the Fractal guide warns can run away.
-        bandpass_coefficients_[line] = {
-            static_cast<float>(alpha * inverse_a0),
-            0.0F,
-            static_cast<float>(-alpha * inverse_a0),
-            static_cast<float>(-2.0 * cosine * inverse_a0),
-            static_cast<float>((1.0 - alpha) * inverse_a0),
-        };
+    if (!bandpass_lfo_initialized_ || phase_changed) {
+        for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
+            float phase_offset_degrees = 0.0F;
+            if (line == 1U) {
+                phase_offset_degrees = parameters.phase_degrees;
+            } else if (line == 2U) {
+                phase_offset_degrees = 180.0F;
+            } else if (line == 3U) {
+                phase_offset_degrees = parameters.phase_degrees + 180.0F;
+            }
+            float phase = bandpass_lfo_base_phase_ +
+                          phase_offset_degrees / 360.0F;
+            phase -= std::floor(phase);
+            bandpass_lfo_tap_phase_[line] = phase;
+            if (bandpass_lfo_random_state_[line] == 0U) {
+                std::uint32_t seed = 0xC2B2AE35U ^
+                    (static_cast<std::uint32_t>(line + 1U) * 0x27D4EB2FU);
+                if (seed == 0U) seed = 1U;
+                bandpass_lfo_random_state_[line] = seed;
+                bandpass_lfo_random_value_[line] = next_random_lfo_value(
+                    bandpass_lfo_random_state_[line]);
+            }
+        }
+        bandpass_lfo_initialized_ = true;
+    }
+}
+
+float MultiDelay::bandpass_lfo_waveform_value(std::size_t line) const noexcept {
+    if (line >= multi_delay_line_count) return 0.0F;
+    const auto waveform = parameters_.bandpass_lfo.waveform;
+    const float phase = bandpass_lfo_tap_phase_[line];
+    const float sine = waveform == MultiDelayLfoWaveform::sine
+        ? std::sin(kTwoPi * phase)
+        : 0.0F;
+    return lfo_waveform_value(waveform, phase, sine,
+                              bandpass_lfo_random_value_[line]);
+}
+
+void MultiDelay::update_bandpass_coefficients(std::size_t line) noexcept {
+    if (line >= multi_delay_line_count) return;
+    const float maximum_frequency = std::max(
+        kMinimumBandpassFrequencyHz,
+        std::min(kMaximumBandpassFrequencyHz, sample_rate_ * 0.45F));
+    const float base_frequency = std::clamp(
+        parameters_.bandpass_frequency_hz[line] *
+            parameters_.master_filter_frequency_scale,
+        kMinimumBandpassFrequencyHz, maximum_frequency);
+    const float modulation_octaves =
+        parameters_.bandpass_lfo.depth_octaves > 0.0F
+            ? bandpass_lfo_waveform_value(line) *
+                  parameters_.bandpass_lfo.depth_octaves
+            : 0.0F;
+    const float frequency = std::clamp(
+        base_frequency * std::exp2(modulation_octaves),
+        kMinimumBandpassFrequencyHz, maximum_frequency);
+    const float q = std::clamp(
+        parameters_.bandpass_q[line] * parameters_.master_filter_q_scale,
+        kMinimumBandpassQ, kMaximumEffectiveBandpassQ);
+    const double omega = 2.0 * kPi * static_cast<double>(frequency) /
+                         static_cast<double>(sample_rate_);
+    const double sine = std::sin(omega);
+    const double cosine = std::cos(omega);
+    const double alpha = sine / (2.0 * static_cast<double>(q));
+    const double inverse_a0 = 1.0 / (1.0 + alpha);
+
+    // Project-authored RBJ constant-peak band-pass. This avoids the
+    // resonant gain boost that the Fractal guide warns can run away.
+    bandpass_coefficients_[line] = {
+        static_cast<float>(alpha * inverse_a0),
+        0.0F,
+        static_cast<float>(-alpha * inverse_a0),
+        static_cast<float>(-2.0 * cosine * inverse_a0),
+        static_cast<float>((1.0 - alpha) * inverse_a0),
+    };
+}
+
+void MultiDelay::advance_bandpass_filter_lfo() noexcept {
+    if (!bandpass_lfo_active_) return;
+    bandpass_lfo_base_phase_ += bandpass_lfo_phase_increment_;
+    if (bandpass_lfo_base_phase_ >= 1.0F) {
+        bandpass_lfo_base_phase_ -= 1.0F;
+    }
+    for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
+        float& phase = bandpass_lfo_tap_phase_[line];
+        phase += bandpass_lfo_phase_increment_;
+        if (phase >= 1.0F) {
+            phase -= 1.0F;
+            if (parameters_.bandpass_lfo.waveform ==
+                MultiDelayLfoWaveform::random) {
+                bandpass_lfo_random_value_[line] = next_random_lfo_value(
+                    bandpass_lfo_random_state_[line]);
+            }
+        }
+    }
+    if (++bandpass_lfo_update_counter_ <
+        kBandpassLfoCoefficientUpdateFrames) {
+        return;
+    }
+    bandpass_lfo_update_counter_ = 0U;
+    for (std::size_t line = 0; line < multi_delay_line_count; ++line) {
+        if (bandpass_enabled_[line] &&
+            (bandpass_output_only_ || bandpass_feedback_enabled_[line])) {
+            update_bandpass_coefficients(line);
+        }
     }
 }
 
@@ -967,6 +1095,7 @@ void MultiDelay::process(std::span<float> interleaved,
         if (time_lfo_active_) {
             advance_time_lfos();
         }
+        advance_bandpass_filter_lfo();
         if (chorus_lfo_active_) {
             advance_chorus_lfos();
         }
@@ -982,6 +1111,12 @@ void MultiDelay::reset() noexcept {
     low_cut_output_.fill(0.0F);
     high_cut_output_.fill(0.0F);
     bandpass_state_.fill({});
+    bandpass_lfo_base_phase_ = 0.0F;
+    bandpass_lfo_tap_phase_.fill(0.0F);
+    bandpass_lfo_random_state_.fill(0U);
+    bandpass_lfo_random_value_.fill(0.0F);
+    bandpass_lfo_update_counter_ = 0U;
+    bandpass_lfo_initialized_ = false;
     ring_mod_sine_.fill(0.0F);
     ring_mod_cosine_.fill(1.0F);
     ring_mod_normalization_counter_ = 0U;
@@ -991,6 +1126,8 @@ void MultiDelay::reset() noexcept {
     }
     write_frame_ = 0U;
     reset_time_lfos();
+    prepare_bandpass_filter_lfo(true);
+    prepare_bandpass_filters();
     chorus_lfo_initialized_ = false;
     prepare_chorus_lfos();
     ring_mod_sine_.fill(0.0F);

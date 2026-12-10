@@ -107,11 +107,23 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         defaults.chorus?.masterDepthScale !== 1 ||
         defaults.bandpass?.masterFrequencyScale !== 1 ||
         defaults.bandpass?.masterQScale !== 0 ||
+        defaults.bandpass?.lfo?.waveform !== 0 ||
+        defaults.bandpass?.lfo?.phaseDegrees !== 90 ||
+        defaults.bandpass?.lfo?.rateHz !== 0.5 ||
+        defaults.bandpass?.lfo?.tempoSync !== 0 ||
+        defaults.bandpass?.lfo?.division !== 4 ||
+        defaults.bandpass?.lfo?.depthOctaves !== 0 ||
         defaults.bandpass?.frequenciesHz?.some((value) => value !== 1000) ||
         defaults.bandpass?.q?.some((value) => value !== 1) ||
         controls.ringModMasterMix.value !== "0" ||
         controls.bandpassMasterFrequency.value !== "1" ||
         controls.bandpassMasterQ.value !== "0" ||
+        controls.filterLfoControls.waveform.value !== "0" ||
+        controls.filterLfoControls.phaseDegrees.value !== "90" ||
+        controls.filterLfoControls.rateMode.value !== "0" ||
+        controls.filterLfoControls.rateHz.value !== "0.5" ||
+        controls.filterLfoControls.division.value !== "4" ||
+        controls.filterLfoControls.depthOctaves.value !== "0" ||
         controls.chorusMasterRate.value !== "1" ||
         controls.chorusMasterDepth.value !== "1" ||
         controls.lineControls.some((line) =>
@@ -125,7 +137,8 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     updateOptions();
     if (!controls.ringModPanel.classList.contains("is-hidden") ||
         !controls.bandpassPanel.classList.contains("is-hidden") ||
-        !controls.lineControls[0].ringModMix.disabled) {
+        !controls.lineControls[0].ringModMix.disabled ||
+        !controls.filterLfoControls.depthOctaves.disabled) {
       throw new Error("Multi-Delay Ring Mod/feedback filters must be unavailable on Quad Diffusor.");
     }
     controls.topology.value = "1";
@@ -207,10 +220,16 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       controls.chorusMasterDepth.value = "1";
       controls.bandpassMasterFrequency.value = "1";
       controls.bandpassMasterQ.value = "0";
+      controls.filterLfoControls.waveform.value = "0";
+      controls.filterLfoControls.phaseDegrees.value = "90";
+      controls.filterLfoControls.rateMode.value = "0";
+      controls.filterLfoControls.rateHz.value = "0.5";
+      controls.filterLfoControls.division.value = "4";
+      controls.filterLfoControls.depthOctaves.value = "0";
     };
     const captureAt = async (
       enabled, offsetPoints, ringModEnabled = false, chorusEnabled = false,
-      bandpassMasterQ = null,
+      bandpassMasterQ = null, bandpassLfoDepthOctaves = null,
     ) => {
       setControls();
       controls.globalMixEnabled.checked = enabled;
@@ -236,6 +255,11 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         controls.lineControls[0].bandpassFrequencyHz.value = "587";
         controls.lineControls[0].bandpassQ.value = "2";
         controls.bandpassMasterQ.value = String(bandpassMasterQ);
+        if (bandpassLfoDepthOctaves !== null) {
+          controls.filterLfoControls.rateHz.value = "7";
+          controls.filterLfoControls.depthOctaves.value =
+            String(bandpassLfoDepthOctaves);
+        }
       }
       updateOptions();
       await waitForBarrier();
@@ -273,6 +297,7 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     const chorusEnabled = await captureAt(false, 0, false, true);
     const bandpassBypassed = await captureAt(false, 0, false, false, 0);
     const bandpassEnabled = await captureAt(false, 0, false, false, 1);
+    const bandpassLfoEnabled = await captureAt(false, 0, false, false, 1, 1);
     const disabledRms = rmsDifference(baseline, storedDisabled, reference.channels);
     const enabledRms = rmsDifference(baseline, enabled, reference.channels);
     const ringModRms = rmsDifference(baseline, ringModEnabled, reference.channels);
@@ -280,17 +305,21 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     const bandpassRms = rmsDifference(
       bandpassBypassed, bandpassEnabled, reference.channels,
     );
+    const bandpassLfoRms = rmsDifference(
+      bandpassEnabled, bandpassLfoEnabled, reference.channels,
+    );
     if (disabledRms.rms > 1.0e-7 || disabledRms.offsetFrames !== 0 ||
         enabledRms.rms < 1.0e-5 ||
         ringModRms.rms < 1.0e-5 || chorusRms.rms < 1.0e-5 ||
-        bandpassRms.rms < 1.0e-5) {
+        bandpassRms.rms < 1.0e-5 || bandpassLfoRms.rms < 1.0e-5) {
       throw new Error(
         `Multi-Delay controls failed: disabled Global Mix RMS ${disabledRms.rms} ` +
         `(offset ${disabledRms.offsetFrames} frames), enabled Global Mix RMS ` +
         `${enabledRms.rms} (offset ${enabledRms.offsetFrames} frames), Ring Mod ` +
         `RMS ${ringModRms.rms} (offset ${ringModRms.offsetFrames} frames), Chorus ` +
         `RMS ${chorusRms.rms} (offset ${chorusRms.offsetFrames} frames), Feedback BPF ` +
-        `RMS ${bandpassRms.rms} (offset ${bandpassRms.offsetFrames} frames).`,
+        `RMS ${bandpassRms.rms} (offset ${bandpassRms.offsetFrames} frames), Filter LFO ` +
+        `RMS ${bandpassLfoRms.rms} (offset ${bandpassLfoRms.offsetFrames} frames).`,
       );
     }
     return {
@@ -308,6 +337,8 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       chorusCaptureOffsetFrames: chorusRms.offsetFrames,
       feedbackBandpassOutputDifferenceRms: bandpassRms.rms,
       feedbackBandpassCaptureOffsetFrames: bandpassRms.offsetFrames,
+      feedbackBandpassLfoOutputDifferenceRms: bandpassLfoRms.rms,
+      feedbackBandpassLfoCaptureOffsetFrames: bandpassLfoRms.offsetFrames,
       channels: reference.channels,
       frames: reference.frames,
     };

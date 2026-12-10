@@ -215,6 +215,10 @@ void test_per_tap_bandpass_filters_only_feedback_returns() {
     stressed.cross_feedback.fill(0.45F);
     stressed.bandpass_q.fill(8.0F);
     stressed.master_filter_q_scale = 2.0F;
+    stressed.bandpass_lfo.waveform =
+        tabletfx::MultiDelayLfoWaveform::triangle;
+    stressed.bandpass_lfo.rate_hz = 10.0F;
+    stressed.bandpass_lfo.depth_octaves = 1.0F;
     tabletfx::MultiDelay stable(8000.0F, 100.0F, stressed);
     std::array<float, 16000> tail{};
     tail[0] = 1.0F;
@@ -249,6 +253,137 @@ void test_per_tap_bandpass_filters_only_feedback_returns() {
     partitioned.process(std::span<float>(partitioned_audio.data() + 37U, 91U), 1U);
     require(whole_audio == partitioned_audio,
             "band-pass feedback output must be invariant to callback partitioning");
+}
+
+void test_filter_lfo_modulates_feedback_repeats_not_first_echo() {
+    const auto render = [](tabletfx::MultiDelayParameters parameters) {
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+        std::array<float, 640> audio{};
+        audio[0] = 1.0F;
+        delay.process(audio, 1U);
+        return audio;
+    };
+    auto static_filter = impulse_parameters();
+    static_filter.topology = tabletfx::MultiDelayTopology::quad_tap;
+    static_filter.time_ms = {20.0F, 100.0F, 100.0F, 100.0F};
+    static_filter.level = {1.0F, 0.0F, 0.0F, 0.0F};
+    static_filter.feedback = {0.5F, 0.0F, 0.0F, 0.0F};
+    static_filter.master_feedback = 1.0F;
+    static_filter.bandpass_frequency_hz[0] = 400.0F;
+    static_filter.bandpass_q[0] = 1.0F;
+    static_filter.master_filter_q_scale = 1.0F;
+
+    const auto unmodulated = render(static_filter);
+    auto modulated_parameters = static_filter;
+    modulated_parameters.bandpass_lfo.rate_hz = 10.0F;
+    modulated_parameters.bandpass_lfo.depth_octaves = 1.0F;
+    const auto modulated = render(modulated_parameters);
+    require(modulated[160] == unmodulated[160],
+            "feedback Filter LFO must not alter the first audible echo");
+    require(std::abs(modulated[320] - unmodulated[320]) > 1e-5F,
+            "nonzero feedback Filter LFO depth must modulate later repeats");
+
+    auto configured_but_off = static_filter;
+    configured_but_off.bandpass_lfo.waveform =
+        tabletfx::MultiDelayLfoWaveform::random;
+    configured_but_off.bandpass_lfo.phase_degrees = 135.0F;
+    configured_but_off.bandpass_lfo.rate_hz = 9.0F;
+    configured_but_off.bandpass_lfo.depth_octaves = 0.0F;
+    require(render(configured_but_off) == unmodulated,
+            "zero Filter LFO depth must preserve the static filter output exactly");
+
+    const auto render_tap = [&](std::size_t tap, float phase_degrees) {
+        auto parameters = static_filter;
+        parameters.time_ms.fill(20.0F);
+        parameters.feedback.fill(0.0F);
+        parameters.feedback[tap] = 0.5F;
+        parameters.level.fill(0.0F);
+        parameters.level[tap] = 1.0F;
+        parameters.bandpass_lfo.phase_degrees = phase_degrees;
+        parameters.bandpass_lfo.rate_hz = 10.0F;
+        parameters.bandpass_lfo.depth_octaves = 1.0F;
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+        std::array<float, 640> audio{};
+        audio[0] = 1.0F;
+        delay.process(audio, 1U);
+        return audio;
+    };
+    const auto tap_1_phase_0 = render_tap(0U, 0.0F);
+    const auto tap_2_phase_0 = render_tap(1U, 0.0F);
+    const auto tap_3_phase_0 = render_tap(2U, 0.0F);
+    const auto tap_4_phase_0 = render_tap(3U, 0.0F);
+    const auto tap_1_phase_90 = render_tap(0U, 90.0F);
+    const auto tap_2_phase_90 = render_tap(1U, 90.0F);
+    const auto tap_3_phase_90 = render_tap(2U, 90.0F);
+    const auto tap_4_phase_90 = render_tap(3U, 90.0F);
+    require(tap_1_phase_0 == tap_1_phase_90 &&
+                tap_3_phase_0 == tap_3_phase_90 &&
+                tap_2_phase_0 != tap_2_phase_90 &&
+                tap_4_phase_0 != tap_4_phase_90,
+            "phase selects tap 2 while taps 3 and 4 stay opposite taps 1 and 2");
+
+    auto free_rate = static_filter;
+    free_rate.bandpass_lfo.rate_hz = 2.0F;
+    free_rate.bandpass_lfo.depth_octaves = 0.75F;
+    auto tempo_rate = free_rate;
+    tempo_rate.bandpass_lfo.tempo_sync = true;
+    tempo_rate.bandpass_lfo.division = tabletfx::DelayDivision::quarter;
+    tempo_rate.tempo_bpm = 120.0F;
+    require(render(tempo_rate) == render(free_rate),
+            "quarter-note Filter LFO at 120 BPM must equal free 2 Hz");
+
+    auto bounded = static_filter;
+    bounded.bandpass_lfo.waveform =
+        static_cast<tabletfx::MultiDelayLfoWaveform>(99U);
+    bounded.bandpass_lfo.phase_degrees =
+        std::numeric_limits<float>::infinity();
+    bounded.bandpass_lfo.rate_hz =
+        std::numeric_limits<float>::infinity();
+    bounded.bandpass_lfo.depth_octaves =
+        std::numeric_limits<float>::infinity();
+    tabletfx::MultiDelay normalized(8000.0F, 100.0F, bounded);
+    require(normalized.parameters().bandpass_lfo.waveform ==
+                tabletfx::MultiDelayLfoWaveform::sine &&
+                normalized.parameters().bandpass_lfo.phase_degrees == 90.0F &&
+                normalized.parameters().bandpass_lfo.rate_hz == 0.5F &&
+                normalized.parameters().bandpass_lfo.depth_octaves == 0.0F,
+            "invalid Filter LFO controls must fall back to bounded neutral defaults");
+
+    auto random = static_filter;
+    random.bandpass_lfo.waveform = tabletfx::MultiDelayLfoWaveform::random;
+    random.bandpass_lfo.depth_octaves = 0.5F;
+    tabletfx::MultiDelay repeatable(8000.0F, 100.0F, random);
+    std::array<float, 640> first{};
+    first[0] = 1.0F;
+    repeatable.process(first, 1U);
+    repeatable.reset();
+    std::array<float, 640> after_reset{};
+    after_reset[0] = 1.0F;
+    repeatable.process(after_reset, 1U);
+    require(after_reset == first,
+            "reset must restore deterministic random Filter LFO phases and values");
+
+    auto partitioned_parameters = random;
+    tabletfx::MultiDelay whole(8000.0F, 100.0F, partitioned_parameters);
+    tabletfx::MultiDelay partitioned(8000.0F, 100.0F,
+                                     partitioned_parameters);
+    std::array<float, 1024> whole_audio{};
+    std::array<float, 1024> partitioned_audio{};
+    for (std::size_t frame = 0; frame < whole_audio.size(); ++frame) {
+        whole_audio[frame] = 0.25F * std::sin(
+            0.041F * static_cast<float>(frame));
+        partitioned_audio[frame] = whole_audio[frame];
+    }
+    whole.process(whole_audio, 1U);
+    for (std::size_t offset = 0; offset < partitioned_audio.size();) {
+        const std::size_t size = std::min<std::size_t>(73U,
+            partitioned_audio.size() - offset);
+        partitioned.process(std::span<float>(partitioned_audio.data() + offset,
+                                             size), 1U);
+        offset += size;
+    }
+    require(whole_audio == partitioned_audio,
+            "Filter LFO phase and coefficient updates must be callback-partition invariant");
 }
 
 void test_quad_tape_motor_speed_scales_times_and_bends_echo_pitch() {
@@ -1094,6 +1229,7 @@ void test_memory_cap_reset_and_process_no_allocations() {
     parameters.ring_mod_mix[0] = 0.35F;
     parameters.master_ring_mod_mix = 1.0F;
     parameters.master_filter_q_scale = 0.75F;
+    parameters.bandpass_lfo.depth_octaves = 0.75F;
     parameters.global_mix_enabled = true;
     parameters.global_mix_offset = 0.1F;
     tabletfx::MultiDelay delay(48000.0F, 100.0F, parameters);
@@ -1134,6 +1270,7 @@ int main() {
         test_quad_tap_keeps_four_feedback_lines_independent();
         test_quad_tap_band_places_filters_outside_feedback_loop();
         test_per_tap_bandpass_filters_only_feedback_returns();
+        test_filter_lfo_modulates_feedback_repeats_not_first_echo();
         test_quad_tape_motor_speed_scales_times_and_bends_echo_pitch();
         test_self_feedback_and_negative_phase();
         test_tempo_sync_and_project_bounds();
