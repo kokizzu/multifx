@@ -85,12 +85,15 @@ outliers and do not indicate sustained DSP demand.
 
 Native and browser tests verify exact default-off identity, L/R filter
 separation, zero-spread mono, negative-spread side swap, bounds, reset, and no
-process allocation. The local prerecorded Guitar-TECHS DI browser Play capture
-changes by RMS 0.0252316 from filters off to active at zero spread, and by RMS
-0.00621007 between zero and full spread with the filters active. Windows checks
+process allocation. The existing two project Time LFOs also modulate the four
+Diffusor stage reads; their mapping is project-authored and does not claim the
+guide's exact Diffusor LFO control model. A focused native test confirms that
+nonzero depth changes the Diffusor response. The local prerecorded Guitar-TECHS DI browser Play capture
+changes by RMS 0.0252316 from filters off to active at zero spread, by RMS
+0.00621007 between zero and full spread with the filters active, and by RMS 0.0377440 between project Time LFO depth 0 and 4 ms. Windows checks
 cover shared-core compilation and host processor execution, not physical
-Windows playback. Diffusor Time/Filter LFO and input-envelope swell remain
-unimplemented.
+Windows playback. A separate Diffusor L/R output-filter LFO and input-envelope
+swell remain unimplemented.
 
 ## Fractal FM9-family Multi-Delay per-tap Comb subset — 2026-12-10
 

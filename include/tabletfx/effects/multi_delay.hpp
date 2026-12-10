@@ -211,9 +211,13 @@ struct MultiDelayParameters {
  * these project limits are not Fractal settings.
  *
  * The tape interpolation and speed bounds are project-authored, not Fractal's
- * proprietary tape model. Per-tap tape coloration, the guide's two-second
- * diffuser DSP, per-stage stereo filters/spread, ducker, envelope follower,
- * and full EQ page are not implemented. Project-authored 2nd-order
+ * proprietary tape model. Per-tap tape coloration, Fractal's four two-second
+ * Diffusor topology/DSP, per-stage stereo filters, a Diffusor output-filter
+ * LFO, Diffusor input-envelope swell, and the full EQ page are not
+ * implemented. The existing two project-authored Time LFOs do modulate the
+ * Diffusor's four stage reads, but their number, routing, and combined
+ * parameter model are not claimed to match the guide's Diffusor controls.
+ * Project-authored 2nd-order
  * constant-peak BPFs now shape the
  * feedback taps, with the documented Quad Tap Band exception kept outside its
  * feedback loop. They use bounded project ranges and do not reproduce

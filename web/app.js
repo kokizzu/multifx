@@ -9198,7 +9198,7 @@ function updateMultiDelayOptions() {
   multiDelayDiffusorPanel.classList.toggle("is-hidden", !diffusor && !quadTap && !quadTapBand && !quadTape);
   multiDelayDiffusorMasterFeedback.min = "0";
   multiDelayTopologyMasterHint.textContent = diffusor
-    ? "One project Master Feedback value controls feedback across all four all-pass stages; each stage has its own Time/Tempo. The project also provides separate post-chain L/R filters and mid/side spread; time/filter LFOs and input envelope swell remain unimplemented. Per-stage Feedback, tap Level/Pan, and cross-feedback are hidden. Project bounds are 10–200% Time and 0–90% Feedback."
+    ? "One project Master Feedback value controls feedback across all four all-pass stages; each stage has its own Time/Tempo. The existing project Time LFO controls also modulate the stage reads, without claiming the guide's exact control mapping. The project provides separate post-chain L/R filters and mid/side spread; a separate L/R output-filter LFO and input-envelope swell remain unimplemented. Per-stage Feedback, tap Level/Pan, and cross-feedback are hidden. Project bounds are 10–200% Time and 0–90% Feedback."
     : quadTapBand
       ? "Quad Tap Band-like mode filters the audible tap output after its feedback loop. Master Time scales all four delay times and Master Feedback scales each tap’s feedback setting. Per-tap Time/Tempo, Feedback, Level, and Pan remain available; cross-feedback is disabled. Project bounds are 10–200% Time and 0–200% Feedback Scale."
       : quadTape

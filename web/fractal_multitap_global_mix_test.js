@@ -294,6 +294,14 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
           String(diffusorSettings.masterQScale ?? 1);
         controls.diffusorStereoSpread.value =
           String(diffusorSettings.spreadPercent);
+        if (diffusorSettings.timeLfoDepthMs !== undefined) {
+          const timeLfo = controls.lfoControls[0];
+          timeLfo.waveform.value = "0";
+          timeLfo.phaseDegrees.value = "90";
+          timeLfo.rateMode.value = "0";
+          timeLfo.rateHz.value = "3";
+          timeLfo.depthMs.value = String(diffusorSettings.timeLfoDepthMs);
+        }
       }
       if (chorusEnabled) {
         controls.lineControls[0].timeMs.value = "10";
@@ -374,6 +382,16 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       { mix: 100, frequencyLeftHz: 350, frequencyRightHz: 2800,
         qLeft: 1.5, qRight: 2.5, spreadPercent: 100 },
     );
+    const diffusorTimeLfoOff = await captureAt(
+      false, 0, false, false, null, null, null,
+      { mix: 100, frequencyLeftHz: 1000, frequencyRightHz: 1000,
+        qLeft: 0, qRight: 0, spreadPercent: 0, timeLfoDepthMs: 0 },
+    );
+    const diffusorTimeLfoOn = await captureAt(
+      false, 0, false, false, null, null, null,
+      { mix: 100, frequencyLeftHz: 1000, frequencyRightHz: 1000,
+        qLeft: 0, qRight: 0, spreadPercent: 0, timeLfoDepthMs: 4 },
+    );
     const duckerCaptures = [];
     for (const [topology, name] of [
       [0, "quad-parallel"], [1, "quad-series"], [3, "quad-tap"],
@@ -422,11 +440,15 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
     const diffusorSpreadRms = rmsDifference(
       diffusorMono, diffusorWide, reference.channels,
     );
+    const diffusorTimeLfoRms = rmsDifference(
+      diffusorTimeLfoOff, diffusorTimeLfoOn, reference.channels,
+    );
     if (disabledRms.rms > 1.0e-7 || disabledRms.offsetFrames !== 0 ||
         enabledRms.rms < 1.0e-5 ||
         ringModRms.rms < 1.0e-5 || chorusRms.rms < 1.0e-5 ||
         bandpassRms.rms < 1.0e-5 || bandpassLfoRms.rms < 1.0e-5 ||
-        diffusorFilterRms.rms < 1.0e-5 || diffusorSpreadRms.rms < 1.0e-5) {
+        diffusorFilterRms.rms < 1.0e-5 || diffusorSpreadRms.rms < 1.0e-5 ||
+        diffusorTimeLfoRms.rms < 1.0e-5) {
       throw new Error(
         `Multi-Delay controls failed: disabled Global Mix RMS ${disabledRms.rms} ` +
         `(offset ${disabledRms.offsetFrames} frames), enabled Global Mix RMS ` +
@@ -435,7 +457,8 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         `RMS ${chorusRms.rms} (offset ${chorusRms.offsetFrames} frames), Feedback BPF ` +
         `RMS ${bandpassRms.rms} (offset ${bandpassRms.offsetFrames} frames), Filter LFO ` +
         `RMS ${bandpassLfoRms.rms} (offset ${bandpassLfoRms.offsetFrames} frames), Diffusor filters ` +
-        `RMS ${diffusorFilterRms.rms}, spread RMS ${diffusorSpreadRms.rms}.`,
+        `RMS ${diffusorFilterRms.rms}, spread RMS ${diffusorSpreadRms.rms}, ` +
+        `Diffusor Time LFO RMS ${diffusorTimeLfoRms.rms}.`,
       );
     }
     if (dryDuckerDifference.rms > 1.0e-7 ||
@@ -463,6 +486,7 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       feedbackBandpassLfoCaptureOffsetFrames: bandpassLfoRms.offsetFrames,
       diffusorFilterOutputDifferenceRms: diffusorFilterRms.rms,
       diffusorStereoSpreadOutputDifferenceRms: diffusorSpreadRms.rms,
+      diffusorTimeLfoOutputDifferenceRms: diffusorTimeLfoRms.rms,
       duckerTopologies: duckerCaptures,
       dryDuckerOutputDifferenceRms: dryDuckerDifference.rms,
       channels: reference.channels,

@@ -1115,6 +1115,43 @@ void test_quad_diffusor_stereo_filters_and_spread() {
             "reset must clear Diffusor filter state for repeatable output");
 }
 
+void test_quad_diffusor_uses_existing_project_time_lfo() {
+    const auto render = [](float depth_ms) {
+        auto parameters = impulse_parameters();
+        parameters.topology = tabletfx::MultiDelayTopology::quad_diffusor;
+        parameters.master_feedback = 0.5F;
+        parameters.mix = 1.0F;
+        parameters.time_lfo[0].waveform =
+            tabletfx::MultiDelayLfoWaveform::sine;
+        parameters.time_lfo[0].phase_degrees = 90.0F;
+        parameters.time_lfo[0].rate_hz = 3.0F;
+        parameters.time_lfo[0].depth_ms = depth_ms;
+
+        tabletfx::MultiDelay delay(8000.0F, 100.0F, parameters);
+        std::vector<float> audio(4096U);
+        for (std::size_t frame = 0; frame < audio.size(); ++frame) {
+            audio[frame] = 0.5F * std::sin(
+                2.0F * 3.14159265358979323846F * 220.0F *
+                static_cast<float>(frame) / 8000.0F);
+        }
+        delay.process(audio, 1U);
+        return audio;
+    };
+
+    const auto disabled = render(0.0F);
+    const auto enabled = render(4.0F);
+    double difference_energy = 0.0;
+    for (std::size_t frame = 0; frame < disabled.size(); ++frame) {
+        const double difference = static_cast<double>(enabled[frame]) -
+            static_cast<double>(disabled[frame]);
+        difference_energy += difference * difference;
+    }
+    const double difference_rms = std::sqrt(
+        difference_energy / static_cast<double>(disabled.size()));
+    require(difference_rms > 1.0e-4,
+            "project Time LFO depth must modulate Diffusor stage delay reads");
+}
+
 void test_time_lfo_zero_depth_bounds_and_all_waveforms() {
     const tabletfx::MultiDelayParameters defaults{};
     require(defaults.time_lfo[0].waveform == tabletfx::MultiDelayLfoWaveform::sine &&
@@ -1707,6 +1744,7 @@ int main() {
         test_quad_series_compounds_delays_and_routes_selected_feedback();
         test_quad_diffusor_allpass_chain_and_project_master_controls();
         test_quad_diffusor_stereo_filters_and_spread();
+        test_quad_diffusor_uses_existing_project_time_lfo();
         test_time_lfo_zero_depth_bounds_and_all_waveforms();
         test_time_lfo_phase_tempo_sync_fast_sync_and_random_reset();
         test_ring_mod_defaults_and_disabled_path_preserve_legacy_output();
