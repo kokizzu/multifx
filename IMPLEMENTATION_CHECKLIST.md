@@ -1774,5 +1774,7 @@ The six-model comparison and unresolved source gaps are tracked in `FLAGSHIP_EFF
 - [x] Build the shared Windows code with `make -s windows-cross-build` (102 targets) and pass `make -s test-windows-host` (1/1 WASAPI host processor test). This is cross-platform build/processor coverage, not physical Windows playback.
 - [x] Benchmark on Ryzen 9 5950X Release at 48 kHz stereo/128 frames, with 30,000 calls per profile. Across three runs, unity and −50 dB playback p95 were 0.0780% / 0.0870%, 0.054788% / 0.0540%, and 0.053250% / 0.057375% of the 2.666667 ms budget. One first-run deadline miss occurred in the −50 dB profile; the next two runs had 0/30,000 misses in both. p95 differences varied in sign, so a stable marginal CPU cost is not established. No new fixed latency or storage is added; detailed percentiles are in [LATENCY_AND_QUALITY.md](LATENCY_AND_QUALITY.md).
 - [x] Run `make -s test` (167/167 CTests; 13 fixture-safety and 6 descriptor tests), `make -s test-docs`, `make -s research-verify`, `jq empty research-state.json`, and `git diff --check`; all pass.
-- [ ] Commit the reviewed XR1 task files on `main`, push normally, and verify the exact commit on upstream `main`.
+- [x] Commit the reviewed XR1 task files on `main`, push normally, and verify commit `36fb229b2c26f3b602fc618d729fe1026338587c` on upstream `main` at zero ahead/behind.
 - [ ] Manual XR1 comparison/listening, installed firmware confirmation, and sustained Android/Linux/Windows device timing remain open.
+
+The handoff-named `make comparison-plan` and `make comparison-verify` targets are not defined in this checkout. The affected comparison rows were reviewed directly and `make -s test-docs` passes.
