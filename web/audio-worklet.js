@@ -337,6 +337,7 @@ function configurePlexDelay(module, chain, parameters = {}) {
     parameters.killDry ? 1 : 0,
     Number(parameters.globalMixEnabled ?? false),
     Number(parameters.globalMixOffsetPercentagePoints ?? 0),
+    Number(parameters.bypassMode ?? 1),
   );
   module._tf_chain_set_plex_delay_advanced(
     chain, Number(parameters.wetFilterType ?? 0),

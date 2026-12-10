@@ -68,6 +68,7 @@ void print_usage(const char* executable) {
                  " [--plex-delay-lfo-tempo-sync on|off]"
                  " [--plex-delay-lfo-division <note-division>]"
                  " [--plex-delay-tempo-bpm 20..300]"
+                 " [--plex-delay-bypass-mode thru|mute-fx-in]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -301,13 +302,18 @@ int main(int argc, char** argv) {
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::plex_delay) {
         const auto& delay = options.plex_delay;
+        const char* bypass_mode =
+            delay.bypass_mode == tabletfx::PlexDelayBypassMode::thru
+                ? "thru" : "mute-fx-in";
         std::cout << ", delay_lfo="
                   << (delay.delay_lfo_enabled ? "on" : "off")
                   << ", rate_hz=" << delay.delay_lfo_rate_hz
                   << ", depth_ms=" << delay.delay_lfo_depth_ms
                   << ", tempo_sync="
                   << (delay.delay_lfo_tempo_sync ? "on" : "off")
-                  << ", tempo_bpm=" << delay.tempo_bpm;
+                  << ", tempo_bpm=" << delay.tempo_bpm
+                  << ", bypass_mode=" << bypass_mode
+                  << " (project-authored choices)";
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::plate_reverb) {

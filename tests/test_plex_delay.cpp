@@ -98,17 +98,20 @@ void test_mute_fx_in_bypass_passes_dry_and_spills_tail_without_allocations() {
             "project THRU bypass should preserve input exactly");
 }
 
-void report_mute_fx_in_bypass_callback_cost() {
+void report_project_bypass_callback_cost() {
     constexpr std::size_t measurement_count = 10000U;
     constexpr std::size_t maximum_callback_frames = 128U;
     constexpr std::size_t transient_tail_scratch_bytes =
         maximum_callback_frames * 2U * sizeof(float);
-    const auto measure_callback_size = [&](std::size_t callback_frames) {
+    const auto measure_callback_size = [&](
+        std::size_t callback_frames,
+        tabletfx::PlexDelayBypassMode bypass_mode,
+        const char* mode_name) {
         const std::size_t callback_samples = callback_frames * 2U;
         const double callback_budget_nanoseconds =
             1000000000.0 * static_cast<double>(callback_frames) / 48000.0;
         tabletfx::PlexDelayParameters parameters;
-        parameters.bypass_mode = tabletfx::PlexDelayBypassMode::mute_fx_in;
+        parameters.bypass_mode = bypass_mode;
         tabletfx::PlexDelay delay(48000.0F, 2000.0F, parameters);
         const std::size_t memory_before = delay.memory_bytes();
         std::array<float, maximum_callback_frames * 2U> audio{};
@@ -145,7 +148,7 @@ void report_mute_fx_in_bypass_callback_cost() {
             return 100.0 * nanoseconds / callback_budget_nanoseconds;
         };
         const std::size_t memory_after = delay.memory_bytes();
-        std::cout << "MUTE FX IN Plex bypass CPU (48 kHz stereo, "
+        std::cout << mode_name << " Plex bypass CPU (48 kHz stereo, "
                   << callback_frames << " frames, " << measurement_count
                   << " callbacks): state_bytes=" << memory_before
                   << " memory_delta_bytes="
@@ -161,8 +164,15 @@ void report_mute_fx_in_bypass_callback_cost() {
                   << " deadline_misses=" << deadline_misses << "/"
                   << measurement_count << "\n";
     };
-    measure_callback_size(64U);
-    measure_callback_size(128U);
+    for (const auto callback_frames :
+         std::array<std::size_t, 2U>{64U, 128U}) {
+        measure_callback_size(callback_frames,
+                              tabletfx::PlexDelayBypassMode::thru,
+                              "THRU");
+        measure_callback_size(callback_frames,
+                              tabletfx::PlexDelayBypassMode::mute_fx_in,
+                              "MUTE FX IN");
+    }
 }
 } // namespace
 
@@ -1049,7 +1059,7 @@ void test_stereo_spread_and_advanced_bounds() {
 int main() {
     try {
         test_mute_fx_in_bypass_passes_dry_and_spills_tail_without_allocations();
-        report_mute_fx_in_bypass_callback_cost();
+        report_project_bypass_callback_cost();
         test_line_timing_count_pan_and_dry_path();
         test_kill_dry_removes_direct_signal_and_keeps_wet_output();
         test_project_global_mix_offset_defaults_clamps_and_preserves_base_mix();

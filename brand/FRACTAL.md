@@ -797,3 +797,19 @@ Sources:
 - [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026 edition; Plex Delay, printed p. 90; checked 2026-12-11.
 - [FM9 downloads and firmware](https://www.fractalaudio.com/fm9-downloads/) — v12.0 Original/Turbo listing checked 2026-12-11; Mark II Turbo not separately named.
 - [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit) — exact product revision.
+
+## FM9-family Plex Delay bypass-mode role coverage (2026-12-11)
+
+The November 2026 [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf), printed p. 90, lists Plex Delay Mix-page controls including Bypass, Bypass Mode, and spillover. It does not publish Plex-specific Bypass Mode choices or a default. The [FM9 downloads page](https://www.fractalaudio.com/fm9-downloads/) lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo separately; exact applicability to the comparison candidate and its installed firmware remain unknown.
+
+TabletFX exposes project-authored THRU and MUTE FX IN choices on the existing Delay picker ID 76; MUTE FX IN remains the default. THRU returns the incoming block unchanged. MUTE FX IN feeds zero into the existing delay state and combines its tail with dry input under the existing project Mix/Level/Balance law. This does not establish Fractal's Plex choices, setting, processing, tail behavior, or sound parity. No picker row, active inventory item, delay ring, or persistent processor state was added. The mode adds no fixed dry latency or processing allocation; the existing fixed tail scratch array is 1,024 B (not a measurement of total compiler stack use).
+
+`make -s test-plex-delay-bypass-metrics`, `make -s test-windows-host`, `make -s web-test-fractal-plex-detune`, and `make -s windows-cross-build` pass. HeadlessChrome 151 Play on local prerecorded Guitar-TECHS DI verifies the default MUTE FX IN route and explicit THRU route; the latter is sample-identical at Mix 0% and 50%, while MUTE FX IN preserves dry Mix scaling and a decaying tail. Active browser/WASM Plex state is 1,312,392 B. Three Linux Release benchmark runs at 48 kHz stereo, 64- and 128-frame callbacks, and 10,000 timed calls/profile measured zero deadline misses. The detailed per-mode percentiles are recorded in `LATENCY_AND_QUALITY.md`; they are processor-call wall time as a share of a desktop callback budget, not Fractal DSP or target-device load.
+
+The Windows live host accepts `--plex-delay-bypass-mode thru|mute-fx-in` only with `--effect plex-delay`; omission keeps MUTE FX IN. Parser/processor tests and the MinGW Windows cross-build pass, but physical Windows playback remains untested. Human listening, exact Mark II Turbo/firmware applicability, and sustained target-device timing remain open.
+
+Sources checked 2026-12-11:
+
+- [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026 cover; Plex Delay Mix page printed p. 90; lists Bypass, Bypass Mode, and spillover, without Plex-specific choices/defaults.
+- [FM9 downloads and firmware](https://www.fractalaudio.com/fm9-downloads/) — v12.0 listing for Original/Turbo; does not separately establish Mark II Turbo applicability.
+- [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit) — exact comparison candidate.

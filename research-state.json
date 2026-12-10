@@ -6,44 +6,44 @@
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "cf84f39f246ae6085f850ec47b873a255ccbe3ce",
   "latest_audit": {
-    "name": "Fractal FM9-family Reverb frequency-dependent decay — project-authored Room mapping",
+    "name": "Fractal FM9-family Plex Delay Bypass Mode — project-authored browser/WASM and Windows controls",
     "date": "2026-12-11",
-    "device": "Fractal FM9 Mark II Turbo comparison candidate; installed firmware unknown.",
-    "feature": "Project-authored low/high frequency decay controls on existing Room Reverb ID 28; no new picker row or model-count change.",
-    "category": "Reverb",
-    "picker_index": 28,
-    "display_number": 29,
-    "documented_controls": "The November 2026 Blocks Guide, printed p. 94, describes the Reverb block as multi-band and names Crossover Frequency, Low Freq Time, and High Freq Time for low/high decay behavior. It gives shortening high-frequency decay in an absorptive room as an example. For Spring types, the Basic page instead shows Time, Tone, Dwell, Predelay, Size, and Number of Springs. Numeric bounds/defaults and DSP cost are not published; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "project_controls": "Project-authored one-pole split of existing damped comb feedback, Off by default. Crossover is 80 Hz to min(8 kHz, 0.4 x sample rate), 500 Hz default; Low/High Freq Time are 0.15–8 s, both 0.8 s default. Changes use a 20 ms ramp, and enabling seeds both band times from the current Decay value. Equal band times reproduce the legacy damped feedback response. Native state is 116,088 B (+216 B from 115,872 B); active browser/WASM state is 115,876 B (+220 B from 115,656 B). No new delay buffer, fixed path latency, or process allocation. These ranges/defaults/topology are project-authored, not Fractal settings or parity.",
-    "status": "Feature commit cf84f39f246ae6085f850ec47b873a255ccbe3ce is verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM, Windows, full-suite, and isolated performance checks pass; manual/device checks remain.",
+    "device": "Fractal FM9 Mark II Turbo comparison candidate; exact firmware applicability and installed firmware unknown.",
+    "feature": "Project-authored THRU and MUTE FX IN Bypass Mode choices on existing Plex Matrix Delay ID 76; MUTE FX IN default; no new picker row or inventory item.",
+    "category": "Delay",
+    "picker_index": 76,
+    "display_number": 77,
+    "documented_controls": "The November 2026 Blocks Guide, printed p. 90, lists Plex Delay Bypass, Bypass Mode, and spillover. It does not publish Plex-specific mode choices or a default. FM9 downloads list firmware v12.0 for Original/Turbo but do not separately name Mark II Turbo.",
+    "project_controls": "THRU returns input unchanged. MUTE FX IN advances the existing delay state with zero input and mixes the existing tail with dry input under project Mix/Level/Balance. MUTE FX IN remains default. No new picker row, ring, persistent state, fixed dry latency, or processing allocation is added; existing fixed tail scratch array is 1,024 B (not total compiler stack). Native state is 1,312,536 B and active WASM state is 1,312,392 B.",
+    "status": "Native, browser/WASM, Windows host, cross-build, full tests, documentation/state validation, and three-run CPU measurements pass; publication pending. Manual device checks remain.",
     "verification": {
-      "native": "make -s test-room-reverb and make -s test pass; all 167 CTests, 13 fixture-safety checks, and 6 effect-descriptor checks pass. Focused tests cover defaults, bounds/non-finite fallback, distinct low/high tails, equal-time response, ramp partition invariance, reset, and no process allocations.",
-      "browser": "make -s web-test-room-reverb-tail-modes passes HeadlessChrome 151 Play using existing local prerecorded stereo Guitar-TECHS DI through categorized Reverb ID 28. Default-Off/ranges and UI-to-WASM routing pass; swapped Low/High times of 3 s and 0.18 s change the captured output by RMS 0.0450108. Active Room WASM state is 115,876 B. This demonstrates fixture routing, not listening quality or hardware parity.",
-      "windows": "make -s test-windows-host passes live-host option/bounds and processor output tests; make -s windows-cross-build builds and links all 102 MinGW targets, including the live host and Room benchmark. The test harness default Room callback profile measured p50/p95/max 0.2341/0.2768/0.2946% of the 2.6667 ms budget; it is not an isolated frequency-decay measurement. Physical Windows playback remains untested.",
-      "performance": "Three AMD Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames (2.6667 ms), 3,000 warm-up and 20,000 measured calls/profile. Median-of-run p50/p95/p99/p99.9/max callback-budget shares: Off 0.1733/0.3019/0.3540/0.5329/1.6763%; enabled equal 1.8/1.8 s 0.1890/0.2876/0.4114/0.6866/1.8450%; Low/High 3.0/0.3 s 0.1852/0.1932/0.3799/0.5153/2.6600%; 0.3/3.0 s 0.1872/0.3480/0.4163/0.7654/3.3710%. All profiles had 0/20,000 deadline misses and zero callback allocations. Median p50 increase is 0.0119–0.0157 percentage points; p95 differences vary by run, and measurements do not establish stable device DSP cost. Native state is 116,088 B in all profiles; no buffer or fixed latency is added.",
-      "documentation": "brand/FRACTAL.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json are synchronized. make -s test and make -s test-docs pass; make -s research-verify, jq empty research-state.json, and git diff --check are run after applying this ledger update. No workflow files changed."
+      "native": "make -s test-plex-delay-bypass-metrics passes focused native mode and tail behavior, zero process-allocation, and callback benchmark checks. make -s test passes 167/167 CTests plus 13 fixture-safety, 6 descriptor, and Chrome startup tests.",
+      "browser": "make -s web-test-fractal-plex-detune passes HeadlessChrome 151 Play with existing local prerecorded Guitar-TECHS DI. THRU output at Mix 0% and 50% is sample-identical; MUTE FX IN retains dry Mix scaling and the existing tail. Active Plex WASM state is 1,312,392 B.",
+      "windows": "make -s test-windows-host passes live-host option/default/invalid/wrong-effect and processor tests. make -s windows-cross-build passes MinGW build. Physical Windows playback remains untested.",
+      "performance": "Three Linux Release runs, 48 kHz stereo, 10,000 calls/profile, 64- and 128-frame callbacks, 0/10,000 deadline misses. Median per-run percentile shares of callback budget: THRU 64f 0.0015/0.00225/0.00225/0.00225/0.17475%; MUTE 64f 0.33675/0.557325/0.705075/1.35157/3.00233%; THRU 128f 0.00075/0.001125/0.001125/0.001125/0.16275%; MUTE 128f 0.334875/0.539625/0.673538/0.999375/2.3892% (p50/p95/p99/p99.9/max). These are desktop processor-call times, not hardware DSP or target-device estimates. State 1,312,536 B; persistent memory delta 0 B; no process allocation or fixed latency; scratch array capacity 1,024 B.",
+      "documentation": "Canonical Fractal, six-model comparison, effects matrix, implementation checklist, and latency report are synchronized. make -s test-docs verified 330 source requirements and 352 tracked rows; make -s test and make -s test-windows-host pass; make -s windows-cross-build and make -s web-test-fractal-plex-detune pass. make -s research-verify reports 170 completed checkpoints and 18 queued items; jq empty and git diff --check pass."
     },
     "remaining": [
       "Human listening and physical Fractal comparison.",
-      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "Exact FM9 Mark II Turbo applicability and installed hardware firmware remain unknown.",
       "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual.",
-      "Fractal ranges, defaults, algorithm, DSP, latency, and sound parity remain unverified."
+      "The Guide does not disclose Plex-specific Bypass Mode choices/default; project behavior is not vendor parity."
     ],
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026 cover; Reverb controls printed p. 94; checked 2026-12-11. Names Crossover Frequency, Low Freq Time, High Freq Time and describes their low/high decay role; Spring Basic page lists a different control set. No numeric bounds/defaults or DSP cost published."
+        "revision": "November 2026 cover; Plex Delay Mix page printed p. 90; checked 2026-12-11. Lists Bypass, Bypass Mode, and spillover; no Plex-specific choices/defaults."
       },
       {
         "title": "FM9 downloads and firmware",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-11. FM9 family listing does not separately establish Mark II Turbo firmware applicability; installed hardware firmware is unknown."
+        "revision": "Checked 2026-12-11. Firmware v12.0 lists FM9 Original/Turbo; Mark II Turbo applicability and installed firmware remain unconfirmed."
       },
       {
         "title": "FM9 Mark II Turbo product page",
         "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
-        "revision": "Exact comparison-candidate product page; checked 2026-12-11."
+        "revision": "Exact comparison-candidate model page; checked 2026-12-11."
       }
     ],
     "official_source": {
@@ -58,7 +58,7 @@
       "https://www.fractalaudio.com/fm9-downloads/",
       "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
     ],
-    "qualification": "This is project-authored control-role coverage on existing Schroeder-style Room Reverb ID 28. Fractal documents parameter roles but not the project ranges/defaults, algorithm, DSP, or latency. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown. Do not claim Fractal settings or sound parity; active effect membership and picker IDs are unchanged."
+    "qualification": "Project-authored behavior on existing Delay ID 76. The November 2026 Guide identifies the Bypass Mode control but not Plex-specific choices/defaults. Exact Mark II Turbo applicability and installed firmware remain unknown. Do not claim Fractal mode choices, settings, DSP, tail behavior, or sound parity; inventory membership is unchanged."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -4995,21 +4995,76 @@
         "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
       ],
       "qualification": "This is project-authored control-role coverage on existing Schroeder-style Room Reverb ID 28. Fractal documents parameter roles but not the project ranges/defaults, algorithm, DSP, or latency. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown. Do not claim Fractal settings or sound parity; active effect membership and picker IDs are unchanged."
+    },
+    {
+      "name": "Fractal FM9-family Plex Delay Bypass Mode — project-authored browser/WASM and Windows controls",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 Mark II Turbo comparison candidate; exact firmware applicability and installed firmware unknown.",
+      "feature": "Project-authored THRU and MUTE FX IN Bypass Mode choices on existing Plex Matrix Delay ID 76; MUTE FX IN default; no new picker row or inventory item.",
+      "category": "Delay",
+      "picker_index": 76,
+      "display_number": 77,
+      "documented_controls": "The November 2026 Blocks Guide, printed p. 90, lists Plex Delay Bypass, Bypass Mode, and spillover. It does not publish Plex-specific mode choices or a default. FM9 downloads list firmware v12.0 for Original/Turbo but do not separately name Mark II Turbo.",
+      "project_controls": "THRU returns input unchanged. MUTE FX IN advances the existing delay state with zero input and mixes the existing tail with dry input under project Mix/Level/Balance. MUTE FX IN remains default. No new picker row, ring, persistent state, fixed dry latency, or processing allocation is added; existing fixed tail scratch array is 1,024 B (not total compiler stack). Native state is 1,312,536 B and active WASM state is 1,312,392 B.",
+      "status": "Native, browser/WASM, Windows host, cross-build, full tests, documentation/state validation, and three-run CPU measurements pass; publication pending. Manual device checks remain.",
+      "verification": {
+        "native": "make -s test-plex-delay-bypass-metrics passes focused native mode and tail behavior, zero process-allocation, and callback benchmark checks. make -s test passes 167/167 CTests plus 13 fixture-safety, 6 descriptor, and Chrome startup tests.",
+        "browser": "make -s web-test-fractal-plex-detune passes HeadlessChrome 151 Play with existing local prerecorded Guitar-TECHS DI. THRU output at Mix 0% and 50% is sample-identical; MUTE FX IN retains dry Mix scaling and the existing tail. Active Plex WASM state is 1,312,392 B.",
+        "windows": "make -s test-windows-host passes live-host option/default/invalid/wrong-effect and processor tests. make -s windows-cross-build passes MinGW build. Physical Windows playback remains untested.",
+        "performance": "Three Linux Release runs, 48 kHz stereo, 10,000 calls/profile, 64- and 128-frame callbacks, 0/10,000 deadline misses. Median per-run percentile shares of callback budget: THRU 64f 0.0015/0.00225/0.00225/0.00225/0.17475%; MUTE 64f 0.33675/0.557325/0.705075/1.35157/3.00233%; THRU 128f 0.00075/0.001125/0.001125/0.001125/0.16275%; MUTE 128f 0.334875/0.539625/0.673538/0.999375/2.3892% (p50/p95/p99/p99.9/max). These are desktop processor-call times, not hardware DSP or target-device estimates. State 1,312,536 B; persistent memory delta 0 B; no process allocation or fixed latency; scratch array capacity 1,024 B.",
+        "documentation": "Canonical Fractal, six-model comparison, effects matrix, implementation checklist, and latency report are synchronized. make -s test-docs verified 330 source requirements and 352 tracked rows; make -s test and make -s test-windows-host pass; make -s windows-cross-build and make -s web-test-fractal-plex-detune pass. make -s research-verify reports 170 completed checkpoints and 18 queued items; jq empty and git diff --check pass."
+      },
+      "remaining": [
+        "Human listening and physical Fractal comparison.",
+        "Exact FM9 Mark II Turbo applicability and installed hardware firmware remain unknown.",
+        "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "The Guide does not disclose Plex-specific Bypass Mode choices/default; project behavior is not vendor parity."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026 cover; Plex Delay Mix page printed p. 90; checked 2026-12-11. Lists Bypass, Bypass Mode, and spillover; no Plex-specific choices/defaults."
+        },
+        {
+          "title": "FM9 downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11. Firmware v12.0 lists FM9 Original/Turbo; Mark II Turbo applicability and installed firmware remain unconfirmed."
+        },
+        {
+          "title": "FM9 Mark II Turbo product page",
+          "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+          "revision": "Exact comparison-candidate model page; checked 2026-12-11."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+      ],
+      "qualification": "Project-authored behavior on existing Delay ID 76. The November 2026 Guide identifies the Bypass Mode control but not Plex-specific choices/defaults. Exact Mark II Turbo applicability and installed firmware remain unknown. Do not claim Fractal mode choices, settings, DSP, tail behavior, or sound parity; inventory membership is unchanged."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Plex Delay time-LFO — project-authored Delay mapping",
-    "date": "2026-12-11",
-    "category": "Delay",
-    "picker_index": 76,
-    "status": "Feature commit ae3e79dba9340a906e38595bfcfb5f2a98ae2073 and browser-test commit 6fe94e79e2b009c225cbd69c4cf89eb2b1efabb3 are verified on origin/main at zero ahead/behind. Native, CLI, browser/WASM, Windows, and desktop performance checks pass; human/device checks remain. Revalidation recorded at published HEAD 6fe94e79e2b009c225cbd69c4cf89eb2b1efabb3."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Reverb frequency-dependent decay — project-authored Room mapping",
     "date": "2026-12-11",
     "category": "Reverb",
     "picker_index": 28,
     "status": "Feature commit cf84f39f246ae6085f850ec47b873a255ccbe3ce is verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM, Windows, full-suite, and isolated performance checks pass; manual/device checks remain."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Plex Delay Bypass Mode — project-authored browser/WASM and Windows controls",
+    "date": "2026-12-11",
+    "category": "Delay",
+    "picker_index": 76,
+    "status": "Native, browser/WASM, Windows host, cross-build, full tests, documentation/state validation, and three-run CPU measurements pass; publication pending. Manual device checks remain."
   },
   "next_research": [
     {
@@ -7271,6 +7326,61 @@
         "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
       ],
       "qualification": "This is project-authored control-role coverage on existing Schroeder-style Room Reverb ID 28. Fractal documents parameter roles but not the project ranges/defaults, algorithm, DSP, or latency. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown. Do not claim Fractal settings or sound parity; active effect membership and picker IDs are unchanged."
+    },
+    {
+      "name": "Fractal FM9-family Plex Delay Bypass Mode — project-authored browser/WASM and Windows controls",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 Mark II Turbo comparison candidate; exact firmware applicability and installed firmware unknown.",
+      "feature": "Project-authored THRU and MUTE FX IN Bypass Mode choices on existing Plex Matrix Delay ID 76; MUTE FX IN default; no new picker row or inventory item.",
+      "category": "Delay",
+      "picker_index": 76,
+      "display_number": 77,
+      "documented_controls": "The November 2026 Blocks Guide, printed p. 90, lists Plex Delay Bypass, Bypass Mode, and spillover. It does not publish Plex-specific mode choices or a default. FM9 downloads list firmware v12.0 for Original/Turbo but do not separately name Mark II Turbo.",
+      "project_controls": "THRU returns input unchanged. MUTE FX IN advances the existing delay state with zero input and mixes the existing tail with dry input under project Mix/Level/Balance. MUTE FX IN remains default. No new picker row, ring, persistent state, fixed dry latency, or processing allocation is added; existing fixed tail scratch array is 1,024 B (not total compiler stack). Native state is 1,312,536 B and active WASM state is 1,312,392 B.",
+      "status": "Native, browser/WASM, Windows host, cross-build, full tests, documentation/state validation, and three-run CPU measurements pass; publication pending. Manual device checks remain.",
+      "verification": {
+        "native": "make -s test-plex-delay-bypass-metrics passes focused native mode and tail behavior, zero process-allocation, and callback benchmark checks. make -s test passes 167/167 CTests plus 13 fixture-safety, 6 descriptor, and Chrome startup tests.",
+        "browser": "make -s web-test-fractal-plex-detune passes HeadlessChrome 151 Play with existing local prerecorded Guitar-TECHS DI. THRU output at Mix 0% and 50% is sample-identical; MUTE FX IN retains dry Mix scaling and the existing tail. Active Plex WASM state is 1,312,392 B.",
+        "windows": "make -s test-windows-host passes live-host option/default/invalid/wrong-effect and processor tests. make -s windows-cross-build passes MinGW build. Physical Windows playback remains untested.",
+        "performance": "Three Linux Release runs, 48 kHz stereo, 10,000 calls/profile, 64- and 128-frame callbacks, 0/10,000 deadline misses. Median per-run percentile shares of callback budget: THRU 64f 0.0015/0.00225/0.00225/0.00225/0.17475%; MUTE 64f 0.33675/0.557325/0.705075/1.35157/3.00233%; THRU 128f 0.00075/0.001125/0.001125/0.001125/0.16275%; MUTE 128f 0.334875/0.539625/0.673538/0.999375/2.3892% (p50/p95/p99/p99.9/max). These are desktop processor-call times, not hardware DSP or target-device estimates. State 1,312,536 B; persistent memory delta 0 B; no process allocation or fixed latency; scratch array capacity 1,024 B.",
+        "documentation": "Canonical Fractal, six-model comparison, effects matrix, implementation checklist, and latency report are synchronized. make -s test-docs verified 330 source requirements and 352 tracked rows; make -s test and make -s test-windows-host pass; make -s windows-cross-build and make -s web-test-fractal-plex-detune pass. make -s research-verify reports 170 completed checkpoints and 18 queued items; jq empty and git diff --check pass."
+      },
+      "remaining": [
+        "Human listening and physical Fractal comparison.",
+        "Exact FM9 Mark II Turbo applicability and installed hardware firmware remain unknown.",
+        "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "The Guide does not disclose Plex-specific Bypass Mode choices/default; project behavior is not vendor parity."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026 cover; Plex Delay Mix page printed p. 90; checked 2026-12-11. Lists Bypass, Bypass Mode, and spillover; no Plex-specific choices/defaults."
+        },
+        {
+          "title": "FM9 downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11. Firmware v12.0 lists FM9 Original/Turbo; Mark II Turbo applicability and installed firmware remain unconfirmed."
+        },
+        {
+          "title": "FM9 Mark II Turbo product page",
+          "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+          "revision": "Exact comparison-candidate model page; checked 2026-12-11."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+      ],
+      "qualification": "Project-authored behavior on existing Delay ID 76. The November 2026 Guide identifies the Bypass Mode control but not Plex-specific choices/defaults. Exact Mark II Turbo applicability and installed firmware remain unknown. Do not claim Fractal mode choices, settings, DSP, tail behavior, or sound parity; inventory membership is unchanged."
     }
   ],
   "constraints": [

@@ -377,6 +377,25 @@ bool parse_wasapi_live_host_options(
             plex_delay_option_seen = true;
             continue;
         }
+        if (option == "--plex-delay-bypass-mode") {
+            if (argument >= arguments.size()) {
+                error = "--plex-delay-bypass-mode requires thru or mute-fx-in";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            if (value == "thru") {
+                parsed.plex_delay.bypass_mode =
+                    PlexDelayBypassMode::thru;
+            } else if (value == "mute-fx-in") {
+                parsed.plex_delay.bypass_mode =
+                    PlexDelayBypassMode::mute_fx_in;
+            } else {
+                error = "--plex-delay-bypass-mode requires thru or mute-fx-in";
+                return false;
+            }
+            plex_delay_option_seen = true;
+            continue;
+        }
         if (option == "--plex-delay-lfo-rate-hz" ||
             option == "--plex-delay-lfo-depth-ms" ||
             option == "--plex-delay-tempo-bpm") {
@@ -975,7 +994,7 @@ bool parse_wasapi_live_host_options(
     }
     if (plex_delay_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::plex_delay) {
-        error = "Plex Delay LFO controls require --effect plex-delay";
+        error = "Plex Delay controls require --effect plex-delay";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

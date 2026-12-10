@@ -2520,7 +2520,8 @@ public:
         std::uint32_t input_select, float input_diffusion_mix,
         float input_diffusion_time_ms,
         std::uint32_t kill_dry, std::uint32_t global_mix_enabled,
-        float global_mix_offset_percentage_points) noexcept {
+        float global_mix_offset_percentage_points,
+        std::uint32_t bypass_mode) noexcept {
         auto* delay = static_cast<tabletfx::PlexDelay*>(
             effects_[76].effect.get());
         auto parameters = delay->parameters();
@@ -2549,6 +2550,9 @@ public:
         parameters.kill_dry = kill_dry != 0U;
         parameters.level_db = level_db;
         parameters.balance = balance;
+        parameters.bypass_mode = bypass_mode == 0U
+            ? tabletfx::PlexDelayBypassMode::thru
+            : tabletfx::PlexDelayBypassMode::mute_fx_in;
         delay->configure(parameters);
     }
 
@@ -9422,14 +9426,16 @@ TABLETFX_WASM_EXPORT void tf_chain_set_plex_delay_global(
     std::uint32_t input_select, float input_diffusion_mix,
     float input_diffusion_time_ms, std::uint32_t kill_dry,
     std::uint32_t global_mix_enabled,
-    float global_mix_offset_percentage_points) noexcept {
+    float global_mix_offset_percentage_points,
+    std::uint32_t bypass_mode) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_plex_delay_global(
             active_lines, tempo_bpm, master_time, master_level, master_pan,
             decay_seconds, diffusion, low_cut_hz, high_cut_hz,
             pre_delay_ms, stack_mode, input_gain_db, mix, level_db, balance,
             input_select, input_diffusion_mix, input_diffusion_time_ms,
-            kill_dry, global_mix_enabled, global_mix_offset_percentage_points);
+            kill_dry, global_mix_enabled, global_mix_offset_percentage_points,
+            bypass_mode);
     }
 }
 

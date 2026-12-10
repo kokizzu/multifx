@@ -75,6 +75,8 @@ bool test_live_host_option_parser() {
                     !options.plex_delay.delay_lfo_tempo_sync &&
                     options.plex_delay.delay_lfo_division ==
                         tabletfx::DelayDivision::quarter &&
+                    options.plex_delay.bypass_mode ==
+                        tabletfx::PlexDelayBypassMode::mute_fx_in &&
                     !options.manual_thru_zero_flanger.tempo_sync &&
                     options.manual_thru_zero_flanger.tempo_bpm == 120.0F &&
                     options.manual_thru_zero_flanger.tap_division ==
@@ -91,6 +93,28 @@ bool test_live_host_option_parser() {
                         options.five_band_parametric_eq.bands.end(),
                         [](const auto& band) { return band.enabled; }),
                 "Windows output EQ starts bypassed and Five-band EQ starts enabled")) return false;
+
+    constexpr std::array<std::string_view, 4U> plex_bypass_thru_args{
+        "--effect", "plex-delay", "--plex-delay-bypass-mode", "thru"};
+    constexpr std::array<std::string_view, 4U> plex_bypass_mute_fx_in_args{
+        "--effect", "plex-delay", "--plex-delay-bypass-mode", "mute-fx-in"};
+    constexpr std::array<std::string_view, 4U> plex_bypass_invalid_args{
+        "--effect", "plex-delay", "--plex-delay-bypass-mode", "mute"};
+    constexpr std::array<std::string_view, 4U> plex_bypass_wrong_effect_args{
+        "--effect", "peak-limiter", "--plex-delay-bypass-mode", "thru"};
+    if (!expect(parse_wasapi_live_host_options(
+                    plex_bypass_thru_args, options, error) &&
+                    options.plex_delay.bypass_mode ==
+                        tabletfx::PlexDelayBypassMode::thru &&
+                    parse_wasapi_live_host_options(
+                        plex_bypass_mute_fx_in_args, options, error) &&
+                    options.plex_delay.bypass_mode ==
+                        tabletfx::PlexDelayBypassMode::mute_fx_in &&
+                    !parse_wasapi_live_host_options(
+                        plex_bypass_invalid_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        plex_bypass_wrong_effect_args, options, error),
+                "parse project Plex Delay bypass choices and reject invalid use")) return false;
 
     constexpr std::array<std::string_view, 12U> plex_delay_lfo_args{
         "--effect", "plex-delay",

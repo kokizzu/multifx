@@ -7763,6 +7763,7 @@ function updatePlexDelayOptions() {
     pitchShiftEnabled,
     pitchMode,
     pitchGranuleLengthMs,
+    bypassMode: value("bypassMode"),
     masterPitch: pitchShiftMode ? value("masterPitch") / 100 : 1,
     masterDetune: value("masterDetune") / 100,
     pitchDirection: pitchShiftMode ? value("pitchDirection") : 0,
@@ -7848,6 +7849,8 @@ function updatePlexDelayOptions() {
     pitchMode: pitchMode === "detune"
       ? "Plex Detune · project-authored"
       : pitchMode === "shift" ? "Plex Shift · project-authored" : "Plex Delay",
+    bypassMode: parameters.bypassMode === 0
+      ? "THRU · project choice" : "MUTE FX IN · project default",
     pitchGranuleLengthMs: `${parameters.pitchGranuleLengthMs.toFixed(3)} ms`,
     masterPitch: `${Math.round(parameters.masterPitch * 100)}%`,
     masterDetune: `${Math.round(parameters.masterDetune * 100)}%`,
@@ -19926,6 +19929,13 @@ async function runFractalPlexBypassBrowserSmokeTest(reference, captureView, capt
     if (!row || row.dataset.category !== "delay" || !bypassCheckbox) {
       throw new Error("Plex Delay ID 76 must remain available under the Delay category.");
     }
+    const bypassModeControl = plexDelayGlobalControls.find(
+      (control) => control.dataset.plexGlobal === "bypassMode",
+    );
+    if (!bypassModeControl || bypassModeControl.value !== "1" ||
+        bypassModeControl.options.length !== 2) {
+      throw new Error("Plex Delay must expose the default project MUTE FX IN bypass mode.");
+    }
     effectCategoryFilter.value = "delay";
     updateEffectBrowser();
     await audioContext.resume();
@@ -19958,6 +19968,7 @@ async function runFractalPlexBypassBrowserSmokeTest(reference, captureView, capt
     const configure = (mixPercent) => {
       for (const [name, value] of Object.entries({
         pitchMode: "delay", activeLines: 1, inputSelect: 0,
+        bypassMode: 1,
         tempoBpm: 120, masterTime: 1, masterLevel: 100, masterPan: 100,
         decaySeconds: 0.5, diffusion: 0, inputDiffusionMix: 0,
         inputDiffusionTimeMs: 20, lowCutHz: 20, highCutHz: 20000,
@@ -20029,6 +20040,44 @@ async function runFractalPlexBypassBrowserSmokeTest(reference, captureView, capt
     if (!Number.isFinite(dryRelativeRmsError) || dryRelativeRmsError > 0.02 ||
         hasNonFiniteDry || expectedDryMixRms < 1e-5) {
       throw new Error(`Plex MUTE FX IN dry-path Mix scaling failed: relative RMS level error=${dryRelativeRmsError}, full RMS=${dryFullRms}, 50% Mix RMS=${dryMixRms}.`);
+    }
+
+    configure(0);
+    setGlobal("bypassMode", 0);
+    updatePlexDelayOptions();
+    await setEffects(false);
+    const thruMix0 = await capturePlay();
+    configure(50);
+    setGlobal("bypassMode", 0);
+    updatePlexDelayOptions();
+    await setEffects(false);
+    const thruMix50 = await capturePlay();
+    if (thruMix0.length !== thruMix50.length) {
+      throw new Error("Plex THRU bypass Mix captures have different lengths.");
+    }
+    let thruMix0Squares = 0;
+    let thruMix50Squares = 0;
+    let thruMixErrorSquares = 0;
+    for (let index = 0; index < thruMix0.length; index += 1) {
+      const noMix = thruMix0[index];
+      const withMix = thruMix50[index];
+      if (!Number.isFinite(noMix) || !Number.isFinite(withMix)) {
+        throw new Error("Plex THRU bypass capture contains a non-finite sample.");
+      }
+      thruMix0Squares += noMix * noMix;
+      thruMix50Squares += withMix * withMix;
+      thruMixErrorSquares += (noMix - withMix) ** 2;
+    }
+    const thruMix0Rms = Math.sqrt(thruMix0Squares / Math.max(1, thruMix0.length));
+    const thruMix50Rms = Math.sqrt(thruMix50Squares / Math.max(1, thruMix50.length));
+    const thruMixRelativeError = Math.abs(thruMix0Rms - thruMix50Rms) /
+      Math.max(1e-20, thruMix0Rms);
+    const thruMixSampleRmsError = Math.sqrt(
+      thruMixErrorSquares / Math.max(1, thruMix0.length),
+    );
+    if (thruMix0Rms < 1e-5 || thruMixRelativeError > 0.02 ||
+        thruMixSampleRmsError > 1e-6) {
+      throw new Error(`Plex THRU bypass must preserve the unprocessed signal independent of Mix: relative RMS error=${thruMixRelativeError}, sample RMS error=${thruMixSampleRmsError}.`);
     }
 
     configure(50);
@@ -20117,6 +20166,8 @@ async function runFractalPlexBypassBrowserSmokeTest(reference, captureView, capt
       dryRelativeRmsError,
       dryFullRms,
       dryMix50Rms: dryMixRms,
+      thruMixRelativeError,
+      thruMixSampleRmsError,
       bypassTailPeak: peak,
       bypassTailEarlyRms: earlyRms,
       bypassTailLateRms: lateRms,

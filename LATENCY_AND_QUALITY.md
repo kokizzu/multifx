@@ -3621,3 +3621,16 @@ The isolated Linux Release benchmark used AMD Ryzen 9 5950X, 128-frame callbacks
 | On, Low/High 0.3/3.0 s | 0.1872 / 0.3480 / 0.4163 / 0.7654 / 3.3710% | 0/20,000 per run | 116,088 B |
 
 The p50 increase over Off is 0.0119–0.0157 percentage points of the callback budget. p95 differences vary by run and direction; the host had concurrent workload, so these results do not establish a stable incremental cost. They do show the measured isolated processor remains far below the 2.6667 ms deadline in these runs. Human listening, physical comparison, Windows device playback, and sustained Android/Linux/Windows target timing remain open.
+
+## Fractal Plex Delay project Bypass Mode — THRU and MUTE FX IN (2026-12-11)
+
+The Linux Release Plex callback benchmark ran three times at 48 kHz stereo with 10,000 timed calls/profile after warm-up. Percentages are the median across the three runs of each percentile divided by one callback deadline. The processor reports 1,312,536 B of state in either mode, 0 B persistent memory delta, no process allocations, and no fixed dry-path latency. The MUTE FX IN path uses a fixed 1,024 B tail scratch array; that is the array capacity, not total compiler stack usage. THRU returns without processing the block. These are isolated desktop callback timings, not whole-chain CPU, Fractal's DSP meter, or device predictions.
+
+| Mode / callback | p50 / p95 / p99 / p99.9 / max budget share | Misses | Native state |
+| --- | ---: | ---: | ---: |
+| THRU · 64 frames / 1.333 ms | 0.0015 / 0.00225 / 0.00225 / 0.00225 / 0.17475% | 0/10,000 | 1,312,536 B |
+| MUTE FX IN · 64 frames / 1.333 ms | 0.33675 / 0.557325 / 0.705075 / 1.35157 / 3.00233% | 0/10,000 | 1,312,536 B |
+| THRU · 128 frames / 2.667 ms | 0.00075 / 0.001125 / 0.001125 / 0.001125 / 0.16275% | 0/10,000 | 1,312,536 B |
+| MUTE FX IN · 128 frames / 2.667 ms | 0.334875 / 0.539625 / 0.673538 / 0.999375 / 2.3892% | 0/10,000 | 1,312,536 B |
+
+HeadlessChrome 151 local Guitar-TECHS DI Play reports 1,312,392 B active WASM Plex state and verifies the UI-to-WASM mode routing. The project-authored selector does not establish Fractal's Bypass Mode choices or behavior. Human listening, physical hardware/firmware comparison, Windows device playback, and sustained Android/Linux/Windows timing remain open.
