@@ -4069,3 +4069,43 @@ callback allocations. These are isolated desktop processor-call measurements;
 they exclude WASAPI endpoint scheduling, other live chain stages, Android or
 Windows device timing, and Line 6 DSP use. Human listening and physical
 Windows playback remain open.
+
+## Fractal FM9-family Multi-Delay four two-second Diffusor stages (2026-12-12)
+
+The November 2026 Blocks Guide, printed pp. 67–68, describes four Diffusors in
+series and Config Time 1–4 from 1 to 2,000 ms. The project supports that stage
+time span in its existing Delay ID 72, while retaining its own mono-derived
+four-stage all-pass recurrence. This is not evidence of Fractal's internal
+topology or DSP. FM9 Downloads lists v12.0 for Original/Turbo but does not name
+Mark II Turbo separately; exact applicability and installed firmware are
+unknown.
+
+The old 512 KiB delay-ring ceiling is replaced with four mono-derived rings
+that each cover two seconds at the project maximum 384 kHz. Ring memory is
+1,536,016 B at 48 kHz and capped at 12,288,016 B at 384 kHz. Complete native
+Multi-Delay state reports 1,553,200 B at 48 kHz, including 15,376 B of separate
+Comb history and the object itself; the active browser effect reports
+1,553,116 B. All ring allocation occurs at construction. Processing makes no
+allocations and adds no fixed dry-path latency. The normal dry path remains
+immediate; the wet path has its intended delay.
+
+`make -s bench-fractal-multitap-global-mix` measures the processor on an AMD
+Ryzen 9 5950X Linux Release build with 48 kHz stereo, 128-frame callbacks
+(2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks. Percentages
+are the time for this isolated processor call divided by one callback budget;
+they are not total device CPU, full-chain cost, or Fractal DSP load.
+
+| Diffusor profile | p50 | p95 | p99 | p99.9 | max | Misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 45/90/135/180 ms stages; filters and swell off | 0.1118% | 0.1673% | 0.2677% | 0.5322% | 6.8687% | 0 / 20,000 |
+| Four 2,000 ms stages; filters and swell off | 0.1122% | 0.2970% | 0.3383% | 0.5929% | 1.3399% | 0 / 20,000 |
+
+The long-stage p95 is 0.1297 percentage points above the shorter profile in
+this run. A second long-stage run measured p95 0.3180%, with zero deadline
+misses; maximum-call values varied with host scheduling. The focused native
+test checks the eight-second serial return with no allocations. The focused
+HeadlessChrome Play test consumes 48,000 frames of the existing local
+Guitar-TECHS DI, reports peak 0.1113387 / RMS 0.0112771, and verifies active
+effect memory and the 2,000 ms browser control limit. The Windows host parser
+and callback test and MinGW cross-build pass; physical Windows playback and
+target-device CPU remain untested.

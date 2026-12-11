@@ -641,6 +641,11 @@ std::size_t WasapiLiveEffectProcessor::tesselator_delay_memory_bytes()
     return tesselator_delay_ ? tesselator_delay_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::multi_delay_memory_bytes()
+    const noexcept {
+    return multi_delay_ ? multi_delay_->memory_bytes() : 0U;
+}
+
 std::size_t WasapiLiveEffectProcessor::poly_sustain_memory_bytes()
     const noexcept {
     return poly_sustain_ ? poly_sustain_->memory_bytes() : 0U;

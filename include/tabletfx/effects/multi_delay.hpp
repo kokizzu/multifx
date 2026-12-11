@@ -13,7 +13,14 @@ namespace tabletfx {
 
 inline constexpr std::size_t multi_delay_line_count = 4U;
 inline constexpr std::size_t multi_delay_time_lfo_count = 2U;
-inline constexpr std::size_t multi_delay_storage_limit_bytes = 512U * 1024U;
+inline constexpr std::size_t multi_delay_max_sample_rate_hz = 384000U;
+inline constexpr std::size_t multi_delay_max_time_ms = 2000U;
+// Four mono-derived stage rings, each covering the complete project delay
+// range at the maximum supported rate, including one guard frame per line.
+inline constexpr std::size_t multi_delay_storage_limit_bytes =
+    multi_delay_line_count *
+    (multi_delay_max_sample_rate_hz * multi_delay_max_time_ms / 1000U + 1U) *
+    sizeof(float);
 // Project-authored maximum effective Comb delay: 5 ms per tap × 4× Master Time.
 inline constexpr std::size_t multi_delay_comb_max_time_ms = 20U;
 inline constexpr std::size_t multi_delay_comb_storage_limit_bytes =
@@ -231,8 +238,12 @@ struct MultiDelayParameters {
  * level is linear −2…+2 and pan is 0…1. Diffusor Master Time is 0.1…2 and its
  * Master Feedback value is 0…0.90, applied equally to all four stages. Quad
  * Tape Motor Speed is clamped to 0.8…1.2 (1.0 normal), a project-selected
- * range because the guide gives no numeric limit for this control. A 512-KiB
- * ring-storage cap may shorten the available time below 2,000 ms.
+ * range because the guide gives no numeric limit for this control. Each of
+ * the four mono-derived delay lines supports up to 2,000 ms through the
+ * project's 384 kHz maximum rate. At 48 kHz the ring storage is 1,536,016 B;
+ * at 384 kHz the fixed storage cap is 12,288,016 B. This remains a mono wet
+ * all-pass chain with optional stereo output processing, not Fractal's
+ * undocumented internal stereo topology.
  * Project-authored one-pole low/high cuts, input gain, mix, and output level
  * are included. The manual does not publish numeric ranges for most controls;
  * these project limits are not Fractal settings.
@@ -266,7 +277,7 @@ struct MultiDelayParameters {
  * on the audible tap return after the existing per-tap BPF/Ring Mod path and
  * before level/pan; its output does not feed the outer Multi-Delay feedback
  * network. This does not claim Fractal DSP or routing parity. Comb storage is separate
- * from the existing 512-KiB delay ring and is capped at about 120 KiB at
+ * from the existing delay ring and is capped at about 120 KiB at
  * 384 kHz. Processing allocates nothing and adds no fixed latency.
  * This class does not reproduce Fractal DSP, presets,
  * controls, or sound. Mono/stereo

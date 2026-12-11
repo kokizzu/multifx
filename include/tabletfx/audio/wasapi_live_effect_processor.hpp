@@ -232,6 +232,7 @@ public:
     [[nodiscard]] std::size_t barber_pole_phaser_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t xr1_wow_flutter_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t tesselator_delay_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t multi_delay_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t poly_sustain_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t prime_bbd_delay_memory_bytes() const noexcept;
     // Latest compressor attenuation snapshot, excluding makeup/output gain.

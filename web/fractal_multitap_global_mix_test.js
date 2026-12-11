@@ -105,6 +105,9 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
         controls.globalMixOffset.value !== "0" ||
         controls.globalMixOffset.min !== "-50" ||
         controls.globalMixOffset.max !== "50" ||
+        controls.lineControls.some((line) => line.timeMs.max !== "2000") ||
+        !controls.timeLimit?.textContent.includes("2,000 ms per line maximum") ||
+        memoryByEffect[72] < 1_500_000 ||
         controls.inputSelect.value !== "2" ||
         controls.lowCutSlope.value !== "6" ||
         controls.highCutSlope.value !== "6" ||
@@ -462,6 +465,32 @@ export async function runFractalMultitapGlobalMixBrowserSmokeTest(context) {
       }
       return output;
     };
+    if (context.capacityOnly) {
+      const output = await captureAt(false, 0);
+      let peak = 0;
+      let squared = 0;
+      for (const sample of output) {
+        peak = Math.max(peak, Math.abs(sample));
+        squared += sample * sample;
+      }
+      const rms = Math.sqrt(squared / Math.max(1, output.length));
+      if (peak < 0.001 || rms < 0.0001) {
+        throw new Error(
+          `Multi-Delay capacity Play produced no measurable guitar output (peak ${peak}, RMS ${rms}).`,
+        );
+      }
+      return {
+        category: "Delay",
+        effectIndex: 72,
+        effectMemoryBytes: memoryByEffect[72],
+        maximumLineTimeMs: controls.lineControls[0].timeMs.max,
+        timeLimit: controls.timeLimit.textContent,
+        playPath: "normal browser Play button",
+        frames: reference.frames,
+        peak,
+        rms,
+      };
+    }
     const baseline = await captureAt(false, 0);
     const storedDisabled = await captureAt(false, 20);
     const enabled = await captureAt(true, 20);

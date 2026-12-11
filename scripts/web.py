@@ -1006,6 +1006,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  fractal_surround_delay_only: bool = False,
                  fractal_megatap_global_mix_only: bool = False,
                  fractal_multitap_global_mix_only: bool = False,
+                 fractal_multitap_capacity_only: bool = False,
                  fractal_phaser_global_mix_only: bool = False,
                  fractal_global_mix_additional_only: bool = False,
                  euclidean_delay_only: bool = False,
@@ -1091,7 +1092,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 fractal_custom_shifter_only or
                 fractal_plex_detune_only or fractal_plex_time_lfo_only or
                 fractal_chromatic_pitch_only or
-                fractal_multitap_global_mix_only or
+                fractal_multitap_global_mix_only or fractal_multitap_capacity_only or
                 fractal_phaser_global_mix_only or
                 fractal_global_mix_additional_only) and prerecorded_guitar_source is None:
             raise SystemExit(
@@ -1949,6 +1950,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-phaser-global-mix"
         elif fractal_global_mix_additional_only:
             url = base_url + "/web/index.html?selftest=fractal-global-mix-additional"
+        elif fractal_multitap_capacity_only:
+            url = base_url + "/web/index.html?selftest=fractal-multitap-global-mix&capacityOnly=1"
         elif fractal_multitap_global_mix_only:
             url = base_url + "/web/index.html?selftest=fractal-multitap-global-mix"
         elif stereo_panner_only:
@@ -2270,12 +2273,16 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or crisscross_delay_only or multiband_compressor_only
                 or compressor_gain_reduction_only
                 or rhythm_tap_delay_only
+                or fractal_multitap_capacity_only
                 else stereo_tape_echo_expression,
                 timeout_seconds=60 if shuffling_looper_only or gate_expander_only or
-                    adaptive_noise_reducer_only or fractal_resonator_input_gain_only else 360,
+                    adaptive_noise_reducer_only or fractal_resonator_input_gain_only or
+                    fractal_multitap_capacity_only else 360,
                 post_test_report_key=(
                     "monoGuitarSynthArpeggiator"
-                    if mono_guitar_synth_arpeggiator_only else "stereoTapeEcho"
+                    if mono_guitar_synth_arpeggiator_only else
+                    "multitapGlobalMix"
+                    if fractal_multitap_capacity_only else "stereoTapeEcho"
                 ),
             )
         finally:
@@ -2297,6 +2304,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             report["monoGuitarSynthArpeggiator"] = result.get(
                 "monoGuitarSynthArpeggiator"
             )
+        if fractal_multitap_capacity_only:
+            print("Focused Multi-Delay 2,000 ms browser/WASM UI and local-guitar Play smoke passed.")
+            print(json.dumps(report, indent=2))
         if studio_pan_delay_only:
             print("Focused Studio Pan Delay browser/WASM local-guitar modulation and spillover smoke passed.")
             print(json.dumps(report, indent=2))
@@ -2563,6 +2573,7 @@ def main() -> None:
         "test-fractal-resonator",
         "test-fractal-three-voice-synth-mix",
         "test-fractal-multitap-global-mix",
+        "test-fractal-multitap-capacity",
         "test-fractal-phaser-global-mix",
         "inspect-build-path", "inspect-smoke-path",
         "test-sweep-delay",
@@ -2818,6 +2829,8 @@ def main() -> None:
         browser_test(fractal_three_voice_synth_mix_only=True)
     elif action == "test-fractal-multitap-global-mix":
         browser_test(fractal_multitap_global_mix_only=True)
+    elif action == "test-fractal-multitap-capacity":
+        browser_test(fractal_multitap_capacity_only=True)
     elif action == "test-fractal-phaser-global-mix":
         browser_test(fractal_phaser_global_mix_only=True)
     elif action == "test-fractal-global-mix-additional":

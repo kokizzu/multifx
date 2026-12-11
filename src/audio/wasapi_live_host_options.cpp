@@ -515,6 +515,48 @@ bool parse_wasapi_live_host_options(
             four_band_resonator_option_seen = true;
             continue;
         }
+        if (option == "--multi-delay-topology") {
+            if (argument >= arguments.size()) {
+                error = "--multi-delay-topology requires parallel, series, diffusor, tap, tap-band, or tape";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            if (value == "parallel") {
+                parsed.multi_delay.topology = MultiDelayTopology::quad_parallel;
+            } else if (value == "series") {
+                parsed.multi_delay.topology = MultiDelayTopology::quad_series;
+            } else if (value == "diffusor") {
+                parsed.multi_delay.topology = MultiDelayTopology::quad_diffusor;
+            } else if (value == "tap") {
+                parsed.multi_delay.topology = MultiDelayTopology::quad_tap;
+            } else if (value == "tap-band") {
+                parsed.multi_delay.topology = MultiDelayTopology::quad_tap_band;
+            } else if (value == "tape") {
+                parsed.multi_delay.topology = MultiDelayTopology::quad_tape;
+            } else {
+                error = "--multi-delay-topology requires parallel, series, diffusor, tap, tap-band, or tape";
+                return false;
+            }
+            multi_delay_option_seen = true;
+            continue;
+        }
+        std::size_t multi_delay_time_line = 4U;
+        if (option == "--multi-delay-time-1-ms") multi_delay_time_line = 0U;
+        else if (option == "--multi-delay-time-2-ms") multi_delay_time_line = 1U;
+        else if (option == "--multi-delay-time-3-ms") multi_delay_time_line = 2U;
+        else if (option == "--multi-delay-time-4-ms") multi_delay_time_line = 3U;
+        if (multi_delay_time_line < 4U) {
+            float time_ms = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], time_ms) ||
+                time_ms < 1.0F || time_ms > 2000.0F) {
+                error = std::string(option) + " must be between 1 and 2,000 ms";
+                return false;
+            }
+            parsed.multi_delay.time_ms[multi_delay_time_line] = time_ms;
+            multi_delay_option_seen = true;
+            continue;
+        }
         if (option == "--multi-delay-low-cut-slope-db-oct" ||
             option == "--multi-delay-high-cut-slope-db-oct") {
             if (argument >= arguments.size()) {
@@ -2235,7 +2277,7 @@ bool parse_wasapi_live_host_options(
     }
     if (multi_delay_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::multi_delay) {
-        error = "Multi-Delay slope controls require --effect multi-delay";
+        error = "Multi-Delay controls require --effect multi-delay";
         return false;
     }
     if (standard_delay_option_seen &&

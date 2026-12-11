@@ -72,6 +72,11 @@ void print_usage(const char* executable) {
                  " [--four-band-resonator-global-mix on|off]"
                  " [--four-band-resonator-global-mix-offset-pp -50..50]"
                  " [--multi-delay-low-cut-slope-db-oct 6|12|18|24|30|36]"
+                 " [--multi-delay-topology parallel|series|diffusor|tap|tap-band|tape]"
+                 " [--multi-delay-time-1-ms 1..2000]"
+                 " [--multi-delay-time-2-ms 1..2000]"
+                 " [--multi-delay-time-3-ms 1..2000]"
+                 " [--multi-delay-time-4-ms 1..2000]"
                  " [--room-reverb-diffuse-percent 0..90]"
                  " [--hall-reverb-diffuse-percent 0..90]"
                  " [--room-reverb-low-eq-db -12..12]"
@@ -282,8 +287,10 @@ void print_usage(const char* executable) {
                  "claim Fractal DSP or setting parity.\n"
               << "multi-delay uses the shared project Multi-Delay processor. "
                  "Low/High Cut Slope default to 6 dB/oct; select 6, 12, 18, "
-                 "24, 30, or 36 with the corresponding options. These are "
-                 "project controls, not Fractal parameter or DSP parity.\n"
+                 "24, 30, or 36 with the corresponding options. Select its "
+                 "project-authored Diffusor-like topology and four 1..2,000 ms "
+                 "line times with the matching options. These are project "
+                 "controls, not Fractal parameter or DSP parity.\n"
               << "room-reverb is the project-authored Room Reverb. Diffuse "
                  "defaults to 68% and accepts 0..90%; Low/High EQ default to "
                  "0 dB and accept -12..12 dB. These project settings do not "
@@ -595,10 +602,37 @@ int main(int argc, char** argv) {
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::multi_delay) {
+        std::string_view topology = "parallel";
+        switch (options.multi_delay.topology) {
+        case tabletfx::MultiDelayTopology::quad_parallel:
+            topology = "parallel";
+            break;
+        case tabletfx::MultiDelayTopology::quad_series:
+            topology = "series";
+            break;
+        case tabletfx::MultiDelayTopology::quad_diffusor:
+            topology = "diffusor";
+            break;
+        case tabletfx::MultiDelayTopology::quad_tap:
+            topology = "tap";
+            break;
+        case tabletfx::MultiDelayTopology::quad_tap_band:
+            topology = "tap-band";
+            break;
+        case tabletfx::MultiDelayTopology::quad_tape:
+            topology = "tape";
+            break;
+        }
         std::cout << ", low-cut-slope-db-oct="
                   << options.multi_delay.low_cut_slope_db_per_octave
                   << ", high-cut-slope-db-oct="
-                  << options.multi_delay.high_cut_slope_db_per_octave;
+                  << options.multi_delay.high_cut_slope_db_per_octave
+                  << ", topology=" << topology
+                  << ", line-times-ms="
+                  << options.multi_delay.time_ms[0] << '/'
+                  << options.multi_delay.time_ms[1] << '/'
+                  << options.multi_delay.time_ms[2] << '/'
+                  << options.multi_delay.time_ms[3];
     }
     const bool standard_delay_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::delay;

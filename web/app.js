@@ -9430,10 +9430,9 @@ function updateMultiDelayOptions() {
   if (Number(multiDelayDiffusorMasterFeedback.value) > maximumMasterFeedbackPercent) {
     multiDelayDiffusorMasterFeedback.value = String(maximumMasterFeedbackPercent);
   }
-  const maximumFrames = Math.floor((512 * 1024) /
-    (Float32Array.BYTES_PER_ELEMENT * 4));
+  const maximumFramesPerLine = Math.ceil(384000 * 2000 / 1000) + 1;
   const maximumDelayMs = Math.max(1, Math.min(2000,
-    Math.floor((maximumFrames - 1) * 1000 / sampleRate)));
+    Math.floor((maximumFramesPerLine - 1) * 1000 / sampleRate)));
   for (const line of multiDelayLineControls) {
     line.timeMs.max = String(maximumDelayMs);
     if (Number(line.timeMs.value) > maximumDelayMs) {
@@ -9825,7 +9824,7 @@ function updateMultiDelayOptions() {
     show(lfo.depthMs, `${settings.depthMs.toFixed(1)} ms`);
   });
   multiDelayTimeLimit.textContent =
-    `Effective time ceiling at ${sampleRate} Hz: ${maximumDelayMs} ms (512 KiB fixed ring storage).`;
+    `Effective time ceiling at ${sampleRate} Hz: ${maximumDelayMs} ms (four fixed mono delay lines; 2,000 ms per line maximum).`;
   if (workletNode) workletNode.port.postMessage({ type: "multi-delay", value });
 }
 
@@ -43216,6 +43215,7 @@ async function runBrowserSelfTest() {
          testResult.textContent = "Checking project Global Mix on categorized Multitap Delay with local guitar audio…";
          const multitapTestModule = await import("./fractal_multitap_global_mix_test.js");
          const multitapGlobalMixSmoke = await multitapTestModule.runFractalMultitapGlobalMixBrowserSmokeTest({
+           capacityOnly: new URLSearchParams(location.search).get("capacityOnly") === "1",
            reference,
            captureView,
            captureBuffer,
@@ -43239,6 +43239,7 @@ async function runBrowserSelfTest() {
              globalMixEnabled: multiDelayGlobalMixEnabled,
              globalMixOffset: multiDelayGlobalMixOffset,
              lineControls: multiDelayLineControls,
+             timeLimit: multiDelayTimeLimit,
              lfoControls: multiDelayLfoControls,
              topology: multiDelayTopology,
              inputSelect: multiDelayInputSelect,

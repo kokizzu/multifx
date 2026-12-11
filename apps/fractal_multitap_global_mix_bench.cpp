@@ -126,6 +126,12 @@ void run_profile(std::string_view label,
         const auto& chorus = parameters.chorus_lfo[line];
         std::cout << chorus.rate_hz << '/' << chorus.depth_ms;
     }
+    std::cout << "] delay_max_ms=" << delay.maximum_delay_ms()
+              << " stage_delay_samples=[";
+    for (std::size_t line = 0; line < tabletfx::multi_delay_line_count; ++line) {
+        if (line != 0U) std::cout << ',';
+        std::cout << delay.delay_samples(line);
+    }
     std::cout << "] p50="
               << percent_of_deadline(percentile(timings, 0.50))
               << "% p95=" << percent_of_deadline(percentile(timings, 0.95))
@@ -248,6 +254,9 @@ int main() {
     diffusor.time_ms = {45.0F, 90.0F, 135.0F, 180.0F};
     diffusor.master_feedback = 0.5F;
     run_profile("quad-diffusor-stereo-filter-off", diffusor, 2U);
+    auto full_diffusor = diffusor;
+    full_diffusor.time_ms.fill(2000.0F);
+    run_profile("quad-diffusor-four-two-second-stages", full_diffusor, 2U);
     diffusor.diffusor_filter_frequency_hz = {350.0F, 2800.0F};
     diffusor.diffusor_filter_q = {1.5F, 2.5F};
     run_profile("quad-diffusor-stereo-filters-mono-spread", diffusor, 2U);

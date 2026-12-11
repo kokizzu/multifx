@@ -63,7 +63,7 @@ MultiDelay::MultiDelay(float sample_rate, float max_delay_ms,
     storage_.assign(capacity_frames_ * multi_delay_line_count, 0.0F);
     if (storage_.capacity() > maximum_storage_samples) {
         throw std::length_error(
-            "Multi-Delay allocator exceeded its 512-KiB storage cap");
+            "Multi-Delay allocator exceeded its fixed delay-ring storage cap");
     }
 
     const double maximum_comb_frames = std::ceil(

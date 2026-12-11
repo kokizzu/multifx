@@ -345,6 +345,34 @@ bool test_live_host_option_parser() {
                         rhythm_tap_wrong_global_effect_args, options, error),
                 "reject invalid Rhythm Tap counts, Balance, Global Mix, and mismatched effect controls")) return false;
 
+    constexpr std::array<std::string_view, 12U> multi_delay_diffusor_args{
+        "--effect", "multi-delay",
+        "--multi-delay-topology", "diffusor",
+        "--multi-delay-time-1-ms", "2000",
+        "--multi-delay-time-2-ms", "2000",
+        "--multi-delay-time-3-ms", "2000",
+        "--multi-delay-time-4-ms", "2000"};
+    if (!expect(parse_wasapi_live_host_options(
+                    multi_delay_diffusor_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::multi_delay &&
+                    options.multi_delay.topology ==
+                        tabletfx::MultiDelayTopology::quad_diffusor &&
+                    options.multi_delay.time_ms ==
+                        std::array<float, 4U>{2000.0F, 2000.0F, 2000.0F, 2000.0F},
+                "parse Windows Multi-Delay Diffusor and four 2,000 ms stages")) return false;
+
+    constexpr std::array<std::string_view, 4U> multi_delay_bad_time_args{
+        "--effect", "multi-delay", "--multi-delay-time-2-ms", "2000.1"};
+    constexpr std::array<std::string_view, 4U> multi_delay_wrong_effect_time_args{
+        "--effect", "peak-limiter", "--multi-delay-time-2-ms", "2000"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    multi_delay_bad_time_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        multi_delay_wrong_effect_time_args, options, error) &&
+                    error.find("require --effect multi-delay") !=
+                        std::string::npos,
+                "reject out-of-range Windows Multi-Delay times and mismatched effect controls")) return false;
+
     constexpr std::array<std::string_view, 6U> multi_delay_slope_args{
         "--effect", "multi-delay",
         "--multi-delay-low-cut-slope-db-oct", "36",
@@ -1525,6 +1553,9 @@ bool test_multi_delay_live_callback() {
     steep_low_parameters.low_cut_slope_db_per_octave = 36U;
     MultiDelayParameters steep_high_parameters = baseline_parameters;
     steep_high_parameters.high_cut_slope_db_per_octave = 36U;
+    MultiDelayParameters full_diffusor_parameters = baseline_parameters;
+    full_diffusor_parameters.topology = MultiDelayTopology::quad_diffusor;
+    full_diffusor_parameters.time_ms.fill(2000.0F);
 
     WasapiLiveEffectProcessor baseline(
         WasapiLiveEffectId::multi_delay, {}, {}, {}, {}, {}, {}, {}, {}, {},
@@ -1535,13 +1566,27 @@ bool test_multi_delay_live_callback() {
     WasapiLiveEffectProcessor steep_high(
         WasapiLiveEffectId::multi_delay, {}, {}, {}, {}, {}, {}, {}, {}, {},
         {}, {}, steep_high_parameters);
+    WasapiLiveEffectProcessor full_diffusor(
+        WasapiLiveEffectId::multi_delay, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        {}, {}, full_diffusor_parameters);
     constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
     if (!expect(baseline.supported() && steep_low.supported() &&
-                    steep_high.supported() &&
+                    steep_high.supported() && full_diffusor.supported() &&
                     baseline.configure_runtime(runtime) &&
                     steep_low.configure_runtime(runtime) &&
-                    steep_high.configure_runtime(runtime),
+                    steep_high.configure_runtime(runtime) &&
+                    full_diffusor.configure_runtime(runtime),
                 "prepare Windows Multi-Delay processors at 48 kHz stereo")) {
+        return false;
+    }
+
+    tabletfx::MultiDelay expected_full_diffusor(
+        48000.0F, 2000.0F, full_diffusor_parameters);
+    if (!expect(full_diffusor.ready() &&
+                    full_diffusor.multi_delay_memory_bytes() ==
+                        expected_full_diffusor.memory_bytes() &&
+                    full_diffusor.multi_delay_memory_bytes() >= 1'500'000U,
+                "Windows Multi-Delay live host reserves four full two-second Diffusor lines")) {
         return false;
     }
 
@@ -1594,14 +1639,31 @@ bool test_multi_delay_live_callback() {
     }
     const std::size_t allocations_after =
         allocation_count.load(std::memory_order_relaxed);
+    std::array<float, 256U> diffusor_input{};
+    std::array<float, 256U> diffusor_output{};
+    diffusor_input.fill(0.25F);
+    const std::size_t diffusor_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    WasapiLiveEffectProcessor::process_callback(
+        &full_diffusor, diffusor_input.data(), 2U,
+        diffusor_output.data(), 2U, 128U);
+    const std::size_t diffusor_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const bool diffusor_output_finite = std::all_of(
+        diffusor_output.begin(), diffusor_output.end(), [](float sample) {
+            return std::isfinite(sample);
+        });
     return expect(baseline.ready() && steep_low.ready() && steep_high.ready() &&
                       low_slope_difference_energy > 1.0e-5 &&
                       high_slope_difference_energy > 1.0e-5 &&
                       allocations_before == allocations_after &&
+                      diffusor_output_finite &&
+                      diffusor_allocations_before == diffusor_allocations_after &&
                       !baseline.callback_failed() &&
                       !steep_low.callback_failed() &&
-                      !steep_high.callback_failed(),
-                  "Windows live-host Multi-Delay slopes change wet output without callback allocation");
+                      !steep_high.callback_failed() &&
+                      !full_diffusor.callback_failed(),
+                  "Windows live-host Multi-Delay supports full-length Diffusor processing without callback allocation");
 }
 
 bool test_plex_delay_live_callback() {

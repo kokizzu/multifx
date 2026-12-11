@@ -2170,13 +2170,62 @@ void test_per_voice_chorus_lfos_are_independent_and_bounded() {
             "reset must restore deterministic per-voice chorus LFO phases");
 }
 
+void test_quad_diffusor_supports_four_full_two_second_stages() {
+    auto parameters = impulse_parameters();
+    parameters.topology = tabletfx::MultiDelayTopology::quad_diffusor;
+    parameters.time_ms.fill(2000.0F);
+    parameters.master_time = 1.0F;
+    parameters.master_feedback = 0.5F;
+    parameters.low_cut_hz = 0.0F;
+    parameters.high_cut_hz = 20000.0F;
+    parameters.mix = 1.0F;
+
+    tabletfx::MultiDelay diffusor(48000.0F, 2000.0F, parameters);
+    constexpr std::size_t expected_48k_ring_bytes =
+        tabletfx::multi_delay_line_count * (96000U + 1U) * sizeof(float);
+    require(diffusor.maximum_delay_ms() >= 1999.9F &&
+                diffusor.delay_samples(0U) == 96000U &&
+                diffusor.delay_samples(1U) == 96000U &&
+                diffusor.delay_samples(2U) == 96000U &&
+                diffusor.delay_samples(3U) == 96000U &&
+                diffusor.memory_bytes() >= sizeof(diffusor) +
+                    expected_48k_ring_bytes &&
+                diffusor.memory_bytes() <= sizeof(diffusor) +
+                    expected_48k_ring_bytes +
+                    tabletfx::multi_delay_comb_storage_limit_bytes,
+            "Quad Diffusor must retain four independent 2,000 ms stages within the measured 48 kHz memory bound");
+
+    constexpr std::size_t frames = 8U * 48000U + 1U;
+    std::vector<float> audio(frames * 2U, 0.0F);
+    audio[0] = 0.5F;
+    audio[1] = 0.5F;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    watch_allocations.store(true, std::memory_order_relaxed);
+    diffusor.process(audio, 2U);
+    watch_allocations.store(false, std::memory_order_relaxed);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "full-length Diffusor processing must not allocate");
+    require(std::all_of(audio.begin(), audio.end(), [](float sample) {
+                return std::isfinite(sample);
+            }) && std::any_of(audio.end() - 2U, audio.end(), [](float sample) {
+                return std::abs(sample) > 1.0e-6F;
+            }),
+            "the four serial two-second Diffusor stages must return finite audio through the eight-second path");
+}
+
 void test_memory_cap_reset_and_process_no_allocations() {
-    tabletfx::MultiDelay capped(384000.0F, 2000.0F);
-    require(capped.maximum_delay_ms() < 200.0F &&
+    auto full_rate_parameters = impulse_parameters();
+    full_rate_parameters.time_ms.fill(2000.0F);
+    tabletfx::MultiDelay capped(384000.0F, 2000.0F, full_rate_parameters);
+    require(capped.maximum_delay_ms() >= 1999.9F &&
+                capped.delay_samples(0U) == 768000U &&
+                capped.delay_samples(1U) == 768000U &&
+                capped.delay_samples(2U) == 768000U &&
+                capped.delay_samples(3U) == 768000U &&
                 capped.memory_bytes() <= sizeof(capped) +
                     tabletfx::multi_delay_storage_limit_bytes +
                     tabletfx::multi_delay_comb_storage_limit_bytes,
-            "the fixed delay and Comb history caps must bound high-rate memory");
+            "the fixed delay and Comb history caps must bound high-rate memory while retaining 2 s");
 
     auto parameters = impulse_parameters();
     parameters.time_ms = {1.0F, 2.0F, 3.0F, 4.0F};
@@ -2262,6 +2311,7 @@ int main() {
         test_master_ring_mod_frequency_and_mix_scale_per_tap_controls();
         test_ring_mod_project_bounds_and_reset_continuity();
         test_per_voice_chorus_lfos_are_independent_and_bounded();
+        test_quad_diffusor_supports_four_full_two_second_stages();
         test_memory_cap_reset_and_process_no_allocations();
         std::cout << "Multi-Delay tests passed\n";
     } catch (const std::exception& exception) {
