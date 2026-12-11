@@ -52,6 +52,13 @@ plan-fractal-rhythm-tap-balance:
 apply-fractal-rhythm-tap-balance:
 	$(PYTHON) scripts/record_fractal_rhythm_tap_balance_checkpoint.py apply
 
+.PHONY: plan-fractal-rhythm-tap-bypass apply-fractal-rhythm-tap-bypass
+plan-fractal-rhythm-tap-bypass:
+	$(PYTHON) scripts/record_fractal_rhythm_tap_bypass_checkpoint.py plan
+
+apply-fractal-rhythm-tap-bypass:
+	$(PYTHON) scripts/record_fractal_rhythm_tap_bypass_checkpoint.py apply
+
 .PHONY: plan-fender-large-room-eq-checkpoint apply-fender-large-room-eq-checkpoint
 plan-fender-large-room-eq-checkpoint:
 	$(PYTHON) scripts/record_fender_large_room_eq_checkpoint.py plan

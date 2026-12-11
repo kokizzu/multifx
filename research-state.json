@@ -4,75 +4,74 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "479251e138919a799020942f7f242fb169c4a9a9",
+  "previous_checkpoint_commit": "cb49107d3daa23d5f73d7f1ff9037b79354d843a",
   "latest_audit": {
-    "name": "Fractal FM9-family Rhythm Tap Delay — Balance",
+    "name": "Fractal FM9-family Rhythm Tap Delay — Bypass Mode",
     "date": "2026-12-11",
-    "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Project-authored stereo Balance on existing Rhythm Tap Delay picker ID 75; no picker or active-model count change.",
+    "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown. The August 2022 Owner's Manual v3.x applies to Original/Turbo.",
+    "feature": "Project-authored block bypass modes on existing Rhythm Tap Delay picker ID 75; no picker or active-model count change.",
     "category": "Delay",
     "picker_index": 75,
     "display_number": 76,
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
-        "revision": "November 2026; printed p. 4. Checked 2026-12-11. Common Balance description: the opposite channel gets quieter; both wet and dry are affected. No Rhythm Tap range or curve stated."
-      },
-      {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=8",
-        "revision": "November 2026; printed p. 8. Checked 2026-12-11. The separate Output mixer example shows Balance values from -100 to +100; this is not assumed to specify Rhythm Tap."
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+        "revision": "November 2026; printed pp. 4–5. Checked 2026-12-11. Defines common THRU, MUTE FX IN, and MUTE IN behavior; available bypass modes vary by block."
       },
       {
         "title": "Fractal Audio Systems Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
-        "revision": "November 2026; printed p. 104. Checked 2026-12-11. Rhythm Tap Mix page lists Balance, Bypass, Bypass Mode, Input Gain, and Global Mix; the section says the block supports spillover."
+        "revision": "November 2026; printed p. 104. Checked 2026-12-11. Rhythm Tap Mix page lists Bypass/Bypass Mode and states block spillover capability; exact Rhythm Tap mode choices are not enumerated."
+      },
+      {
+        "title": "FM9 Owner's Manual",
+        "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=126",
+        "revision": "Version 3.x, August 17, 2022; printed pp. 121–122. The PDF cover applies to FM9 Original/Turbo. Recommends MUTE FX IN for serial time-based effect bypass and MUTE IN for parallel; preset spillover is a separate global option and requires matching block numbers/settings."
       },
       {
         "title": "FM9 Downloads",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-11; firmware v12.0 is listed for FM9 Original and Turbo without a separate Mark II Turbo entry."
+        "revision": "Checked 2026-12-11; firmware v12.0 (2026-07-07) is listed for FM9 Original and Turbo without a separate Mark II Turbo entry."
       }
     ],
-    "documented_controls": "The November 2026 Blocks Guide's common Mix/Level definition (printed p. 4) says Balance attenuates the opposite channel and affects both wet and dry. The Rhythm Tap Mix page (printed p. 104) lists Balance, but does not specify its numeric range, response curve, or mono behavior. The separate Output mixer example (printed p. 8) shows -100 to +100; that value range is not transferred to Rhythm Tap. The Guide lists firmware-relevant blocks for the FM9 family; FM9 Downloads lists v12.0 for Original/Turbo but not Mark II Turbo separately.",
-    "project_controls": "Existing Delay picker ID 75 has project-authored Balance defaulting to 0% center with a -100..+100% range. Positive values favor right by linearly attenuating only the left output; negative values favor left by attenuating only the right. This is applied after wet/dry mixing; mono is unchanged. Exact center skips the processing loop. Browser/WASM payload length is 37; Balance is index 36. No vendor law, numeric range, setting, DSP, or sound parity is claimed.",
-    "status": "Implementation commit 479251e138919a799020942f7f242fb169c4a9a9 is verified at origin/main (479251e138919a799020942f7f242fb169c4a9a9); focused/full tests, local-guitar browser Play, Windows build, and paired performance checks pass.",
+    "documented_controls": "The November 2026 Blocks Guide (printed p. 104) lists Bypass and Bypass Mode on the Rhythm Tap Mix page and says the block is capable of spillover. Its common description (printed pp. 4–5) defines THRU as shunt-like pass-through and MUTE FX IN as muting only effect inputs while dry and tails continue; it notes available modes vary by block but does not enumerate Rhythm Tap's exact available modes. The August 2022 FM9 Owner's Manual v3.x (Original/Turbo) recommends MUTE FX IN for series delays/reverbs and MUTE IN for parallel effects. Preset spillover is a separate global Delay/Reverb/Both option, OFF by default, and requires matching numbered blocks and compatible settings. Exact Mark II Turbo applicability and installed firmware remain unknown.",
+    "project_controls": "Existing Delay picker ID 75 offers project-authored THRU (default) and MUTE FX IN. THRU returns bypassed audio unchanged and clears the existing delay history once when bypass begins. MUTE FX IN advances the delay with zero new input, preserves the project's dry Mix component and Balance, and lets existing repeats decay. The project's Wet Level remains on its wet path, so no exact Fractal Level/Mix/DSP parity is claimed. The app chain is serial and has no preset/scene transition mechanism; parallel MUTE IN and preset/scene spillover are not implemented. The 38-value browser/WASM vector appends bypass mode at index 37. State is 1,049,256 B native / 1,049,144 B active WASM. MUTE FX IN uses a 1,024-byte stack scratch and adds no heap state, ring storage, or fixed latency.",
+    "status": "Implementation commit cb49107d3daa23d5f73d7f1ff9037b79354d843a is verified at origin/main (cb49107d3daa23d5f73d7f1ff9037b79354d843a); focused/full tests, local-guitar browser Play, Windows build, docs, research validation, and three paired performance checks pass.",
     "verification": {
-      "native": "make -s test-rhythm-tap-delay passes endpoint scaling on both wet and dry stereo audio, bounds and non-finite fallback, mono identity, and zero process allocations. Offline CLI rejects out-of-range values and checks both stereo endpoints.",
-      "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 Play with existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Separate dry-only and wet-only captures show zero muted-left peak and zero preserved-right sample error at +100%. Active WASM effect memory is 1,049,140 B.",
-      "windows": "make -s test-windows-host passes parameter parsing, bounds, and the stereo WASAPI callback regression for dry and delayed wet audio with zero allocations. make -s windows-cross-build passed after the Windows live-host CLI help was updated. Physical endpoint playback was not run.",
-      "full_suite": "make -s test passes 168/168 CTests, 13 audio-fixture safety tests, 6 effect-descriptor tests, and 1 Chrome startup-race test. make -s test-docs verifies 330 source requirements and 352 tracked rows; make -s inspect-effect-picker confirms 160 rows and Rhythm Tap ID 75 remains in Delay.",
-      "performance": "Three paired Ryzen 9 5950X Linux Release runs use 48 kHz stereo, 128-frame callbacks (2.667 ms budget), four taps, and 20,000 measured callbacks/profile. Center/+25% p95 shares are 0.383/0.323%, 0.377/0.297%, and 0.293/0.293%. All profiles have zero deadline misses and process allocations. Changes do not resolve a stable marginal CPU increment. Native state is 1,049,256 B (+16 B); active WASM state is 1,049,140 B (+12 B). Balance adds no buffer, ring storage, or fixed latency.",
-      "documentation": "The Fractal brand record, flagship comparison, Effects Matrix, audio compatibility, README, implementation checklist, and latency report are synchronized. make -s test-docs and git diff --check pass."
+      "native": "make -s test-rhythm-tap-delay passes exact THRU identity, one-time history clearing, MUTE FX IN dry path plus existing tail, and zero callback allocations; its offline CLI smoke passes.",
+      "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 Play with the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. The MUTE FX IN bypass capture has peak 0.082728 and wet-versus-bypass difference RMS 0.038555; active WASM state is 1,049,144 B.",
+      "windows": "make -s test-windows-host passes Windows option parsing, the atomic live bypass toggle, dry/tail callback output, and zero callback allocations. make -s windows-cross-build validates the MinGW Windows build. Physical endpoint playback was not run.",
+      "full_suite": "make -s test passes the complete native CTest, fixture-safety, descriptor, and Chrome startup suites. make -s test-docs, make -s research-verify, picker checks, and git diff --check pass.",
+      "performance": "Three 10,000-call Linux Release profiles at 48 kHz stereo/128 frames (2.667 ms budget) report MUTE FX IN p95 of 0.869–1.142%, p99 of 1.133–1.335%, and p99.9 of 1.644–3.068%; all modes have zero deadline misses and allocations. THRU's first callback clears the 1 MiB ring, then steady p95 is 0.00113%. Isolated host maxima include scheduling/timing outliers and are documented in LATENCY_AND_QUALITY.md.",
+      "documentation": "The Fractal brand record, flagship comparison, effects matrix, README, audio compatibility, latency report, implementation checklist, and research-state ledger are synchronized."
     },
     "remaining": [
       "Human listening and comparison against a physical Fractal processor remain manual.",
       "Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
-      "Physical Windows output and sustained Android/Linux/Windows device timing remain manual.",
-      "Rhythm Tap Bypass Mode and spillover are not implemented in the project.",
-      "The Rhythm Tap page does not specify a numeric Balance range, curve, or mono behavior; Output mixer values are not transferred."
+      "Parallel MUTE IN and preset/scene spillover are unsupported by the current serial chain.",
+      "Physical Windows output and sustained Android/Linux/Windows device timing remain manual."
     ],
     "official_source": {
       "urls": [
-        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
-        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=8",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
         "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+        "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=126",
         "https://www.fractalaudio.com/fm9-downloads/"
       ]
     },
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=8",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
       "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+      "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=126",
       "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "The project uses a locally selected center, ±100% range, linear opposite-channel attenuation, and mono identity. The official guide documents the general wet/dry and opposite-channel behavior but not Rhythm Tap's numeric range, response curve, or mono behavior. A separate Output mixer example is not used as a Rhythm Tap specification. No Fractal settings, DSP, or sound parity is claimed."
+    "qualification": "The guide does not enumerate the precise bypass-mode choices for Rhythm Tap. TabletFX's THRU and MUTE FX IN modes are project-authored; the project has a serial effect chain, no preset/scene transition model, and a Wet Level control that remains on the wet path. No exact Fractal behavior, settings, DSP, or sound parity is claimed."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Reconcile the remaining six-model comparison and research queue against the current picker, then choose the next exact-source-supported implementation gap. Skip source audits already complete as documentation-limited (including Prime Up Tune and Stadium Mutant Filter) unless new primary-source evidence appears; continue one tested and published checkpoint at a time.",
+    "next_feature": "Resume the six-model comparison at the next exact-source-supported implementation gap after the Rhythm Tap bypass checkpoint. Complete and publish one feature at a time; preserve independent research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
@@ -5626,23 +5625,86 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "The project uses a locally selected center, ±100% range, linear opposite-channel attenuation, and mono identity. The official guide documents the general wet/dry and opposite-channel behavior but not Rhythm Tap's numeric range, response curve, or mono behavior. A separate Output mixer example is not used as a Rhythm Tap specification. No Fractal settings, DSP, or sound parity is claimed."
+    },
+    {
+      "name": "Fractal FM9-family Rhythm Tap Delay — Bypass Mode",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown. The August 2022 Owner's Manual v3.x applies to Original/Turbo.",
+      "feature": "Project-authored block bypass modes on existing Rhythm Tap Delay picker ID 75; no picker or active-model count change.",
+      "category": "Delay",
+      "picker_index": 75,
+      "display_number": 76,
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+          "revision": "November 2026; printed pp. 4–5. Checked 2026-12-11. Defines common THRU, MUTE FX IN, and MUTE IN behavior; available bypass modes vary by block."
+        },
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "revision": "November 2026; printed p. 104. Checked 2026-12-11. Rhythm Tap Mix page lists Bypass/Bypass Mode and states block spillover capability; exact Rhythm Tap mode choices are not enumerated."
+        },
+        {
+          "title": "FM9 Owner's Manual",
+          "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=126",
+          "revision": "Version 3.x, August 17, 2022; printed pp. 121–122. The PDF cover applies to FM9 Original/Turbo. Recommends MUTE FX IN for serial time-based effect bypass and MUTE IN for parallel; preset spillover is a separate global option and requires matching block numbers/settings."
+        },
+        {
+          "title": "FM9 Downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11; firmware v12.0 (2026-07-07) is listed for FM9 Original and Turbo without a separate Mark II Turbo entry."
+        }
+      ],
+      "documented_controls": "The November 2026 Blocks Guide (printed p. 104) lists Bypass and Bypass Mode on the Rhythm Tap Mix page and says the block is capable of spillover. Its common description (printed pp. 4–5) defines THRU as shunt-like pass-through and MUTE FX IN as muting only effect inputs while dry and tails continue; it notes available modes vary by block but does not enumerate Rhythm Tap's exact available modes. The August 2022 FM9 Owner's Manual v3.x (Original/Turbo) recommends MUTE FX IN for series delays/reverbs and MUTE IN for parallel effects. Preset spillover is a separate global Delay/Reverb/Both option, OFF by default, and requires matching numbered blocks and compatible settings. Exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "project_controls": "Existing Delay picker ID 75 offers project-authored THRU (default) and MUTE FX IN. THRU returns bypassed audio unchanged and clears the existing delay history once when bypass begins. MUTE FX IN advances the delay with zero new input, preserves the project's dry Mix component and Balance, and lets existing repeats decay. The project's Wet Level remains on its wet path, so no exact Fractal Level/Mix/DSP parity is claimed. The app chain is serial and has no preset/scene transition mechanism; parallel MUTE IN and preset/scene spillover are not implemented. The 38-value browser/WASM vector appends bypass mode at index 37. State is 1,049,256 B native / 1,049,144 B active WASM. MUTE FX IN uses a 1,024-byte stack scratch and adds no heap state, ring storage, or fixed latency.",
+      "status": "Implementation commit cb49107d3daa23d5f73d7f1ff9037b79354d843a is verified at origin/main (cb49107d3daa23d5f73d7f1ff9037b79354d843a); focused/full tests, local-guitar browser Play, Windows build, docs, research validation, and three paired performance checks pass.",
+      "verification": {
+        "native": "make -s test-rhythm-tap-delay passes exact THRU identity, one-time history clearing, MUTE FX IN dry path plus existing tail, and zero callback allocations; its offline CLI smoke passes.",
+        "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 Play with the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. The MUTE FX IN bypass capture has peak 0.082728 and wet-versus-bypass difference RMS 0.038555; active WASM state is 1,049,144 B.",
+        "windows": "make -s test-windows-host passes Windows option parsing, the atomic live bypass toggle, dry/tail callback output, and zero callback allocations. make -s windows-cross-build validates the MinGW Windows build. Physical endpoint playback was not run.",
+        "full_suite": "make -s test passes the complete native CTest, fixture-safety, descriptor, and Chrome startup suites. make -s test-docs, make -s research-verify, picker checks, and git diff --check pass.",
+        "performance": "Three 10,000-call Linux Release profiles at 48 kHz stereo/128 frames (2.667 ms budget) report MUTE FX IN p95 of 0.869–1.142%, p99 of 1.133–1.335%, and p99.9 of 1.644–3.068%; all modes have zero deadline misses and allocations. THRU's first callback clears the 1 MiB ring, then steady p95 is 0.00113%. Isolated host maxima include scheduling/timing outliers and are documented in LATENCY_AND_QUALITY.md.",
+        "documentation": "The Fractal brand record, flagship comparison, effects matrix, README, audio compatibility, latency report, implementation checklist, and research-state ledger are synchronized."
+      },
+      "remaining": [
+        "Human listening and comparison against a physical Fractal processor remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+        "Parallel MUTE IN and preset/scene spillover are unsupported by the current serial chain.",
+        "Physical Windows output and sustained Android/Linux/Windows device timing remain manual."
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=126",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+        "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=126",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "The guide does not enumerate the precise bypass-mode choices for Rhythm Tap. TabletFX's THRU and MUTE FX IN modes are project-authored; the project has a serial effect chain, no preset/scene transition model, and a Wet Level control that remains on the wet path. No exact Fractal behavior, settings, DSP, or sound parity is claimed."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Rhythm Tap Delay — Global Mix",
-    "date": "2026-12-11",
-    "category": "Delay",
-    "picker_index": 75,
-    "display_number": 76,
-    "status": "Implementation commit 737c327928535da0c623905280ceb57eeace846a is verified at origin/main (737c327928535da0c623905280ceb57eeace846a); focused/full tests, local-guitar browser, Windows build, and paired performance checks pass. The prior broad browser self-test fixture-length failure was corrected in commit 85102e6674640c2c5d17a54df64e2da4116a957a."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Rhythm Tap Delay — Balance",
     "date": "2026-12-11",
     "category": "Delay",
     "picker_index": 75,
     "display_number": 76,
     "status": "Implementation commit 479251e138919a799020942f7f242fb169c4a9a9 is verified at origin/main (479251e138919a799020942f7f242fb169c4a9a9); focused/full tests, local-guitar browser Play, Windows build, and paired performance checks pass."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Rhythm Tap Delay — Bypass Mode",
+    "date": "2026-12-11",
+    "category": "Delay",
+    "picker_index": 75,
+    "display_number": 76,
+    "status": "Implementation commit cb49107d3daa23d5f73d7f1ff9037b79354d843a is verified at origin/main (cb49107d3daa23d5f73d7f1ff9037b79354d843a); focused/full tests, local-guitar browser Play, Windows build, docs, research validation, and three paired performance checks pass."
   },
   "next_research": [
     {
@@ -8514,6 +8576,69 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "The project uses a locally selected center, ±100% range, linear opposite-channel attenuation, and mono identity. The official guide documents the general wet/dry and opposite-channel behavior but not Rhythm Tap's numeric range, response curve, or mono behavior. A separate Output mixer example is not used as a Rhythm Tap specification. No Fractal settings, DSP, or sound parity is claimed."
+    },
+    {
+      "name": "Fractal FM9-family Rhythm Tap Delay — Bypass Mode",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown. The August 2022 Owner's Manual v3.x applies to Original/Turbo.",
+      "feature": "Project-authored block bypass modes on existing Rhythm Tap Delay picker ID 75; no picker or active-model count change.",
+      "category": "Delay",
+      "picker_index": 75,
+      "display_number": 76,
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+          "revision": "November 2026; printed pp. 4–5. Checked 2026-12-11. Defines common THRU, MUTE FX IN, and MUTE IN behavior; available bypass modes vary by block."
+        },
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "revision": "November 2026; printed p. 104. Checked 2026-12-11. Rhythm Tap Mix page lists Bypass/Bypass Mode and states block spillover capability; exact Rhythm Tap mode choices are not enumerated."
+        },
+        {
+          "title": "FM9 Owner's Manual",
+          "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=126",
+          "revision": "Version 3.x, August 17, 2022; printed pp. 121–122. The PDF cover applies to FM9 Original/Turbo. Recommends MUTE FX IN for serial time-based effect bypass and MUTE IN for parallel; preset spillover is a separate global option and requires matching block numbers/settings."
+        },
+        {
+          "title": "FM9 Downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11; firmware v12.0 (2026-07-07) is listed for FM9 Original and Turbo without a separate Mark II Turbo entry."
+        }
+      ],
+      "documented_controls": "The November 2026 Blocks Guide (printed p. 104) lists Bypass and Bypass Mode on the Rhythm Tap Mix page and says the block is capable of spillover. Its common description (printed pp. 4–5) defines THRU as shunt-like pass-through and MUTE FX IN as muting only effect inputs while dry and tails continue; it notes available modes vary by block but does not enumerate Rhythm Tap's exact available modes. The August 2022 FM9 Owner's Manual v3.x (Original/Turbo) recommends MUTE FX IN for series delays/reverbs and MUTE IN for parallel effects. Preset spillover is a separate global Delay/Reverb/Both option, OFF by default, and requires matching numbered blocks and compatible settings. Exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "project_controls": "Existing Delay picker ID 75 offers project-authored THRU (default) and MUTE FX IN. THRU returns bypassed audio unchanged and clears the existing delay history once when bypass begins. MUTE FX IN advances the delay with zero new input, preserves the project's dry Mix component and Balance, and lets existing repeats decay. The project's Wet Level remains on its wet path, so no exact Fractal Level/Mix/DSP parity is claimed. The app chain is serial and has no preset/scene transition mechanism; parallel MUTE IN and preset/scene spillover are not implemented. The 38-value browser/WASM vector appends bypass mode at index 37. State is 1,049,256 B native / 1,049,144 B active WASM. MUTE FX IN uses a 1,024-byte stack scratch and adds no heap state, ring storage, or fixed latency.",
+      "status": "Implementation commit cb49107d3daa23d5f73d7f1ff9037b79354d843a is verified at origin/main (cb49107d3daa23d5f73d7f1ff9037b79354d843a); focused/full tests, local-guitar browser Play, Windows build, docs, research validation, and three paired performance checks pass.",
+      "verification": {
+        "native": "make -s test-rhythm-tap-delay passes exact THRU identity, one-time history clearing, MUTE FX IN dry path plus existing tail, and zero callback allocations; its offline CLI smoke passes.",
+        "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 Play with the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. The MUTE FX IN bypass capture has peak 0.082728 and wet-versus-bypass difference RMS 0.038555; active WASM state is 1,049,144 B.",
+        "windows": "make -s test-windows-host passes Windows option parsing, the atomic live bypass toggle, dry/tail callback output, and zero callback allocations. make -s windows-cross-build validates the MinGW Windows build. Physical endpoint playback was not run.",
+        "full_suite": "make -s test passes the complete native CTest, fixture-safety, descriptor, and Chrome startup suites. make -s test-docs, make -s research-verify, picker checks, and git diff --check pass.",
+        "performance": "Three 10,000-call Linux Release profiles at 48 kHz stereo/128 frames (2.667 ms budget) report MUTE FX IN p95 of 0.869–1.142%, p99 of 1.133–1.335%, and p99.9 of 1.644–3.068%; all modes have zero deadline misses and allocations. THRU's first callback clears the 1 MiB ring, then steady p95 is 0.00113%. Isolated host maxima include scheduling/timing outliers and are documented in LATENCY_AND_QUALITY.md.",
+        "documentation": "The Fractal brand record, flagship comparison, effects matrix, README, audio compatibility, latency report, implementation checklist, and research-state ledger are synchronized."
+      },
+      "remaining": [
+        "Human listening and comparison against a physical Fractal processor remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+        "Parallel MUTE IN and preset/scene spillover are unsupported by the current serial chain.",
+        "Physical Windows output and sustained Android/Linux/Windows device timing remain manual."
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=126",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+        "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=126",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "The guide does not enumerate the precise bypass-mode choices for Rhythm Tap. TabletFX's THRU and MUTE FX IN modes are project-authored; the project has a serial effect chain, no preset/scene transition model, and a Wet Level control that remains on the wet path. No exact Fractal behavior, settings, DSP, or sound parity is claimed."
     }
   ],
   "constraints": [
@@ -8526,7 +8651,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Next source audit: Bypass Mode and spillover for existing Rhythm Tap Delay ID 75. The November 2026 Blocks Guide (printed pp. 4 and 104) lists Bypass Mode and spillover but does not enumerate Rhythm Tap's allowed modes. The FM9 Owner's Manual version 3.x (August 2022, for Original/Turbo) says series delay tails use MUTE FX IN and parallel tails use MUTE IN; preset spillover is a separate global Delay/Reverb/Both option requiring matching block slots/settings. Verify current exact-model applicability and implement only block behavior supported by the existing chain. Then resume the six-model queue and preserve the independent expression-volume, footswitch-display, and general-research cursors.",
+    "next_feature": "Continue the six-model flagship comparison from its existing source-supported queue. Reconcile current picker/documentation gaps and choose the next independently testable effect; skip documentation-limited items unless new primary evidence appears. Keep the separate expression-volume, footswitch-display, and general-research cursors unchanged.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }
