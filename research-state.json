@@ -4,70 +4,152 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "dd0a230258fd6812f4a84b7bee86a6a6d4706e8f",
+  "previous_checkpoint_commit": "27c3cd167b999de5ce4c92cd20b8a7fea1163d11",
   "latest_audit": {
-    "name": "Line 6 Helix Stadium XL synchronized Dynamics detector route",
+    "name": "HeadRush Prime Vocal Harmony synchronized root-guide route",
     "date": "2026-12-12",
-    "device": "Line 6 Helix Stadium XL. Current documentation identifies a common Dynamics Sidechain control and separate XL inputs, but its complete source selector, synchronization behavior, exact model applicability, and installed firmware remain unknown.",
-    "feature": "Added a project-authored synchronized stereo detector route to the existing Studio Compressor at Dynamics picker ID 6. Left is mono program audio, Right is the detector, and Left is duplicated to stereo output. No picker/model-count change.",
-    "picker_index": 6,
-    "display_number": 7,
-    "category": "Dynamics",
-    "documented_controls": "The live Stadium Effects manual selector lists v1.4 Rev D / v1.3 Rev B / v1.2. Its common Dynamics table offers Sidechain except on Feedbacker; Off uses block input, with examples including Instrument, Mic, Return, USB, and S/PDIF. The full selector list and ranges are unpublished. The XL Inputs and Outputs manual documents distinct Instrument 1/2, Mic, S/PDIF, and FX Return connectors but does not map them to every Sidechain selector choice. v1.4.2 release notes dated 2026-10-27 do not mention Sidechain; installed firmware remains unknown.",
-    "project_controls": "Project-authored Block Input remains the default, with the existing Pre-effect Dry Chain option and a new External synchronized stereo input mapping. Equal frame counts are required. Browser/WASM and the Windows WASAPI host use a preallocated detector buffer (32,768 B per browser chain and 512 B per Windows processor); the Windows path requires stereo capture. Compressor state is 64 B native / 60 B WASM. The route adds no fixed latency or process-time allocation. The current full browser chain reports 89,498,416 B, including all chain state and the external scratch, not incremental feature cost. No separate Stadium hardware buses, independent-device synchronization, detector filter, or other Dynamics routes are implemented.",
-    "status": "Feature commit dd0a230258fd6812f4a84b7bee86a6a6d4706e8f is verified on origin/main at zero ahead/behind. make -s test passes 169/169 CTests, 13 fixture-safety checks, six effect-descriptor checks, browser-startup check, and docs. HeadlessChrome 151 local Guitar-TECHS DI Play passes with identical stereo outputs, external-vs-default relative RMS 1.0179, 32,768 B scratch, 89,498,416 B full-chain memory, zero realtime allocations, and zero added frames. The focused Windows sidechain CTest and MinGW build pass. A separate broad Windows host rerun hit the existing Poly Sustain timing guard with 2 misses in 20,000 under heavy host CPU contention; the same host suite passed in the full CTest run. Hardware buses, listening, installed firmware, and target-device performance remain open or unknown.",
+    "device": "HeadRush Prime. Current download listing names User Guide/firmware v5.2; installed firmware remains unknown. The guide's exact Vocal Harmony model table is unavailable in the reviewed source pass.",
+    "feature": "Added project-authored synchronized stereo guide routing to the existing Diatonic Harmonizer at Pitch picker index 115: left is vocal program, right is a monophonic guitar/root-note guide. The guide selects the key while pitch tracking remains on the vocal program. No picker membership or active-model-count change.",
+    "category": "Pitch",
+    "picker_index": 115,
+    "display_number": 116,
+    "documented_controls": "The current Prime v5.2 downloads page lists the guide and firmware. Cumulative v5.2.0 notes say Vocal Harmony pitch tracking/sound quality improved in v5.0.0; v5.2.0 has no Vocal Harmony-specific change. The support overview names Lead/Harmony Level, Humanize, Auto-Src, Scale Key/Type, Octave Split, Delay Sync, Stereo, EQ and per-voice On/Off, Mode, Pitch, Level, Pan, Gender, Delay, Smooth. The guitar setup article says Guitar Auto-Src, voice Auto mode, and Lowest/Lower/Low/Unison/High/Higher/Highest. These sources publish no numeric ranges/defaults, exact algorithm, chord-tracking quality, polyphony, DSP, or latency. The Prime signal-path article describes separate vocal and guitar inputs; the clocking relationship of independent devices is not specified.",
+    "project_controls": "Project-authored mode uses one synchronized stereo stream: left is the vocal program and right is a monophonic guitar/root guide; Learn selects the scale key from the right while the existing monophonic vocal tracker continues on the left. Program/manual-key mode remains the default. Browser/WASM requires stereo loaded/live input; Windows requires a single stereo WASAPI endpoint. Separate device clocks and guitar chord extraction are unsupported. Existing shifter and project controls are reused; guide history is 4,096 float samples (16,384 B). Native/WASM harmonizer state is 745,416/740,452 B. Windows reuses 512 B detector scratch; browser reuses 32,768 B chain scratch. No added fixed audio latency or process allocation. No Prime algorithm/settings/DSP/sound parity is claimed.",
     "verification": {
-      "native": "make -s test-stadium-dynamics-sidechain passes mono detector to stereo program, linked gain, mismatched-frame rejection, and zero processing allocations. make -s test passes 169/169 CTests.",
-      "browser": "make -s web-test-stadium-dynamics-sidechain passes HeadlessChrome 151 through the normal Play path with 48,000 frames of local Guitar-TECHS stereo DI. The test constructs two off-realtime stimulus buffers, duplicates Left as program, and multiplies Right by four with ±0.95 clipping for detection. External output channels match exactly; external-vs-default relative RMS is 1.0179174602 and pre-effect-vs-default is 0.289279. Effect state is 60 B; the full chain is 89,498,416 B, including 32,768 B detector scratch. No process allocation or fixed frames are added.",
-      "windows": "The focused tabletfx_wasapi_compressor_sidechain_tests CTest passes option parsing, stereo-only input, exact shared-Compressor output, zero callback allocations, and 512 B scratch. make -s windows-cross-build passes the MinGW shared core, live host, and offline renderer. The broader WASAPI suite passed in the full CTest run; a later isolated rerun missed the separate Poly Sustain timing threshold under heavy host CPU load, so physical Windows playback remains untested.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.667 ms), 3,000 warm-up and 20,000 callbacks. Block Input p50/p95/p99/p99.9/max is 0.0971/0.1114/0.1335/0.3409/0.9780%; Pre-effect Dry Chain is 0.0986/0.1343/0.1583/0.4103/0.5224%; External synchronized mono detector is 0.0983/0.1313/0.1601/0.3807/1.5345% of the callback budget. All measured profiles had zero deadline misses and no processing allocations. External p95 is +0.0199 percentage points versus Block Input in this single run; scheduling variation means this is not a stable device cost.",
-      "documentation": "Canonical source qualification is in brand/LINE6.md; the compressor row, flagship comparison, implementation checklist, latency report, and RESEARCH.md are synchronized. make -s test-docs verifies 330 source requirements and 352 tracked rows; make -s research-verify passed before this ledger update; git diff --check passes."
+      "native": "make -s test-fractal-diatonic-harmonizer passes guide/program separation, C4 and low-C2 key learning, silent and invalid guide hold behavior, manual-key override, reset confirmation, conservative response bounds, and zero processing allocations. A preceding broad make -s test run before this guide-only CTest was registered passed 168/169 CTests; its sole miss was the unrelated existing Tesselator WASAPI timing guard under heavy host contention. The newly registered guide-only CTest passes independently.",
+      "browser": "make -s web-test-fractal-diatonic-harmonizer passes HeadlessChrome 151 through the normal Play route, using the existing local stereo Guitar-TECHS DI with a synchronized C4 guide. Four active captures pass; guided-versus-default-key RMS change was 0.0216202 in the first recorded run and 0.0037880 on repeat; the repeat peak is 0.0902615. The guide is 261.625565 Hz. Capture timing affects this route smoke, so it verifies signal routing, not listening quality. Active WASM state is 740,452 B.",
+      "windows": "make -s test-windows-fractal-diatonic-guide passes CLI route/default parsing, stereo-only validation, shared-DSP equivalence, synthetic vocal/root guide fixture across 188 callbacks, and zero callback allocations. Two 188-callback runs report mean/p95 782.844/868.434 microseconds (29.36/32.57%) and 814.326/1,749.287 microseconds (30.54/65.60% of the 2.667 ms budget), showing heavy host scheduling contention. Processor object is 6,688 B, harmonizer state 745,416 B, and reused guide scratch 512 B. make -s windows-cross-build passes 111 MinGW targets. Physical Windows endpoint playback remains untested.",
+      "performance": "Guide-to-key response bound, including tracker windows, confirmation, and the existing 256-sample shifter latency, is 1,024 samples (21.333 ms) for the tested C4 guide and 1,664 samples (34.667 ms) for the tested low C2 guide. The heavily contended paired native benchmark reported midrange p50 15.854% unguided / 18.535% guided (+2.681 points) and low-guide p50 17.355% / 24.752% (+7.397 points) of the 2.667 ms budget. p95 ordering varied: 47.222/27.019% midrange and 25.584/32.577% low; 2/5,000 misses unguided midrange and 1/5,000 guided low. Scheduling noise prevents a stable incremental CPU estimate; target-device headroom remains unknown.",
+      "documentation": "Prime source limits and routing are recorded in brand/HEADRUSH.md; the comparison, VOC-02 checklist row, and LATENCY_AND_QUALITY.md are synchronized. Full documentation/research validation and git diff checks are run before the ledger is applied."
     },
     "remaining": [
-      "The exact Stadium Sidechain source selector list and numeric ranges are unpublished.",
-      "The selected hardware sources, independent-device synchronization behavior, and installed firmware remain unknown.",
-      "Separate hardware Instrument/Mic/Return/USB/S/PDIF bus selection, detector filtering, and routing for other Dynamics effects are not implemented.",
-      "Physical Windows playback, human listening, and target-device timing remain untested.",
-      "Broader sidechain/envelope ducking remains incomplete beyond the project compressor route."
+      "Exact Prime Vocal Harmony model algorithm, numeric controls/defaults, chord behavior, polyphony, DSP, and latency remain undocumented or unverified; no device firmware is known.",
+      "The project guide accepts a monophonic guitar/root note and does not decode guitar chords.",
+      "Separate independently clocked capture devices are unsupported; physical Windows endpoint playback and human listening remain manual.",
+      "Sustained Android/Linux/Windows target-device timing and physical Prime comparison remain manual."
     ],
     "official_sources": [
       {
-        "title": "Helix Stadium Effects manual",
-        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "revision": "Live selector checked 2026-12-12: v1.4 Rev D / v1.3 Rev B / v1.2. The common Dynamics table offers Sidechain for all Dynamics except Feedbacker; Off uses block input and examples include Instrument, Mic, Return, USB, and S/PDIF. The complete source list and ranges are unpublished."
+        "title": "HeadRush Prime Vocal Harmony controls overview",
+        "url": "https://support.headrushfx.com/en/support/solutions/articles/69000855449-headrush-setup-and-troubleshooting-the-vocal-harmony-effect",
+        "revision": "Support article updated 2025-09-25. It names Lead Level, Harmony Level, Humanize, Auto-Src, Scale Key/Type, Octave Split, Delay Sync, Stereo, EQ, and per-voice On/Off, Mode, Pitch, Level, Pan, Gender, Delay, and Smooth. Numeric ranges/defaults, exact algorithm, tracking/polyphony, DSP, and latency are not published there."
       },
       {
-        "title": "Helix Stadium Inputs and Outputs manual",
-        "url": "https://manuals.line6.com/en/helix-stadium/live/input-output-and-mix-blocks",
-        "revision": "Checked 2026-12-12. Documents separate Stadium XL Instrument 1/2, Mic, S/PDIF, and FX Return connections; it does not establish the complete Sidechain source selector or its synchronization behavior."
+        "title": "HeadRush Prime controlling Vocal Harmony with guitar",
+        "url": "https://support.headrushfx.com/en/support/solutions/articles/69000839530-headrush-prime-controlling-the-vocal-harmony-effect-with-your-guitar",
+        "revision": "Manufacturer support article checked 2026-12-12. It instructs selecting Guitar Auto-Src, setting each voice to Auto, and choosing Lowest through Highest. It does not document chord-tracking quality or numeric settings."
       },
       {
-        "title": "Helix Stadium 1.4 release notes",
-        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
-        "revision": "Current page lists hardware v1.4.2 dated 2026-10-27 and no Sidechain-specific note. The omission does not establish unchanged behavior; installed hardware firmware is unknown."
+        "title": "HeadRush Prime signal paths",
+        "url": "https://support.headrushfx.com/en/support/solutions/articles/69000834956-headrush-prime-what-are-the-new-signal-paths-for-rigs-",
+        "revision": "Manufacturer support article checked 2026-12-12. It describes separate guitar and vocal inputs in the guitar-and-vocal signal path; independent-device clock synchronization is not specified."
+      },
+      {
+        "title": "HeadRush Prime downloads",
+        "url": "https://www.headrushfx.com/downloads.html",
+        "revision": "Current listing checked 2026-12-12; it lists the v5.2 User Guide and firmware. Installed device firmware is unknown."
+      },
+      {
+        "title": "HeadRush Prime firmware v5.2.0 cumulative release notes",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "revision": "October 2026 cumulative notes identify improved Vocal Harmony pitch tracking and sound quality as a v5.0.0 change; v5.2.0 has no Vocal Harmony-specific change. The v5.2 guide's model-specific Vocal Harmony table was not readable in this source pass."
       }
     ],
     "official_source": {
       "urls": [
-        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "https://manuals.line6.com/en/helix-stadium/live/input-output-and-mix-blocks",
-        "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        "https://support.headrushfx.com/en/support/solutions/articles/69000855449-headrush-setup-and-troubleshooting-the-vocal-harmony-effect",
+        "https://support.headrushfx.com/en/support/solutions/articles/69000839530-headrush-prime-controlling-the-vocal-harmony-effect-with-your-guitar",
+        "https://support.headrushfx.com/en/support/solutions/articles/69000834956-headrush-prime-what-are-the-new-signal-paths-for-rigs-",
+        "https://www.headrushfx.com/downloads.html",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
       ]
     },
     "source_urls": [
-      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-      "https://manuals.line6.com/en/helix-stadium/live/input-output-and-mix-blocks",
-      "https://kb.line6.com/helix-stadium-1-4-release-notes"
+      "https://support.headrushfx.com/en/support/solutions/articles/69000855449-headrush-setup-and-troubleshooting-the-vocal-harmony-effect",
+      "https://support.headrushfx.com/en/support/solutions/articles/69000839530-headrush-prime-controlling-the-vocal-harmony-effect-with-your-guitar",
+      "https://support.headrushfx.com/en/support/solutions/articles/69000834956-headrush-prime-what-are-the-new-signal-paths-for-rigs-",
+      "https://www.headrushfx.com/downloads.html",
+      "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
     ],
-    "qualification": "The project route is a channel split over one synchronized stereo stream, not a selector for Stadium's separate hardware buses or a cross-device synchronization system. It uses project-authored compressor controls and makes no Line 6 parameter, algorithm, DSP, setting, latency, or sound-parity claim. Exact hardware source list, firmware applicability, playback, and target-device performance remain unknown or untested."
+    "qualification": "This project-authored route splits one synchronized stereo stream and uses a monophonic guitar note only to select a scale key. It does not implement or claim Prime's separate-device routing, guitar chord tracking, algorithm, model controls, firmware behavior, DSP, latency, or sound. Prime's v5.2 model table and installed firmware remain unknown. Picker membership and active model count are unchanged.",
+    "status": "Feature/documentation commit 27c3cd167b999de5ce4c92cd20b8a7fea1163d11 is verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar Play, Windows processor, and MinGW checks pass; broad native run had one unrelated Tesselator timing miss under heavy host contention. Manual and source limits remain recorded."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "HeadRush Prime",
-    "next_feature": "Next assess HeadRush Prime Vocal Harmony as a dual-source route requiring separate synchronized vocal and guitar inputs. The current product chain and host are single-stream; preserve the exact algorithm and control-table unknowns, and do not add guessed DSP. Continue the distinct-source gap audit while preserving the independent expression-volume, footswitch-display, and general research queues.",
+    "next_feature": "The synchronized Prime vocal-program/guitar-root guide route is implemented and automated-tested. Continue the exact-source six-model gap audit with the next documented, independently useful effect/control; keep Prime's unavailable model table, chord behavior, DSP, and latency unknown. Preserve the independent expression-volume, footswitch-display, and general research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
+    {
+      "name": "HeadRush Prime Vocal Harmony synchronized root-guide route",
+      "date": "2026-12-12",
+      "device": "HeadRush Prime. Current download listing names User Guide/firmware v5.2; installed firmware remains unknown. The guide's exact Vocal Harmony model table is unavailable in the reviewed source pass.",
+      "feature": "Added project-authored synchronized stereo guide routing to the existing Diatonic Harmonizer at Pitch picker index 115: left is vocal program, right is a monophonic guitar/root-note guide. The guide selects the key while pitch tracking remains on the vocal program. No picker membership or active-model-count change.",
+      "category": "Pitch",
+      "picker_index": 115,
+      "display_number": 116,
+      "documented_controls": "The current Prime v5.2 downloads page lists the guide and firmware. Cumulative v5.2.0 notes say Vocal Harmony pitch tracking/sound quality improved in v5.0.0; v5.2.0 has no Vocal Harmony-specific change. The support overview names Lead/Harmony Level, Humanize, Auto-Src, Scale Key/Type, Octave Split, Delay Sync, Stereo, EQ and per-voice On/Off, Mode, Pitch, Level, Pan, Gender, Delay, Smooth. The guitar setup article says Guitar Auto-Src, voice Auto mode, and Lowest/Lower/Low/Unison/High/Higher/Highest. These sources publish no numeric ranges/defaults, exact algorithm, chord-tracking quality, polyphony, DSP, or latency. The Prime signal-path article describes separate vocal and guitar inputs; the clocking relationship of independent devices is not specified.",
+      "project_controls": "Project-authored mode uses one synchronized stereo stream: left is the vocal program and right is a monophonic guitar/root guide; Learn selects the scale key from the right while the existing monophonic vocal tracker continues on the left. Program/manual-key mode remains the default. Browser/WASM requires stereo loaded/live input; Windows requires a single stereo WASAPI endpoint. Separate device clocks and guitar chord extraction are unsupported. Existing shifter and project controls are reused; guide history is 4,096 float samples (16,384 B). Native/WASM harmonizer state is 745,416/740,452 B. Windows reuses 512 B detector scratch; browser reuses 32,768 B chain scratch. No added fixed audio latency or process allocation. No Prime algorithm/settings/DSP/sound parity is claimed.",
+      "verification": {
+        "native": "make -s test-fractal-diatonic-harmonizer passes guide/program separation, C4 and low-C2 key learning, silent and invalid guide hold behavior, manual-key override, reset confirmation, conservative response bounds, and zero processing allocations. A preceding broad make -s test run before this guide-only CTest was registered passed 168/169 CTests; its sole miss was the unrelated existing Tesselator WASAPI timing guard under heavy host contention. The newly registered guide-only CTest passes independently.",
+        "browser": "make -s web-test-fractal-diatonic-harmonizer passes HeadlessChrome 151 through the normal Play route, using the existing local stereo Guitar-TECHS DI with a synchronized C4 guide. Four active captures pass; guided-versus-default-key RMS change was 0.0216202 in the first recorded run and 0.0037880 on repeat; the repeat peak is 0.0902615. The guide is 261.625565 Hz. Capture timing affects this route smoke, so it verifies signal routing, not listening quality. Active WASM state is 740,452 B.",
+        "windows": "make -s test-windows-fractal-diatonic-guide passes CLI route/default parsing, stereo-only validation, shared-DSP equivalence, synthetic vocal/root guide fixture across 188 callbacks, and zero callback allocations. Two 188-callback runs report mean/p95 782.844/868.434 microseconds (29.36/32.57%) and 814.326/1,749.287 microseconds (30.54/65.60% of the 2.667 ms budget), showing heavy host scheduling contention. Processor object is 6,688 B, harmonizer state 745,416 B, and reused guide scratch 512 B. make -s windows-cross-build passes 111 MinGW targets. Physical Windows endpoint playback remains untested.",
+        "performance": "Guide-to-key response bound, including tracker windows, confirmation, and the existing 256-sample shifter latency, is 1,024 samples (21.333 ms) for the tested C4 guide and 1,664 samples (34.667 ms) for the tested low C2 guide. The heavily contended paired native benchmark reported midrange p50 15.854% unguided / 18.535% guided (+2.681 points) and low-guide p50 17.355% / 24.752% (+7.397 points) of the 2.667 ms budget. p95 ordering varied: 47.222/27.019% midrange and 25.584/32.577% low; 2/5,000 misses unguided midrange and 1/5,000 guided low. Scheduling noise prevents a stable incremental CPU estimate; target-device headroom remains unknown.",
+        "documentation": "Prime source limits and routing are recorded in brand/HEADRUSH.md; the comparison, VOC-02 checklist row, and LATENCY_AND_QUALITY.md are synchronized. Full documentation/research validation and git diff checks are run before the ledger is applied."
+      },
+      "remaining": [
+        "Exact Prime Vocal Harmony model algorithm, numeric controls/defaults, chord behavior, polyphony, DSP, and latency remain undocumented or unverified; no device firmware is known.",
+        "The project guide accepts a monophonic guitar/root note and does not decode guitar chords.",
+        "Separate independently clocked capture devices are unsupported; physical Windows endpoint playback and human listening remain manual.",
+        "Sustained Android/Linux/Windows target-device timing and physical Prime comparison remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "HeadRush Prime Vocal Harmony controls overview",
+          "url": "https://support.headrushfx.com/en/support/solutions/articles/69000855449-headrush-setup-and-troubleshooting-the-vocal-harmony-effect",
+          "revision": "Support article updated 2025-09-25. It names Lead Level, Harmony Level, Humanize, Auto-Src, Scale Key/Type, Octave Split, Delay Sync, Stereo, EQ, and per-voice On/Off, Mode, Pitch, Level, Pan, Gender, Delay, and Smooth. Numeric ranges/defaults, exact algorithm, tracking/polyphony, DSP, and latency are not published there."
+        },
+        {
+          "title": "HeadRush Prime controlling Vocal Harmony with guitar",
+          "url": "https://support.headrushfx.com/en/support/solutions/articles/69000839530-headrush-prime-controlling-the-vocal-harmony-effect-with-your-guitar",
+          "revision": "Manufacturer support article checked 2026-12-12. It instructs selecting Guitar Auto-Src, setting each voice to Auto, and choosing Lowest through Highest. It does not document chord-tracking quality or numeric settings."
+        },
+        {
+          "title": "HeadRush Prime signal paths",
+          "url": "https://support.headrushfx.com/en/support/solutions/articles/69000834956-headrush-prime-what-are-the-new-signal-paths-for-rigs-",
+          "revision": "Manufacturer support article checked 2026-12-12. It describes separate guitar and vocal inputs in the guitar-and-vocal signal path; independent-device clock synchronization is not specified."
+        },
+        {
+          "title": "HeadRush Prime downloads",
+          "url": "https://www.headrushfx.com/downloads.html",
+          "revision": "Current listing checked 2026-12-12; it lists the v5.2 User Guide and firmware. Installed device firmware is unknown."
+        },
+        {
+          "title": "HeadRush Prime firmware v5.2.0 cumulative release notes",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "October 2026 cumulative notes identify improved Vocal Harmony pitch tracking and sound quality as a v5.0.0 change; v5.2.0 has no Vocal Harmony-specific change. The v5.2 guide's model-specific Vocal Harmony table was not readable in this source pass."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://support.headrushfx.com/en/support/solutions/articles/69000855449-headrush-setup-and-troubleshooting-the-vocal-harmony-effect",
+          "https://support.headrushfx.com/en/support/solutions/articles/69000839530-headrush-prime-controlling-the-vocal-harmony-effect-with-your-guitar",
+          "https://support.headrushfx.com/en/support/solutions/articles/69000834956-headrush-prime-what-are-the-new-signal-paths-for-rigs-",
+          "https://www.headrushfx.com/downloads.html",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
+        ]
+      },
+      "source_urls": [
+        "https://support.headrushfx.com/en/support/solutions/articles/69000855449-headrush-setup-and-troubleshooting-the-vocal-harmony-effect",
+        "https://support.headrushfx.com/en/support/solutions/articles/69000839530-headrush-prime-controlling-the-vocal-harmony-effect-with-your-guitar",
+        "https://support.headrushfx.com/en/support/solutions/articles/69000834956-headrush-prime-what-are-the-new-signal-paths-for-rigs-",
+        "https://www.headrushfx.com/downloads.html",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
+      ],
+      "qualification": "This project-authored route splits one synchronized stereo stream and uses a monophonic guitar note only to select a scale key. It does not implement or claim Prime's separate-device routing, guitar chord tracking, algorithm, model controls, firmware behavior, DSP, latency, or sound. Prime's v5.2 model table and installed firmware remain unknown. Picker membership and active model count are unchanged.",
+      "status": "Feature/documentation commit 27c3cd167b999de5ce4c92cd20b8a7fea1163d11 is verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar Play, Windows processor, and MinGW checks pass; broad native run had one unrelated Tesselator timing miss under heavy host contention. Manual and source limits remain recorded."
+    },
     {
       "name": "Line 6 Helix Stadium XL synchronized Dynamics detector route",
       "date": "2026-12-12",
@@ -6330,20 +6412,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Formant Control software Expression source",
-    "date": "2026-12-12",
-    "category": "Filter",
-    "picker_index": 43,
-    "display_number": 44,
-    "status": "Feature commit d15f7f30cd38706fbc4087956f47904cfc943a6a is verified on origin/main at zero ahead/behind. Focused native and browser/WASM checks pass, including 168/168 CTests, offline CLI endpoint equivalence, six local-guitar browser captures, Windows host tests, and a 108-step MinGW build. Matched Manual/Expression p95 callback shares were 0.0968%/0.0975%; the single-run difference does not establish incremental CPU cost. Listening, physical input, target-device timing, exact model/firmware applicability, and hardware parity remain open or unknown."
-  },
-  "current_checkpoint": {
     "name": "Line 6 Helix Stadium XL synchronized Dynamics detector route",
     "date": "2026-12-12",
     "category": "Dynamics",
     "picker_index": 6,
     "display_number": 7,
     "status": "Feature commit dd0a230258fd6812f4a84b7bee86a6a6d4706e8f is verified on origin/main at zero ahead/behind. make -s test passes 169/169 CTests, 13 fixture-safety checks, six effect-descriptor checks, browser-startup check, and docs. HeadlessChrome 151 local Guitar-TECHS DI Play passes with identical stereo outputs, external-vs-default relative RMS 1.0179, 32,768 B scratch, 89,498,416 B full-chain memory, zero realtime allocations, and zero added frames. The focused Windows sidechain CTest and MinGW build pass. A separate broad Windows host rerun hit the existing Poly Sustain timing guard with 2 misses in 20,000 under heavy host CPU contention; the same host suite passed in the full CTest run. Hardware buses, listening, installed firmware, and target-device performance remain open or unknown."
+  },
+  "current_checkpoint": {
+    "name": "HeadRush Prime Vocal Harmony synchronized root-guide route",
+    "date": "2026-12-12",
+    "category": "Pitch",
+    "picker_index": 115,
+    "display_number": 116,
+    "status": "Feature/documentation commit 27c3cd167b999de5ce4c92cd20b8a7fea1163d11 is verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar Play, Windows processor, and MinGW checks pass; broad native run had one unrelated Tesselator timing miss under heavy host contention. Manual and source limits remain recorded."
   },
   "next_research": [
     {
@@ -6636,6 +6718,16 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "HeadRush Prime Vocal Harmony synchronized root-guide route",
+      "date": "2026-12-12",
+      "device": "HeadRush Prime. Current download listing names User Guide/firmware v5.2; installed firmware remains unknown. The guide's exact Vocal Harmony model table is unavailable in the reviewed source pass.",
+      "feature": "Added project-authored synchronized stereo guide routing to the existing Diatonic Harmonizer at Pitch picker index 115: left is vocal program, right is a monophonic guitar/root-note guide. The guide selects the key while pitch tracking remains on the vocal program. No picker membership or active-model-count change.",
+      "category": "Pitch",
+      "picker_index": 115,
+      "display_number": 116,
+      "status": "Feature/documentation commit 27c3cd167b999de5ce4c92cd20b8a7fea1163d11 is verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar Play, Windows processor, and MinGW checks pass; broad native run had one unrelated Tesselator timing miss under heavy host contention. Manual and source limits remain recorded."
+    },
     {
       "name": "Line 6 Helix Stadium XL synchronized Dynamics detector route",
       "date": "2026-12-12",
@@ -9431,7 +9523,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "HeadRush Prime",
-    "next_feature": "Next assess HeadRush Prime Vocal Harmony as a dual-source route requiring separate synchronized vocal and guitar inputs. The current product chain and host are single-stream; preserve the exact algorithm and control-table unknowns, and do not add guessed DSP. Continue the distinct-source gap audit while preserving the independent expression-volume, footswitch-display, and general research queues.",
+    "next_feature": "The synchronized Prime vocal-program/guitar-root guide route is implemented and automated-tested. Continue the exact-source six-model gap audit with the next documented, independently useful effect/control; keep Prime's unavailable model table, chord behavior, DSP, and latency unknown. Preserve the independent expression-volume, footswitch-display, and general research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }
