@@ -199,6 +199,15 @@ bool parse_tesselator_operation(std::string_view text,
     return true;
 }
 
+bool parse_poly_sustain_operation(
+    std::string_view text, effects::PolySustainOperation& operation) noexcept {
+    if (text == "normal") operation = effects::PolySustainOperation::Normal;
+    else if (text == "dry-kill") operation = effects::PolySustainOperation::DryKill;
+    else if (text == "mute-all") operation = effects::PolySustainOperation::MuteAll;
+    else return false;
+    return true;
+}
+
 bool parse_guitar_eq_layout(std::string_view text,
                             GuitarGraphicEQLayout& layout) noexcept {
     if (text == "5") layout = GuitarGraphicEQLayout::FiveBand;
@@ -283,6 +292,7 @@ bool parse_wasapi_live_host_options(
     bool barber_pole_phaser_option_seen = false;
     bool xr1_wow_flutter_option_seen = false;
     bool tesselator_delay_option_seen = false;
+    bool poly_sustain_option_seen = false;
     bool pitch_sequence_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -1408,6 +1418,61 @@ bool parse_wasapi_live_host_options(
             xr1_wow_flutter_option_seen = true;
             continue;
         }
+        if (option == "--poly-sustain-operation") {
+            if (argument >= arguments.size() ||
+                !parse_poly_sustain_operation(
+                    arguments[argument++], parsed.poly_sustain.operation)) {
+                error = "--poly-sustain-operation requires normal, dry-kill, or mute-all";
+                return false;
+            }
+            poly_sustain_option_seen = true;
+            continue;
+        }
+        if (option == "--poly-sustain-interval-semitones" ||
+            option == "--poly-sustain-attack-ms" ||
+            option == "--poly-sustain-decay-ms" ||
+            option == "--poly-sustain-fx-level" ||
+            option == "--poly-sustain-level-db") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--poly-sustain-interval-semitones") {
+                if (value < -12.0F || value > 12.0F) {
+                    error = "--poly-sustain-interval-semitones must be within -12..12";
+                    return false;
+                }
+                parsed.poly_sustain.interval_semitones = value;
+            } else if (option == "--poly-sustain-attack-ms") {
+                if (value < 0.0F || value > 2000.0F) {
+                    error = "--poly-sustain-attack-ms must be within 0..2000 ms";
+                    return false;
+                }
+                parsed.poly_sustain.attack_ms = value;
+            } else if (option == "--poly-sustain-decay-ms") {
+                if (value < 0.0F || value > 10000.0F) {
+                    error = "--poly-sustain-decay-ms must be within 0..10000 ms";
+                    return false;
+                }
+                parsed.poly_sustain.decay_ms = value;
+            } else if (option == "--poly-sustain-fx-level") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--poly-sustain-fx-level must be within 0..1";
+                    return false;
+                }
+                parsed.poly_sustain.fx_level = value;
+            } else {
+                if (value < -24.0F || value > 12.0F) {
+                    error = "--poly-sustain-level-db must be within -24..12 dB";
+                    return false;
+                }
+                parsed.poly_sustain.level_db = value;
+            }
+            poly_sustain_option_seen = true;
+            continue;
+        }
         if (option == "--tesselator-direction") {
             if (argument >= arguments.size() ||
                 !parse_tesselator_direction(
@@ -2188,6 +2253,11 @@ bool parse_wasapi_live_host_options(
     if (tesselator_delay_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::tesselator_delay) {
         error = "Tesselator controls require --effect tesselator-delay";
+        return false;
+    }
+    if (poly_sustain_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::poly_sustain) {
+        error = "Poly Sustain controls require --effect poly-sustain";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

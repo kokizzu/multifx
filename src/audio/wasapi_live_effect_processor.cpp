@@ -175,6 +175,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::tesselator_delay;
         return true;
     }
+    if (text == "poly-sustain") {
+        effect = WasapiLiveEffectId::poly_sustain;
+        return true;
+    }
     return false;
 }
 
@@ -252,6 +256,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "xr1-wow-flutter";
     case WasapiLiveEffectId::tesselator_delay:
         return "tesselator-delay";
+    case WasapiLiveEffectId::poly_sustain:
+        return "poly-sustain";
     }
     return {};
 }
@@ -456,6 +462,16 @@ bool WasapiLiveEffectProcessor::configure_tesselator_delay(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_poly_sustain(
+    const effects::PolySustainParameters& parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::poly_sustain ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    poly_sustain_config_ = parameters;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_five_band_eq_band_enabled(
     std::size_t band, bool enabled) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::five_band_parametric_eq ||
@@ -488,6 +504,17 @@ bool WasapiLiveEffectProcessor::set_tesselator_delay_enabled(
         return false;
     }
     tesselator_delay_->set_enabled(enabled);
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::set_poly_sustain_enabled(
+    const bool enabled) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::poly_sustain ||
+        !poly_sustain_ || poly_sustain_chain_stage_ >= chain_.size() ||
+        !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    poly_sustain_enabled_requested_.store(enabled, std::memory_order_release);
     return true;
 }
 
@@ -596,6 +623,11 @@ std::size_t WasapiLiveEffectProcessor::tesselator_delay_memory_bytes()
     return tesselator_delay_ ? tesselator_delay_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::poly_sustain_memory_bytes()
+    const noexcept {
+    return poly_sustain_ ? poly_sustain_->memory_bytes() : 0U;
+}
+
 bool WasapiLiveEffectProcessor::configure_runtime(
     const WasapiRuntimeInfo& runtime) noexcept {
     if (!supported_ || ready_.load(std::memory_order_acquire) ||
@@ -604,6 +636,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         (selected_effect_ == WasapiLiveEffectId::mono_guitar_synth &&
          runtime.sample_rate_hz > 96000U) ||
         (selected_effect_ == WasapiLiveEffectId::pitch_sequence &&
+         runtime.sample_rate_hz > 96000U) ||
+        (selected_effect_ == WasapiLiveEffectId::poly_sustain &&
          runtime.sample_rate_hz > 96000U) ||
         runtime.max_block_frames == 0U ||
         runtime.max_block_frames > kMaxCallbackFrames ||
@@ -657,6 +691,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<BarberPolePhaser> prepared_barber_pole_phaser;
     std::unique_ptr<Xr1WowFlutter> prepared_xr1_wow_flutter;
     std::unique_ptr<TesselatorDelay> prepared_tesselator_delay;
+    std::unique_ptr<effects::PolySustain> prepared_poly_sustain;
     std::unique_ptr<Effect> prepared_compressor;
     bool guitar_graphic_eq_active = false;
     try {
@@ -793,6 +828,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_tesselator_delay = std::make_unique<TesselatorDelay>(
                 sample_rate, tesselator_delay_config_);
         }
+        if (selected_effect_ == WasapiLiveEffectId::poly_sustain) {
+            prepared_poly_sustain = std::make_unique<effects::PolySustain>(
+                sample_rate, processing_channels, poly_sustain_config_);
+        }
         switch (selected_effect_) {
         case WasapiLiveEffectId::pedal_compressor:
             prepared_compressor = std::make_unique<PedalCompressor>(sample_rate);
@@ -912,6 +951,13 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_tesselator_delay, true)) {
         return false;
     }
+    if (prepared_poly_sustain) {
+        poly_sustain_chain_stage_ = chain_.size();
+        if (!chain_.add(*prepared_poly_sustain, false)) {
+            poly_sustain_chain_stage_ = RealtimeEffectChain::kMaxStages;
+            return false;
+        }
+    }
     if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
         return false;
     }
@@ -955,6 +1001,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     barber_pole_phaser_ = std::move(prepared_barber_pole_phaser);
     xr1_wow_flutter_ = std::move(prepared_xr1_wow_flutter);
     tesselator_delay_ = std::move(prepared_tesselator_delay);
+    poly_sustain_ = std::move(prepared_poly_sustain);
+    poly_sustain_enabled_requested_.store(false, std::memory_order_relaxed);
+    poly_sustain_enabled_applied_ = false;
     compressor_effect_ = std::move(prepared_compressor);
     for (std::size_t band = 0U; band < five_band_eq_config_.bands.size(); ++band) {
         const bool enabled = five_band_eq_config_.bands[band].enabled;
@@ -1081,6 +1130,17 @@ void WasapiLiveEffectProcessor::process(
                 return;
             }
             rhythm_tap_delay_enabled_applied_ = requested;
+        }
+    }
+    if (selected_effect_ == WasapiLiveEffectId::poly_sustain && poly_sustain_) {
+        const bool requested = poly_sustain_enabled_requested_.load(
+            std::memory_order_acquire);
+        if (requested != poly_sustain_enabled_applied_) {
+            if (!chain_.set_enabled(poly_sustain_chain_stage_, requested)) {
+                callback_failed_.store(true, std::memory_order_release);
+                return;
+            }
+            poly_sustain_enabled_applied_ = requested;
         }
     }
     if (drum_machine_selected && drum_machine_) {

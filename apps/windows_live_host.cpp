@@ -38,7 +38,8 @@ void print_usage(const char* executable) {
                  "rhythm-tap-delay|chorus|delay|step-tremolo|pitch-sequence|"
                  "stereo-harmonic-tremolo|mice-distortion|"
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
-                 "barber-pole-phaser|xr1-wow-flutter|tesselator-delay]"
+                 "barber-pole-phaser|xr1-wow-flutter|tesselator-delay|"
+                 "poly-sustain]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -170,6 +171,12 @@ void print_usage(const char* executable) {
                  " [--tesselator-level-db -60..12]"
                  " [--tesselator-operation normal|dry-kill|mute-all]"
                  " [--tesselator-transition-ms 0..20]"
+                 " [--poly-sustain-interval-semitones -12..12]"
+                 " [--poly-sustain-attack-ms 0..2000]"
+                 " [--poly-sustain-decay-ms 0..10000]"
+                 " [--poly-sustain-fx-level 0..1]"
+                 " [--poly-sustain-level-db -24..12]"
+                 " [--poly-sustain-operation normal|dry-kill|mute-all]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -227,6 +234,10 @@ void print_usage(const char* executable) {
               << "tesselator-delay uses the existing project-authored captured "
                  "sequence; it stays bypassed until Space is held and is not "
                  "Line 6 DSP or sound parity.\n"
+              << "poly-sustain uses the existing project-authored hold; it "
+                 "captures while bypassed, holds while Space is pressed, and "
+                 "releases its decay tail when Space is released. Defaults and "
+                 "numeric controls are project settings, not Line 6 parity.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
                  "Loudness mappings from the documented control roles; "
                  "defaults are Drive 0.25, Freq 0.5, Loudness 0 dB.\n"
@@ -433,6 +444,12 @@ int main(int argc, char** argv) {
         std::cerr << "Could not configure Tesselator Delay before WASAPI startup.\n";
         return 1;
     }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::poly_sustain &&
+        !processor.configure_poly_sustain(options.poly_sustain)) {
+        std::cerr << "Could not configure Poly Sustain before WASAPI startup.\n";
+        return 1;
+    }
 
     std::signal(SIGINT, request_stop);
     std::signal(SIGTERM, request_stop);
@@ -575,6 +592,8 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::rhythm_tap_delay;
     const bool tesselator_delay_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::tesselator_delay;
+    const bool poly_sustain_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::poly_sustain;
     if (rhythm_tap_delay_selected) {
         std::cout << ", bypass-mode="
                   << (options.rhythm_tap_delay.bypass_mode ==
@@ -689,6 +708,7 @@ int main(int argc, char** argv) {
     bool rhythm_tap_bypass_key_pressed = false;
     bool rhythm_tap_delay_enabled = true;
     bool tesselator_space_pressed = false;
+    bool poly_sustain_space_pressed = false;
     bool fill_pressed = false;
     bool next_pattern_pressed = false;
     bool ignore_next_pattern_release = false;
@@ -708,6 +728,9 @@ int main(int argc, char** argv) {
     }
     if (tesselator_delay_selected) {
         std::cout << "Tesselator Delay is bypassed by default. Hold Space to play the captured sequence; release to return to live input.\n";
+    }
+    if (poly_sustain_selected) {
+        std::cout << "Poly Sustain captures while bypassed. Hold Space to sustain the captured chord; release Space to start its decay tail.\n";
     }
 
     TapTempoEstimator delay_tap_estimator;
@@ -759,6 +782,14 @@ int main(int argc, char** argv) {
             if (current_space_pressed != tesselator_space_pressed &&
                 processor.set_tesselator_delay_enabled(current_space_pressed)) {
                 tesselator_space_pressed = current_space_pressed;
+            }
+        }
+        if (poly_sustain_selected) {
+            const bool current_space_pressed =
+                (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
+            if (current_space_pressed != poly_sustain_space_pressed &&
+                processor.set_poly_sustain_enabled(current_space_pressed)) {
+                poly_sustain_space_pressed = current_space_pressed;
             }
         }
         if (prime_drum_machine_selected) {
@@ -823,7 +854,10 @@ int main(int argc, char** argv) {
                     std::chrono::milliseconds(100);
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(
-                standard_delay_selected || tesselator_delay_selected ? 5 : 25));
+                standard_delay_selected || tesselator_delay_selected ||
+                        poly_sustain_selected
+                    ? 5
+                    : 25));
         }
     }
 

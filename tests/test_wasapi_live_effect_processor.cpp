@@ -8,6 +8,8 @@
 #include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
 #include "tabletfx/effects/tone_master_tube_bias_tremolo.hpp"
 #include "tabletfx/effects/tesselator_delay.hpp"
+#include "tabletfx/effects/poly_sustain.hpp"
+#include "tabletfx/effects/peak_limiter.hpp"
 #include "tabletfx/effects/xr1_wow_flutter.hpp"
 
 #include <algorithm>
@@ -4131,6 +4133,373 @@ bool test_tesselator_wasapi_path_and_performance() {
                   "prerecorded guitar capture plays through the WASAPI Tesselator route without callback allocation");
 }
 
+bool test_poly_sustain_wasapi_option_parser() {
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+    using tabletfx::effects::PolySustainOperation;
+    using tabletfx::effects::PolySustainParameters;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    constexpr std::array<std::string_view, 2U> select_args{
+        "--effect", "poly-sustain"};
+    if (!expect(parse_wasapi_live_host_options(select_args, options, error) &&
+                    wasapi_live_effect_id(options.selected_effect) ==
+                        "poly-sustain",
+                "select existing Poly Sustain ID 91 in the WASAPI host")) {
+        return false;
+    }
+    const PolySustainParameters defaults{};
+    if (!expect(options.poly_sustain.interval_semitones ==
+                        defaults.interval_semitones &&
+                    options.poly_sustain.attack_ms == defaults.attack_ms &&
+                    options.poly_sustain.decay_ms == defaults.decay_ms &&
+                    options.poly_sustain.fx_level == defaults.fx_level &&
+                    options.poly_sustain.level_db == defaults.level_db &&
+                    options.poly_sustain.operation == defaults.operation,
+                "preserve the existing Poly Sustain parameter defaults")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 14U> bounded_args{
+        "--effect", "poly-sustain",
+        "--poly-sustain-interval-semitones", "-12",
+        "--poly-sustain-attack-ms", "0",
+        "--poly-sustain-decay-ms", "10000",
+        "--poly-sustain-fx-level", "0",
+        "--poly-sustain-level-db", "12",
+        "--poly-sustain-operation", "mute-all"};
+    if (!expect(parse_wasapi_live_host_options(bounded_args, options, error) &&
+                    options.poly_sustain.interval_semitones == -12.0F &&
+                    options.poly_sustain.attack_ms == 0.0F &&
+                    options.poly_sustain.decay_ms == 10000.0F &&
+                    options.poly_sustain.fx_level == 0.0F &&
+                    options.poly_sustain.level_db == 12.0F &&
+                    options.poly_sustain.operation ==
+                        PolySustainOperation::MuteAll,
+                "parse bounded Poly Sustain controls without changing their semantics")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "peak-limiter", "--poly-sustain-attack-ms", "250"};
+    constexpr std::array<std::string_view, 4U> bad_decay{
+        "--effect", "poly-sustain", "--poly-sustain-decay-ms", "10000.1"};
+    constexpr std::array<std::string_view, 4U> bad_operation{
+        "--effect", "poly-sustain", "--poly-sustain-operation", "spill"};
+    return expect(!parse_wasapi_live_host_options(wrong_effect, options, error) &&
+                      error.find("require --effect poly-sustain") !=
+                          std::string::npos &&
+                      !parse_wasapi_live_host_options(bad_decay, options, error) &&
+                      !parse_wasapi_live_host_options(
+                          bad_operation, options, error),
+                  "reject misplaced Poly Sustain controls and out-of-range values");
+}
+
+bool test_poly_sustain_wasapi_path_and_performance() {
+    using tabletfx::PeakLimiter;
+    using tabletfx::audio::RealtimeEffectChain;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::effects::PolySustain;
+    using tabletfx::effects::PolySustainParameters;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    constexpr double pi = 3.14159265358979323846;
+    constexpr double deadline_us = 128.0 * 1000000.0 / 48000.0;
+    const PolySustainParameters parameters{};
+
+    WasapiLiveEffectProcessor processor(WasapiLiveEffectId::poly_sustain);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    if (!expect(processor.supported() &&
+                    processor.configure_poly_sustain(parameters) &&
+                    !wrong_effect.configure_poly_sustain(parameters) &&
+                    !processor.set_poly_sustain_enabled(false) &&
+                    processor.configure_runtime(runtime) &&
+                    !processor.configure_poly_sustain(parameters) &&
+                    processor.set_poly_sustain_enabled(false),
+                "configure Poly Sustain before startup and gate the hold request")) {
+        return false;
+    }
+
+    PolySustain reference(48000.0F, 2U, parameters);
+    if (!expect(processor.poly_sustain_memory_bytes() ==
+                    reference.memory_bytes() &&
+                    reference.memory_bytes() < 1024U * 1024U,
+                "report the existing bounded stereo Poly Sustain state")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor too_high_rate(WasapiLiveEffectId::poly_sustain);
+    if (!expect(too_high_rate.supported() &&
+                    !too_high_rate.configure_runtime(
+                        WasapiRuntimeInfo{96001U, 128U, 2U, 2U}),
+                "reject Poly Sustain runtimes above its supported 96 kHz ceiling")) {
+        return false;
+    }
+
+    RealtimeEffectChain reference_chain;
+    PeakLimiter reference_limiter(48000.0F, -1.0F, 80.0F);
+    if (!expect(reference_chain.add(reference, false) &&
+                    reference_chain.add(reference_limiter, true),
+                "prepare a matched dry, Poly Sustain, and safety-limiter reference")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> expected{};
+    std::array<float, 256U> actual{};
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 48U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const float sample = static_cast<float>(
+                0.12 * std::sin(2.0 * pi * 233.0 * absolute_frame / 48000.0) +
+                0.08 * std::sin(2.0 * pi * 1471.0 * absolute_frame / 48000.0));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        expected = input;
+        if (!reference_chain.process(expected, 2U)) return false;
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            if (std::fabs(actual[sample] - input[sample]) > 1.0e-5F ||
+                std::fabs(actual[sample] - expected[sample]) > 1.0e-5F) {
+                return expect(false,
+                              "bypassed Poly Sustain preserves dry input while pre-rolling history");
+            }
+        }
+    }
+
+    if (!expect(processor.set_poly_sustain_enabled(true) &&
+                    reference_chain.set_enabled(0U, true),
+                "queue a Space hold request for Poly Sustain")) {
+        return false;
+    }
+    input.fill(0.0F);
+    double held_energy = 0.0;
+    for (std::size_t callback = 0U; callback < 192U; ++callback) {
+        expected = input;
+        if (!reference_chain.process(expected, 2U)) return false;
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            if (!std::isfinite(actual[sample]) ||
+                std::fabs(actual[sample] - expected[sample]) > 1.0e-5F) {
+                return expect(false,
+                              "Poly Sustain hold output matches the shared DSP callback path");
+            }
+            held_energy += static_cast<double>(actual[sample]) * actual[sample];
+        }
+    }
+    if (!expect(held_energy > 1.0e-5 &&
+                    processor.set_poly_sustain_enabled(false) &&
+                    reference_chain.set_enabled(0U, false),
+                "held Poly Sustain produces a frozen signal and accepts Space release")) {
+        return false;
+    }
+    expected.fill(0.0F);
+    if (!reference_chain.process(expected, 2U)) return false;
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, input.data(), 2U, actual.data(), 2U, 128U);
+    double released_energy = 0.0;
+    double release_error_energy = 0.0;
+    for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+        const double value = actual[sample];
+        const double error = value - expected[sample];
+        released_energy += value * value;
+        release_error_energy += error * error;
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    if (!expect(released_energy > 1.0e-8 &&
+                    release_error_energy < 1.0e-10 &&
+                    allocations_before == allocations_after &&
+                    !processor.callback_failed(),
+                "Space release emits the existing decay tail with no callback allocation")) {
+        return false;
+    }
+
+    constexpr std::size_t warmup_callbacks = 512U;
+    constexpr std::size_t measured_callbacks = 20000U;
+    std::array<double, measured_callbacks> route_us{};
+    std::array<double, measured_callbacks> baseline_us{};
+    std::array<double, measured_callbacks> increment_us{};
+    std::array<float, 256U> steady_input{};
+    steady_input.fill(0.05F);
+    WasapiLiveEffectProcessor benchmark(WasapiLiveEffectId::poly_sustain);
+    WasapiLiveEffectProcessor baseline(WasapiLiveEffectId::peak_limiter);
+    if (!expect(benchmark.supported() &&
+                    benchmark.configure_poly_sustain(parameters) &&
+                    benchmark.configure_runtime(runtime) &&
+                    baseline.configure_runtime(runtime),
+                "prepare matched baseline and active Poly Sustain callback profiles")) {
+        return false;
+    }
+    for (std::size_t callback = 0U; callback < warmup_callbacks; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &benchmark, steady_input.data(), 2U, actual.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline, steady_input.data(), 2U, actual.data(), 2U, 128U);
+    }
+    if (!expect(benchmark.set_poly_sustain_enabled(true),
+                "enable Poly Sustain after its history ring is pre-filled")) {
+        return false;
+    }
+    for (std::size_t callback = 0U; callback < warmup_callbacks; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &benchmark, steady_input.data(), 2U, actual.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline, steady_input.data(), 2U, actual.data(), 2U, 128U);
+    }
+    const std::size_t bench_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    std::size_t deadline_misses = 0U;
+    for (std::size_t callback = 0U; callback < measured_callbacks; ++callback) {
+        const auto measure = [&](WasapiLiveEffectProcessor& target) {
+            const auto start = std::chrono::steady_clock::now();
+            WasapiLiveEffectProcessor::process_callback(
+                &target, steady_input.data(), 2U, actual.data(), 2U, 128U);
+            const auto stop = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::micro>(stop - start).count();
+        };
+        if ((callback & 1U) == 0U) {
+            baseline_us[callback] = measure(baseline);
+            route_us[callback] = measure(benchmark);
+        } else {
+            route_us[callback] = measure(benchmark);
+            baseline_us[callback] = measure(baseline);
+        }
+        increment_us[callback] = route_us[callback] - baseline_us[callback];
+        deadline_misses += route_us[callback] > deadline_us ? 1U : 0U;
+    }
+    const std::size_t bench_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(route_us.begin(), route_us.end());
+    std::sort(baseline_us.begin(), baseline_us.end());
+    std::sort(increment_us.begin(), increment_us.end());
+    const auto percentile = [](const auto& values, std::size_t percent) {
+        return values[(values.size() * percent + 99U) / 100U - 1U];
+    };
+    const double route_p50_us = percentile(route_us, 50U);
+    const double route_p95_us = percentile(route_us, 95U);
+    const double route_p99_us = percentile(route_us, 99U);
+    const double route_p999_us =
+        route_us[(route_us.size() * 999U + 999U) / 1000U - 1U];
+    const double route_max_us = route_us.back();
+    std::printf(
+        "WASAPI_LIVE_POLY_SUSTAIN_BENCH frames=128 sample_rate=48000 "
+        "warmup_callbacks=%zu measured_callbacks=%zu deadline_us=%.3f "
+        "processor_object_bytes=%zu effect_state_bytes=%zu "
+        "host_callback_p50_p95_p99_p999_max_pct=%.4f/%.4f/%.4f/%.4f/%.4f "
+        "baseline_p95_pct=%.4f paired_increment_p95_pct=%.4f "
+        "deadline_misses=%zu/%zu callback_allocations=%zu\n",
+        warmup_callbacks, measured_callbacks, deadline_us, sizeof(benchmark),
+        benchmark.poly_sustain_memory_bytes(),
+        100.0 * route_p50_us / deadline_us,
+        100.0 * route_p95_us / deadline_us,
+        100.0 * route_p99_us / deadline_us,
+        100.0 * route_p999_us / deadline_us,
+        100.0 * route_max_us / deadline_us,
+        100.0 * percentile(baseline_us, 95U) / deadline_us,
+        100.0 * percentile(increment_us, 95U) / deadline_us,
+        deadline_misses, measured_callbacks,
+        bench_allocations_after - bench_allocations_before);
+    if (!expect(bench_allocations_before == bench_allocations_after &&
+                    deadline_misses == 0U && !benchmark.callback_failed(),
+                "active Poly Sustain callbacks meet the deadline without allocation")) {
+        return false;
+    }
+
+    std::vector<float> fixture_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(fixture_samples, fixture_found)) {
+        return expect(false,
+                      "decode the existing local Guitar-TECHS stereo DI fixture for Poly Sustain");
+    }
+    if (!fixture_found) {
+        std::puts("WASAPI_LIVE_POLY_SUSTAIN_GUITAR_FIXTURE_SKIPPED reason=local Guitar-TECHS fixture unavailable");
+        return true;
+    }
+
+    WasapiLiveEffectProcessor fixture_processor(
+        WasapiLiveEffectId::poly_sustain);
+    PolySustain fixture_reference(48000.0F, 2U, parameters);
+    RealtimeEffectChain fixture_reference_chain;
+    PeakLimiter fixture_limiter(48000.0F, -1.0F, 80.0F);
+    if (!expect(fixture_processor.supported() &&
+                    fixture_processor.configure_poly_sustain(parameters) &&
+                    fixture_processor.configure_runtime(runtime) &&
+                    fixture_reference_chain.add(fixture_reference, false) &&
+                    fixture_reference_chain.add(fixture_limiter, true),
+                "prepare the Poly Sustain callback for local prerecorded guitar")) {
+        return false;
+    }
+    double fixture_hold_energy = 0.0;
+    double fixture_shared_dsp_error_energy = 0.0;
+    const std::size_t fixture_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t offset = 0U; offset < fixture_samples.size();
+         offset += input.size()) {
+        std::copy_n(fixture_samples.begin() +
+                        static_cast<std::ptrdiff_t>(offset),
+                    input.size(), input.begin());
+        expected = input;
+        if (!fixture_reference_chain.process(expected, 2U)) return false;
+        WasapiLiveEffectProcessor::process_callback(
+            &fixture_processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            if (std::fabs(actual[sample] - input[sample]) > 1.0e-5F ||
+                std::fabs(actual[sample] - expected[sample]) > 1.0e-5F) {
+                return expect(false,
+                              "Poly Sustain WASAPI bypass preserves the prerecorded DI while capturing it");
+            }
+        }
+    }
+    if (!expect(fixture_processor.set_poly_sustain_enabled(true) &&
+                    fixture_reference_chain.set_enabled(0U, true),
+                "trigger Poly Sustain from the captured prerecorded guitar")) {
+        return false;
+    }
+    input.fill(0.0F);
+    for (std::size_t callback = 0U; callback < 192U; ++callback) {
+        expected = input;
+        if (!fixture_reference_chain.process(expected, 2U)) return false;
+        WasapiLiveEffectProcessor::process_callback(
+            &fixture_processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double value = actual[sample];
+            const double error = value - expected[sample];
+            fixture_hold_energy += value * value;
+            fixture_shared_dsp_error_energy += error * error;
+        }
+    }
+    const std::size_t fixture_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double fixture_samples_checked =
+        static_cast<double>(192U * input.size());
+    const double fixture_hold_rms =
+        std::sqrt(fixture_hold_energy / fixture_samples_checked);
+    const double fixture_shared_dsp_error_rms =
+        std::sqrt(fixture_shared_dsp_error_energy / fixture_samples_checked);
+    std::printf(
+        "WASAPI_LIVE_POLY_SUSTAIN_GUITAR_FIXTURE frames=%zu "
+        "held_playback_rms=%.8f shared_dsp_error_rms=%.8f "
+        "callback_allocations=%zu\n",
+        fixture_samples.size() / 2U, fixture_hold_rms,
+        fixture_shared_dsp_error_rms,
+        fixture_allocations_after - fixture_allocations_before);
+    return expect(fixture_hold_rms > 1.0e-5 &&
+                      fixture_shared_dsp_error_rms < 1.0e-5 &&
+                      fixture_allocations_before == fixture_allocations_after &&
+                      !fixture_processor.callback_failed(),
+                  "prerecorded guitar produces the shared Poly Sustain output without callback allocation");
+}
+
 bool test_stadium_feedbacker_option_parser() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveHostOptions;
@@ -5132,6 +5501,8 @@ int main() {
     if (!test_xr1_wow_flutter_wasapi_path()) return 1;
     if (!test_tesselator_wasapi_option_parser()) return 1;
     if (!test_tesselator_wasapi_path_and_performance()) return 1;
+    if (!test_poly_sustain_wasapi_option_parser()) return 1;
+    if (!test_poly_sustain_wasapi_path_and_performance()) return 1;
     if (!test_stadium_feedbacker_option_parser()) return 1;
     if (!test_stadium_feedbacker_controls()) return 1;
     if (!test_stadium_feedbacker_wasapi_path()) return 1;

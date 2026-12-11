@@ -38,6 +38,7 @@ struct WasapiLiveHostOptions {
     BarberPolePhaserParameters barber_pole_phaser{};
     Xr1WowFlutterParameters xr1_wow_flutter{};
     TesselatorParameters tesselator_delay{};
+    effects::PolySustainParameters poly_sustain{};
     effects::PitchSequenceParameters pitch_sequence{};
     XR1GlobalEQParameters output_eq{};
 

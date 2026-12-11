@@ -793,6 +793,17 @@ On an AMD Ryzen 9 5950X, `make bench-poly-sustain` used 48 kHz stereo, 128-frame
 
 Each event/profile reports 552,816 B native state. An earlier run recorded a 62.56% maximum-bound silent-hold callback while p99.9 was 19.73%; this run's maximum was 22.73%. Host timing maxima vary and the cause is unverified; neither run missed a deadline. The previously reported 18.03% maximum came from steady active-hold timing, not capture. These desktop timings do not predict Android, Linux, or Windows target-device behavior. Windows MinGW shared-core/offline-renderer/benchmark cross-build passed; native Windows UI/audio-device runtime and physical Stadium listening remain untested.
 
+The following fresh run on 2026-12-12 used the same AMD Ryzen 9 5950X Release workload and callback budget. It supersedes the table above for the current build; the earlier table and its host-variation notes are retained as historical measurements. All profiles again had zero callback deadline misses. Current `memory_bytes()` is 552,824 B native (the earlier report was 552,816 B; the 8 B layout difference was not isolated). `make web-test-poly-sustain` reports 548,140 B active WASM effect memory (earlier report: 548,132 B). Neither value includes the rest of the app or WASM runtime.
+
+| Event | Samples | Default p50 / p95 / p99 / p99.9 / max | Maximum-bounds p50 / p95 / p99 / p99.9 / max |
+|---|---:|---:|---:|---:|
+| Capture start | 200 | 8.408 / 10.109 / 12.292 / 12.463 / 12.463% | 8.258 / 9.225 / 13.096 / 15.353 / 15.353% |
+| Silent hold | 12,000 | 9.697 / 11.193 / 12.663 / 17.124 / 22.263% | 11.016 / 13.430 / 16.251 / 25.527 / 38.677% |
+| Release transition | 200 | 10.394 / 12.901 / 14.354 / 16.371 / 16.371% | 11.628 / 13.436 / 15.884 / 16.357 / 16.357% |
+| Release tail | 4,000 | 0.020 / 9.868 / 12.080 / 17.788 / 18.171% | 11.773 / 12.630 / 14.835 / 23.490 / 28.192% |
+
+The 2026-12-12 Windows live-host route regression also profiles the whole WASAPI processor callback at 48 kHz stereo / 128 frames (2.6667 ms budget), with 512 warm-ups and 20,000 active callbacks. On the same Ryzen 9 5950X Linux test host, p50/p95/p99/p99.9/max uses 9.5706/10.9814/13.9744/17.5343/60.1981% of the callback budget. The alternating peak-limiter-only baseline p95 is 0.0240%; the paired p95 increment is 10.9556%. There are 0/20,000 deadline misses and zero callback allocations. The host processor object is 5,952 B and the existing effect state is 552,824 B. The route adds zero fixed dry-path frames and inherits the effect's reported 256-frame / 5.333 ms wet shifter; impulse onset and peak remain window/loop/envelope-dependent rather than a single fixed wet delay. The local 48,000-frame Guitar-TECHS DI test yields held-output RMS 0.03809628 and shared-DSP error RMS 0. This measures the shared callback on Linux, not a physical Windows WASAPI endpoint or Line 6 DSP percentage.
+
 ## HeadRush Prime Acoustic Sim role — project-authored Acoustic Simulator (2026-12-01)
 
 The current [HeadRush Prime product page](https://www.headrushfx.com/products/prime/) lists Acoustic Sim under EQ and its model card says “Inspired by Boss® Acoustic Simulator”; it lists Acoustic Pre separately as HeadRush Original. The page provides no Acoustic Sim control table, ranges, or defaults. The v5.2 guide is listed but could not be inspected in this pass; the readable v5.0 guide does not provide an Acoustic Sim parameter table. The project controls, ranges, defaults, and signal processing are authored for this project and do not claim Prime/BOSS settings, DSP, or sound parity.
