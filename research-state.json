@@ -4,59 +4,59 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "a5f8037d6d2668c149a4c59fba5e8a10207680f2",
+  "previous_checkpoint_commit": "e387c34c1936319facc07332cc40a538124a0a2b",
   "latest_audit": {
-    "name": "Fractal FM9-family Rhythm Tap Delay — browser/WASM control routing correction",
+    "name": "Fractal FM9-family Chorus Phase Reverse — project-authored wet-channel mapping",
     "date": "2026-12-11",
-    "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Correct the project-authored browser/WASM control payload validation for existing Rhythm Tap Delay picker ID 75; no inventory change.",
-    "category": "Delay",
-    "picker_index": 75,
-    "display_number": 76,
-    "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed pp. 103–104, identifies Rhythm Tap as using the Ten-Tap algorithm and documents custom relative tap times in milliseconds or quantized divisions, Learn, final-repeat pattern feedback, inherited Ten-Tap controls except Delay Time/Tempo, Number of Taps, Shuffle, and Ratio, common Mix-page parameters, and spillover. It publishes no general numeric bounds/defaults. The FM9 downloads page lists firmware v12.0 for FM9 Original/Turbo but does not separately name Mark II Turbo; installed hardware firmware is unknown.",
-    "project_controls": "The browser UI and worklet send 33 values: 13 shared controls, 10 interval values, and 10 tap levels. The WASM bridge had incorrectly required 35 and silently ignored each update. It now accepts 33. A one-second local-guitar Play regression asserts that a 40 ms wet repeat is audible and a 1,500 ms wet repeat is absent from that capture. This verifies project UI-to-WASM interval delivery, not Fractal settings or sound parity.",
-    "status": "Correction commit a5f8037d6d2668c149a4c59fba5e8a10207680f2 is verified on origin/main at zero ahead/behind. The pre-fix browser regression failed with equal 40 ms/1,500 ms capture peaks; the corrected 33-value bridge passes local-guitar Play and routing checks. Research/docs validators pass; manual/device checks remain.",
+    "device": "Fractal FM9 Mark II Turbo comparison candidate; exact Blocks Guide applicability and installed firmware remain unknown.",
+    "feature": "Project-authored wet-channel Phase Reverse controls on existing Modulation Chorus ID 16; no picker row or active-model-count change.",
+    "category": "Modulation",
+    "picker_index": 16,
+    "display_number": 17,
+    "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed p. 26, says Chorus Phase Reverse can invert the left, right, or both effect channels. It does not specify a default or exact routing position. The FM9 Downloads page currently lists firmware v12.0 for FM9 Original and FM9 Turbo and says the guide covers Axe-Fx III/FM3; the guide cover also names FM9 but does not separately name the Mark II Turbo revision. Exact applicability to that comparison candidate and its installed firmware remain unknown.",
+    "project_controls": "TabletFX adds project-authored None/Left/Right/Both choices to existing Modulation Chorus ID 16 (display 17), with None default. The selected polarity is applied to that wet channel before the existing wet/dry mix; Right has no effect on mono input. This routing/default is a project choice, not a verified Fractal default or signal-path match. It adds no picker row, delay storage, fixed path latency, or processing allocation. Current state is 34,856 B native and 34,824 B browser/WASM at 48 kHz stereo.",
+    "status": "Feature commit e387c34c1936319facc07332cc40a538124a0a2b is verified on origin/main at zero ahead/behind. Focused/full native tests, local-guitar browser/WASM Play, Windows WASAPI host tests and MinGW, documentation/state validation, and isolated CPU/memory checks pass; manual/device checks remain.",
     "verification": {
-      "native": "make -s test-rhythm-tap-delay passes the existing focused native delay and offline CLI checks; the bridge-count correction is specific to WASM.",
-      "browser": "Before the fix, the new regression failed: changing interval from 40 ms to 1,500 ms left both one-second Play peaks at 0.1075459. After changing the bridge count from 35 to 33, make -s web-test-rhythm-tap-delay passes on HeadlessChrome 151 with local Guitar-TECHS DI at 48 kHz stereo / 48,000 frames: 40 ms peak 0.1013918; 1,500 ms peak 0; default-configuration peak 0.1428316; 90,112 active samples; wet/bypass RMS difference 0.0409486; Learn records 58 ms; active WASM effect memory 1,049,120 B.",
-      "windows": "The correction changes only the browser/WASM bridge count. The previously published Windows callback and MinGW checks remain valid; no Windows source changed.",
-      "performance": "No DSP or effect-state code changed; active WASM effect memory remains 1,049,120 B. This bridge fix adds no audio-thread allocation or fixed latency. Desktop benchmark results remain those of the preceding feature checkpoint and are not device-cost estimates.",
-      "documentation": "The canonical Fractal record, model comparison, effect matrix, implementation checklist, audio compatibility note, and this research record now distinguish the initial output smoke from the added parameter-routing assertion."
+      "native": "make -s test-fractal-chorus-tempo passes focused Chorus tests and offline CLI regressions. Tests cover exact stereo wet-channel polarity, dry-only identity, mono Right no-op, invalid-value fallback, unchanged state, and zero process allocations. Full make -s test and results are recorded in the final checkpoint status.",
+      "browser": "make -s web-test-fractal-chorus-tempo passes HeadlessChrome 151 Play on the existing local Guitar-TECHS DI at 48 kHz stereo / 48,000 frames, including all four project modes and browser/native comparison. This run's captured RMS differences from None are 0.0397970/0.0400990/0.0331869 for Left/Right/Both; capture windows are not sample-aligned across runs; browser effect memory is 34,824 B.",
+      "windows": "make -s test-windows-host verifies --effect chorus, None/Left/Right/Both parsing, invalid-mode and wrong-effect rejection, and callback wet-channel inversion with zero callback allocations. make -s windows-cross-build compiles the Windows MinGW shared core, offline renderer, live host, and host tests; wrapper object size is 5,280 B including shared host state. Physical Windows endpoint playback is untested.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms callback budget), 20,000 measured calls per mode. p50/p95/p99/p99.9/max budget shares: None 0.084/0.131/0.159/0.504/1.344%; Left 0.084/0.136/0.153/0.362/4.611%; Right 0.084/0.134/0.140/0.357/1.933%; Both 0.085/0.131/0.139/0.369/3.027%. Native state is 34,856 B for every mode, fixed algorithmic latency is zero, and process allocations are zero. This is an isolated desktop processor-call measurement, not Fractal DSP or target-device load.",
+      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record describe source, project routing, verification, performance, and remaining limitations. Final make -s test-docs, make -s research-verify, JSON parsing, and git diff --check results are recorded after state application."
     },
     "remaining": [
-      "Human listening and comparison against a physical Fractal processor remain manual.",
-      "Balance, Bypass Mode, Input Gain, Global Mix, and spillover are not implemented; no Fractal DSP/settings/sound parity is claimed.",
-      "Exact Mark II Turbo applicability and installed firmware are unknown.",
-      "Physical Windows output and sustained Android/Linux/Windows target-device timing remain manual."
+      "Human listening and physical Fractal comparison remain manual.",
+      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+      "Fractal settings, exact signal routing, DSP, and sound parity are not claimed."
     ],
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
-        "revision": "November 2026 edition, printed pp. 103–104; checked 2026-12-11. Documents Rhythm Tap controls, inherited Ten-Tap controls, common Mix page and spillover; numeric bounds/defaults are not provided."
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26",
+        "revision": "November 2026 edition, printed p. 26; checked 2026-12-11. Chorus Phase Reverse can invert left, right, or both effect channels; no default or exact routing position is stated."
       },
       {
         "title": "FM9 Downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-11; firmware v12.0 listing names FM9 Original and Turbo but not Mark II Turbo separately; installed firmware unknown."
+        "revision": "Checked 2026-12-11. Firmware v12.0 listing names FM9 Original and FM9 Turbo, but not Mark II Turbo separately; page describes the Blocks Guide as covering Axe-Fx III/FM3. Installed firmware remains unknown."
       }
     ],
     "official_source": {
       "urls": [
-        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26",
         "https://www.fractalaudio.com/fm9-downloads/"
       ]
     },
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26",
       "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "This fixes project-authored UI-to-WASM parameter routing for existing Delay picker ID 75. It adds no effect or model and does not claim Fractal settings, DSP, firmware applicability, or sound parity."
+    "qualification": "Project-authored wet-channel polarity control on the existing Chorus ID 16. Do not claim the Fractal default, exact signal routing, algorithm, DSP, latency, or sound parity; exact FM9 Mark II Turbo applicability and installed firmware are unknown. Inventory membership and picker IDs are unchanged."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Re-audit the remaining six-model comparison records and select the next distinct exact-source-supported implementation gap. Preserve unsupported/source-limited items as explicit unknowns and continue one completed, tested, and published checkpoint at a time.",
+    "next_feature": "Re-audit the remaining six-model comparison records and select the next distinct exact-source-supported implementation gap. First recheck the source and project behavior for the Fender Tone Master Pro seamless tap-tempo candidate; retain unsupported controls as explicit unknowns and continue one validated, published checkpoint at a time.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
@@ -5212,23 +5212,71 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "This fixes project-authored UI-to-WASM parameter routing for existing Delay picker ID 75. It adds no effect or model and does not claim Fractal settings, DSP, firmware applicability, or sound parity."
+    },
+    {
+      "name": "Fractal FM9-family Chorus Phase Reverse — project-authored wet-channel mapping",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 Mark II Turbo comparison candidate; exact Blocks Guide applicability and installed firmware remain unknown.",
+      "feature": "Project-authored wet-channel Phase Reverse controls on existing Modulation Chorus ID 16; no picker row or active-model-count change.",
+      "category": "Modulation",
+      "picker_index": 16,
+      "display_number": 17,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed p. 26, says Chorus Phase Reverse can invert the left, right, or both effect channels. It does not specify a default or exact routing position. The FM9 Downloads page currently lists firmware v12.0 for FM9 Original and FM9 Turbo and says the guide covers Axe-Fx III/FM3; the guide cover also names FM9 but does not separately name the Mark II Turbo revision. Exact applicability to that comparison candidate and its installed firmware remain unknown.",
+      "project_controls": "TabletFX adds project-authored None/Left/Right/Both choices to existing Modulation Chorus ID 16 (display 17), with None default. The selected polarity is applied to that wet channel before the existing wet/dry mix; Right has no effect on mono input. This routing/default is a project choice, not a verified Fractal default or signal-path match. It adds no picker row, delay storage, fixed path latency, or processing allocation. Current state is 34,856 B native and 34,824 B browser/WASM at 48 kHz stereo.",
+      "status": "Feature commit e387c34c1936319facc07332cc40a538124a0a2b is verified on origin/main at zero ahead/behind. Focused/full native tests, local-guitar browser/WASM Play, Windows WASAPI host tests and MinGW, documentation/state validation, and isolated CPU/memory checks pass; manual/device checks remain.",
+      "verification": {
+        "native": "make -s test-fractal-chorus-tempo passes focused Chorus tests and offline CLI regressions. Tests cover exact stereo wet-channel polarity, dry-only identity, mono Right no-op, invalid-value fallback, unchanged state, and zero process allocations. Full make -s test and results are recorded in the final checkpoint status.",
+        "browser": "make -s web-test-fractal-chorus-tempo passes HeadlessChrome 151 Play on the existing local Guitar-TECHS DI at 48 kHz stereo / 48,000 frames, including all four project modes and browser/native comparison. This run's captured RMS differences from None are 0.0397970/0.0400990/0.0331869 for Left/Right/Both; capture windows are not sample-aligned across runs; browser effect memory is 34,824 B.",
+        "windows": "make -s test-windows-host verifies --effect chorus, None/Left/Right/Both parsing, invalid-mode and wrong-effect rejection, and callback wet-channel inversion with zero callback allocations. make -s windows-cross-build compiles the Windows MinGW shared core, offline renderer, live host, and host tests; wrapper object size is 5,280 B including shared host state. Physical Windows endpoint playback is untested.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms callback budget), 20,000 measured calls per mode. p50/p95/p99/p99.9/max budget shares: None 0.084/0.131/0.159/0.504/1.344%; Left 0.084/0.136/0.153/0.362/4.611%; Right 0.084/0.134/0.140/0.357/1.933%; Both 0.085/0.131/0.139/0.369/3.027%. Native state is 34,856 B for every mode, fixed algorithmic latency is zero, and process allocations are zero. This is an isolated desktop processor-call measurement, not Fractal DSP or target-device load.",
+        "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record describe source, project routing, verification, performance, and remaining limitations. Final make -s test-docs, make -s research-verify, JSON parsing, and git diff --check results are recorded after state application."
+      },
+      "remaining": [
+        "Human listening and physical Fractal comparison remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "Fractal settings, exact signal routing, DSP, and sound parity are not claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26",
+          "revision": "November 2026 edition, printed p. 26; checked 2026-12-11. Chorus Phase Reverse can invert left, right, or both effect channels; no default or exact routing position is stated."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11. Firmware v12.0 listing names FM9 Original and FM9 Turbo, but not Mark II Turbo separately; page describes the Blocks Guide as covering Axe-Fx III/FM3. Installed firmware remains unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Project-authored wet-channel polarity control on the existing Chorus ID 16. Do not claim the Fractal default, exact signal routing, algorithm, DSP, latency, or sound parity; exact FM9 Mark II Turbo applicability and installed firmware are unknown. Inventory membership and picker IDs are unchanged."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Rhythm Tap Delay — native CLI and Windows host integration",
-    "date": "2026-12-11",
-    "category": "Delay",
-    "picker_index": 75,
-    "display_number": 76,
-    "status": "Feature commit 58001e82a41e2ab87667b398dde503d0e5e782c9 is verified on origin/main at zero ahead/behind. Native/CLI, local prerecorded-guitar browser/WASM, Windows host/cross-build, full tests, docs, and callback measurements pass; manual/device checks remain."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Rhythm Tap Delay — browser/WASM control routing correction",
     "date": "2026-12-11",
     "category": "Delay",
     "picker_index": 75,
     "display_number": 76,
     "status": "Correction commit a5f8037d6d2668c149a4c59fba5e8a10207680f2 is verified on origin/main at zero ahead/behind. The pre-fix browser regression failed with equal 40 ms/1,500 ms capture peaks; the corrected 33-value bridge passes local-guitar Play and routing checks. Research/docs validators pass; manual/device checks remain."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Chorus Phase Reverse — project-authored wet-channel mapping",
+    "date": "2026-12-11",
+    "category": "Modulation",
+    "picker_index": 16,
+    "display_number": 17,
+    "status": "Feature commit e387c34c1936319facc07332cc40a538124a0a2b is verified on origin/main at zero ahead/behind. Focused/full native tests, local-guitar browser/WASM Play, Windows WASAPI host tests and MinGW, documentation/state validation, and isolated CPU/memory checks pass; manual/device checks remain."
   },
   "next_research": [
     {
@@ -7709,6 +7757,54 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "This fixes project-authored UI-to-WASM parameter routing for existing Delay picker ID 75. It adds no effect or model and does not claim Fractal settings, DSP, firmware applicability, or sound parity."
+    },
+    {
+      "name": "Fractal FM9-family Chorus Phase Reverse — project-authored wet-channel mapping",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 Mark II Turbo comparison candidate; exact Blocks Guide applicability and installed firmware remain unknown.",
+      "feature": "Project-authored wet-channel Phase Reverse controls on existing Modulation Chorus ID 16; no picker row or active-model-count change.",
+      "category": "Modulation",
+      "picker_index": 16,
+      "display_number": 17,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed p. 26, says Chorus Phase Reverse can invert the left, right, or both effect channels. It does not specify a default or exact routing position. The FM9 Downloads page currently lists firmware v12.0 for FM9 Original and FM9 Turbo and says the guide covers Axe-Fx III/FM3; the guide cover also names FM9 but does not separately name the Mark II Turbo revision. Exact applicability to that comparison candidate and its installed firmware remain unknown.",
+      "project_controls": "TabletFX adds project-authored None/Left/Right/Both choices to existing Modulation Chorus ID 16 (display 17), with None default. The selected polarity is applied to that wet channel before the existing wet/dry mix; Right has no effect on mono input. This routing/default is a project choice, not a verified Fractal default or signal-path match. It adds no picker row, delay storage, fixed path latency, or processing allocation. Current state is 34,856 B native and 34,824 B browser/WASM at 48 kHz stereo.",
+      "status": "Feature commit e387c34c1936319facc07332cc40a538124a0a2b is verified on origin/main at zero ahead/behind. Focused/full native tests, local-guitar browser/WASM Play, Windows WASAPI host tests and MinGW, documentation/state validation, and isolated CPU/memory checks pass; manual/device checks remain.",
+      "verification": {
+        "native": "make -s test-fractal-chorus-tempo passes focused Chorus tests and offline CLI regressions. Tests cover exact stereo wet-channel polarity, dry-only identity, mono Right no-op, invalid-value fallback, unchanged state, and zero process allocations. Full make -s test and results are recorded in the final checkpoint status.",
+        "browser": "make -s web-test-fractal-chorus-tempo passes HeadlessChrome 151 Play on the existing local Guitar-TECHS DI at 48 kHz stereo / 48,000 frames, including all four project modes and browser/native comparison. This run's captured RMS differences from None are 0.0397970/0.0400990/0.0331869 for Left/Right/Both; capture windows are not sample-aligned across runs; browser effect memory is 34,824 B.",
+        "windows": "make -s test-windows-host verifies --effect chorus, None/Left/Right/Both parsing, invalid-mode and wrong-effect rejection, and callback wet-channel inversion with zero callback allocations. make -s windows-cross-build compiles the Windows MinGW shared core, offline renderer, live host, and host tests; wrapper object size is 5,280 B including shared host state. Physical Windows endpoint playback is untested.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms callback budget), 20,000 measured calls per mode. p50/p95/p99/p99.9/max budget shares: None 0.084/0.131/0.159/0.504/1.344%; Left 0.084/0.136/0.153/0.362/4.611%; Right 0.084/0.134/0.140/0.357/1.933%; Both 0.085/0.131/0.139/0.369/3.027%. Native state is 34,856 B for every mode, fixed algorithmic latency is zero, and process allocations are zero. This is an isolated desktop processor-call measurement, not Fractal DSP or target-device load.",
+        "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record describe source, project routing, verification, performance, and remaining limitations. Final make -s test-docs, make -s research-verify, JSON parsing, and git diff --check results are recorded after state application."
+      },
+      "remaining": [
+        "Human listening and physical Fractal comparison remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "Fractal settings, exact signal routing, DSP, and sound parity are not claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26",
+          "revision": "November 2026 edition, printed p. 26; checked 2026-12-11. Chorus Phase Reverse can invert left, right, or both effect channels; no default or exact routing position is stated."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11. Firmware v12.0 listing names FM9 Original and FM9 Turbo, but not Mark II Turbo separately; page describes the Blocks Guide as covering Axe-Fx III/FM3. Installed firmware remains unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Project-authored wet-channel polarity control on the existing Chorus ID 16. Do not claim the Fractal default, exact signal routing, algorithm, DSP, latency, or sound parity; exact FM9 Mark II Turbo applicability and installed firmware are unknown. Inventory membership and picker IDs are unchanged."
     }
   ],
   "constraints": [
@@ -7721,7 +7817,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Re-audit the remaining six-model comparison records, select the next distinct exact-source-supported implementation gap, and preserve unsupported or source-limited items as explicit unknowns.",
-    "qualification": "Keep model, firmware, and source limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue one feature at a time with native, prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve expression-volume, footswitch-display, and independent general-research queues, plus manual hardware/listening checks."
+    "next_feature": "Re-audit the remaining six-model comparison records and select the next distinct exact-source-supported implementation gap. First recheck the source and project behavior for the Fender Tone Master Pro seamless tap-tempo candidate; retain unsupported controls as explicit unknowns and continue one validated, published checkpoint at a time.",
+    "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }
