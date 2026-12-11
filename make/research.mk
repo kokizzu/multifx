@@ -150,6 +150,13 @@ plan-poly-sustain-wasapi-checkpoint:
 apply-poly-sustain-wasapi-checkpoint:
 	$(PYTHON) scripts/record_poly_sustain_wasapi_checkpoint.py apply
 
+.PHONY: plan-prime-bbd-wasapi-checkpoint apply-prime-bbd-wasapi-checkpoint
+plan-prime-bbd-wasapi-checkpoint:
+	$(PYTHON) scripts/record_prime_bbd_wasapi_checkpoint.py plan
+
+apply-prime-bbd-wasapi-checkpoint:
+	$(PYTHON) scripts/record_prime_bbd_wasapi_checkpoint.py apply
+
 .PHONY: plan-prime-compressor-meter-checkpoint apply-prime-compressor-meter-checkpoint
 plan-prime-compressor-meter-checkpoint:
 	$(PYTHON) scripts/record_prime_compressor_meter_checkpoint.py plan
