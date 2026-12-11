@@ -4,36 +4,36 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "e42a688ec1a44b751f1b6550a0df25b154a9379a",
+  "previous_checkpoint_commit": "a946061a09343e246653f5a30e2506003a817d9b",
   "latest_audit": {
-    "name": "Fender Tone Master Pro Seamless Tap Tempo Delay — project-authored standard Delay control",
+    "name": "Fender Tone Master Pro Step Tremolo — Windows WASAPI live host",
     "date": "2026-12-11",
-    "device": "Fender Tone Master Pro comparison candidate; installed firmware is unknown.",
-    "feature": "Project-authored Tap Tempo control on existing standard Delay ID 21; no picker row or active-model-count change.",
-    "category": "Delay",
-    "picker_index": 21,
-    "display_number": 22,
-    "documented_controls": "Fender's official firmware history checked 2026-12-11 lists v1.8.87 (2026-11-23). v1.8.45 (2026-06-03) introduced Global Settings > Preferences > Seamless Tap Tempo Delay; at introduction it was adjustable only on the Tone Master Pro screen. v1.8.58 (2026-07-15) added preference control in Pro Control. The page does not document algorithm, BPM bounds/default, eligible delay models, transition/echo behavior, DSP, or latency. The installed hardware firmware is unknown; Pro Control requires a matching firmware release.",
-    "project_controls": "TabletFX adds a project-authored Tap Tempo button to standard Delay ID 21 only. Browser and Windows host estimate tempo with a rolling median of up to four intervals, project range 200–3,000 ms (20–300 BPM); first tap starts timing and an out-of-range interval clears the estimate. A valid estimate selects the existing Tempo Sync mode and division. The existing 10 ms delay-head transition reuses the ring and retains in-flight echoes. There is no all-delays/global assignment or vendor algorithm/settings/DSP/sound-parity claim. At 48 kHz stereo, Delay state is 768,832 B native / 768,648 B active WASM; the native estimator is 56 B. No additional ring, fixed latency, audio-callback allocation, or lock is added.",
-    "status": "Feature commit e42a688ec1a44b751f1b6550a0df25b154a9379a is verified on upstream origin/main at zero ahead/behind. Full 168/168 CTests, 13 fixture-safety tests, six effect-descriptor tests, focused local-guitar HeadlessChrome/WASM Play, WASAPI host tests, MinGW cross-build, documentation/research validation, and three-run callback-budget measurements pass. Physical/listening/device checks remain manual or unknown.",
+    "device": "Fender Tone Master Pro comparison; installed unit firmware unknown.",
+    "feature": "Project-authored Windows WASAPI live-host support for existing Modulation Step Tremolo ID 97; no picker row or active-model-count change.",
+    "category": "Modulation",
+    "picker_index": 97,
+    "display_number": 98,
+    "documented_controls": "Fender's official firmware history, checked 2026-12-11, records Step Tremolo in v1.8.45 (2026-06-03), a step-effects crash fix in v1.8.58 (2026-07-15), and v1.8.87 (2026-11-23) as the current listed firmware. It publishes no per-effect parameter table, numeric bounds/defaults, DSP, or tempo behavior. Installed firmware is unknown.",
+    "project_controls": "The existing project Step Tremolo exposes rate 0.05–20 Hz (4 Hz default), depth 0–1 (0.75 default), step count 1–16 (8 default), 16 editable levels (default pattern 1, 0.75, 0.5, 0.75 repeating), and transition 0–100 ms (4 ms default). The Windows WASAPI host selects it with --effect step-tremolo and applies these project controls before audio startup. Native state is 136 B; fixed latency and processing allocations are zero. No picker row or inventory item was added.",
+    "status": "Feature commit a946061a09343e246653f5a30e2506003a817d9b is verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM, Windows host/cross-build, documentation, and CPU/memory checks pass; physical playback/listening and target-device timing remain.",
     "verification": {
-      "native": "make -s test passes 168/168 CTests, 13 fixture-safety checks, six effect-descriptor tests, documentation verification, and the Chrome startup regression. Focused delay and WASAPI tests cover in-flight echo retention, rolling-median taps, 20/300 BPM limits, too-fast/too-slow reset, delay option parsing, finite output, and zero callback allocations.",
-      "browser": "make -s web-test-delay-tap-tempo passes HeadlessChrome 151 with the existing local prerecorded Guitar-TECHS DI at 48 kHz stereo / 48,000 frames. Rolling tap outputs are 120/109/120 BPM; the route tests 20/300 BPM boundaries, interval reset/restart, tempo-sync mapping, 1/32 and 1/64 divisions, finite Play output, and browser/native comparison. Active effect memory is 768,648 B, tempo-division change is 0 B, and Play output peak is 0.18052295.",
-      "windows": "make -s test-windows-host passes option parsing, invalid-value rejection, estimator boundaries/reset, real callback retarget, finite output, and zero callback allocations. make -s windows-cross-build passes; MinGW compilation covers the shared core, WASAPI options/live host, and tests for this implementation. Physical Windows endpoint playback is untested.",
-      "performance": "Three runs on AMD Ryzen 9 5950X Release, 48 kHz stereo / 128-frame callbacks (2.666667 ms budget), each with 3,000 warm-up and 20,000 measured callbacks. Median p50/p95/p99/p99.9/max callback-budget shares: baseline 0.108/0.215/0.243/0.568/5.011%; tempo reconfigured every callback 0.163/0.291/0.319/0.756/3.959%. The timed stress includes configure_tempo() every 2.667 ms, far more often than real taps. Every run reports zero deadline misses and zero processing allocations. Delay state is 768,832 B, estimator state is 56 B, no new ring or fixed latency. The p95 stress delta is +0.076 percentage points; desktop jitter and this synthetic frequency do not predict device CPU or Fender DSP.",
-      "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json are synchronized. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify and jq empty research-state.json validate the ledger; git diff --check passes. No workflow files changed."
+      "native": "make -s test-step-tremolo passes the focused Step Tremolo CTest (1/1). make -s test passes the full suite (168/168 CTests, 13 fixture-safety checks, 6 effect-descriptor checks, and Chrome startup).",
+      "browser": "make -s web-test-step-tremolo passes HeadlessChrome 151 local Guitar-TECHS stereo DI Play at 48 kHz / 48,000 frames, existing effect ID 97, 4 steps, 4 Hz, full depth, and 4 ms transition; difference RMS 0.0252989976 and peak 0.1374164. The focused harness required adding Step Tremolo to its focused effect allowlist before it reached the capture assertions.",
+      "windows": "make -s test-windows-host passes parser default/range/wrong-effect tests and shared-DSP callback equivalence across eleven 128-frame callbacks, verifies configuration is pre-runtime only, and records zero callback allocations. make -s windows-cross-build compiles the MinGW Windows live host and tests. Physical Windows endpoint playback is untested.",
+      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames (2.6667 ms), 3,000 warm-up and 20,000 measured process() calls. Native state is 136 B; both profiles have 0 added fixed latency, 0 process allocations, and 0/20,000 deadline misses. Defaults p50/p95/p99/p99.9/max are 0.014/0.017/0.026/0.030/0.453% of callback budget; stress (20 Hz, full depth, 16 steps, 100 ms transition) is 0.016/0.017/0.024/0.031/0.814%. These are isolated Linux desktop processor-call measurements, not Windows endpoint or target-device guarantees.",
+      "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record source limits, implementation, verification, and manual work."
     },
     "remaining": [
-      "Human listening and physical Tone Master Pro comparison remain manual.",
-      "Installed Tone Master Pro firmware and Pro Control compatibility are unknown.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
-      "Fender's eligible delay-model list, tap algorithm, settings, DSP, latency, and sound parity are not established."
+      "Fender Step Tremolo parameter ranges/defaults, DSP, tempo behavior, and installed firmware remain unknown.",
+      "Physical Windows endpoint playback and human listening remain manual.",
+      "Sustained Android/Linux/Windows target-device timing remains manual.",
+      "No Fender or Stadium settings, algorithm, DSP, or sound parity is claimed."
     ],
     "official_sources": [
       {
-        "title": "Fender Tone Master Pro Firmware and Pro Control App Updates",
+        "title": "Fender Tone Master Pro firmware and Pro Control app updates",
         "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "revision": "Official page crawled 2026-12-11; current entry v1.8.87 dated 2026-11-23. v1.8.45 dated 2026-06-03 introduced Seamless Tap Tempo Delay in TMP Global Settings and noted it was unavailable to change in Pro Control; v1.8.58 dated 2026-07-15 added the Pro Control preference. No algorithm, bounds/defaults, eligible delay-model list, DSP, or latency is published."
+        "revision": "Checked 2026-12-11. Records the v1.8.45 Step Tremolo addition, v1.8.58 step-effects crash fix, and current listed v1.8.87 (2026-11-23). No Step Tremolo parameter table or tempo behavior is published."
       }
     ],
     "official_source": {
@@ -44,12 +44,12 @@
     "source_urls": [
       "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
     ],
-    "qualification": "Project-authored Tap Tempo control on standard Delay ID 21 only. Fender's page does not establish its internal algorithm, eligible models, bounds/defaults, DSP, latency, or sound parity. Project interval limits/estimator are not Fender settings. Installed hardware firmware is unknown. No picker or instrument-membership change."
+    "qualification": "This is project-authored support on existing Step Tremolo ID 97, not a new model or effect row. Fender documents release presence and a step-effects crash fix, not Step Tremolo settings, DSP, tempo behavior, or measured latency. Keep project values separate from manufacturer specifications; physical/device checks remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Audit the remaining exact-source-supported gaps in the six-model comparison. Next, recheck the Line 6 Helix Stadium Mutant Filter entry and its exact control exposure; label undocumented Stadium controls unknown and continue one tested, published checkpoint at a time.",
+    "next_feature": "Reconcile the remaining six-model comparison and research queue against the current picker, then choose the next exact-source-supported implementation gap. Skip source audits already complete as documentation-limited (including Prime Up Tune and Stadium Mutant Filter) unless new primary-source evidence appears; continue one tested and published checkpoint at a time.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
@@ -5289,23 +5289,64 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "Project-authored wet-channel polarity control on the existing Chorus ID 16. Do not claim the Fractal default, exact signal routing, algorithm, DSP, latency, or sound parity; exact FM9 Mark II Turbo applicability and installed firmware are unknown. Inventory membership and picker IDs are unchanged."
+    },
+    {
+      "name": "Fender Tone Master Pro Step Tremolo — Windows WASAPI live host",
+      "date": "2026-12-11",
+      "device": "Fender Tone Master Pro comparison; installed unit firmware unknown.",
+      "feature": "Project-authored Windows WASAPI live-host support for existing Modulation Step Tremolo ID 97; no picker row or active-model-count change.",
+      "category": "Modulation",
+      "picker_index": 97,
+      "display_number": 98,
+      "documented_controls": "Fender's official firmware history, checked 2026-12-11, records Step Tremolo in v1.8.45 (2026-06-03), a step-effects crash fix in v1.8.58 (2026-07-15), and v1.8.87 (2026-11-23) as the current listed firmware. It publishes no per-effect parameter table, numeric bounds/defaults, DSP, or tempo behavior. Installed firmware is unknown.",
+      "project_controls": "The existing project Step Tremolo exposes rate 0.05–20 Hz (4 Hz default), depth 0–1 (0.75 default), step count 1–16 (8 default), 16 editable levels (default pattern 1, 0.75, 0.5, 0.75 repeating), and transition 0–100 ms (4 ms default). The Windows WASAPI host selects it with --effect step-tremolo and applies these project controls before audio startup. Native state is 136 B; fixed latency and processing allocations are zero. No picker row or inventory item was added.",
+      "status": "Feature commit a946061a09343e246653f5a30e2506003a817d9b is verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM, Windows host/cross-build, documentation, and CPU/memory checks pass; physical playback/listening and target-device timing remain.",
+      "verification": {
+        "native": "make -s test-step-tremolo passes the focused Step Tremolo CTest (1/1). make -s test passes the full suite (168/168 CTests, 13 fixture-safety checks, 6 effect-descriptor checks, and Chrome startup).",
+        "browser": "make -s web-test-step-tremolo passes HeadlessChrome 151 local Guitar-TECHS stereo DI Play at 48 kHz / 48,000 frames, existing effect ID 97, 4 steps, 4 Hz, full depth, and 4 ms transition; difference RMS 0.0252989976 and peak 0.1374164. The focused harness required adding Step Tremolo to its focused effect allowlist before it reached the capture assertions.",
+        "windows": "make -s test-windows-host passes parser default/range/wrong-effect tests and shared-DSP callback equivalence across eleven 128-frame callbacks, verifies configuration is pre-runtime only, and records zero callback allocations. make -s windows-cross-build compiles the MinGW Windows live host and tests. Physical Windows endpoint playback is untested.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames (2.6667 ms), 3,000 warm-up and 20,000 measured process() calls. Native state is 136 B; both profiles have 0 added fixed latency, 0 process allocations, and 0/20,000 deadline misses. Defaults p50/p95/p99/p99.9/max are 0.014/0.017/0.026/0.030/0.453% of callback budget; stress (20 Hz, full depth, 16 steps, 100 ms transition) is 0.016/0.017/0.024/0.031/0.814%. These are isolated Linux desktop processor-call measurements, not Windows endpoint or target-device guarantees.",
+        "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record source limits, implementation, verification, and manual work."
+      },
+      "remaining": [
+        "Fender Step Tremolo parameter ranges/defaults, DSP, tempo behavior, and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and human listening remain manual.",
+        "Sustained Android/Linux/Windows target-device timing remains manual.",
+        "No Fender or Stadium settings, algorithm, DSP, or sound parity is claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-11. Records the v1.8.45 Step Tremolo addition, v1.8.58 step-effects crash fix, and current listed v1.8.87 (2026-11-23). No Step Tremolo parameter table or tempo behavior is published."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        ]
+      },
+      "source_urls": [
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "This is project-authored support on existing Step Tremolo ID 97, not a new model or effect row. Fender documents release presence and a step-effects crash fix, not Step Tremolo settings, DSP, tempo behavior, or measured latency. Keep project values separate from manufacturer specifications; physical/device checks remain open."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Chorus Phase Reverse — project-authored wet-channel mapping",
-    "date": "2026-12-11",
-    "category": "Modulation",
-    "picker_index": 16,
-    "display_number": 17,
-    "status": "Feature commit e387c34c1936319facc07332cc40a538124a0a2b is verified on upstream main at zero ahead/behind. Native/browser/WASM/Windows, full tests, and performance checks pass; manual/device checks remain."
-  },
-  "current_checkpoint": {
     "name": "Fender Tone Master Pro Seamless Tap Tempo Delay — project-authored standard Delay control",
     "date": "2026-12-11",
     "category": "Delay",
     "picker_index": 21,
     "display_number": 22,
     "status": "Feature commit e42a688ec1a44b751f1b6550a0df25b154a9379a is verified on upstream origin/main at zero ahead/behind. Full 168/168 CTests, focused local-guitar HeadlessChrome/WASM Play, WASAPI host and MinGW checks, documentation/research validation, and three-run CPU/memory measurements pass; manual/device checks remain."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro Step Tremolo — Windows WASAPI live host",
+    "date": "2026-12-11",
+    "category": "Modulation",
+    "picker_index": 97,
+    "display_number": 98,
+    "status": "Feature commit a946061a09343e246653f5a30e2506003a817d9b is verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM, Windows host/cross-build, documentation, and CPU/memory checks pass; physical playback/listening and target-device timing remain."
   },
   "next_research": [
     {
@@ -7855,6 +7896,55 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "Project-authored wet-channel polarity control on the existing Chorus ID 16. Do not claim the Fractal default, exact signal routing, algorithm, DSP, latency, or sound parity; exact FM9 Mark II Turbo applicability and installed firmware are unknown. Inventory membership and picker IDs are unchanged."
+    },
+    {
+      "name": "Fender Tone Master Pro Seamless Tap Tempo Delay — project-authored standard Delay control",
+      "date": "2026-12-11",
+      "category": "Delay",
+      "picker_index": 21,
+      "display_number": 22,
+      "status": "Feature commit e42a688ec1a44b751f1b6550a0df25b154a9379a is verified on upstream origin/main at zero ahead/behind. Full 168/168 CTests, focused local-guitar HeadlessChrome/WASM Play, WASAPI host and MinGW checks, documentation/research validation, and three-run CPU/memory measurements pass; manual/device checks remain."
+    },
+    {
+      "name": "Fender Tone Master Pro Step Tremolo — Windows WASAPI live host",
+      "date": "2026-12-11",
+      "device": "Fender Tone Master Pro comparison; installed unit firmware unknown.",
+      "feature": "Project-authored Windows WASAPI live-host support for existing Modulation Step Tremolo ID 97; no picker row or active-model-count change.",
+      "category": "Modulation",
+      "picker_index": 97,
+      "display_number": 98,
+      "documented_controls": "Fender's official firmware history, checked 2026-12-11, records Step Tremolo in v1.8.45 (2026-06-03), a step-effects crash fix in v1.8.58 (2026-07-15), and v1.8.87 (2026-11-23) as the current listed firmware. It publishes no per-effect parameter table, numeric bounds/defaults, DSP, or tempo behavior. Installed firmware is unknown.",
+      "project_controls": "The existing project Step Tremolo exposes rate 0.05–20 Hz (4 Hz default), depth 0–1 (0.75 default), step count 1–16 (8 default), 16 editable levels (default pattern 1, 0.75, 0.5, 0.75 repeating), and transition 0–100 ms (4 ms default). The Windows WASAPI host selects it with --effect step-tremolo and applies these project controls before audio startup. Native state is 136 B; fixed latency and processing allocations are zero. No picker row or inventory item was added.",
+      "status": "Feature commit a946061a09343e246653f5a30e2506003a817d9b is verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM, Windows host/cross-build, documentation, and CPU/memory checks pass; physical playback/listening and target-device timing remain.",
+      "verification": {
+        "native": "make -s test-step-tremolo passes the focused Step Tremolo CTest (1/1). make -s test passes the full suite (168/168 CTests, 13 fixture-safety checks, 6 effect-descriptor checks, and Chrome startup).",
+        "browser": "make -s web-test-step-tremolo passes HeadlessChrome 151 local Guitar-TECHS stereo DI Play at 48 kHz / 48,000 frames, existing effect ID 97, 4 steps, 4 Hz, full depth, and 4 ms transition; difference RMS 0.0252989976 and peak 0.1374164. The focused harness required adding Step Tremolo to its focused effect allowlist before it reached the capture assertions.",
+        "windows": "make -s test-windows-host passes parser default/range/wrong-effect tests and shared-DSP callback equivalence across eleven 128-frame callbacks, verifies configuration is pre-runtime only, and records zero callback allocations. make -s windows-cross-build compiles the MinGW Windows live host and tests. Physical Windows endpoint playback is untested.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames (2.6667 ms), 3,000 warm-up and 20,000 measured process() calls. Native state is 136 B; both profiles have 0 added fixed latency, 0 process allocations, and 0/20,000 deadline misses. Defaults p50/p95/p99/p99.9/max are 0.014/0.017/0.026/0.030/0.453% of callback budget; stress (20 Hz, full depth, 16 steps, 100 ms transition) is 0.016/0.017/0.024/0.031/0.814%. These are isolated Linux desktop processor-call measurements, not Windows endpoint or target-device guarantees.",
+        "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record source limits, implementation, verification, and manual work."
+      },
+      "remaining": [
+        "Fender Step Tremolo parameter ranges/defaults, DSP, tempo behavior, and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and human listening remain manual.",
+        "Sustained Android/Linux/Windows target-device timing remains manual.",
+        "No Fender or Stadium settings, algorithm, DSP, or sound parity is claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-11. Records the v1.8.45 Step Tremolo addition, v1.8.58 step-effects crash fix, and current listed v1.8.87 (2026-11-23). No Step Tremolo parameter table or tempo behavior is published."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        ]
+      },
+      "source_urls": [
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "This is project-authored support on existing Step Tremolo ID 97, not a new model or effect row. Fender documents release presence and a step-effects crash fix, not Step Tremolo settings, DSP, tempo behavior, or measured latency. Keep project values separate from manufacturer specifications; physical/device checks remain open."
     }
   ],
   "constraints": [
@@ -7867,7 +7957,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Audit the remaining exact-source-supported gaps in the six-model comparison. Next, recheck the Line 6 Helix Stadium Mutant Filter entry and its exact control exposure; label undocumented Stadium controls unknown and continue one tested, published checkpoint at a time.",
+    "next_feature": "Reconcile the remaining six-model comparison and research queue against the current picker, then choose the next exact-source-supported implementation gap. Skip source audits already complete as documentation-limited (including Prime Up Tune and Stadium Mutant Filter) unless new primary-source evidence appears; continue one tested and published checkpoint at a time.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }

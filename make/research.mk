@@ -66,6 +66,13 @@ plan-fractal-chorus-phase-reverse-checkpoint:
 apply-fractal-chorus-phase-reverse-checkpoint:
 	$(PYTHON) scripts/record_fractal_chorus_phase_reverse_checkpoint.py apply
 
+.PHONY: plan-step-tremolo-windows-checkpoint apply-step-tremolo-windows-checkpoint
+plan-step-tremolo-windows-checkpoint:
+	$(PYTHON) scripts/record_step_tremolo_windows_checkpoint.py plan
+
+apply-step-tremolo-windows-checkpoint:
+	$(PYTHON) scripts/record_step_tremolo_windows_checkpoint.py apply
+
 .PHONY: plan-xr1-playback-level-checkpoint apply-xr1-playback-level-checkpoint
 plan-xr1-playback-level-checkpoint:
 	$(PYTHON) scripts/record_xr1_playback_level_checkpoint.py plan
