@@ -4,75 +4,110 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "faf537e33f3bfe01f7a3878918dea5bd5b2438d0",
+  "previous_checkpoint_commit": "c1aae58e1f311660f5c027e3f8b9a434f97646fd",
   "latest_audit": {
-    "name": "Windows WASAPI live-host route for project HeadRush Prime BBD Delay ID 147",
+    "name": "Fractal FM9-family Multi-Delay Diffusor capacity",
     "date": "2026-12-12",
-    "device": "HeadRush Prime comparison candidate; installed firmware is unknown.",
-    "feature": "Windows WASAPI selection and startup-only project controls for the existing standalone Delay effect at picker ID 147 / display 148; no new effect, picker row, DSP algorithm, or active-model-count change.",
-    "picker_index": 147,
-    "display_number": 148,
+    "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Expanded storage for the existing project-authored Multi-Delay Diffusor at Delay picker ID 72 so all four mono-derived stage lines support 2,000 ms simultaneously; no picker or active-model count change.",
+    "picker_index": 72,
+    "display_number": 73,
     "category": "Delay",
-    "documented_controls": "The current Prime product page lists BBD Delay as inspired by the EHX Deluxe Memory Man. Official v5.1 notes introduce Classic/Mod; cumulative v5.2.0 notes describe those modes qualitatively but do not publish numeric controls, bounds/defaults, Feedback mapping, circuit topology, or DSP. The downloads page lists the v5.2 guide; the installed firmware is unknown. No Prime/EHX controls or parity are inferred.",
-    "project_controls": "Select --effect prime-bbd-delay. Startup-only project controls are --prime-bbd-mode classic|mod, --prime-bbd-delay-ms 1..2000, --prime-bbd-feedback 0..1, and --prime-bbd-mix 0..1. Defaults remain Classic, 350 ms, 0.35 Feedback, and 0.25 Mix. The two-second stereo ring is allocated before callback processing; configure/reset is not exposed concurrently with processing. These controls and bounds are project-authored choices.",
-    "status": "Feature commit faf537e33f3bfe01f7a3878918dea5bd5b2438d0 is verified on origin/main at zero ahead/behind. Focused effect/browser tests, Windows parser and callback regression, MinGW cross-build, local prerecorded-guitar equivalence, full native tests, and docs checks pass. Physical Windows endpoint playback and human listening remain manual; no HeadRush/EHX settings, DSP, circuit, or sound parity is claimed.",
+    "documented_controls": "The November 2026 Blocks Guide, printed pp. 67–68, documents four Diffusors in series and Config Time 1–4 from 1 to 2,000 ms. It does not specify the full internal Diffusor algorithm/topology. FM9 Downloads lists v12.0 for Original/Turbo, not Mark II Turbo separately; exact applicability and installed firmware remain unknown.",
+    "project_controls": "The existing four-stage project-authored mono-derived all-pass Diffusor supports four simultaneous 1–2,000 ms stage times. Four rings use 1,536,016 B at 48 kHz and are capped at 12,288,016 B at 384 kHz; complete native state is 1,553,200 B and active browser state is 1,553,116 B. Allocation occurs during construction; processing adds no fixed dry latency or heap allocation. These are project choices, not Fractal DSP/settings/topology/sound parity.",
+    "status": "Feature commit c1aae58e1f311660f5c027e3f8b9a434f97646fd is verified on origin/main at zero ahead/behind. Full native tests, focused and broad local-guitar browser/WASM tests, Windows host tests, MinGW build, docs, and benchmarks pass. Human listening, device playback/timing, exact Mark II Turbo applicability, and installed firmware remain manual or unknown; no Fractal DSP or sound parity is claimed.",
     "verification": {
-      "native": "make -s test-prime-bbd-delay and make -s test pass. The full suite passes 168/168 CTests, 13 audio-fixture safety checks, six effect descriptor checks, the Chrome startup regression, and docs validation (330 source requirements / 352 tracked rows).",
-      "windows": "make -s test-windows-host passes defaults/bounds, both modes, wrong-effect rejection, startup-only configuration, shared-DSP output, and 48,000 frames of local Guitar-TECHS stereo DI with zero callback allocations. Fixture wet-difference RMS is 0.01336808 and shared-DSP error RMS is 0. make -s windows-cross-build compiles the MinGW live host and test. Physical WASAPI endpoint playback is untested.",
-      "browser": "make -s web-test-prime-bbd-delay passes HeadlessChrome 151 using the local Guitar-TECHS stereo DI, browser/native comparison, parameter modes, and dry-at-zero-Mix checks. Active effect state is 768,104 B; browser playback verifies routing and signal change, not listening quality.",
-      "performance": "AMD Ryzen 9 5950X Linux Release at 48 kHz stereo / 128 frames (2.6667 ms budget), 512 warm-ups and 20,000 callbacks. The route p50/p95/p99/p99.9/max is 0.0551/0.0566/0.0574/0.3109/0.5516% of budget; alternating limiter-only baseline p95 is 0.0232% and paired p95 increment is 0.0334%. There are 0/20,000 deadline misses and zero callback allocations. The processor object is 5,976 B; effect state is 768,152 B native / 768,104 B active WASM. Fixed dry latency is zero frames. These are Linux host-call figures, not Windows endpoint timing or Prime DSP use.",
-      "documentation": "brand/HEADRUSH.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this research record preserve the source limits and measurements. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after applying this checkpoint."
+      "native": "make -s test passes 168/168 CTests, 13 fixture-safety checks, six descriptor checks, Chrome startup check, and documentation validation. The focused Multi-Delay regression checks four 96,000-frame 48 kHz lines, finite output through the eight-second serial path, and zero process allocations; at 384 kHz it checks four 768,000-frame lines within the fixed cap.",
+      "browser": "make -s web-test-fractal-multitap-capacity passes HeadlessChrome 151 with 48,000 frames of existing local Guitar-TECHS DI through the normal Play button. Active effect memory is 1,553,116 B, the control limit is 2,000 ms, peak is 0.1113387, and RMS is 0.0112771. The broad make -s web-test-fractal-multitap-global-mix rerun also passes. Earlier recovered-checkout runs failed different capture assertions; no assertions were weakened.",
+      "windows": "make -s test-windows-host passes 1/1, including parser bounds, wrong-effect rejection, full 48 kHz Diffusor memory, finite callback output, and zero callback allocations. make -s windows-cross-build passes all seven MinGW build steps. Physical Windows endpoint playback is untested.",
+      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames (2.6667 ms), 3,000 warm-up / 20,000 measured callbacks. The four 2,000 ms stages measured p50/p95/p99/p99.9/max 0.1122/0.2970/0.3383/0.5929/1.3399% of one callback budget, with 0/20,000 deadline misses. A second long-stage run measured p95 0.3180%. Native state is 1,553,200 B, active browser state 1,553,116 B; the dry path has zero fixed added latency and processing allocates nothing. These are isolated Linux processor-call shares, not total device CPU or Fractal DSP usage.",
+      "documentation": "Canonical details are in brand/FRACTAL.md, with synchronized EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, README.md, RESEARCH.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify validates the updated ledger."
     },
     "remaining": [
-      "Physical Windows endpoint playback and human listening remain manual.",
-      "Installed Prime firmware and exact BBD controls, ranges/defaults, Feedback mapping, circuit, DSP, and sound parity remain unknown.",
-      "Sustained Android/Linux/Windows target-device timing remains manual."
+      "Human listening and physical Fractal processor comparison remain manual.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain untested.",
+      "Exact FM9 Mark II Turbo applicability and the compared unit's installed firmware remain unknown.",
+      "Fractal internal Diffusor topology, DSP cost, and sound parity are not claimed."
     ],
     "official_sources": [
       {
-        "title": "HeadRush Prime product page",
-        "url": "https://www.headrushfx.com/products/prime/",
-        "revision": "Checked 2026-12-12; lists BBD Delay and describes it as inspired by the EHX Deluxe Memory Man. It does not publish controls or algorithm details."
+        "title": "Fractal Audio Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=68",
+        "revision": "November 2026 issue; checked 2026-12-12. Printed pp. 67–68 describe four Diffusors in series and Config Time 1–4 from 1 to 2,000 ms. The guide does not disclose the full internal algorithm/topology."
       },
       {
-        "title": "HeadRush downloads page",
-        "url": "https://www.headrushfx.com/downloads",
-        "revision": "Checked 2026-12-12; lists the Prime User Guide v5.2 and current firmware downloads. The firmware installed on the compared unit is unknown."
-      },
-      {
-        "title": "HeadRush Prime firmware update instructions v5.1.0",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
-        "revision": "August 2026; introduces the BBD Delay Classic/Mod Mode control. No numeric control bounds/defaults are published."
-      },
-      {
-        "title": "HeadRush Prime firmware update instructions v5.2.0",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-        "revision": "October 2026 cumulative notes; describes Classic as prior behavior and Mod as improving engaged/bypassed level consistency, repeat levels, and Feedback linearity/usable range. No numeric mapping, circuit, or DSP details are published."
+        "title": "FM9 Downloads",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Manufacturer download listing checked 2026-12-12; v12.0 is listed for FM9 Original/Turbo but Mark II Turbo is not named separately. The compared unit's installed firmware is unknown."
       }
     ],
     "official_source": {
       "urls": [
-        "https://www.headrushfx.com/products/prime/",
-        "https://www.headrushfx.com/downloads",
-        "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
-        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=68",
+        "https://www.fractalaudio.com/fm9-downloads/"
       ]
     },
     "source_urls": [
-      "https://www.headrushfx.com/products/prime/",
-      "https://www.headrushfx.com/downloads",
-      "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
-      "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=68",
+      "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "This routes the existing project-authored Prime BBD Delay in the Windows live host. It adds no effect or picker row and does not establish HeadRush/EHX settings, DSP, circuit, or sound parity. Linux callback measurements are not Windows endpoint or device guarantees."
+    "qualification": "This expands storage and exposes the delay span for the existing project-authored Diffusor. It does not reproduce Fractal internal topology, parameters, DSP, settings, or sound. Exact model/firmware applicability remains unknown, and Linux host callback percentages are not device or vendor DSP measurements."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Six-model comparison audit",
-    "next_feature": "No Windows live-host route gap remains in the selected set. Next, design and implement the source-supported Fractal FM9-family Multi-Delay four serial two-second Diffusors at existing Delay ID 72; measure bounded storage and callback CPU before accepting the design. Then continue Formant Filter expression assignment, Stadium Dynamics external sidechain, Prime Vocal Harmony, the six-model comparison, and other eligible source-backed work. Preserve independent research queues and manual/device checks.",
+    "next_device": "Formant Filter expression assignment",
+    "next_feature": "Next implement the source-supported Formant Filter expression assignment at its existing picker entry after checking the current control/host architecture. Keep the expression-volume audit independent. Then continue the Stadium Dynamics external detector and Prime Vocal Harmony second-source investigations, the six-model comparison, and other eligible source-backed work. Preserve all independent research queues and manual/device checks.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
+    {
+      "name": "Fractal FM9-family Multi-Delay Diffusor capacity",
+      "date": "2026-12-12",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Expanded storage for the existing project-authored Multi-Delay Diffusor at Delay picker ID 72 so all four mono-derived stage lines support 2,000 ms simultaneously; no picker or active-model count change.",
+      "picker_index": 72,
+      "display_number": 73,
+      "category": "Delay",
+      "documented_controls": "The November 2026 Blocks Guide, printed pp. 67–68, documents four Diffusors in series and Config Time 1–4 from 1 to 2,000 ms. It does not specify the full internal Diffusor algorithm/topology. FM9 Downloads lists v12.0 for Original/Turbo, not Mark II Turbo separately; exact applicability and installed firmware remain unknown.",
+      "project_controls": "The existing four-stage project-authored mono-derived all-pass Diffusor supports four simultaneous 1–2,000 ms stage times. Four rings use 1,536,016 B at 48 kHz and are capped at 12,288,016 B at 384 kHz; complete native state is 1,553,200 B and active browser state is 1,553,116 B. Allocation occurs during construction; processing adds no fixed dry latency or heap allocation. These are project choices, not Fractal DSP/settings/topology/sound parity.",
+      "status": "Feature commit c1aae58e1f311660f5c027e3f8b9a434f97646fd is verified on origin/main at zero ahead/behind. Full native tests, focused and broad local-guitar browser/WASM tests, Windows host tests, MinGW build, docs, and benchmarks pass. Human listening, device playback/timing, exact Mark II Turbo applicability, and installed firmware remain manual or unknown; no Fractal DSP or sound parity is claimed.",
+      "verification": {
+        "native": "make -s test passes 168/168 CTests, 13 fixture-safety checks, six descriptor checks, Chrome startup check, and documentation validation. The focused Multi-Delay regression checks four 96,000-frame 48 kHz lines, finite output through the eight-second serial path, and zero process allocations; at 384 kHz it checks four 768,000-frame lines within the fixed cap.",
+        "browser": "make -s web-test-fractal-multitap-capacity passes HeadlessChrome 151 with 48,000 frames of existing local Guitar-TECHS DI through the normal Play button. Active effect memory is 1,553,116 B, the control limit is 2,000 ms, peak is 0.1113387, and RMS is 0.0112771. The broad make -s web-test-fractal-multitap-global-mix rerun also passes. Earlier recovered-checkout runs failed different capture assertions; no assertions were weakened.",
+        "windows": "make -s test-windows-host passes 1/1, including parser bounds, wrong-effect rejection, full 48 kHz Diffusor memory, finite callback output, and zero callback allocations. make -s windows-cross-build passes all seven MinGW build steps. Physical Windows endpoint playback is untested.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames (2.6667 ms), 3,000 warm-up / 20,000 measured callbacks. The four 2,000 ms stages measured p50/p95/p99/p99.9/max 0.1122/0.2970/0.3383/0.5929/1.3399% of one callback budget, with 0/20,000 deadline misses. A second long-stage run measured p95 0.3180%. Native state is 1,553,200 B, active browser state 1,553,116 B; the dry path has zero fixed added latency and processing allocates nothing. These are isolated Linux processor-call shares, not total device CPU or Fractal DSP usage.",
+        "documentation": "Canonical details are in brand/FRACTAL.md, with synchronized EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, README.md, RESEARCH.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify validates the updated ledger."
+      },
+      "remaining": [
+        "Human listening and physical Fractal processor comparison remain manual.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain untested.",
+        "Exact FM9 Mark II Turbo applicability and the compared unit's installed firmware remain unknown.",
+        "Fractal internal Diffusor topology, DSP cost, and sound parity are not claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=68",
+          "revision": "November 2026 issue; checked 2026-12-12. Printed pp. 67–68 describe four Diffusors in series and Config Time 1–4 from 1 to 2,000 ms. The guide does not disclose the full internal algorithm/topology."
+        },
+        {
+          "title": "FM9 Downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Manufacturer download listing checked 2026-12-12; v12.0 is listed for FM9 Original/Turbo but Mark II Turbo is not named separately. The compared unit's installed firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=68",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=68",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "This expands storage and exposes the delay span for the existing project-authored Diffusor. It does not reproduce Fractal internal topology, parameters, DSP, settings, or sound. Exact model/firmware applicability remains unknown, and Linux host callback percentages are not device or vendor DSP measurements."
+    },
     {
       "name": "Windows WASAPI live-host route for project HeadRush Prime BBD Delay ID 147",
       "date": "2026-12-12",
@@ -6182,20 +6217,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Windows WASAPI live-host route for project Poly Sustain ID 91",
-    "date": "2026-12-12",
-    "category": "Delay",
-    "picker_index": 91,
-    "display_number": 92,
-    "status": "Feature commit 303ab3d646ec696a9fba064efbec66286bf85836 is verified on origin/main at zero ahead/behind. Focused Windows parser/callback tests, local prerecorded-guitar output equivalence, MinGW cross-build, browser/WASM playback, full native suite, documentation, and research verification pass. Physical Windows endpoint playback and human listening remain manual; no Line 6 DSP/settings/sound parity is claimed."
-  },
-  "current_checkpoint": {
     "name": "Windows WASAPI live-host route for project HeadRush Prime BBD Delay ID 147",
     "date": "2026-12-12",
     "category": "Delay",
     "picker_index": 147,
     "display_number": 148,
     "status": "Feature commit faf537e33f3bfe01f7a3878918dea5bd5b2438d0 is verified on origin/main at zero ahead/behind. Focused effect/browser tests, Windows parser and callback regression, MinGW cross-build, local prerecorded-guitar equivalence, full native tests, and docs checks pass. Physical Windows endpoint playback and human listening remain manual; no HeadRush/EHX settings, DSP, circuit, or sound parity is claimed."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Multi-Delay Diffusor capacity",
+    "date": "2026-12-12",
+    "category": "Delay",
+    "picker_index": 72,
+    "display_number": 73,
+    "status": "Feature commit c1aae58e1f311660f5c027e3f8b9a434f97646fd is verified on origin/main at zero ahead/behind. Full native tests, focused and broad local-guitar browser/WASM tests, Windows host tests, MinGW build, docs, and benchmarks pass. Human listening, device playback/timing, exact Mark II Turbo applicability, and installed firmware remain manual or unknown; no Fractal DSP or sound parity is claimed."
   },
   "next_research": [
     {
@@ -6488,6 +6523,16 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Fractal FM9-family Multi-Delay Diffusor capacity",
+      "date": "2026-12-12",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Expanded storage for the existing project-authored Multi-Delay Diffusor at Delay picker ID 72 so all four mono-derived stage lines support 2,000 ms simultaneously; no picker or active-model count change.",
+      "category": "Delay",
+      "picker_index": 72,
+      "display_number": 73,
+      "status": "Feature commit c1aae58e1f311660f5c027e3f8b9a434f97646fd is verified on origin/main at zero ahead/behind. Full native tests, focused and broad local-guitar browser/WASM tests, Windows host tests, MinGW build, docs, and benchmarks pass. Human listening, device playback/timing, exact Mark II Turbo applicability, and installed firmware remain manual or unknown; no Fractal DSP or sound parity is claimed."
+    },
     {
       "name": "Windows WASAPI live-host route for project HeadRush Prime BBD Delay ID 147",
       "date": "2026-12-12",
@@ -9252,8 +9297,8 @@
   ],
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Six-model comparison audit",
-    "next_feature": "No Windows live-host route gap remains in the selected set. Next, design and implement the source-supported Fractal FM9-family Multi-Delay four serial two-second Diffusors at existing Delay ID 72; measure bounded storage and callback CPU before accepting the design. Then continue Formant Filter expression assignment, Stadium Dynamics external sidechain, Prime Vocal Harmony, the six-model comparison, and other eligible source-backed work. Preserve independent research queues and manual/device checks.",
+    "next_device": "Formant Filter expression assignment",
+    "next_feature": "Next implement the source-supported Formant Filter expression assignment at its existing picker entry after checking the current control/host architecture. Keep the expression-volume audit independent. Then continue the Stadium Dynamics external detector and Prime Vocal Harmony second-source investigations, the six-model comparison, and other eligible source-backed work. Preserve all independent research queues and manual/device checks.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }

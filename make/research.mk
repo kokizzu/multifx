@@ -379,3 +379,10 @@ update-prime-v52-docs:
 	python3 scripts/update_prime_v52_docs.py
 
 .PHONY: update-prime-v52-docs
+
+.PHONY: plan-fractal-diffusor-capacity-checkpoint apply-fractal-diffusor-capacity-checkpoint
+plan-fractal-diffusor-capacity-checkpoint:
+	$(PYTHON) scripts/record_fractal_diffusor_capacity_checkpoint.py plan
+
+apply-fractal-diffusor-capacity-checkpoint:
+	$(PYTHON) scripts/record_fractal_diffusor_capacity_checkpoint.py apply
