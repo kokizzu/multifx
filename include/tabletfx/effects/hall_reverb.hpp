@@ -27,6 +27,9 @@ struct HallReverbParameters {
     float ducking_amount_db = 12.0F;
     float ducking_attack_ms = 5.0F;
     float ducking_release_ms = 250.0F;
+    // Project-authored control for the existing two allpass diffuser stages.
+    // 72% maps to the prior fixed 0.72 coefficient; this is not a Fender range.
+    float diffuse_percent = 72.0F;
 };
 
 // Project-authored, algorithmic Hall reverb. The dry path has no added
@@ -77,6 +80,8 @@ private:
     float target_predelay_samples_ = 0.0F;
     float mix_ = 0.25F;
     float target_mix_ = 0.25F;
+    float diffuser_coefficient_ = 0.72F;
+    float target_diffuser_coefficient_ = 0.72F;
     float level_ = 1.0F;
     float target_level_ = 1.0F;
     float ducking_threshold_ = 0.015848932F;
@@ -88,6 +93,7 @@ private:
     float highcut_step_ = 0.0F;
     float predelay_step_ = 0.0F;
     float mix_step_ = 0.0F;
+    float diffuser_coefficient_step_ = 0.0F;
     float level_step_ = 0.0F;
     std::size_t parameter_ramp_remaining_ = 0;
     std::size_t parameter_ramp_total_ = 1;

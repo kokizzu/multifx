@@ -23,6 +23,27 @@ current algorithm defaults to. The product page advertises preset-level delay
 and reverb tail spillover; this is separate from an effect's block-bypass
 switch. No Fender control ranges, DSP, latency, or defaults are inferred.
 
+### Large Hall Diffuse — project-authored Hall Reverb mapping (2026-12-11)
+
+The exact-model [Tone Master Pro Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55),
+printed p. 53, lists Diffuse for Large Hall and describes it as adjusting the
+build-up of echo density and reverb reflections. The guide publishes no
+numeric range, default, transfer curve, allpass/network topology, DSP cost, or
+latency. The current [firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates)
+lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Hall
+Diffuse change, which does not prove unchanged behavior. Firmware installed
+on any unit is unknown, and current Guide H applicability was not verified.
+
+TabletFX adds a project-authored Diffuse control to the existing Hall Reverb
+at Reverb picker ID 29 / display 30. Its 0–90% range maps linearly to the two
+existing allpass stages' coefficient; 72% maps to the previous fixed 0.72
+coefficient and remains the default. A 20 ms ramp smooths changes. The control
+adds no delay storage, fixed latency, process allocation, picker row, or active
+model. This is not a Fender numerical setting, topology, DSP, or sound-parity
+claim. Native, browser/WASM local-guitar Play, Windows live-host, and
+benchmark evidence is in `IMPLEMENTATION_CHECKLIST.md` and
+`LATENCY_AND_QUALITY.md`.
+
 ### Large Plate High/Low Tone shelves (REV-03, 2026-12-10)
 
 The exact-model [Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56),

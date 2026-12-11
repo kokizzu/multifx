@@ -195,6 +195,7 @@ bool parse_wasapi_live_host_options(
     bool multi_delay_option_seen = false;
     bool plex_delay_option_seen = false;
     bool room_reverb_option_seen = false;
+    bool hall_reverb_option_seen = false;
     bool rhythm_tap_option_seen = false;
     bool chorus_option_seen = false;
     bool standard_delay_option_seen = false;
@@ -255,6 +256,21 @@ bool parse_wasapi_live_host_options(
             }
             parsed.room_reverb.diffuse_percent = value;
             room_reverb_option_seen = true;
+            continue;
+        }
+        if (option == "--hall-reverb-diffuse-percent") {
+            if (argument >= arguments.size()) {
+                error = "--hall-reverb-diffuse-percent requires a value in 0..90";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value) ||
+                value < 0.0F || value > 90.0F) {
+                error = "--hall-reverb-diffuse-percent must be in 0..90";
+                return false;
+            }
+            parsed.hall_reverb.diffuse_percent = value;
+            hall_reverb_option_seen = true;
             continue;
         }
         if (option == "--room-reverb-low-eq-db" ||
@@ -1351,6 +1367,11 @@ bool parse_wasapi_live_host_options(
     if (room_reverb_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::room_reverb) {
         error = "Room Reverb controls require --effect room-reverb";
+        return false;
+    }
+    if (hall_reverb_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::hall_reverb) {
+        error = "Hall Reverb controls require --effect hall-reverb";
         return false;
     }
     if (four_band_resonator_option_seen &&

@@ -47,6 +47,7 @@ void test_defaults_bounds_and_owned_memory() {
     require(defaults.decay_seconds == 3.2F && defaults.pre_delay_ms == 32.0F &&
                 defaults.damping_hz == 9000.0F && defaults.low_cut_hz == 100.0F &&
                 defaults.mix == 0.25F && defaults.level_db == 0.0F &&
+                defaults.diffuse_percent == 72.0F &&
                 !defaults.global_mix_enabled && defaults.global_mix_offset == 0.0F &&
                 !defaults.ducking_enabled && defaults.ducking_threshold_db == -36.0F &&
                 defaults.ducking_amount_db == 12.0F &&
@@ -64,6 +65,7 @@ void test_defaults_bounds_and_owned_memory() {
     extreme.low_cut_hz = 100000.0F;
     extreme.mix = 3.0F;
     extreme.level_db = 50.0F;
+    extreme.diffuse_percent = 100.0F;
     extreme.global_mix_offset = 100.0F;
     extreme.ducking_enabled = true;
     extreme.ducking_threshold_db = 12.0F;
@@ -75,6 +77,7 @@ void test_defaults_bounds_and_owned_memory() {
     require(bounded.decay_seconds == 12.0F && bounded.pre_delay_ms == 120.0F &&
                 bounded.damping_hz == 18000.0F && bounded.low_cut_hz == 1500.0F &&
                 bounded.mix == 1.0F && bounded.level_db == 12.0F &&
+                bounded.diffuse_percent == 90.0F &&
                 bounded.global_mix_offset == 50.0F && bounded.ducking_enabled &&
                 bounded.ducking_threshold_db == 0.0F &&
                 bounded.ducking_amount_db == 24.0F &&
@@ -89,6 +92,7 @@ void test_defaults_bounds_and_owned_memory() {
     invalid.low_cut_hz = std::numeric_limits<float>::quiet_NaN();
     invalid.mix = std::numeric_limits<float>::quiet_NaN();
     invalid.level_db = std::numeric_limits<float>::infinity();
+    invalid.diffuse_percent = std::numeric_limits<float>::quiet_NaN();
     invalid.ducking_threshold_db = std::numeric_limits<float>::quiet_NaN();
     invalid.ducking_amount_db = std::numeric_limits<float>::infinity();
     invalid.ducking_attack_ms = std::numeric_limits<float>::quiet_NaN();
@@ -99,12 +103,95 @@ void test_defaults_bounds_and_owned_memory() {
     require(safe.decay_seconds == 3.2F && safe.pre_delay_ms == 32.0F &&
                 safe.damping_hz == 9000.0F && safe.low_cut_hz == 100.0F &&
                 safe.mix == 0.25F && safe.level_db == 0.0F &&
+                safe.diffuse_percent == 72.0F &&
                 safe.global_mix_offset == 0.0F &&
                 safe.ducking_threshold_db == -36.0F &&
                 safe.ducking_amount_db == 12.0F &&
                 safe.ducking_attack_ms == 5.0F &&
                 safe.ducking_release_ms == 250.0F,
             "non-finite Hall reverb controls must fall back to defaults");
+}
+
+void test_diffuse_default_and_range_change_only_wet_response() {
+    tabletfx::HallReverbParameters default_parameters;
+    default_parameters.pre_delay_ms = 0.0F;
+    default_parameters.mix = 0.75F;
+    tabletfx::HallReverb implicit_default(48000.0F, 1, default_parameters);
+
+    auto explicit_default_parameters = default_parameters;
+    explicit_default_parameters.diffuse_percent = 72.0F;
+    tabletfx::HallReverb explicit_default(48000.0F, 1,
+                                          explicit_default_parameters);
+
+    auto no_diffusion_parameters = default_parameters;
+    no_diffusion_parameters.diffuse_percent = 0.0F;
+    tabletfx::HallReverb no_diffusion(48000.0F, 1, no_diffusion_parameters);
+
+    auto dense_parameters = default_parameters;
+    dense_parameters.diffuse_percent = 90.0F;
+    tabletfx::HallReverb dense(48000.0F, 1, dense_parameters);
+
+    std::array<float, 24000U> implicit_audio{};
+    implicit_audio[0] = 0.8F;
+    auto explicit_audio = implicit_audio;
+    auto shallow_audio = implicit_audio;
+    auto dense_audio = implicit_audio;
+    implicit_default.process(implicit_audio, 1U);
+    explicit_default.process(explicit_audio, 1U);
+    no_diffusion.process(shallow_audio, 1U);
+    dense.process(dense_audio, 1U);
+
+    require(implicit_audio == explicit_audio,
+            "72% project Diffuse must preserve the previous 0.72 Hall response");
+    double shallow_difference = 0.0;
+    double dense_difference = 0.0;
+    for (std::size_t index = 0U; index < implicit_audio.size(); ++index) {
+        require(std::isfinite(shallow_audio[index]) &&
+                    std::isfinite(dense_audio[index]),
+                "bounded Hall Diffuse endpoints must remain finite");
+        const double shallow_delta = implicit_audio[index] - shallow_audio[index];
+        const double dense_delta = implicit_audio[index] - dense_audio[index];
+        shallow_difference += shallow_delta * shallow_delta;
+        dense_difference += dense_delta * dense_delta;
+    }
+    require(shallow_difference > 1.0e-5 && dense_difference > 1.0e-5,
+            "Hall Diffuse must alter the wet response at both bounded endpoints");
+}
+
+void test_diffuse_smoothing_is_callback_partition_invariant() {
+    tabletfx::HallReverbParameters parameters;
+    parameters.pre_delay_ms = 0.0F;
+    parameters.spillover = true;
+    tabletfx::HallReverb contiguous(44100.0F, 2, parameters);
+    tabletfx::HallReverb partitioned(44100.0F, 2, parameters);
+    std::vector<float> source(12037U * 2U);
+    for (std::size_t frame = 0U; frame < source.size() / 2U; ++frame) {
+        const float sample = 0.3F * std::sin(0.023F * static_cast<float>(frame));
+        source[frame * 2U] = sample;
+        source[frame * 2U + 1U] = -0.6F * sample;
+    }
+    auto whole = source;
+    auto split = source;
+    contiguous.process(std::span<float>(whole.data(), 137U * 2U), 2U);
+    partitioned.process(std::span<float>(split.data(), 137U * 2U), 2U);
+    parameters.diffuse_percent = 0.0F;
+    contiguous.configure(parameters);
+    partitioned.configure(parameters);
+    contiguous.process(std::span<float>(whole.data() + 137U * 2U,
+                                        whole.size() - 137U * 2U), 2U);
+    constexpr std::array<std::size_t, 6U> block_sizes{1U, 17U, 3U, 64U, 11U, 29U};
+    std::size_t frame = 137U;
+    std::size_t block = 0U;
+    while (frame < split.size() / 2U) {
+        const std::size_t count = std::min(block_sizes[block % block_sizes.size()],
+                                           split.size() / 2U - frame);
+        partitioned.process(std::span<float>(split.data() + frame * 2U,
+                                             count * 2U), 2U);
+        frame += count;
+        ++block;
+    }
+    require(whole == split,
+            "Hall Diffuse smoothing must not depend on callback partitioning");
 }
 
 void test_wet_ducking_reduces_reverb_and_recovers_after_phrases() {
@@ -531,6 +618,8 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_owned_memory();
+        test_diffuse_default_and_range_change_only_wet_response();
+        test_diffuse_smoothing_is_callback_partition_invariant();
         test_wet_ducking_reduces_reverb_and_recovers_after_phrases();
         test_wet_ducking_is_stereo_linked_and_keeps_dry_path_immediate();
         test_ducking_state_clears_on_no_tail_bypass_and_spills_when_enabled();

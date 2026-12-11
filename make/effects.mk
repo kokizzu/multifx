@@ -488,7 +488,7 @@ web-test-spring-reverb: test-spring-reverb web-build
 web-smoke-spring-reverb:
 	$(PYTHON) scripts/web.py test-spring-reverb
 
-.PHONY: test-room-reverb web-test-room-reverb-tail-modes web-smoke-room-reverb-tail-modes web-test-room-reverb-freeze web-smoke-room-reverb-freeze bench-room-reverb-freeze test-hall-reverb web-test-hall-reverb-ducking
+.PHONY: test-room-reverb web-test-room-reverb-tail-modes web-smoke-room-reverb-tail-modes web-test-room-reverb-freeze web-smoke-room-reverb-freeze bench-room-reverb-freeze test-hall-reverb web-test-hall-reverb-ducking web-test-hall-reverb-diffuse bench-hall-reverb-diffuse
 test-room-reverb:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_room_reverb_tests --test-filter tabletfx_room_reverb_tests --verbose
 
@@ -510,6 +510,12 @@ test-hall-reverb:
 
 web-test-hall-reverb-ducking: test-hall-reverb web-build
 	$(PYTHON) scripts/web.py test-hall-reverb-ducking
+
+web-test-hall-reverb-diffuse: test-hall-reverb web-build
+	$(PYTHON) scripts/web.py test-hall-reverb-ducking
+
+bench-hall-reverb-diffuse:
+	$(PYTHON) scripts/run_cmake.py bench-hall-reverb-diffuse
 
 .PHONY: bench-shimmer-reverb
 bench-shimmer-reverb:

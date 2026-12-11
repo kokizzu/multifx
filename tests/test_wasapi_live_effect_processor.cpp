@@ -65,6 +65,7 @@ bool test_live_host_option_parser() {
                     options.plate_reverb.high_tone_db == 0.0F &&
                     options.plate_reverb.low_damp_db == 0.0F &&
                     options.room_reverb.diffuse_percent == 68.0F &&
+                    options.hall_reverb.diffuse_percent == 72.0F &&
                     options.chorus.phase_reverse ==
                         tabletfx::ChorusPhaseReverse::None &&
                     options.four_band_resonator.output_level_db == 0.0F &&
@@ -1937,6 +1938,154 @@ bool test_room_reverb_live_callback() {
                   "Room Reverb preserves neutral defaults, varies with Diffuse, EQ, and band decay, and fits the WASAPI callback budget without allocation");
 }
 
+bool test_hall_reverb_live_callback() {
+    using tabletfx::HallReverbParameters;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    constexpr std::array<std::string_view, 2U> default_args{
+        "--effect", "hall-reverb"};
+    constexpr std::array<std::string_view, 4U> explicit_default_args{
+        "--effect", "hall-reverb",
+        "--hall-reverb-diffuse-percent", "72"};
+    constexpr std::array<std::string_view, 4U> no_diffusion_args{
+        "--effect", "hall-reverb",
+        "--hall-reverb-diffuse-percent", "0"};
+    constexpr std::array<std::string_view, 4U> maximum_diffusion_args{
+        "--effect", "hall-reverb",
+        "--hall-reverb-diffuse-percent", "90"};
+    constexpr std::array<std::string_view, 4U> too_high_args{
+        "--effect", "hall-reverb",
+        "--hall-reverb-diffuse-percent", "90.1"};
+    constexpr std::array<std::string_view, 4U> non_finite_args{
+        "--effect", "hall-reverb",
+        "--hall-reverb-diffuse-percent", "nan"};
+    constexpr std::array<std::string_view, 4U> wrong_effect_args{
+        "--effect", "plate-reverb",
+        "--hall-reverb-diffuse-percent", "72"};
+
+    WasapiLiveHostOptions defaults;
+    WasapiLiveHostOptions explicit_default;
+    WasapiLiveHostOptions no_diffusion;
+    WasapiLiveHostOptions maximum_diffusion;
+    std::string error;
+    if (!expect(parse_wasapi_live_host_options(default_args, defaults, error) &&
+                    parse_wasapi_live_host_options(
+                        explicit_default_args, explicit_default, error) &&
+                    parse_wasapi_live_host_options(
+                        no_diffusion_args, no_diffusion, error) &&
+                    parse_wasapi_live_host_options(
+                        maximum_diffusion_args, maximum_diffusion, error),
+                "parse Hall Reverb default and bounded Diffuse values")) {
+        return false;
+    }
+    if (!expect(!parse_wasapi_live_host_options(too_high_args, defaults, error) &&
+                    !parse_wasapi_live_host_options(
+                        non_finite_args, defaults, error) &&
+                    !parse_wasapi_live_host_options(
+                        wrong_effect_args, defaults, error),
+                "reject invalid Hall Diffuse and unrelated-effect options")) {
+        return false;
+    }
+    defaults.hall_reverb.mix = 0.75F;
+    explicit_default.hall_reverb.mix = 0.75F;
+    no_diffusion.hall_reverb.mix = 0.75F;
+    maximum_diffusion.hall_reverb.mix = 0.75F;
+
+    const auto prepare = [&](const WasapiLiveHostOptions& options) {
+        auto processor = std::make_unique<WasapiLiveEffectProcessor>(
+            options.selected_effect, options.mono_guitar_synth,
+            options.guitar_graphic_eq, options.greer_lightspeed,
+            options.gate_expander, options.adaptive_noise_reducer,
+            options.fractal_chromatic_pitch,
+            options.five_band_parametric_eq,
+            options.manual_thru_zero_flanger, options.prime_drum_machine,
+            options.plate_reverb, options.four_band_resonator,
+            options.multi_delay, options.room_reverb, options.plex_delay,
+            options.four_band_resonator_enabled, options.rhythm_tap_delay,
+            options.chorus, options.standard_delay, options.hall_reverb);
+        if (!processor->supported() ||
+            !processor->configure_global_output_eq(options.output_eq) ||
+            !processor->configure_runtime(runtime)) {
+            return std::unique_ptr<WasapiLiveEffectProcessor>{};
+        }
+        return processor;
+    };
+    auto default_hall = prepare(defaults);
+    auto explicit_default_hall = prepare(explicit_default);
+    auto shallow_hall = prepare(no_diffusion);
+    auto dense_hall = prepare(maximum_diffusion);
+    if (!expect(default_hall && explicit_default_hall && shallow_hall && dense_hall,
+                "prepare Hall Reverb variants for the WASAPI callback")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> default_output{};
+    std::array<float, 256U> explicit_default_output{};
+    std::array<float, 256U> shallow_output{};
+    std::array<float, 256U> dense_output{};
+    double diffusion_difference_energy = 0.0;
+    double default_identity_difference = 0.0;
+    constexpr std::size_t callback_count = 192U;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < callback_count; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const std::size_t absolute_frame = callback * 128U + frame;
+            const float phase = 6.28318530717958647692F *
+                static_cast<float>(absolute_frame) / 48000.0F;
+            const float sample = 0.23F * std::sin(phase * 110.0F) +
+                                 0.11F * std::sin(phase * 880.0F) +
+                                 0.06F * std::sin(phase * 4400.0F);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            default_hall.get(), input.data(), 2U, default_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            explicit_default_hall.get(), input.data(), 2U,
+            explicit_default_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            shallow_hall.get(), input.data(), 2U, shallow_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            dense_hall.get(), input.data(), 2U, dense_output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < default_output.size(); ++sample) {
+            if (!std::isfinite(default_output[sample]) ||
+                !std::isfinite(explicit_default_output[sample]) ||
+                !std::isfinite(shallow_output[sample]) ||
+                !std::isfinite(dense_output[sample])) {
+                return expect(false, "Hall Reverb WASAPI output remains finite");
+            }
+            if (callback >= 24U) {
+                const double identity_delta =
+                    static_cast<double>(default_output[sample]) -
+                    static_cast<double>(explicit_default_output[sample]);
+                const double diffusion_delta =
+                    static_cast<double>(dense_output[sample]) -
+                    static_cast<double>(shallow_output[sample]);
+                default_identity_difference += identity_delta * identity_delta;
+                diffusion_difference_energy += diffusion_delta * diffusion_delta;
+            }
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    return expect(default_hall->ready() && explicit_default_hall->ready() &&
+                      shallow_hall->ready() && dense_hall->ready() &&
+                      !default_hall->callback_failed() &&
+                      !explicit_default_hall->callback_failed() &&
+                      !shallow_hall->callback_failed() &&
+                      !dense_hall->callback_failed() &&
+                      diffusion_difference_energy > 1.0e-5 &&
+                      default_identity_difference == 0.0 &&
+                      allocations_before == allocations_after,
+                  "Windows live Hall Reverb parses Diffuse, preserves its 72% default, changes the wet response, and allocates nothing in callbacks");
+}
+
 bool test_four_band_resonator_mix_page_live_callback() {
     using tabletfx::FourBandResonatorParameters;
     using tabletfx::audio::WasapiLiveEffectId;
@@ -2497,6 +2646,10 @@ int main() {
                     selected == WasapiLiveEffectId::room_reverb &&
                     wasapi_live_effect_id(selected) == "room-reverb",
                 "stable project-authored Room Reverb ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("hall-reverb", selected) &&
+                    selected == WasapiLiveEffectId::hall_reverb &&
+                    wasapi_live_effect_id(selected) == "hall-reverb",
+                "stable project-authored Hall Reverb ID")) return 1;
     if (!expect(parse_wasapi_live_effect_id("plex-delay", selected) &&
                     selected == WasapiLiveEffectId::plex_delay &&
                     wasapi_live_effect_id(selected) == "plex-delay",
@@ -3816,6 +3969,7 @@ int main() {
     if (!test_multi_delay_live_callback()) return 1;
     if (!test_plex_delay_live_callback()) return 1;
     if (!test_room_reverb_live_callback()) return 1;
+    if (!test_hall_reverb_live_callback()) return 1;
     if (!test_plate_reverb_live_callback()) return 1;
     if (!test_four_band_resonator_mix_page_live_callback()) return 1;
     if (!test_mono_guitar_synth_callback()) return 1;

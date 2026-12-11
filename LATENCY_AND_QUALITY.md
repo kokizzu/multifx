@@ -3856,3 +3856,23 @@ The paired p95 changes are −0.060, −0.080, and 0.000 percentage points. Thes
 | 3 | MUTE FX IN | 0.694% | 0.647% | 0.959% | 1.232% | 3.068% | 11.848% | 0 / 0 |
 
 The first THRU callback clears the existing 1 MiB ring; steady THRU then only copies through and does not touch the delay line. MUTE FX IN processes zero-input audio through the existing line using a bounded 1,024-byte stack scratch array (128 stereo frames), with no added heap state, audio buffer, ring storage, fixed latency, or process allocation. Across these three short desktop runs, MUTE FX IN p95 was 0.869–1.142% of the callback budget and every profile had zero misses. The largest single-call values are host scheduling/timing outliers, not missed deadlines. Native memory is 1,049,256 B; active browser/WASM memory is 1,049,144 B. The existing delay's intentionally delayed wet path remains; dry audio is immediate. Repeat the benchmark on target hardware before using these host figures as a device budget.
+
+## Fender Tone Master Pro Large Hall Diffuse — CPU and memory (2026-12-11)
+
+The project-authored 0–90% Diffuse setting changes the coefficient of the Hall Reverb's two existing allpass diffuser stages; default 72% maps to the former 0.72 coefficient. The control is smoothed by the pre-existing 20 ms parameter ramp. No new buffer or ring is allocated, the dry path has zero added fixed latency, and `process()` performs zero heap allocations. These measurements are project processor-call costs, not Fender DSP usage.
+
+`make -s bench-hall-reverb-diffuse` measures the isolated Hall processor on an AMD Ryzen 9 5950X Linux Release build at 48 kHz stereo / 128-frame callbacks (2.666667 ms deadline), with 2,000 warm-up and 20,000 measured callbacks per profile. The table gives callback elapsed time as a percentage of that deadline; all outputs were finite and every row recorded zero deadline misses and zero processing allocations.
+
+| Run | Diffuse | Native state | Added fixed dry latency | p50 | p95 | p99 | p99.9 | Max | Misses / process allocations |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 72% default | 193,820 B | 0 samples | 0.197% | 0.298% | 0.332% | 0.579% | 8.553% | 0 / 0 |
+| 1 | 0% minimum | 193,820 B | 0 samples | 0.197% | 0.322% | 0.352% | 0.894% | 7.382% | 0 / 0 |
+| 1 | 90% maximum | 193,820 B | 0 samples | 0.197% | 0.313% | 0.376% | 0.891% | 3.253% | 0 / 0 |
+| 2 | 72% default | 193,820 B | 0 samples | 0.197% | 0.323% | 0.395% | 0.719% | 5.993% | 0 / 0 |
+| 2 | 0% minimum | 193,820 B | 0 samples | 0.197% | 0.286% | 0.335% | 0.570% | 1.276% | 0 / 0 |
+| 2 | 90% maximum | 193,820 B | 0 samples | 0.197% | 0.199% | 0.328% | 0.629% | 1.123% | 0 / 0 |
+| 3 | 72% default | 193,820 B | 0 samples | 0.230% | 0.332% | 0.386% | 0.621% | 1.471% | 0 / 0 |
+| 3 | 0% minimum | 193,820 B | 0 samples | 0.184% | 0.291% | 0.362% | 0.617% | 1.425% | 0 / 0 |
+| 3 | 90% maximum | 193,820 B | 0 samples | 0.184% | 0.282% | 0.310% | 0.546% | 1.284% | 0 / 0 |
+
+The three-run median default p50/p95/p99/p99.9/max is 0.197/0.323/0.386/0.621/5.993% of the callback deadline. Maximum call time varied substantially between runs, showing host scheduling sensitivity; no profile missed a callback deadline. Current native effect state is 193,820 B, a +16 B object increase over the immediately preceding Hall build. The browser reports 193,580 B active WASM Hall state; there is no additional diffuser delay line or fixed-latency buffer. These measurements do not predict full-chain CPU use, Windows/Android/Linux device timing, or Fender DSP load.

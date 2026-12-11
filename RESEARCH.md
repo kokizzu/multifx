@@ -1,5 +1,11 @@
 # Research and source audit
 
+## Fender Tone Master Pro Large Hall Diffuse — project-authored Hall mapping (2026-12-11)
+
+The exact-model [Tone Master Pro Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55), printed p. 53, lists Diffuse for Large Hall and describes it as adjusting the build-up of echo density and reverb reflections. It publishes no numeric range/default, transfer curve, topology, DSP cost, or latency. The official [firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates), checked 2026-12-11, lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Hall Diffuse change and do not prove unchanged behavior. Current Guide H applicability and any unit's installed firmware remain unknown.
+
+TabletFX adds project-authored Diffuse to the existing Hall Reverb at categorized Reverb ID 29 / display 30. The 0–90% control maps linearly to the coefficient of the existing two allpass stages; its 72% default retains the prior fixed 0.72 coefficient. Changes ramp over 20 ms. The feature adds no picker row, buffer, fixed latency, or `process()` allocation, and preserves existing default output. This does not claim Fender numeric settings, algorithm, topology, DSP, or sound parity. Focused native/WASM Play/WASAPI tests, Windows cross-build, 3-run callback-budget results, and remaining manual checks are in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
+
 ## Fractal FM9-family Multi-Delay Comb modes — project-authored subset (2026-12-10)
 
 The November 2026 [Fractal Audio Systems Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=67), printed p. 66, documents four per-line Comb filters for Quad Parallel and Quad Series. It names Comb Filter Time/Feedback for taps 1–4, FEEDBACK and FEEDFORWARD types, and Master Comb Time/Depth. FEEDBACK is described as ringing/metallic; FEEDFORWARD as hollow/notched. Master Comb Depth defaults to 0%. The guide does not publish numeric bounds/defaults, recurrence equations, or exact routing placement. Its FM9-family applicability to Mark II Turbo and the installed firmware remain unknown.

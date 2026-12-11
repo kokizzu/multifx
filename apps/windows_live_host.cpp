@@ -34,7 +34,7 @@ void print_usage(const char* executable) {
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
-                 "four-band-resonator|multi-delay|room-reverb|plex-delay|"
+                 "four-band-resonator|multi-delay|room-reverb|hall-reverb|plex-delay|"
                  "rhythm-tap-delay|chorus|delay|step-tremolo]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
@@ -69,6 +69,7 @@ void print_usage(const char* executable) {
                  " [--four-band-resonator-global-mix-offset-pp -50..50]"
                  " [--multi-delay-low-cut-slope-db-oct 6|12|18|24|30|36]"
                  " [--room-reverb-diffuse-percent 0..90]"
+                 " [--hall-reverb-diffuse-percent 0..90]"
                  " [--room-reverb-low-eq-db -12..12]"
                  " [--room-reverb-high-eq-db -12..12]"
                  " [--multi-delay-high-cut-slope-db-oct 6|12|18|24|30|36]"
@@ -131,6 +132,8 @@ void print_usage(const char* executable) {
                  "a second tap within 350 ms requests the project Outro.\n"
               << "standard Delay tempo is project-authored: press T twice or more "
                  "to tap tempo; accepted taps are 20–300 BPM.\n"
+              << "hall-reverb Diffuse is project-authored; its 72% default preserves "
+                 "the prior 0.72 coefficient, with a 0..90% range.\n"
               << "mono-guitar-synth tracks a monophonic guitar input and adds a "
                  "generated synth voice; its arpeggiator defaults off.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
@@ -176,6 +179,9 @@ void print_usage(const char* executable) {
                  "defaults to 68% and accepts 0..90%; Low/High EQ default to "
                  "0 dB and accept -12..12 dB. These project settings do not "
                  "claim Tone Master Pro parameter, algorithm, or DSP parity.\n"
+              << "hall-reverb is the project-authored Hall Reverb. Its Diffuse "
+                 "control defaults to 72% (the prior 0.72 coefficient) and accepts "
+                 "0..90%; this does not claim Fender settings, DSP, or sound parity.\n"
               << "plex-delay is the project-authored Fractal-family matrix delay. "
                  "Its delay-time LFO is off with zero depth by default; enable it "
                  "with a rate of 0.05..10 Hz and depth of 0..8 ms. Tempo sync "
@@ -266,7 +272,8 @@ int main(int argc, char** argv) {
                                         options.four_band_resonator_enabled,
                                         options.rhythm_tap_delay,
                                         options.chorus,
-                                        options.standard_delay);
+                                        options.standard_delay,
+                                        options.hall_reverb);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';

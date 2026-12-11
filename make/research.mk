@@ -66,6 +66,13 @@ plan-fender-large-room-eq-checkpoint:
 apply-fender-large-room-eq-checkpoint:
 	$(PYTHON) scripts/record_fender_large_room_eq_checkpoint.py apply
 
+.PHONY: plan-fender-hall-diffuse-checkpoint apply-fender-hall-diffuse-checkpoint
+plan-fender-hall-diffuse-checkpoint:
+	$(PYTHON) scripts/record_fender_hall_diffuse_checkpoint.py plan
+
+apply-fender-hall-diffuse-checkpoint:
+	$(PYTHON) scripts/record_fender_hall_diffuse_checkpoint.py apply
+
 .PHONY: plan-fractal-plex-delay-lfo-checkpoint apply-fractal-plex-delay-lfo-checkpoint
 plan-fractal-plex-delay-lfo-checkpoint:
 	$(PYTHON) scripts/record_fractal_plex_delay_lfo_checkpoint.py plan

@@ -24,6 +24,7 @@ struct WasapiLiveHostOptions {
     bool four_band_resonator_enabled = true;
     MultiDelayParameters multi_delay{};
     RoomReverbParameters room_reverb{};
+    HallReverbParameters hall_reverb{};
     PlexDelayParameters plex_delay{};
     RhythmTapDelayParameters rhythm_tap_delay{};
     ChorusParameters chorus{};

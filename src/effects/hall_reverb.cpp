@@ -13,6 +13,8 @@ constexpr std::array<float, 6> kHallCombMs{47.3F, 51.7F, 57.1F,
 constexpr std::array<float, 2> kHallDiffuserMs{8.9F, 13.8F};
 constexpr float kStereoDelayOffsetMs = 0.61F;
 constexpr float kDiffuserCoefficient = 0.72F;
+constexpr float kDefaultDiffusePercent = 72.0F;
+constexpr float kMaximumDiffusePercent = 90.0F;
 constexpr float kParameterSmoothingMs = 20.0F;
 constexpr float kMaxInternalSample = 64.0F;
 constexpr float kPiTimesTwo = 6.28318530718F;
@@ -72,6 +74,7 @@ HallReverb::HallReverb(float sample_rate, std::uint16_t channels,
     highcut_alpha_ = target_highcut_alpha_;
     predelay_samples_ = target_predelay_samples_;
     mix_ = target_mix_;
+    diffuser_coefficient_ = target_diffuser_coefficient_;
     level_ = target_level_;
     for (auto& line : combs_) {
         line.feedback = line.feedback_target;
@@ -97,6 +100,9 @@ void HallReverb::configure(HallReverbParameters parameters) noexcept {
         std::min(18000.0F, sample_rate_ * 0.45F));
     parameters.mix = std::clamp(finite_or(parameters.mix, 0.25F), 0.0F, 1.0F);
     parameters.level_db = std::clamp(finite_or(parameters.level_db, 0.0F), -24.0F, 12.0F);
+    parameters.diffuse_percent = std::clamp(
+        finite_or(parameters.diffuse_percent, kDefaultDiffusePercent),
+        0.0F, kMaximumDiffusePercent);
     parameters.global_mix_offset = std::clamp(
         finite_or(parameters.global_mix_offset, 0.0F), -50.0F, 50.0F);
     parameters.ducking_threshold_db = std::clamp(
@@ -120,6 +126,10 @@ void HallReverb::update_targets() noexcept {
         std::exp(-kPiTimesTwo * parameters_.damping_hz / sample_rate_);
     target_predelay_samples_ = parameters_.pre_delay_ms * sample_rate_ / 1000.0F;
     target_mix_ = parameters_.mix;
+    target_diffuser_coefficient_ = parameters_.diffuse_percent * 0.01F;
+    if (parameters_.diffuse_percent == kDefaultDiffusePercent) {
+        target_diffuser_coefficient_ = kDiffuserCoefficient;
+    }
     if (parameters_.global_mix_enabled) {
         target_mix_ = std::clamp(
             target_mix_ + parameters_.global_mix_offset * 0.01F, 0.0F, 1.0F);
@@ -151,6 +161,8 @@ void HallReverb::update_targets() noexcept {
     highcut_step_ = (target_highcut_alpha_ - highcut_alpha_) / ramp;
     predelay_step_ = (target_predelay_samples_ - predelay_samples_) / ramp;
     mix_step_ = (target_mix_ - mix_) / ramp;
+    diffuser_coefficient_step_ =
+        (target_diffuser_coefficient_ - diffuser_coefficient_) / ramp;
     level_step_ = (target_level_ - level_) / ramp;
     for (auto& line : combs_) {
         line.feedback_step = (line.feedback_target - line.feedback) / ramp;
@@ -163,6 +175,7 @@ void HallReverb::advance_parameters() noexcept {
     highcut_alpha_ += highcut_step_;
     predelay_samples_ += predelay_step_;
     mix_ += mix_step_;
+    diffuser_coefficient_ += diffuser_coefficient_step_;
     level_ += level_step_;
     for (auto& line : combs_) line.feedback += line.feedback_step;
     --parameter_ramp_remaining_;
@@ -171,6 +184,7 @@ void HallReverb::advance_parameters() noexcept {
         highcut_alpha_ = target_highcut_alpha_;
         predelay_samples_ = target_predelay_samples_;
         mix_ = target_mix_;
+        diffuser_coefficient_ = target_diffuser_coefficient_;
         level_ = target_level_;
         for (auto& line : combs_) line.feedback = line.feedback_target;
     }
@@ -206,8 +220,8 @@ float HallReverb::process_comb(DelayLine& line, float input) noexcept {
 
 float HallReverb::process_diffuser(DelayLine& line, float input) noexcept {
     const float delayed = storage_[line.offset + line.index];
-    const float output = delayed - kDiffuserCoefficient * input;
-    float write = input + kDiffuserCoefficient * output;
+    const float output = delayed - diffuser_coefficient_ * input;
+    float write = input + diffuser_coefficient_ * output;
     if (!std::isfinite(write)) write = 0.0F;
     storage_[line.offset + line.index] =
         std::clamp(write, -kMaxInternalSample, kMaxInternalSample);
@@ -311,6 +325,7 @@ void HallReverb::reset() noexcept {
     highcut_alpha_ = target_highcut_alpha_;
     predelay_samples_ = target_predelay_samples_;
     mix_ = target_mix_;
+    diffuser_coefficient_ = target_diffuser_coefficient_;
     level_ = target_level_;
     parameter_ramp_remaining_ = 0;
     bypass_cleared_ = true;

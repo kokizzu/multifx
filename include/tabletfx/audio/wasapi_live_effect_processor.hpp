@@ -25,6 +25,7 @@
 #include "tabletfx/effects/gate_expander.hpp"
 #include "tabletfx/effects/adaptive_noise_reducer.hpp"
 #include "tabletfx/effects/fractal_chromatic_pitch.hpp"
+#include "tabletfx/effects/hall_reverb.hpp"
 #include "tabletfx/effects/manual_thru_zero_flanger.hpp"
 #include "tabletfx/effects/plate_reverb.hpp"
 #include "tabletfx/effects/four_band_resonator.hpp"
@@ -67,6 +68,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     chorus,
     delay,
     step_tremolo,
+    hall_reverb,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -129,7 +131,8 @@ public:
         bool four_band_resonator_enabled = true,
         RhythmTapDelayParameters rhythm_tap_delay_config = {},
         ChorusParameters chorus_config = {},
-        WasapiStandardDelayConfig standard_delay_config = {}) noexcept;
+        WasapiStandardDelayConfig standard_delay_config = {},
+        HallReverbParameters hall_reverb_config = {}) noexcept;
 
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
@@ -210,6 +213,7 @@ private:
     bool four_band_resonator_enabled_ = true;
     MultiDelayParameters multi_delay_config_{};
     RoomReverbParameters room_reverb_config_{};
+    HallReverbParameters hall_reverb_config_{};
     PlexDelayParameters plex_delay_config_{};
     RhythmTapDelayParameters rhythm_tap_delay_config_{};
     ChorusParameters chorus_config_{};
@@ -221,6 +225,7 @@ private:
     std::unique_ptr<FourBandResonator> four_band_resonator_;
     std::unique_ptr<MultiDelay> multi_delay_;
     std::unique_ptr<RoomReverb> room_reverb_;
+    std::unique_ptr<HallReverb> hall_reverb_;
     std::unique_ptr<PlexDelay> plex_delay_;
     std::unique_ptr<RhythmTapDelay> rhythm_tap_delay_;
     std::unique_ptr<Chorus> chorus_;

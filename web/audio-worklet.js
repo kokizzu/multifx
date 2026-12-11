@@ -511,8 +511,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_shelf_tilt_eq(this.chain, ...shelfTiltEQ);
        const roomReverb = parameters.roomReverb || [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20, 68];
        module._tf_chain_set_room_reverb(this.chain, ...roomReverb);
-        const hallReverb = parameters.hallReverb || [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250];
-        module._tf_chain_set_hall_reverb(this.chain, ...hallReverb);
+       const hallReverb = parameters.hallReverb || [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250, 72];
+       const hallReverbDiffuse = Number.isFinite(hallReverb[14]) ? hallReverb[14] : 72;
+       module._tf_chain_set_hall_reverb(this.chain, ...hallReverb.slice(0, 14), hallReverbDiffuse);
         const plateReverb = parameters.plateReverb || [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0, 0];
         module._tf_chain_set_plate_reverb(this.chain, ...plateReverb);
        const springReverb = parameters.springReverb || [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35];

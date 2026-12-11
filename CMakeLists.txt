@@ -411,6 +411,10 @@ add_executable(tabletfx_tone_master_small_hall_bench
     apps/tone_master_small_hall_bench.cpp)
 target_link_libraries(tabletfx_tone_master_small_hall_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_hall_reverb_diffuse_bench
+    apps/hall_reverb_diffuse_bench.cpp)
+target_link_libraries(tabletfx_hall_reverb_diffuse_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_room_reverb_freeze_bench
     apps/room_reverb_freeze_bench.cpp)
 target_link_libraries(tabletfx_room_reverb_freeze_bench PRIVATE tabletfx_core)
