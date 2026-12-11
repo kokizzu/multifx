@@ -4,75 +4,60 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "27c3cd167b999de5ce4c92cd20b8a7fea1163d11",
+  "previous_checkpoint_commit": "a531b8d19a5edbf05118dc6c1e1108048dbcebe9",
   "latest_audit": {
-    "name": "HeadRush Prime Vocal Harmony synchronized root-guide route",
+    "name": "Fender Tone Master Pro Large Room low-frequency Dispersion — project-authored Room Reverb mapping",
     "date": "2026-12-12",
-    "device": "HeadRush Prime. Current download listing names User Guide/firmware v5.2; installed firmware remains unknown. The guide's exact Vocal Harmony model table is unavailable in the reviewed source pass.",
-    "feature": "Added project-authored synchronized stereo guide routing to the existing Diatonic Harmonizer at Pitch picker index 115: left is vocal program, right is a monophonic guitar/root-note guide. The guide selects the key while pitch tracking remains on the vocal program. No picker membership or active-model-count change.",
-    "category": "Pitch",
-    "picker_index": 115,
-    "display_number": 116,
-    "documented_controls": "The current Prime v5.2 downloads page lists the guide and firmware. Cumulative v5.2.0 notes say Vocal Harmony pitch tracking/sound quality improved in v5.0.0; v5.2.0 has no Vocal Harmony-specific change. The support overview names Lead/Harmony Level, Humanize, Auto-Src, Scale Key/Type, Octave Split, Delay Sync, Stereo, EQ and per-voice On/Off, Mode, Pitch, Level, Pan, Gender, Delay, Smooth. The guitar setup article says Guitar Auto-Src, voice Auto mode, and Lowest/Lower/Low/Unison/High/Higher/Highest. These sources publish no numeric ranges/defaults, exact algorithm, chord-tracking quality, polyphony, DSP, or latency. The Prime signal-path article describes separate vocal and guitar inputs; the clocking relationship of independent devices is not specified.",
-    "project_controls": "Project-authored mode uses one synchronized stereo stream: left is the vocal program and right is a monophonic guitar/root guide; Learn selects the scale key from the right while the existing monophonic vocal tracker continues on the left. Program/manual-key mode remains the default. Browser/WASM requires stereo loaded/live input; Windows requires a single stereo WASAPI endpoint. Separate device clocks and guitar chord extraction are unsupported. Existing shifter and project controls are reused; guide history is 4,096 float samples (16,384 B). Native/WASM harmonizer state is 745,416/740,452 B. Windows reuses 512 B detector scratch; browser reuses 32,768 B chain scratch. No added fixed audio latency or process allocation. No Prime algorithm/settings/DSP/sound parity is claimed.",
+    "device": "Fender Tone Master Pro; installed firmware unknown.",
+    "feature": "Project-authored wet low-frequency Dispersion control on existing Room Reverb ID 28; no picker or active-model count change.",
+    "category": "Reverb",
+    "picker_index": 28,
+    "display_number": 29,
+    "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 54, describes the Large Room Dispersion Switch as adjusting the amount of delay applied to low frequencies in the reverb trail. It does not publish a delay value or range, default, resolution, filter/split law, topology, placement, DSP, or latency. The current official Model Guide H could not be inspected, so applicability remains unverified. The official U.S. firmware history checked 2026-12-12 lists v1.8.87 dated 2026-11-23; its notes correct a Virtual Capo semitone issue and do not mention Large Room Dispersion. This does not establish unchanged behavior or installed firmware.",
+    "project_controls": "Project-authored default-Off one-pole 250 Hz split of the wet signal, fixed 4 ms delay on the low-pass component, immediate high remainder, and a 20 ms blend ramp. Direct dry audio has no added latency; the wet low component has the intentional 4 ms delay. At 48 kHz stereo this adds 1,632 B native and 1,600 B active WASM state relative to the prior frequency-decay checkpoint; total state is 117,720 B native / 117,476 B active WASM. Storage is preallocated at construction, `process()` does not allocate, and the settled Off path skips per-sample dispersion work. These values are not Fender settings, DSP, or parity.",
+    "status": "Feature commit a531b8d19a5edbf05118dc6c1e1108048dbcebe9 is verified on origin/main at zero ahead/behind. Automated implementation/performance checks pass; human and device checks remain.",
     "verification": {
-      "native": "make -s test-fractal-diatonic-harmonizer passes guide/program separation, C4 and low-C2 key learning, silent and invalid guide hold behavior, manual-key override, reset confirmation, conservative response bounds, and zero processing allocations. A preceding broad make -s test run before this guide-only CTest was registered passed 168/169 CTests; its sole miss was the unrelated existing Tesselator WASAPI timing guard under heavy host contention. The newly registered guide-only CTest passes independently.",
-      "browser": "make -s web-test-fractal-diatonic-harmonizer passes HeadlessChrome 151 through the normal Play route, using the existing local stereo Guitar-TECHS DI with a synchronized C4 guide. Four active captures pass; guided-versus-default-key RMS change was 0.0216202 in the first recorded run and 0.0037880 on repeat; the repeat peak is 0.0902615. The guide is 261.625565 Hz. Capture timing affects this route smoke, so it verifies signal routing, not listening quality. Active WASM state is 740,452 B.",
-      "windows": "make -s test-windows-fractal-diatonic-guide passes CLI route/default parsing, stereo-only validation, shared-DSP equivalence, synthetic vocal/root guide fixture across 188 callbacks, and zero callback allocations. Two 188-callback runs report mean/p95 782.844/868.434 microseconds (29.36/32.57%) and 814.326/1,749.287 microseconds (30.54/65.60% of the 2.667 ms budget), showing heavy host scheduling contention. Processor object is 6,688 B, harmonizer state 745,416 B, and reused guide scratch 512 B. make -s windows-cross-build passes 111 MinGW targets. Physical Windows endpoint playback remains untested.",
-      "performance": "Guide-to-key response bound, including tracker windows, confirmation, and the existing 256-sample shifter latency, is 1,024 samples (21.333 ms) for the tested C4 guide and 1,664 samples (34.667 ms) for the tested low C2 guide. The heavily contended paired native benchmark reported midrange p50 15.854% unguided / 18.535% guided (+2.681 points) and low-guide p50 17.355% / 24.752% (+7.397 points) of the 2.667 ms budget. p95 ordering varied: 47.222/27.019% midrange and 25.584/32.577% low; 2/5,000 misses unguided midrange and 1/5,000 guided low. Scheduling noise prevents a stable incremental CPU estimate; target-device headroom remains unknown.",
-      "documentation": "Prime source limits and routing are recorded in brand/HEADRUSH.md; the comparison, VOC-02 checklist row, and LATENCY_AND_QUALITY.md are synchronized. Full documentation/research validation and git diff checks are run before the ledger is applied."
+      "native": "`make -s test-room-reverb` passes default-Off, response, mix-zero dry identity, reset, ramp/partition invariance, and zero-allocation checks; full `make -s test` passes all 170/170 CTests.",
+      "browser": "`make -s web-test-room-reverb-tail-modes` passes HeadlessChrome local prerecorded stereo Guitar-TECHS DI Play through categorized Reverb ID 28. Dispersion defaults Off; On versus Off changes captured output by RMS 0.0624786. Active Room memory is 117,476 B. This verifies routing on the fixture, not product parity or listening quality.",
+      "windows": "`make -s test-windows-host` passes both portable WASAPI tests, including bounded project-option parsing and the active callback route. `make -s windows-cross-build` passes the 107-step MinGW build for the shared core, live host, and tests. Physical Windows endpoint playback was not run.",
+      "performance": "Three AMD Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames (2.6667 ms), 3,000 warm-up and 20,000 measured calls/profile. Median-of-run p50/p95 full Room Reverb callback-budget share is 0.1721/0.3600% Off and 0.1924/0.3750% On; each profile has zero misses and zero process allocations. The small p95 difference changes sign in a scheduling-noisy paired run and is not a stable marginal-cost estimate. Total native/WASM effect state is 117,720/117,476 B, with no new dry-path latency.",
+      "documentation": "`make -s test-docs` verifies 330 source requirements and 353 tracked rows. `jq empty research-state.json`, `make -s research-verify`, and `git diff --check` pass. Full tests include 13 fixture-safety checks, six descriptor checks, Chrome startup validation, and 170/170 CTests."
     },
     "remaining": [
-      "Exact Prime Vocal Harmony model algorithm, numeric controls/defaults, chord behavior, polyphony, DSP, and latency remain undocumented or unverified; no device firmware is known.",
-      "The project guide accepts a monophonic guitar/root note and does not decode guitar chords.",
-      "Separate independently clocked capture devices are unsupported; physical Windows endpoint playback and human listening remain manual.",
-      "Sustained Android/Linux/Windows target-device timing and physical Prime comparison remain manual."
+      "Human listening and physical Tone Master Pro comparison.",
+      "Current Model Guide H applicability and installed firmware remain unknown.",
+      "Physical Windows playback and sustained Android/Linux/Windows device runtime/timing remain manual."
     ],
     "official_sources": [
       {
-        "title": "HeadRush Prime Vocal Harmony controls overview",
-        "url": "https://support.headrushfx.com/en/support/solutions/articles/69000855449-headrush-setup-and-troubleshooting-the-vocal-harmony-effect",
-        "revision": "Support article updated 2025-09-25. It names Lead Level, Harmony Level, Humanize, Auto-Src, Scale Key/Type, Octave Split, Delay Sync, Stereo, EQ, and per-voice On/Off, Mode, Pitch, Level, Pan, Gender, Delay, and Smooth. Numeric ranges/defaults, exact algorithm, tracking/polyphony, DSP, and latency are not published there."
+        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "revision": "Exact-model guide, printed p. 54 / PDF p. 56; checked 2026-12-12. Large Room Dispersion Switch delays low frequencies in the reverb trail; no numeric controls or implementation details are published."
       },
       {
-        "title": "HeadRush Prime controlling Vocal Harmony with guitar",
-        "url": "https://support.headrushfx.com/en/support/solutions/articles/69000839530-headrush-prime-controlling-the-vocal-harmony-effect-with-your-guitar",
-        "revision": "Manufacturer support article checked 2026-12-12. It instructs selecting Guitar Auto-Src, setting each voice to Auto, and choosing Lowest through Highest. It does not document chord-tracking quality or numeric settings."
+        "title": "Tone Master Pro Model Guide H",
+        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "revision": "Current official PDF URL checked 2026-12-12; the document viewer could not inspect it, so current Large Room Dispersion applicability is unknown."
       },
       {
-        "title": "HeadRush Prime signal paths",
-        "url": "https://support.headrushfx.com/en/support/solutions/articles/69000834956-headrush-prime-what-are-the-new-signal-paths-for-rigs-",
-        "revision": "Manufacturer support article checked 2026-12-12. It describes separate guitar and vocal inputs in the guitar-and-vocal signal path; independent-device clock synchronization is not specified."
-      },
-      {
-        "title": "HeadRush Prime downloads",
-        "url": "https://www.headrushfx.com/downloads.html",
-        "revision": "Current listing checked 2026-12-12; it lists the v5.2 User Guide and firmware. Installed device firmware is unknown."
-      },
-      {
-        "title": "HeadRush Prime firmware v5.2.0 cumulative release notes",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-        "revision": "October 2026 cumulative notes identify improved Vocal Harmony pitch tracking and sound quality as a v5.0.0 change; v5.2.0 has no Vocal Harmony-specific change. The v5.2 guide's model-specific Vocal Harmony table was not readable in this source pass."
+        "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "U.S. page checked 2026-12-12. Lists v1.8.87 dated 2026-11-23; its notes do not mention Large Room Dispersion. Installed firmware is unknown."
       }
     ],
     "official_source": {
       "urls": [
-        "https://support.headrushfx.com/en/support/solutions/articles/69000855449-headrush-setup-and-troubleshooting-the-vocal-harmony-effect",
-        "https://support.headrushfx.com/en/support/solutions/articles/69000839530-headrush-prime-controlling-the-vocal-harmony-effect-with-your-guitar",
-        "https://support.headrushfx.com/en/support/solutions/articles/69000834956-headrush-prime-what-are-the-new-signal-paths-for-rigs-",
-        "https://www.headrushfx.com/downloads.html",
-        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ]
     },
     "source_urls": [
-      "https://support.headrushfx.com/en/support/solutions/articles/69000855449-headrush-setup-and-troubleshooting-the-vocal-harmony-effect",
-      "https://support.headrushfx.com/en/support/solutions/articles/69000839530-headrush-prime-controlling-the-vocal-harmony-effect-with-your-guitar",
-      "https://support.headrushfx.com/en/support/solutions/articles/69000834956-headrush-prime-what-are-the-new-signal-paths-for-rigs-",
-      "https://www.headrushfx.com/downloads.html",
-      "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
+      "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+      "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
     ],
-    "qualification": "This project-authored route splits one synchronized stereo stream and uses a monophonic guitar note only to select a scale key. It does not implement or claim Prime's separate-device routing, guitar chord tracking, algorithm, model controls, firmware behavior, DSP, latency, or sound. Prime's v5.2 model table and installed firmware remain unknown. Picker membership and active model count are unchanged.",
-    "status": "Feature/documentation commit 27c3cd167b999de5ce4c92cd20b8a7fea1163d11 is verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar Play, Windows processor, and MinGW checks pass; broad native run had one unrelated Tesselator timing miss under heavy host contention. Manual and source limits remain recorded."
+    "qualification": "This project-authored role mapping is not Fender Large Room behavior. Do not transfer project values, filters, range, latency, DSP, settings, or sound to the hardware. Current Guide H applicability and installed firmware remain unknown. Picker IDs and active model counts are unchanged."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -6409,23 +6394,77 @@
         "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ],
       "qualification": "This is a project-authored control on the existing Hall Reverb. The source does not publish the Fender range, default, curve, topology, DSP, or latency; do not transfer project values or claim Fender settings, algorithm, DSP, or sound parity. Current Guide H applicability and installed firmware remain unknown. Picker membership and active model count are unchanged."
+    },
+    {
+      "name": "Fender Tone Master Pro Large Room low-frequency Dispersion — project-authored Room Reverb mapping",
+      "date": "2026-12-12",
+      "device": "Fender Tone Master Pro; installed firmware unknown.",
+      "feature": "Project-authored wet low-frequency Dispersion control on existing Room Reverb ID 28; no picker or active-model count change.",
+      "category": "Reverb",
+      "picker_index": 28,
+      "display_number": 29,
+      "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 54, describes the Large Room Dispersion Switch as adjusting the amount of delay applied to low frequencies in the reverb trail. It does not publish a delay value or range, default, resolution, filter/split law, topology, placement, DSP, or latency. The current official Model Guide H could not be inspected, so applicability remains unverified. The official U.S. firmware history checked 2026-12-12 lists v1.8.87 dated 2026-11-23; its notes correct a Virtual Capo semitone issue and do not mention Large Room Dispersion. This does not establish unchanged behavior or installed firmware.",
+      "project_controls": "Project-authored default-Off one-pole 250 Hz split of the wet signal, fixed 4 ms delay on the low-pass component, immediate high remainder, and a 20 ms blend ramp. Direct dry audio has no added latency; the wet low component has the intentional 4 ms delay. At 48 kHz stereo this adds 1,632 B native and 1,600 B active WASM state relative to the prior frequency-decay checkpoint; total state is 117,720 B native / 117,476 B active WASM. Storage is preallocated at construction, `process()` does not allocate, and the settled Off path skips per-sample dispersion work. These values are not Fender settings, DSP, or parity.",
+      "status": "Feature commit a531b8d19a5edbf05118dc6c1e1108048dbcebe9 is verified on origin/main at zero ahead/behind. Automated implementation/performance checks pass; human and device checks remain.",
+      "verification": {
+        "native": "`make -s test-room-reverb` passes default-Off, response, mix-zero dry identity, reset, ramp/partition invariance, and zero-allocation checks; full `make -s test` passes all 170/170 CTests.",
+        "browser": "`make -s web-test-room-reverb-tail-modes` passes HeadlessChrome local prerecorded stereo Guitar-TECHS DI Play through categorized Reverb ID 28. Dispersion defaults Off; On versus Off changes captured output by RMS 0.0624786. Active Room memory is 117,476 B. This verifies routing on the fixture, not product parity or listening quality.",
+        "windows": "`make -s test-windows-host` passes both portable WASAPI tests, including bounded project-option parsing and the active callback route. `make -s windows-cross-build` passes the 107-step MinGW build for the shared core, live host, and tests. Physical Windows endpoint playback was not run.",
+        "performance": "Three AMD Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames (2.6667 ms), 3,000 warm-up and 20,000 measured calls/profile. Median-of-run p50/p95 full Room Reverb callback-budget share is 0.1721/0.3600% Off and 0.1924/0.3750% On; each profile has zero misses and zero process allocations. The small p95 difference changes sign in a scheduling-noisy paired run and is not a stable marginal-cost estimate. Total native/WASM effect state is 117,720/117,476 B, with no new dry-path latency.",
+        "documentation": "`make -s test-docs` verifies 330 source requirements and 353 tracked rows. `jq empty research-state.json`, `make -s research-verify`, and `git diff --check` pass. Full tests include 13 fixture-safety checks, six descriptor checks, Chrome startup validation, and 170/170 CTests."
+      },
+      "remaining": [
+        "Human listening and physical Tone Master Pro comparison.",
+        "Current Model Guide H applicability and installed firmware remain unknown.",
+        "Physical Windows playback and sustained Android/Linux/Windows device runtime/timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "revision": "Exact-model guide, printed p. 54 / PDF p. 56; checked 2026-12-12. Large Room Dispersion Switch delays low frequencies in the reverb trail; no numeric controls or implementation details are published."
+        },
+        {
+          "title": "Tone Master Pro Model Guide H",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "revision": "Current official PDF URL checked 2026-12-12; the document viewer could not inspect it, so current Large Room Dispersion applicability is unknown."
+        },
+        {
+          "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "U.S. page checked 2026-12-12. Lists v1.8.87 dated 2026-11-23; its notes do not mention Large Room Dispersion. Installed firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        ]
+      },
+      "source_urls": [
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "This project-authored role mapping is not Fender Large Room behavior. Do not transfer project values, filters, range, latency, DSP, settings, or sound to the hardware. Current Guide H applicability and installed firmware remain unknown. Picker IDs and active model counts are unchanged."
     }
   ],
   "previous_checkpoint": {
-    "name": "Line 6 Helix Stadium XL synchronized Dynamics detector route",
-    "date": "2026-12-12",
-    "category": "Dynamics",
-    "picker_index": 6,
-    "display_number": 7,
-    "status": "Feature commit dd0a230258fd6812f4a84b7bee86a6a6d4706e8f is verified on origin/main at zero ahead/behind. make -s test passes 169/169 CTests, 13 fixture-safety checks, six effect-descriptor checks, browser-startup check, and docs. HeadlessChrome 151 local Guitar-TECHS DI Play passes with identical stereo outputs, external-vs-default relative RMS 1.0179, 32,768 B scratch, 89,498,416 B full-chain memory, zero realtime allocations, and zero added frames. The focused Windows sidechain CTest and MinGW build pass. A separate broad Windows host rerun hit the existing Poly Sustain timing guard with 2 misses in 20,000 under heavy host CPU contention; the same host suite passed in the full CTest run. Hardware buses, listening, installed firmware, and target-device performance remain open or unknown."
-  },
-  "current_checkpoint": {
     "name": "HeadRush Prime Vocal Harmony synchronized root-guide route",
     "date": "2026-12-12",
     "category": "Pitch",
     "picker_index": 115,
     "display_number": 116,
     "status": "Feature/documentation commit 27c3cd167b999de5ce4c92cd20b8a7fea1163d11 is verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar Play, Windows processor, and MinGW checks pass; broad native run had one unrelated Tesselator timing miss under heavy host contention. Manual and source limits remain recorded."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro Large Room low-frequency Dispersion — project-authored Room Reverb mapping",
+    "date": "2026-12-12",
+    "category": "Reverb",
+    "picker_index": 28,
+    "display_number": 29,
+    "status": "Feature commit a531b8d19a5edbf05118dc6c1e1108048dbcebe9 is verified on origin/main at zero ahead/behind. Automated implementation/performance checks pass; human and device checks remain."
   },
   "next_research": [
     {
@@ -9511,6 +9550,60 @@
         "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ],
       "qualification": "This is a project-authored control on the existing Hall Reverb. The source does not publish the Fender range, default, curve, topology, DSP, or latency; do not transfer project values or claim Fender settings, algorithm, DSP, or sound parity. Current Guide H applicability and installed firmware remain unknown. Picker membership and active model count are unchanged."
+    },
+    {
+      "name": "Fender Tone Master Pro Large Room low-frequency Dispersion — project-authored Room Reverb mapping",
+      "date": "2026-12-12",
+      "device": "Fender Tone Master Pro; installed firmware unknown.",
+      "feature": "Project-authored wet low-frequency Dispersion control on existing Room Reverb ID 28; no picker or active-model count change.",
+      "category": "Reverb",
+      "picker_index": 28,
+      "display_number": 29,
+      "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 54, describes the Large Room Dispersion Switch as adjusting the amount of delay applied to low frequencies in the reverb trail. It does not publish a delay value or range, default, resolution, filter/split law, topology, placement, DSP, or latency. The current official Model Guide H could not be inspected, so applicability remains unverified. The official U.S. firmware history checked 2026-12-12 lists v1.8.87 dated 2026-11-23; its notes correct a Virtual Capo semitone issue and do not mention Large Room Dispersion. This does not establish unchanged behavior or installed firmware.",
+      "project_controls": "Project-authored default-Off one-pole 250 Hz split of the wet signal, fixed 4 ms delay on the low-pass component, immediate high remainder, and a 20 ms blend ramp. Direct dry audio has no added latency; the wet low component has the intentional 4 ms delay. At 48 kHz stereo this adds 1,632 B native and 1,600 B active WASM state relative to the prior frequency-decay checkpoint; total state is 117,720 B native / 117,476 B active WASM. Storage is preallocated at construction, `process()` does not allocate, and the settled Off path skips per-sample dispersion work. These values are not Fender settings, DSP, or parity.",
+      "status": "Feature commit a531b8d19a5edbf05118dc6c1e1108048dbcebe9 is verified on origin/main at zero ahead/behind. Automated implementation/performance checks pass; human and device checks remain.",
+      "verification": {
+        "native": "`make -s test-room-reverb` passes default-Off, response, mix-zero dry identity, reset, ramp/partition invariance, and zero-allocation checks; full `make -s test` passes all 170/170 CTests.",
+        "browser": "`make -s web-test-room-reverb-tail-modes` passes HeadlessChrome local prerecorded stereo Guitar-TECHS DI Play through categorized Reverb ID 28. Dispersion defaults Off; On versus Off changes captured output by RMS 0.0624786. Active Room memory is 117,476 B. This verifies routing on the fixture, not product parity or listening quality.",
+        "windows": "`make -s test-windows-host` passes both portable WASAPI tests, including bounded project-option parsing and the active callback route. `make -s windows-cross-build` passes the 107-step MinGW build for the shared core, live host, and tests. Physical Windows endpoint playback was not run.",
+        "performance": "Three AMD Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames (2.6667 ms), 3,000 warm-up and 20,000 measured calls/profile. Median-of-run p50/p95 full Room Reverb callback-budget share is 0.1721/0.3600% Off and 0.1924/0.3750% On; each profile has zero misses and zero process allocations. The small p95 difference changes sign in a scheduling-noisy paired run and is not a stable marginal-cost estimate. Total native/WASM effect state is 117,720/117,476 B, with no new dry-path latency.",
+        "documentation": "`make -s test-docs` verifies 330 source requirements and 353 tracked rows. `jq empty research-state.json`, `make -s research-verify`, and `git diff --check` pass. Full tests include 13 fixture-safety checks, six descriptor checks, Chrome startup validation, and 170/170 CTests."
+      },
+      "remaining": [
+        "Human listening and physical Tone Master Pro comparison.",
+        "Current Model Guide H applicability and installed firmware remain unknown.",
+        "Physical Windows playback and sustained Android/Linux/Windows device runtime/timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "revision": "Exact-model guide, printed p. 54 / PDF p. 56; checked 2026-12-12. Large Room Dispersion Switch delays low frequencies in the reverb trail; no numeric controls or implementation details are published."
+        },
+        {
+          "title": "Tone Master Pro Model Guide H",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "revision": "Current official PDF URL checked 2026-12-12; the document viewer could not inspect it, so current Large Room Dispersion applicability is unknown."
+        },
+        {
+          "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "U.S. page checked 2026-12-12. Lists v1.8.87 dated 2026-11-23; its notes do not mention Large Room Dispersion. Installed firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        ]
+      },
+      "source_urls": [
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "This project-authored role mapping is not Fender Large Room behavior. Do not transfer project values, filters, range, latency, DSP, settings, or sound to the hardware. Current Guide H applicability and installed firmware remain unknown. Picker IDs and active model counts are unchanged."
     }
   ],
   "constraints": [
