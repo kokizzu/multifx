@@ -36,6 +36,7 @@ enum class ThruZeroMode : std::uint8_t {
 enum class ThruZeroLfoWaveform : std::uint8_t {
     Sine,
     Triangle,
+    Square,
 };
 
 enum class FlangerVcoResponse : std::uint8_t {

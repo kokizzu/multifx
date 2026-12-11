@@ -4740,9 +4740,12 @@ public:
                         : tabletfx::ThruZeroMode::Manual;
         parameters.lfo_rate_hz = values[9];
         parameters.lfo_depth = values[10];
-        parameters.lfo_waveform = static_cast<int>(values[11]) == 1
+        const int lfo_waveform = std::isfinite(values[11])
+            ? static_cast<int>(std::lround(values[11])) : 0;
+        parameters.lfo_waveform = lfo_waveform == 1
             ? tabletfx::ThruZeroLfoWaveform::Triangle
-            : tabletfx::ThruZeroLfoWaveform::Sine;
+            : lfo_waveform == 2 ? tabletfx::ThruZeroLfoWaveform::Square
+                                : tabletfx::ThruZeroLfoWaveform::Sine;
         parameters.lfo_phase_degrees = values[12];
         const auto vco_response = static_cast<int>(values[13]);
         parameters.vco_response = vco_response == 1

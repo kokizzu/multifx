@@ -3754,6 +3754,12 @@ The Linux Release Plex callback benchmark ran three times at 48 kHz stereo with 
 
 HeadlessChrome 151 local Guitar-TECHS DI Play reports 1,312,392 B active WASM Plex state and verifies the UI-to-WASM mode routing. The project-authored selector does not establish Fractal's Bypass Mode choices or behavior. Human listening, physical hardware/firmware comparison, Windows device playback, and sustained Android/Linux/Windows timing remain open.
 
+## Fractal FM9-family Through-Zero Flanger Square LFO (2026-12-11)
+
+`make -s bench-fractal-flanger-vco` measured the existing Through-Zero Flanger on an AMD Ryzen 9 5950X Linux Release build at 48 kHz stereo, 128 frames per callback (2.667 ms budget), with 3,000 warm-up and 20,000 measured callbacks. The Square profile used LFO High Cut 2 Hz. Reported p50/p95/p99/p99.9/max process-call times were 5.090/8.590/10.590/19.330/64.452 microseconds, or 0.191/0.322/0.397/0.725/2.417% of one callback budget. It recorded zero deadline misses. A matched Triangle/2 Hz profile measured p95 at 0.304%; the 0.018 percentage-point difference is a single-host timing result, not a stable isolated cost claim. This is the complete flanger processor-call share, not Fractal's DSP meter, full-chain cost, or a device prediction.
+
+The measured native effect state is 15,752 B and the active browser/WASM effect state is 15,708 B. Square reuses the existing waveform parameter and High Cut smoothing path, adds no delay storage, no process-time allocation, and no fixed path latency. The existing through-zero paths can delay up to 384 frames at the default 8 ms maximum-time setting or 960 frames at the supported 20 ms maximum (48 kHz); Square adds none. The browser used local prerecorded Guitar-TECHS stereo DI and verified the UI selection and audible-path output difference, but this does not establish that damping eliminates every click on all material or rates. Physical Fractal behavior, human listening, Windows endpoint playback, exact Mark II Turbo applicability, installed firmware, and sustained Android/Linux/Windows device timing remain unverified.
+
 ## Rhythm Tap Delay isolated CPU and memory (2026-12-11)
 
 `make -s bench` on the AMD Ryzen 9 5950X, Linux Release build, measures 48 kHz stereo blocks of 128 frames (2.6667 ms callback budget), with 2,000 warm-up and 5,000 measured processor calls. The printed percentage is elapsed processor-call time divided by that block deadline; buffer-copy time is outside the timed call. Two captured Rhythm Tap rows were:

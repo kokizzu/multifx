@@ -2101,7 +2101,7 @@
         </label>
         <label class="mix-control" for="manual-tzf-lfo-waveform">
           <span>LFO waveform · project choices</span><output id="manual-tzf-lfo-waveform-value" for="manual-tzf-lfo-waveform">Sine</output>
-          <select id="manual-tzf-lfo-waveform"><option value="0" selected>Sine</option><option value="1">Triangle</option></select>
+          <select id="manual-tzf-lfo-waveform"><option value="0" selected>Sine</option><option value="1">Triangle</option><option value="2">Square</option></select>
         </label>
         <label class="mix-control" for="manual-tzf-lfo-phase">
           <span>LFO L/R phase · project range 0–360°</span><output id="manual-tzf-lfo-phase-value" for="manual-tzf-lfo-phase">180°</output>
@@ -2140,6 +2140,7 @@
         <p class="hint">The guide describes Bypass Reset Off as free-running while bypassed and On as resetting the LFO to a fixed point when enabled. It does not specify the exact reset phase; this project uses 0° and defaults the control Off. Firmware-model applicability and the exact phase remain unknown, so this is documented behavior coverage without a claim of setting or DSP parity.</p>
         <p class="hint">The same November 2026 Blocks Guide, Flanger p. 50, lists Auto Depth Off/Low/Med/High and says it scales Depth with Rate for a consistent sound at any Rate. It publishes no profile curve, bounds, or default, and the FM9 Mark II Turbo applicability is unverified. This project uses the same project-authored profiles as the generic Flanger, defaults Off, and enables the selector only in Auto mode. The scale is calculated when parameters change, with no per-sample work, added delay storage, or fixed latency; Fractal settings, DSP use, and sound parity are not claimed.</p>
         <p class="hint">The same guide says LFO Quantize turns a smooth LFO into flat stages similar to sample-and-hold, but does not publish a step-count range, default, or phase-bin mapping; exact FM9 Mark II Turbo applicability is unverified. This project-authored selector defaults Off and offers 2–16 phase bins only in Auto mode; one step is omitted because it normalizes to Off in the project DSP. No extra delay storage or fixed latency is added, and Fractal settings, DSP use, and sound parity are not claimed.</p>
+        <p class="hint">Square uses a fixed project-authored 50% duty cycle. The November 2026 Fractal Blocks Guide warns sharp Square LFO transitions can click or pop without damping; lower this project LFO High Cut below its 50 Hz bypass setting to round the edges. Sine remains the default. No Fractal parameter or DSP parity is claimed.</p>
       </div>
       <div class="gain-controls" aria-label="Round fuzz controls">
         <label class="mix-control" for="round-fuzz-amount">

@@ -60,10 +60,12 @@ bool run_profile(std::string_view name,
                    float mix = 0.5F, bool tempo_sync = false,
                    float tempo_bpm = 120.0F,
                    tabletfx::DelayDivision tap_division =
-                       tabletfx::DelayDivision::quarter) {
+                       tabletfx::DelayDivision::quarter,
+                   tabletfx::ThruZeroLfoWaveform lfo_waveform =
+                       tabletfx::ThruZeroLfoWaveform::Triangle) {
     tabletfx::ManualThruZeroFlangerParameters parameters;
     parameters.mode = tabletfx::ThruZeroMode::Auto;
-    parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
+    parameters.lfo_waveform = lfo_waveform;
     parameters.lfo_rate_hz = lfo_rate_hz;
     parameters.tempo_sync = tempo_sync;
     parameters.tempo_bpm = tempo_bpm;
@@ -122,6 +124,10 @@ bool run_profile(std::string_view name,
 
     std::sort(durations.begin(), durations.end());
     const auto stats = summarize(durations);
+    const char* waveform_name =
+        lfo_waveform == tabletfx::ThruZeroLfoWaveform::Square ? "square"
+        : lfo_waveform == tabletfx::ThruZeroLfoWaveform::Sine ? "sine"
+                                                               : "triangle";
     std::cout << "profile=" << name
               << " callbacks=" << kMeasuredCallbacks
               << " block_frames=" << kBlockFrames
@@ -132,6 +138,7 @@ bool run_profile(std::string_view name,
               << " vco_response=" << static_cast<unsigned int>(response)
               << " vco_exponent=" << exponent
               << " lfo_high_cut_hz=" << lfo_high_cut_hz
+              << " lfo_waveform=" << waveform_name
               << " lfo_rate_hz=" << lfo_rate_hz
               << " tempo_sync=" << (tempo_sync ? "true" : "false")
               << " tempo_bpm=" << tempo_bpm
@@ -171,6 +178,12 @@ int main() {
                     1.0F, 50.0F) &&
         run_profile("high_cut_2hz", tabletfx::FlangerVcoResponse::Linear,
                     1.0F, 2.0F) &&
+        run_profile("square_high_cut_2hz",
+                    tabletfx::FlangerVcoResponse::Linear, 1.0F, 2.0F,
+                    tabletfx::FlangerAutoDepth::Off, 0.8F, 10.0F, 0U,
+                    0.0F, 0.5F, false, 120.0F,
+                    tabletfx::DelayDivision::quarter,
+                    tabletfx::ThruZeroLfoWaveform::Square) &&
         run_profile("exponential_1_5", tabletfx::FlangerVcoResponse::Exponential, 1.5F) &&
         run_profile("exponential_4", tabletfx::FlangerVcoResponse::Exponential, 4.0F) &&
         run_profile("square_law", tabletfx::FlangerVcoResponse::SquareLaw, 1.0F);

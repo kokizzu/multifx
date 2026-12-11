@@ -279,6 +279,13 @@ void test_documented_controls_and_project_bounds() {
             "through-zero parameter bounds or invalid enum fallback changed");
 
     parameters = {};
+    parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Square;
+    flanger.set_parameters(parameters);
+    require(flanger.parameters().lfo_waveform ==
+                tabletfx::ThruZeroLfoWaveform::Square,
+            "project-authored Square LFO waveform should be accepted");
+
+    parameters = {};
     parameters.minimum_time_ms = 19.999F;
     parameters.maximum_time_ms = 0.34F;
     parameters.manual = std::numeric_limits<float>::quiet_NaN();
@@ -451,6 +458,20 @@ void test_off_auto_and_lfo_waveforms() {
     require(waveform_difference > 1.0,
             "Sine and Triangle waveforms should produce distinct Auto sweeps");
 
+    parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Square;
+    tabletfx::ManualThruZeroFlanger auto_square(8000.0F, 1, parameters);
+    auto_output = source;
+    auto_square.process(auto_output, 1);
+    double square_difference = 0.0;
+    for (std::size_t frame = 0; frame < source.size(); ++frame) {
+        require(std::isfinite(auto_output[frame]),
+                "Square LFO output must remain finite");
+        const double difference = auto_output[frame] - sine_output[frame];
+        square_difference += difference * difference;
+    }
+    require(square_difference > 1.0,
+            "Square and Sine waveforms should produce distinct Auto sweeps");
+
     tabletfx::ManualThruZeroFlangerParameters stereo_parameters = parameters;
     stereo_parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Sine;
     stereo_parameters.lfo_phase_degrees = 0.0F;
@@ -482,14 +503,15 @@ void test_off_auto_and_lfo_waveforms() {
 }
 
 void test_lfo_high_cut_smoothing_and_reset() {
-    const auto sweep_excursion = [](float high_cut_hz) {
+    const auto sweep_excursion = [](tabletfx::ThruZeroLfoWaveform waveform,
+                                    float high_cut_hz) {
         tabletfx::ManualThruZeroFlangerParameters parameters;
         parameters.minimum_time_ms = 2.0F;
         parameters.maximum_time_ms = 6.0F;
         parameters.mode = tabletfx::ThruZeroMode::Auto;
         parameters.lfo_rate_hz = 2.0F;
         parameters.lfo_depth = 10.0F;
-        parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
+        parameters.lfo_waveform = waveform;
         parameters.lfo_high_cut_hz = high_cut_hz;
         parameters.smoothing_ms = 0.0F;
         tabletfx::ManualThruZeroFlanger flanger(8000.0F, 1, parameters);
@@ -505,10 +527,20 @@ void test_lfo_high_cut_smoothing_and_reset() {
         return maximum - minimum;
     };
 
-    const float unfiltered_excursion = sweep_excursion(50.0F);
-    const float filtered_excursion = sweep_excursion(1.0F);
+    const float unfiltered_excursion = sweep_excursion(
+        tabletfx::ThruZeroLfoWaveform::Triangle, 50.0F);
+    const float filtered_excursion = sweep_excursion(
+        tabletfx::ThruZeroLfoWaveform::Triangle, 1.0F);
     require(filtered_excursion < unfiltered_excursion * 0.7F,
             "lower LFO High Cut should smooth the Triangle sweep excursion");
+    const float square_unfiltered_excursion = sweep_excursion(
+        tabletfx::ThruZeroLfoWaveform::Square, 50.0F);
+    const float square_filtered_excursion = sweep_excursion(
+        tabletfx::ThruZeroLfoWaveform::Square, 1.0F);
+    require(square_filtered_excursion < square_unfiltered_excursion * 0.95F,
+            "lower LFO High Cut should damp sharp Square transitions (" +
+                std::to_string(square_filtered_excursion) + " vs " +
+                std::to_string(square_unfiltered_excursion) + ")");
 
     tabletfx::ManualThruZeroFlangerParameters parameters;
     parameters.mode = tabletfx::ThruZeroMode::Auto;
@@ -1106,6 +1138,7 @@ void test_finite_recovery_layout_and_no_process_allocations() {
     block.fill(0.25F);
     tabletfx::ManualThruZeroFlangerParameters auto_parameters;
     auto_parameters.mode = tabletfx::ThruZeroMode::Auto;
+    auto_parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Square;
     auto_parameters.lfo_high_cut_hz = 1.0F;
     auto_parameters.vco_response = tabletfx::FlangerVcoResponse::Exponential;
     auto_parameters.vco_exponent = 2.0F;

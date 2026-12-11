@@ -51,6 +51,8 @@ void print_usage(const char* executable) {
                  " [--fractal-chromatic-formant-correction on|off]"
                  " [--fractal-chromatic-formant-shift-semitones -12..12]"
                  " [--manual-thru-zero-flanger-mode off|auto|manual]"
+                 " [--manual-thru-zero-flanger-lfo-waveform sine|triangle|square]"
+                 " [--manual-thru-zero-flanger-lfo-high-cut-hz 1..50]"
                  " [--manual-thru-zero-flanger-lfo-rate-hz 0.05..8]"
                  " [--manual-thru-zero-flanger-tempo-sync on|off]"
                  " [--manual-thru-zero-flanger-tempo-bpm 20..300]"
@@ -338,7 +340,14 @@ int main(int argc, char** argv) {
         const char* mode = flanger.mode == tabletfx::ThruZeroMode::Off
             ? "off"
             : flanger.mode == tabletfx::ThruZeroMode::Auto ? "auto" : "manual";
+        const char* waveform =
+            flanger.lfo_waveform == tabletfx::ThruZeroLfoWaveform::Triangle
+                ? "triangle"
+                : flanger.lfo_waveform == tabletfx::ThruZeroLfoWaveform::Square
+                    ? "square" : "sine";
         std::cout << ", mode=" << mode
+                  << ", lfo_waveform=" << waveform
+                  << ", lfo_high_cut_hz=" << flanger.lfo_high_cut_hz
                   << ", tempo_sync=" << (flanger.tempo_sync ? "on" : "off")
                   << ", tempo_bpm=" << flanger.tempo_bpm
                   << ", lfo_rate_hz=" << flanger.lfo_rate_hz;

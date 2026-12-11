@@ -73,6 +73,7 @@ void ManualThruZeroFlanger::set_parameters(
     switch (parameters.lfo_waveform) {
     case ThruZeroLfoWaveform::Sine:
     case ThruZeroLfoWaveform::Triangle:
+    case ThruZeroLfoWaveform::Square:
         break;
     default:
         parameters.lfo_waveform = ThruZeroLfoWaveform::Sine;
@@ -506,6 +507,9 @@ float ManualThruZeroFlanger::read_delay(const std::vector<float>& storage,
 float ManualThruZeroFlanger::lfo_value(ThruZeroLfoWaveform waveform,
                                        float phase_cycles) noexcept {
     const float phase = std::clamp(phase_cycles, 0.0F, 1.0F);
+    if (waveform == ThruZeroLfoWaveform::Square) {
+        return phase < 0.5F ? -1.0F : 1.0F;
+    }
     if (waveform == ThruZeroLfoWaveform::Triangle) {
         return 1.0F - 4.0F * std::abs(phase - 0.5F);
     }

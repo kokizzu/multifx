@@ -342,9 +342,23 @@ bool test_live_host_option_parser() {
                         tabletfx::DelayDivision::eighth,
                 "parse Fractal through-zero flanger tempo sync for Windows")) return false;
 
+    constexpr std::array<std::string_view, 4U> fractal_flanger_invalid_waveform_args{
+        "--effect", "manual-thru-zero-flanger",
+        "--manual-thru-zero-flanger-lfo-waveform", "pulse"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_flanger_invalid_waveform_args, options, error),
+                "reject unsupported through-zero flanger LFO waveform on Windows")) return false;
+
+    constexpr std::array<std::string_view, 4U> fractal_flanger_invalid_high_cut_args{
+        "--effect", "manual-thru-zero-flanger",
+        "--manual-thru-zero-flanger-lfo-high-cut-hz", "51"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_flanger_invalid_high_cut_args, options, error),
+                "reject out-of-range through-zero flanger LFO High Cut on Windows")) return false;
+
     constexpr std::array<std::string_view, 4U> fractal_flanger_wrong_effect_args{
         "--effect", "peak-limiter",
-        "--manual-thru-zero-flanger-tempo-sync", "on"};
+        "--manual-thru-zero-flanger-lfo-waveform", "square"};
     if (!expect(!parse_wasapi_live_host_options(
                     fractal_flanger_wrong_effect_args, options, error) &&
                     error.find("require --effect manual-thru-zero-flanger") !=
@@ -2521,9 +2535,11 @@ int main() {
         using tabletfx::audio::WasapiLiveHostOptions;
         using tabletfx::audio::parse_wasapi_live_host_options;
 
-        constexpr std::array<std::string_view, 10U> args{
+        constexpr std::array<std::string_view, 14U> args{
             "--effect", "manual-thru-zero-flanger",
             "--manual-thru-zero-flanger-mode", "auto",
+            "--manual-thru-zero-flanger-lfo-waveform", "square",
+            "--manual-thru-zero-flanger-lfo-high-cut-hz", "2",
             "--manual-thru-zero-flanger-tempo-sync", "on",
             "--manual-thru-zero-flanger-tempo-bpm", "120",
             "--manual-thru-zero-flanger-tap-division", "quarter"};
@@ -2531,6 +2547,10 @@ int main() {
         std::string error;
         if (!expect(parse_wasapi_live_host_options(args, options, error),
                     "parse Windows live-host through-zero flanger config")) return 1;
+        if (!expect(options.manual_thru_zero_flanger.lfo_waveform ==
+                        tabletfx::ThruZeroLfoWaveform::Square &&
+                        options.manual_thru_zero_flanger.lfo_high_cut_hz == 2.0F,
+                    "parse damped Square LFO selection for the Windows host")) return 1;
         WasapiLiveEffectProcessor processor(
             options.selected_effect, options.mono_guitar_synth,
             options.guitar_graphic_eq, options.greer_lightspeed,

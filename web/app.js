@@ -13063,7 +13063,7 @@ function updateManualThruZeroFlanger(event) {
     (value) => ["Off", "Auto", "Manual"][value] || "Manual",
     (value) => `${value.toFixed(2)} Hz`,
     (value) => `${value.toFixed(1)} / 10`,
-    (value) => ["Sine", "Triangle"][value] || "Sine",
+    (value) => ["Sine", "Triangle", "Square"][value] || "Sine",
     (value) => `${Math.round(value)}°`,
     (value) => ["Linear", "Exponential", "Square Law"][value] || "Linear",
     (value) => value.toFixed(2),
@@ -21995,6 +21995,14 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
         lfoQuantizeControl.parentElement.querySelector("output").value !== "Off") {
       throw new Error("Project LFO Quantize must default Off, offer only 2–16 steps, and disable outside Auto mode.");
     }
+    const waveformControl = manualThruZeroFlangerControls[11];
+    if (!waveformControl || waveformControl.value !== "0" ||
+        waveformControl.options.length !== 3 ||
+        [...waveformControl.options].map((option) => option.textContent).join("/") !==
+          "Sine/Triangle/Square" ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger[11] !== 0) {
+      throw new Error("Through-Zero Flanger must keep Sine as the default and expose Square as an opt-in LFO waveform.");
+    }
     if (!bassFocusControl || bassFocusControl.type !== "range" ||
         bassFocusControl.min !== "0" || bassFocusControl.max !== "100" ||
         bassFocusControl.value !== "0" ||
@@ -22054,9 +22062,9 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       autoDepthProfile = 0, lfoDepth = 10, lfoRateHz = 0.8,
       bassFocusAmount = 0, mix = 0.55, phaseReverse = 1,
       lfoQuantizeSteps = 0,
-      { tempoSync = false, tempoBpm = 120, tapDivision = 4 } = {},
+      { tempoSync = false, tempoBpm = 120, tapDivision = 4, lfoWaveform = 1 } = {},
     ) => {
-      const values = [0.34, 8, 5.25, 0.46, 30, phaseReverse, mix, 0, mode, lfoRateHz, lfoDepth, 1, 180,
+      const values = [0.34, 8, 5.25, 0.46, 30, phaseReverse, mix, 0, mode, lfoRateHz, lfoDepth, lfoWaveform, 180,
         vcoResponse, vcoExponent, lfoHighCutHz, Number(lfoBypassReset),
         autoDepthProfile, bassFocusAmount, lfoQuantizeSteps,
         Number(tempoSync), tempoBpm, tapDivision];
@@ -22197,6 +22205,10 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
       { tempoSync: false, tempoBpm: 120, tapDivision: 4 },
     );
     const smoothedHighCut = await captureMode(1, 0, 1, 1.75, 2);
+    const squareHighCut = await captureMode(
+      1, 0, 1, 1.75, 2, false, 0, 0, 10, 0.8, 0, 0.55, 1, 0,
+      { lfoWaveform: 2 },
+    );
     bypassResetControl.checked = true;
     bypassResetControl.dispatchEvent(new Event("change", { bubbles: true }));
     if (DEFAULT_PARAMETERS.manualThruZeroFlanger[16] !== 1 ||
@@ -22274,6 +22286,7 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     const guitarDifferenceRms = rmsDifference(autoOutput, reference.samples);
     const tempoSyncEquivalentRms = rmsDifference(tempoSyncedQuarter, tempoFreeTwoHz);
     const tempoSyncRateChangeRms = rmsDifference(tempoSyncedQuarter, linearResponse);
+    const squareWaveformRms = rmsDifference(squareHighCut, smoothedHighCut);
     const linearExponentialRms = rmsDifference(linearResponse, exponentialResponse);
     const linearSquareLawRms = rmsDifference(linearResponse, squareLawResponse);
     const exponentialSquareLawRms = rmsDifference(
@@ -22409,8 +22422,9 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
         autoDepthPairwiseRms.some((rms) => rms < 1e-6) ||
         lfoQuantizeRms.some((rms) => rms < 1e-6) ||
         lfoQuantizePairwiseRms.some((rms) => rms < 1e-6) ||
-        lfoHighCutRms < 1e-6 || bypassResetRms < 1e-6) {
-      throw new Error(`Through-Zero Flanger modes/curves/tempo sync/high cut/quantize/bypass reset did not produce expected guitar output (peak ${peak}, active samples ${activeSamples}, guitar RMS ${guitarDifferenceRms}, auto/manual RMS ${autoManualRms}, auto/off RMS ${autoOffRms}, tempo sync/free-rate RMS ${tempoSyncEquivalentRms}, tempo sync rate-change RMS ${tempoSyncRateChangeRms}, Auto Depth profile RMS ${autoDepthProfileRms.join("/")}, Auto Depth pairwise RMS ${autoDepthPairwiseRms.join("/")}, LFO Quantize Off/2/8/16-vs-Off RMS ${lfoQuantizeRms.join("/")}, LFO Quantize pairwise RMS ${lfoQuantizePairwiseRms.join("/")}, linear/exponential RMS ${linearExponentialRms}, linear/square RMS ${linearSquareLawRms}, exponential/square RMS ${exponentialSquareLawRms}, legacy 13/15/16/17/19/20-value payload RMS ${legacy13Rms}/${legacy15Rms}/${legacyHighCutRms}/${legacy17Rms}/${legacy19Rms}/${legacy20Rms}, 2 Hz high cut RMS ${lfoHighCutRms}, bypass reset Off/On RMS ${bypassResetRms}).`);
+        lfoHighCutRms < 1e-6 || squareWaveformRms < 1e-6 ||
+        bypassResetRms < 1e-6) {
+      throw new Error(`Through-Zero Flanger modes/curves/tempo sync/high cut/quantize/bypass reset/Square waveform did not produce expected guitar output (peak ${peak}, active samples ${activeSamples}, guitar RMS ${guitarDifferenceRms}, auto/manual RMS ${autoManualRms}, auto/off RMS ${autoOffRms}, tempo sync/free-rate RMS ${tempoSyncEquivalentRms}, tempo sync rate-change RMS ${tempoSyncRateChangeRms}, Auto Depth profile RMS ${autoDepthProfileRms.join("/")}, Auto Depth pairwise RMS ${autoDepthPairwiseRms.join("/")}, LFO Quantize Off/2/8/16-vs-Off RMS ${lfoQuantizeRms.join("/")}, LFO Quantize pairwise RMS ${lfoQuantizePairwiseRms.join("/")}, linear/exponential RMS ${linearExponentialRms}, linear/square-law RMS ${linearSquareLawRms}, exponential/square-law RMS ${exponentialSquareLawRms}, legacy 13/15/16/17/19/20-value payload RMS ${legacy13Rms}/${legacy15Rms}/${legacyHighCutRms}/${legacy17Rms}/${legacy19Rms}/${legacy20Rms}, 2 Hz high cut RMS ${lfoHighCutRms}, damped Square-vs-Triangle RMS ${squareWaveformRms}, bypass reset Off/On RMS ${bypassResetRms}).`);
     }
     return {
       peak,
@@ -22456,6 +22470,7 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
         localPlayCaptures: 3,
       },
       lfoHighCutRms,
+      squareWaveformRms,
       legacyHighCutPayloadRms: legacyHighCutRms,
       legacyPayloadRms: {
         values13: legacy13Rms,
@@ -37243,7 +37258,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "rhythm-tap-delay"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "rhythm-tap-delay", "fractal-tzf-auto"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
@@ -38966,6 +38981,14 @@ async function runBrowserSelfTest() {
         manualThruZeroFlangerControls[15].parentElement.querySelector("output").value !== "2.0 Hz") {
       throw new Error("Manual Through-Zero Flanger LFO High Cut must update its display and parameter tuple.");
     }
+    manualThruZeroFlangerControls[11].value = "2";
+    manualThruZeroFlangerControls[11].dispatchEvent(new Event("input", { bubbles: true }));
+    if (DEFAULT_PARAMETERS.manualThruZeroFlanger[11] !== 2 ||
+        manualThruZeroFlangerControls[11].parentElement.querySelector("output").value !== "Square") {
+      throw new Error("Manual Through-Zero Flanger Square waveform must update its display and WASM parameter tuple.");
+    }
+    manualThruZeroFlangerControls[11].value = "0";
+    manualThruZeroFlangerControls[11].dispatchEvent(new Event("input", { bubbles: true }));
      manualThruZeroFlangerControls[19].value = "8";
      manualThruZeroFlangerControls[19].dispatchEvent(new Event("input", { bubbles: true }));
      if (DEFAULT_PARAMETERS.manualThruZeroFlanger[19] !== 8 ||

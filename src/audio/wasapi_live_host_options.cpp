@@ -990,6 +990,40 @@ bool parse_wasapi_live_host_options(
             manual_thru_zero_flanger_option_seen = true;
             continue;
         }
+        if (option == "--manual-thru-zero-flanger-lfo-waveform") {
+            if (argument >= arguments.size()) {
+                error = "--manual-thru-zero-flanger-lfo-waveform requires sine, triangle, or square";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            if (value == "sine") {
+                parsed.manual_thru_zero_flanger.lfo_waveform =
+                    ThruZeroLfoWaveform::Sine;
+            } else if (value == "triangle") {
+                parsed.manual_thru_zero_flanger.lfo_waveform =
+                    ThruZeroLfoWaveform::Triangle;
+            } else if (value == "square") {
+                parsed.manual_thru_zero_flanger.lfo_waveform =
+                    ThruZeroLfoWaveform::Square;
+            } else {
+                error = "--manual-thru-zero-flanger-lfo-waveform requires sine, triangle, or square";
+                return false;
+            }
+            manual_thru_zero_flanger_option_seen = true;
+            continue;
+        }
+        if (option == "--manual-thru-zero-flanger-lfo-high-cut-hz") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < 1.0F || value > 50.0F) {
+                error = "--manual-thru-zero-flanger-lfo-high-cut-hz must be within 1..50 Hz";
+                return false;
+            }
+            parsed.manual_thru_zero_flanger.lfo_high_cut_hz = value;
+            manual_thru_zero_flanger_option_seen = true;
+            continue;
+        }
         if (option == "--manual-thru-zero-flanger-tempo-sync") {
             bool enabled = false;
             if (argument >= arguments.size() ||
