@@ -450,6 +450,8 @@ void RhythmTapDelay::set_parameters(
         parameters.feedback_percent, parameters_.feedback_percent, 0.0F, 95.0F);
     parameters.input_gain_db = TenTapDelay::bounded(
         parameters.input_gain_db, parameters_.input_gain_db, -24.0F, 12.0F);
+    parameters.balance_percent = TenTapDelay::bounded(
+        parameters.balance_percent, 0.0F, -100.0F, 100.0F);
     for (std::size_t tap = 0; tap < ten_tap_delay_max_taps; ++tap) {
         parameters.tap_time_values[tap] = TenTapDelay::bounded(
             parameters.tap_time_values[tap], parameters_.tap_time_values[tap],
@@ -464,11 +466,30 @@ void RhythmTapDelay::set_parameters(
     parameters_ = parameters;
     rhythm_input_gain_linear_ = static_cast<float>(std::pow(
         10.0, static_cast<double>(parameters_.input_gain_db) / 20.0));
+    const float balance = parameters_.balance_percent * 0.01F;
+    balance_left_gain_ = balance > 0.0F ? 1.0F - balance : 1.0F;
+    balance_right_gain_ = balance < 0.0F ? 1.0F + balance : 1.0F;
     configure_rhythm_pattern(parameters_.quantize,
                              parameters_.feedback_percent,
                              parameters_.tap_time_values);
     TenTapDelay::set_parameters(parameters_.common);
     parameters_.common = TenTapDelay::parameters();
+}
+
+void RhythmTapDelay::process(std::span<float> interleaved,
+                             std::uint16_t channels) noexcept {
+    TenTapDelay::process(interleaved, channels);
+    if (channels != 2U || channels != this->channels() ||
+        (balance_left_gain_ == 1.0F && balance_right_gain_ == 1.0F)) {
+        return;
+    }
+
+    const std::size_t frames = interleaved.size() / 2U;
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const std::size_t offset = frame * 2U;
+        interleaved[offset] *= balance_left_gain_;
+        interleaved[offset + 1U] *= balance_right_gain_;
+    }
 }
 
 } // namespace tabletfx

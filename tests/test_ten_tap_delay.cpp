@@ -418,6 +418,81 @@ void test_rhythm_tap_project_global_mix_routing_and_bounds() {
             "Rhythm Tap Global Mix must not allocate during processing");
 }
 
+void test_rhythm_tap_project_balance_scales_wet_and_dry_stereo_only() {
+    tabletfx::RhythmTapDelayParameters base;
+    base.common = impulse_parameters();
+    base.common.tap_count = 1U;
+    base.common.mix = 0.5F;
+    base.common.pan_shape = tabletfx::TenTapPanShape::constant;
+    base.common.decay_percent = 0.0F;
+    base.feedback_percent = 0.0F;
+    base.tap_time_values.fill(220.0F);
+    base.tap_time_values[0] = 1.0F;
+
+    const auto render_stereo = [base](float balance_percent) {
+        auto parameters = base;
+        parameters.balance_percent = balance_percent;
+        tabletfx::RhythmTapDelay delay(8000.0F, 2U, parameters);
+        std::array<float, 128U> audio{};
+        audio[0] = 0.25F;
+        audio[1] = 0.125F;
+        delay.process(audio, 2U);
+        return audio;
+    };
+    const auto center = render_stereo(0.0F);
+    const auto hard_left = render_stereo(-100.0F);
+    const auto hard_right = render_stereo(100.0F);
+    require(std::abs(center[0]) > 0.01F && std::abs(center[1]) > 0.01F &&
+                std::abs(center[16]) > 0.01F && std::abs(center[17]) > 0.01F,
+            "Rhythm Tap balance fixture must exercise dry and delayed wet stereo");
+    for (std::size_t frame = 0U; frame < 64U; ++frame) {
+        const std::size_t offset = frame * 2U;
+        require(near(hard_left[offset], center[offset]) &&
+                    near(hard_left[offset + 1U], 0.0F) &&
+                    near(hard_right[offset], 0.0F) &&
+                    near(hard_right[offset + 1U], center[offset + 1U]),
+                "project Balance must attenuate only the opposite output channel for wet and dry");
+    }
+
+    auto bounded_parameters = base;
+    bounded_parameters.balance_percent = 150.0F;
+    tabletfx::RhythmTapDelay bounded(8000.0F, 2U, bounded_parameters);
+    require(bounded.parameters().balance_percent == 100.0F,
+            "project Rhythm Tap Balance must clamp to the declared ±100% range");
+    bounded_parameters.balance_percent =
+        std::numeric_limits<float>::quiet_NaN();
+    bounded.set_parameters(bounded_parameters);
+    require(bounded.parameters().balance_percent == 0.0F,
+            "non-finite Rhythm Tap Balance must safely return to center");
+
+    auto mono_parameters = base;
+    mono_parameters.balance_percent = 100.0F;
+    tabletfx::RhythmTapDelay mono_balanced(8000.0F, 1U, mono_parameters);
+    mono_parameters.balance_percent = 0.0F;
+    tabletfx::RhythmTapDelay mono_center(8000.0F, 1U, mono_parameters);
+    std::array<float, 64U> mono_audio{};
+    std::array<float, 64U> mono_reference{};
+    mono_audio[0] = 0.25F;
+    mono_reference[0] = 0.25F;
+    mono_balanced.process(mono_audio, 1U);
+    mono_center.process(mono_reference, 1U);
+    require(mono_audio == mono_reference,
+            "Balance must be identity when a mono stream has no opposite channel");
+
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    std::array<float, 128U> allocation_probe{};
+    allocation_probe[0] = 0.25F;
+    allocation_probe[1] = 0.125F;
+    for (unsigned iteration = 0U; iteration < 20U; ++iteration) {
+        bounded.process(allocation_probe, 2U);
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    require(allocations_after == allocations_before,
+            "Rhythm Tap Balance must not allocate during processing");
+}
+
 void test_rhythm_tap_effect_input_gain_preserves_dry_path() {
     tabletfx::RhythmTapDelayParameters unity_parameters;
     unity_parameters.common = impulse_parameters();
@@ -567,6 +642,7 @@ int main() {
         test_impulse_output_filters_mono_and_reset();
         test_rhythm_tap_custom_spacing_quantize_and_bounds();
         test_rhythm_tap_project_global_mix_routing_and_bounds();
+        test_rhythm_tap_project_balance_scales_wet_and_dry_stereo_only();
         test_rhythm_tap_effect_input_gain_preserves_dry_path();
         test_rhythm_tap_feedback_repeats_pattern_and_processing_allocates_nothing();
         test_memory_cap_channel_mismatch_and_no_process_allocations();

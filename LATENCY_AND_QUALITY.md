@@ -3827,3 +3827,17 @@ The isolated Linux Release benchmark ran on an AMD Ryzen 9 5950X at 48 kHz stere
 | 3 | Global Mix +20 pp | 0.294% | 0.296% | 0.487% | 0.777% | 4.203% | 0 / 0 |
 
 The paired p95 changes (−0.134, +0.103, −0.006 percentage points) vary in sign and do not establish a stable marginal cost. Every run produced finite output, zero deadline misses, and zero `process()` allocations. The highest enabled p95 is 0.501% (about 13.36 μs of 2.667 ms); observed max-call outliers are below the callback deadline. Native state remains 1,049,240 B and active WASM effect state 1,049,128 B; Global Mix adds no state or buffer and no fixed latency. These isolated desktop measurements do not predict full-chain or target-device CPU use.
+
+## Fractal FM9-family Rhythm Tap Delay project Balance — CPU and memory (2026-12-11)
+
+The November 2026 Blocks Guide lists Balance on the Rhythm Tap Mix page (printed p. 104) and describes it on printed p. 4 as shifting left/right while attenuating the opposite channel on both wet and dry output. The Rhythm Tap page publishes no numeric range, response curve, or mono behavior. A separate Output mixer example on printed p. 8 shows −100…+100; that range is not assumed for Rhythm Tap. TabletFX's project-authored balance is centered at 0%, bounded to ±100%, and applies cached linear gains after the wet/dry mix; mono and the exact center setting skip the balance operation. Off-center stereo uses two multiplies per frame and adds no buffer, ring storage, or fixed latency.
+
+`make -s bench-rhythm-tap-input-gain` measures one Rhythm Tap processor on an AMD Ryzen 9 5950X Linux Release build. The paired workload is 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), four active taps, 3,000 warm-up callbacks, and 20,000 measured callbacks/profile. Each center/+25% pair uses the same signal and settings; percentages are measured processor-call time divided by one callback budget.
+
+| Paired run | Balance | p50 | p95 | p99 | p99.9 | Max | Misses / allocations |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Center / +25% | 0.313% / 0.314% | 0.383% / 0.323% | 0.538% / 0.531% | 0.731% / 0.717% | 1.253% / 1.317% | 0 / 0 each |
+| 2 | Center / +25% | 0.312% / 0.291% | 0.377% / 0.297% | 0.539% / 0.474% | 0.666% / 0.621% | 1.021% / 1.376% | 0 / 0 each |
+| 3 | Center / +25% | 0.290% / 0.291% | 0.293% / 0.293% | 0.486% / 0.441% | 0.674% / 0.536% | 1.738% / 1.590% | 0 / 0 each |
+
+The paired p95 changes are −0.060, −0.080, and 0.000 percentage points. These short host runs do not resolve a stable marginal CPU increment; the highest active p95 is 0.323% (about 8.61 μs of 2.667 ms). Every profile produced finite output with zero deadline misses and zero process allocations. Native effect memory is 1,049,256 B (+16 B from the prior Rhythm Tap checkpoint); active WASM memory is 1,049,140 B (+12 B). Those additions are the Balance parameter and cached gains. These isolated desktop measurements do not predict Android, Windows, or target-device performance.

@@ -39,7 +39,8 @@ double budget_percent(double elapsed_us) {
 
 bool run_profile(std::string_view name, float input_gain_db,
                  bool global_mix_enabled = false,
-                 float global_mix_offset = 0.0F) {
+                 float global_mix_offset = 0.0F,
+                 float balance_percent = 0.0F) {
     tabletfx::RhythmTapDelayParameters parameters;
     parameters.common.tap_count = 4U;
     parameters.common.mix = 0.35F;
@@ -47,6 +48,7 @@ bool run_profile(std::string_view name, float input_gain_db,
     parameters.common.global_mix_offset = global_mix_offset;
     parameters.feedback_percent = 25.0F;
     parameters.input_gain_db = input_gain_db;
+    parameters.balance_percent = balance_percent;
     parameters.tap_time_values = {70.0F, 110.0F, 150.0F, 210.0F,
                                   220.0F, 220.0F, 220.0F, 220.0F,
                                   220.0F, 220.0F};
@@ -94,6 +96,7 @@ bool run_profile(std::string_view name, float input_gain_db,
               << " input_gain_db=" << input_gain_db
               << " global_mix_enabled=" << (global_mix_enabled ? "true" : "false")
               << " global_mix_offset_pp=" << global_mix_offset
+              << " balance_percent=" << balance_percent
               << " callbacks=" << kMeasuredCallbacks
               << " block_frames=" << kBlockFrames
               << " channels=" << kChannels
@@ -142,12 +145,27 @@ int main() {
         "rhythm_tap_global_mix_enabled_run_1",
         "rhythm_tap_global_mix_enabled_run_2",
         "rhythm_tap_global_mix_enabled_run_3"};
+    constexpr std::array<std::string_view, 3U> balance_center_names{
+        "rhythm_tap_balance_center_run_1",
+        "rhythm_tap_balance_center_run_2",
+        "rhythm_tap_balance_center_run_3"};
+    constexpr std::array<std::string_view, 3U> balance_offset_names{
+        "rhythm_tap_balance_plus_25_run_1",
+        "rhythm_tap_balance_plus_25_run_2",
+        "rhythm_tap_balance_plus_25_run_3"};
     bool global_mix_ok = true;
+    bool balance_ok = true;
     for (std::size_t run = 0U; run < disabled_names.size(); ++run) {
         global_mix_ok = run_profile(disabled_names[run], 0.0F, false, 20.0F) &&
                         global_mix_ok;
         global_mix_ok = run_profile(enabled_names[run], 0.0F, true, 20.0F) &&
                         global_mix_ok;
     }
-    return unity_ok && boosted_ok && global_mix_ok ? 0 : 1;
+    for (std::size_t run = 0U; run < balance_center_names.size(); ++run) {
+        balance_ok = run_profile(balance_center_names[run], 0.0F, false, 0.0F,
+                                 0.0F) && balance_ok;
+        balance_ok = run_profile(balance_offset_names[run], 0.0F, false, 0.0F,
+                                 25.0F) && balance_ok;
+    }
+    return unity_ok && boosted_ok && global_mix_ok && balance_ok ? 0 : 1;
 }

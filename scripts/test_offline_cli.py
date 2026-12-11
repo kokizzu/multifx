@@ -4073,6 +4073,51 @@ def check_rhythm_tap_delay(executable: Path) -> None:
                 f"maximum sample error {mix_error}"
             )
 
+        stereo_source = root / "stereo-balance-impulse.wav"
+        stereo_samples = [30000, 16000] + [0] * 126
+        write_pcm16_channels(stereo_source, sample_rate, 2, stereo_samples)
+
+        def render_stereo_balance(label: str, balance: int) -> tuple[float, ...]:
+            stereo_output = root / f"{label}.wav"
+            rendered = subprocess.run(
+                [
+                    str(executable), "render", str(stereo_source),
+                    str(stereo_output), "--rhythm-tap-delay",
+                    "--rhythm-tap-repeat-count", "1",
+                    "--rhythm-tap-time", "1", "1",
+                    "--rhythm-tap-feedback-percent", "0",
+                    "--rhythm-tap-mix", "50",
+                    "--rhythm-tap-balance-percent", str(balance),
+                ],
+                capture_output=True, text=True, check=False,
+            )
+            if rendered.returncode != 0 or "frames=64" not in rendered.stdout:
+                raise AssertionError(
+                    f"Rhythm Tap Balance CLI failed for {balance}%: "
+                    f"status={rendered.returncode}, stderr={rendered.stderr!r}"
+                )
+            data = stereo_output.read_bytes()
+            header = struct.unpack("<4sI4s4sIHHIIHH4sI", data[:44])
+            if header[6] != 2 or header[10] != 32:
+                raise AssertionError(f"Rhythm Tap Balance output is not stereo float WAV: {header}")
+            return struct.unpack("<" + "f" * 128, data[44:])
+
+        stereo_center = render_stereo_balance("balance-center", 0)
+        stereo_left = render_stereo_balance("balance-left", -100)
+        stereo_right = render_stereo_balance("balance-right", 100)
+        if not all(abs(stereo_center[index]) > 1e-5 for index in (0, 1, 16, 17)):
+            raise AssertionError("Rhythm Tap Balance fixture must exercise stereo dry and wet audio")
+        for frame in range(64):
+            offset = frame * 2
+            if (abs(stereo_left[offset] - stereo_center[offset]) > 1e-6 or
+                    abs(stereo_left[offset + 1]) > 1e-7 or
+                    abs(stereo_right[offset]) > 1e-7 or
+                    abs(stereo_right[offset + 1] - stereo_center[offset + 1]) > 1e-6):
+                raise AssertionError(
+                    "Rhythm Tap Balance endpoints must preserve the favored channel "
+                    f"and mute the opposite channel at frame {frame}"
+                )
+
         quantized_source = root / "quantized-impulse.wav"
         quantized_output = root / "quantized-rhythm-tap.wav"
         quantized_samples = [30000] + [0] * 1099
@@ -4134,6 +4179,20 @@ def check_rhythm_tap_delay(executable: Path) -> None:
             raise AssertionError(
                 "Rhythm Tap CLI should reject input gain outside -24..12 dB: "
                 f"status={invalid_gain.returncode}, stderr={invalid_gain.stderr!r}"
+            )
+        invalid_balance = subprocess.run(
+            [
+                str(executable), "render", str(source),
+                str(root / "invalid-balance.wav"),
+                "--rhythm-tap-delay", "--rhythm-tap-balance-percent", "101",
+            ],
+            capture_output=True, text=True, check=False,
+        )
+        if (invalid_balance.returncode == 0 or
+                "within -100..100 percent" not in invalid_balance.stderr):
+            raise AssertionError(
+                "Rhythm Tap CLI should reject Balance outside ±100%: "
+                f"status={invalid_balance.returncode}, stderr={invalid_balance.stderr!r}"
             )
         invalid_global_offset = subprocess.run(
             [

@@ -736,7 +736,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         4, 120, 0, 25, 0, 50, 1, 100, 0, 20000, 0.25, 0, 0,
         220, 220, 220, 220, 220, 220, 220, 220, 220, 220,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0,
+        0, 0, 0, 0,
       ]);
       configurePlexDelay(module, this.chain, parameters.plexDelay);
       this.configureCelestialReverb(parameters.celestialReverb ||
@@ -1541,7 +1541,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureRhythmTapDelay(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 36) {
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 37) {
       return;
     }
     const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);

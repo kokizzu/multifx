@@ -75,6 +75,8 @@ struct RhythmTapDelayParameters {
         220.0F, 220.0F, 220.0F, 220.0F, 220.0F};
     // Project-authored gain on newly fed delay input; it does not alter dry audio.
     float input_gain_db = 0.0F;
+    // Project-authored stereo output Balance; center is an exact identity.
+    float balance_percent = 0.0F;
 };
 
 /*
@@ -223,9 +225,13 @@ public:
     [[nodiscard]] RhythmTapDelayParameters parameters() const noexcept {
         return parameters_;
     }
+    void process(std::span<float> interleaved,
+                 std::uint16_t channels) noexcept override;
 
 private:
     RhythmTapDelayParameters parameters_{};
+    float balance_left_gain_ = 1.0F;
+    float balance_right_gain_ = 1.0F;
 };
 
 } // namespace tabletfx

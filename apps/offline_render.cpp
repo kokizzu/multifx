@@ -2128,6 +2128,20 @@ Options parse_options(int argc, char** argv, int first) {
             options.rhythm_tap_delay_enabled = true;
             continue;
         }
+        if (key == "--rhythm-tap-balance-percent") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(
+                    "Missing value for --rhythm-tap-balance-percent");
+            }
+            const float value = parse_float(key, argv[++i]);
+            if (value < -100.0F || value > 100.0F) {
+                throw std::invalid_argument(
+                    "Rhythm Tap Balance must be within -100..100 percent");
+            }
+            options.rhythm_tap_delay.balance_percent = value;
+            options.rhythm_tap_delay_enabled = true;
+            continue;
+        }
         if (key == "--rhythm-tap-mix") {
             if (i + 1 >= argc) {
                 throw std::invalid_argument(
@@ -7053,7 +7067,8 @@ void print_usage() {
                    " [--rhythm-tap-quantize free|whole|dotted-half|half|half-triplet|dotted-quarter|quarter|quarter-triplet|dotted-eighth|eighth|eighth-triplet|dotted-sixteenth|sixteenth|sixteenth-triplet|thirty-second|thirty-second-triplet]"
                    " [--rhythm-tap-tempo-bpm 20..300]"
                    " [--rhythm-tap-feedback-percent 0..95]"
-                   " [--rhythm-tap-input-gain-db -24..12] [--rhythm-tap-mix 0..100]"
+                   " [--rhythm-tap-input-gain-db -24..12] [--rhythm-tap-balance-percent -100..100]"
+                   " [--rhythm-tap-mix 0..100]"
                    " [--rhythm-tap-global-mix on|off]"
                    " [--rhythm-tap-global-mix-offset-pp -50..50]"
                    " [--rhythm-tap-mono on|off] (project-authored defaults/ranges)\n"

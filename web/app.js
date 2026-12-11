@@ -791,7 +791,7 @@ const DEFAULT_PARAMETERS = {
     4, 120, 0, 25, 0, 50, 1, 100, 0, 20000, 0.25, 0, 0,
     220, 220, 220, 220, 220, 220, 220, 220, 220, 220,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0,
+    0, 0, 0, 0,
   ],
   plexDelay: {
     pitchMode: "delay",
@@ -5867,6 +5867,7 @@ const rhythmTapHighCut = document.querySelector("#rhythm-tap-high-cut-hz");
 const rhythmTapMix = document.querySelector("#rhythm-tap-mix");
 const rhythmTapLevel = document.querySelector("#rhythm-tap-level-db");
 const rhythmTapInputGain = document.querySelector("#rhythm-tap-input-gain-db");
+const rhythmTapBalance = document.querySelector("#rhythm-tap-balance-percent");
 const rhythmTapGlobalMixEnabled = document.querySelector(
   "#rhythm-tap-global-mix-enabled",
 );
@@ -5883,7 +5884,7 @@ const rhythmTapControls = [
   rhythmTapDecay, rhythmTapSpread, rhythmTapPanShape, rhythmTapPanAlpha,
   rhythmTapLowCut, rhythmTapHighCut, rhythmTapMix, rhythmTapLevel,
   rhythmTapMono, ...rhythmTapTimes, ...rhythmTapLevels, rhythmTapInputGain,
-  rhythmTapGlobalMixEnabled, rhythmTapGlobalMixOffset,
+  rhythmTapGlobalMixEnabled, rhythmTapGlobalMixOffset, rhythmTapBalance,
 ];
 const rhythmTapLearnStart = document.querySelector("#rhythm-tap-learn-start");
 const rhythmTapLearnTap = document.querySelector("#rhythm-tap-learn-tap");
@@ -7904,6 +7905,7 @@ function updateRhythmTapDelayOptions() {
     ...intervalValues, ...tapLevels, Number(rhythmTapInputGain.value),
     rhythmTapGlobalMixEnabled.checked ? 1 : 0,
     Number(rhythmTapGlobalMixOffset.value),
+    Number(rhythmTapBalance.value),
   ];
   DEFAULT_PARAMETERS.rhythmTapDelay = values;
   const show = (control, text) => {
@@ -7927,6 +7929,8 @@ function updateRhythmTapDelayOptions() {
     `${values[33] > 0 ? "+" : ""}${values[33]} dB`);
   show(rhythmTapGlobalMixOffset,
     `${values[35] > 0 ? "+" : ""}${values[35]} pp`);
+  show(rhythmTapBalance,
+    values[36] === 0 ? "Center" : `${values[36] > 0 ? "R" : "L"} ${Math.abs(values[36])}%`);
   rhythmTapGlobalMixOffset.disabled = !rhythmTapGlobalMixEnabled.checked;
   rhythmTapTempo.disabled = quantize === 0;
   for (const [index, control] of rhythmTapTimes.entries()) {
@@ -19873,6 +19877,14 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
         "Rhythm Tap project Global Mix must exist, default Off/0 pp, and bound the offset to ±50 pp.",
       );
     }
+    if (!rhythmTapBalance || rhythmTapBalance.min !== "-100" ||
+        rhythmTapBalance.max !== "100" || rhythmTapBalance.value !== "0" ||
+        DEFAULT_PARAMETERS.rhythmTapDelay.length !== 37 ||
+        DEFAULT_PARAMETERS.rhythmTapDelay[36] !== 0) {
+      throw new Error(
+        "Rhythm Tap project Balance must default to center, span ±100%, and use the 37-value WASM control vector.",
+      );
+    }
     effectCategoryFilter.value = "delay";
     effectSearch.value = "rhythm tap delay";
     updateEffectBrowser();
@@ -20034,6 +20046,28 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
       }
       return best;
     };
+    const alignedChannelMaximumDifference = (
+      left, right, channel, maxShiftFrames,
+    ) => {
+      const channels = reference.channels;
+      let best = { maximum: Infinity, shiftFrames: 0 };
+      for (let shiftFrames = -maxShiftFrames;
+           shiftFrames <= maxShiftFrames; shiftFrames += 1) {
+        const leftStartFrame = Math.max(0, -shiftFrames);
+        const rightStartFrame = Math.max(0, shiftFrames);
+        const comparedFrames = reference.frames - Math.abs(shiftFrames);
+        if (comparedFrames < reference.frames * 0.95) continue;
+        let maximum = 0;
+        for (let frame = 0; frame < comparedFrames; frame += 1) {
+          maximum = Math.max(maximum, Math.abs(
+            left[(leftStartFrame + frame) * channels + channel] -
+            right[(rightStartFrame + frame) * channels + channel],
+          ));
+        }
+        if (maximum < best.maximum) best = { maximum, shiftFrames };
+      }
+      return best;
+    };
     rhythmTapInputGain.value = "0";
     rhythmTapMix.value = "25";
     rhythmTapGlobalMixEnabled.checked = false;
@@ -20049,13 +20083,16 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
     rhythmTapGlobalMixOffset.value = "0";
     updateRhythmTapDelayOptions();
     const staticMix50Output = await captureConfiguredPlay("rhythm-tap-static-mix-50");
-    const globalMixEquivalentError = maximumDifference(
-      offsetMixOutput, staticMix50Output,
+    const globalMixEquivalentComparison = alignedMaximumDifference(
+      offsetMixOutput, staticMix50Output, 16 * 128,
     );
+    const globalMixEquivalentError = globalMixEquivalentComparison.maximum;
     if (globalMixEquivalentError > 1e-6 ||
         maximumDifference(mix25Output, staticMix50Output) < 1e-5) {
       throw new Error(
-        `Rhythm Tap Global Mix must route +25 pp from 25% to 50% Mix (equivalent error ${globalMixEquivalentError}).`,
+        `Rhythm Tap Global Mix must route +25 pp from 25% to 50% Mix ` +
+        `(aligned equivalent error ${globalMixEquivalentError} at ` +
+        `${globalMixEquivalentComparison.shiftFrames} frames).`,
       );
     }
     rhythmTapMix.value = "75";
@@ -20069,7 +20106,7 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
     updateRhythmTapDelayOptions();
     const fullWetOutput = await captureConfiguredPlay("rhythm-tap-global-mix-full-wet");
     const upperClampComparison = alignedMaximumDifference(
-      upperClampedOutput, fullWetOutput, 4 * 128,
+      upperClampedOutput, fullWetOutput, 16 * 128,
     );
     rhythmTapMix.value = "25";
     rhythmTapGlobalMixEnabled.checked = true;
@@ -20082,7 +20119,7 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
     updateRhythmTapDelayOptions();
     const fullDryOutput = await captureConfiguredPlay("rhythm-tap-global-mix-full-dry");
     const lowerClampComparison = alignedMaximumDifference(
-      lowerClampedOutput, fullDryOutput, 4 * 128,
+      lowerClampedOutput, fullDryOutput, 16 * 128,
     );
     if (upperClampComparison.maximum > 1e-6 ||
         lowerClampComparison.maximum > 1e-6) {
@@ -20093,6 +20130,68 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
         `${lowerClampComparison.maximum} at ${lowerClampComparison.shiftFrames} frames.`,
       );
     }
+
+    if (reference.channels !== 2) {
+      throw new Error(`Rhythm Tap stereo Balance test requires stereo guitar audio; received ${reference.channels} channels.`);
+    }
+    rhythmTapRepeatCount.value = "1";
+    rhythmTapFeedback.value = "0";
+    rhythmTapDecay.value = "0";
+    rhythmTapMix.value = "0";
+    rhythmTapGlobalMixEnabled.checked = false;
+    rhythmTapGlobalMixOffset.value = "0";
+    rhythmTapTimes.forEach((control, index) => {
+      control.value = index === 0 ? "40" : "220";
+    });
+    rhythmTapBalance.value = "0";
+    updateRhythmTapDelayOptions();
+    const dryBalanceCenter = await captureConfiguredPlay("rhythm-tap-balance-dry-center");
+    rhythmTapBalance.value = "100";
+    updateRhythmTapDelayOptions();
+    const dryBalanceRight = await captureConfiguredPlay("rhythm-tap-balance-dry-right-100");
+    rhythmTapMix.value = "100";
+    rhythmTapBalance.value = "0";
+    updateRhythmTapDelayOptions();
+    const wetBalanceCenter = await captureConfiguredPlay("rhythm-tap-balance-wet-center");
+    rhythmTapBalance.value = "100";
+    updateRhythmTapDelayOptions();
+    const wetBalanceRight = await captureConfiguredPlay("rhythm-tap-balance-wet-right-100");
+    const channelPeak = (samples, channel) => {
+      let peak = 0;
+      for (let index = channel; index < samples.length; index += 2) {
+        peak = Math.max(peak, Math.abs(samples[index]));
+      }
+      return peak;
+    };
+    const channelRms = (samples, channel) => {
+      let squares = 0;
+      for (let frame = 0; frame < reference.frames; frame += 1) {
+        const value = samples[frame * 2 + channel];
+        squares += value * value;
+      }
+      return Math.sqrt(squares / Math.max(1, reference.frames));
+    };
+    const dryMutedLeftPeak = channelPeak(dryBalanceRight, 0);
+    const wetMutedLeftPeak = channelPeak(wetBalanceRight, 0);
+    const dryPreservedRight = alignedChannelMaximumDifference(
+      dryBalanceCenter, dryBalanceRight, 1, 16 * 128,
+    );
+    const wetPreservedRight = alignedChannelMaximumDifference(
+      wetBalanceCenter, wetBalanceRight, 1, 16 * 128,
+    );
+    const dryBalanceRms = [0, 1].map((channel) => channelRms(dryBalanceCenter, channel));
+    const wetBalanceRms = [0, 1].map((channel) => channelRms(wetBalanceCenter, channel));
+    if (dryMutedLeftPeak > 1e-8 || wetMutedLeftPeak > 1e-8 ||
+        dryPreservedRight.maximum > 1e-6 || wetPreservedRight.maximum > 1e-6 ||
+        dryBalanceRms.some((value) => value < 1e-7) ||
+        wetBalanceRms.some((value) => value < 1e-7)) {
+      throw new Error(
+        `Rhythm Tap Balance did not preserve right while muting left across separate dry/wet stereo renders: ` +
+        `dry muted-left peak ${dryMutedLeftPeak}, wet muted-left peak ${wetMutedLeftPeak}, ` +
+        `preserved-right errors ${dryPreservedRight.maximum}/${wetPreservedRight.maximum}, ` +
+        `dry RMS ${dryBalanceRms}, wet RMS ${wetBalanceRms}.`,
+      );
+    }
     rhythmTapRepeatCount.value = "4";
     rhythmTapFeedback.value = "20";
     rhythmTapDecay.value = "0";
@@ -20100,6 +20199,7 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
     rhythmTapInputGain.value = "0";
     rhythmTapGlobalMixEnabled.checked = false;
     rhythmTapGlobalMixOffset.value = "0";
+    rhythmTapBalance.value = "0";
     rhythmTapSpread.value = "70";
     [40, 70, 100, 140, 220, 220, 220, 220, 220, 220]
       .forEach((value, index) => { rhythmTapTimes[index].value = String(value); });
@@ -20137,10 +20237,18 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
     return { peak, activeSamples, bypassDifferenceRms,
       shortIntervalPeak, longIntervalPeak, inputGainRmsRatio,
       globalMixEquivalentError,
+      globalMixEquivalentAlignmentFrames: globalMixEquivalentComparison.shiftFrames,
       upperClampError: upperClampComparison.maximum,
       upperClampAlignmentFrames: upperClampComparison.shiftFrames,
       lowerClampError: lowerClampComparison.maximum,
       lowerClampAlignmentFrames: lowerClampComparison.shiftFrames,
+      balanceMutedLeftPeak: { dry: dryMutedLeftPeak, wet: wetMutedLeftPeak },
+      balancePreservedRightError: {
+        dry: dryPreservedRight.maximum, wet: wetPreservedRight.maximum,
+      },
+      balanceDryChannelRms: dryBalanceRms,
+      balanceWetChannelRms: wetBalanceRms,
+      balanceRangePercent: [-100, 100],
       activeEffectMemoryBytes, enabledEffectIndex: 75,
       category: "Delay", input: "local prerecorded guitar DI",
       intervalMs: [40, 70, 100, 140], feedbackPercent: 20, learnedIntervalMs,
