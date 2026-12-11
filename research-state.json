@@ -4,7 +4,7 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "74318fd8c0bccf571b0f9f2d741ab3dd1b45c003",
+  "previous_checkpoint_commit": "0b2b9a4f331619676a7fb5ac6f94260ae0fceb2f",
   "latest_audit": {
     "name": "Windows WASAPI live-host route for project Barber Pole Phaser ID 145",
     "date": "2026-12-11",
@@ -15,7 +15,7 @@
     "display_number": 146,
     "documented_controls": "The November 2026 Fractal Blocks Guide describes Barber Pole as a phaser type for a continuously rising/falling Shepard-like sweep and lists Barber Pole Sweep Direction and Filter Q alongside common Phaser controls. It publishes no numeric bounds/defaults, algorithm topology, DSP use, latency, or instance limits. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
     "project_controls": "Select --effect barber-pole-phaser. Existing project defaults and ranges are preserved: Rate 0.25 Hz (0.05–8), tempo sync Off, 120 BPM (20–300), quarter-note division, Depth 0.65 (0–1), Feedback 0.2 (0–0.7), Manual 0.5 (0–1), Filter Q 0.707 (0.25–6), and Up sweep. Four weighted all-pass branches are project-authored; no Fractal DSP/settings/sound parity is claimed.",
-    "status": "Focused WASAPI parser/callback tests, local Guitar-TECHS DI equivalence, MinGW build, full 168/168 CTests, documentation, and research verification pass. Publication is recorded in the current repository history after this checkpoint; physical Windows endpoint playback remains manual.",
+    "status": "Implementation commit 0b2b9a4f331619676a7fb5ac6f94260ae0fceb2f is verified on origin/main at zero ahead/behind. Focused parser/callback tests, local Guitar-TECHS DI equivalence, MinGW build, full 168/168 CTests, documentation, and research verification pass; physical Windows endpoint playback remains manual.",
     "verification": {
       "native": "make -s test passes all 168/168 CTests, including Barber Pole Phaser and WASAPI live processor regressions.",
       "windows": "make -s test-windows-host passes defaults, parser bounds/wrong-effect rejection, shared-DSP callback output, local 48,000-frame Guitar-TECHS DI, and zero callback allocations. make -s windows-cross-build links the MinGW host and test executable; physical playback is untested.",
@@ -48,7 +48,7 @@
       "display_number": 146,
       "category": "Modulation",
       "project_controls": "Select --effect barber-pole-phaser. Existing project defaults are Rate 0.25 Hz, tempo sync Off, 120 BPM, quarter-note division, Depth 0.65, Feedback 0.2, Manual 0.5, Filter Q 0.707, and Up sweep. CLI controls and bounds are project-authored: Rate 0.05–8 Hz, BPM 20–300, supported tap division, Depth/Manual 0–1, Feedback 0–0.7, Q 0.25–6, direction Up/Down. The project uses four weighted all-pass branches and does not claim Fractal DSP, settings, or sound parity.",
-      "status": "The existing project effect is selectable and configured before callback startup. Focused parser/default/bounds and callback tests, local Guitar-TECHS DI equivalence, MinGW live-host/test build, full 168/168 CTests, documentation validation, and research verification pass. Physical Windows endpoint playback remains manual.",
+      "status": "Implementation commit 0b2b9a4f331619676a7fb5ac6f94260ae0fceb2f is verified on origin/main at zero ahead/behind. The existing project effect is selectable and configured before callback startup. Focused parser/default/bounds and callback tests, local Guitar-TECHS DI equivalence, MinGW live-host/test build, full 168/168 CTests, documentation validation, and research verification pass. Physical Windows endpoint playback remains manual.",
       "official_sources": [
         {
           "title": "Fractal Audio Blocks Guide",
@@ -5932,7 +5932,7 @@
     "category": "Modulation",
     "picker_index": 145,
     "display_number": 146,
-    "status": "Focused WASAPI parser/callback tests, local Guitar-TECHS DI equivalence, MinGW build, full 168/168 CTests, documentation, and research verification pass. Commit and upstream verification are the remaining publication steps; physical Windows playback remains manual."
+    "status": "Implementation commit 0b2b9a4f331619676a7fb5ac6f94260ae0fceb2f is verified on origin/main at zero ahead/behind. Focused WASAPI parser/callback tests, local Guitar-TECHS DI equivalence, MinGW build, full 168/168 CTests, documentation, and research verification pass; physical Windows playback remains manual."
   },
   "next_research": [
     {
@@ -6231,7 +6231,7 @@
       "device": "Fractal FM9-family comparison candidate; exact model/firmware applicability remains unknown.",
       "feature": "Existing project-authored Barber Pole Phaser on Windows WASAPI; no picker row or active-model-count change.",
       "category": "Modulation",
-      "status": "Focused host/parser tests, local prerecorded-guitar callback equivalence, MinGW build, full 168/168 CTests, docs and research verification pass. Physical Windows playback remains manual."
+      "status": "Implementation commit 0b2b9a4f331619676a7fb5ac6f94260ae0fceb2f is verified on origin/main at zero ahead/behind. Focused host/parser tests, local prerecorded-guitar callback equivalence, MinGW build, full 168/168 CTests, docs and research verification pass. Physical Windows playback remains manual."
     },
     {
       "device": "Fender Tone Master Pro comparison candidate; installed firmware unknown.",
