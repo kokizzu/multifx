@@ -84,6 +84,26 @@
       "qualification": "This Windows route exposes the separate project-authored Pitch Sequence; its controls and measurements do not describe Fender's implementation or establish parity."
     },
     {
+      "name": "Post-route source-gap and routing-prerequisite audit",
+      "date": "2026-12-11",
+      "feature": "Reconciled the wider effect registry and exact-model source audit with the Windows WASAPI queue and next source-supported work.",
+      "status": "No additional Windows live-host effect routes were found beyond the nine already queued after Pitch Sequence. The post-route priorities are the Fractal Multi-Delay four-stage two-second Diffusor topology, Formant Control expression/modifier routing, a Stadium Dynamics external detector bus, and synchronized vocal-plus-guitar inputs for Prime Vocal Harmony.",
+      "verification": {
+        "windows_routes": "Compared the full live-host selector/configuration inventory with the existing processors. Nine known effects remain; no further missing Windows routes were identified.",
+        "fractal": "The November 2026 Blocks Guide describes four serial two-second Diffusors. Project Delay ID 72 currently has a four-stage all-pass-like mode with a shared 512 KiB ring, approximately 682 ms maximum stereo duration at 48 kHz. Full topology remains unimplemented and requires measured storage/CPU design.",
+        "formant": "The Blocks Guide permits Formant Control assignment to LFO, expression, or modifier; project Formant Filter still lacks the expression/modifier assignment path. Keep the separate expression-volume audit cursor unchanged.",
+        "stadium": "The current Stadium Dynamics manual describes external detector source roles, but the project currently routes block input or pre-effect dry chain only; a separate detector bus is not implemented.",
+        "headrush": "Prime Vocal Harmony uses guitar-guided harmony with separate vocal/guitar inputs in the documented path. The project chain and current live hosts accept one input, and the v5.2 guide's model-specific control table remains unavailable.",
+        "documentation": "FLAGSHIP_EFFECT_COMPARISON.md summarizes the audit; exact source revisions, limitations, and implementation details remain in brand/FRACTAL.md, brand/LINE6.md, and brand/HEADRUSH.md."
+      },
+      "remaining": [
+        "Implement and validate the nine queued Windows host routes one checkpoint at a time.",
+        "Design and benchmark the Fractal Diffusor topology before implementation.",
+        "Evaluate Formant expression/modifier routing, Stadium external detector buses, and Prime synchronized dual-input processing without inventing unpublished settings or algorithms."
+      ],
+      "qualification": "This read-only registry/source audit adds no hardware feature claims. Documented routing roles do not establish complete model controls, firmware applicability, DSP cost, algorithm parity, or sound parity."
+    },
+    {
       "name": "Fender Tone Master Pro Seamless Tap Tempo Delay — project-authored standard Delay control",
       "device": "Fender Tone Master Pro comparison candidate; installed firmware is unknown.",
       "feature": "Project-authored Tap Tempo control on existing standard Delay ID 21; no picker row or active-model-count change.",
