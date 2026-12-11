@@ -340,6 +340,36 @@ bool parse_wasapi_live_host_options(
             four_band_resonator_option_seen = true;
             continue;
         }
+        if (option == "--four-band-resonator-enabled") {
+            bool enabled = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = "--four-band-resonator-enabled requires on or off";
+                return false;
+            }
+            parsed.four_band_resonator_enabled = enabled;
+            four_band_resonator_option_seen = true;
+            continue;
+        }
+        if (option == "--four-band-resonator-bypass-mode") {
+            if (argument >= arguments.size()) {
+                error = "--four-band-resonator-bypass-mode requires thru or mute";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            if (value == "thru") {
+                parsed.four_band_resonator.bypass_mode =
+                    FourBandResonatorBypassMode::Thru;
+            } else if (value == "mute") {
+                parsed.four_band_resonator.bypass_mode =
+                    FourBandResonatorBypassMode::Mute;
+            } else {
+                error = "--four-band-resonator-bypass-mode requires thru or mute";
+                return false;
+            }
+            four_band_resonator_option_seen = true;
+            continue;
+        }
         if (option == "--multi-delay-low-cut-slope-db-oct" ||
             option == "--multi-delay-high-cut-slope-db-oct") {
             if (argument >= arguments.size()) {
@@ -983,7 +1013,7 @@ bool parse_wasapi_live_host_options(
     }
     if (four_band_resonator_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::four_band_resonator) {
-        error = "Four-band Resonator Mix-page controls require "
+        error = "Four-band Resonator controls require "
                 "--effect four-band-resonator";
         return false;
     }

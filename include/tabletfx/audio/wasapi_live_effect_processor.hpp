@@ -109,7 +109,8 @@ public:
         FourBandResonatorParameters four_band_resonator_config = {},
         MultiDelayParameters multi_delay_config = {},
         RoomReverbParameters room_reverb_config = {},
-        PlexDelayParameters plex_delay_config = {}) noexcept;
+        PlexDelayParameters plex_delay_config = {},
+        bool four_band_resonator_enabled = true) noexcept;
 
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
@@ -179,6 +180,7 @@ private:
     ManualThruZeroFlangerParameters manual_thru_zero_flanger_config_{};
     PlateReverbParameters plate_reverb_config_{};
     FourBandResonatorParameters four_band_resonator_config_{};
+    bool four_band_resonator_enabled_ = true;
     MultiDelayParameters multi_delay_config_{};
     RoomReverbParameters room_reverb_config_{};
     PlexDelayParameters plex_delay_config_{};

@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -65,6 +66,9 @@ bool test_live_host_option_parser() {
                     options.room_reverb.diffuse_percent == 68.0F &&
                     options.four_band_resonator.output_level_db == 0.0F &&
                     options.four_band_resonator.balance_percent == 0.0F &&
+                    options.four_band_resonator.bypass_mode ==
+                        tabletfx::FourBandResonatorBypassMode::Thru &&
+                    options.four_band_resonator_enabled &&
                     !options.four_band_resonator.global_mix_enabled &&
                     options.four_band_resonator
                             .global_mix_offset_percentage_points == 0.0F &&
@@ -909,6 +913,27 @@ bool test_live_host_option_parser() {
                             .global_mix_offset_percentage_points == 50.0F,
                 "parse four-band Resonator Mix-page controls at their inclusive bounds")) return false;
 
+    constexpr std::array<std::string_view, 6U> resonator_bypass_args{
+        "--effect", "four-band-resonator",
+        "--four-band-resonator-enabled", "off",
+        "--four-band-resonator-bypass-mode", "mute"};
+    constexpr std::array<std::string_view, 4U> resonator_bypass_wrong_effect{
+        "--effect", "peak-limiter",
+        "--four-band-resonator-enabled", "off"};
+    constexpr std::array<std::string_view, 4U> resonator_bypass_invalid{
+        "--effect", "four-band-resonator",
+        "--four-band-resonator-bypass-mode", "mute-fx-in"};
+    if (!expect(parse_wasapi_live_host_options(
+                    resonator_bypass_args, options, error) &&
+                    !options.four_band_resonator_enabled &&
+                    options.four_band_resonator.bypass_mode ==
+                        tabletfx::FourBandResonatorBypassMode::Mute &&
+                    !parse_wasapi_live_host_options(
+                        resonator_bypass_wrong_effect, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        resonator_bypass_invalid, options, error),
+                "parse project-authored Four-band Resonator bypass and reject invalid use")) return false;
+
     constexpr std::array<std::string_view, 2U> resonator_without_effect{
         "--four-band-resonator-balance-percent", "25"};
     if (!expect(!parse_wasapi_live_host_options(
@@ -1602,6 +1627,10 @@ bool test_four_band_resonator_mix_page_live_callback() {
     FourBandResonatorParameters equivalent_mix = base_mix;
     equivalent_mix.mix = 0.5F;
 
+    FourBandResonatorParameters mute_bypass_parameters = neutral_parameters;
+    mute_bypass_parameters.bypass_mode =
+        tabletfx::FourBandResonatorBypassMode::Mute;
+
     WasapiLiveEffectProcessor default_resonator(
         WasapiLiveEffectId::four_band_resonator);
     WasapiLiveEffectProcessor neutral_resonator(
@@ -1622,6 +1651,14 @@ bool test_four_band_resonator_mix_page_live_callback() {
     WasapiLiveEffectProcessor equivalent_mix_resonator(
         WasapiLiveEffectId::four_band_resonator,
         {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, equivalent_mix);
+    WasapiLiveEffectProcessor thru_bypassed_resonator(
+        WasapiLiveEffectId::four_band_resonator,
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, neutral_parameters,
+        {}, {}, {}, false);
+    WasapiLiveEffectProcessor mute_bypassed_resonator(
+        WasapiLiveEffectId::four_band_resonator,
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, mute_bypass_parameters,
+        {}, {}, {}, false);
     constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
     if (!expect(default_resonator.supported() &&
                     neutral_resonator.supported() &&
@@ -1630,13 +1667,17 @@ bool test_four_band_resonator_mix_page_live_callback() {
                     base_mix_resonator.supported() &&
                     global_mix_resonator.supported() &&
                     equivalent_mix_resonator.supported() &&
+                    thru_bypassed_resonator.supported() &&
+                    mute_bypassed_resonator.supported() &&
                     default_resonator.configure_runtime(runtime) &&
                     neutral_resonator.configure_runtime(runtime) &&
                     output_resonator.configure_runtime(runtime) &&
                     disabled_offset_resonator.configure_runtime(runtime) &&
                     base_mix_resonator.configure_runtime(runtime) &&
                     global_mix_resonator.configure_runtime(runtime) &&
-                    equivalent_mix_resonator.configure_runtime(runtime),
+                    equivalent_mix_resonator.configure_runtime(runtime) &&
+                    thru_bypassed_resonator.configure_runtime(runtime) &&
+                    mute_bypassed_resonator.configure_runtime(runtime),
                 "prepare Four-band Resonator Mix-page live processors at 48 kHz stereo")) {
         return false;
     }
@@ -1649,6 +1690,8 @@ bool test_four_band_resonator_mix_page_live_callback() {
     std::array<float, 256U> base_mix_output{};
     std::array<float, 256U> global_mix_output{};
     std::array<float, 256U> equivalent_mix_output{};
+    std::array<float, 256U> thru_bypassed_output{};
+    std::array<float, 256U> mute_bypassed_output{};
     double neutral_difference_energy = 0.0;
     double right_level_error_energy = 0.0;
     double right_reference_energy = 0.0;
@@ -1692,6 +1735,12 @@ bool test_four_band_resonator_mix_page_live_callback() {
         WasapiLiveEffectProcessor::process_callback(
             &equivalent_mix_resonator, input.data(), 2U,
             equivalent_mix_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &thru_bypassed_resonator, input.data(), 2U,
+            thru_bypassed_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &mute_bypassed_resonator, input.data(), 2U,
+            mute_bypassed_output.data(), 2U, 128U);
 
         for (std::size_t sample = 0U; sample < input.size(); ++sample) {
             if (!std::isfinite(default_output[sample]) ||
@@ -1700,7 +1749,9 @@ bool test_four_band_resonator_mix_page_live_callback() {
                 !std::isfinite(disabled_offset_output[sample]) ||
                 !std::isfinite(base_mix_output[sample]) ||
                 !std::isfinite(global_mix_output[sample]) ||
-                !std::isfinite(equivalent_mix_output[sample])) {
+                !std::isfinite(equivalent_mix_output[sample]) ||
+                !std::isfinite(thru_bypassed_output[sample]) ||
+                !std::isfinite(mute_bypassed_output[sample])) {
                 return expect(false,
                               "Four-band Resonator Mix-page callback output remains finite");
             }
@@ -1733,6 +1784,21 @@ bool test_four_band_resonator_mix_page_live_callback() {
                 equivalent_mix_output[sample];
         }
     }
+
+    double bypass_thru_error_energy = 0.0;
+    double bypass_mute_energy = 0.0;
+    for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+        const double thru_error = static_cast<double>(
+            thru_bypassed_output[sample] - input[sample]);
+        bypass_thru_error_energy += thru_error * thru_error;
+        bypass_mute_energy += static_cast<double>(
+            mute_bypassed_output[sample]) * mute_bypassed_output[sample];
+    }
+    if (!expect(bypass_thru_error_energy == 0.0 &&
+                    bypass_mute_energy == 0.0 &&
+                    !thru_bypassed_resonator.callback_failed() &&
+                    !mute_bypassed_resonator.callback_failed(),
+                "Windows live host Resonator bypass preserves dry or mutes output according to the project mode")) return false;
     const auto allocations_after = allocation_count.load(
         std::memory_order_relaxed);
     const double disabled_offset_rms = std::sqrt(
@@ -1743,6 +1809,47 @@ bool test_four_band_resonator_mix_page_live_callback() {
     const double output_level_relative_error = std::sqrt(
         right_level_error_energy /
         std::max(1.0e-30, right_reference_energy));
+    const auto callback_p95_us = [&](WasapiLiveEffectProcessor& processor) {
+        constexpr std::size_t kWarmupCallbacks = 128U;
+        constexpr std::size_t kMeasuredCallbacks = 2000U;
+        std::array<float, 256U> output{};
+        std::vector<double> durations_us;
+        durations_us.reserve(kMeasuredCallbacks);
+        for (std::size_t callback = 0U;
+             callback < kWarmupCallbacks; ++callback) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+        }
+        for (std::size_t callback = 0U;
+             callback < kMeasuredCallbacks; ++callback) {
+            const auto start = std::chrono::steady_clock::now();
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+            const auto stop = std::chrono::steady_clock::now();
+            durations_us.push_back(
+                std::chrono::duration<double, std::micro>(stop - start)
+                    .count());
+        }
+        std::sort(durations_us.begin(), durations_us.end());
+        return durations_us[(durations_us.size() - 1U) * 95U / 100U];
+    };
+    const double active_p95_us = callback_p95_us(neutral_resonator);
+    const double thru_bypass_p95_us =
+        callback_p95_us(thru_bypassed_resonator);
+    const double mute_bypass_p95_us =
+        callback_p95_us(mute_bypassed_resonator);
+    constexpr double kCallbackDeadlineUs = 128.0 * 1.0e6 / 48000.0;
+    tabletfx::FourBandResonator resonator_memory_probe(48000.0F);
+    std::printf(
+        "WASAPI_LIVE_RESONATOR_BYPASS_BENCH frames=128 sample_rate=48000 "
+        "deadline_us=%.3f processor_object_bytes=%zu "
+        "resonator_state_bytes=%zu active_p95_pct=%.4f "
+        "thru_bypass_p95_pct=%.4f mute_bypass_p95_pct=%.4f\n",
+        kCallbackDeadlineUs, sizeof(WasapiLiveEffectProcessor),
+        resonator_memory_probe.memory_bytes(),
+        100.0 * active_p95_us / kCallbackDeadlineUs,
+        100.0 * thru_bypass_p95_us / kCallbackDeadlineUs,
+        100.0 * mute_bypass_p95_us / kCallbackDeadlineUs);
     return expect(default_resonator.ready() && neutral_resonator.ready() &&
                       output_resonator.ready() && global_mix_resonator.ready() &&
                       neutral_difference_energy == 0.0 && left_peak == 0.0F &&
@@ -1752,6 +1859,8 @@ bool test_four_band_resonator_mix_page_live_callback() {
                       allocations_before == allocations_after &&
                       !default_resonator.callback_failed() &&
                       !neutral_resonator.callback_failed() &&
+                      !thru_bypassed_resonator.callback_failed() &&
+                      !mute_bypassed_resonator.callback_failed() &&
                       !output_resonator.callback_failed() &&
                       !disabled_offset_resonator.callback_failed() &&
                       !global_mix_resonator.callback_failed() &&

@@ -193,7 +193,8 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     FourBandResonatorParameters four_band_resonator_config,
     MultiDelayParameters multi_delay_config,
     RoomReverbParameters room_reverb_config,
-    PlexDelayParameters plex_delay_config) noexcept
+    PlexDelayParameters plex_delay_config,
+    bool four_band_resonator_enabled) noexcept
     : clean_boost_(0.0F, 48000.0F, 10.0F),
       audio_driven_synth_(48000.0F),
       mono_guitar_synth_config_(mono_guitar_synth_config),
@@ -208,6 +209,7 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
       manual_thru_zero_flanger_config_(manual_thru_zero_flanger_config),
       plate_reverb_config_(plate_reverb_config),
       four_band_resonator_config_(four_band_resonator_config),
+      four_band_resonator_enabled_(four_band_resonator_enabled),
       multi_delay_config_(multi_delay_config),
       room_reverb_config_(room_reverb_config),
       plex_delay_config_(plex_delay_config),
@@ -503,7 +505,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         return false;
     }
     if (prepared_four_band_resonator &&
-        !chain_.add(*prepared_four_band_resonator, true)) {
+        !chain_.add(*prepared_four_band_resonator,
+                    four_band_resonator_enabled_)) {
         return false;
     }
     if (prepared_multi_delay && !chain_.add(*prepared_multi_delay, true)) {

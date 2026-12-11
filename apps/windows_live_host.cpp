@@ -57,6 +57,8 @@ void print_usage(const char* executable) {
                  " [--plate-low-damp-db -12..0]"
                  " [--four-band-resonator-output-level-db -24..12]"
                  " [--four-band-resonator-balance-percent -100..100]"
+                 " [--four-band-resonator-enabled on|off]"
+                 " [--four-band-resonator-bypass-mode thru|mute]"
                  " [--four-band-resonator-global-mix on|off]"
                  " [--four-band-resonator-global-mix-offset-pp -50..50]"
                  " [--multi-delay-low-cut-slope-db-oct 6|12|18|24|30|36]"
@@ -218,7 +220,8 @@ int main(int argc, char** argv) {
                                         options.four_band_resonator,
                                         options.multi_delay,
                                         options.room_reverb,
-                                        options.plex_delay);
+                                        options.plex_delay,
+                                        options.four_band_resonator_enabled);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
@@ -336,7 +339,14 @@ int main(int argc, char** argv) {
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::four_band_resonator) {
         const auto& resonator = options.four_band_resonator;
-        std::cout << ", output-level-db=" << resonator.output_level_db
+        std::cout << ", enabled="
+                  << (options.four_band_resonator_enabled ? "on" : "off")
+                  << ", bypass-mode="
+                  << (resonator.bypass_mode ==
+                              tabletfx::FourBandResonatorBypassMode::Thru
+                          ? "thru"
+                          : "mute")
+                  << ", output-level-db=" << resonator.output_level_db
                   << ", balance-percent=" << resonator.balance_percent
                   << ", global-mix="
                   << (resonator.global_mix_enabled ? "on" : "off")

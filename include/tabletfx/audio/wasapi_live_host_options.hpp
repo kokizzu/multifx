@@ -21,6 +21,7 @@ struct WasapiLiveHostOptions {
     effects::DrumMachineParameters prime_drum_machine{};
     PlateReverbParameters plate_reverb{};
     FourBandResonatorParameters four_band_resonator{};
+    bool four_band_resonator_enabled = true;
     MultiDelayParameters multi_delay{};
     RoomReverbParameters room_reverb{};
     PlexDelayParameters plex_delay{};
