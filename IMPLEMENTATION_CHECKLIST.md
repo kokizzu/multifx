@@ -774,6 +774,20 @@ Status marks in the first column mean: [x] implemented and verified, [~] partial
 - [ ] Expose the existing Pitch Sequence ID 74 through the Windows WASAPI live host, preserving the `run=false` default. Add focused option parsing, callback output/default identity, bounded controls, and zero-allocation regression coverage; run local guitar fixture playback where the host harness supports it, MinGW cross-build, and a callback CPU/state/latency measurement.
 - [ ] Fender settings/algorithm parity, human listening, hardware behavior, and target-device latency/load remain unverified.
 
+## Windows WASAPI live-host coverage — selected flagship effects (2026-12-11)
+
+- [x] Read-only registry audit: the WASAPI live processor accepts one selected effect plus output EQ and limiter and currently has 28 effect IDs. Pitch Sequence ID 74 is separately recorded above. The following existing categorized native/browser effects have no live-host ID/configuration/processor branch; these are project host gaps, not missing DSP algorithms or vendor-parity claims. The audit reused existing per-effect state/latency records and focused test targets; no build ran during the audit.
+- [ ] Fender Tone Master Pro Tube Bias Tremolo, picker ID 154 — 216 B native / 180 B active WASM; 0 fixed frames; no process allocation. Existing targets: `make test-tone-master-tube-bias-tremolo`, `make web-test-tone-master-tube-bias-tremolo`.
+- [ ] Stereo Harmonic Tremolo, picker ID 133 — 136 B native; no delay line/lookahead, 0 added frames, no process allocation. Existing targets: `make test-stereo-harmonic-tremolo`, `make web-test-stereo-harmonic-tremolo`.
+- [ ] Fractal Barber Pole Phaser, picker ID 145 — 344 B native / 340 B active WASM; 0 fixed frames; no process allocation. Existing targets: `make test-barber-pole-phaser`, `make web-test-barber-pole-phaser`.
+- [ ] XRecer XR1 Mice Distortion, picker ID 151 — 104 B native / 92 B active WASM; 0 fixed frames; no process allocation. Existing targets: `make test-mice-distortion`, `make web-test-mice-distortion`.
+- [ ] XRecer XR1 Wow Flutter, picker ID 150 — 1,736 B native / 1,704 B active WASM; dry path 0 fixed frames, wet tap centered at 2 ms with ±1.5 ms variation. Existing targets: `make test-xr1-wow-flutter`, `make test-xr1-wow-flutter-browser`.
+- [ ] Helix Stadium Feedbacker, picker ID 148 — 200 B native / 168 B active WASM; 0 fixed dry latency; recorded generated-tone onset varies by mode/input from about 9–29 ms. Existing targets: `make test-feedbacker`, `make web-test-feedbacker`.
+- [ ] Helix Stadium Tesselator Delay, picker ID 140 — 768,200 B native / 768,160 B active WASM; 0 fixed dry frames; preallocated stereo history. Existing targets: `make test-tesselator-delay`, `make web-test-tesselator-delay`.
+- [ ] Helix Stadium Poly Sustain, picker ID 91 — 552,816 B native / 548,132 B active WASM; 0 fixed dry frames and 256-frame / 5.33 ms wet shifter latency. Existing targets: `make test-poly-sustain`, `make web-smoke-poly-sustain`.
+- [ ] HeadRush Prime BBD Delay, picker ID 147 — 768,120 B native / 768,076 B active WASM; two-second stereo ring and 0 fixed dry frames. Existing targets: `make test-prime-bbd-delay`, `make web-test-prime-bbd-delay`.
+- [ ] For each route, preserve the existing parameter defaults and behavior; add focused Windows parser/callback coverage, MinGW cross-build, fixture-based output checks where the host harness permits, and callback CPU/state/latency/allocation measurements. Commit and verify each route separately before proceeding. Large-state processors remain lower priority until the small-state routes are complete.
+
 ## Fender Tone Master Pro Prismatic Delay source audit (2026-12-07)
 
 - [x] Rechecked Fender's live firmware history: v1.8.45 (2026-06-03) adds Prismatic Delay under Delay; v1.8.87 (2026-11-23) is the latest listed release and adds no Prismatic controls. Installed hardware firmware remains unknown. Fender's v1.8 article calls it a Fender-designed pitched delay.

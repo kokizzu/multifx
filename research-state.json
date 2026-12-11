@@ -56,7 +56,7 @@
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Resume the six-model comparison at the next exact-source-supported implementation gap after the Rhythm Tap bypass checkpoint. Complete and publish one feature at a time; preserve independent research queues.",
+    "next_feature": "Add the missing Windows WASAPI live-host route for project Pitch Sequence ID 74 (preserve run=false by default), then add the nine separately queued existing-effect routes. Complete, validate, commit, push, and verify one route at a time; preserve independent research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
@@ -5771,6 +5771,20 @@
       "qualification": "The v1.1.100 guide is pre-v1.8.45; v1.8.58 is a stability fix, not a parameter specification. The installed device firmware is unknown. Project controls do not establish Fender settings or parity."
     },
     {
+      "device": "Windows WASAPI live host — selected flagship effects",
+      "feature": "Add live-host routes for nine existing categorized effects absent from the current 28-ID registry",
+      "source": "Read-only architecture and coverage audit completed 2026-12-11. Compared WasapiLiveEffectId, host options/configuration, processor dispatch, and current native/browser effect records. The host processes one selected effect, then output EQ and limiter. Existing per-effect memory/latency figures and focused native/browser tests are recorded in IMPLEMENTATION_CHECKLIST.md; this audit made no DSP changes or builds.",
+      "source_urls": [
+        "https://github.com/kokizzu/multifx/blob/main/include/tabletfx/audio/wasapi_live_effect_processor.hpp",
+        "https://github.com/kokizzu/multifx/blob/main/include/tabletfx/audio/wasapi_live_host_options.hpp",
+        "https://github.com/kokizzu/multifx/blob/main/src/audio/wasapi_live_effect_processor.cpp",
+        "https://github.com/kokizzu/multifx/blob/main/IMPLEMENTATION_CHECKLIST.md"
+      ],
+      "status": "Confirmed missing Windows live-host routes for Fender Tube Bias Tremolo ID 154, Stereo Harmonic Tremolo ID 133, Fractal Barber Pole Phaser ID 145, XR1 Mice Distortion ID 151 and Wow Flutter ID 150, Stadium Feedbacker ID 148, Tesselator ID 140 and Poly Sustain ID 91, and HeadRush Prime BBD Delay ID 147. Pitch Sequence ID 74 is a separate, higher-priority route recorded in the Fender source audit. Route one existing processor per checkpoint, retain its project-authored defaults, test Windows callback behavior and MinGW build, and measure CPU/state/latency/allocations. No tests/builds were run during this read-only audit.",
+      "known_controls": "These are project host-coverage tasks for already implemented processors; use existing project parameter records and defaults. The manufacturer does not publish comparable DSP usage for these records.",
+      "qualification": "Exposing an existing processor does not add picker membership, change active-model counts, or establish manufacturer settings, DSP, routing, or sound parity. Tesselator, Poly Sustain, and Prime BBD Delay have substantial existing state and remain after the small-state routes."
+    },
+    {
       "device": "Line 6 Helix Stadium XL",
       "feature": "Stadium Poly Sustain and remaining Synth, Delay, Reverb, Looper, and block behavior",
       "source": "Helix Stadium Effects and Dynamic DSP manuals identifying v1.4 documentation; current model catalogue; Line 6 Stadium Attack/Decay demonstration dated 2026-08-17; hardware v1.4.2 release notes checked 2026-12-08.",
@@ -8732,7 +8746,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Continue the six-model flagship comparison from its existing source-supported queue. Reconcile current picker/documentation gaps and choose the next independently testable effect; skip documentation-limited items unless new primary evidence appears. Keep the separate expression-volume, footswitch-display, and general-research cursors unchanged.",
+    "next_feature": "Continue the six-model comparison with the missing Windows WASAPI Pitch Sequence ID 74 route, then the nine individually tracked existing-effect routes in next_research. After those routes, resume source-backed DSP/control gaps and re-audit the selected comparison. Keep the separate expression-volume, footswitch-display, and general-research cursors unchanged.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }
