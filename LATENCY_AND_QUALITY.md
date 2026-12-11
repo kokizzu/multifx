@@ -2812,6 +2812,26 @@ whole-chain CPU, Android/Windows device timing, or a hardware DSP-meter reading.
 Human listening, physical XR1/RAT comparison, installed XR1 firmware, and
 target-device runtime/timing remain manual or unknown.
 
+### Windows WASAPI host route (2026-12-11)
+
+The live host exposes the existing project-authored effect as
+`--effect mice-distortion`, with project defaults and bounded CLI controls.
+This adds no picker row or effect-processing stage beyond the selected Mice
+Distortion processor. At 48 kHz stereo/128 frames, effect state is **104 B**
+and the WASAPI processor object is **5,680 B**; fixed sample latency remains
+zero. A 1,024-callback Linux Release smoke measured p50/p95/p99/max at
+**0.0600/0.0604/0.0893/0.8336%** of the 2.667 ms deadline, with **0/1,024**
+misses and **0** callback allocations. The measurement includes the full
+processor callback, output EQ, limiter, and host wrapper; it excludes Windows
+endpoint/COM/device scheduling and is not an isolated effect-only CPU delta.
+
+The callback processed 48,000 frames of the existing local Guitar-TECHS stereo
+DI with output-vs-dry RMS difference **0.14113123**, shared-DSP comparison RMS
+error **0.00000000**, and zero callback allocations. `make -s
+test-windows-host`, `make -s windows-cross-build`, and full `make -s test`
+(168/168 CTests) pass. Physical Windows playback and listening remain manual;
+these project measurements do not establish XR1 or RAT parity.
+
 ## XR1-inspired Phrase Looper Single Play transport — 2026-12-06
 
 The official XR1 User Manual V1.1.0 Looper page (checked 2026-12-05) documents Single Play as a state-dependent transport: from stopped, play once; while playing, finish the current pass and stop; during first-pass recording, finish/save then play once; during overdub, finish/save and stop at the pass end. This is a manual revision, not installed-firmware evidence, and applicability to Simple Looper remains unknown. The FAQ does not identify the Quantize block variant or publish subdivisions/defaults or tempo-change behavior. [XR1 Looper manual](https://wiki.xrecer.com/docs/looper/index.html) · [XR1 FAQ](https://www.xrecer.com/pages/faq)

@@ -31,6 +31,7 @@ struct WasapiLiveHostOptions {
     WasapiStandardDelayConfig standard_delay{};
     StepTremoloParameters step_tremolo{};
     StereoHarmonicTremoloParameters stereo_harmonic_tremolo{};
+    MiceDistortionParameters mice_distortion{};
     effects::PitchSequenceParameters pitch_sequence{};
     XR1GlobalEQParameters output_eq{};
 

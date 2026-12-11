@@ -36,7 +36,7 @@ void print_usage(const char* executable) {
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
                  "four-band-resonator|multi-delay|room-reverb|hall-reverb|plex-delay|"
                  "rhythm-tap-delay|chorus|delay|step-tremolo|pitch-sequence|"
-                 "stereo-harmonic-tremolo]"
+                 "stereo-harmonic-tremolo|mice-distortion]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -118,6 +118,11 @@ void print_usage(const char* executable) {
                  " [--stereo-harmonic-tremolo-width 0..1]"
                  " [--stereo-harmonic-tremolo-mix 0..1]"
                  " [--stereo-harmonic-tremolo-smoothing-ms 0..100]"
+                 " [--mice-distortion-distortion 0..1]"
+                 " [--mice-distortion-filter 0..1]"
+                 " [--mice-distortion-volume-db -24..12]"
+                 " [--mice-distortion-mix 0..1]"
+                 " [--mice-distortion-smoothing-ms 0..100]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -161,6 +166,8 @@ void print_usage(const char* executable) {
               << "stereo-harmonic-tremolo uses the project-authored alternating-band "
                  "processor and its own defaults; CLI controls are not Fender values "
                  "or sound parity.\n"
+              << "mice-distortion uses the project-authored soft-clip/filter stage; "
+                 "all controls are project settings, not XR1/RAT values or parity.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
                  "Loudness mappings from the documented control roles; "
                  "defaults are Drive 0.25, Freq 0.5, Loudness 0 dB.\n"
@@ -325,6 +332,12 @@ int main(int argc, char** argv) {
         !processor.configure_stereo_harmonic_tremolo(
             options.stereo_harmonic_tremolo)) {
         std::cerr << "Could not configure Stereo Harmonic Tremolo before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::mice_distortion &&
+        !processor.configure_mice_distortion(options.mice_distortion)) {
+        std::cerr << "Could not configure Mice Distortion before WASAPI startup.\n";
         return 1;
     }
 

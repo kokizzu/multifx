@@ -213,6 +213,7 @@ bool parse_wasapi_live_host_options(
     bool standard_delay_option_seen = false;
     bool step_tremolo_option_seen = false;
     bool stereo_harmonic_tremolo_option_seen = false;
+    bool mice_distortion_option_seen = false;
     bool pitch_sequence_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -1006,6 +1007,51 @@ bool parse_wasapi_live_host_options(
             stereo_harmonic_tremolo_option_seen = true;
             continue;
         }
+        if (option == "--mice-distortion-distortion" ||
+            option == "--mice-distortion-filter" ||
+            option == "--mice-distortion-volume-db" ||
+            option == "--mice-distortion-mix" ||
+            option == "--mice-distortion-smoothing-ms") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--mice-distortion-distortion") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--mice-distortion-distortion must be within 0..1";
+                    return false;
+                }
+                parsed.mice_distortion.distortion = value;
+            } else if (option == "--mice-distortion-filter") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--mice-distortion-filter must be within 0..1";
+                    return false;
+                }
+                parsed.mice_distortion.filter = value;
+            } else if (option == "--mice-distortion-volume-db") {
+                if (value < -24.0F || value > 12.0F) {
+                    error = "--mice-distortion-volume-db must be within -24..12 dB";
+                    return false;
+                }
+                parsed.mice_distortion.volume_db = value;
+            } else if (option == "--mice-distortion-mix") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--mice-distortion-mix must be within 0..1";
+                    return false;
+                }
+                parsed.mice_distortion.mix = value;
+            } else {
+                if (value < 0.0F || value > 100.0F) {
+                    error = "--mice-distortion-smoothing-ms must be within 0..100 ms";
+                    return false;
+                }
+                parsed.mice_distortion.smoothing_ms = value;
+            }
+            mice_distortion_option_seen = true;
+            continue;
+        }
         if (option == "--prime-drum-accent-select") {
             if (argument >= arguments.size()) {
                 error = "--prime-drum-accent-select requires kick, snare, hi-hat, tom, or crash";
@@ -1633,6 +1679,11 @@ bool parse_wasapi_live_host_options(
         parsed.selected_effect !=
             WasapiLiveEffectId::stereo_harmonic_tremolo) {
         error = "Stereo Harmonic Tremolo controls require --effect stereo-harmonic-tremolo";
+        return false;
+    }
+    if (mice_distortion_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::mice_distortion) {
+        error = "Mice Distortion controls require --effect mice-distortion";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

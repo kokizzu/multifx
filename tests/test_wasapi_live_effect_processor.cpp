@@ -4,6 +4,7 @@
 #include "tabletfx/effects/multi_delay.hpp"
 #include "tabletfx/effects/pitch_sequence.hpp"
 #include "tabletfx/effects/plex_delay.hpp"
+#include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
 
 #include <algorithm>
@@ -2903,6 +2904,253 @@ bool test_stereo_harmonic_tremolo_wasapi_path() {
                   "local guitar DI produces shared Stereo Harmonic Tremolo output through the WASAPI processor callback");
 }
 
+bool test_mice_distortion_option_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    const auto defaults = tabletfx::MiceDistortionParameters{};
+    if (!expect(options.mice_distortion.distortion == defaults.distortion &&
+                    options.mice_distortion.filter == defaults.filter &&
+                    options.mice_distortion.volume_db == defaults.volume_db &&
+                    options.mice_distortion.mix == defaults.mix &&
+                    options.mice_distortion.smoothing_ms ==
+                        defaults.smoothing_ms,
+                "Windows Mice Distortion starts with project defaults")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 2U> default_args{
+        "--effect", "mice-distortion"};
+    if (!expect(parse_wasapi_live_host_options(default_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::mice_distortion &&
+                    options.mice_distortion.distortion == defaults.distortion &&
+                    options.mice_distortion.filter == defaults.filter &&
+                    options.mice_distortion.mix == defaults.mix,
+                "select Mice Distortion using its project defaults")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 12U> valid_args{
+        "--effect", "mice-distortion",
+        "--mice-distortion-distortion", "1",
+        "--mice-distortion-filter", "0",
+        "--mice-distortion-volume-db", "12",
+        "--mice-distortion-mix", "0",
+        "--mice-distortion-smoothing-ms", "100"};
+    if (!expect(parse_wasapi_live_host_options(valid_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::mice_distortion &&
+                    options.mice_distortion.distortion == 1.0F &&
+                    options.mice_distortion.filter == 0.0F &&
+                    options.mice_distortion.volume_db == 12.0F &&
+                    options.mice_distortion.mix == 0.0F &&
+                    options.mice_distortion.smoothing_ms == 100.0F,
+                "parse bounded project Mice Distortion controls")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "peak-limiter", "--mice-distortion-filter", "0.5"};
+    constexpr std::array<std::string_view, 4U> bad_distortion{
+        "--effect", "mice-distortion", "--mice-distortion-distortion", "1.01"};
+    constexpr std::array<std::string_view, 4U> bad_volume{
+        "--effect", "mice-distortion", "--mice-distortion-volume-db", "-24.1"};
+    constexpr std::array<std::string_view, 4U> bad_smoothing{
+        "--effect", "mice-distortion", "--mice-distortion-smoothing-ms", "100.1"};
+    return expect(!parse_wasapi_live_host_options(wrong_effect, options, error) &&
+                      error.find("require --effect mice-distortion") !=
+                          std::string::npos &&
+                      !parse_wasapi_live_host_options(bad_distortion, options,
+                                                      error) &&
+                      !parse_wasapi_live_host_options(bad_volume, options,
+                                                      error) &&
+                      !parse_wasapi_live_host_options(bad_smoothing, options,
+                                                      error),
+                  "reject Mice Distortion controls on other effects and outside project bounds");
+}
+
+bool test_mice_distortion_wasapi_path() {
+    using tabletfx::MiceDistortion;
+    using tabletfx::MiceDistortionParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    MiceDistortionParameters parameters;
+    parameters.distortion = 0.8F;
+    parameters.filter = 0.4F;
+    parameters.volume_db = -12.0F;
+    parameters.mix = 1.0F;
+    parameters.smoothing_ms = 0.0F;
+
+    WasapiLiveEffectProcessor processor(WasapiLiveEffectId::mice_distortion);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    if (!expect(processor.supported() &&
+                    processor.configure_mice_distortion(parameters) &&
+                    !wrong_effect.configure_mice_distortion(parameters) &&
+                    processor.configure_runtime(runtime) &&
+                    !processor.configure_mice_distortion(parameters),
+                "configure Mice Distortion before WASAPI callback startup only")) {
+        return false;
+    }
+
+    MiceDistortion reference(48000.0F, parameters);
+    if (!expect(processor.mice_distortion_memory_bytes() ==
+                    reference.memory_bytes() &&
+                    reference.memory_bytes() == sizeof(MiceDistortion),
+                "report exact fixed Mice Distortion state")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> expected{};
+    std::array<float, 256U> actual{};
+    double changed_energy = 0.0;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 40U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const double phase =
+                6.28318530717958647692 * absolute_frame / 48000.0;
+            input[frame * 2U] =
+                static_cast<float>(0.17 * std::sin(phase * 173.0));
+            input[frame * 2U + 1U] =
+                static_cast<float>(0.13 * std::cos(phase * 311.0));
+        }
+        expected = input;
+        reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            if (!std::isfinite(actual[sample]) ||
+                std::fabs(actual[sample] - expected[sample]) > 1.0e-5F) {
+                return expect(false,
+                              "Windows callback output matches shared Mice Distortion DSP");
+            }
+            const double delta =
+                static_cast<double>(actual[sample]) - input[sample];
+            changed_energy += delta * delta;
+        }
+        if (!expect(!processor.callback_failed(),
+                    "Mice Distortion WASAPI callback remains valid")) {
+            return false;
+        }
+    }
+    if (!expect(changed_energy > 1.0e-3 &&
+                    allocation_count.load(std::memory_order_relaxed) ==
+                        allocations_before,
+                "Mice Distortion changes audio without callback allocation")) {
+        return false;
+    }
+
+    constexpr std::size_t kTimedCallbacks = 1024U;
+    constexpr double kDeadlineUs = 128.0 * 1000000.0 / 48000.0;
+    std::array<double, kTimedCallbacks> callback_us{};
+    const std::size_t benchmark_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    std::size_t deadline_misses = 0U;
+    for (std::size_t callback = 0U; callback < kTimedCallbacks; ++callback) {
+        const auto start = std::chrono::steady_clock::now();
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        const auto stop = std::chrono::steady_clock::now();
+        callback_us[callback] =
+            std::chrono::duration<double, std::micro>(stop - start).count();
+        deadline_misses += callback_us[callback] > kDeadlineUs ? 1U : 0U;
+    }
+    const std::size_t benchmark_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(callback_us.begin(), callback_us.end());
+    const auto percentile_us = [&](std::size_t percentile) {
+        return callback_us[(callback_us.size() * percentile + 99U) / 100U - 1U];
+    };
+    std::printf(
+        "WASAPI_LIVE_MICE_DISTORTION_BENCH frames=128 "
+        "sample_rate=48000 deadline_us=%.3f processor_object_bytes=%zu "
+        "effect_state_bytes=%zu host_callback_p50_p95_p99_max_pct=%.4f/%.4f/%.4f/%.4f "
+        "deadline_misses=%zu/%zu callback_allocations=%zu\n",
+        kDeadlineUs, sizeof(processor), processor.mice_distortion_memory_bytes(),
+        100.0 * percentile_us(50U) / kDeadlineUs,
+        100.0 * percentile_us(95U) / kDeadlineUs,
+        100.0 * percentile_us(99U) / kDeadlineUs,
+        100.0 * callback_us.back() / kDeadlineUs,
+        deadline_misses, kTimedCallbacks,
+        benchmark_allocations_after - benchmark_allocations_before);
+    if (!expect(benchmark_allocations_before == benchmark_allocations_after &&
+                    !processor.callback_failed(),
+                "measured Mice Distortion host callbacks stay allocation-free")) {
+        return false;
+    }
+
+    std::vector<float> fixture_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(fixture_samples, fixture_found)) {
+        return expect(false,
+                      "decode the existing local Guitar-TECHS stereo DI fixture");
+    }
+    if (!fixture_found) {
+        std::puts("WASAPI_LIVE_MICE_DISTORTION_FIXTURE_SKIPPED reason=local Guitar-TECHS fixture unavailable");
+        return true;
+    }
+
+    WasapiLiveEffectProcessor fixture_processor(
+        WasapiLiveEffectId::mice_distortion);
+    if (!expect(fixture_processor.configure_mice_distortion(parameters) &&
+                    fixture_processor.configure_runtime(runtime),
+                "prepare Mice Distortion host route for local guitar DI")) {
+        return false;
+    }
+    MiceDistortion fixture_reference(48000.0F, parameters);
+    double fixture_changed_energy = 0.0;
+    double fixture_reference_error_energy = 0.0;
+    const std::size_t fixture_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t offset = 0U; offset < fixture_samples.size();
+         offset += input.size()) {
+        std::copy_n(fixture_samples.begin() +
+                        static_cast<std::ptrdiff_t>(offset),
+                    input.size(), input.begin());
+        expected = input;
+        fixture_reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &fixture_processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double dry_difference =
+                static_cast<double>(actual[sample]) - input[sample];
+            const double reference_error =
+                static_cast<double>(actual[sample]) - expected[sample];
+            fixture_changed_energy += dry_difference * dry_difference;
+            fixture_reference_error_energy += reference_error * reference_error;
+        }
+    }
+    const std::size_t fixture_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double fixture_sample_count =
+        static_cast<double>(fixture_samples.size());
+    const double fixture_difference_rms =
+        std::sqrt(fixture_changed_energy / fixture_sample_count);
+    const double fixture_reference_error_rms =
+        std::sqrt(fixture_reference_error_energy / fixture_sample_count);
+    std::printf(
+        "WASAPI_LIVE_MICE_DISTORTION_GUITAR_FIXTURE frames=%zu "
+        "difference_rms=%.8f shared_dsp_error_rms=%.8f callback_allocations=%zu\n",
+        fixture_samples.size() / 2U, fixture_difference_rms,
+        fixture_reference_error_rms,
+        fixture_allocations_after - fixture_allocations_before);
+    return expect(fixture_difference_rms > 1.0e-5 &&
+                      fixture_reference_error_rms < 1.0e-5 &&
+                      fixture_allocations_before == fixture_allocations_after &&
+                      !fixture_processor.callback_failed(),
+                  "local guitar DI matches shared Mice Distortion output without callback allocation");
+}
+
 bool test_pitch_sequence_option_parser() {
     using tabletfx::DelayDivision;
     using tabletfx::DelayTimeMode;
@@ -3334,6 +3582,8 @@ int main() {
     if (!test_live_host_option_parser()) return 1;
     if (!test_stereo_harmonic_tremolo_option_parser()) return 1;
     if (!test_stereo_harmonic_tremolo_wasapi_path()) return 1;
+    if (!test_mice_distortion_option_parser()) return 1;
+    if (!test_mice_distortion_wasapi_path()) return 1;
     if (!test_pitch_sequence_option_parser()) return 1;
     if (!test_pitch_sequence_wasapi_path()) return 1;
     if (!test_step_tremolo_option_parser()) return 1;
@@ -3353,6 +3603,9 @@ int main() {
     if (!expect(parse_wasapi_live_effect_id("stereo-harmonic-tremolo", selected) &&
                     wasapi_live_effect_id(selected) == "stereo-harmonic-tremolo",
                 "stable Windows Stereo Harmonic Tremolo ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("mice-distortion", selected) &&
+                    wasapi_live_effect_id(selected) == "mice-distortion",
+                "stable Windows Mice Distortion ID")) return 1;
     constexpr std::array<std::pair<std::string_view, WasapiLiveEffectId>, 5U>
         compressor_effects{{
             {"pedal-compressor", WasapiLiveEffectId::pedal_compressor},

@@ -151,6 +151,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::stereo_harmonic_tremolo;
         return true;
     }
+    if (text == "mice-distortion") {
+        effect = WasapiLiveEffectId::mice_distortion;
+        return true;
+    }
     return false;
 }
 
@@ -216,6 +220,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "pitch-sequence";
     case WasapiLiveEffectId::stereo_harmonic_tremolo:
         return "stereo-harmonic-tremolo";
+    case WasapiLiveEffectId::mice_distortion:
+        return "mice-distortion";
     }
     return {};
 }
@@ -357,6 +363,16 @@ bool WasapiLiveEffectProcessor::configure_stereo_harmonic_tremolo(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_mice_distortion(
+    const MiceDistortionParameters& parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::mice_distortion ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    mice_distortion_config_ = MiceDistortion::sanitize(parameters);
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_five_band_eq_band_enabled(
     std::size_t band, bool enabled) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::five_band_parametric_eq ||
@@ -453,6 +469,11 @@ std::size_t WasapiLiveEffectProcessor::stereo_harmonic_tremolo_memory_bytes()
         : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::mice_distortion_memory_bytes()
+    const noexcept {
+    return mice_distortion_ ? mice_distortion_->memory_bytes() : 0U;
+}
+
 bool WasapiLiveEffectProcessor::configure_runtime(
     const WasapiRuntimeInfo& runtime) noexcept {
     if (!supported_ || ready_.load(std::memory_order_acquire) ||
@@ -507,6 +528,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<StepTremolo> prepared_step_tremolo;
     std::unique_ptr<effects::PitchSequence> prepared_pitch_sequence;
     std::unique_ptr<StereoHarmonicTremolo> prepared_stereo_harmonic_tremolo;
+    std::unique_ptr<MiceDistortion> prepared_mice_distortion;
     std::unique_ptr<Effect> prepared_compressor;
     bool guitar_graphic_eq_active = false;
     try {
@@ -617,6 +639,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                 std::make_unique<StereoHarmonicTremolo>(
                     sample_rate, stereo_harmonic_tremolo_config_);
         }
+        if (selected_effect_ == WasapiLiveEffectId::mice_distortion) {
+            prepared_mice_distortion = std::make_unique<MiceDistortion>(
+                sample_rate, mice_distortion_config_);
+        }
         switch (selected_effect_) {
         case WasapiLiveEffectId::pedal_compressor:
             prepared_compressor = std::make_unique<PedalCompressor>(sample_rate);
@@ -711,6 +737,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_stereo_harmonic_tremolo, true)) {
         return false;
     }
+    if (prepared_mice_distortion &&
+        !chain_.add(*prepared_mice_distortion, true)) {
+        return false;
+    }
     if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
         return false;
     }
@@ -747,6 +777,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     pitch_sequence_ = std::move(prepared_pitch_sequence);
     stereo_harmonic_tremolo_ =
         std::move(prepared_stereo_harmonic_tremolo);
+    mice_distortion_ = std::move(prepared_mice_distortion);
     compressor_effect_ = std::move(prepared_compressor);
     for (std::size_t band = 0U; band < five_band_eq_config_.bands.size(); ++band) {
         const bool enabled = five_band_eq_config_.bands[band].enabled;

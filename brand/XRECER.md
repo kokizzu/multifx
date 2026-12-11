@@ -111,6 +111,20 @@ functional implementation with locally chosen controls and processing. The
 manufacturer source supports the model name/category/reference only; it does
 not establish XR1 or RAT circuit, DSP, settings, or sound parity.
 
+The Windows WASAPI host now exposes this existing processor as
+`--effect mice-distortion`. Project CLI controls are Distortion 0–1 (0.35),
+Filter 0–1 (0.25), Volume −24…+12 dB (0 dB), project-only Mix 0–1 (1.0), and
+project-only smoothing 0–100 ms (10 ms). The route creates the same project
+processor with the active sample rate; it adds no picker row and makes no XR1 or
+RAT control, circuit, DSP, or sound-parity claim. `make -s test-windows-host`
+checks bounded parsing, project defaults, callback output against the shared
+processor, local Guitar-TECHS DI, and zero callback allocations. At 48 kHz
+stereo/128 frames it uses 104 B effect state and a 5,680 B processor object,
+with zero added sample latency. Linux Release callback p95/p99/max used
+0.0604/0.0893/0.8336% of a 2.667 ms budget over 1,024 callbacks, with no
+deadline misses or allocations. The MinGW host/test build passes; physical
+Windows endpoint playback and target-device timing remain manual.
+
 ### Looper and Doubler Level
 
 The XR1 User Manual V1.1.0 Looper page documents a **Doubler Level** range of
