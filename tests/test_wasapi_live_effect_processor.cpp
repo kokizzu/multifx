@@ -7,6 +7,7 @@
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
 #include "tabletfx/effects/tone_master_tube_bias_tremolo.hpp"
+#include "tabletfx/effects/xr1_wow_flutter.hpp"
 
 #include <algorithm>
 #include <array>
@@ -3431,6 +3432,315 @@ bool test_barber_pole_phaser_wasapi_path() {
                   "local guitar DI matches shared Barber Pole Phaser output without callback allocation");
 }
 
+bool test_xr1_wow_flutter_option_parser() {
+    using tabletfx::Xr1WowFlutterParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    const Xr1WowFlutterParameters defaults;
+    if (!expect(options.xr1_wow_flutter.wow_rate_hz == defaults.wow_rate_hz &&
+                    options.xr1_wow_flutter.wow_depth_ms == defaults.wow_depth_ms &&
+                    options.xr1_wow_flutter.flutter_rate_hz ==
+                        defaults.flutter_rate_hz &&
+                    options.xr1_wow_flutter.flutter_depth_ms ==
+                        defaults.flutter_depth_ms &&
+                    options.xr1_wow_flutter.mix == defaults.mix &&
+                    options.xr1_wow_flutter.smoothing_ms ==
+                        defaults.smoothing_ms,
+                "Windows Wow Flutter starts at its safe project defaults")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 2U> select_args{
+        "--effect", "xr1-wow-flutter"};
+    if (!expect(parse_wasapi_live_host_options(select_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::xr1_wow_flutter &&
+                    wasapi_live_effect_id(options.selected_effect) ==
+                        "xr1-wow-flutter" &&
+                    options.xr1_wow_flutter.mix == defaults.mix,
+                "select existing Wow Flutter ID 150 by its stable ID")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 14U> bounded_args{
+        "--effect", "xr1-wow-flutter",
+        "--wow-flutter-wow-rate-hz", "2",
+        "--wow-flutter-wow-depth-ms", "1",
+        "--wow-flutter-flutter-rate-hz", "12",
+        "--wow-flutter-flutter-depth-ms", "0.5",
+        "--wow-flutter-mix", "1",
+        "--wow-flutter-smoothing-ms", "0"};
+    if (!expect(parse_wasapi_live_host_options(bounded_args, options, error) &&
+                    options.xr1_wow_flutter.wow_rate_hz == 2.0F &&
+                    options.xr1_wow_flutter.wow_depth_ms == 1.0F &&
+                    options.xr1_wow_flutter.flutter_rate_hz == 12.0F &&
+                    options.xr1_wow_flutter.flutter_depth_ms == 0.5F &&
+                    options.xr1_wow_flutter.mix == 1.0F &&
+                    options.xr1_wow_flutter.smoothing_ms == 0.0F,
+                "parse bounded project Wow Flutter controls")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "peak-limiter", "--wow-flutter-mix", "0.5"};
+    constexpr std::array<std::string_view, 4U> bad_rate{
+        "--effect", "xr1-wow-flutter", "--wow-flutter-wow-rate-hz", "2.01"};
+    constexpr std::array<std::string_view, 4U> bad_depth{
+        "--effect", "xr1-wow-flutter", "--wow-flutter-flutter-depth-ms", "-0.01"};
+    constexpr std::array<std::string_view, 4U> bad_mix{
+        "--effect", "xr1-wow-flutter", "--wow-flutter-mix", "1.01"};
+    constexpr std::array<std::string_view, 4U> bad_smoothing{
+        "--effect", "xr1-wow-flutter", "--wow-flutter-smoothing-ms", "1000.1"};
+    return expect(!parse_wasapi_live_host_options(wrong_effect, options, error) &&
+                      error.find("require --effect xr1-wow-flutter") !=
+                          std::string::npos &&
+                      !parse_wasapi_live_host_options(bad_rate, options, error) &&
+                      !parse_wasapi_live_host_options(bad_depth, options, error) &&
+                      !parse_wasapi_live_host_options(bad_mix, options, error) &&
+                      !parse_wasapi_live_host_options(bad_smoothing, options,
+                                                      error),
+                  "reject Wow Flutter controls on other effects and invalid bounds");
+}
+
+bool test_xr1_wow_flutter_wasapi_path() {
+    using tabletfx::Xr1WowFlutter;
+    using tabletfx::Xr1WowFlutterParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    Xr1WowFlutterParameters parameters;
+    parameters.wow_rate_hz = 0.8F;
+    parameters.wow_depth_ms = 0.7F;
+    parameters.flutter_rate_hz = 8.0F;
+    parameters.flutter_depth_ms = 0.3F;
+    parameters.mix = 0.65F;
+
+    WasapiLiveEffectProcessor processor(WasapiLiveEffectId::xr1_wow_flutter);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    if (!expect(processor.supported() &&
+                    processor.configure_xr1_wow_flutter(parameters) &&
+                    !wrong_effect.configure_xr1_wow_flutter(parameters) &&
+                    processor.configure_runtime(runtime) &&
+                    !processor.configure_xr1_wow_flutter(parameters),
+                "configure Wow Flutter before WASAPI startup only")) {
+        return false;
+    }
+
+    Xr1WowFlutter reference(48000.0F, 2U, parameters);
+    if (!expect(processor.xr1_wow_flutter_memory_bytes() ==
+                    reference.memory_bytes() &&
+                    reference.memory_bytes() == 1736U,
+                "report the preallocated 48 kHz stereo Wow Flutter state")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> expected{};
+    std::array<float, 256U> actual{};
+    double changed_energy = 0.0;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 40U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const float sample = static_cast<float>(
+                0.12 * std::sin(6.28318530717958647692 * 233.0 *
+                                absolute_frame / 48000.0) +
+                0.08 * std::sin(6.28318530717958647692 * 1471.0 *
+                               absolute_frame / 48000.0));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        expected = input;
+        reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            if (!std::isfinite(actual[sample]) ||
+                std::fabs(actual[sample] - expected[sample]) > 1.0e-5F) {
+                return expect(false,
+                              "Windows callback output matches shared Wow Flutter DSP");
+            }
+            const double delta =
+                static_cast<double>(actual[sample]) - input[sample];
+            changed_energy += delta * delta;
+        }
+        if (!expect(!processor.callback_failed(),
+                    "Wow Flutter WASAPI callback remains valid")) {
+            return false;
+        }
+    }
+    if (!expect(changed_energy > 1.0e-5 &&
+                    allocation_count.load(std::memory_order_relaxed) ==
+                        allocations_before,
+                "Wow Flutter changes audio without callback allocation")) {
+        return false;
+    }
+
+    constexpr std::size_t kWarmupCallbacks = 512U;
+    constexpr std::size_t kTimedCallbacks = 20000U;
+    constexpr double kDeadlineUs = 128.0 * 1000000.0 / 48000.0;
+    std::array<double, kTimedCallbacks> callback_us{};
+    std::array<double, kTimedCallbacks> baseline_callback_us{};
+    std::array<double, kTimedCallbacks> incremental_callback_us{};
+    std::array<float, 256U> steady_input{};
+    steady_input.fill(0.1F);
+    WasapiLiveEffectProcessor baseline_processor(
+        WasapiLiveEffectId::peak_limiter);
+    if (!expect(baseline_processor.configure_runtime(runtime),
+                "prepare the matched bypass baseline for Wow Flutter CPU measurement")) {
+        return false;
+    }
+    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, steady_input.data(), 2U, actual.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline_processor, steady_input.data(), 2U, actual.data(), 2U,
+            128U);
+    }
+    const std::size_t benchmark_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    std::size_t deadline_misses = 0U;
+    for (std::size_t callback = 0U; callback < kTimedCallbacks; ++callback) {
+        const auto measure = [&](WasapiLiveEffectProcessor& target) {
+            const auto start = std::chrono::steady_clock::now();
+            WasapiLiveEffectProcessor::process_callback(
+                &target, steady_input.data(), 2U, actual.data(), 2U, 128U);
+            const auto stop = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::micro>(stop - start)
+                .count();
+        };
+        if ((callback & 1U) == 0U) {
+            baseline_callback_us[callback] = measure(baseline_processor);
+            callback_us[callback] = measure(processor);
+        } else {
+            callback_us[callback] = measure(processor);
+            baseline_callback_us[callback] = measure(baseline_processor);
+        }
+        incremental_callback_us[callback] =
+            callback_us[callback] - baseline_callback_us[callback];
+        deadline_misses += callback_us[callback] > kDeadlineUs ? 1U : 0U;
+    }
+    const std::size_t benchmark_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(callback_us.begin(), callback_us.end());
+    const auto percentile_us = [&](std::size_t percentile) {
+        return callback_us[(callback_us.size() * percentile + 99U) / 100U - 1U];
+    };
+    const double route_p95_us = percentile_us(95U);
+    const double route_p50_us = percentile_us(50U);
+    const double route_p99_us = percentile_us(99U);
+    const double route_p999_us =
+        callback_us[(callback_us.size() * 999U + 999U) / 1000U - 1U];
+    const double route_max_us = callback_us.back();
+    std::sort(baseline_callback_us.begin(), baseline_callback_us.end());
+    std::sort(incremental_callback_us.begin(), incremental_callback_us.end());
+    const auto array_percentile_us = [&](const auto& sorted_values,
+                                         std::size_t percentile) {
+        return sorted_values[(sorted_values.size() * percentile + 99U) /
+                             100U - 1U];
+    };
+    std::printf(
+        "WASAPI_LIVE_XR1_WOW_FLUTTER_BENCH frames=128 sample_rate=48000 "
+        "wow_rate_hz=%.2f wow_depth_ms=%.2f flutter_rate_hz=%.2f "
+        "flutter_depth_ms=%.2f mix=%.2f smoothing_ms=%.2f "
+        "warmup_callbacks=%zu measured_callbacks=%zu "
+        "deadline_us=%.3f processor_object_bytes=%zu effect_state_bytes=%zu "
+        "host_callback_p50_p95_p99_p999_max_pct=%.4f/%.4f/%.4f/%.4f/%.4f "
+        "baseline_p95_pct=%.4f paired_increment_p95_pct=%.4f "
+        "deadline_misses=%zu/%zu callback_allocations=%zu\n",
+        parameters.wow_rate_hz, parameters.wow_depth_ms,
+        parameters.flutter_rate_hz, parameters.flutter_depth_ms,
+        parameters.mix, parameters.smoothing_ms, kWarmupCallbacks,
+        kTimedCallbacks,
+        kDeadlineUs, sizeof(processor), processor.xr1_wow_flutter_memory_bytes(),
+        100.0 * route_p50_us / kDeadlineUs,
+        100.0 * route_p95_us / kDeadlineUs,
+        100.0 * route_p99_us / kDeadlineUs,
+        100.0 * route_p999_us / kDeadlineUs,
+        100.0 * route_max_us / kDeadlineUs,
+        100.0 * array_percentile_us(baseline_callback_us, 95U) / kDeadlineUs,
+        100.0 * array_percentile_us(incremental_callback_us, 95U) / kDeadlineUs,
+        deadline_misses,
+        kTimedCallbacks,
+        benchmark_allocations_after - benchmark_allocations_before);
+    if (!expect(benchmark_allocations_before == benchmark_allocations_after &&
+                    !processor.callback_failed(),
+                "measured Wow Flutter callbacks stay allocation-free")) {
+        return false;
+    }
+
+    std::vector<float> fixture_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(fixture_samples, fixture_found)) {
+        return expect(false,
+                      "decode the existing local Guitar-TECHS stereo DI fixture");
+    }
+    if (!fixture_found) {
+        std::puts("WASAPI_LIVE_XR1_WOW_FLUTTER_FIXTURE_SKIPPED reason=local Guitar-TECHS fixture unavailable");
+        return true;
+    }
+
+    WasapiLiveEffectProcessor fixture_processor(
+        WasapiLiveEffectId::xr1_wow_flutter);
+    if (!expect(fixture_processor.configure_xr1_wow_flutter(parameters) &&
+                    fixture_processor.configure_runtime(runtime),
+                "prepare Wow Flutter route for local guitar DI")) {
+        return false;
+    }
+    Xr1WowFlutter fixture_reference(48000.0F, 2U, parameters);
+    double fixture_changed_energy = 0.0;
+    double fixture_reference_error_energy = 0.0;
+    const std::size_t fixture_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t offset = 0U; offset < fixture_samples.size();
+         offset += input.size()) {
+        std::copy_n(fixture_samples.begin() +
+                        static_cast<std::ptrdiff_t>(offset),
+                    input.size(), input.begin());
+        for (float& sample : input) sample *= 0.2F;
+        expected = input;
+        fixture_reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &fixture_processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double dry_difference =
+                static_cast<double>(actual[sample]) - input[sample];
+            const double reference_error =
+                static_cast<double>(actual[sample]) - expected[sample];
+            fixture_changed_energy += dry_difference * dry_difference;
+            fixture_reference_error_energy += reference_error * reference_error;
+        }
+    }
+    const std::size_t fixture_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double fixture_sample_count =
+        static_cast<double>(fixture_samples.size());
+    const double fixture_difference_rms =
+        std::sqrt(fixture_changed_energy / fixture_sample_count);
+    const double fixture_reference_error_rms =
+        std::sqrt(fixture_reference_error_energy / fixture_sample_count);
+    std::printf(
+        "WASAPI_LIVE_XR1_WOW_FLUTTER_GUITAR_FIXTURE frames=%zu "
+        "difference_rms=%.8f shared_dsp_error_rms=%.8f callback_allocations=%zu\n",
+        fixture_samples.size() / 2U, fixture_difference_rms,
+        fixture_reference_error_rms,
+        fixture_allocations_after - fixture_allocations_before);
+    return expect(fixture_difference_rms > 1.0e-5 &&
+                      fixture_reference_error_rms < 1.0e-5 &&
+                      fixture_allocations_before == fixture_allocations_after &&
+                      !fixture_processor.callback_failed(),
+                  "local guitar DI matches shared Wow Flutter output without callback allocation");
+}
+
 bool test_stadium_feedbacker_option_parser() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveHostOptions;
@@ -4428,6 +4738,8 @@ int main() {
     if (!test_mice_distortion_wasapi_path()) return 1;
     if (!test_barber_pole_phaser_option_parser()) return 1;
     if (!test_barber_pole_phaser_wasapi_path()) return 1;
+    if (!test_xr1_wow_flutter_option_parser()) return 1;
+    if (!test_xr1_wow_flutter_wasapi_path()) return 1;
     if (!test_stadium_feedbacker_option_parser()) return 1;
     if (!test_stadium_feedbacker_controls()) return 1;
     if (!test_stadium_feedbacker_wasapi_path()) return 1;

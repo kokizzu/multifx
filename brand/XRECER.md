@@ -227,8 +227,10 @@ Modulation picker ID 150 / display 151. Its controls and two-rate, bounded delay
 modulation are project choices. The implementation keeps an immediate dry path
 with a modulated wet tap centered at 2 ms; it makes no XRecer controls, DSP,
 topology, latency, or sound-parity claim. Native, local Guitar-TECHS DI
-browser/WASM, and Windows shared-core cross-build checks pass. Memory and
-isolated callback-budget measurements are in
+browser/WASM, and Windows shared-core cross-build checks pass. The Windows
+WASAPI live host now routes this existing processor as `--effect xr1-wow-flutter`
+with bounded project-authored startup controls; this adds no effect or picker
+entry. Memory and isolated callback-budget measurements are in
 [LATENCY_AND_QUALITY.md](../LATENCY_AND_QUALITY.md). Listening and hardware
 comparison remain open.
 

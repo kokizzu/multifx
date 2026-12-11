@@ -40,6 +40,7 @@
 #include "tabletfx/effects/tone_master_tube_bias_tremolo.hpp"
 #include "tabletfx/effects/feedbacker.hpp"
 #include "tabletfx/effects/barber_pole_phaser.hpp"
+#include "tabletfx/effects/xr1_wow_flutter.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
@@ -80,6 +81,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     tone_master_tube_bias_tremolo,
     stadium_feedbacker,
     barber_pole_phaser,
+    xr1_wow_flutter,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -177,6 +179,9 @@ public:
     // Configure the project Barber Pole Phaser before runtime startup.
     [[nodiscard]] bool configure_barber_pole_phaser(
         const BarberPolePhaserParameters& parameters) noexcept;
+    // Configure the project Wow Flutter before WASAPI startup.
+    [[nodiscard]] bool configure_xr1_wow_flutter(
+        const Xr1WowFlutterParameters& parameters) noexcept;
     // Queue one project band bypass change. The audio callback consumes it and
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
@@ -204,6 +209,7 @@ public:
         const noexcept;
     [[nodiscard]] std::size_t stadium_feedbacker_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t barber_pole_phaser_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t xr1_wow_flutter_memory_bytes() const noexcept;
     // Latest compressor attenuation snapshot, excluding makeup/output gain.
     // The audio callback publishes it with a lock-free atomic store.
     [[nodiscard]] float compressor_gain_reduction_db() const noexcept {
@@ -264,6 +270,7 @@ private:
     effects::FeedbackerParameters stadium_feedbacker_config_{};
     bool stadium_feedbacker_enabled_ = false;
     BarberPolePhaserParameters barber_pole_phaser_config_{};
+    Xr1WowFlutterParameters xr1_wow_flutter_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
     std::unique_ptr<PlateReverb> plate_reverb_;
@@ -281,6 +288,7 @@ private:
     std::unique_ptr<ToneMasterTubeBiasTremolo> tone_master_tube_bias_tremolo_;
     std::unique_ptr<effects::Feedbacker> stadium_feedbacker_;
     std::unique_ptr<BarberPolePhaser> barber_pole_phaser_;
+    std::unique_ptr<Xr1WowFlutter> xr1_wow_flutter_;
     effects::PitchSequenceParameters pitch_sequence_config_{};
     std::unique_ptr<effects::PitchSequence> pitch_sequence_;
     std::unique_ptr<Effect> compressor_effect_;

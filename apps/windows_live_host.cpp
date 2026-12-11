@@ -38,7 +38,7 @@ void print_usage(const char* executable) {
                  "rhythm-tap-delay|chorus|delay|step-tremolo|pitch-sequence|"
                  "stereo-harmonic-tremolo|mice-distortion|"
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
-                 "barber-pole-phaser]"
+                 "barber-pole-phaser|xr1-wow-flutter]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -150,6 +150,12 @@ void print_usage(const char* executable) {
                  " [--barber-pole-phaser-manual 0..1]"
                  " [--barber-pole-phaser-filter-q 0.25..6]"
                  " [--barber-pole-phaser-direction up|down]"
+                 " [--wow-flutter-wow-rate-hz 0.1..2]"
+                 " [--wow-flutter-wow-depth-ms 0..1]"
+                 " [--wow-flutter-flutter-rate-hz 2..12]"
+                 " [--wow-flutter-flutter-depth-ms 0..0.5]"
+                 " [--wow-flutter-mix 0..1]"
+                 " [--wow-flutter-smoothing-ms 0..1000]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -202,6 +208,8 @@ void print_usage(const char* executable) {
                  "it is not Line 6 DSP or sound parity.\n"
               << "barber-pole-phaser uses the project-authored four-branch all-pass "
                  "sweep and project defaults; it is not Fractal DSP or sound parity.\n"
+              << "xr1-wow-flutter uses the project-authored bounded wow/flutter "
+                 "processor and defaults; it is not XR1 DSP or sound parity.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
                  "Loudness mappings from the documented control roles; "
                  "defaults are Drive 0.25, Freq 0.5, Loudness 0 dB.\n"
@@ -394,6 +402,12 @@ int main(int argc, char** argv) {
         !processor.configure_barber_pole_phaser(
             options.barber_pole_phaser)) {
         std::cerr << "Could not configure Barber Pole Phaser before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::xr1_wow_flutter &&
+        !processor.configure_xr1_wow_flutter(options.xr1_wow_flutter)) {
+        std::cerr << "Could not configure Wow Flutter before WASAPI startup.\n";
         return 1;
     }
 

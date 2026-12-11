@@ -3968,3 +3968,19 @@ The project-authored 0–90% Diffuse setting changes the coefficient of the Hall
 | 3 | 90% maximum | 193,820 B | 0 samples | 0.184% | 0.282% | 0.310% | 0.546% | 1.284% | 0 / 0 |
 
 The three-run median default p50/p95/p99/p99.9/max is 0.197/0.323/0.386/0.621/5.993% of the callback deadline. Maximum call time varied substantially between runs, showing host scheduling sensitivity; no profile missed a callback deadline. Current native effect state is 193,820 B, a +16 B object increase over the immediately preceding Hall build. The browser reports 193,580 B active WASM Hall state; there is no additional diffuser delay line or fixed-latency buffer. These measurements do not predict full-chain CPU use, Windows/Android/Linux device timing, or Fender DSP load.
+
+## XRecer XR1 Wow Flutter Windows WASAPI route — CPU and memory (2026-12-11)
+
+This change exposes the existing project-authored Wow Flutter ID 150 in the Windows live host; it does not change its algorithm, picker entry, defaults, or browser/WASM path. The exact-model XR1 User Manual V1.1.0 lists Wow Flutter under Modulation but publishes no model-specific controls, bounds, defaults, topology, DSP use, or latency. Host flags reuse the existing project ranges and defaults and must be selected with `--effect xr1-wow-flutter`; they do not establish XR1 settings or sound parity. The wet tap remains centered at 2 ms with up to ±1.5 ms variation, while the dry path has zero fixed added frames.
+
+`make -s test-windows-host` verifies parser defaults/bounds, wrong-effect rejection, pre-startup configuration, shared-DSP callback output, local prerecorded guitar DI, and zero callback allocations. The test processes 48,000 stereo frames from the existing Guitar-TECHS DI fixture and reports output-vs-dry RMS 0.00986201 with shared-DSP error RMS 0.00000000. `make -s windows-cross-build` builds the MinGW Windows host and test executable; physical Windows endpoint playback remains manual.
+
+The route smoke runs on an AMD Ryzen 9 5950X Linux Release build at 48 kHz stereo / 128 frames, with a 2.6667 ms callback deadline, 512 warm-up and 20,000 measured callbacks on a low-level synthetic input. It measures the complete prepared host callback, including the selected effect stage and shared output EQ/limiter wrapper, not just the algorithm. The peak-limiter-only baseline is paired and alternated with the active route to estimate the incremental callback cost.
+
+| Profile | Native effect memory | WASAPI processor object | p50 | p95 | p99 | p99.9 | max | Misses / callback allocations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Peak-limiter baseline | 0 B | 5,840 B | — | 0.0244% | — | — | — | 0 / 0 |
+| Wow Flutter project settings (0.8 Hz / 0.7 ms, 8 Hz / 0.3 ms, Mix 65%, smoothing 10 ms) | 1,736 B | 5,840 B | 0.0660% | 0.0829% | 0.1144% | 0.3060% | 1.1089% | 0 / 0 |
+| Paired p95 increment over baseline | — | — | — | 0.0585% | — | — | — | — |
+
+The 1,736 B native effect state includes its preallocated ring; active browser/WASM effect memory remains 1,704 B. This route adds no separate audio buffer, ring, fixed latency, or callback allocation. The measured p95 increment is the 95th percentile of paired active-minus-baseline call times; the run had zero deadline misses and zero callback allocations. This is not a vendor DSP meter or device guarantee. These desktop processor-call measurements do not include WASAPI endpoint scheduling, other live chain stages, Android runtime overhead, or XR1 DSP use.

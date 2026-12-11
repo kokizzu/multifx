@@ -252,6 +252,7 @@ bool parse_wasapi_live_host_options(
     bool tone_master_tube_bias_tremolo_option_seen = false;
     bool stadium_feedbacker_option_seen = false;
     bool barber_pole_phaser_option_seen = false;
+    bool xr1_wow_flutter_option_seen = false;
     bool pitch_sequence_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -1325,6 +1326,58 @@ bool parse_wasapi_live_host_options(
             barber_pole_phaser_option_seen = true;
             continue;
         }
+        if (option == "--wow-flutter-wow-rate-hz" ||
+            option == "--wow-flutter-wow-depth-ms" ||
+            option == "--wow-flutter-flutter-rate-hz" ||
+            option == "--wow-flutter-flutter-depth-ms" ||
+            option == "--wow-flutter-mix" ||
+            option == "--wow-flutter-smoothing-ms") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--wow-flutter-wow-rate-hz") {
+                if (value < 0.1F || value > 2.0F) {
+                    error = "--wow-flutter-wow-rate-hz must be within 0.1..2 Hz";
+                    return false;
+                }
+                parsed.xr1_wow_flutter.wow_rate_hz = value;
+            } else if (option == "--wow-flutter-wow-depth-ms") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--wow-flutter-wow-depth-ms must be within 0..1 ms";
+                    return false;
+                }
+                parsed.xr1_wow_flutter.wow_depth_ms = value;
+            } else if (option == "--wow-flutter-flutter-rate-hz") {
+                if (value < 2.0F || value > 12.0F) {
+                    error = "--wow-flutter-flutter-rate-hz must be within 2..12 Hz";
+                    return false;
+                }
+                parsed.xr1_wow_flutter.flutter_rate_hz = value;
+            } else if (option == "--wow-flutter-flutter-depth-ms") {
+                if (value < 0.0F || value > 0.5F) {
+                    error = "--wow-flutter-flutter-depth-ms must be within 0..0.5 ms";
+                    return false;
+                }
+                parsed.xr1_wow_flutter.flutter_depth_ms = value;
+            } else if (option == "--wow-flutter-mix") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--wow-flutter-mix must be within 0..1";
+                    return false;
+                }
+                parsed.xr1_wow_flutter.mix = value;
+            } else {
+                if (value < 0.0F || value > 1000.0F) {
+                    error = "--wow-flutter-smoothing-ms must be within 0..1000 ms";
+                    return false;
+                }
+                parsed.xr1_wow_flutter.smoothing_ms = value;
+            }
+            xr1_wow_flutter_option_seen = true;
+            continue;
+        }
         if (option == "--prime-drum-accent-select") {
             if (argument >= arguments.size()) {
                 error = "--prime-drum-accent-select requires kick, snare, hi-hat, tom, or crash";
@@ -1973,6 +2026,11 @@ bool parse_wasapi_live_host_options(
     if (barber_pole_phaser_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::barber_pole_phaser) {
         error = "Barber Pole Phaser controls require --effect barber-pole-phaser";
+        return false;
+    }
+    if (xr1_wow_flutter_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::xr1_wow_flutter) {
+        error = "Wow Flutter controls require --effect xr1-wow-flutter";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&
