@@ -1,56 +1,139 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-11",
+  "updated": "2026-12-12",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "604fbe4cb405ce24eb8dacbcb5a4f80f6ca2f4aa",
+  "previous_checkpoint_commit": "64c2b54d99e19a2c82f4dedad49bce3fd18d8d7e",
   "latest_audit": {
-    "name": "Windows WASAPI live-host route for project Wow Flutter ID 150",
-    "date": "2026-12-11",
-    "device": "XRecer XR1 comparison candidate; installed firmware unknown.",
-    "feature": "Windows WASAPI selection and project-authored startup controls for the existing Modulation picker effect at ID 150 / display 151; no new picker row or active-model-count change.",
-    "picker_index": 150,
-    "display_number": 151,
-    "category": "Modulation",
-    "documented_controls": "The exact-model XRecer XR1 User Manual V1.1.0 Effect List page, checked 2026-12-05, lists Wow Flutter under Modulation. It does not publish Wow/Flutter controls, bounds, defaults, topology, DSP use, or latency. Installed firmware is unknown.",
-    "project_controls": "Select --effect xr1-wow-flutter. The existing project-authored defaults are Wow 0.31 Hz / 0.25 ms, Flutter 6.2 Hz / 0.10 ms, Mix 25%, and smoothing 10 ms. WASAPI startup options expose bounded project controls: Wow rate 0.1–2 Hz, Wow depth 0–1 ms, Flutter rate 2–12 Hz, Flutter depth 0–0.5 ms, Mix 0–1, and smoothing 0–1000 ms. The existing effect uses a dry path with zero fixed added frames and a wet tap centered at 2 ms with up to ±1.5 ms variation. These are project settings, not XR1 settings or sound parity.",
-    "status": "Feature commit 604fbe4cb405ce24eb8dacbcb5a4f80f6ca2f4aa is verified on origin/main at zero ahead/behind. Focused WASAPI parser/callback tests, local guitar-DI equivalence, MinGW cross-build, full native suite, documentation, and research verification pass. Physical Windows endpoint playback and human listening remain manual.",
+    "name": "Windows WASAPI live-host route for project Tesselator Delay ID 140",
+    "date": "2026-12-12",
+    "device": "Line 6 Helix Stadium XL comparison candidate; installed firmware unknown.",
+    "feature": "Windows WASAPI selection, project-authored startup controls, and live trigger for the existing Delay picker effect at ID 140 / display 141; no new picker row, algorithm, or active-model-count change.",
+    "picker_index": 140,
+    "display_number": 141,
+    "category": "Delay",
+    "documented_controls": "The current Stadium catalogue lists Tesselator as Mono/Stereo, Line 6 Original, first appearing in firmware 1.0; installed firmware is unknown. The live Effects manual page has a v1.4 Rev D selector, a firmware-v1.4 cover, and a Rev E / firmware-v1.4.1 footer; the page has category-level descriptions but no Tesselator-specific control table. The hardware v1.4.2 release notes dated 2026-10-27 do not list a Tesselator-specific change. Older Helix 3.15 notes describe the family behavior and controls; those notes do not prove current Stadium control, firmware, DSP, or sound parity.",
+    "project_controls": "Select --effect tesselator-delay. The existing project defaults are internal bypass with continuous pre-roll, First/Last 250 ms, one forward step, boomerang off, Speed ramp at 100%, pitch 0 semitones, HP 20 Hz, LP 20 kHz, FX Level 0 dB, Level 0 dB, Normal operation, and a 5 ms transition. Space triggers playback; release returns to live input, with the host polling the key on a 5 ms control-loop cadence. Startup options expose project ranges: First/Last 20–2,000 ms, 1–50 steps, Forward/Reverse/Forward-Reverse, boomerang on/off, Speed/Pitch ramp, speed 0–200%, pitch ±12 semitones, HP/LP 20–20,000 Hz, FX and output levels −60…+12 dB, Normal/Dry Kill/Mute All, and transition 0–20 ms. The bounded ring can lower the effective maximum at high sample rates. These are project-authored controls, not Line 6 settings.",
+    "status": "Feature commit 64c2b54d99e19a2c82f4dedad49bce3fd18d8d7e is verified on origin/main at zero ahead/behind. Focused Windows parser/callback tests, local prerecorded guitar capture/playback equivalence, MinGW build, browser/WASM playback, full native suite, documentation, and JSON checks pass. Physical Windows endpoint playback and human listening remain manual.",
     "verification": {
-      "native": "make -s test passes 168/168 CTests, 13 audio-fixture safety checks, six effect-descriptor checks, the Chrome startup regression, and documentation validation. This route reuses the existing Wow Flutter DSP and does not alter its native/browser algorithm.",
-      "windows": "make -s test-windows-host passes bounded/default option parsing, wrong-effect rejection, pre-startup-only configuration, shared-DSP callback output, and 48,000 frames of existing local Guitar-TECHS DI with zero callback allocations. make -s windows-cross-build builds the MinGW Windows host and test executable. Physical WASAPI endpoint playback is untested.",
-      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames, 2.6667 ms callback budget, 512 warm-up and 20,000 measured calls. The active route p50/p95/p99/p99.9/max is 0.0660/0.0829/0.1144/0.3060/1.1089% of budget. A paired peak-limiter-only baseline has 0.0244% p95; the paired p95 increment is 0.0585%. There are 0/20,000 deadline misses and zero callback allocations. The Linux host processor object is 5,840 B; native effect state is 1,736 B and active WASM effect memory is 1,704 B. Guitar-TECHS DI output-vs-dry RMS is 0.00986201 and shared-DSP error RMS is 0.00000000. These are processor-call measurements, not WASAPI endpoint timing or vendor DSP use.",
-      "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record the route and limits. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass after applying this ledger update."
+      "native": "make -s test passes 168/168 CTests, 13 audio-fixture safety checks, six effect-descriptor checks, the Chrome startup regression, and documentation validation (330 source requirements / 352 tracked rows). make -s test-tesselator-delay passes the focused native effect suite. The route reuses the existing project-authored effect and does not change its native/browser DSP.",
+      "windows": "make -s test-windows-host passes parser defaults/bounds, wrong-effect rejection, configure-before-start gating, dry pre-roll, shared-DSP captured playback, and 48,000 frames of local Guitar-TECHS stereo DI with zero callback allocations. The fixture capture playback RMS is 0.03518244 and shared-DSP error RMS is 0.00000000. make -s windows-cross-build builds the MinGW Windows host. Physical WASAPI endpoint playback is untested.",
+      "browser": "make -s web-test-tesselator-delay passes HeadlessChrome playback with the local prerecorded Guitar-TECHS DI followed by 96,000 silence frames. At Delay ID 140 / display 141 it reports 144,000 frames, 24,064 bypass pre-roll frames, requested activation at 48,000 and applied activation at 48,128 (128-sample worklet scheduling quantum, not DSP latency), captured-sequence difference RMS 0.0470516717 / peak 0.1335657388, exact Mute All silence, and 768,160 B active WASM effect memory. Browser/native chain comparison passes. These checks verify routing, not listening quality.",
+      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames, 2.6667 ms callback budget, 512 warm-up and 20,000 measured active callbacks. The route p50/p95/p99/p99.9/max is 0.1950/0.2021/0.2985/0.5820/2.5606% of budget. An alternating peak-limiter-only baseline has 0.0244% p95; paired p95 increment is 0.1777%. There are 0/20,000 deadline misses and zero callback allocations. The WASAPI processor object is 5,904 B; existing native Tesselator state is 768,200 B and active WASM effect memory is 768,160 B. The project dry path adds 0 fixed frames. These are host processor-call measurements, not Windows endpoint or device timing and not Line 6 DSP use.",
+      "documentation": "brand/LINE6.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this research record document the route and qualifications. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass after applying this ledger update."
     },
     "remaining": [
       "Physical Windows endpoint playback and human listening remain manual.",
-      "The XR1 manual does not publish control values, topology, latency, or DSP; installed firmware and vendor parity remain unknown.",
+      "Current Stadium Tesselator-specific controls, numeric ranges/defaults, DSP, and latency remain undocumented; installed firmware and vendor parity remain unknown.",
       "Sustained Android/Linux/Windows target-device timing remains manual."
     ],
     "official_sources": [
       {
-        "title": "XRecer XR1 User Manual V1.1.0 — Effect List",
-        "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
-        "revision": "Exact-model XR1 manual effect list; checked 2026-12-05. Lists Wow Flutter under Modulation, but publishes no parameter, DSP, topology, or latency details."
+        "title": "Helix Stadium model catalogue",
+        "url": "https://line6.com/helix-stadium-models/",
+        "revision": "Checked 2026-12-08; lists Tesselator as Mono/Stereo Line 6 Original first appearing in firmware 1.0. Installed firmware is unknown."
+      },
+      {
+        "title": "Helix Stadium Effects manual",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "revision": "Live page checked 2026-12-08; selector v1.4 Rev D, cover firmware v1.4, footer Rev E / firmware v1.4.1. No Tesselator-specific table; revision labels remain inconsistent."
+      },
+      {
+        "title": "Helix 3.15 release notes",
+        "url": "https://kb.line6.com/helix-3-15-release-notes",
+        "revision": "Legacy family-level Tesselator behavior and controls; predates Stadium and does not establish Stadium XL parity."
+      },
+      {
+        "title": "Helix Stadium 1.4 release notes",
+        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+        "revision": "Hardware notes identify v1.4.2, released 2026-10-27; they list no Tesselator-specific change."
       }
     ],
     "official_source": {
       "urls": [
-        "https://wiki.xrecer.com/docs/effect-list/index.html"
+        "https://line6.com/helix-stadium-models/",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://kb.line6.com/helix-3-15-release-notes",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes"
       ]
     },
     "source_urls": [
-      "https://wiki.xrecer.com/docs/effect-list/index.html"
+      "https://line6.com/helix-stadium-models/",
+      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+      "https://kb.line6.com/helix-3-15-release-notes",
+      "https://kb.line6.com/helix-stadium-1-4-release-notes"
     ],
-    "qualification": "This exposes the existing project-authored Wow Flutter effect in the Windows live host. It adds no effect or picker row and does not establish XRecer settings, topology, DSP use, latency, or sound parity. Benchmark values are host processor-call measurements, not vendor or device guarantees."
+    "qualification": "This exposes the existing project-authored Tesselator Delay in the Windows live host. It adds no effect, picker row, or algorithm and does not establish Line 6 settings, controls, DSP use, latency, or sound parity. The 5 ms key polling and benchmark values describe this project's host path; benchmark values are not device guarantees."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Three remaining existing-effect Windows WASAPI routes: Helix Stadium Tesselator ID 140, Helix Stadium Poly Sustain ID 91, then HeadRush Prime BBD Delay ID 147. Validate and publish one route at a time; preserve independent research queues.",
+    "next_feature": "Two remaining existing-effect Windows WASAPI routes: Helix Stadium Poly Sustain ID 91, then HeadRush Prime BBD Delay ID 147. Validate and publish one route at a time; preserve independent research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
+    {
+      "name": "Windows WASAPI live-host route for project Tesselator Delay ID 140",
+      "date": "2026-12-12",
+      "device": "Line 6 Helix Stadium XL comparison candidate; installed firmware unknown.",
+      "feature": "Windows WASAPI selection, project-authored startup controls, and live trigger for the existing Delay picker effect at ID 140 / display 141; no new picker row, algorithm, or active-model-count change.",
+      "picker_index": 140,
+      "display_number": 141,
+      "category": "Delay",
+      "documented_controls": "The current Stadium catalogue lists Tesselator as Mono/Stereo, Line 6 Original, first appearing in firmware 1.0; installed firmware is unknown. The live Effects manual page has a v1.4 Rev D selector, a firmware-v1.4 cover, and a Rev E / firmware-v1.4.1 footer; the page has category-level descriptions but no Tesselator-specific control table. The hardware v1.4.2 release notes dated 2026-10-27 do not list a Tesselator-specific change. Older Helix 3.15 notes describe the family behavior and controls; those notes do not prove current Stadium control, firmware, DSP, or sound parity.",
+      "project_controls": "Select --effect tesselator-delay. The existing project defaults are internal bypass with continuous pre-roll, First/Last 250 ms, one forward step, boomerang off, Speed ramp at 100%, pitch 0 semitones, HP 20 Hz, LP 20 kHz, FX Level 0 dB, Level 0 dB, Normal operation, and a 5 ms transition. Space triggers playback; release returns to live input, with the host polling the key on a 5 ms control-loop cadence. Startup options expose project ranges: First/Last 20–2,000 ms, 1–50 steps, Forward/Reverse/Forward-Reverse, boomerang on/off, Speed/Pitch ramp, speed 0–200%, pitch ±12 semitones, HP/LP 20–20,000 Hz, FX and output levels −60…+12 dB, Normal/Dry Kill/Mute All, and transition 0–20 ms. The bounded ring can lower the effective maximum at high sample rates. These are project-authored controls, not Line 6 settings.",
+      "status": "Feature commit 64c2b54d99e19a2c82f4dedad49bce3fd18d8d7e is verified on origin/main at zero ahead/behind. Focused Windows parser/callback tests, local prerecorded guitar capture/playback equivalence, MinGW build, browser/WASM playback, full native suite, documentation, and JSON checks pass. Physical Windows endpoint playback and human listening remain manual.",
+      "verification": {
+        "native": "make -s test passes 168/168 CTests, 13 audio-fixture safety checks, six effect-descriptor checks, the Chrome startup regression, and documentation validation (330 source requirements / 352 tracked rows). make -s test-tesselator-delay passes the focused native effect suite. The route reuses the existing project-authored effect and does not change its native/browser DSP.",
+        "windows": "make -s test-windows-host passes parser defaults/bounds, wrong-effect rejection, configure-before-start gating, dry pre-roll, shared-DSP captured playback, and 48,000 frames of local Guitar-TECHS stereo DI with zero callback allocations. The fixture capture playback RMS is 0.03518244 and shared-DSP error RMS is 0.00000000. make -s windows-cross-build builds the MinGW Windows host. Physical WASAPI endpoint playback is untested.",
+        "browser": "make -s web-test-tesselator-delay passes HeadlessChrome playback with the local prerecorded Guitar-TECHS DI followed by 96,000 silence frames. At Delay ID 140 / display 141 it reports 144,000 frames, 24,064 bypass pre-roll frames, requested activation at 48,000 and applied activation at 48,128 (128-sample worklet scheduling quantum, not DSP latency), captured-sequence difference RMS 0.0470516717 / peak 0.1335657388, exact Mute All silence, and 768,160 B active WASM effect memory. Browser/native chain comparison passes. These checks verify routing, not listening quality.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames, 2.6667 ms callback budget, 512 warm-up and 20,000 measured active callbacks. The route p50/p95/p99/p99.9/max is 0.1950/0.2021/0.2985/0.5820/2.5606% of budget. An alternating peak-limiter-only baseline has 0.0244% p95; paired p95 increment is 0.1777%. There are 0/20,000 deadline misses and zero callback allocations. The WASAPI processor object is 5,904 B; existing native Tesselator state is 768,200 B and active WASM effect memory is 768,160 B. The project dry path adds 0 fixed frames. These are host processor-call measurements, not Windows endpoint or device timing and not Line 6 DSP use.",
+        "documentation": "brand/LINE6.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this research record document the route and qualifications. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass after applying this ledger update."
+      },
+      "remaining": [
+        "Physical Windows endpoint playback and human listening remain manual.",
+        "Current Stadium Tesselator-specific controls, numeric ranges/defaults, DSP, and latency remain undocumented; installed firmware and vendor parity remain unknown.",
+        "Sustained Android/Linux/Windows target-device timing remains manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Helix Stadium model catalogue",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Checked 2026-12-08; lists Tesselator as Mono/Stereo Line 6 Original first appearing in firmware 1.0. Installed firmware is unknown."
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live page checked 2026-12-08; selector v1.4 Rev D, cover firmware v1.4, footer Rev E / firmware v1.4.1. No Tesselator-specific table; revision labels remain inconsistent."
+        },
+        {
+          "title": "Helix 3.15 release notes",
+          "url": "https://kb.line6.com/helix-3-15-release-notes",
+          "revision": "Legacy family-level Tesselator behavior and controls; predates Stadium and does not establish Stadium XL parity."
+        },
+        {
+          "title": "Helix Stadium 1.4 release notes",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "revision": "Hardware notes identify v1.4.2, released 2026-10-27; they list no Tesselator-specific change."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://line6.com/helix-stadium-models/",
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://kb.line6.com/helix-3-15-release-notes",
+          "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        ]
+      },
+      "source_urls": [
+        "https://line6.com/helix-stadium-models/",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://kb.line6.com/helix-3-15-release-notes",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes"
+      ],
+      "qualification": "This exposes the existing project-authored Tesselator Delay in the Windows live host. It adds no effect, picker row, or algorithm and does not establish Line 6 settings, controls, DSP use, latency, or sound parity. The 5 ms key polling and benchmark values describe this project's host path; benchmark values are not device guarantees."
+    },
     {
       "name": "Windows WASAPI live-host route for project Wow Flutter ID 150",
       "date": "2026-12-11",
@@ -5970,20 +6053,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Windows WASAPI live-host route for project Barber Pole Phaser ID 145",
-    "date": "2026-12-11",
-    "category": "Modulation",
-    "picker_index": 145,
-    "display_number": 146,
-    "status": "Implementation commit 0b2b9a4f331619676a7fb5ac6f94260ae0fceb2f is verified on origin/main at zero ahead/behind. Focused WASAPI parser/callback tests, local Guitar-TECHS DI equivalence, MinGW build, full 168/168 CTests, documentation, and research verification pass; physical Windows playback remains manual."
-  },
-  "current_checkpoint": {
     "name": "Windows WASAPI live-host route for project Wow Flutter ID 150",
     "date": "2026-12-11",
     "category": "Modulation",
     "picker_index": 150,
     "display_number": 151,
     "status": "Feature commit 604fbe4cb405ce24eb8dacbcb5a4f80f6ca2f4aa is verified on origin/main at zero ahead/behind. Focused WASAPI parser/callback tests, local guitar-DI equivalence, MinGW cross-build, full native suite, documentation, and research verification pass. Physical Windows endpoint playback and human listening remain manual."
+  },
+  "current_checkpoint": {
+    "name": "Windows WASAPI live-host route for project Tesselator Delay ID 140",
+    "date": "2026-12-12",
+    "category": "Delay",
+    "picker_index": 140,
+    "display_number": 141,
+    "status": "Feature commit 64c2b54d99e19a2c82f4dedad49bce3fd18d8d7e is verified on origin/main at zero ahead/behind. Focused Windows parser/callback tests, local prerecorded guitar capture/playback equivalence, MinGW build, browser/WASM playback, full native suite, documentation, and JSON checks pass. Physical Windows endpoint playback and human listening remain manual."
   },
   "next_research": [
     {
@@ -6276,6 +6359,16 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Windows WASAPI live-host route for project Tesselator Delay ID 140",
+      "date": "2026-12-12",
+      "device": "Line 6 Helix Stadium XL comparison candidate; installed firmware unknown.",
+      "feature": "Windows WASAPI selection, project-authored startup controls, and live trigger for the existing Delay picker effect at ID 140 / display 141; no new picker row, algorithm, or active-model-count change.",
+      "category": "Delay",
+      "picker_index": 140,
+      "display_number": 141,
+      "status": "Feature commit 64c2b54d99e19a2c82f4dedad49bce3fd18d8d7e is verified on origin/main at zero ahead/behind. Focused Windows parser/callback tests, local prerecorded guitar capture/playback equivalence, MinGW build, browser/WASM playback, full native suite, documentation, and JSON checks pass. Physical Windows endpoint playback and human listening remain manual."
+    },
     {
       "name": "Windows WASAPI live-host route for project Wow Flutter ID 150",
       "date": "2026-12-11",
@@ -9011,7 +9104,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Three remaining existing-effect Windows WASAPI routes: Helix Stadium Tesselator ID 140, Helix Stadium Poly Sustain ID 91, then HeadRush Prime BBD Delay ID 147. Validate and publish one route at a time; preserve independent research queues.",
+    "next_feature": "Two remaining existing-effect Windows WASAPI routes: Helix Stadium Poly Sustain ID 91, then HeadRush Prime BBD Delay ID 147. Validate and publish one route at a time; preserve independent research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }
