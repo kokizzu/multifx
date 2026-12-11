@@ -541,6 +541,7 @@ struct RoomReverbParameters {
     float crossover_hz = 500.0F;
     float low_freq_time_seconds = 0.8F;
     float high_freq_time_seconds = 0.8F;
+    bool dispersion_enabled = false;
 };
 
 // Project-authored Schroeder-style room reverb. The dry path has no added
@@ -559,8 +560,11 @@ struct RoomReverbParameters {
 // fixed 0.68 coefficient. Frequency-dependent decay is disabled by default;
 // when enabled, a one-pole split weights the existing damped comb feedback
 // with separate low/high T60 controls. Equal band times reconstruct the
-// existing damped feedback response. Gate, Diffuse, and decay settings are
-// project-authored, not commercial-product settings or parity.
+// existing damped feedback response. Dispersion is a default-off,
+// project-authored wet-only 250 Hz low-band split with a fixed 4 ms low-band
+// delay and a 20 ms blend ramp. Its values and topology are not commercial-
+// product settings or parity. Gate, Diffuse, decay, and dispersion settings
+// are project-authored, not commercial-product settings or parity.
 class RoomReverb final : public Effect {
 public:
     RoomReverb(float sample_rate, std::uint16_t channels,
@@ -627,6 +631,9 @@ private:
     float target_wet_mix_ = 0.2F;
     float wet_level_ = 1.0F;
     float target_wet_level_ = 1.0F;
+    float dispersion_alpha_ = 0.0F;
+    float dispersion_mix_ = 0.0F;
+    float target_dispersion_mix_ = 0.0F;
     float decay_step_ = 0.0F;
     float damping_step_ = 0.0F;
     float crossover_step_ = 0.0F;
@@ -634,14 +641,21 @@ private:
     float predelay_step_ = 0.0F;
     float mix_step_ = 0.0F;
     float level_step_ = 0.0F;
+    float dispersion_step_ = 0.0F;
     std::size_t parameter_ramp_remaining_ = 0;
     std::size_t parameter_ramp_total_ = 1;
     std::vector<float> storage_;
+    std::vector<float> dispersion_storage_;
     std::array<std::size_t, 2> predelay_offset_{};
     std::size_t predelay_capacity_ = 1;
     std::array<std::size_t, 2> predelay_index_{};
     std::array<DelayLine, 8> combs_{};
     std::array<DelayLine, 4> diffusers_{};
+    std::array<float, 2> dispersion_low_state_{};
+    std::array<std::size_t, 2> dispersion_index_{};
+    std::size_t dispersion_delay_samples_ = 1;
+    std::size_t dispersion_capacity_ = 2;
+    bool dispersion_active_ = false;
     bool bypass_cleared_ = true;
 };
 

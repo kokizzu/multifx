@@ -54,6 +54,7 @@ void test_defaults_bounds_and_owned_memory() {
                 parameters.crossover_hz == 500.0F &&
                 parameters.low_freq_time_seconds == 0.8F &&
                 parameters.high_freq_time_seconds == 0.8F &&
+                !parameters.dispersion_enabled &&
                 parameters.tail_mode == tabletfx::RoomReverbTailMode::off,
             "room reverb defaults changed unexpectedly");
     require(reverb.id() == "room-reverb", "room reverb id changed unexpectedly");
@@ -861,6 +862,124 @@ void test_gated_tail_gates_wet_only_and_releases_after_hold() {
     require(after == before, "Gated Room Reverb processing allocated memory");
 }
 
+void test_dispersion_is_wet_only_low_frequency_and_partition_invariant() {
+    const auto render = [](float frequency_hz, bool dispersion, float mix) {
+        tabletfx::RoomReverbParameters parameters;
+        parameters.pre_delay_ms = 0.0F;
+        parameters.decay_seconds = 1.8F;
+        parameters.damping_hz = 18000.0F;
+        parameters.mix = mix;
+        parameters.dispersion_enabled = dispersion;
+        tabletfx::RoomReverb reverb(48000.0F, 1, parameters);
+        std::vector<float> audio(24000, 0.0F);
+        for (std::size_t frame = 0; frame < 4800; ++frame) {
+            audio[frame] = 0.2F * std::sin(
+                6.28318530718F * frequency_hz * static_cast<float>(frame) / 48000.0F);
+        }
+        reverb.process(audio, 1);
+        return audio;
+    };
+    const auto difference_energy = [](std::span<const float> first,
+                                      std::span<const float> second) {
+        double total = 0.0;
+        for (std::size_t index = 0; index < first.size(); ++index) {
+            const double difference = static_cast<double>(first[index]) - second[index];
+            total += difference * difference;
+        }
+        return total;
+    };
+
+    const auto low_off = render(150.0F, false, 1.0F);
+    const auto low_on = render(150.0F, true, 1.0F);
+    const auto high_off = render(4000.0F, false, 1.0F);
+    const auto high_on = render(4000.0F, true, 1.0F);
+    const double low_change = difference_energy(low_off, low_on);
+    const double high_change = difference_energy(high_off, high_on);
+    require(low_change > 1.0e-7 && low_change > high_change * 2.0,
+            "Dispersion must shift the wet low-frequency response more than the high band");
+
+    const auto dry_off = render(150.0F, false, 0.0F);
+    const auto dry_on = render(150.0F, true, 0.0F);
+    require(difference_energy(dry_off, dry_on) == 0.0,
+            "Dispersion must not change the dry-only output");
+
+    tabletfx::RoomReverbParameters parameters;
+    parameters.pre_delay_ms = 0.0F;
+    parameters.mix = 1.0F;
+    parameters.dispersion_enabled = true;
+    tabletfx::RoomReverb contiguous(48000.0F, 2, parameters);
+    tabletfx::RoomReverb partitioned(48000.0F, 2, parameters);
+    std::vector<float> whole(12000, 0.0F);
+    for (std::size_t index = 0; index < whole.size(); ++index) {
+        whole[index] = 0.1F * std::sin(0.019F * static_cast<float>(index));
+    }
+    auto chunks = whole;
+    contiguous.process(whole, 2);
+    std::size_t offset = 0;
+    for (const std::size_t frames : {1U, 7U, 63U, 128U, 511U, 1024U}) {
+        const std::size_t samples = std::min(frames * 2U, chunks.size() - offset);
+        partitioned.process(std::span<float>(chunks).subspan(offset, samples), 2);
+        offset += samples;
+        if (offset == chunks.size()) break;
+    }
+    if (offset < chunks.size()) {
+        partitioned.process(std::span<float>(chunks).subspan(offset), 2);
+    }
+    for (std::size_t index = 0; index < whole.size(); ++index) {
+        require(std::abs(whole[index] - chunks[index]) < 1.0e-6F,
+                "Dispersion must be invariant to callback partitioning");
+    }
+
+    tabletfx::RoomReverbParameters toggle_parameters;
+    toggle_parameters.pre_delay_ms = 0.0F;
+    toggle_parameters.mix = 1.0F;
+    tabletfx::RoomReverb toggled_contiguous(48000.0F, 2, toggle_parameters);
+    tabletfx::RoomReverb toggled_partitioned(48000.0F, 2, toggle_parameters);
+    std::array<float, 512> seed{};
+    seed[0] = 0.7F;
+    seed[1] = -0.3F;
+    auto second_seed = seed;
+    toggled_contiguous.process(seed, 2);
+    toggled_partitioned.process(second_seed, 2);
+    toggle_parameters.dispersion_enabled = true;
+    toggled_contiguous.configure(toggle_parameters);
+    toggled_partitioned.configure(toggle_parameters);
+    std::vector<float> toggled_whole(12000, 0.0F);
+    for (std::size_t index = 0; index < toggled_whole.size(); ++index) {
+        toggled_whole[index] = 0.08F * std::cos(0.013F * static_cast<float>(index));
+    }
+    auto toggled_chunks = toggled_whole;
+    toggled_contiguous.process(toggled_whole, 2);
+    offset = 0;
+    for (const std::size_t frames : {1U, 17U, 127U, 509U, 1024U}) {
+        const std::size_t samples = std::min(
+            frames * 2U, toggled_chunks.size() - offset);
+        toggled_partitioned.process(
+            std::span<float>(toggled_chunks).subspan(offset, samples), 2);
+        offset += samples;
+        if (offset == toggled_chunks.size()) break;
+    }
+    if (offset < toggled_chunks.size()) {
+        toggled_partitioned.process(
+            std::span<float>(toggled_chunks).subspan(offset), 2);
+    }
+    for (std::size_t index = 0; index < toggled_whole.size(); ++index) {
+        require(std::abs(toggled_whole[index] - toggled_chunks[index]) < 1.0e-6F,
+                "Dispersion switch ramp must be invariant to callback partitioning");
+    }
+
+    contiguous.reset();
+    std::array<float, 512> silence{};
+    const auto before = allocation_count.load(std::memory_order_relaxed);
+    contiguous.process(silence, 2);
+    const auto after = allocation_count.load(std::memory_order_relaxed);
+    require(after == before &&
+                std::all_of(silence.begin(), silence.end(), [](float sample) {
+                    return std::abs(sample) < 1.0e-7F;
+                }),
+            "Dispersion processing must allocate nothing and reset cleanly");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -899,6 +1018,7 @@ int main() {
         test_tail_modes_restore_decay_and_block_partition();
         test_stack_layers_input_with_bounded_output_and_no_allocation();
         test_gated_tail_gates_wet_only_and_releases_after_hold();
+        test_dispersion_is_wet_only_low_frequency_and_partition_invariant();
         test_process_does_not_allocate();
         std::cout << "All room reverb tests passed.\n";
         return 0;

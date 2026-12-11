@@ -6632,6 +6632,8 @@ const roomReverbLowFreqTime = document.querySelector("#room-reverb-low-freq-time
 const roomReverbLowFreqTimeValue = document.querySelector("#room-reverb-low-freq-time-value");
 const roomReverbHighFreqTime = document.querySelector("#room-reverb-high-freq-time-seconds");
 const roomReverbHighFreqTimeValue = document.querySelector("#room-reverb-high-freq-time-value");
+const roomReverbDispersionEnabled = document.querySelector("#room-reverb-dispersion-enabled");
+const roomReverbDispersionValue = document.querySelector("#room-reverb-dispersion-value");
 const roomReverbMix = document.querySelector("#room-reverb-mix");
 const roomReverbMixValue = document.querySelector("#room-reverb-mix-value");
 const roomReverbLevel = document.querySelector("#room-reverb-level-db");
@@ -14868,6 +14870,7 @@ function updateRoomReverb() {
     Number(roomReverbCrossover.value),
     Number(roomReverbLowFreqTime.value),
     Number(roomReverbHighFreqTime.value),
+    Number(roomReverbDispersionEnabled.checked),
   ];
   roomReverbDecayValue.value = `${values[1].toFixed(2)} s`;
   roomReverbPreDelayValue.value = `${values[2].toFixed(1)} ms`;
@@ -14879,6 +14882,7 @@ function updateRoomReverb() {
   roomReverbCrossoverValue.value = `${values[18].toFixed(0)} Hz`;
   roomReverbLowFreqTimeValue.value = `${values[19].toFixed(2)} s`;
   roomReverbHighFreqTimeValue.value = `${values[20].toFixed(2)} s`;
+  roomReverbDispersionValue.value = values[21] ? "On" : "Off";
   roomReverbDecay.disabled = values[17] !== 0;
   roomReverbCrossover.disabled = values[17] === 0;
   roomReverbLowFreqTime.disabled = values[17] === 0;
@@ -16007,7 +16011,7 @@ for (const input of [roomReverbSize, roomReverbDecay, roomReverbPreDelay,
   roomReverbGateHysteresis, roomReverbGateAttack, roomReverbGateHold,
   roomReverbGateRelease, roomReverbDiffuse, roomReverbLowEQ,
   roomReverbHighEQ, roomReverbCrossover, roomReverbLowFreqTime,
-  roomReverbHighFreqTime]) {
+  roomReverbHighFreqTime, roomReverbDispersionEnabled]) {
   input.addEventListener("input", updateRoomReverb);
   input.addEventListener("change", updateRoomReverb);
 }
@@ -21000,11 +21004,15 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
       !roomReverbHighFreqTime.disabled) {
     throw new Error("Room Reverb frequency-dependent decay must be Off by default with bounded, disabled controls.");
   }
+  if (roomReverbDispersionEnabled.checked || roomReverbDispersionValue.value !== "Off") {
+    throw new Error("Room Reverb project-authored dispersion must be Off by default.");
+  }
   const previousEffects = enabledEffects();
   const controls = [roomReverbSize, roomReverbDecay, roomReverbPreDelay,
     roomReverbDamping, roomReverbDiffuse, roomReverbLowEQ, roomReverbHighEQ,
     roomReverbFrequencyDecayEnabled, roomReverbCrossover,
     roomReverbLowFreqTime, roomReverbHighFreqTime,
+    roomReverbDispersionEnabled,
     roomReverbMix, roomReverbLevel, roomReverbSpillover,
     roomReverbTailMode, roomReverbGateThreshold, roomReverbGateAttenuation,
     roomReverbGateHysteresis, roomReverbGateAttack, roomReverbGateHold,
@@ -21019,7 +21027,8 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
   const enabled = previousEffects.map((_, index) => index === 0 || index === 28);
   const playMode = async (mode, diffusePercent = 68,
     lowEqDb = 0, highEqDb = 0, frequencyDecay = false,
-    lowFreqTime = 1.8, highFreqTime = 1.8, crossoverHz = 500) => {
+    lowFreqTime = 1.8, highFreqTime = 1.8, crossoverHz = 500,
+    dispersion = false) => {
     roomReverbSize.value = "0";
     roomReverbDecay.value = "1.8";
     roomReverbPreDelay.value = "0";
@@ -21031,6 +21040,7 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
     roomReverbCrossover.value = String(crossoverHz);
     roomReverbLowFreqTime.value = String(lowFreqTime);
     roomReverbHighFreqTime.value = String(highFreqTime);
+    roomReverbDispersionEnabled.checked = dispersion;
     roomReverbMix.value = "100";
     roomReverbLevel.value = "0";
     roomReverbSpillover.checked = false;
@@ -21109,6 +21119,7 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
     const highEqHigh = await playMode("Off", 68, 0, 12);
     const lowFreqLong = await playMode("Off", 68, 0, 0, true, 3.0, 0.18, 500);
     const highFreqLong = await playMode("Off", 68, 0, 0, true, 0.18, 3.0, 500);
+    const dispersionOn = await playMode("Off", 68, 0, 0, false, 1.8, 1.8, 500, true);
     let differenceSquares = 0;
     for (let index = 0; index < hold.samples.length; index += 1) {
       const difference = stack.samples[index] - hold.samples[index];
@@ -21181,6 +21192,12 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
     if (frequencyDecayDifferenceRms < 1e-5) {
       throw new Error(`Room Reverb Low/High Freq Time did not change local guitar Play output (RMS difference ${frequencyDecayDifferenceRms}).`);
     }
+    const dispersionDifferenceRms = outputDifferenceRms(
+      dispersionOn.samples, off.samples,
+    );
+    if (dispersionDifferenceRms < 1e-5) {
+      throw new Error(`Room Reverb dispersion did not change local guitar Play output (RMS difference ${dispersionDifferenceRms}).`);
+    }
     const roomMemoryToken = `room-reverb-memory-${Date.now()}`;
     const activeEffectMemoryBytes = await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
@@ -21237,6 +21254,13 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
         projectRangeSeconds: [0.15, 8],
         projectCrossoverRangeHz: [80, 8000],
         swappedLowHighTimesDifferenceRms: frequencyDecayDifferenceRms,
+      },
+      dispersion: {
+        defaultOff: true,
+        projectLowpassHz: 250,
+        projectWetDelayMs: 4,
+        projectRampMs: 20,
+        localGuitarPlayDifferenceRms: dispersionDifferenceRms,
       },
       activeEffectMemoryBytes,
     };
@@ -21300,6 +21324,7 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
     "room-reverb-mix", "room-reverb-level-db",
     "room-reverb-frequency-decay-enabled", "room-reverb-crossover-hz",
     "room-reverb-low-freq-time-seconds", "room-reverb-high-freq-time-seconds",
+    "room-reverb-dispersion-enabled",
   ];
   const roomControls = [
     ...roomControlIds.map((id) => document.getElementById(id)),

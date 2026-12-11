@@ -432,6 +432,19 @@ bool parse_wasapi_live_host_options(
             room_reverb_option_seen = true;
             continue;
         }
+        if (option == "--room-reverb-dispersion") {
+            if (argument >= arguments.size()) {
+                error = "--room-reverb-dispersion requires on or off";
+                return false;
+            }
+            if (!parse_boolean(arguments[argument++],
+                               parsed.room_reverb.dispersion_enabled)) {
+                error = "--room-reverb-dispersion must be on or off";
+                return false;
+            }
+            room_reverb_option_seen = true;
+            continue;
+        }
         if (option == "--hall-reverb-diffuse-percent") {
             if (argument >= arguments.size()) {
                 error = "--hall-reverb-diffuse-percent requires a value in 0..90";

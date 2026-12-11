@@ -1079,6 +1079,25 @@ bool test_live_host_option_parser() {
                         room_reverb_eq_non_finite, room_reverb_eq_options, error),
                 "reject missing, wrong-effect, out-of-range, and non-finite Room Reverb EQ options")) return false;
 
+    constexpr std::array<std::string_view, 4U> room_reverb_dispersion_on{
+        "--effect", "room-reverb", "--room-reverb-dispersion", "on"};
+    constexpr std::array<std::string_view, 4U> room_reverb_dispersion_wrong_effect{
+        "--effect", "plate-reverb", "--room-reverb-dispersion", "on"};
+    constexpr std::array<std::string_view, 4U> room_reverb_dispersion_invalid{
+        "--effect", "room-reverb", "--room-reverb-dispersion", "yes"};
+    WasapiLiveHostOptions room_reverb_dispersion_options;
+    if (!expect(parse_wasapi_live_host_options(
+                    room_reverb_dispersion_on, room_reverb_dispersion_options,
+                    error) &&
+                    room_reverb_dispersion_options.room_reverb.dispersion_enabled &&
+                    !parse_wasapi_live_host_options(
+                        room_reverb_dispersion_wrong_effect,
+                        room_reverb_dispersion_options, error) &&
+                    !parse_wasapi_live_host_options(
+                        room_reverb_dispersion_invalid,
+                        room_reverb_dispersion_options, error),
+                "parse project Room Reverb dispersion and reject invalid scope/value")) return false;
+
     constexpr std::array<std::string_view, 10U> room_reverb_frequency_decay_valid{
         "--effect", "room-reverb",
         "--room-reverb-frequency-decay", "on",
@@ -1888,6 +1907,8 @@ bool test_room_reverb_live_callback() {
         "--room-reverb-crossover-hz", "500",
         "--room-reverb-low-freq-time-seconds", "3",
         "--room-reverb-high-freq-time-seconds", "0.18"};
+    constexpr std::array<std::string_view, 4U> room_reverb_dispersion_args{
+        "--effect", "room-reverb", "--room-reverb-dispersion", "on"};
 
     WasapiLiveHostOptions default_options;
     WasapiLiveHostOptions explicit_default_options;
@@ -1895,6 +1916,7 @@ bool test_room_reverb_live_callback() {
     WasapiLiveHostOptions maximum_diffusion_options;
     WasapiLiveHostOptions room_reverb_eq_options;
     WasapiLiveHostOptions room_reverb_frequency_decay_options;
+    WasapiLiveHostOptions room_reverb_dispersion_options;
     std::string error;
     if (!expect(parse_wasapi_live_host_options(
                     default_args, default_options, error) &&
@@ -1908,7 +1930,10 @@ bool test_room_reverb_live_callback() {
                         room_reverb_eq_args, room_reverb_eq_options, error) &&
                     parse_wasapi_live_host_options(
                         room_reverb_frequency_decay_args,
-                        room_reverb_frequency_decay_options, error),
+                        room_reverb_frequency_decay_options, error) &&
+                    parse_wasapi_live_host_options(
+                        room_reverb_dispersion_args,
+                        room_reverb_dispersion_options, error),
                 "parse default and endpoint Room Reverb live-host options")) {
         return false;
     }
@@ -1943,6 +1968,7 @@ bool test_room_reverb_live_callback() {
     auto maximum_diffusion_room = prepare(maximum_diffusion_options);
     auto equalized_room = prepare(room_reverb_eq_options);
     auto frequency_decayed_room = prepare(room_reverb_frequency_decay_options);
+    auto dispersed_room = prepare(room_reverb_dispersion_options);
     RoomReverbParameters dry_parameters = default_options.room_reverb;
     dry_parameters.mix = 0.0F;
     WasapiLiveHostOptions dry_options = default_options;
@@ -1951,7 +1977,7 @@ bool test_room_reverb_live_callback() {
 
     if (!expect(default_room && explicit_default_room && no_diffusion_room &&
                     maximum_diffusion_room && dry_room && equalized_room &&
-                    frequency_decayed_room,
+                    frequency_decayed_room && dispersed_room,
                 "prepare Room Reverb variants before WASAPI callbacks")) {
         return false;
     }
@@ -1973,10 +1999,12 @@ bool test_room_reverb_live_callback() {
     std::array<float, 256U> maximum_diffusion_output{};
     std::array<float, 256U> equalized_output{};
     std::array<float, 256U> frequency_decayed_output{};
+    std::array<float, 256U> dispersed_output{};
     double wet_difference_energy = 0.0;
     double diffusion_difference_energy = 0.0;
     double eq_difference_energy = 0.0;
     double frequency_decay_difference_energy = 0.0;
+    double dispersion_difference_energy = 0.0;
     double default_identity_difference = 0.0;
     constexpr std::size_t kCallbacks = 192U;
     const std::size_t allocations_before =
@@ -2015,6 +2043,9 @@ bool test_room_reverb_live_callback() {
         WasapiLiveEffectProcessor::process_callback(
             frequency_decayed_room.get(), input.data(), 2U,
             frequency_decayed_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            dispersed_room.get(), input.data(), 2U, dispersed_output.data(),
+            2U, 128U);
 
         for (std::size_t sample = 0U; sample < default_output.size(); ++sample) {
             if (!std::isfinite(baseline_output[sample]) ||
@@ -2024,7 +2055,8 @@ bool test_room_reverb_live_callback() {
                 !std::isfinite(no_diffusion_output[sample]) ||
                 !std::isfinite(maximum_diffusion_output[sample]) ||
                 !std::isfinite(equalized_output[sample]) ||
-                !std::isfinite(frequency_decayed_output[sample])) {
+                !std::isfinite(frequency_decayed_output[sample]) ||
+                !std::isfinite(dispersed_output[sample])) {
                 return expect(false,
                               "Room Reverb WASAPI callback output remains finite");
             }
@@ -2044,12 +2076,17 @@ bool test_room_reverb_live_callback() {
                 const double frequency_decay_delta =
                     static_cast<double>(frequency_decayed_output[sample]) -
                     static_cast<double>(default_output[sample]);
+                const double dispersion_delta =
+                    static_cast<double>(dispersed_output[sample]) -
+                    static_cast<double>(default_output[sample]);
                 wet_difference_energy += wet_delta * wet_delta;
                 diffusion_difference_energy += diffuse_delta * diffuse_delta;
                 default_identity_difference += identity_delta * identity_delta;
                 eq_difference_energy += eq_delta * eq_delta;
                 frequency_decay_difference_energy +=
                     frequency_decay_delta * frequency_decay_delta;
+                dispersion_difference_energy +=
+                    dispersion_delta * dispersion_delta;
             }
         }
     }
@@ -2095,6 +2132,7 @@ bool test_room_reverb_live_callback() {
         no_diffusion_room->ready() && maximum_diffusion_room->ready() &&
         dry_room->ready() && equalized_room->ready() &&
         frequency_decayed_room->ready() &&
+        dispersed_room->ready() &&
         !baseline.callback_failed() &&
         !default_room->callback_failed() &&
         !explicit_default_room->callback_failed() &&
@@ -2102,15 +2140,17 @@ bool test_room_reverb_live_callback() {
         !maximum_diffusion_room->callback_failed() &&
         !equalized_room->callback_failed() &&
         !frequency_decayed_room->callback_failed() &&
+        !dispersed_room->callback_failed() &&
         !dry_room->callback_failed();
     return expect(callbacks_ok && wet_difference_energy > 1.0e-5 &&
                       diffusion_difference_energy > 1.0e-5 &&
                       eq_difference_energy > 1.0e-5 &&
                       frequency_decay_difference_energy > 1.0e-5 &&
+                      dispersion_difference_energy > 1.0e-5 &&
                       default_identity_difference == 0.0 &&
                       allocations_before == allocations_after &&
                       p95_percent < 80.0 && maximum_percent < 100.0,
-                  "Room Reverb preserves neutral defaults, varies with Diffuse, EQ, and band decay, and fits the WASAPI callback budget without allocation");
+                  "Room Reverb preserves neutral defaults, varies with Diffuse, EQ, band decay, and dispersion, and fits the WASAPI callback budget without allocation");
 }
 
 bool test_hall_reverb_live_callback() {

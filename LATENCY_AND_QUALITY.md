@@ -3938,6 +3938,31 @@ whole-chain usage, or Android/Linux/Windows device estimates. Human listening,
 physical Tone Master Pro comparison, installed firmware, and sustained target
 device timing remain open.
 
+## Fender Tone Master Pro Large Room low-frequency Dispersion (REV-21, 2026-12-12)
+
+The exact-model [Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56), printed p. 54, describes the Large Room Dispersion Switch as adjusting the amount of delay applied to low frequencies in the reverb trail. It does not specify a numeric delay, range, default, switch states, filter law, placement, topology, DSP, or latency. The current [U.S. firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates), checked 2026-12-12, lists v1.8.87 dated 2026-11-23; its notes correct a Virtual Capo semitone issue and do not mention Large Room. This does not establish unchanged behavior or installed firmware. The newer official Model Guide H PDF could not be inspected, so its applicability remains unknown.
+
+TabletFX implements a project-authored default-Off control on the existing Room Reverb ID 28: a one-pole 250 Hz low-pass of the wet signal, fixed 4 ms delay on that low component, immediate high remainder, and 20 ms blend ramp. These choices are not Fender parameters or parity. The dry path keeps zero added latency, while the low wet component has the intentional 4 ms delay. Its stereo storage is preallocated even while Off, avoiding allocation when toggled; the Off path skips dispersion sample work after the 20 ms ramp completes. At 48 kHz stereo this changes `RoomReverb::memory_bytes()` from 116,088 to 117,720 B (+1,632 B) and active WASM memory from 115,876 to 117,476 B (+1,600 B). The same state is held Off and On; `process()` does not allocate.
+
+The HeadlessChrome local prerecorded stereo Guitar-TECHS DI Play check goes through the categorized Reverb picker at ID 28. Off is the default; changing dispersion to On yields a captured-output difference RMS of 0.0624786. This verifies routed audible output on that fixture, not response quality or product parity. The portable WASAPI host tests cover the project option and active DSP callback, and the 107-target MinGW build compiles the live host and tests. No physical Windows endpoint was played.
+
+The matched benchmark used an AMD Ryzen 9 5950X Release build, 48 kHz stereo, 128-frame callbacks (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks per profile, repeated three times. Entries show Off / On p50 and p95 CPU time as a percentage of one callback deadline:
+
+| Run | Dispersion Off p50 / p95 | Dispersion On p50 / p95 | Deadline misses Off / On |
+| --- | ---: | ---: | ---: |
+| 1 | 0.1673 / 0.3360% | 0.1901 / 0.3657% | 0 / 0 |
+| 2 | 0.1721 / 0.3600% | 0.1924 / 0.3750% | 0 / 0 |
+| 3 | 0.3071 / 0.6825% | 0.3131 / 0.5408% | 0 / 0 |
+| Median of runs | 0.1721 / 0.3600% | 0.1924 / 0.3750% | 0 / 0 per run |
+
+The median-of-run p50 difference is +0.0203 percentage points; p95 is
++0.0150 points, but the paired p95 delta changes sign in the scheduling-noisy
+third run. Do not treat the small marginal difference as a stable cost
+estimate. These are full Room Reverb process timings, not vendor DSP, whole-chain
+load, or Android/Linux/Windows device performance. Human listening, physical
+comparison, Guide H applicability, installed firmware, endpoint playback, and
+sustained target-device timing remain open.
+
 ## Fractal FM9-family Plex Delay time-LFO project role (2026-12-11)
 
 The November 2026 Fractal Blocks Guide (printed p. 90) lists Plex Delay LFO

@@ -17,6 +17,8 @@ constexpr float kDefaultDiffusePercent = 68.0F;
 constexpr float kMaximumDiffusePercent = 90.0F;
 constexpr float kLowShelfPivotHz = 280.0F;
 constexpr float kHighShelfPivotHz = 5200.0F;
+constexpr float kDispersionLowpassHz = 250.0F;
+constexpr float kDispersionDelayMs = 4.0F;
 constexpr float kMinimumCrossoverHz = 80.0F;
 constexpr float kMaximumCrossoverHz = 8000.0F;
 constexpr float kMinimumDecaySeconds = 0.15F;
@@ -74,6 +76,10 @@ RoomReverb::RoomReverb(float sample_rate, std::uint16_t channels,
             storage_samples += line.length;
         }
     }
+    dispersion_delay_samples_ = samples_for_ms(sample_rate_, kDispersionDelayMs);
+    dispersion_capacity_ = dispersion_delay_samples_ + 1;
+    dispersion_storage_.assign(
+        static_cast<std::size_t>(channels_) * dispersion_capacity_, 0.0F);
     storage_.assign(storage_samples, 0.0F);
     configure_size(RoomSize::small);
     configure(parameters);
@@ -88,6 +94,7 @@ RoomReverb::RoomReverb(float sample_rate, std::uint16_t channels,
     pre_delay_samples_ = target_pre_delay_samples_;
     wet_mix_ = target_wet_mix_;
     wet_level_ = target_wet_level_;
+    dispersion_mix_ = target_dispersion_mix_;
     for (auto& line : combs_) {
         line.feedback = line.feedback_target;
         line.feedback_step = 0.0F;
@@ -98,7 +105,8 @@ RoomReverb::RoomReverb(float sample_rate, std::uint16_t channels,
 }
 
 std::size_t RoomReverb::memory_bytes() const noexcept {
-    return sizeof(*this) + storage_.capacity() * sizeof(float);
+    return sizeof(*this) + storage_.capacity() * sizeof(float) +
+           dispersion_storage_.capacity() * sizeof(float);
 }
 
 void RoomReverb::configure_size(RoomSize size) noexcept {
@@ -125,6 +133,9 @@ void RoomReverb::update_targets() noexcept {
     high_eq_alpha_ = std::exp(-6.28318530718F * kHighShelfPivotHz / sample_rate_);
     target_low_eq_gain_ = std::pow(10.0F, parameters_.low_eq_db / 20.0F);
     target_high_eq_gain_ = std::pow(10.0F, parameters_.high_eq_db / 20.0F);
+    dispersion_alpha_ = std::exp(-6.28318530718F * kDispersionLowpassHz /
+                                 sample_rate_);
+    target_dispersion_mix_ = parameters_.dispersion_enabled ? 1.0F : 0.0F;
     const bool requested_tone_eq = parameters_.low_eq_db != 0.0F ||
                                    parameters_.high_eq_db != 0.0F;
     if (requested_tone_eq && !tone_eq_active_) tone_eq_reseed_ = true;
@@ -166,6 +177,7 @@ void RoomReverb::update_targets() noexcept {
     predelay_step_ = (target_pre_delay_samples_ - pre_delay_samples_) / ramp;
     mix_step_ = (target_wet_mix_ - wet_mix_) / ramp;
     level_step_ = (target_wet_level_ - wet_level_) / ramp;
+    dispersion_step_ = (target_dispersion_mix_ - dispersion_mix_) / ramp;
     for (auto& line : combs_) {
         line.feedback_step = (line.feedback_target - line.feedback) / ramp;
         line.high_feedback_step =
@@ -219,6 +231,8 @@ void RoomReverb::configure(RoomReverbParameters parameters) noexcept {
     const bool size_changed = parameters.size != parameters_.size;
     const bool enable_frequency_decay =
         !parameters_.frequency_dependent_decay && parameters.frequency_dependent_decay;
+    const bool enable_dispersion =
+        !parameters_.dispersion_enabled && parameters.dispersion_enabled;
     const auto previous_tail_mode = parameters_.tail_mode;
     if (parameters.tail_mode != RoomReverbTailMode::off &&
         parameters.tail_mode != RoomReverbTailMode::hold &&
@@ -227,6 +241,14 @@ void RoomReverb::configure(RoomReverbParameters parameters) noexcept {
         parameters.tail_mode = RoomReverbTailMode::off;
     }
     parameters_ = parameters;
+    if (enable_dispersion) {
+        if (!dispersion_active_) {
+            std::fill(dispersion_storage_.begin(), dispersion_storage_.end(), 0.0F);
+            dispersion_index_.fill(0);
+            dispersion_low_state_.fill(0.0F);
+        }
+        dispersion_active_ = true;
+    }
     if (enable_frequency_decay) {
         for (auto& line : combs_) line.crossover_state = line.damping_state;
     }
@@ -270,6 +292,7 @@ void RoomReverb::advance_parameters() noexcept {
     pre_delay_samples_ += predelay_step_;
     wet_mix_ += mix_step_;
     wet_level_ += level_step_;
+    dispersion_mix_ += dispersion_step_;
     for (auto& line : combs_) {
         line.feedback += line.feedback_step;
         line.high_feedback += line.high_feedback_step;
@@ -285,6 +308,8 @@ void RoomReverb::advance_parameters() noexcept {
         pre_delay_samples_ = target_pre_delay_samples_;
         wet_mix_ = target_wet_mix_;
         wet_level_ = target_wet_level_;
+        dispersion_mix_ = target_dispersion_mix_;
+        dispersion_active_ = target_dispersion_mix_ > 0.0F;
         for (auto& line : combs_) {
             line.feedback = line.feedback_target;
             line.high_feedback = line.high_feedback_target;
@@ -442,6 +467,35 @@ void RoomReverb::process_internal(std::span<float> interleaved,
                 equalized_wet = std::clamp(equalized_wet, -kMaxStackSample,
                                            kMaxStackSample);
             }
+            if (dispersion_active_) {
+                const std::size_t dispersion_offset =
+                    static_cast<std::size_t>(channel) * dispersion_capacity_;
+                const std::size_t dispersion_index = dispersion_index_[channel];
+                dispersion_low_state_[channel] =
+                    dispersion_alpha_ * dispersion_low_state_[channel] +
+                    (1.0F - dispersion_alpha_) * equalized_wet;
+                dispersion_storage_[dispersion_offset + dispersion_index] =
+                    dispersion_low_state_[channel];
+                const std::size_t delayed_index = wrap_subtract(
+                    dispersion_index, dispersion_delay_samples_,
+                    dispersion_capacity_);
+                const float delayed_low =
+                    dispersion_storage_[dispersion_offset + delayed_index];
+                dispersion_index_[channel] =
+                    dispersion_index + 1 == dispersion_capacity_
+                        ? 0
+                        : dispersion_index + 1;
+                if (dispersion_mix_ > 0.0F) {
+                    const float high_band =
+                        equalized_wet - dispersion_low_state_[channel];
+                    const float dispersed = high_band + delayed_low;
+                    equalized_wet += (dispersed - equalized_wet) * dispersion_mix_;
+                    if (parameters_.tail_mode == RoomReverbTailMode::stack) {
+                        equalized_wet = std::clamp(equalized_wet, -kMaxStackSample,
+                                                   kMaxStackSample);
+                    }
+                }
+            }
             const float output = bypassed
                                      ? passthrough_frame[channel] +
                                            equalized_wet * wet_mix_ * wet_level_
@@ -454,7 +508,10 @@ void RoomReverb::process_internal(std::span<float> interleaved,
 
 void RoomReverb::reset() noexcept {
     std::fill(storage_.begin(), storage_.end(), 0.0F);
+    std::fill(dispersion_storage_.begin(), dispersion_storage_.end(), 0.0F);
     predelay_index_.fill(0);
+    dispersion_index_.fill(0);
+    dispersion_low_state_.fill(0.0F);
     for (auto& line : combs_) {
         line.index = 0;
         line.damping_state = 0.0F;
@@ -480,6 +537,8 @@ void RoomReverb::reset() noexcept {
     pre_delay_samples_ = target_pre_delay_samples_;
     wet_mix_ = target_wet_mix_;
     wet_level_ = target_wet_level_;
+    dispersion_mix_ = target_dispersion_mix_;
+    dispersion_active_ = target_dispersion_mix_ > 0.0F;
     parameter_ramp_remaining_ = 0;
     bypass_cleared_ = true;
 }

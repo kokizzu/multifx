@@ -88,6 +88,7 @@ void print_usage(const char* executable) {
                  " [--multi-delay-time-3-ms 1..2000]"
                  " [--multi-delay-time-4-ms 1..2000]"
                  " [--room-reverb-diffuse-percent 0..90]"
+                 " [--room-reverb-dispersion on|off]"
                  " [--hall-reverb-diffuse-percent 0..90]"
                  " [--room-reverb-low-eq-db -12..12]"
                  " [--room-reverb-high-eq-db -12..12]"
@@ -614,7 +615,10 @@ int main(int argc, char** argv) {
         std::cout << ", diffuse-percent="
                   << options.room_reverb.diffuse_percent
                   << ", low-eq-db=" << options.room_reverb.low_eq_db
-                  << ", high-eq-db=" << options.room_reverb.high_eq_db;
+                  << ", high-eq-db=" << options.room_reverb.high_eq_db
+                  << ", dispersion="
+                  << (options.room_reverb.dispersion_enabled ? "on" : "off")
+                  << " (project-authored)";
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::four_band_resonator) {

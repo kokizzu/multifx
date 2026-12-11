@@ -66,6 +66,13 @@ plan-fender-large-room-eq-checkpoint:
 apply-fender-large-room-eq-checkpoint:
 	$(PYTHON) scripts/record_fender_large_room_eq_checkpoint.py apply
 
+.PHONY: plan-fender-room-dispersion-checkpoint apply-fender-room-dispersion-checkpoint
+plan-fender-room-dispersion-checkpoint:
+	$(PYTHON) scripts/record_fender_room_dispersion_checkpoint.py plan
+
+apply-fender-room-dispersion-checkpoint:
+	$(PYTHON) scripts/record_fender_room_dispersion_checkpoint.py apply
+
 .PHONY: plan-fender-hall-diffuse-checkpoint apply-fender-hall-diffuse-checkpoint
 plan-fender-hall-diffuse-checkpoint:
 	$(PYTHON) scripts/record_fender_hall_diffuse_checkpoint.py plan
