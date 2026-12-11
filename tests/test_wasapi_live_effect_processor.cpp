@@ -6,6 +6,7 @@
 #include "tabletfx/effects/plex_delay.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
+#include "tabletfx/effects/tone_master_tube_bias_tremolo.hpp"
 
 #include <algorithm>
 #include <array>
@@ -3151,6 +3152,280 @@ bool test_mice_distortion_wasapi_path() {
                   "local guitar DI matches shared Mice Distortion output without callback allocation");
 }
 
+bool test_tube_bias_tremolo_option_parser() {
+    using tabletfx::DelayDivision;
+    using tabletfx::ToneMasterTubeBiasTremoloParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    const auto defaults = ToneMasterTubeBiasTremoloParameters{};
+    if (!expect(options.tone_master_tube_bias_tremolo.speed_hz ==
+                        defaults.speed_hz &&
+                    options.tone_master_tube_bias_tremolo.tap_division ==
+                        defaults.tap_division &&
+                    !options.tone_master_tube_bias_tremolo.tempo_sync &&
+                    options.tone_master_tube_bias_tremolo.tempo_bpm ==
+                        defaults.tempo_bpm &&
+                    options.tone_master_tube_bias_tremolo.intensity ==
+                        defaults.intensity &&
+                    options.tone_master_tube_bias_tremolo.level_db ==
+                        defaults.level_db,
+                "Windows Tube Bias Tremolo starts with project defaults")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 2U> default_args{
+        "--effect", "tone-master-tube-bias-tremolo"};
+    if (!expect(parse_wasapi_live_host_options(default_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::tone_master_tube_bias_tremolo &&
+                    options.tone_master_tube_bias_tremolo.speed_hz == 4.0F &&
+                    !options.tone_master_tube_bias_tremolo.tempo_sync &&
+                    options.tone_master_tube_bias_tremolo.intensity == 0.55F &&
+                    options.tone_master_tube_bias_tremolo.level_db == 0.0F,
+                "select Tube Bias Tremolo using its project defaults")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 14U> valid_args{
+        "--effect", "tone-master-tube-bias-tremolo",
+        "--tube-bias-speed-hz", "20",
+        "--tube-bias-tempo-sync", "on",
+        "--tube-bias-tempo-bpm", "300",
+        "--tube-bias-tap-division", "eighth-triplet",
+        "--tube-bias-intensity", "1",
+        "--tube-bias-level-db", "12"};
+    if (!expect(parse_wasapi_live_host_options(valid_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::tone_master_tube_bias_tremolo &&
+                    options.tone_master_tube_bias_tremolo.speed_hz == 20.0F &&
+                    options.tone_master_tube_bias_tremolo.tempo_sync &&
+                    options.tone_master_tube_bias_tremolo.tempo_bpm == 300.0F &&
+                    options.tone_master_tube_bias_tremolo.tap_division ==
+                        DelayDivision::eighth_triplet &&
+                    options.tone_master_tube_bias_tremolo.intensity == 1.0F &&
+                    options.tone_master_tube_bias_tremolo.level_db == 12.0F,
+                "parse bounded project Tube Bias Tremolo controls")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "peak-limiter", "--tube-bias-intensity", "0.5"};
+    constexpr std::array<std::string_view, 4U> bad_speed{
+        "--effect", "tone-master-tube-bias-tremolo",
+        "--tube-bias-speed-hz", "20.1"};
+    constexpr std::array<std::string_view, 4U> bad_sync{
+        "--effect", "tone-master-tube-bias-tremolo",
+        "--tube-bias-tempo-sync", "sometimes"};
+    constexpr std::array<std::string_view, 4U> bad_division{
+        "--effect", "tone-master-tube-bias-tremolo",
+        "--tube-bias-tap-division", "quarterish"};
+    constexpr std::array<std::string_view, 4U> bad_intensity{
+        "--effect", "tone-master-tube-bias-tremolo",
+        "--tube-bias-intensity", "1.01"};
+    constexpr std::array<std::string_view, 4U> bad_level{
+        "--effect", "tone-master-tube-bias-tremolo",
+        "--tube-bias-level-db", "-24.1"};
+    return expect(!parse_wasapi_live_host_options(wrong_effect, options, error) &&
+                      error.find("require --effect tone-master-tube-bias-tremolo") !=
+                          std::string::npos &&
+                      !parse_wasapi_live_host_options(bad_speed, options, error) &&
+                      !parse_wasapi_live_host_options(bad_sync, options, error) &&
+                      !parse_wasapi_live_host_options(bad_division, options,
+                                                      error) &&
+                      !parse_wasapi_live_host_options(bad_intensity, options,
+                                                      error) &&
+                      !parse_wasapi_live_host_options(bad_level, options, error),
+                  "reject Tube Bias Tremolo controls on other effects and outside project bounds");
+}
+
+bool test_tube_bias_tremolo_wasapi_path() {
+    using tabletfx::ToneMasterTubeBiasTremolo;
+    using tabletfx::ToneMasterTubeBiasTremoloParameters;
+    using tabletfx::DelayDivision;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    ToneMasterTubeBiasTremoloParameters parameters;
+    parameters.speed_hz = 5.5F;
+    parameters.tap_division = DelayDivision::eighth;
+    parameters.tempo_sync = true;
+    parameters.tempo_bpm = 96.0F;
+    parameters.intensity = 0.7F;
+    parameters.level_db = -12.0F;
+
+    WasapiLiveEffectProcessor processor(
+        WasapiLiveEffectId::tone_master_tube_bias_tremolo);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    if (!expect(processor.supported() &&
+                    processor.configure_tone_master_tube_bias_tremolo(parameters) &&
+                    !wrong_effect.configure_tone_master_tube_bias_tremolo(
+                        parameters) &&
+                    processor.configure_runtime(runtime) &&
+                    !processor.configure_tone_master_tube_bias_tremolo(parameters),
+                "configure Tube Bias Tremolo before WASAPI callback startup only")) {
+        return false;
+    }
+
+    ToneMasterTubeBiasTremolo reference(48000.0F, parameters);
+    if (!expect(processor.tone_master_tube_bias_tremolo_memory_bytes() ==
+                    reference.memory_bytes() &&
+                    reference.memory_bytes() == sizeof(ToneMasterTubeBiasTremolo),
+                "report exact fixed Tube Bias Tremolo state")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> expected{};
+    std::array<float, 256U> actual{};
+    double changed_energy = 0.0;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 40U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const double phase =
+                6.28318530717958647692 * absolute_frame / 48000.0;
+            input[frame * 2U] =
+                static_cast<float>(0.17 * std::sin(phase * 173.0));
+            input[frame * 2U + 1U] =
+                static_cast<float>(0.13 * std::cos(phase * 311.0));
+        }
+        expected = input;
+        reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            if (!std::isfinite(actual[sample]) ||
+                std::fabs(actual[sample] - expected[sample]) > 1.0e-5F) {
+                return expect(false,
+                              "Windows callback output matches shared Tube Bias Tremolo DSP");
+            }
+            const double delta =
+                static_cast<double>(actual[sample]) - input[sample];
+            changed_energy += delta * delta;
+        }
+        if (!expect(!processor.callback_failed(),
+                    "Tube Bias Tremolo WASAPI callback remains valid")) {
+            return false;
+        }
+    }
+    if (!expect(changed_energy > 1.0e-4 &&
+                    allocation_count.load(std::memory_order_relaxed) ==
+                        allocations_before,
+                "Tube Bias Tremolo changes audio without callback allocation")) {
+        return false;
+    }
+
+    constexpr std::size_t kTimedCallbacks = 1024U;
+    constexpr double kDeadlineUs = 128.0 * 1000000.0 / 48000.0;
+    std::array<double, kTimedCallbacks> callback_us{};
+    const std::size_t benchmark_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    std::size_t deadline_misses = 0U;
+    for (std::size_t callback = 0U; callback < kTimedCallbacks; ++callback) {
+        const auto start = std::chrono::steady_clock::now();
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        const auto stop = std::chrono::steady_clock::now();
+        callback_us[callback] =
+            std::chrono::duration<double, std::micro>(stop - start).count();
+        deadline_misses += callback_us[callback] > kDeadlineUs ? 1U : 0U;
+    }
+    const std::size_t benchmark_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(callback_us.begin(), callback_us.end());
+    const auto percentile_us = [&](std::size_t percentile) {
+        return callback_us[(callback_us.size() * percentile + 99U) / 100U - 1U];
+    };
+    std::printf(
+        "WASAPI_LIVE_TUBE_BIAS_TREMOLO_BENCH frames=128 "
+        "sample_rate=48000 deadline_us=%.3f processor_object_bytes=%zu "
+        "effect_state_bytes=%zu host_callback_p50_p95_p99_max_pct=%.4f/%.4f/%.4f/%.4f "
+        "deadline_misses=%zu/%zu callback_allocations=%zu\n",
+        kDeadlineUs, sizeof(processor),
+        processor.tone_master_tube_bias_tremolo_memory_bytes(),
+        100.0 * percentile_us(50U) / kDeadlineUs,
+        100.0 * percentile_us(95U) / kDeadlineUs,
+        100.0 * percentile_us(99U) / kDeadlineUs,
+        100.0 * callback_us.back() / kDeadlineUs,
+        deadline_misses, kTimedCallbacks,
+        benchmark_allocations_after - benchmark_allocations_before);
+    if (!expect(benchmark_allocations_before == benchmark_allocations_after &&
+                    !processor.callback_failed(),
+                "measured Tube Bias Tremolo host callbacks stay allocation-free")) {
+        return false;
+    }
+
+    std::vector<float> fixture_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(fixture_samples, fixture_found)) {
+        return expect(false,
+                      "decode the existing local Guitar-TECHS stereo DI fixture");
+    }
+    if (!fixture_found) {
+        std::puts("WASAPI_LIVE_TUBE_BIAS_TREMOLO_FIXTURE_SKIPPED reason=local Guitar-TECHS fixture unavailable");
+        return true;
+    }
+
+    WasapiLiveEffectProcessor fixture_processor(
+        WasapiLiveEffectId::tone_master_tube_bias_tremolo);
+    if (!expect(fixture_processor.configure_tone_master_tube_bias_tremolo(
+                    parameters) &&
+                    fixture_processor.configure_runtime(runtime),
+                "prepare Tube Bias Tremolo host route for local guitar DI")) {
+        return false;
+    }
+    ToneMasterTubeBiasTremolo fixture_reference(48000.0F, parameters);
+    double fixture_changed_energy = 0.0;
+    double fixture_reference_error_energy = 0.0;
+    const std::size_t fixture_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t offset = 0U; offset < fixture_samples.size();
+         offset += input.size()) {
+        std::copy_n(fixture_samples.begin() +
+                        static_cast<std::ptrdiff_t>(offset),
+                    input.size(), input.begin());
+        expected = input;
+        fixture_reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &fixture_processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double dry_difference =
+                static_cast<double>(actual[sample]) - input[sample];
+            const double reference_error =
+                static_cast<double>(actual[sample]) - expected[sample];
+            fixture_changed_energy += dry_difference * dry_difference;
+            fixture_reference_error_energy += reference_error * reference_error;
+        }
+    }
+    const std::size_t fixture_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double fixture_sample_count =
+        static_cast<double>(fixture_samples.size());
+    const double fixture_difference_rms =
+        std::sqrt(fixture_changed_energy / fixture_sample_count);
+    const double fixture_reference_error_rms =
+        std::sqrt(fixture_reference_error_energy / fixture_sample_count);
+    std::printf(
+        "WASAPI_LIVE_TUBE_BIAS_TREMOLO_GUITAR_FIXTURE frames=%zu "
+        "difference_rms=%.8f shared_dsp_error_rms=%.8f callback_allocations=%zu\n",
+        fixture_samples.size() / 2U, fixture_difference_rms,
+        fixture_reference_error_rms,
+        fixture_allocations_after - fixture_allocations_before);
+    return expect(fixture_difference_rms > 1.0e-5 &&
+                      fixture_reference_error_rms < 1.0e-5 &&
+                      fixture_allocations_before == fixture_allocations_after &&
+                      !fixture_processor.callback_failed(),
+                  "local guitar DI matches shared Tube Bias Tremolo output without callback allocation");
+}
+
 bool test_pitch_sequence_option_parser() {
     using tabletfx::DelayDivision;
     using tabletfx::DelayTimeMode;
@@ -3584,6 +3859,8 @@ int main() {
     if (!test_stereo_harmonic_tremolo_wasapi_path()) return 1;
     if (!test_mice_distortion_option_parser()) return 1;
     if (!test_mice_distortion_wasapi_path()) return 1;
+    if (!test_tube_bias_tremolo_option_parser()) return 1;
+    if (!test_tube_bias_tremolo_wasapi_path()) return 1;
     if (!test_pitch_sequence_option_parser()) return 1;
     if (!test_pitch_sequence_wasapi_path()) return 1;
     if (!test_step_tremolo_option_parser()) return 1;
@@ -3606,6 +3883,11 @@ int main() {
     if (!expect(parse_wasapi_live_effect_id("mice-distortion", selected) &&
                     wasapi_live_effect_id(selected) == "mice-distortion",
                 "stable Windows Mice Distortion ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id(
+                    "tone-master-tube-bias-tremolo", selected) &&
+                    wasapi_live_effect_id(selected) ==
+                        "tone-master-tube-bias-tremolo",
+                "stable Windows Tone Master Tube Bias Tremolo ID")) return 1;
     constexpr std::array<std::pair<std::string_view, WasapiLiveEffectId>, 5U>
         compressor_effects{{
             {"pedal-compressor", WasapiLiveEffectId::pedal_compressor},

@@ -32,6 +32,7 @@ struct WasapiLiveHostOptions {
     StepTremoloParameters step_tremolo{};
     StereoHarmonicTremoloParameters stereo_harmonic_tremolo{};
     MiceDistortionParameters mice_distortion{};
+    ToneMasterTubeBiasTremoloParameters tone_master_tube_bias_tremolo{};
     effects::PitchSequenceParameters pitch_sequence{};
     XR1GlobalEQParameters output_eq{};
 

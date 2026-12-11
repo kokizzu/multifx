@@ -36,7 +36,8 @@ void print_usage(const char* executable) {
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
                  "four-band-resonator|multi-delay|room-reverb|hall-reverb|plex-delay|"
                  "rhythm-tap-delay|chorus|delay|step-tremolo|pitch-sequence|"
-                 "stereo-harmonic-tremolo|mice-distortion]"
+                 "stereo-harmonic-tremolo|mice-distortion|"
+                 "tone-master-tube-bias-tremolo]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -123,6 +124,12 @@ void print_usage(const char* executable) {
                  " [--mice-distortion-volume-db -24..12]"
                  " [--mice-distortion-mix 0..1]"
                  " [--mice-distortion-smoothing-ms 0..100]"
+                 " [--tube-bias-speed-hz 0.05..20]"
+                 " [--tube-bias-tempo-sync on|off]"
+                 " [--tube-bias-tempo-bpm 30..300]"
+                 " [--tube-bias-tap-division <note-division>]"
+                 " [--tube-bias-intensity 0..1]"
+                 " [--tube-bias-level-db -24..12]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -168,6 +175,8 @@ void print_usage(const char* executable) {
                  "or sound parity.\n"
               << "mice-distortion uses the project-authored soft-clip/filter stage; "
                  "all controls are project settings, not XR1/RAT values or parity.\n"
+              << "tone-master-tube-bias-tremolo uses the project-authored tremolo "
+                 "and settings, not Fender values, DSP, or sound parity.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
                  "Loudness mappings from the documented control roles; "
                  "defaults are Drive 0.25, Freq 0.5, Loudness 0 dB.\n"
@@ -338,6 +347,13 @@ int main(int argc, char** argv) {
             tabletfx::audio::WasapiLiveEffectId::mice_distortion &&
         !processor.configure_mice_distortion(options.mice_distortion)) {
         std::cerr << "Could not configure Mice Distortion before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::tone_master_tube_bias_tremolo &&
+        !processor.configure_tone_master_tube_bias_tremolo(
+            options.tone_master_tube_bias_tremolo)) {
+        std::cerr << "Could not configure Tube Bias Tremolo before WASAPI startup.\n";
         return 1;
     }
 

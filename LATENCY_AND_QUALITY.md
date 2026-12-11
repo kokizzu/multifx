@@ -561,6 +561,26 @@ One Linux Release benchmark on AMD Ryzen 9 5950X used 48 kHz stereo, 128-frame c
 
 These are isolated processor-call timings on this desktop CPU, not full-chain or Android/Linux/Windows device guarantees. The focused native and browser/WASM tests, `make windows-cross-build`, and `make bench-tone-master-tube-bias-tremolo` pass. Manual listening, physical-device comparison, and target-device timing remain open.
 
+### Windows WASAPI host route (2026-12-11)
+
+The live host exposes this existing project-authored effect as
+`--effect tone-master-tube-bias-tremolo` with bounded project-only speed,
+tempo, division, intensity, and level controls. At 48 kHz stereo/128 frames,
+the effect state is **216 B** and the WASAPI processor object is **5,712 B**;
+the route adds **0** fixed sample latency. A 1,024-callback Linux Release
+smoke measured p50/p95/p99/max at **0.0990/0.0994/0.1189/0.5828%** of the
+2.667 ms deadline, with **0/1,024** misses and **0** callback allocations.
+This measures the full processor callback, including its host wrapper,
+bypassed output EQ, and limiter; it excludes Windows endpoint/COM/device
+scheduling and is not an isolated effect-only CPU delta or device guarantee.
+
+The host processed 48,000 frames from the existing local Guitar-TECHS stereo
+DI with output-vs-dry RMS difference **0.03899978**, shared-DSP comparison RMS
+error **0.00000000**, and zero callback allocations. `make -s
+test-windows-host`, `make -s windows-cross-build`, and full `make -s test`
+(168/168 CTests) pass. Physical Windows endpoint playback and human listening
+remain manual; no Fender algorithm, DSP, or sound-parity result is claimed.
+
 ## Audio-Driven Synth Filter — project-authored (2026-12-06)
 
 Audio-Driven Synth Filter is a disabled-by-default Synth picker effect. It processes the incoming guitar waveform through an envelope-controlled resonant filter and soft waveshaper; it does not track note pitch or generate an independent oscillator. Controls and defaults are project-authored: Sensitivity 5, Attack 1.5 ms, Release 180 ms, Cutoff 180 Hz–8 kHz, Resonance Q 1.5, Drive 9 dB, Mix 25%, and Smoothing 10 ms. The algorithm adds zero fixed buffering latency, has no pitch-detection delay, and performs no allocation or locking in `process()`. Native state is 1,128 B; active browser/WASM state is 1,120 B.

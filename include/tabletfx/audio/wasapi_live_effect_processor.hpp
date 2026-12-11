@@ -37,6 +37,7 @@
 #include "tabletfx/effects/step_tremolo.hpp"
 #include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
+#include "tabletfx/effects/tone_master_tube_bias_tremolo.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
@@ -74,6 +75,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     pitch_sequence,
     stereo_harmonic_tremolo,
     mice_distortion,
+    tone_master_tube_bias_tremolo,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -160,6 +162,9 @@ public:
     // Configure the project Mice Distortion before runtime startup.
     [[nodiscard]] bool configure_mice_distortion(
         const MiceDistortionParameters& parameters) noexcept;
+    // Configure the project Tube Bias Tremolo before runtime startup.
+    [[nodiscard]] bool configure_tone_master_tube_bias_tremolo(
+        const ToneMasterTubeBiasTremoloParameters& parameters) noexcept;
     // Queue one project band bypass change. The audio callback consumes it and
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
@@ -183,6 +188,8 @@ public:
     [[nodiscard]] std::size_t stereo_harmonic_tremolo_memory_bytes()
         const noexcept;
     [[nodiscard]] std::size_t mice_distortion_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t tone_master_tube_bias_tremolo_memory_bytes()
+        const noexcept;
     // Latest compressor attenuation snapshot, excluding makeup/output gain.
     // The audio callback publishes it with a lock-free atomic store.
     [[nodiscard]] float compressor_gain_reduction_db() const noexcept {
@@ -239,6 +246,7 @@ private:
     StepTremoloParameters step_tremolo_config_{};
     StereoHarmonicTremoloParameters stereo_harmonic_tremolo_config_{};
     MiceDistortionParameters mice_distortion_config_{};
+    ToneMasterTubeBiasTremoloParameters tone_master_tube_bias_tremolo_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
     std::unique_ptr<PlateReverb> plate_reverb_;
@@ -253,6 +261,7 @@ private:
     std::unique_ptr<StepTremolo> step_tremolo_;
     std::unique_ptr<StereoHarmonicTremolo> stereo_harmonic_tremolo_;
     std::unique_ptr<MiceDistortion> mice_distortion_;
+    std::unique_ptr<ToneMasterTubeBiasTremolo> tone_master_tube_bias_tremolo_;
     effects::PitchSequenceParameters pitch_sequence_config_{};
     std::unique_ptr<effects::PitchSequence> pitch_sequence_;
     std::unique_ptr<Effect> compressor_effect_;

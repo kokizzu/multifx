@@ -56,10 +56,45 @@
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Add the seven remaining separately queued existing-effect routes through the Windows WASAPI live host, one validated checkpoint at a time; preserve independent research queues.",
+    "next_feature": "Add the six remaining separately queued existing-effect routes through the Windows WASAPI live host, one validated checkpoint at a time; preserve independent research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
+    {
+      "name": "Windows WASAPI live-host route for project Tube Bias Tremolo ID 154",
+      "date": "2026-12-11",
+      "device": "Fender Tone Master Pro comparison candidate; installed firmware is unknown.",
+      "feature": "Windows WASAPI selection, project-only CLI configuration, and callback processing for the existing project-authored Tube Bias Tremolo; no picker row or active-model-count change.",
+      "picker_index": 154,
+      "display_number": 155,
+      "category": "Modulation",
+      "project_controls": "Select --effect tone-master-tube-bias-tremolo. Project controls are Speed 0.05–20 Hz (4 Hz default), tempo sync off, tempo 30–300 BPM (120 BPM), Tap Division with quarter-note default, Intensity 0–1 (0.55), and Level −24…+12 dB (0 dB). Numeric bounds/defaults, tempo controls, and settings are project-authored, not Fender values.",
+      "status": "The existing effect is selectable, configured before runtime, and processed through the Windows live-host callback. Focused host/parser, native, existing browser/WASM local-guitar, MinGW live-host/test build, full-suite, docs, and research checks pass. Physical Windows endpoint playback and target-device measurements remain manual.",
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide, English, firmware v1.1.100 / Rev. A",
+          "revision": "Printed p. 33, checked 2026-12-07. Lists Speed, Tap Division, Intensity, and Level, without numeric bounds/defaults, waveform, DSP, latency, or instance limit.",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=35"
+        },
+        {
+          "title": "Tone Master Pro Firmware and Pro Control App Updates",
+          "revision": "Official history checked 2026-12-07; latest listed v1.8.87 is dated 2026-11-23 and does not mention Tube Bias Tremolo. Installed device firmware is unknown.",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        }
+      ],
+      "verification": {
+        "native": "make -s test-windows-host and full make -s test pass; full CTest suite is 168/168. Existing make test-tone-master-tube-bias-tremolo and make web-test-tone-master-tube-bias-tremolo cover the native effect and browser/WASM Play path.",
+        "windows": "make -s test-windows-host verifies project defaults, bounded CLI values, tempo-sync/division parsing, callback output against shared ToneMasterTubeBiasTremolo DSP, local 48,000-frame Guitar-TECHS DI, and zero callback allocations. make -s windows-cross-build links the MinGW live host and test binary. Physical WASAPI endpoint playback remains untested.",
+        "performance": "48 kHz stereo/128-frame Linux Release host-callback smoke over 1,024 calls: processor object 5,712 B, effect state 216 B, p50/p95/p99/max 0.0990/0.0994/0.1189/0.5828% of the 2.667 ms budget, 0/1,024 deadline misses, 0 callback allocations, and no added sample latency. The measurement includes host wrapper, bypassed output EQ, and limiter; it excludes Windows endpoint/COM/device scheduling and is not an effect-only CPU delta or device guarantee. Local guitar-DI output-vs-dry RMS difference is 0.03899978 and shared-DSP error RMS is 0.00000000.",
+        "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record document the route, project controls, measurements, and limitations. make -s test-docs, make -s research-verify, JSON validation, and git diff --check pass."
+      },
+      "remaining": [
+        "Physical Windows endpoint playback and human listening remain manual.",
+        "Installed Tone Master Pro firmware and sustained Android/Linux/Windows target-device performance remain unknown.",
+        "Fender control ranges/defaults, waveform, modulation law, DSP cost, measured effect latency, instance limits, and sound parity remain undocumented or unverified."
+      ],
+      "qualification": "This route exposes the separate project-authored ToneMasterTubeBiasTremolo using documented control roles only. Its project values and measurements do not describe Fender DSP, settings, or sound parity."
+    },
     {
       "name": "Windows WASAPI live-host route for project Mice Distortion ID 151",
       "date": "2026-12-11",
@@ -153,7 +188,7 @@
       "name": "Post-route source-gap and routing-prerequisite audit",
       "date": "2026-12-11",
       "feature": "Reconciled the wider effect registry and exact-model source audit with the Windows WASAPI queue and next source-supported work.",
-      "status": "The initial route inventory identified nine candidates. Pitch Sequence ID 74, Stereo Harmonic Tremolo ID 133, and Mice Distortion ID 151 are now routed and validated; seven identified routes remain. The post-route priorities are the Fractal Multi-Delay four-stage two-second Diffusor topology, Formant Control expression/modifier routing, a Stadium Dynamics external detector bus, and synchronized vocal-plus-guitar inputs for Prime Vocal Harmony.",
+      "status": "The initial route inventory identified nine candidates. Pitch Sequence ID 74, Stereo Harmonic Tremolo ID 133, Mice Distortion ID 151, and Tube Bias Tremolo ID 154 are now routed and validated; six identified routes remain. The post-route priorities are the Fractal Multi-Delay four-stage two-second Diffusor topology, Formant Control expression/modifier routing, a Stadium Dynamics external detector bus, and synchronized vocal-plus-guitar inputs for Prime Vocal Harmony.",
       "verification": {
         "windows_routes": "Compared the full live-host selector/configuration inventory with the existing processors at audit time: nine known effects remained, and no further missing Windows routes were identified.",
         "fractal": "The November 2026 Blocks Guide describes four serial two-second Diffusors. Project Delay ID 72 currently has a four-stage all-pass-like mode with a shared 512 KiB ring, approximately 682 ms maximum stereo duration at 48 kHz. Full topology remains unimplemented and requires measured storage/CPU design.",
@@ -163,7 +198,7 @@
         "documentation": "FLAGSHIP_EFFECT_COMPARISON.md summarizes the audit; exact source revisions, limitations, and implementation details remain in brand/FRACTAL.md, brand/LINE6.md, and brand/HEADRUSH.md."
       },
       "remaining": [
-        "Implement and validate the seven remaining queued Windows host routes one checkpoint at a time.",
+        "Implement and validate the six remaining queued Windows host routes one checkpoint at a time.",
         "Design and benchmark the Fractal Diffusor topology before implementation.",
         "Evaluate Formant expression/modifier routing, Stadium external detector buses, and Prime synchronized dual-input processing without inventing unpublished settings or algorithms."
       ],
@@ -3241,17 +3276,18 @@
       ],
       "documented_controls": "The Model Guide describes Speed as tremolo rate, Tap Division as a subdivision of current tempo, Intensity as tremolo depth, and Level as output level. It does not publish numeric ranges/defaults, waveform/modulation law, DSP cost, effect latency, or instance limits.",
       "project_controls": "Default-disabled Modulation ID 154 / display 155. Project defaults: 4 Hz Speed, 55% Intensity, tempo sync Off, quarter-note division at 120 BPM, and 0 dB Level. Tempo Sync/BPM, all numeric bounds/defaults, sine LFO behavior, and 10 ms control smoothing are project choices. Native state is 216 B; active browser/WASM effect state is 180 B and disabled state is 0 B. The effect adds 0 fixed latency and no processing allocation. No Fender DSP, settings, or sound parity is claimed.",
-      "status": "Focused native tests, local prerecorded stereo guitar-DI browser/WASM Play/control/memory test, MinGW Windows shared-core cross-build, and isolated callback benchmark pass. Human listening, physical device comparison, and target-device timing remain open.",
+      "status": "Focused native tests, local prerecorded stereo guitar-DI browser/WASM Play/control/memory test, Windows live-host callback/parser coverage, MinGW host/test cross-build, and isolated callback benchmark pass. Human listening, physical endpoint playback, and target-device timing remain open.",
       "verification": {
         "native": "make test-tone-master-tube-bias-tremolo passes the focused DSP tests for defaults, bounds, modulation, reset, partition continuity, finite output, and zero processing allocation.",
         "browser": "make -o web-build web-test-tone-master-tube-bias-tremolo passes Headless Chrome 151 at 48 kHz with the existing local Guitar-TECHS stereo DI. It verifies picker ID/category/defaults, updates, finite Play capture, dry/wet RMS 0.04440/0.04793, changed-output RMS 0.01690, 180 B active state, and 0 B disabled state.",
-        "windows": "make windows-cross-build passes the MinGW shared-core/offline-renderer compile. This does not test a native Windows UI or audio device.",
+        "windows": "make -s windows-cross-build passes the MinGW live-host and test-binary build; this compile check does not test a native Windows UI or physical audio endpoint.",
+        "windows_live_host": "--effect tone-master-tube-bias-tremolo exposes the existing project effect through WASAPI with bounded project-only controls. make -s test-windows-host verifies default selection, parser bounds, tempo sync/division, shared-DSP callback output, 48,000 frames of local Guitar-TECHS DI, and zero callback allocations.",
         "benchmark": "One Ryzen 9 5950X Linux Release run at 48 kHz stereo/128-frame callbacks (2.6667 ms), 3,000 warm-up and 20,000 measured callbacks per profile: default-free p50/p95/p99/p99.9/max was 0.069/0.079/0.087/0.320/1.902% of callback budget; tempo-eighth was 0.070/0.080/0.088/0.396/1.641%. Each profile had 0/20,000 deadline misses and 216 B native state.",
         "latency_memory": "The native object is 216 B; browser-reported effect state is 180 B active and 0 B disabled. Fixed latency is 0 frames and `process()` does not allocate. Desktop callback measurements do not guarantee full-chain or target-device performance."
       },
       "remaining": [
         "Human listening and physical Tone Master Pro comparison remain open.",
-        "Measure sustained performance on Android, Linux, and Windows target devices; the MinGW cross-build does not establish Windows runtime behavior.",
+        "Physical Windows endpoint playback remains untested; measure sustained performance on Android, Linux, and Windows target devices. The Linux callback measurement and MinGW cross-build do not establish target-device performance.",
         "Installed firmware is unknown. The current v1.8.87 firmware notes do not describe a Tube Bias Tremolo change.",
         "Fender does not publish numeric control bounds/defaults, waveform/modulation law, DSP cost, latency, or an instance limit. No Fender settings, DSP, or sound parity is claimed."
       ]
@@ -5890,7 +5926,7 @@
         "https://github.com/kokizzu/multifx/blob/main/src/audio/wasapi_live_effect_processor.cpp",
         "https://github.com/kokizzu/multifx/blob/main/IMPLEMENTATION_CHECKLIST.md"
       ],
-      "status": "The initial audit found nine gaps while the registry had 28 selected-effect IDs. Pitch Sequence ID 74, Stereo Harmonic Tremolo ID 133, and Mice Distortion ID 151 have since been routed and validated, leaving seven: Fender Tube Bias Tremolo ID 154, Fractal Barber Pole Phaser ID 145, XR1 Wow Flutter ID 150, Stadium Feedbacker ID 148, Tesselator ID 140 and Poly Sustain ID 91, and HeadRush Prime BBD Delay ID 147. The current registry has 31 IDs. Route one existing processor per checkpoint, retain its project-authored defaults, test Windows callback behavior and MinGW build, and measure CPU/state/latency/allocations. The original audit itself was read-only and ran no tests/builds.",
+      "status": "The initial audit found nine gaps while the registry had 28 selected-effect IDs. Pitch Sequence ID 74, Stereo Harmonic Tremolo ID 133, Mice Distortion ID 151, and Tube Bias Tremolo ID 154 have since been routed and validated, leaving six: Fractal Barber Pole Phaser ID 145, XR1 Wow Flutter ID 150, Stadium Feedbacker ID 148, Tesselator ID 140 and Poly Sustain ID 91, and HeadRush Prime BBD Delay ID 147. The current registry has 32 IDs. Route one existing processor per checkpoint, retain its project-authored defaults, test Windows callback behavior and MinGW build, and measure CPU/state/latency/allocations. The original audit itself was read-only and ran no tests/builds.",
       "known_controls": "These are project host-coverage tasks for already implemented processors; use existing project parameter records and defaults. The manufacturer does not publish comparable DSP usage for these records.",
       "qualification": "Exposing an existing processor does not add picker membership, change active-model counts, or establish manufacturer settings, DSP, routing, or sound parity. Tesselator, Poly Sustain, and Prime BBD Delay have substantial existing state and remain after the small-state routes."
     },
@@ -8857,7 +8893,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Continue the six-model comparison with the seven remaining individually tracked existing-effect Windows WASAPI routes in next_research. After those routes, resume source-backed DSP/control gaps and re-audit the selected comparison. Keep the separate expression-volume, footswitch-display, and general-research cursors unchanged.",
+    "next_feature": "Continue the six-model comparison with the six remaining individually tracked existing-effect Windows WASAPI routes in next_research. After those routes, resume source-backed DSP/control gaps and re-audit the selected comparison. Keep the separate expression-volume, footswitch-display, and general-research cursors unchanged.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }

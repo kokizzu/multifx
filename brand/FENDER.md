@@ -318,6 +318,20 @@ The accessible English Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p.
 
 TabletFX adds a portable project-authored sine-amplitude tremolo at Modulation picker ID 154 / display 155, disabled by default. Project defaults are Speed 4 Hz, Intensity 55%, tempo sync off, quarter-note division at 120 BPM, and Level 0 dB. Tempo Sync/BPM and all ranges, defaults, smoothing, and DSP are local design choices. The native object uses 216 B; active browser/WASM effect state is 180 B and disabled state is 0 B. It adds no fixed latency and allocates nothing during processing. Focused native, local-guitar browser Play/control/memory, Windows MinGW cross-build, and callback benchmark checks pass. This is control-role coverage, not Fender DSP, settings, or sound parity. Manual listening and device timing remain open.
 
+The Windows WASAPI live host now selects the existing project effect with
+`--effect tone-master-tube-bias-tremolo`. CLI controls expose project Speed
+0.05–20 Hz (4 Hz default), tempo sync (Off), tempo 30–300 BPM (120 BPM), the
+supported note divisions (quarter default), Intensity 0–1 (0.55), and Level
+−24…+12 dB (0 dB). These settings and bounds are project choices. The route
+adds no picker row or active-model entry and makes no Fender settings, DSP, or
+sound-parity claim. `make -s test-windows-host` checks defaults, parser limits,
+the shared processor callback, and local Guitar-TECHS DI; `make -s
+windows-cross-build` builds the MinGW host/test binary. At 48 kHz stereo/128
+frames, the effect uses 216 B state and the host processor object is 5,712 B.
+The Linux Release callback smoke used 0.0994/0.1189/0.5828% of the 2.667 ms
+budget at p95/p99/max, with no misses or allocations and zero added sample
+latency. Physical Windows playback and target-device timing remain manual.
+
 Sources: [Tone Master Pro Model Guide, v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=35) · [Fender firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates).
 
 **Source and firmware scope:** The accessible English Tone Master Pro Model Guide identifies its firmware as **v1.1.100**. Fender's product downloads also list a newer English Model Guide; the Fender asset URL identifies it as **Model Guide H**, but the PDF is inaccessible to the current document parser, so its revision and effect tables remain unverified. Do not treat the older v1.1.100 guide as coverage of the newer effects below. Fender's firmware history currently lists **v1.8.87**, dated 23 November 2026. Fender says the Pro Control app and hardware firmware need matching releases to communicate; the live page lists Mac app v1.8.11.10267 and PC app v1.8.11.10280. No accessible newer effect-parameter tables were found in Fender's public materials.

@@ -214,6 +214,7 @@ bool parse_wasapi_live_host_options(
     bool step_tremolo_option_seen = false;
     bool stereo_harmonic_tremolo_option_seen = false;
     bool mice_distortion_option_seen = false;
+    bool tone_master_tube_bias_tremolo_option_seen = false;
     bool pitch_sequence_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -1052,6 +1053,66 @@ bool parse_wasapi_live_host_options(
             mice_distortion_option_seen = true;
             continue;
         }
+        if (option == "--tube-bias-tempo-sync") {
+            bool enabled = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = "--tube-bias-tempo-sync requires on or off";
+                return false;
+            }
+            parsed.tone_master_tube_bias_tremolo.tempo_sync = enabled;
+            tone_master_tube_bias_tremolo_option_seen = true;
+            continue;
+        }
+        if (option == "--tube-bias-tap-division") {
+            if (argument >= arguments.size() ||
+                !parse_delay_division(
+                    arguments[argument++],
+                    parsed.tone_master_tube_bias_tremolo.tap_division)) {
+                error = "--tube-bias-tap-division requires a supported note division";
+                return false;
+            }
+            tone_master_tube_bias_tremolo_option_seen = true;
+            continue;
+        }
+        if (option == "--tube-bias-speed-hz" ||
+            option == "--tube-bias-tempo-bpm" ||
+            option == "--tube-bias-intensity" ||
+            option == "--tube-bias-level-db") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--tube-bias-speed-hz") {
+                if (value < 0.05F || value > 20.0F) {
+                    error = "--tube-bias-speed-hz must be within 0.05..20 Hz";
+                    return false;
+                }
+                parsed.tone_master_tube_bias_tremolo.speed_hz = value;
+            } else if (option == "--tube-bias-tempo-bpm") {
+                if (value < 30.0F || value > 300.0F) {
+                    error = "--tube-bias-tempo-bpm must be within 30..300 BPM";
+                    return false;
+                }
+                parsed.tone_master_tube_bias_tremolo.tempo_bpm = value;
+            } else if (option == "--tube-bias-intensity") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--tube-bias-intensity must be within 0..1";
+                    return false;
+                }
+                parsed.tone_master_tube_bias_tremolo.intensity = value;
+            } else {
+                if (value < -24.0F || value > 12.0F) {
+                    error = "--tube-bias-level-db must be within -24..12 dB";
+                    return false;
+                }
+                parsed.tone_master_tube_bias_tremolo.level_db = value;
+            }
+            tone_master_tube_bias_tremolo_option_seen = true;
+            continue;
+        }
         if (option == "--prime-drum-accent-select") {
             if (argument >= arguments.size()) {
                 error = "--prime-drum-accent-select requires kick, snare, hi-hat, tom, or crash";
@@ -1684,6 +1745,12 @@ bool parse_wasapi_live_host_options(
     if (mice_distortion_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::mice_distortion) {
         error = "Mice Distortion controls require --effect mice-distortion";
+        return false;
+    }
+    if (tone_master_tube_bias_tremolo_option_seen &&
+        parsed.selected_effect !=
+            WasapiLiveEffectId::tone_master_tube_bias_tremolo) {
+        error = "Tube Bias Tremolo controls require --effect tone-master-tube-bias-tremolo";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&
