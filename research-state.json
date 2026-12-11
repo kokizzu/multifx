@@ -4,67 +4,80 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "2a4bffa7499921b9609f0dab5778928c5f41cdc3",
+  "previous_checkpoint_commit": "023ada8c9cb3f7fdb2043fd83b9455bea54e9106",
   "latest_audit": {
-    "name": "Fractal FM9-family Plex Delay Bypass Mode — project-authored browser/WASM and Windows controls",
+    "name": "HeadRush Prime Compressor-category gain-reduction readouts — project-authored UI and live meters",
     "date": "2026-12-11",
-    "device": "Fractal FM9 Mark II Turbo comparison candidate; exact firmware applicability and installed firmware unknown.",
-    "feature": "Project-authored THRU and MUTE FX IN Bypass Mode choices on existing Plex Matrix Delay ID 76; MUTE FX IN default; no new picker row or inventory item.",
-    "category": "Delay",
-    "picker_index": 76,
-    "display_number": 77,
-    "documented_controls": "The November 2026 Blocks Guide, printed p. 90, lists Plex Delay Bypass, Bypass Mode, and spillover. It does not publish Plex-specific mode choices or a default. FM9 downloads list firmware v12.0 for Original/Turbo but do not separately name Mark II Turbo.",
-    "project_controls": "THRU returns input unchanged. MUTE FX IN advances the existing delay state with zero input and mixes the existing tail with dry input under project Mix/Level/Balance. MUTE FX IN remains default. No new picker row, ring, persistent state, fixed dry latency, or processing allocation is added; existing fixed tail scratch array is 1,024 B (not total compiler stack). Native state is 1,312,536 B and active WASM state is 1,312,392 B.",
-    "status": "Feature commit 2a4bffa7499921b9609f0dab5778928c5f41cdc3 is pushed to origin/main and verified at zero ahead/behind. Native, browser/WASM, Windows host/cross-build, full-suite, documentation/state checks, and three-run CPU measurements pass; manual/device checks remain.",
+    "device": "HeadRush Prime; current Downloads page lists v5.2 guide/firmware; installed hardware firmware unknown.",
+    "feature": "Project-authored GR / Max GR readouts for the five existing Dynamics compressor rows; no new effect or inventory-count change.",
+    "category": "Dynamics",
+    "picker_index": 5,
+    "display_number": 6,
+    "picker_indices": [
+      5,
+      6,
+      23,
+      24,
+      45
+    ],
+    "display_numbers": [
+      6,
+      7,
+      24,
+      25,
+      46
+    ],
+    "documented_controls": "Prime firmware v5.1.0 (August 2026) adds a Gain Reduction Meter to all Compressor-category effects. The cumulative v5.2.0 notes (October 2026) retain the v5.1 entry, and the current Downloads page lists the v5.2 guide and firmware. These sources do not name compressor algorithms or specify meter scale, refresh/hold behavior, smoothing, makeup reference, CPU, or memory. Installed device firmware is unknown.",
+    "project_controls": "Existing Dynamics IDs 5 (Pedal Compressor), 6 (Compressor), 23 (Optical Compressor), 24 (FET Compressor), and 45 (three-band Compressor) display current applied attenuation excluding makeup. ID 45 shows the maximum among unmuted bands, excluding band/output level. Disabled effects report 0 dB. Reads use existing compressor state; browser sampling is every 16 audio callbacks. This is project-authored UI coverage, not Prime algorithm or meter parity.",
+    "status": "Feature commit 023ada8c9cb3f7fdb2043fd83b9455bea54e9106 is verified on origin/main at zero ahead/behind. Focused and full native tests, local prerecorded-guitar browser/WASM Play, Windows host tests/cross-build, docs/research checks, and CPU/memory/latency checks pass; human/device checks remain.",
     "verification": {
-      "native": "make -s test-plex-delay-bypass-metrics passes focused native mode and tail behavior, zero process-allocation, and callback benchmark checks. make -s test passes 167/167 CTests plus 13 fixture-safety, 6 descriptor, and Chrome startup tests.",
-      "browser": "make -s web-test-fractal-plex-detune passes HeadlessChrome 151 Play with existing local prerecorded Guitar-TECHS DI. THRU output at Mix 0% and 50% is sample-identical; MUTE FX IN retains dry Mix scaling and the existing tail. Active Plex WASM state is 1,312,392 B.",
-      "windows": "make -s test-windows-host passes live-host option/default/invalid/wrong-effect and processor tests. make -s windows-cross-build passes MinGW build. Physical Windows playback remains untested.",
-      "performance": "Three Linux Release runs, 48 kHz stereo, 10,000 calls/profile, 64- and 128-frame callbacks, 0/10,000 deadline misses. Median per-run percentile shares of callback budget: THRU 64f 0.0015/0.00225/0.00225/0.00225/0.17475%; MUTE 64f 0.33675/0.557325/0.705075/1.35157/3.00233%; THRU 128f 0.00075/0.001125/0.001125/0.001125/0.16275%; MUTE 128f 0.334875/0.539625/0.673538/0.999375/2.3892% (p50/p95/p99/p99.9/max). These are desktop processor-call times, not hardware DSP or target-device estimates. State 1,312,536 B; persistent memory delta 0 B; no process allocation or fixed latency; scratch array capacity 1,024 B.",
-      "documentation": "Canonical Fractal, six-model comparison, effects matrix, implementation checklist, latency report, and research state are synchronized. make -s test passes 167/167 CTests, 13 fixture-safety checks, 6 descriptor checks, and Chrome startup; make -s web-test-fractal-plex-detune, test-windows-host, windows-cross-build, and test-docs pass. make -s research-verify reports 170 completed checkpoints / 18 queued items; jq empty and git diff --check pass. Feature commit 2a4bffa7499921b9609f0dab5778928c5f41cdc3 is pushed to origin/main and verified at zero ahead/behind. No workflow files changed."
+      "native": "make -s test-compressor-gain-reduction passes applied-reduction, makeup and band-level exclusion, read-only output identity, reset, and unchanged compressor state tests. make -s test passes 168/168 CTests, 13 fixture-safety checks, 6 descriptor checks, 1 Chrome startup-race test, and documentation verification.",
+      "browser": "make -s web-test-compressor-gain-reduction passes HeadlessChrome Play on the existing local Guitar-TECHS DI at 48 kHz stereo / 48,000 frames. All five rows report reduction when enabled, disabled rows report 0 dB, outputs remain finite, and the picker labels match readings. The sub-millisecond timing probe reads 0%, below its resolution; the observed full callback peak is 37.5% of the 2.666667 ms deadline. Browser telemetry is 12,288 B; added compressor state and fixed audio latency are 0 B/0 frames.",
+      "windows": "make -s test-windows-host passes all five stable IDs, live atomic meter snapshots, finite output, and zero callback allocations. make -s windows-cross-build compiles 324/324 MinGW targets including the live host. Physical Windows playback was not tested.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo / 128 frames (2.666667 ms), 3,000 warm-up + 100,000 measured callbacks/profile across five paired runs: the five-compressor path plus five reads used 0.964488% median budget; without reads 0.981955%; paired difference −0.006879 percentage points, within timing variation. Existing compressor state totals 2,176 B; the accessors add 0 B per compressor. No new audio buffer, process allocation, or fixed latency.",
+      "documentation": "Prime canonical record, flagship comparison, effects matrix, latency report, implementation checklist, and research state synchronized. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass."
     },
     "remaining": [
-      "Human listening and physical Fractal comparison.",
-      "Exact FM9 Mark II Turbo applicability and installed hardware firmware remain unknown.",
-      "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual.",
-      "The Guide does not disclose Plex-specific Bypass Mode choices/default; project behavior is not vendor parity."
+      "Human listening and physical comparison against HeadRush Prime; hardware firmware installed on the compared unit is unknown.",
+      "Prime sources do not identify the compressor algorithms or specify meter scale, smoothing/hold, refresh rate, makeup reference, CPU, or memory; no meter/DSP/sound parity is claimed.",
+      "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026 cover; Plex Delay Mix page printed p. 90; checked 2026-12-11. Lists Bypass, Bypass Mode, and spillover; no Plex-specific choices/defaults."
+        "title": "HeadRush Prime firmware update instructions v5.1.0",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
+        "revision": "v5.1.0, released August 2026; adds a Gain Reduction Meter to all Compressor-category effects; checked 2026-12-11."
       },
       {
-        "title": "FM9 downloads and firmware",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-11. Firmware v12.0 lists FM9 Original/Turbo; Mark II Turbo applicability and installed firmware remain unconfirmed."
+        "title": "HeadRush Prime firmware update instructions v5.2.0",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "revision": "v5.2.0, released October 2026; cumulative notes retain the v5.1.0 meter addition; checked 2026-12-11."
       },
       {
-        "title": "FM9 Mark II Turbo product page",
-        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
-        "revision": "Exact comparison-candidate model page; checked 2026-12-11."
+        "title": "HeadRush Downloads",
+        "url": "https://www.headrushfx.com/downloads",
+        "revision": "Checked 2026-12-11; Prime section lists v5.2 updater, firmware instructions, and User Guide."
       }
     ],
     "official_source": {
       "urls": [
-        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "https://www.fractalaudio.com/fm9-downloads/",
-        "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+        "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "https://www.headrushfx.com/downloads"
       ]
     },
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-      "https://www.fractalaudio.com/fm9-downloads/",
-      "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+      "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
+      "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+      "https://www.headrushfx.com/downloads"
     ],
-    "qualification": "Project-authored behavior on existing Delay ID 76. The November 2026 Guide identifies the Bypass Mode control but not Plex-specific choices/defaults. Exact Mark II Turbo applicability and installed firmware remain unknown. Do not claim Fractal mode choices, settings, DSP, tail behavior, or sound parity; inventory membership is unchanged."
+    "qualification": "Project-authored behavior on existing Dynamics effect IDs 5, 6, 23, 24, and 45. Prime firmware notes establish only a category-wide Gain Reduction Meter addition. Do not infer algorithm names, scale, timing, controls, DSP, or sound parity. Installed device firmware remains unknown; inventory membership is unchanged."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Re-audit the remaining six-model comparison records, select the next distinct exact-source-supported implementation gap, and preserve unsupported or source-limited items as explicit unknowns.",
-    "qualification": "Keep model, firmware, and source limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue one feature at a time with native, prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve expression-volume, footswitch-display, and independent general-research queues, plus manual hardware/listening checks."
+    "next_feature": "Re-audit the remaining six-model comparison records and select the next distinct exact-source-supported implementation gap. Preserve unsupported/source-limited items as explicit unknowns and continue one completed, tested, and published checkpoint at a time.",
+    "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
     {
@@ -5050,21 +5063,90 @@
         "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
       ],
       "qualification": "Project-authored behavior on existing Delay ID 76. The November 2026 Guide identifies the Bypass Mode control but not Plex-specific choices/defaults. Exact Mark II Turbo applicability and installed firmware remain unknown. Do not claim Fractal mode choices, settings, DSP, tail behavior, or sound parity; inventory membership is unchanged."
+    },
+    {
+      "name": "HeadRush Prime Compressor-category gain-reduction readouts — project-authored UI and live meters",
+      "date": "2026-12-11",
+      "device": "HeadRush Prime; current Downloads page lists v5.2 guide/firmware; installed hardware firmware unknown.",
+      "feature": "Project-authored GR / Max GR readouts for the five existing Dynamics compressor rows; no new effect or inventory-count change.",
+      "category": "Dynamics",
+      "picker_index": 5,
+      "display_number": 6,
+      "picker_indices": [
+        5,
+        6,
+        23,
+        24,
+        45
+      ],
+      "display_numbers": [
+        6,
+        7,
+        24,
+        25,
+        46
+      ],
+      "documented_controls": "Prime firmware v5.1.0 (August 2026) adds a Gain Reduction Meter to all Compressor-category effects. The cumulative v5.2.0 notes (October 2026) retain the v5.1 entry, and the current Downloads page lists the v5.2 guide and firmware. These sources do not name compressor algorithms or specify meter scale, refresh/hold behavior, smoothing, makeup reference, CPU, or memory. Installed device firmware is unknown.",
+      "project_controls": "Existing Dynamics IDs 5 (Pedal Compressor), 6 (Compressor), 23 (Optical Compressor), 24 (FET Compressor), and 45 (three-band Compressor) display current applied attenuation excluding makeup. ID 45 shows the maximum among unmuted bands, excluding band/output level. Disabled effects report 0 dB. Reads use existing compressor state; browser sampling is every 16 audio callbacks. This is project-authored UI coverage, not Prime algorithm or meter parity.",
+      "status": "Feature commit 023ada8c9cb3f7fdb2043fd83b9455bea54e9106 is verified on origin/main at zero ahead/behind. Focused and full native tests, local prerecorded-guitar browser/WASM Play, Windows host tests/cross-build, docs/research checks, and CPU/memory/latency checks pass; human/device checks remain.",
+      "verification": {
+        "native": "make -s test-compressor-gain-reduction passes applied-reduction, makeup and band-level exclusion, read-only output identity, reset, and unchanged compressor state tests. make -s test passes 168/168 CTests, 13 fixture-safety checks, 6 descriptor checks, 1 Chrome startup-race test, and documentation verification.",
+        "browser": "make -s web-test-compressor-gain-reduction passes HeadlessChrome Play on the existing local Guitar-TECHS DI at 48 kHz stereo / 48,000 frames. All five rows report reduction when enabled, disabled rows report 0 dB, outputs remain finite, and the picker labels match readings. The sub-millisecond timing probe reads 0%, below its resolution; the observed full callback peak is 37.5% of the 2.666667 ms deadline. Browser telemetry is 12,288 B; added compressor state and fixed audio latency are 0 B/0 frames.",
+        "windows": "make -s test-windows-host passes all five stable IDs, live atomic meter snapshots, finite output, and zero callback allocations. make -s windows-cross-build compiles 324/324 MinGW targets including the live host. Physical Windows playback was not tested.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo / 128 frames (2.666667 ms), 3,000 warm-up + 100,000 measured callbacks/profile across five paired runs: the five-compressor path plus five reads used 0.964488% median budget; without reads 0.981955%; paired difference −0.006879 percentage points, within timing variation. Existing compressor state totals 2,176 B; the accessors add 0 B per compressor. No new audio buffer, process allocation, or fixed latency.",
+        "documentation": "Prime canonical record, flagship comparison, effects matrix, latency report, implementation checklist, and research state synchronized. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass."
+      },
+      "remaining": [
+        "Human listening and physical comparison against HeadRush Prime; hardware firmware installed on the compared unit is unknown.",
+        "Prime sources do not identify the compressor algorithms or specify meter scale, smoothing/hold, refresh rate, makeup reference, CPU, or memory; no meter/DSP/sound parity is claimed.",
+        "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "HeadRush Prime firmware update instructions v5.1.0",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
+          "revision": "v5.1.0, released August 2026; adds a Gain Reduction Meter to all Compressor-category effects; checked 2026-12-11."
+        },
+        {
+          "title": "HeadRush Prime firmware update instructions v5.2.0",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "v5.2.0, released October 2026; cumulative notes retain the v5.1.0 meter addition; checked 2026-12-11."
+        },
+        {
+          "title": "HeadRush Downloads",
+          "url": "https://www.headrushfx.com/downloads",
+          "revision": "Checked 2026-12-11; Prime section lists v5.2 updater, firmware instructions, and User Guide."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "https://www.headrushfx.com/downloads"
+        ]
+      },
+      "source_urls": [
+        "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "https://www.headrushfx.com/downloads"
+      ],
+      "qualification": "Project-authored behavior on existing Dynamics effect IDs 5, 6, 23, 24, and 45. Prime firmware notes establish only a category-wide Gain Reduction Meter addition. Do not infer algorithm names, scale, timing, controls, DSP, or sound parity. Installed device firmware remains unknown; inventory membership is unchanged."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Reverb frequency-dependent decay — project-authored Room mapping",
-    "date": "2026-12-11",
-    "category": "Reverb",
-    "picker_index": 28,
-    "status": "Feature commit cf84f39f246ae6085f850ec47b873a255ccbe3ce is verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM, Windows, full-suite, and isolated performance checks pass; manual/device checks remain."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Plex Delay Bypass Mode — project-authored browser/WASM and Windows controls",
     "date": "2026-12-11",
     "category": "Delay",
     "picker_index": 76,
     "status": "Feature commit 2a4bffa7499921b9609f0dab5778928c5f41cdc3 is pushed to origin/main and verified at zero ahead/behind. Native, browser/WASM, Windows host/cross-build, full-suite, documentation/state checks, and three-run CPU measurements pass; manual/device checks remain."
+  },
+  "current_checkpoint": {
+    "name": "HeadRush Prime Compressor-category gain-reduction readouts — project-authored UI and live meters",
+    "date": "2026-12-11",
+    "category": "Dynamics",
+    "picker_index": 5,
+    "display_number": 6,
+    "status": "Feature commit 023ada8c9cb3f7fdb2043fd83b9455bea54e9106 is verified on origin/main at zero ahead/behind. Focused and full native tests, local prerecorded-guitar browser/WASM Play, Windows host tests/cross-build, docs/research checks, and CPU/memory/latency checks pass; human/device checks remain."
   },
   "next_research": [
     {
@@ -7381,6 +7463,74 @@
         "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
       ],
       "qualification": "Project-authored behavior on existing Delay ID 76. The November 2026 Guide identifies the Bypass Mode control but not Plex-specific choices/defaults. Exact Mark II Turbo applicability and installed firmware remain unknown. Do not claim Fractal mode choices, settings, DSP, tail behavior, or sound parity; inventory membership is unchanged."
+    },
+    {
+      "name": "HeadRush Prime Compressor-category gain-reduction readouts — project-authored UI and live meters",
+      "date": "2026-12-11",
+      "device": "HeadRush Prime; current Downloads page lists v5.2 guide/firmware; installed hardware firmware unknown.",
+      "feature": "Project-authored GR / Max GR readouts for the five existing Dynamics compressor rows; no new effect or inventory-count change.",
+      "category": "Dynamics",
+      "picker_index": 5,
+      "display_number": 6,
+      "picker_indices": [
+        5,
+        6,
+        23,
+        24,
+        45
+      ],
+      "display_numbers": [
+        6,
+        7,
+        24,
+        25,
+        46
+      ],
+      "documented_controls": "Prime firmware v5.1.0 (August 2026) adds a Gain Reduction Meter to all Compressor-category effects. The cumulative v5.2.0 notes (October 2026) retain the v5.1 entry, and the current Downloads page lists the v5.2 guide and firmware. These sources do not name compressor algorithms or specify meter scale, refresh/hold behavior, smoothing, makeup reference, CPU, or memory. Installed device firmware is unknown.",
+      "project_controls": "Existing Dynamics IDs 5 (Pedal Compressor), 6 (Compressor), 23 (Optical Compressor), 24 (FET Compressor), and 45 (three-band Compressor) display current applied attenuation excluding makeup. ID 45 shows the maximum among unmuted bands, excluding band/output level. Disabled effects report 0 dB. Reads use existing compressor state; browser sampling is every 16 audio callbacks. This is project-authored UI coverage, not Prime algorithm or meter parity.",
+      "status": "Feature commit 023ada8c9cb3f7fdb2043fd83b9455bea54e9106 is verified on origin/main at zero ahead/behind. Focused and full native tests, local prerecorded-guitar browser/WASM Play, Windows host tests/cross-build, docs/research checks, and CPU/memory/latency checks pass; human/device checks remain.",
+      "verification": {
+        "native": "make -s test-compressor-gain-reduction passes applied-reduction, makeup and band-level exclusion, read-only output identity, reset, and unchanged compressor state tests. make -s test passes 168/168 CTests, 13 fixture-safety checks, 6 descriptor checks, 1 Chrome startup-race test, and documentation verification.",
+        "browser": "make -s web-test-compressor-gain-reduction passes HeadlessChrome Play on the existing local Guitar-TECHS DI at 48 kHz stereo / 48,000 frames. All five rows report reduction when enabled, disabled rows report 0 dB, outputs remain finite, and the picker labels match readings. The sub-millisecond timing probe reads 0%, below its resolution; the observed full callback peak is 37.5% of the 2.666667 ms deadline. Browser telemetry is 12,288 B; added compressor state and fixed audio latency are 0 B/0 frames.",
+        "windows": "make -s test-windows-host passes all five stable IDs, live atomic meter snapshots, finite output, and zero callback allocations. make -s windows-cross-build compiles 324/324 MinGW targets including the live host. Physical Windows playback was not tested.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo / 128 frames (2.666667 ms), 3,000 warm-up + 100,000 measured callbacks/profile across five paired runs: the five-compressor path plus five reads used 0.964488% median budget; without reads 0.981955%; paired difference −0.006879 percentage points, within timing variation. Existing compressor state totals 2,176 B; the accessors add 0 B per compressor. No new audio buffer, process allocation, or fixed latency.",
+        "documentation": "Prime canonical record, flagship comparison, effects matrix, latency report, implementation checklist, and research state synchronized. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass."
+      },
+      "remaining": [
+        "Human listening and physical comparison against HeadRush Prime; hardware firmware installed on the compared unit is unknown.",
+        "Prime sources do not identify the compressor algorithms or specify meter scale, smoothing/hold, refresh rate, makeup reference, CPU, or memory; no meter/DSP/sound parity is claimed.",
+        "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "HeadRush Prime firmware update instructions v5.1.0",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
+          "revision": "v5.1.0, released August 2026; adds a Gain Reduction Meter to all Compressor-category effects; checked 2026-12-11."
+        },
+        {
+          "title": "HeadRush Prime firmware update instructions v5.2.0",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "v5.2.0, released October 2026; cumulative notes retain the v5.1.0 meter addition; checked 2026-12-11."
+        },
+        {
+          "title": "HeadRush Downloads",
+          "url": "https://www.headrushfx.com/downloads",
+          "revision": "Checked 2026-12-11; Prime section lists v5.2 updater, firmware instructions, and User Guide."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "https://www.headrushfx.com/downloads"
+        ]
+      },
+      "source_urls": [
+        "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "https://www.headrushfx.com/downloads"
+      ],
+      "qualification": "Project-authored behavior on existing Dynamics effect IDs 5, 6, 23, 24, and 45. Prime firmware notes establish only a category-wide Gain Reduction Meter addition. Do not infer algorithm names, scale, timing, controls, DSP, or sound parity. Installed device firmware remains unknown; inventory membership is unchanged."
     }
   ],
   "constraints": [
