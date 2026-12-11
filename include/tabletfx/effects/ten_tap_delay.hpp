@@ -73,6 +73,8 @@ struct RhythmTapDelayParameters {
     std::array<float, ten_tap_delay_max_taps> tap_time_values{
         220.0F, 220.0F, 220.0F, 220.0F, 220.0F,
         220.0F, 220.0F, 220.0F, 220.0F, 220.0F};
+    // Project-authored gain on newly fed delay input; it does not alter dry audio.
+    float input_gain_db = 0.0F;
 };
 
 /*
@@ -183,6 +185,7 @@ private:
     bool rhythm_mode_ = false;
     TenTapDivision rhythm_quantize_ = TenTapDivision::free;
     float rhythm_feedback_percent_ = 0.0F;
+    float rhythm_input_gain_linear_ = 1.0F;
     std::array<float, ten_tap_delay_max_taps> rhythm_tap_time_values_{};
 };
 

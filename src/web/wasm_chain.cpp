@@ -2477,7 +2477,7 @@ public:
 
     void configure_rhythm_tap_delay(const float* values,
                                     std::uint32_t value_count) noexcept {
-        constexpr std::uint32_t kParameterCount = 33U;
+        constexpr std::uint32_t kParameterCount = 34U;
         if (values == nullptr || value_count != kParameterCount) return;
         auto* delay = static_cast<tabletfx::RhythmTapDelay*>(
             effects_[75].effect.get());
@@ -2508,6 +2508,7 @@ public:
             parameters.tap_time_values[tap] = values[13U + tap];
             parameters.common.tap_level_db[tap] = values[23U + tap];
         }
+        parameters.input_gain_db = values[33U];
         delay->set_parameters(parameters);
     }
 

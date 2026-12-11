@@ -601,7 +601,8 @@ bool parse_wasapi_live_host_options(
         }
         if (option == "--rhythm-tap-feedback-percent" ||
             option == "--rhythm-tap-mix" ||
-            option == "--rhythm-tap-tempo-bpm") {
+            option == "--rhythm-tap-tempo-bpm" ||
+            option == "--rhythm-tap-input-gain-db") {
             float value = 0.0F;
             if (argument >= arguments.size() ||
                 !parse_float(arguments[argument++], value)) {
@@ -614,6 +615,12 @@ bool parse_wasapi_live_host_options(
                     return false;
                 }
                 parsed.rhythm_tap_delay.feedback_percent = value;
+            } else if (option == "--rhythm-tap-input-gain-db") {
+                if (value < -24.0F || value > 12.0F) {
+                    error = "--rhythm-tap-input-gain-db must be within -24..12";
+                    return false;
+                }
+                parsed.rhythm_tap_delay.input_gain_db = value;
             } else if (option == "--rhythm-tap-mix") {
                 if (value < 0.0F || value > 100.0F) {
                     error = "--rhythm-tap-mix must be within 0..100";

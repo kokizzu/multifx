@@ -791,6 +791,7 @@ const DEFAULT_PARAMETERS = {
     4, 120, 0, 25, 0, 50, 1, 100, 0, 20000, 0.25, 0, 0,
     220, 220, 220, 220, 220, 220, 220, 220, 220, 220,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0,
   ],
   plexDelay: {
     pitchMode: "delay",
@@ -5865,6 +5866,7 @@ const rhythmTapLowCut = document.querySelector("#rhythm-tap-low-cut-hz");
 const rhythmTapHighCut = document.querySelector("#rhythm-tap-high-cut-hz");
 const rhythmTapMix = document.querySelector("#rhythm-tap-mix");
 const rhythmTapLevel = document.querySelector("#rhythm-tap-level-db");
+const rhythmTapInputGain = document.querySelector("#rhythm-tap-input-gain-db");
 const rhythmTapMono = document.querySelector("#rhythm-tap-mono");
 const rhythmTapTimes = Array.from({ length: 10 }, (_, index) =>
   document.querySelector(`#rhythm-tap-time-${index + 1}-value`));
@@ -5874,7 +5876,7 @@ const rhythmTapControls = [
   rhythmTapRepeatCount, rhythmTapTempo, rhythmTapQuantize, rhythmTapFeedback,
   rhythmTapDecay, rhythmTapSpread, rhythmTapPanShape, rhythmTapPanAlpha,
   rhythmTapLowCut, rhythmTapHighCut, rhythmTapMix, rhythmTapLevel,
-  rhythmTapMono, ...rhythmTapTimes, ...rhythmTapLevels,
+  rhythmTapMono, ...rhythmTapTimes, ...rhythmTapLevels, rhythmTapInputGain,
 ];
 const rhythmTapLearnStart = document.querySelector("#rhythm-tap-learn-start");
 const rhythmTapLearnTap = document.querySelector("#rhythm-tap-learn-tap");
@@ -7892,7 +7894,7 @@ function updateRhythmTapDelayOptions() {
     Number(rhythmTapPanAlpha.value), Number(rhythmTapLowCut.value),
     Number(rhythmTapHighCut.value), Number(rhythmTapMix.value) / 100,
     Number(rhythmTapLevel.value), rhythmTapMono.checked ? 1 : 0,
-    ...intervalValues, ...tapLevels,
+    ...intervalValues, ...tapLevels, Number(rhythmTapInputGain.value),
   ];
   DEFAULT_PARAMETERS.rhythmTapDelay = values;
   const show = (control, text) => {
@@ -7912,6 +7914,8 @@ function updateRhythmTapDelayOptions() {
   show(rhythmTapMix, `${Math.round(values[10] * 100)}%`);
   show(rhythmTapLevel,
     `${values[11] > 0 ? "+" : ""}${values[11]} dB`);
+  show(rhythmTapInputGain,
+    `${values[33] > 0 ? "+" : ""}${values[33]} dB`);
   rhythmTapTempo.disabled = quantize === 0;
   for (const [index, control] of rhythmTapTimes.entries()) {
     show(control, quantize === 0
@@ -19885,6 +19889,7 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
     rhythmTapHighCut.value = "20000";
     rhythmTapMix.value = "100";
     rhythmTapLevel.value = "0";
+    rhythmTapInputGain.value = "0";
     rhythmTapMono.checked = false;
     [40, 70, 100, 140, 220, 220, 220, 220, 220, 220]
       .forEach((value, index) => { rhythmTapTimes[index].value = String(value); });
@@ -19961,6 +19966,24 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
         `Rhythm Tap interval controls did not route to WASM: 40 ms peak ${shortIntervalPeak}, 1500 ms peak ${longIntervalPeak}.`,
       );
     }
+    rhythmTapTimes[0].value = "40";
+    updateRhythmTapDelayOptions();
+    const unityGainOutput = await captureConfiguredPlay("rhythm-tap-input-gain-unity");
+    rhythmTapInputGain.value = "6.0206";
+    updateRhythmTapDelayOptions();
+    const boostedGainOutput = await captureConfiguredPlay("rhythm-tap-input-gain-6db");
+    const outputRms = (samples) => Math.sqrt(samples.reduce(
+      (sum, sample) => sum + sample * sample, 0,
+    ) / Math.max(1, samples.length));
+    const unityGainRms = outputRms(unityGainOutput);
+    const boostedGainRms = outputRms(boostedGainOutput);
+    const inputGainRmsRatio = boostedGainRms / Math.max(1e-12, unityGainRms);
+    if (!Number.isFinite(inputGainRmsRatio) ||
+        inputGainRmsRatio < 1.7 || inputGainRmsRatio > 2.3) {
+      throw new Error(
+        `Rhythm Tap Input Gain did not reach the wet path: +6.0206 dB RMS ratio ${inputGainRmsRatio}.`,
+      );
+    }
     rhythmTapRepeatCount.value = "4";
     rhythmTapFeedback.value = "20";
     rhythmTapDecay.value = "0";
@@ -19999,7 +20022,7 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
       throw new Error(`Rhythm Tap wet playback did not differ from its bypass capture (RMS ${bypassDifferenceRms}).`);
     }
     return { peak, activeSamples, bypassDifferenceRms,
-      shortIntervalPeak, longIntervalPeak,
+      shortIntervalPeak, longIntervalPeak, inputGainRmsRatio,
       activeEffectMemoryBytes, enabledEffectIndex: 75,
       category: "Delay", input: "local prerecorded guitar DI",
       intervalMs: [40, 70, 100, 140], feedbackPercent: 20, learnedIntervalMs,

@@ -730,6 +730,7 @@ def main() -> None:
             "bench-euclidean-delay",
             "bench-fractal-global-mix-delay",
             "bench-delay-tap-tempo",
+            "bench-rhythm-tap-input-gain",
             "bench-fractal-surround-delay",
             "bench-fractal-plex-detune",
             "bench-plex-delay-time-lfo",
@@ -1027,6 +1028,8 @@ def main() -> None:
         bench_fractal_global_mix_delay(cmake)
     elif action == "bench-delay-tap-tempo":
         bench_delay_tap_tempo(cmake)
+    elif action == "bench-rhythm-tap-input-gain":
+        bench_rhythm_tap_input_gain(cmake)
     elif action == "bench-fractal-surround-delay":
         bench_fractal_surround_delay(cmake)
     elif action == "bench-fractal-plex-detune":
@@ -1089,6 +1092,17 @@ def bench_delay_tap_tempo(cmake: str) -> None:
         "tabletfx_delay_tap_tempo_bench.exe"
         if os.name == "nt"
         else "tabletfx_delay_tap_tempo_bench"
+    )
+    run([str(executable)])
+
+
+def bench_rhythm_tap_input_gain(cmake: str) -> None:
+    build(cmake, "tabletfx_rhythm_tap_input_gain_bench")
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_rhythm_tap_input_gain_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_rhythm_tap_input_gain_bench"
     )
     run([str(executable)])
 

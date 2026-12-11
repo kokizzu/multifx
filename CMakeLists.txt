@@ -202,6 +202,10 @@ target_link_libraries(tabletfx_fractal_global_mix_delay_bench PRIVATE tabletfx_c
 add_executable(tabletfx_delay_tap_tempo_bench apps/delay_tap_tempo_bench.cpp)
 target_link_libraries(tabletfx_delay_tap_tempo_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_rhythm_tap_input_gain_bench
+    apps/rhythm_tap_input_gain_bench.cpp)
+target_link_libraries(tabletfx_rhythm_tap_input_gain_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_headrush_bbd_mode_bench
     apps/headrush_bbd_mode_bench.cpp)
 target_link_libraries(tabletfx_headrush_bbd_mode_bench PRIVATE tabletfx_core)

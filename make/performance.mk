@@ -5,6 +5,10 @@ bootstrap-goose-for-benchmark:
 bench-language-dsp:
 	$(PYTHON) scripts/benchmark_language_dsp.py
 
+.PHONY: bench-rhythm-tap-input-gain
+bench-rhythm-tap-input-gain:
+	$(PYTHON) scripts/run_cmake.py bench-rhythm-tap-input-gain
+
 test-goose-host-bridge:
 	$(PYTHON) scripts/test_goose_host_bridge.py
 

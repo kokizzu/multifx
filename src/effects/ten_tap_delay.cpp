@@ -385,11 +385,14 @@ void TenTapDelay::process(std::span<float> interleaved,
                 ? 0.5F * (dry[0] + dry[1])
                 : dry[0];
             const float input = parameters_.mono ? input_mono : dry[channel];
+            const float effect_input = rhythm_mode_
+                ? input * rhythm_input_gain_linear_
+                : input;
             const float feedback = parameters_.mono
                 ? 0.5F * (final_tap_signal[0] + final_tap_signal[1])
                 : final_tap_signal[channel];
             storage_[write_offset + channel] = bounded_signal(
-                static_cast<double>(input) +
+                static_cast<double>(effect_input) +
                 static_cast<double>(feedback) * feedback_gain);
         }
 
@@ -445,6 +448,8 @@ void RhythmTapDelay::set_parameters(
     }
     parameters.feedback_percent = TenTapDelay::bounded(
         parameters.feedback_percent, parameters_.feedback_percent, 0.0F, 95.0F);
+    parameters.input_gain_db = TenTapDelay::bounded(
+        parameters.input_gain_db, parameters_.input_gain_db, -24.0F, 12.0F);
     for (std::size_t tap = 0; tap < ten_tap_delay_max_taps; ++tap) {
         parameters.tap_time_values[tap] = TenTapDelay::bounded(
             parameters.tap_time_values[tap], parameters_.tap_time_values[tap],
@@ -457,6 +462,8 @@ void RhythmTapDelay::set_parameters(
     parameters.common.shuffle_percent = 0.0F;
     parameters.common.ratio_percent = 100.0F;
     parameters_ = parameters;
+    rhythm_input_gain_linear_ = static_cast<float>(std::pow(
+        10.0, static_cast<double>(parameters_.input_gain_db) / 20.0));
     configure_rhythm_pattern(parameters_.quantize,
                              parameters_.feedback_percent,
                              parameters_.tap_time_values);

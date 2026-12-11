@@ -3977,6 +3977,7 @@ def check_rhythm_tap_delay(executable: Path) -> None:
         root = Path(directory)
         source = root / "impulse.wav"
         output = root / "rhythm-tap.wav"
+        baseline_output = root / "rhythm-tap-unity.wav"
         write_pcm16(source, sample_rate, input_samples)
         result = subprocess.run(
             [
@@ -3984,6 +3985,7 @@ def check_rhythm_tap_delay(executable: Path) -> None:
                 "--rhythm-tap-delay", "--rhythm-tap-repeat-count", "2",
                 "--rhythm-tap-time", "1", "1", "--rhythm-tap-time", "2", "1",
                 "--rhythm-tap-feedback-percent", "0",
+                "--rhythm-tap-input-gain-db", "6.0206",
                 "--rhythm-tap-mix", "100", "--rhythm-tap-mono", "on",
             ],
             capture_output=True,
@@ -4006,6 +4008,32 @@ def check_rhythm_tap_delay(executable: Path) -> None:
             raise AssertionError(
                 "Rhythm Tap CLI did not render the two configured 1 ms echoes: "
                 f"samples={actual[8]}, {actual[16]}"
+            )
+        baseline_result = subprocess.run(
+            [
+                str(executable), "render", str(source), str(baseline_output),
+                "--rhythm-tap-delay", "--rhythm-tap-repeat-count", "2",
+                "--rhythm-tap-time", "1", "1", "--rhythm-tap-time", "2", "1",
+                "--rhythm-tap-feedback-percent", "0",
+                "--rhythm-tap-mix", "100", "--rhythm-tap-mono", "on",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        if "frames=64" not in baseline_result.stdout:
+            raise AssertionError(
+                f"Rhythm Tap unity-gain stage was not enabled: {baseline_result.stdout}"
+            )
+        baseline_data = baseline_output.read_bytes()
+        baseline = struct.unpack(
+            "<" + "f" * len(input_samples), baseline_data[44:]
+        )
+        if not (baseline[8] > 0.0 and
+                abs(actual[8] / baseline[8] - 2.0) < 0.02):
+            raise AssertionError(
+                "6.0206 dB Rhythm Tap input gain should double the wet echo: "
+                f"unity={baseline[8]}, boosted={actual[8]}"
             )
 
         quantized_source = root / "quantized-impulse.wav"
@@ -4054,6 +4082,21 @@ def check_rhythm_tap_delay(executable: Path) -> None:
             raise AssertionError(
                 "Rhythm Tap CLI should reject repeat counts outside 1..10: "
                 f"status={invalid.returncode}, stderr={invalid.stderr!r}"
+            )
+        invalid_gain = subprocess.run(
+            [
+                str(executable), "render", str(source),
+                str(root / "invalid-input-gain.wav"),
+                "--rhythm-tap-delay", "--rhythm-tap-input-gain-db", "13",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if invalid_gain.returncode == 0 or "-24..12 dB" not in invalid_gain.stderr:
+            raise AssertionError(
+                "Rhythm Tap CLI should reject input gain outside -24..12 dB: "
+                f"status={invalid_gain.returncode}, stderr={invalid_gain.stderr!r}"
             )
 
 

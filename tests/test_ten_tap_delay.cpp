@@ -343,6 +343,74 @@ void test_rhythm_tap_custom_spacing_quantize_and_bounds() {
             "project-defined feedback, repeat-count, and interval bounds must be enforced");
 }
 
+void test_rhythm_tap_effect_input_gain_preserves_dry_path() {
+    tabletfx::RhythmTapDelayParameters unity_parameters;
+    unity_parameters.common = impulse_parameters();
+    unity_parameters.common.tap_count = 1;
+    unity_parameters.common.decay_percent = 0.0F;
+    unity_parameters.feedback_percent = 0.0F;
+    unity_parameters.tap_time_values.fill(40.0F);
+
+    tabletfx::RhythmTapDelay unity(8000.0F, 1, unity_parameters);
+    auto boosted_parameters = unity_parameters;
+    boosted_parameters.input_gain_db = 6.0206F;
+    tabletfx::RhythmTapDelay boosted(8000.0F, 1, boosted_parameters);
+    require(near(unity.parameters().input_gain_db, 0.0F) &&
+                near(boosted.parameters().input_gain_db, 6.0206F),
+            "Rhythm Tap input gain must default to unity and retain its configured dB value");
+
+    std::array<float, 400> unity_audio{};
+    std::array<float, 400> boosted_audio{};
+    unity_audio[0] = 0.25F;
+    boosted_audio[0] = 0.25F;
+    unity.process(unity_audio, 1);
+    boosted.process(boosted_audio, 1);
+    require(unity_audio[320] > 0.0F &&
+                near(boosted_audio[320], unity_audio[320] * 2.0F, 1.0e-5F),
+            "6.0206 dB input gain must double the delayed wet signal");
+    std::array<float, 64> repeated_wet{};
+    repeated_wet.fill(0.125F);
+    const std::size_t before_gain_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    for (int iteration = 0; iteration < 100; ++iteration) {
+        boosted.process(repeated_wet, 1);
+    }
+    const std::size_t after_gain_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    require(after_gain_allocations == before_gain_allocations,
+            "non-unity Rhythm Tap input gain must not allocate while processing");
+
+    unity_parameters.common.mix = 0.0F;
+    boosted_parameters = unity_parameters;
+    boosted_parameters.input_gain_db = 12.0F;
+    tabletfx::RhythmTapDelay dry_unity(8000.0F, 1, unity_parameters);
+    tabletfx::RhythmTapDelay dry_boosted(8000.0F, 1, boosted_parameters);
+    std::array<float, 400> dry_unity_audio{};
+    std::array<float, 400> dry_boosted_audio{};
+    for (std::size_t index = 0; index < dry_unity_audio.size(); ++index) {
+        dry_unity_audio[index] = static_cast<float>(index % 13U) / 20.0F;
+    }
+    dry_boosted_audio = dry_unity_audio;
+    dry_unity.process(dry_unity_audio, 1);
+    dry_boosted.process(dry_boosted_audio, 1);
+    require(dry_unity_audio == dry_boosted_audio,
+            "Rhythm Tap input gain must not change the dry-only Mix output");
+
+    auto bounded_parameters = unity_parameters;
+    bounded_parameters.input_gain_db = 100.0F;
+    dry_unity.set_parameters(bounded_parameters);
+    require(near(dry_unity.parameters().input_gain_db, 12.0F),
+            "Rhythm Tap input gain must clamp to its project maximum");
+    bounded_parameters.input_gain_db = -100.0F;
+    dry_unity.set_parameters(bounded_parameters);
+    require(near(dry_unity.parameters().input_gain_db, -24.0F),
+            "Rhythm Tap input gain must clamp to its project minimum");
+    bounded_parameters.input_gain_db = std::numeric_limits<float>::quiet_NaN();
+    dry_unity.set_parameters(bounded_parameters);
+    require(near(dry_unity.parameters().input_gain_db, -24.0F),
+            "non-finite Rhythm Tap input gain must use the prior safe setting");
+}
+
 void test_rhythm_tap_feedback_repeats_pattern_and_processing_allocates_nothing() {
     tabletfx::RhythmTapDelayParameters parameters;
     parameters.common = impulse_parameters();
@@ -423,6 +491,7 @@ int main() {
         test_tempo_division_and_tap_count_change();
         test_impulse_output_filters_mono_and_reset();
         test_rhythm_tap_custom_spacing_quantize_and_bounds();
+        test_rhythm_tap_effect_input_gain_preserves_dry_path();
         test_rhythm_tap_feedback_repeats_pattern_and_processing_allocates_nothing();
         test_memory_cap_channel_mismatch_and_no_process_allocations();
     } catch (const std::exception& error) {

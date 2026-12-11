@@ -2114,6 +2114,20 @@ Options parse_options(int argc, char** argv, int first) {
             options.rhythm_tap_delay_enabled = true;
             continue;
         }
+        if (key == "--rhythm-tap-input-gain-db") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(
+                    "Missing value for --rhythm-tap-input-gain-db");
+            }
+            const float value = parse_float(key, argv[++i]);
+            if (value < -24.0F || value > 12.0F) {
+                throw std::invalid_argument(
+                    "Rhythm Tap input gain must be within -24..12 dB");
+            }
+            options.rhythm_tap_delay.input_gain_db = value;
+            options.rhythm_tap_delay_enabled = true;
+            continue;
+        }
         if (key == "--rhythm-tap-mix") {
             if (i + 1 >= argc) {
                 throw std::invalid_argument(
@@ -7007,7 +7021,8 @@ void print_usage() {
                    " [--rhythm-tap-time 1..10 interval-ms-or-divs]"
                    " [--rhythm-tap-quantize free|whole|dotted-half|half|half-triplet|dotted-quarter|quarter|quarter-triplet|dotted-eighth|eighth|eighth-triplet|dotted-sixteenth|sixteenth|sixteenth-triplet|thirty-second|thirty-second-triplet]"
                    " [--rhythm-tap-tempo-bpm 20..300]"
-                   " [--rhythm-tap-feedback-percent 0..95] [--rhythm-tap-mix 0..100]"
+                   " [--rhythm-tap-feedback-percent 0..95]"
+                   " [--rhythm-tap-input-gain-db -24..12] [--rhythm-tap-mix 0..100]"
                    " [--rhythm-tap-mono on|off] (project-authored defaults/ranges)\n"
                    "                 [--rhythmic-slicer] [--rhythmic-slicer-tempo-sync on|off]"
                    " [--rhythmic-slicer-tempo-bpm 30..300]"
