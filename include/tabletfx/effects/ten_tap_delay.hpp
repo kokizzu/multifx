@@ -39,6 +39,11 @@ enum class TenTapDivision : std::uint8_t {
     thirty_second_triplet,
 };
 
+enum class RhythmTapBypassMode : std::uint8_t {
+    thru,
+    mute_fx_in,
+};
+
 struct TenTapDelayParameters {
     std::uint8_t tap_count = 4;
     float delay_time_ms = 220.0F;
@@ -66,6 +71,10 @@ struct TenTapDelayParameters {
 
 struct RhythmTapDelayParameters {
     TenTapDelayParameters common{};
+    // Project implementation of the documented delay-block bypass behavior.
+    // THRU is the safe default; MUTE FX IN passes the dry path while advancing
+    // zero-input delay processing so existing repeats can decay.
+    RhythmTapBypassMode bypass_mode = RhythmTapBypassMode::thru;
     TenTapDivision quantize = TenTapDivision::free;
     float feedback_percent = 25.0F;
     // Each value is the interval from the preceding repeat. Values are in
@@ -143,6 +152,7 @@ protected:
     [[nodiscard]] std::size_t delay_storage_bytes() const noexcept {
         return storage_.capacity() * sizeof(float);
     }
+    [[nodiscard]] float effective_mix() const noexcept { return effective_mix_; }
 
 private:
     friend class RhythmTapDelay;
@@ -227,11 +237,15 @@ public:
     }
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
+    void process_bypassed(std::span<float> interleaved,
+                          std::uint16_t channels) noexcept override;
 
 private:
     RhythmTapDelayParameters parameters_{};
     float balance_left_gain_ = 1.0F;
     float balance_right_gain_ = 1.0F;
+    RhythmTapBypassMode last_bypass_mode_ = RhythmTapBypassMode::thru;
+    bool bypass_latched_ = false;
 };
 
 } // namespace tabletfx

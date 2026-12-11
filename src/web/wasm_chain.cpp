@@ -1259,9 +1259,6 @@ public:
         if (index == 72U && effects_[index].enabled && !enabled) {
             effects_[index].effect->reset();
         }
-        if (index == 75U && effects_[index].enabled && !enabled) {
-            effects_[index].effect->reset();
-        }
         if (index == 86U && effects_[index].enabled && !enabled) {
             effects_[index].effect->reset();
         }
@@ -2477,7 +2474,7 @@ public:
 
     void configure_rhythm_tap_delay(const float* values,
                                     std::uint32_t value_count) noexcept {
-        constexpr std::uint32_t kParameterCount = 37U;
+        constexpr std::uint32_t kParameterCount = 38U;
         if (values == nullptr || value_count != kParameterCount) return;
         auto* delay = static_cast<tabletfx::RhythmTapDelay*>(
             effects_[75].effect.get());
@@ -2513,6 +2510,9 @@ public:
             bounded_integer(values[34U], 1U) != 0U;
         parameters.common.global_mix_offset = values[35U];
         parameters.balance_percent = values[36U];
+        parameters.bypass_mode = values[37U] >= 0.5F
+            ? tabletfx::RhythmTapBypassMode::mute_fx_in
+            : tabletfx::RhythmTapBypassMode::thru;
         delay->set_parameters(parameters);
     }
 

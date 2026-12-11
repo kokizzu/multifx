@@ -574,6 +574,25 @@ bool parse_wasapi_live_host_options(
             rhythm_tap_option_seen = true;
             continue;
         }
+        if (option == "--rhythm-tap-bypass-mode") {
+            if (argument >= arguments.size()) {
+                error = "--rhythm-tap-bypass-mode requires thru or mute-fx-in";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            if (value == "thru") {
+                parsed.rhythm_tap_delay.bypass_mode =
+                    RhythmTapBypassMode::thru;
+            } else if (value == "mute-fx-in") {
+                parsed.rhythm_tap_delay.bypass_mode =
+                    RhythmTapBypassMode::mute_fx_in;
+            } else {
+                error = "--rhythm-tap-bypass-mode requires thru or mute-fx-in";
+                return false;
+            }
+            rhythm_tap_option_seen = true;
+            continue;
+        }
         if (option == "--rhythm-tap-time") {
             unsigned tap = 0U;
             float interval = 0.0F;

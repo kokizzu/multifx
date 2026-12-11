@@ -79,6 +79,7 @@ void print_usage(const char* executable) {
                  " [--plex-delay-lfo-division <note-division>]"
                  " [--plex-delay-tempo-bpm 20..300]"
                  " [--plex-delay-bypass-mode thru|mute-fx-in]"
+                 " [--rhythm-tap-bypass-mode thru|mute-fx-in]"
                  " [--rhythm-tap-repeat-count 1..10]"
                  " [--rhythm-tap-time 1..10 interval-ms-or-divs]"
                  " [--rhythm-tap-quantize free|whole|half|quarter|eighth|sixteenth|thirty-second]"
@@ -419,6 +420,16 @@ int main(int argc, char** argv) {
     }
     const bool standard_delay_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::delay;
+    const bool rhythm_tap_delay_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::rhythm_tap_delay;
+    if (rhythm_tap_delay_selected) {
+        std::cout << ", bypass-mode="
+                  << (options.rhythm_tap_delay.bypass_mode ==
+                              tabletfx::RhythmTapBypassMode::thru
+                          ? "thru"
+                          : "mute-fx-in")
+                  << " (project-authored choices)";
+    }
     if (standard_delay_selected) {
         std::cout << ", tempo_sync="
                   << (options.standard_delay.tempo_sync ? "on" : "off")
@@ -522,6 +533,8 @@ int main(int argc, char** argv) {
     std::cout << ". Press Ctrl+C to stop.\n";
 
     bool accent_pressed = false;
+    bool rhythm_tap_bypass_key_pressed = false;
+    bool rhythm_tap_delay_enabled = true;
     bool fill_pressed = false;
     bool next_pattern_pressed = false;
     bool ignore_next_pattern_release = false;
@@ -536,12 +549,29 @@ int main(int argc, char** argv) {
     if (standard_delay_selected) {
         std::cout << "Press T to tap tempo for the standard Delay.\n";
     }
+    if (rhythm_tap_delay_selected) {
+        std::cout << "Press B to toggle Rhythm Tap Delay; MUTE FX IN preserves series tails.\n";
+    }
 
     TapTempoEstimator delay_tap_estimator;
     bool delay_tap_key_pressed = false;
 
     while (stop_requested == 0 && backend.running() &&
            !processor.callback_failed()) {
+        if (rhythm_tap_delay_selected) {
+            const bool current_bypass_key_pressed =
+                (GetAsyncKeyState('B') & 0x8000) != 0;
+            if (current_bypass_key_pressed && !rhythm_tap_bypass_key_pressed) {
+                const bool requested_enabled = !rhythm_tap_delay_enabled;
+                if (processor.set_rhythm_tap_delay_enabled(requested_enabled)) {
+                    rhythm_tap_delay_enabled = requested_enabled;
+                    std::cout << "Rhythm Tap Delay "
+                              << (rhythm_tap_delay_enabled ? "enabled" : "bypassed")
+                              << ".\n";
+                }
+            }
+            rhythm_tap_bypass_key_pressed = current_bypass_key_pressed;
+        }
         if (standard_delay_selected) {
             const bool current_tap_pressed =
                 (GetAsyncKeyState('T') & 0x8000) != 0;

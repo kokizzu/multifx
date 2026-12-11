@@ -1541,7 +1541,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureRhythmTapDelay(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 37) {
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 38) {
       return;
     }
     const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);

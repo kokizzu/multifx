@@ -792,6 +792,7 @@ const DEFAULT_PARAMETERS = {
     220, 220, 220, 220, 220, 220, 220, 220, 220, 220,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0,
+    0,
   ],
   plexDelay: {
     pitchMode: "delay",
@@ -5868,6 +5869,7 @@ const rhythmTapMix = document.querySelector("#rhythm-tap-mix");
 const rhythmTapLevel = document.querySelector("#rhythm-tap-level-db");
 const rhythmTapInputGain = document.querySelector("#rhythm-tap-input-gain-db");
 const rhythmTapBalance = document.querySelector("#rhythm-tap-balance-percent");
+const rhythmTapBypassMode = document.querySelector("#rhythm-tap-bypass-mode");
 const rhythmTapGlobalMixEnabled = document.querySelector(
   "#rhythm-tap-global-mix-enabled",
 );
@@ -5885,6 +5887,7 @@ const rhythmTapControls = [
   rhythmTapLowCut, rhythmTapHighCut, rhythmTapMix, rhythmTapLevel,
   rhythmTapMono, ...rhythmTapTimes, ...rhythmTapLevels, rhythmTapInputGain,
   rhythmTapGlobalMixEnabled, rhythmTapGlobalMixOffset, rhythmTapBalance,
+  rhythmTapBypassMode,
 ];
 const rhythmTapLearnStart = document.querySelector("#rhythm-tap-learn-start");
 const rhythmTapLearnTap = document.querySelector("#rhythm-tap-learn-tap");
@@ -7906,6 +7909,7 @@ function updateRhythmTapDelayOptions() {
     rhythmTapGlobalMixEnabled.checked ? 1 : 0,
     Number(rhythmTapGlobalMixOffset.value),
     Number(rhythmTapBalance.value),
+    Number(rhythmTapBypassMode.value),
   ];
   DEFAULT_PARAMETERS.rhythmTapDelay = values;
   const show = (control, text) => {
@@ -7931,6 +7935,8 @@ function updateRhythmTapDelayOptions() {
     `${values[35] > 0 ? "+" : ""}${values[35]} pp`);
   show(rhythmTapBalance,
     values[36] === 0 ? "Center" : `${values[36] > 0 ? "R" : "L"} ${Math.abs(values[36])}%`);
+  show(rhythmTapBypassMode,
+    rhythmTapBypassMode.selectedOptions[0]?.textContent || "THRU");
   rhythmTapGlobalMixOffset.disabled = !rhythmTapGlobalMixEnabled.checked;
   rhythmTapTempo.disabled = quantize === 0;
   for (const [index, control] of rhythmTapTimes.entries()) {
@@ -19879,10 +19885,12 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
     }
     if (!rhythmTapBalance || rhythmTapBalance.min !== "-100" ||
         rhythmTapBalance.max !== "100" || rhythmTapBalance.value !== "0" ||
-        DEFAULT_PARAMETERS.rhythmTapDelay.length !== 37 ||
-        DEFAULT_PARAMETERS.rhythmTapDelay[36] !== 0) {
+        !rhythmTapBypassMode || rhythmTapBypassMode.value !== "0" ||
+        DEFAULT_PARAMETERS.rhythmTapDelay.length !== 38 ||
+        DEFAULT_PARAMETERS.rhythmTapDelay[36] !== 0 ||
+        DEFAULT_PARAMETERS.rhythmTapDelay[37] !== 0) {
       throw new Error(
-        "Rhythm Tap project Balance must default to center, span ±100%, and use the 37-value WASM control vector.",
+        "Rhythm Tap project Balance and THRU bypass must use centered/safe defaults and the 38-value WASM control vector.",
       );
     }
     effectCategoryFilter.value = "delay";
@@ -20200,22 +20208,24 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
     rhythmTapGlobalMixEnabled.checked = false;
     rhythmTapGlobalMixOffset.value = "0";
     rhythmTapBalance.value = "0";
+    rhythmTapBypassMode.value = "1";
     rhythmTapSpread.value = "70";
     [40, 70, 100, 140, 220, 220, 220, 220, 220, 220]
       .forEach((value, index) => { rhythmTapTimes[index].value = String(value); });
     updateRhythmTapDelayOptions();
+    const tailPrimed = await captureConfiguredPlay("rhythm-tap-mute-fx-in-prime");
     const rhythmTapCheckbox = [...document.querySelectorAll("[data-effect]")]
       .find((checkbox) => checkbox.dataset.effect === "75");
     if (!rhythmTapCheckbox) throw new Error("Rhythm Tap Delay enable checkbox is missing.");
     rhythmTapCheckbox.checked = false;
     workletNode.port.postMessage({ type: "enable", index: 75, value: false });
-    workletNode.port.postMessage({ type: "reset" });
     workletNode.port.postMessage({ type: "capture-reset" });
     await waitForWorkletBarrier(workletNode.port, "rhythm-tap-delay-bypass");
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
     playbackOffset = 0;
-    playButton.click();
+    playTask = startPlayback({ resetChain: false });
+    playTask.catch(() => {});
     await Promise.race([
       playTask,
       new Promise((_, reject) => setTimeout(
@@ -20225,16 +20235,20 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
     await waitForCapture(captureView, reference.samples.length);
     stopSource(false);
     const bypass = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    const bypassPeak = bypass.reduce(
+      (maximum, sample) => Math.max(maximum, Math.abs(sample)), 0,
+    );
     let differenceSquares = 0;
-    for (let index = 0; index < actual.length; index += 1) {
-      const difference = actual[index] - bypass[index];
+    for (let index = 0; index < tailPrimed.length; index += 1) {
+      const difference = tailPrimed[index] - bypass[index];
       differenceSquares += difference * difference;
     }
-    const bypassDifferenceRms = Math.sqrt(differenceSquares / Math.max(1, actual.length));
-    if (!Number.isFinite(bypassDifferenceRms) || bypassDifferenceRms < 1e-5) {
-      throw new Error(`Rhythm Tap wet playback did not differ from its bypass capture (RMS ${bypassDifferenceRms}).`);
+    const bypassDifferenceRms = Math.sqrt(differenceSquares / Math.max(1, tailPrimed.length));
+    if (!Number.isFinite(bypassDifferenceRms) || bypassDifferenceRms < 1e-5 ||
+        bypassPeak < 1e-5) {
+      throw new Error(`Rhythm Tap MUTE FX IN bypass did not preserve an audible delay tail (difference RMS ${bypassDifferenceRms}, peak ${bypassPeak}).`);
     }
-    return { peak, activeSamples, bypassDifferenceRms,
+    return { peak, activeSamples, bypassDifferenceRms, bypassPeak,
       shortIntervalPeak, longIntervalPeak, inputGainRmsRatio,
       globalMixEquivalentError,
       globalMixEquivalentAlignmentFrames: globalMixEquivalentComparison.shiftFrames,

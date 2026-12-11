@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
@@ -11,6 +12,7 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -592,6 +594,118 @@ void test_rhythm_tap_feedback_repeats_pattern_and_processing_allocates_nothing()
     require(after == before, "Rhythm Tap processing must not allocate");
 }
 
+void test_rhythm_tap_mute_fx_in_bypass_passes_dry_and_spills_tail() {
+    tabletfx::RhythmTapDelayParameters parameters;
+    parameters.common = impulse_parameters();
+    parameters.common.tap_count = 1U;
+    parameters.common.mix = 0.5F;
+    parameters.quantize = tabletfx::TenTapDivision::free;
+    parameters.feedback_percent = 0.0F;
+    parameters.tap_time_values.fill(1.0F);
+    parameters.bypass_mode = tabletfx::RhythmTapBypassMode::mute_fx_in;
+    tabletfx::RhythmTapDelay delay(8000.0F, 1U, parameters);
+
+    std::array<float, 1U> impulse{1.0F};
+    delay.process(impulse, 1U);
+    std::array<float, 24U> bypassed{};
+    bypassed.fill(0.25F);
+    const auto before = allocation_count.load(std::memory_order_relaxed);
+    delay.process_bypassed(bypassed, 1U);
+    const auto after = allocation_count.load(std::memory_order_relaxed);
+
+    require(near(bypassed[0], 0.125F),
+            "MUTE FX IN must pass the configured dry Mix path while bypassed");
+    require(std::any_of(bypassed.begin(), bypassed.end(),
+                        [](float sample) { return sample > 0.125F; }),
+            "MUTE FX IN must continue the existing Rhythm Tap tail");
+    require(after == before,
+            "Rhythm Tap MUTE FX IN processing must not allocate");
+
+    parameters.bypass_mode = tabletfx::RhythmTapBypassMode::thru;
+    tabletfx::RhythmTapDelay thru(8000.0F, 1U, parameters);
+    std::array<float, 4U> unchanged{0.1F, -0.2F, 0.3F, -0.4F};
+    const auto original = unchanged;
+    thru.process_bypassed(unchanged, 1U);
+    require(unchanged == original,
+            "THRU must preserve the bypassed audio exactly");
+
+    parameters.common.mix = 1.0F;
+    parameters.tap_time_values.fill(1.0F);
+    tabletfx::RhythmTapDelay cleared(8000.0F, 1U, parameters);
+    std::array<float, 1U> pending_impulse{1.0F};
+    cleared.process(pending_impulse, 1U);
+    std::array<float, 1U> thru_audio{0.25F};
+    cleared.process_bypassed(thru_audio, 1U);
+    std::array<float, 24U> after_reenable{};
+    cleared.process(after_reenable, 1U);
+    require(std::all_of(after_reenable.begin(), after_reenable.end(),
+                        [](float sample) { return sample == 0.0F; }),
+            "THRU must clear the stored tail once when bypass starts");
+}
+
+void report_rhythm_tap_bypass_callback_cost() {
+    constexpr std::size_t frames = 128U;
+    constexpr std::size_t callback_count = 10000U;
+    constexpr double callback_budget_ns =
+        1000000000.0 * static_cast<double>(frames) / 48000.0;
+    const auto measure = [&](tabletfx::RhythmTapBypassMode mode,
+                             const char* label) {
+        tabletfx::RhythmTapDelayParameters parameters;
+        parameters.common.tap_count = 10U;
+        parameters.common.mix = 0.5F;
+        parameters.bypass_mode = mode;
+        tabletfx::RhythmTapDelay delay(48000.0F, 2U, parameters);
+        std::array<float, frames * 2U> audio{};
+        audio.fill(0.1F);
+        std::vector<double> elapsed_ns;
+        elapsed_ns.reserve(callback_count);
+        std::size_t deadline_misses = 0U;
+        const auto allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        const auto first_start = std::chrono::steady_clock::now();
+        delay.process_bypassed(audio, 2U);
+        const double first_ns = std::chrono::duration<double, std::nano>(
+            std::chrono::steady_clock::now() - first_start).count();
+        if (first_ns > callback_budget_ns) ++deadline_misses;
+        for (std::size_t callback = 0U; callback < callback_count; ++callback) {
+            audio.fill(0.1F);
+            const auto start = std::chrono::steady_clock::now();
+            delay.process_bypassed(audio, 2U);
+            const double ns = std::chrono::duration<double, std::nano>(
+                std::chrono::steady_clock::now() - start).count();
+            elapsed_ns.push_back(ns);
+            if (ns > callback_budget_ns) ++deadline_misses;
+        }
+        std::sort(elapsed_ns.begin(), elapsed_ns.end());
+        const auto percentile = [&](double fraction) {
+            const auto index = static_cast<std::size_t>(
+                fraction * static_cast<double>(elapsed_ns.size() - 1U));
+            return elapsed_ns[index];
+        };
+        const double first_percent = 100.0 * first_ns / callback_budget_ns;
+        const auto budget_percent = [&](double elapsed) {
+            return 100.0 * elapsed / callback_budget_ns;
+        };
+        std::cout << "Rhythm Tap " << label
+                  << " bypass CPU (48 kHz stereo, 128 frames, "
+                  << callback_count << " callbacks): memory_bytes="
+                  << delay.memory_bytes() << " first_callback_percent="
+                  << first_percent << " steady_p50/p95/p99/p99.9/max_percent="
+                  << budget_percent(percentile(0.50)) << "/"
+                  << budget_percent(percentile(0.95)) << "/"
+                  << budget_percent(percentile(0.99)) << "/"
+                  << budget_percent(percentile(0.999)) << "/"
+                  << budget_percent(elapsed_ns.back())
+                  << " deadline_misses=" << deadline_misses
+                  << " extra_heap_bytes="
+                  << allocation_count.load(std::memory_order_relaxed) -
+                         allocations_before
+                  << " stack_tail_bytes=1024\n";
+    };
+    measure(tabletfx::RhythmTapBypassMode::thru, "THRU");
+    measure(tabletfx::RhythmTapBypassMode::mute_fx_in, "MUTE FX IN");
+}
+
 void test_memory_cap_channel_mismatch_and_no_process_allocations() {
     tabletfx::TenTapDelay capped(384000.0F, 2, 2000.0F);
     require(capped.memory_bytes() <= sizeof(capped) +
@@ -644,6 +758,8 @@ int main() {
         test_rhythm_tap_project_global_mix_routing_and_bounds();
         test_rhythm_tap_project_balance_scales_wet_and_dry_stereo_only();
         test_rhythm_tap_effect_input_gain_preserves_dry_path();
+        test_rhythm_tap_mute_fx_in_bypass_passes_dry_and_spills_tail();
+        report_rhythm_tap_bypass_callback_cost();
         test_rhythm_tap_feedback_repeats_pattern_and_processing_allocates_nothing();
         test_memory_cap_channel_mismatch_and_no_process_allocations();
     } catch (const std::exception& error) {

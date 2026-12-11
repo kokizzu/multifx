@@ -329,6 +329,18 @@ bool WasapiLiveEffectProcessor::set_five_band_eq_band_enabled(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::set_rhythm_tap_delay_enabled(
+    bool enabled) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::rhythm_tap_delay ||
+        rhythm_tap_delay_chain_stage_ >= chain_.size() ||
+        !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    rhythm_tap_delay_enabled_requested_.store(
+        enabled, std::memory_order_release);
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_delay_tap_tempo_bpm(
     const float bpm) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::delay ||
@@ -598,9 +610,12 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     if (prepared_plex_delay && !chain_.add(*prepared_plex_delay, true)) {
         return false;
     }
-    if (prepared_rhythm_tap_delay &&
-        !chain_.add(*prepared_rhythm_tap_delay, true)) {
-        return false;
+    if (prepared_rhythm_tap_delay) {
+        rhythm_tap_delay_chain_stage_ = chain_.size();
+        if (!chain_.add(*prepared_rhythm_tap_delay, true)) {
+            rhythm_tap_delay_chain_stage_ = RealtimeEffectChain::kMaxStages;
+            return false;
+        }
     }
     if (prepared_chorus && !chain_.add(*prepared_chorus, true)) {
         return false;
@@ -639,6 +654,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     room_reverb_ = std::move(prepared_room_reverb);
     plex_delay_ = std::move(prepared_plex_delay);
     rhythm_tap_delay_ = std::move(prepared_rhythm_tap_delay);
+    rhythm_tap_delay_enabled_requested_.store(true,
+                                               std::memory_order_relaxed);
+    rhythm_tap_delay_enabled_applied_ = true;
     chorus_ = std::move(prepared_chorus);
     standard_delay_ = std::move(prepared_standard_delay);
     step_tremolo_ = std::move(prepared_step_tremolo);
@@ -756,6 +774,18 @@ void WasapiLiveEffectProcessor::process(
                     static_cast<std::uint32_t>(band), requested);
                 five_band_eq_applied_enabled_[band] = requested;
             }
+        }
+    }
+    if (selected_effect_ == WasapiLiveEffectId::rhythm_tap_delay &&
+        rhythm_tap_delay_) {
+        const bool requested = rhythm_tap_delay_enabled_requested_.load(
+            std::memory_order_acquire);
+        if (requested != rhythm_tap_delay_enabled_applied_) {
+            if (!chain_.set_enabled(rhythm_tap_delay_chain_stage_, requested)) {
+                callback_failed_.store(true, std::memory_order_release);
+                return;
+            }
+            rhythm_tap_delay_enabled_applied_ = requested;
         }
     }
     if (drum_machine_selected && drum_machine_) {

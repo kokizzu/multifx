@@ -147,6 +147,8 @@ public:
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
         std::size_t band, bool enabled) noexcept;
+    // Lock-free request consumed by the WASAPI callback for Rhythm Tap Delay.
+    [[nodiscard]] bool set_rhythm_tap_delay_enabled(bool enabled) noexcept;
     // Lock-free request consumed by the audio callback. A release stops the
     // accent only when the selected project One-Shot setting is off.
     [[nodiscard]] bool set_prime_drum_machine_accent_pressed(
@@ -227,6 +229,9 @@ private:
     std::unique_ptr<Effect> compressor_effect_;
     std::array<std::atomic<bool>, 5> five_band_eq_requested_enabled_{};
     std::array<bool, 5> five_band_eq_applied_enabled_{{true, true, true, true, true}};
+    std::size_t rhythm_tap_delay_chain_stage_ = RealtimeEffectChain::kMaxStages;
+    std::atomic<bool> rhythm_tap_delay_enabled_requested_{true};
+    bool rhythm_tap_delay_enabled_applied_ = true;
     std::unique_ptr<effects::DrumMachine> drum_machine_;
     std::atomic<bool> prime_drum_accent_requested_pressed_{false};
     bool prime_drum_accent_applied_pressed_ = false;

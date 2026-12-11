@@ -2615,7 +2615,7 @@ int main() {
     }
 
     {
-        constexpr std::array<std::string_view, 28U> rhythm_args{
+        constexpr std::array<std::string_view, 30U> rhythm_args{
             "--effect", "rhythm-tap-delay",
             "--rhythm-tap-repeat-count", "2",
             "--rhythm-tap-time", "1", "1",
@@ -2625,6 +2625,7 @@ int main() {
             "--rhythm-tap-mix", "50",
             "--rhythm-tap-global-mix", "on",
             "--rhythm-tap-global-mix-offset-pp", "50",
+            "--rhythm-tap-bypass-mode", "mute-fx-in",
             "--rhythm-tap-balance-percent", "100",
             "--rhythm-tap-mono", "on",
             "--rhythm-tap-quantize", "free",
@@ -2633,7 +2634,10 @@ int main() {
         std::string rhythm_error;
         if (!expect(parse_wasapi_live_host_options(
                         rhythm_args, rhythm_options, rhythm_error),
-                    "parse Windows Rhythm Tap callback configuration")) return 1;
+                    "parse Windows Rhythm Tap callback configuration") ||
+            !expect(rhythm_options.rhythm_tap_delay.bypass_mode ==
+                        tabletfx::RhythmTapBypassMode::mute_fx_in,
+                    "parse the Windows Rhythm Tap MUTE FX IN choice")) return 1;
         WasapiLiveEffectProcessor processor(
             rhythm_options.selected_effect,
             {}, {}, {}, {}, {}, {}, {},
@@ -2651,6 +2655,46 @@ int main() {
                         allocation_count.load(std::memory_order_relaxed) == 0U &&
                         !processor.callback_failed(),
                     "Windows Rhythm Tap renders configured echoes without callback allocation")) return 1;
+    }
+
+    {
+        constexpr std::array<std::string_view, 13U> rhythm_bypass_args{
+            "--effect", "rhythm-tap-delay",
+            "--rhythm-tap-repeat-count", "1",
+            "--rhythm-tap-time", "1", "10",
+            "--rhythm-tap-feedback-percent", "0",
+            "--rhythm-tap-mix", "50",
+            "--rhythm-tap-bypass-mode", "mute-fx-in"};
+        WasapiLiveHostOptions options;
+        std::string error;
+        if (!expect(parse_wasapi_live_host_options(
+                        rhythm_bypass_args, options, error),
+                    "parse Windows Rhythm Tap bypass-tails mode")) return 1;
+        WasapiLiveEffectProcessor processor(
+            options.selected_effect,
+            {}, {}, {}, {}, {}, {}, {},
+            {}, {}, {}, {}, {}, {}, {}, true, options.rhythm_tap_delay);
+        constexpr WasapiRuntimeInfo runtime{8000U, 64U, 1U, 1U};
+        if (!expect(!processor.set_rhythm_tap_delay_enabled(false) &&
+                        processor.configure_runtime(runtime),
+                    "prepare the Windows Rhythm Tap bypass control")) return 1;
+
+        std::array<float, 64U> input{};
+        std::array<float, 64U> output{};
+        input[0] = 0.2F;
+        allocation_count.store(0U, std::memory_order_relaxed);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 1U, output.data(), 1U, 64U);
+        if (!expect(processor.set_rhythm_tap_delay_enabled(false),
+                    "queue a live Windows Rhythm Tap bypass request")) return 1;
+        input.fill(0.25F);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 1U, output.data(), 1U, 64U);
+        if (!expect(std::abs(output[0] - 0.125F) < 1.0e-4F &&
+                        std::abs(output[16]) > 0.2F &&
+                        allocation_count.load(std::memory_order_relaxed) == 0U &&
+                        !processor.callback_failed(),
+                    "Windows MUTE FX IN preserves dry audio and the prior delay tail without allocation")) return 1;
     }
 
     {

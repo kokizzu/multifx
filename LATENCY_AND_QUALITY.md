@@ -3841,3 +3841,18 @@ The November 2026 Blocks Guide lists Balance on the Rhythm Tap Mix page (printed
 | 3 | Center / +25% | 0.290% / 0.291% | 0.293% / 0.293% | 0.486% / 0.441% | 0.674% / 0.536% | 1.738% / 1.590% | 0 / 0 each |
 
 The paired p95 changes are −0.060, −0.080, and 0.000 percentage points. These short host runs do not resolve a stable marginal CPU increment; the highest active p95 is 0.323% (about 8.61 μs of 2.667 ms). Every profile produced finite output with zero deadline misses and zero process allocations. Native effect memory is 1,049,256 B (+16 B from the prior Rhythm Tap checkpoint); active WASM memory is 1,049,140 B (+12 B). Those additions are the Balance parameter and cached gains. These isolated desktop measurements do not predict Android, Windows, or target-device performance.
+
+## Fractal FM9-family Rhythm Tap Delay bypass — CPU and memory (2026-12-11)
+
+`make -s test-rhythm-tap-delay` includes a Release processor-call benchmark on an AMD Ryzen 9 5950X. The workload is a 10-tap Rhythm Tap at 48 kHz stereo, 128 frames per callback (2.6667 ms budget), with 10,000 steady bypass calls after one separately reported first call. Percentages are per-call time divided by the callback deadline; these are project measurements, not a Fractal DSP meter or target-device prediction.
+
+| Run | Mode | First callback | p50 | p95 | p99 | p99.9 | max | Misses / allocations |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | THRU | 2.282% | 0.00075% | 0.00113% | 0.00113% | 0.00113% | 0.003% | 0 / 0 |
+| 1 | MUTE FX IN | 0.686% | 0.646% | 0.869% | 1.133% | 1.644% | 22.206% | 0 / 0 |
+| 2 | THRU | 4.578% | 0.00113% | 0.00113% | 0.00113% | 0.00113% | 0.00116% | 0 / 0 |
+| 2 | MUTE FX IN | 0.826% | 0.762% | 1.142% | 1.335% | 2.044% | 3.738% | 0 / 0 |
+| 3 | THRU | 2.145% | 0.00075% | 0.00113% | 0.00113% | 0.00113% | 0.01125% | 0 / 0 |
+| 3 | MUTE FX IN | 0.694% | 0.647% | 0.959% | 1.232% | 3.068% | 11.848% | 0 / 0 |
+
+The first THRU callback clears the existing 1 MiB ring; steady THRU then only copies through and does not touch the delay line. MUTE FX IN processes zero-input audio through the existing line using a bounded 1,024-byte stack scratch array (128 stereo frames), with no added heap state, audio buffer, ring storage, fixed latency, or process allocation. Across these three short desktop runs, MUTE FX IN p95 was 0.869–1.142% of the callback budget and every profile had zero misses. The largest single-call values are host scheduling/timing outliers, not missed deadlines. Native memory is 1,049,256 B; active browser/WASM memory is 1,049,144 B. The existing delay's intentionally delayed wet path remains; dry audio is immediate. Repeat the benchmark on target hardware before using these host figures as a device budget.

@@ -443,6 +443,10 @@ RhythmTapDelay::RhythmTapDelay(float sample_rate, std::uint16_t channels,
 
 void RhythmTapDelay::set_parameters(
     RhythmTapDelayParameters parameters) noexcept {
+    if (parameters.bypass_mode != RhythmTapBypassMode::thru &&
+        parameters.bypass_mode != RhythmTapBypassMode::mute_fx_in) {
+        parameters.bypass_mode = parameters_.bypass_mode;
+    }
     if (!TenTapDelay::valid_division(parameters.quantize)) {
         parameters.quantize = parameters_.quantize;
     }
@@ -478,6 +482,7 @@ void RhythmTapDelay::set_parameters(
 
 void RhythmTapDelay::process(std::span<float> interleaved,
                              std::uint16_t channels) noexcept {
+    bypass_latched_ = false;
     TenTapDelay::process(interleaved, channels);
     if (channels != 2U || channels != this->channels() ||
         (balance_left_gain_ == 1.0F && balance_right_gain_ == 1.0F)) {
@@ -489,6 +494,54 @@ void RhythmTapDelay::process(std::span<float> interleaved,
         const std::size_t offset = frame * 2U;
         interleaved[offset] *= balance_left_gain_;
         interleaved[offset + 1U] *= balance_right_gain_;
+    }
+}
+
+void RhythmTapDelay::process_bypassed(std::span<float> interleaved,
+                                      std::uint16_t channels) noexcept {
+    if (channels == 0U || channels != this->channels() || channels > 2U ||
+        interleaved.size() % channels != 0U) {
+        return;
+    }
+
+    if (parameters_.bypass_mode == RhythmTapBypassMode::thru) {
+        if (!bypass_latched_ ||
+            last_bypass_mode_ == RhythmTapBypassMode::mute_fx_in) {
+            TenTapDelay::reset();
+        }
+        bypass_latched_ = true;
+        last_bypass_mode_ = RhythmTapBypassMode::thru;
+        return;
+    }
+
+    if (parameters_.bypass_mode != RhythmTapBypassMode::mute_fx_in) return;
+    bypass_latched_ = true;
+    last_bypass_mode_ = RhythmTapBypassMode::mute_fx_in;
+
+    constexpr std::size_t chunk_frames = 128U;
+    std::array<float, chunk_frames * 2U> wet_tail{};
+    const std::size_t frames = interleaved.size() / channels;
+    const float dry_mix = 1.0F - effective_mix();
+    for (std::size_t frame = 0U; frame < frames; frame += chunk_frames) {
+        const std::size_t current_frames =
+            std::min(chunk_frames, frames - frame);
+        const std::size_t sample_count = current_frames * channels;
+        std::fill_n(wet_tail.begin(), sample_count, 0.0F);
+        const std::span<float> tail_chunk(wet_tail.data(), sample_count);
+        TenTapDelay::process(tail_chunk, channels);
+
+        const std::size_t input_offset = frame * channels;
+        for (std::size_t sample = 0U; sample < sample_count; ++sample) {
+            const std::size_t channel = sample % channels;
+            const float balance_gain = channels == 2U
+                ? (channel == 0U ? balance_left_gain_ : balance_right_gain_)
+                : 1.0F;
+            const float dry = interleaved[input_offset + sample] *
+                              dry_mix * balance_gain;
+            const float tail = wet_tail[sample] * balance_gain;
+            interleaved[input_offset + sample] = bounded_signal(
+                static_cast<double>(dry) + static_cast<double>(tail));
+        }
     }
 }
 
