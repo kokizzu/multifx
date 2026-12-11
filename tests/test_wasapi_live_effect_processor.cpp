@@ -2,6 +2,7 @@
 #include "tabletfx/audio/wasapi_live_host_options.hpp"
 #include "tabletfx/audio/tap_tempo.hpp"
 #include "tabletfx/effects/multi_delay.hpp"
+#include "tabletfx/effects/pitch_sequence.hpp"
 #include "tabletfx/effects/plex_delay.hpp"
 
 #include <algorithm>
@@ -10,8 +11,11 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <new>
 #include <string>
@@ -29,6 +33,107 @@ bool expect(bool condition, const char* label) {
         return false;
     }
     return true;
+}
+
+std::uint16_t read_le16(const unsigned char* bytes) noexcept {
+    return static_cast<std::uint16_t>(bytes[0]) |
+           static_cast<std::uint16_t>(bytes[1] << 8U);
+}
+
+std::uint32_t read_le32(const unsigned char* bytes) noexcept {
+    return static_cast<std::uint32_t>(bytes[0]) |
+           (static_cast<std::uint32_t>(bytes[1]) << 8U) |
+           (static_cast<std::uint32_t>(bytes[2]) << 16U) |
+           (static_cast<std::uint32_t>(bytes[3]) << 24U);
+}
+
+bool load_guitar_techs_fixture(std::vector<float>& samples,
+                               bool& fixture_found) {
+    fixture_found = false;
+#ifdef TABLETFX_SOURCE_DIR
+    const auto path = std::filesystem::path(TABLETFX_SOURCE_DIR) /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+#else
+    return true;
+#endif
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) return true;
+    fixture_found = true;
+
+    std::array<unsigned char, 12U> riff_header{};
+    if (!stream.read(reinterpret_cast<char*>(riff_header.data()),
+                     static_cast<std::streamsize>(riff_header.size())) ||
+        std::string_view(reinterpret_cast<const char*>(riff_header.data()), 4U) !=
+            "RIFF" ||
+        std::string_view(reinterpret_cast<const char*>(riff_header.data() + 8U),
+                         4U) != "WAVE") {
+        return false;
+    }
+
+    bool have_format = false;
+    std::uint16_t format = 0U;
+    std::uint16_t channels = 0U;
+    std::uint16_t bits_per_sample = 0U;
+    std::uint32_t sample_rate = 0U;
+    while (stream) {
+        std::array<unsigned char, 8U> chunk_header{};
+        if (!stream.read(reinterpret_cast<char*>(chunk_header.data()),
+                         static_cast<std::streamsize>(chunk_header.size()))) {
+            break;
+        }
+        const std::uint32_t chunk_size = read_le32(chunk_header.data() + 4U);
+        const std::string_view chunk_id(
+            reinterpret_cast<const char*>(chunk_header.data()), 4U);
+        if (chunk_id == "fmt ") {
+            std::array<unsigned char, 16U> format_chunk{};
+            if (chunk_size < format_chunk.size() ||
+                !stream.read(reinterpret_cast<char*>(format_chunk.data()),
+                             static_cast<std::streamsize>(format_chunk.size()))) {
+                return false;
+            }
+            format = read_le16(format_chunk.data());
+            channels = read_le16(format_chunk.data() + 2U);
+            sample_rate = read_le32(format_chunk.data() + 4U);
+            bits_per_sample = read_le16(format_chunk.data() + 14U);
+            have_format = true;
+            const std::uint32_t remaining = chunk_size -
+                static_cast<std::uint32_t>(format_chunk.size()) +
+                (chunk_size & 1U);
+            stream.seekg(static_cast<std::streamoff>(remaining),
+                         std::ios::cur);
+        } else if (chunk_id == "data") {
+            if (!have_format || format != 1U || channels != 2U ||
+                sample_rate != 48000U || bits_per_sample != 24U) {
+                return false;
+            }
+            constexpr std::size_t kFrameLimit = 48000U;
+            constexpr std::size_t kBytesPerFrame = 6U;
+            const std::size_t frames = std::min<std::size_t>(
+                kFrameLimit, chunk_size / kBytesPerFrame);
+            if (frames == 0U) return false;
+            std::vector<unsigned char> pcm(frames * kBytesPerFrame);
+            if (!stream.read(reinterpret_cast<char*>(pcm.data()),
+                             static_cast<std::streamsize>(pcm.size()))) {
+                return false;
+            }
+            samples.resize(frames * channels);
+            for (std::size_t sample = 0U; sample < samples.size(); ++sample) {
+                const std::size_t offset = sample * 3U;
+                std::int32_t value = static_cast<std::int32_t>(pcm[offset]) |
+                    (static_cast<std::int32_t>(pcm[offset + 1U]) << 8U) |
+                    (static_cast<std::int32_t>(pcm[offset + 2U]) << 16U);
+                if ((value & 0x800000) != 0) value -= 0x1000000;
+                samples[sample] = static_cast<float>(value) / 8388608.0F;
+            }
+            return true;
+        } else {
+            const std::uint32_t padded_size = chunk_size + (chunk_size & 1U);
+            stream.seekg(static_cast<std::streamoff>(padded_size),
+                         std::ios::cur);
+        }
+    }
+    return false;
 }
 
 bool test_live_host_option_parser() {
@@ -2544,6 +2649,425 @@ bool test_step_tremolo_wasapi_path() {
                   "Windows Step Tremolo processes the pattern without callback allocation");
 }
 
+bool test_pitch_sequence_option_parser() {
+    using tabletfx::DelayDivision;
+    using tabletfx::DelayTimeMode;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+    using tabletfx::effects::PitchSequenceStepMode;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    if (!expect(!options.pitch_sequence.run &&
+                    options.pitch_sequence.steps == 4U &&
+                    options.pitch_sequence.semitones[0] == 0 &&
+                    options.pitch_sequence.semitones[1] == 7 &&
+                    options.pitch_sequence.semitones[2] == 12 &&
+                    options.pitch_sequence.semitones[3] == 7 &&
+                    options.pitch_sequence.time_mode ==
+                        DelayTimeMode::milliseconds &&
+                    options.pitch_sequence.division == DelayDivision::quarter &&
+                    options.pitch_sequence.free_step_ms == 250.0F &&
+                    options.pitch_sequence.tempo_bpm == 120.0F &&
+                    options.pitch_sequence.glide_ms == 15.0F &&
+                    options.pitch_sequence.glitch_depth_semitones == 7U &&
+                    options.pitch_sequence.glitch_interval_ms == 40.0F &&
+                    options.pitch_sequence.freeze_window_ms == 80.0F &&
+                    options.pitch_sequence.mix == 1.0F &&
+                    options.pitch_sequence.level == 1.0F,
+                "Windows Pitch Sequence keeps the safe stopped project defaults")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 38U> args{
+        "--effect", "pitch-sequence",
+        "--pitch-sequence-run", "on",
+        "--pitch-sequence-steps", "3",
+        "--pitch-sequence-step", "1", "-5", "pitch",
+        "--pitch-sequence-step", "2", "7", "glitch",
+        "--pitch-sequence-step", "3", "12", "freeze",
+        "--pitch-sequence-time-mode", "sync",
+        "--pitch-sequence-division", "eighth-triplet",
+        "--pitch-sequence-free-step-ms", "180",
+        "--pitch-sequence-tempo-bpm", "96",
+        "--pitch-sequence-glide-ms", "40",
+        "--pitch-sequence-glitch-depth-semitones", "4",
+        "--pitch-sequence-glitch-interval-ms", "25",
+        "--pitch-sequence-freeze-window-ms", "50",
+        "--pitch-sequence-mix-percent", "60",
+        "--pitch-sequence-level-percent", "80"};
+    if (!expect(parse_wasapi_live_host_options(args, options, error) &&
+                    wasapi_live_effect_id(options.selected_effect) ==
+                        "pitch-sequence" &&
+                    options.pitch_sequence.run &&
+                    options.pitch_sequence.steps == 3U &&
+                    options.pitch_sequence.semitones[0] == -5 &&
+                    options.pitch_sequence.mode[0] ==
+                        PitchSequenceStepMode::Pitch &&
+                    options.pitch_sequence.semitones[1] == 7 &&
+                    options.pitch_sequence.mode[1] ==
+                        PitchSequenceStepMode::Glitch &&
+                    options.pitch_sequence.semitones[2] == 12 &&
+                    options.pitch_sequence.mode[2] ==
+                        PitchSequenceStepMode::Freeze &&
+                    options.pitch_sequence.time_mode ==
+                        DelayTimeMode::tempo_sync &&
+                    options.pitch_sequence.division ==
+                        DelayDivision::eighth_triplet &&
+                    options.pitch_sequence.free_step_ms == 180.0F &&
+                    options.pitch_sequence.tempo_bpm == 96.0F &&
+                    options.pitch_sequence.glide_ms == 40.0F &&
+                    options.pitch_sequence.glitch_depth_semitones == 4U &&
+                    options.pitch_sequence.glitch_interval_ms == 25.0F &&
+                    options.pitch_sequence.freeze_window_ms == 50.0F &&
+                    options.pitch_sequence.mix == 0.6F &&
+                    options.pitch_sequence.level == 0.8F,
+                "parse Windows Pitch Sequence selection and controls")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "peak-limiter", "--pitch-sequence-run", "on"};
+    constexpr std::array<std::string_view, 4U> bad_step_count{
+        "--effect", "pitch-sequence", "--pitch-sequence-steps", "17"};
+    constexpr std::array<std::string_view, 6U> bad_step_shift{
+        "--effect", "pitch-sequence", "--pitch-sequence-step", "1", "13", "pitch"};
+    constexpr std::array<std::string_view, 6U> bad_step_mode{
+        "--effect", "pitch-sequence", "--pitch-sequence-step", "1", "0", "scale"};
+    constexpr std::array<std::string_view, 4U> bad_glide{
+        "--effect", "pitch-sequence", "--pitch-sequence-glide-ms", "251"};
+    return expect(!parse_wasapi_live_host_options(wrong_effect, options, error) &&
+                      error.find("require --effect pitch-sequence") !=
+                          std::string::npos &&
+                      !parse_wasapi_live_host_options(bad_step_count, options,
+                                                      error) &&
+                      !parse_wasapi_live_host_options(bad_step_shift, options,
+                                                      error) &&
+                      !parse_wasapi_live_host_options(bad_step_mode, options,
+                                                      error) &&
+                      !parse_wasapi_live_host_options(bad_glide, options, error),
+                  "reject Pitch Sequence controls on other effects and out-of-range values");
+}
+
+bool test_pitch_sequence_wasapi_path() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::effects::PitchSequence;
+    using tabletfx::effects::PitchSequenceParameters;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    PitchSequenceParameters parameters;
+    parameters.run = true;
+    parameters.steps = 1U;
+    parameters.semitones[0] = 7;
+    parameters.glide_ms = 0.0F;
+    parameters.level = 0.25F;
+
+    WasapiLiveEffectProcessor stopped(WasapiLiveEffectId::pitch_sequence);
+    WasapiLiveEffectProcessor active(WasapiLiveEffectId::pitch_sequence);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    if (!expect(stopped.supported() && active.supported() &&
+                    stopped.configure_pitch_sequence(
+                        PitchSequenceParameters{}) &&
+                    active.configure_pitch_sequence(parameters) &&
+                    !wrong_effect.configure_pitch_sequence(parameters) &&
+                    stopped.configure_runtime(runtime) &&
+                    active.configure_runtime(runtime) &&
+                    !active.configure_pitch_sequence(parameters),
+                "prepare a stopped default and active Pitch Sequence before WASAPI startup")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor too_high(WasapiLiveEffectId::pitch_sequence);
+    if (!expect(too_high.configure_pitch_sequence(parameters) &&
+                    !too_high.configure_runtime(
+                        WasapiRuntimeInfo{96001U, 128U, 2U, 2U}) &&
+                    !too_high.ready(),
+                "reject Pitch Sequence above its 96 kHz project limit")) {
+        return false;
+    }
+
+    PitchSequence reference(48000.0F, 2U, parameters);
+    const std::size_t state_bytes = active.pitch_sequence_memory_bytes();
+    if (!expect(state_bytes > 0U &&
+                    stopped.pitch_sequence_memory_bytes() == 0U &&
+                    state_bytes == reference.memory_bytes() &&
+                    std::abs(reference.pitch_shifter_latency_ms() -
+                             5.3333335F) < 0.001F,
+                "report Pitch Sequence state and its existing algorithmic latency")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> stopped_output{};
+    std::array<float, 256U> active_output{};
+    std::array<float, 256U> expected{};
+    double changed_energy = 0.0;
+    const std::size_t callback_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 24U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const float sample = static_cast<float>(0.12 * std::sin(
+                6.28318530717958647692 * 220.0 * absolute_frame /
+                static_cast<double>(runtime.sample_rate_hz)));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        expected = input;
+        reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &stopped, input.data(), 2U, stopped_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &active, input.data(), 2U, active_output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            if (stopped_output[sample] != input[sample] ||
+                std::abs(active_output[sample] - expected[sample]) > 1.0e-5F) {
+                return expect(false,
+                              "Windows callback preserves stopped identity and matches shared Pitch Sequence DSP");
+            }
+            const double delta =
+                static_cast<double>(active_output[sample]) - input[sample];
+            changed_energy += delta * delta;
+        }
+    }
+    const std::size_t callback_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    if (!expect(changed_energy > 1.0e-3 &&
+                    callback_allocations_before == callback_allocations_after &&
+                    !stopped.callback_failed() && !active.callback_failed(),
+                "active Pitch Sequence changes callback audio without allocation")) {
+        return false;
+    }
+
+    constexpr std::size_t kMeasuredCallbacks = 1536U;
+    constexpr std::size_t kWarmupCallbacks = 128U;
+    constexpr std::size_t kPairedBatches = 32U;
+    constexpr std::size_t kCallbacksPerPairedBatch = 64U;
+    std::array<double, kMeasuredCallbacks> stopped_us{};
+    std::array<double, kMeasuredCallbacks> active_us{};
+    std::array<double, kMeasuredCallbacks> core_us{};
+    std::array<double, kPairedBatches> paired_core_us{};
+    std::array<double, kPairedBatches> paired_host_us{};
+    std::array<double, kPairedBatches> paired_wrapper_us{};
+    PitchSequence core_benchmark(48000.0F, 2U, parameters);
+    std::array<float, 256U> benchmark_input{};
+    std::array<float, 256U> benchmark_stopped_output{};
+    std::array<float, 256U> benchmark_active_output{};
+    std::array<float, 256U> benchmark_core_audio{};
+    for (std::size_t frame = 0U; frame < 128U; ++frame) {
+        const float sample = 0.1F * std::sin(
+            6.28318530717958647692F * 220.0F *
+            static_cast<float>(frame) / 48000.0F);
+        benchmark_input[frame * 2U] = sample;
+        benchmark_input[frame * 2U + 1U] = sample;
+    }
+    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &stopped, benchmark_input.data(), 2U,
+            benchmark_stopped_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &active, benchmark_input.data(), 2U,
+            benchmark_active_output.data(), 2U, 128U);
+        benchmark_core_audio = benchmark_input;
+        core_benchmark.process(benchmark_core_audio, 2U);
+    }
+    std::size_t stopped_deadline_misses = 0U;
+    std::size_t active_deadline_misses = 0U;
+    std::size_t core_deadline_misses = 0U;
+    const double deadline_us =
+        static_cast<double>(runtime.max_block_frames) * 1000000.0 /
+        static_cast<double>(runtime.sample_rate_hz);
+    const std::size_t benchmark_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < kMeasuredCallbacks; ++callback) {
+        auto measure = [&](WasapiLiveEffectProcessor& processor,
+                           std::array<float, 256U>& output) {
+            const auto start = std::chrono::steady_clock::now();
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, benchmark_input.data(), 2U, output.data(), 2U,
+                128U);
+            const auto stop = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::micro>(stop - start)
+                .count();
+        };
+        auto measure_core = [&]() {
+            benchmark_core_audio = benchmark_input;
+            const auto start = std::chrono::steady_clock::now();
+            core_benchmark.process(benchmark_core_audio, 2U);
+            const auto stop = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::micro>(stop - start)
+                .count();
+        };
+        if ((callback & 1U) == 0U) {
+            stopped_us[callback] = measure(stopped, benchmark_stopped_output);
+            core_us[callback] = measure_core();
+            active_us[callback] = measure(active, benchmark_active_output);
+        } else {
+            active_us[callback] = measure(active, benchmark_active_output);
+            core_us[callback] = measure_core();
+            stopped_us[callback] = measure(stopped, benchmark_stopped_output);
+        }
+        stopped_deadline_misses += stopped_us[callback] > deadline_us ? 1U : 0U;
+        active_deadline_misses += active_us[callback] > deadline_us ? 1U : 0U;
+        core_deadline_misses += core_us[callback] > deadline_us ? 1U : 0U;
+    }
+    // Pair longer core and host batches to reduce timer noise in the wrapper
+    // estimate. This still measures the processor callback wrapper, not the
+    // operating-system WASAPI endpoint, COM, or device scheduling overhead.
+    for (std::size_t batch = 0U; batch < kPairedBatches; ++batch) {
+        const auto measure_core_batch = [&]() {
+            const auto start = std::chrono::steady_clock::now();
+            for (std::size_t callback = 0U;
+                 callback < kCallbacksPerPairedBatch; ++callback) {
+                benchmark_core_audio = benchmark_input;
+                core_benchmark.process(benchmark_core_audio, 2U);
+            }
+            const auto stop = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::micro>(stop - start)
+                       .count() /
+                   static_cast<double>(kCallbacksPerPairedBatch);
+        };
+        const auto measure_host_batch = [&]() {
+            const auto start = std::chrono::steady_clock::now();
+            for (std::size_t callback = 0U;
+                 callback < kCallbacksPerPairedBatch; ++callback) {
+                WasapiLiveEffectProcessor::process_callback(
+                    &active, benchmark_input.data(), 2U,
+                    benchmark_active_output.data(), 2U, 128U);
+            }
+            const auto stop = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::micro>(stop - start)
+                       .count() /
+                   static_cast<double>(kCallbacksPerPairedBatch);
+        };
+        if ((batch & 1U) == 0U) {
+            paired_core_us[batch] = measure_core_batch();
+            paired_host_us[batch] = measure_host_batch();
+        } else {
+            paired_host_us[batch] = measure_host_batch();
+            paired_core_us[batch] = measure_core_batch();
+        }
+        paired_wrapper_us[batch] =
+            paired_host_us[batch] - paired_core_us[batch];
+    }
+    const std::size_t benchmark_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(stopped_us.begin(), stopped_us.end());
+    std::sort(active_us.begin(), active_us.end());
+    std::sort(core_us.begin(), core_us.end());
+    std::sort(paired_core_us.begin(), paired_core_us.end());
+    std::sort(paired_host_us.begin(), paired_host_us.end());
+    std::sort(paired_wrapper_us.begin(), paired_wrapper_us.end());
+    const auto p50 = [](const auto& values) {
+        return values[values.size() / 2U];
+    };
+    const auto p95 = [](const auto& values) {
+        return values[(values.size() * 95U + 99U) / 100U - 1U];
+    };
+    const auto p99 = [](const auto& values) {
+        return values[(values.size() * 99U + 99U) / 100U - 1U];
+    };
+    std::printf(
+        "WASAPI_LIVE_PITCH_SEQUENCE_BENCH frames=128 sample_rate=48000 "
+        "deadline_us=%.3f processor_object_bytes=%zu pitch_sequence_state_bytes=%zu "
+        "algorithmic_latency_ms=%.3f stopped_p50_p95_pct=%.4f/%.4f "
+        "core_dsp_p50_p95_p99_max_pct=%.4f/%.4f/%.4f/%.4f "
+        "active_p50_p95_p99_max_pct=%.4f/%.4f/%.4f/%.4f "
+        "paired_batch_core_host_p50_us=%.4f/%.4f "
+        "paired_wrapper_p50_p95_us=%.4f/%.4f "
+        "paired_wrapper_p50_p95_pct=%.4f/%.4f "
+        "deadline_misses_stopped_core_active=%zu/%zu/%zu callback_allocations=%zu\n",
+        deadline_us, sizeof(active), state_bytes,
+        reference.pitch_shifter_latency_ms(),
+        100.0 * p50(stopped_us) / deadline_us,
+        100.0 * p95(stopped_us) / deadline_us,
+        100.0 * p50(core_us) / deadline_us,
+        100.0 * p95(core_us) / deadline_us,
+        100.0 * p99(core_us) / deadline_us,
+        100.0 * core_us.back() / deadline_us,
+        100.0 * p50(active_us) / deadline_us,
+        100.0 * p95(active_us) / deadline_us,
+        100.0 * p99(active_us) / deadline_us,
+        100.0 * active_us.back() / deadline_us,
+        p50(paired_core_us), p50(paired_host_us),
+        p50(paired_wrapper_us), p95(paired_wrapper_us),
+        100.0 * p50(paired_wrapper_us) / deadline_us,
+        100.0 * p95(paired_wrapper_us) / deadline_us,
+        stopped_deadline_misses, core_deadline_misses, active_deadline_misses,
+        benchmark_allocations_after - benchmark_allocations_before);
+    if (!expect(benchmark_allocations_before == benchmark_allocations_after &&
+                    !stopped.callback_failed() && !active.callback_failed(),
+                "measured stopped/active callbacks stay allocation-free")) {
+        return false;
+    }
+
+    std::vector<float> fixture_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(fixture_samples, fixture_found)) {
+        return expect(false,
+                      "decode the existing local Guitar-TECHS 24-bit stereo DI fixture");
+    }
+    if (!fixture_found) {
+        std::puts("WASAPI_LIVE_PITCH_SEQUENCE_FIXTURE_SKIPPED reason=local Guitar-TECHS fixture unavailable");
+        return true;
+    }
+
+    WasapiLiveEffectProcessor fixture_processor(
+        WasapiLiveEffectId::pitch_sequence);
+    PitchSequence fixture_reference(48000.0F, 2U, parameters);
+    if (!expect(fixture_processor.configure_pitch_sequence(parameters) &&
+                    fixture_processor.configure_runtime(runtime),
+                "prepare the actual host callback with local Guitar-TECHS DI audio")) {
+        return false;
+    }
+    double fixture_difference_energy = 0.0;
+    double fixture_reference_error_energy = 0.0;
+    const std::size_t fixture_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t offset = 0U; offset < fixture_samples.size();
+         offset += input.size()) {
+        std::copy_n(fixture_samples.begin() +
+                        static_cast<std::ptrdiff_t>(offset),
+                    input.size(), input.begin());
+        expected = input;
+        fixture_reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &fixture_processor, input.data(), 2U, active_output.data(), 2U,
+            128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double delta =
+                static_cast<double>(active_output[sample]) - input[sample];
+            const double reference_error =
+                static_cast<double>(active_output[sample]) - expected[sample];
+            fixture_difference_energy += delta * delta;
+            fixture_reference_error_energy += reference_error * reference_error;
+        }
+    }
+    const std::size_t fixture_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double fixture_sample_count =
+        static_cast<double>(fixture_samples.size());
+    const double fixture_difference_rms =
+        std::sqrt(fixture_difference_energy / fixture_sample_count);
+    const double fixture_reference_error_rms =
+        std::sqrt(fixture_reference_error_energy / fixture_sample_count);
+    std::printf(
+        "WASAPI_LIVE_PITCH_SEQUENCE_GUITAR_FIXTURE frames=%zu "
+        "difference_rms=%.8f shared_dsp_error_rms=%.8f callback_allocations=%zu\n",
+        fixture_samples.size() / 2U, fixture_difference_rms,
+        fixture_reference_error_rms,
+        fixture_allocations_after - fixture_allocations_before);
+    return expect(fixture_difference_rms > 1.0e-4 &&
+                      fixture_reference_error_rms < 1.0e-5 &&
+                      fixture_allocations_before == fixture_allocations_after &&
+                      !fixture_processor.callback_failed(),
+                  "local guitar DI produces the shared Pitch Sequence output in the WASAPI processor callback without allocation");
+}
+
 int main() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
@@ -2554,6 +3078,8 @@ int main() {
     using tabletfx::audio::wasapi_live_effect_id;
 
     if (!test_live_host_option_parser()) return 1;
+    if (!test_pitch_sequence_option_parser()) return 1;
+    if (!test_pitch_sequence_wasapi_path()) return 1;
     if (!test_step_tremolo_option_parser()) return 1;
     if (!test_step_tremolo_wasapi_path()) return 1;
     if (!test_standard_delay_option_parser()) return 1;

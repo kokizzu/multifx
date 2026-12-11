@@ -35,7 +35,7 @@ void print_usage(const char* executable) {
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
                  "four-band-resonator|multi-delay|room-reverb|hall-reverb|plex-delay|"
-                 "rhythm-tap-delay|chorus|delay|step-tremolo]"
+                 "rhythm-tap-delay|chorus|delay|step-tremolo|pitch-sequence]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -99,6 +99,18 @@ void print_usage(const char* executable) {
                  " [--step-tremolo-depth 0..1] [--step-tremolo-count 1..16]"
                  " [--step-tremolo-level 1..16 0..1]..."
                  " [--step-tremolo-transition-ms 0..100]"
+                 " [--pitch-sequence-run on|off] [--pitch-sequence-steps 1..16]"
+                 " [--pitch-sequence-step 1..16 -12..12 pitch|glitch|freeze]..."
+                 " [--pitch-sequence-time-mode free|sync]"
+                 " [--pitch-sequence-division <note-division>]"
+                 " [--pitch-sequence-free-step-ms 20..2000]"
+                 " [--pitch-sequence-tempo-bpm 30..300]"
+                 " [--pitch-sequence-glide-ms 0..250]"
+                 " [--pitch-sequence-glitch-depth-semitones 0..12]"
+                 " [--pitch-sequence-glitch-interval-ms 10..250]"
+                 " [--pitch-sequence-freeze-window-ms 10..120]"
+                 " [--pitch-sequence-mix-percent 0..100]"
+                 " [--pitch-sequence-level-percent 0..200]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -136,6 +148,9 @@ void print_usage(const char* executable) {
                  "the prior 0.72 coefficient, with a 0..90% range.\n"
               << "mono-guitar-synth tracks a monophonic guitar input and adds a "
                  "generated synth voice; its arpeggiator defaults off.\n"
+              << "pitch-sequence uses the project-authored Pitch/Glitch/sample-loop "
+                 "Freeze processor; its sequence defaults stopped, and all controls "
+                 "are project settings, not Fender parameter or sound parity.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
                  "Loudness mappings from the documented control roles; "
                  "defaults are Drive 0.25, Freq 0.5, Loudness 0 dB.\n"
@@ -287,6 +302,12 @@ int main(int argc, char** argv) {
             tabletfx::audio::WasapiLiveEffectId::step_tremolo &&
         !processor.configure_step_tremolo(options.step_tremolo)) {
         std::cerr << "Could not configure Step Tremolo before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::pitch_sequence &&
+        !processor.configure_pitch_sequence(options.pitch_sequence)) {
+        std::cerr << "Could not configure Pitch Sequence before WASAPI startup.\n";
         return 1;
     }
 

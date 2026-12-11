@@ -232,6 +232,8 @@ add_executable(tabletfx_wasapi_live_processor_tests
     tests/test_wasapi_live_effect_processor.cpp)
 target_link_libraries(tabletfx_wasapi_live_processor_tests
     PRIVATE tabletfx_wasapi_live_processor)
+target_compile_definitions(tabletfx_wasapi_live_processor_tests PRIVATE
+    TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_executable(tabletfx_xr1_global_eq_bench apps/xr1_global_eq_bench.cpp)
 target_link_libraries(tabletfx_xr1_global_eq_bench PRIVATE tabletfx_core)

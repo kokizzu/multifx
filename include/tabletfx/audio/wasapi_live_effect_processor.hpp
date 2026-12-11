@@ -69,6 +69,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     delay,
     step_tremolo,
     hall_reverb,
+    pitch_sequence,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -146,6 +147,9 @@ public:
     // Configure the project Step Tremolo before configure_runtime().
     [[nodiscard]] bool configure_step_tremolo(
         const StepTremoloParameters& parameters) noexcept;
+    // Configure the project Pitch Sequence before configure_runtime().
+    [[nodiscard]] bool configure_pitch_sequence(
+        const effects::PitchSequenceParameters& parameters) noexcept;
     // Queue one project band bypass change. The audio callback consumes it and
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
@@ -165,6 +169,7 @@ public:
         bool pressed) noexcept;
     [[nodiscard]] bool request_prime_drum_machine_outro() noexcept;
     [[nodiscard]] std::size_t global_output_eq_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t pitch_sequence_memory_bytes() const noexcept;
     // Latest compressor attenuation snapshot, excluding makeup/output gain.
     // The audio callback publishes it with a lock-free atomic store.
     [[nodiscard]] float compressor_gain_reduction_db() const noexcept {
@@ -231,6 +236,8 @@ private:
     std::unique_ptr<Chorus> chorus_;
     std::unique_ptr<Delay> standard_delay_;
     std::unique_ptr<StepTremolo> step_tremolo_;
+    effects::PitchSequenceParameters pitch_sequence_config_{};
+    std::unique_ptr<effects::PitchSequence> pitch_sequence_;
     std::unique_ptr<Effect> compressor_effect_;
     std::array<std::atomic<bool>, 5> five_band_eq_requested_enabled_{};
     std::array<bool, 5> five_band_eq_applied_enabled_{{true, true, true, true, true}};

@@ -30,6 +30,7 @@ struct WasapiLiveHostOptions {
     ChorusParameters chorus{};
     WasapiStandardDelayConfig standard_delay{};
     StepTremoloParameters step_tremolo{};
+    effects::PitchSequenceParameters pitch_sequence{};
     XR1GlobalEQParameters output_eq{};
 
     WasapiLiveHostOptions() noexcept { output_eq.bypass = true; }

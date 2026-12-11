@@ -143,6 +143,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::step_tremolo;
         return true;
     }
+    if (text == "pitch-sequence") {
+        effect = WasapiLiveEffectId::pitch_sequence;
+        return true;
+    }
     return false;
 }
 
@@ -204,6 +208,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "delay";
     case WasapiLiveEffectId::step_tremolo:
         return "step-tremolo";
+    case WasapiLiveEffectId::pitch_sequence:
+        return "pitch-sequence";
     }
     return {};
 }
@@ -325,6 +331,16 @@ bool WasapiLiveEffectProcessor::configure_step_tremolo(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_pitch_sequence(
+    const effects::PitchSequenceParameters& parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::pitch_sequence ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    pitch_sequence_config_ = parameters;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_five_band_eq_band_enabled(
     std::size_t band, bool enabled) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::five_band_parametric_eq ||
@@ -409,12 +425,19 @@ std::size_t WasapiLiveEffectProcessor::global_output_eq_memory_bytes()
     return global_output_eq_ ? global_output_eq_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::pitch_sequence_memory_bytes()
+    const noexcept {
+    return pitch_sequence_ ? pitch_sequence_->memory_bytes() : 0U;
+}
+
 bool WasapiLiveEffectProcessor::configure_runtime(
     const WasapiRuntimeInfo& runtime) noexcept {
     if (!supported_ || ready_.load(std::memory_order_acquire) ||
         runtime.sample_rate_hz < kMinimumSampleRate ||
         runtime.sample_rate_hz > kMaximumSampleRate ||
         (selected_effect_ == WasapiLiveEffectId::mono_guitar_synth &&
+         runtime.sample_rate_hz > 96000U) ||
+        (selected_effect_ == WasapiLiveEffectId::pitch_sequence &&
          runtime.sample_rate_hz > 96000U) ||
         runtime.max_block_frames == 0U ||
         runtime.max_block_frames > kMaxCallbackFrames ||
@@ -459,6 +482,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<Chorus> prepared_chorus;
     std::unique_ptr<Delay> prepared_standard_delay;
     std::unique_ptr<StepTremolo> prepared_step_tremolo;
+    std::unique_ptr<effects::PitchSequence> prepared_pitch_sequence;
     std::unique_ptr<Effect> prepared_compressor;
     bool guitar_graphic_eq_active = false;
     try {
@@ -558,6 +582,11 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_step_tremolo = std::make_unique<StepTremolo>(
                 sample_rate, step_tremolo_config_);
         }
+        if (selected_effect_ == WasapiLiveEffectId::pitch_sequence &&
+            pitch_sequence_config_.run) {
+            prepared_pitch_sequence = std::make_unique<effects::PitchSequence>(
+                sample_rate, processing_channels, pitch_sequence_config_);
+        }
         switch (selected_effect_) {
         case WasapiLiveEffectId::pedal_compressor:
             prepared_compressor = std::make_unique<PedalCompressor>(sample_rate);
@@ -644,6 +673,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_step_tremolo, true)) {
         return false;
     }
+    if (prepared_pitch_sequence &&
+        !chain_.add(*prepared_pitch_sequence, pitch_sequence_config_.run)) {
+        return false;
+    }
     if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
         return false;
     }
@@ -677,6 +710,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     chorus_ = std::move(prepared_chorus);
     standard_delay_ = std::move(prepared_standard_delay);
     step_tremolo_ = std::move(prepared_step_tremolo);
+    pitch_sequence_ = std::move(prepared_pitch_sequence);
     compressor_effect_ = std::move(prepared_compressor);
     for (std::size_t band = 0U; band < five_band_eq_config_.bands.size(); ++band) {
         const bool enabled = five_band_eq_config_.bands[band].enabled;

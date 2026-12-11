@@ -123,6 +123,18 @@ bool parse_unsigned(std::string_view text, unsigned& value) noexcept {
     return true;
 }
 
+bool parse_signed(std::string_view text, int& value) noexcept {
+    if (text.empty()) return false;
+    int parsed = 0;
+    const auto result = std::from_chars(text.data(), text.data() + text.size(),
+                                        parsed);
+    if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) {
+        return false;
+    }
+    value = parsed;
+    return true;
+}
+
 bool parse_guitar_eq_layout(std::string_view text,
                             GuitarGraphicEQLayout& layout) noexcept {
     if (text == "5") layout = GuitarGraphicEQLayout::FiveBand;
@@ -200,6 +212,7 @@ bool parse_wasapi_live_host_options(
     bool chorus_option_seen = false;
     bool standard_delay_option_seen = false;
     bool step_tremolo_option_seen = false;
+    bool pitch_sequence_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -498,6 +511,154 @@ bool parse_wasapi_live_host_options(
                 parsed.standard_delay.repeat_high_cut_hz = value;
             }
             standard_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--pitch-sequence-run") {
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++],
+                               parsed.pitch_sequence.run)) {
+                error = "--pitch-sequence-run requires on or off";
+                return false;
+            }
+            pitch_sequence_option_seen = true;
+            continue;
+        }
+        if (option == "--pitch-sequence-steps") {
+            unsigned steps = 0U;
+            if (argument >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], steps) ||
+                steps < 1U || steps > 16U) {
+                error = "--pitch-sequence-steps must be within 1..16";
+                return false;
+            }
+            parsed.pitch_sequence.steps = static_cast<std::uint8_t>(steps);
+            pitch_sequence_option_seen = true;
+            continue;
+        }
+        if (option == "--pitch-sequence-step") {
+            unsigned step = 0U;
+            int semitones = 0;
+            if (arguments.size() - argument < 3U ||
+                !parse_unsigned(arguments[argument++], step) ||
+                step < 1U || step > 16U ||
+                !parse_signed(arguments[argument++], semitones) ||
+                semitones < -12 || semitones > 12) {
+                error = "--pitch-sequence-step requires index 1..16, shift -12..12, and pitch|glitch|freeze";
+                return false;
+            }
+            const std::string_view mode = arguments[argument++];
+            effects::PitchSequenceStepMode parsed_mode;
+            if (mode == "pitch") {
+                parsed_mode = effects::PitchSequenceStepMode::Pitch;
+            } else if (mode == "glitch") {
+                parsed_mode = effects::PitchSequenceStepMode::Glitch;
+            } else if (mode == "freeze") {
+                parsed_mode = effects::PitchSequenceStepMode::Freeze;
+            } else {
+                error = "--pitch-sequence-step mode must be pitch, glitch, or freeze";
+                return false;
+            }
+            parsed.pitch_sequence.semitones[step - 1U] = semitones;
+            parsed.pitch_sequence.mode[step - 1U] = parsed_mode;
+            pitch_sequence_option_seen = true;
+            continue;
+        }
+        if (option == "--pitch-sequence-time-mode") {
+            if (argument >= arguments.size()) {
+                error = "--pitch-sequence-time-mode requires free or sync";
+                return false;
+            }
+            const std::string_view mode = arguments[argument++];
+            if (mode == "free") {
+                parsed.pitch_sequence.time_mode = DelayTimeMode::milliseconds;
+            } else if (mode == "sync") {
+                parsed.pitch_sequence.time_mode = DelayTimeMode::tempo_sync;
+            } else {
+                error = "--pitch-sequence-time-mode requires free or sync";
+                return false;
+            }
+            pitch_sequence_option_seen = true;
+            continue;
+        }
+        if (option == "--pitch-sequence-division") {
+            if (argument >= arguments.size() ||
+                !parse_delay_division(arguments[argument++],
+                                      parsed.pitch_sequence.division)) {
+                error = "--pitch-sequence-division requires a supported note division";
+                return false;
+            }
+            pitch_sequence_option_seen = true;
+            continue;
+        }
+        if (option == "--pitch-sequence-free-step-ms" ||
+            option == "--pitch-sequence-tempo-bpm" ||
+            option == "--pitch-sequence-glide-ms" ||
+            option == "--pitch-sequence-glitch-interval-ms" ||
+            option == "--pitch-sequence-freeze-window-ms" ||
+            option == "--pitch-sequence-mix-percent" ||
+            option == "--pitch-sequence-level-percent") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--pitch-sequence-free-step-ms") {
+                if (value < 20.0F || value > 2000.0F) {
+                    error = "--pitch-sequence-free-step-ms must be within 20..2000 ms";
+                    return false;
+                }
+                parsed.pitch_sequence.free_step_ms = value;
+            } else if (option == "--pitch-sequence-tempo-bpm") {
+                if (value < 30.0F || value > 300.0F) {
+                    error = "--pitch-sequence-tempo-bpm must be within 30..300 BPM";
+                    return false;
+                }
+                parsed.pitch_sequence.tempo_bpm = value;
+            } else if (option == "--pitch-sequence-glide-ms") {
+                if (value < 0.0F || value > 250.0F) {
+                    error = "--pitch-sequence-glide-ms must be within 0..250 ms";
+                    return false;
+                }
+                parsed.pitch_sequence.glide_ms = value;
+            } else if (option == "--pitch-sequence-glitch-interval-ms") {
+                if (value < 10.0F || value > 250.0F) {
+                    error = "--pitch-sequence-glitch-interval-ms must be within 10..250 ms";
+                    return false;
+                }
+                parsed.pitch_sequence.glitch_interval_ms = value;
+            } else if (option == "--pitch-sequence-freeze-window-ms") {
+                if (value < 10.0F || value > 120.0F) {
+                    error = "--pitch-sequence-freeze-window-ms must be within 10..120 ms";
+                    return false;
+                }
+                parsed.pitch_sequence.freeze_window_ms = value;
+            } else if (option == "--pitch-sequence-mix-percent") {
+                if (value < 0.0F || value > 100.0F) {
+                    error = "--pitch-sequence-mix-percent must be within 0..100";
+                    return false;
+                }
+                parsed.pitch_sequence.mix = value / 100.0F;
+            } else {
+                if (value < 0.0F || value > 200.0F) {
+                    error = "--pitch-sequence-level-percent must be within 0..200";
+                    return false;
+                }
+                parsed.pitch_sequence.level = value / 100.0F;
+            }
+            pitch_sequence_option_seen = true;
+            continue;
+        }
+        if (option == "--pitch-sequence-glitch-depth-semitones") {
+            unsigned value = 0U;
+            if (argument >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], value) || value > 12U) {
+                error = "--pitch-sequence-glitch-depth-semitones must be within 0..12";
+                return false;
+            }
+            parsed.pitch_sequence.glitch_depth_semitones =
+                static_cast<std::uint8_t>(value);
+            pitch_sequence_option_seen = true;
             continue;
         }
         if (option == "--plex-delay-lfo-enabled" ||
@@ -1408,6 +1569,11 @@ bool parse_wasapi_live_host_options(
     if (step_tremolo_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::step_tremolo) {
         error = "Step Tremolo controls require --effect step-tremolo";
+        return false;
+    }
+    if (pitch_sequence_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::pitch_sequence) {
+        error = "Pitch Sequence controls require --effect pitch-sequence";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

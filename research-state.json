@@ -56,10 +56,33 @@
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Add the missing Windows WASAPI live-host route for project Pitch Sequence ID 74 (preserve run=false by default), then add the nine separately queued existing-effect routes. Complete, validate, commit, push, and verify one route at a time; preserve independent research queues.",
+    "next_feature": "Add the nine separately queued existing-effect routes through the Windows WASAPI live host, one validated checkpoint at a time; preserve independent research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
+    {
+      "name": "Windows WASAPI live-host route for project Pitch Sequence ID 74",
+      "date": "2026-12-11",
+      "device": "Fender Tone Master Pro comparison candidate; installed firmware is unknown.",
+      "feature": "Windows WASAPI selection, CLI configuration, and callback processing for the existing project-authored Pitch Sequence; no picker row or active-model-count change.",
+      "picker_index": 74,
+      "display_number": 75,
+      "category": "Pitch",
+      "project_controls": "CLI selects --effect pitch-sequence and accepts project-only Run, step count/index/shift/mode, free or tempo-synced timing/division, tempo, glide, glitch depth/interval, freeze window, Mix, and Level. Run defaults off; this path preserves input identity and allocates no effect state until enabled. Existing project bounds are exposed, with no Fender settings or parity claim.",
+      "status": "The project route is implemented and automated-validated. Native, focused browser/WASM local-guitar, Windows processor-callback/parser, MinGW live-host cross-build, full suite, documentation, research-state, and performance checks pass. Physical Windows endpoint playback, listening, and target-device measurements remain manual.",
+      "verification": {
+        "native": "make -s test-pitch-sequence passes the existing native Pitch Sequence test.",
+        "browser": "make -s web-test-pitch-sequence-glide passes HeadlessChrome 151 with the existing local Guitar-TECHS stereo DI at picker ID 74. Glide 0 vs 80 ms output RMS difference is 0.045240998; repeated 80 ms replay RMS/max difference is 0 after alignment.",
+        "windows": "make -s test-windows-host verifies CLI defaults and bounded parsing, stopped identity, active output equivalence to the shared DSP, the 96 kHz ceiling, and zero callback allocations. It processes 48,000 frames of local Guitar-TECHS DI through the live-host processor callback: output-vs-dry RMS difference 0.04928398 and shared-DSP error RMS 0.00000000. make -s windows-cross-build links the MinGW host and tests. Physical WASAPI endpoint playback is untested.",
+        "performance": "48 kHz stereo, 128 frames, 2.667 ms budget; 1,536 wall-timed callbacks. Processor object 5,624 B; active Pitch Sequence state 544,568 B; stopped effect state 0 B; algorithmic shifter latency 5.333 ms. Core p50/p95/p99/max is 10.9972/12.3442/14.8335/17.2419% of budget; full processor-callback p50/p95/p99/max is 10.9128/12.1327/14.0501/19.1465%; stopped p50/p95 is 0.0214/0.0311%. Paired 32 alternating batches × 64 callbacks give core/host medians 297.7491/295.1631 μs per callback and host-minus-core delta median/p95 −2.7312/+5.0895 μs (−0.1024/+0.1909% of budget); median overhead is unresolved timer noise. There are 0/1,536 deadline misses and 0 callback allocations. This is a local Linux processor callback measurement, excluding OS WASAPI/COM/device scheduling and not a Windows/device guarantee.",
+        "documentation": "FLAGSHIP_EFFECT_COMPARISON.md, brand/FENDER.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record document the host route, project-only controls, source limits, measurements, and manual checks."
+      },
+      "remaining": [
+        "Physical Windows endpoint playback, human listening, and sustained Android/Linux/Windows target-device CPU and latency remain manual.",
+        "Fender Pitch Sequencer controls, algorithm, tracking, DSP, latency, and sound parity remain undocumented or unverified."
+      ],
+      "qualification": "This Windows route exposes the separate project-authored Pitch Sequence; its controls and measurements do not describe Fender's implementation or establish parity."
+    },
     {
       "name": "Fender Tone Master Pro Seamless Tap Tempo Delay — project-authored standard Delay control",
       "device": "Fender Tone Master Pro comparison candidate; installed firmware is unknown.",
@@ -3228,15 +3251,15 @@
       ],
       "documented_controls": "Fender verifies the Pitch category and qualitative sequence, glitch, glide, and freeze roles only. Checked official sources do not publish step count, pitch range, timing/clocking, note entry, tracking/polyphony, parameter names/ranges/defaults, latency, DSP use, or instance limits.",
       "project_controls": "No DSP/UI change. The existing project-authored Pitch Sequence at ID 74 has 1–16 steps and Pitch, Glitch, or sample-loop Freeze modes. The focused browser test verifies the project Glide control at 0–250 ms (default 15 ms), two-step 0/+12 semitones, changed output at 0 vs 80 ms, and deterministic reset/replay. These are project choices, not Fender settings or parity.",
-      "status": "Source audit rechecked 2026-12-11 and remains documentation-limited. The exact v1.1.100 guide predates the effect; the live v1.8.87 history adds no parameter table. Existing project coverage addresses the broad documented roles, so no undocumented Fender controls were invented. Separate project gap: Pitch ID 74 is not exposed through the Windows WASAPI live-host registry/configuration/processor and is queued for implementation; this does not imply Fender parity.",
+      "status": "Source audit rechecked 2026-12-11 and remains documentation-limited. The exact v1.1.100 guide predates the effect; the live v1.8.87 history adds no parameter table. Existing project coverage addresses the broad documented roles, so no undocumented Fender controls were invented. Project Pitch ID 74 now has an automated-tested Windows WASAPI selection/configuration/callback route; that implementation does not imply Fender parity.",
       "verification": {
         "native": "make test-pitch-sequence passed the focused native test.",
         "browser": "make web-test-pitch-sequence-glide passed with prerecorded local guitar DI on HeadlessChrome/WASM. Glide 0 vs 80 ms RMS difference was 0.045240998; the repeated 80 ms capture had RMS difference 0 and max difference 0 after 0-frame alignment.",
-        "windows": "make windows-cross-build previously passed the generic MinGW Windows build (77 build steps), but the live host does not yet register/configure/process Pitch Sequence ID 74. A Windows live-host route is an implementation gap; physical device playback remains untested.",
-        "performance": "No DSP code changed. The existing project-only 48 kHz stereo / 128-frame Pitch Sequence CPU, memory, and 5.333 ms pitch-shifter latency record remains in LATENCY_AND_QUALITY.md; it is not Fender DSP."
+        "windows": "make -s test-windows-host verifies Pitch Sequence CLI parsing and the stopped/active callback paths, then processes existing local guitar DI through the host processor; make -s windows-cross-build passes for the MinGW host and test binary. Physical Windows endpoint playback remains untested.",
+        "performance": "The Windows-host route reuses existing DSP. At 48 kHz stereo / 128 frames, active project state is 544,568 B, processor object 5,624 B, and pitch-shifter latency 5.333 ms. Paired core/processor callback measurements and limits are documented in LATENCY_AND_QUALITY.md; they are local Linux processor timings, not Fender DSP or a device guarantee."
       },
       "remaining": [
-        "Implement and test the missing Windows WASAPI live-host route for Pitch Sequence ID 74; physical Windows audio-device playback and Android/Linux/Windows target-device CPU/latency remain unverified.",
+        "Physical Windows audio-device playback, human listening, and Android/Linux/Windows target-device CPU/latency remain unverified.",
         "Fender-specific algorithm/settings parity remains unknown; do not infer it from project controls."
       ],
       "device": "Fender Tone Master Pro; v1.8.87 is the latest listed firmware, not installed-device evidence",
@@ -8746,7 +8769,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Continue the six-model comparison with the missing Windows WASAPI Pitch Sequence ID 74 route, then the nine individually tracked existing-effect routes in next_research. After those routes, resume source-backed DSP/control gaps and re-audit the selected comparison. Keep the separate expression-volume, footswitch-display, and general-research cursors unchanged.",
+    "next_feature": "Continue the six-model comparison with the nine individually tracked existing-effect Windows WASAPI routes in next_research. After those routes, resume source-backed DSP/control gaps and re-audit the selected comparison. Keep the separate expression-volume, footswitch-display, and general-research cursors unchanged.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }
