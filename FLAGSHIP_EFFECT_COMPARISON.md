@@ -1,5 +1,9 @@
 # Flagship effects comparison and implementation checklist
 
+## Rhythm Tap browser/WASM parameter-routing correction (2026-12-11)
+
+The initial local Play smoke showed audio output but did not verify that interval controls reached WASM. The regression failed before the fix because 40 ms and 1,500 ms intervals both peaked at 0.1075459. The WASM bridge expected 35 values although the UI/worklet sends 33; it now accepts 33. `make -s web-test-rhythm-tap-delay` passes on HeadlessChrome 151 with the local Guitar-TECHS DI (48 kHz stereo, 48,000 frames): the 40 ms wet repeat peaks at 0.1013918 and the 1,500 ms repeat is absent (peak 0). This verifies project UI-to-WASM routing, not vendor DSP or sound parity.
+
 ## Fractal FM9-family Pitch Formant Correction/Shift — PIT-15 (2026-12-09)
 
 The November 2026 Fractal Audio Blocks Guide, printed pp. 77–78, lists Formant

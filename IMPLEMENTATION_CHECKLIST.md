@@ -12,6 +12,10 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
+## Rhythm Tap browser/WASM control-routing correction (2026-12-11)
+
+- [x] 2026-12-11 10:44 (0:13) Fix Rhythm Tap Delay browser/WASM parameter routing: the bridge had rejected the UI/worklet's 33-value payload by requiring 35. The new local-Guitar-TECHS Play regression failed before the fix (40 ms and 1,500 ms peaks both 0.1075459), then passed after the bridge accepted 33 values (peaks 0.1013918 and 0). `make -s test-docs`, `make -s research-verify`, and full `make -s test` pass; browser memory remains 1,049,120 B. No effect DSP/state, callback allocation, picker ID, or inventory changed. Human listening and hardware/device checks remain open.
+
 ## Fender Tone Master Pro Large Room Diffuse follow-up (REV-19, 2026-12-11)
 
 - [x] Rechecked the exact-model Model Guide v1.1.100 / Rev. A, printed p. 54: Large Room lists Diffuse, which adjusts echo-density/reflection build-up. It publishes no range, default, curve, or topology. The current official Guide H could not be inspected in the available viewer; firmware v1.8.87 (2026-11-23) notes do not identify a Large Room change, and installed firmware is unknown.

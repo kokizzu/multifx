@@ -24,6 +24,13 @@ plan-fractal-rhythm-tap-checkpoint:
 apply-fractal-rhythm-tap-checkpoint:
 	$(PYTHON) scripts/record_fractal_rhythm_tap_checkpoint.py apply
 
+.PHONY: plan-fractal-rhythm-tap-routing-fix apply-fractal-rhythm-tap-routing-fix
+plan-fractal-rhythm-tap-routing-fix:
+	$(PYTHON) scripts/record_fractal_rhythm_tap_checkpoint.py routing-plan
+
+apply-fractal-rhythm-tap-routing-fix:
+	$(PYTHON) scripts/record_fractal_rhythm_tap_checkpoint.py routing-apply
+
 .PHONY: plan-fender-large-room-eq-checkpoint apply-fender-large-room-eq-checkpoint
 plan-fender-large-room-eq-checkpoint:
 	$(PYTHON) scripts/record_fender_large_room_eq_checkpoint.py plan

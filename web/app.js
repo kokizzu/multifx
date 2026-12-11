@@ -19848,6 +19848,54 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
     if (peak < 1e-5 || activeSamples < 32) {
       throw new Error(`Rhythm Tap produced no measurable output from local guitar audio (peak ${peak}, active samples ${activeSamples}).`);
     }
+    rhythmTapRepeatCount.value = "1";
+    rhythmTapFeedback.value = "0";
+    rhythmTapDecay.value = "0";
+    rhythmTapMix.value = "100";
+    rhythmTapTimes.forEach((control, index) => {
+      control.value = index === 0 ? "40" : "220";
+    });
+    updateRhythmTapDelayOptions();
+    const captureConfiguredPlay = async (barrierName) => {
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForWorkletBarrier(workletNode.port, barrierName);
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error(`Timed out starting Rhythm Tap ${barrierName} playback.`)), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    };
+    const shortIntervalOutput = await captureConfiguredPlay("rhythm-tap-delay-40ms");
+    const shortIntervalPeak = shortIntervalOutput.reduce(
+      (maximum, sample) => Math.max(maximum, Math.abs(sample)), 0,
+    );
+    rhythmTapTimes[0].value = "1500";
+    updateRhythmTapDelayOptions();
+    const longIntervalOutput = await captureConfiguredPlay("rhythm-tap-delay-1500ms");
+    const longIntervalPeak = longIntervalOutput.reduce(
+      (maximum, sample) => Math.max(maximum, Math.abs(sample)), 0,
+    );
+    if (shortIntervalPeak < 1e-5 || longIntervalPeak > 1e-6) {
+      throw new Error(
+        `Rhythm Tap interval controls did not route to WASM: 40 ms peak ${shortIntervalPeak}, 1500 ms peak ${longIntervalPeak}.`,
+      );
+    }
+    rhythmTapRepeatCount.value = "4";
+    rhythmTapFeedback.value = "20";
+    rhythmTapDecay.value = "0";
+    rhythmTapSpread.value = "70";
+    [40, 70, 100, 140, 220, 220, 220, 220, 220, 220]
+      .forEach((value, index) => { rhythmTapTimes[index].value = String(value); });
+    updateRhythmTapDelayOptions();
     const rhythmTapCheckbox = [...document.querySelectorAll("[data-effect]")]
       .find((checkbox) => checkbox.dataset.effect === "75");
     if (!rhythmTapCheckbox) throw new Error("Rhythm Tap Delay enable checkbox is missing.");
@@ -19878,7 +19926,9 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
     if (!Number.isFinite(bypassDifferenceRms) || bypassDifferenceRms < 1e-5) {
       throw new Error(`Rhythm Tap wet playback did not differ from its bypass capture (RMS ${bypassDifferenceRms}).`);
     }
-    return { peak, activeSamples, bypassDifferenceRms, activeEffectMemoryBytes, enabledEffectIndex: 75,
+    return { peak, activeSamples, bypassDifferenceRms,
+      shortIntervalPeak, longIntervalPeak,
+      activeEffectMemoryBytes, enabledEffectIndex: 75,
       category: "Delay", input: "local prerecorded guitar DI",
       intervalMs: [40, 70, 100, 140], feedbackPercent: 20, learnedIntervalMs,
       playback: "normal Play button with Rhythm Tap enabled, then bypassed" };
