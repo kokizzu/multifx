@@ -45,6 +45,16 @@ PUBLISH_CHECKPOINTS += stadium-delay-trails
 test-delay-unit:
 	$(PYTHON) scripts/run_cmake.py test-delay-unit
 
+.PHONY: test-rhythm-tap-delay
+test-rhythm-tap-delay:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_ten_tap_delay_tests --test-filter '^tabletfx_ten_tap_delay_tests$$' --verbose
+	$(PYTHON) scripts/run_cmake.py build
+	$(PYTHON) scripts/test_offline_cli.py --executable build/native/tabletfx_offline
+
+.PHONY: web-test-rhythm-tap-delay
+web-test-rhythm-tap-delay: test-rhythm-tap-delay web-build
+	$(PYTHON) scripts/web.py test-rhythm-tap-delay
+
 .PHONY: test-stadium-delay-trails web-test-stadium-delay-trails
 test-stadium-delay-trails:
 	$(PYTHON) scripts/run_cmake.py build

@@ -29,6 +29,7 @@
 #include "tabletfx/effects/four_band_resonator.hpp"
 #include "tabletfx/effects/multi_delay.hpp"
 #include "tabletfx/effects/plex_delay.hpp"
+#include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/xr1_global_eq.hpp"
 #include "tabletfx/effects.hpp"
@@ -60,6 +61,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     multi_delay,
     room_reverb,
     plex_delay,
+    rhythm_tap_delay,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -110,7 +112,8 @@ public:
         MultiDelayParameters multi_delay_config = {},
         RoomReverbParameters room_reverb_config = {},
         PlexDelayParameters plex_delay_config = {},
-        bool four_band_resonator_enabled = true) noexcept;
+        bool four_band_resonator_enabled = true,
+        RhythmTapDelayParameters rhythm_tap_delay_config = {}) noexcept;
 
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
@@ -184,6 +187,7 @@ private:
     MultiDelayParameters multi_delay_config_{};
     RoomReverbParameters room_reverb_config_{};
     PlexDelayParameters plex_delay_config_{};
+    RhythmTapDelayParameters rhythm_tap_delay_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
     std::unique_ptr<PlateReverb> plate_reverb_;
@@ -191,6 +195,7 @@ private:
     std::unique_ptr<MultiDelay> multi_delay_;
     std::unique_ptr<RoomReverb> room_reverb_;
     std::unique_ptr<PlexDelay> plex_delay_;
+    std::unique_ptr<RhythmTapDelay> rhythm_tap_delay_;
     std::unique_ptr<Effect> compressor_effect_;
     std::array<std::atomic<bool>, 5> five_band_eq_requested_enabled_{};
     std::array<bool, 5> five_band_eq_applied_enabled_{{true, true, true, true, true}};

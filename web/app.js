@@ -19759,15 +19759,32 @@ async function runPitchSequenceGlideBrowserRegressionSmokeTest(
 
 async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
   const previousControls = rhythmTapControls.map((control) =>
     control.type === "checkbox" ? control.checked : control.value);
   const testEnabled = previousEffectState.map((_, index) =>
-    index === 75 || index === 77 || index === 78);
+    index === 75);
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext) {
       throw new Error("Rhythm Tap smoke test requires the ready browser chain and local guitar audio.");
     }
+    const activeEffectMemoryBytes = effectMemory[75];
+    if (!Number.isSafeInteger(activeEffectMemoryBytes) || activeEffectMemoryBytes <= 0) {
+      throw new Error(`Rhythm Tap WASM memory was not reported as a positive integer: ${activeEffectMemoryBytes}.`);
+    }
+    effectCategoryFilter.value = "delay";
+    effectSearch.value = "rhythm tap delay";
+    updateEffectBrowser();
+    const rhythmTapRow = [...document.querySelectorAll(".effect-row")].find(
+      (row) => row.querySelector("[data-effect]")?.dataset.effect === "75");
+    if (rhythmTapRow?.dataset.category !== "delay" || rhythmTapRow.hidden ||
+        rhythmTapRow.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay") {
+      throw new Error("Rhythm Tap Delay must be visible and tagged in the Delay picker category.");
+    }
+    effectSearch.value = "";
+    updateEffectBrowser();
     await audioContext.resume();
     stopSource(false);
     rhythmTapQuantize.value = "0";
@@ -19820,7 +19837,7 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
     ]);
     await waitForCapture(captureView, reference.samples.length);
     stopSource(false);
-    const actual = new Float32Array(captureBuffer);
+    const actual = new Float32Array(captureBuffer).slice(0, reference.samples.length);
     let peak = 0;
     let activeSamples = 0;
     for (const sample of actual) {
@@ -19831,8 +19848,40 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
     if (peak < 1e-5 || activeSamples < 32) {
       throw new Error(`Rhythm Tap produced no measurable output from local guitar audio (peak ${peak}, active samples ${activeSamples}).`);
     }
-    return { peak, activeSamples, enabledEffectIndex: 75,
-      intervalMs: [40, 70, 100, 140], feedbackPercent: 20, learnedIntervalMs };
+    const rhythmTapCheckbox = [...document.querySelectorAll("[data-effect]")]
+      .find((checkbox) => checkbox.dataset.effect === "75");
+    if (!rhythmTapCheckbox) throw new Error("Rhythm Tap Delay enable checkbox is missing.");
+    rhythmTapCheckbox.checked = false;
+    workletNode.port.postMessage({ type: "enable", index: 75, value: false });
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    await waitForWorkletBarrier(workletNode.port, "rhythm-tap-delay-bypass");
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting Rhythm Tap bypass playback.")), 5000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    const bypass = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    let differenceSquares = 0;
+    for (let index = 0; index < actual.length; index += 1) {
+      const difference = actual[index] - bypass[index];
+      differenceSquares += difference * difference;
+    }
+    const bypassDifferenceRms = Math.sqrt(differenceSquares / Math.max(1, actual.length));
+    if (!Number.isFinite(bypassDifferenceRms) || bypassDifferenceRms < 1e-5) {
+      throw new Error(`Rhythm Tap wet playback did not differ from its bypass capture (RMS ${bypassDifferenceRms}).`);
+    }
+    return { peak, activeSamples, bypassDifferenceRms, activeEffectMemoryBytes, enabledEffectIndex: 75,
+      category: "Delay", input: "local prerecorded guitar DI",
+      intervalMs: [40, 70, 100, 140], feedbackPercent: 20, learnedIntervalMs,
+      playback: "normal Play button with Rhythm Tap enabled, then bypassed" };
   } finally {
     stopSource(false);
     if (workletNode) {
@@ -19850,6 +19899,9 @@ async function runRhythmTapBrowserSmokeTest(reference, captureView, captureBuffe
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
     }
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
   }
 }
 
@@ -36944,7 +36996,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "rhythm-tap-delay"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
@@ -39836,6 +39888,24 @@ async function runBrowserSelfTest() {
        [convolutionIRBytes], "browser-convolution-ir.wav", { type: "audio/wav" },
      ));
       await prepareProcessor(testOptions);
+      if (new URLSearchParams(location.search).get("selftest") === "rhythm-tap-delay") {
+        testResult.textContent = "Playing local prerecorded guitar through Rhythm Tap Delay and checking bypass difference…";
+        const rhythmTapDelaySmoke = await runRhythmTapBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          rhythmTapDelay: rhythmTapDelaySmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Rhythm Tap Delay browser test";
+        return;
+      }
       if (new URLSearchParams(location.search).get("selftest") === "stereo-crossover") {
         testResult.textContent = "Playing prerecorded guitar through Stereo Crossover and checking native parity…";
         const smoke = await runStereoCrossoverBrowserSmokeTest(

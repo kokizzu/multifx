@@ -999,6 +999,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  fractal_resonator_effect_only: bool = False,
                  fractal_three_voice_synth_mix_only: bool = False,
                  fractal_global_mix_delay_only: bool = False,
+                 rhythm_tap_delay_only: bool = False,
                   sweep_delay_only: bool = False,
                  fractal_surround_delay_only: bool = False,
                  fractal_megatap_global_mix_only: bool = False,
@@ -1162,11 +1163,16 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Focused Five-band EQ bypass test requires the local prerecorded guitar DI fixture."
             )
+        if rhythm_tap_delay_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Rhythm Tap Delay browser test requires the local prerecorded guitar DI fixture."
+            )
         if prerecorded_guitar_source is None:
             if (fractal_resonator_input_gain_only or fractal_resonator_effect_only
                     or fractal_three_voice_synth_mix_only
                     or fractal_diatonic_harmonizer_only
                     or fractal_custom_shifter_only
+                    or rhythm_tap_delay_only
                      or fractal_plex_detune_only
                      or fractal_plex_time_lfo_only
                     or studio_pan_delay_only or essex_vibe_only
@@ -1963,6 +1969,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-global-mix-delay"
         if fractal_megatap_global_mix_only:
             url = base_url + "/web/index.html?selftest=fractal-megatap-global-mix"
+        if rhythm_tap_delay_only:
+            url = base_url + "/web/index.html?selftest=rhythm-tap-delay"
         stereo_tape_echo_expression = (
             "(async()=>{"
             "const assert=(condition,message)=>{if(!condition)throw new Error(message)};"
@@ -2257,6 +2265,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or cabinet_ir_filters_only
                 or crisscross_delay_only or multiband_compressor_only
                 or compressor_gain_reduction_only
+                or rhythm_tap_delay_only
                 else stereo_tape_echo_expression,
                 timeout_seconds=60 if shuffling_looper_only or gate_expander_only or
                     adaptive_noise_reducer_only or fractal_resonator_input_gain_only else 360,
@@ -2442,6 +2451,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif fractal_surround_delay_only:
             print("Focused Fractal Surround Delay Global Mix browser/WASM local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
+        elif rhythm_tap_delay_only:
+            print("Focused project-authored Rhythm Tap Delay browser/WASM local-guitar Learn and Play smoke passed (no Fractal DSP/sound parity claim).")
+            print(json.dumps(report, indent=2))
         elif pitch_sequence_glide_only:
             print("Focused Pitch Sequence Glide browser/WASM local-guitar Play/reset regression passed.")
             print(json.dumps(report, indent=2))
@@ -2551,6 +2563,7 @@ def main() -> None:
         "inspect-build-path", "inspect-smoke-path",
         "test-sweep-delay",
         "test-fractal-global-mix-delay",
+        "test-rhythm-tap-delay",
         "test-fractal-surround-delay",
         "test-fractal-megatap-global-mix",
         "test-euclidean-delay",
@@ -2812,6 +2825,8 @@ def main() -> None:
         browser_test(sweep_delay_only=True)
     elif action == "test-fractal-global-mix-delay":
         browser_test(fractal_global_mix_delay_only=True)
+    elif action == "test-rhythm-tap-delay":
+        browser_test(rhythm_tap_delay_only=True)
     elif action == "test-fractal-surround-delay":
         browser_test(fractal_surround_delay_only=True)
     elif action == "test-fractal-megatap-global-mix":

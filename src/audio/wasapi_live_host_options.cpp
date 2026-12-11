@@ -54,6 +54,28 @@ bool parse_delay_division(std::string_view text,
     return true;
 }
 
+bool parse_rhythm_tap_division(std::string_view text,
+                               TenTapDivision& division) noexcept {
+    if (text == "free" || text == "none") division = TenTapDivision::free;
+    else if (text == "whole") division = TenTapDivision::whole;
+    else if (text == "dotted-half") division = TenTapDivision::dotted_half;
+    else if (text == "half") division = TenTapDivision::half;
+    else if (text == "half-triplet") division = TenTapDivision::half_triplet;
+    else if (text == "dotted-quarter") division = TenTapDivision::dotted_quarter;
+    else if (text == "quarter") division = TenTapDivision::quarter;
+    else if (text == "quarter-triplet") division = TenTapDivision::quarter_triplet;
+    else if (text == "dotted-eighth") division = TenTapDivision::dotted_eighth;
+    else if (text == "eighth") division = TenTapDivision::eighth;
+    else if (text == "eighth-triplet") division = TenTapDivision::eighth_triplet;
+    else if (text == "dotted-sixteenth") division = TenTapDivision::dotted_sixteenth;
+    else if (text == "sixteenth") division = TenTapDivision::sixteenth;
+    else if (text == "sixteenth-triplet") division = TenTapDivision::sixteenth_triplet;
+    else if (text == "thirty-second") division = TenTapDivision::thirty_second;
+    else if (text == "thirty-second-triplet") division = TenTapDivision::thirty_second_triplet;
+    else return false;
+    return true;
+}
+
 bool parse_float(std::string_view text, float& value) {
     if (text.empty()) return false;
     const std::string terminated(text);
@@ -173,6 +195,7 @@ bool parse_wasapi_live_host_options(
     bool multi_delay_option_seen = false;
     bool plex_delay_option_seen = false;
     bool room_reverb_option_seen = false;
+    bool rhythm_tap_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -466,6 +489,85 @@ bool parse_wasapi_live_host_options(
                 return false;
             }
             plex_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--rhythm-tap-repeat-count") {
+            unsigned count = 0U;
+            if (argument >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], count) ||
+                count < 1U || count > ten_tap_delay_max_taps) {
+                error = "--rhythm-tap-repeat-count must be within 1..10";
+                return false;
+            }
+            parsed.rhythm_tap_delay.common.tap_count =
+                static_cast<std::uint8_t>(count);
+            rhythm_tap_option_seen = true;
+            continue;
+        }
+        if (option == "--rhythm-tap-time") {
+            unsigned tap = 0U;
+            float interval = 0.0F;
+            if (argument + 1U >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], tap) ||
+                tap < 1U || tap > ten_tap_delay_max_taps ||
+                !parse_float(arguments[argument++], interval) ||
+                interval < 1.0F || interval > 2000.0F) {
+                error = "--rhythm-tap-time requires tap 1..10 and interval 1..2000";
+                return false;
+            }
+            parsed.rhythm_tap_delay.tap_time_values[tap - 1U] = interval;
+            rhythm_tap_option_seen = true;
+            continue;
+        }
+        if (option == "--rhythm-tap-quantize") {
+            if (argument >= arguments.size() ||
+                !parse_rhythm_tap_division(
+                    arguments[argument++], parsed.rhythm_tap_delay.quantize)) {
+                error = "--rhythm-tap-quantize requires a supported division";
+                return false;
+            }
+            rhythm_tap_option_seen = true;
+            continue;
+        }
+        if (option == "--rhythm-tap-feedback-percent" ||
+            option == "--rhythm-tap-mix" ||
+            option == "--rhythm-tap-tempo-bpm") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--rhythm-tap-feedback-percent") {
+                if (value < 0.0F || value > 95.0F) {
+                    error = "--rhythm-tap-feedback-percent must be within 0..95";
+                    return false;
+                }
+                parsed.rhythm_tap_delay.feedback_percent = value;
+            } else if (option == "--rhythm-tap-mix") {
+                if (value < 0.0F || value > 100.0F) {
+                    error = "--rhythm-tap-mix must be within 0..100";
+                    return false;
+                }
+                parsed.rhythm_tap_delay.common.mix = value / 100.0F;
+            } else {
+                if (value < 20.0F || value > 300.0F) {
+                    error = "--rhythm-tap-tempo-bpm must be within 20..300";
+                    return false;
+                }
+                parsed.rhythm_tap_delay.common.tempo_bpm = value;
+            }
+            rhythm_tap_option_seen = true;
+            continue;
+        }
+        if (option == "--rhythm-tap-mono") {
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++],
+                               parsed.rhythm_tap_delay.common.mono)) {
+                error = "--rhythm-tap-mono requires on or off";
+                return false;
+            }
+            rhythm_tap_option_seen = true;
             continue;
         }
         if (option == "--prime-drum-accent-select") {
@@ -1025,6 +1127,11 @@ bool parse_wasapi_live_host_options(
     if (plex_delay_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::plex_delay) {
         error = "Plex Delay controls require --effect plex-delay";
+        return false;
+    }
+    if (rhythm_tap_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::rhythm_tap_delay) {
+        error = "Rhythm Tap controls require --effect rhythm-tap-delay";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

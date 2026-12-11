@@ -33,7 +33,8 @@ void print_usage(const char* executable) {
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
-                 "four-band-resonator|multi-delay|room-reverb|plex-delay]"
+                 "four-band-resonator|multi-delay|room-reverb|plex-delay|"
+                 "rhythm-tap-delay]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--lightspeed-drive 0..1] [--lightspeed-freq 0..1]"
                  " [--lightspeed-loudness-db -12..12]"
@@ -73,6 +74,12 @@ void print_usage(const char* executable) {
                  " [--plex-delay-lfo-division <note-division>]"
                  " [--plex-delay-tempo-bpm 20..300]"
                  " [--plex-delay-bypass-mode thru|mute-fx-in]"
+                 " [--rhythm-tap-repeat-count 1..10]"
+                 " [--rhythm-tap-time 1..10 interval-ms-or-divs]"
+                 " [--rhythm-tap-quantize free|whole|half|quarter|eighth|sixteenth|thirty-second]"
+                 " [--rhythm-tap-tempo-bpm 20..300]"
+                 " [--rhythm-tap-feedback-percent 0..95]"
+                 " [--rhythm-tap-mix 0..100] [--rhythm-tap-mono on|off]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -154,6 +161,11 @@ void print_usage(const char* executable) {
                  "with a rate of 0.05..10 Hz and depth of 0..8 ms. Tempo sync "
                  "uses the project BPM and note division. These controls do not "
                  "claim Fractal settings or DSP parity.\n"
+              << "rhythm-tap-delay is a project-authored selectable repeat-pattern delay. "
+                 "Defaults are 4 repeats, 220 ms free intervals, 25% wet mix, and "
+                 "25% whole-pattern feedback. Use --rhythm-tap-time N VALUE for "
+                 "inter-repeat intervals; tempo/quantize are project controls and "
+                 "do not claim Fractal DSP or sound parity.\n"
               << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
                  "Band gains are -12..12 dB; Master Q is 0.25..4. "
                  "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
@@ -221,7 +233,8 @@ int main(int argc, char** argv) {
                                         options.multi_delay,
                                         options.room_reverb,
                                         options.plex_delay,
-                                        options.four_band_resonator_enabled);
+                                        options.four_band_resonator_enabled,
+                                        options.rhythm_tap_delay);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';

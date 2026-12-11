@@ -3673,3 +3673,14 @@ The Linux Release Plex callback benchmark ran three times at 48 kHz stereo with 
 | MUTE FX IN · 128 frames / 2.667 ms | 0.334875 / 0.539625 / 0.673538 / 0.999375 / 2.3892% | 0/10,000 | 1,312,536 B |
 
 HeadlessChrome 151 local Guitar-TECHS DI Play reports 1,312,392 B active WASM Plex state and verifies the UI-to-WASM mode routing. The project-authored selector does not establish Fractal's Bypass Mode choices or behavior. Human listening, physical hardware/firmware comparison, Windows device playback, and sustained Android/Linux/Windows timing remain open.
+
+## Rhythm Tap Delay isolated CPU and memory (2026-12-11)
+
+`make -s bench` on the AMD Ryzen 9 5950X, Linux Release build, measures 48 kHz stereo blocks of 128 frames (2.6667 ms callback budget), with 2,000 warm-up and 5,000 measured processor calls. The printed percentage is elapsed processor-call time divided by that block deadline; buffer-copy time is outside the timed call. Two captured Rhythm Tap rows were:
+
+| Run | p50 | p95 | p99 | p99.9 | max | Owned native memory |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Earlier run | 0.2895% | 0.3484% | 0.5175% | 0.8194% | 1.5863% | 1,049,232 B |
+| Repeat | 0.3098% | 0.5786% | 0.7673% | 5.0034% | 5.8171% | 1,049,232 B |
+
+Both maximum measured calls remained below the 2.6667 ms deadline; the high-percentile spread shows host scheduling/timing variability, so these two samples are not a stable device-cost estimate. The repeat's p95 was 0.5786% of the deadline (about 15.43 microseconds). Native and Windows callback tests verify no process-time allocation. The browser reports 1,049,120 B active effect memory. The effect uses a bounded, preallocated 1 MiB delay ring and adds no fixed dry-path latency; the delayed wet repeats are intentional. These figures are per effect, not total-chain CPU or a Fractal DSP meter, and they do not predict Android, Windows, or Linux device timing. Physical output/listening and sustained target-device timing remain manual.

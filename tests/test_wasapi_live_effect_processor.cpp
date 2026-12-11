@@ -162,6 +162,40 @@ bool test_live_host_option_parser() {
                         plex_delay_bad_division_args, options, error),
                 "reject Plex Delay LFO options on other effects and invalid bounds")) return false;
 
+    constexpr std::array<std::string_view, 20U> rhythm_tap_args{
+        "--effect", "rhythm-tap-delay",
+        "--rhythm-tap-repeat-count", "2",
+        "--rhythm-tap-time", "1", "1",
+        "--rhythm-tap-time", "2", "1",
+        "--rhythm-tap-quantize", "free",
+        "--rhythm-tap-tempo-bpm", "90",
+        "--rhythm-tap-feedback-percent", "0",
+        "--rhythm-tap-mix", "100",
+        "--rhythm-tap-mono", "on"};
+    if (!expect(parse_wasapi_live_host_options(
+                    rhythm_tap_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::rhythm_tap_delay &&
+                    options.rhythm_tap_delay.common.tap_count == 2U &&
+                    options.rhythm_tap_delay.tap_time_values[0] == 1.0F &&
+                    options.rhythm_tap_delay.tap_time_values[1] == 1.0F &&
+                    options.rhythm_tap_delay.quantize ==
+                        tabletfx::TenTapDivision::free &&
+                    options.rhythm_tap_delay.common.tempo_bpm == 90.0F &&
+                    options.rhythm_tap_delay.feedback_percent == 0.0F &&
+                    options.rhythm_tap_delay.common.mix == 1.0F &&
+                    options.rhythm_tap_delay.common.mono,
+                "parse Windows Rhythm Tap custom pattern and mix controls")) return false;
+    constexpr std::array<std::string_view, 4U> rhythm_tap_bad_count_args{
+        "--effect", "rhythm-tap-delay", "--rhythm-tap-repeat-count", "11"};
+    constexpr std::array<std::string_view, 4U> rhythm_tap_wrong_effect_args{
+        "--effect", "peak-limiter", "--rhythm-tap-mix", "50"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    rhythm_tap_bad_count_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        rhythm_tap_wrong_effect_args, options, error),
+                "reject invalid Rhythm Tap counts and mismatched effect controls")) return false;
+
     constexpr std::array<std::string_view, 6U> multi_delay_slope_args{
         "--effect", "multi-delay",
         "--multi-delay-low-cut-slope-db-oct", "36",
@@ -2051,8 +2085,47 @@ int main() {
                     selected == WasapiLiveEffectId::plex_delay &&
                     wasapi_live_effect_id(selected) == "plex-delay",
                 "stable project-authored Plex Delay ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("rhythm-tap-delay", selected) &&
+                    selected == WasapiLiveEffectId::rhythm_tap_delay &&
+                    wasapi_live_effect_id(selected) == "rhythm-tap-delay",
+                "stable project-authored Rhythm Tap Delay ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
+
+    {
+        constexpr std::array<std::string_view, 20U> rhythm_args{
+            "--effect", "rhythm-tap-delay",
+            "--rhythm-tap-repeat-count", "2",
+            "--rhythm-tap-time", "1", "1",
+            "--rhythm-tap-time", "2", "1",
+            "--rhythm-tap-feedback-percent", "0",
+            "--rhythm-tap-mix", "100",
+            "--rhythm-tap-mono", "on",
+            "--rhythm-tap-quantize", "free",
+            "--rhythm-tap-tempo-bpm", "120"};
+        WasapiLiveHostOptions rhythm_options;
+        std::string rhythm_error;
+        if (!expect(parse_wasapi_live_host_options(
+                        rhythm_args, rhythm_options, rhythm_error),
+                    "parse Windows Rhythm Tap callback configuration")) return 1;
+        WasapiLiveEffectProcessor processor(
+            rhythm_options.selected_effect,
+            {}, {}, {}, {}, {}, {}, {},
+            {}, {}, {}, {}, {}, {}, {}, true, rhythm_options.rhythm_tap_delay);
+        constexpr WasapiRuntimeInfo runtime{8000U, 64U, 1U, 1U};
+        if (!expect(processor.supported() && processor.configure_runtime(runtime),
+                    "prepare Windows live Rhythm Tap effect")) return 1;
+        std::array<float, 64U> input{};
+        std::array<float, 64U> output{};
+        input[0] = 0.8F;
+        allocation_count.store(0U, std::memory_order_relaxed);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 1U, output.data(), 1U, 64U);
+        if (!expect(output[8] > 0.35F && output[16] > 0.15F &&
+                        allocation_count.load(std::memory_order_relaxed) == 0U &&
+                        !processor.callback_failed(),
+                    "Windows Rhythm Tap renders configured echoes without callback allocation")) return 1;
+    }
 
     {
         constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};

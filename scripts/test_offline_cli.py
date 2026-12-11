@@ -3970,6 +3970,93 @@ def check_delay_trails_on_bypass(executable: Path) -> None:
         print("Delay Trails CLI passed: dry passthrough, bypass-tail drain, and Off/On settings")
 
 
+def check_rhythm_tap_delay(executable: Path) -> None:
+    sample_rate = 8000
+    input_samples = [30000] + [0] * 63
+    with tempfile.TemporaryDirectory(prefix="tabletfx-rhythm-tap-cli-test-") as directory:
+        root = Path(directory)
+        source = root / "impulse.wav"
+        output = root / "rhythm-tap.wav"
+        write_pcm16(source, sample_rate, input_samples)
+        result = subprocess.run(
+            [
+                str(executable), "render", str(source), str(output),
+                "--rhythm-tap-delay", "--rhythm-tap-repeat-count", "2",
+                "--rhythm-tap-time", "1", "1", "--rhythm-tap-time", "2", "1",
+                "--rhythm-tap-feedback-percent", "0",
+                "--rhythm-tap-mix", "100", "--rhythm-tap-mono", "on",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise AssertionError(
+                "Rhythm Tap CLI rejected its project-authored options: "
+                f"{result.stderr}"
+            )
+        if "frames=64" not in result.stdout:
+            raise AssertionError(f"Rhythm Tap CLI stage was not enabled: {result.stdout}")
+        data = output.read_bytes()
+        header = struct.unpack("<4sI4s4sIHHIIHH4sI", data[:44])
+        if header[5:8] != (3, 1, sample_rate) or header[10] != 32:
+            raise AssertionError(f"Unexpected Rhythm Tap WAV format: {header}")
+        actual = struct.unpack("<" + "f" * len(input_samples), data[44:])
+        if not (actual[8] > 0.5 and actual[16] > 0.2):
+            raise AssertionError(
+                "Rhythm Tap CLI did not render the two configured 1 ms echoes: "
+                f"samples={actual[8]}, {actual[16]}"
+            )
+
+        quantized_source = root / "quantized-impulse.wav"
+        quantized_output = root / "quantized-rhythm-tap.wav"
+        quantized_samples = [30000] + [0] * 1099
+        write_pcm16(quantized_source, sample_rate, quantized_samples)
+        quantized_result = subprocess.run(
+            [
+                str(executable), "render", str(quantized_source),
+                str(quantized_output), "--rhythm-tap-delay",
+                "--rhythm-tap-repeat-count", "1",
+                "--rhythm-tap-time", "1", "1",
+                "--rhythm-tap-quantize", "sixteenth",
+                "--rhythm-tap-tempo-bpm", "120",
+                "--rhythm-tap-feedback-percent", "0",
+                "--rhythm-tap-mix", "100", "--rhythm-tap-mono", "on",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        if "frames=1100" not in quantized_result.stdout:
+            raise AssertionError(
+                f"Quantized Rhythm Tap CLI did not render all frames: {quantized_result.stdout}"
+            )
+        quantized_data = quantized_output.read_bytes()
+        quantized = struct.unpack(
+            "<" + "f" * len(quantized_samples), quantized_data[44:]
+        )
+        if quantized[1000] < 0.5:
+            raise AssertionError(
+                "Sixteenth-note Rhythm Tap at 120 BPM should echo at 125 ms; "
+                f"sample 1000 was {quantized[1000]}"
+            )
+
+        invalid = subprocess.run(
+            [
+                str(executable), "render", str(source), str(root / "invalid.wav"),
+                "--rhythm-tap-delay", "--rhythm-tap-repeat-count", "11",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if invalid.returncode == 0 or "1..10" not in invalid.stderr:
+            raise AssertionError(
+                "Rhythm Tap CLI should reject repeat counts outside 1..10: "
+                f"status={invalid.returncode}, stderr={invalid.stderr!r}"
+            )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--executable", type=Path, required=True)
@@ -4016,6 +4103,7 @@ def main() -> None:
     check_independent_dual_delay(args.executable.resolve())
     check_multitap_delay(args.executable.resolve())
     check_tape_heads_delay(args.executable.resolve())
+    check_rhythm_tap_delay(args.executable.resolve())
     check_chorus(args.executable.resolve())
     check_chorus_tempo_sync(args.executable.resolve())
     check_chorus_voice_count(args.executable.resolve())
@@ -4058,7 +4146,7 @@ def main() -> None:
     check_malformed_pcm24_rejected(args.executable.resolve())
     check_channel_conversion(args.executable.resolve())
     check_delay_trails_on_bypass(args.executable.resolve())
-    print("Offline render CLI tests passed: PCM16 gain/compressors/gate/clean boost/transparent, mid-focused/high-gain/round fuzz/envelope wah, optical/FET and multiband compressors, three- and five-band parametric, guitar/bass graphic and shelf/tilt EQs, Room/Hall/Plate/Spring/Shimmer/Celestial Reverb, Auto Swell, Rotary Speaker, Ring Modulator, Tape Echo, Octave Fuzz and Octave Divider, Double Take, Rhythmic Slicer, Step Filter, static Notch and Formant Filters, reverse/ducking/modulated/pitch-feedback delay, Feedback Generator, free/tempo-synced/ping-pong/independent dual/multi-tap/tape-head delay, chorus/Dimension Chorus/flanger/manual through-zero flanger/phaser/Tremolo LFO Clip/Duty Cycle/vibrato/pitch shifting, Diatonic Harmonizer, Fractal Diatonic Harmonizer defaults, Fractal Chromatic Pitch Dual/Quad/Quad Chromatic Delay modes, Pitch Arpeggiator, Mono Guitar Synth, free-running Note Generator, Grain Delay, mono/stereo conversion, padded PCM24 input, and malformed alignment rejection.")
+    print("Offline render CLI tests passed: PCM16 gain/compressors/gate/clean boost/transparent, mid-focused/high-gain/round fuzz/envelope wah, optical/FET and multiband compressors, three- and five-band parametric, guitar/bass graphic and shelf/tilt EQs, Room/Hall/Plate/Spring/Shimmer/Celestial Reverb, Auto Swell, Rotary Speaker, Ring Modulator, Tape Echo, Octave Fuzz and Octave Divider, Double Take, Rhythmic Slicer, Step Filter, static Notch and Formant Filters, reverse/ducking/modulated/pitch-feedback/Rhythm Tap delay, Feedback Generator, free/tempo-synced/ping-pong/independent dual/multi-tap/tape-head delay, chorus/Dimension Chorus/flanger/manual through-zero flanger/phaser/Tremolo LFO Clip/Duty Cycle/vibrato/pitch shifting, Diatonic Harmonizer, Fractal Diatonic Harmonizer defaults, Fractal Chromatic Pitch Dual/Quad/Quad Chromatic Delay modes, Pitch Arpeggiator, Mono Guitar Synth, free-running Note Generator, Grain Delay, mono/stereo conversion, padded PCM24 input, and malformed alignment rejection.")
 
 
 if __name__ == "__main__":

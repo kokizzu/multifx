@@ -41,6 +41,7 @@
 #include "tabletfx/effects/reverse_delay.hpp"
 #include "tabletfx/effects/ducking_delay.hpp"
 #include "tabletfx/effects/modulated_delay.hpp"
+#include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/optical_compressor.hpp"
 #include "tabletfx/effects/fet_compressor.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
@@ -322,6 +323,8 @@ struct Options {
     tabletfx::ResonantDelayParameters resonant_delay{};
     bool sweep_delay_enabled = false;
     tabletfx::SweepDelayParameters sweep_delay{};
+    bool rhythm_tap_delay_enabled = false;
+    tabletfx::RhythmTapDelayParameters rhythm_tap_delay{};
 };
 
 float parse_float(std::string_view name, const char* raw) {
@@ -592,6 +595,27 @@ tabletfx::DelayDivision parse_delay_division(std::string_view value) {
     if (value == "thirty-second") return tabletfx::DelayDivision::thirty_second;
     if (value == "sixty-fourth") return tabletfx::DelayDivision::sixty_fourth;
     throw std::invalid_argument("Unsupported delay division: " + std::string(value));
+}
+
+tabletfx::TenTapDivision parse_ten_tap_division(std::string_view value) {
+    if (value == "free" || value == "none") return tabletfx::TenTapDivision::free;
+    if (value == "whole") return tabletfx::TenTapDivision::whole;
+    if (value == "dotted-half") return tabletfx::TenTapDivision::dotted_half;
+    if (value == "half") return tabletfx::TenTapDivision::half;
+    if (value == "half-triplet") return tabletfx::TenTapDivision::half_triplet;
+    if (value == "dotted-quarter") return tabletfx::TenTapDivision::dotted_quarter;
+    if (value == "quarter") return tabletfx::TenTapDivision::quarter;
+    if (value == "quarter-triplet") return tabletfx::TenTapDivision::quarter_triplet;
+    if (value == "dotted-eighth") return tabletfx::TenTapDivision::dotted_eighth;
+    if (value == "eighth") return tabletfx::TenTapDivision::eighth;
+    if (value == "eighth-triplet") return tabletfx::TenTapDivision::eighth_triplet;
+    if (value == "dotted-sixteenth") return tabletfx::TenTapDivision::dotted_sixteenth;
+    if (value == "sixteenth") return tabletfx::TenTapDivision::sixteenth;
+    if (value == "sixteenth-triplet") return tabletfx::TenTapDivision::sixteenth_triplet;
+    if (value == "thirty-second") return tabletfx::TenTapDivision::thirty_second;
+    if (value == "thirty-second-triplet") return tabletfx::TenTapDivision::thirty_second_triplet;
+    throw std::invalid_argument(
+        "Unsupported Rhythm Tap division: " + std::string(value));
 }
 
 tabletfx::DimensionChorusMode parse_dimension_chorus_mode(std::string_view value) {
@@ -2022,6 +2046,99 @@ Options parse_options(int argc, char** argv, int first) {
         }
         if (key == "--asheville-pattrn") {
             options.asheville_pattrn_enabled = true;
+            continue;
+        }
+        if (key == "--rhythm-tap-delay") {
+            options.rhythm_tap_delay_enabled = true;
+            continue;
+        }
+        if (key == "--rhythm-tap-repeat-count") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(
+                    "Missing value for --rhythm-tap-repeat-count");
+            }
+            const std::uint32_t count =
+                parse_unsigned_integer(key, argv[++i]);
+            if (count < 1U || count > tabletfx::ten_tap_delay_max_taps) {
+                throw std::invalid_argument(
+                    "Rhythm Tap repeat count must be within 1..10");
+            }
+            options.rhythm_tap_delay.common.tap_count =
+                static_cast<std::uint8_t>(count);
+            options.rhythm_tap_delay_enabled = true;
+            continue;
+        }
+        if (key == "--rhythm-tap-time") {
+            if (i + 2 >= argc) {
+                throw std::invalid_argument(
+                    "--rhythm-tap-time requires tap-number interval");
+            }
+            const std::uint32_t tap =
+                parse_unsigned_integer(key, argv[++i]);
+            if (tap < 1U || tap > tabletfx::ten_tap_delay_max_taps) {
+                throw std::invalid_argument(
+                    "Rhythm Tap tap number must be within 1..10");
+            }
+            options.rhythm_tap_delay.tap_time_values[tap - 1U] =
+                parse_float(key, argv[++i]);
+            options.rhythm_tap_delay_enabled = true;
+            continue;
+        }
+        if (key == "--rhythm-tap-quantize") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(
+                    "Missing value for --rhythm-tap-quantize");
+            }
+            options.rhythm_tap_delay.quantize =
+                parse_ten_tap_division(argv[++i]);
+            options.rhythm_tap_delay_enabled = true;
+            continue;
+        }
+        if (key == "--rhythm-tap-tempo-bpm") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(
+                    "Missing value for --rhythm-tap-tempo-bpm");
+            }
+            options.rhythm_tap_delay.common.tempo_bpm =
+                parse_float(key, argv[++i]);
+            options.rhythm_tap_delay_enabled = true;
+            continue;
+        }
+        if (key == "--rhythm-tap-feedback-percent") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(
+                    "Missing value for --rhythm-tap-feedback-percent");
+            }
+            options.rhythm_tap_delay.feedback_percent =
+                parse_float(key, argv[++i]);
+            options.rhythm_tap_delay_enabled = true;
+            continue;
+        }
+        if (key == "--rhythm-tap-mix") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(
+                    "Missing value for --rhythm-tap-mix");
+            }
+            options.rhythm_tap_delay.common.mix =
+                parse_float(key, argv[++i]) / 100.0F;
+            options.rhythm_tap_delay_enabled = true;
+            continue;
+        }
+        if (key == "--rhythm-tap-mono") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(
+                    "Missing value for --rhythm-tap-mono");
+            }
+            const std::string_view value(argv[++i]);
+            if (value == "on") {
+                options.rhythm_tap_delay.common.mono = true;
+            } else if (value == "off") {
+                options.rhythm_tap_delay.common.mono = false;
+            } else {
+                throw std::invalid_argument(
+                    "Rhythm Tap mono must be on or off");
+            }
+            options.rhythm_tap_delay_enabled = true;
             continue;
         }
         if (key == "--rhythmic-slicer") {
@@ -4652,6 +4769,11 @@ std::vector<std::unique_ptr<tabletfx::Effect>> make_effects(const Options& optio
             static_cast<float>(sample_rate), channels, 2000.0F,
             options.sweep_delay));
     }
+    if (options.rhythm_tap_delay_enabled) {
+        effects.push_back(std::make_unique<tabletfx::RhythmTapDelay>(
+            static_cast<float>(sample_rate), channels,
+            options.rhythm_tap_delay));
+    }
     if (options.formant_filter_enabled) {
         effects.push_back(std::make_unique<tabletfx::FormantFilter>(
             static_cast<float>(sample_rate), options.formant_filter));
@@ -6108,6 +6230,11 @@ void run_bench() {
         }
         return effect;
     }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("rhythm-tap-delay-project-authored", [=] {
+        tabletfx::RhythmTapDelayParameters parameters;
+        return std::make_unique<tabletfx::RhythmTapDelay>(
+            static_cast<float>(sample_rate), channels, parameters);
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
     benchmark_one("rhythmic-slicer", [=] {
         tabletfx::RhythmicSlicerParameters parameters;
         parameters.depth = 0.5F;
@@ -6876,7 +7003,13 @@ void print_usage() {
                  << "                 [--bit-crusher] [--bit-crusher-bit-depth 2..24]"
                     " [--bit-crusher-sample-rate-divisor 1..128]"
                     " [--bit-crusher-mix 0..1]\n"
-                << "                 [--rhythmic-slicer] [--rhythmic-slicer-tempo-sync on|off]"
+                << "                 [--rhythm-tap-delay] [--rhythm-tap-repeat-count 1..10]"
+                   " [--rhythm-tap-time 1..10 interval-ms-or-divs]"
+                   " [--rhythm-tap-quantize free|whole|dotted-half|half|half-triplet|dotted-quarter|quarter|quarter-triplet|dotted-eighth|eighth|eighth-triplet|dotted-sixteenth|sixteenth|sixteenth-triplet|thirty-second|thirty-second-triplet]"
+                   " [--rhythm-tap-tempo-bpm 20..300]"
+                   " [--rhythm-tap-feedback-percent 0..95] [--rhythm-tap-mix 0..100]"
+                   " [--rhythm-tap-mono on|off] (project-authored defaults/ranges)\n"
+                   "                 [--rhythmic-slicer] [--rhythmic-slicer-tempo-sync on|off]"
                    " [--rhythmic-slicer-tempo-bpm 30..300]"
                    " [--rhythmic-slicer-division whole|half|quarter|dotted-quarter|quarter-triplet|eighth|dotted-eighth|eighth-triplet|sixteenth|dotted-sixteenth|sixteenth-triplet|thirty-second|thirty-second-triplet]"
                    " [--rhythmic-slicer-rate-hz 0.05..60] [--rhythmic-slicer-depth 0..1]"
