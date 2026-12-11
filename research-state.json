@@ -4,36 +4,37 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "c1aae58e1f311660f5c027e3f8b9a434f97646fd",
+  "previous_checkpoint_commit": "d15f7f30cd38706fbc4087956f47904cfc943a6a",
   "latest_audit": {
-    "name": "Fractal FM9-family Multi-Delay Diffusor capacity",
+    "name": "Fractal FM9-family Formant Control software Expression source",
     "date": "2026-12-12",
-    "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Expanded storage for the existing project-authored Multi-Delay Diffusor at Delay picker ID 72 so all four mono-derived stage lines support 2,000 ms simultaneously; no picker or active-model count change.",
-    "picker_index": 72,
-    "display_number": 73,
-    "category": "Delay",
-    "documented_controls": "The November 2026 Blocks Guide, printed pp. 67–68, documents four Diffusors in series and Config Time 1–4 from 1 to 2,000 ms. It does not specify the full internal Diffusor algorithm/topology. FM9 Downloads lists v12.0 for Original/Turbo, not Mark II Turbo separately; exact applicability and installed firmware remain unknown.",
-    "project_controls": "The existing four-stage project-authored mono-derived all-pass Diffusor supports four simultaneous 1–2,000 ms stage times. Four rings use 1,536,016 B at 48 kHz and are capped at 12,288,016 B at 384 kHz; complete native state is 1,553,200 B and active browser state is 1,553,116 B. Allocation occurs during construction; processing adds no fixed dry latency or heap allocation. These are project choices, not Fractal DSP/settings/topology/sound parity.",
-    "status": "Feature commit c1aae58e1f311660f5c027e3f8b9a434f97646fd is verified on origin/main at zero ahead/behind. Full native tests, focused and broad local-guitar browser/WASM tests, Windows host tests, MinGW build, docs, and benchmarks pass. Human listening, device playback/timing, exact Mark II Turbo applicability, and installed firmware remain manual or unknown; no Fractal DSP or sound parity is claimed.",
+    "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Added a project-authored software Expression source to the existing Formant Filter at picker ID 43, preserving Manual as default. Browser position is interactive; offline CLI and Windows WASAPI provide static startup positions. No physical input or picker-count change.",
+    "picker_index": 43,
+    "display_number": 44,
+    "category": "Filter",
+    "documented_controls": "The November 2026 Blocks Guide, printed p. 51, says Formant Control can be assigned to an LFO, expression pedal, or another modifier source and places Start/Mid/End at minimum/center/maximum. It does not publish Formant-specific numeric ranges/defaults, scaling, DSP, or latency. FM9 Downloads lists v12.0 for Original/Turbo without separately naming Mark II Turbo; exact applicability and installed firmware remain unknown.",
+    "project_controls": "Project-authored normalized software position maps heel 0.0 to Control 0% and toe 1.0 to Control 100%, using the existing 10 ms filter transition. No expression-specific per-sample work, audio buffer, or fixed latency is added. Native/Windows effect state is 696 B and active browser/WASM effect state is 676 B.",
+    "status": "Feature commit d15f7f30cd38706fbc4087956f47904cfc943a6a is verified on origin/main at zero ahead/behind. Focused native and browser/WASM checks pass, including 168/168 CTests, offline CLI endpoint equivalence, six local-guitar browser captures, Windows host tests, and a 108-step MinGW build. Matched Manual/Expression p95 callback shares were 0.0968%/0.0975%; the single-run difference does not establish incremental CPU cost. Listening, physical input, target-device timing, exact model/firmware applicability, and hardware parity remain open or unknown.",
     "verification": {
-      "native": "make -s test passes 168/168 CTests, 13 fixture-safety checks, six descriptor checks, Chrome startup check, and documentation validation. The focused Multi-Delay regression checks four 96,000-frame 48 kHz lines, finite output through the eight-second serial path, and zero process allocations; at 384 kHz it checks four 768,000-frame lines within the fixed cap.",
-      "browser": "make -s web-test-fractal-multitap-capacity passes HeadlessChrome 151 with 48,000 frames of existing local Guitar-TECHS DI through the normal Play button. Active effect memory is 1,553,116 B, the control limit is 2,000 ms, peak is 0.1113387, and RMS is 0.0112771. The broad make -s web-test-fractal-multitap-global-mix rerun also passes. Earlier recovered-checkout runs failed different capture assertions; no assertions were weakened.",
-      "windows": "make -s test-windows-host passes 1/1, including parser bounds, wrong-effect rejection, full 48 kHz Diffusor memory, finite callback output, and zero callback allocations. make -s windows-cross-build passes all seven MinGW build steps. Physical Windows endpoint playback is untested.",
-      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames (2.6667 ms), 3,000 warm-up / 20,000 measured callbacks. The four 2,000 ms stages measured p50/p95/p99/p99.9/max 0.1122/0.2970/0.3383/0.5929/1.3399% of one callback budget, with 0/20,000 deadline misses. A second long-stage run measured p95 0.3180%. Native state is 1,553,200 B, active browser state 1,553,116 B; the dry path has zero fixed added latency and processing allocates nothing. These are isolated Linux processor-call shares, not total device CPU or Fractal DSP usage.",
-      "documentation": "Canonical details are in brand/FRACTAL.md, with synchronized EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, README.md, RESEARCH.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify validates the updated ledger."
+      "native_and_cli": "make -s test-formant-filter passes. make -s web-test-formant-control-lfo passes documentation validation, 13 fixture-safety checks, six effect-descriptor checks, Chrome startup, and 168/168 CTests. Offline CLI guitar-DI renders at expression heel/toe match equivalent manual Control positions within 0.000001 maximum sample error; native regression covers moving position, finite recovery, fixed state, and no process allocation.",
+      "browser": "HeadlessChrome 151 used 48,000 frames of existing local Guitar-TECHS DI at 48 kHz through the normal Play path. Six captures cover Manual/LFO/expression and Thru/Mute; Expression heel-to-toe difference RMS is 0.0554548, with active effect state 676 B.",
+      "windows": "make -s test-windows-host passes 1/1, including static-position parser bounds, wrong-effect rejection, exact shared-DSP output against prerecorded guitar, and zero callback allocations. make -s windows-cross-build passes all 108 MinGW build steps. Live Windows endpoint playback is untested.",
+      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128-frame callbacks (2.667 ms), 2,000 warm-up/5,000 measured calls. Matched Manual p50/p95/p99/p99.9/max is 0.0964/0.0968/0.0979/0.3473/0.7650%; Expression is 0.0964/0.0975/0.0979/0.3266/0.4485%. The p95 difference is +0.0007 percentage points in one run and does not establish a stable incremental CPU cost. State is 696 B native and 676 B active browser/WASM. No added algorithmic latency or processing allocation is measured. These are isolated desktop processor-call shares, not target-device or Fractal DSP measurements.",
+      "documentation": "Details are in brand/FRACTAL.md and synchronized EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, RESEARCH.md, and LATENCY_AND_QUALITY.md. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify passes before this ledger update."
     },
     "remaining": [
-      "Human listening and physical Fractal processor comparison remain manual.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain untested.",
-      "Exact FM9 Mark II Turbo applicability and the compared unit's installed firmware remain unknown.",
-      "Fractal internal Diffusor topology, DSP cost, and sound parity are not claimed."
+      "Physical expression-pedal/MIDI input routing is not implemented.",
+      "Human listening and physical Fractal comparison remain manual.",
+      "Exact FM9 Mark II Turbo applicability and the comparison unit's installed firmware remain unknown.",
+      "Target-device CPU/timing and physical Windows endpoint playback remain untested.",
+      "EQF-13 humanizer-style movement remains unimplemented."
     ],
     "official_sources": [
       {
         "title": "Fractal Audio Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=68",
-        "revision": "November 2026 issue; checked 2026-12-12. Printed pp. 67–68 describe four Diffusors in series and Config Time 1–4 from 1 to 2,000 ms. The guide does not disclose the full internal algorithm/topology."
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=52",
+        "revision": "November 2026 issue; checked 2026-12-12. Printed p. 51 says Formant Control can be assigned to an LFO, expression pedal, or another modifier source. Formant-specific ranges, defaults, scaling, DSP, and latency are unpublished."
       },
       {
         "title": "FM9 Downloads",
@@ -43,23 +44,72 @@
     ],
     "official_source": {
       "urls": [
-        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=68",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=52",
         "https://www.fractalaudio.com/fm9-downloads/"
       ]
     },
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=68",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=52",
       "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "This expands storage and exposes the delay span for the existing project-authored Diffusor. It does not reproduce Fractal internal topology, parameters, DSP, settings, or sound. Exact model/firmware applicability remains unknown, and Linux host callback percentages are not device or vendor DSP measurements."
+    "qualification": "This is a project-authored software input that maps expression position to the existing Control parameter. It is not physical pedal/MIDI routing or Fractal modifier assignment and does not claim Fractal algorithm, settings, DSP, or sound parity. Exact model and firmware applicability remain unknown."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Formant Filter expression assignment",
-    "next_feature": "Next implement the source-supported Formant Filter expression assignment at its existing picker entry after checking the current control/host architecture. Keep the expression-volume audit independent. Then continue the Stadium Dynamics external detector and Prime Vocal Harmony second-source investigations, the six-model comparison, and other eligible source-backed work. Preserve all independent research queues and manual/device checks.",
+    "next_device": "Line 6 Helix Stadium XL",
+    "next_feature": "Next assess and implement a synchronized Stadium Dynamics external detector input, starting with a supported same-device multichannel route. Preserve the existing one-input defaults and do not claim support for unsynchronized independent devices. Then continue Prime Vocal Harmony second-source routing and preserve the independent expression-volume, footswitch-display, and general research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
+    {
+      "name": "Fractal FM9-family Formant Control software Expression source",
+      "date": "2026-12-12",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Added a project-authored software Expression source to the existing Formant Filter at picker ID 43, preserving Manual as default. Browser position is interactive; offline CLI and Windows WASAPI provide static startup positions. No physical input or picker-count change.",
+      "picker_index": 43,
+      "display_number": 44,
+      "category": "Filter",
+      "documented_controls": "The November 2026 Blocks Guide, printed p. 51, says Formant Control can be assigned to an LFO, expression pedal, or another modifier source and places Start/Mid/End at minimum/center/maximum. It does not publish Formant-specific numeric ranges/defaults, scaling, DSP, or latency. FM9 Downloads lists v12.0 for Original/Turbo without separately naming Mark II Turbo; exact applicability and installed firmware remain unknown.",
+      "project_controls": "Project-authored normalized software position maps heel 0.0 to Control 0% and toe 1.0 to Control 100%, using the existing 10 ms filter transition. No expression-specific per-sample work, audio buffer, or fixed latency is added. Native/Windows effect state is 696 B and active browser/WASM effect state is 676 B.",
+      "status": "Feature commit d15f7f30cd38706fbc4087956f47904cfc943a6a is verified on origin/main at zero ahead/behind. Focused native and browser/WASM checks pass, including 168/168 CTests, offline CLI endpoint equivalence, six local-guitar browser captures, Windows host tests, and a 108-step MinGW build. Matched Manual/Expression p95 callback shares were 0.0968%/0.0975%; the single-run difference does not establish incremental CPU cost. Listening, physical input, target-device timing, exact model/firmware applicability, and hardware parity remain open or unknown.",
+      "verification": {
+        "native_and_cli": "make -s test-formant-filter passes. make -s web-test-formant-control-lfo passes documentation validation, 13 fixture-safety checks, six effect-descriptor checks, Chrome startup, and 168/168 CTests. Offline CLI guitar-DI renders at expression heel/toe match equivalent manual Control positions within 0.000001 maximum sample error; native regression covers moving position, finite recovery, fixed state, and no process allocation.",
+        "browser": "HeadlessChrome 151 used 48,000 frames of existing local Guitar-TECHS DI at 48 kHz through the normal Play path. Six captures cover Manual/LFO/expression and Thru/Mute; Expression heel-to-toe difference RMS is 0.0554548, with active effect state 676 B.",
+        "windows": "make -s test-windows-host passes 1/1, including static-position parser bounds, wrong-effect rejection, exact shared-DSP output against prerecorded guitar, and zero callback allocations. make -s windows-cross-build passes all 108 MinGW build steps. Live Windows endpoint playback is untested.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128-frame callbacks (2.667 ms), 2,000 warm-up/5,000 measured calls. Matched Manual p50/p95/p99/p99.9/max is 0.0964/0.0968/0.0979/0.3473/0.7650%; Expression is 0.0964/0.0975/0.0979/0.3266/0.4485%. The p95 difference is +0.0007 percentage points in one run and does not establish a stable incremental CPU cost. State is 696 B native and 676 B active browser/WASM. No added algorithmic latency or processing allocation is measured. These are isolated desktop processor-call shares, not target-device or Fractal DSP measurements.",
+        "documentation": "Details are in brand/FRACTAL.md and synchronized EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, RESEARCH.md, and LATENCY_AND_QUALITY.md. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify passes before this ledger update."
+      },
+      "remaining": [
+        "Physical expression-pedal/MIDI input routing is not implemented.",
+        "Human listening and physical Fractal comparison remain manual.",
+        "Exact FM9 Mark II Turbo applicability and the comparison unit's installed firmware remain unknown.",
+        "Target-device CPU/timing and physical Windows endpoint playback remain untested.",
+        "EQF-13 humanizer-style movement remains unimplemented."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=52",
+          "revision": "November 2026 issue; checked 2026-12-12. Printed p. 51 says Formant Control can be assigned to an LFO, expression pedal, or another modifier source. Formant-specific ranges, defaults, scaling, DSP, and latency are unpublished."
+        },
+        {
+          "title": "FM9 Downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Manufacturer download listing checked 2026-12-12; v12.0 is listed for FM9 Original/Turbo but Mark II Turbo is not named separately. The compared unit's installed firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=52",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=52",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "This is a project-authored software input that maps expression position to the existing Control parameter. It is not physical pedal/MIDI routing or Fractal modifier assignment and does not claim Fractal algorithm, settings, DSP, or sound parity. Exact model and firmware applicability remain unknown."
+    },
     {
       "name": "Fractal FM9-family Multi-Delay Diffusor capacity",
       "date": "2026-12-12",
@@ -6217,20 +6267,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Windows WASAPI live-host route for project HeadRush Prime BBD Delay ID 147",
-    "date": "2026-12-12",
-    "category": "Delay",
-    "picker_index": 147,
-    "display_number": 148,
-    "status": "Feature commit faf537e33f3bfe01f7a3878918dea5bd5b2438d0 is verified on origin/main at zero ahead/behind. Focused effect/browser tests, Windows parser and callback regression, MinGW cross-build, local prerecorded-guitar equivalence, full native tests, and docs checks pass. Physical Windows endpoint playback and human listening remain manual; no HeadRush/EHX settings, DSP, circuit, or sound parity is claimed."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Multi-Delay Diffusor capacity",
     "date": "2026-12-12",
     "category": "Delay",
     "picker_index": 72,
     "display_number": 73,
     "status": "Feature commit c1aae58e1f311660f5c027e3f8b9a434f97646fd is verified on origin/main at zero ahead/behind. Full native tests, focused and broad local-guitar browser/WASM tests, Windows host tests, MinGW build, docs, and benchmarks pass. Human listening, device playback/timing, exact Mark II Turbo applicability, and installed firmware remain manual or unknown; no Fractal DSP or sound parity is claimed."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Formant Control software Expression source",
+    "date": "2026-12-12",
+    "category": "Filter",
+    "picker_index": 43,
+    "display_number": 44,
+    "status": "Feature commit d15f7f30cd38706fbc4087956f47904cfc943a6a is verified on origin/main at zero ahead/behind. Focused native and browser/WASM checks pass, including 168/168 CTests, offline CLI endpoint equivalence, six local-guitar browser captures, Windows host tests, and a 108-step MinGW build. Matched Manual/Expression p95 callback shares were 0.0968%/0.0975%; the single-run difference does not establish incremental CPU cost. Listening, physical input, target-device timing, exact model/firmware applicability, and hardware parity remain open or unknown."
   },
   "next_research": [
     {
@@ -6523,6 +6573,16 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Fractal FM9-family Formant Control software Expression source",
+      "date": "2026-12-12",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Added a project-authored software Expression source to the existing Formant Filter at picker ID 43, preserving Manual as default. Browser position is interactive; offline CLI and Windows WASAPI provide static startup positions. No physical input or picker-count change.",
+      "category": "Filter",
+      "picker_index": 43,
+      "display_number": 44,
+      "status": "Feature commit d15f7f30cd38706fbc4087956f47904cfc943a6a is verified on origin/main at zero ahead/behind. Focused native and browser/WASM checks pass, including 168/168 CTests, offline CLI endpoint equivalence, six local-guitar browser captures, Windows host tests, and a 108-step MinGW build. Matched Manual/Expression p95 callback shares were 0.0968%/0.0975%; the single-run difference does not establish incremental CPU cost. Listening, physical input, target-device timing, exact model/firmware applicability, and hardware parity remain open or unknown."
+    },
     {
       "name": "Fractal FM9-family Multi-Delay Diffusor capacity",
       "date": "2026-12-12",
@@ -9297,8 +9357,8 @@
   ],
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Formant Filter expression assignment",
-    "next_feature": "Next implement the source-supported Formant Filter expression assignment at its existing picker entry after checking the current control/host architecture. Keep the expression-volume audit independent. Then continue the Stadium Dynamics external detector and Prime Vocal Harmony second-source investigations, the six-model comparison, and other eligible source-backed work. Preserve all independent research queues and manual/device checks.",
+    "next_device": "Line 6 Helix Stadium XL",
+    "next_feature": "Next assess and implement a synchronized Stadium Dynamics external detector input, starting with a supported same-device multichannel route. Preserve the existing one-input defaults and do not claim support for unsynchronized independent devices. Then continue Prime Vocal Harmony second-source routing and preserve the independent expression-volume, footswitch-display, and general research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }

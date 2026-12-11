@@ -386,3 +386,10 @@ plan-fractal-diffusor-capacity-checkpoint:
 
 apply-fractal-diffusor-capacity-checkpoint:
 	$(PYTHON) scripts/record_fractal_diffusor_capacity_checkpoint.py apply
+
+.PHONY: plan-fractal-formant-expression-checkpoint apply-fractal-formant-expression-checkpoint
+plan-fractal-formant-expression-checkpoint:
+	$(PYTHON) scripts/record_fractal_formant_expression_checkpoint.py plan
+
+apply-fractal-formant-expression-checkpoint:
+	$(PYTHON) scripts/record_fractal_formant_expression_checkpoint.py apply
