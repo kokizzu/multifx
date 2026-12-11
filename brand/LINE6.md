@@ -155,6 +155,19 @@ defaults, capture buffer, and processing are project choices; no Line 6 DSP,
 setting, latency, or sound parity is claimed. The comparison and checklist
 record the current evidence and remaining device/listening checks.
 
+The existing effect is also available through the Windows WASAPI host as
+`--effect tesselator-delay`. On startup it passes the live signal while
+continuously pre-rolling the existing preallocated stereo history; hold Space
+to play the captured sequence, and release to return to live input. The host
+checks Space on a 5 ms control-loop cadence. Its startup options expose the
+existing project controls for capture interval, step count/direction,
+boomerang, speed or varispeed pitch ramp, filters, levels, operation, and
+transition. Project defaults start in bypass with First/Last at 250 ms, one
+forward step, boomerang off, normal-speed ramp, filters wide open, Normal
+operation, and a 5 ms crossfade. The trigger and parameter choices do not
+establish current Stadium control parity. The route reuses the existing DSP;
+physical Windows playback and human listening remain unverified.
+
 Sources:
 
 - [Helix 3.15 Release Notes](https://kb.line6.com/helix-3-15-release-notes) — legacy family-level Tesselator behavior and controls.

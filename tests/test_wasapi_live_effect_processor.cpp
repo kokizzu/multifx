@@ -7,6 +7,7 @@
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
 #include "tabletfx/effects/tone_master_tube_bias_tremolo.hpp"
+#include "tabletfx/effects/tesselator_delay.hpp"
 #include "tabletfx/effects/xr1_wow_flutter.hpp"
 
 #include <algorithm>
@@ -3741,6 +3742,395 @@ bool test_xr1_wow_flutter_wasapi_path() {
                   "local guitar DI matches shared Wow Flutter output without callback allocation");
 }
 
+bool test_tesselator_wasapi_option_parser() {
+    using tabletfx::TesselatorDirection;
+    using tabletfx::TesselatorOperation;
+    using tabletfx::TesselatorParameters;
+    using tabletfx::TesselatorRamp;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    const TesselatorParameters defaults;
+    if (!expect(options.tesselator_delay.first_ms == defaults.first_ms &&
+                    options.tesselator_delay.last_ms == defaults.last_ms &&
+                    options.tesselator_delay.steps == defaults.steps &&
+                    options.tesselator_delay.direction == defaults.direction &&
+                    !options.tesselator_delay.boomerang &&
+                    options.tesselator_delay.ramp == defaults.ramp &&
+                    options.tesselator_delay.operation == defaults.operation &&
+                    options.tesselator_delay.transition_ms ==
+                        defaults.transition_ms,
+                "Windows Tesselator starts with the existing project defaults")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 2U> select_args{
+        "--effect", "tesselator-delay"};
+    if (!expect(parse_wasapi_live_host_options(select_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::tesselator_delay &&
+                    wasapi_live_effect_id(options.selected_effect) ==
+                        "tesselator-delay",
+                "select existing Tesselator Delay ID 140 by its stable ID")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 30U> bounded_args{
+        "--effect", "tesselator-delay",
+        "--tesselator-first-ms", "2000",
+        "--tesselator-last-ms", "20",
+        "--tesselator-steps", "50",
+        "--tesselator-direction", "forward-reverse",
+        "--tesselator-boomerang", "on",
+        "--tesselator-ramp", "pitch",
+        "--tesselator-speed-percent", "0",
+        "--tesselator-pitch-semitones", "-12",
+        "--tesselator-hp-filter-hz", "20",
+        "--tesselator-lp-filter-hz", "20000",
+        "--tesselator-fx-level-db", "-60",
+        "--tesselator-level-db", "12",
+        "--tesselator-operation", "mute-all",
+        "--tesselator-transition-ms", "20"};
+    if (!expect(parse_wasapi_live_host_options(bounded_args, options, error) &&
+                    options.tesselator_delay.first_ms == 2000.0F &&
+                    options.tesselator_delay.last_ms == 20.0F &&
+                    options.tesselator_delay.steps == 50U &&
+                    options.tesselator_delay.direction ==
+                        TesselatorDirection::forward_reverse &&
+                    options.tesselator_delay.boomerang &&
+                    options.tesselator_delay.ramp == TesselatorRamp::pitch &&
+                    options.tesselator_delay.speed_percent == 0.0F &&
+                    options.tesselator_delay.pitch_semitones == -12.0F &&
+                    options.tesselator_delay.hp_filter_hz == 20.0F &&
+                    options.tesselator_delay.lp_filter_hz == 20000.0F &&
+                    options.tesselator_delay.fx_level_db == -60.0F &&
+                    options.tesselator_delay.level_db == 12.0F &&
+                    options.tesselator_delay.operation ==
+                        TesselatorOperation::mute_all &&
+                    options.tesselator_delay.transition_ms == 20.0F,
+                "parse all bounded project Tesselator controls")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "peak-limiter", "--tesselator-steps", "4"};
+    constexpr std::array<std::string_view, 4U> bad_first{
+        "--effect", "tesselator-delay", "--tesselator-first-ms", "19.9"};
+    constexpr std::array<std::string_view, 4U> bad_steps{
+        "--effect", "tesselator-delay", "--tesselator-steps", "0"};
+    constexpr std::array<std::string_view, 4U> bad_direction{
+        "--effect", "tesselator-delay", "--tesselator-direction", "sideways"};
+    constexpr std::array<std::string_view, 4U> bad_ramp{
+        "--effect", "tesselator-delay", "--tesselator-ramp", "pitch-preserving"};
+    constexpr std::array<std::string_view, 4U> bad_operation{
+        "--effect", "tesselator-delay", "--tesselator-operation", "spill"};
+    constexpr std::array<std::string_view, 4U> bad_filter{
+        "--effect", "tesselator-delay", "--tesselator-hp-filter-hz", "19"};
+    return expect(!parse_wasapi_live_host_options(wrong_effect, options, error) &&
+                      error.find("require --effect tesselator-delay") !=
+                          std::string::npos &&
+                      !parse_wasapi_live_host_options(bad_first, options, error) &&
+                      !parse_wasapi_live_host_options(bad_steps, options, error) &&
+                      !parse_wasapi_live_host_options(bad_direction, options,
+                                                      error) &&
+                      !parse_wasapi_live_host_options(bad_ramp, options, error) &&
+                      !parse_wasapi_live_host_options(bad_operation, options,
+                                                      error) &&
+                      !parse_wasapi_live_host_options(bad_filter, options,
+                                                      error),
+                  "reject Tesselator controls on other effects and invalid values");
+}
+
+bool test_tesselator_wasapi_path_and_performance() {
+    using tabletfx::TesselatorDelay;
+    using tabletfx::TesselatorOperation;
+    using tabletfx::TesselatorParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    TesselatorParameters parameters;
+    parameters.first_ms = 20.0F;
+    parameters.last_ms = 20.0F;
+    parameters.steps = 1U;
+    parameters.operation = TesselatorOperation::dry_kill;
+    parameters.transition_ms = 0.0F;
+
+    WasapiLiveEffectProcessor processor(WasapiLiveEffectId::tesselator_delay);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    if (!expect(processor.supported() &&
+                    processor.configure_tesselator_delay(parameters) &&
+                    !wrong_effect.configure_tesselator_delay(parameters) &&
+                    !processor.set_tesselator_delay_enabled(false) &&
+                    processor.configure_runtime(runtime) &&
+                    !processor.configure_tesselator_delay(parameters) &&
+                    processor.set_tesselator_delay_enabled(false),
+                "configure Tesselator before startup and gate its live trigger")) {
+        return false;
+    }
+
+    TesselatorDelay reference(48000.0F, parameters);
+    if (!expect(processor.tesselator_delay_memory_bytes() ==
+                    reference.memory_bytes() &&
+                    reference.memory_bytes() == 768200U,
+                "report the preallocated 48 kHz stereo Tesselator history")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> expected{};
+    std::array<float, 256U> actual{};
+    for (std::size_t callback = 0U; callback < 32U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const float sample = static_cast<float>(
+                0.12 * std::sin(6.28318530717958647692 * 233.0 *
+                                absolute_frame / 48000.0) +
+                0.08 * std::sin(6.28318530717958647692 * 1471.0 *
+                               absolute_frame / 48000.0));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        expected = input;
+        reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            if (std::fabs(actual[sample] - input[sample]) > 1.0e-5F ||
+                std::fabs(actual[sample] - expected[sample]) > 1.0e-5F) {
+                return expect(false,
+                              "bypassed Tesselator preserves live audio and captures history");
+            }
+        }
+    }
+
+    if (!expect(processor.set_tesselator_delay_enabled(true),
+                "trigger the captured Tesselator sequence after pre-roll")) {
+        return false;
+    }
+    reference.set_enabled(true);
+    input.fill(0.0F);
+    double captured_energy = 0.0;
+    for (std::size_t callback = 0U; callback < 16U; ++callback) {
+        expected = input;
+        reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            if (!std::isfinite(actual[sample]) ||
+                std::fabs(actual[sample] - expected[sample]) > 1.0e-5F) {
+                return expect(false,
+                              "Tesselator callback output matches shared captured-sequence DSP");
+            }
+            captured_energy += static_cast<double>(actual[sample]) * actual[sample];
+        }
+    }
+    if (!expect(captured_energy > 1.0e-4 &&
+                    !processor.callback_failed() &&
+                    processor.set_tesselator_delay_enabled(false),
+                "Space release requests a clean Tesselator return to dry input")) {
+        return false;
+    }
+    reference.set_enabled(false);
+    expected.fill(0.0F);
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, expected.data(), 2U, actual.data(), 2U, 128U);
+    reference.process(expected, 2U);
+    if (!expect(expected == actual && !processor.callback_failed(),
+                "Tesselator bypass release returns the live input without errors")) {
+        return false;
+    }
+
+    constexpr std::size_t kWarmupCallbacks = 512U;
+    constexpr std::size_t kTimedCallbacks = 20000U;
+    constexpr double kDeadlineUs = 128.0 * 1000000.0 / 48000.0;
+    std::array<double, kTimedCallbacks> callback_us{};
+    std::array<double, kTimedCallbacks> baseline_callback_us{};
+    std::array<double, kTimedCallbacks> incremental_callback_us{};
+    std::array<float, 256U> steady_input{};
+    steady_input.fill(0.1F);
+    WasapiLiveEffectProcessor benchmark_processor(
+        WasapiLiveEffectId::tesselator_delay);
+    WasapiLiveEffectProcessor baseline_processor(
+        WasapiLiveEffectId::peak_limiter);
+    const TesselatorParameters benchmark_parameters{};
+    if (!expect(benchmark_processor.supported() &&
+                    benchmark_processor.configure_tesselator_delay(
+                        benchmark_parameters) &&
+                    benchmark_processor.configure_runtime(runtime) &&
+                    baseline_processor.configure_runtime(runtime),
+                "prepare matched baseline for Tesselator CPU measurement")) {
+        return false;
+    }
+    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &benchmark_processor, steady_input.data(), 2U, actual.data(), 2U,
+            128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline_processor, steady_input.data(), 2U, actual.data(), 2U,
+            128U);
+    }
+    if (!expect(benchmark_processor.set_tesselator_delay_enabled(true),
+                "enable captured-sequence processing for CPU profile")) {
+        return false;
+    }
+    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &benchmark_processor, steady_input.data(), 2U, actual.data(), 2U,
+            128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline_processor, steady_input.data(), 2U, actual.data(), 2U,
+            128U);
+    }
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    std::size_t deadline_misses = 0U;
+    for (std::size_t callback = 0U; callback < kTimedCallbacks; ++callback) {
+        const auto measure = [&](WasapiLiveEffectProcessor& target) {
+            const auto start = std::chrono::steady_clock::now();
+            WasapiLiveEffectProcessor::process_callback(
+                &target, steady_input.data(), 2U, actual.data(), 2U, 128U);
+            const auto stop = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::micro>(stop - start)
+                .count();
+        };
+        if ((callback & 1U) == 0U) {
+            baseline_callback_us[callback] = measure(baseline_processor);
+            callback_us[callback] = measure(benchmark_processor);
+        } else {
+            callback_us[callback] = measure(benchmark_processor);
+            baseline_callback_us[callback] = measure(baseline_processor);
+        }
+        incremental_callback_us[callback] =
+            callback_us[callback] - baseline_callback_us[callback];
+        deadline_misses += callback_us[callback] > kDeadlineUs ? 1U : 0U;
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(callback_us.begin(), callback_us.end());
+    std::sort(baseline_callback_us.begin(), baseline_callback_us.end());
+    std::sort(incremental_callback_us.begin(), incremental_callback_us.end());
+    const auto percentile = [](const auto& values, std::size_t percent) {
+        return values[(values.size() * percent + 99U) / 100U - 1U];
+    };
+    const double route_p50_us = percentile(callback_us, 50U);
+    const double route_p95_us = percentile(callback_us, 95U);
+    const double route_p99_us = percentile(callback_us, 99U);
+    const double route_p999_us =
+        callback_us[(callback_us.size() * 999U + 999U) / 1000U - 1U];
+    const double route_max_us = callback_us.back();
+    std::printf(
+        "WASAPI_LIVE_TESSELATOR_BENCH frames=128 sample_rate=48000 "
+        "warmup_callbacks=%zu measured_callbacks=%zu deadline_us=%.3f "
+        "processor_object_bytes=%zu effect_state_bytes=%zu "
+        "host_callback_p50_p95_p99_p999_max_pct=%.4f/%.4f/%.4f/%.4f/%.4f "
+        "baseline_p95_pct=%.4f paired_increment_p95_pct=%.4f "
+        "deadline_misses=%zu/%zu callback_allocations=%zu\n",
+        kWarmupCallbacks, kTimedCallbacks, kDeadlineUs,
+        sizeof(benchmark_processor),
+        benchmark_processor.tesselator_delay_memory_bytes(),
+        100.0 * route_p50_us / kDeadlineUs,
+        100.0 * route_p95_us / kDeadlineUs,
+        100.0 * route_p99_us / kDeadlineUs,
+        100.0 * route_p999_us / kDeadlineUs,
+        100.0 * route_max_us / kDeadlineUs,
+        100.0 * percentile(baseline_callback_us, 95U) / kDeadlineUs,
+        100.0 * percentile(incremental_callback_us, 95U) / kDeadlineUs,
+        deadline_misses, kTimedCallbacks, allocations_after - allocations_before);
+    if (!expect(allocations_before == allocations_after &&
+                    deadline_misses == 0U &&
+                    !benchmark_processor.callback_failed(),
+                "active Tesselator WASAPI callbacks meet deadline without allocation")) {
+        return false;
+    }
+
+    std::vector<float> fixture_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(fixture_samples, fixture_found)) {
+        return expect(false,
+                      "decode the existing local Guitar-TECHS stereo DI fixture");
+    }
+    if (!fixture_found) {
+        std::puts("WASAPI_LIVE_TESSELATOR_GUITAR_FIXTURE_SKIPPED reason=local Guitar-TECHS fixture unavailable");
+        return true;
+    }
+
+    WasapiLiveEffectProcessor fixture_processor(
+        WasapiLiveEffectId::tesselator_delay);
+    TesselatorDelay fixture_reference(48000.0F, parameters);
+    if (!expect(fixture_processor.supported() &&
+                    fixture_processor.configure_tesselator_delay(parameters) &&
+                    fixture_processor.configure_runtime(runtime),
+                "prepare Tesselator WASAPI route for local guitar DI")) {
+        return false;
+    }
+    double fixture_playback_energy = 0.0;
+    double fixture_reference_error_energy = 0.0;
+    const std::size_t fixture_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t offset = 0U; offset < fixture_samples.size();
+         offset += input.size()) {
+        std::copy_n(fixture_samples.begin() +
+                        static_cast<std::ptrdiff_t>(offset),
+                    input.size(), input.begin());
+        expected = input;
+        fixture_reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &fixture_processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            if (std::fabs(actual[sample] - input[sample]) > 1.0e-5F ||
+                std::fabs(actual[sample] - expected[sample]) > 1.0e-5F) {
+                return expect(false,
+                              "bypassed Tesselator preserves prerecorded guitar while capturing history");
+            }
+        }
+    }
+
+    if (!expect(fixture_processor.set_tesselator_delay_enabled(true),
+                "trigger Tesselator playback of the prerecorded guitar capture")) {
+        return false;
+    }
+    fixture_reference.set_enabled(true);
+    input.fill(0.0F);
+    for (std::size_t callback = 0U; callback < 16U; ++callback) {
+        expected = input;
+        fixture_reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &fixture_processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double value = actual[sample];
+            const double error = value - expected[sample];
+            fixture_playback_energy += value * value;
+            fixture_reference_error_energy += error * error;
+        }
+    }
+    const std::size_t fixture_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double fixture_samples_checked =
+        static_cast<double>(16U * input.size());
+    const double fixture_difference_rms =
+        std::sqrt(fixture_playback_energy / fixture_samples_checked);
+    const double fixture_reference_error_rms =
+        std::sqrt(fixture_reference_error_energy / fixture_samples_checked);
+    std::printf(
+        "WASAPI_LIVE_TESSELATOR_GUITAR_FIXTURE frames=%zu "
+        "captured_playback_rms=%.8f shared_dsp_error_rms=%.8f "
+        "callback_allocations=%zu\n",
+        fixture_samples.size() / 2U, fixture_difference_rms,
+        fixture_reference_error_rms,
+        fixture_allocations_after - fixture_allocations_before);
+    return expect(fixture_difference_rms > 1.0e-5 &&
+                      fixture_reference_error_rms < 1.0e-5 &&
+                      fixture_allocations_before == fixture_allocations_after &&
+                      !fixture_processor.callback_failed(),
+                  "prerecorded guitar capture plays through the WASAPI Tesselator route without callback allocation");
+}
+
 bool test_stadium_feedbacker_option_parser() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveHostOptions;
@@ -4740,6 +5130,8 @@ int main() {
     if (!test_barber_pole_phaser_wasapi_path()) return 1;
     if (!test_xr1_wow_flutter_option_parser()) return 1;
     if (!test_xr1_wow_flutter_wasapi_path()) return 1;
+    if (!test_tesselator_wasapi_option_parser()) return 1;
+    if (!test_tesselator_wasapi_path_and_performance()) return 1;
     if (!test_stadium_feedbacker_option_parser()) return 1;
     if (!test_stadium_feedbacker_controls()) return 1;
     if (!test_stadium_feedbacker_wasapi_path()) return 1;

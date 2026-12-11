@@ -170,6 +170,35 @@ bool parse_barber_pole_sweep_direction(
     return true;
 }
 
+bool parse_tesselator_direction(std::string_view text,
+                                TesselatorDirection& direction) noexcept {
+    if (text == "forward") direction = TesselatorDirection::forward;
+    else if (text == "reverse") direction = TesselatorDirection::reverse;
+    else if (text == "forward-reverse") {
+        direction = TesselatorDirection::forward_reverse;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+bool parse_tesselator_ramp(std::string_view text,
+                           TesselatorRamp& ramp) noexcept {
+    if (text == "speed") ramp = TesselatorRamp::speed;
+    else if (text == "pitch") ramp = TesselatorRamp::pitch;
+    else return false;
+    return true;
+}
+
+bool parse_tesselator_operation(std::string_view text,
+                                TesselatorOperation& operation) noexcept {
+    if (text == "normal") operation = TesselatorOperation::normal;
+    else if (text == "dry-kill") operation = TesselatorOperation::dry_kill;
+    else if (text == "mute-all") operation = TesselatorOperation::mute_all;
+    else return false;
+    return true;
+}
+
 bool parse_guitar_eq_layout(std::string_view text,
                             GuitarGraphicEQLayout& layout) noexcept {
     if (text == "5") layout = GuitarGraphicEQLayout::FiveBand;
@@ -253,6 +282,7 @@ bool parse_wasapi_live_host_options(
     bool stadium_feedbacker_option_seen = false;
     bool barber_pole_phaser_option_seen = false;
     bool xr1_wow_flutter_option_seen = false;
+    bool tesselator_delay_option_seen = false;
     bool pitch_sequence_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -1378,6 +1408,128 @@ bool parse_wasapi_live_host_options(
             xr1_wow_flutter_option_seen = true;
             continue;
         }
+        if (option == "--tesselator-direction") {
+            if (argument >= arguments.size() ||
+                !parse_tesselator_direction(
+                    arguments[argument++], parsed.tesselator_delay.direction)) {
+                error = "--tesselator-direction requires forward, reverse, or forward-reverse";
+                return false;
+            }
+            tesselator_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--tesselator-boomerang") {
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++],
+                               parsed.tesselator_delay.boomerang)) {
+                error = "--tesselator-boomerang requires on or off";
+                return false;
+            }
+            tesselator_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--tesselator-ramp") {
+            if (argument >= arguments.size() ||
+                !parse_tesselator_ramp(arguments[argument++],
+                                       parsed.tesselator_delay.ramp)) {
+                error = "--tesselator-ramp requires speed or pitch";
+                return false;
+            }
+            tesselator_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--tesselator-operation") {
+            if (argument >= arguments.size() ||
+                !parse_tesselator_operation(arguments[argument++],
+                                            parsed.tesselator_delay.operation)) {
+                error = "--tesselator-operation requires normal, dry-kill, or mute-all";
+                return false;
+            }
+            tesselator_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--tesselator-steps") {
+            unsigned value = 0U;
+            if (argument >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], value) ||
+                value < 1U || value > 50U) {
+                error = "--tesselator-steps must be within 1..50";
+                return false;
+            }
+            parsed.tesselator_delay.steps = value;
+            tesselator_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--tesselator-first-ms" ||
+            option == "--tesselator-last-ms" ||
+            option == "--tesselator-speed-percent" ||
+            option == "--tesselator-pitch-semitones" ||
+            option == "--tesselator-hp-filter-hz" ||
+            option == "--tesselator-lp-filter-hz" ||
+            option == "--tesselator-fx-level-db" ||
+            option == "--tesselator-level-db" ||
+            option == "--tesselator-transition-ms") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--tesselator-first-ms" ||
+                option == "--tesselator-last-ms") {
+                if (value < 20.0F || value > 2000.0F) {
+                    error = std::string(option) + " must be within 20..2000 ms";
+                    return false;
+                }
+                if (option == "--tesselator-first-ms") {
+                    parsed.tesselator_delay.first_ms = value;
+                } else {
+                    parsed.tesselator_delay.last_ms = value;
+                }
+            } else if (option == "--tesselator-speed-percent") {
+                if (value < 0.0F || value > 200.0F) {
+                    error = "--tesselator-speed-percent must be within 0..200";
+                    return false;
+                }
+                parsed.tesselator_delay.speed_percent = value;
+            } else if (option == "--tesselator-pitch-semitones") {
+                if (value < -12.0F || value > 12.0F) {
+                    error = "--tesselator-pitch-semitones must be within -12..12";
+                    return false;
+                }
+                parsed.tesselator_delay.pitch_semitones = value;
+            } else if (option == "--tesselator-hp-filter-hz" ||
+                       option == "--tesselator-lp-filter-hz") {
+                if (value < 20.0F || value > 20000.0F) {
+                    error = std::string(option) + " must be within 20..20000 Hz";
+                    return false;
+                }
+                if (option == "--tesselator-hp-filter-hz") {
+                    parsed.tesselator_delay.hp_filter_hz = value;
+                } else {
+                    parsed.tesselator_delay.lp_filter_hz = value;
+                }
+            } else if (option == "--tesselator-fx-level-db" ||
+                       option == "--tesselator-level-db") {
+                if (value < -60.0F || value > 12.0F) {
+                    error = std::string(option) + " must be within -60..12 dB";
+                    return false;
+                }
+                if (option == "--tesselator-fx-level-db") {
+                    parsed.tesselator_delay.fx_level_db = value;
+                } else {
+                    parsed.tesselator_delay.level_db = value;
+                }
+            } else {
+                if (value < 0.0F || value > 20.0F) {
+                    error = "--tesselator-transition-ms must be within 0..20 ms";
+                    return false;
+                }
+                parsed.tesselator_delay.transition_ms = value;
+            }
+            tesselator_delay_option_seen = true;
+            continue;
+        }
         if (option == "--prime-drum-accent-select") {
             if (argument >= arguments.size()) {
                 error = "--prime-drum-accent-select requires kick, snare, hi-hat, tom, or crash";
@@ -2031,6 +2183,11 @@ bool parse_wasapi_live_host_options(
     if (xr1_wow_flutter_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::xr1_wow_flutter) {
         error = "Wow Flutter controls require --effect xr1-wow-flutter";
+        return false;
+    }
+    if (tesselator_delay_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::tesselator_delay) {
+        error = "Tesselator controls require --effect tesselator-delay";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

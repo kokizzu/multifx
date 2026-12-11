@@ -37,6 +37,7 @@ struct WasapiLiveHostOptions {
     bool stadium_feedbacker_enabled = false;
     BarberPolePhaserParameters barber_pole_phaser{};
     Xr1WowFlutterParameters xr1_wow_flutter{};
+    TesselatorParameters tesselator_delay{};
     effects::PitchSequenceParameters pitch_sequence{};
     XR1GlobalEQParameters output_eq{};
 

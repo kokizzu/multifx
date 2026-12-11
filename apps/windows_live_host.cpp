@@ -38,7 +38,7 @@ void print_usage(const char* executable) {
                  "rhythm-tap-delay|chorus|delay|step-tremolo|pitch-sequence|"
                  "stereo-harmonic-tremolo|mice-distortion|"
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
-                 "barber-pole-phaser|xr1-wow-flutter]"
+                 "barber-pole-phaser|xr1-wow-flutter|tesselator-delay]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -156,6 +156,20 @@ void print_usage(const char* executable) {
                  " [--wow-flutter-flutter-depth-ms 0..0.5]"
                  " [--wow-flutter-mix 0..1]"
                  " [--wow-flutter-smoothing-ms 0..1000]"
+                 " [--tesselator-first-ms 20..2000]"
+                 " [--tesselator-last-ms 20..2000]"
+                 " [--tesselator-steps 1..50]"
+                 " [--tesselator-direction forward|reverse|forward-reverse]"
+                 " [--tesselator-boomerang on|off]"
+                 " [--tesselator-ramp speed|pitch]"
+                 " [--tesselator-speed-percent 0..200]"
+                 " [--tesselator-pitch-semitones -12..12]"
+                 " [--tesselator-hp-filter-hz 20..20000]"
+                 " [--tesselator-lp-filter-hz 20..20000]"
+                 " [--tesselator-fx-level-db -60..12]"
+                 " [--tesselator-level-db -60..12]"
+                 " [--tesselator-operation normal|dry-kill|mute-all]"
+                 " [--tesselator-transition-ms 0..20]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -210,6 +224,9 @@ void print_usage(const char* executable) {
                  "sweep and project defaults; it is not Fractal DSP or sound parity.\n"
               << "xr1-wow-flutter uses the project-authored bounded wow/flutter "
                  "processor and defaults; it is not XR1 DSP or sound parity.\n"
+              << "tesselator-delay uses the existing project-authored captured "
+                 "sequence; it stays bypassed until Space is held and is not "
+                 "Line 6 DSP or sound parity.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
                  "Loudness mappings from the documented control roles; "
                  "defaults are Drive 0.25, Freq 0.5, Loudness 0 dB.\n"
@@ -410,6 +427,12 @@ int main(int argc, char** argv) {
         std::cerr << "Could not configure Wow Flutter before WASAPI startup.\n";
         return 1;
     }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::tesselator_delay &&
+        !processor.configure_tesselator_delay(options.tesselator_delay)) {
+        std::cerr << "Could not configure Tesselator Delay before WASAPI startup.\n";
+        return 1;
+    }
 
     std::signal(SIGINT, request_stop);
     std::signal(SIGTERM, request_stop);
@@ -550,6 +573,8 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::delay;
     const bool rhythm_tap_delay_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::rhythm_tap_delay;
+    const bool tesselator_delay_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::tesselator_delay;
     if (rhythm_tap_delay_selected) {
         std::cout << ", bypass-mode="
                   << (options.rhythm_tap_delay.bypass_mode ==
@@ -663,6 +688,7 @@ int main(int argc, char** argv) {
     bool accent_pressed = false;
     bool rhythm_tap_bypass_key_pressed = false;
     bool rhythm_tap_delay_enabled = true;
+    bool tesselator_space_pressed = false;
     bool fill_pressed = false;
     bool next_pattern_pressed = false;
     bool ignore_next_pattern_release = false;
@@ -679,6 +705,9 @@ int main(int argc, char** argv) {
     }
     if (rhythm_tap_delay_selected) {
         std::cout << "Press B to toggle Rhythm Tap Delay; MUTE FX IN preserves series tails.\n";
+    }
+    if (tesselator_delay_selected) {
+        std::cout << "Tesselator Delay is bypassed by default. Hold Space to play the captured sequence; release to return to live input.\n";
     }
 
     TapTempoEstimator delay_tap_estimator;
@@ -723,6 +752,14 @@ int main(int argc, char** argv) {
                 }
             }
             delay_tap_key_pressed = current_tap_pressed;
+        }
+        if (tesselator_delay_selected) {
+            const bool current_space_pressed =
+                (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
+            if (current_space_pressed != tesselator_space_pressed &&
+                processor.set_tesselator_delay_enabled(current_space_pressed)) {
+                tesselator_space_pressed = current_space_pressed;
+            }
         }
         if (prime_drum_machine_selected) {
             const bool space_pressed = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
@@ -786,7 +823,7 @@ int main(int argc, char** argv) {
                     std::chrono::milliseconds(100);
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(
-                standard_delay_selected ? 5 : 25));
+                standard_delay_selected || tesselator_delay_selected ? 5 : 25));
         }
     }
 

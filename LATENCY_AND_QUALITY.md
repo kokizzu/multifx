@@ -3984,3 +3984,49 @@ The route smoke runs on an AMD Ryzen 9 5950X Linux Release build at 48 kHz stere
 | Paired p95 increment over baseline | — | — | — | 0.0585% | — | — | — | — |
 
 The 1,736 B native effect state includes its preallocated ring; active browser/WASM effect memory remains 1,704 B. This route adds no separate audio buffer, ring, fixed latency, or callback allocation. The measured p95 increment is the 95th percentile of paired active-minus-baseline call times; the run had zero deadline misses and zero callback allocations. This is not a vendor DSP meter or device guarantee. These desktop processor-call measurements do not include WASAPI endpoint scheduling, other live chain stages, Android runtime overhead, or XR1 DSP use.
+
+## Helix Stadium Tesselator — Windows WASAPI route (2026-12-12)
+
+This exposes the existing project-authored Tesselator Delay at picker ID 140
+through `--effect tesselator-delay`; it adds no effect, picker row, or algorithm.
+The host leaves the effect internally bypassed at startup while its outer
+processing stage pre-rolls the bounded stereo capture history. Holding Space
+triggers playback and releasing it returns to current live input. The host
+checks Space at a 5 ms control-loop cadence. Existing project parameters remain
+configurable before audio startup; their defaults and bounds are project
+choices. The existing effect's dry path adds no fixed frames. The route does
+not establish Stadium's trigger, controls, DSP, or sound parity.
+
+`make -s test-windows-host` checks default settings and CLI bounds, rejection
+for the wrong selected effect, configuration before runtime only, transparent
+live dry output while capturing, captured-sequence output against the shared
+DSP, and zero callback allocations. It also routes 48,000 frames from the
+existing local prerecorded Guitar-TECHS stereo DI fixture through the bypassed
+capture and then plays the capture against silence: captured-playback RMS is
+0.03518244 and shared-DSP error RMS is 0.00000000. The focused
+`make -s web-test-tesselator-delay` separately passes browser/WASM playback
+using the same local guitar fixture; captured-sequence difference RMS is
+0.0470517 and peak difference is 0.133566, with 768,160 B active WASM effect
+memory. This verifies signal routing, not listening quality. The MinGW build
+target `make -s windows-cross-build` builds the Windows host; physical Windows
+endpoint playback remains manual.
+
+The Linux Release profile ran on an AMD Ryzen 9 5950X at 48 kHz stereo with
+128-frame callbacks and a 2.6667 ms deadline. It used 512 warm-up callbacks,
+20,000 measured active callbacks, and an alternating peak-limiter-only
+baseline. The WASAPI processor object is 5,904 B and the existing native
+Tesselator state, including its preallocated history, is 768,200 B; the
+active-WASM effect reports 768,160 B. p50/p95/p99/p99.9/max are percentages of
+one callback budget, not percentages of total device DSP capacity.
+
+| Profile | Native effect state | Processor object | p50 | p95 | p99 | p99.9 | max | Misses / allocations |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Peak-limiter baseline | 0 B | 5,904 B | — | 0.0244% | — | — | — | 0 / 0 |
+| Tesselator active, project defaults | 768,200 B | 5,904 B | 0.1950% | 0.2021% | 0.2985% | 0.5820% | 2.5606% | 0 / 0 |
+| Paired active-minus-baseline p95 | — | — | — | 0.1777% | — | — | — | — |
+
+The route is below the callback deadline in this run, with no misses or
+callback allocations. These are isolated desktop processor-call measurements;
+they exclude WASAPI endpoint scheduling, other live chain stages, Android or
+Windows device timing, and Line 6 DSP use. Human listening and physical
+Windows playback remain open.

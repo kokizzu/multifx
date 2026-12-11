@@ -171,6 +171,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::xr1_wow_flutter;
         return true;
     }
+    if (text == "tesselator-delay") {
+        effect = WasapiLiveEffectId::tesselator_delay;
+        return true;
+    }
     return false;
 }
 
@@ -246,6 +250,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "barber-pole-phaser";
     case WasapiLiveEffectId::xr1_wow_flutter:
         return "xr1-wow-flutter";
+    case WasapiLiveEffectId::tesselator_delay:
+        return "tesselator-delay";
     }
     return {};
 }
@@ -440,6 +446,16 @@ bool WasapiLiveEffectProcessor::configure_xr1_wow_flutter(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_tesselator_delay(
+    const TesselatorParameters& parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::tesselator_delay ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    tesselator_delay_config_ = parameters;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_five_band_eq_band_enabled(
     std::size_t band, bool enabled) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::five_band_parametric_eq ||
@@ -461,6 +477,17 @@ bool WasapiLiveEffectProcessor::set_rhythm_tap_delay_enabled(
     }
     rhythm_tap_delay_enabled_requested_.store(
         enabled, std::memory_order_release);
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::set_tesselator_delay_enabled(
+    const bool enabled) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::tesselator_delay ||
+        !tesselator_delay_ ||
+        !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    tesselator_delay_->set_enabled(enabled);
     return true;
 }
 
@@ -564,6 +591,11 @@ std::size_t WasapiLiveEffectProcessor::xr1_wow_flutter_memory_bytes()
     return xr1_wow_flutter_ ? xr1_wow_flutter_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::tesselator_delay_memory_bytes()
+    const noexcept {
+    return tesselator_delay_ ? tesselator_delay_->memory_bytes() : 0U;
+}
+
 bool WasapiLiveEffectProcessor::configure_runtime(
     const WasapiRuntimeInfo& runtime) noexcept {
     if (!supported_ || ready_.load(std::memory_order_acquire) ||
@@ -624,6 +656,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<effects::Feedbacker> prepared_stadium_feedbacker;
     std::unique_ptr<BarberPolePhaser> prepared_barber_pole_phaser;
     std::unique_ptr<Xr1WowFlutter> prepared_xr1_wow_flutter;
+    std::unique_ptr<TesselatorDelay> prepared_tesselator_delay;
     std::unique_ptr<Effect> prepared_compressor;
     bool guitar_graphic_eq_active = false;
     try {
@@ -756,6 +789,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_xr1_wow_flutter = std::make_unique<Xr1WowFlutter>(
                 sample_rate, processing_channels, xr1_wow_flutter_config_);
         }
+        if (selected_effect_ == WasapiLiveEffectId::tesselator_delay) {
+            prepared_tesselator_delay = std::make_unique<TesselatorDelay>(
+                sample_rate, tesselator_delay_config_);
+        }
         switch (selected_effect_) {
         case WasapiLiveEffectId::pedal_compressor:
             prepared_compressor = std::make_unique<PedalCompressor>(sample_rate);
@@ -871,6 +908,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_xr1_wow_flutter, true)) {
         return false;
     }
+    if (prepared_tesselator_delay &&
+        !chain_.add(*prepared_tesselator_delay, true)) {
+        return false;
+    }
     if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
         return false;
     }
@@ -913,6 +954,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     stadium_feedbacker_ = std::move(prepared_stadium_feedbacker);
     barber_pole_phaser_ = std::move(prepared_barber_pole_phaser);
     xr1_wow_flutter_ = std::move(prepared_xr1_wow_flutter);
+    tesselator_delay_ = std::move(prepared_tesselator_delay);
     compressor_effect_ = std::move(prepared_compressor);
     for (std::size_t band = 0U; band < five_band_eq_config_.bands.size(); ++band) {
         const bool enabled = five_band_eq_config_.bands[band].enabled;
