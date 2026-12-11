@@ -4,55 +4,63 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "a99d7582b7f0db787fe901fd9dc4185c3c3c8300",
+  "previous_checkpoint_commit": "737c327928535da0c623905280ceb57eeace846a",
   "latest_audit": {
-    "name": "Fractal FM9-family Rhythm Tap Delay — effect-input gain",
+    "name": "Fractal FM9-family Rhythm Tap Delay — Global Mix",
     "date": "2026-12-11",
     "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Project-authored effect-input gain on existing Rhythm Tap Delay picker ID 75; no inventory or picker-count change.",
+    "feature": "Project-authored effect-local Global Mix on existing Rhythm Tap Delay picker ID 75; no picker or active-model count change.",
     "category": "Delay",
     "picker_index": 75,
     "display_number": 76,
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+        "revision": "November 2026; printed p. 4. Checked 2026-12-11. Defines Global Mix as an opt-in ±50% offset through global Effects Mix."
+      },
+      {
+        "title": "Fractal Audio Systems Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
-        "revision": "November 2026; printed pp. 4 and 104. Checked 2026-12-11. Input Gain feeds the effect processor and does not affect dry audio."
+        "revision": "November 2026; printed p. 104. Checked 2026-12-11. Lists Global Mix on the Rhythm Tap Mix page; does not state its mix law."
       },
       {
         "title": "FM9 Downloads",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-11; firmware v12.0 is listed for FM9 Original and Turbo, without a separate Mark II Turbo entry."
+        "revision": "Checked 2026-12-11; v12.0 is listed for FM9 Original and Turbo, without a separate Mark II Turbo entry."
       }
     ],
-    "documented_controls": "The November 2026 Blocks Guide lists Input Gain on the Rhythm Tap Mix page (printed p. 104). The common definition (printed p. 4) says it changes the signal fed to the effect processor and has no effect on dry signal. The Guide publishes no Rhythm Tap Input Gain range or default. FM9 Downloads lists v12.0 for Original/Turbo but does not separately name Mark II Turbo; installed firmware and exact revision applicability remain unknown.",
-    "project_controls": "Existing Delay picker ID 75 now has project-authored Input Gain −24…+12 dB, default 0 dB. It scales samples written into delay storage only; immediate dry output and feedback return are unchanged. The cached linear gain is calculated on parameter updates and unity skips the multiply. Browser/WASM payload count is 34, with gain at index 33. The existing ring, fixed latency and process allocations are unchanged; state increases by 8 B. No Fractal controls, numeric settings, DSP, or sound parity is claimed.",
-    "status": "Implementation commit a99d7582b7f0db787fe901fd9dc4185c3c3c8300 is verified at origin/main (a99d7582b7f0db787fe901fd9dc4185c3c3c8300); focused/full tests, local-guitar browser, Windows build, and paired performance checks pass. The broad browser self-test still has a fixture/state-marker failure.",
+    "documented_controls": "The November 2026 Blocks Guide's common Mix/Level definitions (printed p. 4) describe Global Mix as an opt-in ±50% offset applied using the global Effects Mix parameter. The Rhythm Tap Mix page (printed p. 104) lists Global Mix. Neither passage defines the Rhythm Tap-specific combination equation or guarantees concurrent availability with other blocks. The FM9 Downloads page lists v12.0 for Original/Turbo but not Mark II Turbo separately; device firmware is unknown.",
+    "project_controls": "Existing Delay picker ID 75 has a project-authored Global Mix switch defaulting Off and an offset defaulting to 0 percentage points, bounded to ±50 pp. When enabled, effective Mix is clamp(base Mix + offset pp / 100, 0, 1). This remains effect-local; there is no shared preset/global Effects Mix assignment, and no Fractal mix-law, setting, DSP, or sound parity is claimed. Browser/WASM payload length is 36; Global Mix enable and offset are indices 34 and 35. The effective value is calculated when parameters change, adding no state, per-sample operation, buffer, ring storage, fixed latency, or callback allocation.",
+    "status": "Implementation commit 737c327928535da0c623905280ceb57eeace846a is verified at origin/main (737c327928535da0c623905280ceb57eeace846a); focused/full tests, local-guitar browser, Windows build, and paired performance checks pass. The prior broad browser self-test fixture-length failure was corrected in commit 85102e6674640c2c5d17a54df64e2da4116a957a.",
     "verification": {
-      "native": "make -s test passes 168/168 CTests, 13 fixture-safety checks, and 6 effect-descriptor checks. Focused native tests verify 0 dB default, 2× delayed output at +6.0206 dB, exact dry-only output equality, bounds, non-finite-value safety, and zero allocations at non-unity gain. Offline CLI tests verify gain routing and reject values outside bounds.",
-      "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 with local prerecorded Guitar-TECHS DI at 48 kHz stereo / 48,000 frames. The +6.0206 dB wet RMS ratio is 1.9952623; default peak is 0.1428316, the 40 ms repeat peak is 0.1013918, and the 1,500 ms repeat peak is 0. Active WASM effect state is 1,049,128 B.",
-      "windows": "Full CTest includes the Windows WASAPI parser/callback test, which passes range, routing, audible echo, finite-output, and no-callback-allocation assertions. make -s windows-cross-build passes the MinGW host build. Physical Windows playback was not run.",
-      "performance": "make -s bench-rhythm-tap-input-gain runs three paired 20,000-call profiles at 48 kHz stereo / 128 frames on a Ryzen 9 5950X Release build. All profiles have zero deadline misses and process allocations. p95 unity/+6.0206 dB pairs are 0.510/0.464%, 0.317/0.410%, and 0.448/0.316% of the 2.6667 ms callback budget; variation in sign means no stable marginal delta is established. Native state is 1,049,240 B; active WASM state is 1,049,128 B; no ring, buffer, or fixed latency is added.",
-      "documentation": "Canonical Fractal record, comparison, effects matrix, implementation checklist, audio compatibility note, README, latency report, and research-state are synchronized. Documentation/research validation is recorded in the published ledger commit."
+      "native": "make -s test-rhythm-tap-delay passes defaults, disabled-offset identity, additive-equivalence, endpoint clamps, coexistence with Input Gain, bounds/non-finite handling, and no process allocation. Offline CLI assertions verify the equivalent Mix output and reject offsets outside ±50 pp.",
+      "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 Play with the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Enabled +25 pp at base Mix 25% matches static Mix 50%; +50 pp and −50 pp match the 100% and 0% endpoints with maximum sample error 0. The latest capture reports peak 0.1428316, 90,368 active samples, and 1,049,128 B active WASM state.",
+      "windows": "make -s test-windows-host passes the WASAPI parser and callback regressions for defaults, range, invalid values, wrong-effect rejection, finite configured output, and zero callback allocations. make -s windows-cross-build passes the MinGW live-host build. Physical Windows endpoint playback was not run.",
+      "full_suite": "make -s test passes 168/168 CTests, 13 audio-fixture safety tests, 6 effect-descriptor tests, and 1 Chrome startup-race test. make -s test-docs verifies 330 source requirements and 352 tracked rows.",
+      "performance": "The fresh three-run Ryzen 9 5950X Linux Release benchmark uses 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), and 20,000 measured calls/profile. Global Mix Off/On p95 shares are 0.635/0.501%, 0.368/0.471%, and 0.302/0.296%; changes vary in sign, so no stable marginal CPU cost is established. Every profile had zero deadline misses and process allocations. Native state remains 1,049,240 B; active WASM effect state remains 1,049,128 B.",
+      "documentation": "Canonical brand/FRACTAL.md, flagship comparison, Effects Matrix, audio compatibility, README, implementation checklist, and latency report are synchronized. The previous browser fixture-length self-test failure was corrected in commit 85102e6674640c2c5d17a54df64e2da4116a957a; the full suite passes now."
     },
     "remaining": [
-      "Human listening and comparison against a physical Fractal processor remain manual.",
-      "Balance, Bypass Mode, Global Mix, and spillover are not implemented; no Fractal parity is claimed.",
+      "Human listening and physical comparison against a Fractal processor remain manual.",
       "Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
       "Physical Windows output and sustained Android/Linux/Windows device timing remain manual.",
-      "The broad make -s web-test self-test reported missing browser fixture/state markers; its cause remains to be diagnosed. The focused Rhythm Tap browser test passes."
+      "Balance, Bypass Mode, and spillover remain incomplete on the project Rhythm Tap stage.",
+      "The guide does not publish the Rhythm Tap-specific Global Mix equation; this project offset is not Fractal parity."
     ],
     "official_source": {
       "urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
         "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
         "https://www.fractalaudio.com/fm9-downloads/"
       ]
     },
     "source_urls": [
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
       "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
       "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "This adds a project-authored effect-input gain control to existing Rhythm Tap Delay ID 75 and adds no picker row. The official guide documents the input-gain role and dry-path behavior, not the project bounds, default, DSP, routing implementation, or sound."
+    "qualification": "The project-only control adds a local clamped percentage-point offset to Rhythm Tap's stored Mix and does not expose Fractal's shared preset/global Effects Mix assignment. The November 2026 guide documents the control and common scope, not the algorithm-specific equation or the project's bounds/defaults/DSP. No settings, DSP, or sound parity is claimed."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -5490,23 +5498,80 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "This adds a project-authored effect-input gain control to existing Rhythm Tap Delay ID 75 and adds no picker row. The official guide documents the input-gain role and dry-path behavior, not the project bounds, default, DSP, routing implementation, or sound."
+    },
+    {
+      "name": "Fractal FM9-family Rhythm Tap Delay — Global Mix",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored effect-local Global Mix on existing Rhythm Tap Delay picker ID 75; no picker or active-model count change.",
+      "category": "Delay",
+      "picker_index": 75,
+      "display_number": 76,
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+          "revision": "November 2026; printed p. 4. Checked 2026-12-11. Defines Global Mix as an opt-in ±50% offset through global Effects Mix."
+        },
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "revision": "November 2026; printed p. 104. Checked 2026-12-11. Lists Global Mix on the Rhythm Tap Mix page; does not state its mix law."
+        },
+        {
+          "title": "FM9 Downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11; v12.0 is listed for FM9 Original and Turbo, without a separate Mark II Turbo entry."
+        }
+      ],
+      "documented_controls": "The November 2026 Blocks Guide's common Mix/Level definitions (printed p. 4) describe Global Mix as an opt-in ±50% offset applied using the global Effects Mix parameter. The Rhythm Tap Mix page (printed p. 104) lists Global Mix. Neither passage defines the Rhythm Tap-specific combination equation or guarantees concurrent availability with other blocks. The FM9 Downloads page lists v12.0 for Original/Turbo but not Mark II Turbo separately; device firmware is unknown.",
+      "project_controls": "Existing Delay picker ID 75 has a project-authored Global Mix switch defaulting Off and an offset defaulting to 0 percentage points, bounded to ±50 pp. When enabled, effective Mix is clamp(base Mix + offset pp / 100, 0, 1). This remains effect-local; there is no shared preset/global Effects Mix assignment, and no Fractal mix-law, setting, DSP, or sound parity is claimed. Browser/WASM payload length is 36; Global Mix enable and offset are indices 34 and 35. The effective value is calculated when parameters change, adding no state, per-sample operation, buffer, ring storage, fixed latency, or callback allocation.",
+      "status": "Implementation commit 737c327928535da0c623905280ceb57eeace846a is verified at origin/main (737c327928535da0c623905280ceb57eeace846a); focused/full tests, local-guitar browser, Windows build, and paired performance checks pass. The prior broad browser self-test fixture-length failure was corrected in commit 85102e6674640c2c5d17a54df64e2da4116a957a.",
+      "verification": {
+        "native": "make -s test-rhythm-tap-delay passes defaults, disabled-offset identity, additive-equivalence, endpoint clamps, coexistence with Input Gain, bounds/non-finite handling, and no process allocation. Offline CLI assertions verify the equivalent Mix output and reject offsets outside ±50 pp.",
+        "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 Play with the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Enabled +25 pp at base Mix 25% matches static Mix 50%; +50 pp and −50 pp match the 100% and 0% endpoints with maximum sample error 0. The latest capture reports peak 0.1428316, 90,368 active samples, and 1,049,128 B active WASM state.",
+        "windows": "make -s test-windows-host passes the WASAPI parser and callback regressions for defaults, range, invalid values, wrong-effect rejection, finite configured output, and zero callback allocations. make -s windows-cross-build passes the MinGW live-host build. Physical Windows endpoint playback was not run.",
+        "full_suite": "make -s test passes 168/168 CTests, 13 audio-fixture safety tests, 6 effect-descriptor tests, and 1 Chrome startup-race test. make -s test-docs verifies 330 source requirements and 352 tracked rows.",
+        "performance": "The fresh three-run Ryzen 9 5950X Linux Release benchmark uses 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), and 20,000 measured calls/profile. Global Mix Off/On p95 shares are 0.635/0.501%, 0.368/0.471%, and 0.302/0.296%; changes vary in sign, so no stable marginal CPU cost is established. Every profile had zero deadline misses and process allocations. Native state remains 1,049,240 B; active WASM effect state remains 1,049,128 B.",
+        "documentation": "Canonical brand/FRACTAL.md, flagship comparison, Effects Matrix, audio compatibility, README, implementation checklist, and latency report are synchronized. The previous browser fixture-length self-test failure was corrected in commit 85102e6674640c2c5d17a54df64e2da4116a957a; the full suite passes now."
+      },
+      "remaining": [
+        "Human listening and physical comparison against a Fractal processor remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+        "Physical Windows output and sustained Android/Linux/Windows device timing remain manual.",
+        "Balance, Bypass Mode, and spillover remain incomplete on the project Rhythm Tap stage.",
+        "The guide does not publish the Rhythm Tap-specific Global Mix equation; this project offset is not Fractal parity."
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "The project-only control adds a local clamped percentage-point offset to Rhythm Tap's stored Mix and does not expose Fractal's shared preset/global Effects Mix assignment. The November 2026 guide documents the control and common scope, not the algorithm-specific equation or the project's bounds/defaults/DSP. No settings, DSP, or sound parity is claimed."
     }
   ],
   "previous_checkpoint": {
-    "name": "Melofty AXOM MAX Delay High/Low Cut release-note follow-up — generic Standard Delay ID 21",
-    "date": "2026-12-11",
-    "category": "Delay",
-    "picker_index": 21,
-    "display_number": 22,
-    "status": "Feature implementation commit 8cfaf5a5d63a8d1d2fdd13bc7952155537bf2075 is verified on origin/main at zero ahead/behind; native, local-guitar browser/WASM, Windows host/cross-build, documentation, and CPU/memory checks pass. Manual and target-device checks remain."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Rhythm Tap Delay — effect-input gain",
     "date": "2026-12-11",
     "category": "Delay",
     "picker_index": 75,
     "display_number": 76,
     "status": "Implementation commit a99d7582b7f0db787fe901fd9dc4185c3c3c8300 is verified at origin/main (a99d7582b7f0db787fe901fd9dc4185c3c3c8300); focused/full tests, local-guitar browser, Windows build, and paired performance checks pass. The broad browser self-test still has a fixture/state-marker failure."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Rhythm Tap Delay — Global Mix",
+    "date": "2026-12-11",
+    "category": "Delay",
+    "picker_index": 75,
+    "display_number": 76,
+    "status": "Implementation commit 737c327928535da0c623905280ceb57eeace846a is verified at origin/main (737c327928535da0c623905280ceb57eeace846a); focused/full tests, local-guitar browser, Windows build, and paired performance checks pass. The prior broad browser self-test fixture-length failure was corrected in commit 85102e6674640c2c5d17a54df64e2da4116a957a."
   },
   "next_research": [
     {
@@ -8257,6 +8322,63 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "This adds a project-authored effect-input gain control to existing Rhythm Tap Delay ID 75 and adds no picker row. The official guide documents the input-gain role and dry-path behavior, not the project bounds, default, DSP, routing implementation, or sound."
+    },
+    {
+      "name": "Fractal FM9-family Rhythm Tap Delay — Global Mix",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored effect-local Global Mix on existing Rhythm Tap Delay picker ID 75; no picker or active-model count change.",
+      "category": "Delay",
+      "picker_index": 75,
+      "display_number": 76,
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+          "revision": "November 2026; printed p. 4. Checked 2026-12-11. Defines Global Mix as an opt-in ±50% offset through global Effects Mix."
+        },
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "revision": "November 2026; printed p. 104. Checked 2026-12-11. Lists Global Mix on the Rhythm Tap Mix page; does not state its mix law."
+        },
+        {
+          "title": "FM9 Downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11; v12.0 is listed for FM9 Original and Turbo, without a separate Mark II Turbo entry."
+        }
+      ],
+      "documented_controls": "The November 2026 Blocks Guide's common Mix/Level definitions (printed p. 4) describe Global Mix as an opt-in ±50% offset applied using the global Effects Mix parameter. The Rhythm Tap Mix page (printed p. 104) lists Global Mix. Neither passage defines the Rhythm Tap-specific combination equation or guarantees concurrent availability with other blocks. The FM9 Downloads page lists v12.0 for Original/Turbo but not Mark II Turbo separately; device firmware is unknown.",
+      "project_controls": "Existing Delay picker ID 75 has a project-authored Global Mix switch defaulting Off and an offset defaulting to 0 percentage points, bounded to ±50 pp. When enabled, effective Mix is clamp(base Mix + offset pp / 100, 0, 1). This remains effect-local; there is no shared preset/global Effects Mix assignment, and no Fractal mix-law, setting, DSP, or sound parity is claimed. Browser/WASM payload length is 36; Global Mix enable and offset are indices 34 and 35. The effective value is calculated when parameters change, adding no state, per-sample operation, buffer, ring storage, fixed latency, or callback allocation.",
+      "status": "Implementation commit 737c327928535da0c623905280ceb57eeace846a is verified at origin/main (737c327928535da0c623905280ceb57eeace846a); focused/full tests, local-guitar browser, Windows build, and paired performance checks pass. The prior broad browser self-test fixture-length failure was corrected in commit 85102e6674640c2c5d17a54df64e2da4116a957a.",
+      "verification": {
+        "native": "make -s test-rhythm-tap-delay passes defaults, disabled-offset identity, additive-equivalence, endpoint clamps, coexistence with Input Gain, bounds/non-finite handling, and no process allocation. Offline CLI assertions verify the equivalent Mix output and reject offsets outside ±50 pp.",
+        "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 Play with the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Enabled +25 pp at base Mix 25% matches static Mix 50%; +50 pp and −50 pp match the 100% and 0% endpoints with maximum sample error 0. The latest capture reports peak 0.1428316, 90,368 active samples, and 1,049,128 B active WASM state.",
+        "windows": "make -s test-windows-host passes the WASAPI parser and callback regressions for defaults, range, invalid values, wrong-effect rejection, finite configured output, and zero callback allocations. make -s windows-cross-build passes the MinGW live-host build. Physical Windows endpoint playback was not run.",
+        "full_suite": "make -s test passes 168/168 CTests, 13 audio-fixture safety tests, 6 effect-descriptor tests, and 1 Chrome startup-race test. make -s test-docs verifies 330 source requirements and 352 tracked rows.",
+        "performance": "The fresh three-run Ryzen 9 5950X Linux Release benchmark uses 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), and 20,000 measured calls/profile. Global Mix Off/On p95 shares are 0.635/0.501%, 0.368/0.471%, and 0.302/0.296%; changes vary in sign, so no stable marginal CPU cost is established. Every profile had zero deadline misses and process allocations. Native state remains 1,049,240 B; active WASM effect state remains 1,049,128 B.",
+        "documentation": "Canonical brand/FRACTAL.md, flagship comparison, Effects Matrix, audio compatibility, README, implementation checklist, and latency report are synchronized. The previous browser fixture-length self-test failure was corrected in commit 85102e6674640c2c5d17a54df64e2da4116a957a; the full suite passes now."
+      },
+      "remaining": [
+        "Human listening and physical comparison against a Fractal processor remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+        "Physical Windows output and sustained Android/Linux/Windows device timing remain manual.",
+        "Balance, Bypass Mode, and spillover remain incomplete on the project Rhythm Tap stage.",
+        "The guide does not publish the Rhythm Tap-specific Global Mix equation; this project offset is not Fractal parity."
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "The project-only control adds a local clamped percentage-point offset to Rhythm Tap's stored Mix and does not expose Fractal's shared preset/global Effects Mix assignment. The November 2026 guide documents the control and common scope, not the algorithm-specific equation or the project's bounds/defaults/DSP. No settings, DSP, or sound parity is claimed."
     }
   ],
   "constraints": [
@@ -8269,7 +8391,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Reconcile the remaining six-model comparison and research queue against the current picker, then choose the next exact-source-supported implementation gap. Skip source audits already complete as documentation-limited (including Prime Up Tune and Stadium Mutant Filter) unless new primary-source evidence appears; continue one tested and published checkpoint at a time.",
+    "next_feature": "Next source-audited candidate: project-authored Balance for existing Rhythm Tap Delay ID 75. The November 2026 Blocks Guide common control definition says Balance attenuates the opposite channel and affects wet and dry output; it gives no Rhythm Tap range, law, or mono behavior. Use a centered identity default and clearly project-authored limits; then resume the six-model comparison queue and retain the independent expression-volume, footswitch-display, and general-research cursors.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }
