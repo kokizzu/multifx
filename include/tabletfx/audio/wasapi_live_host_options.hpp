@@ -30,6 +30,7 @@ struct WasapiLiveHostOptions {
     ChorusParameters chorus{};
     WasapiStandardDelayConfig standard_delay{};
     StepTremoloParameters step_tremolo{};
+    StereoHarmonicTremoloParameters stereo_harmonic_tremolo{};
     effects::PitchSequenceParameters pitch_sequence{};
     XR1GlobalEQParameters output_eq{};
 

@@ -212,6 +212,7 @@ bool parse_wasapi_live_host_options(
     bool chorus_option_seen = false;
     bool standard_delay_option_seen = false;
     bool step_tremolo_option_seen = false;
+    bool stereo_harmonic_tremolo_option_seen = false;
     bool pitch_sequence_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -953,6 +954,58 @@ bool parse_wasapi_live_host_options(
             step_tremolo_option_seen = true;
             continue;
         }
+        if (option == "--stereo-harmonic-tremolo-rate-hz" ||
+            option == "--stereo-harmonic-tremolo-depth" ||
+            option == "--stereo-harmonic-tremolo-crossover-hz" ||
+            option == "--stereo-harmonic-tremolo-width" ||
+            option == "--stereo-harmonic-tremolo-mix" ||
+            option == "--stereo-harmonic-tremolo-smoothing-ms") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--stereo-harmonic-tremolo-rate-hz") {
+                if (value < 0.05F || value > 15.0F) {
+                    error = "--stereo-harmonic-tremolo-rate-hz must be within 0.05..15 Hz";
+                    return false;
+                }
+                parsed.stereo_harmonic_tremolo.rate_hz = value;
+            } else if (option == "--stereo-harmonic-tremolo-depth") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--stereo-harmonic-tremolo-depth must be within 0..1";
+                    return false;
+                }
+                parsed.stereo_harmonic_tremolo.depth = value;
+            } else if (option == "--stereo-harmonic-tremolo-crossover-hz") {
+                if (value < 80.0F || value > 6000.0F) {
+                    error = "--stereo-harmonic-tremolo-crossover-hz must be within 80..6000 Hz";
+                    return false;
+                }
+                parsed.stereo_harmonic_tremolo.crossover_hz = value;
+            } else if (option == "--stereo-harmonic-tremolo-width") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--stereo-harmonic-tremolo-width must be within 0..1";
+                    return false;
+                }
+                parsed.stereo_harmonic_tremolo.stereo_width = value;
+            } else if (option == "--stereo-harmonic-tremolo-mix") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--stereo-harmonic-tremolo-mix must be within 0..1";
+                    return false;
+                }
+                parsed.stereo_harmonic_tremolo.mix = value;
+            } else {
+                if (value < 0.0F || value > 100.0F) {
+                    error = "--stereo-harmonic-tremolo-smoothing-ms must be within 0..100 ms";
+                    return false;
+                }
+                parsed.stereo_harmonic_tremolo.smoothing_ms = value;
+            }
+            stereo_harmonic_tremolo_option_seen = true;
+            continue;
+        }
         if (option == "--prime-drum-accent-select") {
             if (argument >= arguments.size()) {
                 error = "--prime-drum-accent-select requires kick, snare, hi-hat, tom, or crash";
@@ -1574,6 +1627,12 @@ bool parse_wasapi_live_host_options(
     if (pitch_sequence_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::pitch_sequence) {
         error = "Pitch Sequence controls require --effect pitch-sequence";
+        return false;
+    }
+    if (stereo_harmonic_tremolo_option_seen &&
+        parsed.selected_effect !=
+            WasapiLiveEffectId::stereo_harmonic_tremolo) {
+        error = "Stereo Harmonic Tremolo controls require --effect stereo-harmonic-tremolo";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

@@ -35,7 +35,8 @@ void print_usage(const char* executable) {
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
                  "four-band-resonator|multi-delay|room-reverb|hall-reverb|plex-delay|"
-                 "rhythm-tap-delay|chorus|delay|step-tremolo|pitch-sequence]"
+                 "rhythm-tap-delay|chorus|delay|step-tremolo|pitch-sequence|"
+                 "stereo-harmonic-tremolo]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -111,6 +112,12 @@ void print_usage(const char* executable) {
                  " [--pitch-sequence-freeze-window-ms 10..120]"
                  " [--pitch-sequence-mix-percent 0..100]"
                  " [--pitch-sequence-level-percent 0..200]"
+                 " [--stereo-harmonic-tremolo-rate-hz 0.05..15]"
+                 " [--stereo-harmonic-tremolo-depth 0..1]"
+                 " [--stereo-harmonic-tremolo-crossover-hz 80..6000]"
+                 " [--stereo-harmonic-tremolo-width 0..1]"
+                 " [--stereo-harmonic-tremolo-mix 0..1]"
+                 " [--stereo-harmonic-tremolo-smoothing-ms 0..100]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -151,6 +158,9 @@ void print_usage(const char* executable) {
               << "pitch-sequence uses the project-authored Pitch/Glitch/sample-loop "
                  "Freeze processor; its sequence defaults stopped, and all controls "
                  "are project settings, not Fender parameter or sound parity.\n"
+              << "stereo-harmonic-tremolo uses the project-authored alternating-band "
+                 "processor and its own defaults; CLI controls are not Fender values "
+                 "or sound parity.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
                  "Loudness mappings from the documented control roles; "
                  "defaults are Drive 0.25, Freq 0.5, Loudness 0 dB.\n"
@@ -308,6 +318,13 @@ int main(int argc, char** argv) {
             tabletfx::audio::WasapiLiveEffectId::pitch_sequence &&
         !processor.configure_pitch_sequence(options.pitch_sequence)) {
         std::cerr << "Could not configure Pitch Sequence before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::stereo_harmonic_tremolo &&
+        !processor.configure_stereo_harmonic_tremolo(
+            options.stereo_harmonic_tremolo)) {
+        std::cerr << "Could not configure Stereo Harmonic Tremolo before WASAPI startup.\n";
         return 1;
     }
 

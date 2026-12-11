@@ -780,6 +780,12 @@ Release benchmark, AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame blocks, 2.66667 m
 | Default parameters | 0.05% | 0.05% | 0.09% | 0.24% | 1.23% | 136 B |
 | Worst LFO/stereo settings | 0.05% | 0.07% | 0.09% | 0.31% | 2.05% | 136 B |
 
+### Windows WASAPI host route (2026-12-11)
+
+The live host exposes the existing project-authored effect as `--effect stereo-harmonic-tremolo`. The route adds no DSP delay line or fixed sample latency. The existing effect state is **136 B**; the containing WASAPI processor object is **5,656 B**. At 48 kHz stereo/128 frames on the local Linux Release host, a 1,024-callback smoke measurement with project settings Rate 4.25 Hz, Depth 0.8, Crossover 650 Hz, Stereo Width 0.9, Mix 0.75, and Smoothing 2 ms reported p50/p95/p99/max of **0.0690/0.0694/0.0814/0.8734%** of the 2.667 ms callback budget, with **0/1,024** deadline misses and **0** callback allocations. This times the full project processor callback, including its host wrapper, bypassed output EQ, and limiter; it excludes Windows WASAPI endpoint, COM, and device scheduling and is not an isolated effect-only delta or a Windows/device guarantee.
+
+The host callback also processed 48,000 frames from the existing local Guitar-TECHS stereo DI: output-vs-dry RMS difference was **0.01818910**, shared-effect comparison RMS error was **0.00000000**, and callback allocations remained zero. `make -s test-windows-host`, `make -s windows-cross-build`, and the full 168/168 CTest suite pass. Physical Windows endpoint playback and listening remain manual; these are project measurements and make no Fender DSP or sound-parity claim.
+
 ## Line 6 Helix Stadium Ratchet — project-authored (2026-11-30)
 
 At 48 kHz stereo, the default 125 ms capture uses 48,088 B native state; the project maximum of 2.0 s / 96,000 frames uses 768,088 B. These totals include the effect object and capture storage. The maximum-setting test checks the exact configured byte bound and confirms shorter/re-expanded configurations reuse the allocation. `process()` performs no heap allocation. The ordinary dry input path has zero fixed sample latency; the repeated snippet cannot begin until capture completes (125 ms default, up to 2 s). This capture wait is separate from fixed input-path latency.

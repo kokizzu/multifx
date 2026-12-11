@@ -35,6 +35,7 @@
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/xr1_global_eq.hpp"
 #include "tabletfx/effects/step_tremolo.hpp"
+#include "tabletfx/effects/stereo_harmonic_tremolo.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
@@ -70,6 +71,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     step_tremolo,
     hall_reverb,
     pitch_sequence,
+    stereo_harmonic_tremolo,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -150,6 +152,9 @@ public:
     // Configure the project Pitch Sequence before configure_runtime().
     [[nodiscard]] bool configure_pitch_sequence(
         const effects::PitchSequenceParameters& parameters) noexcept;
+    // Configure the project Stereo Harmonic Tremolo before runtime startup.
+    [[nodiscard]] bool configure_stereo_harmonic_tremolo(
+        const StereoHarmonicTremoloParameters& parameters) noexcept;
     // Queue one project band bypass change. The audio callback consumes it and
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
@@ -170,6 +175,8 @@ public:
     [[nodiscard]] bool request_prime_drum_machine_outro() noexcept;
     [[nodiscard]] std::size_t global_output_eq_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t pitch_sequence_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t stereo_harmonic_tremolo_memory_bytes()
+        const noexcept;
     // Latest compressor attenuation snapshot, excluding makeup/output gain.
     // The audio callback publishes it with a lock-free atomic store.
     [[nodiscard]] float compressor_gain_reduction_db() const noexcept {
@@ -224,6 +231,7 @@ private:
     ChorusParameters chorus_config_{};
     WasapiStandardDelayConfig standard_delay_config_{};
     StepTremoloParameters step_tremolo_config_{};
+    StereoHarmonicTremoloParameters stereo_harmonic_tremolo_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
     std::unique_ptr<PlateReverb> plate_reverb_;
@@ -236,6 +244,7 @@ private:
     std::unique_ptr<Chorus> chorus_;
     std::unique_ptr<Delay> standard_delay_;
     std::unique_ptr<StepTremolo> step_tremolo_;
+    std::unique_ptr<StereoHarmonicTremolo> stereo_harmonic_tremolo_;
     effects::PitchSequenceParameters pitch_sequence_config_{};
     std::unique_ptr<effects::PitchSequence> pitch_sequence_;
     std::unique_ptr<Effect> compressor_effect_;
