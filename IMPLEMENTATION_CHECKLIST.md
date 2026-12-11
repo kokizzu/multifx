@@ -618,6 +618,7 @@ Status marks in the first column mean: [x] implemented and verified, [~] partial
 - [x] On Ryzen 9 5950X Release at 48 kHz stereo/128 frames (2.667 ms callback), native effect state is 12,472 B for each voice count and browser/WASM effect state is 12,436 B. There is no fixed algorithmic latency and processing allocates nothing. p50/p95/p99/p99.9 callback load is 0.059/0.076/0.109/0.303% at 1 voice, 0.117/0.169/0.198/1.044% at 2, 0.174/0.177/0.178/0.422% at 4, and 0.248/0.310/0.492/0.746% at 8. A 105.7% maximum at two voices was a host scheduling spike, not steady DSP cost; full table is in `LATENCY_AND_QUALITY.md`.
 - [ ] Human listening, physical FM9 behavior, target-device timing, installed firmware, and exact Mark II Turbo applicability remain open. Do not claim Fractal controls, DSP, latency, or sound parity.
 - [x] The separate project-authored Delay Time/Minimum Delay and Delay Range controls are completed in the checkpoint above; the prior center/depth values were preserved by conversion.
+- [x] Rechecked the exact current official source on 2026-12-11: the FM9 Downloads page links the November 2026, 114-page Blocks Guide, whose printed pp. 25–26 confirm Delay Time/Minimum Delay 0.1–50 ms and Delay Range 1–40 ms. The earlier June 2023 citation is preserved as historical evidence. FM9 v12.0 listing names Original/Turbo only; exact Mark II Turbo applicability and installed firmware remain unknown.
 
 ## Fractal FM9-family Basic Chorus Tempo (2026-11-26)
 

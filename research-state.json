@@ -1886,7 +1886,12 @@
       "date": "2026-11-26",
       "picker_index": 16,
       "category": "Modulation",
-      "status": "verified; project-authored Minimum Delay and Delay Range controls with legacy conversion, native/offline/browser tests, full suites, Windows build, diff-check, and callback benchmarks pass; manual/device checks remain"
+      "source_revision": "Rechecked 2026-12-11 against the official FM9 Downloads-linked Blocks Guide: November 2026 edition, printed pp. 25–26; confirms Minimum Delay 0.1–50 ms and Delay Range 1–40 ms. The earlier June 2023 citation is retained in the comparison as historical.",
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "status": "verified; project-authored Minimum Delay and Delay Range controls with legacy conversion, native/offline/browser tests, full suites, Windows build, diff-check, and callback benchmarks pass; November 2026 source revalidated 2026-12-11; manual/device checks remain"
     },
     {
       "name": "Fender Tone Master Pro Electric Flanger Filter mode and Tap Division",
