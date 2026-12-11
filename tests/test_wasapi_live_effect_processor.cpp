@@ -165,7 +165,7 @@ bool test_live_host_option_parser() {
                         plex_delay_bad_division_args, options, error),
                 "reject Plex Delay LFO options on other effects and invalid bounds")) return false;
 
-    constexpr std::array<std::string_view, 22U> rhythm_tap_args{
+    constexpr std::array<std::string_view, 26U> rhythm_tap_args{
         "--effect", "rhythm-tap-delay",
         "--rhythm-tap-repeat-count", "2",
         "--rhythm-tap-time", "1", "1",
@@ -174,7 +174,9 @@ bool test_live_host_option_parser() {
         "--rhythm-tap-tempo-bpm", "90",
         "--rhythm-tap-feedback-percent", "0",
         "--rhythm-tap-input-gain-db", "6.0206",
-        "--rhythm-tap-mix", "100",
+        "--rhythm-tap-mix", "50",
+        "--rhythm-tap-global-mix", "on",
+        "--rhythm-tap-global-mix-offset-pp", "25",
         "--rhythm-tap-mono", "on"};
     if (!expect(parse_wasapi_live_host_options(
                     rhythm_tap_args, options, error) &&
@@ -189,7 +191,9 @@ bool test_live_host_option_parser() {
                     options.rhythm_tap_delay.feedback_percent == 0.0F &&
                     std::abs(options.rhythm_tap_delay.input_gain_db - 6.0206F) <
                         1.0e-4F &&
-                    options.rhythm_tap_delay.common.mix == 1.0F &&
+                    options.rhythm_tap_delay.common.mix == 0.5F &&
+                    options.rhythm_tap_delay.common.global_mix_enabled &&
+                    options.rhythm_tap_delay.common.global_mix_offset == 25.0F &&
                     options.rhythm_tap_delay.common.mono,
                 "parse Windows Rhythm Tap custom pattern and mix controls")) return false;
     constexpr std::array<std::string_view, 4U> rhythm_tap_bad_count_args{
@@ -198,13 +202,28 @@ bool test_live_host_option_parser() {
         "--effect", "peak-limiter", "--rhythm-tap-mix", "50"};
     constexpr std::array<std::string_view, 4U> rhythm_tap_bad_input_gain_args{
         "--effect", "rhythm-tap-delay", "--rhythm-tap-input-gain-db", "13"};
+    constexpr std::array<std::string_view, 4U> rhythm_tap_bad_global_offset_args{
+        "--effect", "rhythm-tap-delay",
+        "--rhythm-tap-global-mix-offset-pp", "51"};
+    constexpr std::array<std::string_view, 4U> rhythm_tap_bad_global_switch_args{
+        "--effect", "rhythm-tap-delay",
+        "--rhythm-tap-global-mix", "sometimes"};
+    constexpr std::array<std::string_view, 4U> rhythm_tap_wrong_global_effect_args{
+        "--effect", "peak-limiter",
+        "--rhythm-tap-global-mix-offset-pp", "10"};
     if (!expect(!parse_wasapi_live_host_options(
                     rhythm_tap_bad_count_args, options, error) &&
                     !parse_wasapi_live_host_options(
                         rhythm_tap_wrong_effect_args, options, error) &&
                     !parse_wasapi_live_host_options(
-                        rhythm_tap_bad_input_gain_args, options, error),
-                "reject invalid Rhythm Tap counts and mismatched effect controls")) return false;
+                        rhythm_tap_bad_input_gain_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        rhythm_tap_bad_global_offset_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        rhythm_tap_bad_global_switch_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        rhythm_tap_wrong_global_effect_args, options, error),
+                "reject invalid Rhythm Tap counts, Global Mix, and mismatched effect controls")) return false;
 
     constexpr std::array<std::string_view, 6U> multi_delay_slope_args{
         "--effect", "multi-delay",
@@ -2590,14 +2609,16 @@ int main() {
     }
 
     {
-        constexpr std::array<std::string_view, 22U> rhythm_args{
+        constexpr std::array<std::string_view, 26U> rhythm_args{
             "--effect", "rhythm-tap-delay",
             "--rhythm-tap-repeat-count", "2",
             "--rhythm-tap-time", "1", "1",
             "--rhythm-tap-time", "2", "1",
             "--rhythm-tap-feedback-percent", "0",
             "--rhythm-tap-input-gain-db", "6.0206",
-            "--rhythm-tap-mix", "100",
+            "--rhythm-tap-mix", "50",
+            "--rhythm-tap-global-mix", "on",
+            "--rhythm-tap-global-mix-offset-pp", "50",
             "--rhythm-tap-mono", "on",
             "--rhythm-tap-quantize", "free",
             "--rhythm-tap-tempo-bpm", "120"};

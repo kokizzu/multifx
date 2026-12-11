@@ -37,10 +37,14 @@ double budget_percent(double elapsed_us) {
     return elapsed_us * 100.0 / kCallbackBudgetUs;
 }
 
-bool run_profile(std::string_view name, float input_gain_db) {
+bool run_profile(std::string_view name, float input_gain_db,
+                 bool global_mix_enabled = false,
+                 float global_mix_offset = 0.0F) {
     tabletfx::RhythmTapDelayParameters parameters;
     parameters.common.tap_count = 4U;
     parameters.common.mix = 0.35F;
+    parameters.common.global_mix_enabled = global_mix_enabled;
+    parameters.common.global_mix_offset = global_mix_offset;
     parameters.feedback_percent = 25.0F;
     parameters.input_gain_db = input_gain_db;
     parameters.tap_time_values = {70.0F, 110.0F, 150.0F, 210.0F,
@@ -88,6 +92,8 @@ bool run_profile(std::string_view name, float input_gain_db) {
     std::sort(durations.begin(), durations.end());
     std::cout << name
               << " input_gain_db=" << input_gain_db
+              << " global_mix_enabled=" << (global_mix_enabled ? "true" : "false")
+              << " global_mix_offset_pp=" << global_mix_offset
               << " callbacks=" << kMeasuredCallbacks
               << " block_frames=" << kBlockFrames
               << " channels=" << kChannels
@@ -128,5 +134,20 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     const bool unity_ok = run_profile("rhythm_tap_input_gain_unity", 0.0F);
     const bool boosted_ok = run_profile("rhythm_tap_input_gain_plus_6db", 6.0206F);
-    return unity_ok && boosted_ok ? 0 : 1;
+    constexpr std::array<std::string_view, 3U> disabled_names{
+        "rhythm_tap_global_mix_disabled_run_1",
+        "rhythm_tap_global_mix_disabled_run_2",
+        "rhythm_tap_global_mix_disabled_run_3"};
+    constexpr std::array<std::string_view, 3U> enabled_names{
+        "rhythm_tap_global_mix_enabled_run_1",
+        "rhythm_tap_global_mix_enabled_run_2",
+        "rhythm_tap_global_mix_enabled_run_3"};
+    bool global_mix_ok = true;
+    for (std::size_t run = 0U; run < disabled_names.size(); ++run) {
+        global_mix_ok = run_profile(disabled_names[run], 0.0F, false, 20.0F) &&
+                        global_mix_ok;
+        global_mix_ok = run_profile(enabled_names[run], 0.0F, true, 20.0F) &&
+                        global_mix_ok;
+    }
+    return unity_ok && boosted_ok && global_mix_ok ? 0 : 1;
 }

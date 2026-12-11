@@ -3979,6 +3979,33 @@ def check_rhythm_tap_delay(executable: Path) -> None:
         output = root / "rhythm-tap.wav"
         baseline_output = root / "rhythm-tap-unity.wav"
         write_pcm16(source, sample_rate, input_samples)
+
+        def render_mix(output_path: Path, mix: int, global_mix: str,
+                       offset_pp: int) -> tuple[float, ...]:
+            result = subprocess.run(
+                [
+                    str(executable), "render", str(source), str(output_path),
+                    "--rhythm-tap-delay", "--rhythm-tap-repeat-count", "2",
+                    "--rhythm-tap-time", "1", "1", "--rhythm-tap-time", "2", "1",
+                    "--rhythm-tap-feedback-percent", "0",
+                    "--rhythm-tap-input-gain-db", "0",
+                    "--rhythm-tap-mix", str(mix), "--rhythm-tap-mono", "on",
+                    "--rhythm-tap-global-mix", global_mix,
+                    "--rhythm-tap-global-mix-offset-pp", str(offset_pp),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode != 0 or "frames=64" not in result.stdout:
+                raise AssertionError(
+                    "Rhythm Tap CLI rejected or failed to enable Global Mix: "
+                    f"status={result.returncode}, stderr={result.stderr!r}, "
+                    f"stdout={result.stdout!r}"
+                )
+            data = output_path.read_bytes()
+            return struct.unpack("<" + "f" * len(input_samples), data[44:])
+
         result = subprocess.run(
             [
                 str(executable), "render", str(source), str(output),
@@ -4034,6 +4061,16 @@ def check_rhythm_tap_delay(executable: Path) -> None:
             raise AssertionError(
                 "6.0206 dB Rhythm Tap input gain should double the wet echo: "
                 f"unity={baseline[8]}, boosted={actual[8]}"
+            )
+
+        adjusted_mix = render_mix(root / "global-mix.wav", 50, "on", 50)
+        static_full_wet = render_mix(root / "static-full-wet.wav", 100, "off", 0)
+        mix_error = max(abs(left - right)
+                        for left, right in zip(adjusted_mix, static_full_wet))
+        if mix_error > 1.0e-6:
+            raise AssertionError(
+                "Rhythm Tap Global Mix +50 pp at base 50% should match static 100% Mix: "
+                f"maximum sample error {mix_error}"
             )
 
         quantized_source = root / "quantized-impulse.wav"
@@ -4097,6 +4134,23 @@ def check_rhythm_tap_delay(executable: Path) -> None:
             raise AssertionError(
                 "Rhythm Tap CLI should reject input gain outside -24..12 dB: "
                 f"status={invalid_gain.returncode}, stderr={invalid_gain.stderr!r}"
+            )
+        invalid_global_offset = subprocess.run(
+            [
+                str(executable), "render", str(source),
+                str(root / "invalid-global-mix-offset.wav"),
+                "--rhythm-tap-delay", "--rhythm-tap-global-mix-offset-pp", "51",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if (invalid_global_offset.returncode == 0 or
+                "within -50..50 pp" not in invalid_global_offset.stderr):
+            raise AssertionError(
+                "Rhythm Tap CLI should reject Global Mix offsets outside ±50 pp: "
+                f"status={invalid_global_offset.returncode}, "
+                f"stderr={invalid_global_offset.stderr!r}"
             )
 
 

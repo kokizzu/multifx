@@ -343,6 +343,81 @@ void test_rhythm_tap_custom_spacing_quantize_and_bounds() {
             "project-defined feedback, repeat-count, and interval bounds must be enforced");
 }
 
+void test_rhythm_tap_project_global_mix_routing_and_bounds() {
+    auto parameters = tabletfx::RhythmTapDelayParameters{};
+    parameters.common = impulse_parameters();
+    parameters.common.tap_count = 1U;
+    parameters.common.mix = 0.25F;
+    parameters.common.decay_percent = 0.0F;
+    parameters.feedback_percent = 0.0F;
+    parameters.tap_time_values.fill(1.0F);
+
+    tabletfx::RhythmTapDelay defaults(8000.0F, 1U, parameters);
+    require(!defaults.parameters().common.global_mix_enabled &&
+                defaults.parameters().common.global_mix_offset == 0.0F,
+            "Rhythm Tap Global Mix must default Off at 0 pp");
+
+    const auto render = [](tabletfx::RhythmTapDelayParameters configured) {
+        tabletfx::RhythmTapDelay delay(8000.0F, 1U, configured);
+        std::array<float, 64U> audio{};
+        audio[0] = 0.25F;
+        delay.process(audio, 1U);
+        return audio;
+    };
+    const auto baseline = render(parameters);
+    auto disabled_offset = parameters;
+    disabled_offset.common.global_mix_offset = 20.0F;
+    require(render(disabled_offset) == baseline,
+            "stored Rhythm Tap offset must be inert while Global Mix is Off");
+
+    auto enabled_offset = disabled_offset;
+    enabled_offset.common.global_mix_enabled = true;
+    auto equivalent_mix = parameters;
+    equivalent_mix.common.mix = 0.45F;
+    require(audio_near(render(enabled_offset), render(equivalent_mix)) &&
+                enabled_offset.common.mix == parameters.common.mix,
+            "enabled Rhythm Tap offset must add percentage points without changing base Mix");
+
+    auto upper_clamp = parameters;
+    upper_clamp.common.mix = 0.75F;
+    upper_clamp.common.global_mix_enabled = true;
+    upper_clamp.common.global_mix_offset = 50.0F;
+    auto full_wet = parameters;
+    full_wet.common.mix = 1.0F;
+    require(audio_near(render(upper_clamp), render(full_wet)),
+            "Rhythm Tap Global Mix must clamp its upper effective Mix to 100%");
+
+    auto lower_clamp = parameters;
+    lower_clamp.common.global_mix_enabled = true;
+    lower_clamp.common.global_mix_offset = -50.0F;
+    auto full_dry = parameters;
+    full_dry.common.mix = 0.0F;
+    require(audio_near(render(lower_clamp), render(full_dry)),
+            "Rhythm Tap Global Mix must clamp its lower effective Mix to 0%");
+
+    upper_clamp.common.global_mix_offset = 51.0F;
+    tabletfx::RhythmTapDelay bounded(8000.0F, 1U, upper_clamp);
+    require(bounded.parameters().common.global_mix_offset == 50.0F,
+            "Rhythm Tap project offset must stay within ±50 pp");
+    upper_clamp.common.global_mix_offset =
+        std::numeric_limits<float>::quiet_NaN();
+    bounded.set_parameters(upper_clamp);
+    require(bounded.parameters().common.global_mix_offset == 0.0F,
+            "non-finite Rhythm Tap offset must safely fall back to 0 pp");
+
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    std::array<float, 64U> allocation_probe{};
+    allocation_probe[0] = 0.25F;
+    for (unsigned iteration = 0U; iteration < 20U; ++iteration) {
+        bounded.process(allocation_probe, 1U);
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    require(allocations_after == allocations_before,
+            "Rhythm Tap Global Mix must not allocate during processing");
+}
+
 void test_rhythm_tap_effect_input_gain_preserves_dry_path() {
     tabletfx::RhythmTapDelayParameters unity_parameters;
     unity_parameters.common = impulse_parameters();
@@ -491,6 +566,7 @@ int main() {
         test_tempo_division_and_tap_count_change();
         test_impulse_output_filters_mono_and_reset();
         test_rhythm_tap_custom_spacing_quantize_and_bounds();
+        test_rhythm_tap_project_global_mix_routing_and_bounds();
         test_rhythm_tap_effect_input_gain_preserves_dry_path();
         test_rhythm_tap_feedback_repeats_pattern_and_processing_allocates_nothing();
         test_memory_cap_channel_mismatch_and_no_process_allocations();

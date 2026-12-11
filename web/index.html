@@ -3045,6 +3045,7 @@
       </div>
       <div class="effect-parameter-group" aria-label="Rhythm Tap Delay controls">
         <h3>Rhythm Tap Delay · project-authored</h3>
+        <p class="hint">Global Mix is a project-only opt-in offset for this block: <code>clamp(base Mix + offset pp / 100, 0%, 100%)</code>, with a default of Off/0 pp. The Fractal guide describes a shared ±50% Effects Mix offset but does not specify the Rhythm Tap combination law; the project's additive rule, slider resolution and local scope do not claim Fractal behavior or preset-wide control.</p>
         <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">November 2026 Fractal Audio Blocks Guide</a> describes Rhythm Tap as a Ten-Tap-derived type with custom intervals in milliseconds or quantized divs, Learn-by-tapping, per-tap level, and final-repeat feedback for repeating the whole pattern. Shared controls include Decay, stereo Spread, Pan Shape/Alpha, Low/High Cut, Mix, and Level. The guide excludes Delay Time/Tempo, Number of Taps, Shuffle, and Ratio from this type; this project adds an explicit pattern-length control because the manual gives Tap Time 1–10 but no Number of Taps control. Bounds, defaults, feedback ceiling, DSP, and learn-button interaction are project-authored; no Fractal sound/control parity is claimed. The guide covers the FM9 family; FM9 v12.0 notes name Original and Turbo without separately naming Mk II Turbo, so applicability to that revision is a family inference. Installed firmware is unknown.</p>
         <div class="gain-controls">
           <label class="mix-control" for="rhythm-tap-repeat-count"><span>Pattern repeats · project control</span><output for="rhythm-tap-repeat-count">4 repeats</output><input id="rhythm-tap-repeat-count" type="range" min="1" max="10" step="1" value="4"></label>
@@ -3061,6 +3062,10 @@
           <label class="mix-control" for="rhythm-tap-mix"><span>Mix</span><output for="rhythm-tap-mix">25%</output><input id="rhythm-tap-mix" type="range" min="0" max="100" step="1" value="25"></label>
           <label class="mix-control" for="rhythm-tap-level-db"><span>Wet level</span><output for="rhythm-tap-level-db">0 dB</output><input id="rhythm-tap-level-db" type="range" min="-24" max="12" step="0.5" value="0"></label>
           <label class="slicer-sync" for="rhythm-tap-mono"><input id="rhythm-tap-mono" type="checkbox"><span>Mono echo input</span></label>
+        </div>
+        <div class="gain-controls" aria-label="Project-only Rhythm Tap Global Mix">
+          <label class="slicer-sync" for="rhythm-tap-global-mix-enabled"><input id="rhythm-tap-global-mix-enabled" type="checkbox"><span>Project Global Mix · opt-in</span></label>
+          <label class="mix-control" for="rhythm-tap-global-mix-offset-pp"><span>Project Mix offset</span><output for="rhythm-tap-global-mix-offset-pp">0 pp</output><input id="rhythm-tap-global-mix-offset-pp" type="range" min="-50" max="50" step="1" value="0" disabled></label>
         </div>
         <details class="tap-levels" open>
           <summary>Inter-tap intervals · 1–2000 ms or 1–16 divs (project bounds)</summary>

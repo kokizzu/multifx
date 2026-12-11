@@ -2138,6 +2138,37 @@ Options parse_options(int argc, char** argv, int first) {
             options.rhythm_tap_delay_enabled = true;
             continue;
         }
+        if (key == "--rhythm-tap-global-mix") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(
+                    "Missing value for --rhythm-tap-global-mix");
+            }
+            const std::string_view value(argv[++i]);
+            if (value == "on") {
+                options.rhythm_tap_delay.common.global_mix_enabled = true;
+            } else if (value == "off") {
+                options.rhythm_tap_delay.common.global_mix_enabled = false;
+            } else {
+                throw std::invalid_argument(
+                    "Rhythm Tap Global Mix must be on or off");
+            }
+            options.rhythm_tap_delay_enabled = true;
+            continue;
+        }
+        if (key == "--rhythm-tap-global-mix-offset-pp") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(
+                    "Missing value for --rhythm-tap-global-mix-offset-pp");
+            }
+            const float value = parse_float(key, argv[++i]);
+            if (value < -50.0F || value > 50.0F) {
+                throw std::invalid_argument(
+                    "Rhythm Tap Global Mix offset must be within -50..50 pp");
+            }
+            options.rhythm_tap_delay.common.global_mix_offset = value;
+            options.rhythm_tap_delay_enabled = true;
+            continue;
+        }
         if (key == "--rhythm-tap-mono") {
             if (i + 1 >= argc) {
                 throw std::invalid_argument(
@@ -7023,6 +7054,8 @@ void print_usage() {
                    " [--rhythm-tap-tempo-bpm 20..300]"
                    " [--rhythm-tap-feedback-percent 0..95]"
                    " [--rhythm-tap-input-gain-db -24..12] [--rhythm-tap-mix 0..100]"
+                   " [--rhythm-tap-global-mix on|off]"
+                   " [--rhythm-tap-global-mix-offset-pp -50..50]"
                    " [--rhythm-tap-mono on|off] (project-authored defaults/ranges)\n"
                    "                 [--rhythmic-slicer] [--rhythmic-slicer-tempo-sync on|off]"
                    " [--rhythmic-slicer-tempo-bpm 30..300]"

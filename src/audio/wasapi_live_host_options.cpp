@@ -647,6 +647,29 @@ bool parse_wasapi_live_host_options(
             rhythm_tap_option_seen = true;
             continue;
         }
+        if (option == "--rhythm-tap-global-mix") {
+            if (argument >= arguments.size() ||
+                !parse_boolean(
+                    arguments[argument++],
+                    parsed.rhythm_tap_delay.common.global_mix_enabled)) {
+                error = "--rhythm-tap-global-mix requires on or off";
+                return false;
+            }
+            rhythm_tap_option_seen = true;
+            continue;
+        }
+        if (option == "--rhythm-tap-global-mix-offset-pp") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < -50.0F || value > 50.0F) {
+                error = "--rhythm-tap-global-mix-offset-pp must be within -50..50";
+                return false;
+            }
+            parsed.rhythm_tap_delay.common.global_mix_offset = value;
+            rhythm_tap_option_seen = true;
+            continue;
+        }
         if (option == "--chorus-phase-reverse") {
             if (argument >= arguments.size()) {
                 error = "--chorus-phase-reverse requires none, left, right, or both";

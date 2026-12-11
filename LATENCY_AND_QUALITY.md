@@ -3810,3 +3810,20 @@ Both maximum measured calls remained below the 2.6667 ms deadline; the high-perc
 | 3 | +6.0206 dB | 0.314% | 0.316% | 0.514% | 0.645% | 1.082% | 0 / 0 |
 
 The paired p95 differences are −0.046, +0.093, and −0.132 percentage points, varying in sign with host timing; no stable marginal CPU delta can be claimed. All runs produced finite output, no missed 2.6667 ms deadlines, and no processing allocations. Native owned state is 1,049,240 B (+8 B from the previous Rhythm Tap build); active WASM effect state is 1,049,128 B (+8 B). The gain is cached on parameter changes and adds one multiply per input sample only when non-unity. It adds no ring/buffer storage and no fixed latency; the existing delayed wet path retains its prior delay behavior, and dry output remains immediate. These isolated callback measurements do not establish Android, Windows, Linux-device or full-chain cost.
+
+## Fractal FM9-family Rhythm Tap Delay Global Mix — CPU and memory (2026-12-11)
+
+The November 2026 Fractal Audio Blocks Guide lists Global Mix on the Rhythm Tap Mix page (printed p. 104) and defines it as an opt-in ±50% offset controlled by global Effects Mix (printed p. 4). It does not specify Rhythm Tap's combination law. TabletFX's effect-local project offset is clamped and combined with base Mix when parameters change; the audio callback receives the existing effective Mix and adds no per-sample operation. This implementation does not expose a shared preset/global Effects Mix control or claim Fractal DSP/settings parity.
+
+The isolated Linux Release benchmark ran on an AMD Ryzen 9 5950X at 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), with 3,000 warm-up and 20,000 measured callbacks per profile. Each pair stores +20 percentage points; the Off profile leaves the switch disabled, and the On profile enables it. Percentages are processor-call time divided by one callback budget.
+
+| Paired run | Profile | p50 | p95 | p99 | p99.9 | Max | Misses / process allocations |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Global Mix Off | 0.360% | 0.635% | 0.858% | 1.385% | 5.433% | 0 / 0 |
+| 1 | Global Mix +20 pp | 0.293% | 0.501% | 0.602% | 0.882% | 2.582% | 0 / 0 |
+| 2 | Global Mix Off | 0.294% | 0.368% | 0.530% | 0.842% | 7.248% | 0 / 0 |
+| 2 | Global Mix +20 pp | 0.294% | 0.471% | 0.552% | 0.975% | 5.277% | 0 / 0 |
+| 3 | Global Mix Off | 0.294% | 0.302% | 0.495% | 0.851% | 10.669% | 0 / 0 |
+| 3 | Global Mix +20 pp | 0.294% | 0.296% | 0.487% | 0.777% | 4.203% | 0 / 0 |
+
+The paired p95 changes (−0.134, +0.103, −0.006 percentage points) vary in sign and do not establish a stable marginal cost. Every run produced finite output, zero deadline misses, and zero `process()` allocations. The highest enabled p95 is 0.501% (about 13.36 μs of 2.667 ms); observed max-call outliers are below the callback deadline. Native state remains 1,049,240 B and active WASM effect state 1,049,128 B; Global Mix adds no state or buffer and no fixed latency. These isolated desktop measurements do not predict full-chain or target-device CPU use.
