@@ -85,6 +85,8 @@ void print_usage(const char* executable) {
                  " [--rhythm-tap-mix 0..100] [--rhythm-tap-mono on|off]"
                  " [--delay-tempo-sync on|off] [--delay-tempo-bpm 20..300]"
                  " [--delay-tap-division <note-division>]"
+                 " [--delay-repeat-filters on|off]"
+                 " [--delay-low-cut-hz 20..1000] [--delay-high-cut-hz 2000..20000]"
                  " [--chorus-phase-reverse none|left|right|both]"
                  " [--step-tremolo-rate-hz 0.05..20]"
                  " [--step-tremolo-depth 0..1] [--step-tremolo-count 1..16]"
@@ -411,6 +413,12 @@ int main(int argc, char** argv) {
         std::cout << ", tempo_sync="
                   << (options.standard_delay.tempo_sync ? "on" : "off")
                   << ", tempo_bpm=" << options.standard_delay.tempo_bpm
+                  << ", repeat_filters="
+                  << (options.standard_delay.repeat_filters_enabled ? "on" : "off")
+                  << ", repeat_low_cut_hz="
+                  << options.standard_delay.repeat_low_cut_hz
+                  << ", repeat_high_cut_hz="
+                  << options.standard_delay.repeat_high_cut_hz
                   << " (project-authored choices)";
     }
     if (options.selected_effect ==

@@ -900,6 +900,7 @@ const DEFAULT_PARAMETERS = {
   delay: [350, 0.25, 0.25],
   delayGlobalMix: [0, 0],
   delayTrailsOnBypass: false,
+  delayRepeatFilters: [0, 120, 6000],
   delayBbd: false,
   delayBbdMode: false,
   delayTape: [0, 0.45, 0.35, 0.3, 0.08, 6],
@@ -6533,6 +6534,11 @@ const delayFeedback = document.querySelector("#delay-feedback");
 const delayFeedbackValue = document.querySelector("#delay-feedback-value");
 const delayMix = document.querySelector("#delay-mix");
 const delayMixValue = document.querySelector("#delay-mix-value");
+const delayRepeatFiltersEnabled = document.querySelector("#delay-repeat-filters-enabled");
+const delayRepeatLowCut = document.querySelector("#delay-repeat-low-cut-hz");
+const delayRepeatLowCutValue = document.querySelector("#delay-repeat-low-cut-hz-value");
+const delayRepeatHighCut = document.querySelector("#delay-repeat-high-cut-hz");
+const delayRepeatHighCutValue = document.querySelector("#delay-repeat-high-cut-hz-value");
 const delayGlobalMixEnabled = document.querySelector("#delay-global-mix-enabled");
 const delayGlobalMixOffset = document.querySelector("#delay-global-mix-offset");
 const delayGlobalMixOffsetValue = document.querySelector("#delay-global-mix-offset-value");
@@ -14423,10 +14429,16 @@ function updateDelay(keepPreset = false) {
   const division = Number(delayDivision.value);
   const feedback = Number(delayFeedback.value);
   const mix = Number(delayMix.value);
+  const repeatFiltersEnabled = delayRepeatFiltersEnabled.checked;
+  const repeatLowCutHz = Number(delayRepeatLowCut.value);
+  const repeatHighCutHz = Number(delayRepeatHighCut.value);
   const globalMixEnabled = delayGlobalMixEnabled.checked;
   const globalMixOffset = Number(delayGlobalMixOffset.value) / 100;
   const trailsOnBypass = delayTrailsOnBypass.checked;
   DEFAULT_PARAMETERS.delay = [delayMsNumber, feedback, mix];
+  DEFAULT_PARAMETERS.delayRepeatFilters = [
+    repeatFiltersEnabled ? 1 : 0, repeatLowCutHz, repeatHighCutHz,
+  ];
   DEFAULT_PARAMETERS.delayGlobalMix = [globalMixEnabled ? 1 : 0, globalMixOffset];
   DEFAULT_PARAMETERS.delayTrailsOnBypass = trailsOnBypass;
   DEFAULT_PARAMETERS.delayTempo = [tempoSync ? 1 : 0, bpm, division];
@@ -14434,12 +14446,21 @@ function updateDelay(keepPreset = false) {
   delayBpmValue.value = `${bpm.toFixed(0)} BPM`;
   delayFeedbackValue.value = `${Math.round(feedback * 100)}%`;
   delayMixValue.value = `${Math.round(mix * 100)}%`;
+  delayRepeatLowCutValue.value = `${repeatLowCutHz.toFixed(0)} Hz`;
+  delayRepeatHighCutValue.value = `${(repeatHighCutHz / 1000).toFixed(
+    repeatHighCutHz % 1000 === 0 ? 0 : 1,
+  )} kHz`;
   delayGlobalMixOffsetValue.value = `${globalMixOffset > 0 ? "+" : ""}${Math.round(globalMixOffset * 100)} pp`;
   if (workletNode) {
     workletNode.port.postMessage({
       type: "delay",
       value: { tempoSync, delayMs: delayMsNumber, bpm, division, feedback, mix,
         globalMixEnabled, globalMixOffset, trailsOnBypass },
+    });
+    workletNode.port.postMessage({
+      type: "delay-repeat-filters",
+      value: { enabled: repeatFiltersEnabled, lowCutHz: repeatLowCutHz,
+        highCutHz: repeatHighCutHz },
     });
   }
 }
@@ -16375,6 +16396,7 @@ for (const controls of delayMultiTapInputs) {
   }
 }
 for (const control of [delayMode, delayMs, delayBpm, delayDivision, delayFeedback, delayMix,
+  delayRepeatFiltersEnabled, delayRepeatLowCut, delayRepeatHighCut,
   delayGlobalMixEnabled, delayGlobalMixOffset]) {
   control.addEventListener("input", () => updateDelay());
   control.addEventListener("change", () => updateDelay());
@@ -35657,6 +35679,9 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
     division: delayDivision.value,
     feedback: delayFeedback.value,
     mix: delayMix.value,
+    repeatFiltersEnabled: delayRepeatFiltersEnabled.checked,
+    repeatLowCut: delayRepeatLowCut.value,
+    repeatHighCut: delayRepeatHighCut.value,
     character: delayCharacter.value,
     globalMixEnabled: delayGlobalMixEnabled.checked,
     globalMixOffset: delayGlobalMixOffset.value,
@@ -35676,9 +35701,13 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
         reference.channels !== 2 || decodedAudio.numberOfChannels !== 2) {
       throw new Error("Standard Delay division smoke requires the local stereo guitar DI fixture.");
     }
+    const channels = reference.channels;
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const tapTempoButton = document.querySelector("#delay-tap-tempo");
     const tapTempoStatus = document.querySelector("#delay-tap-tempo-status");
+    const repeatFilterEnabled = document.querySelector("#delay-repeat-filters-enabled");
+    const repeatLowCut = document.querySelector("#delay-repeat-low-cut-hz");
+    const repeatHighCut = document.querySelector("#delay-repeat-high-cut-hz");
     const options = [...delayDivision.options];
     const expectedDivisions = [
       "Whole", "Dotted half", "Half", "Dotted quarter", "Quarter",
@@ -35696,6 +35725,18 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
     if (!tapTempoButton || !tapTempoStatus ||
         tapTempoStatus.getAttribute("aria-live") !== "polite") {
       throw new Error("Standard Delay is missing its accessible Tap Tempo control or status.");
+    }
+    if (!repeatFilterEnabled || !repeatLowCut || !repeatHighCut) {
+      throw new Error("Standard Delay repeat-cut controls are missing.");
+    }
+    if (repeatFilterEnabled.checked || repeatLowCut.value !== "120" ||
+        repeatHighCut.value !== "6000" ||
+        DEFAULT_PARAMETERS.delayRepeatFilters?.join(",") !== "0,120,6000") {
+      throw new Error("Standard Delay repeat cuts must default off at the project 120 Hz / 6 kHz reference values.");
+    }
+    if (repeatLowCut.min !== "20" || repeatLowCut.max !== "1000" ||
+        repeatHighCut.min !== "2000" || repeatHighCut.max !== "20000") {
+      throw new Error("Standard Delay repeat-cut project bounds changed unexpectedly.");
     }
 
     const clickTaps = (timestamps) => {
@@ -35767,6 +35808,10 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
       reference.samples.length,
       Math.floor(audioContext.sampleRate * 0.6) * reference.channels,
     );
+    const repeatSamplesToCapture = Math.min(
+      reference.samples.length,
+      Math.floor(audioContext.sampleRate * 0.95) * reference.channels,
+    );
     const captureDivision = async (division) => {
       delayDivision.value = String(division);
       updateDelay(true);
@@ -35799,7 +35844,71 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
     const sixtyFourth = await captureDivision(13);
     const memoryAfterSixtyFourth = effectMemory[effectIndex];
 
-    const channels = reference.channels;
+    delayMode.value = "free";
+    delayMs.value = "350";
+    delayFeedback.value = "0.75";
+    delayMix.value = "1";
+    const captureRepeatFilterProfile = async (enabled) => {
+      repeatFilterEnabled.checked = enabled;
+      repeatLowCut.value = "700";
+      repeatHighCut.value = "2500";
+      for (const control of [repeatFilterEnabled, repeatLowCut, repeatHighCut]) {
+        control.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      if (DEFAULT_PARAMETERS.delayRepeatFilters.join(",") !==
+          `${enabled ? 1 : 0},700,2500`) {
+        throw new Error(`Standard Delay repeat-filter controls were not serialized: ${DEFAULT_PARAMETERS.delayRepeatFilters}.`);
+      }
+      await waitForBrowserSmokeWorkletBarrier(false);
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({
+        type: "capture-reset", startOnInput: true, resetChainAtInput: true,
+      });
+      await waitForBrowserSmokeWorkletBarrier(false);
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Standard Delay repeat-filter playback.")),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, repeatSamplesToCapture);
+      await stopBrowserSmokePlaybackAndWait();
+      return new Float32Array(captureBuffer).slice(0, repeatSamplesToCapture);
+    };
+    const repeatFiltersOff = await captureRepeatFilterProfile(false);
+    const repeatMemoryOff = effectMemory[effectIndex];
+    const repeatFiltersOn = await captureRepeatFilterProfile(true);
+    const repeatMemoryOn = effectMemory[effectIndex];
+    const repeatFrames = Math.floor(Math.min(
+      repeatFiltersOff.length, repeatFiltersOn.length,
+    ) / channels);
+    let dryDifferenceSquares = 0;
+    let repeatDifferenceSquares = 0;
+    const dryFrames = Math.min(repeatFrames, Math.floor(audioContext.sampleRate * 0.3));
+    for (let frame = 0; frame < repeatFrames; frame += 1) {
+      for (let channel = 0; channel < channels; channel += 1) {
+        const index = frame * channels + channel;
+        const difference = repeatFiltersOff[index] - repeatFiltersOn[index];
+        if (frame < dryFrames) dryDifferenceSquares += difference * difference;
+        else repeatDifferenceSquares += difference * difference;
+      }
+    }
+    const dryDifferenceRms = Math.sqrt(
+      dryDifferenceSquares / Math.max(1, dryFrames * channels),
+    );
+    const repeatDifferenceRms = Math.sqrt(
+      repeatDifferenceSquares / Math.max(1, (repeatFrames - dryFrames) * channels),
+    );
+    if (dryDifferenceRms > 1.0e-5 || repeatDifferenceRms < 1.0e-5 ||
+        repeatMemoryOff !== repeatMemoryOn) {
+      throw new Error(`Standard Delay repeat-cut Play check failed: dryRms=${dryDifferenceRms}, repeatsRms=${repeatDifferenceRms}, memory=${repeatMemoryOff}/${repeatMemoryOn}.`);
+    }
+
     const frameCount = Math.floor(Math.min(thirtySecond.length, sixtyFourth.length) / channels);
     const compareAtShift = (shift, stride) => {
       const leftStart = Math.max(0, shift);
@@ -35856,6 +35965,14 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
         { value: 13, label: "Sixty-fourth", expectedDelayMs: 31.25 },
       ],
       comparison: best,
+      repeatFilters: {
+        default: [0, 120, 6000],
+        activeProfile: [1, 700, 2500],
+        dryPathDifferenceRms: dryDifferenceRms,
+        repeatDifferenceRms,
+        memoryBytesOff: repeatMemoryOff,
+        memoryBytesOn: repeatMemoryOn,
+      },
       activeEffectMemoryBytes: memoryAfterThirtySecond,
       memoryDeltaOnDivisionChangeBytes: memoryAfterSixtyFourth - memoryAfterThirtySecond,
       playOutputPeak: peak,
@@ -35871,6 +35988,9 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
     delayDivision.value = previousControls.division;
     delayFeedback.value = previousControls.feedback;
     delayMix.value = previousControls.mix;
+    delayRepeatFiltersEnabled.checked = previousControls.repeatFiltersEnabled;
+    delayRepeatLowCut.value = previousControls.repeatLowCut;
+    delayRepeatHighCut.value = previousControls.repeatHighCut;
     delayCharacter.value = previousControls.character;
     delayGlobalMixEnabled.checked = previousControls.globalMixEnabled;
     delayGlobalMixOffset.value = previousControls.globalMixOffset;

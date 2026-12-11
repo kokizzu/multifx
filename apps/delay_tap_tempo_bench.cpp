@@ -37,8 +37,9 @@ double budget_percent(double microseconds) {
     return microseconds * 100.0 / kBudgetUs;
 }
 
-bool run_profile(bool tempo_retarget_stress) {
+bool run_profile(bool tempo_retarget_stress, bool repeat_filters_enabled) {
     tabletfx::Delay delay(kSampleRate, kChannels, 2000.0F, 250.0F, 0.35F, 0.3F);
+    delay.configure_repeat_filters(repeat_filters_enabled, 120.0F, 6000.0F);
     if (tempo_retarget_stress) {
         delay.configure_tempo(120.0F, tabletfx::DelayDivision::quarter,
                               0.35F, 0.3F);
@@ -86,8 +87,9 @@ bool run_profile(bool tempo_retarget_stress) {
     }
 
     std::sort(durations.begin(), durations.end());
-    std::cout << (tempo_retarget_stress ? "delay_tap_tempo_retarget_every_callback"
-                                        : "delay_tap_tempo_baseline")
+    std::cout << "delay_repeat_filters_"
+              << (repeat_filters_enabled ? "on" : "off")
+              << (tempo_retarget_stress ? "_tempo_retarget_every_callback" : "")
               << " callbacks=" << kMeasuredCallbacks
               << " block_frames=" << kBlockFrames
               << " channels=" << kChannels
@@ -96,6 +98,9 @@ bool run_profile(bool tempo_retarget_stress) {
               << kBudgetUs
               << " tempo_retarget_stress="
               << (tempo_retarget_stress ? "true" : "false")
+              << " repeat_filters_enabled="
+              << (repeat_filters_enabled ? "true" : "false")
+              << " repeat_low_cut_hz=120 repeat_high_cut_hz=6000"
               << " retarget_interval_callbacks="
               << (tempo_retarget_stress ? 1 : 0)
               << " memory_bytes=" << delay.memory_bytes()
@@ -132,7 +137,12 @@ void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
 int main() {
-    const bool baseline_ok = run_profile(false);
-    const bool retarget_stress_ok = run_profile(true);
-    return baseline_ok && retarget_stress_ok ? 0 : 1;
+    const bool filters_off_ok = run_profile(false, false);
+    const bool filters_on_ok = run_profile(false, true);
+    const bool retarget_stress_ok = run_profile(true, false);
+    const bool combined_stress_ok = run_profile(true, true);
+    return filters_off_ok && filters_on_ok && retarget_stress_ok &&
+                   combined_stress_ok
+        ? 0
+        : 1;
 }

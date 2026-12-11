@@ -93,6 +93,9 @@ struct WasapiStandardDelayConfig {
     bool tempo_sync = false;
     float tempo_bpm = 120.0F;
     DelayDivision tap_division = DelayDivision::quarter;
+    bool repeat_filters_enabled = false;
+    float repeat_low_cut_hz = 120.0F;
+    float repeat_high_cut_hz = 6000.0F;
 };
 
 [[nodiscard]] bool parse_wasapi_live_effect_id(

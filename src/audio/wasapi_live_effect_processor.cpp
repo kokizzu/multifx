@@ -524,6 +524,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                     standard_delay_config_.tempo_bpm,
                     standard_delay_config_.tap_division, 0.25F, 0.25F);
             }
+            prepared_standard_delay->configure_repeat_filters(
+                standard_delay_config_.repeat_filters_enabled,
+                standard_delay_config_.repeat_low_cut_hz,
+                standard_delay_config_.repeat_high_cut_hz);
         }
         if (selected_effect_ == WasapiLiveEffectId::step_tremolo) {
             prepared_step_tremolo = std::make_unique<StepTremolo>(

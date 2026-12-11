@@ -4038,6 +4038,18 @@
           <span>Feedback</span><output id="delay-feedback-value" for="delay-feedback">25%</output>
           <input id="delay-feedback" type="range" min="0" max="0.95" step="0.01" value="0.25">
         </label>
+        <label class="mix-control" for="delay-repeat-filters-enabled">
+          <span>Repeat Low/High Cut · project-authored</span>
+          <input id="delay-repeat-filters-enabled" type="checkbox">
+        </label>
+        <label class="mix-control" for="delay-repeat-low-cut-hz">
+          <span>Repeat Low Cut</span><output id="delay-repeat-low-cut-hz-value" for="delay-repeat-low-cut-hz">120 Hz</output>
+          <input id="delay-repeat-low-cut-hz" type="range" min="20" max="1000" step="10" value="120">
+        </label>
+        <label class="mix-control" for="delay-repeat-high-cut-hz">
+          <span>Repeat High Cut</span><output id="delay-repeat-high-cut-hz-value" for="delay-repeat-high-cut-hz">6 kHz</output>
+          <input id="delay-repeat-high-cut-hz" type="range" min="2000" max="20000" step="100" value="6000">
+        </label>
         <label class="mix-control" for="delay-mix">
           <span>Wet mix</span><output id="delay-mix-value" for="delay-mix">25%</output>
           <input id="delay-mix" type="range" min="0" max="1" step="0.01" value="0.25">
@@ -4056,6 +4068,7 @@
           <input id="delay-trails-on-bypass" type="checkbox">
         </label>
       </div>
+      <p class="hint">Repeat Low/High Cut is a project-authored first-order filter on the signal written back into the delay line; the direct dry signal is unchanged. Melofty MELOFTY app v1.9.2 notes mention High/Low Cut for Delay but do not identify the model, ranges, defaults, routing, or device firmware. This control does not claim Axom model or DSP parity.</p>
       <p class="hint">BBD Classic preserves the existing project coloration. BBD Mod applies a gentler project-authored saturation curve to the feedback path; this is a qualitative interpretation of HeadRush Prime v5.1’s Mode description and does not reproduce its DSP, bypass level matching, or feedback mapping. Both modes reuse the existing delay buffer and preserve the dry path. <a href="https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf" target="_blank" rel="noreferrer">HeadRush Prime v5.2.0 notes</a>.</p>
       <div id="delay-tape-controls" class="gain-controls" hidden aria-label="Tape echo saturation and speed controls">
         <label class="mix-control" for="delay-tape-saturation"><span>Tape saturation</span><output id="delay-tape-saturation-value" for="delay-tape-saturation">45%</output><input id="delay-tape-saturation" type="range" min="0" max="1" step="0.01" value="0.45"></label>

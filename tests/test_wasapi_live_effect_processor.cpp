@@ -1122,8 +1122,11 @@ bool test_standard_delay_option_parser() {
     std::string error;
     if (!expect(!options.standard_delay.tempo_sync &&
                     options.standard_delay.tempo_bpm == 120.0F &&
-                    options.standard_delay.tap_division == DelayDivision::quarter,
-                "standard Delay starts in free time with a safe 120 BPM reference")) return false;
+                    options.standard_delay.tap_division == DelayDivision::quarter &&
+                    !options.standard_delay.repeat_filters_enabled &&
+                    options.standard_delay.repeat_low_cut_hz == 120.0F &&
+                    options.standard_delay.repeat_high_cut_hz == 6000.0F,
+                "standard Delay starts in free time with repeat filters off and safe project reference values")) return false;
     constexpr std::array<std::string_view, 8U> tempo_args{
         "--effect", "delay", "--delay-tempo-sync", "on",
         "--delay-tempo-bpm", "92", "--delay-tap-division", "eighth"};
@@ -1131,14 +1134,138 @@ bool test_standard_delay_option_parser() {
         "--effect", "delay", "--delay-tempo-bpm", "301"};
     constexpr std::array<std::string_view, 4U> wrong_effect{
         "--effect", "peak-limiter", "--delay-tap-division", "eighth"};
+    constexpr std::array<std::string_view, 8U> repeat_filter_args{
+        "--effect", "delay", "--delay-repeat-filters", "on",
+        "--delay-low-cut-hz", "850", "--delay-high-cut-hz", "4200"};
+    constexpr std::array<std::string_view, 4U> invalid_low_cut{
+        "--effect", "delay", "--delay-low-cut-hz", "19"};
+    constexpr std::array<std::string_view, 4U> invalid_low_cut_max{
+        "--effect", "delay", "--delay-low-cut-hz", "1001"};
+    constexpr std::array<std::string_view, 4U> invalid_high_cut{
+        "--effect", "delay", "--delay-high-cut-hz", "1000"};
+    constexpr std::array<std::string_view, 4U> invalid_high_cut_min{
+        "--effect", "delay", "--delay-high-cut-hz", "1999"};
+    constexpr std::array<std::string_view, 4U> invalid_high_cut_max{
+        "--effect", "delay", "--delay-high-cut-hz", "20001"};
+    constexpr std::array<std::string_view, 4U> low_cut_min_bound{
+        "--effect", "delay", "--delay-low-cut-hz", "20"};
+    constexpr std::array<std::string_view, 4U> low_cut_max_bound{
+        "--effect", "delay", "--delay-low-cut-hz", "1000"};
+    constexpr std::array<std::string_view, 4U> high_cut_min_bound{
+        "--effect", "delay", "--delay-high-cut-hz", "2000"};
+    constexpr std::array<std::string_view, 4U> high_cut_max_bound{
+        "--effect", "delay", "--delay-high-cut-hz", "20000"};
+    constexpr std::array<std::string_view, 4U> wrong_filter_effect{
+        "--effect", "peak-limiter", "--delay-repeat-filters", "on"};
     return expect(parse_wasapi_live_host_options(tempo_args, options, error) &&
                       options.selected_effect == WasapiLiveEffectId::delay &&
                       options.standard_delay.tempo_sync &&
                       options.standard_delay.tempo_bpm == 92.0F &&
                       options.standard_delay.tap_division == DelayDivision::eighth &&
+                      parse_wasapi_live_host_options(repeat_filter_args, options, error) &&
+                      options.standard_delay.repeat_filters_enabled &&
+                      options.standard_delay.repeat_low_cut_hz == 850.0F &&
+                      options.standard_delay.repeat_high_cut_hz == 4200.0F &&
                       !parse_wasapi_live_host_options(invalid_bpm, options, error) &&
-                      !parse_wasapi_live_host_options(wrong_effect, options, error),
-                  "parse and validate standard Delay tempo startup options");
+                      !parse_wasapi_live_host_options(wrong_effect, options, error) &&
+                      !parse_wasapi_live_host_options(invalid_low_cut, options, error) &&
+                      !parse_wasapi_live_host_options(invalid_low_cut_max, options, error) &&
+                      !parse_wasapi_live_host_options(invalid_high_cut, options, error) &&
+                      !parse_wasapi_live_host_options(invalid_high_cut_min, options, error) &&
+                      !parse_wasapi_live_host_options(invalid_high_cut_max, options, error) &&
+                      parse_wasapi_live_host_options(low_cut_min_bound, options, error) &&
+                      options.standard_delay.repeat_low_cut_hz == 20.0F &&
+                      parse_wasapi_live_host_options(low_cut_max_bound, options, error) &&
+                      options.standard_delay.repeat_low_cut_hz == 1000.0F &&
+                      parse_wasapi_live_host_options(high_cut_min_bound, options, error) &&
+                      options.standard_delay.repeat_high_cut_hz == 2000.0F &&
+                      parse_wasapi_live_host_options(high_cut_max_bound, options, error) &&
+                      options.standard_delay.repeat_high_cut_hz == 20000.0F &&
+                      !parse_wasapi_live_host_options(wrong_filter_effect, options, error),
+                  "parse and validate standard Delay tempo and repeat-filter startup options");
+}
+
+bool test_standard_delay_repeat_filter_callback() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    tabletfx::audio::WasapiStandardDelayConfig filtered_config;
+    filtered_config.repeat_filters_enabled = true;
+    filtered_config.repeat_low_cut_hz = 120.0F;
+    filtered_config.repeat_high_cut_hz = 2000.0F;
+    WasapiLiveEffectProcessor baseline(WasapiLiveEffectId::delay);
+    WasapiLiveEffectProcessor filtered(
+        WasapiLiveEffectId::delay,
+        {}, // Mono guitar synth
+        {}, // Guitar graphic EQ
+        {}, // Greer Lightspeed
+        {}, // Gate expander
+        {}, // Adaptive noise reducer
+        {}, // Fractal Chromatic Pitch
+        {}, // Five-band Parametric EQ
+        {}, // Manual Through-Zero Flanger
+        {}, // Prime Drum Machine
+        {}, // Plate Reverb
+        {}, // Four-band Resonator
+        {}, // Multi-Delay
+        {}, // Room Reverb
+        {}, // Plex Delay
+        true, // Four-band Resonator enabled
+        {}, // Rhythm Tap Delay
+        {}, // Chorus
+        filtered_config);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(baseline.supported() && filtered.supported() &&
+                    baseline.configure_runtime(runtime) &&
+                    filtered.configure_runtime(runtime),
+                "prepare standard Delay and repeat-filter Windows host processors")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> baseline_output{};
+    std::array<float, 256U> filtered_output{};
+    double dry_difference_energy = 0.0;
+    double repeat_difference_energy = 0.0;
+    constexpr std::size_t kCallbacks = 240U;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const std::size_t absolute_frame = callback * 128U + frame;
+            const float phase = 6.28318530717958647692F *
+                8000.0F * static_cast<float>(absolute_frame) / 48000.0F;
+            const float sample = 0.2F * std::sin(phase);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline, input.data(), 2U, baseline_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &filtered, input.data(), 2U, filtered_output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < baseline_output.size(); ++sample) {
+            if (!std::isfinite(baseline_output[sample]) ||
+                !std::isfinite(filtered_output[sample])) {
+                return expect(false, "standard Delay repeat-filter output remains finite");
+            }
+            const double delta = static_cast<double>(filtered_output[sample]) -
+                                 baseline_output[sample];
+            if (callback < 110U) {
+                dry_difference_energy += delta * delta;
+            } else {
+                repeat_difference_energy += delta * delta;
+            }
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    return expect(dry_difference_energy < 1.0e-10 &&
+                      repeat_difference_energy > 1.0e-5 &&
+                      allocations_before == allocations_after &&
+                      baseline.ready() && filtered.ready() &&
+                      !baseline.callback_failed() && !filtered.callback_failed(),
+                  "standard Delay repeat cuts preserve dry input and filter delayed repeats without callback allocation");
 }
 
 bool test_tap_tempo_estimator() {
@@ -2249,6 +2376,7 @@ int main() {
     if (!test_step_tremolo_option_parser()) return 1;
     if (!test_step_tremolo_wasapi_path()) return 1;
     if (!test_standard_delay_option_parser()) return 1;
+    if (!test_standard_delay_repeat_filter_callback()) return 1;
     if (!test_tap_tempo_estimator()) return 1;
     if (!test_standard_delay_live_tap_tempo()) return 1;
 

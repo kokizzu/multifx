@@ -3270,6 +3270,12 @@ public:
             ->configure(delay_ms, feedback, mix);
     }
 
+    void configure_delay_repeat_filters(bool enabled, float low_cut_hz,
+                                        float high_cut_hz) noexcept {
+        static_cast<tabletfx::Delay*>(effects_[21].effect.get())
+            ->configure_repeat_filters(enabled, low_cut_hz, high_cut_hz);
+    }
+
     void configure_delay_global_mix(bool enabled, float offset) noexcept {
         static_cast<tabletfx::Delay*>(effects_[21].effect.get())
             ->configure_global_mix_offset(enabled, offset);
@@ -9833,6 +9839,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_delay(void* opaque, float delay_ms,
                                              float feedback, float mix) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_delay(delay_ms, feedback, mix);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_delay_repeat_filters(
+    void* opaque, std::uint32_t enabled, float low_cut_hz,
+    float high_cut_hz) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_delay_repeat_filters(
+            enabled != 0U, low_cut_hz, high_cut_hz);
     }
 }
 

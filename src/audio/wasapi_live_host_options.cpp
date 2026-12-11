@@ -450,6 +450,40 @@ bool parse_wasapi_live_host_options(
             standard_delay_option_seen = true;
             continue;
         }
+        if (option == "--delay-repeat-filters") {
+            bool enabled = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = "--delay-repeat-filters requires on or off";
+                return false;
+            }
+            parsed.standard_delay.repeat_filters_enabled = enabled;
+            standard_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--delay-low-cut-hz" || option == "--delay-high-cut-hz") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite frequency";
+                return false;
+            }
+            if (option == "--delay-low-cut-hz") {
+                if (value < 20.0F || value > 1000.0F) {
+                    error = "--delay-low-cut-hz must be within 20..1000 Hz";
+                    return false;
+                }
+                parsed.standard_delay.repeat_low_cut_hz = value;
+            } else {
+                if (value < 2000.0F || value > 20000.0F) {
+                    error = "--delay-high-cut-hz must be within 2000..20000 Hz";
+                    return false;
+                }
+                parsed.standard_delay.repeat_high_cut_hz = value;
+            }
+            standard_delay_option_seen = true;
+            continue;
+        }
         if (option == "--plex-delay-lfo-enabled" ||
             option == "--plex-delay-lfo-tempo-sync") {
             bool value = false;
@@ -1276,7 +1310,7 @@ bool parse_wasapi_live_host_options(
     }
     if (standard_delay_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::delay) {
-        error = "Standard Delay tempo controls require --effect delay";
+        error = "Standard Delay controls require --effect delay";
         return false;
     }
     if (plex_delay_option_seen &&

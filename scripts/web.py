@@ -151,6 +151,7 @@ def build_web() -> None:
         "_tf_chain_delay_storage_peak",
         "_tf_chain_delay_tap_sample",
         "_tf_chain_delay_write_frame", "_tf_chain_effect_enabled",
+        "_tf_chain_set_delay_repeat_filters",
         "_tf_chain_set_delay_trails_on_bypass",
         "_tf_chain_set_delay_tempo",
         "_tf_chain_set_delay_bbd_style", "_tf_chain_set_delay_bbd_mode",

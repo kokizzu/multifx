@@ -578,6 +578,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
        }
       const delay = parameters.delay || [350, 0.25, 0.25];
       module._tf_chain_set_delay(this.chain, ...delay);
+      const delayRepeatFilters = parameters.delayRepeatFilters || [0, 120, 6000];
+      module._tf_chain_set_delay_repeat_filters(
+        this.chain, delayRepeatFilters[0], delayRepeatFilters[1],
+        delayRepeatFilters[2],
+      );
       const delayGlobalMix = parameters.delayGlobalMix || [0, 0];
       module._tf_chain_set_delay_global_mix(
         this.chain, delayGlobalMix[0], delayGlobalMix[1],
@@ -2606,6 +2611,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.port.postMessage({
         type: "delay-trails-state", value: Boolean(delay.trailsOnBypass),
       });
+    } else if (message.type === "delay-repeat-filters" && this.ready) {
+      const filters = message.value;
+      this.module._tf_chain_set_delay_repeat_filters(
+        this.chain, filters.enabled ? 1 : 0, filters.lowCutHz,
+        filters.highCutHz,
+      );
     } else if (message.type === "delay-bbd" && this.ready) {
       this.module._tf_chain_set_delay_bbd_style(this.chain, message.value ? 1 : 0);
     } else if (message.type === "delay-character" && this.ready) {
