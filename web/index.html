@@ -381,7 +381,8 @@
           <label class="mix-control" for="fractal-diatonic-scale"><span>Scale</span><select id="fractal-diatonic-scale"><option value="0" selected>Major / Ionian</option><option value="1">Natural minor / Aeolian</option><option value="2">Dorian</option><option value="3">Phrygian</option><option value="4">Lydian</option><option value="5">Mixolydian</option><option value="6">Locrian</option><option value="7">Harmonic minor</option><option value="8">Melodic minor</option><option value="9">Major pentatonic</option><option value="10">Minor pentatonic</option><option value="11">Blues</option><option value="12">Chromatic</option><option value="13">Custom</option></select></label>
           <label class="mix-control" for="fractal-diatonic-mix"><span>Harmony mix</span><output id="fractal-diatonic-mix-value" for="fractal-diatonic-mix">50%</output><input id="fractal-diatonic-mix" type="range" min="0" max="100" step="1" value="50"></label>
           <label class="mix-control" for="fractal-diatonic-glide-ms"><span>Glide time</span><output id="fractal-diatonic-glide-ms-value" for="fractal-diatonic-glide-ms">0 ms</output><input id="fractal-diatonic-glide-ms" type="range" min="0" max="500" step="1" value="0"></label>
-          <label class="mix-control" for="fractal-diatonic-learn"><span>Learn key from played note</span><input id="fractal-diatonic-learn" type="checkbox"></label>
+          <label class="mix-control" for="fractal-diatonic-learn"><span>Learn key from current note source</span><input id="fractal-diatonic-learn" type="checkbox"></label>
+          <label class="mix-control" for="fractal-diatonic-guide-source"><span>Key-note source</span><select id="fractal-diatonic-guide-source"><option value="program" selected>Program input</option><option value="external-right">External guitar root · right channel</option></select></label>
         </div>
         <div id="fractal-diatonic-custom-scale-controls" class="gain-controls" hidden>
           <label class="mix-control" for="fractal-diatonic-custom-count"><span>Custom scale notes</span><select id="fractal-diatonic-custom-count"><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7" selected>7</option><option value="8">8</option></select></label>
@@ -396,6 +397,7 @@
           <label class="mix-control" data-fractal-diatonic-custom-note-wrap="7"><span>Note 8</span><input type="range" min="7" max="11" step="1" value="0" data-fractal-diatonic-custom-note="7"></label>
         </div>
         <div id="fractal-diatonic-voice-controls" class="fractal-voice-controls"></div>
+        <p id="fractal-diatonic-guide-status" class="hint">Program-only route: Learn follows the harmonizer input. To use a separate guitar root guide, choose synchronized stereo with vocalist/program on the left and a clean monophonic guitar root on the right.</p>
         <p class="hint">The note tracker adds control-response time before pitch shifting; the audio path itself uses the existing 256-sample shifter latency. Measurements are reported separately. Zero delay and feedback are the default; per-voice delay rings allocate only when selected.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Fractal Custom Shifter controls">

@@ -1063,6 +1063,12 @@ const fractalDiatonicGlobalControls = [
   document.querySelector("#fractal-diatonic-glide-ms"),
   document.querySelector("#fractal-diatonic-learn"),
 ];
+const fractalDiatonicGuideSource = document.querySelector(
+  "#fractal-diatonic-guide-source",
+);
+const fractalDiatonicGuideStatus = document.querySelector(
+  "#fractal-diatonic-guide-status",
+);
 const fractalDiatonicCustomScaleGroup = document.querySelector(
   "#fractal-diatonic-custom-scale-controls",
 );
@@ -10504,6 +10510,7 @@ async function loadFile(file, testOptions = null) {
     decodedAudio = audio;
     playbackOffset = 0;
     fileDetails.textContent = `${audio.numberOfChannels} ch · ${audio.sampleRate} Hz · ${audio.duration.toFixed(2)} s`;
+    updateFractalDiatonicHarmonizer();
     pendingProcessorOptions = testOptions;
     playButton.disabled = false;
     rewindButton.disabled = false;
@@ -10589,6 +10596,14 @@ async function startPlayback({
   alignSourceStartOnQuantum = false,
 } = {}) {
   if (!decodedAudio) return;
+  if (fractalDiatonicGuideSource.value === "external-right" &&
+      enabledEffects()[115] && decodedAudio.numberOfChannels !== 2) {
+    setAudioStatus(
+      "Guitar root-guide mode needs synchronized stereo audio: program on left, guitar root on right.",
+      "error",
+    );
+    return;
+  }
   if (!testResult.hidden) testResult.textContent = "Resuming the browser audio context…";
   const context = await getAudioContext();
   await context.resume();
@@ -12314,6 +12329,15 @@ function updateFractalDiatonicCustomScaleBounds() {
 
 function updateFractalDiatonicHarmonizer() {
   updateFractalDiatonicCustomScaleBounds();
+  const externalGuide = fractalDiatonicGuideSource.value === "external-right";
+  fractalDiatonicGlobalControls[5].disabled = externalGuide;
+  fractalDiatonicGuideStatus.textContent = externalGuide
+    ? "Synchronized stereo route: vocalist/program on the left, clean monophonic guitar root on the right. Learn follows the root note; this does not decode chord voicings. Separate-device clock alignment and Prime algorithm/settings parity are not claimed."
+    : "Program-only route: Learn follows the harmonizer input. To use a separate guitar root guide, choose synchronized stereo with vocalist/program on the left and a clean monophonic guitar root on the right.";
+  if (externalGuide && decodedAudio?.numberOfChannels !== 2) {
+    fractalDiatonicGuideStatus.textContent +=
+      " Load a stereo file before enabling this route.";
+  }
   const voiceCount = Number(fractalDiatonicGlobalControls[0].value);
   const scale = Number(fractalDiatonicGlobalControls[2].value);
   fractalDiatonicHarmonizerControlsContainer.querySelectorAll(".gain-controls").forEach(
@@ -12326,7 +12350,8 @@ function updateFractalDiatonicHarmonizer() {
     scale,
     mix: Number(fractalDiatonicGlobalControls[3].value) / 100,
     glideMs: Number(fractalDiatonicGlobalControls[4].value),
-    learn: fractalDiatonicGlobalControls[5].checked,
+    learn: externalGuide || fractalDiatonicGlobalControls[5].checked,
+    externalGuide,
     customScaleCount: Number(fractalDiatonicCustomScaleCount.value),
     customScaleNotes: fractalDiatonicCustomScaleNotes.map((control) => Number(control.value)),
     voices: fractalDiatonicVoiceDefaults.map((_, voice) => {
@@ -12353,7 +12378,8 @@ function updateFractalDiatonicHarmonizer() {
 }
 
 for (const control of [...fractalDiatonicGlobalControls, fractalDiatonicCustomScaleCount,
-  ...fractalDiatonicCustomScaleNotes, ...fractalDiatonicHarmonizerControls]) {
+  fractalDiatonicGuideSource, ...fractalDiatonicCustomScaleNotes,
+  ...fractalDiatonicHarmonizerControls]) {
   control.addEventListener("input", updateFractalDiatonicHarmonizer);
   control.addEventListener("change", updateFractalDiatonicHarmonizer);
 }
@@ -33035,12 +33061,14 @@ async function runFractalDiatonicHarmonizerBrowserSmokeTest(reference, captureVi
   const previousEffectState = enabledEffects();
   const controls = [
     ...fractalDiatonicGlobalControls,
+    fractalDiatonicGuideSource,
     fractalDiatonicCustomScaleCount,
     ...fractalDiatonicCustomScaleNotes,
     ...fractalDiatonicHarmonizerControls,
   ];
   const previousControls = controls.map((control) =>
     control.type === "checkbox" ? control.checked : control.value);
+  const previousAudio = decodedAudio;
   const previousCategory = effectCategoryFilter.value;
   const postedMessages = [];
   const portPrototype = MessagePort.prototype;
@@ -33161,19 +33189,69 @@ async function runFractalDiatonicHarmonizerBrowserSmokeTest(reference, captureVi
           message.index === effectIndex && message.value === true)) {
       throw new Error(`Diatonic Harmony settings or local guitar Play failed: output=${peak}, guitarDiff=${guitarDifferenceRms}, modeDiff=${settingsDifferenceRms}.`);
     }
+
+    const guidedAudio = audioContext.createBuffer(
+      2, previousAudio.length, previousAudio.sampleRate,
+    );
+    const program = previousAudio.getChannelData(0);
+    const guidedProgram = guidedAudio.getChannelData(0);
+    const rootGuide = guidedAudio.getChannelData(1);
+    const guideFrequency = 261.625565;
+    for (let frame = 0; frame < guidedProgram.length; frame += 1) {
+      guidedProgram[frame] = program[frame];
+      const phase = 2 * Math.PI * guideFrequency * frame / guidedAudio.sampleRate;
+      rootGuide[frame] = 0.18 * (
+        Math.sin(phase) + 0.25 * Math.sin(2 * phase) + 0.1 * Math.sin(3 * phase)
+      );
+    }
+
+    fractalDiatonicGuideSource.value = "program";
+    fractalDiatonicGlobalControls[1].value = "9";
+    fractalDiatonicGlobalControls[5].checked = false;
+    updateFractalDiatonicHarmonizer();
+    const fixedKeyCapture = await capture();
+
+    decodedAudio = guidedAudio;
+    fractalDiatonicGuideSource.value = "external-right";
+    updateFractalDiatonicHarmonizer();
+    if (!fractalDiatonicGlobalControls[5].disabled) {
+      throw new Error("External root-guide mode must own Learn while selected.");
+    }
+    const externalGuideCapture = await capture();
+    let guideDifferenceSquares = 0;
+    let guidePeak = 0;
+    for (let index = 0; index < externalGuideCapture.length; index += 1) {
+      const delta = externalGuideCapture[index] - fixedKeyCapture[index];
+      guideDifferenceSquares += delta * delta;
+      guidePeak = Math.max(guidePeak, Math.abs(externalGuideCapture[index]));
+    }
+    const guideDifferenceRms = Math.sqrt(
+      guideDifferenceSquares / Math.max(1, externalGuideCapture.length),
+    );
+    const guideConfig = postedMessages.filter((message) =>
+      message.type === "fractal-diatonic-harmonizer").at(-1)?.value;
+    if (guideDifferenceRms < 1e-3 || guidePeak < 1e-5 ||
+        guideConfig?.externalGuide !== true || guideConfig?.learn !== true ||
+        !fractalDiatonicGuideStatus.textContent.includes("does not decode chord voicings")) {
+      throw new Error(`Synchronized root-guide Play failed: output=${guidePeak}, guideDiff=${guideDifferenceRms}, config=${JSON.stringify(guideConfig)}.`);
+    }
     return {
       category: "Pitch",
       effectIndex,
       dualVoices: defaults.voiceCount,
       quadVoices: finalConfig.voiceCount,
-      playCaptures: 2,
+      playCaptures: 4,
       effectMemoryBytes: effectMemory[effectIndex],
       guitarDifferenceRms,
       voiceAndScaleDifferenceRms: settingsDifferenceRms,
+      synchronizedRootGuideDifferenceRms: guideDifferenceRms,
+      synchronizedRootGuidePeak: guidePeak,
+      synchronizedRootGuideHz: guideFrequency,
       peak,
     };
   } finally {
     stopSource(false);
+    decodedAudio = previousAudio;
     portPrototype.postMessage = originalPost;
     if (workletNode) {
       controls.forEach((control, index) => {

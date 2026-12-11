@@ -1203,6 +1203,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
         COMMAND tabletfx_wasapi_live_processor_tests)
     add_test(NAME tabletfx_wasapi_compressor_sidechain_tests
         COMMAND tabletfx_wasapi_live_processor_tests --compressor-sidechain-only)
+    add_test(NAME tabletfx_wasapi_fractal_diatonic_guide_tests
+        COMMAND tabletfx_wasapi_live_processor_tests --fractal-diatonic-guide-only)
 
     add_executable(tabletfx_wah_tests tests/test_wah.cpp)
     target_link_libraries(tabletfx_wah_tests PRIVATE tabletfx_core)

@@ -305,6 +305,8 @@ bool parse_wasapi_live_host_options(
     bool pitch_sequence_option_seen = false;
     bool formant_filter_option_seen = false;
     bool compressor_sidechain_option_seen = false;
+    bool fractal_diatonic_guide_option_seen = false;
+    bool fractal_diatonic_learn_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -333,6 +335,33 @@ bool parse_wasapi_live_host_options(
                 return false;
             }
             compressor_sidechain_option_seen = true;
+            continue;
+        }
+        if (option == "--fractal-diatonic-guide-source") {
+            if (argument >= arguments.size()) {
+                error = "--fractal-diatonic-guide-source requires internal or external-right";
+                return false;
+            }
+            const std::string_view source = arguments[argument++];
+            if (source == "internal") {
+                parsed.fractal_diatonic_external_guide = false;
+            } else if (source == "external-right") {
+                parsed.fractal_diatonic_external_guide = true;
+            } else {
+                error = "--fractal-diatonic-guide-source must be internal or external-right";
+                return false;
+            }
+            fractal_diatonic_guide_option_seen = true;
+            continue;
+        }
+        if (option == "--fractal-diatonic-learn") {
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++],
+                               parsed.fractal_diatonic_harmonizer.learn)) {
+                error = "--fractal-diatonic-learn requires on or off";
+                return false;
+            }
+            fractal_diatonic_learn_option_seen = true;
             continue;
         }
         if (option == "--formant-filter-control-expression") {
@@ -2250,6 +2279,10 @@ bool parse_wasapi_live_host_options(
     if (has_active_band && !master_bypass_explicit) {
         parsed.output_eq.bypass = false;
     }
+    if (parsed.fractal_diatonic_external_guide &&
+        !fractal_diatonic_learn_option_seen) {
+        parsed.fractal_diatonic_harmonizer.learn = true;
+    }
     if (arpeggiator_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::mono_guitar_synth) {
         error = "--mono-guitar-synth-arpeggiator requires --effect mono-guitar-synth";
@@ -2407,6 +2440,20 @@ bool parse_wasapi_live_host_options(
     if (compressor_sidechain_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::compressor) {
         error = "Compressor sidechain controls require --effect compressor";
+        return false;
+    }
+    if (fractal_diatonic_guide_option_seen &&
+        parsed.selected_effect !=
+            WasapiLiveEffectId::fractal_diatonic_harmonizer) {
+        error = "Fractal Diatonic guide routing requires "
+                "--effect fractal-diatonic-harmonizer";
+        return false;
+    }
+    if (fractal_diatonic_learn_option_seen &&
+        parsed.selected_effect !=
+            WasapiLiveEffectId::fractal_diatonic_harmonizer) {
+        error = "Fractal Diatonic Learn requires "
+                "--effect fractal-diatonic-harmonizer";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

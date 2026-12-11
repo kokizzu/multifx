@@ -624,6 +624,149 @@ void test_custom_scale_and_key_learning() {
             "stereo custom-scale rendering should preserve frame count");
 }
 
+void test_external_root_guide_learns_key_without_replacing_vocal_program() {
+    Harmonizer effect;
+    Config config = effect.config();
+    config.learn = true;
+    config.key = 7;
+    config.mix = 0.0F;
+    config.voices[0].level = 0.0F;
+    config.voices[1].level = 0.0F;
+    effect.configure(config);
+
+    constexpr double vocal_hz = 293.664768;  // D4 program
+    constexpr double guide_hz = 261.625565;  // C4 root-note guide
+    double vocal_phase = 0.0;
+    double guide_phase = 0.0;
+    std::array<float, kBlockFrames * 2U> program{};
+    std::array<float, kBlockFrames> guide{};
+    for (std::size_t offset = 0U; offset < 24000U; offset += kBlockFrames) {
+        for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+            const float vocal = static_cast<float>(0.2 * std::sin(vocal_phase));
+            const float guitar = static_cast<float>(0.2 * std::sin(guide_phase));
+            vocal_phase += 2.0 * kPi * vocal_hz / kSampleRate;
+            guide_phase += 2.0 * kPi * guide_hz / kSampleRate;
+            if (vocal_phase >= 2.0 * kPi) vocal_phase -= 2.0 * kPi;
+            if (guide_phase >= 2.0 * kPi) guide_phase -= 2.0 * kPi;
+            program[frame * 2U] = vocal;
+            program[frame * 2U + 1U] = vocal;
+            guide[frame] = guitar;
+        }
+        effect.process_with_guide(program, 2U, guide, 1U);
+    }
+    require(std::abs(effect.detected_input_frequency_hz() - vocal_hz) < 3.0F,
+            "external guide mode must keep pitch tracking on the vocal program");
+    require(effect.config().key == 0,
+            "Learn must take the root note from the external guitar guide");
+    require(effect.guide_control_latency_samples() == 1024U,
+            "midrange root guide should report its window, confirmation, and shifter bound");
+
+    Harmonizer low_guide_effect;
+    Config low_config = low_guide_effect.config();
+    low_config.learn = true;
+    low_config.mix = 0.0F;
+    low_guide_effect.configure(low_config);
+    double low_program_phase = 0.0;
+    double low_guide_phase = 0.0;
+    constexpr double low_guide_hz = 65.406391;
+    for (std::size_t offset = 0U; offset < 24000U; offset += kBlockFrames) {
+        for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+            const float vocal = static_cast<float>(0.2 * std::sin(low_program_phase));
+            const float guitar = static_cast<float>(0.2 * std::sin(low_guide_phase));
+            low_program_phase += 2.0 * kPi * vocal_hz / kSampleRate;
+            low_guide_phase += 2.0 * kPi * low_guide_hz / kSampleRate;
+            if (low_program_phase >= 2.0 * kPi) low_program_phase -= 2.0 * kPi;
+            if (low_guide_phase >= 2.0 * kPi) low_guide_phase -= 2.0 * kPi;
+            program[frame * 2U] = vocal;
+            program[frame * 2U + 1U] = vocal;
+            guide[frame] = guitar;
+        }
+        low_guide_effect.process_with_guide(program, 2U, guide, 1U);
+    }
+    require(low_guide_effect.config().key == 0,
+            "a low C guitar guide must also learn the C key");
+    require(low_guide_effect.guide_control_latency_samples() == 1664U,
+            "low root guide should report the longer tracker-window bound");
+
+    // A silent guide must retain the last learned root and must not fall back
+    // to learning the singer's new pitch as the key.
+    config = effect.config();
+    config.key = 0;
+    effect.configure(config);
+    std::array<float, kBlockFrames> silent_guide{};
+    double next_vocal_phase = 0.0;
+    for (std::size_t offset = 0U; offset < 12000U; offset += kBlockFrames) {
+        for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+            const float vocal = static_cast<float>(0.2 * std::sin(next_vocal_phase));
+            next_vocal_phase += 2.0 * kPi * 329.627557 / kSampleRate;  // E4
+            if (next_vocal_phase >= 2.0 * kPi) next_vocal_phase -= 2.0 * kPi;
+            program[frame * 2U] = vocal;
+            program[frame * 2U + 1U] = vocal;
+        }
+        effect.process_with_guide(program, 2U, silent_guide, 1U);
+    }
+    require(effect.config().key == 0,
+            "a silent guide must hold the last key without learning from vocals");
+
+    // An invalid guide layout also keeps the guide-input interpretation: process
+    // the vocal program normally and freeze the learned key instead of learning
+    // from the program by accident.
+    config = effect.config();
+    config.key = 5;
+    effect.configure(config);
+    effect.process_with_guide(program, 2U, guide, 2U);
+    require(effect.config().key == 5,
+            "invalid guide channel count must not learn the program pitch");
+
+    // Reset must clear the guide's previously confirmed pitch. A fresh note
+    // needs the normal stable-note confirmation before it can replace the key.
+    config = effect.config();
+    config.key = 5;
+    effect.configure(config);
+    effect.reset();
+    for (unsigned block = 0U; block < 4U; ++block) {
+        for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+            const float guitar = static_cast<float>(0.2 * std::sin(guide_phase));
+            guide_phase += 2.0 * kPi * guide_hz / kSampleRate;
+            if (guide_phase >= 2.0 * kPi) guide_phase -= 2.0 * kPi;
+            guide[frame] = guitar;
+            program[frame * 2U] = 0.0F;
+            program[frame * 2U + 1U] = 0.0F;
+        }
+        effect.process_with_guide(program, 2U, guide, 1U);
+    }
+    require(effect.config().key == 5,
+            "reset must clear guide confirmation and require a stable new note");
+    for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+        const float guitar = static_cast<float>(0.2 * std::sin(guide_phase));
+        guide_phase += 2.0 * kPi * guide_hz / kSampleRate;
+        if (guide_phase >= 2.0 * kPi) guide_phase -= 2.0 * kPi;
+        guide[frame] = guitar;
+    }
+    effect.process_with_guide(program, 2U, guide, 1U);
+    require(effect.config().key == 0,
+            "stable guide note should update the key after reset confirmation");
+
+    // When Learn is disabled, a valid guide is ignored for root selection.
+    config.learn = false;
+    config.key = 9;
+    effect.configure(config);
+    effect.process_with_guide(program, 2U, guide, 1U);
+    require(effect.config().key == 9,
+            "external guide must not override a manually selected key");
+
+    config.learn = true;
+    effect.configure(config);
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_relaxed);
+    for (unsigned iteration = 0U; iteration < 24U; ++iteration) {
+        effect.process_with_guide(program, 2U, guide, 1U);
+    }
+    count_allocations.store(false, std::memory_order_relaxed);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "external guide processing must not allocate");
+}
+
 }  // namespace
 
 void* operator new(std::size_t size) {
@@ -655,6 +798,7 @@ int main() {
         test_tonal_output_mix_alignment_and_safe_state();
         test_delay_memory_and_no_process_allocations();
         test_custom_scale_and_key_learning();
+        test_external_root_guide_learns_key_without_replacing_vocal_program();
         test_generated_low_string_frets_and_silence_gate();
         test_prerecorded_open_low_e_and_nearby_frets_when_available();
         std::cout << "All Fractal Diatonic Harmonizer tests passed.\n";

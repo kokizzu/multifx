@@ -23,6 +23,18 @@ public:
         (void)detector_channels;
         process(interleaved, channels);
     }
+    // Process program audio with a synchronized auxiliary guide/reference bus.
+    // Pitch- or control-guided effects may use the guide while preserving the
+    // program as their output source; all other effects receive their ordinary
+    // program processing. Both spans remain caller-owned and frame-aligned.
+    virtual void process_with_guide(
+        std::span<float> interleaved, std::uint16_t channels,
+        std::span<const float> guide,
+        std::uint16_t guide_channels) noexcept {
+        (void)guide;
+        (void)guide_channels;
+        process(interleaved, channels);
+    }
     // Effects with spillover can emit their stored tail while passing a bypassed
     // signal through. Other effects remain transparent while bypassed.
     virtual void process_bypassed(std::span<float>, std::uint16_t) noexcept {}

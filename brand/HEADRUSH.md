@@ -77,7 +77,7 @@ Sources: [Prime v5.1.0 release notes](https://cdn.inmusicbrands.com/Software/SGE
 and the [HeadRush Downloads page](https://www.headrushfx.com/downloads), checked
 2026-12-11.
 
-### Vocal Harmony needs separate guitar sidechain (2026-12-09)
+### Vocal Harmony synchronized root-guide route (2026-12-12)
 
 HeadRush's current [Prime downloads page](https://www.headrushfx.com/downloads.html)
 lists the v5.2 User Guide and firmware updater. The October 2026 v5.2.0
@@ -96,14 +96,26 @@ publishes numeric ranges/defaults, tracking latency, exact intervals, input-note
 polyphony, DSP use, or algorithm details. The [signal-path guide](https://support.headrushfx.com/en/support/solutions/articles/69000834956-headrush-prime-what-are-the-new-signal-paths-for-rigs-)
 describes separate guitar and vocal inputs for its guitar-and-vocal path.
 
-TabletFX currently processes one effect-chain stream. The browser worklet has
-one input, the portable effect/chain API is in-place on one stream, and the
-Windows capture path opens one endpoint. These paths expose no independent
-guitar detector input to a vocal processor. This is an input-routing and
-test-fixture prerequisite, not evidence that Vocal Harmony is impossible to
-implement. Keep it deferred until synchronized vocal and guitar inputs can be
-loaded and tested; do not substitute guitar-only playback or infer guitar
-polyphonic pitch support from the Prime effect.
+TabletFX now exposes a project-authored guide-input mode on its existing
+Diatonic Harmonizer (Pitch picker index 115). It consumes one synchronized
+stereo stream: left is the vocal program, duplicated for stereo processing;
+right is a monophonic guitar/root-note guide. With Learn enabled, the guide
+selects the scale key while pitch tracking and harmony generation remain on
+the vocal program. The normal program-input/manual-key mode remains the
+default. Browser playback requires a stereo file or stream; Windows requires
+one stereo WASAPI capture endpoint. It does not accept separately clocked
+devices or identify chords from the guitar guide. This is functional
+project-authored vocal-harmony coverage, not HeadRush's algorithm, settings,
+four-voice control surface, tracking quality, or sound parity. Prime's exact
+tracking/polyphony, control ranges/defaults, DSP use, and latency remain
+unverified; installed firmware is unknown.
+
+Native and browser/WASM processing reuse the harmonizer's existing tracker
+scratch buffers. Windows reuses its preallocated 512-byte detector scratch;
+the browser reuses the chain's existing 32,768-byte scratch region. The guide
+adds a 4,096-sample history ring. See `LATENCY_AND_QUALITY.md` for measured
+state, callback load, response bounds, and automated verification. These are
+TabletFX measurements and do not characterize Prime hardware.
 
 ### Shimmer reverb direction and parameters (REV-10, 2026-12-08)
 

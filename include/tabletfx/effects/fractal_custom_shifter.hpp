@@ -102,6 +102,11 @@ private:
     float sample_rate_;
     std::uint16_t channels_;
     FractalDiatonicHarmonizer::PitchTracker tracker_;
+    // PitchTracker scratch is caller-owned so multiple trackers can share it
+    // sequentially without allocating in the audio callback. Keep the shifter
+    // footprint unchanged from when these arrays lived inside PitchTracker.
+    std::array<float, 4096> tracker_frame_scratch_{};
+    std::array<float, 4096> tracker_difference_scratch_{};
     FractalChromaticPitch shifter_;
     FractalCustomShifterConfig config_{};
     std::array<float, 2> current_shift_semitones_{};

@@ -189,7 +189,9 @@ void FractalCustomShifter::process(std::span<float> interleaved,
         const float right = channels_ == 2U ? interleaved[offset + 1U] : left;
         float frequency_hz = 0.0F;
         std::uint32_t window_samples = 0U;
-        if (tracker_.process_sample(left, right, frequency_hz, window_samples)) {
+        if (tracker_.process_sample(left, right, frequency_hz, window_samples,
+                                   tracker_frame_scratch_,
+                                   tracker_difference_scratch_)) {
             (void)window_samples;
             accept_pitch(frequency_hz);
         }

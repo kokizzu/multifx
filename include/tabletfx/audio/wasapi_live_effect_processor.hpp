@@ -25,6 +25,7 @@
 #include "tabletfx/effects/gate_expander.hpp"
 #include "tabletfx/effects/adaptive_noise_reducer.hpp"
 #include "tabletfx/effects/fractal_chromatic_pitch.hpp"
+#include "tabletfx/effects/fractal_diatonic_harmonizer.hpp"
 #include "tabletfx/effects/hall_reverb.hpp"
 #include "tabletfx/effects/manual_thru_zero_flanger.hpp"
 #include "tabletfx/effects/plate_reverb.hpp"
@@ -90,6 +91,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     poly_sustain,
     prime_bbd_delay,
     formant_filter,
+    fractal_diatonic_harmonizer,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -206,6 +208,14 @@ public:
     // physical controller/MIDI event route.
     [[nodiscard]] bool configure_formant_filter(
         const FormantFilterParameters& parameters) noexcept;
+    // Select a synchronized stereo capture pair for the project Fractal-family
+    // harmonizer: channel 0 is the vocal program and channel 1 is a monophonic
+    // guitar root-note guide. Both channels must come from one WASAPI endpoint.
+    [[nodiscard]] bool configure_fractal_diatonic_external_guide(
+        bool enabled) noexcept;
+    // Configure project-authored Fractal Diatonic settings before runtime.
+    [[nodiscard]] bool configure_fractal_diatonic_harmonizer(
+        const effects::FractalDiatonicHarmonizerConfig& parameters) noexcept;
     // Select a synchronized stereo capture pair for the project compressor:
     // channel 0 is the mono program signal and channel 1 is the detector.
     [[nodiscard]] bool configure_compressor_external_sidechain(
@@ -247,6 +257,8 @@ public:
     [[nodiscard]] std::size_t poly_sustain_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t prime_bbd_delay_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t formant_filter_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t fractal_diatonic_harmonizer_memory_bytes()
+        const noexcept;
     // Latest compressor attenuation snapshot, excluding makeup/output gain.
     // The audio callback publishes it with a lock-free atomic store.
     [[nodiscard]] float compressor_gain_reduction_db() const noexcept {
@@ -312,6 +324,7 @@ private:
     effects::PolySustainParameters poly_sustain_config_{};
     PrimeBbdDelayParameters prime_bbd_delay_config_{};
     FormantFilterParameters formant_filter_config_{};
+    effects::FractalDiatonicHarmonizerConfig fractal_diatonic_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
     std::unique_ptr<PlateReverb> plate_reverb_;
@@ -334,6 +347,8 @@ private:
     std::unique_ptr<effects::PolySustain> poly_sustain_;
     std::unique_ptr<PrimeBbdDelay> prime_bbd_delay_;
     std::unique_ptr<FormantFilter> formant_filter_;
+    std::unique_ptr<effects::FractalDiatonicHarmonizer>
+        fractal_diatonic_harmonizer_;
     effects::PitchSequenceParameters pitch_sequence_config_{};
     std::unique_ptr<effects::PitchSequence> pitch_sequence_;
     std::unique_ptr<Effect> compressor_effect_;
@@ -366,6 +381,7 @@ private:
     std::uint16_t input_channels_ = 0U;
     std::uint16_t output_channels_ = 0U;
     bool compressor_external_sidechain_ = false;
+    bool fractal_diatonic_external_guide_ = false;
     std::array<float, kMaxCallbackFrames> compressor_detector_scratch_{};
     bool supported_ = false;
 };

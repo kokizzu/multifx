@@ -6065,6 +6065,219 @@ bool test_compressor_external_sidechain_wasapi_path() {
                   "WASAPI external detector matches shared Compressor DSP without allocations");
 }
 
+bool test_fractal_diatonic_guide_option_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_effect_id;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+
+    WasapiLiveEffectId selected = WasapiLiveEffectId::peak_limiter;
+    if (!expect(parse_wasapi_live_effect_id(
+                    "fractal-diatonic-harmonizer", selected) &&
+                    selected == WasapiLiveEffectId::fractal_diatonic_harmonizer &&
+                    wasapi_live_effect_id(selected) ==
+                        "fractal-diatonic-harmonizer",
+                "register the Windows Fractal Diatonic Harmonizer ID")) {
+        return false;
+    }
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    constexpr std::array<std::string_view, 0U> defaults{};
+    constexpr std::array<std::string_view, 2U> selected_effect{
+        "--effect", "fractal-diatonic-harmonizer"};
+    constexpr std::array<std::string_view, 4U> internal_args{
+        "--effect", "fractal-diatonic-harmonizer",
+        "--fractal-diatonic-guide-source", "internal"};
+    constexpr std::array<std::string_view, 4U> external_args{
+        "--effect", "fractal-diatonic-harmonizer",
+        "--fractal-diatonic-guide-source", "external-right"};
+    constexpr std::array<std::string_view, 6U> learned_external_args{
+        "--effect", "fractal-diatonic-harmonizer",
+        "--fractal-diatonic-guide-source", "external-right",
+        "--fractal-diatonic-learn", "on"};
+    constexpr std::array<std::string_view, 6U> external_learn_off_args{
+        "--effect", "fractal-diatonic-harmonizer",
+        "--fractal-diatonic-guide-source", "external-right",
+        "--fractal-diatonic-learn", "off"};
+    constexpr std::array<std::string_view, 4U> invalid_source_args{
+        "--effect", "fractal-diatonic-harmonizer",
+        "--fractal-diatonic-guide-source", "second-device"};
+    constexpr std::array<std::string_view, 4U> wrong_effect_args{
+        "--effect", "peak-limiter",
+        "--fractal-diatonic-guide-source", "external-right"};
+    constexpr std::array<std::string_view, 4U> wrong_learn_effect_args{
+        "--effect", "peak-limiter",
+        "--fractal-diatonic-learn", "on"};
+    constexpr std::array<std::string_view, 3U> missing_source_args{
+        "--effect", "fractal-diatonic-harmonizer",
+        "--fractal-diatonic-guide-source"};
+    if (!expect(parse_wasapi_live_host_options(defaults, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::peak_limiter &&
+                    !options.fractal_diatonic_external_guide &&
+                    !options.fractal_diatonic_harmonizer.learn,
+                "keep external guide and Learn disabled by default") ||
+        !expect(parse_wasapi_live_host_options(
+                    selected_effect, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::fractal_diatonic_harmonizer &&
+                    !options.fractal_diatonic_external_guide,
+                "select the Windows harmonizer with internal tracking") ||
+        !expect(parse_wasapi_live_host_options(internal_args, options, error) &&
+                    !options.fractal_diatonic_external_guide,
+                "parse internal vocal tracking") ||
+        !expect(parse_wasapi_live_host_options(external_args, options, error) &&
+                    options.fractal_diatonic_external_guide &&
+                    options.fractal_diatonic_harmonizer.learn,
+                "external guide enables root-note Learn by default") ||
+        !expect(parse_wasapi_live_host_options(
+                    learned_external_args, options, error) &&
+                    options.fractal_diatonic_external_guide &&
+                    options.fractal_diatonic_harmonizer.learn,
+                "allow explicit root-note Learn on for the external guide") ||
+        !expect(parse_wasapi_live_host_options(
+                    external_learn_off_args, options, error) &&
+                    options.fractal_diatonic_external_guide &&
+                    !options.fractal_diatonic_harmonizer.learn,
+                "allow explicit Learn off to retain the manual key") ||
+        !expect(!parse_wasapi_live_host_options(invalid_source_args, options, error) &&
+                    !parse_wasapi_live_host_options(wrong_effect_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        wrong_learn_effect_args, options, error) &&
+                    !parse_wasapi_live_host_options(missing_source_args, options, error),
+                "reject invalid, missing, or wrong-effect guide routes")) {
+        return false;
+    }
+    return true;
+}
+
+bool test_fractal_diatonic_external_guide_wasapi_path() {
+    using tabletfx::PeakLimiter;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::effects::FractalDiatonicHarmonizer;
+    using tabletfx::effects::FractalDiatonicHarmonizerConfig;
+
+    WasapiLiveEffectProcessor processor(
+        WasapiLiveEffectId::fractal_diatonic_harmonizer);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    WasapiLiveEffectProcessor external_mono(
+        WasapiLiveEffectId::fractal_diatonic_harmonizer);
+    WasapiLiveEffectProcessor internal_mono(
+        WasapiLiveEffectId::fractal_diatonic_harmonizer);
+    constexpr WasapiRuntimeInfo stereo_runtime{48000U, 128U, 2U, 2U};
+    constexpr WasapiRuntimeInfo mono_runtime{48000U, 128U, 1U, 1U};
+
+    FractalDiatonicHarmonizerConfig config;
+    config.learn = true;
+    if (!expect(processor.configure_fractal_diatonic_harmonizer(config) &&
+                    processor.configure_fractal_diatonic_external_guide(true) &&
+                    !wrong_effect.configure_fractal_diatonic_external_guide(true) &&
+                    !wrong_effect.configure_fractal_diatonic_harmonizer(config) &&
+                    external_mono.configure_fractal_diatonic_external_guide(true) &&
+                    internal_mono.configure_fractal_diatonic_harmonizer(config) &&
+                    processor.configure_runtime(stereo_runtime) &&
+                    !external_mono.configure_runtime(mono_runtime) &&
+                    internal_mono.configure_runtime(mono_runtime),
+                "require one stereo capture endpoint only for external guidance")) {
+        return false;
+    }
+
+    FractalDiatonicHarmonizer reference(48000.0F, 2U);
+    reference.configure(config);
+    PeakLimiter reference_limiter;
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    std::array<float, 256U> expected{};
+    std::array<float, 128U> guide{};
+    constexpr std::size_t kCallbacks = 188U;
+    std::array<double, kCallbacks> callback_us{};
+    constexpr double kPi = 3.14159265358979323846;
+    double vocal_phase = 0.0;
+    double guide_phase = 0.0;
+    constexpr double vocal_hz = 293.664768;
+    constexpr double guide_hz = 261.625565;
+    double difference_energy = 0.0;
+    const std::size_t state_bytes =
+        processor.fractal_diatonic_harmonizer_memory_bytes();
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+
+    for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
+        for (std::size_t frame = 0U; frame < guide.size(); ++frame) {
+            const float vocal = static_cast<float>(
+                0.12 * std::sin(vocal_phase) +
+                0.035 * std::sin(2.0 * vocal_phase + 0.2) +
+                0.015 * std::sin(3.0 * vocal_phase + 0.1));
+            const float guitar = static_cast<float>(
+                0.18 * std::sin(guide_phase) +
+                0.035 * std::sin(2.0 * guide_phase + 0.15));
+            vocal_phase += 2.0 * kPi * vocal_hz / 48000.0;
+            guide_phase += 2.0 * kPi * guide_hz / 48000.0;
+            if (vocal_phase >= 2.0 * kPi) vocal_phase -= 2.0 * kPi;
+            if (guide_phase >= 2.0 * kPi) guide_phase -= 2.0 * kPi;
+            input[frame * 2U] = vocal;
+            input[frame * 2U + 1U] = guitar;
+            expected[frame * 2U] = vocal;
+            expected[frame * 2U + 1U] = vocal;
+            guide[frame] = guitar;
+        }
+        reference.process_with_guide(expected, 2U, guide, 1U);
+        reference_limiter.process(expected, 2U);
+
+        const auto start = std::chrono::steady_clock::now();
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        const auto end = std::chrono::steady_clock::now();
+        callback_us[callback] =
+            std::chrono::duration<double, std::micro>(end - start).count();
+        for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+            if (!std::isfinite(output[sample]) || !std::isfinite(expected[sample])) {
+                return expect(false, "WASAPI harmonizer output remains finite");
+            }
+            const double delta = static_cast<double>(output[sample]) -
+                                 static_cast<double>(expected[sample]);
+            difference_energy += delta * delta;
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double difference_rms = std::sqrt(
+        difference_energy / static_cast<double>(kCallbacks * output.size()));
+    std::sort(callback_us.begin(), callback_us.end());
+    double total_callback_us = 0.0;
+    for (const double elapsed : callback_us) total_callback_us += elapsed;
+    const double mean_callback_us =
+        total_callback_us / static_cast<double>(kCallbacks);
+    const std::size_t p95_index = (kCallbacks * 95U + 99U) / 100U - 1U;
+    const double p95_callback_us = callback_us[p95_index];
+    constexpr double kCallbackBudgetUs = 128.0 * 1.0e6 / 48000.0;
+    std::printf(
+        "WASAPI_FRACTAL_DIATONIC_GUIDE callbacks=%zu difference_rms=%.9f "
+        "mean_callback_us=%.3f p95_callback_us=%.3f callback_budget_us=%.3f "
+        "mean_budget_percent=%.2f p95_budget_percent=%.2f "
+        "processor_object_bytes=%zu effect_state_bytes=%zu "
+        "reused_guide_scratch_bytes=%zu callback_allocations=%zu "
+        "reference_detected_hz=%.2f reference_learned_key=%d\n",
+        kCallbacks, difference_rms, mean_callback_us, p95_callback_us,
+        kCallbackBudgetUs, 100.0 * mean_callback_us / kCallbackBudgetUs,
+        100.0 * p95_callback_us / kCallbackBudgetUs, sizeof(processor),
+        state_bytes, sizeof(float) * WasapiLiveEffectProcessor::kMaxCallbackFrames,
+        allocations_after - allocations_before,
+        reference.detected_input_frequency_hz(), reference.config().key);
+    return expect(state_bytes == reference.memory_bytes() &&
+                      state_bytes > sizeof(reference) &&
+                      difference_rms < 1.0e-6 &&
+                      std::abs(reference.detected_input_frequency_hz() -
+                               static_cast<float>(vocal_hz)) < 3.0F &&
+                      reference.config().key == 0 &&
+                      allocations_before == allocations_after &&
+                      !processor.callback_failed(),
+                  "WASAPI external guide matches shared harmonizer DSP without allocation");
+}
+
 int main(int argc, char** argv) {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
@@ -6076,6 +6289,12 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--compressor-sidechain-only") {
         if (!test_compressor_external_sidechain_option_parser()) return 1;
         if (!test_compressor_external_sidechain_wasapi_path()) return 1;
+        return 0;
+    }
+    if (argc == 2 &&
+        std::string_view(argv[1]) == "--fractal-diatonic-guide-only") {
+        if (!test_fractal_diatonic_guide_option_parser()) return 1;
+        if (!test_fractal_diatonic_external_guide_wasapi_path()) return 1;
         return 0;
     }
     using tabletfx::audio::wasapi_live_effect_id;
@@ -6106,6 +6325,8 @@ int main(int argc, char** argv) {
     if (!test_formant_filter_wasapi_path()) return 1;
     if (!test_compressor_external_sidechain_option_parser()) return 1;
     if (!test_compressor_external_sidechain_wasapi_path()) return 1;
+    if (!test_fractal_diatonic_guide_option_parser()) return 1;
+    if (!test_fractal_diatonic_external_guide_wasapi_path()) return 1;
     if (!test_step_tremolo_option_parser()) return 1;
     if (!test_step_tremolo_wasapi_path()) return 1;
     if (!test_standard_delay_option_parser()) return 1;

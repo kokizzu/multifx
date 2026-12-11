@@ -96,6 +96,9 @@ public:
     // update hops and shifter latency. This is conservative, not an end-to-end
     // device measurement.
     [[nodiscard]] std::uint32_t pitch_control_latency_samples() const noexcept;
+    // Conservative root-guide key response bound, including tracker windows,
+    // confirmation updates, and the existing shifter output latency.
+    [[nodiscard]] std::uint32_t guide_control_latency_samples() const noexcept;
     [[nodiscard]] float detected_input_frequency_hz() const noexcept;
     // Most recent raw tracker candidate before the two-update pitch-confirmation
     // gate. Useful for distinguishing attack transients from the accepted pitch.
@@ -117,6 +120,16 @@ public:
     void reset() noexcept override;
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
+    // Project-authored synchronized root-note guide mode. `interleaved` stays
+    // the vocal/program signal; when Learn is enabled the separate mono guide
+    // learns its pitch class as the scale Key. The guide is a monophonic root
+    // reference, not a guitar-chord decoder or Prime algorithm emulation.
+    // Invalid/misaligned guide layouts are treated as temporarily absent and
+    // hold the last Key without falling back to learning from the vocal.
+    void process_with_guide(std::span<float> interleaved,
+                            std::uint16_t channels,
+                            std::span<const float> guide,
+                            std::uint16_t guide_channels) noexcept override;
 
 private:
     friend class FractalCustomShifter;
@@ -127,17 +140,19 @@ private:
         void reset() noexcept;
         [[nodiscard]] bool process_sample(float left, float right,
                                           float& frequency_hz,
-                                          std::uint32_t& window_samples) noexcept;
+                                          std::uint32_t& window_samples,
+                                          std::array<float, 4096>& frame_scratch,
+                                          std::array<float, 4096>& difference_scratch) noexcept;
 
     private:
         [[nodiscard]] float estimate(std::size_t window_samples,
                                      float minimum_hz,
-                                     float maximum_hz) noexcept;
+                                     float maximum_hz,
+                                     std::array<float, 4096>& frame_scratch,
+                                     std::array<float, 4096>& difference_scratch) noexcept;
 
         float sample_rate_;
         std::array<float, 4096> ring_{};
-        std::array<float, 4096> frame_{};
-        std::array<float, 4096> difference_{};
         std::size_t write_ = 0;
         std::size_t count_ = 0;
         std::size_t hop_count_ = 0;
@@ -146,12 +161,23 @@ private:
     [[nodiscard]] static FractalDiatonicHarmonizerConfig sanitize(
         const FractalDiatonicHarmonizerConfig& requested) noexcept;
     void apply_voice(std::uint8_t voice) noexcept;
-    void update_harmonies(float input_frequency_hz) noexcept;
+    void update_harmonies(float input_frequency_hz,
+                          bool learn_from_input = true) noexcept;
+    void update_guide_key(float guide_frequency_hz) noexcept;
+    void process_impl(std::span<float> interleaved,
+                      std::uint16_t channels,
+                      std::span<const float> guide,
+                      bool guide_mode) noexcept;
 
     float sample_rate_;
     std::uint16_t channels_;
     FractalChromaticHarmonizer shifter_;
     PitchTracker tracker_;
+    PitchTracker guide_tracker_;
+    // The two trackers run sequentially on the same audio thread, so one pair
+    // of fixed scratch arrays avoids another 32 KiB per harmonizer instance.
+    std::array<float, 4096> tracker_frame_scratch_{};
+    std::array<float, 4096> tracker_difference_scratch_{};
     FractalDiatonicHarmonizerConfig config_{};
     std::array<float, 4> current_shift_semitones_{};
     std::array<float, 4> target_shift_semitones_{};
@@ -165,7 +191,11 @@ private:
     float candidate_input_frequency_hz_ = 0.0F;
     float pending_input_frequency_hz_ = 0.0F;
     std::uint8_t pending_pitch_observations_ = 0U;
+    float current_guide_frequency_hz_ = 0.0F;
+    float pending_guide_frequency_hz_ = 0.0F;
+    std::uint8_t pending_guide_observations_ = 0U;
     std::uint32_t current_control_latency_samples_ = 1536U;
+    std::uint32_t current_guide_control_latency_samples_ = 1664U;
     bool has_valid_pitch_ = false;
     bool enabled_ = true;
 };

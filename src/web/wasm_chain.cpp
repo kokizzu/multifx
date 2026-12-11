@@ -1294,7 +1294,10 @@ public:
         signal_controls_.process_input(
             std::span<const float>(input_.data(), samples),
             std::span<float>(work_.data(), samples), channels_);
-        if (compressor_external_sidechain_) {
+        const bool fractal_guide_enabled =
+            fractal_diatonic_harmonizer_enabled_ &&
+            fractal_diatonic_external_guide_;
+        if (compressor_external_sidechain_ || fractal_guide_enabled) {
             if (channels_ != 2U) {
                 frames_ = 0;
                 return 0;
@@ -1498,8 +1501,17 @@ public:
         if (index == 115U) {
             if (fractal_diatonic_harmonizer_enabled_ &&
                 fractal_diatonic_harmonizer_) {
-                fractal_diatonic_harmonizer_->process(
-                    std::span<float>(output_.data(), samples), channels_);
+                const auto program =
+                    std::span<float>(output_.data(), samples);
+                if (fractal_diatonic_external_guide_) {
+                    fractal_diatonic_harmonizer_->process_with_guide(
+                        program, channels_,
+                        std::span<const float>(
+                            compressor_external_detector_.data(), frames_),
+                        1U);
+                } else {
+                    fractal_diatonic_harmonizer_->process(program, channels_);
+                }
             }
             return;
         }
@@ -4302,6 +4314,10 @@ public:
             fractal_diatonic_harmonizer_->configure(config);
             config = fractal_diatonic_harmonizer_->config();
         }
+    }
+
+    void set_fractal_diatonic_external_guide(bool enabled) noexcept {
+        fractal_diatonic_external_guide_ = enabled;
     }
 
     void configure_fractal_diatonic_custom_scale(
@@ -7286,6 +7302,7 @@ private:
     std::uint32_t frames_ = 0;
     bool compressor_pre_effect_detector_ = false;
     bool compressor_external_sidechain_ = false;
+    bool fractal_diatonic_external_guide_ = false;
     std::vector<EffectEntry> effects_;
     std::vector<float> input_;
     std::vector<float> dry_;
@@ -8792,6 +8809,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_fractal_diatonic(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_fractal_diatonic(
             voice_count, key, scale, mix, glide_ms, learn);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_fractal_diatonic_external_guide(
+    void* opaque, int enabled) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->set_fractal_diatonic_external_guide(enabled != 0);
     }
 }
 

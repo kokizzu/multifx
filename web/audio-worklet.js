@@ -1644,6 +1644,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       Number(parameters.scale ?? 0), Number(parameters.mix ?? 0.5),
       Number(parameters.glideMs ?? 0), parameters.learn ? 1 : 0,
     );
+    this.module._tf_chain_set_fractal_diatonic_external_guide(
+      this.chain, parameters.externalGuide ? 1 : 0,
+    );
     this.module._tf_chain_set_fractal_diatonic_custom_scale(
       this.chain, Number(parameters.customScaleCount ?? 7), ...boundedNotes,
     );

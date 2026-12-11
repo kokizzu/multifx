@@ -400,3 +400,10 @@ plan-stadium-dynamics-sidechain-checkpoint:
 
 apply-stadium-dynamics-sidechain-checkpoint:
 	$(PYTHON) scripts/record_stadium_dynamics_sidechain_checkpoint.py apply
+
+.PHONY: plan-prime-vocal-guide-checkpoint apply-prime-vocal-guide-checkpoint
+plan-prime-vocal-guide-checkpoint:
+	$(PYTHON) scripts/record_prime_vocal_guide_checkpoint.py plan
+
+apply-prime-vocal-guide-checkpoint:
+	$(PYTHON) scripts/record_prime_vocal_guide_checkpoint.py apply

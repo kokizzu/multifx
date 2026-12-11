@@ -34,7 +34,8 @@ void print_usage(const char* executable) {
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
-                 "four-band-resonator|formant-filter|multi-delay|room-reverb|hall-reverb|plex-delay|"
+                 "four-band-resonator|formant-filter|fractal-diatonic-harmonizer|"
+                 "multi-delay|room-reverb|hall-reverb|plex-delay|"
                  "rhythm-tap-delay|chorus|delay|step-tremolo|pitch-sequence|"
                  "stereo-harmonic-tremolo|mice-distortion|"
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
@@ -59,6 +60,10 @@ void print_usage(const char* executable) {
                  " [--formant-filter-control-expression]"
                  " [--formant-filter-expression-position 0..1]"
                  " (startup software position only; no physical/MIDI input route)"
+                 " [--fractal-diatonic-guide-source internal|external-right]"
+                 " (external-right requires one stereo capture endpoint: left=vocal/program, right=monophonic guitar root guide)"
+                 " [--fractal-diatonic-learn on|off]"
+                 " (external-right defaults Learn on; use off to keep the manual key)"
                  " [--compressor-sidechain-source block-input|external-right]"
                  " (external-right needs stereo capture: left=program, right=detector)"
                  " [--manual-thru-zero-flanger-mode off|auto|manual]"
@@ -414,6 +419,18 @@ int main(int argc, char** argv) {
     if (options.compressor_external_sidechain &&
         !processor.configure_compressor_external_sidechain(true)) {
         std::cerr << "Could not configure the Compressor external detector before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.fractal_diatonic_external_guide &&
+        !processor.configure_fractal_diatonic_external_guide(true)) {
+        std::cerr << "Could not configure the Fractal Diatonic external guide before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::fractal_diatonic_harmonizer &&
+        !processor.configure_fractal_diatonic_harmonizer(
+            options.fractal_diatonic_harmonizer)) {
+        std::cerr << "Could not configure Fractal Diatonic Harmonizer before WASAPI startup.\n";
         return 1;
     }
     if (options.selected_effect ==

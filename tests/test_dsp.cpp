@@ -35,6 +35,15 @@ public:
         }
     }
 
+    void process_with_guide(std::span<float> samples, std::uint16_t channels,
+                            std::span<const float> guide,
+                            std::uint16_t guide_channels) noexcept override {
+        ++guide_calls;
+        last_guide_channels = guide_channels;
+        last_guide_frames = guide.size() / guide_channels;
+        process(samples, channels);
+    }
+
     void process_bypassed(std::span<float>, std::uint16_t) noexcept override {
         ++bypassed_calls;
     }
@@ -43,9 +52,12 @@ public:
     void reset_modulation_phase() noexcept override { ++phase_reset_calls; }
 
     std::size_t process_calls = 0U;
+    std::size_t guide_calls = 0U;
     std::size_t bypassed_calls = 0U;
     std::size_t reset_calls = 0U;
     std::size_t phase_reset_calls = 0U;
+    std::uint16_t last_guide_channels = 0U;
+    std::size_t last_guide_frames = 0U;
 
 private:
     float gain_;
@@ -204,6 +216,36 @@ void test_realtime_effect_chain_processing_allocates_nothing() {
     require(after == before, "real-time effect chain allocated while processing");
 }
 
+void test_realtime_effect_chain_synchronized_guide_dispatch() {
+    tabletfx::audio::RealtimeEffectChain chain;
+    TestChainEffect active(2.0F);
+    TestChainEffect bypassed(3.0F);
+    require(chain.add(active, true) && chain.add(bypassed, false),
+            "guide-chain setup failed");
+
+    std::array<float, 8U> program{0.1F, 0.2F, 0.2F, 0.3F,
+                                  0.3F, 0.4F, 0.4F, 0.5F};
+    const std::array<float, 4U> guide{0.7F, 0.8F, 0.9F, 1.0F};
+    require(chain.process_with_guide(program, 2U, guide, 1U),
+            "real-time chain rejected synchronized mono guide audio");
+    require(program == std::array<float, 8U>{0.2F, 0.4F, 0.4F, 0.6F,
+                                             0.6F, 0.8F, 0.8F, 1.0F},
+            "guide processing did not preserve normal program-stage order");
+    require(active.guide_calls == 1U && active.last_guide_channels == 1U &&
+                active.last_guide_frames == 4U &&
+                bypassed.guide_calls == 0U && bypassed.bypassed_calls == 1U,
+            "synchronized guide was not delivered only to active stages");
+
+    const auto unchanged = program;
+    require(!chain.process_with_guide(program, 2U,
+                                      std::span<const float>(guide).first(3U), 1U),
+            "real-time chain accepted mismatched guide frame counts");
+    require(!chain.process_with_guide(program, 2U, guide, 0U),
+            "real-time chain accepted an invalid guide channel count");
+    require(program == unchanged && active.guide_calls == 1U,
+            "invalid guide layout mutated audio or dispatched a stage");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -237,6 +279,7 @@ int main() {
         test_realtime_effect_chain_defaults_and_bypass();
         test_realtime_effect_chain_rejects_invalid_layout_without_mutation();
         test_realtime_effect_chain_processing_allocates_nothing();
+        test_realtime_effect_chain_synchronized_guide_dispatch();
         std::cout << "All TabletFX offline DSP tests passed.\n";
         return 0;
     } catch (const std::exception& error) {

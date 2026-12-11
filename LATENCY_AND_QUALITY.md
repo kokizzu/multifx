@@ -1,5 +1,57 @@
 # Latency, quality, and DSP-load protocol
 
+## HeadRush Prime Vocal Harmony synchronized root-guide route (2026-12-12)
+
+The project-authored Diatonic Harmonizer at Pitch picker index 115 now accepts
+one synchronized stereo stream: left is the vocal program and right is a
+monophonic guitar/root-note guide. Learn uses the right channel to select the
+scale key; vocal pitch tracking stays on the left. Browser/WASM and the Windows
+WASAPI host expose the route. The normal program-input/manual-key mode remains
+the default. This is not HeadRush's algorithm or four-voice control surface,
+and it does not extract chords from the guitar. Prime's model-specific control
+table, tracking behavior, DSP, and latency remain unknown.
+
+At 48 kHz the route adds a fixed 4,096-sample guide history ring (16,384 B);
+the native harmonizer state is 745,416 B and active WASM effect memory is
+740,452 B. Windows' processor object is 6,688 B and reuses its existing 512 B
+detector scratch; browser/WASM reuses the chain's existing 32,768 B scratch
+region. Native, WASM, and Windows processing tests report no callback
+allocations. The route adds no fixed audio-path delay. The guide-to-key response
+bound, including tracking/confirmation and the existing 256-sample shifter
+latency, is 1,024 samples (21.333 ms) for the tested C4 guide and 1,664 samples
+(34.667 ms) for the tested low C2 guide. These are control-response bounds,
+not Prime hardware latency or independent-device synchronization guarantees.
+
+Two focused WASAPI callback test runs each processed 188 blocks and matched the
+shared DSP exactly, learned C from the right-channel guide, and reported zero
+callback allocations. The first mean/p95 was 782.844/868.434 microseconds
+(29.36/32.57% of the 2.667 ms block budget); the repeat was
+814.326/1,749.287 microseconds (30.54/65.60%). This spread shows substantial
+host scheduling contention; the latter is a useful observed stress sample, not
+a stable device estimate. These are processor tests, not physical Windows
+endpoint playback.
+HeadlessChrome 151 Play on a stereo fixture built from the existing local
+Guitar-TECHS DI plus a synchronized C4 guide captured four active runs. The
+guided-versus-default-key RMS difference was 0.0216202 in the first recorded
+run and 0.0037880 on the repeated run; the latter peak was 0.0902615 and the
+guide was 261.625565 Hz. Both runs detected the routing change. Capture timing
+affects this comparison, so it is only a route smoke test, not a sound-quality
+measurement.
+
+The paired native benchmark ran during heavy host contention. At 48 kHz stereo
+with 128-frame callbacks, p50 callback-budget use was 15.854% without the guide
+and 18.535% with a midrange guide (+2.681 percentage points); the low-guide
+profiles were 17.355% and 24.752% (+7.397 points). p95 ordering varied between
+profiles (47.222/27.019% midrange; 25.584/32.577% low), with 2/5,000 misses in
+unguided midrange and 1/5,000 in guided low. Scheduling noise makes these runs
+unsuitable for a stable incremental CPU estimate. The actual route has been
+measured, but target-device CPU headroom remains unknown. A preceding broad
+native run before this guide-only CTest was registered passed 168/169 CTests;
+its single failure was the existing Tesselator WASAPI timing guard (one missed
+callback under the same loaded host). The focused harmonizer and newly
+registered guide-host CTests, browser/WASM, and MinGW Windows cross-build
+checks pass. Human listening and physical Windows playback remain manual.
+
 ## Fractal FM9-family Formant Control software Expression source (2026-12-12)
 
 The November 2026 Fractal Audio Blocks Guide, printed p. 51, says Formant

@@ -57,7 +57,7 @@ public:
     }
 
     [[nodiscard]] bool set_enabled(std::size_t index, bool enabled_value) noexcept {
-        if (index >= stage_count_) {
+        if (index >= stages_.size() || index >= stage_count_) {
             return false;
         }
         stages_[index].enabled.store(enabled_value, std::memory_order_release);
@@ -105,6 +105,34 @@ public:
             if (stage.enabled.load(std::memory_order_acquire)) {
                 stage.effect->process_with_detector(
                     interleaved, channels, detector, detector_channels);
+            } else {
+                stage.effect->process_bypassed(interleaved, channels);
+            }
+        }
+        return true;
+    }
+
+    // Process a program stream with a synchronized guide stream. The guide is
+    // passed in parallel to each active effect; only effects that explicitly
+    // support it consume that bus. Bypassed stages retain their normal tail
+    // behavior. Both streams must contain the same complete frame count.
+    [[nodiscard]] bool process_with_guide(
+        std::span<float> interleaved, std::uint16_t channels,
+        std::span<const float> guide,
+        std::uint16_t guide_channels) noexcept {
+        if ((channels != 1U && channels != 2U) ||
+            interleaved.size() % channels != 0U ||
+            (guide_channels != 1U && guide_channels != 2U) ||
+            guide.size() % guide_channels != 0U ||
+            interleaved.size() / channels !=
+                guide.size() / guide_channels) {
+            return false;
+        }
+        for (std::size_t index = 0U; index < stage_count_; ++index) {
+            Stage& stage = stages_[index];
+            if (stage.enabled.load(std::memory_order_acquire)) {
+                stage.effect->process_with_guide(
+                    interleaved, channels, guide, guide_channels);
             } else {
                 stage.effect->process_bypassed(interleaved, channels);
             }

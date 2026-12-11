@@ -187,6 +187,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::formant_filter;
         return true;
     }
+    if (text == "fractal-diatonic-harmonizer") {
+        effect = WasapiLiveEffectId::fractal_diatonic_harmonizer;
+        return true;
+    }
     return false;
 }
 
@@ -270,6 +274,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "prime-bbd-delay";
     case WasapiLiveEffectId::formant_filter:
         return "formant-filter";
+    case WasapiLiveEffectId::fractal_diatonic_harmonizer:
+        return "fractal-diatonic-harmonizer";
     }
     return {};
 }
@@ -506,6 +512,28 @@ bool WasapiLiveEffectProcessor::configure_formant_filter(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_fractal_diatonic_external_guide(
+    const bool enabled) noexcept {
+    if (selected_effect_ !=
+            WasapiLiveEffectId::fractal_diatonic_harmonizer ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    fractal_diatonic_external_guide_ = enabled;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_fractal_diatonic_harmonizer(
+    const effects::FractalDiatonicHarmonizerConfig& parameters) noexcept {
+    if (selected_effect_ !=
+            WasapiLiveEffectId::fractal_diatonic_harmonizer ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    fractal_diatonic_config_ = parameters;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::configure_compressor_external_sidechain(
     bool enabled) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::compressor ||
@@ -687,6 +715,13 @@ std::size_t WasapiLiveEffectProcessor::formant_filter_memory_bytes()
     return formant_filter_ ? formant_filter_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::fractal_diatonic_harmonizer_memory_bytes()
+    const noexcept {
+    return fractal_diatonic_harmonizer_
+        ? fractal_diatonic_harmonizer_->memory_bytes()
+        : 0U;
+}
+
 bool WasapiLiveEffectProcessor::configure_runtime(
     const WasapiRuntimeInfo& runtime) noexcept {
     if (!supported_ || ready_.load(std::memory_order_acquire) ||
@@ -702,7 +737,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         runtime.max_block_frames > kMaxCallbackFrames ||
         !supported_processor_channels(runtime.input_channels) ||
         !supported_processor_channels(runtime.output_channels) ||
-        (compressor_external_sidechain_ && runtime.input_channels != 2U)) {
+        (compressor_external_sidechain_ && runtime.input_channels != 2U) ||
+        (fractal_diatonic_external_guide_ && runtime.input_channels != 2U)) {
         return false;
     }
 
@@ -754,6 +790,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<effects::PolySustain> prepared_poly_sustain;
     std::unique_ptr<PrimeBbdDelay> prepared_prime_bbd_delay;
     std::unique_ptr<FormantFilter> prepared_formant_filter;
+    std::unique_ptr<effects::FractalDiatonicHarmonizer>
+        prepared_fractal_diatonic_harmonizer;
     std::unique_ptr<Effect> prepared_compressor;
     bool guitar_graphic_eq_active = false;
     try {
@@ -902,6 +940,14 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_formant_filter = std::make_unique<FormantFilter>(
                 sample_rate, formant_filter_config_);
         }
+        if (selected_effect_ ==
+            WasapiLiveEffectId::fractal_diatonic_harmonizer) {
+            prepared_fractal_diatonic_harmonizer =
+                std::make_unique<effects::FractalDiatonicHarmonizer>(
+                    sample_rate, processing_channels);
+            prepared_fractal_diatonic_harmonizer->configure(
+                fractal_diatonic_config_);
+        }
         switch (selected_effect_) {
         case WasapiLiveEffectId::pedal_compressor:
             prepared_compressor = std::make_unique<PedalCompressor>(sample_rate);
@@ -1036,6 +1082,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_formant_filter, true)) {
         return false;
     }
+    if (prepared_fractal_diatonic_harmonizer &&
+        !chain_.add(*prepared_fractal_diatonic_harmonizer, true)) {
+        return false;
+    }
     if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
         return false;
     }
@@ -1082,6 +1132,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     poly_sustain_ = std::move(prepared_poly_sustain);
     prime_bbd_delay_ = std::move(prepared_prime_bbd_delay);
     formant_filter_ = std::move(prepared_formant_filter);
+    fractal_diatonic_harmonizer_ =
+        std::move(prepared_fractal_diatonic_harmonizer);
     poly_sustain_enabled_requested_.store(false, std::memory_order_relaxed);
     poly_sustain_enabled_applied_ = false;
     compressor_effect_ = std::move(prepared_compressor);
@@ -1268,6 +1320,23 @@ void WasapiLiveEffectProcessor::process(
             processing_scratch_[offset + 1U] = program_sample;
         }
         chain_processed = chain_.process_with_detector(
+            processing, processing_channels,
+            std::span<const float>(compressor_detector_scratch_.data(), frames),
+            1U);
+    } else if (converted_input.succeeded() &&
+               fractal_diatonic_external_guide_) {
+        if (processing_channels != 2U || input_channels != 2U) {
+            callback_failed_.store(true, std::memory_order_release);
+            return;
+        }
+        for (std::uint32_t frame = 0U; frame < frames; ++frame) {
+            const std::size_t offset = static_cast<std::size_t>(frame) * 2U;
+            const float program_sample = processing_scratch_[offset];
+            compressor_detector_scratch_[frame] =
+                processing_scratch_[offset + 1U];
+            processing_scratch_[offset + 1U] = program_sample;
+        }
+        chain_processed = chain_.process_with_guide(
             processing, processing_channels,
             std::span<const float>(compressor_detector_scratch_.data(), frames),
             1U);

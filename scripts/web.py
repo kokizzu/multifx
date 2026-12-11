@@ -200,6 +200,7 @@ def build_web() -> None:
         "_tf_chain_set_mutant_filter",
         "_tf_chain_set_fractal_chromatic_pitch",
         "_tf_chain_set_fractal_diatonic",
+        "_tf_chain_set_fractal_diatonic_external_guide",
         "_tf_chain_set_fractal_custom_shifter",
         "_tf_chain_set_fractal_diatonic_custom_scale",
         "_tf_chain_set_fractal_diatonic_voice",

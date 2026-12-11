@@ -43,6 +43,8 @@ struct WasapiLiveHostOptions {
     effects::PitchSequenceParameters pitch_sequence{};
     FormantFilterParameters formant_filter{};
     bool compressor_external_sidechain = false;
+    bool fractal_diatonic_external_guide = false;
+    effects::FractalDiatonicHarmonizerConfig fractal_diatonic_harmonizer{};
     XR1GlobalEQParameters output_eq{};
 
     WasapiLiveHostOptions() noexcept { output_eq.bypass = true; }

@@ -71,17 +71,16 @@ FractalDiatonicHarmonizer::PitchTracker::PitchTracker(
 
 void FractalDiatonicHarmonizer::PitchTracker::reset() noexcept {
     ring_.fill(0.0F);
-    frame_.fill(0.0F);
-    difference_.fill(0.0F);
     write_ = 0;
     count_ = 0;
     hop_count_ = 0;
 }
 
 float FractalDiatonicHarmonizer::PitchTracker::estimate(
-    std::size_t window_samples, float minimum_hz,
-    float maximum_hz) noexcept {
-    if (window_samples < 64U || window_samples > frame_.size() ||
+    std::size_t window_samples, float minimum_hz, float maximum_hz,
+    std::array<float, 4096>& frame_scratch,
+    std::array<float, 4096>& difference_scratch) noexcept {
+    if (window_samples < 64U || window_samples > frame_scratch.size() ||
         count_ < window_samples) {
         return 0.0F;
     }
@@ -91,15 +90,16 @@ float FractalDiatonicHarmonizer::PitchTracker::estimate(
     double mean = 0.0;
     for (std::size_t index = 0; index < window_samples; ++index) {
         const float value = ring_[(start + index) % ring_.size()];
-        frame_[index] = value;
+        frame_scratch[index] = value;
         mean += value;
     }
     mean /= static_cast<double>(window_samples);
 
     double energy = 0.0;
     for (std::size_t index = 0; index < window_samples; ++index) {
-        frame_[index] -= static_cast<float>(mean);
-        energy += static_cast<double>(frame_[index]) * frame_[index];
+        frame_scratch[index] -= static_cast<float>(mean);
+        energy += static_cast<double>(frame_scratch[index]) *
+                  frame_scratch[index];
     }
     const double rms = std::sqrt(energy / static_cast<double>(window_samples));
     if (!(rms > static_cast<double>(kMinimumRms)) || !std::isfinite(rms)) {
@@ -115,17 +115,17 @@ float FractalDiatonicHarmonizer::PitchTracker::estimate(
         return 0.0F;
     }
 
-    std::fill(difference_.begin(), difference_.begin() +
+    std::fill(difference_scratch.begin(), difference_scratch.begin() +
                   static_cast<std::ptrdiff_t>(maximum_lag + 1U), 0.0F);
     for (std::size_t lag = minimum_lag; lag <= maximum_lag; ++lag) {
         double sum = 0.0;
         const std::size_t compare_count = window_samples - lag;
         for (std::size_t index = 0; index < compare_count; ++index) {
-            const double delta = static_cast<double>(frame_[index]) -
-                                 static_cast<double>(frame_[index + lag]);
+            const double delta = static_cast<double>(frame_scratch[index]) -
+                                 static_cast<double>(frame_scratch[index + lag]);
             sum += delta * delta;
         }
-        difference_[lag] = static_cast<float>(
+        difference_scratch[lag] = static_cast<float>(
             sum / static_cast<double>(compare_count));
     }
 
@@ -134,18 +134,18 @@ float FractalDiatonicHarmonizer::PitchTracker::estimate(
     std::size_t best_lag = 0U;
     std::size_t selected_lag = 0U;
     for (std::size_t lag = minimum_lag; lag <= maximum_lag; ++lag) {
-        cumulative += difference_[lag];
+        cumulative += difference_scratch[lag];
         if (cumulative <= 1.0e-18) {
             continue;
         }
         const float cmnd = static_cast<float>(
-            difference_[lag] * static_cast<double>(lag) / cumulative);
+            difference_scratch[lag] * static_cast<double>(lag) / cumulative);
         if (cmnd < best_cmnd) {
             best_cmnd = cmnd;
             best_lag = lag;
         }
         if (cmnd < kYinThreshold && lag + 1U <= maximum_lag &&
-            difference_[lag] <= difference_[lag + 1U]) {
+            difference_scratch[lag] <= difference_scratch[lag + 1U]) {
             selected_lag = lag;
             break;
         }
@@ -164,8 +164,10 @@ float FractalDiatonicHarmonizer::PitchTracker::estimate(
     if (selected_lag >= 2U * minimum_lag) {
         const std::size_t shorter_lag = selected_lag / 2U;
         if (shorter_lag >= minimum_lag && shorter_lag + 1U <= maximum_lag &&
-            difference_[shorter_lag] <= difference_[shorter_lag + 1U] &&
-            difference_[shorter_lag] < 0.7F * difference_[selected_lag]) {
+            difference_scratch[shorter_lag] <=
+                difference_scratch[shorter_lag + 1U] &&
+            difference_scratch[shorter_lag] <
+                0.7F * difference_scratch[selected_lag]) {
             selected_lag = shorter_lag;
         }
     }
@@ -178,9 +180,9 @@ float FractalDiatonicHarmonizer::PitchTracker::estimate(
 
     float refined_lag = static_cast<float>(selected_lag);
     if (selected_lag > minimum_lag && selected_lag < maximum_lag) {
-        const float before = difference_[selected_lag - 1U];
-        const float center = difference_[selected_lag];
-        const float after = difference_[selected_lag + 1U];
+        const float before = difference_scratch[selected_lag - 1U];
+        const float center = difference_scratch[selected_lag];
+        const float after = difference_scratch[selected_lag + 1U];
         const float denominator = before - 2.0F * center + after;
         if (std::abs(denominator) > 1.0e-9F) {
             const float correction = 0.5F * (before - after) / denominator;
@@ -200,7 +202,9 @@ float FractalDiatonicHarmonizer::PitchTracker::estimate(
 
 bool FractalDiatonicHarmonizer::PitchTracker::process_sample(
     float left, float right, float& frequency_hz,
-    std::uint32_t& window_samples) noexcept {
+    std::uint32_t& window_samples,
+    std::array<float, 4096>& frame_scratch,
+    std::array<float, 4096>& difference_scratch) noexcept {
     const float mono = 0.5F * (left + right);
     ring_[write_] = std::isfinite(mono) ? mono : 0.0F;
     write_ = (write_ + 1U) % ring_.size();
@@ -228,9 +232,9 @@ bool FractalDiatonicHarmonizer::PitchTracker::process_sample(
     if (count_ < fast_window) {
         return true;
     }
-    const float fast_frequency = estimate(fast_window,
-                                          kFastPathMinimumHz,
-                                          kMaximumPitchHz);
+    const float fast_frequency = estimate(fast_window, kFastPathMinimumHz,
+                                          kMaximumPitchHz, frame_scratch,
+                                          difference_scratch);
     if (fast_frequency > 0.0F) {
         frequency_hz = fast_frequency;
         window_samples = static_cast<std::uint32_t>(fast_window);
@@ -239,7 +243,8 @@ bool FractalDiatonicHarmonizer::PitchTracker::process_sample(
 
     if (count_ >= low_mid_window) {
         frequency_hz = estimate(low_mid_window, kLowMidPathMinimumHz,
-                                kFastPathMinimumHz);
+                                kFastPathMinimumHz, frame_scratch,
+                                difference_scratch);
         if (frequency_hz > 0.0F) {
             window_samples = static_cast<std::uint32_t>(low_mid_window);
             return true;
@@ -248,7 +253,8 @@ bool FractalDiatonicHarmonizer::PitchTracker::process_sample(
 
     if (count_ >= low_window) {
         frequency_hz = estimate(low_window, kMinimumPitchHz,
-                                kFastPathMinimumHz);
+                                kFastPathMinimumHz, frame_scratch,
+                                difference_scratch);
         window_samples = static_cast<std::uint32_t>(low_window);
     }
     return true;
@@ -260,7 +266,8 @@ FractalDiatonicHarmonizer::FractalDiatonicHarmonizer(
       channels_(checked_channels(channels)),
       shifter_(sample_rate_, channels_, 4U,
                FractalChromaticHarmonizer::InputMode::MonoSum),
-      tracker_(sample_rate_) {
+      tracker_(sample_rate_),
+      guide_tracker_(sample_rate_) {
     config_ = sanitize(config_);
     for (std::uint8_t voice = 0U; voice < 4U; ++voice) {
         apply_voice(voice);
@@ -275,6 +282,7 @@ FractalDiatonicHarmonizer::FractalDiatonicHarmonizer(
                 48000.0F)));
     current_control_latency_samples_ = static_cast<std::uint32_t>(
         low_window + 3U * hop + latency_samples());
+    current_guide_control_latency_samples_ = current_control_latency_samples_;
 }
 
 FractalDiatonicHarmonizerConfig FractalDiatonicHarmonizer::sanitize(
@@ -316,7 +324,16 @@ FractalDiatonicHarmonizerConfig FractalDiatonicHarmonizer::sanitize(
 
 void FractalDiatonicHarmonizer::configure(
     const FractalDiatonicHarmonizerConfig& requested) noexcept {
-    config_ = sanitize(requested);
+    const auto sanitized = sanitize(requested);
+    if (sanitized.learn != config_.learn) {
+        guide_tracker_.reset();
+        current_guide_frequency_hz_ = 0.0F;
+        pending_guide_frequency_hz_ = 0.0F;
+        pending_guide_observations_ = 0U;
+        current_guide_control_latency_samples_ =
+            current_control_latency_samples_;
+    }
+    config_ = sanitized;
     dry_gain_ = 1.0F - config_.mix;
     wet_gain_ = config_.mix;
     for (std::uint8_t voice = 0U; voice < 4U; ++voice) {
@@ -371,7 +388,7 @@ void FractalDiatonicHarmonizer::apply_voice(std::uint8_t voice) noexcept {
 }
 
 void FractalDiatonicHarmonizer::update_harmonies(
-    float input_frequency_hz) noexcept {
+    float input_frequency_hz, bool learn_from_input) noexcept {
     const bool valid_frequency = input_frequency_hz >= kMinimumPitchHz &&
                                  input_frequency_hz <= kMaximumPitchHz &&
                                  std::isfinite(input_frequency_hz);
@@ -427,7 +444,7 @@ void FractalDiatonicHarmonizer::update_harmonies(
         return;
     }
     const int input_midi = static_cast<int>(std::floor(midi_value + 0.5F));
-    if (config_.learn) {
+    if (config_.learn && learn_from_input) {
         config_.key = pitch_class(input_midi);
     }
     detected_input_frequency_hz_ = input_frequency_hz;
@@ -462,6 +479,67 @@ void FractalDiatonicHarmonizer::update_harmonies(
     }
 }
 
+void FractalDiatonicHarmonizer::update_guide_key(
+    float guide_frequency_hz) noexcept {
+    const bool valid_frequency = guide_frequency_hz >= kMinimumPitchHz &&
+                                 guide_frequency_hz <= kMaximumPitchHz &&
+                                 std::isfinite(guide_frequency_hz);
+    if (!valid_frequency) {
+        pending_guide_frequency_hz_ = 0.0F;
+        pending_guide_observations_ = 0U;
+        return;
+    }
+
+    if (current_guide_frequency_hz_ > 0.0F &&
+        std::abs(1200.0F * std::log2(guide_frequency_hz /
+                                     current_guide_frequency_hz_)) <=
+            kPitchConfirmationCents) {
+        current_guide_frequency_hz_ = guide_frequency_hz;
+        pending_guide_frequency_hz_ = 0.0F;
+        pending_guide_observations_ = 0U;
+        const float midi_value = 69.0F + 12.0F *
+            std::log2(guide_frequency_hz / 440.0F);
+        if (std::isfinite(midi_value)) {
+            config_.key = pitch_class(
+                static_cast<int>(std::floor(midi_value + 0.5F)));
+        }
+        return;
+    }
+
+    const float comparison_frequency = pending_guide_frequency_hz_;
+    const bool matches_pending = comparison_frequency > 0.0F &&
+        std::abs(1200.0F * std::log2(guide_frequency_hz /
+                                     comparison_frequency)) <=
+            kPitchConfirmationCents;
+    const std::uint8_t required_observations =
+        guide_frequency_hz >= kFastPathMinimumHz
+            ? kFastPathPitchObservations
+            : kLowPathPitchObservations;
+    if (matches_pending) {
+        pending_guide_frequency_hz_ = guide_frequency_hz;
+        pending_guide_observations_ = static_cast<std::uint8_t>(
+            std::min<unsigned>(required_observations,
+                static_cast<unsigned>(pending_guide_observations_) + 1U));
+    } else {
+        pending_guide_frequency_hz_ = guide_frequency_hz;
+        pending_guide_observations_ = 1U;
+    }
+    if (pending_guide_observations_ < required_observations) return;
+
+    const float midi_value = 69.0F + 12.0F *
+        std::log2(guide_frequency_hz / 440.0F);
+    if (!std::isfinite(midi_value)) {
+        pending_guide_frequency_hz_ = 0.0F;
+        pending_guide_observations_ = 0U;
+        return;
+    }
+    config_.key = pitch_class(
+        static_cast<int>(std::floor(midi_value + 0.5F)));
+    current_guide_frequency_hz_ = guide_frequency_hz;
+    pending_guide_frequency_hz_ = 0.0F;
+    pending_guide_observations_ = 0U;
+}
+
 std::size_t FractalDiatonicHarmonizer::memory_bytes() const noexcept {
     return sizeof(*this) + shifter_.memory_bytes() - sizeof(shifter_);
 }
@@ -476,6 +554,10 @@ float FractalDiatonicHarmonizer::algorithmic_latency_ms() const noexcept {
 
 std::uint32_t FractalDiatonicHarmonizer::pitch_control_latency_samples() const noexcept {
     return current_control_latency_samples_;
+}
+
+std::uint32_t FractalDiatonicHarmonizer::guide_control_latency_samples() const noexcept {
+    return current_guide_control_latency_samples_;
 }
 
 float FractalDiatonicHarmonizer::detected_input_frequency_hz() const noexcept {
@@ -494,6 +576,7 @@ void FractalDiatonicHarmonizer::set_enabled(bool enabled) noexcept {
 
 void FractalDiatonicHarmonizer::reset() noexcept {
     tracker_.reset();
+    guide_tracker_.reset();
     shifter_.reset();
     for (auto& channel : dry_delay_) channel.fill(0.0F);
     source_block_.fill(0.0F);
@@ -503,6 +586,9 @@ void FractalDiatonicHarmonizer::reset() noexcept {
     candidate_input_frequency_hz_ = 0.0F;
     pending_input_frequency_hz_ = 0.0F;
     pending_pitch_observations_ = 0U;
+    current_guide_frequency_hz_ = 0.0F;
+    pending_guide_frequency_hz_ = 0.0F;
+    pending_guide_observations_ = 0U;
     has_valid_pitch_ = false;
     current_shift_semitones_.fill(0.0F);
     target_shift_semitones_.fill(0.0F);
@@ -514,6 +600,7 @@ void FractalDiatonicHarmonizer::reset() noexcept {
                 48000.0F)));
     current_control_latency_samples_ = static_cast<std::uint32_t>(
         low_window + 3U * hop + latency_samples());
+    current_guide_control_latency_samples_ = current_control_latency_samples_;
     for (std::uint8_t voice = 0U; voice < 4U; ++voice) {
         apply_voice(voice);
     }
@@ -521,8 +608,30 @@ void FractalDiatonicHarmonizer::reset() noexcept {
 
 void FractalDiatonicHarmonizer::process(
     std::span<float> interleaved, std::uint16_t channels) noexcept {
+    process_impl(interleaved, channels, {}, false);
+}
+
+void FractalDiatonicHarmonizer::process_with_guide(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> guide, std::uint16_t guide_channels) noexcept {
+    const bool program_layout_valid =
+        (channels == 1U || channels == 2U) &&
+        channels == channels_ && interleaved.size() % channels == 0U;
+    const std::size_t frames = program_layout_valid
+        ? interleaved.size() / channels
+        : 0U;
+    const bool guide_layout_valid = program_layout_valid &&
+        guide_channels == 1U && guide.size() == frames;
+    process_impl(interleaved, channels,
+                 guide_layout_valid ? guide : std::span<const float>{}, true);
+}
+
+void FractalDiatonicHarmonizer::process_impl(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> guide, bool guide_mode) noexcept {
     if (!enabled_ || channels != channels_ || channels == 0U) return;
     const std::size_t frames = interleaved.size() / channels_;
+    const bool has_guide = guide_mode && guide.size() == frames;
     std::size_t offset = 0U;
     while (offset < frames) {
         const std::size_t block_frames = std::min<std::size_t>(
@@ -549,12 +658,44 @@ void FractalDiatonicHarmonizer::process(
             }
             dry_write_ = (dry_write_ + 1U) % dry_delay_[0].size();
 
+            if (has_guide && config_.learn) {
+                const float guide_sample = std::isfinite(guide[offset + frame])
+                    ? guide[offset + frame]
+                    : 0.0F;
+                float guide_detected = 0.0F;
+                std::uint32_t guide_window = 0U;
+                if (guide_tracker_.process_sample(
+                        guide_sample, guide_sample, guide_detected,
+                        guide_window, tracker_frame_scratch_,
+                        tracker_difference_scratch_)) {
+                    if (guide_window != 0U &&
+                        guide_detected >= kMinimumPitchHz &&
+                        guide_detected <= kMaximumPitchHz &&
+                        std::isfinite(guide_detected)) {
+                        const std::size_t hop = std::max<std::size_t>(
+                            1U, static_cast<std::size_t>(std::lround(
+                                    sample_rate_ *
+                                    static_cast<float>(kPitchUpdateHopAt48k) /
+                                    48000.0F)));
+                        const std::uint32_t confirmation_hops =
+                            guide_detected >= kFastPathMinimumHz ? 2U : 3U;
+                        current_guide_control_latency_samples_ =
+                            guide_window + confirmation_hops *
+                                static_cast<std::uint32_t>(hop) +
+                            latency_samples();
+                    }
+                    update_guide_key(guide_detected);
+                }
+            }
+
             float detected = 0.0F;
             std::uint32_t detector_window = 0U;
             if (tracker_.process_sample(left, right, detected,
-                                        detector_window)) {
+                                        detector_window,
+                                        tracker_frame_scratch_,
+                                        tracker_difference_scratch_)) {
                 candidate_input_frequency_hz_ = detected;
-                update_harmonies(detected);
+                update_harmonies(detected, !guide_mode);
                 if (detector_window != 0U) {
                     const std::size_t hop = std::max<std::size_t>(
                         1U, static_cast<std::size_t>(std::lround(
