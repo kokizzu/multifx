@@ -393,3 +393,10 @@ plan-fractal-formant-expression-checkpoint:
 
 apply-fractal-formant-expression-checkpoint:
 	$(PYTHON) scripts/record_fractal_formant_expression_checkpoint.py apply
+
+.PHONY: plan-stadium-dynamics-sidechain-checkpoint apply-stadium-dynamics-sidechain-checkpoint
+plan-stadium-dynamics-sidechain-checkpoint:
+	$(PYTHON) scripts/record_stadium_dynamics_sidechain_checkpoint.py plan
+
+apply-stadium-dynamics-sidechain-checkpoint:
+	$(PYTHON) scripts/record_stadium_dynamics_sidechain_checkpoint.py apply
