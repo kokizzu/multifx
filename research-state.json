@@ -4,12 +4,12 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "737c327928535da0c623905280ceb57eeace846a",
+  "previous_checkpoint_commit": "479251e138919a799020942f7f242fb169c4a9a9",
   "latest_audit": {
-    "name": "Fractal FM9-family Rhythm Tap Delay — Global Mix",
+    "name": "Fractal FM9-family Rhythm Tap Delay — Balance",
     "date": "2026-12-11",
     "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Project-authored effect-local Global Mix on existing Rhythm Tap Delay picker ID 75; no picker or active-model count change.",
+    "feature": "Project-authored stereo Balance on existing Rhythm Tap Delay picker ID 75; no picker or active-model count change.",
     "category": "Delay",
     "picker_index": 75,
     "display_number": 76,
@@ -17,50 +17,57 @@
       {
         "title": "Fractal Audio Systems Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
-        "revision": "November 2026; printed p. 4. Checked 2026-12-11. Defines Global Mix as an opt-in ±50% offset through global Effects Mix."
+        "revision": "November 2026; printed p. 4. Checked 2026-12-11. Common Balance description: the opposite channel gets quieter; both wet and dry are affected. No Rhythm Tap range or curve stated."
+      },
+      {
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=8",
+        "revision": "November 2026; printed p. 8. Checked 2026-12-11. The separate Output mixer example shows Balance values from -100 to +100; this is not assumed to specify Rhythm Tap."
       },
       {
         "title": "Fractal Audio Systems Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
-        "revision": "November 2026; printed p. 104. Checked 2026-12-11. Lists Global Mix on the Rhythm Tap Mix page; does not state its mix law."
+        "revision": "November 2026; printed p. 104. Checked 2026-12-11. Rhythm Tap Mix page lists Balance, Bypass, Bypass Mode, Input Gain, and Global Mix; the section says the block supports spillover."
       },
       {
         "title": "FM9 Downloads",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-11; v12.0 is listed for FM9 Original and Turbo, without a separate Mark II Turbo entry."
+        "revision": "Checked 2026-12-11; firmware v12.0 is listed for FM9 Original and Turbo without a separate Mark II Turbo entry."
       }
     ],
-    "documented_controls": "The November 2026 Blocks Guide's common Mix/Level definitions (printed p. 4) describe Global Mix as an opt-in ±50% offset applied using the global Effects Mix parameter. The Rhythm Tap Mix page (printed p. 104) lists Global Mix. Neither passage defines the Rhythm Tap-specific combination equation or guarantees concurrent availability with other blocks. The FM9 Downloads page lists v12.0 for Original/Turbo but not Mark II Turbo separately; device firmware is unknown.",
-    "project_controls": "Existing Delay picker ID 75 has a project-authored Global Mix switch defaulting Off and an offset defaulting to 0 percentage points, bounded to ±50 pp. When enabled, effective Mix is clamp(base Mix + offset pp / 100, 0, 1). This remains effect-local; there is no shared preset/global Effects Mix assignment, and no Fractal mix-law, setting, DSP, or sound parity is claimed. Browser/WASM payload length is 36; Global Mix enable and offset are indices 34 and 35. The effective value is calculated when parameters change, adding no state, per-sample operation, buffer, ring storage, fixed latency, or callback allocation.",
-    "status": "Implementation commit 737c327928535da0c623905280ceb57eeace846a is verified at origin/main (737c327928535da0c623905280ceb57eeace846a); focused/full tests, local-guitar browser, Windows build, and paired performance checks pass. The prior broad browser self-test fixture-length failure was corrected in commit 85102e6674640c2c5d17a54df64e2da4116a957a.",
+    "documented_controls": "The November 2026 Blocks Guide's common Mix/Level definition (printed p. 4) says Balance attenuates the opposite channel and affects both wet and dry. The Rhythm Tap Mix page (printed p. 104) lists Balance, but does not specify its numeric range, response curve, or mono behavior. The separate Output mixer example (printed p. 8) shows -100 to +100; that value range is not transferred to Rhythm Tap. The Guide lists firmware-relevant blocks for the FM9 family; FM9 Downloads lists v12.0 for Original/Turbo but not Mark II Turbo separately.",
+    "project_controls": "Existing Delay picker ID 75 has project-authored Balance defaulting to 0% center with a -100..+100% range. Positive values favor right by linearly attenuating only the left output; negative values favor left by attenuating only the right. This is applied after wet/dry mixing; mono is unchanged. Exact center skips the processing loop. Browser/WASM payload length is 37; Balance is index 36. No vendor law, numeric range, setting, DSP, or sound parity is claimed.",
+    "status": "Implementation commit 479251e138919a799020942f7f242fb169c4a9a9 is verified at origin/main (479251e138919a799020942f7f242fb169c4a9a9); focused/full tests, local-guitar browser Play, Windows build, and paired performance checks pass.",
     "verification": {
-      "native": "make -s test-rhythm-tap-delay passes defaults, disabled-offset identity, additive-equivalence, endpoint clamps, coexistence with Input Gain, bounds/non-finite handling, and no process allocation. Offline CLI assertions verify the equivalent Mix output and reject offsets outside ±50 pp.",
-      "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 Play with the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Enabled +25 pp at base Mix 25% matches static Mix 50%; +50 pp and −50 pp match the 100% and 0% endpoints with maximum sample error 0. The latest capture reports peak 0.1428316, 90,368 active samples, and 1,049,128 B active WASM state.",
-      "windows": "make -s test-windows-host passes the WASAPI parser and callback regressions for defaults, range, invalid values, wrong-effect rejection, finite configured output, and zero callback allocations. make -s windows-cross-build passes the MinGW live-host build. Physical Windows endpoint playback was not run.",
-      "full_suite": "make -s test passes 168/168 CTests, 13 audio-fixture safety tests, 6 effect-descriptor tests, and 1 Chrome startup-race test. make -s test-docs verifies 330 source requirements and 352 tracked rows.",
-      "performance": "The fresh three-run Ryzen 9 5950X Linux Release benchmark uses 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), and 20,000 measured calls/profile. Global Mix Off/On p95 shares are 0.635/0.501%, 0.368/0.471%, and 0.302/0.296%; changes vary in sign, so no stable marginal CPU cost is established. Every profile had zero deadline misses and process allocations. Native state remains 1,049,240 B; active WASM effect state remains 1,049,128 B.",
-      "documentation": "Canonical brand/FRACTAL.md, flagship comparison, Effects Matrix, audio compatibility, README, implementation checklist, and latency report are synchronized. The previous browser fixture-length self-test failure was corrected in commit 85102e6674640c2c5d17a54df64e2da4116a957a; the full suite passes now."
+      "native": "make -s test-rhythm-tap-delay passes endpoint scaling on both wet and dry stereo audio, bounds and non-finite fallback, mono identity, and zero process allocations. Offline CLI rejects out-of-range values and checks both stereo endpoints.",
+      "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 Play with existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Separate dry-only and wet-only captures show zero muted-left peak and zero preserved-right sample error at +100%. Active WASM effect memory is 1,049,140 B.",
+      "windows": "make -s test-windows-host passes parameter parsing, bounds, and the stereo WASAPI callback regression for dry and delayed wet audio with zero allocations. make -s windows-cross-build passed after the Windows live-host CLI help was updated. Physical endpoint playback was not run.",
+      "full_suite": "make -s test passes 168/168 CTests, 13 audio-fixture safety tests, 6 effect-descriptor tests, and 1 Chrome startup-race test. make -s test-docs verifies 330 source requirements and 352 tracked rows; make -s inspect-effect-picker confirms 160 rows and Rhythm Tap ID 75 remains in Delay.",
+      "performance": "Three paired Ryzen 9 5950X Linux Release runs use 48 kHz stereo, 128-frame callbacks (2.667 ms budget), four taps, and 20,000 measured callbacks/profile. Center/+25% p95 shares are 0.383/0.323%, 0.377/0.297%, and 0.293/0.293%. All profiles have zero deadline misses and process allocations. Changes do not resolve a stable marginal CPU increment. Native state is 1,049,256 B (+16 B); active WASM state is 1,049,140 B (+12 B). Balance adds no buffer, ring storage, or fixed latency.",
+      "documentation": "The Fractal brand record, flagship comparison, Effects Matrix, audio compatibility, README, implementation checklist, and latency report are synchronized. make -s test-docs and git diff --check pass."
     },
     "remaining": [
-      "Human listening and physical comparison against a Fractal processor remain manual.",
+      "Human listening and comparison against a physical Fractal processor remain manual.",
       "Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
       "Physical Windows output and sustained Android/Linux/Windows device timing remain manual.",
-      "Balance, Bypass Mode, and spillover remain incomplete on the project Rhythm Tap stage.",
-      "The guide does not publish the Rhythm Tap-specific Global Mix equation; this project offset is not Fractal parity."
+      "Rhythm Tap Bypass Mode and spillover are not implemented in the project.",
+      "The Rhythm Tap page does not specify a numeric Balance range, curve, or mono behavior; Output mixer values are not transferred."
     ],
     "official_source": {
       "urls": [
         "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=8",
         "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
         "https://www.fractalaudio.com/fm9-downloads/"
       ]
     },
     "source_urls": [
       "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=8",
       "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
       "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "The project-only control adds a local clamped percentage-point offset to Rhythm Tap's stored Mix and does not expose Fractal's shared preset/global Effects Mix assignment. The November 2026 guide documents the control and common scope, not the algorithm-specific equation or the project's bounds/defaults/DSP. No settings, DSP, or sound parity is claimed."
+    "qualification": "The project uses a locally selected center, ±100% range, linear opposite-channel attenuation, and mono identity. The official guide documents the general wet/dry and opposite-channel behavior but not Rhythm Tap's numeric range, response curve, or mono behavior. A separate Output mixer example is not used as a Rhythm Tap specification. No Fractal settings, DSP, or sound parity is claimed."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -5555,23 +5562,87 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "The project-only control adds a local clamped percentage-point offset to Rhythm Tap's stored Mix and does not expose Fractal's shared preset/global Effects Mix assignment. The November 2026 guide documents the control and common scope, not the algorithm-specific equation or the project's bounds/defaults/DSP. No settings, DSP, or sound parity is claimed."
+    },
+    {
+      "name": "Fractal FM9-family Rhythm Tap Delay — Balance",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored stereo Balance on existing Rhythm Tap Delay picker ID 75; no picker or active-model count change.",
+      "category": "Delay",
+      "picker_index": 75,
+      "display_number": 76,
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+          "revision": "November 2026; printed p. 4. Checked 2026-12-11. Common Balance description: the opposite channel gets quieter; both wet and dry are affected. No Rhythm Tap range or curve stated."
+        },
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=8",
+          "revision": "November 2026; printed p. 8. Checked 2026-12-11. The separate Output mixer example shows Balance values from -100 to +100; this is not assumed to specify Rhythm Tap."
+        },
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "revision": "November 2026; printed p. 104. Checked 2026-12-11. Rhythm Tap Mix page lists Balance, Bypass, Bypass Mode, Input Gain, and Global Mix; the section says the block supports spillover."
+        },
+        {
+          "title": "FM9 Downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11; firmware v12.0 is listed for FM9 Original and Turbo without a separate Mark II Turbo entry."
+        }
+      ],
+      "documented_controls": "The November 2026 Blocks Guide's common Mix/Level definition (printed p. 4) says Balance attenuates the opposite channel and affects both wet and dry. The Rhythm Tap Mix page (printed p. 104) lists Balance, but does not specify its numeric range, response curve, or mono behavior. The separate Output mixer example (printed p. 8) shows -100 to +100; that value range is not transferred to Rhythm Tap. The Guide lists firmware-relevant blocks for the FM9 family; FM9 Downloads lists v12.0 for Original/Turbo but not Mark II Turbo separately.",
+      "project_controls": "Existing Delay picker ID 75 has project-authored Balance defaulting to 0% center with a -100..+100% range. Positive values favor right by linearly attenuating only the left output; negative values favor left by attenuating only the right. This is applied after wet/dry mixing; mono is unchanged. Exact center skips the processing loop. Browser/WASM payload length is 37; Balance is index 36. No vendor law, numeric range, setting, DSP, or sound parity is claimed.",
+      "status": "Implementation commit 479251e138919a799020942f7f242fb169c4a9a9 is verified at origin/main (479251e138919a799020942f7f242fb169c4a9a9); focused/full tests, local-guitar browser Play, Windows build, and paired performance checks pass.",
+      "verification": {
+        "native": "make -s test-rhythm-tap-delay passes endpoint scaling on both wet and dry stereo audio, bounds and non-finite fallback, mono identity, and zero process allocations. Offline CLI rejects out-of-range values and checks both stereo endpoints.",
+        "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 Play with existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Separate dry-only and wet-only captures show zero muted-left peak and zero preserved-right sample error at +100%. Active WASM effect memory is 1,049,140 B.",
+        "windows": "make -s test-windows-host passes parameter parsing, bounds, and the stereo WASAPI callback regression for dry and delayed wet audio with zero allocations. make -s windows-cross-build passed after the Windows live-host CLI help was updated. Physical endpoint playback was not run.",
+        "full_suite": "make -s test passes 168/168 CTests, 13 audio-fixture safety tests, 6 effect-descriptor tests, and 1 Chrome startup-race test. make -s test-docs verifies 330 source requirements and 352 tracked rows; make -s inspect-effect-picker confirms 160 rows and Rhythm Tap ID 75 remains in Delay.",
+        "performance": "Three paired Ryzen 9 5950X Linux Release runs use 48 kHz stereo, 128-frame callbacks (2.667 ms budget), four taps, and 20,000 measured callbacks/profile. Center/+25% p95 shares are 0.383/0.323%, 0.377/0.297%, and 0.293/0.293%. All profiles have zero deadline misses and process allocations. Changes do not resolve a stable marginal CPU increment. Native state is 1,049,256 B (+16 B); active WASM state is 1,049,140 B (+12 B). Balance adds no buffer, ring storage, or fixed latency.",
+        "documentation": "The Fractal brand record, flagship comparison, Effects Matrix, audio compatibility, README, implementation checklist, and latency report are synchronized. make -s test-docs and git diff --check pass."
+      },
+      "remaining": [
+        "Human listening and comparison against a physical Fractal processor remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+        "Physical Windows output and sustained Android/Linux/Windows device timing remain manual.",
+        "Rhythm Tap Bypass Mode and spillover are not implemented in the project.",
+        "The Rhythm Tap page does not specify a numeric Balance range, curve, or mono behavior; Output mixer values are not transferred."
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=8",
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=8",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "The project uses a locally selected center, ±100% range, linear opposite-channel attenuation, and mono identity. The official guide documents the general wet/dry and opposite-channel behavior but not Rhythm Tap's numeric range, response curve, or mono behavior. A separate Output mixer example is not used as a Rhythm Tap specification. No Fractal settings, DSP, or sound parity is claimed."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Rhythm Tap Delay — effect-input gain",
-    "date": "2026-12-11",
-    "category": "Delay",
-    "picker_index": 75,
-    "display_number": 76,
-    "status": "Implementation commit a99d7582b7f0db787fe901fd9dc4185c3c3c8300 is verified at origin/main (a99d7582b7f0db787fe901fd9dc4185c3c3c8300); focused/full tests, local-guitar browser, Windows build, and paired performance checks pass. The broad browser self-test still has a fixture/state-marker failure."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Rhythm Tap Delay — Global Mix",
     "date": "2026-12-11",
     "category": "Delay",
     "picker_index": 75,
     "display_number": 76,
     "status": "Implementation commit 737c327928535da0c623905280ceb57eeace846a is verified at origin/main (737c327928535da0c623905280ceb57eeace846a); focused/full tests, local-guitar browser, Windows build, and paired performance checks pass. The prior broad browser self-test fixture-length failure was corrected in commit 85102e6674640c2c5d17a54df64e2da4116a957a."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Rhythm Tap Delay — Balance",
+    "date": "2026-12-11",
+    "category": "Delay",
+    "picker_index": 75,
+    "display_number": 76,
+    "status": "Implementation commit 479251e138919a799020942f7f242fb169c4a9a9 is verified at origin/main (479251e138919a799020942f7f242fb169c4a9a9); focused/full tests, local-guitar browser Play, Windows build, and paired performance checks pass."
   },
   "next_research": [
     {
@@ -8379,6 +8450,70 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "The project-only control adds a local clamped percentage-point offset to Rhythm Tap's stored Mix and does not expose Fractal's shared preset/global Effects Mix assignment. The November 2026 guide documents the control and common scope, not the algorithm-specific equation or the project's bounds/defaults/DSP. No settings, DSP, or sound parity is claimed."
+    },
+    {
+      "name": "Fractal FM9-family Rhythm Tap Delay — Balance",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored stereo Balance on existing Rhythm Tap Delay picker ID 75; no picker or active-model count change.",
+      "category": "Delay",
+      "picker_index": 75,
+      "display_number": 76,
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+          "revision": "November 2026; printed p. 4. Checked 2026-12-11. Common Balance description: the opposite channel gets quieter; both wet and dry are affected. No Rhythm Tap range or curve stated."
+        },
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=8",
+          "revision": "November 2026; printed p. 8. Checked 2026-12-11. The separate Output mixer example shows Balance values from -100 to +100; this is not assumed to specify Rhythm Tap."
+        },
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "revision": "November 2026; printed p. 104. Checked 2026-12-11. Rhythm Tap Mix page lists Balance, Bypass, Bypass Mode, Input Gain, and Global Mix; the section says the block supports spillover."
+        },
+        {
+          "title": "FM9 Downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11; firmware v12.0 is listed for FM9 Original and Turbo without a separate Mark II Turbo entry."
+        }
+      ],
+      "documented_controls": "The November 2026 Blocks Guide's common Mix/Level definition (printed p. 4) says Balance attenuates the opposite channel and affects both wet and dry. The Rhythm Tap Mix page (printed p. 104) lists Balance, but does not specify its numeric range, response curve, or mono behavior. The separate Output mixer example (printed p. 8) shows -100 to +100; that value range is not transferred to Rhythm Tap. The Guide lists firmware-relevant blocks for the FM9 family; FM9 Downloads lists v12.0 for Original/Turbo but not Mark II Turbo separately.",
+      "project_controls": "Existing Delay picker ID 75 has project-authored Balance defaulting to 0% center with a -100..+100% range. Positive values favor right by linearly attenuating only the left output; negative values favor left by attenuating only the right. This is applied after wet/dry mixing; mono is unchanged. Exact center skips the processing loop. Browser/WASM payload length is 37; Balance is index 36. No vendor law, numeric range, setting, DSP, or sound parity is claimed.",
+      "status": "Implementation commit 479251e138919a799020942f7f242fb169c4a9a9 is verified at origin/main (479251e138919a799020942f7f242fb169c4a9a9); focused/full tests, local-guitar browser Play, Windows build, and paired performance checks pass.",
+      "verification": {
+        "native": "make -s test-rhythm-tap-delay passes endpoint scaling on both wet and dry stereo audio, bounds and non-finite fallback, mono identity, and zero process allocations. Offline CLI rejects out-of-range values and checks both stereo endpoints.",
+        "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 Play with existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Separate dry-only and wet-only captures show zero muted-left peak and zero preserved-right sample error at +100%. Active WASM effect memory is 1,049,140 B.",
+        "windows": "make -s test-windows-host passes parameter parsing, bounds, and the stereo WASAPI callback regression for dry and delayed wet audio with zero allocations. make -s windows-cross-build passed after the Windows live-host CLI help was updated. Physical endpoint playback was not run.",
+        "full_suite": "make -s test passes 168/168 CTests, 13 audio-fixture safety tests, 6 effect-descriptor tests, and 1 Chrome startup-race test. make -s test-docs verifies 330 source requirements and 352 tracked rows; make -s inspect-effect-picker confirms 160 rows and Rhythm Tap ID 75 remains in Delay.",
+        "performance": "Three paired Ryzen 9 5950X Linux Release runs use 48 kHz stereo, 128-frame callbacks (2.667 ms budget), four taps, and 20,000 measured callbacks/profile. Center/+25% p95 shares are 0.383/0.323%, 0.377/0.297%, and 0.293/0.293%. All profiles have zero deadline misses and process allocations. Changes do not resolve a stable marginal CPU increment. Native state is 1,049,256 B (+16 B); active WASM state is 1,049,140 B (+12 B). Balance adds no buffer, ring storage, or fixed latency.",
+        "documentation": "The Fractal brand record, flagship comparison, Effects Matrix, audio compatibility, README, implementation checklist, and latency report are synchronized. make -s test-docs and git diff --check pass."
+      },
+      "remaining": [
+        "Human listening and comparison against a physical Fractal processor remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+        "Physical Windows output and sustained Android/Linux/Windows device timing remain manual.",
+        "Rhythm Tap Bypass Mode and spillover are not implemented in the project.",
+        "The Rhythm Tap page does not specify a numeric Balance range, curve, or mono behavior; Output mixer values are not transferred."
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=8",
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=6",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=8",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "The project uses a locally selected center, ±100% range, linear opposite-channel attenuation, and mono identity. The official guide documents the general wet/dry and opposite-channel behavior but not Rhythm Tap's numeric range, response curve, or mono behavior. A separate Output mixer example is not used as a Rhythm Tap specification. No Fractal settings, DSP, or sound parity is claimed."
     }
   ],
   "constraints": [
@@ -8391,7 +8526,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Next source-audited candidate: project-authored Balance for existing Rhythm Tap Delay ID 75. The November 2026 Blocks Guide common control definition says Balance attenuates the opposite channel and affects wet and dry output; it gives no Rhythm Tap range, law, or mono behavior. Use a centered identity default and clearly project-authored limits; then resume the six-model comparison queue and retain the independent expression-volume, footswitch-display, and general-research cursors.",
+    "next_feature": "Next source audit: Bypass Mode and spillover for existing Rhythm Tap Delay ID 75. The November 2026 Blocks Guide (printed pp. 4 and 104) lists Bypass Mode and spillover but does not enumerate Rhythm Tap's allowed modes. The FM9 Owner's Manual version 3.x (August 2022, for Original/Turbo) says series delay tails use MUTE FX IN and parallel tails use MUTE IN; preset spillover is a separate global Delay/Reverb/Both option requiring matching block slots/settings. Verify current exact-model applicability and implement only block behavior supported by the existing chain. Then resume the six-model queue and preserve the independent expression-volume, footswitch-display, and general-research cursors.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }
