@@ -12,6 +12,15 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
+## Fender Tone Master Pro Seamless Tap Tempo Delay — project-authored standard Delay control (2026-12-11)
+
+- [x] Rechecked Fender's official firmware history on 2026-12-11: v1.8.45 introduced the global Seamless Tap Tempo Delay preference, v1.8.58 added Pro Control access, and the current listed firmware is v1.8.87. Fender does not publish the algorithm, bounds/defaults, eligible delay models, DSP, or latency; installed firmware remains unknown.
+- [x] Added a project-authored Tap Tempo control to existing standard Delay ID 21 in browser/WASM and the Windows WASAPI host. Up to four tap intervals use a fixed-storage median over 200–3,000 ms (20–300 BPM); invalid intervals clear the estimate. The existing delay ring/read-head crossfade preserves in-flight echoes. No picker row or instrument membership changed; no Fender parity is claimed.
+- [x] Focused native and WASAPI tests cover median/bounds/reset, CLI options, echo retention, finite output, and zero callback allocations. HeadlessChrome 151 local Guitar-TECHS DI Play and browser/native comparison pass; `make -s test` passes 168/168 CTests plus fixture and descriptor checks; `make -s test-windows-host` and `make -s windows-cross-build` pass.
+- [x] Three Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames show median callback p95 of 0.215% baseline and 0.291% with tempo reconfigured every callback; all runs have zero deadline misses and allocations. Delay state is 768,832 B native / 768,648 B active WASM; the estimator is 56 B; no additional ring or fixed latency. Measurements are desktop-only, not vendor DSP or device estimates. Details are in `LATENCY_AND_QUALITY.md`.
+- [x] Published feature commit `e42a688ec1a44b751f1b6550a0df25b154a9379a` to upstream `main`; browser, native, Windows, docs, and research validation pass. No GitHub workflow changed.
+- [ ] Manual listening, physical Tone Master Pro comparison, installed-firmware confirmation, physical Windows playback, and sustained Android/Linux/Windows device timing remain open.
+
 ## Rhythm Tap browser/WASM control-routing correction (2026-12-11)
 
 - [x] 2026-12-11 10:44 (0:13) Fix Rhythm Tap Delay browser/WASM parameter routing: the bridge had rejected the UI/worklet's 33-value payload by requiring 35. The new local-Guitar-TECHS Play regression failed before the fix (40 ms and 1,500 ms peaks both 0.1075459), then passed after the bridge accepted 33 values (peaks 0.1013918 and 0). `make -s test-docs`, `make -s research-verify`, and full `make -s test` pass; browser memory remains 1,049,120 B. No effect DSP/state, callback allocation, picker ID, or inventory changed. Human listening and hardware/device checks remain open.

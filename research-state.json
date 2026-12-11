@@ -4,62 +4,91 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "e387c34c1936319facc07332cc40a538124a0a2b",
+  "previous_checkpoint_commit": "e42a688ec1a44b751f1b6550a0df25b154a9379a",
   "latest_audit": {
-    "name": "Fractal FM9-family Chorus Phase Reverse — project-authored wet-channel mapping",
+    "name": "Fender Tone Master Pro Seamless Tap Tempo Delay — project-authored standard Delay control",
     "date": "2026-12-11",
-    "device": "Fractal FM9 Mark II Turbo comparison candidate; exact Blocks Guide applicability and installed firmware remain unknown.",
-    "feature": "Project-authored wet-channel Phase Reverse controls on existing Modulation Chorus ID 16; no picker row or active-model-count change.",
-    "category": "Modulation",
-    "picker_index": 16,
-    "display_number": 17,
-    "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed p. 26, says Chorus Phase Reverse can invert the left, right, or both effect channels. It does not specify a default or exact routing position. The FM9 Downloads page currently lists firmware v12.0 for FM9 Original and FM9 Turbo and says the guide covers Axe-Fx III/FM3; the guide cover also names FM9 but does not separately name the Mark II Turbo revision. Exact applicability to that comparison candidate and its installed firmware remain unknown.",
-    "project_controls": "TabletFX adds project-authored None/Left/Right/Both choices to existing Modulation Chorus ID 16 (display 17), with None default. The selected polarity is applied to that wet channel before the existing wet/dry mix; Right has no effect on mono input. This routing/default is a project choice, not a verified Fractal default or signal-path match. It adds no picker row, delay storage, fixed path latency, or processing allocation. Current state is 34,856 B native and 34,824 B browser/WASM at 48 kHz stereo.",
-    "status": "Feature commit e387c34c1936319facc07332cc40a538124a0a2b is verified on origin/main at zero ahead/behind. Focused/full native tests, local-guitar browser/WASM Play, Windows WASAPI host tests and MinGW, documentation/state validation, and isolated CPU/memory checks pass; manual/device checks remain.",
+    "device": "Fender Tone Master Pro comparison candidate; installed firmware is unknown.",
+    "feature": "Project-authored Tap Tempo control on existing standard Delay ID 21; no picker row or active-model-count change.",
+    "category": "Delay",
+    "picker_index": 21,
+    "display_number": 22,
+    "documented_controls": "Fender's official firmware history checked 2026-12-11 lists v1.8.87 (2026-11-23). v1.8.45 (2026-06-03) introduced Global Settings > Preferences > Seamless Tap Tempo Delay; at introduction it was adjustable only on the Tone Master Pro screen. v1.8.58 (2026-07-15) added preference control in Pro Control. The page does not document algorithm, BPM bounds/default, eligible delay models, transition/echo behavior, DSP, or latency. The installed hardware firmware is unknown; Pro Control requires a matching firmware release.",
+    "project_controls": "TabletFX adds a project-authored Tap Tempo button to standard Delay ID 21 only. Browser and Windows host estimate tempo with a rolling median of up to four intervals, project range 200–3,000 ms (20–300 BPM); first tap starts timing and an out-of-range interval clears the estimate. A valid estimate selects the existing Tempo Sync mode and division. The existing 10 ms delay-head transition reuses the ring and retains in-flight echoes. There is no all-delays/global assignment or vendor algorithm/settings/DSP/sound-parity claim. At 48 kHz stereo, Delay state is 768,832 B native / 768,648 B active WASM; the native estimator is 56 B. No additional ring, fixed latency, audio-callback allocation, or lock is added.",
+    "status": "Feature commit e42a688ec1a44b751f1b6550a0df25b154a9379a is verified on upstream origin/main at zero ahead/behind. Full 168/168 CTests, 13 fixture-safety tests, six effect-descriptor tests, focused local-guitar HeadlessChrome/WASM Play, WASAPI host tests, MinGW cross-build, documentation/research validation, and three-run callback-budget measurements pass. Physical/listening/device checks remain manual or unknown.",
     "verification": {
-      "native": "make -s test-fractal-chorus-tempo passes focused Chorus tests and offline CLI regressions. Tests cover exact stereo wet-channel polarity, dry-only identity, mono Right no-op, invalid-value fallback, unchanged state, and zero process allocations. Full make -s test and results are recorded in the final checkpoint status.",
-      "browser": "make -s web-test-fractal-chorus-tempo passes HeadlessChrome 151 Play on the existing local Guitar-TECHS DI at 48 kHz stereo / 48,000 frames, including all four project modes and browser/native comparison. This run's captured RMS differences from None are 0.0397970/0.0400990/0.0331869 for Left/Right/Both; capture windows are not sample-aligned across runs; browser effect memory is 34,824 B.",
-      "windows": "make -s test-windows-host verifies --effect chorus, None/Left/Right/Both parsing, invalid-mode and wrong-effect rejection, and callback wet-channel inversion with zero callback allocations. make -s windows-cross-build compiles the Windows MinGW shared core, offline renderer, live host, and host tests; wrapper object size is 5,280 B including shared host state. Physical Windows endpoint playback is untested.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms callback budget), 20,000 measured calls per mode. p50/p95/p99/p99.9/max budget shares: None 0.084/0.131/0.159/0.504/1.344%; Left 0.084/0.136/0.153/0.362/4.611%; Right 0.084/0.134/0.140/0.357/1.933%; Both 0.085/0.131/0.139/0.369/3.027%. Native state is 34,856 B for every mode, fixed algorithmic latency is zero, and process allocations are zero. This is an isolated desktop processor-call measurement, not Fractal DSP or target-device load.",
-      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record describe source, project routing, verification, performance, and remaining limitations. Final make -s test-docs, make -s research-verify, JSON parsing, and git diff --check results are recorded after state application."
+      "native": "make -s test passes 168/168 CTests, 13 fixture-safety checks, six effect-descriptor tests, documentation verification, and the Chrome startup regression. Focused delay and WASAPI tests cover in-flight echo retention, rolling-median taps, 20/300 BPM limits, too-fast/too-slow reset, delay option parsing, finite output, and zero callback allocations.",
+      "browser": "make -s web-test-delay-tap-tempo passes HeadlessChrome 151 with the existing local prerecorded Guitar-TECHS DI at 48 kHz stereo / 48,000 frames. Rolling tap outputs are 120/109/120 BPM; the route tests 20/300 BPM boundaries, interval reset/restart, tempo-sync mapping, 1/32 and 1/64 divisions, finite Play output, and browser/native comparison. Active effect memory is 768,648 B, tempo-division change is 0 B, and Play output peak is 0.18052295.",
+      "windows": "make -s test-windows-host passes option parsing, invalid-value rejection, estimator boundaries/reset, real callback retarget, finite output, and zero callback allocations. make -s windows-cross-build passes; MinGW compilation covers the shared core, WASAPI options/live host, and tests for this implementation. Physical Windows endpoint playback is untested.",
+      "performance": "Three runs on AMD Ryzen 9 5950X Release, 48 kHz stereo / 128-frame callbacks (2.666667 ms budget), each with 3,000 warm-up and 20,000 measured callbacks. Median p50/p95/p99/p99.9/max callback-budget shares: baseline 0.108/0.215/0.243/0.568/5.011%; tempo reconfigured every callback 0.163/0.291/0.319/0.756/3.959%. The timed stress includes configure_tempo() every 2.667 ms, far more often than real taps. Every run reports zero deadline misses and zero processing allocations. Delay state is 768,832 B, estimator state is 56 B, no new ring or fixed latency. The p95 stress delta is +0.076 percentage points; desktop jitter and this synthetic frequency do not predict device CPU or Fender DSP.",
+      "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json are synchronized. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify and jq empty research-state.json validate the ledger; git diff --check passes. No workflow files changed."
     },
     "remaining": [
-      "Human listening and physical Fractal comparison remain manual.",
-      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "Human listening and physical Tone Master Pro comparison remain manual.",
+      "Installed Tone Master Pro firmware and Pro Control compatibility are unknown.",
       "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
-      "Fractal settings, exact signal routing, DSP, and sound parity are not claimed."
+      "Fender's eligible delay-model list, tap algorithm, settings, DSP, latency, and sound parity are not established."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26",
-        "revision": "November 2026 edition, printed p. 26; checked 2026-12-11. Chorus Phase Reverse can invert left, right, or both effect channels; no default or exact routing position is stated."
-      },
-      {
-        "title": "FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-11. Firmware v12.0 listing names FM9 Original and FM9 Turbo, but not Mark II Turbo separately; page describes the Blocks Guide as covering Axe-Fx III/FM3. Installed firmware remains unknown."
+        "title": "Fender Tone Master Pro Firmware and Pro Control App Updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "Official page crawled 2026-12-11; current entry v1.8.87 dated 2026-11-23. v1.8.45 dated 2026-06-03 introduced Seamless Tap Tempo Delay in TMP Global Settings and noted it was unavailable to change in Pro Control; v1.8.58 dated 2026-07-15 added the Pro Control preference. No algorithm, bounds/defaults, eligible delay-model list, DSP, or latency is published."
       }
     ],
     "official_source": {
       "urls": [
-        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26",
-        "https://www.fractalaudio.com/fm9-downloads/"
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ]
     },
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26",
-      "https://www.fractalaudio.com/fm9-downloads/"
+      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
     ],
-    "qualification": "Project-authored wet-channel polarity control on the existing Chorus ID 16. Do not claim the Fractal default, exact signal routing, algorithm, DSP, latency, or sound parity; exact FM9 Mark II Turbo applicability and installed firmware are unknown. Inventory membership and picker IDs are unchanged."
+    "qualification": "Project-authored Tap Tempo control on standard Delay ID 21 only. Fender's page does not establish its internal algorithm, eligible models, bounds/defaults, DSP, latency, or sound parity. Project interval limits/estimator are not Fender settings. Installed hardware firmware is unknown. No picker or instrument-membership change."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Re-audit the remaining six-model comparison records and select the next distinct exact-source-supported implementation gap. First recheck the source and project behavior for the Fender Tone Master Pro seamless tap-tempo candidate; retain unsupported controls as explicit unknowns and continue one validated, published checkpoint at a time.",
+    "next_feature": "Audit the remaining exact-source-supported gaps in the six-model comparison. Next, recheck the Line 6 Helix Stadium Mutant Filter entry and its exact control exposure; label undocumented Stadium controls unknown and continue one tested, published checkpoint at a time.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
+    {
+      "name": "Fender Tone Master Pro Seamless Tap Tempo Delay — project-authored standard Delay control",
+      "device": "Fender Tone Master Pro comparison candidate; installed firmware is unknown.",
+      "feature": "Project-authored Tap Tempo control on existing standard Delay ID 21; no picker row or active-model-count change.",
+      "date": "2026-12-11",
+      "picker_index": 21,
+      "display_number": 22,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Fender Tone Master Pro Firmware and Pro Control App Updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Official page checked 2026-12-11; current entry v1.8.87 dated 2026-11-23. v1.8.45 introduced the TMP preference; v1.8.58 added Pro Control access."
+        }
+      ],
+      "documented_controls": "The official firmware history documents Seamless Tap Tempo Delay as a global delay preference introduced in v1.8.45 (2026-06-03), initially available only on the TMP screen, with Pro Control access added in v1.8.58 (2026-07-15). Current listed firmware is v1.8.87 (2026-11-23). The source omits algorithm, bounds/defaults, eligible models, retarget behavior, DSP, and latency; installed firmware is unknown.",
+      "project_controls": "A project-authored Tap Tempo button is available on standard Delay ID 21 only in browser/WASM; the Windows WASAPI host also accepts T-key taps. The fixed-storage median uses up to four 200–3,000 ms intervals (20–300 BPM) and retargets the existing ring/read head with its 10 ms transition while retaining in-flight echoes. It adds no picker row or new ring and does not claim Fender algorithm/settings/sound parity.",
+      "status": "Feature commit e42a688ec1a44b751f1b6550a0df25b154a9379a is verified on upstream main at zero ahead/behind. Automated native, browser/WASM local-guitar Play, Windows host, MinGW, documentation, and research checks pass; manual/device checks remain.",
+      "verification": {
+        "native": "make -s test passes 168/168 CTests plus 13 fixture-safety and six effect-descriptor tests. Focused Delay/WASAPI tests cover in-flight echoes, estimator rolling median and bounds/reset, CLI options, finite callback output, and zero callback allocations.",
+        "browser": "make -s web-test-delay-tap-tempo passes HeadlessChrome 151 with local Guitar-TECHS DI at 48 kHz stereo / 48,000 frames. Rolling outputs are 120/109/120 BPM; bounds, reset/restart, Tempo Sync, 1/32 and 1/64 divisions, finite Play output, and browser/native comparison pass. Active WASM effect memory is 768,648 B and tempo division change adds 0 B.",
+        "windows": "make -s test-windows-host passes estimator/parser and real callback retarget tests with finite output and zero callback allocations. make -s windows-cross-build passes for the MinGW live-host integration. Physical Windows endpoint playback remains unverified.",
+        "performance": "Three Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames (2.666667 ms), 3,000 warm-up / 20,000 measured callbacks: median p50/p95/p99/p99.9/max is 0.108/0.215/0.243/0.568/5.011% of budget for baseline and 0.163/0.291/0.319/0.756/3.959% when tempo is reconfigured every callback. Every run has zero deadline misses and allocations. Native Delay state is 768,832 B and estimator state is 56 B; no added ring or fixed latency. Desktop measurements are not vendor DSP or target-device estimates.",
+        "documentation": "Canonical Fender note, six-model comparison, effects matrix, latency report, implementation checklist, and research state are synchronized. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify and jq empty research-state.json pass; git diff --check passes."
+      },
+      "remaining": [
+        "Human listening and physical Tone Master Pro comparison remain manual.",
+        "Installed Tone Master Pro firmware and Pro Control compatibility are unknown.",
+        "Physical Windows output and sustained Android/Linux/Windows timing remain manual.",
+        "Fender's model eligibility, algorithm, numeric settings, DSP, latency, and sound parity are not established."
+      ],
+      "source_urls": [
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "Project-authored control on existing standard Delay ID 21; no Fender internal design or model-specific control parity is claimed."
+    },
     {
       "name": "Fractal FM9-family Multi-Delay Low/High Cut slopes — project-authored mapping",
       "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
@@ -5263,20 +5292,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Rhythm Tap Delay — browser/WASM control routing correction",
-    "date": "2026-12-11",
-    "category": "Delay",
-    "picker_index": 75,
-    "display_number": 76,
-    "status": "Correction commit a5f8037d6d2668c149a4c59fba5e8a10207680f2 is verified on origin/main at zero ahead/behind. The pre-fix browser regression failed with equal 40 ms/1,500 ms capture peaks; the corrected 33-value bridge passes local-guitar Play and routing checks. Research/docs validators pass; manual/device checks remain."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Chorus Phase Reverse — project-authored wet-channel mapping",
     "date": "2026-12-11",
     "category": "Modulation",
     "picker_index": 16,
     "display_number": 17,
-    "status": "Feature commit e387c34c1936319facc07332cc40a538124a0a2b is verified on origin/main at zero ahead/behind. Focused/full native tests, local-guitar browser/WASM Play, Windows WASAPI host tests and MinGW, documentation/state validation, and isolated CPU/memory checks pass; manual/device checks remain."
+    "status": "Feature commit e387c34c1936319facc07332cc40a538124a0a2b is verified on upstream main at zero ahead/behind. Native/browser/WASM/Windows, full tests, and performance checks pass; manual/device checks remain."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro Seamless Tap Tempo Delay — project-authored standard Delay control",
+    "date": "2026-12-11",
+    "category": "Delay",
+    "picker_index": 21,
+    "display_number": 22,
+    "status": "Feature commit e42a688ec1a44b751f1b6550a0df25b154a9379a is verified on upstream origin/main at zero ahead/behind. Full 168/168 CTests, focused local-guitar HeadlessChrome/WASM Play, WASAPI host and MinGW checks, documentation/research validation, and three-run CPU/memory measurements pass; manual/device checks remain."
   },
   "next_research": [
     {
@@ -5555,6 +5584,27 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "device": "Fender Tone Master Pro comparison candidate; installed firmware unknown.",
+      "feature": "Project-authored Tap Tempo control on existing standard Delay ID 21; no picker row or membership change.",
+      "date": "2026-12-11",
+      "picker_index": 21,
+      "category": "Delay",
+      "official_sources": [
+        {
+          "title": "Fender Tone Master Pro Firmware and Pro Control App Updates",
+          "revision": "Checked 2026-12-11; current firmware entry v1.8.87 dated 2026-11-23; v1.8.45 introduced the TMP preference and v1.8.58 added Pro Control access.",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        }
+      ],
+      "documented_controls": "A global Seamless Tap Tempo Delay preference exists. Fender does not publish its algorithm, BPM bounds/default, eligible delay-model list, retarget behavior, DSP, or latency. Installed hardware firmware is unknown.",
+      "project_controls": "Browser/WASM and Windows WASAPI standard Delay ID 21 accept taps with a fixed-storage rolling median of up to four intervals, project range 20–300 BPM. The existing 10 ms delay-head transition reuses the ring and retains in-flight echoes. Project choices only; no Fender parity.",
+      "verification": {
+        "tests": "Full 168/168 CTests, local-guitar HeadlessChrome/WASM Tap Tempo Play, focused Windows host tests, MinGW build, documentation/research validation, and git diff --check pass.",
+        "performance": "Three-run 48 kHz stereo/128-frame Ryzen 9 5950X benchmark: median p95 is 0.215% budget baseline and 0.291% with tempo retargeted every callback; zero deadline misses and allocations. Delay state 768,832 B; estimator 56 B; no added ring or fixed latency."
+      },
+      "remaining": "Human listening, physical Fender comparison, installed firmware, physical Windows playback, and sustained target-device timing remain manual/unknown."
+    },
     {
       "device": "Line 6 Helix Stadium XL",
       "feature": "Essex Vibe categorized browser/WASM processor",
@@ -7817,7 +7867,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Re-audit the remaining six-model comparison records and select the next distinct exact-source-supported implementation gap. First recheck the source and project behavior for the Fender Tone Master Pro seamless tap-tempo candidate; retain unsupported controls as explicit unknowns and continue one validated, published checkpoint at a time.",
+    "next_feature": "Audit the remaining exact-source-supported gaps in the six-model comparison. Next, recheck the Line 6 Helix Stadium Mutant Filter entry and its exact control exposure; label undocumented Stadium controls unknown and continue one tested, published checkpoint at a time.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }
