@@ -73,6 +73,13 @@ plan-step-tremolo-windows-checkpoint:
 apply-step-tremolo-windows-checkpoint:
 	$(PYTHON) scripts/record_step_tremolo_windows_checkpoint.py apply
 
+.PHONY: plan-standard-delay-repeat-filter-checkpoint apply-standard-delay-repeat-filter-checkpoint
+plan-standard-delay-repeat-filter-checkpoint:
+	$(PYTHON) scripts/record_standard_delay_repeat_filter_checkpoint.py plan
+
+apply-standard-delay-repeat-filter-checkpoint:
+	$(PYTHON) scripts/record_standard_delay_repeat_filter_checkpoint.py apply
+
 .PHONY: plan-fractal-tzf-square-lfo-checkpoint apply-fractal-tzf-square-lfo-checkpoint
 plan-fractal-tzf-square-lfo-checkpoint:
 	$(PYTHON) scripts/record_fractal_tzf_square_lfo_checkpoint.py plan

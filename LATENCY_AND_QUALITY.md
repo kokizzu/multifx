@@ -3760,6 +3760,31 @@ HeadlessChrome 151 local Guitar-TECHS DI Play reports 1,312,392 B active WASM Pl
 
 The measured native effect state is 15,752 B and the active browser/WASM effect state is 15,708 B. Square reuses the existing waveform parameter and High Cut smoothing path, adds no delay storage, no process-time allocation, and no fixed path latency. The existing through-zero paths can delay up to 384 frames at the default 8 ms maximum-time setting or 960 frames at the supported 20 ms maximum (48 kHz); Square adds none. The browser used local prerecorded Guitar-TECHS stereo DI and verified the UI selection and audible-path output difference, but this does not establish that damping eliminates every click on all material or rates. Physical Fractal behavior, human listening, Windows endpoint playback, exact Mark II Turbo applicability, installed firmware, and sustained Android/Linux/Windows device timing remain unverified.
 
+## Standard Delay repeat Low/High Cut (2026-12-11)
+
+The MELOFTY App Store V1.9.2 notes (2026-10-26) mention Delay High/Low Cut,
+but do not identify the model, filter path/topology, parameter bounds/defaults,
+or applicable installed firmware. TabletFX adds project-authored first-order
+high-pass/low-pass filtering to the feedback signal before it is written back
+into the existing Standard Delay ring (picker ID 21). It is disabled by default
+with 120 Hz / 6 kHz reference values. Project controls are 20–1,000 Hz low cut
+and 2–20 kHz high cut at 48 kHz, with core limits tightened at lower sample
+rates. The initial dry pass is unaffected; the 350 ms repeat changes. This is
+generic related coverage, not an AXOM effect match.
+
+On an AMD Ryzen 9 5950X Linux Release build at 48 kHz stereo/128-frame blocks
+(2.6667 ms budget; 3,000 warm-up and 20,000 measured callbacks), one run
+measured p50/p95/p99/p99.9/max as 0.116/0.237/0.265/0.500/0.929% Off and
+0.139/0.230/0.331/0.711/7.343% On. Under tempo-retarget-every-callback stress
+the same run measured 0.165/0.323/0.329/0.737/23.328% Off and
+0.209/0.356/0.396/0.723/20.959% On. All profiles had zero callbacks beyond the
+2.6667 ms deadline, zero processing allocations, and finite output. The maximum
+outliers are scheduler-sensitive. Repeated paired p95 changes are small and
+vary in sign, so no precise marginal CPU percentage is established. Delay state
+remains 768,832 B; active browser/WASM memory is 768,648 B Off and On. No ring,
+fixed latency, or processing allocation is added. These isolated desktop
+measurements are not full-chain or target-device guarantees.
+
 ## Rhythm Tap Delay isolated CPU and memory (2026-12-11)
 
 `make -s bench` on the AMD Ryzen 9 5950X, Linux Release build, measures 48 kHz stereo blocks of 128 frames (2.6667 ms callback budget), with 2,000 warm-up and 5,000 measured processor calls. The printed percentage is elapsed processor-call time divided by that block deadline; buffer-copy time is outside the timed call. Two captured Rhythm Tap rows were:

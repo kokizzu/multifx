@@ -4,54 +4,61 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "4333b2f53c5ca59bc378ed5292a7b63784b84525",
+  "previous_checkpoint_commit": "8cfaf5a5d63a8d1d2fdd13bc7952155537bf2075",
   "latest_audit": {
-    "name": "Fractal FM9-family Through-Zero Flanger — Square LFO waveform",
+    "name": "Melofty AXOM MAX Delay High/Low Cut release-note follow-up — generic Standard Delay ID 21",
     "date": "2026-12-11",
-    "device": "Fractal FM9-family Blocks Guide; exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.",
-    "feature": "Project-authored opt-in Square LFO waveform on existing Modulation Through-Zero Flanger ID 81; no picker row or active-model-count change.",
-    "category": "Modulation",
-    "picker_index": 81,
-    "display_number": 82,
-    "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed pp. 49–50 and 111, lists Square as an LFO waveform, describes LFO High Cut as damping sharp transitions, and warns that undamped square modulation can click or pop when applied to delay time. The guide's waveform reference shows the normal square at 50% duty. Its cover names FM9; the FM9 Downloads page lists firmware v12.0 for Original/Turbo and does not separately name Mark II Turbo. Installed firmware is unknown.",
-    "project_controls": "TabletFX adds an opt-in fixed-50%-duty Square choice to the existing project Through-Zero Flanger ID 81; Sine remains the default. Square reuses the existing LFO High Cut smoother. It adds no picker row, delay storage, fixed latency, or process-time allocation. State is 15,752 B native and 15,708 B active WASM at 48 kHz stereo. Project controls and response are not Fractal settings, DSP, or sound parity.",
-    "status": "Feature implementation commit 4333b2f53c5ca59bc378ed5292a7b63784b84525 is verified on origin/main; automated checks pass. Human listening and device checks remain.",
+    "device": "Melofty AXOM MAX; installed device firmware unknown.",
+    "feature": "Project-authored repeat-path Low/High Cut controls on existing Standard Delay ID 21, with no new picker row or active-model-count change.",
+    "category": "Delay",
+    "picker_index": 21,
+    "display_number": 22,
+    "documented_controls": "The official MELOFTY App Store history lists app V1.9.2 on 2026-10-26 and says Delay gained High/Low Cut and divisions from 1/64 to 1/1. It does not name the affected delay model, filter topology/placement, numeric bounds/defaults, firmware requirements, or DSP. The official downloads page lists firmware/controller/app V1.9.2 dated 2026-10-27; installed device firmware remains unknown.",
+    "project_controls": "Standard Delay ID 21 now offers a disabled-by-default project-authored repeat-path high-pass/low-pass option. Project reference cutoffs are 120 Hz / 6 kHz; project bounds are 20–1,000 Hz and 2–20 kHz at 48 kHz, with core limits tightened for lower sample rates. First-order filters affect repeats written back to the delay ring and leave the initial dry path unchanged. The controls reuse existing Delay state and add no picker item. This is related generic coverage, not an AXOM-specific model/control/DSP/sound match.",
+    "status": "Feature implementation commit 8cfaf5a5d63a8d1d2fdd13bc7952155537bf2075 is verified on origin/main at zero ahead/behind; native, local-guitar browser/WASM, Windows host/cross-build, documentation, and CPU/memory checks pass. Manual and target-device checks remain.",
     "verification": {
-      "native": "make -s test-fractal-tzf-auto passes focused native and offline CLI checks; the full CTest suite passes 168/168. Tests cover Square acceptance, distinct finite output, existing High Cut damping, reset, and no process allocation.",
-      "browser": "make -s web-test-fractal-tzf-auto passes HeadlessChrome 151 Play on the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz/48,000 frames. It checks Sine default, three waveform choices, UI/WASM serialization, and distinct damped-Square output (difference RMS 0.0260529190).",
-      "windows": "make -s test-windows-host passes Square/High Cut parsing, range and wrong-effect rejection, and WASAPI processor coverage. make -s windows-cross-build passes the MinGW build; physical Windows endpoint playback is untested.",
-      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.667 ms callback budget), 3,000 warm-up and 20,000 measured calls. With Square and 2 Hz High Cut, p50/p95/p99/p99.9/max use 0.191/0.322/0.397/0.725/2.417% of budget, with zero deadline misses. Matched Triangle/2 Hz p95 is 0.304%; this one-run difference is not a stable isolated cost estimate. No added fixed latency or delay state.",
-      "documentation": "brand/FRACTAL.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record the evidence, project behavior, performance, and open qualifications."
+      "native": "make -s test passes 168/168 CTests, 13 fixture-safety checks, 6 effect-descriptor checks, and the Chrome startup regression. make -s test-windows-host passes repeat-filter defaults, valid settings, low/high boundary rejection, wrong-effect rejection, preservation of the first 300 ms dry path, changed repeats, finite output, and zero callback allocations.",
+      "browser": "make -s web-test-delay-tap-tempo passes HeadlessChrome 151 Play on the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Repeat-cut defaults are Off at 120 Hz / 6 kHz; project setting 700 Hz / 2.5 kHz preserves the dry-path comparison exactly (RMS 0) and changes repeats (difference RMS 0.0605010446). Browser effect memory is 768,648 B Off and On.",
+      "windows": "make -s test-windows-host and make -s windows-cross-build pass. The Windows WASAPI live-host command line accepts --delay-repeat-filters on|off, --delay-low-cut-hz 20..1000, and --delay-high-cut-hz 2000..20000 for --effect delay. Physical Windows endpoint playback remains untested.",
+      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames (2.6667 ms callback budget), 3,000 warm-up and 20,000 measured calls. One run normal Off p50/p95/p99/p99.9/max = 0.116/0.237/0.265/0.500/0.929%; On = 0.139/0.230/0.331/0.711/7.343%. Tempo-retarget-every-callback stress Off = 0.165/0.323/0.329/0.737/23.328%; On = 0.209/0.356/0.396/0.723/20.959%. All profiles report finite output, zero deadline misses, and zero processing allocations. The maxima are scheduler-sensitive; repeated paired p95 deltas vary in sign, so no precise marginal CPU percent is claimed. Native state is 768,832 B and browser effect memory is 768,648 B in either mode; there is no added ring or fixed latency. These are isolated desktop processor-call figures, not full-chain or device timing.",
+      "documentation": "brand/MELOFTY.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record the source, project behavior, tests, measurements, and open qualifications."
     },
     "remaining": [
-      "Human listening and physical Fractal comparison remain manual.",
-      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
-      "The 50% duty, parameter mapping, damping response, and sound are project-authored; no Fractal settings, DSP, or parity are claimed."
+      "The exact AXOM delay model, filter placement/topology, bounds/defaults, DSP, and installed firmware are undocumented in the checked sources.",
+      "Human listening and physical AXOM/device comparison remain manual.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+      "No AXOM algorithm, parameter, routing, DSP, or sound parity is claimed."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026 edition, printed pp. 49–50 and 111; checked 2026-12-11. Square is listed as an LFO waveform; High Cut damping and click/pop cautions are documented; normal square is 50% duty."
+        "title": "MELOFTY App Store version history",
+        "url": "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+        "revision": "App V1.9.2 notes dated 2026-10-26; checked 2026-12-11. Delay High/Low Cut and 1/64–1/1 are mentioned without naming the model or controls."
       },
       {
-        "title": "FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-11. Firmware v12.0 is listed for FM9 Original/Turbo; Mark II Turbo is not named separately. Installed firmware remains unknown."
+        "title": "Melofty official downloads",
+        "url": "https://www.meloftyaudio.com/support/downloads",
+        "revision": "Checked 2026-12-11. AXOM MAX firmware/controller/app V1.9.2 entries dated 2026-10-27; installed firmware is unknown."
+      },
+      {
+        "title": "AXOM MAX User Manual V1.7.4",
+        "url": "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
+        "revision": "Exact-model manual dated 2026-08-31; it does not provide a model-specific Delay filter control table."
       }
     ],
     "official_source": {
       "urls": [
-        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "https://www.fractalaudio.com/fm9-downloads/"
+        "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+        "https://www.meloftyaudio.com/support/downloads",
+        "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf"
       ]
     },
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-      "https://www.fractalaudio.com/fm9-downloads/"
+      "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+      "https://www.meloftyaudio.com/support/downloads",
+      "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf"
     ],
-    "qualification": "Project-authored Square LFO on existing Through-Zero Flanger ID 81, not a new effect or inventory item. Keep exact model/firmware applicability unresolved; do not claim Fractal parameter parity, DSP, routing, or sound parity. Manual and target-device checks remain open."
+    "qualification": "This project-authored control uses existing Standard Delay ID 21 and existing repeat-filter state; it does not identify or recreate an AXOM effect. Keep exact model, algorithm, routing, firmware, numeric settings, DSP, and sound parity unknown. Physical listening and target-device verification remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -5385,23 +5392,78 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "Project-authored Square LFO on existing Through-Zero Flanger ID 81, not a new effect or inventory item. Keep exact model/firmware applicability unresolved; do not claim Fractal parameter parity, DSP, routing, or sound parity. Manual and target-device checks remain open."
+    },
+    {
+      "name": "Melofty AXOM MAX Delay High/Low Cut release-note follow-up — generic Standard Delay ID 21",
+      "date": "2026-12-11",
+      "device": "Melofty AXOM MAX; installed device firmware unknown.",
+      "feature": "Project-authored repeat-path Low/High Cut controls on existing Standard Delay ID 21, with no new picker row or active-model-count change.",
+      "category": "Delay",
+      "picker_index": 21,
+      "display_number": 22,
+      "documented_controls": "The official MELOFTY App Store history lists app V1.9.2 on 2026-10-26 and says Delay gained High/Low Cut and divisions from 1/64 to 1/1. It does not name the affected delay model, filter topology/placement, numeric bounds/defaults, firmware requirements, or DSP. The official downloads page lists firmware/controller/app V1.9.2 dated 2026-10-27; installed device firmware remains unknown.",
+      "project_controls": "Standard Delay ID 21 now offers a disabled-by-default project-authored repeat-path high-pass/low-pass option. Project reference cutoffs are 120 Hz / 6 kHz; project bounds are 20–1,000 Hz and 2–20 kHz at 48 kHz, with core limits tightened for lower sample rates. First-order filters affect repeats written back to the delay ring and leave the initial dry path unchanged. The controls reuse existing Delay state and add no picker item. This is related generic coverage, not an AXOM-specific model/control/DSP/sound match.",
+      "status": "Feature implementation commit 8cfaf5a5d63a8d1d2fdd13bc7952155537bf2075 is verified on origin/main at zero ahead/behind; native, local-guitar browser/WASM, Windows host/cross-build, documentation, and CPU/memory checks pass. Manual and target-device checks remain.",
+      "verification": {
+        "native": "make -s test passes 168/168 CTests, 13 fixture-safety checks, 6 effect-descriptor checks, and the Chrome startup regression. make -s test-windows-host passes repeat-filter defaults, valid settings, low/high boundary rejection, wrong-effect rejection, preservation of the first 300 ms dry path, changed repeats, finite output, and zero callback allocations.",
+        "browser": "make -s web-test-delay-tap-tempo passes HeadlessChrome 151 Play on the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Repeat-cut defaults are Off at 120 Hz / 6 kHz; project setting 700 Hz / 2.5 kHz preserves the dry-path comparison exactly (RMS 0) and changes repeats (difference RMS 0.0605010446). Browser effect memory is 768,648 B Off and On.",
+        "windows": "make -s test-windows-host and make -s windows-cross-build pass. The Windows WASAPI live-host command line accepts --delay-repeat-filters on|off, --delay-low-cut-hz 20..1000, and --delay-high-cut-hz 2000..20000 for --effect delay. Physical Windows endpoint playback remains untested.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames (2.6667 ms callback budget), 3,000 warm-up and 20,000 measured calls. One run normal Off p50/p95/p99/p99.9/max = 0.116/0.237/0.265/0.500/0.929%; On = 0.139/0.230/0.331/0.711/7.343%. Tempo-retarget-every-callback stress Off = 0.165/0.323/0.329/0.737/23.328%; On = 0.209/0.356/0.396/0.723/20.959%. All profiles report finite output, zero deadline misses, and zero processing allocations. The maxima are scheduler-sensitive; repeated paired p95 deltas vary in sign, so no precise marginal CPU percent is claimed. Native state is 768,832 B and browser effect memory is 768,648 B in either mode; there is no added ring or fixed latency. These are isolated desktop processor-call figures, not full-chain or device timing.",
+        "documentation": "brand/MELOFTY.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record the source, project behavior, tests, measurements, and open qualifications."
+      },
+      "remaining": [
+        "The exact AXOM delay model, filter placement/topology, bounds/defaults, DSP, and installed firmware are undocumented in the checked sources.",
+        "Human listening and physical AXOM/device comparison remain manual.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "No AXOM algorithm, parameter, routing, DSP, or sound parity is claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "MELOFTY App Store version history",
+          "url": "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+          "revision": "App V1.9.2 notes dated 2026-10-26; checked 2026-12-11. Delay High/Low Cut and 1/64–1/1 are mentioned without naming the model or controls."
+        },
+        {
+          "title": "Melofty official downloads",
+          "url": "https://www.meloftyaudio.com/support/downloads",
+          "revision": "Checked 2026-12-11. AXOM MAX firmware/controller/app V1.9.2 entries dated 2026-10-27; installed firmware is unknown."
+        },
+        {
+          "title": "AXOM MAX User Manual V1.7.4",
+          "url": "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
+          "revision": "Exact-model manual dated 2026-08-31; it does not provide a model-specific Delay filter control table."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+          "https://www.meloftyaudio.com/support/downloads",
+          "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf"
+        ]
+      },
+      "source_urls": [
+        "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+        "https://www.meloftyaudio.com/support/downloads",
+        "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf"
+      ],
+      "qualification": "This project-authored control uses existing Standard Delay ID 21 and existing repeat-filter state; it does not identify or recreate an AXOM effect. Keep exact model, algorithm, routing, firmware, numeric settings, DSP, and sound parity unknown. Physical listening and target-device verification remain open."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fender Tone Master Pro Step Tremolo — Windows WASAPI live host",
-    "date": "2026-12-11",
-    "category": "Modulation",
-    "picker_index": 97,
-    "display_number": 98,
-    "status": "Feature commit a946061a09343e246653f5a30e2506003a817d9b is verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM, Windows host/cross-build, documentation, and CPU/memory checks pass; physical playback/listening and target-device timing remain."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Through-Zero Flanger — Square LFO waveform",
     "date": "2026-12-11",
     "category": "Modulation",
     "picker_index": 81,
     "display_number": 82,
     "status": "Feature implementation commit 4333b2f53c5ca59bc378ed5292a7b63784b84525 is verified on origin/main; automated checks pass. Human listening and device checks remain."
+  },
+  "current_checkpoint": {
+    "name": "Melofty AXOM MAX Delay High/Low Cut release-note follow-up — generic Standard Delay ID 21",
+    "date": "2026-12-11",
+    "category": "Delay",
+    "picker_index": 21,
+    "display_number": 22,
+    "status": "Feature implementation commit 8cfaf5a5d63a8d1d2fdd13bc7952155537bf2075 is verified on origin/main at zero ahead/behind; native, local-guitar browser/WASM, Windows host/cross-build, documentation, and CPU/memory checks pass. Manual and target-device checks remain."
   },
   "next_research": [
     {
@@ -8048,6 +8110,61 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "Project-authored Square LFO on existing Through-Zero Flanger ID 81, not a new effect or inventory item. Keep exact model/firmware applicability unresolved; do not claim Fractal parameter parity, DSP, routing, or sound parity. Manual and target-device checks remain open."
+    },
+    {
+      "name": "Melofty AXOM MAX Delay High/Low Cut release-note follow-up — generic Standard Delay ID 21",
+      "date": "2026-12-11",
+      "device": "Melofty AXOM MAX; installed device firmware unknown.",
+      "feature": "Project-authored repeat-path Low/High Cut controls on existing Standard Delay ID 21, with no new picker row or active-model-count change.",
+      "category": "Delay",
+      "picker_index": 21,
+      "display_number": 22,
+      "documented_controls": "The official MELOFTY App Store history lists app V1.9.2 on 2026-10-26 and says Delay gained High/Low Cut and divisions from 1/64 to 1/1. It does not name the affected delay model, filter topology/placement, numeric bounds/defaults, firmware requirements, or DSP. The official downloads page lists firmware/controller/app V1.9.2 dated 2026-10-27; installed device firmware remains unknown.",
+      "project_controls": "Standard Delay ID 21 now offers a disabled-by-default project-authored repeat-path high-pass/low-pass option. Project reference cutoffs are 120 Hz / 6 kHz; project bounds are 20–1,000 Hz and 2–20 kHz at 48 kHz, with core limits tightened for lower sample rates. First-order filters affect repeats written back to the delay ring and leave the initial dry path unchanged. The controls reuse existing Delay state and add no picker item. This is related generic coverage, not an AXOM-specific model/control/DSP/sound match.",
+      "status": "Feature implementation commit 8cfaf5a5d63a8d1d2fdd13bc7952155537bf2075 is verified on origin/main at zero ahead/behind; native, local-guitar browser/WASM, Windows host/cross-build, documentation, and CPU/memory checks pass. Manual and target-device checks remain.",
+      "verification": {
+        "native": "make -s test passes 168/168 CTests, 13 fixture-safety checks, 6 effect-descriptor checks, and the Chrome startup regression. make -s test-windows-host passes repeat-filter defaults, valid settings, low/high boundary rejection, wrong-effect rejection, preservation of the first 300 ms dry path, changed repeats, finite output, and zero callback allocations.",
+        "browser": "make -s web-test-delay-tap-tempo passes HeadlessChrome 151 Play on the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Repeat-cut defaults are Off at 120 Hz / 6 kHz; project setting 700 Hz / 2.5 kHz preserves the dry-path comparison exactly (RMS 0) and changes repeats (difference RMS 0.0605010446). Browser effect memory is 768,648 B Off and On.",
+        "windows": "make -s test-windows-host and make -s windows-cross-build pass. The Windows WASAPI live-host command line accepts --delay-repeat-filters on|off, --delay-low-cut-hz 20..1000, and --delay-high-cut-hz 2000..20000 for --effect delay. Physical Windows endpoint playback remains untested.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames (2.6667 ms callback budget), 3,000 warm-up and 20,000 measured calls. One run normal Off p50/p95/p99/p99.9/max = 0.116/0.237/0.265/0.500/0.929%; On = 0.139/0.230/0.331/0.711/7.343%. Tempo-retarget-every-callback stress Off = 0.165/0.323/0.329/0.737/23.328%; On = 0.209/0.356/0.396/0.723/20.959%. All profiles report finite output, zero deadline misses, and zero processing allocations. The maxima are scheduler-sensitive; repeated paired p95 deltas vary in sign, so no precise marginal CPU percent is claimed. Native state is 768,832 B and browser effect memory is 768,648 B in either mode; there is no added ring or fixed latency. These are isolated desktop processor-call figures, not full-chain or device timing.",
+        "documentation": "brand/MELOFTY.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record the source, project behavior, tests, measurements, and open qualifications."
+      },
+      "remaining": [
+        "The exact AXOM delay model, filter placement/topology, bounds/defaults, DSP, and installed firmware are undocumented in the checked sources.",
+        "Human listening and physical AXOM/device comparison remain manual.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "No AXOM algorithm, parameter, routing, DSP, or sound parity is claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "MELOFTY App Store version history",
+          "url": "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+          "revision": "App V1.9.2 notes dated 2026-10-26; checked 2026-12-11. Delay High/Low Cut and 1/64–1/1 are mentioned without naming the model or controls."
+        },
+        {
+          "title": "Melofty official downloads",
+          "url": "https://www.meloftyaudio.com/support/downloads",
+          "revision": "Checked 2026-12-11. AXOM MAX firmware/controller/app V1.9.2 entries dated 2026-10-27; installed firmware is unknown."
+        },
+        {
+          "title": "AXOM MAX User Manual V1.7.4",
+          "url": "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
+          "revision": "Exact-model manual dated 2026-08-31; it does not provide a model-specific Delay filter control table."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+          "https://www.meloftyaudio.com/support/downloads",
+          "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf"
+        ]
+      },
+      "source_urls": [
+        "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+        "https://www.meloftyaudio.com/support/downloads",
+        "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf"
+      ],
+      "qualification": "This project-authored control uses existing Standard Delay ID 21 and existing repeat-filter state; it does not identify or recreate an AXOM effect. Keep exact model, algorithm, routing, firmware, numeric settings, DSP, and sound parity unknown. Physical listening and target-device verification remain open."
     }
   ],
   "constraints": [

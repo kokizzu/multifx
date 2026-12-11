@@ -12,6 +12,15 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
+## Melofty AXOM MAX Delay High/Low Cut — generic Standard Delay ID 21 (2026-12-11)
+
+- [x] Rechecked the official MELOFTY App Store V1.9.2 notes (2026-10-26), official downloads (firmware/controller/app V1.9.2 dated 2026-10-27), and exact-model User Manual V1.7.4. The notes name Delay High/Low Cut but omit the exact algorithm, filter path, controls, ranges/defaults, DSP, and installed hardware firmware.
+- [x] Added project-authored repeat-path Low/High Cut controls to existing Standard Delay ID 21; they default Off, preserve the initial dry signal, and add no picker item. Exact AXOM mapping remains unknown.
+- [x] `make -s test-windows-host` passes default, valid, boundary, invalid, and wrong-effect parser cases plus the callback signal regression and zero-allocation check. `make -s web-test-delay-tap-tempo` passes HeadlessChrome 151 Play using the existing 48 kHz stereo Guitar-TECHS DI; dry difference RMS is 0 and repeat difference RMS is 0.0605010446 at the project 700 Hz / 2.5 kHz setting. `make -s test` passes 168/168 CTests, 13 fixture-safety checks, 6 effect-descriptor checks, and the Chrome startup regression. `make -s windows-cross-build` passes.
+- [x] Native Delay state is 768,832 B; browser/WASM memory is 768,648 B Off and On. Fixed latency, added ring storage, and processing allocations are zero. A 20,000-callback Ryzen 9 5950X Release run reports normal Off/On p95 of 0.237/0.230% and retarget-stress Off/On 0.323/0.356% of a 2.6667 ms budget, with zero deadline misses. Paired p95 changes vary in sign; no stable marginal CPU percentage is claimed. These desktop measurements do not predict device timing.
+- [x] Updated MELOFTY brand, comparison, effect matrix, latency record, and research state. `make -s test-docs` verifies 330 source requirements / 352 tracked rows; `make -s research-verify` verifies 178 completed checkpoints / 18 queued items; JSON and `git diff --check` pass. Feature commit `8cfaf5a5d63a8d1d2fdd13bc7952155537bf2075` is verified on upstream `main`; the research-ledger update is being published with this checklist.
+- [ ] Manual listening, physical Axom/model/firmware comparison, physical Windows playback, and sustained Android/Linux/Windows device timing remain open.
+
 ## Fender Tone Master Pro Seamless Tap Tempo Delay — project-authored standard Delay control (2026-12-11)
 
 - [x] Rechecked Fender's official firmware history on 2026-12-11: v1.8.45 introduced the global Seamless Tap Tempo Delay preference, v1.8.58 added Pro Control access, and the current listed firmware is v1.8.87. Fender does not publish the algorithm, bounds/defaults, eligible delay models, DSP, or latency; installed firmware remains unknown.
