@@ -127,6 +127,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::rhythm_tap_delay;
         return true;
     }
+    if (text == "chorus") {
+        effect = WasapiLiveEffectId::chorus;
+        return true;
+    }
     return false;
 }
 
@@ -180,6 +184,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "plex-delay";
     case WasapiLiveEffectId::rhythm_tap_delay:
         return "rhythm-tap-delay";
+    case WasapiLiveEffectId::chorus:
+        return "chorus";
     }
     return {};
 }
@@ -201,7 +207,8 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     RoomReverbParameters room_reverb_config,
     PlexDelayParameters plex_delay_config,
     bool four_band_resonator_enabled,
-    RhythmTapDelayParameters rhythm_tap_delay_config) noexcept
+    RhythmTapDelayParameters rhythm_tap_delay_config,
+    ChorusParameters chorus_config) noexcept
     : clean_boost_(0.0F, 48000.0F, 10.0F),
       audio_driven_synth_(48000.0F),
       mono_guitar_synth_config_(mono_guitar_synth_config),
@@ -221,6 +228,7 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
       room_reverb_config_(room_reverb_config),
       plex_delay_config_(plex_delay_config),
       rhythm_tap_delay_config_(rhythm_tap_delay_config),
+      chorus_config_(chorus_config),
       drum_machine_config_(drum_machine_config),
       peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs),
       selected_effect_(effect) {
@@ -392,6 +400,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<RoomReverb> prepared_room_reverb;
     std::unique_ptr<PlexDelay> prepared_plex_delay;
     std::unique_ptr<RhythmTapDelay> prepared_rhythm_tap_delay;
+    std::unique_ptr<Chorus> prepared_chorus;
     std::unique_ptr<Effect> prepared_compressor;
     bool guitar_graphic_eq_active = false;
     try {
@@ -466,6 +475,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_rhythm_tap_delay = std::make_unique<RhythmTapDelay>(
                 sample_rate, processing_channels, rhythm_tap_delay_config_);
         }
+        if (selected_effect_ == WasapiLiveEffectId::chorus) {
+            prepared_chorus = std::make_unique<Chorus>(
+                sample_rate, processing_channels, chorus_config_);
+        }
         switch (selected_effect_) {
         case WasapiLiveEffectId::pedal_compressor:
             prepared_compressor = std::make_unique<PedalCompressor>(sample_rate);
@@ -535,6 +548,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_rhythm_tap_delay, true)) {
         return false;
     }
+    if (prepared_chorus && !chain_.add(*prepared_chorus, true)) {
+        return false;
+    }
     if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
         return false;
     }
@@ -561,6 +577,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     room_reverb_ = std::move(prepared_room_reverb);
     plex_delay_ = std::move(prepared_plex_delay);
     rhythm_tap_delay_ = std::move(prepared_rhythm_tap_delay);
+    chorus_ = std::move(prepared_chorus);
     compressor_effect_ = std::move(prepared_compressor);
     for (std::size_t band = 0U; band < five_band_eq_config_.bands.size(); ++band) {
         const bool enabled = five_band_eq_config_.bands[band].enabled;

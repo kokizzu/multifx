@@ -3810,6 +3810,7 @@ public:
                           float tempo_bpm,
                           std::uint32_t number_of_voices, float low_cut_hz,
                           float high_cut_hz, float stereo_width,
+                          std::uint32_t phase_reverse,
                           std::uint32_t global_mix_enabled,
                           float global_mix_offset) noexcept {
         tabletfx::ChorusParameters parameters;
@@ -3824,6 +3825,8 @@ public:
         parameters.low_cut_hz = low_cut_hz;
         parameters.high_cut_hz = high_cut_hz;
         parameters.stereo_width = stereo_width;
+        parameters.phase_reverse = static_cast<tabletfx::ChorusPhaseReverse>(
+            std::min(phase_reverse, 3U));
         parameters.global_mix_enabled = global_mix_enabled != 0U;
         parameters.global_mix_offset = global_mix_offset;
         static_cast<tabletfx::Chorus*>(effects_[16].effect.get())
@@ -3835,6 +3838,7 @@ public:
         float mix, std::uint32_t tempo_sync, float tempo_bpm,
         std::uint32_t number_of_voices, float low_cut_hz,
         float high_cut_hz, float stereo_width,
+        std::uint32_t phase_reverse,
         std::uint32_t global_mix_enabled,
         float global_mix_offset) noexcept {
         tabletfx::ChorusParameters parameters;
@@ -3849,6 +3853,8 @@ public:
         parameters.low_cut_hz = low_cut_hz;
         parameters.high_cut_hz = high_cut_hz;
         parameters.stereo_width = stereo_width;
+        parameters.phase_reverse = static_cast<tabletfx::ChorusPhaseReverse>(
+            std::min(phase_reverse, 3U));
         parameters.global_mix_enabled = global_mix_enabled != 0U;
         parameters.global_mix_offset = global_mix_offset;
         static_cast<tabletfx::Chorus*>(effects_[16].effect.get())
@@ -8568,12 +8574,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_chorus(
     float depth_ms, float mix, std::uint32_t tempo_sync,
     float tempo_bpm, std::uint32_t number_of_voices, float low_cut_hz,
     float high_cut_hz, float stereo_width,
+    std::uint32_t phase_reverse,
     std::uint32_t global_mix_enabled, float global_mix_offset) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_chorus(rate_hz, base_delay_ms, depth_ms,
                                            mix, tempo_sync, tempo_bpm,
                                            number_of_voices, low_cut_hz,
                                            high_cut_hz, stereo_width,
+                                           phase_reverse,
                                            global_mix_enabled, global_mix_offset);
     }
 }
@@ -8583,12 +8591,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_chorus_min_range(
     float delay_range_ms, float mix, std::uint32_t tempo_sync,
     float tempo_bpm, std::uint32_t number_of_voices, float low_cut_hz,
     float high_cut_hz, float stereo_width,
+    std::uint32_t phase_reverse,
     std::uint32_t global_mix_enabled, float global_mix_offset) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_chorus_min_range(
             rate_hz, minimum_delay_ms, delay_range_ms, mix, tempo_sync,
             tempo_bpm, number_of_voices, low_cut_hz, high_cut_hz,
-            stereo_width, global_mix_enabled, global_mix_offset);
+            stereo_width, phase_reverse, global_mix_enabled,
+            global_mix_offset);
     }
 }
 

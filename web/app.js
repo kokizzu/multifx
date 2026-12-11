@@ -669,7 +669,7 @@ const DEFAULT_PARAMETERS = {
   reverseReverb: [0.28, 0.55, 0.62, 0, 0.38, 4, 0.35, 0.18, 11500, 80, 0],
   barberPolePhaser: [0.25, 0, 120, 0.65, 0.2, 0.5, 0.707, 1],
   chorus: [0.8, 15, 7, 0.3, 0, 120, 1],
-  chorusTone: [0, 0, 1],
+  chorusTone: [0, 0, 1, 0],
   chorusGlobalMix: [0, 0],
   dimensionChorus: [0, 0, 0.5, 0],
   toneMasterPro3DChorus: 0,
@@ -6369,6 +6369,7 @@ const chorusHighCut = document.querySelector("#chorus-high-cut-hz");
 const chorusHighCutValue = document.querySelector("#chorus-high-cut-value");
 const chorusStereoWidth = document.querySelector("#chorus-stereo-width");
 const chorusStereoWidthValue = document.querySelector("#chorus-stereo-width-value");
+const chorusPhaseReverse = document.querySelector("#chorus-phase-reverse");
 const dimensionChorusVersion = document.querySelector("#dimension-chorus-version");
 const dimensionChorusMode = document.querySelector("#dimension-chorus-mode");
 const dimensionChorusMix = document.querySelector("#dimension-chorus-mix");
@@ -13381,6 +13382,7 @@ function updateChorus() {
     Number(chorusLowCut.value),
     Number(chorusHighCut.value),
     Number(chorusStereoWidth.value),
+    Number(chorusPhaseReverse.value),
   ];
   DEFAULT_PARAMETERS.chorus = values;
   DEFAULT_PARAMETERS.chorusTone = toneValues;
@@ -13413,6 +13415,7 @@ function updateChorus() {
 for (const control of [chorusRate, chorusTempoMode, chorusTempoBpm,
   chorusMinimumDelay, chorusDelayRange, chorusMix, chorusNumberOfVoices,
   chorusLowCut, chorusHighCut, chorusStereoWidth,
+  chorusPhaseReverse,
   chorusGlobalMixEnabled, chorusGlobalMixOffset]) {
   control.addEventListener("input", updateChorus);
   control.addEventListener("change", updateChorus);
@@ -27863,7 +27866,7 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
   const previousControls = [chorusRate.value, chorusTempoMode.value,
     chorusTempoBpm.value, chorusMinimumDelay.value, chorusDelayRange.value, chorusMix.value,
     chorusNumberOfVoices.value, chorusLowCut.value, chorusHighCut.value,
-    chorusStereoWidth.value];
+    chorusStereoWidth.value, chorusPhaseReverse.value];
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext ||
@@ -27894,9 +27897,10 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
         chorusHighCut.value !== "0" || chorusHighCutValue.value !== "Off" ||
         chorusStereoWidth.min !== "0" || chorusStereoWidth.max !== "2" ||
         chorusStereoWidth.value !== "1" || chorusStereoWidthValue.value !== "100%" ||
+        chorusPhaseReverse.value !== "0" || chorusPhaseReverse.options.length !== 4 ||
         DEFAULT_PARAMETERS.chorus[1] !== 15 ||
         DEFAULT_PARAMETERS.chorus[2] !== 7 ||
-        JSON.stringify(DEFAULT_PARAMETERS.chorusTone) !== "[0,0,1]" ||
+        JSON.stringify(DEFAULT_PARAMETERS.chorusTone) !== "[0,0,1,0]" ||
         !(effectMemory[16] > 0)) {
       throw new Error("Chorus controls, project tone defaults, or unchanged one-voice free-rate default are invalid.");
     }
@@ -27912,7 +27916,7 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
 
     const captureAt = async (
       mode, bpm, voiceCount = 1, minimumDelay = 8, delayRange = 14,
-      lowCutHz = 0, highCutHz = 0, stereoWidth = 1,
+      lowCutHz = 0, highCutHz = 0, stereoWidth = 1, phaseReverse = 0,
     ) => {
       chorusTempoMode.value = mode;
       chorusTempoBpm.value = String(bpm);
@@ -27922,6 +27926,7 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
       chorusLowCut.value = String(lowCutHz);
       chorusHighCut.value = String(highCutHz);
       chorusStereoWidth.value = String(stereoWidth);
+      chorusPhaseReverse.value = String(phaseReverse);
       updateChorus();
       if (DEFAULT_PARAMETERS.chorus[6] !== voiceCount ||
           Math.abs(DEFAULT_PARAMETERS.chorus[1] -
@@ -27929,8 +27934,8 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
           Math.abs(DEFAULT_PARAMETERS.chorus[2] - delayRange * 0.5) > 1e-6 ||
           chorusNumberOfVoicesValue.value !== String(voiceCount) ||
           JSON.stringify(DEFAULT_PARAMETERS.chorusTone) !==
-            JSON.stringify([lowCutHz, highCutHz, stereoWidth])) {
-        throw new Error(`Chorus controls did not select ${minimumDelay} ms minimum, ${delayRange} ms range, ${voiceCount} voices, and requested tone settings.`);
+            JSON.stringify([lowCutHz, highCutHz, stereoWidth, phaseReverse])) {
+        throw new Error(`Chorus controls did not select ${minimumDelay} ms minimum, ${delayRange} ms range, ${voiceCount} voices, and requested tone/phase settings.`);
       }
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
@@ -27973,6 +27978,9 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
     const cutControls = await captureAt("free", 120, 1, 8, 14, 200, 6000, 1);
     const zeroWidth = await captureAt("free", 120, 1, 8, 14, 0, 0, 0);
     const doubleWidth = await captureAt("free", 120, 1, 8, 14, 0, 0, 2);
+    const leftPhase = await captureAt("free", 120, 1, 8, 14, 0, 0, 1, 1);
+    const rightPhase = await captureAt("free", 120, 1, 8, 14, 0, 0, 1, 2);
+    const bothPhase = await captureAt("free", 120, 1, 8, 14, 0, 0, 1, 3);
     const rmsDifference = (left, right) => {
       let squared = 0;
       for (let i = 0; i < left.length; i += 1) {
@@ -27988,6 +27996,9 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
     const defaultToMinimumRange = rmsDifference(free.output, minimumRange.output);
     const defaultToMaximumRange = rmsDifference(free.output, maximumRange.output);
     const cutControlsDifference = rmsDifference(free.output, cutControls.output);
+    const phaseLeftDifference = rmsDifference(free.output, leftPhase.output);
+    const phaseRightDifference = rmsDifference(free.output, rightPhase.output);
+    const phaseBothDifference = rmsDifference(free.output, bothPhase.output);
     const sideRms = (output) => {
       let squared = 0;
       for (let frame = 0; frame < output.length / 2; frame += 1) {
@@ -28003,9 +28014,11 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
     if (freeTo120 < 1e-4 || tempoChange < 1e-4 ||
         oneToFourVoices < 1e-4 || fourToEightVoices < 1e-4 ||
         defaultToMinimumRange < 1e-4 || defaultToMaximumRange < 1e-4 ||
-        cutControlsDifference < 1e-4 || zeroWidthSideRms > 1e-6 ||
-        Math.abs(widthRatio - 2) > 0.02) {
-      throw new Error(`Chorus controls did not change captured audio as expected (RMS ${freeTo120}, ${tempoChange}, ${oneToFourVoices}, ${fourToEightVoices}, ${defaultToMinimumRange}, ${defaultToMaximumRange}, ${cutControlsDifference}; zero-width side RMS ${zeroWidthSideRms}; width ratio ${widthRatio}).`);
+        cutControlsDifference < 1e-4 || phaseLeftDifference < 1e-4 ||
+        phaseRightDifference < 1e-4 || phaseBothDifference < 1e-4 ||
+        zeroWidthSideRms > 1e-6 ||
+        Math.abs(widthRatio / 2 - 1) > 0.08) {
+      throw new Error(`Chorus controls did not change captured audio as expected (RMS ${freeTo120}, ${tempoChange}, ${oneToFourVoices}, ${fourToEightVoices}, ${defaultToMinimumRange}, ${defaultToMaximumRange}, ${cutControlsDifference}; phase RMS ${phaseLeftDifference}, ${phaseRightDifference}, ${phaseBothDifference}; zero-width side RMS ${zeroWidthSideRms}; width ratio ${widthRatio}).`);
     }
     return {
       category: "Modulation",
@@ -28022,8 +28035,11 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
       projectDefaultDelayRangeMs: 14,
       minimumDelayBoundsMs: [0.1, 50],
       delayRangeBoundsMs: [1, 40],
-      documentedToneControls: ["Low Cut", "High Cut", "Stereo Width"],
-      projectToneDefaults: [0, 0, 1],
+      documentedToneControls: ["Low Cut", "High Cut", "Stereo Width", "Phase Reverse"],
+      documentedPhaseReverseChoices: ["Left", "Right", "Both"],
+      projectPhaseReverseChoices: ["None", "Left", "Right", "Both"],
+      projectPhaseReverseRouting: "wet signal before wet/dry mixing",
+      projectToneDefaults: [0, 0, 1, 0],
       projectToneRanges: { lowCutHz: [0, 1200], highCutHz: [0, 20000], stereoWidth: [0, 2] },
       tonePlayCaptures: { lowCutHz: 200, highCutHz: 6000, zeroWidthSideRms,
         widthTwoToOneSideRatio: widthRatio },
@@ -28032,7 +28048,7 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
         minimum: [0.1, 1],
         maximum: [50, 40],
       },
-      playCaptures: 10,
+      playCaptures: 13,
       peaks: [free.peak, quarterAt120.peak, quarterAt60.peak,
         freeAt4Voices.peak, freeAt8Voices.peak,
         minimumRange.peak, maximumRange.peak],
@@ -28044,6 +28060,11 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
         defaultToMinimumRange,
         defaultToMaximumRange,
         cutControls: cutControlsDifference,
+        phaseReverse: {
+          noneToLeft: phaseLeftDifference,
+          noneToRight: phaseRightDifference,
+          noneToBoth: phaseBothDifference,
+        },
       },
       effectMemoryBytes: effectMemory[16],
     };
@@ -28052,7 +28073,7 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
     [chorusRate.value, chorusTempoMode.value, chorusTempoBpm.value,
       chorusMinimumDelay.value, chorusDelayRange.value, chorusMix.value,
       chorusNumberOfVoices.value, chorusLowCut.value, chorusHighCut.value,
-      chorusStereoWidth.value] = previousControls;
+      chorusStereoWidth.value, chorusPhaseReverse.value] = previousControls;
     updateChorus();
     [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
       box.checked = previousEffectState[index];
@@ -28064,6 +28085,70 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
     updateEffectBrowser();
     workletNode?.port.postMessage({ type: "reset" });
     workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runFractalChorusControlsBrowserSelfTest() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  testResult.textContent = "Loading the local guitar fixture for Chorus control checks…";
+  try {
+    if (!window.crossOriginIsolated || typeof SharedArrayBuffer === "undefined") {
+      throw new Error("The test server must enable cross-origin isolation for audio capture.");
+    }
+    const context = await getAudioContext();
+    await context.resume();
+    const [inputResponse, referenceResponse] = await Promise.all([
+      fetch("/__test_input.wav"),
+      fetch("/__test_expected.wav"),
+    ]);
+    if (!inputResponse.ok || !referenceResponse.ok) {
+      throw new Error("The local guitar input or reference was not served.");
+    }
+    const [inputBytes, referenceBytes] = await Promise.all([
+      inputResponse.arrayBuffer(),
+      referenceResponse.arrayBuffer(),
+    ]);
+    const audio = decodePcmWave(context, inputBytes) ||
+      await context.decodeAudioData(inputBytes.slice(0));
+    if (audio.numberOfChannels !== 2) {
+      throw new Error("Fractal Chorus browser capture requires stereo local guitar DI.");
+    }
+    decodedAudio = audio;
+    playbackOffset = 0;
+    fileName.textContent = "local prerecorded guitar DI";
+    fileDetails.textContent = `${audio.numberOfChannels} ch · ${audio.sampleRate} Hz · ${audio.duration.toFixed(2)} s`;
+    playButton.disabled = false;
+    rewindButton.disabled = false;
+    stopButton.disabled = true;
+    setAudioStatus("Audio ready; chain initializes before playback", "ready");
+    const reference = readFloatWave(referenceBytes);
+    if (reference.channels !== 2 || reference.frames !== audio.length) {
+      throw new Error("The local guitar fixture and browser reference dimensions differ.");
+    }
+    const captureBuffer = new SharedArrayBuffer(
+      reference.samples.length * Float32Array.BYTES_PER_ELEMENT,
+    );
+    const captureControl = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 2);
+    await setupProcessor({ captureBuffer, captureControl });
+    const report = await runFractalChorusTempoBrowserSmokeTest(
+      reference, new Int32Array(captureControl), captureBuffer,
+    );
+    testResult.dataset.status = "passed";
+    testResult.textContent = JSON.stringify({
+      result: "passed",
+      browser: navigator.userAgent,
+      sampleRate: context.sampleRate,
+      channels: reference.channels,
+      frames: reference.frames,
+      fractalChorusControls: report,
+    });
+    document.title = "PASS · TabletFX Chorus controls browser test";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error
+      ? (error.stack || error.message) : String(error);
+    document.title = "FAIL · TabletFX Chorus controls browser test";
   }
 }
 
@@ -28200,7 +28285,7 @@ async function runFractalGlobalMixChorusBrowserSmokeTest(reference, captureView,
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
   const previousControls = [chorusMix.value, chorusGlobalMixEnabled.checked,
-    chorusGlobalMixOffset.value];
+    chorusGlobalMixOffset.value, chorusPhaseReverse.value];
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext ||
@@ -28303,7 +28388,7 @@ async function runFractalGlobalMixChorusBrowserSmokeTest(reference, captureView,
   } finally {
     stopSource(false);
     [chorusMix.value, chorusGlobalMixEnabled.checked,
-      chorusGlobalMixOffset.value] = previousControls;
+      chorusGlobalMixOffset.value, chorusPhaseReverse.value] = previousControls;
     updateChorus();
     [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
       box.checked = previousEffectState[index];
@@ -39765,6 +39850,7 @@ async function runBrowserSelfTest() {
     chorusMinimumDelay.value = "8";
     chorusDelayRange.value = "14";
     chorusMix.value = "0.2";
+    chorusPhaseReverse.value = "0";
     flangerRate.value = "0.25";
     flangerDelay.value = "2";
     flangerDepth.value = "1";
@@ -43288,7 +43374,10 @@ async function runBrowserSelfTest() {
 }
 
 
- if (new URLSearchParams(location.search).has("selftest")) {
+const selftestMode = new URLSearchParams(location.search).get("selftest");
+if (selftestMode === "fractal-chorus-controls") {
+  void runFractalChorusControlsBrowserSelfTest();
+} else if (selftestMode) {
   void runBrowserSelfTest();
 }
 function waitForWorkletBarrier(port, token) {

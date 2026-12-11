@@ -83,7 +83,18 @@ void Chorus::set_parameters(ChorusParameters parameters) noexcept {
                                      kMaximumHighCutHz);
     parameters.stereo_width = bounded(parameters.stereo_width, 1.0F, 0.0F,
                                       kMaximumStereoWidth);
+    switch (parameters.phase_reverse) {
+    case ChorusPhaseReverse::None:
+    case ChorusPhaseReverse::Left:
+    case ChorusPhaseReverse::Right:
+    case ChorusPhaseReverse::Both:
+        break;
+    default:
+        parameters.phase_reverse = ChorusPhaseReverse::None;
+        break;
+    }
     parameters_ = parameters;
+    phase_reverse_mask_ = static_cast<std::uint8_t>(parameters_.phase_reverse);
     target_base_delay_ms_ = center_delay_ms;
     target_depth_ms_ = modulation_depth_ms;
     target_mix_ = parameters_.global_mix_enabled
@@ -213,6 +224,10 @@ void Chorus::process(std::span<float> interleaved,
                                        previous_sine * voice_step_sine_;
                     }
                 }
+            }
+            if ((phase_reverse_mask_ &
+                 static_cast<std::uint8_t>(1U << channel)) != 0U) {
+                wet = -wet;
             }
             const float output = input * (1.0F - current_mix_) + wet * current_mix_;
             const float finite_output = std::isfinite(output) ? output : 0.0F;

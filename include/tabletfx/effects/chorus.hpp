@@ -10,6 +10,13 @@
 
 namespace tabletfx {
 
+enum class ChorusPhaseReverse : std::uint8_t {
+    None = 0U,
+    Left = 1U,
+    Right = 2U,
+    Both = 3U,
+};
+
 struct ChorusParameters {
     float rate_hz = 0.8F;
     bool tempo_sync = false;
@@ -30,6 +37,9 @@ struct ChorusParameters {
     float low_cut_hz = 0.0F;
     float high_cut_hz = 0.0F;
     float stereo_width = 1.0F;
+    // Project-authored wet-path polarity selection. The neutral default keeps
+    // older presets sample-identical; exact hardware placement is unverified.
+    ChorusPhaseReverse phase_reverse = ChorusPhaseReverse::None;
     // Project-authored opt-in to adding a shared mix adjustment in percentage
     // points. The base mix remains unchanged; the effective mix is clamped to
     // [0, 1]. The offset is bounded to [-0.5, +0.5] and disabled by default.
@@ -90,6 +100,7 @@ private:
     std::size_t write_frame_ = 0;
     std::vector<float> storage_;
     ChorusParameters parameters_{};
+    std::uint8_t phase_reverse_mask_ = 0U;
     float current_base_delay_ms_ = 15.0F;
     float current_depth_ms_ = 7.0F;
     float current_mix_ = 0.3F;

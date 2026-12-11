@@ -2597,8 +2597,17 @@
           <span>Stereo Width · project range</span><output id="chorus-stereo-width-value" for="chorus-stereo-width">100%</output>
           <input id="chorus-stereo-width" type="range" min="0" max="2" step="0.01" value="1">
         </label>
+        <label class="mix-control" for="chorus-phase-reverse">
+          <span>Wet Phase Reverse · project mapping</span>
+          <select id="chorus-phase-reverse">
+            <option value="0" selected>None</option>
+            <option value="1">Left</option>
+            <option value="2">Right</option>
+            <option value="3">Both</option>
+          </select>
+        </label>
       </div>
-      <p class="hint">Project-authored controls: Minimum Delay 0.1–50 ms and Delay Range 1–40 ms (defaults 8/14 ms, preserving the previous 15±7 ms sweep); 1–8 voices defaults to 1, and higher counts average additional phase-spread delay voices. Quarter-note tempo uses BPM ÷ 60 Hz (120 BPM = 2 Hz); Free Hz restores the manual rate. Low Cut (0–1,200 Hz) and High Cut (0–20 kHz) default Off; Stereo Width (0–200%) defaults to 100% and is ignored in mono. The Tone Master Pro guide names both cuts for Mono and Stereo Chorus and Width for Stereo Chorus, but publishes no ranges or defaults. The sum of Minimum Delay and Delay Range can reach 90 ms. Fractal’s separate LFO1 SYNC source is not implemented; this DSP is not a hardware parity claim. The project Global Effects Mix offset is an optional additive percentage-point adjustment (−50 to +50 pp, default 0) and affects Chorus only when the per-block opt-in is checked. Fractal documents an opt-in Global Mix offset but not its exact equation; this project interpretation is not a settings or sound match.</p>
+      <p class="hint">Project-authored controls: Minimum Delay 0.1–50 ms and Delay Range 1–40 ms (defaults 8/14 ms, preserving the previous 15±7 ms sweep); 1–8 voices defaults to 1, and higher counts average additional phase-spread delay voices. Quarter-note tempo uses BPM ÷ 60 Hz (120 BPM = 2 Hz); Free Hz restores the manual rate. Low Cut (0–1,200 Hz) and High Cut (0–20 kHz) default Off; Stereo Width (0–200%) defaults to 100% and is ignored in mono. The Tone Master Pro guide names both cuts for Mono and Stereo Chorus and Width for Stereo Chorus, but publishes no ranges or defaults. Fractal's November 2026 Blocks Guide lists Phase Reverse choices for the left, right, or both effect channels. This project applies the selection to the wet signal before wet/dry mixing, defaults to None, and does not claim Fractal output routing or sound parity. The sum of Minimum Delay and Delay Range can reach 90 ms. Fractal’s separate LFO1 SYNC source is not implemented; this DSP is not a hardware parity claim. The project Global Effects Mix offset is an optional additive percentage-point adjustment (−50 to +50 pp, default 0) and affects Chorus only when the per-block opt-in is checked. Fractal documents an opt-in Global Mix offset but not its exact equation; this project interpretation is not a settings or sound match.</p>
       <div class="gain-controls" aria-label="Dimension Chorus controls">
         <h3>Dimension W control analogue · project-authored DSP</h3>
         <label class="mix-control" for="dimension-chorus-version">

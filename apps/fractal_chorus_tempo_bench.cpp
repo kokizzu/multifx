@@ -99,6 +99,8 @@ bool run_profile(std::string_view name, tabletfx::ChorusParameters parameters) {
               << " low_cut_hz=" << parameters.low_cut_hz
               << " high_cut_hz=" << parameters.high_cut_hz
               << " stereo_width=" << parameters.stereo_width
+              << " phase_reverse="
+              << static_cast<unsigned int>(parameters.phase_reverse)
               << " sample_rate_hz=" << static_cast<int>(kSampleRate)
               << " callback_budget_us=" << std::fixed << std::setprecision(3)
               << kCallbackBudgetUs
@@ -163,5 +165,14 @@ int main() {
     global_mix_disabled.global_mix_enabled = true;
     passed = run_profile("chorus_global_mix_enabled_plus_20pp",
                          global_mix_disabled) && passed;
+    tabletfx::ChorusParameters phase_left;
+    phase_left.phase_reverse = tabletfx::ChorusPhaseReverse::Left;
+    passed = run_profile("chorus_phase_reverse_left", phase_left) && passed;
+    tabletfx::ChorusParameters phase_right;
+    phase_right.phase_reverse = tabletfx::ChorusPhaseReverse::Right;
+    passed = run_profile("chorus_phase_reverse_right", phase_right) && passed;
+    tabletfx::ChorusParameters phase_both;
+    phase_both.phase_reverse = tabletfx::ChorusPhaseReverse::Both;
+    passed = run_profile("chorus_phase_reverse_both", phase_both) && passed;
     return passed ? 0 : 1;
 }

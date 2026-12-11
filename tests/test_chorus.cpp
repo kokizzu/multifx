@@ -68,6 +68,7 @@ void test_defaults_bounds_and_memory() {
                 parameters.low_cut_hz == 0.0F &&
                 parameters.high_cut_hz == 0.0F &&
                 parameters.stereo_width == 1.0F &&
+                parameters.phase_reverse == tabletfx::ChorusPhaseReverse::None &&
                 !parameters.global_mix_enabled &&
                 parameters.global_mix_offset == 0.0F &&
                 chorus.effective_rate_hz() == 0.8F,
@@ -90,6 +91,7 @@ void test_defaults_bounds_and_memory() {
     bounded.low_cut_hz = -10.0F;
     bounded.high_cut_hz = 30000.0F;
     bounded.stereo_width = 5.0F;
+    bounded.phase_reverse = static_cast<tabletfx::ChorusPhaseReverse>(99U);
     chorus.set_parameters(bounded);
     const auto limits = chorus.parameters();
     require(limits.rate_hz == 8.0F && limits.base_delay_ms == 30.0F &&
@@ -97,7 +99,8 @@ void test_defaults_bounds_and_memory() {
                 limits.smoothing_ms == 1000.0F &&
                 limits.low_cut_hz == 0.0F &&
                 limits.high_cut_hz == 20000.0F &&
-                limits.stereo_width == 2.0F,
+                limits.stereo_width == 2.0F &&
+                limits.phase_reverse == tabletfx::ChorusPhaseReverse::None,
             "chorus parameter bounds were not enforced");
 
     bounded.rate_hz = std::numeric_limits<float>::quiet_NaN();
@@ -725,6 +728,7 @@ void test_invalid_samples_and_zero_process_allocations() {
     synced_parameters.number_of_voices = 8U;
     synced_parameters.global_mix_enabled = true;
     synced_parameters.global_mix_offset = 0.2F;
+    synced_parameters.phase_reverse = tabletfx::ChorusPhaseReverse::Both;
     tabletfx::Chorus stereo(48000.0F, 2, synced_parameters);
     const std::size_t before = allocation_count.load(std::memory_order_relaxed);
     for (int iteration = 0; iteration < 100; ++iteration) {
@@ -735,6 +739,94 @@ void test_invalid_samples_and_zero_process_allocations() {
     require(std::all_of(block.begin(), block.end(),
                         [](float sample) { return std::isfinite(sample); }),
             "chorus emitted a non-finite sample");
+}
+
+void test_project_phase_reverse_modes() {
+    constexpr std::uint16_t channels = 2U;
+    constexpr std::size_t frames = 2048U;
+    constexpr float mix = 0.4F;
+    auto parameters = tabletfx::ChorusParameters{};
+    parameters.mix = mix;
+
+    tabletfx::Chorus normal(48000.0F, channels, parameters);
+    auto left_parameters = parameters;
+    left_parameters.phase_reverse = tabletfx::ChorusPhaseReverse::Left;
+    tabletfx::Chorus left(48000.0F, channels, left_parameters);
+    auto right_parameters = parameters;
+    right_parameters.phase_reverse = tabletfx::ChorusPhaseReverse::Right;
+    tabletfx::Chorus right(48000.0F, channels, right_parameters);
+    auto both_parameters = parameters;
+    both_parameters.phase_reverse = tabletfx::ChorusPhaseReverse::Both;
+    tabletfx::Chorus both(48000.0F, channels, both_parameters);
+    auto dry_parameters = parameters;
+    dry_parameters.mix = 0.0F;
+    tabletfx::Chorus dry(48000.0F, channels, dry_parameters);
+
+    std::vector<float> input(frames * channels);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float left_sample = 0.45F * static_cast<float>(std::sin(
+            2.0 * 3.14159265358979323846 * 220.0 *
+            static_cast<double>(frame) / 48000.0));
+        const float right_sample = 0.31F * static_cast<float>(std::sin(
+            2.0 * 3.14159265358979323846 * 331.0 *
+            static_cast<double>(frame) / 48000.0));
+        input[frame * channels] = left_sample;
+        input[frame * channels + 1U] = right_sample;
+    }
+
+    auto normal_output = input;
+    auto left_output = input;
+    auto right_output = input;
+    auto both_output = input;
+    auto dry_output = input;
+    normal.process(normal_output, channels);
+    left.process(left_output, channels);
+    right.process(right_output, channels);
+    both.process(both_output, channels);
+    dry.process(dry_output, channels);
+
+    const auto close = [](float actual, float expected) {
+        return std::abs(actual - expected) <= 2.0e-6F;
+    };
+    for (std::size_t index = 0U; index < input.size(); ++index) {
+        const bool is_left = (index % channels) == 0U;
+        const float dry_component = input[index] * (1.0F - mix);
+        const float normal_wet = normal_output[index] - dry_component;
+        const float expected_left = dry_component +
+            ((is_left ? -normal_wet : normal_wet));
+        const float expected_right = dry_component +
+            ((!is_left ? -normal_wet : normal_wet));
+        const float expected_both = dry_component - normal_wet;
+        require(close(left_output[index], expected_left),
+                "Left phase reverse must invert only the left chorus wet path");
+        require(close(right_output[index], expected_right),
+                "Right phase reverse must invert only the right chorus wet path");
+        require(close(both_output[index], expected_both),
+                "Both phase reverse must invert both chorus wet paths");
+        require(dry_output[index] == input[index],
+                "phase reverse must leave the dry-only path unchanged");
+    }
+
+    const auto memory_bytes = normal.memory_bytes();
+    require(left.memory_bytes() == memory_bytes &&
+                right.memory_bytes() == memory_bytes &&
+                both.memory_bytes() == memory_bytes,
+            "phase reverse modes must not allocate extra audio storage");
+
+    auto mono_parameters = parameters;
+    tabletfx::Chorus mono_normal(48000.0F, 1U, mono_parameters);
+    mono_parameters.phase_reverse = tabletfx::ChorusPhaseReverse::Right;
+    tabletfx::Chorus mono_right(48000.0F, 1U, mono_parameters);
+    std::vector<float> mono_input(frames);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        mono_input[frame] = input[frame * channels];
+    }
+    auto mono_expected = mono_input;
+    auto mono_actual = mono_input;
+    mono_normal.process(mono_expected, 1U);
+    mono_right.process(mono_actual, 1U);
+    require(mono_actual == mono_expected,
+            "Right phase reverse must not affect a mono chorus output");
 }
 
 void test_invalid_construction() {
@@ -789,6 +881,7 @@ int main() {
         test_integer_delay_and_mono_stereo_isolation();
         test_modulation_and_mix();
         test_parameter_ramp_block_invariance_and_reset();
+        test_project_phase_reverse_modes();
         test_invalid_samples_and_zero_process_allocations();
         test_invalid_construction();
         std::cout << "All TabletFX chorus tests passed.\n";

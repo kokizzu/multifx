@@ -64,6 +64,8 @@ bool test_live_host_option_parser() {
                     options.plate_reverb.high_tone_db == 0.0F &&
                     options.plate_reverb.low_damp_db == 0.0F &&
                     options.room_reverb.diffuse_percent == 68.0F &&
+                    options.chorus.phase_reverse ==
+                        tabletfx::ChorusPhaseReverse::None &&
                     options.four_band_resonator.output_level_db == 0.0F &&
                     options.four_band_resonator.balance_percent == 0.0F &&
                     options.four_band_resonator.bypass_mode ==
@@ -2089,8 +2091,114 @@ int main() {
                     selected == WasapiLiveEffectId::rhythm_tap_delay &&
                     wasapi_live_effect_id(selected) == "rhythm-tap-delay",
                 "stable project-authored Rhythm Tap Delay ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("chorus", selected) &&
+                    selected == WasapiLiveEffectId::chorus &&
+                    wasapi_live_effect_id(selected) == "chorus",
+                "stable project-authored Chorus ID")) return 1;
     if (!expect(!parse_wasapi_live_effect_id("unknown-effect", selected),
                 "reject unknown effect ID")) return 1;
+
+    {
+        constexpr std::array<std::string_view, 4U> chorus_none_args{
+            "--effect", "chorus", "--chorus-phase-reverse", "none"};
+        constexpr std::array<std::string_view, 4U> chorus_left_args{
+            "--effect", "chorus", "--chorus-phase-reverse", "left"};
+        constexpr std::array<std::string_view, 4U> chorus_right_args{
+            "--effect", "chorus", "--chorus-phase-reverse", "right"};
+        constexpr std::array<std::string_view, 4U> chorus_both_args{
+            "--effect", "chorus", "--chorus-phase-reverse", "both"};
+        constexpr std::array<std::string_view, 4U> chorus_invalid_args{
+            "--effect", "chorus", "--chorus-phase-reverse", "stereo"};
+        constexpr std::array<std::string_view, 4U> chorus_wrong_effect_args{
+            "--effect", "peak-limiter", "--chorus-phase-reverse", "left"};
+        WasapiLiveHostOptions chorus_options;
+        std::string chorus_error;
+        if (!expect(parse_wasapi_live_host_options(
+                        chorus_none_args, chorus_options, chorus_error) &&
+                        chorus_options.chorus.phase_reverse ==
+                            tabletfx::ChorusPhaseReverse::None &&
+                        parse_wasapi_live_host_options(
+                            chorus_left_args, chorus_options, chorus_error) &&
+                        chorus_options.selected_effect == WasapiLiveEffectId::chorus &&
+                        chorus_options.chorus.phase_reverse ==
+                            tabletfx::ChorusPhaseReverse::Left &&
+                        parse_wasapi_live_host_options(
+                            chorus_right_args, chorus_options, chorus_error) &&
+                        chorus_options.chorus.phase_reverse ==
+                            tabletfx::ChorusPhaseReverse::Right &&
+                        parse_wasapi_live_host_options(
+                            chorus_both_args, chorus_options, chorus_error) &&
+                        chorus_options.chorus.phase_reverse ==
+                            tabletfx::ChorusPhaseReverse::Both &&
+                        !parse_wasapi_live_host_options(
+                            chorus_invalid_args, chorus_options, chorus_error) &&
+                        !parse_wasapi_live_host_options(
+                            chorus_wrong_effect_args, chorus_options, chorus_error),
+                    "parse Windows Chorus Phase Reverse modes and reject invalid use")) return 1;
+    }
+
+    {
+        WasapiLiveHostOptions none_options;
+        WasapiLiveHostOptions left_options;
+        std::string error;
+        constexpr std::array<std::string_view, 2U> none_args{
+            "--effect", "chorus"};
+        constexpr std::array<std::string_view, 4U> left_args{
+            "--effect", "chorus", "--chorus-phase-reverse", "left"};
+        if (!expect(parse_wasapi_live_host_options(none_args, none_options, error) &&
+                        parse_wasapi_live_host_options(left_args, left_options, error),
+                    "prepare default and Left Phase Reverse Windows configurations")) return 1;
+        WasapiLiveEffectProcessor none_processor(
+            none_options.selected_effect,
+            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, true,
+            {}, none_options.chorus);
+        WasapiLiveEffectProcessor left_processor(
+            left_options.selected_effect,
+            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, true,
+            {}, left_options.chorus);
+        constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+        if (!expect(none_processor.supported() && left_processor.supported() &&
+                        none_processor.configure_runtime(runtime) &&
+                        left_processor.configure_runtime(runtime),
+                    "prepare Windows live Chorus processors")) return 1;
+        std::array<float, 256U> input{};
+        std::array<float, 256U> none_output{};
+        std::array<float, 256U> left_output{};
+        double left_difference_energy = 0.0;
+        double right_difference_energy = 0.0;
+        const auto allocations_before = allocation_count.load(std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 48U; ++callback) {
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                const double absolute_frame =
+                    static_cast<double>(callback * 128U + frame);
+                input[frame * 2U] = static_cast<float>(0.1 * std::sin(
+                    6.28318530717958647692 * 220.0 * absolute_frame / 48000.0));
+                input[frame * 2U + 1U] = static_cast<float>(0.07 * std::sin(
+                    6.28318530717958647692 * 331.0 * absolute_frame / 48000.0));
+            }
+            WasapiLiveEffectProcessor::process_callback(
+                &none_processor, input.data(), 2U, none_output.data(), 2U, 128U);
+            WasapiLiveEffectProcessor::process_callback(
+                &left_processor, input.data(), 2U, left_output.data(), 2U, 128U);
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                const double left_difference =
+                    static_cast<double>(left_output[frame * 2U]) -
+                    none_output[frame * 2U];
+                const double right_difference =
+                    static_cast<double>(left_output[frame * 2U + 1U]) -
+                    none_output[frame * 2U + 1U];
+                left_difference_energy += left_difference * left_difference;
+                right_difference_energy += right_difference * right_difference;
+            }
+        }
+        if (!expect(left_difference_energy > 1.0e-4 &&
+                        right_difference_energy < 1.0e-16 &&
+                        allocations_before ==
+                            allocation_count.load(std::memory_order_relaxed) &&
+                        !none_processor.callback_failed() &&
+                        !left_processor.callback_failed(),
+                    "Windows Chorus Left phase affects only the selected wet channel without callback allocation")) return 1;
+    }
 
     {
         constexpr std::array<std::string_view, 20U> rhythm_args{

@@ -34,7 +34,7 @@ void print_usage(const char* executable) {
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
                  "four-band-resonator|multi-delay|room-reverb|plex-delay|"
-                 "rhythm-tap-delay]"
+                 "rhythm-tap-delay|chorus]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--lightspeed-drive 0..1] [--lightspeed-freq 0..1]"
                  " [--lightspeed-loudness-db -12..12]"
@@ -80,6 +80,7 @@ void print_usage(const char* executable) {
                  " [--rhythm-tap-tempo-bpm 20..300]"
                  " [--rhythm-tap-feedback-percent 0..95]"
                  " [--rhythm-tap-mix 0..100] [--rhythm-tap-mono on|off]"
+                 " [--chorus-phase-reverse none|left|right|both]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -166,6 +167,9 @@ void print_usage(const char* executable) {
                  "25% whole-pattern feedback. Use --rhythm-tap-time N VALUE for "
                  "inter-repeat intervals; tempo/quantize are project controls and "
                  "do not claim Fractal DSP or sound parity.\n"
+              << "chorus phase reverse is project-authored wet-channel polarity control; "
+                 "none is the default, with left, right, and both available. It does not "
+                 "claim Fractal routing or sound parity.\n"
               << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
                  "Band gains are -12..12 dB; Master Q is 0.25..4. "
                  "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
@@ -234,7 +238,8 @@ int main(int argc, char** argv) {
                                         options.room_reverb,
                                         options.plex_delay,
                                         options.four_band_resonator_enabled,
-                                        options.rhythm_tap_delay);
+                                        options.rhythm_tap_delay,
+                                        options.chorus);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';

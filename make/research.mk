@@ -59,6 +59,13 @@ plan-fractal-room-reverb-decay-checkpoint:
 apply-fractal-room-reverb-decay-checkpoint:
 	$(PYTHON) scripts/record_fractal_room_reverb_decay_checkpoint.py apply
 
+.PHONY: plan-fractal-chorus-phase-reverse-checkpoint apply-fractal-chorus-phase-reverse-checkpoint
+plan-fractal-chorus-phase-reverse-checkpoint:
+	$(PYTHON) scripts/record_fractal_chorus_phase_reverse_checkpoint.py plan
+
+apply-fractal-chorus-phase-reverse-checkpoint:
+	$(PYTHON) scripts/record_fractal_chorus_phase_reverse_checkpoint.py apply
+
 .PHONY: plan-xr1-playback-level-checkpoint apply-xr1-playback-level-checkpoint
 plan-xr1-playback-level-checkpoint:
 	$(PYTHON) scripts/record_xr1_playback_level_checkpoint.py plan

@@ -1892,7 +1892,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif fender_phaser_90_tap_division_only:
             url = base_url + "/web/index.html?selftest=fender-phaser-90-tap-division"
         elif fractal_chorus_tempo_only:
-            url = base_url + "/web/index.html?selftest=fractal-chorus-tempo"
+            url = base_url + "/web/index.html?selftest=fractal-chorus-controls"
         elif prime_global_eq_only:
             url = base_url + "/web/index.html?selftest=prime-global-eq"
         elif xr1_global_output_eq_only:

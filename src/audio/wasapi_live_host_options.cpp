@@ -196,6 +196,7 @@ bool parse_wasapi_live_host_options(
     bool plex_delay_option_seen = false;
     bool room_reverb_option_seen = false;
     bool rhythm_tap_option_seen = false;
+    bool chorus_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -568,6 +569,27 @@ bool parse_wasapi_live_host_options(
                 return false;
             }
             rhythm_tap_option_seen = true;
+            continue;
+        }
+        if (option == "--chorus-phase-reverse") {
+            if (argument >= arguments.size()) {
+                error = "--chorus-phase-reverse requires none, left, right, or both";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            if (value == "none") {
+                parsed.chorus.phase_reverse = ChorusPhaseReverse::None;
+            } else if (value == "left") {
+                parsed.chorus.phase_reverse = ChorusPhaseReverse::Left;
+            } else if (value == "right") {
+                parsed.chorus.phase_reverse = ChorusPhaseReverse::Right;
+            } else if (value == "both") {
+                parsed.chorus.phase_reverse = ChorusPhaseReverse::Both;
+            } else {
+                error = "--chorus-phase-reverse requires none, left, right, or both";
+                return false;
+            }
+            chorus_option_seen = true;
             continue;
         }
         if (option == "--prime-drum-accent-select") {
@@ -1132,6 +1154,11 @@ bool parse_wasapi_live_host_options(
     if (rhythm_tap_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::rhythm_tap_delay) {
         error = "Rhythm Tap controls require --effect rhythm-tap-delay";
+        return false;
+    }
+    if (chorus_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::chorus) {
+        error = "Chorus controls require --effect chorus";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

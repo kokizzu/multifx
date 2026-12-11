@@ -125,6 +125,12 @@ family guide.
 
 Source: [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, printed pp. 1–3, 93–95; [FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/) — checked 2026-12-08.
 
+### Chorus Phase Reverse (2026-12-11)
+
+The November 2026 [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26), printed p. 26, says Chorus Phase Reverse can invert the left, right, or both effect channels. It does not specify a default or exact signal-path placement. The [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/) currently lists firmware v12.0 for FM9 Original and FM9 Turbo and describes the guide as covering Axe-Fx III/FM3; the guide cover also names FM9 but does not separately name the Mark II Turbo revision. Exact applicability to that comparison candidate and its installed firmware remain unknown.
+
+TabletFX adds project-authored None/Left/Right/Both choices to the existing Modulation Chorus at picker ID 16 (display 17). None is the default. The selected polarity is applied to the corresponding wet channel before the existing wet/dry mix; Right has no effect on mono input. This routing and default are project choices, not a verified Fractal default or exact routing match. The control adds no picker row, delay storage, fixed path latency, or processing allocation. Native tests cover each stereo channel mapping, dry-only identity, mono behavior, invalid values, and allocation-free processing. Browser/WASM Play on existing local prerecorded guitar DI confirms all four settings reach the processor. The Windows WASAPI host exposes `--effect chorus --chorus-phase-reverse none|left|right|both`; `make -s test-windows-host` verifies option parsing, wrong-effect rejection, callback wet-channel behavior, and zero callback allocations, and the MinGW cross-build passes. Physical Windows endpoint playback remains untested. The control performs only a per-sample sign selection, and the measured desktop callback cost is recorded in `LATENCY_AND_QUALITY.md`. No Fractal DSP, setting, or sound parity is claimed.
+
 ### Chamber and large-space Reverb types (2026-12-08)
 
 The November 2026 Fractal Audio Blocks Guide, printed pp. 93–95, names
