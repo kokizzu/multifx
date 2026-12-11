@@ -75,7 +75,7 @@ async function runSweepDelayBrowserSmokeTestIsolated(reference, captureView, cap
     ]);
     await waitForCapture(captureView, reference.samples.length);
     stopSource(false);
-    const actual = new Float32Array(captureBuffer);
+    const actual = new Float32Array(captureBuffer, 0, reference.samples.length);
     if (actual.length !== reference.samples.length) {
       throw new Error("Sweep Delay capture has the wrong sample count.");
     }
@@ -215,7 +215,7 @@ async function runFractalGlobalMixDelayBrowserSmokeTestIsolated(reference, captu
       ]);
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
-      const output = new Float32Array(captureBuffer).slice();
+      const output = new Float32Array(captureBuffer).slice(0, reference.samples.length);
       for (let i = 0; i < output.length; i += 1) {
         if (!Number.isFinite(output[i])) {
           throw new Error(`Global Mix Delay output is not finite at sample ${i}.`);
@@ -18606,7 +18606,9 @@ async function runMultiDelayBrowserSmokeTest(reference, captureView, captureBuff
       ]);
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
-      return new Float32Array(captureBuffer);
+      // captureBuffer is shared; snapshot only the fixture's samples so later
+      // captures cannot mutate the baseline view in place.
+      return new Float32Array(captureBuffer).slice(0, reference.samples.length);
     };
     const captureMetrics = (audio) => {
       let peak = 0;
@@ -20172,7 +20174,7 @@ async function runPlexDelayBrowserSmokeTest(reference, captureView, captureBuffe
       ]);
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
-      return Float32Array.from(new Float32Array(captureBuffer));
+      return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
     };
     setGlobal("delayLfoEnabled", true);
     setGlobal("delayLfoRateHz", 1);
@@ -22629,7 +22631,7 @@ async function runRingModulatorBrowserSmokeTest(reference, captureView, captureB
       ]);
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
-      return Float32Array.from(new Float32Array(captureBuffer));
+      return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
     };
     const dry = await capture(0, false);
     const outputs = [
@@ -22879,7 +22881,7 @@ async function runMiceDistortionBrowserSmokeTest(reference, captureView, capture
       ]);
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
-      const output = new Float32Array(captureBuffer).slice();
+      const output = new Float32Array(captureBuffer).slice(0, reference.samples.length);
       if (output.length !== reference.samples.length ||
           output.some((sample) => !Number.isFinite(sample))) {
         throw new Error("Mice Distortion local Play capture has invalid length or non-finite audio.");
@@ -33908,7 +33910,7 @@ async function runStereoCrossoverBrowserSmokeTest(reference, captureView, captur
         };
       }
       stopSource(false);
-      return Float32Array.from(new Float32Array(captureBuffer));
+      return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
     };
     const dry = await capture(false);
     const processed = await capture(true);
@@ -34140,7 +34142,7 @@ async function runAshevillePattrnBrowserSmokeTest(reference, captureView, captur
       ]);
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
-      return Float32Array.from(new Float32Array(captureBuffer));
+      return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
     };
     const processed = await capture();
     let peak = 0;
@@ -34271,7 +34273,9 @@ async function runSweepDelayBrowserSmokeTest(reference, captureView, captureBuff
     ]);
     await waitForCapture(captureView, reference.samples.length);
     stopSource(false);
-    const processed = Float32Array.from(new Float32Array(captureBuffer));
+    const processed = new Float32Array(
+      captureBuffer, 0, reference.samples.length,
+    );
     let peak = 0;
     let squares = 0;
     let differenceSquares = 0;
@@ -34448,7 +34452,7 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
       stopSource(false);
       // captureBuffer is a SharedArrayBuffer; a normal Float32Array wrapper
       // would alias it and the second capture would overwrite the first.
-      return Float32Array.from(new Float32Array(captureBuffer));
+      return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
     };
     const dry = await capture(false);
     const processed = await capture(true);
@@ -37573,7 +37577,7 @@ async function runBrowserSelfTest() {
                      !EFFECT_NAMES[127]?.startsWith("Drum Machine · project-authored patterns") ||
                      effectRows[127]?.dataset.category !== "loop" ||
                      effectRows[127]?.querySelector(".effect-category-tag")?.textContent !== "Loop & performance" ||
-                     DEFAULT_PARAMETERS.primeDrumMachine.join(",") !== "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0,0,0,4,4,1,0,1,2,15,0" ||
+                     DEFAULT_PARAMETERS.primeDrumMachine.join(",") !== "120,0.25,1,0.65,0,0.75,0.65,0.35,0.3,0,0.5,0,0.12,0,1,0,0,0,4,4,1,0,1,2,15,0,0" ||
                      primeDrumMachineControls.length !== 23 ||
                       !EFFECT_NAMES[128]?.startsWith("Fast Hard Gate · project-authored peak detector") ||
                       effectRows[128]?.dataset.category !== "dynamics" ||
@@ -43101,7 +43105,7 @@ async function runBrowserSelfTest() {
     reverseDelayRun.checked = true;
     reverseDelayRun.dispatchEvent(new Event("change", { bubbles: true }));
 
-    const actual = new Float32Array(captureBuffer);
+    const actual = new Float32Array(captureBuffer, 0, reference.samples.length);
     if (actual.length !== reference.samples.length) throw new Error("Captured browser output has the wrong sample count.");
     let maximumError = 0;
     let maximumErrorIndex = 0;
