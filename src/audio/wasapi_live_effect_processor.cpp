@@ -506,6 +506,16 @@ bool WasapiLiveEffectProcessor::configure_formant_filter(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_compressor_external_sidechain(
+    bool enabled) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::compressor ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    compressor_external_sidechain_ = enabled;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_five_band_eq_band_enabled(
     std::size_t band, bool enabled) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::five_band_parametric_eq ||
@@ -691,7 +701,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         runtime.max_block_frames == 0U ||
         runtime.max_block_frames > kMaxCallbackFrames ||
         !supported_processor_channels(runtime.input_channels) ||
-        !supported_processor_channels(runtime.output_channels)) {
+        !supported_processor_channels(runtime.output_channels) ||
+        (compressor_external_sidechain_ && runtime.input_channels != 2U)) {
         return false;
     }
 
@@ -1244,8 +1255,26 @@ void WasapiLiveEffectProcessor::process(
             }
         }
     }
-    if (!converted_input.succeeded() || !global_output_eq_ ||
-        !chain_.process(processing, processing_channels)) {
+    bool chain_processed = false;
+    if (converted_input.succeeded() && compressor_external_sidechain_) {
+        if (processing_channels != 2U || input_channels != 2U) {
+            callback_failed_.store(true, std::memory_order_release);
+            return;
+        }
+        for (std::uint32_t frame = 0U; frame < frames; ++frame) {
+            const std::size_t offset = static_cast<std::size_t>(frame) * 2U;
+            const float program_sample = processing_scratch_[offset];
+            compressor_detector_scratch_[frame] = processing_scratch_[offset + 1U];
+            processing_scratch_[offset + 1U] = program_sample;
+        }
+        chain_processed = chain_.process_with_detector(
+            processing, processing_channels,
+            std::span<const float>(compressor_detector_scratch_.data(), frames),
+            1U);
+    } else if (converted_input.succeeded()) {
+        chain_processed = chain_.process(processing, processing_channels);
+    }
+    if (!converted_input.succeeded() || !global_output_eq_ || !chain_processed) {
         callback_failed_.store(true, std::memory_order_release);
         return;
     }

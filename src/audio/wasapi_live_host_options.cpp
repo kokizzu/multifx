@@ -304,6 +304,7 @@ bool parse_wasapi_live_host_options(
     bool prime_bbd_delay_option_seen = false;
     bool pitch_sequence_option_seen = false;
     bool formant_filter_option_seen = false;
+    bool compressor_sidechain_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -315,6 +316,23 @@ bool parse_wasapi_live_host_options(
                 error = "--effect requires a supported effect ID";
                 return false;
             }
+            continue;
+        }
+        if (option == "--compressor-sidechain-source") {
+            if (argument >= arguments.size()) {
+                error = "--compressor-sidechain-source requires block-input or external-right";
+                return false;
+            }
+            const std::string_view source = arguments[argument++];
+            if (source == "block-input") {
+                parsed.compressor_external_sidechain = false;
+            } else if (source == "external-right") {
+                parsed.compressor_external_sidechain = true;
+            } else {
+                error = "--compressor-sidechain-source must be block-input or external-right";
+                return false;
+            }
+            compressor_sidechain_option_seen = true;
             continue;
         }
         if (option == "--formant-filter-control-expression") {
@@ -2384,6 +2402,11 @@ bool parse_wasapi_live_host_options(
     if (formant_filter_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::formant_filter) {
         error = "Formant Filter expression controls require --effect formant-filter";
+        return false;
+    }
+    if (compressor_sidechain_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::compressor) {
+        error = "Compressor sidechain controls require --effect compressor";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

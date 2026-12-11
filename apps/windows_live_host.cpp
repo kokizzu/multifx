@@ -59,6 +59,8 @@ void print_usage(const char* executable) {
                  " [--formant-filter-control-expression]"
                  " [--formant-filter-expression-position 0..1]"
                  " (startup software position only; no physical/MIDI input route)"
+                 " [--compressor-sidechain-source block-input|external-right]"
+                 " (external-right needs stereo capture: left=program, right=detector)"
                  " [--manual-thru-zero-flanger-mode off|auto|manual]"
                  " [--manual-thru-zero-flanger-lfo-waveform sine|triangle|square]"
                  " [--manual-thru-zero-flanger-lfo-high-cut-hz 1..50]"
@@ -407,6 +409,11 @@ int main(int argc, char** argv) {
             tabletfx::audio::WasapiLiveEffectId::formant_filter &&
         !processor.configure_formant_filter(options.formant_filter)) {
         std::cerr << "Could not configure Formant Filter before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.compressor_external_sidechain &&
+        !processor.configure_compressor_external_sidechain(true)) {
+        std::cerr << "Could not configure the Compressor external detector before WASAPI startup.\n";
         return 1;
     }
     if (options.selected_effect ==

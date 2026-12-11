@@ -1,4 +1,5 @@
 #include "tabletfx/effects/compressor.hpp"
+#include "tabletfx/audio/realtime_effect_chain.hpp"
 
 #include <algorithm>
 #include <array>
@@ -78,6 +79,38 @@ void test_external_detector_compresses_audio_without_changing_its_level() {
     quiet_detector.process_with_detector(audio, detector, 1);
     require(std::abs(audio.back() - 0.25F) < 1.0e-3F,
             "a below-threshold external detector changed program audio");
+}
+
+void test_separate_mono_sidechain_controls_stereo_program_in_chain() {
+    tabletfx::Compressor compressor(48000.0F, hard_knee_settings());
+    tabletfx::audio::RealtimeEffectChain chain;
+    require(chain.add(compressor, true),
+            "could not add the studio compressor to the real-time chain");
+    std::vector<float> program(48000U * 2U, 0.25F);
+    std::vector<float> detector(48000U, 0.5F);
+
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    const bool processed =
+        chain.process_with_detector(program, 2U, detector, 1U);
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    require(processed,
+            "real-time chain rejected a synchronized mono detector for stereo program audio");
+    require(program[program.size() - 2U] < 0.08F &&
+                program.back() < 0.08F &&
+                std::abs(program[program.size() - 2U] - program.back()) < 1.0e-6F,
+            "mono external sidechain did not apply linked gain to both stereo program channels");
+    require(allocations_before == allocations_after,
+            "real-time chain external sidechain allocated memory");
+
+    std::array<float, 2U> invalid_program{0.25F, 0.25F};
+    const std::array<float, 2U> invalid_detector{0.5F, 0.5F};
+    require(!chain.process_with_detector(invalid_program, 2U,
+                                         invalid_detector, 1U),
+            "real-time chain accepted external buses with different frame counts");
+    require(invalid_program[0] == 0.25F && invalid_program[1] == 0.25F,
+            "rejected external detector frame count changed the program audio");
 }
 
 void test_block_input_detector_matches_legacy_processing() {
@@ -210,6 +243,7 @@ int main() {
         test_steady_state_transfer_curve();
         test_stereo_link_preserves_relative_image();
         test_external_detector_compresses_audio_without_changing_its_level();
+        test_separate_mono_sidechain_controls_stereo_program_in_chain();
         test_block_input_detector_matches_legacy_processing();
         test_defaults_bounds_reset_and_nonfinite_input();
         test_variable_block_sizes_and_no_process_allocations();

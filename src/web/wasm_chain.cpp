@@ -152,6 +152,7 @@ public:
           dry_(static_cast<std::size_t>(channels) * max_frames, 0.0F),
           work_(static_cast<std::size_t>(channels) * max_frames, 0.0F),
           output_(static_cast<std::size_t>(channels) * max_frames, 0.0F),
+          compressor_external_detector_(max_frames, 0.0F),
           output_gain_(0.0F, static_cast<float>(sample_rate), 10.0F),
           output_limiter_(static_cast<float>(sample_rate), -1.0F, 80.0F),
           prime_global_eq_(static_cast<float>(sample_rate)),
@@ -1293,6 +1294,17 @@ public:
         signal_controls_.process_input(
             std::span<const float>(input_.data(), samples),
             std::span<float>(work_.data(), samples), channels_);
+        if (compressor_external_sidechain_) {
+            if (channels_ != 2U) {
+                frames_ = 0;
+                return 0;
+            }
+            for (std::uint32_t frame = 0; frame < frames; ++frame) {
+                const std::size_t offset = static_cast<std::size_t>(frame) * 2U;
+                compressor_external_detector_[frame] = work_[offset + 1U];
+                work_[offset + 1U] = work_[offset];
+            }
+        }
         std::copy_n(work_.begin(), samples, dry_.begin());
         return frames_;
     }
@@ -1329,6 +1341,11 @@ public:
             const auto audio = std::span<float>(work_.data(), samples);
             if (!effects_[6].enabled) {
                 compressor->process_bypassed(audio, channels_);
+            } else if (compressor_external_sidechain_) {
+                compressor->process_with_detector(
+                    audio, channels_,
+                    std::span<const float>(compressor_external_detector_.data(), frames_),
+                    1U);
             } else if (compressor_pre_effect_detector_) {
                 compressor->process_with_detector(
                     audio, std::span<const float>(dry_.data(), samples), channels_);
@@ -2122,10 +2139,11 @@ public:
     }
 
     [[nodiscard]] bool set_compressor_sidechain_source(std::uint32_t source) noexcept {
-        if (source > 1U) {
+        if (source > 2U || (source == 2U && channels_ != 2U)) {
             return false;
         }
         compressor_pre_effect_detector_ = source == 1U;
+        compressor_external_sidechain_ = source == 2U;
         return true;
     }
 
@@ -6339,6 +6357,7 @@ public:
         std::size_t bytes = sizeof(*this) + effects_.capacity() * sizeof(EffectEntry);
         bytes += input_.capacity() * sizeof(float) + dry_.capacity() * sizeof(float);
         bytes += work_.capacity() * sizeof(float) + output_.capacity() * sizeof(float);
+        bytes += compressor_external_detector_.capacity() * sizeof(float);
         bytes += output_gain_.memory_bytes();
         bytes += output_limiter_.memory_bytes();
         bytes += fender_memory_delay_->memory_bytes();
@@ -7266,11 +7285,13 @@ private:
     std::uint32_t max_frames_;
     std::uint32_t frames_ = 0;
     bool compressor_pre_effect_detector_ = false;
+    bool compressor_external_sidechain_ = false;
     std::vector<EffectEntry> effects_;
     std::vector<float> input_;
     std::vector<float> dry_;
     std::vector<float> work_;
     std::vector<float> output_;
+    std::vector<float> compressor_external_detector_;
     std::unique_ptr<tabletfx::StereoFilter> stereo_filter_;
     std::unique_ptr<tabletfx::StepTremolo> step_tremolo_;
     std::unique_ptr<tabletfx::DeluxeLooper> deluxe_looper_;

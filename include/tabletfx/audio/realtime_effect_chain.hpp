@@ -83,6 +83,35 @@ public:
         return true;
     }
 
+    // Process a synchronized external detector bus alongside the program
+    // signal. The detector is intentionally not run through the serial effect
+    // stages; dynamics can inspect the original bus while stages process the
+    // program signal. Both buses must have the same complete frame count.
+    // This path performs no allocation, locking, or waiting.
+    [[nodiscard]] bool process_with_detector(
+        std::span<float> interleaved, std::uint16_t channels,
+        std::span<const float> detector,
+        std::uint16_t detector_channels) noexcept {
+        if ((channels != 1U && channels != 2U) ||
+            interleaved.size() % channels != 0U ||
+            (detector_channels != 1U && detector_channels != 2U) ||
+            detector.size() % detector_channels != 0U ||
+            interleaved.size() / channels !=
+                detector.size() / detector_channels) {
+            return false;
+        }
+        for (std::size_t index = 0U; index < stage_count_; ++index) {
+            Stage& stage = stages_[index];
+            if (stage.enabled.load(std::memory_order_acquire)) {
+                stage.effect->process_with_detector(
+                    interleaved, channels, detector, detector_channels);
+            } else {
+                stage.effect->process_bypassed(interleaved, channels);
+            }
+        }
+        return true;
+    }
+
     void reset() noexcept {
         for (std::size_t index = 0U; index < stage_count_; ++index) {
             stages_[index].effect->reset();

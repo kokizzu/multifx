@@ -1134,18 +1134,30 @@ full-chain or Android/Linux/Windows-device performance. The UI default remains
 disabled; effect CPU when bypassed/disabled is not represented by the
 active-pattern profile.
 
-## Line 6 Helix Stadium Dynamics Sidechain project mode (2026-11-27)
+## Line 6 Helix Stadium Dynamics Sidechain project mode (2026-11-27; external route 2026-12-12)
 
-The live [Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) selector lists v1.4 Rev D / v1.3 Rev B / v1.2. It describes Sidechain for all Dynamics models except Feedbacker, defaulting Off/block input, with examples of Instrument, Mic, Return, USB, and S/PDIF source levels. The complete source list and selector ranges are not published. [Hardware v1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes) list v1.4.2 dated 2026-10-27 but do not mention Sidechain; installed hardware firmware is unknown. TabletFX exposes only the project-authored Studio Compressor's Block Input default or Pre-effect Dry Chain detector source. No external buses, sidechain filter, extra audio buffer, fixed latency, or processing allocation is added. Native effect state is 64 B; browser effect state is 60 B. The browser test reports 81,694,296 B for the entire chain, not incremental sidechain storage.
+The live [Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) selector lists v1.4 Rev D / v1.3 Rev B / v1.2. It describes Sidechain for all Dynamics models except Feedbacker, defaulting Off/block input, with examples of Instrument, Mic, Return, USB, and S/PDIF source levels. The complete source list and selector ranges are not published. [Hardware v1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes) list v1.4.2 dated 2026-10-27 but do not mention Sidechain; installed hardware firmware is unknown. TabletFX offers the project-authored Studio Compressor's Block Input (default), Pre-effect Dry Chain, or External synchronized stereo input. The new route uses one stereo stream: Left is mono program audio, Right is the mono detector, and Left is duplicated to stereo output. It does not select separate Stadium buses, synchronize independent devices, or add a sidechain filter. Native and browser paths add no fixed frames or process-time allocations. Native compressor state is 64 B; browser compressor state is 60 B.
 
-HeadlessChrome 151 played the local prerecorded Guitar-TECHS stereo DI through Dynamics picker ID 6. Switching detector source produced relative output-difference RMS 0.777148; no new audio buffer was added. The focused test reports 81,727,276 B for the entire current 128-effect worktree chain, not the incremental feature state. On an AMD Ryzen 9 5950X Release build at 48 kHz stereo/128-frame callbacks (2.6667 ms), after 3,000 warm-up callbacks and 20,000 measured callbacks:
+The browser/WASM chain preallocates 8,192 detector samples (32,768 B per chain, included in `memory_bytes()`). The current external-route Play test reports 89,498,416 B for the entire chain, not incremental sidechain storage. The Windows WASAPI host has a fixed 128-frame detector array (512 B per processor) and requires stereo capture. Windows native UI/runtime and physical device routing have not been tested.
+
+The original 2026-11-27 two-mode benchmark and browser observation are retained here as historical results. HeadlessChrome 151 played the local prerecorded Guitar-TECHS stereo DI through Dynamics picker ID 6. The earlier browser test measured relative output-difference RMS 0.777148 when switching Block Input to Pre-effect Dry Chain; the current repeated-Play test duplicates mono program audio and measures 0.289279 for that comparison. The focused test at that time reported 81,727,276 B for the entire 128-effect worktree chain; neither figure describes the new external route. On an AMD Ryzen 9 5950X Release build at 48 kHz stereo/128-frame callbacks (2.6667 ms), after 3,000 warm-up callbacks and 20,000 measured callbacks:
 
 | Detector mode | p50 | p95 | p99 | p99.9 | Max | Fixed state | Allocations | Deadline misses |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Block Input (default) | 0.0930% | 0.0934% | 0.1226% | 0.3034% | 1.3388% | 64 B native / 60 B WASM | 0 | 0/20,000 |
 | Pre-effect Dry Chain | 0.0911% | 0.0919% | 0.1249% | 0.2948% | 14.5808% | 64 B native / 60 B WASM | 0 | 0/20,000 |
 
-Percentages are processor-call time divided by the callback deadline; maximum values are scheduling-sensitive, with the Pre-effect Dry Chain maximum an outlier. This is not a tablet or whole-chain guarantee. Native tests, browser/WASM playback, the MinGW Windows core/offline-renderer build, and the focused Release benchmark pass. Hardware listening, external-bus routing, native Windows UI/runtime, and target-device timing remain manual.
+These 2026-11-27 percentages are processor-call time divided by the callback deadline; maximum values are scheduling-sensitive, with the Pre-effect Dry Chain maximum an outlier. This is not a tablet or whole-chain guarantee.
+
+The 2026-12-12 benchmark adds the external synchronized mono-detector path (Left program / Right detector). It uses the same preallocated 128-frame benchmark scratch as the native host. Browser/WASM Play uses a synchronized local stereo prerecorded guitar file, verifies finite and stereo-identical output, and compares the route against the default Block Input:
+
+| Detector mode | p50 | p95 | p99 | p99.9 | Max | Compressor state | Allocations | Deadline misses |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Block Input (default) | 0.0971% | 0.1114% | 0.1335% | 0.3409% | 0.9780% | 64 B native / 60 B WASM | 0 | 0/20,000 |
+| Pre-effect Dry Chain | 0.0986% | 0.1343% | 0.1583% | 0.4103% | 0.5224% | 64 B native / 60 B WASM | 0 | 0/20,000 |
+| External synchronized mono detector | 0.0983% | 0.1313% | 0.1601% | 0.3807% | 1.5345% | 64 B native / 60 B WASM | 0 | 0/20,000 |
+
+The external route's p95 was +0.0199 percentage points versus Block Input in this run; that small difference is subject to scheduling variation and is not a stable cross-device cost estimate. The latest browser Play run differs from Block Input by relative RMS 1.0179174602, with identical left and right output channels. The full browser chain reports 89,498,416 B, including the 32,768 B external-detector scratch; the feature does not add fixed latency. The focused native/Windows/browser checks and the MinGW Windows core, host, and offline-renderer build pass. These processor timings are not Android, tablet, Windows-device, or whole-chain guarantees. Hardware bus behavior, Windows live playback/UI, human listening, and target-device timing remain manual.
 
 ## Fender Tone Master Pro Harmonic Tremolo mode switch (2026-11-27)
 

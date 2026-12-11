@@ -174,6 +174,31 @@ Sources:
 - [Helix Stadium Model Catalogue](https://line6.com/helix-stadium-models/) — Mono/Stereo, model origin, and first appearance.
 - [Current Helix Stadium Effects Manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks) — current category-level documentation; no Tesselator-specific table.
 - [Helix Stadium 1.4 Release Notes](https://kb.line6.com/helix-stadium-1-4-release-notes) — hardware v1.4.2 date and listed changes.
+### Dynamics Sidechain (2026-12-12)
+
+The live [Helix Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)
+selector shows v1.4 Rev D / v1.3 Rev B / v1.2. Its shared Dynamics parameter
+table offers Sidechain for all Dynamics models except Feedbacker. Off (the
+default) uses the block input; examples of alternate input levels include
+Instrument, Mic, Return, USB, and S/PDIF. The manual does not give the complete
+source list or numeric ranges. The [Inputs and Outputs manual](https://manuals.line6.com/en/helix-stadium/live/input-output-and-mix-blocks)
+documents separate Instrument 1/2 inputs on Stadium XL, Mic and S/PDIF inputs,
+and FX Returns. The current hardware [v1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes)
+list v1.4.2 dated 2026-10-27 without a Sidechain-specific note; installed
+firmware remains unknown.
+
+TabletFX extends the project-authored Studio Compressor at Dynamics ID 6 with
+an optional **External synchronized stereo input** source, while preserving
+Block Input as the default and the existing Pre-effect Dry Chain source. This
+project mapping consumes one synchronized stereo stream: Left is mono program
+audio, right is the detector, and the left program is duplicated to stereo
+output. It does not select Stadium's Instrument/Mic/Return/USB/S/PDIF hardware
+buses, synchronize independent devices, route other Dynamics effects, or claim
+Line 6 controls/DSP/sound parity. In the Windows WASAPI host it requires stereo
+capture; mono capture is rejected. In browser/WASM it uses the right channel of
+the stereo local input buffer. Manual listening and hardware comparison remain
+open.
+
 ## Helix Stadium — common Trails behavior
 
 The current Helix Stadium Effects manual selector identifies this documentation as v1.4 Rev D. Its Common Effect Parameters table defines **Trails** at the block level: **Off** instantly mutes delay repeats or reverb decays when the block is bypassed; **On** lets them fade naturally after bypass or when a different snapshot is selected. The entry gives no default and does not enumerate which individual effect models expose the parameter, so it should not be treated as proof that every delay or reverb—including Simple Delay—has a Trails control. [Helix Stadium Effects manual, v1.4 Rev D](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)

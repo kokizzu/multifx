@@ -84,17 +84,31 @@ public:
     void process_with_detector(std::span<float> interleaved,
                                std::span<const float> detector,
                                std::uint16_t channels) noexcept {
-        if (!configured_ || channels == 0) {
+        process_with_detector(interleaved, channels, detector, channels);
+    }
+
+    // The detector may use a different mono/stereo layout than program audio,
+    // provided both buffers contain the same synchronized frames.
+    void process_with_detector(std::span<float> interleaved,
+                               std::uint16_t channels,
+                               std::span<const float> detector,
+                               std::uint16_t detector_channels) noexcept override {
+        if (!configured_ || (channels != 1U && channels != 2U) ||
+            (detector_channels != 1U && detector_channels != 2U) ||
+            interleaved.size() % channels != 0U ||
+            detector.size() % detector_channels != 0U) {
             return;
         }
 
         const std::size_t frames = std::min(interleaved.size() / channels,
-                                            detector.size() / channels);
+                                            detector.size() / detector_channels);
         for (std::size_t frame = 0; frame < frames; ++frame) {
             const std::size_t offset = frame * channels;
+            const std::size_t detector_offset = frame * detector_channels;
             float linked_peak = 0.0F;
-            for (std::uint16_t channel = 0; channel < channels; ++channel) {
-                const float detector_sample = detector[offset + channel];
+            for (std::uint16_t channel = 0;
+                 channel < detector_channels; ++channel) {
+                const float detector_sample = detector[detector_offset + channel];
                 if (std::isfinite(detector_sample)) {
                     linked_peak = std::max(linked_peak, std::abs(detector_sample));
                 }

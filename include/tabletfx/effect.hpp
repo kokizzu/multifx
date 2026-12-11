@@ -12,6 +12,17 @@ public:
     virtual ~Effect() = default;
     [[nodiscard]] virtual std::string_view id() const noexcept = 0;
     virtual void process(std::span<float> interleaved, std::uint16_t channels) noexcept = 0;
+    // Dynamics that support an independent detector can override this entry.
+    // Other effects process their program signal and ignore the detector bus.
+    // Both spans are frame-aligned and remain caller-owned.
+    virtual void process_with_detector(
+        std::span<float> interleaved, std::uint16_t channels,
+        std::span<const float> detector,
+        std::uint16_t detector_channels) noexcept {
+        (void)detector;
+        (void)detector_channels;
+        process(interleaved, channels);
+    }
     // Effects with spillover can emit their stored tail while passing a bypassed
     // signal through. Other effects remain transparent while bypassed.
     virtual void process_bypassed(std::span<float>, std::uint16_t) noexcept {}

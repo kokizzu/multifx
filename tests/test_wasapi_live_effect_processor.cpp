@@ -5967,13 +5967,117 @@ bool test_formant_filter_wasapi_path() {
                   "local guitar DI follows shared Formant DSP without callback allocations");
 }
 
-int main() {
+bool test_compressor_external_sidechain_option_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    if (!expect(!options.compressor_external_sidechain,
+                "Compressor keeps block input as the Windows host default")) {
+        return false;
+    }
+    constexpr std::array<std::string_view, 4U> external_args{
+        "--effect", "compressor",
+        "--compressor-sidechain-source", "external-right"};
+    constexpr std::array<std::string_view, 4U> block_args{
+        "--effect", "compressor",
+        "--compressor-sidechain-source", "block-input"};
+    constexpr std::array<std::string_view, 4U> wrong_effect_args{
+        "--effect", "peak-limiter",
+        "--compressor-sidechain-source", "external-right"};
+    constexpr std::array<std::string_view, 4U> invalid_source_args{
+        "--effect", "compressor",
+        "--compressor-sidechain-source", "instrument"};
+    if (!expect(parse_wasapi_live_host_options(external_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::compressor &&
+                    options.compressor_external_sidechain,
+                "parse external right-channel detector selection") ||
+        !expect(parse_wasapi_live_host_options(block_args, options, error) &&
+                    !options.compressor_external_sidechain,
+                "parse the default block-input detector selection") ||
+        !expect(!parse_wasapi_live_host_options(wrong_effect_args, options, error) &&
+                    !parse_wasapi_live_host_options(invalid_source_args, options, error),
+                "reject external detector routing on another effect or unknown source")) {
+        return false;
+    }
+    return true;
+}
+
+bool test_compressor_external_sidechain_wasapi_path() {
+    using tabletfx::Compressor;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    WasapiLiveEffectProcessor processor(WasapiLiveEffectId::compressor);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    WasapiLiveEffectProcessor mono_input(WasapiLiveEffectId::compressor);
+    constexpr WasapiRuntimeInfo stereo_runtime{48000U, 128U, 2U, 2U};
+    constexpr WasapiRuntimeInfo mono_runtime{48000U, 128U, 1U, 1U};
+    if (!expect(processor.configure_compressor_external_sidechain(true) &&
+                    !wrong_effect.configure_compressor_external_sidechain(true) &&
+                    mono_input.configure_compressor_external_sidechain(true) &&
+                    processor.configure_runtime(stereo_runtime) &&
+                    !mono_input.configure_runtime(mono_runtime),
+                "prepare same-device stereo sidechain and reject mono capture")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    std::array<float, 256U> expected{};
+    std::array<float, 128U> detector{};
+    for (std::size_t frame = 0U; frame < detector.size(); ++frame) {
+        input[frame * 2U] = 0.1F;
+        input[frame * 2U + 1U] = 0.7F;
+        expected[frame * 2U] = 0.1F;
+        expected[frame * 2U + 1U] = 0.1F;
+        detector[frame] = 0.7F;
+    }
+    Compressor reference(48000.0F);
+    reference.process_with_detector(expected, 2U, detector, 1U);
+
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, input.data(), 2U, output.data(), 2U, 128U);
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    double difference_energy = 0.0;
+    for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+        const double difference = static_cast<double>(output[sample]) -
+                                  expected[sample];
+        difference_energy += difference * difference;
+    }
+    const double difference_rms =
+        std::sqrt(difference_energy / static_cast<double>(output.size()));
+    std::printf(
+        "WASAPI_COMPRESSOR_EXTERNAL_SIDECHAIN frames=128 "
+        "difference_rms=%.9f fixed_detector_scratch_bytes=%zu "
+        "callback_allocations=%zu\n",
+        difference_rms, sizeof(float) * WasapiLiveEffectProcessor::kMaxCallbackFrames,
+        allocations_after - allocations_before);
+    return expect(difference_rms < 1.0e-6 && output.back() < input.back() &&
+                      allocations_before == allocations_after &&
+                      !processor.callback_failed(),
+                  "WASAPI external detector matches shared Compressor DSP without allocations");
+}
+
+int main(int argc, char** argv) {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
     using tabletfx::audio::WasapiLiveHostOptions;
     using tabletfx::audio::WasapiRuntimeInfo;
     using tabletfx::audio::parse_wasapi_live_effect_id;
     using tabletfx::audio::parse_wasapi_live_host_options;
+
+    if (argc == 2 && std::string_view(argv[1]) == "--compressor-sidechain-only") {
+        if (!test_compressor_external_sidechain_option_parser()) return 1;
+        if (!test_compressor_external_sidechain_wasapi_path()) return 1;
+        return 0;
+    }
     using tabletfx::audio::wasapi_live_effect_id;
 
     if (!test_live_host_option_parser()) return 1;
@@ -6000,6 +6104,8 @@ int main() {
     if (!test_pitch_sequence_wasapi_path()) return 1;
     if (!test_formant_filter_wasapi_option_parser()) return 1;
     if (!test_formant_filter_wasapi_path()) return 1;
+    if (!test_compressor_external_sidechain_option_parser()) return 1;
+    if (!test_compressor_external_sidechain_wasapi_path()) return 1;
     if (!test_step_tremolo_option_parser()) return 1;
     if (!test_step_tremolo_wasapi_path()) return 1;
     if (!test_standard_delay_option_parser()) return 1;

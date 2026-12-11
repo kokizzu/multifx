@@ -206,6 +206,10 @@ public:
     // physical controller/MIDI event route.
     [[nodiscard]] bool configure_formant_filter(
         const FormantFilterParameters& parameters) noexcept;
+    // Select a synchronized stereo capture pair for the project compressor:
+    // channel 0 is the mono program signal and channel 1 is the detector.
+    [[nodiscard]] bool configure_compressor_external_sidechain(
+        bool enabled) noexcept;
     // Queue one project band bypass change. The audio callback consumes it and
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
@@ -361,6 +365,8 @@ private:
     std::uint32_t max_callback_frames_ = 0U;
     std::uint16_t input_channels_ = 0U;
     std::uint16_t output_channels_ = 0U;
+    bool compressor_external_sidechain_ = false;
+    std::array<float, kMaxCallbackFrames> compressor_detector_scratch_{};
     bool supported_ = false;
 };
 

@@ -147,6 +147,8 @@ struct StereoFilterParameters {
  */
 class StereoFilter final : public Effect {
 public:
+    using Effect::process_with_detector;
+
     explicit StereoFilter(float sample_rate = 48000.0F,
                           StereoFilterParameters parameters = {});
 

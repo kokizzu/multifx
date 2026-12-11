@@ -1,4 +1,5 @@
 #include "tabletfx/effects/compressor.hpp"
+#include "tabletfx/audio/realtime_effect_chain.hpp"
 
 #include <algorithm>
 #include <array>
@@ -23,39 +24,53 @@ constexpr double kDeadlineNanoseconds =
 
 struct Profile {
     const char* name;
-    bool external_detector;
+    enum class Detector { block_input, pre_effect_dry, external_mono } detector;
 };
 
 void run_profile(Profile profile, const std::array<float, kSamples>& input,
-                 const std::array<float, kSamples>& detector) {
+                 const std::array<float, kSamples>& detector,
+                 std::uint64_t& deadline_misses) {
     tabletfx::Compressor compressor(static_cast<float>(kSampleRate));
+    tabletfx::audio::RealtimeEffectChain chain;
+    if (!chain.add(compressor, true)) return;
     std::array<float, kSamples> audio{};
+    std::array<float, kFrames> external_detector{};
     std::vector<double> durations;
     durations.reserve(kMeasuredCallbacks);
     double checksum = 0.0;
 
-    const auto process = [&] {
-        audio = input;
-        if (profile.external_detector) {
-            compressor.process_with_detector(audio, detector, kChannels);
-        } else {
-            compressor.process(audio, kChannels);
+    const auto process = [&]() noexcept {
+        switch (profile.detector) {
+        case Profile::Detector::block_input:
+            (void)chain.process(audio, kChannels);
+            break;
+        case Profile::Detector::pre_effect_dry:
+            (void)chain.process_with_detector(audio, kChannels, detector, kChannels);
+            break;
+        case Profile::Detector::external_mono:
+            for (std::size_t frame = 0; frame < kFrames; ++frame) {
+                const std::size_t offset = frame * kChannels;
+                external_detector[frame] = audio[offset + 1U];
+                audio[offset + 1U] = audio[offset];
+            }
+            (void)chain.process_with_detector(audio, kChannels,
+                                              external_detector, 1U);
+            break;
         }
     };
 
     for (std::size_t callback = 0; callback < kWarmupCallbacks; ++callback) {
+        audio = input;
         process();
     }
     for (std::size_t callback = 0; callback < kMeasuredCallbacks; ++callback) {
         audio = input;
         const auto start = std::chrono::steady_clock::now();
-        if (profile.external_detector) {
-            compressor.process_with_detector(audio, detector, kChannels);
-        } else {
-            compressor.process(audio, kChannels);
-        }
+        process();
         const auto stop = std::chrono::steady_clock::now();
-        durations.push_back(std::chrono::duration<double, std::nano>(stop - start).count());
+        const double elapsed = std::chrono::duration<double, std::nano>(stop - start).count();
+        durations.push_back(elapsed);
+        if (elapsed > kDeadlineNanoseconds) ++deadline_misses;
         checksum += static_cast<double>(audio[callback % kSamples]);
     }
 
@@ -78,6 +93,9 @@ void run_profile(Profile profile, const std::array<float, kSamples>& input,
               << percent_of_deadline(durations.back())
               << "% of 2.6667 ms callback"
               << "; compressor_state=" << compressor.memory_bytes() << " B"
+              << "; processor_object=" << sizeof(chain) << " B"
+              << "; deadline_misses=" << deadline_misses << "/"
+              << durations.size()
               << "; checksum=" << checksum << '\n';
 }
 
@@ -86,6 +104,9 @@ void run_profile(Profile profile, const std::array<float, kSamples>& input,
 int main() {
     std::array<float, kSamples> input{};
     std::array<float, kSamples> detector{};
+    std::uint64_t block_misses = 0;
+    std::uint64_t dry_misses = 0;
+    std::uint64_t external_misses = 0;
     for (std::size_t frame = 0; frame < kFrames; ++frame) {
         const float sample = 0.35F * std::sin(static_cast<float>(frame) * 0.071F);
         input[frame * kChannels] = sample;
@@ -97,8 +118,15 @@ int main() {
     std::cout << std::fixed << std::setprecision(4)
               << "Stadium Dynamics sidechain project mode benchmark; "
               << "48 kHz stereo, 128 frames, " << kWarmupCallbacks << " warm-up and "
-              << kMeasuredCallbacks << " measured callbacks.\n";
-    run_profile({"Block input (default)", false}, input, detector);
-    run_profile({"Pre-effect dry-chain detector", true}, input, detector);
+              << kMeasuredCallbacks << " measured callbacks; processing allocates no memory.\n";
+    run_profile({"Block input (default)", Profile::Detector::block_input},
+                input, detector, block_misses);
+    run_profile({"Pre-effect dry-chain detector", Profile::Detector::pre_effect_dry},
+                input, detector, dry_misses);
+    run_profile({"External synchronized mono detector (L program/R detector)",
+                 Profile::Detector::external_mono},
+                input, detector, external_misses);
+    std::cout << "Runtime scratch: Windows 512 B fixed per processor; browser/WASM "
+              << 8192U * sizeof(float) << " B per chain (reported by chain memory).\n";
     return 0;
 }

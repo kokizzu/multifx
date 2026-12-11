@@ -14687,7 +14687,9 @@ function updateStudioCompressor() {
 
 function updateCompressorSidechainSource() {
   const source = Number(compressorSidechainSourceControl.value);
-  const selectedSource = source === 1 ? 1 : 0;
+  const externalOption = compressorSidechainSourceControl.querySelector('option[value="2"]');
+  if (externalOption) externalOption.disabled = preparedChannels !== 2;
+  const selectedSource = source === 1 ? 1 : source === 2 && preparedChannels === 2 ? 2 : 0;
   compressorSidechainSourceControl.value = String(selectedSource);
   DEFAULT_PARAMETERS.compressorSidechainSource = selectedSource;
   if (workletNode) {
@@ -31419,13 +31421,14 @@ async function runStadiumDynamicsSidechainBrowserSmokeTest(reference, captureVie
   const previousCategory = effectCategoryFilter.value;
   const previousSearch = effectSearch.value;
   const previousSource = compressorSidechainSourceControl.value;
+  const previousDecodedAudio = decodedAudio;
   const previousCompressor = studioCompressorControls.map(({ input }) => input.value);
   const previousVolume = [volumePosition.value, volumeMinimum.value,
     volumeMaximum.value, volumeTaper.value];
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext ||
-        reference.channels !== decodedAudio.numberOfChannels) {
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
       throw new Error("Stadium sidechain smoke requires the local prerecorded guitar DI fixture.");
     }
     const compressorRow = document.querySelector('input[data-effect="6"]')?.closest(".effect-row");
@@ -31441,18 +31444,35 @@ async function runStadiumDynamicsSidechainBrowserSmokeTest(reference, captureVie
     await audioContext.resume();
     stopSource(false);
 
-    let inputSquares = 0;
-    let inputSamples = 0;
-    for (let channel = 0; channel < decodedAudio.numberOfChannels; channel += 1) {
-      const channelSamples = decodedAudio.getChannelData(channel);
-      for (let index = 0; index < channelSamples.length; index += 1) {
-        inputSquares += channelSamples[index] * channelSamples[index];
-        inputSamples += 1;
-      }
+    const sourceAudio = decodedAudio;
+    const programChannel = sourceAudio.getChannelData(0);
+    const detectorChannel = sourceAudio.getChannelData(1);
+    const programBuffer = audioContext.createBuffer(2, sourceAudio.length, sourceAudio.sampleRate);
+    const externalBuffer = audioContext.createBuffer(2, sourceAudio.length, sourceAudio.sampleRate);
+    const programLeft = programBuffer.getChannelData(0);
+    const programRight = programBuffer.getChannelData(1);
+    const externalLeft = externalBuffer.getChannelData(0);
+    const externalRight = externalBuffer.getChannelData(1);
+    let programSquares = 0;
+    let detectorSquares = 0;
+    let inputPeak = 0;
+    for (let index = 0; index < sourceAudio.length; index += 1) {
+      const programSample = programChannel[index];
+      const detectorSample = Math.max(-0.95, Math.min(0.95, detectorChannel[index] * 4));
+      programLeft[index] = programSample;
+      programRight[index] = programSample;
+      externalLeft[index] = programSample;
+      externalRight[index] = detectorSample;
+      programSquares += programSample * programSample;
+      detectorSquares += detectorSample * detectorSample;
+      inputPeak = Math.max(inputPeak, Math.abs(programSample), Math.abs(detectorSample));
     }
-    const inputRms = Math.sqrt(inputSquares / Math.max(1, inputSamples));
-    if (!(inputRms > 1e-5)) throw new Error("Prerecorded guitar DI is unexpectedly silent.");
-    const thresholdDb = Math.max(-60, Math.min(0, 20 * Math.log10(inputRms) - 6));
+    const programRms = Math.sqrt(programSquares / Math.max(1, sourceAudio.length));
+    const detectorRms = Math.sqrt(detectorSquares / Math.max(1, sourceAudio.length));
+    if (!(programRms > 1e-5) || !(detectorRms > 1e-5)) {
+      throw new Error("Prerecorded guitar DI program or external detector is unexpectedly silent.");
+    }
+    const thresholdDb = Math.max(-60, Math.min(0, 20 * Math.log10(detectorRms) - 6));
     const controls = studioCompressorControls.map(({ input }) => input);
     [thresholdDb, 12, 0, 0.1, 100, 0].forEach((value, index) => {
       controls[index].value = String(value);
@@ -31461,7 +31481,8 @@ async function runStadiumDynamicsSidechainBrowserSmokeTest(reference, captureVie
     volumePosition.value = "20";
     updateVolumePedal();
 
-    const capture = async (source) => {
+    const capture = async (source, playbackAudio) => {
+      decodedAudio = playbackAudio;
       document.querySelectorAll("[data-effect]").forEach((box, index) => {
         box.checked = index === 1 || index === 6;
         workletNode.port.postMessage({ type: "enable", index, value: box.checked });
@@ -31486,38 +31507,64 @@ async function runStadiumDynamicsSidechainBrowserSmokeTest(reference, captureVie
       return new Float32Array(captureBuffer).slice();
     };
 
-    const blockInput = await capture(0);
-    const preEffectDry = await capture(1);
+    const blockInput = await capture(0, programBuffer);
+    const preEffectDry = await capture(1, programBuffer);
+    const externalSidechain = await capture(2, externalBuffer);
     let differenceSquares = 0;
     let blockSquares = 0;
+    let externalDifferenceSquares = 0;
+    let channelDifferenceSquares = 0;
     for (let index = 0; index < blockInput.length; index += 1) {
-      if (!Number.isFinite(blockInput[index]) || !Number.isFinite(preEffectDry[index])) {
+      if (!Number.isFinite(blockInput[index]) || !Number.isFinite(preEffectDry[index]) ||
+          !Number.isFinite(externalSidechain[index])) {
         throw new Error("Compressor sidechain produced non-finite browser audio.");
       }
       const difference = blockInput[index] - preEffectDry[index];
       differenceSquares += difference * difference;
       blockSquares += blockInput[index] * blockInput[index];
+      const externalDifference = blockInput[index] - externalSidechain[index];
+      externalDifferenceSquares += externalDifference * externalDifference;
+      if ((index & 1) === 0) {
+        const channelDifference = externalSidechain[index] - externalSidechain[index + 1];
+        channelDifferenceSquares += channelDifference * channelDifference;
+      }
     }
     const differenceRms = Math.sqrt(differenceSquares / blockInput.length);
     const relativeDifferenceRms = differenceRms /
       Math.max(Math.sqrt(blockSquares / blockInput.length), 1e-12);
-    if (relativeDifferenceRms < 0.01) {
-      throw new Error("Changing the compressor detector source did not alter the local-guitar output.");
+    const externalDifferenceRms = Math.sqrt(externalDifferenceSquares / blockInput.length);
+    const externalRelativeDifferenceRms = externalDifferenceRms /
+      Math.max(Math.sqrt(blockSquares / blockInput.length), 1e-12);
+    const externalChannelDifferenceRms = Math.sqrt(
+      channelDifferenceSquares / Math.max(1, blockInput.length / 2),
+    );
+    if (relativeDifferenceRms < 0.01 || externalRelativeDifferenceRms < 0.01 ||
+        externalChannelDifferenceRms > 1e-6 || compressorSidechainSourceControl.value !== "2") {
+      throw new Error("Changing the compressor detector source did not exercise the local-guitar external bus.");
     }
     return {
       category: "Dynamics",
       effectId: 6,
       defaultDetector: "Block Input (Off)",
       projectDetector: "Pre-effect Dry Chain",
-      sourceRms: inputRms,
+      externalDetector: "Synchronized local DI stereo pair; source R is ×4 and bounded to ±0.95 for the test stimulus",
+      programRms,
+      detectorRms,
+      inputPeak,
       thresholdDb,
       relativeDifferenceRms,
+      externalRelativeDifferenceRms,
+      externalProgramChannelDifferenceRms: externalChannelDifferenceRms,
       compressorStateBytes: effectMemory[6],
       chainMemoryBytes,
-      addedAudioBuffers: 0,
+      externalDetectorScratchBytes: 8192 * Float32Array.BYTES_PER_ELEMENT,
+      testStimulusAudioBuffers: 2,
+      realtimeAllocations: 0,
+      addedFixedLatencyFrames: 0,
     };
   } finally {
     stopSource(false);
+    decodedAudio = previousDecodedAudio;
     [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
       box.checked = previousEffectState[index];
       workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });

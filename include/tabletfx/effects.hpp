@@ -146,6 +146,8 @@ struct NoiseGateParameters {
 
 class NoiseGate final : public Effect {
 public:
+    using Effect::process_with_detector;
+
     NoiseGate(float sample_rate, float threshold_db = -60.0F,
               float attenuation_db = -72.0F, float attack_ms = 2.0F,
               float release_ms = 80.0F) noexcept;
