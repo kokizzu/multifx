@@ -3795,3 +3795,18 @@ measurements are not full-chain or target-device guarantees.
 | Repeat | 0.3098% | 0.5786% | 0.7673% | 5.0034% | 5.8171% | 1,049,232 B |
 
 Both maximum measured calls remained below the 2.6667 ms deadline; the high-percentile spread shows host scheduling/timing variability, so these two samples are not a stable device-cost estimate. The repeat's p95 was 0.5786% of the deadline (about 15.43 microseconds). Native and Windows callback tests verify no process-time allocation. The browser reports 1,049,120 B active effect memory. The effect uses a bounded, preallocated 1 MiB delay ring and adds no fixed dry-path latency; the delayed wet repeats are intentional. These figures are per effect, not total-chain CPU or a Fractal DSP meter, and they do not predict Android, Windows, or Linux device timing. Physical output/listening and sustained target-device timing remain manual.
+
+## Rhythm Tap effect-input gain — paired CPU and memory (2026-12-11)
+
+`make -s bench-rhythm-tap-input-gain` measures one Rhythm Tap processor on an AMD Ryzen 9 5950X Linux Release build. The workload is 48 kHz stereo, 128 frames (2.6667 ms callback budget), four active taps, 3,000 warm-up callbacks and 20,000 measured callbacks per profile. CPU values are measured processor-call time as a percentage of the callback budget; they are not a Fractal DSP meter or a target-device estimate.
+
+| Paired run | Profile | p50 | p95 | p99 | p99.9 | Max | Misses / allocations |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0 dB unity | 0.296% | 0.510% | 0.616% | 0.834% | 1.711% | 0 / 0 |
+| 1 | +6.0206 dB | 0.315% | 0.464% | 0.591% | 0.963% | 2.510% | 0 / 0 |
+| 2 | 0 dB unity | 0.315% | 0.317% | 0.525% | 0.772% | 2.232% | 0 / 0 |
+| 2 | +6.0206 dB | 0.315% | 0.410% | 0.536% | 0.771% | 1.458% | 0 / 0 |
+| 3 | 0 dB unity | 0.314% | 0.448% | 0.537% | 0.770% | 5.324% | 0 / 0 |
+| 3 | +6.0206 dB | 0.314% | 0.316% | 0.514% | 0.645% | 1.082% | 0 / 0 |
+
+The paired p95 differences are −0.046, +0.093, and −0.132 percentage points, varying in sign with host timing; no stable marginal CPU delta can be claimed. All runs produced finite output, no missed 2.6667 ms deadlines, and no processing allocations. Native owned state is 1,049,240 B (+8 B from the previous Rhythm Tap build); active WASM effect state is 1,049,128 B (+8 B). The gain is cached on parameter changes and adds one multiply per input sample only when non-unity. It adds no ring/buffer storage and no fixed latency; the existing delayed wet path retains its prior delay behavior, and dry output remains immediate. These isolated callback measurements do not establish Android, Windows, Linux-device or full-chain cost.

@@ -4,61 +4,55 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "8cfaf5a5d63a8d1d2fdd13bc7952155537bf2075",
+  "previous_checkpoint_commit": "a99d7582b7f0db787fe901fd9dc4185c3c3c8300",
   "latest_audit": {
-    "name": "Melofty AXOM MAX Delay High/Low Cut release-note follow-up — generic Standard Delay ID 21",
+    "name": "Fractal FM9-family Rhythm Tap Delay — effect-input gain",
     "date": "2026-12-11",
-    "device": "Melofty AXOM MAX; installed device firmware unknown.",
-    "feature": "Project-authored repeat-path Low/High Cut controls on existing Standard Delay ID 21, with no new picker row or active-model-count change.",
+    "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Project-authored effect-input gain on existing Rhythm Tap Delay picker ID 75; no inventory or picker-count change.",
     "category": "Delay",
-    "picker_index": 21,
-    "display_number": 22,
-    "documented_controls": "The official MELOFTY App Store history lists app V1.9.2 on 2026-10-26 and says Delay gained High/Low Cut and divisions from 1/64 to 1/1. It does not name the affected delay model, filter topology/placement, numeric bounds/defaults, firmware requirements, or DSP. The official downloads page lists firmware/controller/app V1.9.2 dated 2026-10-27; installed device firmware remains unknown.",
-    "project_controls": "Standard Delay ID 21 now offers a disabled-by-default project-authored repeat-path high-pass/low-pass option. Project reference cutoffs are 120 Hz / 6 kHz; project bounds are 20–1,000 Hz and 2–20 kHz at 48 kHz, with core limits tightened for lower sample rates. First-order filters affect repeats written back to the delay ring and leave the initial dry path unchanged. The controls reuse existing Delay state and add no picker item. This is related generic coverage, not an AXOM-specific model/control/DSP/sound match.",
-    "status": "Feature implementation commit 8cfaf5a5d63a8d1d2fdd13bc7952155537bf2075 is verified on origin/main at zero ahead/behind; native, local-guitar browser/WASM, Windows host/cross-build, documentation, and CPU/memory checks pass. Manual and target-device checks remain.",
-    "verification": {
-      "native": "make -s test passes 168/168 CTests, 13 fixture-safety checks, 6 effect-descriptor checks, and the Chrome startup regression. make -s test-windows-host passes repeat-filter defaults, valid settings, low/high boundary rejection, wrong-effect rejection, preservation of the first 300 ms dry path, changed repeats, finite output, and zero callback allocations.",
-      "browser": "make -s web-test-delay-tap-tempo passes HeadlessChrome 151 Play on the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Repeat-cut defaults are Off at 120 Hz / 6 kHz; project setting 700 Hz / 2.5 kHz preserves the dry-path comparison exactly (RMS 0) and changes repeats (difference RMS 0.0605010446). Browser effect memory is 768,648 B Off and On.",
-      "windows": "make -s test-windows-host and make -s windows-cross-build pass. The Windows WASAPI live-host command line accepts --delay-repeat-filters on|off, --delay-low-cut-hz 20..1000, and --delay-high-cut-hz 2000..20000 for --effect delay. Physical Windows endpoint playback remains untested.",
-      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames (2.6667 ms callback budget), 3,000 warm-up and 20,000 measured calls. One run normal Off p50/p95/p99/p99.9/max = 0.116/0.237/0.265/0.500/0.929%; On = 0.139/0.230/0.331/0.711/7.343%. Tempo-retarget-every-callback stress Off = 0.165/0.323/0.329/0.737/23.328%; On = 0.209/0.356/0.396/0.723/20.959%. All profiles report finite output, zero deadline misses, and zero processing allocations. The maxima are scheduler-sensitive; repeated paired p95 deltas vary in sign, so no precise marginal CPU percent is claimed. Native state is 768,832 B and browser effect memory is 768,648 B in either mode; there is no added ring or fixed latency. These are isolated desktop processor-call figures, not full-chain or device timing.",
-      "documentation": "brand/MELOFTY.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record the source, project behavior, tests, measurements, and open qualifications."
-    },
-    "remaining": [
-      "The exact AXOM delay model, filter placement/topology, bounds/defaults, DSP, and installed firmware are undocumented in the checked sources.",
-      "Human listening and physical AXOM/device comparison remain manual.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
-      "No AXOM algorithm, parameter, routing, DSP, or sound parity is claimed."
-    ],
+    "picker_index": 75,
+    "display_number": 76,
     "official_sources": [
       {
-        "title": "MELOFTY App Store version history",
-        "url": "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
-        "revision": "App V1.9.2 notes dated 2026-10-26; checked 2026-12-11. Delay High/Low Cut and 1/64–1/1 are mentioned without naming the model or controls."
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+        "revision": "November 2026; printed pp. 4 and 104. Checked 2026-12-11. Input Gain feeds the effect processor and does not affect dry audio."
       },
       {
-        "title": "Melofty official downloads",
-        "url": "https://www.meloftyaudio.com/support/downloads",
-        "revision": "Checked 2026-12-11. AXOM MAX firmware/controller/app V1.9.2 entries dated 2026-10-27; installed firmware is unknown."
-      },
-      {
-        "title": "AXOM MAX User Manual V1.7.4",
-        "url": "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
-        "revision": "Exact-model manual dated 2026-08-31; it does not provide a model-specific Delay filter control table."
+        "title": "FM9 Downloads",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Checked 2026-12-11; firmware v12.0 is listed for FM9 Original and Turbo, without a separate Mark II Turbo entry."
       }
+    ],
+    "documented_controls": "The November 2026 Blocks Guide lists Input Gain on the Rhythm Tap Mix page (printed p. 104). The common definition (printed p. 4) says it changes the signal fed to the effect processor and has no effect on dry signal. The Guide publishes no Rhythm Tap Input Gain range or default. FM9 Downloads lists v12.0 for Original/Turbo but does not separately name Mark II Turbo; installed firmware and exact revision applicability remain unknown.",
+    "project_controls": "Existing Delay picker ID 75 now has project-authored Input Gain −24…+12 dB, default 0 dB. It scales samples written into delay storage only; immediate dry output and feedback return are unchanged. The cached linear gain is calculated on parameter updates and unity skips the multiply. Browser/WASM payload count is 34, with gain at index 33. The existing ring, fixed latency and process allocations are unchanged; state increases by 8 B. No Fractal controls, numeric settings, DSP, or sound parity is claimed.",
+    "status": "Implementation commit a99d7582b7f0db787fe901fd9dc4185c3c3c8300 is verified at origin/main (a99d7582b7f0db787fe901fd9dc4185c3c3c8300); focused/full tests, local-guitar browser, Windows build, and paired performance checks pass. The broad browser self-test still has a fixture/state-marker failure.",
+    "verification": {
+      "native": "make -s test passes 168/168 CTests, 13 fixture-safety checks, and 6 effect-descriptor checks. Focused native tests verify 0 dB default, 2× delayed output at +6.0206 dB, exact dry-only output equality, bounds, non-finite-value safety, and zero allocations at non-unity gain. Offline CLI tests verify gain routing and reject values outside bounds.",
+      "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 with local prerecorded Guitar-TECHS DI at 48 kHz stereo / 48,000 frames. The +6.0206 dB wet RMS ratio is 1.9952623; default peak is 0.1428316, the 40 ms repeat peak is 0.1013918, and the 1,500 ms repeat peak is 0. Active WASM effect state is 1,049,128 B.",
+      "windows": "Full CTest includes the Windows WASAPI parser/callback test, which passes range, routing, audible echo, finite-output, and no-callback-allocation assertions. make -s windows-cross-build passes the MinGW host build. Physical Windows playback was not run.",
+      "performance": "make -s bench-rhythm-tap-input-gain runs three paired 20,000-call profiles at 48 kHz stereo / 128 frames on a Ryzen 9 5950X Release build. All profiles have zero deadline misses and process allocations. p95 unity/+6.0206 dB pairs are 0.510/0.464%, 0.317/0.410%, and 0.448/0.316% of the 2.6667 ms callback budget; variation in sign means no stable marginal delta is established. Native state is 1,049,240 B; active WASM state is 1,049,128 B; no ring, buffer, or fixed latency is added.",
+      "documentation": "Canonical Fractal record, comparison, effects matrix, implementation checklist, audio compatibility note, README, latency report, and research-state are synchronized. Documentation/research validation is recorded in the published ledger commit."
+    },
+    "remaining": [
+      "Human listening and comparison against a physical Fractal processor remain manual.",
+      "Balance, Bypass Mode, Global Mix, and spillover are not implemented; no Fractal parity is claimed.",
+      "Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+      "Physical Windows output and sustained Android/Linux/Windows device timing remain manual.",
+      "The broad make -s web-test self-test reported missing browser fixture/state markers; its cause remains to be diagnosed. The focused Rhythm Tap browser test passes."
     ],
     "official_source": {
       "urls": [
-        "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
-        "https://www.meloftyaudio.com/support/downloads",
-        "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf"
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+        "https://www.fractalaudio.com/fm9-downloads/"
       ]
     },
     "source_urls": [
-      "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
-      "https://www.meloftyaudio.com/support/downloads",
-      "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf"
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+      "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "This project-authored control uses existing Standard Delay ID 21 and existing repeat-filter state; it does not identify or recreate an AXOM effect. Keep exact model, algorithm, routing, firmware, numeric settings, DSP, and sound parity unknown. Physical listening and target-device verification remain open."
+    "qualification": "This adds a project-authored effect-input gain control to existing Rhythm Tap Delay ID 75 and adds no picker row. The official guide documents the input-gain role and dry-path behavior, not the project bounds, default, DSP, routing implementation, or sound."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -5447,23 +5441,72 @@
         "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf"
       ],
       "qualification": "This project-authored control uses existing Standard Delay ID 21 and existing repeat-filter state; it does not identify or recreate an AXOM effect. Keep exact model, algorithm, routing, firmware, numeric settings, DSP, and sound parity unknown. Physical listening and target-device verification remain open."
+    },
+    {
+      "name": "Fractal FM9-family Rhythm Tap Delay — effect-input gain",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored effect-input gain on existing Rhythm Tap Delay picker ID 75; no inventory or picker-count change.",
+      "category": "Delay",
+      "picker_index": 75,
+      "display_number": 76,
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "revision": "November 2026; printed pp. 4 and 104. Checked 2026-12-11. Input Gain feeds the effect processor and does not affect dry audio."
+        },
+        {
+          "title": "FM9 Downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11; firmware v12.0 is listed for FM9 Original and Turbo, without a separate Mark II Turbo entry."
+        }
+      ],
+      "documented_controls": "The November 2026 Blocks Guide lists Input Gain on the Rhythm Tap Mix page (printed p. 104). The common definition (printed p. 4) says it changes the signal fed to the effect processor and has no effect on dry signal. The Guide publishes no Rhythm Tap Input Gain range or default. FM9 Downloads lists v12.0 for Original/Turbo but does not separately name Mark II Turbo; installed firmware and exact revision applicability remain unknown.",
+      "project_controls": "Existing Delay picker ID 75 now has project-authored Input Gain −24…+12 dB, default 0 dB. It scales samples written into delay storage only; immediate dry output and feedback return are unchanged. The cached linear gain is calculated on parameter updates and unity skips the multiply. Browser/WASM payload count is 34, with gain at index 33. The existing ring, fixed latency and process allocations are unchanged; state increases by 8 B. No Fractal controls, numeric settings, DSP, or sound parity is claimed.",
+      "status": "Implementation commit a99d7582b7f0db787fe901fd9dc4185c3c3c8300 is verified at origin/main (a99d7582b7f0db787fe901fd9dc4185c3c3c8300); focused/full tests, local-guitar browser, Windows build, and paired performance checks pass. The broad browser self-test still has a fixture/state-marker failure.",
+      "verification": {
+        "native": "make -s test passes 168/168 CTests, 13 fixture-safety checks, and 6 effect-descriptor checks. Focused native tests verify 0 dB default, 2× delayed output at +6.0206 dB, exact dry-only output equality, bounds, non-finite-value safety, and zero allocations at non-unity gain. Offline CLI tests verify gain routing and reject values outside bounds.",
+        "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 with local prerecorded Guitar-TECHS DI at 48 kHz stereo / 48,000 frames. The +6.0206 dB wet RMS ratio is 1.9952623; default peak is 0.1428316, the 40 ms repeat peak is 0.1013918, and the 1,500 ms repeat peak is 0. Active WASM effect state is 1,049,128 B.",
+        "windows": "Full CTest includes the Windows WASAPI parser/callback test, which passes range, routing, audible echo, finite-output, and no-callback-allocation assertions. make -s windows-cross-build passes the MinGW host build. Physical Windows playback was not run.",
+        "performance": "make -s bench-rhythm-tap-input-gain runs three paired 20,000-call profiles at 48 kHz stereo / 128 frames on a Ryzen 9 5950X Release build. All profiles have zero deadline misses and process allocations. p95 unity/+6.0206 dB pairs are 0.510/0.464%, 0.317/0.410%, and 0.448/0.316% of the 2.6667 ms callback budget; variation in sign means no stable marginal delta is established. Native state is 1,049,240 B; active WASM state is 1,049,128 B; no ring, buffer, or fixed latency is added.",
+        "documentation": "Canonical Fractal record, comparison, effects matrix, implementation checklist, audio compatibility note, README, latency report, and research-state are synchronized. Documentation/research validation is recorded in the published ledger commit."
+      },
+      "remaining": [
+        "Human listening and comparison against a physical Fractal processor remain manual.",
+        "Balance, Bypass Mode, Global Mix, and spillover are not implemented; no Fractal parity is claimed.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+        "Physical Windows output and sustained Android/Linux/Windows device timing remain manual.",
+        "The broad make -s web-test self-test reported missing browser fixture/state markers; its cause remains to be diagnosed. The focused Rhythm Tap browser test passes."
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "This adds a project-authored effect-input gain control to existing Rhythm Tap Delay ID 75 and adds no picker row. The official guide documents the input-gain role and dry-path behavior, not the project bounds, default, DSP, routing implementation, or sound."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Through-Zero Flanger — Square LFO waveform",
-    "date": "2026-12-11",
-    "category": "Modulation",
-    "picker_index": 81,
-    "display_number": 82,
-    "status": "Feature implementation commit 4333b2f53c5ca59bc378ed5292a7b63784b84525 is verified on origin/main; automated checks pass. Human listening and device checks remain."
-  },
-  "current_checkpoint": {
     "name": "Melofty AXOM MAX Delay High/Low Cut release-note follow-up — generic Standard Delay ID 21",
     "date": "2026-12-11",
     "category": "Delay",
     "picker_index": 21,
     "display_number": 22,
     "status": "Feature implementation commit 8cfaf5a5d63a8d1d2fdd13bc7952155537bf2075 is verified on origin/main at zero ahead/behind; native, local-guitar browser/WASM, Windows host/cross-build, documentation, and CPU/memory checks pass. Manual and target-device checks remain."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Rhythm Tap Delay — effect-input gain",
+    "date": "2026-12-11",
+    "category": "Delay",
+    "picker_index": 75,
+    "display_number": 76,
+    "status": "Implementation commit a99d7582b7f0db787fe901fd9dc4185c3c3c8300 is verified at origin/main (a99d7582b7f0db787fe901fd9dc4185c3c3c8300); focused/full tests, local-guitar browser, Windows build, and paired performance checks pass. The broad browser self-test still has a fixture/state-marker failure."
   },
   "next_research": [
     {
@@ -8165,6 +8208,55 @@
         "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf"
       ],
       "qualification": "This project-authored control uses existing Standard Delay ID 21 and existing repeat-filter state; it does not identify or recreate an AXOM effect. Keep exact model, algorithm, routing, firmware, numeric settings, DSP, and sound parity unknown. Physical listening and target-device verification remain open."
+    },
+    {
+      "name": "Fractal FM9-family Rhythm Tap Delay — effect-input gain",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored effect-input gain on existing Rhythm Tap Delay picker ID 75; no inventory or picker-count change.",
+      "category": "Delay",
+      "picker_index": 75,
+      "display_number": 76,
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "revision": "November 2026; printed pp. 4 and 104. Checked 2026-12-11. Input Gain feeds the effect processor and does not affect dry audio."
+        },
+        {
+          "title": "FM9 Downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11; firmware v12.0 is listed for FM9 Original and Turbo, without a separate Mark II Turbo entry."
+        }
+      ],
+      "documented_controls": "The November 2026 Blocks Guide lists Input Gain on the Rhythm Tap Mix page (printed p. 104). The common definition (printed p. 4) says it changes the signal fed to the effect processor and has no effect on dry signal. The Guide publishes no Rhythm Tap Input Gain range or default. FM9 Downloads lists v12.0 for Original/Turbo but does not separately name Mark II Turbo; installed firmware and exact revision applicability remain unknown.",
+      "project_controls": "Existing Delay picker ID 75 now has project-authored Input Gain −24…+12 dB, default 0 dB. It scales samples written into delay storage only; immediate dry output and feedback return are unchanged. The cached linear gain is calculated on parameter updates and unity skips the multiply. Browser/WASM payload count is 34, with gain at index 33. The existing ring, fixed latency and process allocations are unchanged; state increases by 8 B. No Fractal controls, numeric settings, DSP, or sound parity is claimed.",
+      "status": "Implementation commit a99d7582b7f0db787fe901fd9dc4185c3c3c8300 is verified at origin/main (a99d7582b7f0db787fe901fd9dc4185c3c3c8300); focused/full tests, local-guitar browser, Windows build, and paired performance checks pass. The broad browser self-test still has a fixture/state-marker failure.",
+      "verification": {
+        "native": "make -s test passes 168/168 CTests, 13 fixture-safety checks, and 6 effect-descriptor checks. Focused native tests verify 0 dB default, 2× delayed output at +6.0206 dB, exact dry-only output equality, bounds, non-finite-value safety, and zero allocations at non-unity gain. Offline CLI tests verify gain routing and reject values outside bounds.",
+        "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 with local prerecorded Guitar-TECHS DI at 48 kHz stereo / 48,000 frames. The +6.0206 dB wet RMS ratio is 1.9952623; default peak is 0.1428316, the 40 ms repeat peak is 0.1013918, and the 1,500 ms repeat peak is 0. Active WASM effect state is 1,049,128 B.",
+        "windows": "Full CTest includes the Windows WASAPI parser/callback test, which passes range, routing, audible echo, finite-output, and no-callback-allocation assertions. make -s windows-cross-build passes the MinGW host build. Physical Windows playback was not run.",
+        "performance": "make -s bench-rhythm-tap-input-gain runs three paired 20,000-call profiles at 48 kHz stereo / 128 frames on a Ryzen 9 5950X Release build. All profiles have zero deadline misses and process allocations. p95 unity/+6.0206 dB pairs are 0.510/0.464%, 0.317/0.410%, and 0.448/0.316% of the 2.6667 ms callback budget; variation in sign means no stable marginal delta is established. Native state is 1,049,240 B; active WASM state is 1,049,128 B; no ring, buffer, or fixed latency is added.",
+        "documentation": "Canonical Fractal record, comparison, effects matrix, implementation checklist, audio compatibility note, README, latency report, and research-state are synchronized. Documentation/research validation is recorded in the published ledger commit."
+      },
+      "remaining": [
+        "Human listening and comparison against a physical Fractal processor remain manual.",
+        "Balance, Bypass Mode, Global Mix, and spillover are not implemented; no Fractal parity is claimed.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+        "Physical Windows output and sustained Android/Linux/Windows device timing remain manual.",
+        "The broad make -s web-test self-test reported missing browser fixture/state markers; its cause remains to be diagnosed. The focused Rhythm Tap browser test passes."
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "This adds a project-authored effect-input gain control to existing Rhythm Tap Delay ID 75 and adds no picker row. The official guide documents the input-gain role and dry-path behavior, not the project bounds, default, DSP, routing implementation, or sound."
     }
   ],
   "constraints": [
