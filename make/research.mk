@@ -73,6 +73,13 @@ plan-step-tremolo-windows-checkpoint:
 apply-step-tremolo-windows-checkpoint:
 	$(PYTHON) scripts/record_step_tremolo_windows_checkpoint.py apply
 
+.PHONY: plan-fractal-tzf-square-lfo-checkpoint apply-fractal-tzf-square-lfo-checkpoint
+plan-fractal-tzf-square-lfo-checkpoint:
+	$(PYTHON) scripts/record_fractal_tzf_square_lfo_checkpoint.py plan
+
+apply-fractal-tzf-square-lfo-checkpoint:
+	$(PYTHON) scripts/record_fractal_tzf_square_lfo_checkpoint.py apply
+
 .PHONY: plan-xr1-playback-level-checkpoint apply-xr1-playback-level-checkpoint
 plan-xr1-playback-level-checkpoint:
 	$(PYTHON) scripts/record_xr1_playback_level_checkpoint.py plan

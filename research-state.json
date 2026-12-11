@@ -4,47 +4,54 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "a946061a09343e246653f5a30e2506003a817d9b",
+  "previous_checkpoint_commit": "4333b2f53c5ca59bc378ed5292a7b63784b84525",
   "latest_audit": {
-    "name": "Fender Tone Master Pro Step Tremolo — Windows WASAPI live host",
+    "name": "Fractal FM9-family Through-Zero Flanger — Square LFO waveform",
     "date": "2026-12-11",
-    "device": "Fender Tone Master Pro comparison; installed unit firmware unknown.",
-    "feature": "Project-authored Windows WASAPI live-host support for existing Modulation Step Tremolo ID 97; no picker row or active-model-count change.",
+    "device": "Fractal FM9-family Blocks Guide; exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.",
+    "feature": "Project-authored opt-in Square LFO waveform on existing Modulation Through-Zero Flanger ID 81; no picker row or active-model-count change.",
     "category": "Modulation",
-    "picker_index": 97,
-    "display_number": 98,
-    "documented_controls": "Fender's official firmware history, checked 2026-12-11, records Step Tremolo in v1.8.45 (2026-06-03), a step-effects crash fix in v1.8.58 (2026-07-15), and v1.8.87 (2026-11-23) as the current listed firmware. It publishes no per-effect parameter table, numeric bounds/defaults, DSP, or tempo behavior. Installed firmware is unknown.",
-    "project_controls": "The existing project Step Tremolo exposes rate 0.05–20 Hz (4 Hz default), depth 0–1 (0.75 default), step count 1–16 (8 default), 16 editable levels (default pattern 1, 0.75, 0.5, 0.75 repeating), and transition 0–100 ms (4 ms default). The Windows WASAPI host selects it with --effect step-tremolo and applies these project controls before audio startup. Native state is 136 B; fixed latency and processing allocations are zero. No picker row or inventory item was added.",
-    "status": "Feature commit a946061a09343e246653f5a30e2506003a817d9b is verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM, Windows host/cross-build, documentation, and CPU/memory checks pass; physical playback/listening and target-device timing remain.",
+    "picker_index": 81,
+    "display_number": 82,
+    "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed pp. 49–50 and 111, lists Square as an LFO waveform, describes LFO High Cut as damping sharp transitions, and warns that undamped square modulation can click or pop when applied to delay time. The guide's waveform reference shows the normal square at 50% duty. Its cover names FM9; the FM9 Downloads page lists firmware v12.0 for Original/Turbo and does not separately name Mark II Turbo. Installed firmware is unknown.",
+    "project_controls": "TabletFX adds an opt-in fixed-50%-duty Square choice to the existing project Through-Zero Flanger ID 81; Sine remains the default. Square reuses the existing LFO High Cut smoother. It adds no picker row, delay storage, fixed latency, or process-time allocation. State is 15,752 B native and 15,708 B active WASM at 48 kHz stereo. Project controls and response are not Fractal settings, DSP, or sound parity.",
+    "status": "Feature implementation commit 4333b2f53c5ca59bc378ed5292a7b63784b84525 is verified on origin/main; automated checks pass. Human listening and device checks remain.",
     "verification": {
-      "native": "make -s test-step-tremolo passes the focused Step Tremolo CTest (1/1). make -s test passes the full suite (168/168 CTests, 13 fixture-safety checks, 6 effect-descriptor checks, and Chrome startup).",
-      "browser": "make -s web-test-step-tremolo passes HeadlessChrome 151 local Guitar-TECHS stereo DI Play at 48 kHz / 48,000 frames, existing effect ID 97, 4 steps, 4 Hz, full depth, and 4 ms transition; difference RMS 0.0252989976 and peak 0.1374164. The focused harness required adding Step Tremolo to its focused effect allowlist before it reached the capture assertions.",
-      "windows": "make -s test-windows-host passes parser default/range/wrong-effect tests and shared-DSP callback equivalence across eleven 128-frame callbacks, verifies configuration is pre-runtime only, and records zero callback allocations. make -s windows-cross-build compiles the MinGW Windows live host and tests. Physical Windows endpoint playback is untested.",
-      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames (2.6667 ms), 3,000 warm-up and 20,000 measured process() calls. Native state is 136 B; both profiles have 0 added fixed latency, 0 process allocations, and 0/20,000 deadline misses. Defaults p50/p95/p99/p99.9/max are 0.014/0.017/0.026/0.030/0.453% of callback budget; stress (20 Hz, full depth, 16 steps, 100 ms transition) is 0.016/0.017/0.024/0.031/0.814%. These are isolated Linux desktop processor-call measurements, not Windows endpoint or target-device guarantees.",
-      "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record source limits, implementation, verification, and manual work."
+      "native": "make -s test-fractal-tzf-auto passes focused native and offline CLI checks; the full CTest suite passes 168/168. Tests cover Square acceptance, distinct finite output, existing High Cut damping, reset, and no process allocation.",
+      "browser": "make -s web-test-fractal-tzf-auto passes HeadlessChrome 151 Play on the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz/48,000 frames. It checks Sine default, three waveform choices, UI/WASM serialization, and distinct damped-Square output (difference RMS 0.0260529190).",
+      "windows": "make -s test-windows-host passes Square/High Cut parsing, range and wrong-effect rejection, and WASAPI processor coverage. make -s windows-cross-build passes the MinGW build; physical Windows endpoint playback is untested.",
+      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.667 ms callback budget), 3,000 warm-up and 20,000 measured calls. With Square and 2 Hz High Cut, p50/p95/p99/p99.9/max use 0.191/0.322/0.397/0.725/2.417% of budget, with zero deadline misses. Matched Triangle/2 Hz p95 is 0.304%; this one-run difference is not a stable isolated cost estimate. No added fixed latency or delay state.",
+      "documentation": "brand/FRACTAL.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record the evidence, project behavior, performance, and open qualifications."
     },
     "remaining": [
-      "Fender Step Tremolo parameter ranges/defaults, DSP, tempo behavior, and installed firmware remain unknown.",
-      "Physical Windows endpoint playback and human listening remain manual.",
-      "Sustained Android/Linux/Windows target-device timing remains manual.",
-      "No Fender or Stadium settings, algorithm, DSP, or sound parity is claimed."
+      "Human listening and physical Fractal comparison remain manual.",
+      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
+      "The 50% duty, parameter mapping, damping response, and sound are project-authored; no Fractal settings, DSP, or parity are claimed."
     ],
     "official_sources": [
       {
-        "title": "Fender Tone Master Pro firmware and Pro Control app updates",
-        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "revision": "Checked 2026-12-11. Records the v1.8.45 Step Tremolo addition, v1.8.58 step-effects crash fix, and current listed v1.8.87 (2026-11-23). No Step Tremolo parameter table or tempo behavior is published."
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "revision": "November 2026 edition, printed pp. 49–50 and 111; checked 2026-12-11. Square is listed as an LFO waveform; High Cut damping and click/pop cautions are documented; normal square is 50% duty."
+      },
+      {
+        "title": "FM9 Downloads and firmware compatibility",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Checked 2026-12-11. Firmware v12.0 is listed for FM9 Original/Turbo; Mark II Turbo is not named separately. Installed firmware remains unknown."
       }
     ],
     "official_source": {
       "urls": [
-        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/"
       ]
     },
     "source_urls": [
-      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+      "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "This is project-authored support on existing Step Tremolo ID 97, not a new model or effect row. Fender documents release presence and a step-effects crash fix, not Step Tremolo settings, DSP, tempo behavior, or measured latency. Keep project values separate from manufacturer specifications; physical/device checks remain open."
+    "qualification": "Project-authored Square LFO on existing Through-Zero Flanger ID 81, not a new effect or inventory item. Keep exact model/firmware applicability unresolved; do not claim Fractal parameter parity, DSP, routing, or sound parity. Manual and target-device checks remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -5330,23 +5337,71 @@
         "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ],
       "qualification": "This is project-authored support on existing Step Tremolo ID 97, not a new model or effect row. Fender documents release presence and a step-effects crash fix, not Step Tremolo settings, DSP, tempo behavior, or measured latency. Keep project values separate from manufacturer specifications; physical/device checks remain open."
+    },
+    {
+      "name": "Fractal FM9-family Through-Zero Flanger — Square LFO waveform",
+      "date": "2026-12-11",
+      "device": "Fractal FM9-family Blocks Guide; exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.",
+      "feature": "Project-authored opt-in Square LFO waveform on existing Modulation Through-Zero Flanger ID 81; no picker row or active-model-count change.",
+      "category": "Modulation",
+      "picker_index": 81,
+      "display_number": 82,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed pp. 49–50 and 111, lists Square as an LFO waveform, describes LFO High Cut as damping sharp transitions, and warns that undamped square modulation can click or pop when applied to delay time. The guide's waveform reference shows the normal square at 50% duty. Its cover names FM9; the FM9 Downloads page lists firmware v12.0 for Original/Turbo and does not separately name Mark II Turbo. Installed firmware is unknown.",
+      "project_controls": "TabletFX adds an opt-in fixed-50%-duty Square choice to the existing project Through-Zero Flanger ID 81; Sine remains the default. Square reuses the existing LFO High Cut smoother. It adds no picker row, delay storage, fixed latency, or process-time allocation. State is 15,752 B native and 15,708 B active WASM at 48 kHz stereo. Project controls and response are not Fractal settings, DSP, or sound parity.",
+      "status": "Feature implementation commit 4333b2f53c5ca59bc378ed5292a7b63784b84525 is verified on origin/main; automated checks pass. Human listening and device checks remain.",
+      "verification": {
+        "native": "make -s test-fractal-tzf-auto passes focused native and offline CLI checks; the full CTest suite passes 168/168. Tests cover Square acceptance, distinct finite output, existing High Cut damping, reset, and no process allocation.",
+        "browser": "make -s web-test-fractal-tzf-auto passes HeadlessChrome 151 Play on the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz/48,000 frames. It checks Sine default, three waveform choices, UI/WASM serialization, and distinct damped-Square output (difference RMS 0.0260529190).",
+        "windows": "make -s test-windows-host passes Square/High Cut parsing, range and wrong-effect rejection, and WASAPI processor coverage. make -s windows-cross-build passes the MinGW build; physical Windows endpoint playback is untested.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.667 ms callback budget), 3,000 warm-up and 20,000 measured calls. With Square and 2 Hz High Cut, p50/p95/p99/p99.9/max use 0.191/0.322/0.397/0.725/2.417% of budget, with zero deadline misses. Matched Triangle/2 Hz p95 is 0.304%; this one-run difference is not a stable isolated cost estimate. No added fixed latency or delay state.",
+        "documentation": "brand/FRACTAL.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record the evidence, project behavior, performance, and open qualifications."
+      },
+      "remaining": [
+        "Human listening and physical Fractal comparison remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
+        "The 50% duty, parameter mapping, damping response, and sound are project-authored; no Fractal settings, DSP, or parity are claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026 edition, printed pp. 49–50 and 111; checked 2026-12-11. Square is listed as an LFO waveform; High Cut damping and click/pop cautions are documented; normal square is 50% duty."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11. Firmware v12.0 is listed for FM9 Original/Turbo; Mark II Turbo is not named separately. Installed firmware remains unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Project-authored Square LFO on existing Through-Zero Flanger ID 81, not a new effect or inventory item. Keep exact model/firmware applicability unresolved; do not claim Fractal parameter parity, DSP, routing, or sound parity. Manual and target-device checks remain open."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fender Tone Master Pro Seamless Tap Tempo Delay — project-authored standard Delay control",
-    "date": "2026-12-11",
-    "category": "Delay",
-    "picker_index": 21,
-    "display_number": 22,
-    "status": "Feature commit e42a688ec1a44b751f1b6550a0df25b154a9379a is verified on upstream origin/main at zero ahead/behind. Full 168/168 CTests, focused local-guitar HeadlessChrome/WASM Play, WASAPI host and MinGW checks, documentation/research validation, and three-run CPU/memory measurements pass; manual/device checks remain."
-  },
-  "current_checkpoint": {
     "name": "Fender Tone Master Pro Step Tremolo — Windows WASAPI live host",
     "date": "2026-12-11",
     "category": "Modulation",
     "picker_index": 97,
     "display_number": 98,
     "status": "Feature commit a946061a09343e246653f5a30e2506003a817d9b is verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM, Windows host/cross-build, documentation, and CPU/memory checks pass; physical playback/listening and target-device timing remain."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Through-Zero Flanger — Square LFO waveform",
+    "date": "2026-12-11",
+    "category": "Modulation",
+    "picker_index": 81,
+    "display_number": 82,
+    "status": "Feature implementation commit 4333b2f53c5ca59bc378ed5292a7b63784b84525 is verified on origin/main; automated checks pass. Human listening and device checks remain."
   },
   "next_research": [
     {
@@ -7945,6 +8000,54 @@
         "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ],
       "qualification": "This is project-authored support on existing Step Tremolo ID 97, not a new model or effect row. Fender documents release presence and a step-effects crash fix, not Step Tremolo settings, DSP, tempo behavior, or measured latency. Keep project values separate from manufacturer specifications; physical/device checks remain open."
+    },
+    {
+      "name": "Fractal FM9-family Through-Zero Flanger — Square LFO waveform",
+      "date": "2026-12-11",
+      "device": "Fractal FM9-family Blocks Guide; exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.",
+      "feature": "Project-authored opt-in Square LFO waveform on existing Modulation Through-Zero Flanger ID 81; no picker row or active-model-count change.",
+      "category": "Modulation",
+      "picker_index": 81,
+      "display_number": 82,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed pp. 49–50 and 111, lists Square as an LFO waveform, describes LFO High Cut as damping sharp transitions, and warns that undamped square modulation can click or pop when applied to delay time. The guide's waveform reference shows the normal square at 50% duty. Its cover names FM9; the FM9 Downloads page lists firmware v12.0 for Original/Turbo and does not separately name Mark II Turbo. Installed firmware is unknown.",
+      "project_controls": "TabletFX adds an opt-in fixed-50%-duty Square choice to the existing project Through-Zero Flanger ID 81; Sine remains the default. Square reuses the existing LFO High Cut smoother. It adds no picker row, delay storage, fixed latency, or process-time allocation. State is 15,752 B native and 15,708 B active WASM at 48 kHz stereo. Project controls and response are not Fractal settings, DSP, or sound parity.",
+      "status": "Feature implementation commit 4333b2f53c5ca59bc378ed5292a7b63784b84525 is verified on origin/main; automated checks pass. Human listening and device checks remain.",
+      "verification": {
+        "native": "make -s test-fractal-tzf-auto passes focused native and offline CLI checks; the full CTest suite passes 168/168. Tests cover Square acceptance, distinct finite output, existing High Cut damping, reset, and no process allocation.",
+        "browser": "make -s web-test-fractal-tzf-auto passes HeadlessChrome 151 Play on the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz/48,000 frames. It checks Sine default, three waveform choices, UI/WASM serialization, and distinct damped-Square output (difference RMS 0.0260529190).",
+        "windows": "make -s test-windows-host passes Square/High Cut parsing, range and wrong-effect rejection, and WASAPI processor coverage. make -s windows-cross-build passes the MinGW build; physical Windows endpoint playback is untested.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.667 ms callback budget), 3,000 warm-up and 20,000 measured calls. With Square and 2 Hz High Cut, p50/p95/p99/p99.9/max use 0.191/0.322/0.397/0.725/2.417% of budget, with zero deadline misses. Matched Triangle/2 Hz p95 is 0.304%; this one-run difference is not a stable isolated cost estimate. No added fixed latency or delay state.",
+        "documentation": "brand/FRACTAL.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record the evidence, project behavior, performance, and open qualifications."
+      },
+      "remaining": [
+        "Human listening and physical Fractal comparison remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
+        "The 50% duty, parameter mapping, damping response, and sound are project-authored; no Fractal settings, DSP, or parity are claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026 edition, printed pp. 49–50 and 111; checked 2026-12-11. Square is listed as an LFO waveform; High Cut damping and click/pop cautions are documented; normal square is 50% duty."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11. Firmware v12.0 is listed for FM9 Original/Turbo; Mark II Turbo is not named separately. Installed firmware remains unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Project-authored Square LFO on existing Through-Zero Flanger ID 81, not a new effect or inventory item. Keep exact model/firmware applicability unresolved; do not claim Fractal parameter parity, DSP, routing, or sound parity. Manual and target-device checks remain open."
     }
   ],
   "constraints": [
