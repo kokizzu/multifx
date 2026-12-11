@@ -4,41 +4,92 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "0b2b9a4f331619676a7fb5ac6f94260ae0fceb2f",
+  "previous_checkpoint_commit": "604fbe4cb405ce24eb8dacbcb5a4f80f6ca2f4aa",
   "latest_audit": {
-    "name": "Windows WASAPI live-host route for project Barber Pole Phaser ID 145",
+    "name": "Windows WASAPI live-host route for project Wow Flutter ID 150",
     "date": "2026-12-11",
-    "device": "Fractal FM9-family comparison candidate; exact Mark II Turbo and installed firmware applicability remain unknown.",
-    "feature": "Windows WASAPI route for the existing project-authored Barber Pole Phaser at Modulation picker ID 145 / display 146; no picker row or active-model-count change.",
+    "device": "XRecer XR1 comparison candidate; installed firmware unknown.",
+    "feature": "Windows WASAPI selection and project-authored startup controls for the existing Modulation picker effect at ID 150 / display 151; no new picker row or active-model-count change.",
+    "picker_index": 150,
+    "display_number": 151,
     "category": "Modulation",
-    "picker_index": 145,
-    "display_number": 146,
-    "documented_controls": "The November 2026 Fractal Blocks Guide describes Barber Pole as a phaser type for a continuously rising/falling Shepard-like sweep and lists Barber Pole Sweep Direction and Filter Q alongside common Phaser controls. It publishes no numeric bounds/defaults, algorithm topology, DSP use, latency, or instance limits. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "project_controls": "Select --effect barber-pole-phaser. Existing project defaults and ranges are preserved: Rate 0.25 Hz (0.05–8), tempo sync Off, 120 BPM (20–300), quarter-note division, Depth 0.65 (0–1), Feedback 0.2 (0–0.7), Manual 0.5 (0–1), Filter Q 0.707 (0.25–6), and Up sweep. Four weighted all-pass branches are project-authored; no Fractal DSP/settings/sound parity is claimed.",
-    "status": "Implementation commit 0b2b9a4f331619676a7fb5ac6f94260ae0fceb2f is verified on origin/main at zero ahead/behind. Focused parser/callback tests, local Guitar-TECHS DI equivalence, MinGW build, full 168/168 CTests, documentation, and research verification pass; physical Windows endpoint playback remains manual.",
+    "documented_controls": "The exact-model XRecer XR1 User Manual V1.1.0 Effect List page, checked 2026-12-05, lists Wow Flutter under Modulation. It does not publish Wow/Flutter controls, bounds, defaults, topology, DSP use, or latency. Installed firmware is unknown.",
+    "project_controls": "Select --effect xr1-wow-flutter. The existing project-authored defaults are Wow 0.31 Hz / 0.25 ms, Flutter 6.2 Hz / 0.10 ms, Mix 25%, and smoothing 10 ms. WASAPI startup options expose bounded project controls: Wow rate 0.1–2 Hz, Wow depth 0–1 ms, Flutter rate 2–12 Hz, Flutter depth 0–0.5 ms, Mix 0–1, and smoothing 0–1000 ms. The existing effect uses a dry path with zero fixed added frames and a wet tap centered at 2 ms with up to ±1.5 ms variation. These are project settings, not XR1 settings or sound parity.",
+    "status": "Feature commit 604fbe4cb405ce24eb8dacbcb5a4f80f6ca2f4aa is verified on origin/main at zero ahead/behind. Focused WASAPI parser/callback tests, local guitar-DI equivalence, MinGW cross-build, full native suite, documentation, and research verification pass. Physical Windows endpoint playback and human listening remain manual.",
     "verification": {
-      "native": "make -s test passes all 168/168 CTests, including Barber Pole Phaser and WASAPI live processor regressions.",
-      "windows": "make -s test-windows-host passes defaults, parser bounds/wrong-effect rejection, shared-DSP callback output, local 48,000-frame Guitar-TECHS DI, and zero callback allocations. make -s windows-cross-build links the MinGW host and test executable; physical playback is untested.",
-      "full_suite": "make -s test passes 168/168 CTests, 13 fixture-safety tests, six effect-descriptor checks, Chrome startup regression, and docs (330 source requirements / 352 rows). make -s test-docs and make -s research-verify pass; jq empty research-state.json and git diff --check pass.",
-      "performance": "The 1,024-callback Linux Release smoke at 48 kHz stereo/128 frames (2.667 ms) measures processor object 5,808 B and effect state 344 B; p50/p95/p99/max is 0.1482/0.1515/0.2145/0.4362% of budget, with 0/1,024 deadline misses, zero callback allocations, and zero added fixed dry-path frames. Local guitar DI output-vs-dry RMS is 0.02053179 and shared-DSP error RMS is 0.00000000. These exclude WASAPI endpoint/COM/device scheduling and are not Fractal DSP estimates.",
-      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record document the route and limitations."
+      "native": "make -s test passes 168/168 CTests, 13 audio-fixture safety checks, six effect-descriptor checks, the Chrome startup regression, and documentation validation. This route reuses the existing Wow Flutter DSP and does not alter its native/browser algorithm.",
+      "windows": "make -s test-windows-host passes bounded/default option parsing, wrong-effect rejection, pre-startup-only configuration, shared-DSP callback output, and 48,000 frames of existing local Guitar-TECHS DI with zero callback allocations. make -s windows-cross-build builds the MinGW Windows host and test executable. Physical WASAPI endpoint playback is untested.",
+      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames, 2.6667 ms callback budget, 512 warm-up and 20,000 measured calls. The active route p50/p95/p99/p99.9/max is 0.0660/0.0829/0.1144/0.3060/1.1089% of budget. A paired peak-limiter-only baseline has 0.0244% p95; the paired p95 increment is 0.0585%. There are 0/20,000 deadline misses and zero callback allocations. The Linux host processor object is 5,840 B; native effect state is 1,736 B and active WASM effect memory is 1,704 B. Guitar-TECHS DI output-vs-dry RMS is 0.00986201 and shared-DSP error RMS is 0.00000000. These are processor-call measurements, not WASAPI endpoint timing or vendor DSP use.",
+      "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record the route and limits. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass after applying this ledger update."
     },
     "remaining": [
       "Physical Windows endpoint playback and human listening remain manual.",
-      "Exact Mark II Turbo applicability, installed firmware, and sustained target-device timing remain unknown or untested."
+      "The XR1 manual does not publish control values, topology, latency, or DSP; installed firmware and vendor parity remain unknown.",
+      "Sustained Android/Linux/Windows target-device timing remains manual."
     ],
+    "official_sources": [
+      {
+        "title": "XRecer XR1 User Manual V1.1.0 — Effect List",
+        "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
+        "revision": "Exact-model XR1 manual effect list; checked 2026-12-05. Lists Wow Flutter under Modulation, but publishes no parameter, DSP, topology, or latency details."
+      }
+    ],
+    "official_source": {
+      "urls": [
+        "https://wiki.xrecer.com/docs/effect-list/index.html"
+      ]
+    },
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf"
+      "https://wiki.xrecer.com/docs/effect-list/index.html"
     ],
-    "qualification": "This is an additional Windows route for the existing project-authored effect. It adds no picker row and does not establish Fractal settings, algorithm, DSP, or sound parity."
+    "qualification": "This exposes the existing project-authored Wow Flutter effect in the Windows live host. It adds no effect or picker row and does not establish XRecer settings, topology, DSP use, latency, or sound parity. Benchmark values are host processor-call measurements, not vendor or device guarantees."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Add the four remaining separately queued existing-effect routes through the Windows WASAPI live host, one validated checkpoint at a time; preserve independent research queues.",
+    "next_feature": "Three remaining existing-effect Windows WASAPI routes: Helix Stadium Tesselator ID 140, Helix Stadium Poly Sustain ID 91, then HeadRush Prime BBD Delay ID 147. Validate and publish one route at a time; preserve independent research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
+    {
+      "name": "Windows WASAPI live-host route for project Wow Flutter ID 150",
+      "date": "2026-12-11",
+      "device": "XRecer XR1 comparison candidate; installed firmware unknown.",
+      "feature": "Windows WASAPI selection and project-authored startup controls for the existing Modulation picker effect at ID 150 / display 151; no new picker row or active-model-count change.",
+      "picker_index": 150,
+      "display_number": 151,
+      "category": "Modulation",
+      "documented_controls": "The exact-model XRecer XR1 User Manual V1.1.0 Effect List page, checked 2026-12-05, lists Wow Flutter under Modulation. It does not publish Wow/Flutter controls, bounds, defaults, topology, DSP use, or latency. Installed firmware is unknown.",
+      "project_controls": "Select --effect xr1-wow-flutter. The existing project-authored defaults are Wow 0.31 Hz / 0.25 ms, Flutter 6.2 Hz / 0.10 ms, Mix 25%, and smoothing 10 ms. WASAPI startup options expose bounded project controls: Wow rate 0.1–2 Hz, Wow depth 0–1 ms, Flutter rate 2–12 Hz, Flutter depth 0–0.5 ms, Mix 0–1, and smoothing 0–1000 ms. The existing effect uses a dry path with zero fixed added frames and a wet tap centered at 2 ms with up to ±1.5 ms variation. These are project settings, not XR1 settings or sound parity.",
+      "status": "Feature commit 604fbe4cb405ce24eb8dacbcb5a4f80f6ca2f4aa is verified on origin/main at zero ahead/behind. Focused WASAPI parser/callback tests, local guitar-DI equivalence, MinGW cross-build, full native suite, documentation, and research verification pass. Physical Windows endpoint playback and human listening remain manual.",
+      "verification": {
+        "native": "make -s test passes 168/168 CTests, 13 audio-fixture safety checks, six effect-descriptor checks, the Chrome startup regression, and documentation validation. This route reuses the existing Wow Flutter DSP and does not alter its native/browser algorithm.",
+        "windows": "make -s test-windows-host passes bounded/default option parsing, wrong-effect rejection, pre-startup-only configuration, shared-DSP callback output, and 48,000 frames of existing local Guitar-TECHS DI with zero callback allocations. make -s windows-cross-build builds the MinGW Windows host and test executable. Physical WASAPI endpoint playback is untested.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames, 2.6667 ms callback budget, 512 warm-up and 20,000 measured calls. The active route p50/p95/p99/p99.9/max is 0.0660/0.0829/0.1144/0.3060/1.1089% of budget. A paired peak-limiter-only baseline has 0.0244% p95; the paired p95 increment is 0.0585%. There are 0/20,000 deadline misses and zero callback allocations. The Linux host processor object is 5,840 B; native effect state is 1,736 B and active WASM effect memory is 1,704 B. Guitar-TECHS DI output-vs-dry RMS is 0.00986201 and shared-DSP error RMS is 0.00000000. These are processor-call measurements, not WASAPI endpoint timing or vendor DSP use.",
+        "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and research-state.json record the route and limits. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass after applying this ledger update."
+      },
+      "remaining": [
+        "Physical Windows endpoint playback and human listening remain manual.",
+        "The XR1 manual does not publish control values, topology, latency, or DSP; installed firmware and vendor parity remain unknown.",
+        "Sustained Android/Linux/Windows target-device timing remains manual."
+      ],
+      "official_sources": [
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Effect List",
+          "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
+          "revision": "Exact-model XR1 manual effect list; checked 2026-12-05. Lists Wow Flutter under Modulation, but publishes no parameter, DSP, topology, or latency details."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://wiki.xrecer.com/docs/effect-list/index.html"
+        ]
+      },
+      "source_urls": [
+        "https://wiki.xrecer.com/docs/effect-list/index.html"
+      ],
+      "qualification": "This exposes the existing project-authored Wow Flutter effect in the Windows live host. It adds no effect or picker row and does not establish XRecer settings, topology, DSP use, latency, or sound parity. Benchmark values are host processor-call measurements, not vendor or device guarantees."
+    },
     {
       "name": "Windows WASAPI live-host route for project Barber Pole Phaser ID 145",
       "date": "2026-12-11",
@@ -5919,20 +5970,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Windows WASAPI live-host route for project Feedbacker ID 148",
-    "date": "2026-12-11",
-    "category": "Dynamics",
-    "picker_index": 148,
-    "display_number": 149,
-    "status": "Commit 74318fd8c0bccf571b0f9f2d741ab3dd1b45c003 is verified on origin/main at zero ahead/behind. Focused/full tests, local-guitar callback verification, Windows cross-build, docs, and research validation pass; physical playback remains manual."
-  },
-  "current_checkpoint": {
     "name": "Windows WASAPI live-host route for project Barber Pole Phaser ID 145",
     "date": "2026-12-11",
     "category": "Modulation",
     "picker_index": 145,
     "display_number": 146,
     "status": "Implementation commit 0b2b9a4f331619676a7fb5ac6f94260ae0fceb2f is verified on origin/main at zero ahead/behind. Focused WASAPI parser/callback tests, local Guitar-TECHS DI equivalence, MinGW build, full 168/168 CTests, documentation, and research verification pass; physical Windows playback remains manual."
+  },
+  "current_checkpoint": {
+    "name": "Windows WASAPI live-host route for project Wow Flutter ID 150",
+    "date": "2026-12-11",
+    "category": "Modulation",
+    "picker_index": 150,
+    "display_number": 151,
+    "status": "Feature commit 604fbe4cb405ce24eb8dacbcb5a4f80f6ca2f4aa is verified on origin/main at zero ahead/behind. Focused WASAPI parser/callback tests, local guitar-DI equivalence, MinGW cross-build, full native suite, documentation, and research verification pass. Physical Windows endpoint playback and human listening remain manual."
   },
   "next_research": [
     {
@@ -6225,6 +6276,16 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Windows WASAPI live-host route for project Wow Flutter ID 150",
+      "date": "2026-12-11",
+      "device": "XRecer XR1 comparison candidate; installed firmware unknown.",
+      "feature": "Windows WASAPI selection and project-authored startup controls for the existing Modulation picker effect at ID 150 / display 151; no new picker row or active-model-count change.",
+      "category": "Modulation",
+      "picker_index": 150,
+      "display_number": 151,
+      "status": "Feature commit 604fbe4cb405ce24eb8dacbcb5a4f80f6ca2f4aa is verified on origin/main at zero ahead/behind. Focused WASAPI parser/callback tests, local guitar-DI equivalence, MinGW cross-build, full native suite, documentation, and research verification pass. Physical Windows endpoint playback and human listening remain manual."
+    },
     {
       "name": "Windows WASAPI live-host route for project Barber Pole Phaser ID 145",
       "date": "2026-12-11",
@@ -8950,7 +9011,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Continue the six-model comparison with the four remaining individually tracked existing-effect Windows WASAPI routes in next_research. After those routes, resume source-backed DSP/control gaps and re-audit the selected comparison. Keep the separate expression-volume, footswitch-display, and general-research cursors unchanged.",
+    "next_feature": "Three remaining existing-effect Windows WASAPI routes: Helix Stadium Tesselator ID 140, Helix Stadium Poly Sustain ID 91, then HeadRush Prime BBD Delay ID 147. Validate and publish one route at a time; preserve independent research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }

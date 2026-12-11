@@ -129,6 +129,13 @@ plan-xr1-playback-level-checkpoint:
 apply-xr1-playback-level-checkpoint:
 	$(PYTHON) scripts/record_xr1_playback_level_checkpoint.py apply
 
+.PHONY: plan-xr1-wow-flutter-wasapi-checkpoint apply-xr1-wow-flutter-wasapi-checkpoint
+plan-xr1-wow-flutter-wasapi-checkpoint:
+	$(PYTHON) scripts/record_xr1_wow_flutter_wasapi_checkpoint.py plan
+
+apply-xr1-wow-flutter-wasapi-checkpoint:
+	$(PYTHON) scripts/record_xr1_wow_flutter_wasapi_checkpoint.py apply
+
 .PHONY: plan-prime-compressor-meter-checkpoint apply-prime-compressor-meter-checkpoint
 plan-prime-compressor-meter-checkpoint:
 	$(PYTHON) scripts/record_prime_compressor_meter_checkpoint.py plan
