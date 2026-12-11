@@ -4,74 +4,54 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "023ada8c9cb3f7fdb2043fd83b9455bea54e9106",
+  "previous_checkpoint_commit": "58001e82a41e2ab87667b398dde503d0e5e782c9",
   "latest_audit": {
-    "name": "HeadRush Prime Compressor-category gain-reduction readouts — project-authored UI and live meters",
+    "name": "Fractal FM9-family Rhythm Tap Delay — native CLI and Windows host integration",
     "date": "2026-12-11",
-    "device": "HeadRush Prime; current Downloads page lists v5.2 guide/firmware; installed hardware firmware unknown.",
-    "feature": "Project-authored GR / Max GR readouts for the five existing Dynamics compressor rows; no new effect or inventory-count change.",
-    "category": "Dynamics",
-    "picker_index": 5,
-    "display_number": 6,
-    "picker_indices": [
-      5,
-      6,
-      23,
-      24,
-      45
-    ],
-    "display_numbers": [
-      6,
-      7,
-      24,
-      25,
-      46
-    ],
-    "documented_controls": "Prime firmware v5.1.0 (August 2026) adds a Gain Reduction Meter to all Compressor-category effects. The cumulative v5.2.0 notes (October 2026) retain the v5.1 entry, and the current Downloads page lists the v5.2 guide and firmware. These sources do not name compressor algorithms or specify meter scale, refresh/hold behavior, smoothing, makeup reference, CPU, or memory. Installed device firmware is unknown.",
-    "project_controls": "Existing Dynamics IDs 5 (Pedal Compressor), 6 (Compressor), 23 (Optical Compressor), 24 (FET Compressor), and 45 (three-band Compressor) display current applied attenuation excluding makeup. ID 45 shows the maximum among unmuted bands, excluding band/output level. Disabled effects report 0 dB. Reads use existing compressor state; browser sampling is every 16 audio callbacks. This is project-authored UI coverage, not Prime algorithm or meter parity.",
-    "status": "Feature commit 023ada8c9cb3f7fdb2043fd83b9455bea54e9106 is verified on origin/main at zero ahead/behind. Focused and full native tests, local prerecorded-guitar browser/WASM Play, Windows host tests/cross-build, docs/research checks, and CPU/memory/latency checks pass; human/device checks remain.",
+    "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Project-authored native offline CLI and Windows WASAPI live-host support for existing Rhythm Tap Delay picker ID 75; no inventory change.",
+    "category": "Delay",
+    "picker_index": 75,
+    "display_number": 76,
+    "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed pp. 103–104, identifies Rhythm Tap as using the Ten-Tap algorithm and documents custom relative tap times in milliseconds or quantized divisions, Learn, final-repeat pattern feedback, inherited Ten-Tap controls except Delay Time/Tempo, Number of Taps, Shuffle, and Ratio, common Mix-page parameters, and spillover. It publishes no general numeric bounds/defaults. The FM9 downloads page lists firmware v12.0 for FM9 Original/Turbo but does not separately name Mark II Turbo; installed hardware firmware is unknown.",
+    "project_controls": "Existing project-authored Delay slot 75 supports 1–10 repeats; free 1–2,000 ms or quantized relative intervals at 20–300 BPM; Learn; final-repeat feedback 0–95%; individual tap levels; decay, stereo spread/pan, Low/High Cut, Mix, Level, and mono. Project defaults include four repeats, 220 ms intervals, 25% wet Mix, and 25% pattern feedback. The 1 MiB delay storage cap, bounds, defaults, feedback topology, and DSP are project choices. Balance, Bypass Mode, Input Gain, Global Mix, and spillover are not implemented.",
+    "status": "Feature commit 58001e82a41e2ab87667b398dde503d0e5e782c9 is verified on origin/main at zero ahead/behind. Native/CLI, local prerecorded-guitar browser/WASM, Windows host/cross-build, full tests, docs, and callback measurements pass; manual/device checks remain.",
     "verification": {
-      "native": "make -s test-compressor-gain-reduction passes applied-reduction, makeup and band-level exclusion, read-only output identity, reset, and unchanged compressor state tests. make -s test passes 168/168 CTests, 13 fixture-safety checks, 6 descriptor checks, 1 Chrome startup-race test, and documentation verification.",
-      "browser": "make -s web-test-compressor-gain-reduction passes HeadlessChrome Play on the existing local Guitar-TECHS DI at 48 kHz stereo / 48,000 frames. All five rows report reduction when enabled, disabled rows report 0 dB, outputs remain finite, and the picker labels match readings. The sub-millisecond timing probe reads 0%, below its resolution; the observed full callback peak is 37.5% of the 2.666667 ms deadline. Browser telemetry is 12,288 B; added compressor state and fixed audio latency are 0 B/0 frames.",
-      "windows": "make -s test-windows-host passes all five stable IDs, live atomic meter snapshots, finite output, and zero callback allocations. make -s windows-cross-build compiles 324/324 MinGW targets including the live host. Physical Windows playback was not tested.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo / 128 frames (2.666667 ms), 3,000 warm-up + 100,000 measured callbacks/profile across five paired runs: the five-compressor path plus five reads used 0.964488% median budget; without reads 0.981955%; paired difference −0.006879 percentage points, within timing variation. Existing compressor state totals 2,176 B; the accessors add 0 B per compressor. No new audio buffer, process allocation, or fixed latency.",
-      "documentation": "Prime canonical record, flagship comparison, effects matrix, latency report, implementation checklist, and research state synchronized. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass."
+      "native": "make -s test-rhythm-tap-delay passes focused native delay tests and offline CLI checks: free 1 ms repeats at samples 8/16 for 8 kHz input, 1/16 at 120 BPM at 125 ms/sample 1,000, and rejection of repeat count 11. Full make -s test passes 168/168 CTests, 13 fixture-safety checks, and 6 effect-descriptor checks.",
+      "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 local Guitar-TECHS DI Play at 48 kHz stereo / 48,000 frames. Delay picker slot 75 and Learn pass; Learn records 59 ms. Enabled peak is 0.1075459 over 92,923 active samples; wet-versus-bypass RMS difference is 0.029588. Active WASM effect memory is 1,049,120 B.",
+      "windows": "make -s test-windows-host passes parameter parsing, invalid-option rejection, stable effect ID, real callback echoes, finite output, and zero callback allocations. make -s windows-cross-build passes the MinGW Windows live-host and offline CLI targets. Physical Windows output is untested.",
+      "performance": "AMD Ryzen 9 5950X, Linux Release, 48 kHz stereo/128 frames (2.6667 ms), 2,000 warm-up and 5,000 measured processor calls. Two make -s bench rows: p50/p95/p99/p99.9/max 0.2895/0.3484/0.5175/0.8194/1.5863% and 0.3098/0.5786/0.7673/5.0034/5.8171% of callback deadline. Native owned memory 1,049,232 B; browser active effect memory 1,049,120 B. High-percentile spread shows host timing variation; measurements do not predict device DSP. The preallocated ring is capped at 1 MiB, processing allocates nothing, and no fixed dry-path latency is added.",
+      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, AUDIO_COMPATIBILITY.md, LATENCY_AND_QUALITY.md, and research-state.json are synchronized. make -s test-docs verifies 330 source requirements and 352 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass. No workflow files changed."
     },
     "remaining": [
-      "Human listening and physical comparison against HeadRush Prime; hardware firmware installed on the compared unit is unknown.",
-      "Prime sources do not identify the compressor algorithms or specify meter scale, smoothing/hold, refresh rate, makeup reference, CPU, or memory; no meter/DSP/sound parity is claimed.",
-      "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
+      "Human listening and comparison against a physical Fractal processor remain manual.",
+      "Balance, Bypass Mode, Input Gain, Global Mix, and spillover are not implemented; no Fractal DSP/settings/sound parity is claimed.",
+      "Exact Mark II Turbo applicability and installed firmware are unknown.",
+      "Physical Windows output and sustained Android/Linux/Windows target-device timing remain manual."
     ],
     "official_sources": [
       {
-        "title": "HeadRush Prime firmware update instructions v5.1.0",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
-        "revision": "v5.1.0, released August 2026; adds a Gain Reduction Meter to all Compressor-category effects; checked 2026-12-11."
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
+        "revision": "November 2026 edition, printed pp. 103–104; checked 2026-12-11. Documents Rhythm Tap controls, inherited Ten-Tap controls, common Mix page and spillover; numeric bounds/defaults are not provided."
       },
       {
-        "title": "HeadRush Prime firmware update instructions v5.2.0",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-        "revision": "v5.2.0, released October 2026; cumulative notes retain the v5.1.0 meter addition; checked 2026-12-11."
-      },
-      {
-        "title": "HeadRush Downloads",
-        "url": "https://www.headrushfx.com/downloads",
-        "revision": "Checked 2026-12-11; Prime section lists v5.2 updater, firmware instructions, and User Guide."
+        "title": "FM9 Downloads and firmware compatibility",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Checked 2026-12-11; firmware v12.0 listing names FM9 Original and Turbo but not Mark II Turbo separately; installed firmware unknown."
       }
     ],
     "official_source": {
       "urls": [
-        "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
-        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-        "https://www.headrushfx.com/downloads"
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
+        "https://www.fractalaudio.com/fm9-downloads/"
       ]
     },
     "source_urls": [
-      "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
-      "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-      "https://www.headrushfx.com/downloads"
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
+      "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "Project-authored behavior on existing Dynamics effect IDs 5, 6, 23, 24, and 45. Prime firmware notes establish only a category-wide Gain Reduction Meter addition. Do not infer algorithm names, scale, timing, controls, DSP, or sound parity. Installed device firmware remains unknown; inventory membership is unchanged."
+    "qualification": "This adds project-authored controls and host support to existing Delay picker ID 75; it does not add a model or effect row. Manufacturer documents establish parameter roles, not project numeric choices, Fractal DSP, settings, routing fidelity, or sound parity. Balance, Bypass Mode, Input Gain, Global Mix, and spillover remain unimplemented. Exact FM9 Mark II Turbo applicability and installed firmware are unknown."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -5131,22 +5111,71 @@
         "https://www.headrushfx.com/downloads"
       ],
       "qualification": "Project-authored behavior on existing Dynamics effect IDs 5, 6, 23, 24, and 45. Prime firmware notes establish only a category-wide Gain Reduction Meter addition. Do not infer algorithm names, scale, timing, controls, DSP, or sound parity. Installed device firmware remains unknown; inventory membership is unchanged."
+    },
+    {
+      "name": "Fractal FM9-family Rhythm Tap Delay — native CLI and Windows host integration",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored native offline CLI and Windows WASAPI live-host support for existing Rhythm Tap Delay picker ID 75; no inventory change.",
+      "category": "Delay",
+      "picker_index": 75,
+      "display_number": 76,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed pp. 103–104, identifies Rhythm Tap as using the Ten-Tap algorithm and documents custom relative tap times in milliseconds or quantized divisions, Learn, final-repeat pattern feedback, inherited Ten-Tap controls except Delay Time/Tempo, Number of Taps, Shuffle, and Ratio, common Mix-page parameters, and spillover. It publishes no general numeric bounds/defaults. The FM9 downloads page lists firmware v12.0 for FM9 Original/Turbo but does not separately name Mark II Turbo; installed hardware firmware is unknown.",
+      "project_controls": "Existing project-authored Delay slot 75 supports 1–10 repeats; free 1–2,000 ms or quantized relative intervals at 20–300 BPM; Learn; final-repeat feedback 0–95%; individual tap levels; decay, stereo spread/pan, Low/High Cut, Mix, Level, and mono. Project defaults include four repeats, 220 ms intervals, 25% wet Mix, and 25% pattern feedback. The 1 MiB delay storage cap, bounds, defaults, feedback topology, and DSP are project choices. Balance, Bypass Mode, Input Gain, Global Mix, and spillover are not implemented.",
+      "status": "Feature commit 58001e82a41e2ab87667b398dde503d0e5e782c9 is verified on origin/main at zero ahead/behind. Native/CLI, local prerecorded-guitar browser/WASM, Windows host/cross-build, full tests, docs, and callback measurements pass; manual/device checks remain.",
+      "verification": {
+        "native": "make -s test-rhythm-tap-delay passes focused native delay tests and offline CLI checks: free 1 ms repeats at samples 8/16 for 8 kHz input, 1/16 at 120 BPM at 125 ms/sample 1,000, and rejection of repeat count 11. Full make -s test passes 168/168 CTests, 13 fixture-safety checks, and 6 effect-descriptor checks.",
+        "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 local Guitar-TECHS DI Play at 48 kHz stereo / 48,000 frames. Delay picker slot 75 and Learn pass; Learn records 59 ms. Enabled peak is 0.1075459 over 92,923 active samples; wet-versus-bypass RMS difference is 0.029588. Active WASM effect memory is 1,049,120 B.",
+        "windows": "make -s test-windows-host passes parameter parsing, invalid-option rejection, stable effect ID, real callback echoes, finite output, and zero callback allocations. make -s windows-cross-build passes the MinGW Windows live-host and offline CLI targets. Physical Windows output is untested.",
+        "performance": "AMD Ryzen 9 5950X, Linux Release, 48 kHz stereo/128 frames (2.6667 ms), 2,000 warm-up and 5,000 measured processor calls. Two make -s bench rows: p50/p95/p99/p99.9/max 0.2895/0.3484/0.5175/0.8194/1.5863% and 0.3098/0.5786/0.7673/5.0034/5.8171% of callback deadline. Native owned memory 1,049,232 B; browser active effect memory 1,049,120 B. High-percentile spread shows host timing variation; measurements do not predict device DSP. The preallocated ring is capped at 1 MiB, processing allocates nothing, and no fixed dry-path latency is added.",
+        "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, AUDIO_COMPATIBILITY.md, LATENCY_AND_QUALITY.md, and research-state.json are synchronized. make -s test-docs verifies 330 source requirements and 352 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass. No workflow files changed."
+      },
+      "remaining": [
+        "Human listening and comparison against a physical Fractal processor remain manual.",
+        "Balance, Bypass Mode, Input Gain, Global Mix, and spillover are not implemented; no Fractal DSP/settings/sound parity is claimed.",
+        "Exact Mark II Turbo applicability and installed firmware are unknown.",
+        "Physical Windows output and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
+          "revision": "November 2026 edition, printed pp. 103–104; checked 2026-12-11. Documents Rhythm Tap controls, inherited Ten-Tap controls, common Mix page and spillover; numeric bounds/defaults are not provided."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11; firmware v12.0 listing names FM9 Original and Turbo but not Mark II Turbo separately; installed firmware unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "This adds project-authored controls and host support to existing Delay picker ID 75; it does not add a model or effect row. Manufacturer documents establish parameter roles, not project numeric choices, Fractal DSP, settings, routing fidelity, or sound parity. Balance, Bypass Mode, Input Gain, Global Mix, and spillover remain unimplemented. Exact FM9 Mark II Turbo applicability and installed firmware are unknown."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Plex Delay Bypass Mode — project-authored browser/WASM and Windows controls",
-    "date": "2026-12-11",
-    "category": "Delay",
-    "picker_index": 76,
-    "status": "Feature commit 2a4bffa7499921b9609f0dab5778928c5f41cdc3 is pushed to origin/main and verified at zero ahead/behind. Native, browser/WASM, Windows host/cross-build, full-suite, documentation/state checks, and three-run CPU measurements pass; manual/device checks remain."
-  },
-  "current_checkpoint": {
     "name": "HeadRush Prime Compressor-category gain-reduction readouts — project-authored UI and live meters",
     "date": "2026-12-11",
     "category": "Dynamics",
     "picker_index": 5,
     "display_number": 6,
     "status": "Feature commit 023ada8c9cb3f7fdb2043fd83b9455bea54e9106 is verified on origin/main at zero ahead/behind. Focused and full native tests, local prerecorded-guitar browser/WASM Play, Windows host tests/cross-build, docs/research checks, and CPU/memory/latency checks pass; human/device checks remain."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Rhythm Tap Delay — native CLI and Windows host integration",
+    "date": "2026-12-11",
+    "category": "Delay",
+    "picker_index": 75,
+    "display_number": 76,
+    "status": "Feature commit 58001e82a41e2ab87667b398dde503d0e5e782c9 is verified on origin/main at zero ahead/behind. Native/CLI, local prerecorded-guitar browser/WASM, Windows host/cross-build, full tests, docs, and callback measurements pass; manual/device checks remain."
   },
   "next_research": [
     {
@@ -7531,6 +7560,54 @@
         "https://www.headrushfx.com/downloads"
       ],
       "qualification": "Project-authored behavior on existing Dynamics effect IDs 5, 6, 23, 24, and 45. Prime firmware notes establish only a category-wide Gain Reduction Meter addition. Do not infer algorithm names, scale, timing, controls, DSP, or sound parity. Installed device firmware remains unknown; inventory membership is unchanged."
+    },
+    {
+      "name": "Fractal FM9-family Rhythm Tap Delay — native CLI and Windows host integration",
+      "date": "2026-12-11",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored native offline CLI and Windows WASAPI live-host support for existing Rhythm Tap Delay picker ID 75; no inventory change.",
+      "category": "Delay",
+      "picker_index": 75,
+      "display_number": 76,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed pp. 103–104, identifies Rhythm Tap as using the Ten-Tap algorithm and documents custom relative tap times in milliseconds or quantized divisions, Learn, final-repeat pattern feedback, inherited Ten-Tap controls except Delay Time/Tempo, Number of Taps, Shuffle, and Ratio, common Mix-page parameters, and spillover. It publishes no general numeric bounds/defaults. The FM9 downloads page lists firmware v12.0 for FM9 Original/Turbo but does not separately name Mark II Turbo; installed hardware firmware is unknown.",
+      "project_controls": "Existing project-authored Delay slot 75 supports 1–10 repeats; free 1–2,000 ms or quantized relative intervals at 20–300 BPM; Learn; final-repeat feedback 0–95%; individual tap levels; decay, stereo spread/pan, Low/High Cut, Mix, Level, and mono. Project defaults include four repeats, 220 ms intervals, 25% wet Mix, and 25% pattern feedback. The 1 MiB delay storage cap, bounds, defaults, feedback topology, and DSP are project choices. Balance, Bypass Mode, Input Gain, Global Mix, and spillover are not implemented.",
+      "status": "Feature commit 58001e82a41e2ab87667b398dde503d0e5e782c9 is verified on origin/main at zero ahead/behind. Native/CLI, local prerecorded-guitar browser/WASM, Windows host/cross-build, full tests, docs, and callback measurements pass; manual/device checks remain.",
+      "verification": {
+        "native": "make -s test-rhythm-tap-delay passes focused native delay tests and offline CLI checks: free 1 ms repeats at samples 8/16 for 8 kHz input, 1/16 at 120 BPM at 125 ms/sample 1,000, and rejection of repeat count 11. Full make -s test passes 168/168 CTests, 13 fixture-safety checks, and 6 effect-descriptor checks.",
+        "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 local Guitar-TECHS DI Play at 48 kHz stereo / 48,000 frames. Delay picker slot 75 and Learn pass; Learn records 59 ms. Enabled peak is 0.1075459 over 92,923 active samples; wet-versus-bypass RMS difference is 0.029588. Active WASM effect memory is 1,049,120 B.",
+        "windows": "make -s test-windows-host passes parameter parsing, invalid-option rejection, stable effect ID, real callback echoes, finite output, and zero callback allocations. make -s windows-cross-build passes the MinGW Windows live-host and offline CLI targets. Physical Windows output is untested.",
+        "performance": "AMD Ryzen 9 5950X, Linux Release, 48 kHz stereo/128 frames (2.6667 ms), 2,000 warm-up and 5,000 measured processor calls. Two make -s bench rows: p50/p95/p99/p99.9/max 0.2895/0.3484/0.5175/0.8194/1.5863% and 0.3098/0.5786/0.7673/5.0034/5.8171% of callback deadline. Native owned memory 1,049,232 B; browser active effect memory 1,049,120 B. High-percentile spread shows host timing variation; measurements do not predict device DSP. The preallocated ring is capped at 1 MiB, processing allocates nothing, and no fixed dry-path latency is added.",
+        "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, AUDIO_COMPATIBILITY.md, LATENCY_AND_QUALITY.md, and research-state.json are synchronized. make -s test-docs verifies 330 source requirements and 352 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass. No workflow files changed."
+      },
+      "remaining": [
+        "Human listening and comparison against a physical Fractal processor remain manual.",
+        "Balance, Bypass Mode, Input Gain, Global Mix, and spillover are not implemented; no Fractal DSP/settings/sound parity is claimed.",
+        "Exact Mark II Turbo applicability and installed firmware are unknown.",
+        "Physical Windows output and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
+          "revision": "November 2026 edition, printed pp. 103–104; checked 2026-12-11. Documents Rhythm Tap controls, inherited Ten-Tap controls, common Mix page and spillover; numeric bounds/defaults are not provided."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11; firmware v12.0 listing names FM9 Original and Turbo but not Mark II Turbo separately; installed firmware unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "This adds project-authored controls and host support to existing Delay picker ID 75; it does not add a model or effect row. Manufacturer documents establish parameter roles, not project numeric choices, Fractal DSP, settings, routing fidelity, or sound parity. Balance, Bypass Mode, Input Gain, Global Mix, and spillover remain unimplemented. Exact FM9 Mark II Turbo applicability and installed firmware are unknown."
     }
   ],
   "constraints": [
