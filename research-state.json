@@ -3205,7 +3205,7 @@
     },
     {
       "name": "Fender Tone Master Pro Pitch Sequencer source audit",
-      "date": "2026-12-07",
+      "date": "2026-12-11",
       "category": "Pitch",
       "picker_index": 74,
       "display_number": 75,
@@ -3213,7 +3213,7 @@
         {
           "title": "Tone Master Pro Firmware and Pro Control App Updates",
           "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-          "revision": "Live page checked 2026-12-07. Latest listed firmware is v1.8.87 dated 2026-11-23. Pitch Sequencer was added in v1.8.45 on 2026-06-03; v1.8.58 fixes a potential crash involving step effects. The current notes give no Pitch Sequencer control changes. Installed device firmware is unknown."
+          "revision": "Live page rechecked 2026-12-11. Latest listed firmware remains v1.8.87 dated 2026-11-23. Pitch Sequencer was added in v1.8.45 on 2026-06-03; v1.8.58 fixes a potential crash involving step effects. Current notes give no Pitch Sequencer control changes. Installed device firmware is unknown."
         },
         {
           "title": "The Latest Tone Master Pro Update Is Here",
@@ -3228,15 +3228,15 @@
       ],
       "documented_controls": "Fender verifies the Pitch category and qualitative sequence, glitch, glide, and freeze roles only. Checked official sources do not publish step count, pitch range, timing/clocking, note entry, tracking/polyphony, parameter names/ranges/defaults, latency, DSP use, or instance limits.",
       "project_controls": "No DSP/UI change. The existing project-authored Pitch Sequence at ID 74 has 1–16 steps and Pitch, Glitch, or sample-loop Freeze modes. The focused browser test verifies the project Glide control at 0–250 ms (default 15 ms), two-step 0/+12 semitones, changed output at 0 vs 80 ms, and deterministic reset/replay. These are project choices, not Fender settings or parity.",
-      "status": "Documentation audit complete as a source-limited result. The exact v1.1.100 guide predates the effect; the live v1.8.87 history adds no parameter table. Existing project coverage addresses the broad documented roles, so no undocumented Fender controls were invented and no additional effect implementation is justified by the checked evidence.",
+      "status": "Source audit rechecked 2026-12-11 and remains documentation-limited. The exact v1.1.100 guide predates the effect; the live v1.8.87 history adds no parameter table. Existing project coverage addresses the broad documented roles, so no undocumented Fender controls were invented. Separate project gap: Pitch ID 74 is not exposed through the Windows WASAPI live-host registry/configuration/processor and is queued for implementation; this does not imply Fender parity.",
       "verification": {
         "native": "make test-pitch-sequence passed the focused native test.",
         "browser": "make web-test-pitch-sequence-glide passed with prerecorded local guitar DI on HeadlessChrome/WASM. Glide 0 vs 80 ms RMS difference was 0.045240998; the repeated 80 ms capture had RMS difference 0 and max difference 0 after 0-frame alignment.",
-        "windows": "make windows-cross-build passed the MinGW Windows build (77 build steps). This verifies compilation, not Windows audio-device runtime.",
+        "windows": "make windows-cross-build previously passed the generic MinGW Windows build (77 build steps), but the live host does not yet register/configure/process Pitch Sequence ID 74. A Windows live-host route is an implementation gap; physical device playback remains untested.",
         "performance": "No DSP code changed. The existing project-only 48 kHz stereo / 128-frame Pitch Sequence CPU, memory, and 5.333 ms pitch-shifter latency record remains in LATENCY_AND_QUALITY.md; it is not Fender DSP."
       },
       "remaining": [
-        "Human listening, physical Fender comparison, installed firmware, native Windows audio-device runtime, and Android/Linux/Windows target-device CPU/latency remain unverified.",
+        "Implement and test the missing Windows WASAPI live-host route for Pitch Sequence ID 74; physical Windows audio-device playback and Android/Linux/Windows target-device CPU/latency remain unverified.",
         "Fender-specific algorithm/settings parity remains unknown; do not infer it from project controls."
       ],
       "device": "Fender Tone Master Pro; v1.8.87 is the latest listed firmware, not installed-device evidence",
@@ -5760,13 +5760,13 @@
     {
       "device": "Fender Tone Master Pro",
       "feature": "Pitch Sequencer parameter surface and categorized project implementation",
-      "source": "Official firmware history checked through v1.8.87 (2026-11-23); v1.8.45 introduction, v1.8.58 stability fix, v1.8 feature article, and exact Model Guide v1.1.100 / Rev. A full-text check completed 2026-12-07.",
+      "source": "Official firmware history rechecked 2026-12-11; v1.8.87 (2026-11-23) remains current. The v1.8.45 introduction, v1.8.58 stability fix, v1.8 feature article, and exact Model Guide v1.1.100 / Rev. A full-text check remain in scope.",
       "source_urls": [
         "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
         "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
         "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf"
       ],
-      "status": "Documentation audit complete. The guide predates the effect and has no Pitch Sequencer entry; current history lists v1.8.87 without new controls. Fender publishes only the broad sequence/glitch/glide/freeze description, not a parameter table. Existing project Pitch Sequence behavior was reviewed and its Glide range/default and deterministic local-DI browser playback are automated-tested. No undocumented control or Fender parity is claimed.",
+      "status": "Source audit rechecked 2026-12-11 and remains documentation-limited: the guide predates the effect, current history still lists v1.8.87 without new controls, and Fender publishes only broad sequence/glitch/glide/freeze roles. Existing project Pitch ID 74 remains categorized and browser-tested with project-authored settings. It is missing a Windows WASAPI live-host route, recorded as a separate eligible project implementation; no Fender control or sound parity is claimed.",
       "known_controls": "Category Pitch and qualitative sequence/glitch/glide/freeze roles only. Step count, rate/clocking, note entry, quantization, input-note handling/polyphony, numeric controls/ranges/defaults, latency, and DSP remain undocumented.",
       "qualification": "The v1.1.100 guide is pre-v1.8.45; v1.8.58 is a stability fix, not a parameter specification. The installed device firmware is unknown. Project controls do not establish Fender settings or parity."
     },
