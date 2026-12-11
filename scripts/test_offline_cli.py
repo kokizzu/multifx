@@ -3602,6 +3602,10 @@ def check_formant_filter(executable: Path) -> None:
         wet_output = root / "formant.wav"
         morph_output = root / "formant-morph.wav"
         lfo_output = root / "formant-lfo.wav"
+        expression_heel_output = root / "formant-expression-heel.wav"
+        expression_toe_output = root / "formant-expression-toe.wav"
+        manual_heel_output = root / "formant-manual-heel.wav"
+        manual_toe_output = root / "formant-manual-toe.wav"
         write_pcm16(source, sample_rate, source_samples)
         subprocess.run(
             [str(executable), "render", str(source), str(dry_output)],
@@ -3663,6 +3667,55 @@ def check_formant_filter(executable: Path) -> None:
             raise AssertionError("Formant Control LFO produced non-finite output")
         if max(abs(a - b) for a, b in zip(morph, lfo, strict=True)) < 1.0e-3:
             raise AssertionError("Formant Control LFO did not move the morph output")
+
+        common_morph_options = [
+            "--formant-filter", "--formant-filter-start-vowel-index", "0",
+            "--formant-filter-middle-vowel-index", "2",
+            "--formant-filter-end-vowel-index", "4",
+            "--formant-filter-q", "6", "--formant-filter-mix", "0.72",
+            "--formant-filter-level-db", "-2",
+            "--formant-filter-balance-percent", "25",
+        ]
+        endpoint_outputs = (
+            ("manual heel", manual_heel_output, "--formant-filter-control-percent", "0"),
+            ("manual toe", manual_toe_output, "--formant-filter-control-percent", "100"),
+            ("expression heel", expression_heel_output, "--formant-filter-expression-position", "0"),
+            ("expression toe", expression_toe_output, "--formant-filter-expression-position", "1"),
+        )
+        for label, output_path, control_option, control_value in endpoint_outputs:
+            expression_flag = ["--formant-filter-control-expression"] \
+                if label == "expression heel" else []
+            result = subprocess.run(
+                [str(executable), "render", str(source), str(output_path),
+                 *expression_flag, *common_morph_options,
+                 control_option, control_value],
+                capture_output=True, text=True, check=True,
+            )
+            if "processors=1" not in result.stdout:
+                raise AssertionError(f"{label} did not enable one Formant processor")
+
+        manual_heel = struct.unpack(
+            "<" + "f" * frame_count, manual_heel_output.read_bytes()[44:])
+        manual_toe = struct.unpack(
+            "<" + "f" * frame_count, manual_toe_output.read_bytes()[44:])
+        expression_heel = struct.unpack(
+            "<" + "f" * frame_count, expression_heel_output.read_bytes()[44:])
+        expression_toe = struct.unpack(
+            "<" + "f" * frame_count, expression_toe_output.read_bytes()[44:])
+        if not all(math.isfinite(value) for samples in
+                   (expression_heel, expression_toe) for value in samples):
+            raise AssertionError("Formant Expression produced non-finite output")
+        for label, expression, manual in (
+            ("heel", expression_heel, manual_heel),
+            ("toe", expression_toe, manual_toe),
+        ):
+            difference = max(abs(a - b) for a, b in
+                             zip(expression, manual, strict=True))
+            if difference > 1.0e-6:
+                raise AssertionError(
+                    f"Formant Expression {label} must match manual Control endpoint; "
+                    f"maximum difference was {difference}"
+                )
 
 
 def check_harmonic_resonator(executable: Path) -> None:

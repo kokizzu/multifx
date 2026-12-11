@@ -183,6 +183,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::prime_bbd_delay;
         return true;
     }
+    if (text == "formant-filter") {
+        effect = WasapiLiveEffectId::formant_filter;
+        return true;
+    }
     return false;
 }
 
@@ -264,6 +268,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "poly-sustain";
     case WasapiLiveEffectId::prime_bbd_delay:
         return "prime-bbd-delay";
+    case WasapiLiveEffectId::formant_filter:
+        return "formant-filter";
     }
     return {};
 }
@@ -490,6 +496,16 @@ bool WasapiLiveEffectProcessor::configure_prime_bbd_delay(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_formant_filter(
+    const FormantFilterParameters& parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::formant_filter ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    formant_filter_config_ = parameters;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_five_band_eq_band_enabled(
     std::size_t band, bool enabled) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::five_band_parametric_eq ||
@@ -656,6 +672,11 @@ std::size_t WasapiLiveEffectProcessor::prime_bbd_delay_memory_bytes()
     return prime_bbd_delay_ ? prime_bbd_delay_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::formant_filter_memory_bytes()
+    const noexcept {
+    return formant_filter_ ? formant_filter_->memory_bytes() : 0U;
+}
+
 bool WasapiLiveEffectProcessor::configure_runtime(
     const WasapiRuntimeInfo& runtime) noexcept {
     if (!supported_ || ready_.load(std::memory_order_acquire) ||
@@ -721,6 +742,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<TesselatorDelay> prepared_tesselator_delay;
     std::unique_ptr<effects::PolySustain> prepared_poly_sustain;
     std::unique_ptr<PrimeBbdDelay> prepared_prime_bbd_delay;
+    std::unique_ptr<FormantFilter> prepared_formant_filter;
     std::unique_ptr<Effect> prepared_compressor;
     bool guitar_graphic_eq_active = false;
     try {
@@ -865,6 +887,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_prime_bbd_delay = std::make_unique<PrimeBbdDelay>(
                 sample_rate, prime_bbd_delay_config_);
         }
+        if (selected_effect_ == WasapiLiveEffectId::formant_filter) {
+            prepared_formant_filter = std::make_unique<FormantFilter>(
+                sample_rate, formant_filter_config_);
+        }
         switch (selected_effect_) {
         case WasapiLiveEffectId::pedal_compressor:
             prepared_compressor = std::make_unique<PedalCompressor>(sample_rate);
@@ -995,6 +1021,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_prime_bbd_delay, true)) {
         return false;
     }
+    if (prepared_formant_filter &&
+        !chain_.add(*prepared_formant_filter, true)) {
+        return false;
+    }
     if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
         return false;
     }
@@ -1040,6 +1070,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     tesselator_delay_ = std::move(prepared_tesselator_delay);
     poly_sustain_ = std::move(prepared_poly_sustain);
     prime_bbd_delay_ = std::move(prepared_prime_bbd_delay);
+    formant_filter_ = std::move(prepared_formant_filter);
     poly_sustain_enabled_requested_.store(false, std::memory_order_relaxed);
     poly_sustain_enabled_applied_ = false;
     compressor_effect_ = std::move(prepared_compressor);

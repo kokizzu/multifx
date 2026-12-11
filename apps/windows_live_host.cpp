@@ -34,7 +34,7 @@ void print_usage(const char* executable) {
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
-                 "four-band-resonator|multi-delay|room-reverb|hall-reverb|plex-delay|"
+                 "four-band-resonator|formant-filter|multi-delay|room-reverb|hall-reverb|plex-delay|"
                  "rhythm-tap-delay|chorus|delay|step-tremolo|pitch-sequence|"
                  "stereo-harmonic-tremolo|mice-distortion|"
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
@@ -56,6 +56,9 @@ void print_usage(const char* executable) {
                  " [--fractal-chromatic-input-gain-db -24..12]"
                  " [--fractal-chromatic-formant-correction on|off]"
                  " [--fractal-chromatic-formant-shift-semitones -12..12]"
+                 " [--formant-filter-control-expression]"
+                 " [--formant-filter-expression-position 0..1]"
+                 " (startup software position only; no physical/MIDI input route)"
                  " [--manual-thru-zero-flanger-mode off|auto|manual]"
                  " [--manual-thru-zero-flanger-lfo-waveform sine|triangle|square]"
                  " [--manual-thru-zero-flanger-lfo-high-cut-hz 1..50]"
@@ -398,6 +401,12 @@ int main(int argc, char** argv) {
     }
     if (!processor.configure_global_output_eq(options.output_eq)) {
         std::cerr << "Could not configure output EQ before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::formant_filter &&
+        !processor.configure_formant_filter(options.formant_filter)) {
+        std::cerr << "Could not configure Formant Filter before WASAPI startup.\n";
         return 1;
     }
     if (options.selected_effect ==

@@ -303,6 +303,7 @@ bool parse_wasapi_live_host_options(
     bool poly_sustain_option_seen = false;
     bool prime_bbd_delay_option_seen = false;
     bool pitch_sequence_option_seen = false;
+    bool formant_filter_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -314,6 +315,29 @@ bool parse_wasapi_live_host_options(
                 error = "--effect requires a supported effect ID";
                 return false;
             }
+            continue;
+        }
+        if (option == "--formant-filter-control-expression") {
+            parsed.formant_filter.control_expression_enabled = true;
+            parsed.formant_filter.three_vowel_morph = true;
+            formant_filter_option_seen = true;
+            continue;
+        }
+        if (option == "--formant-filter-expression-position") {
+            if (argument >= arguments.size()) {
+                error = "--formant-filter-expression-position requires a value in 0..1";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value) ||
+                value < 0.0F || value > 1.0F) {
+                error = "--formant-filter-expression-position must be in 0..1";
+                return false;
+            }
+            parsed.formant_filter.control_expression_enabled = true;
+            parsed.formant_filter.control_expression_position = value;
+            parsed.formant_filter.three_vowel_morph = true;
+            formant_filter_option_seen = true;
             continue;
         }
         if (option == "--plate-low-tone-db" ||
@@ -2355,6 +2379,11 @@ bool parse_wasapi_live_host_options(
     if (prime_bbd_delay_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::prime_bbd_delay) {
         error = "Prime BBD Delay controls require --effect prime-bbd-delay";
+        return false;
+    }
+    if (formant_filter_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::formant_filter) {
+        error = "Formant Filter expression controls require --effect formant-filter";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

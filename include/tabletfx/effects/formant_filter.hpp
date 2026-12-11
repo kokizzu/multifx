@@ -53,6 +53,11 @@ struct FormantFilterParameters {
     float control_lfo_rate_hz = 0.5F;
     float control_lfo_min_percent = 0.0F;
     float control_lfo_max_percent = 100.0F;
+    // Project-authored normalized software expression input. This maps heel
+    // 0.0 to Control 0% and toe 1.0 to Control 100%; it does not imply a
+    // physical controller/MIDI input route.
+    bool control_expression_enabled = false;
+    float control_expression_position = 0.0F;
     // Project choices based on the documented MUTE/THRU semantics. The guide
     // does not enumerate which modes the Formant block exposes on hardware.
     FormantBypassMode bypass_mode = FormantBypassMode::thru;

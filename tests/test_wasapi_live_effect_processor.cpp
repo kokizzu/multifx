@@ -5831,6 +5831,142 @@ bool test_pitch_sequence_wasapi_path() {
                   "local guitar DI produces the shared Pitch Sequence output in the WASAPI processor callback without allocation");
 }
 
+bool test_formant_filter_wasapi_option_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    if (!expect(!options.formant_filter.control_expression_enabled &&
+                    options.formant_filter.control_expression_position == 0.0F,
+                "Formant Filter Windows host keeps expression disabled at heel by default")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 5U> expression_args{
+        "--effect", "formant-filter",
+        "--formant-filter-control-expression",
+        "--formant-filter-expression-position", "0.75"};
+    if (!expect(parse_wasapi_live_host_options(expression_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::formant_filter &&
+                    options.formant_filter.control_expression_enabled &&
+                    options.formant_filter.three_vowel_morph &&
+                    options.formant_filter.control_expression_position == 0.75F,
+                "parse the static software expression position for Formant Filter")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 4U> out_of_range_args{
+        "--effect", "formant-filter",
+        "--formant-filter-expression-position", "1.01"};
+    constexpr std::array<std::string_view, 4U> wrong_effect_args{
+        "--effect", "peak-limiter",
+        "--formant-filter-expression-position", "0.5"};
+    return expect(!parse_wasapi_live_host_options(out_of_range_args, options, error) &&
+                      !parse_wasapi_live_host_options(wrong_effect_args, options, error),
+                  "reject out-of-range Formant expression and use on another effect");
+}
+
+bool test_formant_filter_wasapi_path() {
+    using tabletfx::FormantFilter;
+    using tabletfx::FormantFilterParameters;
+    using tabletfx::FormantVowel;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    FormantFilterParameters expression_parameters;
+    expression_parameters.three_vowel_morph = true;
+    expression_parameters.start_vowel = FormantVowel::aaa;
+    expression_parameters.middle_vowel = FormantVowel::iii;
+    expression_parameters.end_vowel = FormantVowel::ooo;
+    expression_parameters.control_expression_enabled = true;
+    expression_parameters.control_expression_position = 0.75F;
+    FormantFilterParameters manual_parameters = expression_parameters;
+    manual_parameters.control_expression_enabled = false;
+    manual_parameters.control_percent = 75.0F;
+
+    WasapiLiveEffectProcessor expression(WasapiLiveEffectId::formant_filter);
+    WasapiLiveEffectProcessor manual(WasapiLiveEffectId::formant_filter);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(expression.configure_formant_filter(expression_parameters) &&
+                    manual.configure_formant_filter(manual_parameters) &&
+                    !wrong_effect.configure_formant_filter(expression_parameters) &&
+                    expression.configure_runtime(runtime) &&
+                    manual.configure_runtime(runtime) &&
+                    expression.formant_filter_memory_bytes() ==
+                        manual.formant_filter_memory_bytes() &&
+                    expression.formant_filter_memory_bytes() ==
+                        sizeof(FormantFilter),
+                "prepare Formant Filter Windows callbacks with fixed effect state")) {
+        return false;
+    }
+
+    std::vector<float> fixture_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(fixture_samples, fixture_found) ||
+        !fixture_found) {
+        return expect(false,
+                      "load local prerecorded Guitar-TECHS DI for Formant Windows route");
+    }
+
+    FormantFilter reference(48000.0F, expression_parameters);
+    std::array<float, 256U> input{};
+    std::array<float, 256U> expression_output{};
+    std::array<float, 256U> manual_output{};
+    double difference_energy = 0.0;
+    double shared_dsp_error_energy = 0.0;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t offset = 0U; offset + input.size() <= fixture_samples.size();
+         offset += input.size()) {
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            input[sample] = fixture_samples[offset + sample] * 0.1F;
+        }
+        auto expected = input;
+        reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &expression, input.data(), 2U, expression_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &manual, input.data(), 2U, manual_output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double expression_manual_error =
+                static_cast<double>(expression_output[sample]) - manual_output[sample];
+            const double reference_error =
+                static_cast<double>(expression_output[sample]) - expected[sample];
+            const double effect_delta =
+                static_cast<double>(expression_output[sample]) - input[sample];
+            difference_energy += effect_delta * effect_delta;
+            shared_dsp_error_energy += reference_error * reference_error;
+            if (std::abs(expression_manual_error) > 1.0e-6) {
+                return expect(false,
+                              "software expression matches equivalent manual Control in Windows callback");
+            }
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double sample_count = static_cast<double>(fixture_samples.size());
+    const double effect_difference_rms = std::sqrt(difference_energy / sample_count);
+    const double shared_dsp_error_rms =
+        std::sqrt(shared_dsp_error_energy / sample_count);
+    std::printf(
+        "WASAPI_FORMANT_FILTER_GUITAR_FIXTURE frames=%zu "
+        "effect_difference_rms=%.8f shared_dsp_error_rms=%.8f "
+        "effect_state_bytes=%zu callback_allocations=%zu\n",
+        fixture_samples.size() / 2U, effect_difference_rms,
+        shared_dsp_error_rms, expression.formant_filter_memory_bytes(),
+        allocations_after - allocations_before);
+    return expect(effect_difference_rms > 1.0e-5 &&
+                      shared_dsp_error_rms < 1.0e-6 &&
+                      allocations_before == allocations_after &&
+                      !expression.callback_failed() &&
+                      !manual.callback_failed(),
+                  "local guitar DI follows shared Formant DSP without callback allocations");
+}
+
 int main() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
@@ -5862,6 +5998,8 @@ int main() {
     if (!test_tube_bias_tremolo_wasapi_path()) return 1;
     if (!test_pitch_sequence_option_parser()) return 1;
     if (!test_pitch_sequence_wasapi_path()) return 1;
+    if (!test_formant_filter_wasapi_option_parser()) return 1;
+    if (!test_formant_filter_wasapi_path()) return 1;
     if (!test_step_tremolo_option_parser()) return 1;
     if (!test_step_tremolo_wasapi_path()) return 1;
     if (!test_standard_delay_option_parser()) return 1;

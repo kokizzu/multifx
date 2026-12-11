@@ -125,16 +125,27 @@ void FormantFilter::set_parameters(FormantFilterParameters parameters) noexcept 
         parameters.control_lfo_min_percent, 0.0F, 0.0F, 100.0F);
     parameters.control_lfo_max_percent = bounded(
         parameters.control_lfo_max_percent, 100.0F, 0.0F, 100.0F);
+    parameters.control_expression_position = bounded(
+        parameters.control_expression_position, 0.0F, 0.0F, 1.0F);
+    if (parameters.control_expression_enabled) {
+        // Manual, LFO, and expression are exclusive sources for Control.
+        // Expression takes precedence for callers that set both flags.
+        parameters.control_lfo_enabled = false;
+    }
     if (parameters.bypass_mode != FormantBypassMode::mute) {
         parameters.bypass_mode = FormantBypassMode::thru;
     }
     parameters_ = parameters;
     control_lfo_phase_step_ = parameters_.control_lfo_rate_hz / sample_rate_;
 
-    const float control_percent = parameters_.three_vowel_morph &&
-                                  parameters_.control_lfo_enabled
-        ? control_lfo_value()
-        : parameters_.control_percent;
+    float control_percent = parameters_.control_percent;
+    if (parameters_.three_vowel_morph) {
+        if (parameters_.control_expression_enabled) {
+            control_percent = parameters_.control_expression_position * 100.0F;
+        } else if (parameters_.control_lfo_enabled) {
+            control_percent = control_lfo_value();
+        }
+    }
     set_formant_coefficients(control_percent);
 
     target_mix_ = parameters_.mix;
@@ -315,8 +326,13 @@ void FormantFilter::reset() noexcept {
     }
     control_lfo_phase_ = 0.0F;
     control_lfo_update_remaining_ = 0U;
-    if (parameters_.three_vowel_morph && parameters_.control_lfo_enabled) {
-        set_formant_coefficients(control_lfo_value());
+    if (parameters_.three_vowel_morph) {
+        if (parameters_.control_expression_enabled) {
+            set_formant_coefficients(
+                parameters_.control_expression_position * 100.0F);
+        } else if (parameters_.control_lfo_enabled) {
+            set_formant_coefficients(control_lfo_value());
+        }
     }
     coefficients_ = target_coefficients_;
     mix_ = target_mix_;

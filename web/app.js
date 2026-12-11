@@ -6909,6 +6909,9 @@ const formantFilterControlValue = document.querySelector("#formant-filter-contro
 const formantFilterControlSource = document.querySelector("#formant-filter-control-source");
 const formantFilterBypassMode = document.querySelector("#formant-filter-bypass-mode");
 const formantFilterControlLfoControls = document.querySelector("#formant-filter-control-lfo-controls");
+const formantFilterControlExpressionControls = document.querySelector("#formant-filter-control-expression-controls");
+const formantFilterExpressionPosition = document.querySelector("#formant-filter-expression-position");
+const formantFilterExpressionPositionValue = document.querySelector("#formant-filter-expression-position-value");
 const formantFilterControlLfoRate = document.querySelector("#formant-filter-control-lfo-rate-hz");
 const formantFilterControlLfoRateValue = document.querySelector("#formant-filter-control-lfo-rate-hz-value");
 const formantFilterControlLfoWaveform = document.querySelector("#formant-filter-control-lfo-waveform");
@@ -15175,7 +15178,7 @@ function updateNotchFilter() {
 
 function updateFormantFilter() {
   const morphMode = Number(formantFilterMode.value);
-  const controlLfoMode = Number(formantFilterControlSource.value);
+  const controlSourceMode = Number(formantFilterControlSource.value);
   const bypassMode = Number(formantFilterBypassMode.value);
   const values = [
     Number(formantFilterVowel.value),
@@ -15188,12 +15191,13 @@ function updateFormantFilter() {
     Number(formantFilterEndVowel.value),
     Number(formantFilterControl.value),
     Number(formantFilterBalance.value),
-    controlLfoMode,
+    controlSourceMode,
     Number(formantFilterControlLfoWaveform.value),
     Number(formantFilterControlLfoRate.value),
     Number(formantFilterControlLfoMin.value),
     Number(formantFilterControlLfoMax.value),
     bypassMode,
+    Number(formantFilterExpressionPosition.value) / 100,
   ];
   const vowels = ["A", "E", "I", "O", "U"];
   const morphVowels = ["AAA", "EEE", "III", "OHH", "OOO", "EHH", "AHH", "AWW", "UHH", "ERR"];
@@ -15205,8 +15209,10 @@ function updateFormantFilter() {
   const end = morphVowels[Math.round(values[7])];
   formantFilterVowel.closest("label").hidden = morphMode >= 0.5;
   formantFilterMorphControls.hidden = morphMode < 0.5;
-  formantFilterControl.closest("label").hidden = controlLfoMode >= 0.5;
-  formantFilterControlLfoControls.hidden = controlLfoMode < 0.5 || morphMode < 0.5;
+  formantFilterControl.closest("label").hidden = controlSourceMode >= 0.5;
+  formantFilterControlLfoControls.hidden = controlSourceMode !== 1 || morphMode < 0.5;
+  formantFilterControlExpressionControls.hidden =
+    controlSourceMode !== 2 || morphMode < 0.5;
   formantFilterVowelValue.value = morphMode >= 0.5
     ? `${start} → ${middle} → ${end}`
     : lower === upper || fraction < 0.005
@@ -15216,6 +15222,11 @@ function updateFormantFilter() {
   formantFilterControlLfoRateValue.value = `${values[12].toFixed(2)} Hz`;
   formantFilterControlLfoMinValue.value = `${Math.round(values[13])}%`;
   formantFilterControlLfoMaxValue.value = `${Math.round(values[14])}%`;
+  formantFilterExpressionPositionValue.value = values[16] <= 0
+    ? "0% · heel"
+    : values[16] >= 1
+      ? "100% · toe"
+      : `${Math.round(values[16] * 100)}%`;
   formantFilterQValue.value = values[1].toFixed(2);
   formantFilterMixValue.value = `${Math.round(values[2] * 100)}%`;
   formantFilterLevelValue.value = `${values[3].toFixed(1)} dB`;
@@ -16059,6 +16070,7 @@ for (const input of [notchFilterFrequency, notchFilterQ, notchFilterMix]) {
    for (const input of [formantFilterVowel, formantFilterMode,
   formantFilterStartVowel, formantFilterMiddleVowel, formantFilterEndVowel,
    formantFilterControl, formantFilterControlSource, formantFilterBypassMode,
+  formantFilterExpressionPosition,
    formantFilterControlLfoRate, formantFilterControlLfoWaveform,
    formantFilterControlLfoMin, formantFilterControlLfoMax,
    formantFilterQ, formantFilterMix, formantFilterLevel, formantFilterBalance]) {
@@ -25110,6 +25122,7 @@ async function runFormantControlLfoBrowserSmokeTest(reference, captureView, capt
   const previousControls = [formantFilterVowel, formantFilterMode,
     formantFilterStartVowel, formantFilterMiddleVowel, formantFilterEndVowel,
     formantFilterControl, formantFilterControlSource, formantFilterBypassMode,
+    formantFilterExpressionPosition,
     formantFilterControlLfoRate, formantFilterControlLfoWaveform,
     formantFilterControlLfoMin, formantFilterControlLfoMax,
     formantFilterQ, formantFilterMix, formantFilterLevel,
@@ -25230,22 +25243,59 @@ async function runFormantControlLfoBrowserSmokeTest(reference, captureView, capt
     const differenceRms = Math.sqrt(differenceSquares / Math.max(1, lfo.length));
     const sent = postedMessages.filter((message) =>
       message.type === "formant-filter").at(-1)?.value;
-    if (sent?.length !== 16 || sent[10] !== 1 || sent[11] !== 1 ||
+    if (sent?.length !== 17 || sent[10] !== 1 || sent[11] !== 1 ||
         sent[12] !== 2 || sent[13] !== 0 || sent[14] !== 100 ||
-        sent[15] !== 0 ||
+        sent[15] !== 0 || sent[16] !== 0 ||
         peak < 1e-5 || activeSamples < 32 || differenceRms < 1e-3) {
       throw new Error(`Formant Control LFO settings or Play output failed: ${JSON.stringify({sent, peak, activeSamples, differenceRms})}`);
+    }
+
+    formantFilterControlSource.value = "2";
+    formantFilterExpressionPosition.value = "0";
+    updateFormantFilter();
+    if (!formantFilterControl.closest("label").hidden ||
+        !formantFilterControlLfoControls.hidden ||
+        formantFilterControlExpressionControls.hidden) {
+      throw new Error("Expression source did not replace manual/LFO Control with its software input.");
+    }
+    const heel = await capture();
+    formantFilterExpressionPosition.value = "100";
+    formantFilterExpressionPosition.dispatchEvent(
+      new Event("input", { bubbles: true }),
+    );
+    const toe = await capture();
+    let expressionPeak = 0;
+    let expressionActiveSamples = 0;
+    let expressionDifferenceSquares = 0;
+    for (let i = 0; i < heel.length; i += 1) {
+      expressionPeak = Math.max(expressionPeak, Math.abs(toe[i]));
+      if (Math.abs(toe[i]) > 1e-6) expressionActiveSamples += 1;
+      const difference = toe[i] - heel[i];
+      expressionDifferenceSquares += difference * difference;
+    }
+    const expressionDifferenceRms = Math.sqrt(
+      expressionDifferenceSquares / Math.max(1, heel.length),
+    );
+    const expressionSent = postedMessages.filter((message) =>
+      message.type === "formant-filter").at(-1)?.value;
+    if (expressionSent?.length !== 17 || expressionSent[10] !== 2 ||
+        expressionSent[15] !== 0 || expressionSent[16] !== 1 ||
+        expressionPeak < 1e-5 || expressionActiveSamples < 32 ||
+        expressionDifferenceRms < 1e-3) {
+      throw new Error(`Formant Expression mapping or Play output failed: ${JSON.stringify({sent: expressionSent, peak: expressionPeak, activeSamples: expressionActiveSamples, differenceRms: expressionDifferenceRms})}`);
     }
     return {
       category: "Filters & wah",
       effectIndex,
-      controlSource: "Triangle LFO",
+      controlSource: "Triangle LFO and software expression input",
       lfoRateHz: sent[12],
       controlRangePercent: [sent[13], sent[14]],
+      expressionPosition: expressionSent[16],
+      expressionHeelToToeDifferenceRms: expressionDifferenceRms,
       bypassMode: sent[15] === 0 ? "Thru (project default)" : "Mute",
       thruPeak,
       mutePeak,
-      playCaptures: 4,
+      playCaptures: 6,
       effectMemoryBytes: effectMemory[effectIndex],
       peak,
       activeSamples,
@@ -25258,6 +25308,7 @@ async function runFormantControlLfoBrowserSmokeTest(reference, captureView, capt
       [formantFilterVowel, formantFilterMode, formantFilterStartVowel,
         formantFilterMiddleVowel, formantFilterEndVowel, formantFilterControl,
          formantFilterControlSource, formantFilterBypassMode,
+         formantFilterExpressionPosition,
          formantFilterControlLfoRate,
         formantFilterControlLfoWaveform, formantFilterControlLfoMin,
         formantFilterControlLfoMax, formantFilterQ, formantFilterMix,

@@ -731,7 +731,27 @@ The project adds resonant-delay to the categorized Delay picker as an independen
 
 The June 2023 Fractal Audio Blocks Guide (pp. 3, 51) documents one Formant type, up to two instances on FM9, stereo-in/stereo-out processing with left/right channels handled independently, Start/Middle/End vowel selections, Resonance, and a Control that places Start at minimum, Middle at center, and End at maximum. The documented vowel labels are AAA (bat), EEE (bait), III (beet), OHH (boat), OOO (boot), EHH (bet), AHH (spa), AWW (bought), UHH (but), and ERR (bert). The guide also lists Mix, Level, Balance, Bypass, and Bypass Mode. It publishes no numeric bounds/defaults or formant profile data; v12.0 firmware notes list FM9 Original/Turbo but do not name Mark II Turbo, and installed firmware is unknown. Sources: https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf and https://www.fractalaudio.com/fm9-downloads/.
 
-The existing categorized Filter block keeps its generic project-authored A/E/I/O/U sweep and adds Start/Middle/End selectors using those ten labels plus a manual Control slider. It uses independent four-band state per channel. The profile frequencies/gains, Resonance Q range, Control 0–100% mapping, Mix, Level, Balance, and 10 ms parameter smoothing are project-authored; no Fractal DSP/settings or sound parity is claimed. The host's ordinary effect enable switch covers dry-through bypass, but selectable Bypass Mode and automated modifier/LFO/expression assignment are not implemented. It is not speech synthesis, note/speech tracking, automatic humanizer movement, or formant correction on pitch-shifted voices. Tests cover the generic and three-vowel profiles, bounds and non-finite controls, mix/level/balance, mono/stereo behavior, reset, smoothing across irregular blocks, invalid/extreme input, and no allocation. Browser/local-guitar and CLI/native verification are recorded with the implementation checkpoint. Human listening and device checks remain open.
+The existing categorized Filter block keeps its generic project-authored A/E/I/O/U sweep and adds Start/Middle/End selectors using those ten labels plus a manual Control slider. It uses independent four-band state per channel. The profile frequencies/gains, Resonance Q range, Control 0–100% mapping, Mix, Level, Balance, and 10 ms parameter smoothing are project-authored; no Fractal DSP/settings or sound parity is claimed. The host's ordinary effect enable switch covers dry-through bypass, but selectable Bypass Mode remains a project-authored subset; the software expression source is documented below, while a physical controller/MIDI route and Fractal modifier parity remain unimplemented. It is not speech synthesis, note/speech tracking, automatic humanizer movement, or formant correction on pitch-shifted voices. Tests cover the generic and three-vowel profiles, bounds and non-finite controls, mix/level/balance, mono/stereo behavior, reset, smoothing across irregular blocks, invalid/extreme input, and no allocation. Browser/local-guitar and CLI/native verification are recorded with the implementation checkpoint. Human listening and device checks remain open.
+
+## Fractal FM9-family Formant Control expression source (2026-12-12)
+
+The November 2026 Blocks Guide, printed p. 51, says Formant Control can be
+assigned to an LFO, expression pedal, or another modifier source, with Start,
+Mid, and End at the minimum, center, and maximum positions. It publishes no
+Formant-specific numeric range/default, scaling law, smoothing, DSP, or latency.
+Exact applicability to FM9 Mark II Turbo and installed firmware remain unknown.
+
+TabletFX keeps Manual as the default and adds a project-authored software Expression source to the existing
+Formant Filter picker ID 43. Browser/WASM heel 0% maps to Control 0%; toe 100%
+maps to Control 100%. The existing 10 ms filter transition is retained. CLI and
+Windows WASAPI accept a static software position at startup; the browser slider
+supports interactive control changes. There is no physical controller/MIDI
+input route, and this does not claim Fractal modifier mapping or algorithm,
+settings, or DSP parity. Native, offline CLI, browser/WASM prerecorded-guitar
+Play, and Windows host checks are part of the implementation checkpoint; see
+`LATENCY_AND_QUALITY.md` for measured CPU, memory, latency, and allocations.
+Human listening, physical controller input, and target-device timing remain
+open.
 
 ## Harmonic Resonator (2026-11-22)
 

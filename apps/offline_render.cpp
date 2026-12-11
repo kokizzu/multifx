@@ -2216,6 +2216,12 @@ Options parse_options(int argc, char** argv, int first) {
             options.formant_filter_enabled = true;
             continue;
         }
+        if (key == "--formant-filter-control-expression") {
+            options.formant_filter.control_expression_enabled = true;
+            options.formant_filter.three_vowel_morph = true;
+            options.formant_filter_enabled = true;
+            continue;
+        }
         if (key == "--formant-filter-control-lfo") {
             options.formant_filter.control_lfo_enabled = true;
             options.formant_filter.three_vowel_morph = true;
@@ -4142,6 +4148,12 @@ Options parse_options(int argc, char** argv, int first) {
             options.formant_filter.three_vowel_morph = true;
             options.formant_filter_enabled = true;
         }
+        else if (key == "--formant-filter-expression-position") {
+            options.formant_filter.control_expression_position = value;
+            options.formant_filter.control_expression_enabled = true;
+            options.formant_filter.three_vowel_morph = true;
+            options.formant_filter_enabled = true;
+        }
         else if (key == "--formant-filter-balance-percent") {
             options.formant_filter.balance_percent = value;
             options.formant_filter_enabled = true;
@@ -5926,6 +5938,27 @@ void run_bench() {
         return std::make_unique<tabletfx::FormantFilter>(
             static_cast<float>(sample_rate), parameters);
     }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("formant-filter-three-vowel-manual", [=] {
+        tabletfx::FormantFilterParameters parameters;
+        parameters.three_vowel_morph = true;
+        parameters.start_vowel = tabletfx::FormantVowel::aaa;
+        parameters.middle_vowel = tabletfx::FormantVowel::iii;
+        parameters.end_vowel = tabletfx::FormantVowel::ooo;
+        parameters.control_percent = 75.0F;
+        return std::make_unique<tabletfx::FormantFilter>(
+            static_cast<float>(sample_rate), parameters);
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("formant-filter-control-expression", [=] {
+        tabletfx::FormantFilterParameters parameters;
+        parameters.three_vowel_morph = true;
+        parameters.start_vowel = tabletfx::FormantVowel::aaa;
+        parameters.middle_vowel = tabletfx::FormantVowel::iii;
+        parameters.end_vowel = tabletfx::FormantVowel::ooo;
+        parameters.control_expression_enabled = true;
+        parameters.control_expression_position = 0.75F;
+        return std::make_unique<tabletfx::FormantFilter>(
+            static_cast<float>(sample_rate), parameters);
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
     benchmark_one("fractal-touch-wah-mix-project-authored", [=] {
         tabletfx::StereoFilterParameters parameters;
         parameters.type = tabletfx::StereoFilterType::TouchWahFilter;
@@ -7104,6 +7137,8 @@ void print_usage() {
                      " [--formant-filter-middle-vowel-index 0..9]"
                      " [--formant-filter-end-vowel-index 0..9]"
                      " [--formant-filter-control-percent 0..100]"
+                     " [--formant-filter-control-expression]"
+                     " [--formant-filter-expression-position 0..1]"
                       " [--formant-filter-control-lfo]"
                       " [--formant-filter-control-lfo-waveform-index 0..2]"
                       " [--formant-filter-control-lfo-rate-hz 0.05..8]"

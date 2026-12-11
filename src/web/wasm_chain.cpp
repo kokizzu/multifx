@@ -5549,12 +5549,13 @@ public:
                                   float mix, float level_db, float morph_mode,
                                   float start_vowel, float middle_vowel,
                                   float end_vowel, float control_percent,
-                                  float balance_percent, float control_lfo_mode,
+                                  float balance_percent, float control_source_mode,
                                   float control_lfo_waveform,
                                   float control_lfo_rate_hz,
                                   float control_lfo_min_percent,
                                   float control_lfo_max_percent,
-                                  float bypass_mode) noexcept {
+                                  float bypass_mode,
+                                  float expression_position) noexcept {
         tabletfx::FormantFilterParameters parameters;
         parameters.vowel_position = vowel_position;
         parameters.resonance_q = resonance_q;
@@ -5574,7 +5575,13 @@ public:
         parameters.end_vowel = vowel(end_vowel);
         parameters.control_percent = control_percent;
         parameters.balance_percent = balance_percent;
-        parameters.control_lfo_enabled = control_lfo_mode >= 0.5F;
+        const int control_source = std::isfinite(control_source_mode)
+            ? std::clamp(static_cast<int>(std::lround(control_source_mode)),
+                         0, 2)
+            : 0;
+        parameters.control_lfo_enabled = control_source == 1;
+        parameters.control_expression_enabled = control_source == 2;
+        parameters.control_expression_position = expression_position;
         const int waveform = std::isfinite(control_lfo_waveform)
             ? std::clamp(static_cast<int>(std::lround(control_lfo_waveform)),
                          0, 2)
@@ -8380,15 +8387,17 @@ TABLETFX_WASM_EXPORT void tf_chain_set_formant_filter(
     void* opaque, float vowel_position, float resonance_q, float mix,
     float level_db, float morph_mode, float start_vowel, float middle_vowel,
     float end_vowel, float control_percent, float balance_percent,
-    float control_lfo_mode, float control_lfo_waveform,
+    float control_source_mode, float control_lfo_waveform,
     float control_lfo_rate_hz, float control_lfo_min_percent,
-    float control_lfo_max_percent, float bypass_mode) noexcept {
+    float control_lfo_max_percent, float bypass_mode,
+    float expression_position) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_formant_filter(
             vowel_position, resonance_q, mix, level_db, morph_mode, start_vowel,
             middle_vowel, end_vowel, control_percent, balance_percent,
-            control_lfo_mode, control_lfo_waveform, control_lfo_rate_hz,
-            control_lfo_min_percent, control_lfo_max_percent, bypass_mode);
+            control_source_mode, control_lfo_waveform, control_lfo_rate_hz,
+            control_lfo_min_percent, control_lfo_max_percent, bypass_mode,
+            expression_position);
     }
 }
 

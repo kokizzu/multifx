@@ -867,3 +867,36 @@ Sources checked 2026-12-11:
 - [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026 cover; Plex Delay Mix page printed p. 90; lists Bypass, Bypass Mode, and spillover, without Plex-specific choices/defaults.
 - [FM9 downloads and firmware](https://www.fractalaudio.com/fm9-downloads/) — v12.0 listing for Original/Turbo; does not separately establish Mark II Turbo applicability.
 - [FM9 Mark II Turbo product page](https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit) — exact comparison candidate.
+
+## FM9-family Formant Control expression source (2026-12-12)
+
+The November 2026 Fractal Audio Blocks Guide, printed p. 51, says Formant
+Control can be assigned to an LFO, expression pedal, or another modifier source.
+It places Start at the counterclockwise endpoint, Mid at 12 o'clock, and End at
+the fully clockwise endpoint. The Guide publishes no Formant-specific control
+range/default, scaling law, smoothing, latency, or DSP cost. Its family-level
+scope includes FM9, but the official FM9 Downloads page lists v12.0 for FM9
+Original/Turbo without separately naming Mark II Turbo; the comparison unit's
+installed firmware is unknown.
+
+TabletFX keeps Manual as the default and now adds a project-authored **Expression · software input** source to
+the existing Formant Filter (Filters & wah, picker ID 43). A normalized slider
+maps 0.0/heel to Control 0% and 1.0/toe to Control 100%; a software input change
+uses the existing 10 ms smoothing. The browser/WASM path updates coefficients
+on control changes, so it adds no expression-specific per-sample calculation,
+audio buffer, or fixed latency. The offline CLI supports an explicit source and
+static position; Windows WASAPI exposes the same static startup selection.
+There is no physical expression-pedal or MIDI input route, and this project
+mapping is not Fractal modifier assignment or DSP/settings/sound parity.
+
+Native, offline-CLI, browser/WASM Play with local prerecorded Guitar-TECHS DI,
+Windows host tests, and MinGW cross-build cover the path. Effect state and
+callback-budget measurements are recorded in `LATENCY_AND_QUALITY.md`; they are
+project processor measurements, not Fractal DSP or target-device performance.
+Human listening, physical controller input, exact Mark II Turbo applicability,
+installed firmware, and sustained target-device timing remain open.
+
+Source checked 2026-12-12:
+
+- [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) — November 2026, Formant Control, printed p. 51.
+- [FM9 Downloads and firmware compatibility](https://www.fractalaudio.com/fm9-downloads/) — v12.0 listing for FM9 Original/Turbo; Mark II Turbo is not named separately.

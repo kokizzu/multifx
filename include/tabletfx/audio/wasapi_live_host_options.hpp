@@ -41,6 +41,7 @@ struct WasapiLiveHostOptions {
     effects::PolySustainParameters poly_sustain{};
     PrimeBbdDelayParameters prime_bbd_delay{};
     effects::PitchSequenceParameters pitch_sequence{};
+    FormantFilterParameters formant_filter{};
     XR1GlobalEQParameters output_eq{};
 
     WasapiLiveHostOptions() noexcept { output_eq.bypass = true; }

@@ -1,5 +1,60 @@
 # Latency, quality, and DSP-load protocol
 
+## Fractal FM9-family Formant Control software Expression source (2026-12-12)
+
+The November 2026 Fractal Audio Blocks Guide, printed p. 51, says Formant
+Control can be assigned to an LFO, expression pedal, or another modifier source.
+It places Start, Mid, and End at the minimum, center, and maximum positions.
+The Guide publishes no Formant-specific control range/default, scaling law,
+DSP cost, or latency. Exact FM9 Mark II Turbo applicability and installed
+firmware remain unknown. [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=52)
+
+The existing project-authored Formant Filter at Filters & wah picker ID 43
+keeps Manual as the default and adds a software Expression source. In three-
+vowel mode, normalized software position 0.0/heel maps to Control 0% and
+1.0/toe maps to Control 100%. The browser slider changes position interactively;
+the offline CLI and Windows WASAPI live host accept a static startup position.
+The existing 10 ms parameter transition remains. The software input adds no
+per-sample expression calculation, audio buffer, fixed latency, or process-time
+allocation; the physical expression pedal/MIDI input route is not implemented.
+These mappings are project-authored and do not claim Fractal modifier mapping,
+settings, algorithm, or DSP parity.
+
+`make -s test-formant-filter` passes the native source-selection, heel/toe,
+manual-equivalence, sanitization, state-size, and no-allocation checks. The
+offline CLI regression confirms heel and toe output each match the equivalent
+manual Control endpoint within 0.000001 maximum sample error. The full
+`make -s web-test-formant-control-lfo` passes documentation validation, fixture
+and descriptor checks, Chrome startup, all 168 CTests (including the CLI
+regression), WASM build, and HeadlessChrome 151 Play with 48,000 frames of
+local prerecorded Guitar-TECHS DI. Its six captures cover manual, LFO, bypass,
+and expression endpoints; heel-to-toe output-difference RMS is 0.0554548,
+output peak is 0.1620754, and active WASM effect memory is 676 B. This is an
+output-change check, not a listening-quality or Fractal-parity result.
+`make -s test-windows-host` passes 1/1; its 48,000-frame local-guitar callback
+matches the shared processor exactly, reports 696 B effect state, and performs
+zero callback allocations. `make -s windows-cross-build` passes all 108 MinGW
+build steps. Physical Windows endpoint playback and physical controller input
+remain untested.
+
+The matched Release benchmark on an AMD Ryzen 9 5950X used 48 kHz stereo,
+128-frame callbacks (2.6667 ms budget), 2,000 warm-up and 5,000 measured calls.
+It reports isolated processor-call time as a percentage of one callback budget:
+
+| Profile | p50 / p95 / p99 / p99.9 / max (%) | State |
+|---|---:|---:|
+| Three-vowel Manual Control at 75% | 0.0964 / 0.0968 / 0.1631 / 0.3473 / 0.7650 | 696 B |
+| Software Expression at 75% | 0.0964 / 0.0975 / 0.0979 / 0.3266 / 0.4485 | 696 B |
+
+The single-run p95 difference is +0.0007 percentage points; that does not
+resolve a stable incremental CPU cost. The measured maximum for both profiles
+is below the callback budget. Active browser state is 676 B, 8 B above the
+previous published 668 B state. These figures describe this isolated project
+processor on one desktop CPU; they are not full-chain/device CPU, a real-time
+guarantee, or Fractal DSP usage. Sustained target-device timing, physical
+expression-controller input, hardware comparison, and human listening remain
+open.
+
 ## Fender Tone Master Pro Seamless Tap Tempo — project-authored standard Delay control (2026-12-11)
 
 Fender's firmware history, checked 2026-12-11, lists v1.8.87 (2026-11-23).

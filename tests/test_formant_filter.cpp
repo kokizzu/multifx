@@ -54,7 +54,9 @@ void test_defaults_bounds_and_memory() {
                     tabletfx::FormantControlLfoWaveform::sine &&
                 defaults.control_lfo_rate_hz == 0.5F &&
                 defaults.control_lfo_min_percent == 0.0F &&
-                defaults.control_lfo_max_percent == 100.0F,
+                defaults.control_lfo_max_percent == 100.0F &&
+                !defaults.control_expression_enabled &&
+                defaults.control_expression_position == 0.0F,
             "project-authored defaults changed");
     require(filter.memory_bytes() == sizeof(filter),
             "fixed-state memory report is incorrect");
@@ -225,6 +227,58 @@ void test_control_lfo_moves_three_vowel_morph() {
     }
 }
 
+void test_expression_assignment_drives_three_vowel_control() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 12000U;
+    constexpr std::size_t split = 6000U;
+    tabletfx::FormantFilterParameters expression_parameters;
+    expression_parameters.three_vowel_morph = true;
+    expression_parameters.start_vowel = tabletfx::FormantVowel::aaa;
+    expression_parameters.middle_vowel = tabletfx::FormantVowel::iii;
+    expression_parameters.end_vowel = tabletfx::FormantVowel::ooo;
+    expression_parameters.control_expression_enabled = true;
+    expression_parameters.control_expression_position = 0.0F;
+
+    tabletfx::FormantFilterParameters manual_parameters = expression_parameters;
+    manual_parameters.control_expression_enabled = false;
+    manual_parameters.control_percent = 0.0F;
+    tabletfx::FormantFilter expression_filter(sample_rate, expression_parameters);
+    tabletfx::FormantFilter manual_filter(sample_rate, manual_parameters);
+    auto expression_audio = tone(sample_rate, 430.0F, frames);
+    auto manual_audio = expression_audio;
+    expression_filter.process(
+        std::span<float>(expression_audio.data(), split), 1U);
+    manual_filter.process(std::span<float>(manual_audio.data(), split), 1U);
+
+    expression_parameters.control_expression_position = 1.0F;
+    manual_parameters.control_percent = 100.0F;
+    expression_filter.set_parameters(expression_parameters);
+    manual_filter.set_parameters(manual_parameters);
+    expression_filter.process(
+        std::span<float>(expression_audio.data() + split, frames - split), 1U);
+    manual_filter.process(
+        std::span<float>(manual_audio.data() + split, frames - split), 1U);
+    for (std::size_t sample = 0U; sample < frames; ++sample) {
+        require(std::abs(expression_audio[sample] - manual_audio[sample]) <
+                    1.0e-7F,
+                "expression heel/toe sweep must match equivalent manual Control");
+    }
+
+    expression_parameters.control_expression_position = 0.5F;
+    expression_filter.set_parameters(expression_parameters);
+    const auto midpoint = expression_filter.parameters();
+    require(midpoint.control_expression_enabled &&
+                midpoint.control_expression_position == 0.5F &&
+                expression_filter.memory_bytes() == sizeof(expression_filter),
+            "expression position must be retained in fixed effect state");
+
+    expression_parameters.control_expression_position =
+        std::numeric_limits<float>::quiet_NaN();
+    expression_filter.set_parameters(expression_parameters);
+    require(expression_filter.parameters().control_expression_position == 0.0F,
+            "non-finite expression input must return to heel safely");
+}
+
 void test_stereo_balance_is_smoothed_and_mono_safe() {
     tabletfx::FormantFilterParameters parameters;
     parameters.mix = 0.0F;
@@ -335,9 +389,8 @@ void test_smoothing_block_invariance_invalid_samples_and_layout() {
 void test_process_does_not_allocate() {
     tabletfx::FormantFilterParameters parameters;
     parameters.three_vowel_morph = true;
-    parameters.control_lfo_enabled = true;
-    parameters.control_lfo_waveform =
-        tabletfx::FormantControlLfoWaveform::triangle;
+    parameters.control_expression_enabled = true;
+    parameters.control_expression_position = 0.75F;
     tabletfx::FormantFilter filter(48000.0F, parameters);
     std::array<float, 256> audio{};
     const std::size_t before = allocation_count.load();
@@ -394,6 +447,7 @@ int main() {
         test_formant_profiles_change_spectral_response();
         test_three_vowel_morph_changes_profiles_and_clamps_controls();
         test_control_lfo_moves_three_vowel_morph();
+        test_expression_assignment_drives_three_vowel_control();
         test_stereo_balance_is_smoothed_and_mono_safe();
         test_mix_level_reset_and_stereo_isolation();
         test_smoothing_block_invariance_invalid_samples_and_layout();

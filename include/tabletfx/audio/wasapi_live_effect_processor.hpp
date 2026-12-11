@@ -32,6 +32,7 @@
 #include "tabletfx/effects/multi_delay.hpp"
 #include "tabletfx/effects/plex_delay.hpp"
 #include "tabletfx/effects/prime_bbd_delay.hpp"
+#include "tabletfx/effects/formant_filter.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/xr1_global_eq.hpp"
@@ -88,6 +89,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     tesselator_delay,
     poly_sustain,
     prime_bbd_delay,
+    formant_filter,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -199,6 +201,11 @@ public:
     // Configure the project Prime BBD Delay before WASAPI startup.
     [[nodiscard]] bool configure_prime_bbd_delay(
         const PrimeBbdDelayParameters& parameters) noexcept;
+    // Configure the project Formant Filter before WASAPI startup. Expression
+    // position is a static software input supplied by host options, not a
+    // physical controller/MIDI event route.
+    [[nodiscard]] bool configure_formant_filter(
+        const FormantFilterParameters& parameters) noexcept;
     // Queue one project band bypass change. The audio callback consumes it and
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
@@ -235,6 +242,7 @@ public:
     [[nodiscard]] std::size_t multi_delay_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t poly_sustain_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t prime_bbd_delay_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t formant_filter_memory_bytes() const noexcept;
     // Latest compressor attenuation snapshot, excluding makeup/output gain.
     // The audio callback publishes it with a lock-free atomic store.
     [[nodiscard]] float compressor_gain_reduction_db() const noexcept {
@@ -299,6 +307,7 @@ private:
     TesselatorParameters tesselator_delay_config_{};
     effects::PolySustainParameters poly_sustain_config_{};
     PrimeBbdDelayParameters prime_bbd_delay_config_{};
+    FormantFilterParameters formant_filter_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
     std::unique_ptr<PlateReverb> plate_reverb_;
@@ -320,6 +329,7 @@ private:
     std::unique_ptr<TesselatorDelay> tesselator_delay_;
     std::unique_ptr<effects::PolySustain> poly_sustain_;
     std::unique_ptr<PrimeBbdDelay> prime_bbd_delay_;
+    std::unique_ptr<FormantFilter> formant_filter_;
     effects::PitchSequenceParameters pitch_sequence_config_{};
     std::unique_ptr<effects::PitchSequence> pitch_sequence_;
     std::unique_ptr<Effect> compressor_effect_;
