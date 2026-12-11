@@ -135,6 +135,33 @@ bool parse_signed(std::string_view text, int& value) noexcept {
     return true;
 }
 
+bool parse_feedbacker_type(std::string_view text,
+                           effects::FeedbackerType& type) noexcept {
+    using Type = effects::FeedbackerType;
+    if (text == "octave-down") type = Type::OctaveDown;
+    else if (text == "unison") type = Type::Unison;
+    else if (text == "octave-up") type = Type::OctaveUp;
+    else if (text == "octave-fifth") type = Type::OctaveAndFifth;
+    else if (text == "two-octaves") type = Type::TwoOctaves;
+    else if (text == "two-octaves-third") type = Type::TwoOctavesAndThird;
+    else if (text == "two-octaves-fifth") type = Type::TwoOctavesAndFifth;
+    else if (text == "two-octaves-seventh") type = Type::TwoOctavesAndSeventh;
+    else if (text == "mid-to-low") type = Type::MidToLow;
+    else if (text == "high-to-low") type = Type::HighToLow;
+    else if (text == "random-onset") type = Type::RandomOnset;
+    else return false;
+    return true;
+}
+
+bool parse_feedbacker_dry_kill(std::string_view text,
+                               effects::FeedbackerDryKill& mode) noexcept {
+    if (text == "off") mode = effects::FeedbackerDryKill::Off;
+    else if (text == "on") mode = effects::FeedbackerDryKill::On;
+    else if (text == "always") mode = effects::FeedbackerDryKill::Always;
+    else return false;
+    return true;
+}
+
 bool parse_guitar_eq_layout(std::string_view text,
                             GuitarGraphicEQLayout& layout) noexcept {
     if (text == "5") layout = GuitarGraphicEQLayout::FiveBand;
@@ -215,6 +242,7 @@ bool parse_wasapi_live_host_options(
     bool stereo_harmonic_tremolo_option_seen = false;
     bool mice_distortion_option_seen = false;
     bool tone_master_tube_bias_tremolo_option_seen = false;
+    bool stadium_feedbacker_option_seen = false;
     bool pitch_sequence_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -1113,6 +1141,96 @@ bool parse_wasapi_live_host_options(
             tone_master_tube_bias_tremolo_option_seen = true;
             continue;
         }
+        if (option == "--feedbacker-enabled") {
+            bool enabled = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = "--feedbacker-enabled requires on or off";
+                return false;
+            }
+            parsed.stadium_feedbacker_enabled = enabled;
+            stadium_feedbacker_option_seen = true;
+            continue;
+        }
+        if (option == "--feedbacker-type") {
+            if (argument >= arguments.size() ||
+                !parse_feedbacker_type(arguments[argument++],
+                                       parsed.stadium_feedbacker.type)) {
+                error = "--feedbacker-type requires octave-down, unison, octave-up, octave-fifth, two-octaves, two-octaves-third, two-octaves-fifth, two-octaves-seventh, mid-to-low, high-to-low, or random-onset";
+                return false;
+            }
+            stadium_feedbacker_option_seen = true;
+            continue;
+        }
+        if (option == "--feedbacker-dry-kill") {
+            if (argument >= arguments.size() ||
+                !parse_feedbacker_dry_kill(
+                    arguments[argument++], parsed.stadium_feedbacker.dry_kill)) {
+                error = "--feedbacker-dry-kill requires off, on, or always";
+                return false;
+            }
+            stadium_feedbacker_option_seen = true;
+            continue;
+        }
+        if (option == "--feedbacker-feedback-gain" ||
+            option == "--feedbacker-attack-ms" ||
+            option == "--feedbacker-release-ms" ||
+            option == "--feedbacker-dry-level" ||
+            option == "--feedbacker-silence-threshold-db" ||
+            option == "--feedbacker-onset-threshold-db" ||
+            option == "--feedbacker-offset-threshold-db") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--feedbacker-feedback-gain") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--feedbacker-feedback-gain must be within 0..1";
+                    return false;
+                }
+                parsed.stadium_feedbacker.feedback_gain = value;
+            } else if (option == "--feedbacker-attack-ms") {
+                if (value < 0.0F || value > 2000.0F) {
+                    error = "--feedbacker-attack-ms must be within 0..2000 ms";
+                    return false;
+                }
+                parsed.stadium_feedbacker.attack_ms = value;
+            } else if (option == "--feedbacker-release-ms") {
+                if (value < 0.0F || value > 5000.0F) {
+                    error = "--feedbacker-release-ms must be within 0..5000 ms";
+                    return false;
+                }
+                parsed.stadium_feedbacker.release_ms = value;
+            } else if (option == "--feedbacker-dry-level") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--feedbacker-dry-level must be within 0..1";
+                    return false;
+                }
+                parsed.stadium_feedbacker.dry_level = value;
+            } else if (option == "--feedbacker-silence-threshold-db") {
+                if (value < -90.0F || value > 0.0F) {
+                    error = "--feedbacker-silence-threshold-db must be within -90..0 dBFS";
+                    return false;
+                }
+                parsed.stadium_feedbacker.silence_threshold_db = value;
+            } else if (option == "--feedbacker-onset-threshold-db") {
+                if (value < -72.0F || value > -6.0F) {
+                    error = "--feedbacker-onset-threshold-db must be within -72..-6 dBFS";
+                    return false;
+                }
+                parsed.stadium_feedbacker.onset_threshold_db = value;
+            } else {
+                if (value < 0.0F || value > 36.0F) {
+                    error = "--feedbacker-offset-threshold-db must be within 0..36 dB";
+                    return false;
+                }
+                parsed.stadium_feedbacker.offset_threshold_db = value;
+            }
+            stadium_feedbacker_option_seen = true;
+            continue;
+        }
         if (option == "--prime-drum-accent-select") {
             if (argument >= arguments.size()) {
                 error = "--prime-drum-accent-select requires kick, snare, hi-hat, tom, or crash";
@@ -1751,6 +1869,11 @@ bool parse_wasapi_live_host_options(
         parsed.selected_effect !=
             WasapiLiveEffectId::tone_master_tube_bias_tremolo) {
         error = "Tube Bias Tremolo controls require --effect tone-master-tube-bias-tremolo";
+        return false;
+    }
+    if (stadium_feedbacker_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::stadium_feedbacker) {
+        error = "Feedbacker controls require --effect stadium-feedbacker";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

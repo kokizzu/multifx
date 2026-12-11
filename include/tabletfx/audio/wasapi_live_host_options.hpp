@@ -33,6 +33,8 @@ struct WasapiLiveHostOptions {
     StereoHarmonicTremoloParameters stereo_harmonic_tremolo{};
     MiceDistortionParameters mice_distortion{};
     ToneMasterTubeBiasTremoloParameters tone_master_tube_bias_tremolo{};
+    effects::FeedbackerParameters stadium_feedbacker{};
+    bool stadium_feedbacker_enabled = false;
     effects::PitchSequenceParameters pitch_sequence{};
     XR1GlobalEQParameters output_eq{};
 

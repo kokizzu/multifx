@@ -37,7 +37,7 @@ void print_usage(const char* executable) {
                  "four-band-resonator|multi-delay|room-reverb|hall-reverb|plex-delay|"
                  "rhythm-tap-delay|chorus|delay|step-tremolo|pitch-sequence|"
                  "stereo-harmonic-tremolo|mice-distortion|"
-                 "tone-master-tube-bias-tremolo]"
+                 "tone-master-tube-bias-tremolo|stadium-feedbacker]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -130,6 +130,16 @@ void print_usage(const char* executable) {
                  " [--tube-bias-tap-division <note-division>]"
                  " [--tube-bias-intensity 0..1]"
                  " [--tube-bias-level-db -24..12]"
+                 " [--feedbacker-enabled on|off]"
+                 " [--feedbacker-type <supported-project-type>]"
+                 " [--feedbacker-feedback-gain 0..1]"
+                 " [--feedbacker-attack-ms 0..2000]"
+                 " [--feedbacker-release-ms 0..5000]"
+                 " [--feedbacker-dry-kill off|on|always]"
+                 " [--feedbacker-dry-level 0..1]"
+                 " [--feedbacker-silence-threshold-db -90..0]"
+                 " [--feedbacker-onset-threshold-db -72..-6]"
+                 " [--feedbacker-offset-threshold-db 0..36]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -177,6 +187,9 @@ void print_usage(const char* executable) {
                  "all controls are project settings, not XR1/RAT values or parity.\n"
               << "tone-master-tube-bias-tremolo uses the project-authored tremolo "
                  "and settings, not Fender values, DSP, or sound parity.\n"
+              << "stadium-feedbacker uses the project-authored monophonic feedback "
+                 "oscillator and is bypassed unless --feedbacker-enabled on is set; "
+                 "it is not Line 6 DSP or sound parity.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
                  "Loudness mappings from the documented control roles; "
                  "defaults are Drive 0.25, Freq 0.5, Loudness 0 dB.\n"
@@ -354,6 +367,14 @@ int main(int argc, char** argv) {
         !processor.configure_tone_master_tube_bias_tremolo(
             options.tone_master_tube_bias_tremolo)) {
         std::cerr << "Could not configure Tube Bias Tremolo before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::stadium_feedbacker &&
+        !processor.configure_stadium_feedbacker(
+            options.stadium_feedbacker,
+            options.stadium_feedbacker_enabled)) {
+        std::cerr << "Could not configure Feedbacker before WASAPI startup.\n";
         return 1;
     }
 

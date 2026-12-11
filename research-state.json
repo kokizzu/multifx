@@ -56,10 +56,51 @@
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Add the six remaining separately queued existing-effect routes through the Windows WASAPI live host, one validated checkpoint at a time; preserve independent research queues.",
+    "next_feature": "Add the five remaining separately queued existing-effect routes through the Windows WASAPI live host, one validated checkpoint at a time; preserve independent research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
+    {
+      "name": "Windows WASAPI live-host route for project Feedbacker ID 148",
+      "date": "2026-12-11",
+      "device": "Line 6 Helix Stadium XL comparison candidate; installed hardware firmware is unknown.",
+      "feature": "Windows WASAPI selection, project-only CLI configuration, and callback processing for the existing project-authored Dynamics Feedbacker at picker ID 148; no picker row or active-model-count change.",
+      "picker_index": 148,
+      "display_number": 149,
+      "category": "Dynamics",
+      "project_controls": "Select --effect stadium-feedbacker. Processing is transparently bypassed by default and requires --feedbacker-enabled on. Project CLI controls include Unison (default), supported fixed/descending/Random Onset types, feedback gain, attack/release, Dry Kill, dry level, and silence/onset/offset thresholds. Values and bounds are project-authored. Random Trigger is not exposed because the host has no retrigger event input.",
+      "status": "The existing project effect is selectable, safely bypassed by default, and processes through the Windows live-host callback when enabled. Focused parser/default-bypass/callback tests, MinGW host/test build, full 168/168 CTests, documentation validation, JSON parsing, and research verification pass. Local Guitar-TECHS DI matches the shared DSP with zero callback allocations. Physical Windows endpoint playback remains manual.",
+      "official_sources": [
+        {
+          "title": "Helix Stadium Model Catalogue",
+          "revision": "Checked 2026-11-22; lists Feedbacker as a Mono Dynamics model first appearing in firmware v1.0. This route does not assert hardware control values or DSP parity.",
+          "url": "https://line6.com/helix-stadium-models/"
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "revision": "Current selector checked 2026-12-11; shared effects documentation has no Feedbacker-specific parameter table. Installed hardware firmware is unknown.",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+        },
+        {
+          "title": "Line 6 software model reference",
+          "revision": "Family-level Feedbacker control descriptions; not evidence of the current Stadium-specific controls or parameter ranges.",
+          "url": "https://line6.com/software/index.html?locale=nl_BE&name=Helix+Native&os=All&submit_form=set"
+        }
+      ],
+      "verification": {
+        "native": "make -s test passes all 168/168 CTests, 13 fixture-safety tests, six effect-descriptor tests, and documentation validation.",
+        "windows": "make -s test-windows-host checks project defaults, transparent disabled-route output, CLI control bounds/wrong-effect rejection, active callback output against shared Feedbacker DSP, local 48,000-frame Guitar-TECHS DI, and zero callback allocations. make -s windows-cross-build links the MinGW live host and test binary. Physical WASAPI endpoint playback is untested.",
+        "performance": "48 kHz stereo/128-frame Linux Release host-callback smoke over 1,024 active calls: processor object 5,760 B, effect state 200 B, p50/p95/p99/max 0.0769/0.1204/0.1253/0.2929% of the 2.667 ms budget, 0/1,024 deadline misses, 0 callback allocations, and no added sample latency. Local guitar-DI output-vs-dry RMS difference is 0.22728294 and shared-DSP error RMS is 0.00000000. These measurements exclude Windows endpoint/COM/device scheduling and are not Line 6 DSP estimates.",
+        "qualification": "The host omits Random Trigger because no retrigger event is connected. This existing mono-tracked project oscillator is not chord tracking or Stadium DSP/settings/sound parity. Human listening, physical Stadium comparison, installed firmware, and target-device timing remain open.",
+        "documentation": "brand/LINE6.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record document the route and limits. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify reports 189 completed checkpoints / 19 queued items; jq empty research-state.json and git diff --check pass."
+      },
+      "remaining": [
+        "Physical Windows endpoint playback and human listening remain manual.",
+        "Installed Stadium firmware and sustained Android/Linux/Windows target-device measurements remain unknown or untested.",
+        "Exact Stadium model-specific controls, numeric bounds/defaults, algorithm, chord tracking/reference selection, DSP cost, latency, and sound parity are not established."
+      ],
+      "qualification": "This adds a Windows host route for the existing project-authored Feedbacker role match only. It does not add picker membership or claim Line 6 settings, algorithm, DSP, tracking, or sound parity."
+    },
     {
       "name": "Windows WASAPI live-host route for project Tube Bias Tremolo ID 154",
       "date": "2026-12-11",
@@ -198,7 +239,7 @@
         "documentation": "FLAGSHIP_EFFECT_COMPARISON.md summarizes the audit; exact source revisions, limitations, and implementation details remain in brand/FRACTAL.md, brand/LINE6.md, and brand/HEADRUSH.md."
       },
       "remaining": [
-        "Implement and validate the six remaining queued Windows host routes one checkpoint at a time.",
+        "Implement and validate the five remaining queued Windows host routes one checkpoint at a time.",
         "Design and benchmark the Fractal Diffusor topology before implementation.",
         "Evaluate Formant expression/modifier routing, Stadium external detector buses, and Prime synchronized dual-input processing without inventing unpublished settings or algorithms."
       ],
@@ -5926,7 +5967,7 @@
         "https://github.com/kokizzu/multifx/blob/main/src/audio/wasapi_live_effect_processor.cpp",
         "https://github.com/kokizzu/multifx/blob/main/IMPLEMENTATION_CHECKLIST.md"
       ],
-      "status": "The initial audit found nine gaps while the registry had 28 selected-effect IDs. Pitch Sequence ID 74, Stereo Harmonic Tremolo ID 133, Mice Distortion ID 151, and Tube Bias Tremolo ID 154 have since been routed and validated, leaving six: Fractal Barber Pole Phaser ID 145, XR1 Wow Flutter ID 150, Stadium Feedbacker ID 148, Tesselator ID 140 and Poly Sustain ID 91, and HeadRush Prime BBD Delay ID 147. The current registry has 32 IDs. Route one existing processor per checkpoint, retain its project-authored defaults, test Windows callback behavior and MinGW build, and measure CPU/state/latency/allocations. The original audit itself was read-only and ran no tests/builds.",
+      "status": "The initial audit found nine gaps while the registry had 28 selected-effect IDs. Pitch Sequence ID 74, Stereo Harmonic Tremolo ID 133, Mice Distortion ID 151, Tube Bias Tremolo ID 154, and Feedbacker ID 148 have since been routed and validated, leaving five: Fractal Barber Pole Phaser ID 145, XR1 Wow Flutter ID 150, Tesselator ID 140 and Poly Sustain ID 91, and HeadRush Prime BBD Delay ID 147. The current registry has 33 IDs. Route one existing processor per checkpoint, retain its project-authored defaults, test Windows callback behavior and MinGW build, and measure CPU/state/latency/allocations. The original audit itself was read-only and ran no tests/builds.",
       "known_controls": "These are project host-coverage tasks for already implemented processors; use existing project parameter records and defaults. The manufacturer does not publish comparable DSP usage for these records.",
       "qualification": "Exposing an existing processor does not add picker membership, change active-model counts, or establish manufacturer settings, DSP, routing, or sound parity. Tesselator, Poly Sustain, and Prime BBD Delay have substantial existing state and remain after the small-state routes."
     },
@@ -8893,7 +8934,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Continue the six-model comparison with the six remaining individually tracked existing-effect Windows WASAPI routes in next_research. After those routes, resume source-backed DSP/control gaps and re-audit the selected comparison. Keep the separate expression-volume, footswitch-display, and general-research cursors unchanged.",
+    "next_feature": "Continue the six-model comparison with the five remaining individually tracked existing-effect Windows WASAPI routes in next_research. After those routes, resume source-backed DSP/control gaps and re-audit the selected comparison. Keep the separate expression-volume, footswitch-display, and general-research cursors unchanged.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }

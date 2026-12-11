@@ -159,6 +159,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::tone_master_tube_bias_tremolo;
         return true;
     }
+    if (text == "stadium-feedbacker") {
+        effect = WasapiLiveEffectId::stadium_feedbacker;
+        return true;
+    }
     return false;
 }
 
@@ -228,6 +232,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "mice-distortion";
     case WasapiLiveEffectId::tone_master_tube_bias_tremolo:
         return "tone-master-tube-bias-tremolo";
+    case WasapiLiveEffectId::stadium_feedbacker:
+        return "stadium-feedbacker";
     }
     return {};
 }
@@ -390,6 +396,18 @@ bool WasapiLiveEffectProcessor::configure_tone_master_tube_bias_tremolo(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_stadium_feedbacker(
+    const effects::FeedbackerParameters& parameters,
+    const bool enabled) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::stadium_feedbacker ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    stadium_feedbacker_config_ = parameters;
+    stadium_feedbacker_enabled_ = enabled;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_five_band_eq_band_enabled(
     std::size_t band, bool enabled) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::five_band_parametric_eq ||
@@ -499,6 +517,11 @@ WasapiLiveEffectProcessor::tone_master_tube_bias_tremolo_memory_bytes()
         : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::stadium_feedbacker_memory_bytes()
+    const noexcept {
+    return stadium_feedbacker_ ? stadium_feedbacker_->memory_bytes() : 0U;
+}
+
 bool WasapiLiveEffectProcessor::configure_runtime(
     const WasapiRuntimeInfo& runtime) noexcept {
     if (!supported_ || ready_.load(std::memory_order_acquire) ||
@@ -556,6 +579,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<MiceDistortion> prepared_mice_distortion;
     std::unique_ptr<ToneMasterTubeBiasTremolo>
         prepared_tone_master_tube_bias_tremolo;
+    std::unique_ptr<effects::Feedbacker> prepared_stadium_feedbacker;
     std::unique_ptr<Effect> prepared_compressor;
     bool guitar_graphic_eq_active = false;
     try {
@@ -676,6 +700,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                 std::make_unique<ToneMasterTubeBiasTremolo>(
                     sample_rate, tone_master_tube_bias_tremolo_config_);
         }
+        if (selected_effect_ == WasapiLiveEffectId::stadium_feedbacker) {
+            prepared_stadium_feedbacker = std::make_unique<effects::Feedbacker>(
+                sample_rate, processing_channels, stadium_feedbacker_config_);
+        }
         switch (selected_effect_) {
         case WasapiLiveEffectId::pedal_compressor:
             prepared_compressor = std::make_unique<PedalCompressor>(sample_rate);
@@ -778,6 +806,11 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_tone_master_tube_bias_tremolo, true)) {
         return false;
     }
+    if (prepared_stadium_feedbacker &&
+        !chain_.add(*prepared_stadium_feedbacker,
+                    stadium_feedbacker_enabled_)) {
+        return false;
+    }
     if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
         return false;
     }
@@ -817,6 +850,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     mice_distortion_ = std::move(prepared_mice_distortion);
     tone_master_tube_bias_tremolo_ =
         std::move(prepared_tone_master_tube_bias_tremolo);
+    stadium_feedbacker_ = std::move(prepared_stadium_feedbacker);
     compressor_effect_ = std::move(prepared_compressor);
     for (std::size_t band = 0U; band < five_band_eq_config_.bands.size(); ++band) {
         const bool enabled = five_band_eq_config_.bands[band].enabled;

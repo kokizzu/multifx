@@ -671,6 +671,26 @@ The separate project-authored Dynamics stage adds no fixed dry-path latency or p
 
 The native focused test covers type mapping, bounds/sanitization, retrigger, mono/stereo, reset, finite output, and no allocation in `process()`. `make test-offline-cli` checks an octave-up 220 Hz tone and rejects an invalid mode. `make web-test-feedbacker` passed the categorized 149-row picker, confirms the disabled HTML default, replays existing Guitar-TECHS DI through the browser/WASM chain, and reports changed active output (max difference 0.8228754, RMS difference 0.4645827, peak 0.6500028) with 168 B effect state. The browser/native shared-chain comparison also passed. `make windows-cross-build` compiles the new core and offline renderer with MinGW; it does not verify a native Windows app or device.
 
+### Windows WASAPI route (2026-12-11)
+
+The existing Dynamics ID 148 is available as `--effect stadium-feedbacker`.
+It is transparently bypassed by default; `--feedbacker-enabled on` explicitly
+activates processing. At 48 kHz stereo/128 frames, the effect state is **200 B**
+and the WASAPI processor object is **5,760 B**. A Linux Release smoke over
+1,024 active callbacks measured p50/p95/p99/max at
+**0.0769/0.1204/0.1253/0.2929%** of the 2.667 ms deadline, with **0/1,024**
+misses, **0** callback allocations, and **0** added sample latency. The figures
+include the host wrapper, bypassed output EQ, and limiter; they exclude Windows
+endpoint/COM/device scheduling and do not estimate Line 6's hardware DSP use.
+
+The route processed 48,000 frames from the existing local Guitar-TECHS stereo
+DI with output-vs-dry RMS difference **0.22728294**, shared-DSP comparison RMS
+error **0.00000000**, and no callback allocations. Random Trigger is not
+exposed because the host has no retrigger event input; no chord-tracking,
+reference-selection, or Stadium parity is claimed. `make -s test-windows-host`
+and `make -s windows-cross-build` pass. Physical Windows endpoint playback and
+human listening remain manual.
+
 Line 6's current Stadium Dynamic DSP guidance places Feedbacker in a polyphonic/high-DSP group limited to one per primary path, but gives no numeric cost. The project's callback-budget percentages above are not comparable to that vendor DSP budget. Full model-source qualifications and control gaps are in `FLAGSHIP_EFFECT_COMPARISON.md` and `RESEARCH.md`; algorithm, chord tracking, reference selection, installed firmware, sound, human listening, and target-device timing remain unverified.
 
 ## HeadRush Prime BBD Delay — standalone project-authored stage (2026-12-03)

@@ -269,6 +269,22 @@ response target. Improve or explicitly retain that tradeoff before treating
 Feedbacker as a low-latency priority. No chord-tracking quality or Stadium
 parity is established.
 
+The project-authored Feedback Generator above is distinct from the separate
+Feedbacker-inspired stage at Dynamics ID 148. Windows WASAPI now selects the
+existing latter stage with `--effect stadium-feedbacker`; its safe default is
+transparent bypass, and `--feedbacker-enabled on` explicitly activates it.
+Project-only CLI controls expose the supported fixed/descending/Random Onset
+types, gain, attack/release, dry-kill, dry level, and threshold values. Random
+Trigger is not exposed by this host because it has no retrigger event input;
+the stage also has no chord or Lowest/Loudest reference analysis. It adds no
+fixed dry-path delay or callback allocation. On the Linux Release test host at
+48 kHz stereo/128 frames, its host callback used 0.1204% of the 2.667 ms
+deadline at p95 and 0.2929% maximum across 1,024 calls, with zero deadline
+misses. The route object is 5,760 B, including 200 B for the native effect.
+These project measurements do not establish Stadium DSP cost, settings, or
+sound parity. Physical Windows playback, listening, and target-device timing
+remain manual.
+
 ### Sources
 
 - [Helix Stadium Model Catalogue](https://line6.com/helix-stadium-models/) — current model names, categories, first-appearance versions, mono/stereo labels, and generator/looper notes.

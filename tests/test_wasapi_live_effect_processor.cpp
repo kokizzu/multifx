@@ -3152,6 +3152,294 @@ bool test_mice_distortion_wasapi_path() {
                   "local guitar DI matches shared Mice Distortion output without callback allocation");
 }
 
+bool test_stadium_feedbacker_option_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+    using tabletfx::effects::FeedbackerDryKill;
+    using tabletfx::effects::FeedbackerParameters;
+    using tabletfx::effects::FeedbackerType;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    const FeedbackerParameters defaults;
+    if (!expect(!options.stadium_feedbacker_enabled &&
+                    options.stadium_feedbacker.type == defaults.type &&
+                    options.stadium_feedbacker.feedback_gain ==
+                        defaults.feedback_gain &&
+                    options.stadium_feedbacker.dry_kill == defaults.dry_kill,
+                "Windows Feedbacker starts bypassed with project defaults")) {
+        return false;
+    }
+    constexpr std::array<std::string_view, 2U> args{
+        "--effect", "stadium-feedbacker"};
+    return expect(parse_wasapi_live_host_options(args, options, error) &&
+                      options.selected_effect ==
+                          WasapiLiveEffectId::stadium_feedbacker &&
+                      !options.stadium_feedbacker_enabled &&
+                      wasapi_live_effect_id(options.selected_effect) ==
+                          "stadium-feedbacker",
+                  "select the project Feedbacker route by stable effect ID");
+}
+
+bool test_stadium_feedbacker_controls() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::effects::FeedbackerDryKill;
+    using tabletfx::effects::FeedbackerType;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    constexpr std::array<std::string_view, 22U> valid_args{
+        "--effect", "stadium-feedbacker",
+        "--feedbacker-enabled", "on",
+        "--feedbacker-type", "octave-up",
+        "--feedbacker-feedback-gain", "1",
+        "--feedbacker-attack-ms", "2000",
+        "--feedbacker-release-ms", "5000",
+        "--feedbacker-dry-kill", "always",
+        "--feedbacker-dry-level", "0",
+        "--feedbacker-silence-threshold-db", "0",
+        "--feedbacker-onset-threshold-db", "-6",
+        "--feedbacker-offset-threshold-db", "36"};
+    if (!expect(parse_wasapi_live_host_options(valid_args, options, error) &&
+                    options.stadium_feedbacker_enabled &&
+                    options.stadium_feedbacker.type == FeedbackerType::OctaveUp &&
+                    options.stadium_feedbacker.feedback_gain == 1.0F &&
+                    options.stadium_feedbacker.attack_ms == 2000.0F &&
+                    options.stadium_feedbacker.release_ms == 5000.0F &&
+                    options.stadium_feedbacker.dry_kill == FeedbackerDryKill::Always &&
+                    options.stadium_feedbacker.dry_level == 0.0F &&
+                    options.stadium_feedbacker.silence_threshold_db == 0.0F &&
+                    options.stadium_feedbacker.onset_threshold_db == -6.0F &&
+                    options.stadium_feedbacker.offset_threshold_db == 36.0F,
+                "parse bounded project Feedbacker controls")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "peak-limiter", "--feedbacker-enabled", "on"};
+    constexpr std::array<std::string_view, 4U> unsupported_retrigger_mode{
+        "--effect", "stadium-feedbacker", "--feedbacker-type", "random-trigger"};
+    constexpr std::array<std::string_view, 4U> bad_gain{
+        "--effect", "stadium-feedbacker", "--feedbacker-feedback-gain", "1.01"};
+    constexpr std::array<std::string_view, 4U> bad_release{
+        "--effect", "stadium-feedbacker", "--feedbacker-release-ms", "5000.1"};
+    constexpr std::array<std::string_view, 4U> bad_onset{
+        "--effect", "stadium-feedbacker", "--feedbacker-onset-threshold-db", "-72.1"};
+    return expect(!parse_wasapi_live_host_options(wrong_effect, options, error) &&
+                      error.find("require --effect stadium-feedbacker") !=
+                          std::string::npos &&
+                      !parse_wasapi_live_host_options(unsupported_retrigger_mode,
+                                                      options, error) &&
+                      !parse_wasapi_live_host_options(bad_gain, options, error) &&
+                      !parse_wasapi_live_host_options(bad_release, options, error) &&
+                      !parse_wasapi_live_host_options(bad_onset, options, error),
+                  "reject Feedbacker controls on other effects, unavailable retrigger mode, and out-of-range values");
+}
+
+bool test_stadium_feedbacker_wasapi_path() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::effects::Feedbacker;
+    using tabletfx::effects::FeedbackerDryKill;
+    using tabletfx::effects::FeedbackerParameters;
+    using tabletfx::effects::FeedbackerType;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    FeedbackerParameters parameters;
+    parameters.type = FeedbackerType::Unison;
+    parameters.feedback_gain = 0.32F;
+    parameters.attack_ms = 0.0F;
+    parameters.release_ms = 250.0F;
+    parameters.dry_kill = FeedbackerDryKill::On;
+    parameters.onset_threshold_db = -48.0F;
+
+    WasapiLiveEffectProcessor bypassed(WasapiLiveEffectId::stadium_feedbacker);
+    if (!expect(bypassed.supported() &&
+                    bypassed.configure_stadium_feedbacker(
+                        FeedbackerParameters{}, false) &&
+                    bypassed.configure_runtime(runtime) &&
+                    bypassed.stadium_feedbacker_memory_bytes() ==
+                        sizeof(Feedbacker),
+                "prepare safe-default bypassed Feedbacker route and report exact state")) {
+        return false;
+    }
+    std::array<float, 256U> input{};
+    std::array<float, 256U> actual{};
+    for (std::size_t frame = 0U; frame < 128U; ++frame) {
+        input[frame * 2U] = 0.1F;
+        input[frame * 2U + 1U] = -0.1F;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &bypassed, input.data(), 2U, actual.data(), 2U, 128U);
+    if (!expect(actual == input && !bypassed.callback_failed(),
+                "default-disabled Feedbacker route is transparent")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor processor(WasapiLiveEffectId::stadium_feedbacker);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    if (!expect(processor.configure_stadium_feedbacker(parameters, true) &&
+                    !wrong_effect.configure_stadium_feedbacker(parameters, true) &&
+                    processor.configure_runtime(runtime) &&
+                    !processor.configure_stadium_feedbacker(parameters, true),
+                "configure active Feedbacker only before WASAPI startup")) {
+        return false;
+    }
+
+    Feedbacker reference(48000.0F, 2U, parameters);
+    if (!expect(processor.stadium_feedbacker_memory_bytes() ==
+                    reference.memory_bytes() &&
+                    reference.memory_bytes() == sizeof(Feedbacker),
+                "report exact fixed Feedbacker state")) {
+        return false;
+    }
+
+    std::array<float, 256U> expected{};
+    double changed_energy = 0.0;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 40U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const float sample = static_cast<float>(
+                0.16 * std::sin(6.28318530717958647692 * 220.0 *
+                                absolute_frame / 48000.0));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        expected = input;
+        reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            if (!std::isfinite(actual[sample]) ||
+                std::fabs(actual[sample] - expected[sample]) > 1.0e-5F) {
+                return expect(false,
+                              "Windows Feedbacker callback matches shared DSP");
+            }
+            const double delta =
+                static_cast<double>(actual[sample]) - input[sample];
+            changed_energy += delta * delta;
+        }
+        if (!expect(!processor.callback_failed(),
+                    "Feedbacker WASAPI callback remains valid")) {
+            return false;
+        }
+    }
+    if (!expect(changed_energy > 1.0e-3 &&
+                    allocation_count.load(std::memory_order_relaxed) ==
+                        allocations_before,
+                "active Feedbacker generates a voice without callback allocation")) {
+        return false;
+    }
+
+    constexpr std::size_t kTimedCallbacks = 1024U;
+    constexpr double kDeadlineUs = 128.0 * 1000000.0 / 48000.0;
+    std::array<double, kTimedCallbacks> callback_us{};
+    const std::size_t benchmark_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    std::size_t deadline_misses = 0U;
+    for (std::size_t callback = 0U; callback < kTimedCallbacks; ++callback) {
+        const auto start = std::chrono::steady_clock::now();
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        const auto stop = std::chrono::steady_clock::now();
+        callback_us[callback] =
+            std::chrono::duration<double, std::micro>(stop - start).count();
+        deadline_misses += callback_us[callback] > kDeadlineUs ? 1U : 0U;
+    }
+    const std::size_t benchmark_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(callback_us.begin(), callback_us.end());
+    const auto percentile_us = [&](std::size_t percentile) {
+        return callback_us[(callback_us.size() * percentile + 99U) / 100U - 1U];
+    };
+    std::printf(
+        "WASAPI_LIVE_FEEDBACKER_BENCH frames=128 sample_rate=48000 "
+        "deadline_us=%.3f processor_object_bytes=%zu effect_state_bytes=%zu "
+        "host_callback_p50_p95_p99_max_pct=%.4f/%.4f/%.4f/%.4f "
+        "deadline_misses=%zu/%zu callback_allocations=%zu\n",
+        kDeadlineUs, sizeof(processor), processor.stadium_feedbacker_memory_bytes(),
+        100.0 * percentile_us(50U) / kDeadlineUs,
+        100.0 * percentile_us(95U) / kDeadlineUs,
+        100.0 * percentile_us(99U) / kDeadlineUs,
+        100.0 * callback_us.back() / kDeadlineUs, deadline_misses,
+        kTimedCallbacks,
+        benchmark_allocations_after - benchmark_allocations_before);
+    if (!expect(benchmark_allocations_before == benchmark_allocations_after &&
+                    !processor.callback_failed(),
+                "measured Feedbacker host callbacks stay allocation-free")) {
+        return false;
+    }
+
+    std::vector<float> fixture_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(fixture_samples, fixture_found)) {
+        return expect(false,
+                      "decode the existing local Guitar-TECHS stereo DI fixture");
+    }
+    if (!fixture_found) {
+        std::puts("WASAPI_LIVE_FEEDBACKER_FIXTURE_SKIPPED reason=local Guitar-TECHS fixture unavailable");
+        return true;
+    }
+
+    WasapiLiveEffectProcessor fixture_processor(
+        WasapiLiveEffectId::stadium_feedbacker);
+    if (!expect(fixture_processor.configure_stadium_feedbacker(parameters, true) &&
+                    fixture_processor.configure_runtime(runtime),
+                "prepare active Feedbacker route for local guitar DI")) {
+        return false;
+    }
+    Feedbacker fixture_reference(48000.0F, 2U, parameters);
+    double fixture_changed_energy = 0.0;
+    double fixture_reference_error_energy = 0.0;
+    const std::size_t fixture_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t offset = 0U; offset < fixture_samples.size();
+         offset += input.size()) {
+        std::copy_n(fixture_samples.begin() +
+                        static_cast<std::ptrdiff_t>(offset),
+                    input.size(), input.begin());
+        expected = input;
+        fixture_reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &fixture_processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double dry_difference =
+                static_cast<double>(actual[sample]) - input[sample];
+            const double reference_error =
+                static_cast<double>(actual[sample]) - expected[sample];
+            fixture_changed_energy += dry_difference * dry_difference;
+            fixture_reference_error_energy += reference_error * reference_error;
+        }
+    }
+    const std::size_t fixture_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double fixture_samples_count =
+        static_cast<double>(fixture_samples.size());
+    const double fixture_difference_rms =
+        std::sqrt(fixture_changed_energy / fixture_samples_count);
+    const double fixture_reference_error_rms =
+        std::sqrt(fixture_reference_error_energy / fixture_samples_count);
+    std::printf(
+        "WASAPI_LIVE_FEEDBACKER_GUITAR_FIXTURE frames=%zu "
+        "difference_rms=%.8f shared_dsp_error_rms=%.8f callback_allocations=%zu\n",
+        fixture_samples.size() / 2U, fixture_difference_rms,
+        fixture_reference_error_rms,
+        fixture_allocations_after - fixture_allocations_before);
+    return expect(fixture_difference_rms > 1.0e-5 &&
+                      fixture_reference_error_rms < 1.0e-5 &&
+                      fixture_allocations_before == fixture_allocations_after &&
+                      !fixture_processor.callback_failed(),
+                  "local guitar DI matches shared Feedbacker output without callback allocation");
+}
+
 bool test_tube_bias_tremolo_option_parser() {
     using tabletfx::DelayDivision;
     using tabletfx::ToneMasterTubeBiasTremoloParameters;
@@ -3859,6 +4147,9 @@ int main() {
     if (!test_stereo_harmonic_tremolo_wasapi_path()) return 1;
     if (!test_mice_distortion_option_parser()) return 1;
     if (!test_mice_distortion_wasapi_path()) return 1;
+    if (!test_stadium_feedbacker_option_parser()) return 1;
+    if (!test_stadium_feedbacker_controls()) return 1;
+    if (!test_stadium_feedbacker_wasapi_path()) return 1;
     if (!test_tube_bias_tremolo_option_parser()) return 1;
     if (!test_tube_bias_tremolo_wasapi_path()) return 1;
     if (!test_pitch_sequence_option_parser()) return 1;
