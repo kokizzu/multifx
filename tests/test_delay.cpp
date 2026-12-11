@@ -797,6 +797,23 @@ void test_tempo_change_crossfades_without_discontinuity() {
     }
 }
 
+void test_tempo_retarget_preserves_an_in_flight_echo() {
+    tabletfx::Delay delay(1000.0F, 1, 1000.0F, 100.0F, 0.0F, 1.0F);
+    std::array<float, 50> before_tap{};
+    before_tap[0] = 0.75F;
+    delay.process(before_tap, 1);
+
+    delay.configure_tempo(120.0F, tabletfx::DelayDivision::quarter, 0.0F, 1.0F);
+    std::array<float, 451> after_retarget{};
+    delay.process(after_retarget, 1);
+
+    require(delay.time_mode() == tabletfx::DelayTimeMode::tempo_sync &&
+                near(delay.tempo_bpm(), 120.0F) && delay.delay_samples() == 500,
+            "tap-tempo retarget must select the requested project tempo and quarter note");
+    require(near(after_retarget.back(), 0.75F, 1.0e-4F),
+            "tempo retarget cleared the in-flight delay-ring echo instead of retaining it");
+}
+
 void test_parameter_ramps_are_block_partition_invariant_and_resettable() {
     tabletfx::Delay whole(1000.0F, 1, 1000.0F, 4.0F, 0.0F, 0.0F);
     tabletfx::Delay split(1000.0F, 1, 1000.0F, 4.0F, 0.0F, 0.0F);
@@ -1240,6 +1257,7 @@ int main() {
         test_tape_heads_bound_controls_reset_and_allocate_nothing();
         test_tape_head_reconfiguration_is_smoothed();
         test_tempo_change_crossfades_without_discontinuity();
+        test_tempo_retarget_preserves_an_in_flight_echo();
         test_parameter_ramps_are_block_partition_invariant_and_resettable();
         test_global_mix_offset_is_opt_in_and_keeps_base_mix();
         test_global_mix_offset_is_additive_clamped_and_smoothed();

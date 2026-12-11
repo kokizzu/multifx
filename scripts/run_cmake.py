@@ -68,9 +68,13 @@ def configure(cmake: str) -> None:
     run(command)
 
 
-def build(cmake: str) -> None:
+def build(cmake: str, target: str = "") -> None:
     configure(cmake)
-    run([cmake, "--build", str(BUILD_DIR), "--parallel", str(min(4, os.cpu_count() or 1))])
+    command = [cmake, "--build", str(BUILD_DIR), "--parallel",
+               str(min(4, os.cpu_count() or 1))]
+    if target:
+        command.extend(["--target", target])
+    run(command)
 
 
 def test(cmake: str, ctest: str, test_filter: str = "",
@@ -725,6 +729,7 @@ def main() -> None:
         choices=(
             "bench-euclidean-delay",
             "bench-fractal-global-mix-delay",
+            "bench-delay-tap-tempo",
             "bench-fractal-surround-delay",
             "bench-fractal-plex-detune",
             "bench-plex-delay-time-lfo",
@@ -1020,6 +1025,8 @@ def main() -> None:
         build_windows(cmake)
     elif action == "bench-fractal-global-mix-delay":
         bench_fractal_global_mix_delay(cmake)
+    elif action == "bench-delay-tap-tempo":
+        bench_delay_tap_tempo(cmake)
     elif action == "bench-fractal-surround-delay":
         bench_fractal_surround_delay(cmake)
     elif action == "bench-fractal-plex-detune":
@@ -1071,6 +1078,17 @@ def bench_fractal_global_mix_delay(cmake: str) -> None:
         "tabletfx_fractal_global_mix_delay_bench.exe"
         if os.name == "nt"
         else "tabletfx_fractal_global_mix_delay_bench"
+    )
+    run([str(executable)])
+
+
+def bench_delay_tap_tempo(cmake: str) -> None:
+    build(cmake, "tabletfx_delay_tap_tempo_bench")
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_delay_tap_tempo_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_delay_tap_tempo_bench"
     )
     run([str(executable)])
 

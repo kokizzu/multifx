@@ -27,6 +27,7 @@ struct WasapiLiveHostOptions {
     PlexDelayParameters plex_delay{};
     RhythmTapDelayParameters rhythm_tap_delay{};
     ChorusParameters chorus{};
+    WasapiStandardDelayConfig standard_delay{};
     XR1GlobalEQParameters output_eq{};
 
     WasapiLiveHostOptions() noexcept { output_eq.bypass = true; }

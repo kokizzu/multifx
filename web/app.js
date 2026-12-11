@@ -6523,6 +6523,11 @@ const delayMs = document.querySelector("#delay-time-ms");
 const delayMsValue = document.querySelector("#delay-time-ms-value");
 const delayBpm = document.querySelector("#delay-tempo-bpm");
 const delayBpmValue = document.querySelector("#delay-tempo-bpm-value");
+const delayTapTempoButton = document.querySelector("#delay-tap-tempo");
+const delayTapTempoStatus = document.querySelector("#delay-tap-tempo-status");
+let delayTapLastTimeMs = null;
+const delayTapIntervalsMs = [];
+let delayTapClock = () => performance.now();
 const delayDivision = document.querySelector("#delay-division");
 const delayFeedback = document.querySelector("#delay-feedback");
 const delayFeedbackValue = document.querySelector("#delay-feedback-value");
@@ -14439,6 +14444,47 @@ function updateDelay(keepPreset = false) {
   }
 }
 
+function resetDelayTapTempo() {
+  delayTapLastTimeMs = null;
+  delayTapIntervalsMs.length = 0;
+  delayTapTempoStatus.textContent = "Tap twice to set tempo";
+}
+
+function recordDelayTap(timestampMs) {
+  if (!Number.isFinite(timestampMs)) {
+    resetDelayTapTempo();
+    return null;
+  }
+  const intervalMs = delayTapLastTimeMs === null
+    ? null
+    : timestampMs - delayTapLastTimeMs;
+  delayTapLastTimeMs = timestampMs;
+  if (intervalMs === null) {
+    delayTapTempoStatus.textContent = "Tap again · 20–300 BPM";
+    return null;
+  }
+  if (intervalMs < 200 || intervalMs > 3000) {
+    delayTapIntervalsMs.length = 0;
+    delayTapTempoStatus.textContent = intervalMs < 200
+      ? "Too fast · tap within 20–300 BPM"
+      : "Tempo reset · tap within 20–300 BPM";
+    return null;
+  }
+  delayTapIntervalsMs.push(intervalMs);
+  if (delayTapIntervalsMs.length > 4) delayTapIntervalsMs.shift();
+  const sortedIntervals = [...delayTapIntervalsMs].sort((left, right) => left - right);
+  const middleIndex = Math.floor(sortedIntervals.length / 2);
+  const medianIntervalMs = sortedIntervals.length % 2 === 0
+    ? (sortedIntervals[middleIndex - 1] + sortedIntervals[middleIndex]) / 2
+    : sortedIntervals[middleIndex];
+  const bpm = Math.round(60000 / medianIntervalMs);
+  delayBpm.value = String(bpm);
+  delayMode.value = "tempo";
+  updateDelay();
+  delayTapTempoStatus.textContent = `${bpm} BPM · tap again to refine`;
+  return bpm;
+}
+
 function applyDelayPreset() {
   if (delayPreset.value === "slapback") {
     delayMode.value = "free";
@@ -16333,6 +16379,7 @@ for (const control of [delayMode, delayMs, delayBpm, delayDivision, delayFeedbac
   control.addEventListener("input", () => updateDelay());
   control.addEventListener("change", () => updateDelay());
 }
+delayTapTempoButton.addEventListener("click", () => recordDelayTap(delayTapClock()));
 
 setInterval(() => {
   if (stats) {
@@ -35600,6 +35647,12 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
     globalMixOffset: delayGlobalMixOffset.value,
     trails: delayTrailsOnBypass.checked,
   };
+  const previousTapState = {
+    lastTimeMs: delayTapLastTimeMs,
+    intervalsMs: [...delayTapIntervalsMs],
+    status: delayTapTempoStatus.textContent,
+    clock: delayTapClock,
+  };
   const previousCategory = effectCategoryFilter.value;
   const previousSearch = effectSearch.value;
   try {
@@ -35609,6 +35662,8 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
       throw new Error("Standard Delay division smoke requires the local stereo guitar DI fixture.");
     }
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const tapTempoButton = document.querySelector("#delay-tap-tempo");
+    const tapTempoStatus = document.querySelector("#delay-tap-tempo-status");
     const options = [...delayDivision.options];
     const expectedDivisions = [
       "Whole", "Dotted half", "Half", "Dotted quarter", "Quarter",
@@ -35622,6 +35677,50 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
         options.map((option) => option.textContent.trim()).join(",") !== expectedDivisions.join(",") ||
         options.map((option) => option.value).join(",") !== expectedDivisions.map((_, index) => String(index)).join(",")) {
       throw new Error("Standard Delay picker category or native tempo-division choices mismatch.");
+    }
+    if (!tapTempoButton || !tapTempoStatus ||
+        tapTempoStatus.getAttribute("aria-live") !== "polite") {
+      throw new Error("Standard Delay is missing its accessible Tap Tempo control or status.");
+    }
+
+    const clickTaps = (timestamps) => {
+      let timestampIndex = 0;
+      delayTapClock = () => timestamps[timestampIndex++];
+      resetDelayTapTempo();
+      const readings = [];
+      for (const _timestamp of timestamps) {
+        tapTempoButton.click();
+        readings.push({
+          bpm: Number(delayBpm.value),
+          mode: delayMode.value,
+          status: tapTempoStatus.textContent,
+          synchronized: DEFAULT_PARAMETERS.delayTempo[0] === 1,
+        });
+      }
+      return readings;
+    };
+    delayMode.value = "free";
+    delayBpm.value = "120";
+    updateDelay(true);
+    const rollingTaps = clickTaps([1000, 1500, 2100, 2600]);
+    if (rollingTaps[0].mode !== "free" || rollingTaps[1].bpm !== 120 ||
+        rollingTaps[1].mode !== "tempo" || rollingTaps[2].bpm !== 109 ||
+        rollingTaps[3].bpm !== 120 || !rollingTaps[3].synchronized) {
+      throw new Error(`Tap Tempo first-tap, rolling-median, or tempo-sync mapping failed: ${JSON.stringify(rollingTaps)}.`);
+    }
+    const maximumTempoTap = clickTaps([0, 200]).at(-1);
+    const minimumTempoTap = clickTaps([0, 3000]).at(-1);
+    delayMode.value = "free";
+    delayBpm.value = "120";
+    updateDelay(true);
+    const tooFastTempoTap = clickTaps([0, 199]).at(-1);
+    const staleTempoTap = clickTaps([0, 3001, 3501]).at(-1);
+    const finalTempoTap = clickTaps([0, 500]).at(-1);
+    if (maximumTempoTap.bpm !== 300 || minimumTempoTap.bpm !== 20 ||
+        !tooFastTempoTap.status.startsWith("Too fast") ||
+        staleTempoTap.bpm !== 120 || finalTempoTap.bpm !== 120 ||
+        finalTempoTap.mode !== "tempo" || !finalTempoTap.synchronized) {
+      throw new Error(`Tap Tempo bounds, invalid-interval reset, or stale-tap behavior failed: ${JSON.stringify({ maximumTempoTap, minimumTempoTap, tooFastTempoTap, staleTempoTap, finalTempoTap })}.`);
     }
 
     await audioContext.resume();
@@ -35729,6 +35828,14 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
       category: "Delay",
       effectIndex,
       tempoBpm: 120,
+      tapTempo: {
+        rollingBpm: rollingTaps.map((tap) => tap.bpm),
+        minimumBpm: minimumTempoTap.bpm,
+        maximumBpm: maximumTempoTap.bpm,
+        tooFastStatus: tooFastTempoTap.status,
+        staleIntervalRestartBpm: staleTempoTap.bpm,
+        finalUiStatus: tapTempoStatus.textContent,
+      },
       divisions: [
         { value: 12, label: "Thirty-second", expectedDelayMs: 62.5 },
         { value: 13, label: "Sixty-fourth", expectedDelayMs: 31.25 },
@@ -35753,6 +35860,11 @@ async function runStandardDelayTempoDivisionBrowserSmokeTest(
     delayGlobalMixEnabled.checked = previousControls.globalMixEnabled;
     delayGlobalMixOffset.value = previousControls.globalMixOffset;
     delayTrailsOnBypass.checked = previousControls.trails;
+    delayTapClock = previousTapState.clock;
+    delayTapLastTimeMs = previousTapState.lastTimeMs;
+    delayTapIntervalsMs.length = 0;
+    delayTapIntervalsMs.push(...previousTapState.intervalsMs);
+    delayTapTempoStatus.textContent = previousTapState.status;
     updateDelayCharacter();
     updateDelay(true);
     if (workletNode) {
@@ -37131,7 +37243,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "rhythm-tap-delay"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "rhythm-tap-delay"].includes(
       new URLSearchParams(location.search).get("selftest"),
     );
     const multibandCompressorFocusedOnly =
@@ -42775,6 +42887,25 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);
         document.title = "PASS · TabletFX Global Mix Delay browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "delay-tap-tempo") {
+        testResult.textContent = "Checking Delay tap-tempo controls and local guitar playback…";
+        const tapTempoSmoke = await runStandardDelayTempoDivisionBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          localFixture: "prerecorded guitar DI",
+          delayTapTempo: tapTempoSmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Delay tap-tempo browser test";
         return;
       }
      if (convolutionIRUploadedVersion !== convolutionIRVersion) {

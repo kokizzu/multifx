@@ -999,6 +999,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  fractal_resonator_effect_only: bool = False,
                  fractal_three_voice_synth_mix_only: bool = False,
                  fractal_global_mix_delay_only: bool = False,
+                 delay_tap_tempo_only: bool = False,
                  rhythm_tap_delay_only: bool = False,
                   sweep_delay_only: bool = False,
                  fractal_surround_delay_only: bool = False,
@@ -1085,7 +1086,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 3.0 if mono_guitar_synth_arpeggiator_only else 1.0
             ),
         )
-        if (fractal_poly_pitch_only or fractal_global_mix_delay_only or sweep_delay_only or
+        if (fractal_poly_pitch_only or fractal_global_mix_delay_only or delay_tap_tempo_only or sweep_delay_only or
                 fractal_custom_shifter_only or
                 fractal_plex_detune_only or fractal_plex_time_lfo_only or
                 fractal_chromatic_pitch_only or
@@ -1967,6 +1968,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=sweep-delay"
         if fractal_global_mix_delay_only:
             url = base_url + "/web/index.html?selftest=fractal-global-mix-delay"
+        if delay_tap_tempo_only:
+            url = base_url + "/web/index.html?selftest=delay-tap-tempo"
         if fractal_megatap_global_mix_only:
             url = base_url + "/web/index.html?selftest=fractal-megatap-global-mix"
         if rhythm_tap_delay_only:
@@ -2563,6 +2566,7 @@ def main() -> None:
         "inspect-build-path", "inspect-smoke-path",
         "test-sweep-delay",
         "test-fractal-global-mix-delay",
+        "test-delay-tap-tempo",
         "test-rhythm-tap-delay",
         "test-fractal-surround-delay",
         "test-fractal-megatap-global-mix",
@@ -2825,6 +2829,8 @@ def main() -> None:
         browser_test(sweep_delay_only=True)
     elif action == "test-fractal-global-mix-delay":
         browser_test(fractal_global_mix_delay_only=True)
+    elif action == "test-delay-tap-tempo":
+        browser_test(delay_tap_tempo_only=True)
     elif action == "test-rhythm-tap-delay":
         browser_test(rhythm_tap_delay_only=True)
     elif action == "test-fractal-surround-delay":

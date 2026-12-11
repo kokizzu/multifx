@@ -1,5 +1,59 @@
 # Latency, quality, and DSP-load protocol
 
+## Fender Tone Master Pro Seamless Tap Tempo — project-authored standard Delay control (2026-12-11)
+
+Fender's firmware history, checked 2026-12-11, lists v1.8.87 (2026-11-23).
+It says v1.8.45 (2026-06-03) added a Global Settings preference for seamless
+Tap Tempo for Delays; the preference was added to Pro Control in v1.8.58
+(2026-07-15). The release page publishes no algorithm, BPM bounds, eligible
+delay-model list, default, transition behavior, DSP cost, or latency. The
+installed device firmware is unknown, and Fender requires Pro Control and the
+device to use matching firmware. The product feature is therefore source
+evidence only, not implementation or sound parity.
+
+TabletFX adds a project-authored Tap Tempo button to the existing standard
+Delay at picker ID 21. The browser and Windows live host estimate tempo from
+the rolling median of up to four tap intervals, project-bounded to 200–3,000 ms
+(20–300 BPM). First tap starts measurement; an interval outside that range
+clears the estimate. A valid tempo selects the existing Tempo Sync mode. The
+existing delay head transitions over 10 ms while preserving echoes already in
+flight; the same delay line is reused. The native fixed-storage estimator is
+56 B. Existing Delay processor state is 768,832 B natively and active browser/
+WASM effect state is 768,648 B. Tap tempo adds no delay ring, fixed audio
+latency, callback allocation, or lock. These ranges and transition rules are
+project choices, not Fender controls.
+
+`make -s web-test-delay-tap-tempo` passes on HeadlessChrome 151 using the
+existing local Guitar-TECHS DI at 48 kHz stereo / 48,000 frames. It checks tap
+interval filtering, rolling-median estimate, WASM parameter delivery, tempo
+division selection, finite Play output, and browser/native comparison. The
+recorded tap sequence estimates 120 BPM; out-of-range taps clear the estimate
+and a subsequent valid pair restarts it. Active effect memory is 768,648 B.
+`make -s test-windows-host` verifies the native rolling median, 20/300 BPM
+boundaries, too-fast/too-slow reset, CLI parsing, an audible delay retarget,
+finite output, and zero callback allocations. `make -s windows-cross-build`
+compiles the MinGW live host and tests. Physical Windows endpoint playback is
+not verified.
+
+Three paired processor-call benchmark runs on an AMD Ryzen 9 5950X Release
+build used 48 kHz stereo / 128-frame callbacks (2.666667 ms budget), 3,000
+warm-up and 20,000 measured callbacks. Each table entry is the median across
+the three runs for p50/p95/p99/p99.9/max as a percentage of one callback
+budget; each run had zero deadline misses and zero processing allocations.
+
+| Profile | p50 / p95 / p99 / p99.9 / max (%) |
+|---|---:|
+| Existing standard Delay, no retarget | 0.108 / 0.215 / 0.243 / 0.568 / 5.011 |
+| Tempo reconfigured every callback | 0.163 / 0.291 / 0.319 / 0.756 / 3.959 |
+
+The stress profile includes the `configure_tempo()` call inside the timed
+region and deliberately retargets every 2.667 ms (375 times per second), far
+more often than human taps. Its median p95 is 0.076 percentage points above
+the baseline, but this is a small set of desktop measurements with visible
+run-to-run timing variation; it is not a device CPU estimate or Fender DSP
+percentage. Sustained Android/Linux/Windows target-device timing and listening
+remain manual.
+
 ## HeadRush Prime Compressor-category gain-reduction readouts — project-authored (2026-12-11)
 
 Prime firmware v5.1.0 (August 2026) adds a Gain Reduction Meter to all effects

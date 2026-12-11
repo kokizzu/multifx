@@ -1,5 +1,6 @@
 #include "tabletfx/audio/wasapi_live_effect_processor.hpp"
 #include "tabletfx/audio/wasapi_live_host_options.hpp"
+#include "tabletfx/audio/tap_tempo.hpp"
 #include "tabletfx/effects/multi_delay.hpp"
 #include "tabletfx/effects/plex_delay.hpp"
 
@@ -1097,6 +1098,128 @@ bool measure_output_eq_callback_budget() {
     return !bypassed.callback_failed() && !active.callback_failed();
 }
 
+bool test_standard_delay_option_parser() {
+    using tabletfx::DelayDivision;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    if (!expect(!options.standard_delay.tempo_sync &&
+                    options.standard_delay.tempo_bpm == 120.0F &&
+                    options.standard_delay.tap_division == DelayDivision::quarter,
+                "standard Delay starts in free time with a safe 120 BPM reference")) return false;
+    constexpr std::array<std::string_view, 8U> tempo_args{
+        "--effect", "delay", "--delay-tempo-sync", "on",
+        "--delay-tempo-bpm", "92", "--delay-tap-division", "eighth"};
+    constexpr std::array<std::string_view, 4U> invalid_bpm{
+        "--effect", "delay", "--delay-tempo-bpm", "301"};
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "peak-limiter", "--delay-tap-division", "eighth"};
+    return expect(parse_wasapi_live_host_options(tempo_args, options, error) &&
+                      options.selected_effect == WasapiLiveEffectId::delay &&
+                      options.standard_delay.tempo_sync &&
+                      options.standard_delay.tempo_bpm == 92.0F &&
+                      options.standard_delay.tap_division == DelayDivision::eighth &&
+                      !parse_wasapi_live_host_options(invalid_bpm, options, error) &&
+                      !parse_wasapi_live_host_options(wrong_effect, options, error),
+                  "parse and validate standard Delay tempo startup options");
+}
+
+bool test_tap_tempo_estimator() {
+    using tabletfx::audio::TapTempoEstimator;
+    using tabletfx::audio::TapTempoResult;
+
+    TapTempoEstimator estimator;
+    unsigned bpm = 0U;
+    if (!expect(estimator.tap(1000U, bpm) == TapTempoResult::first_tap &&
+                    estimator.tap(1500U, bpm) == TapTempoResult::accepted &&
+                    bpm == 120U &&
+                    estimator.tap(2100U, bpm) == TapTempoResult::accepted &&
+                    bpm == 109U &&
+                    estimator.tap(2600U, bpm) == TapTempoResult::accepted &&
+                    bpm == 120U &&
+                    estimator.tap(3200U, bpm) == TapTempoResult::accepted &&
+                    bpm == 109U &&
+                    estimator.tap(3700U, bpm) == TapTempoResult::accepted &&
+                    bpm == 109U,
+                "tap tempo uses the rolling median of up to four intervals")) return false;
+    estimator.reset();
+    if (!expect(estimator.tap(0U, bpm) == TapTempoResult::first_tap &&
+                    estimator.tap(200U, bpm) == TapTempoResult::accepted &&
+                    bpm == 300U,
+                "tap tempo accepts its 300 BPM boundary")) return false;
+    estimator.reset();
+    if (!expect(estimator.tap(0U, bpm) == TapTempoResult::first_tap &&
+                    estimator.tap(3000U, bpm) == TapTempoResult::accepted &&
+                    bpm == 20U,
+                "tap tempo accepts its 20 BPM boundary")) return false;
+    estimator.reset();
+    if (!expect(estimator.tap(1000U, bpm) == TapTempoResult::first_tap &&
+                    estimator.tap(1199U, bpm) == TapTempoResult::too_fast &&
+                    estimator.tap(1699U, bpm) == TapTempoResult::accepted &&
+                    bpm == 120U,
+                "invalid fast taps clear the rolling estimate")) return false;
+    estimator.reset();
+    return expect(estimator.tap(1000U, bpm) == TapTempoResult::first_tap &&
+                      estimator.tap(4001U, bpm) == TapTempoResult::too_slow &&
+                      estimator.tap(4501U, bpm) == TapTempoResult::accepted &&
+                      bpm == 120U,
+                  "stale taps restart the estimate");
+}
+
+bool test_standard_delay_live_tap_tempo() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    WasapiLiveEffectProcessor baseline(WasapiLiveEffectId::delay);
+    WasapiLiveEffectProcessor tapped(WasapiLiveEffectId::delay);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(baseline.supported() && tapped.supported() &&
+                    baseline.configure_runtime(runtime) &&
+                    tapped.configure_runtime(runtime) &&
+                    !tapped.set_delay_tap_tempo_bpm(19.0F) &&
+                    tapped.set_delay_tap_tempo_bpm(120.0F),
+                "prepare standard Delay and queue a valid tap tempo")) return false;
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> baseline_output{};
+    std::array<float, 256U> tapped_output{};
+    input[0] = 0.5F;
+    input[1] = 0.5F;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    WasapiLiveEffectProcessor::process_callback(
+        &baseline, input.data(), 2U, baseline_output.data(), 2U, 128U);
+    WasapiLiveEffectProcessor::process_callback(
+        &tapped, input.data(), 2U, tapped_output.data(), 2U, 128U);
+    input.fill(0.0F);
+    double difference_energy = 0.0;
+    for (std::size_t callback = 0U; callback < 220U; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline, input.data(), 2U, baseline_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &tapped, input.data(), 2U, tapped_output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < tapped_output.size(); ++sample) {
+            if (!std::isfinite(tapped_output[sample]) ||
+                !std::isfinite(baseline_output[sample])) {
+                return expect(false, "standard Delay tap output remains finite");
+            }
+            const double delta = static_cast<double>(tapped_output[sample]) -
+                                 baseline_output[sample];
+            difference_energy += delta * delta;
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    return expect(difference_energy > 1.0e-5 &&
+                      allocations_before == allocations_after &&
+                      !tapped.callback_failed(),
+                  "Windows tap tempo retargets standard Delay without callback allocation");
+}
+
 bool test_multi_delay_live_callback() {
     using tabletfx::MultiDelayParameters;
     using tabletfx::MultiDelayTopology;
@@ -2000,6 +2123,9 @@ int main() {
     using tabletfx::audio::wasapi_live_effect_id;
 
     if (!test_live_host_option_parser()) return 1;
+    if (!test_standard_delay_option_parser()) return 1;
+    if (!test_tap_tempo_estimator()) return 1;
+    if (!test_standard_delay_live_tap_tempo()) return 1;
 
     WasapiLiveEffectId selected = WasapiLiveEffectId::clean_boost;
     if (!expect(parse_wasapi_live_effect_id("peak-limiter", selected) &&

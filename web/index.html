@@ -4010,6 +4010,10 @@
           <span>Tempo</span><output id="delay-tempo-bpm-value" for="delay-tempo-bpm">120 BPM</output>
           <input id="delay-tempo-bpm" type="range" min="20" max="300" step="1" value="120" disabled>
         </label>
+        <div class="delay-tap-control" aria-label="Delay tap tempo">
+          <button class="button" id="delay-tap-tempo" type="button">Tap Tempo</button>
+          <output id="delay-tap-tempo-status" aria-live="polite">Tap twice to set tempo</output>
+        </div>
         <label class="mix-control" for="delay-division">
           <span>Note division</span>
           <select id="delay-division" disabled>

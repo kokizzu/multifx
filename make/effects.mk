@@ -3,6 +3,9 @@
 .PHONY: web-test-studio-pan-delay
 web-test-studio-pan-delay: web-build
 	$(PYTHON) scripts/web.py test-studio-pan-delay
+.PHONY: web-test-delay-tap-tempo
+web-test-delay-tap-tempo: test-fractal-global-mix-delay web-build
+	$(PYTHON) scripts/web.py test-delay-tap-tempo
 test-euclidean-delay:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_euclidean_delay_tests
 
@@ -11,6 +14,10 @@ web-test-euclidean-delay: test-euclidean-delay web-build
 
 bench-euclidean-delay:
 	$(PYTHON) scripts/run_cmake.py bench-euclidean-delay
+
+.PHONY: bench-delay-tap-tempo
+bench-delay-tap-tempo:
+	$(PYTHON) scripts/run_cmake.py bench-delay-tap-tempo
 
 .PHONY: bench-essex-vibe
 bench-essex-vibe:

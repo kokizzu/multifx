@@ -64,6 +64,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     plex_delay,
     rhythm_tap_delay,
     chorus,
+    delay,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -84,6 +85,12 @@ struct WasapiFiveBandParametricEQConfig {
         {3500.0F, 0.0F, 0.707F},
         {8000.0F, 0.0F, 0.707F},
     }};
+};
+
+struct WasapiStandardDelayConfig {
+    bool tempo_sync = false;
+    float tempo_bpm = 120.0F;
+    DelayDivision tap_division = DelayDivision::quarter;
 };
 
 [[nodiscard]] bool parse_wasapi_live_effect_id(
@@ -116,11 +123,15 @@ public:
         PlexDelayParameters plex_delay_config = {},
         bool four_band_resonator_enabled = true,
         RhythmTapDelayParameters rhythm_tap_delay_config = {},
-        ChorusParameters chorus_config = {}) noexcept;
+        ChorusParameters chorus_config = {},
+        WasapiStandardDelayConfig standard_delay_config = {}) noexcept;
 
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
         const WasapiRuntimeInfo& runtime) noexcept;
+    // Thread-safe tempo request consumed by the WASAPI callback. The callback
+    // retargets the existing Delay ring without allocating or blocking.
+    [[nodiscard]] bool set_delay_tap_tempo_bpm(float bpm) noexcept;
     // Configure before configure_runtime(); live callback mutation is rejected.
     [[nodiscard]] bool configure_global_output_eq(
         const XR1GlobalEQParameters& parameters) noexcept;
@@ -192,6 +203,7 @@ private:
     PlexDelayParameters plex_delay_config_{};
     RhythmTapDelayParameters rhythm_tap_delay_config_{};
     ChorusParameters chorus_config_{};
+    WasapiStandardDelayConfig standard_delay_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
     std::unique_ptr<PlateReverb> plate_reverb_;
@@ -201,6 +213,7 @@ private:
     std::unique_ptr<PlexDelay> plex_delay_;
     std::unique_ptr<RhythmTapDelay> rhythm_tap_delay_;
     std::unique_ptr<Chorus> chorus_;
+    std::unique_ptr<Delay> standard_delay_;
     std::unique_ptr<Effect> compressor_effect_;
     std::array<std::atomic<bool>, 5> five_band_eq_requested_enabled_{};
     std::array<bool, 5> five_band_eq_applied_enabled_{{true, true, true, true, true}};
@@ -216,6 +229,7 @@ private:
     PeakLimiter peak_limiter_;
     RealtimeEffectChain chain_;
     std::atomic<float> compressor_gain_reduction_db_{0.0F};
+    std::atomic<float> standard_delay_tempo_request_bpm_{0.0F};
     WasapiLiveEffectId selected_effect_ = WasapiLiveEffectId::peak_limiter;
     std::array<float, kMaxCallbackFrames * 2U> processing_scratch_{};
     std::atomic<bool> ready_{false};

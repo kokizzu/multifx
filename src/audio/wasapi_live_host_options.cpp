@@ -197,6 +197,7 @@ bool parse_wasapi_live_host_options(
     bool room_reverb_option_seen = false;
     bool rhythm_tap_option_seen = false;
     bool chorus_option_seen = false;
+    bool standard_delay_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -413,6 +414,39 @@ bool parse_wasapi_live_host_options(
                 parsed.multi_delay.high_cut_slope_db_per_octave = slope;
             }
             multi_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--delay-tempo-sync") {
+            bool enabled = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = "--delay-tempo-sync requires on or off";
+                return false;
+            }
+            parsed.standard_delay.tempo_sync = enabled;
+            standard_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--delay-tempo-bpm") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < 20.0F || value > 300.0F) {
+                error = "--delay-tempo-bpm must be within 20..300 BPM";
+                return false;
+            }
+            parsed.standard_delay.tempo_bpm = value;
+            standard_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--delay-tap-division") {
+            if (argument >= arguments.size() ||
+                !parse_delay_division(arguments[argument++],
+                                      parsed.standard_delay.tap_division)) {
+                error = "--delay-tap-division requires a supported note division";
+                return false;
+            }
+            standard_delay_option_seen = true;
             continue;
         }
         if (option == "--plex-delay-lfo-enabled" ||
@@ -1144,6 +1178,11 @@ bool parse_wasapi_live_host_options(
     if (multi_delay_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::multi_delay) {
         error = "Multi-Delay slope controls require --effect multi-delay";
+        return false;
+    }
+    if (standard_delay_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::delay) {
+        error = "Standard Delay tempo controls require --effect delay";
         return false;
     }
     if (plex_delay_option_seen &&

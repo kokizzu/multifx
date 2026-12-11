@@ -6,6 +6,7 @@
 #include "tabletfx/audio/wasapi_backend.hpp"
 #include "tabletfx/audio/wasapi_live_effect_processor.hpp"
 #include "tabletfx/audio/wasapi_live_host_options.hpp"
+#include "tabletfx/audio/tap_tempo.hpp"
 
 #include <chrono>
 #include <csignal>
@@ -34,7 +35,7 @@ void print_usage(const char* executable) {
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
                  "four-band-resonator|multi-delay|room-reverb|plex-delay|"
-                 "rhythm-tap-delay|chorus]"
+                 "rhythm-tap-delay|chorus|delay]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--lightspeed-drive 0..1] [--lightspeed-freq 0..1]"
                  " [--lightspeed-loudness-db -12..12]"
@@ -80,6 +81,8 @@ void print_usage(const char* executable) {
                  " [--rhythm-tap-tempo-bpm 20..300]"
                  " [--rhythm-tap-feedback-percent 0..95]"
                  " [--rhythm-tap-mix 0..100] [--rhythm-tap-mono on|off]"
+                 " [--delay-tempo-sync on|off] [--delay-tempo-bpm 20..300]"
+                 " [--delay-tap-division <note-division>]"
                  " [--chorus-phase-reverse none|left|right|both]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
@@ -112,6 +115,8 @@ void print_usage(const char* executable) {
               << "Prime Drum Machine Next Pattern is project-authored: hold N "
                  "with Bridge or Fill Hold to use the selected hold behavior; "
                  "a second tap within 350 ms requests the project Outro.\n"
+              << "standard Delay tempo is project-authored: press T twice or more "
+                 "to tap tempo; accepted taps are 20–300 BPM.\n"
               << "mono-guitar-synth tracks a monophonic guitar input and adds a "
                  "generated synth voice; its arpeggiator defaults off.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
@@ -203,6 +208,8 @@ int main(int argc, char** argv) {
     using tabletfx::audio::WasapiLiveHostOptions;
     using tabletfx::audio::parse_wasapi_live_host_options;
     using tabletfx::audio::wasapi_live_effect_id;
+    using tabletfx::audio::TapTempoEstimator;
+    using tabletfx::audio::TapTempoResult;
 
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
         print_usage(argv[0]);
@@ -239,7 +246,8 @@ int main(int argc, char** argv) {
                                         options.plex_delay,
                                         options.four_band_resonator_enabled,
                                         options.rhythm_tap_delay,
-                                        options.chorus);
+                                        options.chorus,
+                                        options.standard_delay);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
@@ -378,6 +386,14 @@ int main(int argc, char** argv) {
                   << ", high-cut-slope-db-oct="
                   << options.multi_delay.high_cut_slope_db_per_octave;
     }
+    const bool standard_delay_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::delay;
+    if (standard_delay_selected) {
+        std::cout << ", tempo_sync="
+                  << (options.standard_delay.tempo_sync ? "on" : "off")
+                  << ", tempo_bpm=" << options.standard_delay.tempo_bpm
+                  << " (project-authored choices)";
+    }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::fractal_chromatic_pitch) {
         std::cout << ", low-cut-hz="
@@ -480,9 +496,39 @@ int main(int argc, char** argv) {
         std::cout << "Press F to trigger the selected Prime Drum Machine fill.\n";
         std::cout << "Hold N for Next Pattern; release N to finish a project bridge.\n";
     }
+    if (standard_delay_selected) {
+        std::cout << "Press T to tap tempo for the standard Delay.\n";
+    }
+
+    TapTempoEstimator delay_tap_estimator;
+    bool delay_tap_key_pressed = false;
 
     while (stop_requested == 0 && backend.running() &&
            !processor.callback_failed()) {
+        if (standard_delay_selected) {
+            const bool current_tap_pressed =
+                (GetAsyncKeyState('T') & 0x8000) != 0;
+            if (current_tap_pressed && !delay_tap_key_pressed) {
+                const auto elapsed_ms = std::chrono::duration_cast<
+                    std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch())
+                                            .count();
+                unsigned bpm = 0U;
+                const auto result = delay_tap_estimator.tap(
+                    static_cast<std::uint64_t>(elapsed_ms), bpm);
+                if (result == TapTempoResult::first_tap) {
+                    std::cout << "Tap Tempo: tap again (20–300 BPM).\n";
+                } else if (result == TapTempoResult::too_fast) {
+                    std::cout << "Tap Tempo: too fast; tap within 20–300 BPM.\n";
+                } else if (result == TapTempoResult::too_slow) {
+                    std::cout << "Tap Tempo: reset; tap within 20–300 BPM.\n";
+                } else if (processor.set_delay_tap_tempo_bpm(
+                               static_cast<float>(bpm))) {
+                    std::cout << "Tap Tempo: " << bpm << " BPM.\n";
+                }
+            }
+            delay_tap_key_pressed = current_tap_pressed;
+        }
         if (prime_drum_machine_selected) {
             const bool space_pressed = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
             if (space_pressed != accent_pressed) {
@@ -544,7 +590,8 @@ int main(int argc, char** argv) {
                     std::chrono::steady_clock::now() +
                     std::chrono::milliseconds(100);
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            std::this_thread::sleep_for(std::chrono::milliseconds(
+                standard_delay_selected ? 5 : 25));
         }
     }
 
