@@ -184,6 +184,13 @@ plan-tremolo-research-queue:
 apply-tremolo-research-queue:
 	$(PYTHON) scripts/update_research_queue_item.py apply
 
+.PHONY: plan-pitch-sequence-windows-research-queue apply-pitch-sequence-windows-research-queue
+plan-pitch-sequence-windows-research-queue:
+	$(PYTHON) scripts/update_research_queue_item.py plan pitch-sequence-windows
+
+apply-pitch-sequence-windows-research-queue:
+	$(PYTHON) scripts/update_research_queue_item.py apply pitch-sequence-windows
+
 test-research-queue-item:
 	$(PYTHON) scripts/test_research_queue_item.py
 

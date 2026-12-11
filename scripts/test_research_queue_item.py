@@ -73,6 +73,45 @@ class ResearchQueueUpdateTests(unittest.TestCase):
         self.assertEqual(selected, updater.REPLACEMENT)
         self.assertEqual(changed, source)
 
+    def test_pitch_sequence_windows_update_changes_only_selected_status(self) -> None:
+        source = self.fixture()
+        state = json.loads(source)
+        target = state["next_research"][1]
+        target["device"] = updater.PITCH_SEQUENCE_DEVICE
+        target["feature"] = updater.PITCH_SEQUENCE_FEATURE
+        old = target["status"]
+        source = json.dumps(state, ensure_ascii=False, indent=2) + "\n"
+        expected = source.replace(
+            json.dumps(old, ensure_ascii=False),
+            json.dumps(updater.PITCH_SEQUENCE_WINDOWS_REPLACEMENT, ensure_ascii=False),
+            1,
+        )
+
+        changed, index, selected = updater.updated_text(source, "pitch-sequence-windows")
+
+        self.assertEqual(index, 1)
+        self.assertEqual(selected, old)
+        self.assertEqual(changed, expected)
+        result = json.loads(changed)
+        self.assertEqual(result["current_checkpoint"], {"name": "Tesselator", "preserve": True})
+        self.assertEqual(result["continuation_cursor"], {"name": "HeadRush Prime", "preserve": True})
+        self.assertEqual(result["next_research"][0]["status"], "untouched")
+        self.assertEqual(result["next_research"][2]["status"], "untouched")
+
+    def test_pitch_sequence_windows_completed_item_is_idempotent(self) -> None:
+        source = self.fixture()
+        state = json.loads(source)
+        state["next_research"][1]["device"] = updater.PITCH_SEQUENCE_DEVICE
+        state["next_research"][1]["feature"] = updater.PITCH_SEQUENCE_FEATURE
+        state["next_research"][1]["status"] = updater.PITCH_SEQUENCE_WINDOWS_REPLACEMENT
+        source = json.dumps(state, ensure_ascii=False, indent=2) + "\n"
+
+        changed, index, selected = updater.updated_text(source, "pitch-sequence-windows")
+
+        self.assertEqual(index, 1)
+        self.assertEqual(selected, updater.PITCH_SEQUENCE_WINDOWS_REPLACEMENT)
+        self.assertEqual(changed, source)
+
 
 if __name__ == "__main__":
     unittest.main()
